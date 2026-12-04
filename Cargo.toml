@@ -17,7 +17,8 @@ serde_json = "1"
 rust_decimal = { version = "1", default-features = false, features = ["std"] }
 xitekit-core = { path = "crates/xitekit-core" }
 xitekit-laravel-rust = { path = "crates/xitekit-laravel-rust" }
-laravel-rust = { version = "=0.2.0", default-features = false, features = ["inertia"] }
+# Caret, so a git consumer on any 0.2.x resolves to its own version; Cargo.lock pins 0.2.0 here.
+laravel-rust = { version = "0.2", default-features = false, features = ["inertia"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

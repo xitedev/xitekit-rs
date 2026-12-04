@@ -1,0 +1,114 @@
+# laravel-rust gaps
+
+Where laravel-rust 0.2.0 and the xitekit contract (spec 0.2.0-alpha.0, renderer `xitekit-vue`) don't
+line up, and what this repository does about each. Evidence paths are inside the published crates
+(`~/.cargo/registry/src/index.crates.io-*/<crate>-0.2.0/src/...`), as `file:line`.
+
+| # | Gap | Workaround here |
+|---|-----|-----------------|
+| 1 | Inertia error page props: `error: {status, message}` vs `status`, `message` | None; error pages stay off |
+| 2 | Without an Inertia error page, 403/404 on Inertia visits are HTML | None; spec JSON for JSON requests only |
+| 3 | 422 `message` can't be chosen | `ValidationError::message` is not sent |
+| 4 | Validation reads top-level input; xitekit posts `{values: {..}}` | `FormValues` middleware |
+| 5 | Rate limiter's error is a 429 with no form error | Demo returns a 422 on `email` |
+| 6 | No user provider without a database | Demo implements `UserProvider` in memory |
+| 7 | `#[auth::page]` only discovered in a crate named `app` | `auth.discover(env!("CARGO_CRATE_NAME"))` |
+| 8 | Extra `head` prop on every page | None needed |
+
+## 1. Inertia error page props don't match `XitekitError`
+
+- **What.** `inertia::Middleware::error_page()` renders the named component with a single prop,
+  `error: {status, message}`, plus the shared props. The renderer's `XitekitError` component takes
+  `status`, optional `message` and `xk` as top-level props (`xitekit-vue/README.md:110`).
+- **Why it matters.** With `error_page() -> Some("XitekitError")` the page gets no `status` and
+  shows nothing useful. A custom component name can't change the prop shape.
+- **Evidence.**
+  - `laravel-rust-http-0.2.0/src/inertia/mod.rs:124-135`: trait docs ("The page receives an `error`
+    prop that holds the error's `status` and `message`").
+  - `laravel-rust-http-0.2.0/src/inertia/mod.rs:958-965`: `props! { error => json!({"status", "message"}) }`.
+- **Here.** `xitekit-laravel-rust` doesn't set `error_page`, and neither does the demo. One of
+  these would fix it: laravel-rust lets the middleware build the error props (a hook
+  `fn error_props(status, message) -> Props`), or the renderer also reads `error.status` and
+  `error.message`.
+
+## 2. Without an error page, Inertia visits get HTML for 403/404
+
+- **What.** For a request that doesn't expect JSON, the error handler renders the application's
+  error view or the built-in HTML page. An Inertia visit sends `X-Inertia` but not
+  `Accept: application/json`, so a 403 or 404 comes back as an HTML document. The Inertia client
+  shows that in its modal, not as a `XitekitError` page.
+- **Evidence.**
+  - `laravel-rust-http-0.2.0/src/errors/mod.rs:459-475`: a 403 keeps its message; then
+    `ErrorPages` if the Inertia middleware set one, else `error_view` / `page::simple`.
+  - JSON requests do get the spec body `{"message": ".."}`; see the 403/404 render above that, at
+    `errors/mod.rs:436-452`.
+- **Here.** `forbidden()` / `not_found()` (and the framework's own `authorize` denial) produce the
+  spec body for JSON requests: `{"message": "This action is unauthorized."}` and
+  `{"message": "Not Found"}`. Proper Inertia error pages depend on gap 1.
+
+## 3. The 422 `message` can't be chosen
+
+- **What.** `InvalidInput` renders JSON as
+  `{"message": <first error> (and N more errors), "errors": {..}}`. The message is the error's
+  `Display`, so there's no way to send a form-level message such as "Please fix the highlighted
+  fields."
+- **Evidence.**
+  - `laravel-rust-http-0.2.0/src/validation/invalid_input.rs:169-187`: `Display` writes the first
+    message and a count.
+  - `laravel-rust-http-0.2.0/src/validation/invalid_input.rs:192-210`: `render` uses
+    `error.to_string()` as `message` for JSON. Other requests are redirected back with the
+    `errors` bag and old input.
+- **Here.** `xitekit_laravel_rust::invalid(&ValidationError)` copies every key and message into
+  an `InvalidInput`; `ValidationError::message` is dropped. The spec's `message` is optional, so
+  responses still validate.
+
+## 4. Validation reads top-level input; xitekit posts `{values: {..}}`
+
+- **What.** The renderer saves with `form.schema.json#/$defs/saveRequest`:
+  `{values: {email, password}, updatedAt?, locked?}`. laravel-rust's `Valid<T>`,
+  `ValidRequest<T>` and `Auth::attempt` read top-level fields, so their errors would be keyed
+  `values.email`, not `email` as the form declares.
+- **Evidence.** `laravel-rust-http-0.2.0/src/http/request.rs:429`: `Request::transform_input` is
+  the hook that makes this fixable without touching handlers.
+- **Here.** `xitekit_laravel_rust::FormValues` route middleware moves `values.*` to the top level
+  before extractors run. The demo applies it to every xitekit form endpoint.
+
+## 5. The rate limiter's error isn't a form error
+
+- **What.** `rate_limit::check` returns `TooManyAttempts`, which renders as a 429
+  `{"message": "Too Many Attempts."}`. For an Inertia visit that is an HTML error, not a message
+  under the email field. There's no login-throttle helper like Laravel's
+  `ThrottlesLogins` / Fortify's `EnsureLoginIsNotThrottled`, which answer with a 422 on `email`.
+- **Evidence.** `laravel-rust-cache-0.2.0/src/rate_limit.rs:135-160` (`TooManyAttempts`,
+  `retry_after`, `headers`) and `:210` (`check`).
+- **Here.** The demo's login handler turns `TooManyAttempts` into a 422 on `email` ("Too many
+  login attempts. Please try again in N seconds."). The spec has no 429 body; see the questions
+  file.
+
+## 6. No user provider without a database
+
+- **What.** The session guard needs a `UserProvider`. The built-in one reads a database model;
+  nothing in-memory exists for demos and tests.
+- **Evidence.** `laravel-rust-http-0.2.0/src/auth/mod.rs:336`: `pub trait UserProvider`;
+  `laravel-rust-0.2.0/src/model/users.rs:86`: the only implementation, `Users<M>` over a model.
+- **Here.** `examples/demo/src/users.rs` implements `UserProvider` over two synthetic users, with
+  password changes kept in memory. A real app uses its Postgres model provider.
+
+## 7. Auth pages are only discovered in a crate named `app`
+
+- **What.** `#[laravel::auth::page(login)]` registers through `inventory`; the framework only
+  scans the crate named `app`. Any other binary or library crate (the demo, xitekit's own crates)
+  must call `discover`.
+- **Evidence.** `laravel-rust-http-0.2.0/src/auth/mod.rs:542-551` ("Laravel adds the application's
+  `app` crate itself").
+- **Here.** The demo calls `auth.discover(env!("CARGO_CRATE_NAME"))`. `xitekit-laravel-rust`
+  defines no auth pages itself, so applications keep the `#[auth::page]` handlers in their own
+  crate.
+
+## 8. Extra `head` prop
+
+- **What.** laravel-rust adds a shared `head` prop (the `<title>` tags) to every Inertia page.
+  It's not part of the xitekit page props.
+- **Evidence.** `laravel-rust-http-0.2.0/src/head/config.rs:28` (`inertia_prop: "head"`).
+- **Here.** Nothing to do: the renderer ignores unknown props and `schema` / `xk` / `errors` are
+  untouched.
