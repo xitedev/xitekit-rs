@@ -146,7 +146,8 @@ leaking the entry. A hidden column is gone from the rows' cells, `sort` and `sea
 gated fields inside commands are resolved with the command. Nothing that is sent names a
 hidden entry: not another field's `dependsOn` or rule parameters (`same:secret`), not
 `rulesClient`, not a column's `dependsOnSensitive`, and a dropped query parameter that names a
-hidden column is reported in `meta.ignored` as `unknown`, like a column that does not exist.
+hidden column is reported in `meta.ignored` as `unknown`, like a column that does not exist,
+and a hidden column's relation path (`brand.name`) leaves the SearchSpec's `relations`.
 This only shapes the UI: endpoints must still check policies.
 
 ### Masked values
@@ -181,7 +182,9 @@ Form and table endpoints and lazy widget URLs follow `common.schema.json#/$defs/
 endpoints, are checked too (`is_command_key`, `is_name`; a `Key` is never `.` or `..`), as are
 the names the client puts in queries or reads cells by: column, filter and quick-filter names,
 cell keys and row buttons (`is_name`, `is_command_key`), sort and search keys (`is_path`), and
-sort expressions (`is_sort_expression`).
+sort expressions (`is_sort_expression`). Form, table, dashboard, widget and menu ids, and the
+form a `FormRef` opens (the client loads a form by its id), are identifiers (`is_identifier`):
+never a path or a dot segment.
 
 Strings that land in HTML attributes are checked as well: every `class` (fields, columns,
 commands, cells, rows) is a `cssClass` without `<>"'` or a backtick (`is_css_class`), and field

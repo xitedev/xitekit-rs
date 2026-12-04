@@ -112,6 +112,9 @@
 - Names in queries and cell lookups are checked (column, filter, sort and search keys, cell
   keys, row buttons, meta), and `Form`, `Table` and `Envelope` run their checks when read too.
 - Row `links` are kept only for visible row commands of kind `link`.
+- Form, table, dashboard, widget, menu and topbar ids and `FormRef.form` are identifiers
+  (`is_identifier`), both directions.
+- A hidden column's relation path leaves `search.relations` (a relation left empty goes).
 - `Money::round` returns `Result`; `Money::with_precision` takes minor unit..=8; `Money::parse`
   rejects more than 8 fraction digits; a money cell needs `formatted`.
 - `Table::visible_data` returns `InvalidTableData`.
@@ -124,8 +127,9 @@
 
 - `xitekit-core`: `Column::masked`, `Column::revealable`, `Field::masked`, `Field::attr`,
   `Mask::phone`, `Cell::icon`, `Cell::class`, `Cell::problem`, `Column::problem`,
-  `TableData::problem`, `IgnoredParam::new`, `Command::row_link`, `is_attr_name`,
-  `is_css_class`, `is_path`, `is_sort_expression`, `MAX_PRECISION`,
+  `TableData::problem`, `IgnoredParam::new`, `Command::row_link`, `SearchRelation::new`,
+  `SearchSpec::relation`, `SearchSpec::allowlist`, `is_attr_name`, `is_css_class`,
+  `is_identifier`, `is_path`, `is_sort_expression`, `MAX_PRECISION`,
   `MoneyErrorKind::InvalidPrecision`.
 - `xitekit-laravel-rust`: `trim_strings_for(&[&form])` spares the password inputs of the given
   forms whatever their names.
