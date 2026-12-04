@@ -52,6 +52,19 @@ pub struct SearchRelation {
     pub fields: Vec<String>,
 }
 
+impl SearchRelation {
+    /// Search `fields` of the relation at `path` (`brand` with `name` searches `brand.name`).
+    pub fn new(
+        path: impl Into<String>,
+        fields: impl IntoIterator<Item = impl Into<String>>,
+    ) -> Self {
+        Self {
+            path: path.into(),
+            fields: fields.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
 /// SearchSpec of a table or async select.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -108,6 +121,20 @@ impl SearchSpec {
             fields: Some(fields.into_iter().map(Into::into).collect()),
             ..Self::default()
         }
+    }
+
+    /// Add a searched relation.
+    #[must_use]
+    pub fn relation(mut self, relation: SearchRelation) -> Self {
+        self.relations.get_or_insert_with(Vec::new).push(relation);
+        self
+    }
+
+    /// Keys accepted as `search[key]=`, each declared in `fields`, `exact` or a relation.
+    #[must_use]
+    pub fn allowlist(mut self, keys: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.allowlist = Some(keys.into_iter().map(Into::into).collect());
+        self
     }
 
     /// Placeholder.

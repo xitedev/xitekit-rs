@@ -2423,3 +2423,51 @@ fn identifiers_are_never_paths() {
         &to_json(&FormRef::new("admin.items.edit-form")),
     );
 }
+
+/// Self-review sibling: a hidden column whose sort key is a relation path (`brand.name`) is not
+/// named by the SearchSpec's relations either; a relation left without fields goes.
+#[test]
+fn hidden_relation_columns_leave_the_search_relations() {
+    use xitekit_core::SearchRelation;
+
+    let table = || {
+        Table::new("t")
+            .column(Column::text("name"))
+            .column(
+                Column::text("brand_name")
+                    .sortable_by("brand.name")
+                    .can("brands.see"),
+            )
+            .column(
+                Column::text("owner_email")
+                    .sortable_by("owner.email")
+                    .can("owners.see"),
+            )
+            .search(
+                SearchSpec::fields(["name"])
+                    .relation(SearchRelation::new("brand", ["name", "country"]))
+                    .relation(SearchRelation::new("owner", ["email"]))
+                    .allowlist(["name", "brand.name", "brand.country", "owner.email"]),
+            )
+    };
+    let none: &[&str] = &[];
+    let json = to_json(&table().authorize(none));
+    assert_eq!(
+        json["search"]["relations"],
+        json!([{"path": "brand", "fields": ["country"]}])
+    );
+    assert_eq!(
+        json["search"]["allowlist"],
+        json!(["name", "brand.country"])
+    );
+    let text = json.to_string();
+    assert!(
+        !text.contains("brand.name") && !text.contains("owner"),
+        "{text}"
+    );
+    assert_valid("table", None, &json);
+
+    let json = to_json(&table().authorize(&["brands.see", "owners.see"][..]));
+    assert_eq!(json["search"]["relations"].as_array().unwrap().len(), 2);
+    assert_valid("table", None, &json);
+}

@@ -686,6 +686,15 @@ impl Serialize for Table {
             without_hidden(&mut search.allowlist, &sent);
             if let Some(relations) = &mut search.relations {
                 relations.retain(|relation| !sent.hides(&relation.path));
+                // A relation field whose dotted path is a hidden column's key goes too, and a
+                // relation left without fields with it.
+                for relation in relations.iter_mut() {
+                    let path = relation.path.clone();
+                    relation
+                        .fields
+                        .retain(|field| !sent.hides(&format!("{path}.{field}")));
+                }
+                relations.retain(|relation| !relation.fields.is_empty());
             }
             if let Some(normalize) = &mut search.normalize {
                 normalize.retain(|key, _| !sent.hides(key));
