@@ -17,7 +17,7 @@ use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::inertia::{self, Props, RootPage};
 use laravel::prelude::*;
 use laravel::view::Html;
-use xitekit_core::{Layout, SharedProps};
+use xitekit_core::{Layout, SharedProps, Toast};
 use xitekit_laravel_rust::FormValues;
 
 use crate::users::{DemoUsers, User};
@@ -28,7 +28,7 @@ pub struct HandleInertiaRequests;
 impl inertia::Middleware for HandleInertiaRequests {
     async fn share(&self, request: &Request) -> laravel::Result<Props> {
         let user: Option<User> = request.user().await?;
-        let shared = match user {
+        let mut shared = match user {
             Some(user) => SharedProps::app(
                 "en",
                 user.shared(),
@@ -37,6 +37,10 @@ impl inertia::Middleware for HandleInertiaRequests {
             .layout(Layout::app().brand("xitekit demo", "/dashboard")),
             None => SharedProps::guest("en"),
         };
+        // A toast flashed by the previous request (`Redirect::with(pages::TOAST, ..)`).
+        if let Some(toast) = request.session()?.get::<Toast>(pages::TOAST) {
+            shared = shared.toast(toast);
+        }
         Ok(xitekit_laravel_rust::share(&shared))
     }
 

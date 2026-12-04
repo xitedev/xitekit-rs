@@ -1,6 +1,8 @@
 //! Handlers. Pages are built with xitekit-core and rendered through laravel-rust's Inertia
 //! middleware with `xitekit_laravel_rust::render`.
 
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use laravel::auth::{Auth, Authenticated, policy};
 use laravel::hash::Password;
 use laravel::inertia::{self, Inertia};
@@ -10,11 +12,22 @@ use laravel::validation::ValidRequest;
 use rust_decimal::Decimal;
 use xitekit_core::{
     Breadcrumb, Cell, Column, Command, Currency, FormRef, Menu, MenuGroup, MenuItem, MenuMethod,
-    Money, Page, Row, SearchSpec, Table, TableData, TableMeta, TextFormat, ValidationError, auth,
+    Money, Page, Row, SearchSpec, Table, TableData, TableMeta, TextFormat, Toast, ToastType,
+    ValidationError, auth,
 };
 use xitekit_laravel_rust::render;
 
 use crate::users::User;
+
+/// Session flash key for the next page's toast; `HandleInertiaRequests` moves it to `xk.notify`.
+pub const TOAST: &str = "xk.toast";
+
+/// A toast with a unique id, so the client shows a flashed toast once.
+pub fn toast(toast_type: ToastType, message: &str) -> Toast {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    let id = format!("demo-{}", NEXT.fetch_add(1, Ordering::Relaxed));
+    Toast::new(id, toast_type, message)
+}
 
 /// Permission code for managing items (synthetic).
 pub const MANAGE_ITEMS: &str = "admin.items.manage";
@@ -76,16 +89,24 @@ pub struct Login {
 }
 
 /// `POST /_xk/auth/login` (and `/login`). Failed attempts are limited to 5 a minute per email
-/// and IP. A wrong password is a 422 with the error on `email`; success redirects to the page
+/// and IP with the framework rate limiter; over the limit, the error is a 422 on `email`. A wrong password is a 422 with the error on `email`; success redirects to the page
 /// the guest wanted, or `/dashboard`.
-pub async fn login(
-    auth: Auth<User>,
-    inertia: Inertia,
-    login: ValidRequest<Login>,
-) -> laravel::Result<Redirect> {
+pub async fn login(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Result<Redirect> {
     let limit = Limit::per_minute(5);
     let key = format!("login:{}|{}", login.email, login.request().ip());
-    rate_limit::check(&key, limit).await??;
+    if let Err(throttled) = rate_limit::check(&key, limit).await? {
+        // Like Laravel's own login throttle: a 422 on `email`, so the form shows it (the spec
+        // has no 429 body; see the questions file).
+        let seconds = std::time::Duration::from(throttled.retry_after())
+            .as_secs()
+            .max(1);
+        return Err(xitekit_laravel_rust::invalid(
+            &ValidationError::new().error(
+                "email",
+                format!("Too many login attempts. Please try again in {seconds} seconds."),
+            ),
+        ));
+    }
 
     if let Err(error) = auth
         .attempt(&login.email, &login.password)
@@ -96,8 +117,7 @@ pub async fn login(
         return Err(error);
     }
     rate_limit::clear(&key).await?;
-    inertia.flash("toast", "Signed in.");
-    Ok(Redirect::intended(dashboard, ()))
+    Ok(Redirect::intended(dashboard, ()).with(TOAST, toast(ToastType::Success, "Signed in.")))
 }
 
 pub async fn logout(auth: Auth<User>, inertia: Inertia) -> laravel::Result<Redirect> {
@@ -241,15 +261,14 @@ fn items_data(table: &Table) -> TableData {
 }
 
 /// `POST {endpoint}/buttons/archive`: the policy is checked on every call (403 for the viewer).
-pub async fn archive_item(
-    Authenticated(user): Authenticated<User>,
-    inertia: Inertia,
-) -> laravel::Result<Redirect> {
+pub async fn archive_item(Authenticated(user): Authenticated<User>) -> laravel::Result<Redirect> {
     // A denial is laravel-rust's 403 `{"message": "This action is unauthorized."}`, which is
     // the spec's 403 body.
     user.authorize(ItemPolicy::manage, ()).await?;
-    inertia.flash("toast", "Demo only: nothing was archived.");
-    Ok(Redirect::to("/dashboard"))
+    Ok(Redirect::to("/dashboard").with(
+        TOAST,
+        toast(ToastType::Info, "Demo only: nothing was archived."),
+    ))
 }
 
 pub async fn show_profile(Authenticated(user): Authenticated<User>) -> inertia::Page {
@@ -270,7 +289,10 @@ pub struct UpdateProfile {
 
 /// Demo only: the demo users are fixed, so the profile is validated and not stored.
 pub async fn update_profile(Valid(_form): Valid<UpdateProfile>) -> Redirect {
-    Redirect::to("/profile").with("status", "Demo only: the profile was not changed.")
+    Redirect::to("/profile").with(
+        TOAST,
+        toast(ToastType::Info, "Demo only: the profile was not changed."),
+    )
 }
 
 pub async fn show_profile_password() -> inertia::Page {
@@ -291,5 +313,6 @@ pub async fn update_password(
     Valid(form): Valid<UpdatePassword>,
 ) -> laravel::Result<Redirect> {
     auth.update_password(&form.password).await?;
-    Ok(Redirect::to("/profile/password").with("status", "Password updated."))
+    Ok(Redirect::to("/profile/password")
+        .with(TOAST, toast(ToastType::Success, "Password updated.")))
 }
