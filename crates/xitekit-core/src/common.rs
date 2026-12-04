@@ -535,6 +535,29 @@ pub fn is_name(name: &str) -> bool {
     name.len() <= 128 && is_name_segment(name)
 }
 
+/// Whether `id` is an identifier (`common.schema.json#/$defs/identifier`) of a form, table,
+/// dashboard, widget or menu entry: `^[a-z0-9][a-z0-9_.-]*$`, at most 191 characters. The
+/// client opens a form by its id (`FormRef`), so an id is never a path (`/`) or a dot segment.
+///
+/// ```
+/// use xitekit_core::is_identifier;
+///
+/// assert!(is_identifier("admin.items.edit-form"));
+/// assert!(!is_identifier("../logout"));
+/// assert!(!is_identifier("a/b"));
+/// ```
+#[must_use]
+pub fn is_identifier(id: &str) -> bool {
+    id.len() <= 191
+        && id
+            .bytes()
+            .next()
+            .is_some_and(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+        && id.bytes().all(|b| {
+            b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'.' | b'-')
+        })
+}
+
 /// Whether `path` is a dotted attribute path (`common.schema.json#/$defs/path`): names joined
 /// by `.` (`brand.name`), at most 255 characters. Sort keys and search keys are paths.
 #[must_use]
@@ -606,6 +629,12 @@ checked_string!(
     de_name,
     is_name,
     "name (`^[A-Za-z_][A-Za-z0-9_]*$`)"
+);
+checked_string!(
+    ser_identifier,
+    de_identifier,
+    is_identifier,
+    "identifier (`^[a-z0-9][a-z0-9_.-]*$`)"
 );
 checked_string!(
     ser_command_key,
@@ -1005,7 +1034,8 @@ wire_enum! {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[non_exhaustive]
 pub struct FormRef {
-    /// Form identifier.
+    /// Form identifier (checked when serialized and read, [`is_identifier`]).
+    #[serde(serialize_with = "ser_identifier", deserialize_with = "de_identifier")]
     pub form: String,
     /// Presentation override.
     #[serde(default, skip_serializing_if = "Option::is_none")]

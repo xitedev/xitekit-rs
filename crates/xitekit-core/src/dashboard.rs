@@ -126,6 +126,17 @@ fn check_size(what: &str, size: u8) -> Result<(), InvalidDashboard> {
     }
 }
 
+fn check_identifier(what: &str, id: &str) -> Result<(), InvalidDashboard> {
+    if crate::common::is_identifier(id) {
+        Ok(())
+    } else {
+        Err(invalid(format!(
+            "{what} `{}` is not an identifier (`^[a-z0-9][a-z0-9_.-]*$`)",
+            id.escape_debug()
+        )))
+    }
+}
+
 fn check_text(what: &str, text: Option<&String>) -> Result<(), InvalidDashboard> {
     match text {
         Some(text) if text.is_empty() => Err(invalid(format!("{what} is empty"))),
@@ -848,6 +859,7 @@ impl Widget {
     }
 
     fn check(&self) -> Result<(), InvalidDashboard> {
+        check_identifier("widget id", &self.id)?;
         if let Some(span) = self.span {
             check_size(&format!("widget `{}` span", self.id), span)?;
         }
@@ -1227,6 +1239,7 @@ impl Dashboard {
 
     /// The page rules over the widgets that are sent.
     fn check<'a>(&self, widgets: impl Iterator<Item = &'a Widget>) -> Result<(), InvalidDashboard> {
+        check_identifier("dashboard id", &self.id)?;
         check_text("dashboard title", self.title.as_ref())?;
         let cols = match self.grid {
             Some(grid) => {

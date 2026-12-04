@@ -292,7 +292,11 @@ fn covered_fixtures_roundtrip() {
         }
     }
     // The one spec-required fixture we cannot round-trip yet.
-    assert!(DEFERRED.iter().any(|(rel, _)| *rel == "page/valid/table.json"));
+    assert!(
+        DEFERRED
+            .iter()
+            .any(|(rel, _)| *rel == "page/valid/table.json")
+    );
     for rel in REQUIRED_ROUNDTRIP {
         if !roundtripped.contains(*rel) {
             problems.push(format!("required fixture {rel} did not round-trip"));

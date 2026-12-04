@@ -501,9 +501,15 @@ impl Table {
         sort: Option<&TableSort>,
         search: Option<&SearchSpec>,
     ) -> Option<String> {
-        use crate::common::{is_name, is_path, is_sort_expression};
+        use crate::common::{is_identifier, is_name, is_path, is_sort_expression};
 
         let id = &self.id;
+        if !is_identifier(id) {
+            return Some(format!(
+                "table id `{}` is not an identifier (`^[a-z0-9][a-z0-9_.-]*$`)",
+                id.escape_debug()
+            ));
+        }
         if sent.columns.is_empty() {
             return Some(format!(
                 "table `{id}` has no visible column; `columns` needs at least one"

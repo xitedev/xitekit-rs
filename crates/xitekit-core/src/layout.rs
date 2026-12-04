@@ -37,7 +37,11 @@ pub struct Brand {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[non_exhaustive]
 pub struct TopbarItem {
-    /// Identifier.
+    /// Identifier ([`is_identifier`](crate::is_identifier); checked when serialized and read).
+    #[serde(
+        serialize_with = "crate::common::ser_identifier",
+        deserialize_with = "crate::common::de_identifier"
+    )]
     pub id: String,
     /// Icon token.
     pub icon: String,

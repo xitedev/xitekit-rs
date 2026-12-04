@@ -21,7 +21,11 @@ wire_enum! {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[non_exhaustive]
 pub struct MenuItem {
-    /// Identifier.
+    /// Identifier ([`is_identifier`](crate::is_identifier); checked when serialized and read).
+    #[serde(
+        serialize_with = "crate::common::ser_identifier",
+        deserialize_with = "crate::common::de_identifier"
+    )]
     pub id: String,
     /// Title.
     pub title: String,
@@ -115,7 +119,11 @@ impl MenuItem {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[non_exhaustive]
 pub struct MenuGroup {
-    /// Identifier.
+    /// Identifier ([`is_identifier`](crate::is_identifier); checked when serialized and read).
+    #[serde(
+        serialize_with = "crate::common::ser_identifier",
+        deserialize_with = "crate::common::de_identifier"
+    )]
     pub id: String,
     /// Title.
     pub title: String,
@@ -176,7 +184,11 @@ impl MenuGroup {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[non_exhaustive]
 pub struct MenuDivider {
-    /// Identifier.
+    /// Identifier ([`is_identifier`](crate::is_identifier); checked when serialized and read).
+    #[serde(
+        serialize_with = "crate::common::ser_identifier",
+        deserialize_with = "crate::common::de_identifier"
+    )]
     pub id: String,
     #[serde(skip)]
     gate: Gate,

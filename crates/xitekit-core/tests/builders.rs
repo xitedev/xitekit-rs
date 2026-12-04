@@ -2373,3 +2373,53 @@ fn row_links_belong_to_visible_row_link_commands() {
         json!({"audit": "/audit/1", "open": "/items/1"})
     );
 }
+
+/// Self-review sibling: ids of forms, tables, dashboards, widgets and menu entries, and the form
+/// a `FormRef` opens (the client loads it by id), are identifiers, never paths.
+#[test]
+fn identifiers_are_never_paths() {
+    use xitekit_core::is_identifier;
+
+    let bad = ["../logout", "a/b", ".hidden", "A", "a b", "", "a%2f", "-a"];
+    for id in bad {
+        assert!(!is_identifier(id), "{id:?}");
+        assert!(serde_json::to_value(FormRef::new(id)).is_err(), "{id:?}");
+        assert!(serde_json::from_value::<FormRef>(json!({ "form": id })).is_err());
+        let modal = Table::new("t")
+            .column(Column::text("a"))
+            .command(Command::row_modal("edit", "Edit", FormRef::new(id)));
+        assert!(serde_json::to_value(&modal).is_err(), "{id:?}");
+        let form = Form::new(id, "/_xk/form/x").field(Field::text("a"));
+        assert!(serde_json::to_value(&form).is_err(), "{id:?}");
+        let table = Table::new(id)
+            .endpoint("/_xk/table/x")
+            .column(Column::text("a"));
+        assert!(serde_json::to_value(&table).is_err(), "{id:?}");
+        assert!(serde_json::to_value(Dashboard::new(id)).is_err(), "{id:?}");
+        let widget = Dashboard::new("d").widget(Widget::stat(id, "Label", 1));
+        assert!(serde_json::to_value(&widget).is_err(), "{id:?}");
+        let menu = Menu::new().item(MenuItem::new(id, "Items", "/items"));
+        assert!(serde_json::to_value(&menu).is_err(), "{id:?}");
+    }
+    // Read back too.
+    let mut form = to_json(&Form::new("f", "/_xk/form/f").field(Field::text("a")));
+    form["id"] = json!("../x");
+    assert!(serde_json::from_value::<Form>(form).is_err());
+    let mut table = to_json(&Table::new("t").column(Column::text("a")));
+    table["id"] = json!("a/b");
+    assert!(serde_json::from_value::<Table>(table).is_err());
+
+    // The same builders with a good id serialize.
+    assert!(serde_json::to_value(Dashboard::new("d")).is_ok());
+    assert!(
+        serde_json::to_value(Dashboard::new("d").widget(Widget::stat("w", "Label", 1))).is_ok()
+    );
+    assert!(serde_json::to_value(Menu::new().item(MenuItem::new("i", "Items", "/items"))).is_ok());
+    assert!(serde_json::to_value(Form::new("f", "/_xk/form/x").field(Field::text("a"))).is_ok());
+    assert!(is_identifier("admin.items.edit-form") && is_identifier("0"));
+    assert_valid(
+        "common",
+        Some("formRef"),
+        &to_json(&FormRef::new("admin.items.edit-form")),
+    );
+}

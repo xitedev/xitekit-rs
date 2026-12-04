@@ -361,6 +361,12 @@ impl Form {
     /// only on `auth.*` presets and never empty, a plain endpoint path, the mask string as the
     /// value of a masked field, and no password value (D20).
     fn problem(&self) -> Option<String> {
+        if !crate::common::is_identifier(&self.id) {
+            return Some(format!(
+                "form id `{}` is not an identifier (`^[a-z0-9][a-z0-9_.-]*$`)",
+                self.id.escape_debug()
+            ));
+        }
         if let Some(links) = &self.links {
             if !self.is_auth_preset() {
                 return Some(format!(
