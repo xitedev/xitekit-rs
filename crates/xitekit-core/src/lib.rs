@@ -75,9 +75,9 @@ pub use common::{
     Back, Badge, Breadcrumb, Can, ClientAction, Confirm, ConfirmDialog, FormRef, FormRefMode, Href,
     InvalidHref, InvalidLocalHref, InvalidNavHref, Key, LocalHref, LockedState, Mask, MaskKind,
     Media, ModalMode, ModalOptions, ModalSide, ModalWidth, NavHref, SchemaVersion, SelectOption,
-    Target, check_href, check_local_href, check_nav_href, computed_target, encode_uri_component,
-    is_attr_name, is_command_key, is_css_class, is_endpoint, is_identifier, is_name, is_path,
-    is_sort_expression, path_segment, target_problem,
+    Target, check_href, check_local_href, check_nav_href, computed_target, encode_local_href,
+    encode_uri_component, is_attr_name, is_command_key, is_css_class, is_endpoint, is_identifier,
+    is_name, is_path, is_sort_expression, path_segment, target_problem,
 };
 pub use dashboard::{
     DEFAULT_GRID_COLS, Dashboard, DashboardKind, DeltaUnit, Direction, Grid, InvalidDashboard,

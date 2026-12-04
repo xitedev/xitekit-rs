@@ -1463,6 +1463,86 @@ fn url_rules_agree_with_the_schema() {
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
+/// Round 5 S1: `encode_local_href` (the Inertia page `url`) encodes what the `localHref` rule
+/// refuses but encoding can fix, leaves a valid target unchanged and never makes an invalid
+/// path valid by hiding a dot-segment, an encoded `.`/`/`/`\` or a raw backslash; whatever it
+/// returns, our check and the schema agree on it.
+#[test]
+fn page_urls_are_encoded_into_local_hrefs_where_they_can_be() {
+    use support::errors;
+    use xitekit_core::{check_local_href, encode_local_href};
+
+    let schema_ok = |url: &str| errors("common", Some("localHref"), &json!(url)).is_empty();
+    for &url in URL_CANDIDATES {
+        let encoded = encode_local_href(url);
+        assert_eq!(
+            check_local_href(&encoded).is_ok(),
+            schema_ok(&encoded),
+            "{url:?} -> {encoded:?}"
+        );
+        if check_local_href(url).is_ok() {
+            assert_eq!(encoded, url, "a valid target stays as it is");
+        }
+        assert_eq!(encode_local_href(&encoded), encoded, "idempotent: {url:?}");
+    }
+    // Encodable: the review's probes and their siblings.
+    for (raw, encoded) in [
+        ("/login?x=a\\b", "/login?x=a%5Cb"),
+        ("/admin/items?search=a\\b", "/admin/items?search=a%5Cb"),
+        (
+            "/admin/items?search=C:\\x y\tz",
+            "/admin/items?search=C:%5Cx%20y%09z",
+        ),
+        (
+            "/x?a=\u{a0}\u{3000}\u{feff}\u{85}\u{2028}",
+            "/x?a=%C2%A0%E3%80%80%EF%BB%BF%C2%85%E2%80%A8",
+        ),
+        ("/x?a=\u{7f}\u{0}", "/x?a=%7F%00"),
+        ("/x?q#frag\\x", "/x?q#frag%5Cx"),
+        ("/reset-password/a[b]", "/reset-password/a%5Bb%5D"),
+        ("/reset-password/a\"b", "/reset-password/a%22b"),
+        ("/r/{x}|^`<>", "/r/%7Bx%7D%7C%5E%60%3C%3E"),
+        ("/r/caf\u{e9}", "/r/caf%C3%A9"),
+        ("/r/100%", "/r/100%25"),
+        ("/r/%zz", "/r/%25zz"),
+        ("/r/%41?q={x}[y]", "/r/%41?q={x}[y]"),
+        ("/dashboard?{x}", "/dashboard?{x}"),
+        ("/login?x=%5C", "/login?x=%5C"),
+    ] {
+        assert_eq!(encode_local_href(raw), encoded, "{raw:?}");
+        assert!(check_local_href(encoded).is_ok(), "{encoded:?}");
+        assert!(schema_ok(encoded), "{encoded:?}");
+    }
+    // Not encodable: still refused after encoding, by both.
+    for raw in [
+        "/reset-password/a%2Fb",
+        "/reset-password/%2e%2e",
+        "/reset-password/%2E",
+        "/reset-password/..",
+        "/reset-password/.",
+        "/reset-password/a\\b",
+        "/reset-password/a%5Cb",
+        "/reset-password/a%5cb",
+        "/a//b",
+        "//evil.example/x",
+        "/\\evil.example",
+        "\\\\evil.example",
+        "https://evil.example/",
+        "relative/x",
+        "",
+    ] {
+        let encoded = encode_local_href(raw);
+        assert!(
+            check_local_href(&encoded).is_err(),
+            "{raw:?} -> {encoded:?}"
+        );
+        assert!(!schema_ok(&encoded), "{raw:?} -> {encoded:?}");
+    }
+    // Too long once encoded.
+    let long = format!("/x?q={}", "\\".repeat(700));
+    assert!(check_local_href(&encode_local_href(&long)).is_err());
+}
+
 /// Every same-origin target fails closed with an off-site, dot-segment or encoded value, on
 /// each site that carries one: auth, save and command redirects, `redirectAfterSave`, command
 /// `href`, client action `url` and row links. Display links (`href`) keep http(s).

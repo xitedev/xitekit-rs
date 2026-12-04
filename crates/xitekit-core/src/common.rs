@@ -327,8 +327,7 @@ impl std::error::Error for InvalidLocalHref {}
 /// [`InvalidLocalHref`] when the rule is broken.
 pub fn check_local_href(href: &str) -> Result<(), InvalidLocalHref> {
     let invalid = || InvalidLocalHref(href.to_owned());
-    let forbidden = |c: char| c.is_control() || c.is_whitespace() || c == '\u{feff}' || c == '\\';
-    if !(1..=2048).contains(&href.chars().count()) || href.chars().any(forbidden) {
+    if !(1..=2048).contains(&href.chars().count()) || href.chars().any(local_href_forbidden) {
         return Err(invalid());
     }
     let rest = href.strip_prefix('/').ok_or_else(invalid)?;
@@ -338,28 +337,6 @@ pub fn check_local_href(href: &str) -> Result<(), InvalidLocalHref> {
         return Ok(());
     }
     let path = path.strip_suffix('/').unwrap_or(path);
-    let pchar = |b: u8| {
-        b.is_ascii_alphanumeric()
-            || matches!(
-                b,
-                b'-' | b'.'
-                    | b'_'
-                    | b'~'
-                    | b'!'
-                    | b'$'
-                    | b'&'
-                    | b'\''
-                    | b'('
-                    | b')'
-                    | b'*'
-                    | b'+'
-                    | b','
-                    | b';'
-                    | b'='
-                    | b':'
-                    | b'@'
-            )
-    };
     let segment_ok = |segment: &str| {
         if segment.is_empty() || segment == "." || segment == ".." {
             return false;
@@ -377,7 +354,7 @@ pub fn check_local_href(href: &str) -> Result<(), InvalidLocalHref> {
                     return false;
                 }
                 i += 3;
-            } else if pchar(bytes[i]) {
+            } else if is_pchar(bytes[i]) {
                 i += 1;
             } else {
                 return false;
@@ -390,6 +367,97 @@ pub fn check_local_href(href: &str) -> Result<(), InvalidLocalHref> {
     } else {
         Err(invalid())
     }
+}
+
+/// A character a `localHref` never holds raw: a control or whitespace character, U+FEFF or a
+/// backslash.
+fn local_href_forbidden(c: char) -> bool {
+    c.is_control() || c.is_whitespace() || c == '\u{feff}' || c == '\\'
+}
+
+/// An RFC 3986 `pchar` other than a percent-escape: unreserved, sub-delims, `:` and `@`.
+fn is_pchar(b: u8) -> bool {
+    b.is_ascii_alphanumeric()
+        || matches!(
+            b,
+            b'-' | b'.'
+                | b'_'
+                | b'~'
+                | b'!'
+                | b'$'
+                | b'&'
+                | b'\''
+                | b'('
+                | b')'
+                | b'*'
+                | b'+'
+                | b','
+                | b';'
+                | b'='
+                | b':'
+                | b'@'
+        )
+}
+
+/// `href` (an origin-form path, query and fragment, such as the path and query of a request)
+/// with what [`check_local_href`] refuses but percent-encoding can fix encoded, so it reads the
+/// same to a browser:
+///
+/// - in the path, every byte that is not a `pchar`, a `/`, a backslash or the `%` of a
+///   two-hex-digit escape (`[ ] " { } | ^`, the backtick, a lone `%`, any non-ASCII byte);
+/// - in the query and fragment, backslashes, whitespace, control characters and U+FEFF (which
+///   browsers send raw in a query).
+///
+/// What encoding cannot fix stays as it is, and [`check_local_href`] still refuses it: a path
+/// that does not start with a single `/`, an empty, `.` or `..` segment, `%2e` / `%2f` / `%5c`,
+/// or a backslash in the path (a browser reads it as `/`, and `%5c` is refused too), and a
+/// target longer than 2048 characters. A valid `localHref` comes back unchanged.
+///
+/// ```
+/// use xitekit_core::{check_local_href, encode_local_href};
+///
+/// assert_eq!(encode_local_href("/items?search=C:\\x y"), "/items?search=C:%5Cx%20y");
+/// assert_eq!(encode_local_href("/reset/a[b]"), "/reset/a%5Bb%5D");
+/// assert_eq!(encode_local_href("/a/b?c=d"), "/a/b?c=d");
+/// // Encoding cannot make these same-origin targets.
+/// assert!(check_local_href(&encode_local_href("/a/../b")).is_err());
+/// assert!(check_local_href(&encode_local_href("/a\\b")).is_err());
+/// ```
+#[must_use]
+pub fn encode_local_href(href: &str) -> String {
+    let path_end = href.find(['?', '#']).unwrap_or(href.len());
+    let (path, rest) = href.split_at(path_end);
+    let mut out = String::with_capacity(href.len());
+    let bytes = path.as_bytes();
+    for (i, &b) in bytes.iter().enumerate() {
+        let escape = b == b'%'
+            && bytes
+                .get(i + 1..i + 3)
+                .is_some_and(|hex| hex.iter().all(u8::is_ascii_hexdigit));
+        if is_pchar(b) || escape || b == b'/' || b == b'\\' {
+            out.push(char::from(b));
+        } else {
+            push_percent_encoded(&mut out, b);
+        }
+    }
+    for c in rest.chars() {
+        if local_href_forbidden(c) {
+            let mut utf8 = [0; 4];
+            for &b in c.encode_utf8(&mut utf8).as_bytes() {
+                push_percent_encoded(&mut out, b);
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+fn push_percent_encoded(out: &mut String, byte: u8) {
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    out.push('%');
+    out.push(char::from(HEX[usize::from(byte >> 4)]));
+    out.push(char::from(HEX[usize::from(byte & 0xf)]));
 }
 
 /// One path segment for a same-origin target or an endpoint parameter: every byte outside
