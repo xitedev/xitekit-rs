@@ -105,6 +105,10 @@ jobs:
         run: |
           set -euo pipefail
           VER=8.28.0
-          curl -sSL "https://github.com/gitleaks/gitleaks/releases/download/v${VER}/gitleaks_${VER}_linux_x64.tar.gz" -o /tmp/gitleaks.tgz
+          SHA256=a65b5253807a68ac0cafa4414031fd740aeb55f54fb7e55f386acb52e6a840eb
+          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${VER}/gitleaks_${VER}_linux_x64.tar.gz" -o /tmp/gitleaks.tgz
+          echo "${SHA256}  /tmp/gitleaks.tgz" | sha256sum -c -
           tar -xzf /tmp/gitleaks.tgz -C /tmp gitleaks
+          # .gitleaks.toml (one narrow allowlist) and .gitleaksignore apply to both scans.
           /tmp/gitleaks detect --source . --verbose --redact --exit-code 1
+          /tmp/gitleaks dir . --verbose --redact --exit-code 1
