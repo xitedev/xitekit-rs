@@ -1,0 +1,23 @@
+[package]
+name = "xitekit-demo"
+description = "Demo app: xitekit login, profile and a protected page on laravel-rust 0.2. Synthetic data only."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[features]
+# Render /dashboard with the provisional dashboard kind instead of a spec table page.
+provisional-dashboard = ["xitekit-laravel-rust/provisional-dashboard"]
+
+[dependencies]
+xitekit-core.workspace = true
+xitekit-laravel-rust.workspace = true
+laravel-rust.workspace = true
+rust_decimal.workspace = true
+tokio = { version = "1", features = ["sync"] }
+
+[lints]
+workspace = true

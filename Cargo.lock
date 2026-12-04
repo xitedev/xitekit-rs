@@ -4008,6 +4008,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "xitekit-demo"
+version = "0.0.0"
+dependencies = [
+ "laravel-rust",
+ "rust_decimal",
+ "tokio",
+ "xitekit-core",
+ "xitekit-laravel-rust",
+]
+
+[[package]]
 name = "xitekit-laravel-rust"
 version = "0.0.0"
 dependencies = [

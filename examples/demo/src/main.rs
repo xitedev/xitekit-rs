@@ -1,0 +1,110 @@
+//! xitekit demo on laravel-rust 0.2: login -> protected page with the session guard.
+//!
+//! Synthetic data only. Demo users (password `password`, see `users.rs`):
+//! `admin@example.test` (holds `admin.items.manage`) and `viewer@example.test` (holds nothing).
+//!
+//! ```text
+//! cp examples/demo/.env.example .env   # then set APP_KEY
+//! cargo run -p xitekit-demo
+//! ```
+
+mod pages;
+mod users;
+
+use std::process::ExitCode;
+
+use laravel::auth::{Authenticate, RedirectIfAuthenticated};
+use laravel::inertia::{self, Props, RootPage};
+use laravel::prelude::*;
+use laravel::view::Html;
+use xitekit_core::{Layout, SharedProps};
+use xitekit_laravel_rust::FormValues;
+
+use crate::users::{DemoUsers, User};
+
+/// The application's Inertia middleware: shares `xk` with every page.
+pub struct HandleInertiaRequests;
+
+impl inertia::Middleware for HandleInertiaRequests {
+    async fn share(&self, request: &Request) -> laravel::Result<Props> {
+        let user: Option<User> = request.user().await?;
+        let shared = match user {
+            Some(user) => SharedProps::app(
+                "en",
+                user.shared(),
+                pages::menu(request.path()).authorize(&user),
+            )
+            .layout(Layout::app().brand("xitekit demo", "/dashboard")),
+            None => SharedProps::guest("en"),
+        };
+        Ok(xitekit_laravel_rust::share(&shared))
+    }
+
+    fn version(&self) -> Option<String> {
+        Some(env!("CARGO_PKG_VERSION").to_owned())
+    }
+
+    /// No Vite here: a bare document with the page object, enough to see the protocol work.
+    fn root_view(&self, page: &RootPage<'_>) -> laravel::Result<Html> {
+        Ok(Html::raw(format!(
+            "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>xitekit demo</title>\n{}\n</head>\n<body>\n{}\n</body>\n</html>\n",
+            page.head().into_string(),
+            page.body().into_string(),
+        )))
+    }
+}
+
+fn web(route: &mut Router) {
+    route.get("/", async || Redirect::to("/dashboard"));
+
+    route.middleware(RedirectIfAuthenticated).group(|route| {
+        route.get("/login", pages::show_login);
+        route.get("/forgot-password", pages::show_forgot);
+        route.get("/reset-password/{token}", pages::show_reset);
+        route.middleware(FormValues).group(|route| {
+            route.post("/login", pages::login);
+            route.post(xitekit_core::auth::LOGIN, pages::login);
+            route.post(xitekit_core::auth::FORGOT, pages::forgot);
+            route.post(xitekit_core::auth::RESET, pages::reset);
+        });
+    });
+
+    route.middleware(Authenticate).group(|route| {
+        route.get("/dashboard", pages::dashboard);
+        route.get("/admin/items", pages::admin_items);
+        route.get("/profile", pages::show_profile);
+        route.get("/profile/password", pages::show_profile_password);
+        route.post("/logout", pages::logout);
+        route.post(xitekit_core::auth::LOGOUT, pages::logout);
+        route.middleware(FormValues).group(|route| {
+            route.put(xitekit_core::auth::PROFILE, pages::update_profile);
+            route.post(xitekit_core::auth::PROFILE_PASSWORD, pages::update_password);
+            route.post(
+                "/_xk/table/admin.items/buttons/archive",
+                pages::archive_item,
+            );
+        });
+    });
+
+    route.fallback(async || -> laravel::Result<()> { Err(xitekit_laravel_rust::not_found()) });
+}
+
+fn main() -> ExitCode {
+    Application::configure()
+        .with_services(|app| {
+            app.instance(DemoUsers::default());
+        })
+        .with_auth(|auth, _| {
+            auth.session::<DemoUsers>();
+            auth.discover(env!("CARGO_CRATE_NAME"));
+        })
+        .with_middleware(|middleware, _| {
+            middleware.web(|web| {
+                web.append(inertia::middleware(HandleInertiaRequests));
+            });
+        })
+        .with_routing(|routing, _| {
+            routing.web(web);
+        })
+        .run()
+}
