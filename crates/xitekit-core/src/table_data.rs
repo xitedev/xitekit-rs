@@ -660,7 +660,8 @@ impl TableData {
 
     /// Why this data may not be sent, if it may not: a cell key or `meta.filters` key that is
     /// not a name, a row button that is not a command key or is listed twice, a `meta.search.fields` key that is
-    /// not a path, or a `meta.sort` that is not a sort expression.
+    /// not a path, a `meta.sort` that is not a sort expression, or a `meta.ignored` entry
+    /// without its query key.
     #[must_use]
     pub fn problem(&self) -> Option<String> {
         use crate::common::{is_command_key, is_name, is_path, is_sort_expression};
@@ -708,6 +709,9 @@ impl TableData {
         }
         if !meta.sort.is_empty() && !is_sort_expression(&meta.sort) {
             return bad("sort", &meta.sort);
+        }
+        if meta.ignored.iter().any(|ignored| ignored.param.is_empty()) {
+            return Some("table data: an ignored parameter needs its query key".into());
         }
         None
     }

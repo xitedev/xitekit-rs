@@ -221,3 +221,4 @@
   lists the string rules still left to the schema.
 - Docs: the README no longer lists row-command endpoints among those to wrap in `FormValues`;
   they post `{rowKey}`.
+- `xitekit-core`: a `meta.ignored` entry without its query key (`param: ""`) fails both ways.

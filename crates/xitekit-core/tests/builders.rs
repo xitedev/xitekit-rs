@@ -1641,6 +1641,20 @@ fn ranges_lengths_and_unique_items_fail_closed() {
     );
     assert!(serde_json::from_value::<TableData>(wire).is_err());
 
+    // An ignored parameter names its query key.
+    let mut meta = TableMeta::paginate(1, 25, 0);
+    meta.ignored = vec![IgnoredParam::new("", IgnoreReason::Unknown)];
+    let data = TableData::new(Vec::new(), meta);
+    let mut wire = to_json(&TableData::new(Vec::new(), TableMeta::paginate(1, 25, 0)));
+    wire["meta"]["ignored"] = json!([{"param": "", "reason": "unknown"}]);
+    refused(
+        "ignored param",
+        serde_json::to_value(&data),
+        wire.clone(),
+        ("table-data", None),
+    );
+    assert!(serde_json::from_value::<TableData>(wire).is_err());
+
     // Sort and search keys, each once; a relation names at least one field.
     let table = || {
         Table::new("items")
