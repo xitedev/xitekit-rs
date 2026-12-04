@@ -81,6 +81,33 @@ pub struct Toast {
     pub timeout: Option<Option<u64>>,
 }
 
+impl Toast {
+    /// A toast. `id` comes from the server and lets the client show a flashed toast once.
+    pub fn new(id: impl Into<String>, toast_type: ToastType, message: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            toast_type,
+            message: message.into(),
+            description: None,
+            timeout: None,
+        }
+    }
+
+    /// Details under the message.
+    #[must_use]
+    pub fn description(mut self, description: impl Into<String>) -> Self {
+        self.description = Some(description.into());
+        self
+    }
+
+    /// Milliseconds before it closes; `None` keeps it until dismissed (`null`).
+    #[must_use]
+    pub fn timeout(mut self, timeout: Option<u64>) -> Self {
+        self.timeout = Some(timeout);
+        self
+    }
+}
+
 /// Notification polling settings.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

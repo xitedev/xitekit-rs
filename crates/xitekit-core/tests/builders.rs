@@ -218,14 +218,15 @@ fn shared_props_validate() {
         demo_menu().authorize(&["admin.tenants.manage"][..]),
     )
     .layout(Layout::app().brand("Demo Admin", "/dashboard"))
-    .toast(Toast {
-        id: "t-1".into(),
-        toast_type: ToastType::Success,
-        message: "Welcome back.".into(),
-        description: None,
-        timeout: Some(Some(4000)),
-    });
-    assert_valid("shared-props", None, &to_json(&app));
+    .toast(Toast::new("t-1", ToastType::Success, "Welcome back.").timeout(Some(4000)))
+    .toast(
+        Toast::new("t-2", ToastType::Warning, "Read only.")
+            .description("Ask an admin for access.")
+            .timeout(None),
+    );
+    let json = to_json(&app);
+    assert_valid("shared-props", None, &json);
+    assert_eq!(json["notify"][1]["timeout"], serde_json::Value::Null);
 }
 
 fn demo_table() -> Table {
