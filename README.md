@@ -17,7 +17,7 @@ as git dependencies pinned to a commit.
 | Crate | What |
 |-------|------|
 | [`xitekit-core`](crates/xitekit-core) | Wire types and builders for the spec: forms, auth presets, tables and table data, dashboards, menu, layout, shared props, errors, money. serde only, no web framework. |
-| [`xitekit-laravel-rust`](crates/xitekit-laravel-rust) | Glue for [laravel-rust](https://github.com/laravel/rust-framework) 0.2: render through its Inertia middleware (`auth` layout kind for auth pages), the `xk` shared prop, 403/404/422 mapping, the `FormValues` middleware for the `{values}` save body, `PageForm` for D20 page-form errors, `RequireXitekitHeader` for lazy widgets, and a password-safe `TrimStrings`. |
+| [`xitekit-laravel-rust`](crates/xitekit-laravel-rust) | Glue for [laravel-rust](https://github.com/laravel/rust-framework) 0.2: render through its Inertia middleware (`auth` layout kind for auth pages), the `xk` shared prop, 403/404/422 mapping, the `FormValues` middleware for the `{values}` save body, `PageForm` for the page-form answers (D20, D22, D23), `RequireXitekitHeader` for `X-Xitekit` under `/_xk/` (D24), and a password-safe `TrimStrings`. |
 | [`examples/demo`](examples/demo) | Demo app: login, logout, forgot/reset, profile, a protected dashboard (stat cards, table widgets) and a table page. |
 
 ## Usage
@@ -83,7 +83,7 @@ a password input; it spares their password inputs whatever their names
 (`Form::password_inputs`). `trim_strings_except([..])` takes input paths by hand. See
 [`examples/demo/src`](examples/demo/src) for the whole setup.
 
-### Failed submits of page forms (D20)
+### Submits of page forms (D20, D22, D23)
 
 Auth and profile presets, and every `mode: page` form, are page forms. Wrap each submit
 endpoint in `PageForm` with the page that shows the form, and register `page_form_errors`:
@@ -104,8 +104,17 @@ Application::configure()
 
 A failed submit (any `InvalidInput`, including `invalid(..)` and `Auth::attempt`) by an Inertia
 visit then answers `303 See Other` to that page, never to the endpoint or the `Referer`; the
-next visit carries the errors in `props.errors`, once. Only the errors are flashed, never the
-input, so no password comes back. A JSON client gets `422` with the validation-error body.
+next visit carries the errors in `props.errors`, once, with one message string per key (D23:
+several messages of a key are joined with a space, `ValidationError::page_errors`). Only the
+errors are flashed, never the input, so no password comes back. A JSON client (which sends
+`X-Xitekit: 1`) gets `422` with the validation-error body, whose values stay lists. Leave
+Inertia's `all_errors` off.
+
+A successful submit is the handler's redirect. `PageForm` sends it to an Inertia visit as
+`303` (never `302`), and to a JSON client as `200` with `{"redirect": "/dashboard"}`
+(`auth#/$defs/response`, D22), keeping the session cookies. A target that is not same-origin,
+or the endpoint itself, becomes a `500` instead. For a page form without a preset, answer JSON
+clients yourself with a `SaveResponse`.
 `PageForm::resolve(fallback, |request| ..)` builds the page from the input (such as
 `/reset-password/{token}` with `xitekit_core::path_segment`), and falls back when the result is
 not same-origin. A `Form` with a value for a password input fails to serialize, and its `Debug`
@@ -117,15 +126,21 @@ absolute URL built from the request's `Host`, while redirects after an auth step
 same-origin `localHref`s. `intended_page` keeps the remembered page only when it is on this
 origin and a `localHref`, and otherwise returns the fallback.
 
-Lazy widget URLs need `X-Xitekit: 1`. Install `RequireXitekitHeader::under("/_xk/dashboard/")`
-as global middleware (`middleware.append(..)`): it runs before routing, so every URL under the
-prefix, including one that does not exist, answers 400 `{"message": "Bad Request"}` for
-everyone without the header. As route middleware it would only see URLs that exist, and an
-unknown one would answer 404.
+Every plain-JSON call under `/_xk/` needs `X-Xitekit: 1` (D24: table data, actions, form
+calls, JSON saves, lazy widgets, ...). Install `RequireXitekitHeader::under("/_xk/")` as global
+middleware (`middleware.append(..)`): it runs before routing, so every URL under the prefix,
+including one that does not exist, answers 400 `{"message": "Bad Request"}` for everyone
+without the header. Inertia visits (`X-Inertia`), such as the submits of preset forms, pass.
+As route middleware it would only see URLs that exist, and an unknown one would answer 404.
 
 Every page is the `Xitekit` component (spec D16, `page.schema.json`) with the props `schema`
 (the form, table or dashboard), `xk` (shared) and `errors`. A table page also sends its rows in
-the prop `data`; dashboard table widgets carry theirs inside `schema`.
+the prop `data`; dashboard table widgets carry theirs inside `schema`. A partial reload
+(`only: ["data"]`) carries `data` and `errors` only: Inertia filters the props `render` gave
+it, so the rows are the same checked rows as on a full visit (`Page::partial` and
+`PartialProps` build and read them without Inertia). laravel-rust adds its own `head` prop to
+full visits, which `page.schema.json` does not list
+([`docs/laravel-rust-gaps.md`](docs/laravel-rust-gaps.md), gap 8).
 
 `auth.*` preset forms use the `auth` layout and `profile.*` presets the `app` layout (D18).
 `render` sets the page prop `xk.layout.kind`, which Inertia merges into the shared `xk`: brand,
@@ -134,7 +149,8 @@ the prop `data`; dashboard table widgets carry theirs inside `schema`.
 merge cannot remove keys, and the `auth` layout forbids `topbar`, `showNotifications` and
 `collapsibleSidebar`: don't share them on auth pages, or give the page its whole `xk` with
 `Page::shared(shared)`, which applies `SharedProps::for_page` (same merge, minus the forbidden
-keys). See [`docs/laravel-rust-gaps.md`](docs/laravel-rust-gaps.md), gap 10.
+keys). An `auth.*` page that carries `xk` without a layout fails to serialize and to read
+(D18). See [`docs/laravel-rust-gaps.md`](docs/laravel-rust-gaps.md), gap 10.
 
 ### Permissions
 
@@ -172,14 +188,27 @@ Two rules, both checked when serialized and deserialized:
   One leading `/`, no scheme, no `//host`, `/\host` or `\\host`, no backslash, whitespace or
   control character anywhere, no empty, `.` or `..` segment, no `%2e` / `%2f` / `%5c` in the
   path (`check_local_href`).
+- **Auth links** (`AuthLinks`, `forgot` and `register`) are `xitekit_core::NavHref`
+  (`common.schema.json#/$defs/navHref`, D21): a `LocalHref`, or `https://host[:port]` plus
+  path, query and fragment, so sign-up can live at an external identity provider. No
+  `http:`, other scheme, `//host`, userinfo (`https://app.example@evil.example`), backslash,
+  whitespace or control character (`check_nav_href`). They are links only, never submit or
+  redirect targets.
 - **Display links** that may leave the app (menu, breadcrumbs, back, cells, stats, brand,
-  avatar, media, auth `links`) are `xitekit_core::Href` (`common.schema.json#/$defs/href`): a
-  path (`/x`, not `//x` or `/\x`), `?query`, `#fragment`, `http(s)://`, `mailto:` or `tel:`,
-  with no whitespace or control characters (`check_href`).
+  avatar, media) are `xitekit_core::Href` (`common.schema.json#/$defs/href`): a path (`/x`,
+  not `//x` or `/\x`), `?query`, `#fragment`, `http(s)://`, `mailto:` or `tel:`, with no
+  whitespace or control characters (`check_href`). (Notification `url`s are `localHref` since
+  D21; this crate has no notification type yet.)
 
 Form and table endpoints and lazy widget URLs follow `common.schema.json#/$defs/endpoint`
-(`is_endpoint`). Command keys, field names and string row keys, which the client appends to
-endpoints, are checked too (`is_command_key`, `is_name`; a `Key` is never `.` or `..`), as are
+(`is_endpoint`; never `/` and never ending in `/`). Every URL the client computes from an
+endpoint is `endpoint + "/" + suffix` and must be a `localHref`, length included (D25): a form
+checks its update target `endpoint/encodeURIComponent(key)` (`encode_uri_component`),
+`validate` and, with dependent fields, `resolve`; a table checks the targets of what it sends
+(`buttons/{key}`, `actions/{key}`, `selection`, `reorder`, `reveal`). `target_problem` tells
+why a target fails. Command keys, field names and string row keys, which the client appends to
+endpoints, are checked too (`is_command_key`, `is_name`; a `Key` is never `.` or `..` and never
+contains `/` or `\`), as are
 the names the client puts in queries or reads cells by: column, filter and quick-filter names,
 cell keys and row buttons (`is_name`, `is_command_key`), sort and search keys (`is_path`), and
 sort expressions (`is_sort_expression`). Form, table, dashboard, widget and menu ids, and the

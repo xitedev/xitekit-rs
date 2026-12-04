@@ -4,7 +4,7 @@
 
 ### Added
 
-- Spec pin: `spec.lock` (xitekit-spec 0.3.0-alpha.0 at `f954398`, head of spec PR #3 before
+- Spec pin: `spec.lock` (xitekit-spec 0.3.0-alpha.0 at `372ed21`, head of spec PR #3 before
   merge, to be re-pinned after it merges; first pinned at 0.2.0-alpha.0), `vendor/xitekit-spec/` (schema, fixtures, `SPEC_VERSION`),
   `scripts/sync-spec.sh` and `scripts/check-spec.sh`.
 - `xitekit-core`: serde types and builders for forms (text, textarea, boolean, select,
@@ -135,3 +135,29 @@
   forms whatever their names.
 - Tests: `SCHEMA_ONLY` pins the invalid fixtures the types leave to the schema; every other
   covered invalid fixture must be rejected.
+
+### Changed (spec 372ed21, review round 2b)
+
+- Re-pinned to spec `372ed21` (D21–D25).
+- A string `Key` never contains `/` or `\`.
+- Auth `links` are `NavHref` (D21): a same-origin path or an `https://` URL without userinfo;
+  `http:` and other schemes fail both ways.
+- `Page.errors` is `PageErrors`, one non-empty message per key (D23); `ErrorMessages` is
+  removed. Several messages are joined with a space (`ValidationError::page_errors`).
+- An `auth.*` page that carries `xk` needs `xk.layout` (D18 is now in the schema).
+- Forms and tables check the URLs the client computes from their endpoint (D25), length
+  included.
+- `xitekit-laravel-rust`: `PageForm` answers a successful submit with `303` for Inertia visits
+  and `{redirect}` for JSON clients (D22), refuses off-site and endpoint targets with a `500`,
+  and flashes one message per key into the default bag (D23). `RequireXitekitHeader` lets
+  Inertia visits through and is meant for the whole `/_xk/` prefix (D24).
+- Demo: `/_xk/` is guarded as a whole; the row action's Inertia answer and logout are `303`.
+
+### Added (spec 372ed21, review round 2b)
+
+- `xitekit-core`: `NavHref`, `InvalidNavHref`, `check_nav_href`, `encode_uri_component`,
+  `computed_target`, `target_problem`, `PageErrors`, `join_messages`,
+  `ValidationError::page_errors`, `PartialProps`, `Page::partial`, `InvalidPage`,
+  `FormModel::new`.
+- Tests: the adapter and demo answers are validated against the vendored schemas; D25 and
+  page fixtures are checked to fail for their own rule.

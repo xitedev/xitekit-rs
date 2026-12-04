@@ -13,10 +13,10 @@ line up, and what this repository does about each. Evidence paths are inside the
 | 5 | Rate limiter's error is a 429 with no form error | Demo returns a 422 on `email` |
 | 6 | No user provider without a database | Demo implements `UserProvider` in memory |
 | 7 | `#[auth::page]` only discovered in a crate named `app` | `auth.discover(env!("CARGO_CRATE_NAME"))` |
-| 8 | Extra `head` prop on every page | None needed |
+| 8 | Extra `head` prop on every full visit; `page.schema.json` keeps props closed | None possible; spec question |
 | 9 | Global `TrimStrings` trims `values.password` before `FormValues` runs | `trim_strings()` replaces it |
 | 10 | A dotted page prop cannot remove shared keys | `render` sets only `xk.layout.kind`; see 10 |
-| 11 | Failed submits redirect back with 302 to the `Referer`, with old input | `PageForm` + `page_form_errors` (D20) |
+| 11 | Failed submits redirect back with 302 to the `Referer`, with old input; successful ones are 302 for JSON clients too; several messages per key reach `props.errors` as the first only | `PageForm` + `page_form_errors` (D20, D22, D23) |
 | 12 | The Inertia page `url` is the request's, unchecked | None; see 12 |
 | 13 | `Redirect::intended` sends an absolute, unchecked URL | `intended_page` |
 
@@ -117,11 +117,18 @@ line up, and what this repository does about each. Evidence paths are inside the
 
 ## 8. Extra `head` prop
 
-- **What.** laravel-rust adds a shared `head` prop (the `<title>` tags) to every Inertia page.
-  It's not part of the xitekit page props.
-- **Evidence.** `laravel-rust-http-0.2.0/src/head/config.rs:28` (`inertia_prop: "head"`).
-- **Here.** Nothing to do: the renderer ignores unknown props and `schema` / `xk` / `errors` are
-  untouched.
+- **What.** laravel-rust adds a shared `head` prop (the `<title>` tags) to every full Inertia
+  visit; partial reloads leave it out. It's not part of the xitekit page props, and since
+  `0.3.0-alpha.0` `page.schema.json` keeps `props` closed (`additionalProperties: false`), so a
+  full visit from laravel-rust fails the page schema on this one key. The prop can be renamed
+  (`HeadConfig::inertia_prop`) but not switched off, and a page prop of that name fails the
+  render.
+- **Evidence.** `laravel-rust-http-0.2.0/src/head/config.rs:28` (`inertia_prop: "head"`),
+  `src/inertia/mod.rs:774-814` (`share_head`, `guard_head_prop`).
+- **Here.** Nothing the adapter can do short of rewriting response bodies. `schema`, `xk`,
+  `errors` and `data` are untouched, and the renderer ignores the prop. The adapter and demo
+  tests drop exactly `head` (after checking it is a list of strings) before validating full
+  visits against `page.schema.json`. Raised with the spec (questions file, round 2b).
 
 ## 9. The global `TrimStrings` trims passwords inside `values`
 
@@ -164,10 +171,23 @@ line up, and what this repository does about each. Evidence paths are inside the
 - **Evidence.** `laravel-rust-http-0.2.0/src/validation/invalid_input.rs:192-210` (`render`),
   `src/session/redirect.rs:14-24` (`Redirect::back` reads the `Referer`),
   `src/errors/input.rs:82-93` (`scrub_input`), `inertia-laravel-rust-0.1.1/src/protocol.rs:40-106`.
+- **Also.** A successful submit is the handler's `Redirect` (302 by default), whoever asked;
+  D22 wants 303 for Inertia visits and the JSON body `auth#/$defs/response` for JSON clients.
+  The flashed errors keep every message, and inertia-laravel-rust sends the first per key
+  (all of them as a list with `all_errors`); D23 wants one string per key, several joined with
+  a space. A form named with `for_form`, `_form` or `#[validate(form = ..)]` lands in its own
+  bag, so `props.errors` would be `{form: {..}}`.
+- **Evidence (also).** `inertia-laravel-rust-0.1.1/src/errors.rs:76-90` (`to_value`, first
+  message), `:122-139` (`to_prop`, bags), `laravel-rust-http-0.2.0/src/validation/responses.rs:20-31`
+  (`Redirect::with_errors` flashes under the form's name).
 - **Here.** `PageForm` (route middleware) records the form's page, and `page_form_errors`
   registers an `InvalidInput` renderer: for an Inertia visit, 303 to that page with only the
-  errors flashed; for any other request, 422 JSON. Routes without `PageForm` keep the
-  framework's rendering. `tests/adapter.rs` and the demo tests check it.
+  errors flashed, one joined message per key, always in the default bag; for any other
+  request, 422 JSON with the lists. On the way out `PageForm` turns a redirect into a 303 for
+  Inertia visits and into `{"redirect": target}` for other clients (keeping the cookies), and
+  answers 500 for a target that is not same-origin or is the endpoint (unless it is the form's
+  page). Routes without `PageForm` keep the framework's rendering. `tests/adapter.rs` and the
+  demo tests check it.
 
 ## 12. The Inertia page `url` is not checked
 
@@ -221,7 +241,14 @@ break it.
   `RequireXitekitHeader::under(prefix)` relies on both: global middleware runs on every request
   before the router (`laravel-rust-http-0.2.0/src/http/middleware/pipeline.rs:982-983`), and the
   router matches `request.uri().path()` as sent (`src/routing/dispatch.rs:47`) against route
-  text percent-encoded as browsers do (`src/routing/pattern.rs:208-210`). So a path routed to a
-  widget under `/_xk/dashboard/` starts with that prefix byte for byte, and the 400 for a
-  missing `X-Xitekit` comes before routing, for known and unknown widget URLs alike.
-  `the_widget_header_is_checked_before_routing` (`tests/adapter.rs`) checks it.
+  text percent-encoded as browsers do (`src/routing/pattern.rs:208-210`). So a path routed
+  under `/_xk/` starts with that prefix byte for byte, and the 400 for a missing `X-Xitekit`
+  comes before routing, for known and unknown URLs alike (D24).
+  `the_widget_header_is_checked_before_routing` (`tests/adapter.rs`) and the demo's
+  `plain_calls_under_xk_need_the_xitekit_header` check it.
+- **Partial reloads filter the props `render` gave.** inertia-laravel-rust answers
+  `X-Inertia-Partial-Data` with the requested props plus the always-prop `errors`, and leaves
+  out the rest, including `head`
+  (`inertia-laravel-rust-0.1.1/src/props/resolver.rs:104,225-239`). Since
+  `render` serializes the whole checked `Page`, the `data` of a partial reload is the same
+  checked rows. `partial_reloads_carry_only_data_and_errors` (`tests/adapter.rs`) checks it.
