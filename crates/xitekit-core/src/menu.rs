@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize, Serializer};
 
-use crate::access::{Gate, Gated, Permissions, gate_builders, visible};
+use crate::access::{Gate, Gated, Permissions, UnresolvedPermission, gate_builders};
 use crate::common::{Badge, Href};
 use crate::serde_util::{present, wire_enum};
 
@@ -140,7 +140,7 @@ pub struct MenuGroup {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub collapsed: Option<bool>,
     /// Entries.
-    #[serde(serialize_with = "visible")]
+    #[serde(serialize_with = "visible_entries")]
     pub children: Vec<MenuEntry>,
 
     #[serde(skip)]
@@ -261,6 +261,44 @@ impl MenuEntry {
     }
 }
 
+impl MenuEntry {
+    /// Whether the entry is sent: its gate passes and, for a group, at least one entry other
+    /// than a divider is sent, with or without `authorize` (an unresolved permission fails).
+    fn is_sent(&self) -> Result<bool, UnresolvedPermission> {
+        if !self.gate().check()? {
+            return Ok(false);
+        }
+        let Self::Group(group) = self else {
+            return Ok(true);
+        };
+        for child in &group.children {
+            if !matches!(child, Self::Divider(_)) && child.is_sent()? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+}
+
+/// `serialize_with` for lists of menu entries: entries that are not sent
+/// ([`MenuEntry::is_sent`]) are left out, so a group whose entries are all hidden is absent,
+/// title included, and an unresolved permission fails the serialization.
+fn visible_entries<S: Serializer>(entries: &[MenuEntry], serializer: S) -> Result<S::Ok, S::Error> {
+    use serde::ser::{Error as _, SerializeSeq as _};
+
+    let mut kept = Vec::with_capacity(entries.len());
+    for entry in entries {
+        if entry.is_sent().map_err(S::Error::custom)? {
+            kept.push(entry);
+        }
+    }
+    let mut seq = serializer.serialize_seq(Some(kept.len()))?;
+    for entry in kept {
+        seq.serialize_element(entry)?;
+    }
+    seq.end()
+}
+
 impl Gated for MenuEntry {
     fn gate(&self) -> &Gate {
         match self {
@@ -276,13 +314,13 @@ fn some_visible<S: Serializer>(
     items: &Option<Vec<MenuEntry>>,
     serializer: S,
 ) -> Result<S::Ok, S::Error> {
-    visible(items.as_deref().unwrap_or_default(), serializer)
+    visible_entries(items.as_deref().unwrap_or_default(), serializer)
 }
 
 /// The menu tree `xk.menu`. Entries the actor may not see are absent (§8.4).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
-pub struct Menu(#[serde(serialize_with = "visible")] pub Vec<MenuEntry>);
+pub struct Menu(#[serde(serialize_with = "visible_entries")] pub Vec<MenuEntry>);
 
 impl Menu {
     /// An empty menu.
@@ -341,7 +379,7 @@ impl Menu {
     }
 
     /// Resolve `.can(..)` permissions in the whole tree. Groups left without visible entries
-    /// are hidden.
+    /// are hidden (serializing leaves them out too, authorized or not).
     #[must_use]
     pub fn authorize<P: Permissions + ?Sized>(mut self, permissions: &P) -> Self {
         for entry in &mut self.0 {

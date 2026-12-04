@@ -325,6 +325,44 @@ fn menu_filters_by_permission() {
         to_json(&empty),
         json!([{"type": "item", "id": "home", "title": "Home", "href": "/"}])
     );
+
+    // Round 5 N3: the same without `authorize`: a group whose entries are all `visible_if(false)`
+    // (nested groups included), or that only has dividers or nothing, is absent, title included.
+    let unauthorized = Menu::new()
+        .item(MenuItem::new("home", "Home", "/"))
+        .group(
+            MenuGroup::new("admin", "Admin tools")
+                .entry(MenuItem::new("admin.users", "Users", "/admin/users").visible_if(false)),
+        )
+        .group(
+            MenuGroup::new("outer", "Outer tools")
+                .entry(MenuDivider::new("outer.d"))
+                .entry(
+                    MenuGroup::new("inner", "Inner tools")
+                        .entry(MenuItem::new("inner.x", "X", "/x").visible_if(false)),
+                ),
+        )
+        .group(MenuGroup::new("empty", "Empty tools"))
+        .group(MenuGroup::new("dividers", "Divider tools").entry(MenuDivider::new("d")));
+    let json = to_json(&unauthorized);
+    assert_eq!(
+        json,
+        json!([{"type": "item", "id": "home", "title": "Home", "href": "/"}])
+    );
+    assert!(!json.to_string().contains("tools"));
+    // A group with one visible entry stays, without the hidden ones.
+    let kept = Menu::new().group(
+        MenuGroup::new("g", "G")
+            .entry(MenuItem::new("g.a", "A", "/a"))
+            .entry(MenuItem::new("g.b", "B", "/b").visible_if(false)),
+    );
+    let json = to_json(&kept);
+    assert_valid("menu", None, &json);
+    assert_eq!(json[0]["children"].as_array().unwrap().len(), 1);
+    // An unresolved permission under a group still fails closed.
+    let unresolved =
+        Menu::new().group(MenuGroup::new("g", "G").entry(MenuItem::new("g.a", "A", "/a").can("x")));
+    assert!(serde_json::to_value(&unresolved).is_err());
 }
 
 #[test]

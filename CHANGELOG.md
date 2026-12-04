@@ -212,3 +212,5 @@
   or `version`, which would write the key twice and replace the checked `url`.
 - `xitekit-core`: on a form page, `Page::errors` and `Page::partial` drop the error-bag keys of
   fields that are not sent (hidden or not granted) and of their `_confirmation` inputs.
+- `xitekit-core`: a menu group without a sent entry (all hidden, only dividers, or none) is
+  left out when serialized, with or without `authorize`.
