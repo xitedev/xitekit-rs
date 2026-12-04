@@ -86,6 +86,7 @@ fn covering_type(fixture: &UnitFixture) -> Option<Roundtrip> {
         ("table-data", None) => roundtrip::<xk::TableData>,
         ("validation-error", None) => roundtrip::<xk::ValidationError>,
         ("common", Some("errorBody")) => roundtrip::<xk::ErrorBody>,
+        ("common", Some("href")) => roundtrip::<xk::Href>,
         ("common", Some("option")) => roundtrip::<xk::SelectOption>,
         ("common", Some("mask")) => roundtrip::<xk::Mask>,
         ("common", Some("clientAction")) => roundtrip::<xk::ClientAction>,
@@ -218,8 +219,8 @@ fn covered_fixtures_roundtrip() {
 /// Invalid fixtures that the Rust types reject on their own: unknown keys, wrong enums and
 /// kinds, number amounts, fractional numbers, dashboard rules (unique ids, one table source,
 /// lazy URLs under `/_xk/`, spans). Rules that tie one key to another (`rows` only on
-/// `textarea`) are left to the schema: `Field`, `Column` and `Cell` are flat. Not checked by
-/// the types: `href` schemes (`dashboard/invalid/javascript-href.json`).
+/// `textarea`) are left to the schema: `Field`, `Column` and `Cell` are flat. Every invalid
+/// `common/defs/href` fixture is rejected too.
 #[test]
 fn types_reject_invalid_fixtures_they_can_see() {
     let must_reject = [
@@ -279,10 +280,20 @@ fn types_reject_invalid_fixtures_they_can_see() {
         "dashboard/invalid/url-absolute.json",
         "dashboard/invalid/url-outside-xk.json",
         "dashboard/invalid/wrong-kind.json",
+        "dashboard/invalid/javascript-href.json",
+        "menu/invalid/js-href.json",
+        "table-data/invalid/js-href.json",
+        "common/defs/clientAction/invalid/js-url.json",
     ];
     let fixtures = unit_fixtures();
+    let hrefs: Vec<&str> = fixtures
+        .iter()
+        .filter(|f| f.rel.starts_with("common/defs/href/invalid/"))
+        .map(|f| f.rel.as_str())
+        .collect();
+    assert!(hrefs.len() >= 5);
     let mut problems = Vec::new();
-    for rel in must_reject {
+    for rel in must_reject.iter().copied().chain(hrefs) {
         let fixture = fixtures
             .iter()
             .find(|f| f.rel == rel)

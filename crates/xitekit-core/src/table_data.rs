@@ -7,7 +7,7 @@ use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
 use crate::column::TextFormat;
-use crate::common::{Key, Media};
+use crate::common::{Href, Key, Media};
 use crate::money::{Money, Phone};
 use crate::number::{SafeInt, checked, decimal_string, int_or_string, safe_u64, safe_u64_opt};
 use crate::serde_util::{present, wire_enum};
@@ -135,7 +135,7 @@ pub struct CellItem {
     pub id: Option<Key>,
     /// Link.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub href: Option<String>,
+    pub href: Option<Href>,
     /// Color token.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
@@ -173,7 +173,7 @@ pub struct Cell {
         deserialize_with = "present",
         skip_serializing_if = "Option::is_none"
     )]
-    pub href: Option<Option<String>>,
+    pub href: Option<Option<Href>>,
     /// CSS classes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub class: Option<String>,
@@ -278,7 +278,7 @@ impl Cell {
 
     /// Link.
     #[must_use]
-    pub fn href(mut self, href: impl Into<String>) -> Self {
+    pub fn href(mut self, href: impl Into<Href>) -> Self {
         self.href = Some(Some(href.into()));
         self
     }
@@ -300,7 +300,7 @@ pub struct Row {
     pub buttons: Option<Vec<String>>,
     /// Per-row hrefs of link commands.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub links: Option<BTreeMap<String, String>>,
+    pub links: Option<BTreeMap<String, Href>>,
     /// Selectable.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub selectable: Option<bool>,

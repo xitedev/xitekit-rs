@@ -775,3 +775,80 @@ fn command_fields_are_gated() {
         .collect();
     assert_eq!(names, ["note", "secret"]);
 }
+
+/// S2: every link is checked against `common.schema.json#/$defs/href` when it is serialized.
+#[test]
+fn unsafe_links_fail_closed() {
+    use xitekit_core::{Href, check_href};
+
+    let bad = [
+        "javascript:alert(1)",
+        "JAVASCRIPT:alert(1)",
+        "data:text/html,x",
+        "//evil.example",
+        "/\\evil.example",
+        "/\t/evil.example",
+        "/a\nb",
+        "/a b",
+        "/a\u{a0}b",
+        "/a\u{2028}b",
+        "/a\u{feff}b",
+        "/a\u{85}b",
+        "/a\u{7f}b",
+        "",
+        "evil.example",
+        "vbscript:x",
+    ];
+    for href in bad {
+        assert!(check_href(href).is_err(), "{href:?}");
+        assert!(Href::parse(href).is_err(), "{href:?}");
+        let checks: [(&str, serde_json::Result<Value>); 7] = [
+            (
+                "menu",
+                serde_json::to_value(Menu::new().item(MenuItem::new("x", "X", href))),
+            ),
+            ("cell", serde_json::to_value(Cell::new("x").href(href))),
+            (
+                "stat",
+                serde_json::to_value(
+                    Dashboard::new("d").widget(Widget::stat("s", "S", 1).href(href)),
+                ),
+            ),
+            (
+                "breadcrumb",
+                serde_json::to_value(Breadcrumb::link("X", href)),
+            ),
+            (
+                "command",
+                serde_json::to_value(Command::link("c", "C", href)),
+            ),
+            (
+                "redirect",
+                serde_json::to_value(auth::AuthResponse::redirect(href)),
+            ),
+            (
+                "brand",
+                serde_json::to_value(Layout::app().brand("Demo", href)),
+            ),
+        ];
+        for (what, result) in checks {
+            assert!(result.is_err(), "{what} accepted {href:?}");
+        }
+        assert!(serde_json::from_value::<Href>(json!(href)).is_err());
+    }
+    for good in [
+        "/",
+        "/admin/items?filter[status]=open",
+        "?page=2",
+        "#top",
+        "https://example.com/a%20b",
+        "http://example.com",
+        "mailto:team@example.test",
+        "tel:+380501234567",
+    ] {
+        assert!(check_href(good).is_ok(), "{good:?}");
+        assert_valid("common", Some("href"), &to_json(&Href::new(good)));
+    }
+    assert!(check_href(&format!("/{}", "a".repeat(2047))).is_ok());
+    assert!(check_href(&format!("/{}", "a".repeat(2048))).is_err());
+}

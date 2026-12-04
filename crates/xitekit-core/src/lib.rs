@@ -66,9 +66,9 @@ pub use column::{
 };
 pub use command::{Command, CommandKind, CommandScope};
 pub use common::{
-    Back, Badge, Breadcrumb, Can, ClientAction, Confirm, ConfirmDialog, FormRef, FormRefMode, Key,
-    LockedState, Mask, MaskKind, Media, ModalMode, ModalOptions, ModalSide, ModalWidth,
-    SchemaVersion, SelectOption, Target,
+    Back, Badge, Breadcrumb, Can, ClientAction, Confirm, ConfirmDialog, FormRef, FormRefMode, Href,
+    InvalidHref, Key, LockedState, Mask, MaskKind, Media, ModalMode, ModalOptions, ModalSide,
+    ModalWidth, SchemaVersion, SelectOption, Target, check_href,
 };
 pub use dashboard::{
     Dashboard, DashboardKind, DeltaUnit, Direction, Grid, InvalidDashboard, StatDelta, StatValue,

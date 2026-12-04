@@ -1,6 +1,7 @@
 //! Shared definitions from `common.schema.json`.
 
 use std::collections::BTreeMap;
+use std::fmt;
 
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -70,6 +71,152 @@ impl From<String> for Key {
     }
 }
 
+/// A link that failed the shared href rule (`common.schema.json#/$defs/href`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InvalidHref(pub String);
+
+impl fmt::Display for InvalidHref {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "`{}` is not an allowed link: use an app-relative path, `?query`, `#fragment`, \
+             http(s)://, mailto: or tel:, without whitespace or control characters",
+            self.0.escape_debug()
+        )
+    }
+}
+
+impl std::error::Error for InvalidHref {}
+
+/// Checks `href` against the rule every link in the contract shares
+/// (`common.schema.json#/$defs/href`):
+///
+/// - it starts with `/` (but not `//` or `/\`), `?`, `#`, `http://`, `https://`, `mailto:` or
+///   `tel:`, so `javascript:`, `data:`, other schemes and protocol-relative links fail;
+/// - it has no control character (C0, DEL, C1) and no whitespace anywhere, including tab, CR,
+///   LF, NBSP, U+2028 and U+FEFF (URL parsers strip tab and newline, so `/\t/host` would become
+///   `//host`); spaces are sent as `%20`;
+/// - it is 1 to 2048 characters long.
+///
+/// ```
+/// use xitekit_core::check_href;
+///
+/// assert!(check_href("/admin/items?filter[status]=open").is_ok());
+/// assert!(check_href("mailto:team@example.test").is_ok());
+/// assert!(check_href("javascript:alert(1)").is_err());
+/// assert!(check_href("//evil.example").is_err());
+/// assert!(check_href("/\t/evil.example").is_err());
+/// ```
+///
+/// # Errors
+///
+/// [`InvalidHref`] when the rule is broken.
+pub fn check_href(href: &str) -> Result<(), InvalidHref> {
+    let forbidden = |c: char| c.is_control() || c.is_whitespace() || c == '\u{feff}';
+    let length = href.chars().count();
+    let allowed_start = match href.strip_prefix('/') {
+        Some(rest) => !rest.starts_with(['/', '\\']),
+        None => ["?", "#", "http://", "https://", "mailto:", "tel:"]
+            .iter()
+            .any(|prefix| href.starts_with(prefix)),
+    };
+    if (1..=2048).contains(&length) && allowed_start && !href.chars().any(forbidden) {
+        Ok(())
+    } else {
+        Err(InvalidHref(href.to_owned()))
+    }
+}
+
+/// A link (`common.schema.json#/$defs/href`): every `href`, redirect, logo, avatar and media URL
+/// in the contract.
+///
+/// Builders accept any string; the rule ([`check_href`]) is checked when the value is
+/// serialized, which fails instead of sending `javascript:`, `data:`, `//host` or a link with
+/// control characters, and when it is deserialized.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Href(String);
+
+impl Href {
+    /// A link; checked when serialized. Use [`Href::parse`] to check it now.
+    pub fn new(href: impl Into<String>) -> Self {
+        Self(href.into())
+    }
+
+    /// A checked link.
+    ///
+    /// # Errors
+    ///
+    /// [`InvalidHref`] when `href` breaks the shared href rule.
+    pub fn parse(href: impl Into<String>) -> Result<Self, InvalidHref> {
+        let href = href.into();
+        check_href(&href)?;
+        Ok(Self(href))
+    }
+
+    /// The link.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::ops::Deref for Href {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for Href {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl From<&str> for Href {
+    fn from(value: &str) -> Self {
+        Self::new(value)
+    }
+}
+
+impl From<String> for Href {
+    fn from(value: String) -> Self {
+        Self(value)
+    }
+}
+
+impl From<&String> for Href {
+    fn from(value: &String) -> Self {
+        Self(value.clone())
+    }
+}
+
+impl PartialEq<str> for Href {
+    fn eq(&self, other: &str) -> bool {
+        self.0 == other
+    }
+}
+
+impl PartialEq<&str> for Href {
+    fn eq(&self, other: &&str) -> bool {
+        self.0 == *other
+    }
+}
+
+impl Serialize for Href {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        check_href(&self.0).map_err(serde::ser::Error::custom)?;
+        serializer.serialize_str(&self.0)
+    }
+}
+
+impl<'de> Deserialize<'de> for Href {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Self::parse(String::deserialize(deserializer)?).map_err(D::Error::custom)
+    }
+}
+
 /// `can`: UI hints computed by server policies, only booleans.
 pub type Can = BTreeMap<String, bool>;
 
@@ -81,7 +228,7 @@ pub struct Breadcrumb {
     pub title: String,
     /// Link; the last crumb usually has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub href: Option<String>,
+    pub href: Option<Href>,
 }
 
 impl Breadcrumb {
@@ -94,7 +241,7 @@ impl Breadcrumb {
     }
 
     /// A crumb with a link.
-    pub fn link(title: impl Into<String>, href: impl Into<String>) -> Self {
+    pub fn link(title: impl Into<String>, href: impl Into<Href>) -> Self {
         Self {
             title: title.into(),
             href: Some(href.into()),
@@ -107,7 +254,7 @@ impl Breadcrumb {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Back {
     /// Target.
-    pub href: String,
+    pub href: Href,
 }
 
 /// Badge `{text, color?}`.
@@ -384,7 +531,7 @@ impl FormRef {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub enum ClientAction {
     /// `{url}`.
-    Url(String),
+    Url(Href),
     /// `{event}`.
     Event(String),
 }
@@ -407,10 +554,10 @@ pub struct Media {
     /// Id.
     pub id: Key,
     /// URL.
-    pub url: String,
+    pub url: Href,
     /// Thumbnail URL.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub thumbnail: Option<String>,
+    pub thumbnail: Option<Href>,
     /// File name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,

@@ -78,7 +78,7 @@ pub struct FormModel {
 pub struct FormPage {
     /// Where to go after saving.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub redirect_after_save: Option<String>,
+    pub redirect_after_save: Option<crate::Href>,
     /// Breadcrumbs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub breadcrumbs: Option<Vec<Breadcrumb>>,

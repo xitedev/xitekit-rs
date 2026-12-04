@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize, Serializer};
 
 use crate::access::{Gate, Gated, Permissions, gate_builders, visible};
-use crate::common::Badge;
+use crate::common::{Badge, Href};
 use crate::serde_util::{present, wire_enum};
 
 wire_enum! {
@@ -28,7 +28,7 @@ pub struct MenuItem {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
     /// URL.
-    pub href: String,
+    pub href: Href,
     /// External link.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub external: Option<bool>,
@@ -64,7 +64,7 @@ gate_builders!(MenuItem);
 
 impl MenuItem {
     /// An item.
-    pub fn new(id: impl Into<String>, title: impl Into<String>, href: impl Into<String>) -> Self {
+    pub fn new(id: impl Into<String>, title: impl Into<String>, href: impl Into<Href>) -> Self {
         Self {
             id: id.into(),
             title: title.into(),
@@ -308,7 +308,7 @@ impl Menu {
                             .children
                             .as_deref_mut()
                             .is_some_and(|children| walk(children, path));
-                        let active = item.href == path || child;
+                        let active = item.href.as_str() == path || child;
                         item.active = Some(active);
                         any |= active;
                     }

@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::access::{Gate, gate_builders, visible};
-use crate::common::{Confirm, FormRef, Target};
+use crate::common::{Confirm, FormRef, Href, Target};
 use crate::field::Field;
 use crate::serde_util::wire_enum;
 
@@ -61,7 +61,7 @@ pub struct Command {
     pub class: Option<String>,
     /// `link`: fixed URL.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub href: Option<String>,
+    pub href: Option<Href>,
     /// `link`: target.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<Target>,
@@ -120,7 +120,7 @@ impl Command {
     }
 
     /// Toolbar link.
-    pub fn link(key: impl Into<String>, title: impl Into<String>, href: impl Into<String>) -> Self {
+    pub fn link(key: impl Into<String>, title: impl Into<String>, href: impl Into<Href>) -> Self {
         let mut command = Self::new(key, CommandScope::Global, CommandKind::Link).title(title);
         command.href = Some(href.into());
         command

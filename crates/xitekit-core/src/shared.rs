@@ -23,7 +23,7 @@ pub struct SharedUser {
     pub email: Option<String>,
     /// Avatar URL.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub avatar: Option<String>,
+    pub avatar: Option<crate::Href>,
 }
 
 impl SharedUser {

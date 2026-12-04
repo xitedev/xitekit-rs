@@ -329,7 +329,7 @@ pub struct StatWidget {
     pub icon: Option<String>,
     /// Link of the card.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub href: Option<String>,
+    pub href: Option<crate::Href>,
 }
 
 /// Where a `table` widget's table comes from.
@@ -468,7 +468,7 @@ impl Widget {
 
     /// Link of a stat card.
     #[must_use]
-    pub fn href(mut self, href: impl Into<String>) -> Self {
+    pub fn href(mut self, href: impl Into<crate::Href>) -> Self {
         if let WidgetKind::Stat(stat) = &mut self.kind {
             stat.href = Some(href.into());
         }

@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::common::{Back, Badge, Breadcrumb, ClientAction};
+use crate::common::{Back, Badge, Breadcrumb, ClientAction, Href};
 use crate::serde_util::wire_enum;
 
 wire_enum! {
@@ -25,10 +25,10 @@ pub struct Brand {
     pub title: String,
     /// Logo URL.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub logo: Option<String>,
+    pub logo: Option<Href>,
     /// Home link.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub href: Option<String>,
+    pub href: Option<Href>,
 }
 
 /// Topbar item.
@@ -108,7 +108,7 @@ impl Layout {
 
     /// Brand title and home link.
     #[must_use]
-    pub fn brand(mut self, title: impl Into<String>, href: impl Into<String>) -> Self {
+    pub fn brand(mut self, title: impl Into<String>, href: impl Into<Href>) -> Self {
         self.brand = Some(Brand {
             title: title.into(),
             logo: None,

@@ -42,7 +42,7 @@ pub const PROFILE_PASSWORD: &str = "/_xk/profile/password";
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AuthResponse {
     /// Target.
-    pub redirect: String,
+    pub redirect: crate::Href,
     /// Message for a toast.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
@@ -50,7 +50,7 @@ pub struct AuthResponse {
 
 impl AuthResponse {
     /// Redirect to `href`.
-    pub fn redirect(href: impl Into<String>) -> Self {
+    pub fn redirect(href: impl Into<crate::Href>) -> Self {
         Self {
             redirect: href.into(),
             message: None,
@@ -93,10 +93,10 @@ pub fn login() -> Form {
 pub struct AuthLinks {
     /// Forgot-password page.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub forgot: Option<String>,
+    pub forgot: Option<crate::Href>,
     /// Registration page.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub register: Option<String>,
+    pub register: Option<crate::Href>,
 }
 
 #[cfg(feature = "provisional-auth-links")]
@@ -109,14 +109,14 @@ impl AuthLinks {
 
     /// Link to the forgot-password page.
     #[must_use]
-    pub fn forgot(mut self, href: impl Into<String>) -> Self {
+    pub fn forgot(mut self, href: impl Into<crate::Href>) -> Self {
         self.forgot = Some(href.into());
         self
     }
 
     /// Link to the registration page.
     #[must_use]
-    pub fn register(mut self, href: impl Into<String>) -> Self {
+    pub fn register(mut self, href: impl Into<crate::Href>) -> Self {
         self.register = Some(href.into());
         self
     }
