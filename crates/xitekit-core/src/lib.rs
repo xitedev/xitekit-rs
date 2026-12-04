@@ -92,7 +92,9 @@ pub use form::{
 };
 pub use layout::{Brand, Layout, LayoutKind, PageChrome, TopbarItem};
 pub use menu::{Menu, MenuDivider, MenuEntry, MenuGroup, MenuItem, MenuMethod};
-pub use money::{Currency, ISO_4217_EDITION, InvalidMoney, Money, MoneyErrorKind, Phone};
+pub use money::{
+    Currency, ISO_4217_EDITION, InvalidMoney, MAX_PRECISION, Money, MoneyErrorKind, Phone,
+};
 pub use page::{ErrorMessages, Page, PageSchema, XITEKIT_COMPONENT, XITEKIT_ERROR_COMPONENT};
 pub use search::{SearchMode, SearchNormalizer, SearchRelation, SearchSpec, SearchStrategy};
 pub use shared::{LocaleOption, NotificationSettings, SharedProps, SharedUser, Toast, ToastType};

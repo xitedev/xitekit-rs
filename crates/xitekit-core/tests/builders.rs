@@ -2303,6 +2303,14 @@ fn masked_fields_and_money_cells() {
         assert!(serde_json::from_value::<Field>(bad).is_err());
     }
 
+    // A money column's `formatOptions.precision` is 0..=8 (round 2 N7, sibling).
+    let mut options = xitekit_core::TextFormatOptions::default();
+    options.precision = Some(8);
+    let column = Column::formatted("price", TextFormat::Money).format_options(options.clone());
+    assert_valid("column", None, &to_json(&column));
+    options.precision = Some(9);
+    assert!(serde_json::to_value(column.format_options(options)).is_err());
+
     let amount = Money::new(Decimal::new(1250, 2), Currency::new("UAH").unwrap()).unwrap();
     let mut cell = Cell::money(amount, "12,50 ₴");
     assert_valid("table-data", Some("cell"), &to_json(&cell));

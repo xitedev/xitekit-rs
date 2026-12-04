@@ -273,6 +273,13 @@ impl Column {
                 bad.escape_debug()
             ));
         }
+        if let Some(precision) = self.format_options.as_ref().and_then(|o| o.precision)
+            && precision > 8
+        {
+            return Some(format!(
+                "column `{name}`: `formatOptions.precision` {precision} is above 8"
+            ));
+        }
         if self.revealable == Some(true) && !self.is_masked() {
             return Some(format!("column `{name}` is revealable but not masked"));
         }

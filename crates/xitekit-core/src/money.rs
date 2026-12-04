@@ -203,6 +203,9 @@ pub enum MoneyErrorKind {
     /// `scale_exceeds_precision`: the amount has more significant fraction digits than the
     /// scale allows, so it would have to be rounded.
     ScaleExceedsPrecision,
+    /// `invalid_precision` (not a spec code): a `precision` below the currency's minor unit or
+    /// above 8 (`precision` in `column.schema.json` and `field.schema.json`).
+    InvalidPrecision,
 }
 
 impl MoneyErrorKind {
@@ -213,6 +216,7 @@ impl MoneyErrorKind {
             Self::InvalidAmount => "invalid_amount",
             Self::InvalidCurrency => "invalid_currency",
             Self::ScaleExceedsPrecision => "scale_exceeds_precision",
+            Self::InvalidPrecision => "invalid_precision",
         }
     }
 }
@@ -358,6 +362,10 @@ fn at_scale(amount: Decimal, scale: u32) -> Result<Decimal, InvalidMoney> {
     Ok(scaled)
 }
 
+/// The largest `precision` a money column or field declares (`column.schema.json`,
+/// `field.schema.json`).
+pub const MAX_PRECISION: u32 = 8;
+
 /// Money `{amount, currency}`: `amount` is a decimal string in major units, never a number.
 ///
 /// The amount is always at the canonical scale of its currency, the ISO 4217 minor unit (spec
@@ -378,7 +386,7 @@ fn at_scale(amount: Decimal, scale: u32) -> Result<Decimal, InvalidMoney> {
 /// );
 /// assert_eq!(Money::new(Decimal::new(12000, 1), Currency::JPY).unwrap().amount_string(), "1200");
 /// assert!(Money::new(Decimal::new(12505, 3), Currency::USD).is_err());
-/// assert_eq!(Money::round(Decimal::new(12505, 3), Currency::USD).amount_string(), "12.50");
+/// assert_eq!(Money::round(Decimal::new(12505, 3), Currency::USD).unwrap().amount_string(), "12.50");
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Money {
@@ -398,16 +406,27 @@ impl Money {
     }
 
     /// Money with exactly `precision` fraction digits, for a column or field that declares
-    /// `precision`.
+    /// `precision`: from the currency's minor unit up to [`MAX_PRECISION`].
     ///
     /// # Errors
     ///
-    /// `scale_exceeds_precision` when the amount has more significant fraction digits.
+    /// `scale_exceeds_precision` when the amount has more significant fraction digits, and
+    /// `invalid_precision` when `precision` is below the minor unit (`12` USD at precision 0
+    /// would not be canonical) or above [`MAX_PRECISION`].
     pub fn with_precision(
         amount: Decimal,
         currency: Currency,
         precision: u32,
     ) -> Result<Self, InvalidMoney> {
+        if precision < currency.minor_unit() || precision > MAX_PRECISION {
+            return Err(InvalidMoney::new(
+                MoneyErrorKind::InvalidPrecision,
+                format!(
+                    "precision {precision} is outside {}..={MAX_PRECISION} for {currency}",
+                    currency.minor_unit()
+                ),
+            ));
+        }
         Ok(Self {
             amount: at_scale(amount, precision)?,
             currency,
@@ -416,15 +435,16 @@ impl Money {
 
     /// Money at the canonical scale of `currency`, rounding HALF_EVEN when the amount has more
     /// fraction digits (the spec's rounding for money division and conversion).
-    #[must_use]
-    pub fn round(amount: Decimal, currency: Currency) -> Self {
+    ///
+    /// # Errors
+    ///
+    /// `invalid_amount` when the rounded amount cannot be written at the currency's scale: a
+    /// `Decimal` holds 28 significant digits, so an amount within a few digits of
+    /// `Decimal::MAX` has no room for the fraction digits.
+    pub fn round(amount: Decimal, currency: Currency) -> Result<Self, InvalidMoney> {
         let scale = currency.minor_unit();
         let rounded = amount.round_dp_with_strategy(scale, RoundingStrategy::MidpointNearestEven);
-        // Rounded to `scale` digits, so this cannot fail for amounts a `Decimal` holds.
-        Self::new(rounded, currency).unwrap_or(Self {
-            amount: rounded,
-            currency,
-        })
+        Self::new(rounded, currency)
     }
 
     /// The spec's `canonicalize` operation (`fixtures/money/canonicalize`): input grammar
@@ -470,11 +490,17 @@ impl Money {
     ///
     /// Fails for anything `money.schema.json` rejects (a leading `+` or zero, an exponent,
     /// grouping, a comma, negative zero), for a currency without a minor unit, and for an
-    /// amount below the canonical scale (`"12.5"` USD); a larger scale is kept, as a declared
-    /// `precision` allows.
+    /// amount below the canonical scale (`"12.5"` USD); a larger scale up to [`MAX_PRECISION`]
+    /// is kept, as a declared `precision` allows.
     pub fn parse(amount: &str, currency: &str) -> Result<Self, InvalidMoney> {
         let currency = Currency::new(currency)?;
         let value = parse_amount(amount)?;
+        if value.scale() > MAX_PRECISION {
+            return Err(InvalidMoney::new(
+                MoneyErrorKind::ScaleExceedsPrecision,
+                format!("`{amount}` has more than {MAX_PRECISION} fraction digits"),
+            ));
+        }
         if value.scale() < currency.minor_unit() {
             return Err(InvalidMoney::new(
                 MoneyErrorKind::InvalidAmount,
@@ -616,12 +642,60 @@ mod tests {
             Err(MoneyErrorKind::ScaleExceedsPrecision)
         );
         assert_eq!(
-            Money::round(Decimal::new(125, 3), Currency::UAH).amount_string(),
+            Money::round(Decimal::new(125, 3), Currency::UAH)
+                .unwrap()
+                .amount_string(),
             "0.12"
         );
         assert_eq!(
-            Money::round(Decimal::new(135, 3), Currency::UAH).amount_string(),
+            Money::round(Decimal::new(135, 3), Currency::UAH)
+                .unwrap()
+                .amount_string(),
             "0.14"
+        );
+    }
+
+    /// Round 2 N7: rounding that cannot reach the currency scale fails instead of returning an
+    /// amount off the scale, and `precision` stays within minor unit..=8.
+    #[test]
+    fn edge_cases_fail_instead_of_leaving_the_scale() {
+        let kind = |result: Result<Money, InvalidMoney>| {
+            result.map(|m| m.amount_string()).map_err(|e| e.kind())
+        };
+        assert_eq!(
+            kind(Money::round(Decimal::MAX, Currency::USD)),
+            Err(MoneyErrorKind::InvalidAmount)
+        );
+        assert_eq!(
+            kind(Money::round(Decimal::MIN, Currency::USD)),
+            Err(MoneyErrorKind::InvalidAmount)
+        );
+        assert_eq!(
+            kind(Money::round(Decimal::MAX, Currency::JPY)),
+            Ok("79228162514264337593543950335".into())
+        );
+        for (precision, ok) in [(0, false), (1, false), (2, true), (8, true), (9, false)] {
+            let result = Money::with_precision(Decimal::new(12, 0), Currency::USD, precision);
+            assert_eq!(result.is_ok(), ok, "{precision}");
+            if !ok {
+                assert_eq!(result.unwrap_err().kind(), MoneyErrorKind::InvalidPrecision);
+            }
+        }
+        assert_eq!(
+            kind(Money::with_precision(Decimal::new(12, 0), Currency::JPY, 0)),
+            Ok("12".into())
+        );
+        assert_eq!(
+            kind(Money::canonicalize("1.5", "USD", Some(1))),
+            Err(MoneyErrorKind::InvalidPrecision)
+        );
+        assert_eq!(
+            kind(Money::parse("1.12345678", "USD")),
+            Ok("1.12345678".into())
+        );
+        assert_eq!(
+            kind(Money::parse("1.123456789", "USD")),
+            Err(MoneyErrorKind::ScaleExceedsPrecision)
         );
     }
 
