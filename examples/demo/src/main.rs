@@ -104,6 +104,9 @@ fn main() -> ExitCode {
             auth.discover(env!("CARGO_CRATE_NAME"));
         })
         .with_middleware(|middleware, _| {
+            // Keep passwords posted as `{values: {password}}` untrimmed (the default global
+            // `TrimStrings` only spares top-level password inputs).
+            middleware.replace(xitekit_laravel_rust::trim_strings());
             middleware.web(|web| {
                 web.append(inertia::middleware(HandleInertiaRequests));
             });

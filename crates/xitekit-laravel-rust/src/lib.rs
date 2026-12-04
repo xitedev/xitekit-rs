@@ -37,6 +37,7 @@
 //! }
 //! ```
 
+use laravel::http::middleware::TrimStrings;
 use laravel::http::{Middleware, Next, Request, Response};
 use laravel::inertia::{self, Props};
 use laravel::validation::InvalidInput;
@@ -107,6 +108,57 @@ pub fn invalid(error: &ValidationError) -> laravel::Error {
     input.into()
 }
 
+/// Input paths of the password inputs in a xitekit save body, never trimmed by [`trim_strings`].
+///
+/// The spec presets name their password inputs `password`, `password_confirmation` (the
+/// confirmation of a `confirmation: true` input) and `current_password`; `currentPassword` is
+/// the other spelling the spec's label rules accept. The renderer posts them under `values`.
+pub const PASSWORD_VALUES: [&str; 5] = [
+    "values.password",
+    "values.password_confirmation",
+    "values.current_password",
+    "values.currentPassword",
+    "values.currentPassword_confirmation",
+];
+
+/// laravel-rust's `TrimStrings`, configured for xitekit forms: passwords posted inside `values`
+/// are never trimmed ([`PASSWORD_VALUES`]).
+///
+/// The global `TrimStrings` runs before route middleware and only spares the top-level
+/// `password`, `password_confirmation` and `current_password`. A xitekit form posts
+/// `{values: {password}}`, so with the default middleware `values.password` is trimmed before
+/// [`FormValues`] moves it to the top level, and a password with leading or trailing spaces
+/// silently changes. Replace the global middleware with this one:
+///
+/// ```no_run
+/// use laravel::prelude::*;
+///
+/// Application::configure().with_middleware(|middleware, _| {
+///     middleware.replace(xitekit_laravel_rust::trim_strings());
+/// });
+/// ```
+///
+/// For password inputs with other names, use [`trim_strings_except`].
+#[must_use]
+pub fn trim_strings() -> TrimStrings {
+    trim_strings_except(std::iter::empty::<String>())
+}
+
+/// [`trim_strings`] that also leaves `fields` (dot-notation input paths, such as
+/// `values.pin`) untrimmed.
+pub fn trim_strings_except<I, S>(fields: I) -> TrimStrings
+where
+    I: IntoIterator<Item = S>,
+    S: Into<String>,
+{
+    TrimStrings::except(
+        PASSWORD_VALUES
+            .into_iter()
+            .map(str::to_owned)
+            .chain(fields.into_iter().map(Into::into)),
+    )
+}
+
 /// Route middleware that accepts the xitekit save body (`form.schema.json#/$defs/saveRequest`).
 ///
 /// The renderer posts `{values: {email, password, ..}, updatedAt?, locked?}`. This middleware
@@ -114,6 +166,10 @@ pub fn invalid(error: &ValidationError) -> laravel::Error {
 /// input, so `Valid<Login>` and `Auth::attempt` see `email` and `password` and their errors use
 /// the field names the form declared (spec 422 keys, §5, Q7). A key in `values` replaces a
 /// top-level key with the same name. Bodies without a `values` object pass through unchanged.
+///
+/// Input transforms run in the order their middleware ran, so the global `TrimStrings` has
+/// already trimmed `values.*` by the time this one moves the keys: install [`trim_strings`]
+/// instead of the default, or passwords lose their leading and trailing whitespace.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct FormValues;
 
