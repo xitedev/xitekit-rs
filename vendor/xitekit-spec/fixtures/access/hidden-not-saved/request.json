@@ -1,0 +1,43 @@
+{
+  "steps": [
+    {
+      "id": "open",
+      "method": "GET",
+      "url": "/_xk/form/items.edit?key=1"
+    },
+    {
+      "body": {
+        "changed": "status",
+        "values": {
+          "discount_note": null,
+          "status": "published"
+        }
+      },
+      "id": "resolve",
+      "method": "POST",
+      "url": "/_xk/form/items.edit/resolve"
+    },
+    {
+      "body": {
+        "values": {
+          "discount_note": "Spring sale",
+          "status": "draft"
+        }
+      },
+      "id": "save-hidden",
+      "method": "PUT",
+      "url": "/_xk/form/items.edit/1"
+    },
+    {
+      "body": {
+        "values": {
+          "discount_note": "",
+          "status": "published"
+        }
+      },
+      "id": "save-visible-empty",
+      "method": "PUT",
+      "url": "/_xk/form/items.edit/1"
+    }
+  ]
+}

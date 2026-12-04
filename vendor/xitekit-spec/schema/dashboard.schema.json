@@ -1,0 +1,497 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.3.0-alpha.0/schema/dashboard.schema.json",
+  "title": "Dashboard",
+  "description": "Dashboard page (`kind: \"dashboard\"`, docs/dashboard.md): a page payload like `table` and `form`, holding an ordered list of widgets. A widget the actor may not see is absent, never flagged; an empty `widgets` list is valid. There is no access key on the wire. Widget ids are unique within the page, and so are the `table.id` values of embedded tables; every `span` is <= `grid.cols` (12 without `grid`). `check:schema` checks these rules, which JSON Schema cannot express.",
+  "type": "object",
+  "required": [
+    "$v",
+    "kind",
+    "id",
+    "widgets"
+  ],
+  "properties": {
+    "$v": {
+      "$ref": "common.schema.json#/$defs/schemaVersion"
+    },
+    "kind": {
+      "const": "dashboard"
+    },
+    "id": {
+      "description": "Stable key of the dashboard page.",
+      "$ref": "common.schema.json#/$defs/identifier"
+    },
+    "title": {
+      "description": "Server-localized title, not empty. Without it the client shows `ui.dashboard.title`.",
+      "allOf": [
+        {
+          "$ref": "common.schema.json#/$defs/plainText"
+        },
+        {
+          "type": "string",
+          "minLength": 1
+        }
+      ]
+    },
+    "description": {
+      "$ref": "common.schema.json#/$defs/plainText"
+    },
+    "grid": {
+      "$ref": "#/$defs/grid"
+    },
+    "widgets": {
+      "description": "Widgets in display order, already filtered for the actor. May be empty.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/widget"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "grid": {
+      "title": "DashboardGrid",
+      "description": "Widget grid on wide screens. `cols` is the number of columns every widget `span` is measured in; without `grid` it is 12. The client may reflow to fewer columns on narrow screens, keeping the proportions.",
+      "type": "object",
+      "required": [
+        "cols"
+      ],
+      "properties": {
+        "cols": {
+          "description": "Number of columns of the widget grid, 1–12. Every `span` on the page counts in these columns and must be <= `cols` (checked by `check:schema`; JSON Schema cannot compare the two).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12
+        }
+      },
+      "additionalProperties": false
+    },
+    "widget": {
+      "title": "DashboardWidget",
+      "description": "One widget, discriminated by `type`. An unknown `type` is invalid.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/stat"
+        },
+        {
+          "$ref": "#/$defs/table"
+        }
+      ]
+    },
+    "stat": {
+      "title": "StatWidget",
+      "description": "A single figure with an optional change indicator. The client formats `value` (and `delta.value`) with the display locale; there is no `formatted` key. A stat the actor may not see, or whose figure derives from a value the actor would only see masked, is absent: stats are hidden, never masked.",
+      "type": "object",
+      "required": [
+        "type",
+        "id",
+        "label",
+        "value"
+      ],
+      "properties": {
+        "type": {
+          "const": "stat"
+        },
+        "id": {
+          "$ref": "common.schema.json#/$defs/identifier"
+        },
+        "label": {
+          "description": "Server-localized label, not empty.",
+          "allOf": [
+            {
+              "$ref": "common.schema.json#/$defs/plainText"
+            },
+            {
+              "type": "string",
+              "minLength": 1
+            }
+          ]
+        },
+        "value": {
+          "$ref": "#/$defs/statValue"
+        },
+        "delta": {
+          "$ref": "#/$defs/delta"
+        },
+        "icon": {
+          "$ref": "common.schema.json#/$defs/icon"
+        },
+        "href": {
+          "description": "Where the card links to, e.g. the filtered table behind the figure.",
+          "$ref": "common.schema.json#/$defs/href"
+        },
+        "span": {
+          "description": "Columns of the page grid the widget covers, measured in `grid.cols` (12 when `grid` is absent); 1 <= span <= cols. A span wider than `cols` is invalid (checked by `check:schema`). Without `span` the renderer picks the width.",
+          "$ref": "common.schema.json#/$defs/size"
+        }
+      },
+      "allOf": [
+        {
+          "description": "A delta without `unit` on a money stat is an amount in the stat's currency, a non-negative `money.schema.json#/$defs/amount` string at the canonical currency scale. Every other delta value follows the number rule: a non-negative safe integer or a non-negative canonical `decimal`.",
+          "if": {
+            "required": [
+              "value",
+              "delta"
+            ],
+            "properties": {
+              "value": {
+                "type": "object"
+              },
+              "delta": {
+                "type": "object",
+                "not": {
+                  "required": [
+                    "unit"
+                  ]
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "delta": {
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "$ref": "#/$defs/moneyMagnitude"
+                  }
+                }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "delta": {
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "$ref": "#/$defs/numberMagnitude"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "additionalProperties": false
+    },
+    "statValue": {
+      "title": "StatValue",
+      "description": "The figure, in exactly one encoding (docs/decisions.md, D19): an integer is a JSON number within the safe range (`common.schema.json#/$defs/safeInteger`); a non-integral figure is a canonical decimal string (`common.schema.json#/$defs/decimal`: `\"3.75\"`; `\"128\"`, `\"128.0\"` and `\"3.750\"` are invalid); money is `{amount, currency}` with the amount at the canonical currency scale (ISO 4217 minor unit, decision S4; a stat has no `precision`). A fractional JSON number, an integer above 2^53-1 and exponent forms are invalid.",
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/safeInteger"
+        },
+        {
+          "$ref": "common.schema.json#/$defs/decimal"
+        },
+        {
+          "$ref": "money.schema.json"
+        }
+      ]
+    },
+    "delta": {
+      "title": "StatDelta",
+      "description": "Change against a comparison period chosen by the server. `value` is the magnitude, never negative; the sign is `direction`. It follows the value rule of the stat (D19): a non-negative safe integer or non-negative canonical decimal string, or, for a money stat without `unit`, a non-negative money amount string at the canonical currency scale (`\"430.00\"` USD). With `unit: \"percent\"` the value is a percentage (`\"12.5\"` is 12.5 %); without `unit` it is in the unit of the stat value. `up` and `down` need a non-zero magnitude; `flat` may carry a small non-zero change the server considers negligible. `tone` says whether the change is good or bad and is independent of `direction` (rising costs are `up` and `danger`); without it the tone is `neutral`. Tone `danger` corresponds to notification `type: \"error\"`.",
+      "type": "object",
+      "required": [
+        "value",
+        "direction"
+      ],
+      "properties": {
+        "value": {
+          "$ref": "#/$defs/deltaMagnitude"
+        },
+        "direction": {
+          "enum": [
+            "up",
+            "down",
+            "flat"
+          ]
+        },
+        "tone": {
+          "$ref": "#/$defs/tone"
+        },
+        "unit": {
+          "enum": [
+            "percent"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "description": "`up` and `down` need a non-zero magnitude.",
+          "if": {
+            "required": [
+              "direction"
+            ],
+            "properties": {
+              "direction": {
+                "enum": [
+                  "up",
+                  "down"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "not": {
+                  "$ref": "#/$defs/zeroMagnitude"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "additionalProperties": false
+    },
+    "deltaMagnitude": {
+      "title": "StatDeltaMagnitude",
+      "description": "Non-negative magnitude of a delta: a safe integer, a canonical decimal string, or a money amount string. The stat narrows it (`#/$defs/stat`).",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/numberMagnitude"
+        },
+        {
+          "$ref": "#/$defs/moneyMagnitude"
+        }
+      ]
+    },
+    "numberMagnitude": {
+      "title": "NumberMagnitude",
+      "description": "Non-negative figure under the number rule (D19): an integer from 0 to 2^53-1, or a positive canonical decimal string.",
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "common.schema.json#/$defs/decimal"
+            },
+            {
+              "type": "string",
+              "pattern": "^[0-9]"
+            }
+          ]
+        }
+      ]
+    },
+    "moneyMagnitude": {
+      "title": "MoneyMagnitude",
+      "description": "Non-negative money amount string (`money.schema.json#/$defs/amount`) at the canonical scale of the stat's currency.",
+      "allOf": [
+        {
+          "$ref": "money.schema.json#/$defs/amount"
+        },
+        {
+          "type": "string",
+          "pattern": "^[0-9]"
+        }
+      ]
+    },
+    "zeroMagnitude": {
+      "title": "ZeroMagnitude",
+      "description": "A zero magnitude in any allowed encoding: `0` or a money amount such as `\"0\"` or `\"0.00\"`.",
+      "anyOf": [
+        {
+          "const": 0
+        },
+        {
+          "type": "string",
+          "pattern": "^0(\\.0+)?$"
+        }
+      ]
+    },
+    "tone": {
+      "title": "Tone",
+      "description": "Semantic tone of an indicator; the renderer maps it to its palette.",
+      "enum": [
+        "success",
+        "danger",
+        "warning",
+        "neutral",
+        "info"
+      ]
+    },
+    "table": {
+      "title": "TableWidget",
+      "description": "A table inside the dashboard: either embedded (`table` with its first page in `data`) or loaded lazily from `url`, never both. Every table rule applies unchanged: scoping, hidden and masked columns, 403/404 bodies, and selection scope by `table.id` plus actor; the widget's `table.id` is never the id of a full-page table (D17). Interactive controls are opt-in per widget through `features` (`#/$defs/tableFeatures`); without it the widget is a read-only first page with row links, row commands and reveal.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/embeddedTable"
+        },
+        {
+          "$ref": "#/$defs/lazyTable"
+        }
+      ]
+    },
+    "embeddedTable": {
+      "title": "EmbeddedTableWidget",
+      "description": "Table widget with the table schema and its first page inline.",
+      "type": "object",
+      "required": [
+        "type",
+        "id",
+        "table",
+        "data"
+      ],
+      "properties": {
+        "type": {
+          "const": "table"
+        },
+        "id": {
+          "$ref": "common.schema.json#/$defs/identifier"
+        },
+        "title": {
+          "description": "Server-localized widget title, not empty.",
+          "allOf": [
+            {
+              "$ref": "common.schema.json#/$defs/plainText"
+            },
+            {
+              "type": "string",
+              "minLength": 1
+            }
+          ]
+        },
+        "span": {
+          "description": "Columns of the page grid the widget covers, measured in `grid.cols` (12 when `grid` is absent); 1 <= span <= cols. A span wider than `cols` is invalid (checked by `check:schema`). Without `span` the renderer picks the width.",
+          "$ref": "common.schema.json#/$defs/size"
+        },
+        "features": {
+          "description": "Embedded widgets have no URL to re-query, so only `selection` may be switched on; `pagination`, `sort`, `filters` and `search` need a lazy widget.",
+          "allOf": [
+            {
+              "$ref": "#/$defs/tableFeatures"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "pagination": {
+                  "const": false
+                },
+                "sort": {
+                  "const": false
+                },
+                "filters": {
+                  "const": false
+                },
+                "search": {
+                  "const": false
+                }
+              }
+            }
+          ]
+        },
+        "table": {
+          "$ref": "table.schema.json"
+        },
+        "data": {
+          "description": "Rows and meta of the embedded table, as for a table page.",
+          "$ref": "table-data.schema.json"
+        }
+      },
+      "additionalProperties": false
+    },
+    "lazyTable": {
+      "title": "LazyTableWidget",
+      "description": "Table widget loaded by the client with `GET {url}` after the page renders.",
+      "type": "object",
+      "required": [
+        "type",
+        "id",
+        "url"
+      ],
+      "properties": {
+        "type": {
+          "const": "table"
+        },
+        "id": {
+          "$ref": "common.schema.json#/$defs/identifier"
+        },
+        "title": {
+          "description": "Server-localized widget title, not empty.",
+          "allOf": [
+            {
+              "$ref": "common.schema.json#/$defs/plainText"
+            },
+            {
+              "type": "string",
+              "minLength": 1
+            }
+          ]
+        },
+        "span": {
+          "description": "Columns of the page grid the widget covers, measured in `grid.cols` (12 when `grid` is absent); 1 <= span <= cols. A span wider than `cols` is invalid (checked by `check:schema`). Without `span` the renderer picks the width.",
+          "$ref": "common.schema.json#/$defs/size"
+        },
+        "features": {
+          "$ref": "#/$defs/tableFeatures"
+        },
+        "url": {
+          "$ref": "#/$defs/widgetUrl"
+        }
+      },
+      "additionalProperties": false
+    },
+    "tableFeatures": {
+      "title": "TableWidgetFeatures",
+      "description": "Opt-in interactive controls of a table widget; every flag defaults to `false`, and an absent `features` means all off. With a flag off the client MUST NOT render that control and the server MUST NOT require it: it serves the first page with the table's default sort, no filters and no search, and ignores the matching query parameters on the lazy `url` (`page` and `perPage`; `sort`; `filter[...]`; `search`, `search[...]` and `strict`), listing each in `meta.ignored` with reason `disabled`. With a flag on, the client sends that state as query parameters on the lazy `url` under the table URL contract (§8.1) and replaces the widget's page with the answer. Row links, row commands and reveal work regardless of the flags. Bulk commands, the row checkboxes and `meta.selection` are used only with `selection: true`; selection state stays keyed by `table.id` plus actor (Q17).",
+      "type": "object",
+      "properties": {
+        "pagination": {
+          "type": "boolean"
+        },
+        "sort": {
+          "type": "boolean"
+        },
+        "filters": {
+          "type": "boolean"
+        },
+        "search": {
+          "type": "boolean"
+        },
+        "selection": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "widgetUrl": {
+      "title": "WidgetUrl",
+      "description": "Same-origin absolute path under `/_xk/` for a lazily loaded widget, without query or fragment. Segment-wise (`common.schema.json#/$defs/endpoint`): no `.` or `..` segment, no empty segment (`//`), no `%` at all (so no `%2e`, `%2f` or `%5c`), no `\\`, no whitespace or control characters; the first segment is exactly `_xk` and the next one starts with `a-z` or `0-9`. A URL parser therefore cannot resolve it outside `/_xk/`. Transport: docs/dashboard.md, lazy widget transport. `GET` answers 200 with `#/$defs/tableWidgetResponse`, or 403/404 with an empty body or `common.schema.json#/$defs/errorBody`.",
+      "allOf": [
+        {
+          "$ref": "common.schema.json#/$defs/endpoint"
+        },
+        {
+          "type": "string",
+          "pattern": "^/_xk/[a-z0-9][A-Za-z0-9._~-]*(/(?!\\.\\.?(/|$))[A-Za-z0-9._~-]+)*$"
+        }
+      ]
+    },
+    "tableWidgetResponse": {
+      "title": "TableWidgetResponse",
+      "description": "Body of `GET {url}` for a lazy table widget: the table schema and its first page, the same pair an embedded widget carries.",
+      "type": "object",
+      "required": [
+        "table",
+        "data"
+      ],
+      "properties": {
+        "table": {
+          "$ref": "table.schema.json"
+        },
+        "data": {
+          "$ref": "table-data.schema.json"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

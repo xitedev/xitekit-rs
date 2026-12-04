@@ -1,0 +1,24 @@
+{
+  "steps": [
+    {
+      "id": "bad-date",
+      "method": "GET",
+      "url": "/items?filter[updatedAt][from]=2026-13-45"
+    },
+    {
+      "id": "inverted-range",
+      "method": "GET",
+      "url": "/items?filter[updatedAt][from]=2026-12-31&filter[updatedAt][to]=2026-01-01"
+    },
+    {
+      "id": "bad-option",
+      "method": "GET",
+      "url": "/items?filter[status]=bogus"
+    },
+    {
+      "id": "legacy",
+      "method": "GET",
+      "url": "/items?sort=id&filter=status:draft;team_id:20"
+    }
+  ]
+}

@@ -1,0 +1,819 @@
+//! Table schema (`table.schema.json`).
+//!
+//! Filters and the `relation`, `media`, `stack` and `component` columns are deferred.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde::ser::Error as _;
+use serde::{Deserialize, Serialize, Serializer};
+
+use crate::access::{Gated, Permissions, UnresolvedPermission, visible};
+use crate::column::Column;
+use crate::command::{Command, CommandKind, CommandScope};
+use crate::common::{Breadcrumb, Can, FormRef, SchemaVersion, is_endpoint};
+use crate::search::SearchSpec;
+use crate::serde_util::wire_enum;
+use crate::table_data::{IgnoreReason, IgnoredParam, TableData};
+
+wire_enum! {
+    /// The table `kind`, always `table`.
+    pub enum TableKind {
+        /// `table`.
+        Table = "table",
+    }
+}
+
+/// Sorting.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
+pub struct TableSort {
+    /// Default sort expression, e.g. `-id`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default: Option<String>,
+    /// Keys accepted in `sort=`.
+    pub allowed: Vec<String>,
+}
+
+wire_enum! {
+    /// Pagination mode.
+    pub enum PaginationMode {
+        /// Page numbers.
+        Numbered = "numbered",
+        /// Previous / next.
+        Simple = "simple",
+    }
+}
+
+/// Pagination.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
+pub struct Pagination {
+    /// Rows per page (1..=500).
+    pub per_page: u32,
+    /// Choices.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub per_page_options: Option<Vec<u32>>,
+    /// Mode.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<PaginationMode>,
+}
+
+/// Toolbar and row buttons.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
+pub struct TableButtons {
+    /// Toolbar (`scope: global`).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "some_visible"
+    )]
+    pub global: Option<Vec<Command>>,
+    /// Per row (`scope: row`).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "some_visible"
+    )]
+    pub row: Option<Vec<Command>>,
+}
+
+#[allow(clippy::ref_option)]
+fn some_visible<S: serde::Serializer>(
+    items: &Option<Vec<Command>>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    visible(items.as_deref().unwrap_or_default(), serializer)
+}
+
+/// A table schema (§2). Data travels separately as [`crate::TableData`].
+///
+/// A column hidden with `.can(..)` / `.visible_if(..)` is absent everywhere (§6a.2): from
+/// `columns`, from `sort.allowed` and `sort.default`, from the SearchSpec, and from the cells of
+/// the table's data when it is sent through [`crate::Page::table`], [`crate::Widget::table`] or
+/// [`crate::TableWidgetResponse`] (see [`Table::visible_data`]). A table left without any
+/// visible column fails to serialize (`columns` needs at least one entry).
+///
+/// The same rules are checked when a table is read: a plain endpoint path, at least one
+/// column, names and paths in `sort` and `search`, no masked column there, declared search keys.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+// `remote = "Self"`: the derived `Deserialize` becomes an inherent function, wrapped by the
+// checked impl.
+#[serde(remote = "Self", rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
+pub struct Table {
+    /// `$v`.
+    #[serde(rename = "$v")]
+    pub v: SchemaVersion,
+    /// Always `table`.
+    pub kind: TableKind,
+    /// Stable identifier.
+    pub id: String,
+    /// Title.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// Endpoint path.
+    pub endpoint: String,
+    /// Policy hints.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub can: Option<Can>,
+    /// Create form.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub create_form: Option<FormRef>,
+    /// Edit form.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edit_form: Option<FormRef>,
+    /// Columns (at least one).
+    #[serde(serialize_with = "visible")]
+    pub columns: Vec<Column>,
+    /// Search.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub search: Option<SearchSpec>,
+    /// Sorting.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sort: Option<TableSort>,
+    /// Pagination.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pagination: Option<Pagination>,
+    /// Buttons.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub buttons: Option<TableButtons>,
+    /// Bulk actions.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "some_visible"
+    )]
+    pub actions: Option<Vec<Command>>,
+    /// Rows can be selected.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub selectable: Option<bool>,
+    /// Rows can be reordered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sortable_rows: Option<bool>,
+    /// Breadcrumbs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub breadcrumbs: Option<Vec<Breadcrumb>>,
+    /// i18n namespace.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub i18n: Option<String>,
+}
+
+impl Table {
+    /// A table without columns yet. Its endpoint is `/_xk/table/{id}`.
+    pub fn new(id: impl Into<String>) -> Self {
+        let id = id.into();
+        Self {
+            v: SchemaVersion,
+            kind: TableKind::Table,
+            endpoint: format!("/_xk/table/{id}"),
+            id,
+            title: None,
+            can: None,
+            create_form: None,
+            edit_form: None,
+            columns: Vec::new(),
+            search: None,
+            sort: None,
+            pagination: None,
+            buttons: None,
+            actions: None,
+            selectable: None,
+            sortable_rows: None,
+            breadcrumbs: None,
+            i18n: None,
+        }
+    }
+
+    /// Endpoint path.
+    #[must_use]
+    pub fn endpoint(mut self, endpoint: impl Into<String>) -> Self {
+        self.endpoint = endpoint.into();
+        self
+    }
+
+    /// Title.
+    #[must_use]
+    pub fn title(mut self, title: impl Into<String>) -> Self {
+        self.title = Some(title.into());
+        self
+    }
+
+    /// Add a column.
+    #[must_use]
+    pub fn column(mut self, column: Column) -> Self {
+        self.columns.push(column);
+        self
+    }
+
+    /// Search.
+    #[must_use]
+    pub fn search(mut self, search: SearchSpec) -> Self {
+        self.search = Some(search);
+        self
+    }
+
+    /// Sorting: default expression and allowed keys.
+    #[must_use]
+    pub fn sort(
+        mut self,
+        default: impl Into<String>,
+        allowed: impl IntoIterator<Item = impl Into<String>>,
+    ) -> Self {
+        self.sort = Some(TableSort {
+            default: Some(default.into()),
+            allowed: allowed.into_iter().map(Into::into).collect(),
+        });
+        self
+    }
+
+    /// Rows per page.
+    #[must_use]
+    pub fn per_page(mut self, per_page: u32) -> Self {
+        self.pagination = Some(Pagination {
+            per_page,
+            per_page_options: None,
+            mode: None,
+        });
+        self
+    }
+
+    /// Add a command to `buttons.global`, `buttons.row` or `actions` by its scope.
+    #[must_use]
+    pub fn command(mut self, command: Command) -> Self {
+        let list = match command.scope {
+            CommandScope::Global => self
+                .buttons
+                .get_or_insert_with(TableButtons::default)
+                .global
+                .get_or_insert_with(Vec::new),
+            CommandScope::Row => self
+                .buttons
+                .get_or_insert_with(TableButtons::default)
+                .row
+                .get_or_insert_with(Vec::new),
+            CommandScope::Bulk => self.actions.get_or_insert_with(Vec::new),
+        };
+        list.push(command);
+        self
+    }
+
+    /// A `can` hint.
+    #[must_use]
+    pub fn can(mut self, ability: impl Into<String>, allowed: bool) -> Self {
+        self.can
+            .get_or_insert_with(Can::new)
+            .insert(ability.into(), allowed);
+        self
+    }
+
+    /// Breadcrumbs.
+    #[must_use]
+    pub fn breadcrumbs(mut self, breadcrumbs: impl IntoIterator<Item = Breadcrumb>) -> Self {
+        self.breadcrumbs = Some(breadcrumbs.into_iter().collect());
+        self
+    }
+
+    /// Resolve the `.can(..)` permissions of columns and commands.
+    #[must_use]
+    pub fn authorize<P: Permissions + ?Sized>(mut self, permissions: &P) -> Self {
+        for column in &mut self.columns {
+            column.authorize(permissions);
+        }
+        let buttons = self
+            .buttons
+            .iter_mut()
+            .flat_map(|b| b.global.iter_mut().chain(b.row.iter_mut()));
+        for command in buttons.chain(self.actions.iter_mut()).flatten() {
+            command.authorize_in_place(permissions);
+        }
+        self
+    }
+
+    /// Keys of the row commands that are sent, for [`crate::Row::buttons`].
+    #[must_use]
+    pub fn row_button_keys(&self) -> Vec<String> {
+        self.buttons
+            .iter()
+            .flat_map(|buttons| buttons.row.iter().flatten())
+            .filter(|command| command.is_visible())
+            .map(|command| command.key.clone())
+            .collect()
+    }
+}
+
+/// Why table data may not be sent with its table ([`Table::visible_data`]): a `.can(..)` left
+/// unresolved, or data that would reveal a masked column.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InvalidTableData(pub String);
+
+impl std::fmt::Display for InvalidTableData {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for InvalidTableData {}
+
+impl From<UnresolvedPermission> for InvalidTableData {
+    fn from(error: UnresolvedPermission) -> Self {
+        Self(error.to_string())
+    }
+}
+
+/// What a table sends for the current actor: visible column names, the query keys of hidden
+/// columns (name, sort key, filter name), the names of visible masked columns, the keys of
+/// visible row commands and of those that are links.
+struct Sent {
+    columns: BTreeSet<String>,
+    masked: BTreeSet<String>,
+    hidden_keys: BTreeSet<String>,
+    row_commands: BTreeSet<String>,
+    row_links: BTreeSet<String>,
+    /// Suffixes of the targets the client computes from the endpoint for what is sent (D25).
+    targets: Vec<String>,
+}
+
+impl Sent {
+    fn hides(&self, key: &str) -> bool {
+        self.hidden_keys.contains(key)
+    }
+
+    /// A sort expression (`name` or `-name`) that names a hidden key.
+    fn hides_sort(&self, sort: &str) -> bool {
+        self.hides(sort.strip_prefix('-').unwrap_or(sort))
+    }
+
+    /// The masked column a sort expression (`name`, `-name` or a comma list) names, if any.
+    fn masked_in_sort<'a>(&self, sort: &'a str) -> Option<&'a str> {
+        sort.split(',')
+            .map(|part| part.trim().strip_prefix('-').unwrap_or(part.trim()))
+            .find(|key| self.masked.contains(*key))
+    }
+}
+
+fn column_keys(column: &Column) -> impl Iterator<Item = String> + '_ {
+    let named = |value: &Option<serde_json::Value>| match value {
+        Some(serde_json::Value::String(key)) => Some(key.clone()),
+        _ => None,
+    };
+    std::iter::once(column.name.clone())
+        .chain(named(&column.sortable))
+        .chain(named(&column.filterable))
+}
+
+impl Table {
+    fn sent(&self) -> Result<Sent, UnresolvedPermission> {
+        let mut columns = BTreeSet::new();
+        let mut masked = BTreeSet::new();
+        let mut visible_keys = BTreeSet::new();
+        let mut hidden_keys = BTreeSet::new();
+        for column in &self.columns {
+            if column.gate().check()? {
+                columns.insert(column.name.clone());
+                if column.is_masked() {
+                    masked.insert(column.name.clone());
+                }
+                visible_keys.extend(column_keys(column));
+            } else {
+                hidden_keys.extend(column_keys(column));
+            }
+        }
+        // A key a visible column also uses stays.
+        hidden_keys.retain(|key| !visible_keys.contains(key));
+
+        let mut row_commands = BTreeSet::new();
+        let mut row_links = BTreeSet::new();
+        let mut targets = Vec::new();
+        let encode = crate::common::encode_uri_component;
+        // Every gate is checked, so an unresolved one fails here as it does when serialized.
+        for command in self
+            .buttons
+            .iter()
+            .flat_map(|b| b.global.iter().chain(b.row.iter()))
+            .flatten()
+        {
+            if command.gate().check()? && command.kind == CommandKind::Action {
+                targets.push(format!("buttons/{}", encode(&command.key)));
+            }
+        }
+        let mut bulk = false;
+        for command in self.actions.iter().flatten() {
+            if command.gate().check()? {
+                bulk = true;
+                targets.push(format!("actions/{}", encode(&command.key)));
+            }
+        }
+        if bulk || self.selectable == Some(true) {
+            targets.push("selection".into());
+        }
+        if self.sortable_rows == Some(true) {
+            targets.push("reorder".into());
+        }
+        if self
+            .columns
+            .iter()
+            .any(|column| column.revealable == Some(true) && masked.contains(&column.name))
+        {
+            targets.push("reveal".into());
+        }
+        for command in self.buttons.iter().flat_map(|b| b.row.iter()).flatten() {
+            if command.gate().check()? {
+                row_commands.insert(command.key.clone());
+                if command.kind == CommandKind::Link {
+                    row_links.insert(command.key.clone());
+                }
+            }
+        }
+        Ok(Sent {
+            columns,
+            masked,
+            hidden_keys,
+            row_commands,
+            row_links,
+            targets,
+        })
+    }
+
+    /// `data` as it may be sent with this table: cells only for visible columns, `buttons` only
+    /// for visible row commands, `links` only for visible row commands of kind `link`, and no meta sort, filter or search key of a hidden
+    /// column. [`crate::Page::table`], [`crate::Widget::table`] and
+    /// [`crate::TableWidgetResponse`] apply it when they serialize, so a cell built for a column
+    /// the actor may not see never reaches the wire.
+    ///
+    /// # Errors
+    ///
+    /// Fails while a `.can(..)` of a column or command is unresolved (call
+    /// [`authorize`](Self::authorize) first), and when the data would reveal a masked column
+    /// (§6a.3): a cell of a masked column that is not [`masked`](crate::Cell::masked), or a meta
+    /// sort, filter or search key that names a masked column (the server sorted or filtered by
+    /// the raw value).
+    pub fn visible_data(&self, data: &TableData) -> Result<TableData, InvalidTableData> {
+        let sent = self.sent()?;
+        let mut data = data.clone();
+        for row in &mut data.rows {
+            row.cells.retain(|name, _| sent.columns.contains(name));
+            if let Some(name) = row
+                .cells
+                .iter()
+                .find(|(name, cell)| sent.masked.contains(*name) && !cell.is_masked())
+                .map(|(name, _)| name)
+            {
+                return Err(InvalidTableData(format!(
+                    "table `{}`: the cell of masked column `{name}` is not masked",
+                    self.id
+                )));
+            }
+            if let Some(buttons) = &mut row.buttons {
+                buttons.retain(|key| sent.row_commands.contains(key));
+            }
+            if let Some(links) = &mut row.links {
+                links.retain(|key, _| sent.row_links.contains(key));
+            }
+        }
+        let meta = &mut data.meta;
+        let masked_key = sent
+            .masked_in_sort(&meta.sort)
+            .or_else(|| {
+                meta.filters
+                    .keys()
+                    .map(String::as_str)
+                    .find(|k| sent.masked.contains(*k))
+            })
+            .or_else(|| {
+                meta.search
+                    .fields
+                    .keys()
+                    .map(String::as_str)
+                    .find(|k| sent.masked.contains(*k))
+            });
+        if let Some(name) = masked_key {
+            return Err(InvalidTableData(format!(
+                "table `{}`: meta sorts, filters or searches by masked column `{name}`",
+                self.id
+            )));
+        }
+        if meta
+            .sort
+            .split(',')
+            .any(|part| sent.hides_sort(part.trim()))
+        {
+            meta.sort.clear();
+        }
+        meta.filters.retain(|name, _| !sent.hides(name));
+        meta.search.fields.retain(|name, _| !sent.hides(name));
+        // A dropped parameter that names a hidden column is reported like a column that does
+        // not exist (spec Q13), whatever reason the server gave.
+        for ignored in &mut meta.ignored {
+            if ignored_keys(ignored).any(|key| sent.hides(key)) {
+                ignored.reason = IgnoreReason::Unknown;
+            }
+        }
+        Ok(data)
+    }
+}
+
+impl Table {
+    /// The rules a table is checked against when it is serialized (with what the actor is
+    /// sent) and read (everything): at least one column, a plain endpoint path, sort keys and
+    /// search keys that are names or paths, each listed once, no masked column in `sort` or `search` (§6a.3), and
+    /// every SearchSpec key declared.
+    fn problem(
+        &self,
+        sent: &Sent,
+        sort: Option<&TableSort>,
+        search: Option<&SearchSpec>,
+    ) -> Option<String> {
+        use crate::common::{is_identifier, is_name, is_path, is_sort_expression};
+
+        let id = &self.id;
+        if !is_identifier(id) {
+            return Some(format!(
+                "table id `{}` is not an identifier (`^[a-z0-9][a-z0-9_.-]*$`)",
+                id.escape_debug()
+            ));
+        }
+        if sent.columns.is_empty() {
+            return Some(format!(
+                "table `{id}` has no visible column; `columns` needs at least one"
+            ));
+        }
+        if !is_endpoint(&self.endpoint) {
+            return Some(format!(
+                "table `{id}`: endpoint `{}` is not a plain path",
+                self.endpoint.escape_debug()
+            ));
+        }
+        // D25: every target computed from the endpoint is a same-origin target.
+        if let Some(problem) = sent
+            .targets
+            .iter()
+            .find_map(|suffix| crate::common::target_problem(&self.endpoint, suffix))
+        {
+            return Some(format!("table `{id}`: {problem}"));
+        }
+        let bad_sort = sort.and_then(|sort| {
+            sort.allowed
+                .iter()
+                .find(|key| !is_path(key))
+                .or(sort.default.as_ref().filter(|d| !is_sort_expression(d)))
+        });
+        let bad_search = search.and_then(|search| {
+            let names = search.fields.iter().chain(search.exact.iter()).flatten();
+            let relations = search.relations.iter().flatten();
+            names
+                .clone()
+                .find(|name| !is_name(name))
+                .or_else(|| {
+                    relations
+                        .clone()
+                        .flat_map(|relation| &relation.fields)
+                        .find(|name| !is_name(name))
+                })
+                .or_else(|| relations.map(|r| &r.path).find(|path| !is_path(path)))
+                .or_else(|| {
+                    search
+                        .allowlist
+                        .iter()
+                        .flatten()
+                        .chain(search.normalize.iter().flat_map(BTreeMap::keys))
+                        .chain(search.strategy.iter().flat_map(BTreeMap::keys))
+                        .find(|key| !is_path(key))
+                })
+        });
+        if let Some(key) = bad_sort.or(bad_search) {
+            return Some(format!(
+                "table `{id}`: sort or search key `{}` is not a name or path",
+                key.escape_debug()
+            ));
+        }
+        // `uniqueItems` on every list of sort and search keys; a relation names at least one
+        // field.
+        use crate::serde_util::duplicate;
+        let lists = sort
+            .map(|sort| ("sort.allowed", &sort.allowed))
+            .into_iter()
+            .chain(search.into_iter().flat_map(|search| {
+                [
+                    ("search.fields", &search.fields),
+                    ("search.exact", &search.exact),
+                    ("search.allowlist", &search.allowlist),
+                ]
+                .into_iter()
+                .filter_map(|(what, list)| list.as_ref().map(|list| (what, list)))
+            }))
+            .chain(
+                search
+                    .and_then(|search| search.relations.as_ref())
+                    .into_iter()
+                    .flatten()
+                    .map(|relation| ("a search relation's fields", &relation.fields)),
+            );
+        for (what, list) in lists {
+            if let Some(problem) = duplicate(what, list) {
+                return Some(format!("table `{id}`: {problem}"));
+            }
+        }
+        if let Some(relation) = search
+            .and_then(|search| search.relations.as_ref())
+            .into_iter()
+            .flatten()
+            .find(|relation| relation.fields.is_empty())
+        {
+            return Some(format!(
+                "table `{id}`: search relation `{}` names no field",
+                relation.path.escape_debug()
+            ));
+        }
+        // A masked column is never sorted or searched by (§6a.3).
+        let masked_sort = sort.and_then(|sort| {
+            sort.allowed
+                .iter()
+                .find_map(|key| sent.masked_in_sort(key))
+                .or_else(|| sort.default.as_deref().and_then(|d| sent.masked_in_sort(d)))
+        });
+        let masked_search = search.and_then(|search| {
+            [&search.fields, &search.exact, &search.allowlist]
+                .into_iter()
+                .flatten()
+                .flatten()
+                .find(|key| sent.masked.contains(*key))
+        });
+        if let Some(name) = masked_sort.or(masked_search.map(String::as_str)) {
+            return Some(format!(
+                "table `{id}`: masked column `{name}` is in `sort` or `search`"
+            ));
+        }
+        if let Some(key) = search.and_then(SearchSpec::undeclared_key) {
+            return Some(format!(
+                "table `{id}`: search key `{key}` is not in fields, exact or relations"
+            ));
+        }
+        None
+    }
+}
+
+impl<'de> Deserialize<'de> for Table {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let table = Table::deserialize(deserializer)?;
+        let sent = table.sent().map_err(serde::de::Error::custom)?;
+        match table.problem(&sent, table.sort.as_ref(), table.search.as_ref()) {
+            Some(problem) => Err(serde::de::Error::custom(problem)),
+            None => Ok(table),
+        }
+    }
+}
+
+/// The column, sort, filter or search keys an ignored parameter names: the parts of a `sort`
+/// value (`-cost,name`), the bracketed key of `filter[cost]` / `search[cost]`, and the
+/// parameter itself.
+fn ignored_keys(ignored: &IgnoredParam) -> impl Iterator<Item = &str> {
+    let bracketed = ignored
+        .param
+        .split_once('[')
+        .and_then(|(_, rest)| rest.split_once(']'))
+        .map(|(key, _)| key);
+    let sort = (ignored.param == "sort")
+        .then_some(ignored.value.as_deref())
+        .flatten()
+        .into_iter()
+        .flat_map(|value| value.split(','))
+        .map(|part| part.trim().strip_prefix('-').unwrap_or(part.trim()));
+    std::iter::once(ignored.param.as_str())
+        .chain(bracketed)
+        .chain(sort)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TableWire<'a> {
+    #[serde(rename = "$v")]
+    v: SchemaVersion,
+    kind: TableKind,
+    id: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    title: Option<&'a String>,
+    endpoint: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    can: Option<&'a Can>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    create_form: Option<&'a FormRef>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    edit_form: Option<&'a FormRef>,
+    #[serde(serialize_with = "visible")]
+    columns: &'a [Column],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    search: Option<SearchSpec>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sort: Option<TableSort>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pagination: Option<&'a Pagination>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    buttons: Option<&'a TableButtons>,
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "some_visible_ref"
+    )]
+    actions: Option<&'a Vec<Command>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    selectable: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sortable_rows: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    breadcrumbs: Option<&'a Vec<Breadcrumb>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    i18n: Option<&'a String>,
+}
+
+#[allow(clippy::ref_option)]
+fn some_visible_ref<S: Serializer>(
+    items: &Option<&Vec<Command>>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    visible(items.map(Vec::as_slice).unwrap_or_default(), serializer)
+}
+
+fn without_hidden(list: &mut Option<Vec<String>>, sent: &Sent) {
+    if let Some(items) = list {
+        items.retain(|item| !sent.hides(item));
+    }
+}
+
+impl Serialize for Table {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let sent = self.sent().map_err(S::Error::custom)?;
+        let sort = self.sort.clone().map(|mut sort| {
+            sort.allowed.retain(|key| !sent.hides(key));
+            sort.default = sort
+                .default
+                .filter(|default| !default.split(',').any(|part| sent.hides_sort(part.trim())));
+            sort
+        });
+        let search = self.search.clone().map(|mut search| {
+            without_hidden(&mut search.fields, &sent);
+            without_hidden(&mut search.exact, &sent);
+            without_hidden(&mut search.allowlist, &sent);
+            if let Some(relations) = &mut search.relations {
+                relations.retain(|relation| !sent.hides(&relation.path));
+                // A relation field whose dotted path is a hidden column's key goes too, and a
+                // relation left without fields with it.
+                for relation in relations.iter_mut() {
+                    let path = relation.path.clone();
+                    relation
+                        .fields
+                        .retain(|field| !sent.hides(&format!("{path}.{field}")));
+                }
+                relations.retain(|relation| !relation.fields.is_empty());
+            }
+            if let Some(normalize) = &mut search.normalize {
+                normalize.retain(|key, _| !sent.hides(key));
+            }
+            if let Some(strategy) = &mut search.strategy {
+                strategy.retain(|key, _| !sent.hides(key));
+            }
+            search
+        });
+        if let Some(problem) = self.problem(&sent, sort.as_ref(), search.as_ref()) {
+            return Err(S::Error::custom(problem));
+        }
+        // A visible column never names a hidden one in `dependsOnSensitive` (§6a.2).
+        let columns: Vec<Column> = self
+            .columns
+            .iter()
+            .map(|column| {
+                let mut column = column.clone();
+                if let Some(sources) = &mut column.depends_on_sensitive {
+                    sources.retain(|name| sent.columns.contains(name));
+                    if sources.is_empty() {
+                        column.depends_on_sensitive = None;
+                    }
+                }
+                column
+            })
+            .collect();
+        TableWire {
+            v: self.v,
+            kind: self.kind,
+            id: &self.id,
+            title: self.title.as_ref(),
+            endpoint: &self.endpoint,
+            can: self.can.as_ref(),
+            create_form: self.create_form.as_ref(),
+            edit_form: self.edit_form.as_ref(),
+            columns: &columns,
+            search,
+            sort,
+            pagination: self.pagination.as_ref(),
+            buttons: self.buttons.as_ref(),
+            actions: self.actions.as_ref(),
+            selectable: self.selectable,
+            sortable_rows: self.sortable_rows,
+            breadcrumbs: self.breadcrumbs.as_ref(),
+            i18n: self.i18n.as_ref(),
+        }
+        .serialize(serializer)
+    }
+}

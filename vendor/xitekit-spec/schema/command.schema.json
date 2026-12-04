@@ -1,0 +1,248 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.3.0-alpha.0/schema/command.schema.json",
+  "title": "Command",
+  "description": "Single model for buttons and actions (§2.3). `scope` says where it appears: `global` (toolbar), `row` (per row, visibility in `rows[].buttons`), `bulk` (runs on the server-side selection). `kind` says what it does: `link` navigates, `modal` opens a form, `action` posts to the server. `can.*` and visibility are UI hints; the server re-checks policy and scope for every row on every call (§6a.7, §8.3.2).",
+  "type": "object",
+  "required": [
+    "key",
+    "scope",
+    "kind",
+    "title"
+  ],
+  "properties": {
+    "key": {
+      "type": "string",
+      "pattern": "^[a-z][a-zA-Z0-9_-]*$",
+      "maxLength": 64
+    },
+    "scope": {
+      "enum": [
+        "global",
+        "row",
+        "bulk"
+      ]
+    },
+    "kind": {
+      "enum": [
+        "link",
+        "modal",
+        "action"
+      ]
+    },
+    "title": {
+      "$ref": "common.schema.json#/$defs/plainText"
+    },
+    "icon": {
+      "$ref": "common.schema.json#/$defs/icon"
+    },
+    "description": {
+      "$ref": "common.schema.json#/$defs/inlineText"
+    },
+    "color": {
+      "$ref": "common.schema.json#/$defs/color"
+    },
+    "class": {
+      "$ref": "common.schema.json#/$defs/cssClass"
+    },
+    "href": {
+      "description": "`kind: link` with a fixed same-origin URL (`localHref`). Row links that depend on the row come in `rows[].links[key]`.",
+      "$ref": "common.schema.json#/$defs/localHref"
+    },
+    "target": {
+      "enum": [
+        "_self",
+        "_blank"
+      ]
+    },
+    "modal": {
+      "$ref": "common.schema.json#/$defs/formRef"
+    },
+    "confirm": {
+      "$ref": "common.schema.json#/$defs/confirm"
+    },
+    "fields": {
+      "description": "Parameters asked before a bulk action runs.",
+      "type": "array",
+      "items": {
+        "$ref": "field.schema.json"
+      }
+    },
+    "size": {
+      "$ref": "common.schema.json#/$defs/size"
+    },
+    "backgroundOnly": {
+      "type": "boolean"
+    },
+    "realtime": {
+      "description": "Progress is pushed on `private-xk.run.{runId}` in addition to polling.",
+      "type": "boolean"
+    }
+  },
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "const": "modal"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "modal"
+        ]
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "kind",
+          "scope"
+        ],
+        "properties": {
+          "kind": {
+            "const": "link"
+          },
+          "scope": {
+            "const": "global"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "href"
+        ]
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "scope"
+        ],
+        "properties": {
+          "scope": {
+            "const": "bulk"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "kind": {
+            "const": "action"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "fields": false,
+          "backgroundOnly": false,
+          "realtime": false
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "buttonRequest": {
+      "title": "RowCommandRequest",
+      "description": "`POST {endpoint}/buttons/{key}` (exactly `endpoint + \"/buttons/\" + encodeURIComponent(String(key))`; the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`; D25) for a row `action` command. The row is re-loaded through scope and the policy is checked for it.",
+      "type": "object",
+      "required": [
+        "rowKey"
+      ],
+      "properties": {
+        "rowKey": {
+          "$ref": "common.schema.json#/$defs/key"
+        }
+      },
+      "additionalProperties": false
+    },
+    "buttonResponse": {
+      "title": "RowCommandResponse",
+      "type": "object",
+      "properties": {
+        "redirect": {
+          "$ref": "common.schema.json#/$defs/localHref"
+        },
+        "notify": {
+          "type": "array",
+          "items": {
+            "$ref": "notifications.schema.json#/$defs/toast"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "runRequest": {
+      "title": "BulkRunRequest",
+      "description": "`POST {endpoint}/actions/{key}` (exactly `endpoint + \"/actions/\" + encodeURIComponent(String(key))`; the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`; D25). There is no key list: the server runs on its stored selection for this table and actor (§8.3.1). Any extra key in the body is ignored.",
+      "type": "object",
+      "required": [
+        "fields"
+      ],
+      "properties": {
+        "fields": {
+          "type": "object"
+        },
+        "background": {
+          "type": "boolean"
+        },
+        "state": {
+          "$ref": "common.schema.json#/$defs/lockedState"
+        }
+      },
+      "additionalProperties": false
+    },
+    "runStarted": {
+      "title": "BulkRunStarted",
+      "description": "Run handle. A foreground run (`background: false`) also returns its final progress.",
+      "type": "object",
+      "required": [
+        "runId"
+      ],
+      "properties": {
+        "runId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        },
+        "progress": {
+          "$ref": "#/$defs/runProgress"
+        }
+      },
+      "additionalProperties": false
+    },
+    "runProgress": {
+      "title": "BulkRunProgress",
+      "description": "`GET {endpoint}/actions/runs/{runId}` (exactly `endpoint + \"/actions/runs/\" + encodeURIComponent(String(runId))`; the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`; D25). `failed` counts rows refused by the per-row policy or failing in the handler.",
+      "type": "object",
+      "required": [
+        "done",
+        "total",
+        "failed",
+        "finished"
+      ],
+      "properties": {
+        "done": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "failed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "finished": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "decorations": [
+    {
+      "filter": "status",
+      "kind": "quick_filter"
+    }
+  ],
+  "filterable": "status",
+  "name": "status",
+  "sortable": true,
+  "title": "Status",
+  "type": "badge"
+}

@@ -1,0 +1,191 @@
+//! xitekit demo on laravel-rust 0.2: login -> protected page with the session guard.
+//!
+//! Synthetic data only. Demo users (password `password`, see `users.rs`):
+//! `admin@example.test` (holds `admin.items.manage`) and `viewer@example.test` (holds nothing).
+//!
+//! ```text
+//! cp examples/demo/.env.example .env   # then set APP_KEY
+//! cargo run -p xitekit-demo
+//! ```
+
+mod pages;
+#[cfg(test)]
+mod tests;
+mod users;
+
+use std::process::ExitCode;
+
+use laravel::auth::{Authenticate, RedirectIfAuthenticated};
+use laravel::inertia::{self, Props, RootPage};
+use laravel::prelude::*;
+use laravel::view::Html;
+use xitekit_core::{Layout, SharedProps, Toast};
+use xitekit_laravel_rust::{
+    CheckPageUrl, DropHeadProp, FormValues, PageForm, RequireXitekitHeader,
+};
+
+use crate::users::{DemoUsers, User};
+
+/// The application's Inertia middleware: shares `xk` with every page.
+pub struct HandleInertiaRequests;
+
+impl inertia::Middleware for HandleInertiaRequests {
+    async fn share(&self, request: &Request) -> laravel::Result<Props> {
+        let user: Option<User> = request.user().await?;
+        let mut shared = match user {
+            Some(user) => SharedProps::app(
+                "en",
+                user.shared(),
+                pages::menu(request.path()).authorize(&user),
+            )
+            .layout(Layout::app().brand("xitekit demo", "/dashboard")),
+            None => SharedProps::guest("en"),
+        };
+        // A toast flashed by the previous request (`Redirect::with(pages::TOAST, ..)`).
+        if let Some(toast) = request.session()?.get::<Toast>(pages::TOAST) {
+            shared = shared.toast(toast);
+        }
+        Ok(xitekit_laravel_rust::share(&shared))
+    }
+
+    fn version(&self) -> Option<String> {
+        Some(env!("CARGO_PKG_VERSION").to_owned())
+    }
+
+    /// The page `url` is a `localHref` (`page.schema.json`): encode the request's path and
+    /// query where that makes one (a raw `\` in a query, `[ ]` in a path); `CheckPageUrl`
+    /// refuses the rest.
+    fn configure(&self, config: inertia::Config) -> inertia::Config {
+        xitekit_laravel_rust::local_page_urls(config)
+    }
+
+    /// No Vite here: a bare document with the page object, enough to see the protocol work.
+    fn root_view(&self, page: &RootPage<'_>) -> laravel::Result<Html> {
+        Ok(Html::raw(format!(
+            "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>xitekit demo</title>\n{}\n</head>\n<body>\n{}\n</body>\n</html>\n",
+            page.head().into_string(),
+            page.body().into_string(),
+        )))
+    }
+}
+
+fn web(route: &mut Router) {
+    route.get("/", async || Redirect::to("/dashboard"));
+
+    route.middleware(RedirectIfAuthenticated).group(|route| {
+        route.get("/login", pages::show_login);
+        route.get("/forgot-password", pages::show_forgot);
+        route.get("/reset-password/{token}", pages::show_reset);
+    });
+
+    // Page forms (D20, D22). `PageForm` (with `FormValues`) is the outermost middleware that
+    // can redirect: `RedirectIfAuthenticated` and `Authenticate` run inside it, so their
+    // redirects (a signed-in user submitting a stale login form, a guest whose session ended)
+    // are answered like the handler's: `303` to a `localHref` for an Inertia visit,
+    // `{"redirect"}` for a JSON client.
+    route
+        .middleware(FormValues)
+        .middleware(PageForm::new("/login"))
+        .middleware(RedirectIfAuthenticated)
+        .group(|route| {
+            route.post("/login", pages::login);
+            route.post(xitekit_core::auth::LOGIN, pages::login);
+        });
+    route
+        .middleware(FormValues)
+        .middleware(PageForm::new("/forgot-password"))
+        .middleware(RedirectIfAuthenticated)
+        .group(|route| {
+            route.post(xitekit_core::auth::FORGOT, pages::forgot);
+        });
+    route
+        .middleware(FormValues)
+        .middleware(PageForm::resolve("/forgot-password", pages::reset_page))
+        .middleware(RedirectIfAuthenticated)
+        .group(|route| {
+            route.post(xitekit_core::auth::RESET, pages::reset);
+        });
+    route
+        .middleware(FormValues)
+        .middleware(PageForm::new("/profile"))
+        .middleware(Authenticate)
+        .group(|route| {
+            route.post(xitekit_core::auth::PROFILE, pages::update_profile);
+        });
+    route
+        .middleware(FormValues)
+        .middleware(PageForm::new("/profile/password"))
+        .middleware(Authenticate)
+        .group(|route| {
+            route.post(xitekit_core::auth::PROFILE_PASSWORD, pages::update_password);
+        });
+    // Logout is an action, not a form, but it lives under `/_xk/auth/`, where a JSON client
+    // never gets a redirect (D22): `PageForm` answers it `{"redirect": "/login"}` and keeps
+    // the `303` for Inertia visits.
+    route
+        .middleware(PageForm::new("/login"))
+        .middleware(Authenticate)
+        .group(|route| {
+            route.post("/logout", pages::logout);
+            route.post(xitekit_core::auth::LOGOUT, pages::logout);
+        });
+
+    route.middleware(Authenticate).group(|route| {
+        // Under `/_xk/`, `RequireXitekitHeader` (global, see `app`) answers 400 to a plain
+        // request without `X-Xitekit: 1` before routing, authentication and access checks.
+        route.get(pages::TOP_ITEMS_URL, pages::top_items);
+        route.get("/dashboard", pages::dashboard);
+        route.get(pages::ITEMS_PAGE, pages::admin_items);
+        route.get("/profile", pages::show_profile);
+        route.get("/profile/password", pages::show_profile_password);
+        // A row command posts `{rowKey}` (`buttonRequest`), not a save body.
+        route.post(
+            "/_xk/table/admin.items/buttons/archive",
+            pages::archive_item,
+        );
+    });
+
+    route.fallback(async || -> laravel::Result<()> { Err(xitekit_laravel_rust::not_found()) });
+}
+
+fn main() -> ExitCode {
+    app().run()
+}
+
+/// The demo application; `main` runs it, the tests create it with `for_testing`.
+fn app() -> laravel::foundation::ApplicationBuilder {
+    Application::configure()
+        .with_services(|app| {
+            app.instance(DemoUsers::default());
+        })
+        .with_auth(|auth, _| {
+            auth.session::<DemoUsers>();
+            auth.discover(env!("CARGO_CRATE_NAME"));
+        })
+        .with_errors(|errors, _| {
+            // Failed submits of page forms: 303 back to the page, no input flashed (D20).
+            xitekit_laravel_rust::page_form_errors(errors);
+        })
+        .with_middleware(|middleware, _| {
+            // Keep passwords posted as `{values: {password}}` untrimmed (the default global
+            // `TrimStrings` only spares top-level password inputs).
+            middleware.replace(xitekit_laravel_rust::trim_strings());
+            // Plain-JSON calls under `/_xk/` need `X-Xitekit: 1` (D24); checked before routing,
+            // so a URL that does not exist gets the same 400 as one that does. Inertia visits
+            // (the preset forms' submits) pass.
+            middleware.append(RequireXitekitHeader::under(pages::XK_PREFIX));
+            middleware.web(|web| {
+                // laravel-rust shares its document head as the prop `head`, which
+                // `page.schema.json` does not allow; this keeps it off xitekit pages. It goes in
+                // front of the Inertia middleware, so it sees the rendered page.
+                web.append(DropHeadProp::default());
+                // A xitekit page whose `url` cannot be a `localHref` even encoded (`/reset-password/..`,
+                // `%2f`, a backslash in the path) answers 404 instead of breaking the page schema.
+                web.append(CheckPageUrl);
+                web.append(inertia::middleware(HandleInertiaRequests));
+            });
+        })
+        .with_routing(|routing, _| {
+            routing.web(web);
+        })
+}

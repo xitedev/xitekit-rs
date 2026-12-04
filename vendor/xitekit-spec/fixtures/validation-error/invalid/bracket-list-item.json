@@ -1,0 +1,7 @@
+{
+  "errors": {
+    "items[0][name]": [
+      "Name is required."
+    ]
+  }
+}

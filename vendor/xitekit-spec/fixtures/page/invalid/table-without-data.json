@@ -1,0 +1,96 @@
+{
+  "component": "Xitekit",
+  "props": {
+    "errors": {},
+    "schema": {
+      "$v": 1,
+      "actions": [],
+      "buttons": {
+        "global": [],
+        "row": []
+      },
+      "columns": [
+        {
+          "format": "id",
+          "name": "id",
+          "sortable": true,
+          "title": "ID",
+          "type": "text"
+        },
+        {
+          "name": "name",
+          "sortable": true,
+          "title": "Name",
+          "type": "text"
+        },
+        {
+          "filterable": true,
+          "name": "status",
+          "sortable": true,
+          "title": "Status",
+          "type": "badge"
+        },
+        {
+          "format": "money",
+          "name": "cost",
+          "sortable": true,
+          "title": "Cost",
+          "type": "text"
+        }
+      ],
+      "endpoint": "/_xk/table/items",
+      "filters": [
+        {
+          "name": "status",
+          "options": [
+            {
+              "label": "Draft",
+              "value": "draft"
+            },
+            {
+              "label": "Published",
+              "value": "published"
+            },
+            {
+              "label": "Archived",
+              "value": "archived"
+            }
+          ],
+          "strategy": "exact",
+          "title": "Status",
+          "type": "select"
+        }
+      ],
+      "id": "items",
+      "kind": "table",
+      "pagination": {
+        "perPage": 25
+      },
+      "selectable": false,
+      "sort": {
+        "allowed": [
+          "id",
+          "name",
+          "status",
+          "cost"
+        ],
+        "default": "id"
+      },
+      "title": "Items"
+    },
+    "xk": {
+      "i18n": {},
+      "layout": {
+        "kind": "app",
+        "showNotifications": true
+      },
+      "locale": "en",
+      "user": {
+        "id": 1,
+        "name": "Admin User"
+      }
+    }
+  },
+  "url": "/items",
+  "version": "c32b8e4965f418ad16eaebba1d4e960f"
+}

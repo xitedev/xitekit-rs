@@ -1,0 +1,43 @@
+{
+  "steps": [
+    {
+      "id": "page",
+      "method": "GET",
+      "url": "/dashboard"
+    },
+    {
+      "headers": {
+        "X Xitekit": "1"
+      },
+      "id": "widget",
+      "method": "GET",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/recent-items"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "widget-query",
+      "method": "GET",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/recent-items?page=2&sort=name"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "widget-unknown",
+      "method": "GET",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/unknown"
+    },
+    {
+      "headers": {
+        "Accept": "application/json"
+      },
+      "id": "widget-no-header",
+      "method": "GET",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/recent-items"
+    }
+  ]
+}

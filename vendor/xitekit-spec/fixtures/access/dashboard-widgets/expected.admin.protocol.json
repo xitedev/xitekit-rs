@@ -1,0 +1,267 @@
+{
+  "steps": [
+    {
+      "bodyFile": "expected.admin.schema.json",
+      "id": "page",
+      "schema": "dashboard.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "data": {
+          "meta": {
+            "filters": {},
+            "ignored": [],
+            "lastPage": 2,
+            "page": 1,
+            "perPage": 5,
+            "search": {
+              "fields": {},
+              "strict": false,
+              "term": ""
+            },
+            "sort": "-id",
+            "total": 6
+          },
+          "rows": [
+            {
+              "cells": {
+                "id": {
+                  "v": 6
+                },
+                "name": {
+                  "v": "Zeta Set"
+                }
+              },
+              "key": 6
+            },
+            {
+              "cells": {
+                "id": {
+                  "v": 5
+                },
+                "name": {
+                  "v": "Epsilon Kit"
+                }
+              },
+              "key": 5
+            },
+            {
+              "cells": {
+                "id": {
+                  "v": 4
+                },
+                "name": {
+                  "v": "Delta Part"
+                }
+              },
+              "key": 4
+            },
+            {
+              "cells": {
+                "id": {
+                  "v": 3
+                },
+                "name": {
+                  "v": "Gamma Tool"
+                }
+              },
+              "key": 3
+            },
+            {
+              "cells": {
+                "id": {
+                  "v": 2
+                },
+                "name": {
+                  "v": "Beta Gadget"
+                }
+              },
+              "key": 2
+            }
+          ]
+        },
+        "table": {
+          "$v": 1,
+          "actions": [],
+          "buttons": {
+            "global": [],
+            "row": []
+          },
+          "columns": [
+            {
+              "format": "id",
+              "name": "id",
+              "sortable": true,
+              "title": "ID",
+              "type": "text"
+            },
+            {
+              "name": "name",
+              "sortable": true,
+              "title": "Name",
+              "type": "text"
+            }
+          ],
+          "endpoint": "/_xk/table/admin.dashboard.recent-items",
+          "filters": [],
+          "id": "admin.dashboard.recent-items",
+          "kind": "table",
+          "pagination": {
+            "perPage": 5
+          },
+          "selectable": false,
+          "sort": {
+            "allowed": [
+              "id",
+              "name"
+            ],
+            "default": "-id"
+          },
+          "title": "Recent items"
+        }
+      },
+      "id": "widget",
+      "schema": "dashboard.schema.json#/$defs/tableWidgetResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "data": {
+          "meta": {
+            "filters": {},
+            "ignored": [
+              {
+                "param": "page",
+                "reason": "disabled",
+                "value": "2"
+              },
+              {
+                "param": "sort",
+                "reason": "disabled",
+                "value": "name"
+              }
+            ],
+            "lastPage": 2,
+            "page": 1,
+            "perPage": 5,
+            "search": {
+              "fields": {},
+              "strict": false,
+              "term": ""
+            },
+            "sort": "-id",
+            "total": 6
+          },
+          "rows": [
+            {
+              "cells": {
+                "id": {
+                  "v": 6
+                },
+                "name": {
+                  "v": "Zeta Set"
+                }
+              },
+              "key": 6
+            },
+            {
+              "cells": {
+                "id": {
+                  "v": 5
+                },
+                "name": {
+                  "v": "Epsilon Kit"
+                }
+              },
+              "key": 5
+            },
+            {
+              "cells": {
+                "id": {
+                  "v": 4
+                },
+                "name": {
+                  "v": "Delta Part"
+                }
+              },
+              "key": 4
+            },
+            {
+              "cells": {
+                "id": {
+                  "v": 3
+                },
+                "name": {
+                  "v": "Gamma Tool"
+                }
+              },
+              "key": 3
+            },
+            {
+              "cells": {
+                "id": {
+                  "v": 2
+                },
+                "name": {
+                  "v": "Beta Gadget"
+                }
+              },
+              "key": 2
+            }
+          ]
+        },
+        "table": {
+          "$v": 1,
+          "actions": [],
+          "buttons": {
+            "global": [],
+            "row": []
+          },
+          "columns": [
+            {
+              "format": "id",
+              "name": "id",
+              "sortable": true,
+              "title": "ID",
+              "type": "text"
+            },
+            {
+              "name": "name",
+              "sortable": true,
+              "title": "Name",
+              "type": "text"
+            }
+          ],
+          "endpoint": "/_xk/table/admin.dashboard.recent-items",
+          "filters": [],
+          "id": "admin.dashboard.recent-items",
+          "kind": "table",
+          "pagination": {
+            "perPage": 5
+          },
+          "selectable": false,
+          "sort": {
+            "allowed": [
+              "id",
+              "name"
+            ],
+            "default": "-id"
+          },
+          "title": "Recent items"
+        }
+      },
+      "id": "widget-query",
+      "schema": "dashboard.schema.json#/$defs/tableWidgetResponse",
+      "status": 200
+    },
+    {
+      "id": "widget-unknown",
+      "status": 404
+    },
+    {
+      "id": "widget-no-header",
+      "status": 400
+    }
+  ]
+}

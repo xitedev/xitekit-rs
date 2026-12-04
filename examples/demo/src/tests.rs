@@ -1,0 +1,951 @@
+//! The demo against laravel-rust's testing helpers: server-side access checks on every
+//! protected endpoint (not only hidden UI), page-form answers (D20, D22) and the `X-Xitekit`
+//! header under `/_xk/` (D24).
+
+#[path = "../../../crates/xitekit-core/tests/support/mod.rs"]
+mod support;
+
+use laravel::Application;
+use laravel::auth::UserProvider;
+use laravel::testing::MakesHttpRequests;
+use serde_json::{Value, json};
+
+use crate::users::{DemoUsers, User};
+
+/// The row command of the items table.
+const ARCHIVE: &str = "/_xk/table/admin.items/buttons/archive";
+
+/// A synthetic password that must never come back.
+const SUBMITTED: &str = "Synthetic-Pass-9035";
+
+fn demo() -> Application {
+    crate::app()
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .create()
+}
+
+/// A demo user (hashing its password needs the application's context).
+async fn user(app: &Application, id: i64) -> User {
+    app.scope(async || DemoUsers::default().find(&id).await.unwrap().unwrap())
+        .await
+}
+
+fn inertia_headers(request: laravel::testing::TestRequest) -> laravel::testing::TestRequest {
+    request
+        .header("X-Inertia", "true")
+        .header("X-Inertia-Version", env!("CARGO_PKG_VERSION"))
+        .header("X-Requested-With", "XMLHttpRequest")
+        .header("Accept", "text/html, application/xhtml+xml")
+}
+
+/// Checklist 4: the viewer lacks `admin.items.manage`, and every protected endpoint says 403
+/// to them, whatever the UI shows; the admin gets through.
+#[laravel::test]
+async fn protected_endpoints_check_the_policy_on_every_call() {
+    let app = demo();
+    let admin = user(&app, 1).await;
+    let viewer = user(&app, 2).await;
+
+    app.get("/admin/items")
+        .acting_as(&viewer)
+        .header("Accept", "application/json")
+        .await
+        .assert_status(403)
+        .assert_exact_json(json!({"message": "This action is unauthorized."}));
+    app.get(crate::pages::TOP_ITEMS_URL)
+        .acting_as(&viewer)
+        .header("Accept", "application/json")
+        .header("X-Xitekit", "1")
+        .await
+        .assert_status(403);
+    app.post(ARCHIVE)
+        .acting_as(&viewer)
+        .header("Accept", "application/json")
+        .header("X-Xitekit", "1")
+        .json(json!({"rowKey": 1}))
+        .await
+        .assert_status(403);
+
+    app.get("/admin/items")
+        .acting_as(&admin)
+        .header("X-Inertia", "true")
+        .header("X-Inertia-Version", env!("CARGO_PKG_VERSION"))
+        .await
+        .assert_ok();
+    let widget = app
+        .get(crate::pages::TOP_ITEMS_URL)
+        .acting_as(&admin)
+        .header("Accept", "application/json")
+        .header("X-Xitekit", "1")
+        .await;
+    widget.assert_ok();
+    assert_eq!(widget.json()["table"]["id"], "dashboard.top-items");
+
+    // Guests are sent to the login page or get 401, never the data.
+    let guest = app
+        .get("/admin/items")
+        .header("Accept", "application/json")
+        .await;
+    assert_eq!(guest.status().as_u16(), 401);
+}
+
+/// The dashboard leaves out what the viewer may not see: the admin widgets and the Items link.
+#[laravel::test]
+async fn the_dashboard_is_filtered_per_user() {
+    let app = demo();
+    let page = |user: User| {
+        let app = &app;
+        async move {
+            let response = app
+                .get("/dashboard")
+                .acting_as(&user)
+                .header("X-Inertia", "true")
+                .header("X-Inertia-Version", env!("CARGO_PKG_VERSION"))
+                .await;
+            response.assert_ok();
+            response.json()
+        }
+    };
+    let viewer = page(user(&app, 2).await).await;
+    let admin = page(user(&app, 1).await).await;
+    let ids = |page: &Value| -> Vec<String> {
+        page["props"]["schema"]["widgets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|widget| widget["id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    assert!(ids(&admin).len() > ids(&viewer).len());
+    let items = |page: &Value| page["props"]["schema"]["widgets"][0].clone();
+    assert_eq!(items(&admin)["href"], "/admin/items");
+    assert!(items(&viewer).get("href").is_none());
+    let viewer_text = viewer.to_string();
+    assert!(!viewer_text.contains(crate::pages::TOP_ITEMS_URL));
+    assert!(!viewer_text.contains("\"admin\""), "admin menu group");
+}
+
+/// D24: plain requests under `/_xk/` answer 400 without `X-Xitekit: 1`, for guests and users
+/// alike, before routing and any access check: a URL that does not exist gets the same answer
+/// as one that does (round 2 S1), so the answer reveals nothing. Inertia visits pass.
+#[laravel::test]
+async fn plain_calls_under_xk_need_the_xitekit_header() {
+    let app = demo();
+    let admin = user(&app, 1).await;
+    let viewer = user(&app, 2).await;
+    for url in [
+        crate::pages::TOP_ITEMS_URL,
+        "/_xk/dashboard/dashboard/widgets/nope",
+        "/_xk/dashboard/other/widgets/top-items",
+        "/_xk/dashboard/",
+        "/_xk",
+        "/_xk/",
+        "/_xk/nope",
+        ARCHIVE,
+        xitekit_core::auth::LOGIN,
+        xitekit_core::auth::LOGOUT,
+        xitekit_core::auth::FORGOT,
+        xitekit_core::auth::RESET,
+        xitekit_core::auth::PROFILE,
+        xitekit_core::auth::PROFILE_PASSWORD,
+    ] {
+        for request in [
+            app.get(url),
+            app.get(url).acting_as(&viewer),
+            app.get(url).acting_as(&admin),
+            app.get(url).acting_as(&admin).header("X-Xitekit", "0"),
+            app.post(url).acting_as(&admin),
+        ] {
+            request
+                .header("Accept", "application/json")
+                .await
+                .assert_status(400)
+                .assert_exact_json(json!({"message": "Bad Request"}));
+        }
+    }
+    // With the header, routing and the access checks run as usual.
+    app.get("/_xk/dashboard/dashboard/widgets/nope")
+        .acting_as(&admin)
+        .header("Accept", "application/json")
+        .header("X-Xitekit", "1")
+        .await
+        .assert_status(404);
+    // Inertia visits pass: a preset submit and the row action as a visit.
+    inertia_headers(
+        app.post(xitekit_core::auth::FORGOT)
+            .json(json!({"values": {}})),
+    )
+    .await
+    .assert_status(303);
+    inertia_headers(
+        app.post(ARCHIVE)
+            .acting_as(&admin)
+            .json(json!({"rowKey": 1})),
+    )
+    .await
+    .assert_status(303);
+    // Other URLs are not guarded.
+    app.get("/dashboard")
+        .acting_as(&admin)
+        .header("X-Inertia", "true")
+        .header("X-Inertia-Version", env!("CARGO_PKG_VERSION"))
+        .await
+        .assert_ok();
+}
+
+/// D20 on every demo page form: 303 to the page that shows it, errors in the next visit, no
+/// password anywhere; a JSON client gets 422.
+#[laravel::test]
+async fn page_forms_answer_303_and_never_echo_passwords() {
+    let app = demo();
+    let viewer = user(&app, 2).await;
+
+    let cases: [(&str, Value, &str, Option<&User>); 4] = [
+        (
+            xitekit_core::auth::LOGIN,
+            json!({"values": {"email": "viewer@example.test", "password": SUBMITTED}}),
+            "/login",
+            None,
+        ),
+        (
+            xitekit_core::auth::RESET,
+            json!({"values": {"token": "tok-123", "email": "viewer@example.test",
+                              "password": SUBMITTED, "password_confirmation": SUBMITTED}}),
+            "/reset-password/tok-123",
+            None,
+        ),
+        (
+            xitekit_core::auth::PROFILE_PASSWORD,
+            json!({"values": {"current_password": SUBMITTED, "password": SUBMITTED,
+                              "password_confirmation": "x"}}),
+            "/profile/password",
+            Some(&viewer),
+        ),
+        (
+            xitekit_core::auth::FORGOT,
+            json!({"values": {"email": "not-an-email"}}),
+            "/forgot-password",
+            None,
+        ),
+    ];
+    for (endpoint, body, page, acting) in cases {
+        let mut request = inertia_headers(app.post(endpoint).json(&body).from("/elsewhere"));
+        if let Some(user) = acting {
+            request = request.acting_as(user);
+        }
+        let failed = request.await;
+        failed.assert_status(303);
+        assert_eq!(failed.header("location"), Some(page), "{endpoint}");
+
+        let mut next = inertia_headers(app.get(page)).with_cookies_from(&failed);
+        if let Some(user) = acting {
+            next = next.acting_as(user);
+        }
+        let shown = next.await;
+        shown.assert_ok();
+        let text = shown.text();
+        assert!(
+            !text.contains(SUBMITTED),
+            "{endpoint} echoed a password: {text}"
+        );
+        let page_json: Value = serde_json::from_str(&text).unwrap();
+        assert!(
+            !page_json["props"]["errors"].as_object().unwrap().is_empty(),
+            "{endpoint}: no errors on {page}"
+        );
+        assert!(xitekit_core::check_local_href(page_json["url"].as_str().unwrap()).is_ok());
+        // D23: one message string per key; the whole page follows `page.schema.json` as sent
+        // (`DropHeadProp` keeps laravel-rust's own `head` prop off).
+        assert!(
+            page_json["props"]["errors"]
+                .as_object()
+                .unwrap()
+                .values()
+                .all(Value::is_string)
+        );
+        support::assert_valid("page", None, &page_json);
+
+        // A JSON client (D22, D24): 422 with the error body, lists per key, no password.
+        let mut json_request = app
+            .post(endpoint)
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .json(&body);
+        if let Some(user) = acting {
+            json_request = json_request.acting_as(user);
+        }
+        let json_answer = json_request.await;
+        json_answer.assert_status(422);
+        assert!(!json_answer.text().contains(SUBMITTED));
+        support::assert_valid("validation-error", None, &json_answer.json());
+    }
+
+    // An unusable reset token falls back to the forgot-password page instead of building an
+    // unsafe target.
+    for token in ["..", "", "a/../../logout", "//evil.example"] {
+        let failed = inertia_headers(app.post(xitekit_core::auth::RESET).json(json!({
+            "values": {"token": token, "email": "a@example.test", "password": SUBMITTED,
+                       "password_confirmation": SUBMITTED}
+        })))
+        .await;
+        failed.assert_status(303);
+        let location = failed.header("location").unwrap();
+        assert!(
+            xitekit_core::check_local_href(location).is_ok(),
+            "{location}"
+        );
+        assert!(
+            location == "/forgot-password" || location.starts_with("/reset-password/"),
+            "{location}"
+        );
+    }
+}
+
+/// Checklist 1: after logging in, the user goes back to the page they asked for, as a
+/// same-origin path; a page remembered under another origin (a forged `Host`) is not followed.
+#[laravel::test]
+async fn login_returns_to_the_intended_page_on_this_origin_only() {
+    let app = demo();
+    let login = |remembered: &laravel::testing::TestResponse| {
+        inertia_headers(app.post(xitekit_core::auth::LOGIN).json(json!({
+            "values": {"email": "viewer@example.test", "password": crate::users::DEMO_PASSWORD}
+        })))
+        .with_cookies_from(remembered)
+    };
+
+    let guest = app.get("/profile").header("Accept", "text/html").await;
+    // laravel-rust's own guest redirect (absolute, to the login page).
+    assert!(guest.header("location").unwrap().ends_with("/login"));
+    let signed_in = login(&guest).await;
+    // D22: an Inertia submit is answered 303, never 302.
+    signed_in.assert_status(303);
+    assert_eq!(signed_in.header("location"), Some("/profile"));
+
+    let forged = app
+        .get("/profile")
+        .header("Accept", "text/html")
+        .header("Host", "evil.example")
+        .await;
+    assert!(forged.status().is_redirection(), "{}", forged.status());
+    // The framework took the forged origin, so it remembered `http://evil.example/profile`.
+    assert_eq!(forged.header("location"), Some("http://evil.example/login"));
+    let signed_in = login(&forged).await;
+    let location = signed_in.header("location").unwrap();
+    assert_eq!(location, "/dashboard");
+}
+
+/// Round 2 N1: the row action reads `{rowKey}` (`buttonRequest`): 404 for a key that is not a
+/// row, a `CommandResponse` for JSON clients, a redirect with a toast for Inertia visits.
+#[laravel::test]
+async fn the_row_action_follows_the_command_protocol() {
+    let app = demo();
+    let admin = user(&app, 1).await;
+    let post = |body: Value| {
+        app.post(ARCHIVE)
+            .acting_as(&admin)
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .json(body)
+    };
+
+    let answer = post(json!({"rowKey": 1})).await;
+    answer.assert_ok();
+    let response: xitekit_core::CommandResponse =
+        serde_json::from_value(answer.json()).expect("a buttonResponse");
+    assert_eq!(
+        response.redirect.as_ref().map(|r| r.as_str()),
+        Some(crate::pages::ITEMS_PAGE)
+    );
+    assert_eq!(response.notify.as_ref().map(Vec::len), Some(1));
+
+    post(json!({"rowKey": 999_999})).await.assert_status(404);
+    for bad in [json!({"keys": [1]}), json!({}), json!({"rowKey": "x"})] {
+        post(bad).await.assert_status(422);
+    }
+    // Round 4 S1 sibling: numbers past the safe range in the body are a 404 or a 422, not a 500.
+    post(json!({"rowKey": 9_007_199_254_740_992_u64}))
+        .await
+        .assert_status(404);
+    for bad in [
+        json!({"rowKey": u64::MAX}),
+        json!({"rowKey": -1.5}),
+        json!({"rowKey": 1e300}),
+    ] {
+        let status = post(bad.clone()).await.status();
+        assert_eq!(status, 422, "{bad}");
+    }
+
+    let visit = inertia_headers(
+        app.post(ARCHIVE)
+            .acting_as(&admin)
+            .json(json!({"rowKey": 1})),
+    )
+    .await;
+    visit.assert_status(303);
+    assert_eq!(visit.header("location"), Some(crate::pages::ITEMS_PAGE));
+}
+
+/// D22: a JSON client of a preset endpoint gets `{redirect}` on success, never a redirect, and
+/// stays signed in with the cookies it got; an Inertia submit gets 303.
+#[laravel::test]
+async fn preset_endpoints_answer_json_clients_with_a_body() {
+    let app = demo();
+    let viewer = user(&app, 2).await;
+    let json_client = |request: laravel::testing::TestRequest| {
+        request
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+    };
+    let credentials = json!({"values": {"email": "viewer@example.test",
+                                        "password": crate::users::DEMO_PASSWORD}});
+
+    let signed_in = json_client(app.post(xitekit_core::auth::LOGIN).json(&credentials)).await;
+    signed_in.assert_ok();
+    assert!(signed_in.header("location").is_none());
+    let body = signed_in.json();
+    support::assert_valid("auth", Some("response"), &body);
+    assert_eq!(body, json!({"redirect": "/dashboard"}));
+    assert!(!signed_in.text().contains(crate::users::DEMO_PASSWORD));
+    // The session cookie came with it.
+    inertia_headers(app.get("/profile"))
+        .with_cookies_from(&signed_in)
+        .await
+        .assert_ok();
+
+    let visit = inertia_headers(app.post(xitekit_core::auth::LOGIN).json(&credentials)).await;
+    visit.assert_status(303);
+    assert_eq!(visit.header("location"), Some("/dashboard"));
+    let logout = inertia_headers(app.post(xitekit_core::auth::LOGOUT))
+        .with_cookies_from(&visit)
+        .await;
+    logout.assert_status(303);
+    assert_eq!(logout.header("location"), Some("/login"));
+
+    for (endpoint, body, target, acting) in [
+        (
+            xitekit_core::auth::PROFILE,
+            json!({"values": {"name": "Demo Viewer", "email": "viewer@example.test"}}),
+            "/profile",
+            Some(&viewer),
+        ),
+        (
+            xitekit_core::auth::FORGOT,
+            json!({"values": {"email": "viewer@example.test"}}),
+            "/login",
+            None,
+        ),
+    ] {
+        let mut request = json_client(app.post(endpoint).json(&body));
+        if let Some(user) = acting {
+            request = request.acting_as(user);
+        }
+        let answer = request.await;
+        answer.assert_ok();
+        assert_eq!(answer.json(), json!({ "redirect": target }), "{endpoint}");
+        support::assert_valid("auth", Some("response"), &answer.json());
+
+        let mut visit = inertia_headers(app.post(endpoint).json(&body));
+        if let Some(user) = acting {
+            visit = visit.acting_as(user);
+        }
+        let visit = visit.await;
+        visit.assert_status(303);
+        assert_eq!(visit.header("location"), Some(target), "{endpoint}");
+    }
+}
+
+/// Round 3 S1: `PageForm` wraps `RedirectIfAuthenticated` and `Authenticate`, so a redirect of
+/// a page-form submit by either guard is answered like the handler's (D22): `303` to a
+/// `localHref` for an Inertia visit, `{redirect}` for a JSON client; never a `302`, never an
+/// absolute `Location`.
+#[laravel::test]
+async fn guards_in_front_of_page_forms_answer_like_the_forms() {
+    let app = demo();
+    let admin = user(&app, 1).await;
+    let json_client = |request: laravel::testing::TestRequest| {
+        request
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+    };
+
+    // A signed-in user submits a stale guest form (signed in in another tab).
+    for (endpoint, body) in [
+        (
+            xitekit_core::auth::LOGIN,
+            json!({"values": {"email": "admin@example.test", "password": SUBMITTED}}),
+        ),
+        (
+            "/login",
+            json!({"values": {"email": "admin@example.test", "password": SUBMITTED}}),
+        ),
+        (
+            xitekit_core::auth::FORGOT,
+            json!({"values": {"email": "admin@example.test"}}),
+        ),
+        (
+            xitekit_core::auth::RESET,
+            json!({"values": {"token": "tok-123", "email": "admin@example.test",
+                              "password": SUBMITTED, "password_confirmation": SUBMITTED}}),
+        ),
+    ] {
+        let visit = inertia_headers(app.post(endpoint).acting_as(&admin).json(&body)).await;
+        visit.assert_status(303);
+        assert_eq!(visit.header("location"), Some("/dashboard"), "{endpoint}");
+
+        let answer = json_client(app.post(endpoint).acting_as(&admin).json(&body)).await;
+        answer.assert_ok();
+        assert!(answer.header("location").is_none(), "{endpoint}");
+        assert_eq!(
+            answer.json(),
+            json!({"redirect": "/dashboard"}),
+            "{endpoint}"
+        );
+        support::assert_valid("auth", Some("response"), &answer.json());
+        assert!(!answer.text().contains(SUBMITTED));
+    }
+
+    // A guest (the session ended) submits a signed-in form or logs out.
+    for (endpoint, body) in [
+        (
+            xitekit_core::auth::PROFILE,
+            json!({"values": {"name": "Demo Admin", "email": "admin@example.test"}}),
+        ),
+        (
+            xitekit_core::auth::PROFILE_PASSWORD,
+            json!({"values": {"current_password": SUBMITTED, "password": SUBMITTED,
+                              "password_confirmation": SUBMITTED}}),
+        ),
+        (xitekit_core::auth::LOGOUT, json!({})),
+        ("/logout", json!({})),
+    ] {
+        let visit = inertia_headers(app.post(endpoint).json(&body)).await;
+        visit.assert_status(303);
+        assert_eq!(visit.header("location"), Some("/login"), "{endpoint}");
+
+        // A JSON client gets the framework's 401, not a redirect.
+        let answer = json_client(app.post(endpoint).json(&body)).await;
+        answer.assert_status(401);
+        assert!(answer.header("location").is_none(), "{endpoint}");
+        assert!(!answer.text().contains(SUBMITTED));
+    }
+}
+
+/// Round 3 N1: logout lives under `/_xk/auth/`, so a JSON client gets `{redirect}` (D22), and
+/// an Inertia visit still gets `303 /login`.
+#[laravel::test]
+async fn logout_answers_json_clients_with_a_body() {
+    let app = demo();
+    for endpoint in [xitekit_core::auth::LOGOUT, "/logout"] {
+        let admin = user(&app, 1).await;
+        let answer = app
+            .post(endpoint)
+            .acting_as(&admin)
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .await;
+        answer.assert_ok();
+        assert!(answer.header("location").is_none(), "{endpoint}");
+        assert_eq!(answer.json(), json!({"redirect": "/login"}), "{endpoint}");
+        support::assert_valid("auth", Some("response"), &answer.json());
+
+        let visit = inertia_headers(app.post(endpoint).acting_as(&admin)).await;
+        visit.assert_status(303);
+        assert_eq!(visit.header("location"), Some("/login"), "{endpoint}");
+    }
+}
+
+/// Round 3 S2: every demo page follows `page.schema.json` as sent, with nothing removed by the
+/// test, both as an Inertia visit and as the page data of a first visit's HTML document; the
+/// document keeps its `<title>`.
+#[laravel::test]
+async fn every_page_follows_the_page_schema_as_sent() {
+    let app = demo();
+    let admin = user(&app, 1).await;
+    let pages: [(&str, Option<&User>); 7] = [
+        ("/login", None),
+        ("/forgot-password", None),
+        ("/reset-password/tok-123", None),
+        ("/dashboard", Some(&admin)),
+        (crate::pages::ITEMS_PAGE, Some(&admin)),
+        ("/profile", Some(&admin)),
+        ("/profile/password", Some(&admin)),
+    ];
+    for (uri, acting) in pages {
+        let mut visit = inertia_headers(app.get(uri));
+        let mut first = app.get(uri).header("Accept", "text/html");
+        if let Some(user) = acting {
+            visit = visit.acting_as(user);
+            first = first.acting_as(user);
+        }
+        let visit = visit.await;
+        visit.assert_ok();
+        let page = visit.json();
+        assert!(page["props"].get("head").is_none(), "{uri}");
+        support::assert_valid("page", None, &page);
+
+        let first = first.await;
+        first.assert_ok();
+        let html = first.text();
+        // The framework's head is still in the document's `<head>`.
+        assert!(
+            html.contains("<title data-inertia=\"title\">"),
+            "{uri}: {html}"
+        );
+        let (_, rest) = html
+            .split_once("<script data-page=\"app\" type=\"application/json\">")
+            .expect("page data");
+        let (json, _) = rest.split_once("</script>").expect("end of the page data");
+        let data: Value = serde_json::from_str(json).unwrap();
+        assert!(data["props"].get("head").is_none(), "{uri}");
+        support::assert_valid("page", None, &data);
+    }
+}
+
+/// Round 3 N2: the items table applies the query it accepts (page, the allowed sort keys, the
+/// global search and the allowlisted `search[name]`) and lists every table parameter it drops
+/// in `meta.ignored`, in query-string order (02-schema-contract §8.1, Q13).
+#[laravel::test]
+async fn the_items_table_applies_its_query_and_reports_the_rest() {
+    let app = demo();
+    let admin = user(&app, 1).await;
+    let data = |query: &str| {
+        let app = &app;
+        let admin = &admin;
+        let uri = format!("{}?{query}", crate::pages::ITEMS_PAGE);
+        async move {
+            let visit = inertia_headers(app.get(&uri)).acting_as(admin).await;
+            visit.assert_ok();
+            let page = visit.json();
+            support::assert_valid("page", None, &page);
+            page["props"]["data"].clone()
+        }
+    };
+    let names = |data: &Value| -> Vec<String> {
+        data["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| row["cells"]["name"]["v"].as_str().unwrap().to_owned())
+            .collect()
+    };
+
+    // The default: newest first, nothing ignored.
+    let plain = data("").await;
+    assert_eq!(plain["meta"]["sort"], "-id");
+    assert_eq!(plain["meta"]["ignored"], json!([]));
+    assert_eq!(
+        names(&plain),
+        [
+            "Delta Widget",
+            "Gamma Widget",
+            "Beta Widget",
+            "Alpha Widget"
+        ]
+    );
+
+    let by_name = data("sort=name").await;
+    assert_eq!(by_name["meta"]["sort"], "name");
+    assert_eq!(
+        names(&by_name),
+        [
+            "Alpha Widget",
+            "Beta Widget",
+            "Delta Widget",
+            "Gamma Widget"
+        ]
+    );
+    assert_eq!(by_name["meta"]["ignored"], json!([]));
+
+    // Keys outside `sort.allowed` are dropped one by one; the rest still applies.
+    let mixed = data("sort=-price,-name,nope,name").await;
+    assert_eq!(mixed["meta"]["sort"], "-name");
+    assert_eq!(
+        mixed["meta"]["ignored"],
+        json!([
+            {"param": "sort", "value": "-price", "reason": "not_allowed"},
+            {"param": "sort", "value": "nope", "reason": "unknown"},
+        ])
+    );
+    assert_eq!(names(&mixed)[0], "Gamma Widget");
+
+    // An unusable sort keeps the default; the last `sort` wins.
+    let unusable = data("sort=status").await;
+    assert_eq!(unusable["meta"]["sort"], "-id");
+    assert_eq!(data("sort=name&sort=nope").await["meta"]["sort"], "-id");
+    assert_eq!(data("sort=nope&sort=name").await["meta"]["sort"], "name");
+
+    let searched = data("search=BETA").await;
+    assert_eq!(names(&searched), ["Beta Widget"]);
+    assert_eq!(searched["meta"]["search"]["term"], "BETA");
+    assert_eq!(searched["meta"]["total"], 1);
+    let field = data("search%5Bname%5D=gamma%20widget").await;
+    assert_eq!(names(&field), ["Gamma Widget"]);
+    assert_eq!(
+        field["meta"]["search"]["fields"],
+        json!({"name": "gamma widget"})
+    );
+    assert_eq!(data("search=zzz").await["rows"], json!([]));
+
+    // Everything else the table would read is reported, in query-string order.
+    let dropped = data(concat!(
+        "search%5Bstatus%5D=x&search%5Bnope%5D=y&strict=1&filter%5Bstatus%5D=active",
+        "&filter=a:1;b:2&perPage=50&perPage=25&utm=x&page=2"
+    ))
+    .await;
+    assert_eq!(
+        dropped["meta"]["ignored"],
+        json!([
+            {"param": "search[status]", "reason": "not_allowed"},
+            {"param": "search[nope]", "reason": "unknown"},
+            {"param": "strict", "value": "1", "reason": "disabled"},
+            {"param": "filter[status]", "reason": "unknown"},
+            {"param": "filter", "value": "a:1;b:2", "reason": "unknown"},
+            {"param": "perPage", "value": "50", "reason": "disabled"},
+        ])
+    );
+    assert_eq!(dropped["meta"]["page"], 2);
+    assert_eq!(dropped["meta"]["perPage"], 25);
+    assert_eq!(dropped["rows"], json!([]));
+    assert_eq!(data("page=abc").await["meta"]["page"], 1);
+    assert_eq!(data("page=0").await["meta"]["page"], 1);
+
+    // Round 4 S1: a page number above 2^53 - 1 is unusable like `abc` (page 1), not a 500; the
+    // largest safe page is a page past the last one, empty. Every numeric parameter is covered.
+    let first = names(&plain);
+    for unusable in [
+        "9007199254740992",
+        "18446744073709551615",
+        "18446744073709551616",
+        "99999999999999999999999999999999",
+        "-1",
+        "%2B2",
+        "1e3",
+    ] {
+        let page = data(&format!("page={unusable}")).await;
+        assert_eq!(page["meta"]["page"], 1, "{unusable}");
+        assert_eq!(page["meta"]["lastPage"], 1, "{unusable}");
+        assert_eq!(names(&page), first, "{unusable}");
+        assert_eq!(page["meta"]["ignored"], json!([]), "{unusable}");
+    }
+    let last_safe = data("page=9007199254740991").await;
+    assert_eq!(last_safe["meta"]["page"], json!(9_007_199_254_740_991_u64));
+    assert_eq!(last_safe["rows"], json!([]));
+    let sizes = data(concat!(
+        "perPage=9007199254740992&perPage=18446744073709551615&perPage=18446744073709551616",
+        "&perPage=%2B25&perPage=0"
+    ))
+    .await;
+    assert_eq!(sizes["meta"]["perPage"], 25);
+    assert_eq!(
+        sizes["meta"]["ignored"],
+        json!([
+            {"param": "perPage", "value": "9007199254740992", "reason": "disabled"},
+            {"param": "perPage", "value": "18446744073709551615", "reason": "disabled"},
+            {"param": "perPage", "value": "18446744073709551616", "reason": "disabled"},
+            {"param": "perPage", "value": "+25", "reason": "disabled"},
+            {"param": "perPage", "value": "0", "reason": "disabled"},
+        ])
+    );
+    // Numbers in the other parameters are plain strings: dropped or searched, never a 500.
+    let others = data(concat!(
+        "sort=18446744073709551616&search=18446744073709551616",
+        "&search%5Bname%5D=9007199254740992&filter%5B18446744073709551616%5D=1",
+        "&filter=18446744073709551616&strict=18446744073709551616"
+    ))
+    .await;
+    assert_eq!(others["rows"], json!([]));
+    assert_eq!(
+        others["meta"]["ignored"],
+        json!([
+            {"param": "sort", "value": "18446744073709551616", "reason": "unknown"},
+            {"param": "filter[18446744073709551616]", "reason": "unknown"},
+            {"param": "filter", "value": "18446744073709551616", "reason": "unknown"},
+            {"param": "strict", "value": "18446744073709551616", "reason": "disabled"},
+        ])
+    );
+    // The first visit's HTML document renders too.
+    for page in ["9007199254740992", "18446744073709551615"] {
+        let html = app
+            .get(format!("{}?page={page}", crate::pages::ITEMS_PAGE))
+            .header("Accept", "text/html")
+            .acting_as(&admin)
+            .await;
+        html.assert_ok();
+        let html = html.text();
+        let (_, rest) = html
+            .split_once("<script data-page=\"app\" type=\"application/json\">")
+            .expect("page data");
+        let (json, _) = rest.split_once("</script>").expect("end of the page data");
+        let page: Value = serde_json::from_str(json).unwrap();
+        support::assert_valid("page", None, &page);
+        assert_eq!(page["props"]["data"]["meta"]["page"], 1);
+    }
+
+    // A partial reload of `data` carries the same answer.
+    let partial = inertia_headers(app.get(format!(
+        "{}?sort=-id&sort=name,nope",
+        crate::pages::ITEMS_PAGE
+    )))
+    .acting_as(&admin)
+    .header("X-Inertia-Partial-Component", "Xitekit")
+    .header("X-Inertia-Partial-Data", "data")
+    .await;
+    partial.assert_ok();
+    let page = partial.json();
+    support::assert_valid("page", None, &page);
+    assert_eq!(page["props"]["data"]["meta"]["sort"], "name");
+    assert_eq!(
+        page["props"]["data"]["meta"]["ignored"],
+        json!([{"param": "sort", "value": "nope", "reason": "unknown"}])
+    );
+}
+
+/// Round 3 N2 sibling: the lazy widget enables no `features`, so each table parameter on its
+/// URL is ignored with reason `disabled`, in query-string order (D17), and the rows stay the
+/// same. Round 4 N1: the legacy `filter` string is not a table parameter, so it is `unknown`
+/// (decisions S9), as on the table page.
+#[laravel::test]
+async fn the_lazy_widget_reports_its_query_as_disabled() {
+    let app = demo();
+    let admin = user(&app, 1).await;
+    let get = |query: &str| {
+        app.get(format!("{}{query}", crate::pages::TOP_ITEMS_URL))
+            .acting_as(&admin)
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+    };
+    let plain = get("").await;
+    plain.assert_ok();
+    let plain = plain.json();
+    support::assert_valid("dashboard", Some("tableWidgetResponse"), &plain);
+    assert_eq!(plain["data"]["meta"]["ignored"], json!([]));
+
+    let queried = get(concat!(
+        "?page=2&sort=name&search=x&search%5Bname%5D=y&strict=1",
+        "&filter%5Bstatus%5D=a&filter=a:1&perPage=9&utm=1"
+    ))
+    .await;
+    queried.assert_ok();
+    let queried = queried.json();
+    support::assert_valid("dashboard", Some("tableWidgetResponse"), &queried);
+    assert_eq!(
+        queried["data"]["meta"]["ignored"],
+        json!([
+            {"param": "page", "value": "2", "reason": "disabled"},
+            {"param": "sort", "value": "name", "reason": "disabled"},
+            {"param": "search", "value": "x", "reason": "disabled"},
+            {"param": "search[name]", "reason": "disabled"},
+            {"param": "strict", "value": "1", "reason": "disabled"},
+            {"param": "filter[status]", "reason": "disabled"},
+            {"param": "filter", "value": "a:1", "reason": "unknown"},
+            {"param": "perPage", "value": "9", "reason": "disabled"},
+        ])
+    );
+    assert_eq!(queried["data"]["rows"], plain["data"]["rows"]);
+    assert_eq!(queried["data"]["meta"]["page"], 1);
+
+    // Round 4 S1 sibling: pages and sizes above 2^53 - 1 are echoed, not read.
+    let huge =
+        get("?page=9007199254740992&perPage=18446744073709551615&page=18446744073709551616").await;
+    huge.assert_ok();
+    let huge = huge.json();
+    support::assert_valid("dashboard", Some("tableWidgetResponse"), &huge);
+    assert_eq!(huge["data"]["meta"]["page"], 1);
+    assert_eq!(
+        huge["data"]["meta"]["ignored"],
+        json!([
+            {"param": "page", "value": "9007199254740992", "reason": "disabled"},
+            {"param": "perPage", "value": "18446744073709551615", "reason": "disabled"},
+            {"param": "page", "value": "18446744073709551616", "reason": "disabled"},
+        ])
+    );
+}
+
+/// Round 5 S1: the page `url` of every xitekit page is a `localHref`. A request whose path or
+/// query holds what the rule refuses but encoding can fix (a raw `\` in a query, which browsers
+/// send as it is; `[ ] "` or non-ASCII in a path) gets its page with the `url` encoded, valid
+/// against `page.schema.json` as an Inertia visit and as a first visit. A path no encoding
+/// makes local (`..`, `%2e%2e`, `%2f`, `%5c`, a backslash) answers 404 instead of an invalid
+/// page.
+#[laravel::test]
+async fn page_urls_are_local_hrefs_or_the_page_is_refused() {
+    let app = demo();
+    let admin = user(&app, 1).await;
+    let first_visit_data = |html: &str| -> Value {
+        let (_, rest) = html
+            .split_once("<script data-page=\"app\" type=\"application/json\">")
+            .expect("page data");
+        let (json, _) = rest.split_once("</script>").expect("end of the page data");
+        serde_json::from_str(json).unwrap()
+    };
+
+    let encoded: [(&str, &str, Option<&User>); 9] = [
+        ("/login?x=a\\b", "/login?x=a%5Cb", None),
+        ("/login?x=%5C", "/login?x=%5C", None),
+        (
+            "/admin/items?search=a\\b",
+            "/admin/items?search=a%5Cb",
+            Some(&admin),
+        ),
+        ("/dashboard?{x}", "/dashboard?{x}", Some(&admin)),
+        ("/reset-password/a[b]", "/reset-password/a%5Bb%5D", None),
+        ("/reset-password/a\"b", "/reset-password/a%22b", None),
+        (
+            "/reset-password/a{b}|c^d",
+            "/reset-password/a%7Bb%7D%7Cc%5Ed",
+            None,
+        ),
+        (
+            "/login?x=a\u{a0}b\u{3000}c\u{feff}",
+            "/login?x=a%C2%A0b%E3%80%80c%EF%BB%BF",
+            None,
+        ),
+        (
+            "/reset-password/caf\u{e9}",
+            "/reset-password/caf%C3%A9",
+            None,
+        ),
+    ];
+    for (uri, url, acting) in encoded {
+        let mut visit = inertia_headers(app.get(uri));
+        let mut first = app.get(uri).header("Accept", "text/html");
+        if let Some(user) = acting {
+            visit = visit.acting_as(user);
+            first = first.acting_as(user);
+        }
+        let visit = visit.await;
+        visit.assert_ok();
+        let page = visit.json();
+        assert_eq!(page["url"], url, "{uri}");
+        support::assert_valid("page", None, &page);
+
+        let first = first.await;
+        first.assert_ok();
+        let data = first_visit_data(&first.text());
+        assert_eq!(data["url"], url, "{uri}");
+        support::assert_valid("page", None, &data);
+    }
+
+    for uri in [
+        "/reset-password/a%2Fb",
+        "/reset-password/%2e%2e",
+        "/reset-password/%2E",
+        "/reset-password/..",
+        "/reset-password/.",
+        "/reset-password/a\\b",
+        "/reset-password/a%5Cb",
+        "/reset-password/a%5cb",
+    ] {
+        let visit = inertia_headers(app.get(uri)).await;
+        visit.assert_status(404);
+        assert!(!visit.text().contains("\"component\""), "{uri}");
+        let first = app.get(uri).header("Accept", "text/html").await;
+        first.assert_status(404);
+        assert!(!first.text().contains("data-page"), "{uri}");
+        app.get(uri)
+            .header("Accept", "application/json")
+            .await
+            .assert_status(404)
+            .assert_exact_json(json!({"message": "Not Found"}));
+    }
+}

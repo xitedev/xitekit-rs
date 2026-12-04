@@ -1,0 +1,28 @@
+{
+  "$v": 1,
+  "actors": "../actor.json",
+  "contract": [
+    "8.14"
+  ],
+  "description": "The stored text +38 (050) 123-45-67 only contains 050123 after normalization.",
+  "expected_ids": [
+    3
+  ],
+  "expected_ignored": [],
+  "id": "search/normalize-digits",
+  "input": "../input.json",
+  "kind": "search",
+  "seed": "../seed.sql",
+  "spec": {
+    "enabled": true,
+    "fields": [
+      "name",
+      "phone"
+    ],
+    "normalize": {
+      "phone": "digits"
+    }
+  },
+  "title": "The digits normalizer applies to the term and to the column",
+  "url": "/products?search=050-123"
+}

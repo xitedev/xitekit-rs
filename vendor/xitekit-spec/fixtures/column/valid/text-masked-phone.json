@@ -1,0 +1,15 @@
+{
+  "filterable": false,
+  "format": "phone",
+  "mask": {
+    "keep": 4,
+    "kind": "phone"
+  },
+  "masked": true,
+  "name": "phone",
+  "revealable": true,
+  "searchable": false,
+  "sortable": false,
+  "title": "Phone",
+  "type": "text"
+}

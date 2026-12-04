@@ -1,0 +1,14 @@
+{
+  "$v": 1,
+  "description": "We sent a verification link to user@example.com.",
+  "endpoint": "/_xk/auth/email-verification",
+  "fields": [],
+  "id": "auth.verify",
+  "kind": "form",
+  "mode": "page",
+  "preset": "auth.verify",
+  "submit": {
+    "method": "post"
+  },
+  "values": {}
+}

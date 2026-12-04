@@ -1,0 +1,48 @@
+{
+  "$v": 1,
+  "actors": "../actor.json",
+  "contract": [
+    "8.14"
+  ],
+  "expected_ids": [
+    3,
+    4,
+    6
+  ],
+  "expected_ignored": [],
+  "id": "search/one-word",
+  "input": "../input.json",
+  "kind": "search",
+  "seed": "../seed.sql",
+  "spec": {
+    "allowlist": [
+      "name",
+      "sku",
+      "brand.name"
+    ],
+    "enabled": true,
+    "fields": [
+      "name",
+      "sku"
+    ],
+    "normalize": {
+      "sku": "alnum_upper"
+    },
+    "relations": [
+      {
+        "fields": [
+          "name"
+        ],
+        "path": "brand"
+      },
+      {
+        "fields": [
+          "code"
+        ],
+        "path": "variants"
+      }
+    ]
+  },
+  "title": "One word matches any field, case-insensitively",
+  "url": "/products?search=WIDGET"
+}

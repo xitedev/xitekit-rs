@@ -1,0 +1,95 @@
+{
+  "$v": 1,
+  "resource": {
+    "key": "id",
+    "label": "name",
+    "name": "products",
+    "relations": {
+      "brand": {
+        "foreignKey": "brand_id",
+        "kind": "belongs_to",
+        "ownerKey": "id",
+        "table": "brands"
+      },
+      "variants": {
+        "foreignKey": "product_id",
+        "kind": "has_many",
+        "ownerKey": "id",
+        "table": "variants"
+      }
+    },
+    "table": "products"
+  },
+  "scope": {
+    "bypass": "products.view_any",
+    "where": [
+      {
+        "actor": "team_id",
+        "column": "team_id"
+      }
+    ]
+  },
+  "table": {
+    "columns": [
+      {
+        "format": "id",
+        "name": "id",
+        "sortable": true,
+        "title": "ID",
+        "type": "text"
+      },
+      {
+        "name": "name",
+        "searchable": true,
+        "sortable": true,
+        "title": "Name",
+        "type": "text"
+      },
+      {
+        "name": "sku",
+        "searchable": true,
+        "title": "SKU",
+        "type": "text"
+      },
+      {
+        "name": "phone",
+        "searchable": true,
+        "title": "Phone",
+        "type": "text"
+      },
+      {
+        "filterable": true,
+        "name": "status",
+        "title": "Status",
+        "type": "badge"
+      },
+      {
+        "name": "note",
+        "searchable": true,
+        "see": "products.note.view",
+        "title": "Note",
+        "type": "text"
+      }
+    ],
+    "endpoint": "/_xk/table/products",
+    "filters": [
+      {
+        "column": "status",
+        "name": "status",
+        "strategy": "exact",
+        "type": "select"
+      }
+    ],
+    "id": "products",
+    "perPage": 25,
+    "sort": {
+      "allowed": [
+        "id",
+        "name"
+      ],
+      "default": "id"
+    },
+    "title": "Products",
+    "url": "/products"
+  }
+}

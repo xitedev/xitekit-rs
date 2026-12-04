@@ -1,0 +1,46 @@
+{
+  "$v": 1,
+  "actors": "../actor.json",
+  "contract": [
+    "8.14"
+  ],
+  "expected_ids": [
+    8
+  ],
+  "expected_ignored": [],
+  "id": "search/global-and-field",
+  "input": "../input.json",
+  "kind": "search",
+  "seed": "../seed.sql",
+  "spec": {
+    "allowlist": [
+      "name",
+      "sku",
+      "brand.name"
+    ],
+    "enabled": true,
+    "fields": [
+      "name",
+      "sku"
+    ],
+    "normalize": {
+      "sku": "alnum_upper"
+    },
+    "relations": [
+      {
+        "fields": [
+          "name"
+        ],
+        "path": "brand"
+      },
+      {
+        "fields": [
+          "code"
+        ],
+        "path": "variants"
+      }
+    ]
+  },
+  "title": "Global search and search[field] are combined with AND",
+  "url": "/products?search=globex&search[sku]=gr"
+}

@@ -1,0 +1,36 @@
+{
+  "$v": 1,
+  "actors": [
+    "admin",
+    "manager",
+    "readonly"
+  ],
+  "clock": "2026-12-04T12:00:00Z",
+  "contract": [
+    "8.1",
+    "8.3.4",
+    "3"
+  ],
+  "data": {
+    "cldr": "48.0",
+    "icu": "78.3"
+  },
+  "description": "Filter values are validated by filter type: a bad date, an inverted range or an unknown option is 422 with dotted keys (filter.updatedAt.from for one bound, filter.updatedAt for the range, filter.status), never 500 and never a silently empty page. The legacy filter=a:1;b:2 string is not parsed: it is ignored like any unknown parameter and reported in meta.ignored with its value, and the page is the unfiltered, scoped list.",
+  "id": "access/filter-invalid-422",
+  "kind": "scenario",
+  "leaks": [
+    {
+      "actors": [
+        "admin",
+        "manager",
+        "readonly"
+      ],
+      "reason": "scope conditions never reach the client",
+      "values": [
+        "Team Ten"
+      ]
+    }
+  ],
+  "subject": "table",
+  "title": "Invalid filter values are 422; the legacy filter string is ignored"
+}

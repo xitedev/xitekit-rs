@@ -1,0 +1,10 @@
+{
+  "i18n": {},
+  "locale": "en",
+  "notify": [
+    {
+      "message": "x",
+      "type": "success"
+    }
+  ]
+}

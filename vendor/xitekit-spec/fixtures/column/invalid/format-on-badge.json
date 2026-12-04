@@ -1,0 +1,5 @@
+{
+  "format": "enum",
+  "name": "status",
+  "type": "badge"
+}

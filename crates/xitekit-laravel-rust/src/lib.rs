@@ -1,0 +1,1207 @@
+//! [xitekit](https://github.com/xitedev/xitekit-spec) pages on
+//! [laravel-rust](https://github.com/laravel/rust-framework) 0.2.
+//!
+//! Everything goes through laravel-rust's own Inertia middleware
+//! (`inertia::middleware(HandleInertiaRequests)` in the `web` group): pages render with
+//! [`laravel::inertia::render`], so shared props, flash data, the `errors` bag, asset versioning
+//! and history encryption work as for any other page.
+//!
+//! - [`render`] turns a [`xitekit_core::Page`] (form, table or dashboard) into an Inertia page
+//!   for the `Xitekit` component, props `schema` (+ `data` rows for table pages), and sets
+//!   `xk.layout.kind` to `auth` for `auth.*` preset forms (`app` for `profile.*`).
+//! - [`share`] builds the `xk` shared prop for `HandleInertiaRequests::share`.
+//! - [`forbidden`], [`not_found`] and [`invalid`] return `laravel::Error`s that the framework's
+//!   error handler renders. For JSON requests these are the spec bodies: 403 / 404 `{message}`
+//!   and 422 `{message, errors}`. An Inertia visit gets a redirect back with the `errors` bag
+//!   for a 422, and the framework's HTML error page for a 403 / 404 (`docs/laravel-rust-gaps.md`,
+//!   gaps 1 and 2).
+//! - [`FormValues`] is a route middleware that accepts the xitekit save body `{values: {..}}`, so
+//!   `Valid<T>` reads the field names directly and reports errors under them.
+//! - [`trim_strings`] replaces the global `TrimStrings` so passwords posted inside `values` keep
+//!   their whitespace.
+//! - [`PageForm`] answers the submits of page forms as spec D20, D22 and D23 require: 303 for
+//!   Inertia visits (errors in the next visit, one message per key), 422 or `{redirect}` JSON
+//!   for JSON clients, and only same-origin targets.
+//! - [`RequireXitekitHeader`] answers `400` before routing to a plain request under `/_xk/`
+//!   without `X-Xitekit: 1` (spec D24); Inertia visits pass.
+//!
+//! - [`DropHeadProp`] keeps laravel-rust's own `head` prop off xitekit pages, whose props
+//!   `page.schema.json` keeps closed (`docs/laravel-rust-gaps.md`, gap 8).
+//! - [`local_page_urls`] (with [`page_url`]) encodes the page `url` into a same-origin
+//!   `localHref` where it can, and [`CheckPageUrl`] answers `404` instead of a xitekit page
+//!   whose `url` still is not one (`docs/laravel-rust-gaps.md`, gap 12).
+//!
+//! `Auth::attempt(login, &password)` does not read the request: the handler passes the values
+//! it validated, and a failed attempt is a 422 on the user type's `LOGIN_FIELD` (`email` by
+//! default), which matches the `auth.login` preset.
+//!
+//! ```no_run
+//! use laravel::inertia::{self, Props};
+//! use laravel::prelude::*;
+//! use xitekit_core::{auth, Page, SharedProps};
+//!
+//! #[laravel::auth::page(login)]
+//! pub async fn show_login() -> inertia::Page {
+//!     xitekit_laravel_rust::render(Page::form(auth::login()))
+//! }
+//!
+//! pub struct HandleInertiaRequests;
+//!
+//! impl inertia::Middleware for HandleInertiaRequests {
+//!     async fn share(&self, _request: &Request) -> laravel::Result<Props> {
+//!         Ok(xitekit_laravel_rust::share(&SharedProps::guest("en")))
+//!     }
+//! }
+//! ```
+
+use laravel::errors::Errors;
+use laravel::http::middleware::TrimStrings;
+use laravel::http::{
+    IntoResponse, Json, Middleware, Next, Redirect, Request, Response, StatusCode,
+};
+use laravel::inertia::{self, Props};
+use laravel::validation::InvalidInput;
+use std::sync::Arc;
+
+use serde_json::Value;
+
+pub use xitekit_core;
+use xitekit_core::{LocalHref, Page, SharedProps, ValidationError, check_local_href};
+
+/// Name of the shared prop that carries [`SharedProps`].
+pub const SHARED_PROP: &str = "xk";
+
+/// Render a xitekit page with the `Xitekit` Inertia component (D16).
+///
+/// The page props are `schema` and, for table pages, `data` (the rows); the middleware adds
+/// the shared props (`xk`) and `errors`.
+///
+/// Pages with a required layout ([`Page::layout_kind`]: `auth` for `auth.*` presets (D18),
+/// `app` for `profile.*` presets) also get the page prop `xk.layout.kind`. Inertia merges a
+/// dotted page prop into the shared prop, so only `kind` changes: `brand`,
+/// `showLocaleSwitcher`, `showThemeToggle` and the rest of `xk` (locale, i18n, user) stay as
+/// shared. This needs `xk` to be shared as a plain prop ([`share`]); a lazy, deferred, merge
+/// or once prop is replaced instead of merged.
+///
+/// The merge cannot remove keys. The `auth` layout forbids `topbar`, `showNotifications` and
+/// `collapsibleSidebar`, so a shared layout with any of them makes an `auth.*` page invalid.
+/// Share a layout without them on auth pages, or pass the whole shared props with
+/// [`Page::shared`] (which applies [`SharedProps::for_page`]): a page with `xk` sends it as a
+/// page prop, which replaces the shared `xk`.
+///
+/// Serializing an entry gated with `.can(..)` that was not resolved with `authorize`, an unsafe
+/// link or number, or a page that breaks a spec rule fails the render with a server error
+/// instead of sending it.
+#[track_caller]
+pub fn render(page: Page) -> inertia::Page {
+    let kind = page.layout_kind().filter(|_| page.xk.is_none());
+    let rendered = inertia::render(page.component(), page);
+    match kind {
+        Some(kind) => rendered.with(LAYOUT_KIND_PROP, kind),
+        None => rendered,
+    }
+}
+
+/// The page prop that sets the kind of the shared layout: `xk.layout.kind`.
+pub const LAYOUT_KIND_PROP: &str = "xk.layout.kind";
+
+/// Shared props for `HandleInertiaRequests::share`: `{xk: shared}`.
+#[must_use]
+pub fn share(shared: &SharedProps) -> Props {
+    let mut props = Props::new();
+    props.insert(SHARED_PROP, shared.clone());
+    props
+}
+
+/// A 403 error. Rendered as `{"message": ".."}` for JSON requests, as the Inertia error page
+/// when the middleware names one, and as the framework's error view otherwise.
+pub fn forbidden() -> laravel::Error {
+    laravel::abort_with(403, xitekit_core::forbidden().message)
+}
+
+/// A 404 error; see [`forbidden`].
+pub fn not_found() -> laravel::Error {
+    laravel::abort_with(404, xitekit_core::not_found().message)
+}
+
+/// A 422 error from a [`ValidationError`].
+///
+/// The framework renders it: JSON requests get `{message, errors}` with the same dotted keys;
+/// Inertia visits are redirected back with the keys in the `errors` prop. laravel-rust writes
+/// the first error as `message`, so [`ValidationError::message`] is not sent (see
+/// `docs/laravel-rust-gaps.md`).
+///
+/// `error` must be a valid 422 body ([`ValidationError::problem`]): at least one error, dotted
+/// keys. Debug builds panic otherwise.
+pub fn invalid(error: &ValidationError) -> laravel::Error {
+    debug_assert!(
+        error.problem().is_none(),
+        "invalid 422 body: {}",
+        error.problem().unwrap_or_default()
+    );
+    let mut input = InvalidInput::new();
+    for (key, messages) in &error.errors {
+        for message in messages {
+            input.add(key.clone(), message.clone());
+        }
+    }
+    input.into()
+}
+
+/// Input paths of the password inputs in a xitekit save body, never trimmed by [`trim_strings`].
+///
+/// The spec presets name their password inputs `password`, `password_confirmation` (the
+/// confirmation of a `confirmation: true` input) and `current_password`; `currentPassword` is
+/// the other spelling the spec's label rules accept. The renderer posts them under `values`.
+pub const PASSWORD_VALUES: [&str; 5] = [
+    "values.password",
+    "values.password_confirmation",
+    "values.current_password",
+    "values.currentPassword",
+    "values.currentPassword_confirmation",
+];
+
+/// laravel-rust's `TrimStrings`, configured for xitekit forms: passwords posted inside `values`
+/// are never trimmed ([`PASSWORD_VALUES`]).
+///
+/// The global `TrimStrings` runs before route middleware and only spares the top-level
+/// `password`, `password_confirmation` and `current_password`. A xitekit form posts
+/// `{values: {password}}`, so with the default middleware `values.password` is trimmed before
+/// [`FormValues`] moves it to the top level, and a password with leading or trailing spaces
+/// silently changes. Replace the global middleware with this one:
+///
+/// ```no_run
+/// use laravel::prelude::*;
+///
+/// Application::configure().with_middleware(|middleware, _| {
+///     middleware.replace(xitekit_laravel_rust::trim_strings());
+/// });
+/// ```
+///
+/// **Password inputs with other names** (`Field::password("pin")`, `new_password`, ...) are
+/// still trimmed by this one: use [`trim_strings_for`] with the application's forms instead.
+#[must_use]
+pub fn trim_strings() -> TrimStrings {
+    trim_strings_except(std::iter::empty::<String>())
+}
+
+/// [`trim_strings`] that also leaves the password inputs of `forms` untrimmed, whatever their
+/// names ([`Form::password_inputs`](xitekit_core::Form::password_inputs): every
+/// `inputType: password` field and the `_confirmation` input of one with `confirmation: true`),
+/// posted inside `values` or at the top level. Pass every form of the application that has a
+/// password input:
+///
+/// ```no_run
+/// use laravel::prelude::*;
+/// use xitekit_core::{Field, Form};
+///
+/// let pin_form = Form::new("pin", "/_xk/form/pin").field(Field::password("pin").confirmation());
+/// Application::configure().with_middleware(move |middleware, _| {
+///     middleware.replace(xitekit_laravel_rust::trim_strings_for(&[&pin_form]));
+/// });
+/// ```
+///
+/// [`trim_strings`] alone spares only the spec presets' names ([`PASSWORD_VALUES`]), so a
+/// `Field::password("pin")` would be trimmed.
+pub fn trim_strings_for(forms: &[&xitekit_core::Form]) -> TrimStrings {
+    trim_strings_except(
+        forms
+            .iter()
+            .flat_map(|form| form.password_inputs())
+            .flat_map(|name| [format!("values.{name}"), name]),
+    )
+}
+
+/// [`trim_strings`] that also leaves `fields` (dot-notation input paths, such as
+/// `values.pin`) untrimmed. [`trim_strings_for`] builds the list from the forms.
+pub fn trim_strings_except<I, S>(fields: I) -> TrimStrings
+where
+    I: IntoIterator<Item = S>,
+    S: Into<String>,
+{
+    TrimStrings::except(
+        PASSWORD_VALUES
+            .into_iter()
+            .map(str::to_owned)
+            .chain(fields.into_iter().map(Into::into)),
+    )
+}
+
+/// Route middleware for the submit endpoint of a page-mode form (every `auth.*` and
+/// `profile.*` preset, and any `mode: page` form): submits answer as spec D20 and D22 require.
+///
+/// A failed submit:
+///
+/// - An Inertia visit (`X-Inertia`) gets `303 See Other` with `Location` set to the page that
+///   shows the form (`page`, never the endpoint and never the `Referer`), and the errors are
+///   flashed for the next visit, where they arrive in `props.errors` with one message per key
+///   (D23: several messages of a key are joined with a space, and they always go to the
+///   default error bag, so `props.errors` is `{key: message}`). No input is flashed, so no
+///   password comes back (there is no old-input prop either).
+/// - Any other request gets `422` with `validation-error.schema.json` (lists per key).
+///
+/// A successful submit is a redirect from the handler (`Redirect::to(..)`):
+///
+/// - An Inertia visit gets it as `303 See Other` (a `301`, `302`, `307` or `308` is changed;
+///   D22: an Inertia submit is never answered `302`).
+/// - Any other request (a JSON client, which sends `X-Xitekit: 1`) gets `200` with
+///   `auth.schema.json#/$defs/response`, `{"redirect": target}`, never a redirect (D22). The
+///   cookies of the redirect (session, remember me) are kept.
+/// - The target must be same-origin (a `localHref`, or this request's origin followed by
+///   one) and not the endpoint itself (unless the form's page is that same path, as for a
+///   `POST /login` from `/login`); any other redirect becomes a `500`, so an off-site target
+///   never reaches the client.
+///
+/// **Install it as the outermost middleware of the route that can redirect**, after
+/// [`FormValues`] and before guards such as `RedirectIfAuthenticated` and `Authenticate`. It
+/// only rewrites the redirects that pass through it: a guard in front of it answers on its own,
+/// so a signed-in user submitting a stale login form would get the framework's `302` with an
+/// absolute `Location`. Behind it, that redirect is `303 /dashboard` or
+/// `{"redirect": "/dashboard"}`, and a guest's redirect to log in is `303 /login`.
+///
+/// For a page form without a preset, answer JSON clients yourself with a
+/// [`xitekit_core::SaveResponse`]: only redirects are rewritten. Leave Inertia's
+/// `all_errors` off, so `props.errors` keeps one string per key.
+///
+/// It needs [`page_form_errors`] registered with the error handler, which does the rendering:
+///
+/// ```no_run
+/// use laravel::auth::RedirectIfAuthenticated;
+/// use laravel::prelude::*;
+/// use xitekit_laravel_rust::{FormValues, PageForm};
+///
+/// Application::configure()
+///     .with_errors(|errors, _| {
+///         xitekit_laravel_rust::page_form_errors(errors);
+///     })
+///     .with_routing(|routing, _| {
+///         routing.web(|route| {
+///             route
+///                 .middleware(FormValues)
+///                 .middleware(PageForm::new("/login"))
+///                 .middleware(RedirectIfAuthenticated)
+///                 .group(|route| {
+///                     route.post(xitekit_core::auth::LOGIN, show_login_submit);
+///                 });
+///         });
+///     });
+/// # async fn show_login_submit() {}
+/// ```
+#[derive(Clone)]
+pub struct PageForm {
+    page: LocalHref,
+    resolve: Option<Resolve>,
+}
+
+type Resolve = Arc<dyn Fn(&Request) -> Option<String> + Send + Sync>;
+
+impl std::fmt::Debug for PageForm {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PageForm")
+            .field("page", &self.page)
+            .field("resolve", &self.resolve.is_some())
+            .finish()
+    }
+}
+
+impl PageForm {
+    /// The form is shown at `page`, a same-origin path such as `/login`.
+    ///
+    /// # Panics
+    ///
+    /// When `page` is not a same-origin target (`common.schema.json#/$defs/localHref`). It is
+    /// part of the route configuration, so this is a programming error.
+    #[track_caller]
+    pub fn new(page: impl Into<String>) -> Self {
+        let page = page.into();
+        if let Err(error) = check_local_href(&page) {
+            panic!("PageForm: {error}");
+        }
+        Self {
+            page: LocalHref::new(page),
+            resolve: None,
+        }
+    }
+
+    /// A form whose page depends on the submitted input, such as `/reset-password/{token}`.
+    /// `resolve` runs on the failed request (its input is the flattened `values`); build the
+    /// path with [`xitekit_core::path_segment`] for each part. When it returns `None` or a
+    /// target that is not same-origin, the answer goes to `fallback`.
+    ///
+    /// # Panics
+    ///
+    /// When `fallback` is not a same-origin target.
+    #[track_caller]
+    pub fn resolve(
+        fallback: impl Into<String>,
+        resolve: impl Fn(&Request) -> Option<String> + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            resolve: Some(Arc::new(resolve)),
+            ..Self::new(fallback)
+        }
+    }
+
+    /// The page that shows the form (the fallback for [`resolve`](Self::resolve)).
+    #[must_use]
+    pub fn page(&self) -> &str {
+        self.page.as_str()
+    }
+
+    fn page_for(&self, request: &Request) -> LocalHref {
+        self.resolve
+            .as_ref()
+            .and_then(|resolve| resolve(request))
+            .and_then(|page| LocalHref::parse(page).ok())
+            .unwrap_or_else(|| self.page.clone())
+    }
+}
+
+/// The page a failed submit of the current request goes back to, set by [`PageForm`].
+#[derive(Debug, Clone)]
+struct PageFormPage(LocalHref);
+
+impl Middleware for PageForm {
+    async fn handle(&self, mut request: Request, next: Next) -> laravel::Result<Response> {
+        let page = if self.resolve.is_some() {
+            // The resolver reads the input; a body that can't be read falls back to `page`,
+            // and the handler reports the body error itself.
+            match request.load_input().await {
+                Ok(()) => self.page_for(&request),
+                Err(_) => self.page.clone(),
+            }
+        } else {
+            self.page.clone()
+        };
+        request.extensions_mut().insert(PageFormPage(page.clone()));
+        let submit = Submit {
+            inertia: request.header("x-inertia").is_some(),
+            origin: request.origin(),
+            endpoint: request.path().to_owned(),
+            page,
+        };
+        let response = next.run(request).await;
+        Ok(submit.answer(response))
+    }
+}
+
+/// A submit to a page-form endpoint, for [`Submit::answer`].
+struct Submit {
+    inertia: bool,
+    origin: String,
+    endpoint: String,
+    page: LocalHref,
+}
+
+impl Submit {
+    /// D22: a redirect from a page-form endpoint is a `303` for an Inertia visit and
+    /// `{"redirect": target}` for any other client. An off-site target is refused, and so is
+    /// the endpoint itself unless it is the page that shows the form (a form page that posts
+    /// to its own path, `POST /login`, answers a failed submit with that page).
+    fn answer(&self, response: Response) -> Response {
+        let status = response.status();
+        if !matches!(status.as_u16(), 301..=303 | 307 | 308) {
+            return response;
+        }
+        let target = response
+            .headers()
+            .get(laravel::http::header::LOCATION)
+            .and_then(|location| location.to_str().ok())
+            .and_then(|location| {
+                LocalHref::parse(location)
+                    .ok()
+                    .or_else(|| same_origin_target(location, &self.origin))
+            })
+            .filter(|target| {
+                let path_end = target.find(['?', '#']).unwrap_or(target.len());
+                target[..path_end] != self.endpoint || *target == self.page
+            });
+        answer_page_form(response, self.inertia, target)
+    }
+}
+
+fn answer_page_form(response: Response, inertia: bool, target: Option<LocalHref>) -> Response {
+    use laravel::http::header::{CONTENT_LENGTH, CONTENT_TYPE, LOCATION};
+
+    let Some(target) = target else {
+        let body = serde_json::json!({ "message": "Server Error" });
+        return (StatusCode::INTERNAL_SERVER_ERROR, Json(body)).into_response();
+    };
+    if inertia {
+        let mut response = response;
+        *response.status_mut() = StatusCode::SEE_OTHER;
+        if let Ok(location) = target.as_str().parse() {
+            response.headers_mut().insert(LOCATION, location);
+        }
+        return response;
+    }
+    let mut answer = Json(xitekit_core::auth::AuthResponse::redirect(target)).into_response();
+    for (name, value) in response.headers() {
+        if name != LOCATION && name != CONTENT_TYPE && name != CONTENT_LENGTH {
+            answer.headers_mut().append(name.clone(), value.clone());
+        }
+    }
+    answer
+}
+
+/// Register the D20 rendering of failed page-form submits with the error handler (see
+/// [`PageForm`]). Requests to other routes keep the framework's rendering.
+pub fn page_form_errors(errors: &mut Errors) -> &mut Errors {
+    errors.render(|error: &InvalidInput, request, status| {
+        let PageFormPage(page) = request.extension::<PageFormPage>()?;
+        Some(render_page_form_error(error, request, status, page))
+    })
+}
+
+fn render_page_form_error(
+    error: &InvalidInput,
+    request: &Request,
+    status: StatusCode,
+    page: &LocalHref,
+) -> Response {
+    if request.header("x-inertia").is_some() {
+        // 303 for every method, so the browser follows with a GET (D20). Only the errors are
+        // flashed: never the input, so no password is echoed. One message per key (D23), in
+        // the default bag, so `props.errors` is `{key: message}`.
+        let mut joined = InvalidInput::new().for_form("default");
+        for (key, messages) in error.errors() {
+            joined.add(key.as_str(), xitekit_core::join_messages(messages));
+        }
+        return Redirect::to(page.as_str())
+            .status(StatusCode::SEE_OTHER)
+            .with_errors(joined)
+            .into_response();
+    }
+    let status = if status.is_client_error() {
+        status
+    } else {
+        StatusCode::UNPROCESSABLE_ENTITY
+    };
+    let body = serde_json::json!({ "message": error.to_string(), "errors": error });
+    (status, Json(body)).into_response()
+}
+
+/// The session key under which laravel-rust's `Authenticate` remembers the page a guest asked
+/// for (Laravel's `url.intended`; `laravel-rust-http-0.2.0/src/auth/mod.rs:159`).
+const INTENDED: &str = "url.intended";
+
+/// Where to send a user after an auth step: the page they asked for before being sent to log
+/// in, or else `fallback`. Use it instead of `Redirect::intended`:
+///
+/// ```no_run
+/// # fn login(request: &laravel::http::Request) -> laravel::http::Redirect {
+/// let target = xitekit_laravel_rust::intended_page(request, "/dashboard");
+/// laravel::http::Redirect::to(target.as_str())
+/// # }
+/// ```
+///
+/// `Redirect::intended` sends back what laravel-rust remembered, `Request::full_url()`: an
+/// absolute URL whose origin comes from the `Host` (or forwarded) headers of that earlier
+/// request, and whose path is not checked. Redirects after an auth step are same-origin
+/// `localHref`s (`common.schema.json#/$defs/localHref`), so this function pulls (reads and
+/// forgets) the remembered URL, keeps it only when its origin is this request's origin, and
+/// returns the rest when it is a `localHref`. Anything else, and a request without a session,
+/// gives `fallback`.
+///
+/// # Panics
+///
+/// When `fallback` is not a same-origin target; it is part of the application, so this is a
+/// programming error.
+#[track_caller]
+pub fn intended_page(request: &Request, fallback: &str) -> LocalHref {
+    let fallback = match LocalHref::parse(fallback) {
+        Ok(fallback) => fallback,
+        Err(error) => panic!("intended_page: {error}"),
+    };
+    request
+        .session()
+        .ok()
+        .and_then(|session| session.pull::<String>(INTENDED))
+        .and_then(|url| same_origin_target(&url, &request.origin()))
+        .unwrap_or(fallback)
+}
+
+/// The `localHref` part of `url` when it is `origin` followed by a same-origin target.
+fn same_origin_target(url: &str, origin: &str) -> Option<LocalHref> {
+    let rest = url.strip_prefix(origin)?;
+    if !rest.starts_with('/') {
+        return None;
+    }
+    LocalHref::parse(rest).ok()
+}
+
+/// The header every plain-JSON call under `/_xk/` carries: `X-Xitekit: 1` (spec D24).
+pub const XITEKIT_HEADER: &str = "x-xitekit";
+
+/// Plain-JSON calls under `/_xk/` need `X-Xitekit: 1` (spec D24: table data, options,
+/// selection, actions, reorder, reveal, form load, resolve, validate, JSON saves, lazy widgets,
+/// palette, notifications, uploads): a request without it gets `400` with
+/// `{"message": "Bad Request"}`, so a plain navigation or a cross-site link never reaches a
+/// handler. Inertia visits (`X-Inertia`, e.g. the submit of a preset form) are let through:
+/// they carry a custom header of their own.
+///
+/// The spec wants that answer *before routing* and before any access check, the same for every
+/// actor and every URL, so it reveals nothing. Install it as **global** middleware with the
+/// `/_xk/` prefix, so it runs before the router and an unknown URL gets the same `400` as a
+/// real one (as route middleware it would only run on URLs that exist, and an unknown one
+/// would get `404`, which tells them apart):
+///
+/// ```no_run
+/// use laravel::prelude::*;
+/// use xitekit_laravel_rust::RequireXitekitHeader;
+///
+/// Application::configure().with_middleware(|middleware, _| {
+///     middleware.append(RequireXitekitHeader::under("/_xk/"));
+/// });
+/// ```
+///
+/// The prefix is compared with the request path as sent, byte for byte, the way laravel-rust's
+/// router matches it, so `/_xk/dashboard/...` in any form the router would route is covered.
+/// [`RequireXitekitHeader::default`] checks every request it sees, for use as route middleware
+/// in front of a single route (put it first, before `Authenticate`).
+#[derive(Debug, Clone, Default)]
+pub struct RequireXitekitHeader {
+    prefix: Option<String>,
+}
+
+impl RequireXitekitHeader {
+    /// Check every request whose path is `prefix` or lies under it (`/_xk/dashboard/` covers
+    /// `/_xk/dashboard` and `/_xk/dashboard/a/widgets/b`), and let others through.
+    ///
+    /// # Panics
+    ///
+    /// When `prefix` is not an endpoint path ([`xitekit_core::is_endpoint`], with or without a
+    /// trailing `/`); it is part of the configuration, so this is a programming error.
+    #[track_caller]
+    #[must_use]
+    pub fn under(prefix: impl Into<String>) -> Self {
+        let prefix = prefix.into();
+        let base = prefix.strip_suffix('/').unwrap_or(&prefix);
+        assert!(
+            xitekit_core::is_endpoint(base),
+            "RequireXitekitHeader::under: `{}` is not an endpoint path",
+            prefix.escape_debug()
+        );
+        Self {
+            prefix: Some(base.to_owned()),
+        }
+    }
+
+    /// Whether a request to `path` must carry the header.
+    #[must_use]
+    pub fn guards(&self, path: &str) -> bool {
+        self.prefix.as_deref().is_none_or(|base| {
+            path.strip_prefix(base)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+        })
+    }
+}
+
+impl Middleware for RequireXitekitHeader {
+    async fn handle(&self, request: Request, next: Next) -> laravel::Result<Response> {
+        if self.guards(request.path())
+            && request.header("x-inertia").is_none()
+            && request.header(XITEKIT_HEADER).map(str::trim) != Some("1")
+        {
+            let body = serde_json::json!({ "message": "Bad Request" });
+            return Ok((StatusCode::BAD_REQUEST, Json(body)).into_response());
+        }
+        Ok(next.run(request).await)
+    }
+}
+
+/// laravel-rust's name for the Inertia prop that carries the document head
+/// (`HeadConfig::inertia_prop`, `"head"` unless renamed).
+pub const FRAMEWORK_HEAD_PROP: &str = "head";
+
+/// Middleware that keeps laravel-rust's `head` prop off xitekit pages, so they follow
+/// `page.schema.json`, whose `props` are closed (`docs/laravel-rust-gaps.md`, gap 8).
+///
+/// laravel-rust 0.2 shares the document head (the `<title>` tags) as the lazy Inertia prop
+/// `head` on every full visit, and on a partial reload that asks for it. It can be renamed but
+/// not switched off. This middleware removes that prop from the page object of every page
+/// whose component is `Xitekit` ([`xitekit_core::XITEKIT_COMPONENT`]):
+///
+/// - in the JSON of an Inertia visit (`X-Inertia: true`), and
+/// - in the page data `<script data-page=".." type="application/json">` of the HTML document of
+///   a first visit, when it is rendered on the client (no SSR gateway).
+///
+/// With an SSR gateway configured, laravel-rust hands the page to the gateway before this
+/// middleware runs: the SSR renderer receives `head`, and the gateway's body is not the
+/// `<script data-page>` form this middleware rewrites, so a server-rendered first visit can
+/// still carry `head` (`docs/laravel-rust-gaps.md`, gap 8). Inertia JSON is covered either way.
+///
+/// The name also leaves `sharedProps`. Nothing else changes: the other props, the other fields
+/// of the page, headers, status and cookies stay as they were, and pages of other components
+/// keep their `head`. The `<head>` of the HTML document keeps the title: laravel-rust renders
+/// it from the head itself, not from the prop. What the prop did on client-side visits (update
+/// the title) is the xitekit renderer's job.
+///
+/// It must see the rendered page, so put it **in front of** the Inertia middleware, in the
+/// `web` group:
+///
+/// ```no_run
+/// # struct HandleInertiaRequests;
+/// # impl laravel::inertia::Middleware for HandleInertiaRequests {}
+/// use laravel::inertia;
+/// use laravel::prelude::*;
+/// use xitekit_laravel_rust::DropHeadProp;
+///
+/// Application::configure().with_middleware(|middleware, _| {
+///     middleware.web(|web| {
+///         web.append(DropHeadProp::default());
+///         web.append(inertia::middleware(HandleInertiaRequests));
+///     });
+/// });
+/// ```
+///
+/// With the head prop renamed (`HeadConfig::inertia_prop`), use [`DropHeadProp::named`]. A
+/// compressed body (`Content-Encoding`) is left alone, so keep compression outside it.
+#[derive(Debug, Clone)]
+pub struct DropHeadProp {
+    name: String,
+}
+
+impl Default for DropHeadProp {
+    fn default() -> Self {
+        Self {
+            name: FRAMEWORK_HEAD_PROP.to_owned(),
+        }
+    }
+}
+
+impl DropHeadProp {
+    /// Drop the head prop under the name it was given with `HeadConfig::inertia_prop`.
+    ///
+    /// # Panics
+    ///
+    /// When `name` is empty or one of the page's own props (`schema`, `data`, `xk`, `errors`).
+    #[track_caller]
+    #[must_use]
+    pub fn named(name: impl Into<String>) -> Self {
+        let name = name.into();
+        assert!(
+            !name.is_empty() && !["schema", "data", "xk", "errors"].contains(&name.as_str()),
+            "DropHeadProp::named: `{}` is not the framework's head prop",
+            name.escape_debug()
+        );
+        Self { name }
+    }
+
+    /// The page object without the head prop, when `page` is a xitekit page that has it.
+    fn without_head(&self, page: &mut Value) -> bool {
+        if page.get("component").and_then(Value::as_str) != Some(xitekit_core::XITEKIT_COMPONENT) {
+            return false;
+        }
+        let removed = page
+            .get_mut("props")
+            .and_then(Value::as_object_mut)
+            .and_then(|props| props.remove(&self.name))
+            .is_some();
+        let unlisted = page
+            .get_mut("sharedProps")
+            .and_then(Value::as_array_mut)
+            .is_some_and(|shared| {
+                let before = shared.len();
+                shared.retain(|key| key.as_str() != Some(self.name.as_str()));
+                shared.len() != before
+            });
+        removed || unlisted
+    }
+
+    /// The JSON page of an Inertia visit, rewritten; `None` when it stays as it is.
+    #[cfg(test)]
+    fn rewrite_json(&self, body: &[u8]) -> Option<Vec<u8>> {
+        match edit_json(body, &|page| self.edit(page)) {
+            Edited::Changed(body) => Some(body),
+            _ => None,
+        }
+    }
+
+    /// The HTML document of a first visit with its page data rewritten; `None` when it stays as
+    /// it is.
+    #[cfg(test)]
+    fn rewrite_html(&self, body: &[u8]) -> Option<Vec<u8>> {
+        match edit_html(body, &|page| self.edit(page)) {
+            Edited::Changed(body) => Some(body),
+            _ => None,
+        }
+    }
+
+    fn edit(&self, page: &mut Value) -> Edit {
+        if self.without_head(page) {
+            Edit::Changed
+        } else {
+            Edit::Keep
+        }
+    }
+}
+
+impl Middleware for DropHeadProp {
+    async fn handle(&self, request: Request, next: Next) -> laravel::Result<Response> {
+        let response = next.run(request).await;
+        edit_page(response, |page| self.edit(page)).await
+    }
+}
+
+/// What a page middleware does with the page object it found in a response.
+enum Edit {
+    /// Send it as it was.
+    Keep,
+    /// Send the edited page object.
+    Changed,
+    /// Answer `404` instead.
+    Refuse,
+}
+
+/// The outcome of an [`Edit`] on a response body.
+enum Edited {
+    Keep,
+    Changed(Vec<u8>),
+    Refuse,
+}
+
+/// The JSON page of an Inertia visit, edited.
+fn edit_json(body: &[u8], edit: &dyn Fn(&mut Value) -> Edit) -> Edited {
+    let Ok(mut page) = serde_json::from_slice::<Value>(body) else {
+        return Edited::Keep;
+    };
+    match edit(&mut page) {
+        Edit::Keep => Edited::Keep,
+        Edit::Refuse => Edited::Refuse,
+        Edit::Changed => serde_json::to_vec(&page).map_or(Edited::Refuse, Edited::Changed),
+    }
+}
+
+/// The HTML document of a first visit, with its page data `<script data-page=".."
+/// type="application/json">` edited in place.
+fn edit_html(body: &[u8], edit: &dyn Fn(&mut Value) -> Edit) -> Edited {
+    const OPEN: &str = "<script data-page=\"";
+    const CLOSE: &str = "</script>";
+
+    let Some((html, tag_end, end)) = std::str::from_utf8(body).ok().and_then(|html| {
+        let start = html.find(OPEN)?;
+        let tag_end = start + html[start..].find('>')? + 1;
+        if !html[start..tag_end].contains("type=\"application/json\"") {
+            return None;
+        }
+        let end = tag_end + html[tag_end..].find(CLOSE)?;
+        Some((html, tag_end, end))
+    }) else {
+        return Edited::Keep;
+    };
+    let Ok(mut page) = serde_json::from_str::<Value>(&html[tag_end..end]) else {
+        return Edited::Keep;
+    };
+    match edit(&mut page) {
+        Edit::Keep => Edited::Keep,
+        Edit::Refuse => Edited::Refuse,
+        Edit::Changed => {
+            let Ok(json) = serde_json::to_string(&page) else {
+                return Edited::Refuse;
+            };
+            let mut rewritten = String::with_capacity(html.len());
+            rewritten.push_str(&html[..tag_end]);
+            push_html_safe(&mut rewritten, &json);
+            rewritten.push_str(&html[end..]);
+            Edited::Changed(rewritten.into_bytes())
+        }
+    }
+}
+
+/// `response` with `edit` applied to its page object: the JSON of an Inertia visit, or the page
+/// data of the HTML document of a first visit rendered on the client. Any other response, and a
+/// compressed one, passes unchanged. [`Edit::Refuse`] answers `404` ([`not_found`]).
+async fn edit_page(
+    response: Response,
+    edit: impl Fn(&mut Value) -> Edit,
+) -> laravel::Result<Response> {
+    use laravel::http::header::{CONTENT_ENCODING, CONTENT_LENGTH, CONTENT_TYPE, VARY};
+
+    let headers = response.headers();
+    let header = |name: &str| {
+        headers
+            .get(name)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or_default()
+            .to_ascii_lowercase()
+    };
+    let json = header(XITEKIT_INERTIA_HEADER) == "true"
+        && header(CONTENT_TYPE.as_str()).starts_with("application/json");
+    // A first visit: the root view's document, which Inertia marks `Vary: X-Inertia`.
+    let html = !json
+        && header(CONTENT_TYPE.as_str()).starts_with("text/html")
+        && headers.get_all(VARY).iter().any(|vary| {
+            vary.to_str()
+                .is_ok_and(|vary| vary.to_ascii_lowercase().contains("x-inertia"))
+        });
+    if !(json || html) || headers.contains_key(CONTENT_ENCODING) {
+        return Ok(response);
+    }
+
+    let (mut parts, body) = response.into_http().into_parts();
+    let Ok(bytes) = laravel::axum::body::to_bytes(body, usize::MAX).await else {
+        let body = serde_json::json!({ "message": "Server Error" });
+        return Ok((StatusCode::INTERNAL_SERVER_ERROR, Json(body)).into_response());
+    };
+    let edited = if json {
+        edit_json(&bytes, &edit)
+    } else {
+        edit_html(&bytes, &edit)
+    };
+    let body = match edited {
+        Edited::Refuse => return Err(not_found()),
+        Edited::Changed(rewritten) => {
+            if parts.headers.contains_key(CONTENT_LENGTH) {
+                parts.headers.insert(CONTENT_LENGTH, rewritten.len().into());
+            }
+            laravel::axum::body::Body::from(rewritten)
+        }
+        Edited::Keep => laravel::axum::body::Body::from(bytes),
+    };
+    Ok(Response::from_http(
+        laravel::axum::http::Response::from_parts(parts, body),
+    ))
+}
+
+/// The page `url` for laravel-rust's Inertia middleware: the request's path and query
+/// (`url`, what inertia-laravel-rust sends by default) with what `localHref` refuses but
+/// percent-encoding can fix encoded ([`xitekit_core::encode_local_href`]).
+///
+/// `page.schema.json` makes the page `url` a same-origin `localHref`, but the router matches,
+/// and inertia-laravel-rust copies, the path and query as sent. Browsers send a backslash in a
+/// query raw (`/admin/items?search=C:\x`), and a client can send `[ ] " { } | ^` and the
+/// backtick, or non-ASCII bytes, in the path. This encodes them. A path that no encoding makes a
+/// `localHref` (a `.` or `..` segment, an empty segment, `%2e` / `%2f` / `%5c`, a backslash)
+/// comes back as it is: [`CheckPageUrl`] refuses such a page. Install the resolver with
+/// [`local_page_urls`].
+#[must_use]
+pub fn page_url(url: &str) -> String {
+    xitekit_core::encode_local_href(url)
+}
+
+/// `config` with [`page_url`] as its page `url` resolver, for
+/// `inertia::Middleware::configure` (`docs/laravel-rust-gaps.md`, gap 12):
+///
+/// ```no_run
+/// use laravel::inertia;
+///
+/// struct HandleInertiaRequests;
+///
+/// impl inertia::Middleware for HandleInertiaRequests {
+///     fn configure(&self, config: inertia::Config) -> inertia::Config {
+///         xitekit_laravel_rust::local_page_urls(config)
+///     }
+/// }
+/// ```
+///
+/// It replaces a resolver set before; to keep one, call [`page_url`] on its result instead.
+#[must_use]
+pub fn local_page_urls(config: inertia::Config) -> inertia::Config {
+    config.resolve_url_using(|request| page_url(request.url()))
+}
+
+/// Middleware that answers `404` instead of a xitekit page whose `url` is not a same-origin
+/// `localHref` (`common.schema.json#/$defs/localHref`), so no page that breaks
+/// `page.schema.json` that way is sent (`docs/laravel-rust-gaps.md`, gap 12).
+///
+/// [`page_url`] ([`local_page_urls`]) encodes what can be encoded. What remains are request
+/// paths that no encoding makes a `localHref`: a `.` or `..` segment, an empty segment, `%2e`,
+/// `%2f` or `%5c`, a backslash, or a target longer than 2048 characters. The router may still
+/// route them (`/reset-password/{token}` matches `/reset-password/..`), so this middleware
+/// checks the final `url` of every page whose component is `Xitekit`
+/// ([`xitekit_core::XITEKIT_COMPONENT`]), and answers with [`not_found`] when it fails:
+///
+/// - in the JSON of an Inertia visit, and
+/// - in the page data of the HTML document of a first visit rendered on the client.
+///
+/// Like [`DropHeadProp`] it does not see a page rendered by an SSR gateway, so with SSR the
+/// first visit of such a path still carries its `url`; Inertia JSON is covered either way.
+/// Pages of other components pass. Put it in front of the Inertia middleware, in the `web`
+/// group:
+///
+/// ```no_run
+/// # struct HandleInertiaRequests;
+/// # impl laravel::inertia::Middleware for HandleInertiaRequests {}
+/// use laravel::inertia;
+/// use laravel::prelude::*;
+/// use xitekit_laravel_rust::{CheckPageUrl, DropHeadProp};
+///
+/// Application::configure().with_middleware(|middleware, _| {
+///     middleware.web(|web| {
+///         web.append(CheckPageUrl);
+///         web.append(DropHeadProp::default());
+///         web.append(inertia::middleware(HandleInertiaRequests));
+///     });
+/// });
+/// ```
+#[derive(Debug, Clone, Copy, Default)]
+pub struct CheckPageUrl;
+
+impl CheckPageUrl {
+    fn edit(page: &mut Value) -> Edit {
+        if page.get("component").and_then(Value::as_str) != Some(xitekit_core::XITEKIT_COMPONENT) {
+            return Edit::Keep;
+        }
+        match page.get("url").and_then(Value::as_str) {
+            Some(url) if check_local_href(url).is_ok() => Edit::Keep,
+            _ => Edit::Refuse,
+        }
+    }
+}
+
+impl Middleware for CheckPageUrl {
+    async fn handle(&self, request: Request, next: Next) -> laravel::Result<Response> {
+        let response = next.run(request).await;
+        edit_page(response, Self::edit).await
+    }
+}
+
+/// The response header that marks the JSON page of an Inertia visit.
+const XITEKIT_INERTIA_HEADER: &str = "x-inertia";
+
+/// `json` escaped as Inertia escapes page data for a `<script>` element: `/`, `<`, `>`, `&`,
+/// U+2028 and U+2029, so no string in it can end the element
+/// (`inertia-laravel-rust-0.1.1/src/json.rs`, `html_safe_json`).
+fn push_html_safe(out: &mut String, json: &str) {
+    for c in json.chars() {
+        match c {
+            '/' => out.push_str("\\/"),
+            '<' => out.push_str("\\u003c"),
+            '>' => out.push_str("\\u003e"),
+            '&' => out.push_str("\\u0026"),
+            '\u{2028}' => out.push_str("\\u2028"),
+            '\u{2029}' => out.push_str("\\u2029"),
+            c => out.push(c),
+        }
+    }
+}
+
+/// Route middleware that accepts the xitekit save body (`form.schema.json#/$defs/saveRequest`).
+///
+/// The renderer posts `{values: {email, password, ..}, updatedAt?, locked?}`. This middleware
+/// moves the keys of `values` to the top level before the handler and its extractors read the
+/// input, so `Valid<Login>` sees `email` and `password` and its errors use the field names the
+/// form declared (spec 422 keys, §5, Q7). A key in `values` replaces a
+/// top-level key with the same name. Bodies without a `values` object pass through unchanged.
+///
+/// Input transforms run in the order their middleware ran, so the global `TrimStrings` has
+/// already trimmed `values.*` by the time this one moves the keys: install [`trim_strings`]
+/// instead of the default, or passwords lose their leading and trailing whitespace.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct FormValues;
+
+impl Middleware for FormValues {
+    async fn handle(&self, mut request: Request, next: Next) -> laravel::Result<Response> {
+        request.transform_input(flatten_values);
+        Ok(next.run(request).await)
+    }
+}
+
+fn flatten_values(input: &mut serde_json::Map<String, Value>) {
+    if !matches!(input.get("values"), Some(Value::Object(_))) {
+        return;
+    }
+    if let Some(Value::Object(values)) = input.remove("values") {
+        input.extend(values);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn values_move_to_the_top_level() {
+        let mut input = json!({"values": {"email": "a@example.test", "remember": true}, "locked": {"token": "x"}});
+        flatten_values(input.as_object_mut().unwrap());
+        assert_eq!(
+            input,
+            json!({"email": "a@example.test", "remember": true, "locked": {"token": "x"}})
+        );
+
+        let mut plain = json!({"email": "a@example.test", "values": "x"});
+        flatten_values(plain.as_object_mut().unwrap());
+        assert_eq!(plain, json!({"email": "a@example.test", "values": "x"}));
+    }
+
+    #[test]
+    fn only_same_origin_local_targets_are_intended() {
+        let origin = "https://app.example.test";
+        let ok = |url: &str| same_origin_target(url, origin).map(|t| t.as_str().to_owned());
+        assert_eq!(
+            ok("https://app.example.test/profile?tab=2#a").as_deref(),
+            Some("/profile?tab=2#a")
+        );
+        assert_eq!(ok("https://app.example.test/").as_deref(), Some("/"));
+        for hostile in [
+            "https://evil.example.test/profile",
+            "http://app.example.test/profile",
+            "https://app.example.test.evil.test/profile",
+            "https://app.example.test@evil.test/profile",
+            "https://app.example.test:8443/profile",
+            "https://app.example.test//evil.test/x",
+            "https://app.example.test/\\evil.test",
+            "https://app.example.test/a/%2e%2e/admin",
+            "https://app.example.test/a/../admin",
+            "https://app.example.test/a%2fb",
+            "https://app.example.test/a b",
+            "https://app.example.test",
+            "/profile",
+            "",
+        ] {
+            assert_eq!(ok(hostile), None, "{hostile}");
+        }
+    }
+
+    #[test]
+    fn the_header_guard_covers_its_prefix_only() {
+        let guard = RequireXitekitHeader::under("/_xk/dashboard/");
+        for path in [
+            "/_xk/dashboard",
+            "/_xk/dashboard/",
+            "/_xk/dashboard/dashboard/widgets/top-items",
+            "/_xk/dashboard/nope",
+            "/_xk/dashboard//x",
+        ] {
+            assert!(guard.guards(path), "{path}");
+        }
+        for path in ["/_xk/dashboards", "/_xk/table/x", "/dashboard", "/", ""] {
+            assert!(!guard.guards(path), "{path}");
+        }
+        assert!(RequireXitekitHeader::under("/_xk/dashboard").guards("/_xk/dashboard/x"));
+        assert!(RequireXitekitHeader::default().guards("/anything"));
+        for bad in ["_xk/", "/_xk/../x/", "//evil/", "/a b/", ""] {
+            assert!(
+                std::panic::catch_unwind(|| RequireXitekitHeader::under(bad)).is_err(),
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_head_prop_leaves_xitekit_pages_only() {
+        let drop = DropHeadProp::default();
+        let page = json!({"component": "Xitekit", "props": {"schema": {}, "head": ["<title>"]},
+                          "url": "/x", "version": "", "sharedProps": ["xk", "head"]});
+        let rewritten: Value =
+            serde_json::from_slice(&drop.rewrite_json(page.to_string().as_bytes()).unwrap())
+                .unwrap();
+        assert_eq!(rewritten["props"], json!({"schema": {}}));
+        assert_eq!(rewritten["sharedProps"], json!(["xk"]));
+
+        // Left alone: another component, no head, not JSON.
+        let other = json!({"component": "Other", "props": {"head": []}});
+        assert!(drop.rewrite_json(other.to_string().as_bytes()).is_none());
+        let bare = json!({"component": "Xitekit", "props": {"schema": {}}});
+        assert!(drop.rewrite_json(bare.to_string().as_bytes()).is_none());
+        assert!(drop.rewrite_json(b"").is_none());
+        assert!(drop.rewrite_json(b"{\"component\":").is_none());
+
+        // A renamed head prop.
+        let renamed = json!({"component": "Xitekit", "props": {"meta": [], "head": 1}});
+        let rewritten: Value = serde_json::from_slice(
+            &DropHeadProp::named("meta")
+                .rewrite_json(renamed.to_string().as_bytes())
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(rewritten["props"], json!({"head": 1}));
+        for bad in ["", "schema", "data", "xk", "errors"] {
+            assert!(
+                std::panic::catch_unwind(|| DropHeadProp::named(bad)).is_err(),
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_page_data_of_a_document_is_rewritten_in_place() {
+        let drop = DropHeadProp::default();
+        let html = concat!(
+            "<html><head><title>t</title></head><body>",
+            r#"<script data-page="app" type="application/json">"#,
+            r#"{"component":"Xitekit","props":{"schema":{"t":"\u003c\/script\u003e\u0026\u2028"},"head":["\u003ctitle\u003e"]},"url":"\/x","version":""}"#,
+            r#"</script><div id="app"></div></body></html>"#
+        );
+        let rewritten = String::from_utf8(drop.rewrite_html(html.as_bytes()).unwrap()).unwrap();
+        assert_eq!(
+            rewritten,
+            concat!(
+                "<html><head><title>t</title></head><body>",
+                r#"<script data-page="app" type="application/json">"#,
+                r#"{"component":"Xitekit","props":{"schema":{"t":"\u003c\/script\u003e\u0026\u2028"}},"url":"\/x","version":""}"#,
+                r#"</script><div id="app"></div></body></html>"#
+            )
+        );
+
+        // Left alone: no page data, another type, broken JSON, another component.
+        for html in [
+            "<html><body>plain</body></html>",
+            r#"<script data-page="app" type="text/plain">{"component":"Xitekit","props":{"head":[]}}</script>"#,
+            r#"<script data-page="app" type="application/json">{"component":"Xitekit","#,
+            r#"<script data-page="app" type="application/json">{"component":"Other","props":{"head":[]}}</script>"#,
+        ] {
+            assert!(drop.rewrite_html(html.as_bytes()).is_none(), "{html}");
+        }
+        assert!(drop.rewrite_html(&[0xff, 0xfe]).is_none());
+    }
+
+    /// Round 5 S1: a xitekit page whose `url` is not a `localHref` is refused, in Inertia JSON
+    /// and in a first visit's page data; other components and valid urls pass unchanged.
+    #[test]
+    fn xitekit_pages_with_a_non_local_url_are_refused() {
+        let check = |page: Value| {
+            let json = edit_json(page.to_string().as_bytes(), &CheckPageUrl::edit);
+            let html = format!(
+                r#"<script data-page="app" type="application/json">{}</script>"#,
+                page.to_string().replace('/', "\\/")
+            );
+            let html = edit_html(html.as_bytes(), &CheckPageUrl::edit);
+            match (json, html) {
+                (Edited::Keep, Edited::Keep) => "keep",
+                (Edited::Refuse, Edited::Refuse) => "refuse",
+                _ => "differs",
+            }
+        };
+        let page = |component: &str, url: Value| json!({"component": component, "props": {}, "url": url, "version": ""});
+        for url in ["/login?x=a%5Cb", "/", "/reset-password/a%5Bb%5D", "/x?{y}"] {
+            assert_eq!(check(page("Xitekit", json!(url))), "keep", "{url}");
+        }
+        for url in [
+            json!("/login?x=a\\b"),
+            json!("/reset-password/.."),
+            json!("/reset-password/%2e%2e"),
+            json!("/reset-password/a%2Fb"),
+            json!("/reset-password/a\\b"),
+            json!("/reset-password/a[b]"),
+            json!("//evil.example/x"),
+            json!("https://evil.example/x"),
+            json!(""),
+            json!(7),
+            Value::Null,
+        ] {
+            assert_eq!(check(page("Xitekit", url.clone())), "refuse", "{url}");
+            assert_eq!(check(page("Other", url.clone())), "keep", "{url}");
+        }
+        let mut no_url = page("Xitekit", Value::Null);
+        no_url.as_object_mut().unwrap().remove("url");
+        assert_eq!(check(no_url), "refuse");
+    }
+
+    #[test]
+    fn page_url_encodes_what_it_can() {
+        assert_eq!(page_url("/items?search=C:\\x"), "/items?search=C:%5Cx");
+        assert_eq!(page_url("/reset-password/a[b]"), "/reset-password/a%5Bb%5D");
+        assert_eq!(page_url("/reset-password/.."), "/reset-password/..");
+        assert_eq!(page_url("/a/b?c=d"), "/a/b?c=d");
+    }
+
+    #[test]
+    fn shared_props_use_the_xk_key() {
+        let props = share(&SharedProps::guest("en"));
+        assert_eq!(props.keys().collect::<Vec<_>>(), ["xk"]);
+    }
+}

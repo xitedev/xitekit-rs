@@ -1,0 +1,18 @@
+{
+  "$v": 1,
+  "columns": [
+    {
+      "name": "name",
+      "type": "text"
+    }
+  ],
+  "endpoint": "/_xk/table/admin.tags",
+  "id": "admin.tags",
+  "kind": "table",
+  "sort": {
+    "allowed": [
+      "id"
+    ],
+    "default": "id:desc"
+  }
+}

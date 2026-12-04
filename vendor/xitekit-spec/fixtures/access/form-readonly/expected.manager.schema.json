@@ -1,0 +1,62 @@
+{
+  "$v": 1,
+  "can": {
+    "save": true
+  },
+  "endpoint": "/_xk/form/items.edit",
+  "fields": [
+    {
+      "label": "Name",
+      "name": "name",
+      "required": true,
+      "type": "text"
+    },
+    {
+      "label": "Status",
+      "name": "status",
+      "options": [
+        {
+          "label": "Draft",
+          "value": "draft"
+        },
+        {
+          "label": "Published",
+          "value": "published"
+        },
+        {
+          "label": "Archived",
+          "value": "archived"
+        }
+      ],
+      "readonly": true,
+      "type": "select"
+    },
+    {
+      "label": "Phone",
+      "mask": {
+        "keep": 4,
+        "kind": "phone"
+      },
+      "masked": true,
+      "name": "phone",
+      "readonly": true,
+      "revealable": true,
+      "sensitive": true,
+      "type": "phone"
+    }
+  ],
+  "id": "items.edit",
+  "kind": "form",
+  "mode": "modal",
+  "model": {
+    "key": 1,
+    "label": "Alpha Widget",
+    "updatedAt": "2026-12-01T09:00:00Z"
+  },
+  "title": "Item",
+  "values": {
+    "name": "Alpha Widget",
+    "phone": "•••• •• 4567",
+    "status": "draft"
+  }
+}

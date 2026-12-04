@@ -1,0 +1,7 @@
+{
+  "errors": {
+    "email": [
+      "Not a valid email."
+    ]
+  }
+}

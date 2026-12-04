@@ -1,0 +1,16 @@
+{
+  "steps": [
+    {
+      "bodyFile": "expected.manager.sort-search.rows.json",
+      "id": "sort-search",
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.manager.filter.rows.json",
+      "id": "filter",
+      "schema": "table-data.schema.json",
+      "status": 200
+    }
+  ]
+}

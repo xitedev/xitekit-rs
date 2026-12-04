@@ -1,0 +1,31 @@
+{
+  "meta": {
+    "filters": "a:1;b:2",
+    "ignored": [
+      {
+        "param": "filter[nope]",
+        "reason": "unknown"
+      },
+      {
+        "param": "sort",
+        "reason": "masked",
+        "value": "-phone"
+      }
+    ],
+    "lastPage": 1,
+    "page": 1,
+    "perPage": 25,
+    "search": {
+      "fields": {},
+      "strict": false,
+      "term": "al"
+    },
+    "selection": {
+      "count": 0,
+      "showSelected": false
+    },
+    "sort": "-id",
+    "total": 1
+  },
+  "rows": []
+}

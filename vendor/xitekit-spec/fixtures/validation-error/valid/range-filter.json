@@ -1,0 +1,10 @@
+{
+  "errors": {
+    "filter.createdAt.from": [
+      "createdAt.from is invalid."
+    ],
+    "filter.createdAt.to": [
+      "createdAt.to is invalid."
+    ]
+  }
+}

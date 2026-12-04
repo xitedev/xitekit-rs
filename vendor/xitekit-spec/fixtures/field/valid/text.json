@@ -1,0 +1,22 @@
+{
+  "attrs": {},
+  "class": "",
+  "dependsOn": [],
+  "disabled": false,
+  "help": "Shown in lists.",
+  "label": "Name",
+  "maxLength": 120,
+  "name": "name",
+  "placeholder": null,
+  "prepend": null,
+  "readonly": false,
+  "required": true,
+  "rules": [
+    "required",
+    "max:120"
+  ],
+  "size": 6,
+  "translatable": null,
+  "type": "text",
+  "visible": true
+}

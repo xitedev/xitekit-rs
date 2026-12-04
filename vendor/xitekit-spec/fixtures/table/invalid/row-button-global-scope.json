@@ -1,0 +1,24 @@
+{
+  "$v": 1,
+  "buttons": {
+    "row": [
+      {
+        "href": "/admin/items/create",
+        "key": "create",
+        "kind": "link",
+        "scope": "global",
+        "target": "_self",
+        "title": "Create"
+      }
+    ]
+  },
+  "columns": [
+    {
+      "name": "name",
+      "type": "text"
+    }
+  ],
+  "endpoint": "/_xk/table/admin.tags",
+  "id": "admin.tags",
+  "kind": "table"
+}

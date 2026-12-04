@@ -1,0 +1,559 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.3.0-alpha.0/schema/case.schema.json",
+  "title": "ConformanceCase",
+  "description": "Manifest `case.json` of a conformance case (§7, docs/fixtures.md). `scenario` cases run requests per actor against `seed.sql` and `input.json`; `search` cases assert the set of matching ids; `money` and `phone` cases are codec vectors.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/scenario"
+    },
+    {
+      "$ref": "#/$defs/search"
+    },
+    {
+      "$ref": "#/$defs/money"
+    },
+    {
+      "$ref": "#/$defs/phone"
+    }
+  ],
+  "$defs": {
+    "head": {
+      "title": "CaseHead",
+      "type": "object",
+      "required": [
+        "$v",
+        "id",
+        "kind",
+        "title",
+        "contract"
+      ],
+      "properties": {
+        "$v": {
+          "$ref": "common.schema.json#/$defs/schemaVersion"
+        },
+        "id": {
+          "description": "Path of the case directory under `fixtures/`.",
+          "type": "string",
+          "pattern": "^[a-z0-9-]+(/[a-z0-9-]+)+$"
+        },
+        "kind": {
+          "enum": [
+            "scenario",
+            "search",
+            "money",
+            "phone"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "type": "string"
+        },
+        "contract": {
+          "description": "Sections of docs/02-schema-contract.md this case pins.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9]+[a-z]?(\\.[0-9]+)*$"
+          }
+        },
+        "data": {
+          "title": "CaseData",
+          "description": "Versions of the external data sets the expected output depends on. Runners compare data-dependent strings (money `formatted`, phone display strings) byte for byte only when their own versions match the recorded ones; otherwise they skip those strings with a visible warning. Values (`v`, amounts, E.164 numbers, ids, errors) are always compared.",
+          "type": "object",
+          "minProperties": 1,
+          "properties": {
+            "cldr": {
+              "type": "string",
+              "pattern": "^[0-9]+(\\.[0-9]+)*$",
+              "description": "Unicode CLDR version used for money display strings, e.g. `48.0`."
+            },
+            "icu": {
+              "type": "string",
+              "pattern": "^[0-9]+(\\.[0-9]+)*$",
+              "description": "ICU version that shipped that CLDR, e.g. `78.3`."
+            },
+            "libphonenumber": {
+              "type": "string",
+              "pattern": "^[0-9]+(\\.[0-9]+)*$",
+              "description": "libphonenumber-js release; its metadata decides validity, region and phone display strings."
+            },
+            "iso4217": {
+              "description": "Publication date of the ISO 4217 List One the minor units come from.",
+              "$ref": "common.schema.json#/$defs/date"
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    "scenario": {
+      "title": "ScenarioCase",
+      "description": "Files next to the manifest: `input.json`, `seed.sql`, `actor.json`, `request.json`, and per actor `expected.<actor>.protocol.json` plus optional `expected.<actor>.schema.json` and `expected.<actor>.rows.json`. A `dashboard` subject declares `dashboard` in `input.json`; its expected schema files are `kind: \"dashboard\"`.",
+      "type": "object",
+      "required": [
+        "subject",
+        "actors",
+        "clock"
+      ],
+      "allOf": [
+        {
+          "$ref": "#/$defs/head"
+        }
+      ],
+      "properties": {
+        "kind": {
+          "const": "scenario"
+        },
+        "subject": {
+          "enum": [
+            "table",
+            "form",
+            "dashboard"
+          ]
+        },
+        "actors": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "common.schema.json#/$defs/name"
+          },
+          "uniqueItems": true
+        },
+        "clock": {
+          "description": "Frozen server time for the whole case.",
+          "$ref": "common.schema.json#/$defs/instant"
+        },
+        "leaks": {
+          "description": "Values that must not occur anywhere the listed actors can read: expected schema, rows and step bodies here, and the actual response bodies (error bodies included) when a runner executes the case. A value is matched as a substring; a value with at least 7 digits (more than any mask `keep`) is also matched on digits only, so formatted forms such as `+380 50 123 4567` or `050 123 4567` count as leaks.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "actors",
+              "values",
+              "reason"
+            ],
+            "properties": {
+              "actors": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "common.schema.json#/$defs/name"
+                }
+              },
+              "values": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "search": {
+      "title": "SearchCase",
+      "description": "Builds the table from `input`, loads `seed`, applies the actor scope, filters and search from `url` in one SELECT, and compares the matching primary keys with `expected_ids` as a set.",
+      "type": "object",
+      "required": [
+        "seed",
+        "input",
+        "spec",
+        "url",
+        "expected_ids"
+      ],
+      "allOf": [
+        {
+          "$ref": "#/$defs/head"
+        }
+      ],
+      "properties": {
+        "kind": {
+          "const": "search"
+        },
+        "seed": {
+          "$ref": "#/$defs/relativeFile"
+        },
+        "input": {
+          "$ref": "#/$defs/relativeFile"
+        },
+        "actors": {
+          "$ref": "#/$defs/relativeFile"
+        },
+        "actor": {
+          "description": "Actor from the `actors` file whose scope applies; absent means no scope.",
+          "$ref": "common.schema.json#/$defs/name"
+        },
+        "spec": {
+          "$ref": "search.schema.json"
+        },
+        "url": {
+          "type": "string",
+          "pattern": "^/[^\\s#]*$"
+        },
+        "expected_ids": {
+          "description": "Matching primary keys as a set, written in ascending order.",
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/key"
+          },
+          "uniqueItems": true
+        },
+        "expected_ignored": {
+          "type": "array",
+          "items": {
+            "$ref": "table-data.schema.json#/$defs/ignored"
+          }
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "money": {
+      "title": "MoneyCase",
+      "type": "object",
+      "required": [
+        "vectors"
+      ],
+      "allOf": [
+        {
+          "$ref": "#/$defs/head"
+        }
+      ],
+      "properties": {
+        "kind": {
+          "const": "money"
+        },
+        "vectors": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/moneyVector"
+          }
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "phone": {
+      "title": "PhoneCase",
+      "type": "object",
+      "required": [
+        "vectors"
+      ],
+      "allOf": [
+        {
+          "$ref": "#/$defs/head"
+        }
+      ],
+      "properties": {
+        "kind": {
+          "const": "phone"
+        },
+        "vectors": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/phoneVector"
+          }
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "relativeFile": {
+      "title": "RelativeFile",
+      "description": "Path relative to the case directory.",
+      "type": "string",
+      "pattern": "^(\\.\\./)*[a-z0-9._-]+$"
+    },
+    "moneyError": {
+      "title": "MoneyError",
+      "enum": [
+        "invalid_amount",
+        "invalid_currency",
+        "scale_exceeds_precision"
+      ]
+    },
+    "moneyVector": {
+      "title": "MoneyVector",
+      "description": "`canonicalize`: rewrite an amount to the canonical scale (ISO 4217 minor unit of the currency, or `precision` when given) without rounding; trailing zeros beyond the scale are dropped, digits beyond it are an error. Codes without a numeric ISO minor unit (XAU, XDR, XTS, XXX, ...) are `invalid_currency`. `divide` and `convert`: HALF_EVEN to the ISO scale of the target. `format`: display string, HALF_UP (away from zero) to the display scale, which defaults to the CLDR currency digits (not the ISO minor unit: HUF and IQD display 0 digits).",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "op",
+            "input"
+          ],
+          "properties": {
+            "op": {
+              "const": "canonicalize"
+            },
+            "note": {
+              "type": "string"
+            },
+            "input": {
+              "type": "object",
+              "required": [
+                "amount",
+                "currency"
+              ],
+              "properties": {
+                "amount": {
+                  "type": "string"
+                },
+                "currency": {
+                  "type": "string"
+                },
+                "precision": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 8
+                }
+              },
+              "additionalProperties": false
+            },
+            "expected": {
+              "$ref": "money.schema.json"
+            },
+            "error": {
+              "$ref": "#/$defs/moneyError"
+            }
+          },
+          "oneOf": [
+            {
+              "required": [
+                "expected"
+              ]
+            },
+            {
+              "required": [
+                "error"
+              ]
+            }
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "op",
+            "input",
+            "expected"
+          ],
+          "properties": {
+            "op": {
+              "const": "divide"
+            },
+            "note": {
+              "type": "string"
+            },
+            "input": {
+              "type": "object",
+              "required": [
+                "money",
+                "by"
+              ],
+              "properties": {
+                "money": {
+                  "$ref": "money.schema.json"
+                },
+                "by": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "additionalProperties": false
+            },
+            "expected": {
+              "$ref": "money.schema.json"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "op",
+            "input",
+            "expected"
+          ],
+          "properties": {
+            "op": {
+              "const": "convert"
+            },
+            "note": {
+              "type": "string"
+            },
+            "input": {
+              "type": "object",
+              "required": [
+                "money",
+                "rate",
+                "to"
+              ],
+              "properties": {
+                "money": {
+                  "$ref": "money.schema.json"
+                },
+                "rate": {
+                  "$ref": "money.schema.json#/$defs/amount"
+                },
+                "to": {
+                  "$ref": "money.schema.json#/$defs/currency"
+                }
+              },
+              "additionalProperties": false
+            },
+            "expected": {
+              "$ref": "money.schema.json"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "op",
+            "input",
+            "expected"
+          ],
+          "properties": {
+            "op": {
+              "const": "format"
+            },
+            "note": {
+              "type": "string"
+            },
+            "input": {
+              "type": "object",
+              "required": [
+                "money",
+                "locale"
+              ],
+              "properties": {
+                "money": {
+                  "$ref": "money.schema.json"
+                },
+                "locale": {
+                  "$ref": "common.schema.json#/$defs/locale"
+                },
+                "scale": {
+                  "description": "Display scale; defaults to the currency exponent.",
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 8
+                }
+              },
+              "additionalProperties": false
+            },
+            "expected": {
+              "type": "object",
+              "required": [
+                "formatted"
+              ],
+              "properties": {
+                "formatted": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "phoneVector": {
+      "title": "PhoneVector",
+      "description": "`parse`: user input plus the field's default region (`input.country`) → wire value and display strings (libphonenumber metadata), or an error. `value.country` is the region of the parsed number, not `input.country`. Errors, checked in this order: `not_a_number` (nothing parseable), `non_geographic` (calling code +800, +808, +870, +878, +881, +882, +883, +888 or +979: no region, rejected), `invalid_number` (possible but not valid for its region).",
+      "type": "object",
+      "required": [
+        "op",
+        "input"
+      ],
+      "properties": {
+        "op": {
+          "const": "parse"
+        },
+        "note": {
+          "type": "string"
+        },
+        "input": {
+          "type": "object",
+          "required": [
+            "text"
+          ],
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "country": {
+              "type": "string",
+              "pattern": "^[A-Z]{2}$",
+              "description": "Default region for input without a `+` prefix (the field option)."
+            }
+          },
+          "additionalProperties": false
+        },
+        "expected": {
+          "type": "object",
+          "required": [
+            "value",
+            "international",
+            "national",
+            "uri"
+          ],
+          "properties": {
+            "value": {
+              "$ref": "phone.schema.json"
+            },
+            "international": {
+              "type": "string"
+            },
+            "national": {
+              "type": "string"
+            },
+            "uri": {
+              "type": "string",
+              "pattern": "^tel:\\+[0-9]+$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "error": {
+          "enum": [
+            "not_a_number",
+            "non_geographic",
+            "invalid_number"
+          ]
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "expected"
+          ]
+        },
+        {
+          "required": [
+            "error"
+          ]
+        }
+      ],
+      "additionalProperties": false
+    }
+  }
+}

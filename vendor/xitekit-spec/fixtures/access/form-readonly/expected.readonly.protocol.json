@@ -1,0 +1,27 @@
+{
+  "effects": {
+    "db": {
+      "items": [
+        {
+          "id": 1,
+          "internal_code": "AC-001",
+          "name": "Alpha Widget",
+          "phone": "+380501234567",
+          "status": "draft"
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "bodyFile": "expected.readonly.schema.json",
+      "id": "open",
+      "schema": "form.schema.json",
+      "status": 200
+    },
+    {
+      "id": "save",
+      "status": 403
+    }
+  ]
+}

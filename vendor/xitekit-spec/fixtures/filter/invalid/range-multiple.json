@@ -1,0 +1,5 @@
+{
+  "multiple": true,
+  "name": "createdAt",
+  "type": "date_range"
+}

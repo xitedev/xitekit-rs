@@ -1,0 +1,6 @@
+{
+  "auth.sign_in": "Sign in",
+  "table.empty": "Nothing found",
+  "ui.pagination.page_of": "Page {page} of {last}",
+  "ui.save": "Save"
+}

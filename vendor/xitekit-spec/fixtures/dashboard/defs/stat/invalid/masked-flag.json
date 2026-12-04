@@ -1,0 +1,7 @@
+{
+  "id": "phone",
+  "label": "Phone",
+  "masked": true,
+  "type": "stat",
+  "value": 7
+}

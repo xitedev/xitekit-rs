@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.3.0-alpha.0/schema/diff.schema.json",
+  "title": "Diff",
+  "description": "Audit or print diff (§8.8). The server resolves relations and applies masks; the client shows old → new as text without HTML. Values are JSON scalars, money, phone, or lists of scalars.",
+  "type": "object",
+  "required": [
+    "kind",
+    "properties",
+    "old"
+  ],
+  "properties": {
+    "kind": {
+      "const": "diff"
+    },
+    "properties": {
+      "$ref": "#/$defs/values"
+    },
+    "old": {
+      "$ref": "#/$defs/values"
+    },
+    "labels": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "common.schema.json#/$defs/name"
+      },
+      "additionalProperties": {
+        "$ref": "common.schema.json#/$defs/plainText"
+      }
+    },
+    "resolvers": {
+      "description": "Resolved display labels for related keys, by field.",
+      "type": "object",
+      "propertyNames": {
+        "$ref": "common.schema.json#/$defs/name"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "label"
+        ],
+        "properties": {
+          "label": {
+            "$ref": "common.schema.json#/$defs/plainText"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "masked": {
+      "description": "Fields whose values in this diff are masks.",
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/name"
+      },
+      "uniqueItems": true
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "values": {
+      "title": "DiffValues",
+      "type": "object",
+      "propertyNames": {
+        "$ref": "common.schema.json#/$defs/name"
+      },
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": [
+              "string",
+              "integer",
+              "number",
+              "boolean",
+              "null"
+            ]
+          },
+          {
+            "$ref": "money.schema.json"
+          },
+          {
+            "$ref": "phone.schema.json"
+          },
+          {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "integer",
+                "number",
+                "boolean"
+              ]
+            }
+          }
+        ]
+      }
+    }
+  }
+}

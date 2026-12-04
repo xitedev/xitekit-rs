@@ -1,0 +1,11 @@
+{
+  "delta": {
+    "direction": "down",
+    "tone": "danger",
+    "value": 15
+  },
+  "id": "net-signups",
+  "label": "Net sign-ups",
+  "type": "stat",
+  "value": -12
+}

@@ -1,0 +1,31 @@
+{
+  "steps": [
+    {
+      "body": {
+        "column": "phone",
+        "key": 1
+      },
+      "id": "own-row",
+      "method": "POST",
+      "url": "/_xk/table/items/reveal"
+    },
+    {
+      "body": {
+        "column": "phone",
+        "key": 3
+      },
+      "id": "foreign-row",
+      "method": "POST",
+      "url": "/_xk/table/items/reveal"
+    },
+    {
+      "body": {
+        "column": "name",
+        "key": 1
+      },
+      "id": "plain-column",
+      "method": "POST",
+      "url": "/_xk/table/items/reveal"
+    }
+  ]
+}

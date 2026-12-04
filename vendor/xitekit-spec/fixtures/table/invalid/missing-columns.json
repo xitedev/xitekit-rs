@@ -1,0 +1,7 @@
+{
+  "$v": 1,
+  "columns": [],
+  "endpoint": "/_xk/table/admin.tags",
+  "id": "admin.tags",
+  "kind": "table"
+}

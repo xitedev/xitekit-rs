@@ -1,0 +1,8 @@
+{
+  "href": "/admin/items/create",
+  "key": "create",
+  "kind": "link",
+  "scope": "global",
+  "target": "_self",
+  "title": "Create"
+}

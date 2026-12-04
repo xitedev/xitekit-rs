@@ -1,0 +1,106 @@
+{
+  "meta": {
+    "filters": {
+      "internal_code": "AC"
+    },
+    "ignored": [],
+    "lastPage": 1,
+    "page": 1,
+    "perPage": 25,
+    "search": {
+      "fields": {
+        "internal_code": "00"
+      },
+      "strict": false,
+      "term": ""
+    },
+    "sort": "-internal_code",
+    "total": 6
+  },
+  "rows": [
+    {
+      "cells": {
+        "id": {
+          "v": 6
+        },
+        "internal_code": {
+          "v": "AC-006"
+        },
+        "name": {
+          "v": "Zeta Set"
+        }
+      },
+      "key": 6
+    },
+    {
+      "cells": {
+        "id": {
+          "v": 5
+        },
+        "internal_code": {
+          "v": "AC-005"
+        },
+        "name": {
+          "v": "Epsilon Kit"
+        }
+      },
+      "key": 5
+    },
+    {
+      "cells": {
+        "id": {
+          "v": 4
+        },
+        "internal_code": {
+          "v": "AC-004"
+        },
+        "name": {
+          "v": "Delta Part"
+        }
+      },
+      "key": 4
+    },
+    {
+      "cells": {
+        "id": {
+          "v": 3
+        },
+        "internal_code": {
+          "v": "AC-003"
+        },
+        "name": {
+          "v": "Gamma Tool"
+        }
+      },
+      "key": 3
+    },
+    {
+      "cells": {
+        "id": {
+          "v": 2
+        },
+        "internal_code": {
+          "v": "AC-002"
+        },
+        "name": {
+          "v": "Beta Gadget"
+        }
+      },
+      "key": 2
+    },
+    {
+      "cells": {
+        "id": {
+          "v": 1
+        },
+        "internal_code": {
+          "v": "AC-001"
+        },
+        "name": {
+          "v": "Alpha Widget"
+        }
+      },
+      "key": 1
+    }
+  ]
+}

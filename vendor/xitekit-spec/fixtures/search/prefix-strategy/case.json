@@ -1,0 +1,31 @@
+{
+  "$v": 1,
+  "actors": "../actor.json",
+  "contract": [
+    "8.14"
+  ],
+  "description": "Product 5 has r only inside its SKU ZR-500, so it does not match.",
+  "expected_ids": [
+    2,
+    4,
+    7,
+    8
+  ],
+  "expected_ignored": [],
+  "id": "search/prefix-strategy",
+  "input": "../input.json",
+  "kind": "search",
+  "seed": "../seed.sql",
+  "spec": {
+    "enabled": true,
+    "fields": [
+      "name",
+      "sku"
+    ],
+    "strategy": {
+      "sku": "prefix"
+    }
+  },
+  "title": "The prefix strategy anchors the token at the start of the field",
+  "url": "/products?search=r"
+}

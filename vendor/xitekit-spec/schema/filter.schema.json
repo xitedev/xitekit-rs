@@ -1,0 +1,198 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.3.0-alpha.0/schema/filter.schema.json",
+  "title": "Filter",
+  "description": "Table filter (§2, §8.1). URL form is Spatie style: `filter[name]=v`, `filter[name][]=a&filter[name][]=b`, `filter[name][from]=…&filter[name][to]=…`. Values are validated by filter type; an invalid value is `422` with `errors[\"filter.<name>\"]`, never 500. Masked or hidden columns have no filter.",
+  "type": "object",
+  "required": [
+    "type",
+    "name"
+  ],
+  "properties": {
+    "type": {
+      "enum": [
+        "text",
+        "number",
+        "boolean",
+        "select",
+        "async_select",
+        "date",
+        "date_range",
+        "number_range"
+      ]
+    },
+    "name": {
+      "$ref": "common.schema.json#/$defs/name"
+    },
+    "title": {
+      "$ref": "common.schema.json#/$defs/plainText"
+    },
+    "placeholder": {
+      "$ref": "common.schema.json#/$defs/plainText"
+    },
+    "state": {
+      "description": "Shape of the value: `scalar`, `list` (multiple) or `range` (`from`/`to`).",
+      "enum": [
+        "scalar",
+        "list",
+        "range"
+      ]
+    },
+    "strategy": {
+      "description": "Server comparison. `exact` is `=`, `prefix` is `v%`, `in` is `IN (...)`, `range` is `>= from AND <= to`, `custom` is a named server scope.",
+      "enum": [
+        "exact",
+        "prefix",
+        "in",
+        "range",
+        "custom"
+      ]
+    },
+    "size": {
+      "$ref": "common.schema.json#/$defs/size"
+    },
+    "multiple": {
+      "type": "boolean"
+    },
+    "searchable": {
+      "type": "boolean"
+    },
+    "nullable": {
+      "type": "boolean"
+    },
+    "fillOnCreate": {
+      "description": "Prefill the create form with this filter value.",
+      "type": "boolean"
+    },
+    "options": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/option"
+      }
+    },
+    "source": {
+      "$ref": "#/$defs/source"
+    },
+    "resetOnChange": {
+      "description": "Filters cleared when this one changes.",
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/name"
+      },
+      "uniqueItems": true
+    },
+    "default": {
+      "$ref": "#/$defs/value"
+    }
+  },
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "const": "async_select"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "source"
+        ]
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "enum": [
+              "date_range",
+              "number_range"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "state": {
+            "const": "range"
+          },
+          "multiple": {
+            "const": false
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "source": {
+      "title": "OptionsSource",
+      "description": "Where async options come from: `GET {endpoint}/options/{options}` (exactly `endpoint + \"/options/\" + encodeURIComponent(String(options))`; the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`; D25).",
+      "type": "object",
+      "required": [
+        "options"
+      ],
+      "properties": {
+        "options": {
+          "$ref": "common.schema.json#/$defs/name"
+        }
+      },
+      "additionalProperties": false
+    },
+    "value": {
+      "title": "FilterValue",
+      "description": "Typed filter state: scalar, list of scalars, or a range with at least one bound.",
+      "anyOf": [
+        {
+          "type": [
+            "string",
+            "integer",
+            "number",
+            "boolean"
+          ]
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": [
+              "string",
+              "integer",
+              "number",
+              "boolean"
+            ]
+          }
+        },
+        {
+          "$ref": "#/$defs/range"
+        }
+      ]
+    },
+    "range": {
+      "title": "FilterRange",
+      "type": "object",
+      "minProperties": 1,
+      "properties": {
+        "from": {
+          "type": [
+            "string",
+            "number"
+          ]
+        },
+        "to": {
+          "type": [
+            "string",
+            "number"
+          ]
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

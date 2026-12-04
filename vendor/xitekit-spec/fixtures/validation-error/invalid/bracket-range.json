@@ -1,0 +1,7 @@
+{
+  "errors": {
+    "filter[createdAt][from]": [
+      "Invalid date."
+    ]
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "$v": 1,
+  "resource": {
+    "key": "id",
+    "label": "name",
+    "name": "items",
+    "table": "items"
+  },
+  "scope": {
+    "bypass": "items.view_any",
+    "where": [
+      {
+        "actor": "team_id",
+        "column": "team_id"
+      }
+    ]
+  },
+  "table": {
+    "columns": [
+      {
+        "name": "handle",
+        "title": "",
+        "type": "drag_handle"
+      },
+      {
+        "format": "id",
+        "name": "id",
+        "title": "ID",
+        "type": "text"
+      },
+      {
+        "name": "name",
+        "title": "Name",
+        "type": "text"
+      }
+    ],
+    "endpoint": "/_xk/table/items",
+    "id": "items",
+    "perPage": 25,
+    "reorder": {
+      "ability": "items.reorder",
+      "column": "position"
+    },
+    "sort": {
+      "allowed": [
+        "id"
+      ],
+      "default": "id"
+    },
+    "title": "Items",
+    "url": "/items"
+  }
+}

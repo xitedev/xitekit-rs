@@ -1,0 +1,51 @@
+{
+  "$v": 1,
+  "actors": "../actor.json",
+  "contract": [
+    "8.14"
+  ],
+  "description": "Hybrid search for the literal text acme% matches nothing.",
+  "expected_ids": [],
+  "expected_ignored": [
+    {
+      "param": "strict",
+      "reason": "disabled",
+      "value": "1"
+    }
+  ],
+  "id": "search/strict-disabled",
+  "input": "../input.json",
+  "kind": "search",
+  "seed": "../seed.sql",
+  "spec": {
+    "allowlist": [
+      "name",
+      "sku",
+      "brand.name"
+    ],
+    "enabled": true,
+    "fields": [
+      "name",
+      "sku"
+    ],
+    "normalize": {
+      "sku": "alnum_upper"
+    },
+    "relations": [
+      {
+        "fields": [
+          "name"
+        ],
+        "path": "brand"
+      },
+      {
+        "fields": [
+          "code"
+        ],
+        "path": "variants"
+      }
+    ]
+  },
+  "title": "strict=1 is ignored when the table does not allow it",
+  "url": "/products?search=acme%25&strict=1"
+}

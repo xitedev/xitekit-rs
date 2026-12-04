@@ -1,0 +1,21 @@
+{
+  "$v": 1,
+  "id": "admin.home",
+  "kind": "dashboard",
+  "widgets": [
+    {
+      "id": "orders-today",
+      "label": "Orders today",
+      "span": 12,
+      "type": "stat",
+      "value": 128
+    },
+    {
+      "id": "open-tickets",
+      "label": "Open tickets",
+      "span": 6,
+      "type": "stat",
+      "value": 7
+    }
+  ]
+}

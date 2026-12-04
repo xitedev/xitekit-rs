@@ -1,0 +1,9 @@
+{
+  "steps": [
+    {
+      "id": "list",
+      "method": "GET",
+      "url": "/items?sort=-internal_code&search[internal_code]=00&filter[internal_code]=AC"
+    }
+  ]
+}

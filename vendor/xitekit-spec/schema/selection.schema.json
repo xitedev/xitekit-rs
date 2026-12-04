@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.3.0-alpha.0/schema/selection.schema.json",
+  "title": "Selection",
+  "description": "Server-side selection state (§3, §8.3.1), scoped by table id and actor, never by Referer. Response of `POST {endpoint}/selection` (exactly `endpoint + \"/selection\"`, D25) and `meta.selection`. Keys outside the actor scope are dropped; `all` selects within the scope and the current filters.",
+  "type": "object",
+  "required": [
+    "count",
+    "showSelected"
+  ],
+  "properties": {
+    "count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "showSelected": {
+      "type": "boolean"
+    },
+    "state": {
+      "$ref": "common.schema.json#/$defs/lockedState"
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "request": {
+      "title": "SelectionRequest",
+      "description": "`add` and `remove` need `keys`; `all`, `clear` and `toggleShowSelected` take none.",
+      "type": "object",
+      "required": [
+        "op"
+      ],
+      "properties": {
+        "op": {
+          "enum": [
+            "add",
+            "remove",
+            "all",
+            "clear",
+            "toggleShowSelected"
+          ]
+        },
+        "keys": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1000,
+          "items": {
+            "$ref": "common.schema.json#/$defs/key"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "if": {
+        "required": [
+          "op"
+        ],
+        "properties": {
+          "op": {
+            "enum": [
+              "add",
+              "remove"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "keys"
+        ]
+      },
+      "else": {
+        "properties": {
+          "keys": false
+        }
+      }
+    }
+  }
+}

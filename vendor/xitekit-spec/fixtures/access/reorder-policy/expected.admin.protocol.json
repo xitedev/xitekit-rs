@@ -1,0 +1,46 @@
+{
+  "effects": {
+    "db": {
+      "items": [
+        {
+          "id": 1,
+          "position": 4
+        },
+        {
+          "id": 2,
+          "position": 2
+        },
+        {
+          "id": 3,
+          "position": 1
+        },
+        {
+          "id": 4,
+          "position": 3
+        },
+        {
+          "id": 5,
+          "position": 5
+        },
+        {
+          "id": 6,
+          "position": 6
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "id": "down-own",
+      "status": 204
+    },
+    {
+      "id": "order-forged",
+      "status": 204
+    },
+    {
+      "id": "up-own",
+      "status": 204
+    }
+  ]
+}

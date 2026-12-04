@@ -1,0 +1,35 @@
+{
+  "steps": [
+    {
+      "body": {
+        "key": 1,
+        "op": "down"
+      },
+      "id": "down-own",
+      "method": "POST",
+      "url": "/_xk/table/items/reorder"
+    },
+    {
+      "body": {
+        "keys": [
+          3,
+          4,
+          1
+        ],
+        "op": "order"
+      },
+      "id": "order-forged",
+      "method": "POST",
+      "url": "/_xk/table/items/reorder"
+    },
+    {
+      "body": {
+        "key": 2,
+        "op": "up"
+      },
+      "id": "up-own",
+      "method": "POST",
+      "url": "/_xk/table/items/reorder"
+    }
+  ]
+}

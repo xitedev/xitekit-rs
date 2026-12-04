@@ -1,9 +1,28 @@
 [workspace]
-resolver = "2"
-members = []
+resolver = "3"
+members = ["crates/xitekit-core", "crates/xitekit-laravel-rust", "examples/demo"]
 
 [workspace.package]
 version = "0.0.0"
-edition = "2021"
+edition = "2024"
+# laravel-rust 0.2.0 and inertia-laravel-rust 0.1.1 require Rust 1.99.
+rust-version = "1.99"
 license = "MIT"
 repository = "https://github.com/xitedev/xitekit-rs"
+publish = false
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rust_decimal = { version = "1", default-features = false, features = ["std"] }
+xitekit-core = { path = "crates/xitekit-core" }
+xitekit-laravel-rust = { path = "crates/xitekit-laravel-rust" }
+# Caret, so a git consumer on any 0.2.x resolves to its own version; Cargo.lock pins 0.2.0 here.
+laravel-rust = { version = "0.2", default-features = false, features = ["inertia"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }

@@ -1,0 +1,67 @@
+{
+  "effects": {
+    "db": {
+      "items": [
+        {
+          "discount_note": null,
+          "id": 1,
+          "status": "draft"
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "bodyFile": "expected.admin.schema.json",
+      "id": "open",
+      "schema": "form.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "fields": [
+          {
+            "dependsOn": [
+              "status"
+            ],
+            "label": "Discount note",
+            "name": "discount_note",
+            "required": true,
+            "type": "textarea"
+          }
+        ],
+        "values": {
+          "discount_note": null
+        }
+      },
+      "id": "resolve",
+      "schema": "form.schema.json#/$defs/resolveResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "model": {
+          "key": 1,
+          "label": "Alpha Widget",
+          "updatedAt": "2026-12-04T12:00:00Z"
+        },
+        "status": "updated"
+      },
+      "id": "save-hidden",
+      "schema": "form.schema.json#/$defs/saveResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "errors": {
+          "discount_note": [
+            "Discount note is required."
+          ]
+        }
+      },
+      "id": "save-visible-empty",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    }
+  ]
+}

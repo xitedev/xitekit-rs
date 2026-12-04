@@ -1,0 +1,32 @@
+{
+  "$v": 1,
+  "actors": [
+    "admin",
+    "manager",
+    "readonly"
+  ],
+  "clock": "2026-12-04T12:00:00Z",
+  "contract": [
+    "6a.6",
+    "8.15"
+  ],
+  "description": "Admin edits everything. Manager may not change status (readonly) nor see the raw phone (masked) nor internal_code (absent); a save sends all four values and only name is stored. Readonly sees every field readonly, can.save is false and the save is 403.",
+  "id": "access/form-readonly",
+  "kind": "scenario",
+  "leaks": [
+    {
+      "actors": [
+        "manager",
+        "readonly"
+      ],
+      "reason": "masked and hidden form values",
+      "values": [
+        "+380501234567",
+        "internal_code",
+        "AC-001"
+      ]
+    }
+  ],
+  "subject": "form",
+  "title": "View-only fields are readonly and ignored on save"
+}

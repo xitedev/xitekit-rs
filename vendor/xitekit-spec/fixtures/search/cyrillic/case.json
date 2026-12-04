@@ -1,0 +1,47 @@
+{
+  "$v": 1,
+  "actors": "../actor.json",
+  "contract": [
+    "8.14"
+  ],
+  "description": "The term is lowercase; the name and brand are capitalized.",
+  "expected_ids": [
+    5
+  ],
+  "expected_ignored": [],
+  "id": "search/cyrillic",
+  "input": "../input.json",
+  "kind": "search",
+  "seed": "../seed.sql",
+  "spec": {
+    "allowlist": [
+      "name",
+      "sku",
+      "brand.name"
+    ],
+    "enabled": true,
+    "fields": [
+      "name",
+      "sku"
+    ],
+    "normalize": {
+      "sku": "alnum_upper"
+    },
+    "relations": [
+      {
+        "fields": [
+          "name"
+        ],
+        "path": "brand"
+      },
+      {
+        "fields": [
+          "code"
+        ],
+        "path": "variants"
+      }
+    ]
+  },
+  "title": "Case-insensitive matching covers non-ASCII letters",
+  "url": "/products?search=%D0%B7%D0%BE%D1%80%D1%8F"
+}

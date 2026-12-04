@@ -1,0 +1,9 @@
+{
+  "enabled": true,
+  "fields": [
+    "name"
+  ],
+  "strategy": {
+    "name": "contains"
+  }
+}

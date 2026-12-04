@@ -1,0 +1,74 @@
+{
+  "steps": [
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "open",
+      "method": "GET",
+      "url": "/profile/password"
+    },
+    {
+      "body": {
+        "values": {
+          "current_password": "Synthetic-Old-4821",
+          "password": "",
+          "password_confirmation": ""
+        }
+      },
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "save-without-new",
+      "method": "POST",
+      "url": "/_xk/profile/password"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "after-without-new",
+      "method": "GET",
+      "url": "/profile/password"
+    },
+    {
+      "body": {
+        "values": {
+          "current_password": "",
+          "password": "Synthetic-New-9135",
+          "password_confirmation": "Synthetic-New-9135"
+        }
+      },
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "save-without-current",
+      "method": "POST",
+      "url": "/_xk/profile/password"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "after-without-current",
+      "method": "GET",
+      "url": "/profile/password"
+    },
+    {
+      "body": {
+        "values": {
+          "current_password": "Synthetic-Old-4821",
+          "password": "",
+          "password_confirmation": ""
+        }
+      },
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "save-json-client",
+      "method": "POST",
+      "url": "/_xk/profile/password"
+    }
+  ]
+}

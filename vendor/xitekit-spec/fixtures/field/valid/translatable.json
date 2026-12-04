@@ -1,0 +1,8 @@
+{
+  "name": "title",
+  "translatable": [
+    "uk",
+    "en"
+  ],
+  "type": "text"
+}

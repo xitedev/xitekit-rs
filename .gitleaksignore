@@ -1,0 +1,5 @@
+# Synthetic, non-secret test value in one past commit: the D20 test in builders.rs passed the
+# made-up password "Synthetic-Pass-1" next to the word "password". The next commit moved it
+# into a constant, so the tree and a squash of the branch have no finding; this fingerprint
+# (commit, file, rule, line) covers only that line of that commit.
+2b794c9ef87ba4f014a3de71c9e6b5fa6bb6bf16:crates/xitekit-core/tests/builders.rs:generic-api-key:1478

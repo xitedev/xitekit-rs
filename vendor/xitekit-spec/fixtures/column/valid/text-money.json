@@ -1,0 +1,21 @@
+{
+  "decorations": [
+    {
+      "kind": "copy"
+    },
+    {
+      "icon": "heroicon-o-banknotes",
+      "kind": "icon",
+      "position": "start"
+    }
+  ],
+  "format": "money",
+  "formatOptions": {
+    "hideZero": true,
+    "showSign": false
+  },
+  "name": "price",
+  "sortable": "price_amount",
+  "title": "Price",
+  "type": "text"
+}

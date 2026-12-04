@@ -1,0 +1,51 @@
+{
+  "$v": 1,
+  "can": {
+    "save": true
+  },
+  "endpoint": "/_xk/form/items.edit",
+  "fields": [
+    {
+      "label": "Status",
+      "name": "status",
+      "options": [
+        {
+          "label": "Draft",
+          "value": "draft"
+        },
+        {
+          "label": "Published",
+          "value": "published"
+        },
+        {
+          "label": "Archived",
+          "value": "archived"
+        }
+      ],
+      "type": "select"
+    },
+    {
+      "dependsOn": [
+        "status"
+      ],
+      "label": "Discount note",
+      "name": "discount_note",
+      "required": true,
+      "type": "textarea",
+      "visible": false
+    }
+  ],
+  "id": "items.edit",
+  "kind": "form",
+  "mode": "modal",
+  "model": {
+    "key": 1,
+    "label": "Alpha Widget",
+    "updatedAt": "2026-12-01T09:00:00Z"
+  },
+  "title": "Item",
+  "values": {
+    "discount_note": null,
+    "status": "draft"
+  }
+}

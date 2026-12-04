@@ -1,0 +1,11 @@
+{
+  "dependsOn": [
+    "brand_id"
+  ],
+  "disableUntilDependenciesSet": true,
+  "name": "model_id",
+  "source": {
+    "options": "model_id"
+  },
+  "type": "async_select"
+}

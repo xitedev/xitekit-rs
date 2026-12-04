@@ -1,0 +1,128 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.3.0-alpha.0/schema/notifications.schema.json",
+  "title": "NotificationsPage",
+  "description": "`GET /_xk/notifications?page=` (§8.9). `POST /_xk/notifications/{id}/read` and `POST /_xk/notifications/read-all` answer 204. Updates arrive by polling every `pollMs` or over Reverb.",
+  "type": "object",
+  "required": [
+    "items",
+    "unreadCount"
+  ],
+  "properties": {
+    "items": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/notification"
+      }
+    },
+    "unreadCount": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "hasMore": {
+      "type": "boolean"
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "notification": {
+      "title": "Notification",
+      "type": "object",
+      "required": [
+        "id",
+        "title",
+        "read",
+        "createdAt"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "title": {
+          "$ref": "common.schema.json#/$defs/plainText"
+        },
+        "message": {
+          "$ref": "common.schema.json#/$defs/plainText"
+        },
+        "url": {
+          "description": "Where the notification leads when clicked: same-origin (`localHref`, D21), or null for none.",
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/localHref"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "read": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "$ref": "common.schema.json#/$defs/instant"
+        }
+      },
+      "additionalProperties": false
+    },
+    "toast": {
+      "title": "Toast",
+      "description": "Flash toast in `shared.xk.notify[]`. `id` comes from the server; `timeout` is milliseconds, `null` keeps it until dismissed.",
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "message"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "type": {
+          "enum": [
+            "success",
+            "info",
+            "warning",
+            "error"
+          ]
+        },
+        "message": {
+          "$ref": "common.schema.json#/$defs/plainText"
+        },
+        "description": {
+          "$ref": "common.schema.json#/$defs/plainText"
+        },
+        "timeout": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "settings": {
+      "title": "NotificationSettings",
+      "type": "object",
+      "properties": {
+        "pollMs": {
+          "type": "integer",
+          "minimum": 1000
+        },
+        "channel": {
+          "type": "string",
+          "pattern": "^private-[a-z0-9_.-]+$"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

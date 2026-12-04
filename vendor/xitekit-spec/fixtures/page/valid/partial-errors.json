@@ -1,0 +1,10 @@
+{
+  "component": "Xitekit",
+  "props": {
+    "errors": {
+      "email": "These credentials do not match our records."
+    }
+  },
+  "url": "/login",
+  "version": "c32b8e4965f418ad16eaebba1d4e960f"
+}

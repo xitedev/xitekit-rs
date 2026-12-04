@@ -1,0 +1,64 @@
+{
+  "$v": 1,
+  "actions": [
+    {
+      "key": "publish-selected",
+      "kind": "action",
+      "scope": "bulk",
+      "title": "Publish"
+    }
+  ],
+  "buttons": {
+    "global": [],
+    "row": [
+      {
+        "key": "publish",
+        "kind": "action",
+        "scope": "row",
+        "title": "Publish"
+      }
+    ]
+  },
+  "columns": [
+    {
+      "format": "id",
+      "name": "id",
+      "sortable": true,
+      "title": "ID",
+      "type": "text"
+    },
+    {
+      "name": "name",
+      "sortable": true,
+      "title": "Name",
+      "type": "text"
+    },
+    {
+      "name": "status",
+      "sortable": true,
+      "title": "Status",
+      "type": "badge"
+    },
+    {
+      "name": "actions",
+      "type": "actions"
+    }
+  ],
+  "endpoint": "/_xk/table/items",
+  "filters": [],
+  "id": "items",
+  "kind": "table",
+  "pagination": {
+    "perPage": 25
+  },
+  "selectable": true,
+  "sort": {
+    "allowed": [
+      "id",
+      "name",
+      "status"
+    ],
+    "default": "id"
+  },
+  "title": "Items"
+}

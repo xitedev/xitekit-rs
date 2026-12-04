@@ -1,0 +1,159 @@
+//! In-memory users for the demo. Synthetic credentials, demo only: never use this provider in
+//! an application.
+
+use std::sync::RwLock;
+
+use laravel::auth::{Authenticatable, UserProvider};
+use laravel::hash::{self, PasswordHash};
+use tokio::sync::OnceCell;
+use xitekit_core::{Permissions, SharedUser};
+
+/// Password of both demo users.
+pub const DEMO_PASSWORD: &str = "password";
+
+/// A demo user with permission codes, checked by the policies and by xitekit gating.
+#[derive(Clone)]
+pub struct User {
+    pub id: i64,
+    pub name: String,
+    pub email: String,
+    pub permissions: Vec<String>,
+    pub password: PasswordHash,
+    /// The "remember me" token, kept in memory by [`DemoUsers`].
+    pub remember_token: Option<String>,
+}
+
+impl Authenticatable for User {
+    type Id = i64;
+
+    fn auth_id(&self) -> i64 {
+        self.id
+    }
+
+    fn auth_password(&self) -> Option<&PasswordHash> {
+        Some(&self.password)
+    }
+
+    fn remember_token(&self) -> Option<&str> {
+        self.remember_token.as_deref()
+    }
+}
+
+impl Permissions for User {
+    fn allows(&self, permission: &str) -> bool {
+        self.permissions.iter().any(|held| held == permission)
+    }
+}
+
+impl User {
+    pub fn shared(&self) -> SharedUser {
+        SharedUser::new(self.id, self.name.clone()).email(self.email.clone())
+    }
+}
+
+struct Record {
+    id: i64,
+    name: &'static str,
+    email: &'static str,
+    permissions: &'static [&'static str],
+}
+
+const RECORDS: &[Record] = &[
+    Record {
+        id: 1,
+        name: "Demo Admin",
+        email: "admin@example.test",
+        permissions: &["admin.items.manage"],
+    },
+    Record {
+        id: 2,
+        name: "Demo Viewer",
+        email: "viewer@example.test",
+        permissions: &[],
+    },
+];
+
+/// The user provider for the session guard: two fixed users, password hashes and remember
+/// tokens in memory (lost on restart, which also logs every remembered browser out).
+#[derive(Default)]
+pub struct DemoUsers {
+    initial: OnceCell<PasswordHash>,
+    changed: RwLock<Vec<(i64, PasswordHash)>>,
+    remember_tokens: RwLock<Vec<(i64, String)>>,
+}
+
+impl DemoUsers {
+    async fn user(&self, record: &Record) -> laravel::Result<User> {
+        let changed = self
+            .changed
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+            .find(|(id, _)| *id == record.id)
+            .map(|(_, hash)| hash.clone());
+        let password = match changed {
+            Some(hash) => hash,
+            None => self
+                .initial
+                .get_or_try_init(|| hash::make(DEMO_PASSWORD))
+                .await?
+                .clone(),
+        };
+        let remember_token = self
+            .remember_tokens
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+            .find(|(id, _)| *id == record.id)
+            .map(|(_, token)| token.clone());
+        Ok(User {
+            remember_token,
+            id: record.id,
+            name: record.name.to_owned(),
+            email: record.email.to_owned(),
+            permissions: record.permissions.iter().map(|p| (*p).to_owned()).collect(),
+            password,
+        })
+    }
+}
+
+impl UserProvider for DemoUsers {
+    type User = User;
+
+    async fn find(&self, id: &i64) -> laravel::Result<Option<User>> {
+        match RECORDS.iter().find(|record| record.id == *id) {
+            Some(record) => Ok(Some(self.user(record).await?)),
+            None => Ok(None),
+        }
+    }
+
+    async fn find_for_login(&self, login: &str) -> laravel::Result<Option<User>> {
+        match RECORDS
+            .iter()
+            .find(|record| record.email.eq_ignore_ascii_case(login))
+        {
+            Some(record) => Ok(Some(self.user(record).await?)),
+            None => Ok(None),
+        }
+    }
+
+    async fn update_password(&self, user: &User, password: &PasswordHash) -> laravel::Result<()> {
+        let mut changed = self
+            .changed
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        changed.retain(|(id, _)| *id != user.id);
+        changed.push((user.id, password.clone()));
+        Ok(())
+    }
+
+    async fn update_remember_token(&self, user: &User, token: &str) -> laravel::Result<()> {
+        let mut tokens = self
+            .remember_tokens
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        tokens.retain(|(id, _)| *id != user.id);
+        tokens.push((user.id, token.to_owned()));
+        Ok(())
+    }
+}

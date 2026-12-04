@@ -1,0 +1,37 @@
+{
+  "$v": 1,
+  "actor": "manager",
+  "actors": "../actor.json",
+  "contract": [
+    "6a.2",
+    "8.14"
+  ],
+  "description": "note needs products.note.view, which the manager lacks: it drops out of fields and allowlist, search[note] is reported exactly like a column that does not exist, and search= only looks at name inside the manager scope.",
+  "expected_ids": [
+    2,
+    8
+  ],
+  "expected_ignored": [
+    {
+      "param": "search[note]",
+      "reason": "unknown"
+    }
+  ],
+  "id": "search/hidden-column-key",
+  "input": "../input.json",
+  "kind": "search",
+  "seed": "../seed.sql",
+  "spec": {
+    "allowlist": [
+      "name",
+      "note"
+    ],
+    "enabled": true,
+    "fields": [
+      "name",
+      "note"
+    ]
+  },
+  "title": "A hidden column is not searched and its key is unknown",
+  "url": "/products?search[note]=x&search=rocket"
+}

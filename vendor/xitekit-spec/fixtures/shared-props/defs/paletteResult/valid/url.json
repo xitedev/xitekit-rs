@@ -1,0 +1,9 @@
+{
+  "action": {
+    "url": "/admin/items/12"
+  },
+  "icon": "i-heroicons-tag",
+  "id": "items.12",
+  "subtitle": "Items",
+  "title": "Alpha Widget"
+}

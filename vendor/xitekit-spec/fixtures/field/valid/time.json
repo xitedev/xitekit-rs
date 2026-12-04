@@ -1,0 +1,5 @@
+{
+  "allowClear": false,
+  "name": "opens_at",
+  "type": "time"
+}

@@ -1,0 +1,11 @@
+{
+  "brand": {
+    "href": "/",
+    "logo": "/brand/logo.svg",
+    "title": "Example Admin"
+  },
+  "collapsibleSidebar": false,
+  "kind": "auth",
+  "showLocaleSwitcher": true,
+  "showThemeToggle": true
+}

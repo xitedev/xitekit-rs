@@ -1,0 +1,15 @@
+{
+  "fillOnCreate": true,
+  "name": "brand_id",
+  "placeholder": "Brands",
+  "resetOnChange": [],
+  "searchable": true,
+  "size": 2,
+  "source": {
+    "options": "brand_id"
+  },
+  "state": "scalar",
+  "strategy": "exact",
+  "title": "Brand",
+  "type": "async_select"
+}

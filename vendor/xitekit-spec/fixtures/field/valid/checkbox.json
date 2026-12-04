@@ -1,0 +1,15 @@
+{
+  "multiple": true,
+  "name": "channels",
+  "options": [
+    {
+      "label": "Email",
+      "value": "email"
+    },
+    {
+      "label": "SMS",
+      "value": "sms"
+    }
+  ],
+  "type": "checkbox"
+}

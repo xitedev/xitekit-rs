@@ -1,0 +1,165 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.3.0-alpha.0/schema/search.schema.json",
+  "title": "SearchSpec",
+  "description": "Search declaration of a table or async select (§8.14). The built-in v1 driver is plain SQL in the same SELECT as scope and filters; the driver never bypasses scope or masks. Masked columns must not appear in any list here; hidden columns drop out of every list for the actor that cannot see them. There is no `contains` mode. Matching is case-insensitive for every letter: Unicode default case mapping, locale-independent (LOWER on both sides, not ASCII-only; see docs/decisions.md for the SQLite, PostgreSQL and MySQL requirements). Terms are trimmed of Unicode White_Space, split into tokens on runs of White_Space (U+0009–U+000D, U+0020, U+0085, U+00A0, U+1680, U+2000–U+200A, U+2028, U+2029, U+202F, U+205F, U+3000; not U+FEFF), and measured in Unicode code points. `search=` uses `fields`, `exact` and `relations`; each `search[key]=` runs the same pipeline on that one key (LIKE for a field or relation field, `=` for an `exact` key) and is joined with AND. Every LIKE, in every mode, is `LIKE ? ESCAPE '\\'`. Outside strict mode `%`, `_` and `\\` in a term are escaped and literal. With `enabled: false` every `search=`, `search[key]=` and `strict=` is ignored with reason `disabled`.",
+  "type": "object",
+  "required": [
+    "enabled"
+  ],
+  "properties": {
+    "enabled": {
+      "type": "boolean",
+      "description": "`false` switches search off: `search=`, `search[key]=` and `strict=` are ignored and reported with reason `disabled`."
+    },
+    "driver": {
+      "description": "SearchDriver implementation. Only the built-in SQL driver exists in v1; the key is reserved for external engines.",
+      "const": "sql"
+    },
+    "mode": {
+      "description": "Default mode. `hybrid`: the term is split into tokens and every token must match somewhere (AND between tokens, OR between fields and relations); `fields` and relations use the per-field `strategy`, `exact[]` fields are compared with `=`. `exact`: the whole term is compared with `=` on every field and relation field, no tokens, no partial match. `strict` (or `strict=1` when `strictToggle` is true): the whole term is a LIKE pattern (with `ESCAPE '\\'`) on root `fields` only; the caller supplies wildcards; no relations, no `keyExact`, no normalizers. In strict mode `search[key]=` on a root key is a LIKE pattern on that key, and a relation key (`brand.name`) is ignored with reason `disabled`.",
+      "enum": [
+        "hybrid",
+        "exact",
+        "strict"
+      ],
+      "default": "hybrid"
+    },
+    "strictToggle": {
+      "description": "Allows `strict=1` in the URL. When false the parameter is ignored and reported in `meta.ignored` as `{\"param\": \"strict\", \"value\": \"1\", \"reason\": \"disabled\"}`.",
+      "type": "boolean",
+      "default": false
+    },
+    "placeholder": {
+      "$ref": "common.schema.json#/$defs/plainText"
+    },
+    "fields": {
+      "description": "Root columns searched with LIKE (or the per-field `strategy`).",
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/name"
+      },
+      "uniqueItems": true
+    },
+    "exact": {
+      "description": "Root columns compared with `=` (after normalizing) for each token in hybrid mode, for `search=` and for `search[key]=` on that key. Never matched partially.",
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/name"
+      },
+      "uniqueItems": true
+    },
+    "relations": {
+      "description": "Related columns searched through `EXISTS` on the declared relation.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/relation"
+      }
+    },
+    "allowlist": {
+      "description": "Keys accepted as `search[key]=`. Each key must be declared in `fields`, `exact` or a relation's `fields` as `path.field` (checked by `check:schema`). Other keys are ignored and reported in `meta.ignored`: `not_allowed` for a visible column, `unknown` otherwise (including hidden columns). Absent means no per-field search.",
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/path"
+      },
+      "uniqueItems": true
+    },
+    "keyExact": {
+      "description": "Hybrid `search=` only: a fragment of ASCII digits also matches the primary key with `=`. The fragment is read as an unsigned decimal integer without loss: leading zeros are ignored (`007` is key 7), and a value above 2^63-1 matches no key. Never parse it through a float.",
+      "type": "boolean",
+      "default": false
+    },
+    "splitByComma": {
+      "description": "Hybrid only: commas split the term into fragments joined with OR; each fragment is tokenized on whitespace.",
+      "type": "boolean",
+      "default": false
+    },
+    "minLength": {
+      "description": "Trimmed terms shorter than this many Unicode code points add no constraint.",
+      "type": "integer",
+      "minimum": 0,
+      "default": 0
+    },
+    "normalize": {
+      "description": "Per-field normalizer applied to both the term (per token) and the column (SQL `REGEXP_REPLACE` or equivalent). `digits` keeps 0-9; `alnum_upper` keeps ASCII letters and digits and uppercases them. A token that normalizes to an empty string cannot match that field. Not applied in strict mode. Keys must be declared fields.",
+      "type": "object",
+      "propertyNames": {
+        "$ref": "common.schema.json#/$defs/path"
+      },
+      "additionalProperties": {
+        "enum": [
+          "digits",
+          "alnum_upper"
+        ]
+      }
+    },
+    "strategy": {
+      "description": "Per-field match strategy for hybrid tokens. `like` (default) is `%term%`; `prefix` is `term%`; `full_text` uses the engine full-text index on mysql, mariadb and pgsql and falls back to `like` on sqlite. Keys must be declared fields.",
+      "type": "object",
+      "propertyNames": {
+        "$ref": "common.schema.json#/$defs/path"
+      },
+      "additionalProperties": {
+        "enum": [
+          "like",
+          "prefix",
+          "full_text"
+        ]
+      }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "relation": {
+      "title": "SearchRelation",
+      "type": "object",
+      "required": [
+        "path",
+        "fields"
+      ],
+      "properties": {
+        "path": {
+          "$ref": "common.schema.json#/$defs/path"
+        },
+        "fields": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "common.schema.json#/$defs/name"
+          },
+          "uniqueItems": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "state": {
+      "title": "SearchState",
+      "description": "Effective search state echoed in table `meta`. All keys are always present so the JSON is byte-stable.",
+      "type": "object",
+      "required": [
+        "term",
+        "fields",
+        "strict"
+      ],
+      "properties": {
+        "term": {
+          "type": "string"
+        },
+        "fields": {
+          "description": "Accepted `search[key]=` values.",
+          "type": "object",
+          "propertyNames": {
+            "$ref": "common.schema.json#/$defs/path"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "strict": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

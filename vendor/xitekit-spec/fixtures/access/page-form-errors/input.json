@@ -1,0 +1,33 @@
+{
+  "$v": 1,
+  "form": {
+    "endpoint": "/_xk/profile/password",
+    "fields": [
+      {
+        "inputType": "password",
+        "label": "Current password",
+        "name": "current_password",
+        "required": true,
+        "type": "text"
+      },
+      {
+        "confirmation": true,
+        "inputType": "password",
+        "label": "New password",
+        "name": "password",
+        "required": true,
+        "type": "text"
+      }
+    ],
+    "id": "profile.password",
+    "mode": "page",
+    "title": "Change password",
+    "url": "/profile/password"
+  },
+  "resource": {
+    "key": "id",
+    "label": "name",
+    "name": "users",
+    "table": "users"
+  }
+}

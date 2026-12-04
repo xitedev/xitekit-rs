@@ -1,0 +1,872 @@
+//! The adapter against laravel-rust 0.2 itself: requests go through the framework's middleware,
+//! routing and error handling with its testing helpers, without a server.
+
+#[path = "../../xitekit-core/tests/support/mod.rs"]
+mod support;
+
+use laravel::Application;
+use laravel::http::{Json, Request};
+use laravel::inertia::{self, Props, RootPage};
+use laravel::routing::Router;
+use laravel::testing::MakesHttpRequests;
+use laravel::validation::Valid;
+use laravel::view::Html;
+use serde_json::{Value, json};
+use xitekit_core::{
+    Column, Layout, Menu, MenuItem, Page, SharedProps, SharedUser, Table, TableData, TableMeta,
+    ValidationError, auth,
+};
+use xitekit_laravel_rust::FormValues;
+
+#[laravel::input]
+#[validate(anyone)]
+struct Credentials {
+    email: String,
+    password: String,
+}
+
+async fn echo(Valid(input): Valid<Credentials>) -> Json<Value> {
+    Json(json!({"email": input.email, "password": input.password}))
+}
+
+/// A test application; `configure` adjusts its global middleware.
+fn test_app(
+    configure: impl FnOnce(&mut laravel::http::MiddlewareConfig) + 'static,
+    routes: fn(&mut Router),
+) -> Application {
+    Application::configure()
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_middleware(move |middleware, _| configure(middleware))
+        .with_routing(move |routing, _| {
+            routing.api(routes);
+        })
+        .create()
+}
+
+fn echo_routes(route: &mut Router) {
+    route.middleware(FormValues).group(|route| {
+        route.post("/echo", echo);
+    });
+}
+
+/// B3: a password posted as `{values: {password}}` keeps its whitespace with `trim_strings()`.
+#[laravel::test]
+async fn passwords_in_values_are_not_trimmed() {
+    let body = json!({"values": {"email": "  user@example.test ", "password": "  pw  "}});
+
+    let app = test_app(
+        |middleware| {
+            middleware.replace(xitekit_laravel_rust::trim_strings());
+        },
+        echo_routes,
+    );
+    app.post("/api/echo")
+        .json(&body)
+        .await
+        .assert_ok()
+        .assert_exact_json(json!({"email": "user@example.test", "password": "  pw  "}));
+
+    // The framework default trims `values.password` before `FormValues` runs: the bug the
+    // helper fixes.
+    let default = test_app(|_| {}, echo_routes);
+    default
+        .post("/api/echo")
+        .json(&body)
+        .await
+        .assert_ok()
+        .assert_exact_json(json!({"email": "user@example.test", "password": "pw"}));
+}
+
+/// Shares an `app` layout with a brand and the switches an auth page keeps.
+struct Shares;
+
+impl inertia::Middleware for Shares {
+    async fn share(&self, _request: &Request) -> laravel::Result<Props> {
+        let shared = SharedProps::app(
+            "en",
+            SharedUser::new(1, "Demo Admin"),
+            Menu::new().item(MenuItem::new("dashboard", "Dashboard", "/dashboard")),
+        )
+        .layout(
+            Layout::app()
+                .brand("Demo", "/dashboard")
+                .show_locale_switcher(true)
+                .show_theme_toggle(true),
+        );
+        Ok(xitekit_laravel_rust::share(&shared))
+    }
+
+    fn root_view(&self, page: &RootPage<'_>) -> laravel::Result<Html> {
+        Ok(Html::raw(page.body().into_string()))
+    }
+}
+
+fn inertia_app(routes: fn(&mut Router)) -> Application {
+    inertia_app_with(true, routes)
+}
+
+/// The test application, with or without `DropHeadProp` in front of the Inertia middleware.
+fn inertia_app_with(drop_head: bool, routes: fn(&mut Router)) -> Application {
+    Application::configure()
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_errors(|errors, _| {
+            xitekit_laravel_rust::page_form_errors(errors);
+        })
+        .with_middleware(move |middleware, _| {
+            middleware.replace(xitekit_laravel_rust::trim_strings());
+            middleware.web(|web| {
+                if drop_head {
+                    web.append(xitekit_laravel_rust::DropHeadProp::default());
+                }
+                web.append(inertia::middleware(Shares));
+            });
+        })
+        .with_routing(move |routing, _| {
+            routing.web(routes);
+        })
+        .create()
+}
+
+/// The props of an Inertia visit to `uri`.
+async fn visit(app: &Application, uri: &str) -> Value {
+    let response = app.get(uri).header("X-Inertia", "true").await;
+    response.assert_ok();
+    let page = response.json();
+    assert_eq!(page["component"], "Xitekit");
+    // The page object as sent (round 3 S2: `DropHeadProp` keeps the framework's `head` off).
+    support::assert_valid("page", None, &page);
+    page["props"].clone()
+}
+
+/// S4: an `auth.*` page changes only `xk.layout.kind`; brand, switches and the rest of `xk`
+/// stay as shared.
+#[laravel::test]
+async fn auth_pages_merge_the_layout_kind_into_the_shared_xk() {
+    let app = inertia_app(|route| {
+        route.get("/login", async || {
+            xitekit_laravel_rust::render(Page::form(auth::login()))
+        });
+        route.get("/profile/password", async || {
+            xitekit_laravel_rust::render(Page::form(auth::profile_password()))
+        });
+        route.get("/items", async || {
+            let table = Table::new("items").column(Column::text("name").title("Name"));
+            xitekit_laravel_rust::render(Page::table(
+                table,
+                TableData::new(Vec::new(), TableMeta::paginate(1, 25, 0)),
+            ))
+        });
+    });
+
+    let login = visit(&app, "/login").await;
+    assert_eq!(
+        login["xk"]["layout"],
+        json!({"kind": "auth", "brand": {"title": "Demo", "href": "/dashboard"},
+               "showLocaleSwitcher": true, "showThemeToggle": true})
+    );
+    assert_eq!(login["xk"]["locale"], "en");
+    assert_eq!(login["xk"]["user"]["name"], "Demo Admin");
+    assert_eq!(login["schema"]["preset"], "auth.login");
+    assert!(login.get("data").is_none());
+
+    let profile = visit(&app, "/profile/password").await;
+    assert_eq!(profile["xk"]["layout"]["kind"], "app");
+    assert_eq!(profile["xk"]["layout"]["brand"]["title"], "Demo");
+
+    // D16: table rows are the `data` prop; other pages keep the shared layout untouched.
+    let items = visit(&app, "/items").await;
+    assert_eq!(items["data"]["rows"], json!([]));
+    assert_eq!(items["xk"]["layout"]["kind"], "app");
+}
+
+fn error_routes(route: &mut Router) {
+    route.get("/forbidden", async || -> laravel::Result<()> {
+        Err(xitekit_laravel_rust::forbidden())
+    });
+    route.get("/missing", async || -> laravel::Result<()> {
+        Err(xitekit_laravel_rust::not_found())
+    });
+    route.get("/invalid", async || -> laravel::Result<()> {
+        let error = ValidationError::new()
+            .error("values.email", "The email field is required.")
+            .error("values.email", "The email must be a valid email address.")
+            .error("items.0.qty", "The quantity must be at least 1.");
+        Err(xitekit_laravel_rust::invalid(&error))
+    });
+    route.get("/ungated", async || {
+        // `.can(..)` never resolved with `authorize`: the render fails, nothing is sent.
+        let table = Table::new("items")
+            .column(Column::text("name").title("Name"))
+            .column(Column::text("cost").title("Cost").can("items.cost"));
+        xitekit_laravel_rust::render(Page::table(
+            table,
+            TableData::new(Vec::new(), TableMeta::paginate(1, 25, 0)),
+        ))
+    });
+}
+
+/// S5: the spec error bodies for JSON requests.
+#[laravel::test]
+async fn errors_have_the_spec_bodies() {
+    let app = test_app(|_| {}, error_routes);
+    app.get("/api/forbidden")
+        .header("Accept", "application/json")
+        .await
+        .assert_status(403)
+        .assert_exact_json(json!({"message": "This action is unauthorized."}));
+    app.get("/api/missing")
+        .header("Accept", "application/json")
+        .await
+        .assert_status(404)
+        .assert_exact_json(json!({"message": "Not Found"}));
+    app.get("/api/invalid")
+        .header("Accept", "application/json")
+        .await
+        .assert_status(422)
+        .assert_exact_json(json!({
+            // laravel-rust writes the first error (keys in order) as `message`.
+            "message": "The quantity must be at least 1. (and 2 more errors)",
+            "errors": {
+                "values.email": [
+                    "The email field is required.",
+                    "The email must be a valid email address."
+                ],
+                "items.0.qty": ["The quantity must be at least 1."]
+            }
+        }));
+    app.get("/api/ungated")
+        .header("Accept", "application/json")
+        .await
+        .assert_status(500);
+}
+
+#[laravel::input]
+#[validate(anyone)]
+struct Login {
+    #[validate(required, email)]
+    email: String,
+    #[validate(required)]
+    password: String,
+}
+
+/// A synthetic password that must never come back.
+const SUBMITTED: &str = "Synthetic-Pass-4417";
+
+async fn submit_login(Valid(login): Valid<Login>) -> laravel::Result<Json<Value>> {
+    // Credentials never match here: a failed attempt keyed on `email`, as `Auth::attempt` does.
+    let _ = login.password;
+    Err(xitekit_laravel_rust::invalid(
+        &ValidationError::new().error("email", "These credentials do not match our records."),
+    ))
+}
+
+fn page_form_routes(route: &mut Router) {
+    route.get("/login", async || {
+        xitekit_laravel_rust::render(Page::form(auth::login()))
+    });
+    route
+        .middleware(FormValues)
+        .middleware(xitekit_laravel_rust::PageForm::new("/login"))
+        .group(|route| {
+            route.post(auth::LOGIN, submit_login);
+        });
+    // The same handler without `PageForm`: the framework's own rendering.
+    route.middleware(FormValues).group(|route| {
+        route.post("/_xk/form/other", submit_login);
+    });
+}
+
+/// D20: a failed submit of a page form by an Inertia visit answers 303 to the form page, the
+/// next visit carries the errors once, and the submitted password comes back nowhere.
+#[laravel::test]
+async fn page_form_errors_redirect_with_303_and_never_echo_passwords() {
+    let app = inertia_app(page_form_routes);
+    for body in [
+        json!({"values": {"email": "user@example.test", "password": SUBMITTED}}),
+        json!({"values": {"email": "not-an-email", "password": SUBMITTED}}),
+    ] {
+        let failed = app
+            .post(auth::LOGIN)
+            .header("X-Inertia", "true")
+            .from("/login")
+            .json(&body)
+            .header("Accept", "text/html, application/xhtml+xml")
+            .header("X-Requested-With", "XMLHttpRequest")
+            .await;
+        failed.assert_status(303);
+        assert_eq!(failed.header("location"), Some("/login"));
+        assert!(!failed.text().contains(SUBMITTED));
+
+        let shown = app
+            .get("/login")
+            .header("X-Inertia", "true")
+            .with_cookies_from(&failed)
+            .await;
+        shown.assert_ok();
+        let text = shown.text();
+        assert!(!text.contains(SUBMITTED), "password echoed: {text}");
+        let page: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(page["url"], "/login");
+        assert!(xitekit_core::check_local_href(page["url"].as_str().unwrap()).is_ok());
+        let errors = page["props"]["errors"].as_object().unwrap();
+        assert!(errors.contains_key("email"), "{errors:?}");
+        for key in ["old", "values"] {
+            assert!(page["props"].get(key).is_none(), "prop `{key}`");
+        }
+        let values = &page["props"]["schema"]["values"];
+        assert!(
+            values
+                .get("password")
+                .is_none_or(|v| v == "" || v.is_null())
+        );
+
+        // Shown once.
+        let again = app
+            .get("/login")
+            .header("X-Inertia", "true")
+            .with_cookies_from(&shown)
+            .await;
+        assert_eq!(again.json()["props"]["errors"], json!({}));
+    }
+
+    // The Referer never decides where to go.
+    let elsewhere = app
+        .post(auth::LOGIN)
+        .header("X-Inertia", "true")
+        .from("https://evil.example/x")
+        .json(json!({"values": {"email": "", "password": SUBMITTED}}))
+        .await;
+    elsewhere.assert_status(303);
+    assert_eq!(elsewhere.header("location"), Some("/login"));
+
+    // A JSON client gets 422 with the error body and no password.
+    let json_client = app
+        .post(auth::LOGIN)
+        .header("Accept", "application/json")
+        .json(json!({"values": {"email": "", "password": SUBMITTED}}))
+        .await;
+    json_client.assert_status(422);
+    assert!(json_client.json()["errors"]["email"].is_array());
+    assert!(!json_client.text().contains(SUBMITTED));
+    // So does a request that is neither an Inertia visit nor asks for JSON.
+    let plain = app
+        .post(auth::LOGIN)
+        .json(json!({"values": {"email": "", "password": SUBMITTED}}))
+        .await;
+    plain.assert_status(422);
+    assert!(!plain.text().contains(SUBMITTED));
+
+    // Without `PageForm` the framework's rendering is unchanged (a redirect back).
+    let other = app
+        .post("/_xk/form/other")
+        .header("X-Inertia", "true")
+        .from("/somewhere")
+        .json(json!({"values": {"email": "", "password": SUBMITTED}}))
+        .await;
+    assert_ne!(other.status().as_u16(), 303);
+}
+
+#[test]
+#[should_panic(expected = "not a same-origin target")]
+fn page_form_rejects_an_off_site_page() {
+    let _ = xitekit_laravel_rust::PageForm::new("//evil.example/login");
+}
+
+fn widget_routes(route: &mut Router) {
+    route.get("/_xk/dashboard/d/widgets/w", async || {
+        Json(json!({"ok": true}))
+    });
+}
+
+/// Round 2 S1: as global middleware, `RequireXitekitHeader::under` answers before routing, so
+/// an unknown widget URL without the header gets the same 400 as a real one, not a 404.
+#[laravel::test]
+async fn the_widget_header_is_checked_before_routing() {
+    let app = test_app(
+        |middleware| {
+            middleware.append(xitekit_laravel_rust::RequireXitekitHeader::under(
+                "/api/_xk/dashboard/",
+            ));
+        },
+        widget_routes,
+    );
+    for url in [
+        "/api/_xk/dashboard/d/widgets/w",
+        "/api/_xk/dashboard/d/widgets/nope",
+        "/api/_xk/dashboard/x",
+    ] {
+        app.get(url)
+            .header("Accept", "application/json")
+            .await
+            .assert_status(400)
+            .assert_exact_json(json!({"message": "Bad Request"}));
+    }
+    let with_header = |url: &'static str| {
+        app.get(url)
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+    };
+    with_header("/api/_xk/dashboard/d/widgets/w")
+        .await
+        .assert_ok()
+        .assert_exact_json(json!({"ok": true}));
+    with_header("/api/_xk/dashboard/d/widgets/nope")
+        .await
+        .assert_status(404);
+    // Outside the prefix nothing changes.
+    app.get("/api/other")
+        .header("Accept", "application/json")
+        .await
+        .assert_status(404);
+
+    // As route middleware only, the unknown URL would be told apart by its 404.
+    let routed = test_app(
+        |_| {},
+        |route| {
+            route
+                .middleware(xitekit_laravel_rust::RequireXitekitHeader::default())
+                .group(widget_routes);
+        },
+    );
+    routed
+        .get("/api/_xk/dashboard/d/widgets/w")
+        .header("Accept", "application/json")
+        .await
+        .assert_status(400);
+    routed
+        .get("/api/_xk/dashboard/d/widgets/nope")
+        .header("Accept", "application/json")
+        .await
+        .assert_status(404);
+}
+
+#[laravel::input]
+#[validate(anyone)]
+struct Pin {
+    pin: String,
+    pin_confirmation: String,
+    note: String,
+}
+
+async fn echo_pin(Valid(input): Valid<Pin>) -> Json<Value> {
+    Json(json!({"pin": input.pin, "pin_confirmation": input.pin_confirmation, "note": input.note}))
+}
+
+fn pin_routes(route: &mut Router) {
+    route.middleware(FormValues).group(|route| {
+        route.post("/pin", echo_pin);
+    });
+}
+
+/// Round 2 N3: `trim_strings_for` spares the password inputs of the given forms, whatever
+/// their names; `trim_strings` alone trims a `pin`.
+#[laravel::test]
+async fn password_inputs_of_the_forms_are_not_trimmed() {
+    use xitekit_core::{Field, Form};
+
+    let body = json!({"values": {"pin": " 12 ", "pin_confirmation": " 12 ", "note": " n "}});
+    let app = test_app(
+        |middleware| {
+            let form = Form::new("pin", "/_xk/form/pin")
+                .field(Field::password("pin").confirmation())
+                .field(Field::text("note"));
+            middleware.replace(xitekit_laravel_rust::trim_strings_for(&[&form]));
+        },
+        pin_routes,
+    );
+    app.post("/api/pin")
+        .json(&body)
+        .await
+        .assert_ok()
+        .assert_exact_json(json!({"pin": " 12 ", "pin_confirmation": " 12 ", "note": "n"}));
+    // Posted at the top level too.
+    app.post("/api/pin")
+        .json(json!({"pin": " 12 ", "pin_confirmation": " 12 ", "note": " n "}))
+        .await
+        .assert_ok()
+        .assert_exact_json(json!({"pin": " 12 ", "pin_confirmation": " 12 ", "note": "n"}));
+
+    let presets_only = test_app(
+        |middleware| {
+            middleware.replace(xitekit_laravel_rust::trim_strings());
+        },
+        pin_routes,
+    );
+    presets_only
+        .post("/api/pin")
+        .json(&body)
+        .await
+        .assert_ok()
+        .assert_exact_json(json!({"pin": "12", "pin_confirmation": "12", "note": "n"}));
+}
+
+/// Where a successful submit goes, by the `to` input; `/_xk/auth/login` is the endpoint itself.
+async fn submit_and_redirect(Valid(input): Valid<Target>) -> laravel::http::Redirect {
+    let redirect = laravel::http::Redirect::to(input.to.as_str());
+    match input.status {
+        0 => redirect,
+        status => redirect.status(status),
+    }
+}
+
+#[laravel::input]
+#[validate(anyone)]
+struct Target {
+    to: String,
+    status: u16,
+}
+
+/// Two messages for one key, as a validator may report them.
+async fn submit_two_messages(Valid(_input): Valid<Target>) -> laravel::Result<Json<Value>> {
+    Err(xitekit_laravel_rust::invalid(
+        &ValidationError::new()
+            .error("password", "The password is too short.")
+            .error("password", "The password needs a digit."),
+    ))
+}
+
+fn preset_routes(route: &mut Router) {
+    route.get("/login", async || {
+        xitekit_laravel_rust::render(Page::form(auth::login()))
+    });
+    route
+        .middleware(FormValues)
+        .middleware(xitekit_laravel_rust::PageForm::new("/login"))
+        .group(|route| {
+            route.post(auth::LOGIN, submit_and_redirect);
+            route.post("/_xk/auth/two", submit_two_messages);
+            // A form page that posts to its own path.
+            route.post("/login", submit_and_redirect);
+        });
+}
+
+/// D22: an Inertia submit of a preset endpoint is answered 303 (never 302), a JSON client gets
+/// `{redirect}` (never a redirect) with the session cookie, and no target is off-site or the
+/// endpoint itself.
+#[laravel::test]
+async fn preset_endpoints_answer_inertia_with_303_and_json_clients_with_a_body() {
+    let app = inertia_app(preset_routes);
+    let submit = |to: &str, status: u16, inertia: bool| {
+        let request = app
+            .post(auth::LOGIN)
+            .json(json!({"values": {"to": to, "status": status}}));
+        if inertia {
+            request.header("X-Inertia", "true")
+        } else {
+            request
+                .header("Accept", "application/json")
+                .header("X-Xitekit", "1")
+        }
+    };
+    for status in [0, 301, 302, 303, 307, 308] {
+        let visit = submit("/dashboard?tab=1", status, true).await;
+        visit.assert_status(303);
+        assert_eq!(visit.header("location"), Some("/dashboard?tab=1"));
+
+        let json_client = submit("/dashboard?tab=1", status, false).await;
+        json_client.assert_ok();
+        let body = json_client.json();
+        assert_eq!(body, json!({"redirect": "/dashboard?tab=1"}));
+        support::assert_valid("auth", Some("response"), &body);
+        assert!(json_client.header("location").is_none());
+        assert!(
+            json_client.header("set-cookie").is_some(),
+            "the session cookie is kept"
+        );
+    }
+    // An absolute URL of this origin becomes its local part.
+    let absolute = submit("http://localhost/dashboard", 0, false).await;
+    absolute.assert_ok();
+    assert_eq!(absolute.json(), json!({"redirect": "/dashboard"}));
+    // Off-site targets and the endpoint itself are refused, for both clients.
+    for to in [
+        "https://evil.example/x",
+        "//evil.example/x",
+        "/\\evil.example",
+        "http://localhost.evil.example/x",
+        auth::LOGIN,
+        "/_xk/auth/login?x=1",
+    ] {
+        for inertia in [true, false] {
+            let refused = submit(to, 0, inertia).await;
+            refused.assert_status(500);
+            assert!(refused.header("location").is_none(), "{to}");
+            assert!(!refused.text().contains("evil"), "{to}");
+        }
+    }
+    // A failed submit is unchanged: 303 back to the page for Inertia, 422 for JSON clients.
+    let failed = app
+        .post(auth::LOGIN)
+        .header("X-Inertia", "true")
+        .json(json!({"values": {}}))
+        .await;
+    failed.assert_status(303);
+    assert_eq!(failed.header("location"), Some("/login"));
+    let failed = app
+        .post(auth::LOGIN)
+        .header("Accept", "application/json")
+        .header("X-Xitekit", "1")
+        .json(json!({"values": {}}))
+        .await;
+    failed.assert_status(422);
+    support::assert_valid("validation-error", None, &failed.json());
+
+    // A form page that posts to its own path goes back to it, but nowhere else on it.
+    let own = app
+        .post("/login")
+        .header("X-Inertia", "true")
+        .json(json!({"values": {}}))
+        .await;
+    own.assert_status(303);
+    assert_eq!(own.header("location"), Some("/login"));
+    let own = app
+        .post("/login")
+        .header("X-Inertia", "true")
+        .json(json!({"values": {"to": "/login?x=1", "status": 0}}))
+        .await;
+    own.assert_status(500);
+}
+
+/// D23: `props.errors` has one string per key, several messages joined with a space; the 422
+/// body keeps the list.
+#[laravel::test]
+async fn page_errors_join_the_messages_of_a_key() {
+    let app = inertia_app(preset_routes);
+    let body = json!({"values": {"to": "/x", "status": 0}});
+    let failed = app
+        .post("/_xk/auth/two")
+        .header("X-Inertia", "true")
+        .json(&body)
+        .await;
+    failed.assert_status(303);
+    let shown = app
+        .get("/login")
+        .header("X-Inertia", "true")
+        .with_cookies_from(&failed)
+        .await;
+    let page = shown.json();
+    assert_eq!(
+        page["props"]["errors"],
+        json!({"password": "The password is too short. The password needs a digit."})
+    );
+    support::assert_valid("page", None, &page);
+
+    let json_client = app
+        .post("/_xk/auth/two")
+        .header("Accept", "application/json")
+        .json(&body)
+        .await;
+    json_client.assert_status(422);
+    assert_eq!(
+        json_client.json()["errors"]["password"],
+        json!(["The password is too short.", "The password needs a digit."])
+    );
+}
+
+/// D24: Inertia visits under `/_xk/` pass the header guard; other requests need `X-Xitekit: 1`.
+#[laravel::test]
+async fn inertia_visits_pass_the_header_guard() {
+    let app = test_app(
+        |middleware| {
+            middleware.append(xitekit_laravel_rust::RequireXitekitHeader::under(
+                "/api/_xk/",
+            ));
+        },
+        widget_routes_under_api_xk,
+    );
+    app.post("/api/_xk/auth/login")
+        .header("X-Inertia", "true")
+        .await
+        .assert_ok();
+    for headers in [&[][..], &[("X-Xitekit", "0")], &[("X-Xitekit", "true")]] {
+        let mut request = app
+            .post("/api/_xk/auth/login")
+            .header("Accept", "application/json");
+        for (name, value) in headers {
+            request = request.header(name, *value);
+        }
+        request.await.assert_status(400);
+    }
+    app.post("/api/_xk/auth/login")
+        .header("Accept", "application/json")
+        .header("X-Xitekit", "1")
+        .await
+        .assert_ok();
+}
+
+fn widget_routes_under_api_xk(route: &mut Router) {
+    route.post("/_xk/auth/login", async || Json(json!({"ok": true})));
+}
+
+/// A partial reload (`only: ["data"]`) answers `data` and `errors` only, and the rows still
+/// leave out hidden columns.
+#[laravel::test]
+async fn partial_reloads_carry_only_data_and_errors() {
+    let app = inertia_app(|route| {
+        route.get("/items", async || {
+            let none: &[&str] = &[];
+            let table = Table::new("items")
+                .column(Column::text("name").title("Name"))
+                .column(Column::text("cost").can("items.cost"))
+                .authorize(none);
+            let data = TableData::new(
+                vec![
+                    xitekit_core::Row::new(1)
+                        .cell("name", xitekit_core::Cell::new("Alpha"))
+                        .cell("cost", xitekit_core::Cell::new("SECRET")),
+                ],
+                TableMeta::paginate(1, 25, 1),
+            );
+            xitekit_laravel_rust::render(Page::table(table, data))
+        });
+    });
+    let full = app.get("/items").header("X-Inertia", "true").await;
+    let full = full.json();
+    support::assert_valid("page", None, &full);
+    let version = full["version"].as_str().unwrap_or_default().to_owned();
+
+    let partial = app
+        .get("/items")
+        .header("X-Inertia", "true")
+        .header("X-Inertia-Version", version.as_str())
+        .header("X-Inertia-Partial-Component", "Xitekit")
+        .header("X-Inertia-Partial-Data", "data")
+        .await;
+    partial.assert_ok();
+    let page = partial.json();
+    let keys: std::collections::BTreeSet<&str> = page["props"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    assert_eq!(keys, ["data", "errors"].into());
+    assert!(!page.to_string().contains("SECRET"));
+    support::assert_valid("page", None, &page);
+    let props: xitekit_core::PartialProps = serde_json::from_value(page["props"].clone()).unwrap();
+    assert_eq!(props.data().unwrap().rows.len(), 1);
+}
+
+/// A cell text that would end a `<script>` element if the page data were not escaped.
+const SCRIPT_BREAKER: &str = "</script><b>&\u{2028}";
+
+fn head_routes(route: &mut Router) {
+    route.get("/login", async || {
+        xitekit_laravel_rust::render(Page::form(auth::login()))
+    });
+    route.get("/items", async || {
+        let table = Table::new("items").column(Column::text("name").title("Name"));
+        let data = TableData::new(
+            vec![xitekit_core::Row::new(1).cell("name", xitekit_core::Cell::new(SCRIPT_BREAKER))],
+            TableMeta::paginate(1, 25, 1),
+        );
+        xitekit_laravel_rust::render(Page::table(table, data))
+    });
+    route.get("/other", async || {
+        inertia::render("Other", json!({"title": "Not a xitekit page"}))
+    });
+}
+
+/// The page object in the `<script data-page>` element of a first visit's HTML document.
+fn page_data(html: &str) -> Value {
+    let (_, rest) = html
+        .split_once("<script data-page=\"app\" type=\"application/json\">")
+        .expect("page data");
+    let (json, _) = rest.split_once("</script>").expect("end of the page data");
+    serde_json::from_str(json).expect("page data JSON")
+}
+
+/// Round 3 S2: with `DropHeadProp` in front of the Inertia middleware, xitekit pages follow
+/// `page.schema.json` as sent, with no prop removed by the test: Inertia visits, the page
+/// data of first visits (HTML) and partial reloads that ask for `head`. Pages of other
+/// components keep laravel-rust's `head`.
+#[laravel::test]
+async fn xitekit_pages_leave_out_the_framework_head() {
+    let app = inertia_app(head_routes);
+    for uri in ["/login", "/items"] {
+        let visit = app.get(uri).header("X-Inertia", "true").await;
+        visit.assert_ok();
+        let page = visit.json();
+        assert!(page["props"].get("head").is_none(), "{uri}: {page}");
+        if let Some(shared) = page.get("sharedProps") {
+            assert!(
+                !shared.as_array().unwrap().contains(&json!("head")),
+                "{uri}"
+            );
+        }
+        support::assert_valid("page", None, &page);
+
+        let first = app.get(uri).header("Accept", "text/html").await;
+        first.assert_ok();
+        let html = first.text();
+        if let Some(length) = first.header("content-length") {
+            assert_eq!(length, html.len().to_string(), "{uri}");
+        }
+        let data = page_data(&html);
+        assert!(data["props"].get("head").is_none(), "{uri}");
+        support::assert_valid("page", None, &data);
+        assert_eq!(data["props"], page["props"], "{uri}");
+
+        let partial = app
+            .get(uri)
+            .header("X-Inertia", "true")
+            .header(
+                "X-Inertia-Version",
+                page["version"].as_str().unwrap_or_default(),
+            )
+            .header("X-Inertia-Partial-Component", "Xitekit")
+            .header("X-Inertia-Partial-Data", "head,errors")
+            .await;
+        partial.assert_ok();
+        let partial = partial.json();
+        assert!(partial["props"].get("head").is_none(), "{uri}: {partial}");
+        support::assert_valid("page", None, &partial);
+    }
+
+    // The page data is escaped as Inertia escapes it: a cell cannot end the `<script>`.
+    let html = app.get("/items").header("Accept", "text/html").await.text();
+    assert_eq!(html.matches("</script>").count(), 1, "{html}");
+    assert!(!html.contains('\u{2028}'));
+    assert_eq!(
+        page_data(&html)["props"]["data"]["rows"][0]["cells"]["name"]["v"],
+        SCRIPT_BREAKER
+    );
+
+    // Other components keep the framework's head, in JSON and in the document.
+    let other = app.get("/other").header("X-Inertia", "true").await.json();
+    assert!(other["props"]["head"].is_array(), "{other}");
+    let html = app.get("/other").header("Accept", "text/html").await.text();
+    assert!(page_data(&html)["props"]["head"].is_array());
+}
+
+/// The negative of `xitekit_pages_leave_out_the_framework_head`: without `DropHeadProp`,
+/// laravel-rust's `head` reaches xitekit pages and `page.schema.json` rejects them.
+#[laravel::test]
+async fn without_drop_head_prop_the_framework_head_breaks_the_page_schema() {
+    let app = inertia_app_with(false, head_routes);
+    let page = app.get("/login").header("X-Inertia", "true").await.json();
+    assert!(page["props"]["head"].is_array(), "{page}");
+    assert!(!support::errors("page", None, &page).is_empty());
+    assert!(
+        page["sharedProps"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("head"))
+    );
+    let partial = app
+        .get("/login")
+        .header("X-Inertia", "true")
+        .header(
+            "X-Inertia-Version",
+            page["version"].as_str().unwrap_or_default(),
+        )
+        .header("X-Inertia-Partial-Component", "Xitekit")
+        .header("X-Inertia-Partial-Data", "head,errors")
+        .await
+        .json();
+    assert!(partial["props"]["head"].is_array(), "{partial}");
+    let html = app.get("/login").header("Accept", "text/html").await.text();
+    let data = page_data(&html);
+    assert!(data["props"]["head"].is_array());
+    assert!(!support::errors("page", None, &data).is_empty());
+}

@@ -1,0 +1,27 @@
+{
+  "$v": 1,
+  "actors": "../actor.json",
+  "contract": [
+    "8.14"
+  ],
+  "description": "Fragments 4 and skates are joined with OR; 4 matches the key of product 4 and skates matches the name of product 2.",
+  "expected_ids": [
+    2,
+    4
+  ],
+  "expected_ignored": [],
+  "id": "search/key-exact-comma",
+  "input": "../input.json",
+  "kind": "search",
+  "seed": "../seed.sql",
+  "spec": {
+    "enabled": true,
+    "fields": [
+      "name"
+    ],
+    "keyExact": true,
+    "splitByComma": true
+  },
+  "title": "keyExact matches an all-digit fragment against the key; commas split fragments",
+  "url": "/products?search=4,%20skates"
+}

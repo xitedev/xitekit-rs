@@ -1,0 +1,174 @@
+{
+  "component": "Xitekit",
+  "props": {
+    "data": {
+      "meta": {
+        "filters": {},
+        "ignored": [
+          {
+            "param": "filter[team_id]",
+            "reason": "unknown"
+          }
+        ],
+        "lastPage": 1,
+        "page": 1,
+        "perPage": 25,
+        "search": {
+          "fields": {},
+          "strict": false,
+          "term": ""
+        },
+        "sort": "id",
+        "total": 6
+      },
+      "rows": [
+        {
+          "cells": {
+            "cost": {
+              "format": "money",
+              "formatted": "$12.50",
+              "v": {
+                "amount": "12.50",
+                "currency": "USD"
+              }
+            },
+            "id": {
+              "v": 1
+            },
+            "name": {
+              "v": "Alpha Widget"
+            },
+            "status": {
+              "color": "gray",
+              "text": "Draft",
+              "v": "draft"
+            }
+          },
+          "key": 1
+        },
+        {
+          "cells": {
+            "cost": {
+              "format": "money",
+              "formatted": "$99.00",
+              "v": {
+                "amount": "99.00",
+                "currency": "USD"
+              }
+            },
+            "id": {
+              "v": 2
+            },
+            "name": {
+              "v": "Beta Gadget"
+            },
+            "status": {
+              "color": "success",
+              "text": "Published",
+              "v": "published"
+            }
+          },
+          "key": 2
+        },
+        {
+          "cells": {
+            "cost": {
+              "format": "money",
+              "formatted": "$5.25",
+              "v": {
+                "amount": "5.25",
+                "currency": "USD"
+              }
+            },
+            "id": {
+              "v": 3
+            },
+            "name": {
+              "v": "Gamma Tool"
+            },
+            "status": {
+              "color": "gray",
+              "text": "Draft",
+              "v": "draft"
+            }
+          },
+          "key": 3
+        },
+        {
+          "cells": {
+            "cost": {
+              "format": "money",
+              "formatted": "$0.99",
+              "v": {
+                "amount": "0.99",
+                "currency": "USD"
+              }
+            },
+            "id": {
+              "v": 4
+            },
+            "name": {
+              "v": "Delta Part"
+            },
+            "status": {
+              "color": "warning",
+              "text": "Archived",
+              "v": "archived"
+            }
+          },
+          "key": 4
+        },
+        {
+          "cells": {
+            "cost": {
+              "format": "money",
+              "formatted": "¥1,200",
+              "v": {
+                "amount": "1200",
+                "currency": "JPY"
+              }
+            },
+            "id": {
+              "v": 5
+            },
+            "name": {
+              "v": "Epsilon Kit"
+            },
+            "status": {
+              "color": "warning",
+              "text": "Archived",
+              "v": "archived"
+            }
+          },
+          "key": 5
+        },
+        {
+          "cells": {
+            "cost": {
+              "format": "money",
+              "formatted": "€40.00",
+              "v": {
+                "amount": "40.00",
+                "currency": "EUR"
+              }
+            },
+            "id": {
+              "v": 6
+            },
+            "name": {
+              "v": "Zeta Set"
+            },
+            "status": {
+              "color": "gray",
+              "text": "Draft",
+              "v": "draft"
+            }
+          },
+          "key": 6
+        }
+      ]
+    }
+  },
+  "url": "/items",
+  "version": "c32b8e4965f418ad16eaebba1d4e960f"
+}

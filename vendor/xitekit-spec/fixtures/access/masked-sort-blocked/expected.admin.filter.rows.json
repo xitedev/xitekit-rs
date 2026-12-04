@@ -1,0 +1,39 @@
+{
+  "meta": {
+    "filters": {
+      "phone": "+12025550143"
+    },
+    "ignored": [],
+    "lastPage": 1,
+    "page": 1,
+    "perPage": 25,
+    "search": {
+      "fields": {},
+      "strict": false,
+      "term": ""
+    },
+    "sort": "id",
+    "total": 1
+  },
+  "rows": [
+    {
+      "cells": {
+        "id": {
+          "v": 2
+        },
+        "name": {
+          "v": "Beta Gadget"
+        },
+        "phone": {
+          "format": "phone",
+          "formatted": "+1 202 555 0143",
+          "v": {
+            "country": "US",
+            "number": "+12025550143"
+          }
+        }
+      },
+      "key": 2
+    }
+  ]
+}

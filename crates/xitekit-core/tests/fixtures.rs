@@ -1,0 +1,673 @@
+//! Golden tests against the vendored spec fixtures (`vendor/xitekit-spec`, see `spec.lock`).
+//!
+//! 1. Every unit fixture validates (or fails) against the vendored schemas as the spec says.
+//! 2. Every valid fixture of a schema the Rust types cover round-trips:
+//!    deserialize -> serialize -> the same JSON value. Fixtures the types do not cover yet are
+//!    listed in `DEFERRED`; the test fails if the list and reality drift apart.
+
+mod support;
+
+use std::collections::BTreeSet;
+
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde_json::Value;
+use support::{UnitFixture, errors, read_json, unit_fixtures};
+use xitekit_core as xk;
+
+/// Invalid fixtures whose rule JSON Schema cannot express (the spec's `check:schema` enforces
+/// them in code, `scripts/validate.mjs` / `scripts/lib.mjs`): SearchSpec keys that must be
+/// declared in `fields`, `exact` or a relation, and unique widget and embedded table ids on a
+/// dashboard, spans within `grid.cols`, and the SearchSpec rules of tables inside a dashboard.
+/// `xitekit_core::Dashboard` and `Table` enforce them instead (see
+/// `types_reject_invalid_fixtures_they_can_see`). Since D20 also: a password input on a form
+/// carries no value (`Form` fails to serialize one). Since spec 372ed21: money stats at exactly
+/// the ISO 4217 minor unit, the computed update target of a form (D25), and the dashboard and
+/// SearchSpec rules of a Xitekit page's `schema`.
+const SCHEMA_CANNOT_REJECT: &[&str] = &[
+    "auth/invalid/login-password-value.json",
+    "auth/invalid/profile-password-confirmation-value.json",
+    "auth/invalid/profile-password-current-value.json",
+    "page/invalid/auth-login-errors-password-echo.json",
+    "case/invalid/search-allowlist-undeclared.json",
+    "search/invalid/allowlist-relation-undeclared.json",
+    "search/invalid/allowlist-undeclared.json",
+    "search/invalid/normalize-undeclared.json",
+    "dashboard/invalid/duplicate-table-id.json",
+    "dashboard/invalid/duplicate-widget-id.json",
+    "dashboard/invalid/span-exceeds-cols.json",
+    "dashboard/invalid/stat-span-exceeds-cols.json",
+    "dashboard/invalid/embedded-table-search-allowlist.json",
+    "dashboard/defs/tableWidgetResponse/invalid/search-normalize-undeclared.json",
+    "dashboard/invalid/delta-money-scale.json",
+    "dashboard/invalid/stat-money-scale-jpy.json",
+    "dashboard/invalid/stat-money-scale-long.json",
+    "dashboard/invalid/stat-money-scale-short.json",
+    "form/invalid/model-target-too-long.json",
+    "page/invalid/dashboard-span-exceeds-cols.json",
+    "page/invalid/form-model-target-too-long.json",
+    "page/invalid/table-search-allowlist-undeclared.json",
+];
+
+#[test]
+fn unit_fixtures_match_the_vendored_schemas() {
+    let fixtures = unit_fixtures();
+    assert!(
+        fixtures.len() > 300,
+        "found only {} unit fixtures",
+        fixtures.len()
+    );
+    let mut problems = Vec::new();
+    for fixture in &fixtures {
+        let found = errors(
+            &fixture.schema,
+            fixture.def.as_deref(),
+            &read_json(&fixture.path),
+        );
+        let exempt = SCHEMA_CANNOT_REJECT.contains(&fixture.rel.as_str());
+        match (fixture.valid, found.is_empty()) {
+            (true, false) => {
+                problems.push(format!("{} should pass: {}", fixture.rel, found.join("; ")))
+            }
+            (false, true) if !exempt => {
+                problems.push(format!("{} should fail but passes", fixture.rel))
+            }
+            (false, false) if exempt => problems.push(format!(
+                "{} now fails; drop it from SCHEMA_CANNOT_REJECT",
+                fixture.rel
+            )),
+            _ => {}
+        }
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+type Roundtrip = fn(&Value) -> Result<Value, String>;
+
+fn roundtrip<T: DeserializeOwned + Serialize>(value: &Value) -> Result<Value, String> {
+    let typed: T =
+        serde_json::from_value(value.clone()).map_err(|e| format!("deserialize: {e}"))?;
+    serde_json::to_value(&typed).map_err(|e| format!("serialize: {e}"))
+}
+
+/// A whole Xitekit page (`page.schema.json`): the envelope with component `Xitekit` and its
+/// props as an [`xk::Page`] (`schema`, `data`, `xk`, `errors`), or, for a partial reload
+/// (props without `schema`), as [`xk::PartialProps`] (`data` and/or `errors`).
+fn page_roundtrip(value: &Value) -> Result<Value, String> {
+    let envelope: xk::Envelope =
+        serde_json::from_value(value.clone()).map_err(|e| format!("deserialize: {e}"))?;
+    if envelope.component != xk::XITEKIT_COMPONENT {
+        return Err(format!("component `{}` is not Xitekit", envelope.component));
+    }
+    // The page `url` is same-origin (`localHref`).
+    xk::check_local_href(&envelope.url).map_err(|e| format!("url: {e}"))?;
+    let props = Value::Object(envelope.props.clone());
+    let props = if envelope.props.contains_key("schema") {
+        let page: xk::Page =
+            serde_json::from_value(props).map_err(|e| format!("deserialize props: {e}"))?;
+        if page.xk.is_none() {
+            return Err("a Xitekit page needs `xk`".into());
+        }
+        page.to_props()
+            .map_err(|e| format!("serialize props: {e}"))?
+    } else {
+        let partial: xk::PartialProps =
+            serde_json::from_value(props).map_err(|e| format!("deserialize partial props: {e}"))?;
+        match serde_json::to_value(partial).map_err(|e| format!("serialize props: {e}"))? {
+            Value::Object(props) => props,
+            _ => return Err("partial props are not an object".into()),
+        }
+    };
+    let mut envelope = envelope;
+    envelope.props = props;
+    serde_json::to_value(envelope).map_err(|e| format!("serialize: {e}"))
+}
+
+/// Which Rust type covers the fixtures of a schema (or of one `$defs` entry).
+/// An endpoint is a plain string checked with `is_endpoint`; nothing else carries it alone.
+fn endpoint_roundtrip(value: &Value) -> Result<Value, String> {
+    let path: String = serde_json::from_value(value.clone()).map_err(|e| e.to_string())?;
+    if xk::is_endpoint(&path) {
+        Ok(Value::String(path))
+    } else {
+        Err(format!("`{}` is not an endpoint", path.escape_debug()))
+    }
+}
+
+/// `attrs` travel on a field: checked by `Field` ([`xk::Field::problem`]).
+fn attrs_roundtrip(value: &Value) -> Result<Value, String> {
+    let field = serde_json::json!({"type": "text", "name": "x", "attrs": value});
+    let field: xk::Field = serde_json::from_value(field).map_err(|e| e.to_string())?;
+    let json = serde_json::to_value(field).map_err(|e| e.to_string())?;
+    Ok(json["attrs"].clone())
+}
+
+/// An `i18n` dictionary travels as `xk.i18n`: checked by [`xk::SharedProps`] both ways.
+fn i18n_roundtrip(value: &Value) -> Result<Value, String> {
+    let shared = serde_json::json!({"locale": "en", "i18n": value});
+    let shared: xk::SharedProps = serde_json::from_value(shared).map_err(|e| e.to_string())?;
+    let json = serde_json::to_value(shared).map_err(|e| e.to_string())?;
+    Ok(json["i18n"].clone())
+}
+
+/// A CSS class list is a plain string checked with `is_css_class`.
+fn css_class_roundtrip(value: &Value) -> Result<Value, String> {
+    let class: String = serde_json::from_value(value.clone()).map_err(|e| e.to_string())?;
+    if xk::is_css_class(&class) {
+        Ok(Value::String(class))
+    } else {
+        Err(format!(
+            "`{}` is not a CSS class list",
+            class.escape_debug()
+        ))
+    }
+}
+
+fn covering_type(fixture: &UnitFixture) -> Option<Roundtrip> {
+    Some(match (fixture.schema.as_str(), fixture.def.as_deref()) {
+        ("auth", None) | ("form", None) => roundtrip::<xk::Form>,
+        ("auth", Some("response")) => roundtrip::<xk::auth::AuthResponse>,
+        ("form", Some("saveResponse")) => roundtrip::<xk::SaveResponse>,
+        ("command", Some("buttonResponse")) => roundtrip::<xk::CommandResponse>,
+        ("common", Some("localHref")) => roundtrip::<xk::LocalHref>,
+        ("common", Some("navHref")) => roundtrip::<xk::NavHref>,
+        ("common", Some("key")) => roundtrip::<xk::Key>,
+        ("common", Some("endpoint")) => endpoint_roundtrip,
+        ("common", Some("attrs")) => attrs_roundtrip,
+        ("common", Some("cssClass")) => css_class_roundtrip,
+        ("envelope", None) => roundtrip::<xk::Envelope>,
+        ("page", None) => page_roundtrip,
+        ("dashboard", None) => roundtrip::<xk::Dashboard>,
+        ("dashboard", Some("stat")) => roundtrip::<xk::Widget>,
+        ("dashboard", Some("tableWidgetResponse")) => roundtrip::<xk::TableWidgetResponse>,
+        ("field", None) => roundtrip::<xk::Field>,
+        ("column", None) => roundtrip::<xk::Column>,
+        ("command", None) => roundtrip::<xk::Command>,
+        ("table", None) => roundtrip::<xk::Table>,
+        ("table-data", None) => roundtrip::<xk::TableData>,
+        ("validation-error", None) => roundtrip::<xk::ValidationError>,
+        ("common", Some("errorBody")) => roundtrip::<xk::ErrorBody>,
+        ("common", Some("href")) => roundtrip::<xk::Href>,
+        ("common", Some("option")) => roundtrip::<xk::SelectOption>,
+        ("common", Some("mask")) => roundtrip::<xk::Mask>,
+        ("common", Some("clientAction")) => roundtrip::<xk::ClientAction>,
+        ("common", Some("lockedState")) => roundtrip::<xk::LockedState>,
+        ("common", Some("modalOptions")) => roundtrip::<xk::ModalOptions>,
+        ("layout", None) => roundtrip::<xk::Layout>,
+        ("layout", Some("page")) => roundtrip::<xk::PageChrome>,
+        ("menu", None) => roundtrip::<xk::Menu>,
+        ("shared-props", None) => roundtrip::<xk::SharedProps>,
+        ("i18n", None) => i18n_roundtrip,
+        ("money", None) => roundtrip::<xk::Money>,
+        ("phone", None) => roundtrip::<xk::Phone>,
+        ("search", None) => roundtrip::<xk::SearchSpec>,
+        ("search", Some("state")) => roundtrip::<xk::SearchState>,
+        ("selection", None) => roundtrip::<xk::Selection>,
+        _ => return None,
+    })
+}
+
+/// Valid fixtures of covered schemas that the types do not cover yet, with the reason.
+const DEFERRED: &[(&str, &str)] = &[
+    ("column/valid/component.json", "column type `component`"),
+    ("column/valid/media.json", "column type `media`"),
+    ("column/valid/relation-many.json", "column type `relation`"),
+    ("column/valid/relation-one.json", "column type `relation`"),
+    ("column/valid/stack.json", "column type `stack`"),
+    (
+        "command/valid/bulk.json",
+        "field type `datetime` in bulk fields",
+    ),
+    ("field/valid/async-select.json", "field type `async_select`"),
+    ("field/valid/component.json", "field type `component`"),
+    ("field/valid/datetime.json", "field type `datetime`"),
+    ("field/valid/dependent.json", "field type `async_select`"),
+    ("field/valid/file.json", "field type `file`"),
+    ("field/valid/key-value.json", "field type `key_value`"),
+    ("field/valid/markdown.json", "field type `markdown`"),
+    (
+        "field/valid/media-gallery.json",
+        "field type `media_gallery`",
+    ),
+    ("field/valid/money.json", "field type `money`"),
+    ("field/valid/phone-masked.json", "field type `phone`"),
+    ("field/valid/phone.json", "field type `phone`"),
+    ("field/valid/rich-text.json", "field type `rich_text`"),
+    ("field/valid/tags.json", "field type `tags`"),
+    ("field/valid/text-list.json", "field type `text_list`"),
+    ("field/valid/time.json", "field type `time`"),
+    ("form/valid/drawer.json", "field type `async_select`"),
+    ("form/valid/with-model.json", "field type `async_select`"),
+    (
+        "form/valid/create.json",
+        "field types `async_select`, `money`, `phone`",
+    ),
+    (
+        "table/valid/full.json",
+        "filters; column types `media`, `relation`; field type `datetime`",
+    ),
+    ("page/valid/table.json", "table filters"),
+];
+
+/// Fixtures that must round-trip here: the spec's `REQUIRED_FIXTURES`
+/// (`scripts/validate.mjs`) except `page/valid/table.json`, which is in `DEFERRED` because
+/// `Table` has no `filters` yet (so the pinned spec's table page can be neither read nor
+/// emitted; see the README), plus fixtures of our own choosing (the stat def, auth variants,
+/// shared props).
+const REQUIRED_ROUNDTRIP: &[&str] = &[
+    "auth/valid/twofactor.json",
+    "auth/valid/login.json",
+    "auth/valid/forgot.json",
+    "auth/valid/reset.json",
+    "auth/valid/register.json",
+    "auth/valid/verify.json",
+    "auth/valid/profile-edit.json",
+    "auth/valid/profile-password.json",
+    "dashboard/valid/empty.json",
+    "dashboard/valid/lazy-table.json",
+    "dashboard/valid/overview.json",
+    "dashboard/defs/stat/valid/money.json",
+    "dashboard/defs/tableWidgetResponse/valid/recent-orders.json",
+    "layout/valid/auth.json",
+    "shared-props/valid/auth-page.json",
+    "auth/valid/login-without-links.json",
+    "auth/valid/login-registration-disabled.json",
+    "page/valid/auth-login.json",
+    "page/valid/auth-login-errors.json",
+    "page/valid/dashboard.json",
+    "page/valid/form.json",
+    "page/valid/partial-data.json",
+    "page/valid/partial-errors.json",
+    "auth/valid/login-external-register.json",
+    "dashboard/valid/stat-money-jpy.json",
+];
+
+#[test]
+fn covered_fixtures_roundtrip() {
+    let mut problems = Vec::new();
+    let mut deferred_seen = BTreeSet::new();
+    let mut covered = 0;
+    let mut roundtripped = BTreeSet::new();
+    for fixture in unit_fixtures().into_iter().filter(|f| f.valid) {
+        let Some(roundtrip) = covering_type(&fixture) else {
+            continue;
+        };
+        let deferred = DEFERRED.iter().find(|(rel, _)| *rel == fixture.rel);
+        let original = read_json(&fixture.path);
+        let result = roundtrip(&original);
+        match (result, deferred) {
+            (Ok(output), None) if output == original => {
+                covered += 1;
+                roundtripped.insert(fixture.rel.clone());
+            }
+            (Ok(output), None) => problems.push(format!(
+                "{} changed in the roundtrip:\n{}",
+                fixture.rel,
+                serde_json::to_string_pretty(&output).unwrap()
+            )),
+            (Err(error), None) => problems.push(format!("{}: {error}", fixture.rel)),
+            (Ok(output), Some(_)) if output == original => {
+                problems.push(format!(
+                    "{} roundtrips now; drop it from DEFERRED",
+                    fixture.rel
+                ));
+            }
+            (_, Some((rel, _))) => {
+                deferred_seen.insert(*rel);
+            }
+        }
+    }
+    for (rel, _) in DEFERRED {
+        if !deferred_seen.contains(rel) && !problems.iter().any(|p| p.starts_with(rel)) {
+            problems.push(format!(
+                "{rel} is listed in DEFERRED but is not a covered valid fixture"
+            ));
+        }
+    }
+    // The one spec-required fixture we cannot round-trip yet.
+    assert!(
+        DEFERRED
+            .iter()
+            .any(|(rel, _)| *rel == "page/valid/table.json")
+    );
+    for rel in REQUIRED_ROUNDTRIP {
+        if !roundtripped.contains(*rel) {
+            problems.push(format!("required fixture {rel} did not round-trip"));
+        }
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    assert!(covered >= 60, "only {covered} fixtures round-tripped");
+}
+
+/// Invalid fixtures that the Rust types reject on their own: unknown keys, wrong enums and
+/// kinds, number amounts, fractional numbers, dashboard rules (unique ids, one table source,
+/// lazy URLs under `/_xk/`, spans). Rules that tie one key to another (`rows` only on
+/// `textarea`) are left to the schema: `Field`, `Column` and `Cell` are flat. Whole areas are
+/// covered too (`whole_areas`): every invalid fixture there must be rejected.
+#[test]
+fn types_reject_invalid_fixtures_they_can_see() {
+    let must_reject = [
+        "form/invalid/unknown-key.json",
+        "form/invalid/auth-kind.json",
+        "form/invalid/table-kind.json",
+        "form/invalid/missing-version.json",
+        "auth/invalid/legacy-auth-kind.json",
+        "auth/invalid/unknown-preset.json",
+        "field/invalid/html-type.json",
+        "column/invalid/html-type.json",
+        "column/invalid/unknown-decoration.json",
+        "money/invalid/number-amount.json",
+        "money/invalid/exponent.json",
+        "money/invalid/leading-zero.json",
+        "money/invalid/leading-plus.json",
+        "money/invalid/negative-zero.json",
+        "money/invalid/comma-decimal.json",
+        "money/invalid/lowercase-currency.json",
+        "money/invalid/missing-currency.json",
+        "table-data/invalid/snake-per-page.json",
+        "table-data/invalid/missing-total.json",
+        "validation-error/invalid/string-message.json",
+        "common/defs/errorBody/invalid/extra-value.json",
+        "common/defs/errorBody/invalid/missing-message.json",
+        "menu/invalid/hidden-flag.json",
+        "shared-props/invalid/missing-locale.json",
+        "envelope/invalid.json",
+        "envelope/invalid-type.json",
+        "table-data/invalid/money-number.json",
+        "dashboard/defs/stat/invalid/mask-string.json",
+        "dashboard/defs/tableWidgetResponse/invalid/missing-data.json",
+        "dashboard/invalid/comma-decimal-value.json",
+        "dashboard/invalid/delta-bad-direction.json",
+        "dashboard/invalid/delta-negative-value.json",
+        "dashboard/invalid/delta-number-value.json",
+        "dashboard/invalid/delta-unknown-tone.json",
+        "dashboard/invalid/duplicate-table-id.json",
+        "dashboard/invalid/duplicate-widget-id.json",
+        "dashboard/invalid/formatted-stat.json",
+        "dashboard/invalid/grid-cols-too-large.json",
+        "dashboard/invalid/lowercase-currency.json",
+        "dashboard/invalid/missing-widgets.json",
+        "dashboard/invalid/number-money-amount.json",
+        "dashboard/invalid/snake-case-embedded-table.json",
+        "dashboard/invalid/snake-case-key.json",
+        "dashboard/invalid/span-too-large.json",
+        "dashboard/invalid/span-zero.json",
+        "dashboard/invalid/stat-without-label.json",
+        "dashboard/invalid/table-and-url.json",
+        "dashboard/invalid/table-without-data.json",
+        "dashboard/invalid/table-without-source.json",
+        "dashboard/invalid/unknown-key.json",
+        "dashboard/invalid/unknown-widget-type.json",
+        "dashboard/invalid/url-absolute.json",
+        "dashboard/invalid/url-outside-xk.json",
+        "dashboard/invalid/wrong-kind.json",
+        "menu/invalid/js-href.json",
+        "table-data/invalid/js-href.json",
+        "common/defs/clientAction/invalid/js-url.json",
+        "field/invalid/event-attr.json",
+    ];
+    // Every invalid fixture of these areas: dashboards (D14, D17, D19, features, lazy URLs),
+    // the Xitekit page (D16, D18), links (S2), auth links, the auth layout and money (S4).
+    let whole_areas = [
+        "dashboard/",
+        "page/",
+        "common/defs/href/",
+        "auth/invalid/links-",
+        "form/invalid/links-",
+        "layout/invalid/auth-",
+        "money/invalid/",
+        "validation-error/invalid/",
+        // Same-origin action URLs and D20 (spec f954398), D21 and D25 (spec 372ed21).
+        "common/defs/localHref/",
+        "common/defs/endpoint/",
+        "common/defs/key/",
+        "common/defs/navHref/",
+        "form/invalid/model-",
+        "common/defs/clientAction/invalid/url-",
+        "command/invalid/href-",
+        "command/defs/buttonResponse/",
+        "form/defs/saveResponse/",
+        "form/invalid/endpoint-",
+        "form/invalid/redirect-after-save-",
+        "form/invalid/submit-action-key",
+        "table/invalid/endpoint-",
+        "table-data/invalid/row-link-",
+        "auth/invalid/endpoint-",
+        "auth/defs/response/",
+        "auth/invalid/login-password-value",
+        "auth/invalid/profile-password-",
+        "field/invalid/password-",
+        // Masked cells and columns (§6a.3, review round 2 B1).
+        "table-data/invalid/masked-",
+        "column/invalid/masked-",
+        "column/invalid/revealable-unmasked",
+        // Event-handler and style attributes, markup in class lists (round 2 S3).
+        "common/defs/attrs/",
+        "common/defs/cssClass/",
+    ];
+    let fixtures = unit_fixtures();
+    let areas: Vec<&str> = fixtures
+        .iter()
+        .filter(|f| !f.valid && whole_areas.iter().any(|area| f.rel.starts_with(area)))
+        .map(|f| f.rel.as_str())
+        .collect();
+    assert!(
+        areas.len() >= 250,
+        "only {} fixtures in the areas",
+        areas.len()
+    );
+    let mut problems = Vec::new();
+    for rel in must_reject.iter().copied().chain(areas) {
+        let fixture = fixtures
+            .iter()
+            .find(|f| f.rel == rel)
+            .unwrap_or_else(|| panic!("no fixture {rel}"));
+        assert!(!fixture.valid);
+        let roundtrip =
+            covering_type(fixture).unwrap_or_else(|| panic!("{rel} has no covering type"));
+        let value = read_json(&fixture.path);
+        // Rejected means an error (deserializing or serializing), not a changed roundtrip: a
+        // type that accepted the input and normalized it away would still be wrong.
+        if let Ok(out) = roundtrip(&value) {
+            let how = if out == value { "as is" } else { "normalized" };
+            problems.push(format!("{rel} is accepted by the Rust type ({how})"));
+        }
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// Invalid fixtures of covered schemas that the Rust types still accept, with the rule they
+/// leave to the schema (open question H). Everything else invalid must be rejected; the test
+/// fails when this list and reality drift apart, so a rule the types start to enforce must be
+/// removed here.
+const SCHEMA_ONLY: &[(&str, &str)] = &[
+    (
+        "auth/invalid/foreign-endpoint.json",
+        "preset endpoint per preset",
+    ),
+    (
+        "auth/invalid/missing-preset.json",
+        "auth page needs a preset",
+    ),
+    ("auth/invalid/modal-mode.json", "preset forms are pages"),
+    (
+        "auth/invalid/password-without-autocomplete.json",
+        "preset autocomplete",
+    ),
+    (
+        "auth/invalid/profile-edit-with-model.json",
+        "no model on presets",
+    ),
+    (
+        "auth/invalid/register-email-without-autocomplete.json",
+        "preset autocomplete",
+    ),
+    ("auth/invalid/with-model.json", "no model on presets"),
+    (
+        "column/invalid/format-on-badge.json",
+        "keys per column type (flat Column)",
+    ),
+    ("command/invalid/bulk-link.json", "kind per scope"),
+    (
+        "command/invalid/global-link-without-href.json",
+        "href on global links",
+    ),
+    (
+        "command/invalid/modal-without-form.json",
+        "modal needs a form",
+    ),
+    (
+        "command/invalid/row-with-fields.json",
+        "fields only on bulk",
+    ),
+    (
+        "common/defs/lockedState/invalid/short-token.json",
+        "token length",
+    ),
+    (
+        "common/defs/option/invalid/object-value.json",
+        "option value type",
+    ),
+    (
+        "field/invalid/radio-without-options.json",
+        "keys per field type (flat Field)",
+    ),
+    (
+        "field/invalid/unknown-key.json",
+        "keys per field type (flat Field)",
+    ),
+    (
+        "form/invalid/preset-password-without-autocomplete.json",
+        "preset autocomplete",
+    ),
+    ("form/invalid/preset-with-model.json", "no model on presets"),
+    (
+        "layout/defs/page/invalid/missing-back.json",
+        "page chrome back link",
+    ),
+    (
+        "phone/invalid/lowercase-country.json",
+        "phone numbers (no libphonenumber)",
+    ),
+    (
+        "phone/invalid/national.json",
+        "phone numbers (no libphonenumber)",
+    ),
+    (
+        "phone/invalid/non-geographic-800.json",
+        "phone numbers (no libphonenumber)",
+    ),
+    (
+        "phone/invalid/non-geographic-881.json",
+        "phone numbers (no libphonenumber)",
+    ),
+    (
+        "phone/invalid/non-geographic-882.json",
+        "phone numbers (no libphonenumber)",
+    ),
+    (
+        "phone/invalid/too-short.json",
+        "phone numbers (no libphonenumber)",
+    ),
+    (
+        "search/invalid/allowlist-relation-undeclared.json",
+        "standalone SearchSpec (a Table checks it)",
+    ),
+    (
+        "search/invalid/allowlist-undeclared.json",
+        "standalone SearchSpec (a Table checks it)",
+    ),
+    ("search/invalid/external-driver.json", "search driver"),
+    (
+        "search/invalid/normalize-undeclared.json",
+        "standalone SearchSpec (a Table checks it)",
+    ),
+    ("shared-props/invalid/full-locale-name.json", "locale code"),
+    (
+        "table/invalid/bulk-action-row-scope.json",
+        "command scope per list",
+    ),
+    (
+        "table/invalid/row-button-global-scope.json",
+        "command scope per list",
+    ),
+];
+
+#[test]
+fn every_other_invalid_fixture_is_rejected() {
+    let mut problems = Vec::new();
+    let mut accepted = BTreeSet::new();
+    for fixture in unit_fixtures().into_iter().filter(|f| !f.valid) {
+        let Some(roundtrip) = covering_type(&fixture) else {
+            continue;
+        };
+        let listed = SCHEMA_ONLY.iter().any(|(rel, _)| *rel == fixture.rel);
+        let rejected = roundtrip(&read_json(&fixture.path)).is_err();
+        match (rejected, listed) {
+            (false, false) => problems.push(format!("{} is accepted", fixture.rel)),
+            (true, true) => problems.push(format!(
+                "{} is rejected now; drop it from SCHEMA_ONLY",
+                fixture.rel
+            )),
+            (false, true) => {
+                accepted.insert(fixture.rel.clone());
+            }
+            (true, false) => {}
+        }
+    }
+    for (rel, _) in SCHEMA_ONLY {
+        if !accepted.contains(*rel) && !problems.iter().any(|p| p.starts_with(rel)) {
+            problems.push(format!("{rel} is not a covered invalid fixture"));
+        }
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// D25 fixtures fail for the D25 reason, not for a field type the types do not cover yet:
+/// with the uncovered fields dropped, the update target (or the endpoint) is still rejected,
+/// and the valid counterpart is read. Likewise the SearchSpec page fixture fails for its
+/// undeclared key, not for `filters`.
+#[test]
+fn d25_and_page_fixtures_fail_for_their_rule() {
+    let covered_fields_only = |rel: &str| {
+        let value = read_json(&support::spec_dir().join("fixtures").join(rel));
+        let mut form = value.pointer("/props/schema").unwrap_or(&value).clone();
+        let fields = form["fields"].as_array_mut().unwrap();
+        fields.retain(|field| {
+            ["text", "textarea", "checkbox", "radio"].contains(&field["type"].as_str().unwrap())
+        });
+        form
+    };
+    let valid = covered_fields_only("form/valid/with-model.json");
+    serde_json::from_value::<xk::Form>(valid).expect("the valid counterpart is read");
+    for (rel, reason) in [
+        ("form/invalid/model-target-too-long.json", "D25"),
+        ("page/invalid/form-model-target-too-long.json", "D25"),
+        ("form/invalid/model-endpoint-root.json", "endpoint"),
+        (
+            "form/invalid/model-endpoint-trailing-slash.json",
+            "endpoint",
+        ),
+    ] {
+        let error = serde_json::from_value::<xk::Form>(covered_fields_only(rel))
+            .expect_err(rel)
+            .to_string();
+        assert!(error.contains(reason), "{rel}: {error}");
+    }
+    // The table page fails for its undeclared allowlist key, also without `filters` (which
+    // `Table` does not cover yet).
+    let mut table = read_json(
+        &support::spec_dir()
+            .join("fixtures")
+            .join("page/invalid/table-search-allowlist-undeclared.json"),
+    )["props"]["schema"]
+        .clone();
+    table.as_object_mut().unwrap().remove("filters");
+    let error = serde_json::from_value::<xk::Table>(table)
+        .expect_err("undeclared allowlist key")
+        .to_string();
+    assert!(
+        error.contains("is not in fields, exact or relations"),
+        "{error}"
+    );
+}

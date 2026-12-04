@@ -1,3 +1,224 @@
 # Changelog
 
 ## [Unreleased]
+
+### Added
+
+- Spec pin: `spec.lock` (xitekit-spec 0.3.0-alpha.0 at `0ed35ec` on the spec's `main`, squash-merge of PR #3;
+  first pinned at 0.2.0-alpha.0), `vendor/xitekit-spec/` (schema, fixtures, `SPEC_VERSION`),
+  `scripts/sync-spec.sh` and `scripts/check-spec.sh`.
+- `xitekit-core`: serde types and builders for forms (text, textarea, boolean, select,
+  checkbox, radio fields), auth presets (login, forgot/reset password, profile, profile
+  password), tables and table data, commands, menu, layout, shared props (incl. toasts),
+  error bodies, money (`rust_decimal`) and phone values.
+- Permission gating: `.can(..)`, `.visible_if(..)`, `.disabled_unless(..)`, resolved
+  server-side with `authorize`; unresolved permissions fail serialization.
+- Dashboards (`kind: dashboard`): stat widgets (safe integer, decimal string or money values;
+  deltas with direction, tone and unit) and table widgets (embedded or lazy under `/_xk/`),
+  gated per widget; unique widget and table ids enforced.
+- `auth` layout: `Page::layout_kind`, `SharedProps::for_page`, and `render` in
+  `xitekit-laravel-rust` force it for `auth.*` presets.
+- Safe-integer numbers on the wire (`xitekit_core::number`).
+- `xitekit-laravel-rust`: `render` through laravel-rust's Inertia middleware, `share` for the
+  `xk` prop, `forbidden` / `not_found` / `invalid` errors, `FormValues` middleware.
+- `examples/demo`: session-guard login (rate limited), logout, forgot/reset, profile pages, a
+  dashboard with stat cards and table widgets, a policy-gated table page and row action;
+  synthetic users.
+- Tests: builders validated against the vendored schemas (`jsonschema`), fixture roundtrips,
+  invalid fixtures rejected; a deferred-fixture list.
+- CI: fmt, clippy, test, MSRV 1.99, cargo-deny (licenses), check-spec, scrub.
+- Docs: `docs/laravel-rust-gaps.md`.
+
+### Changed (review round 1 of PR #1)
+
+- Re-pinned to spec `1327f63` and followed D16–D19: page props `schema`, `data` (table rows,
+  was `table`), `xk`, `errors`, validated against `page.schema.json`; `auth.*` pages in the
+  `auth` layout (`Layout::for_auth`), `profile.*` pages in `app`; one encoding per figure
+  (`number::Figure`, `figure`); non-empty dashboard titles and labels, `span` within
+  `grid.cols`, table widget `features`.
+- Auth `links: {forgot?, register?}` per `form.schema.json`; the `provisional-auth-links`
+  feature is removed.
+- `xitekit-laravel-rust::render` merges only `xk.layout.kind` into the shared `xk` instead of
+  replacing `xk.layout`; `SharedProps::for_page` keeps brand and switches the same way.
+- Money amounts at the currency's ISO 4217 minor unit (embedded table, `ISO_4217_EDITION`);
+  `Currency::new` rejects unknown and N.A. codes; `Money::new` is fallible, `Money::round`
+  rounds half to even.
+- Text field `min`, `max` and `step` are `Figure`s: fractions as canonical decimal strings.
+- Wire enums and the builder-made structs are `#[non_exhaustive]`; `TableWidgetResponse::new`.
+- `ValidationError` with no errors, a bracket key or an empty message fails to serialize.
+- CI: the MSRV job checks all targets.
+
+### Fixed
+
+- A column hidden by `.can()` / `.visible_if()` is removed from every row's cells,
+  `sort.allowed` / `sort.default` and `search` (table pages, table widgets, lazy widget
+  responses); a table without visible columns fails to serialize.
+- `.can()` / `.visible_if()` on fields inside commands are enforced (`Command::authorize`).
+- Passwords posted as `{values: {password}}` are no longer trimmed:
+  `xitekit_laravel_rust::trim_strings()` replaces the global `TrimStrings`.
+- Every href is checked against the spec's href rule (`Href`, `check_href`) and fails closed;
+  lazy widget URLs and form and table endpoints are checked segment by segment (no `.`, `..`,
+  empty or percent-encoded segments).
+- Menu groups without visible entries are hidden even when built empty.
+- Demo: server-side (memory) sessions, working "remember me", the forgot-password message as a
+  toast, and the Items stat links to `/admin/items` only for users who may open it.
+
+### Added (review round 1)
+
+- `xitekit-laravel-rust`: `trim_strings`, `trim_strings_except`, `PASSWORD_VALUES`,
+  `LAYOUT_KIND_PROP`; adapter integration tests (password trimming, dotted `xk` merge,
+  403/404/422 bodies, 500 for an unresolved gate).
+- `xitekit-core`: `Href`, `InvalidHref`, `check_href`, `ErrorMessages`, `TableFeatures`,
+  `DEFAULT_GRID_COLS`, `MoneyErrorKind`, `ISO_4217_EDITION`, `ValidationError::problem`.
+
+### Changed (review round 1b)
+
+- Re-pinned to spec `f954398`: same-origin action URLs and D20.
+- `LocalHref` for every navigation target of an action (auth, save and command redirects,
+  `redirectAfterSave`, command `href`, client action `url`, row links, the Xitekit page `url`);
+  display links keep `Href`.
+- A string `Key` is never `.` or `..`; command keys and field names are checked plain segments.
+- A form never carries a value for a password input (D20); `Form`'s `Debug` redacts them.
+- A password input with `trim: true` fails to serialize and to read (`Field::problem`).
+- Hidden fields and columns are not named in `rulesClient`, `dependsOn` or
+  `dependsOnSensitive`.
+
+### Added (review round 1b)
+
+- `xitekit-core`: `LocalHref`, `InvalidLocalHref`, `check_local_href`, `is_endpoint`, `is_name`,
+  `is_command_key`, `path_segment`, `SaveResponse` / `SaveStatus` / `SavedModel`,
+  `CommandResponse`, `Row::link`, `Form::password_inputs`, `Form::without_password_values`.
+- `xitekit-laravel-rust`: `PageForm` and `page_form_errors` (303 to the form page for failed
+  page-form submits, D20), `RequireXitekitHeader` (400 without `X-Xitekit: 1`),
+  `intended_page` (the page a guest asked for, only as a same-origin `localHref`; replaces
+  `Redirect::intended` in the demo's login).
+- Demo: page forms behind `PageForm`, the lazy widget behind `RequireXitekitHeader`, and tests
+  against the app (403 on every protected endpoint, D20, the widget header).
+- `.gitleaks.toml` (one narrow allowlist for the synthetic D20 values of two vendored fixtures)
+  and `.gitleaksignore`; the CI gitleaks job verifies its download and scans the tree too.
+
+### Changed (review round 2)
+
+- Masked cells are `{v: mask}` plus at most `class`, `color`, `icon`; masked columns need a
+  `mask` and are never sortable, filterable, searchable or decorated with `copy`, `link` or
+  `quick_filter`; a revealable column is masked. Table data fails for a raw cell of a masked
+  column and for a meta sort, filter or search by it. Masked fields need `mask` and
+  `readonly: true`. Checked in both directions.
+- Command fields no longer name hidden fields in `dependsOn` or rule parameters (forms too,
+  and `rulesClient` rules); `meta.ignored` reports a hidden column as `unknown`.
+- Field `attrs` reject `on*` and `style` keys, non-scalar values and `value` on password inputs;
+  every `class` is checked against `cssClass`.
+- Fractional field `min`/`max`/`step` fail closed until the spec types them (open question 10).
+- Names in queries and cell lookups are checked (column, filter, sort and search keys, cell
+  keys, row buttons, meta), and `Form`, `Table` and `Envelope` run their checks when read too.
+- Row `links` are kept only for visible row commands of kind `link`.
+- Form, table, dashboard, widget, menu and topbar ids and `FormRef.form` are identifiers
+  (`is_identifier`), both directions.
+- A hidden column's relation path leaves `search.relations` (a relation left empty goes).
+- `Money::round` returns `Result`; `Money::with_precision` takes minor unit..=8; `Money::parse`
+  rejects more than 8 fraction digits; a money cell needs `formatted`.
+- `Table::visible_data` returns `InvalidTableData`.
+- `xitekit-laravel-rust`: `RequireXitekitHeader` is a struct; `RequireXitekitHeader::under`
+  checks the header as global middleware, before routing.
+- Demo: the lazy widget header is checked before routing; the row action reads `{rowKey}` and
+  answers with a `CommandResponse`.
+
+### Added (review round 2)
+
+- `xitekit-core`: `Column::masked`, `Column::revealable`, `Field::masked`, `Field::attr`,
+  `Mask::phone`, `Cell::icon`, `Cell::class`, `Cell::problem`, `Column::problem`,
+  `TableData::problem`, `IgnoredParam::new`, `Command::row_link`, `SearchRelation::new`,
+  `SearchSpec::relation`, `SearchSpec::allowlist`, `is_attr_name`, `is_css_class`,
+  `is_identifier`, `is_path`, `is_sort_expression`, `MAX_PRECISION`,
+  `MoneyErrorKind::InvalidPrecision`.
+- `xitekit-laravel-rust`: `trim_strings_for(&[&form])` spares the password inputs of the given
+  forms whatever their names.
+- Tests: `SCHEMA_ONLY` pins the invalid fixtures the types leave to the schema; every other
+  covered invalid fixture must be rejected.
+
+### Changed (spec 372ed21, review round 2b)
+
+- Re-pinned to spec `372ed21` (D21–D25).
+- A string `Key` never contains `/` or `\`.
+- Auth `links` are `NavHref` (D21): a same-origin path or an `https://` URL without userinfo;
+  `http:` and other schemes fail both ways.
+- `Page.errors` is `PageErrors`, one non-empty message per key (D23); `ErrorMessages` is
+  removed. Several messages are joined with a space (`ValidationError::page_errors`).
+- An `auth.*` page that carries `xk` needs `xk.layout` (D18 is now in the schema).
+- Forms and tables check the URLs the client computes from their endpoint (D25), length
+  included.
+- `xitekit-laravel-rust`: `PageForm` answers a successful submit with `303` for Inertia visits
+  and `{redirect}` for JSON clients (D22), refuses off-site and endpoint targets with a `500`,
+  and flashes one message per key into the default bag (D23). `RequireXitekitHeader` lets
+  Inertia visits through and is meant for the whole `/_xk/` prefix (D24).
+- Demo: `/_xk/` is guarded as a whole; the row action's Inertia answer and logout are `303`.
+
+### Added (spec 372ed21, review round 2b)
+
+- `xitekit-core`: `NavHref`, `InvalidNavHref`, `check_nav_href`, `encode_uri_component`,
+  `computed_target`, `target_problem`, `PageErrors`, `join_messages`,
+  `ValidationError::page_errors`, `PartialProps`, `Page::partial`, `InvalidPage`,
+  `FormModel::new`.
+- Tests: the adapter and demo answers are validated against the vendored schemas; D25 and
+  page fixtures are checked to fail for their own rule.
+
+### Changed (review round 3)
+
+- Demo: `FormValues` and `PageForm` are the outermost middleware of every page-form submit,
+  with `RedirectIfAuthenticated` / `Authenticate` inside, so a guard's redirect is a `303` to
+  a `localHref` for Inertia visits and `{redirect}` for JSON clients (D22). Logout
+  (`/_xk/auth/logout`, `/logout`) is wrapped in `PageForm::new("/login")`, so JSON clients get
+  `{"redirect": "/login"}`.
+- `PageForm` docs and the README state the ordering rule.
+- Demo: the items table page applies its query (`page`, the allowed `sort` keys, `search` and
+  the allowlisted `search[name]`) and lists every dropped table parameter in `meta.ignored`,
+  in query-string order.
+  Dropped keys of masked columns are `masked`. The lazy `top-items` widget, which enables no
+  `features`, reports every table parameter on its URL as `disabled`.
+
+### Added (review round 3)
+
+- `xitekit-laravel-rust`: `DropHeadProp` middleware (and `FRAMEWORK_HEAD_PROP`) removes
+  laravel-rust's `head` prop from `Xitekit` pages, in Inertia JSON and in the page data of the
+  first visit's HTML document, so they follow `page.schema.json` as sent. The demo installs it;
+  the adapter and demo tests validate the unmodified page objects.
+
+### Fixed (review round 4)
+
+- `TableMeta::paginate` caps `page`, `perPage` and `total` at `MAX_SAFE_INTEGER` (`lastPage`
+  follows), so a page number taken from a query always serializes; it no longer fails at
+  render time above 2^53 − 1.
+- Demo: the items table reads `page` and `perPage` as decimal digits from 1 to 2^53 − 1; a
+  larger page number is unusable like `abc` (page 1) instead of a 500.
+- Demo: the lazy `top-items` widget reports the legacy `filter` string as `unknown`, as the
+  table page does (decisions S9), not `disabled`.
+- Docs: `DropHeadProp`'s first-visit rewrite covers client-side rendering only; with an SSR
+  gateway the page reaches the gateway, `head` included, before the middleware runs.
+
+### Fixed (review round 5)
+
+- `xitekit-core`: `encode_local_href` percent-encodes what `localHref` refuses but encoding can
+  fix (a backslash, whitespace or control character in the query; a non-`pchar` byte in the
+  path) and leaves the rest for `check_local_href` to refuse.
+- `xitekit-laravel-rust`: `page_url` / `local_page_urls(config)` make the Inertia page `url` a
+  `localHref` where encoding can, and the `CheckPageUrl` middleware answers 404 instead of a
+  `Xitekit` page whose `url` still is not one (`/reset-password/..`, `%2f`, a backslash in the
+  path). The demo installs both. Gap 12 no longer says there is no hook.
+- `xitekit-core`: `SharedProps.i18n` follows `i18n.schema.json` when serialized and
+  deserialized (keys in the `ui`, `table`, `form`, `auth` namespaces; values of 1 to 500
+  characters without `<` or `>`), so markup in a dictionary fails closed; `is_i18n_key`,
+  `is_i18n_value` and `i18n_problem` are public. The `i18n` fixtures run against it.
+- `xitekit-core`: `Envelope` fails to serialize when `extra` holds `component`, `props`, `url`
+  or `version`, which would write the key twice and replace the checked `url`.
+- `xitekit-core`: on a form page, `Page::errors` and `Page::partial` drop the error-bag keys of
+  fields that are not sent (hidden or not granted) and of their `_confirmation` inputs.
+- `xitekit-core`: a menu group without a sent entry (all hidden, only dividers, or none) is
+  left out when serialized, with or without `authorize`.
+- `xitekit-core`: checked when serialized and read: `pollMs` at least 1000, toast `id` 1-64 and
+  badge `text` 1-32 characters, `size` 1-12 on fields and commands, `dependsOn` entries
+  (names, each once), `FormRef.fill` keys (names), and `uniqueItems` on row `buttons`,
+  `sort.allowed` and the SearchSpec key lists (a relation names at least one field). The README
+  lists the string rules still left to the schema.
+- Docs: the README no longer lists row-command endpoints among those to wrap in `FormValues`;
+  they post `{rowKey}`.
+- `xitekit-core`: a `meta.ignored` entry without its query key (`param: ""`) fails both ways.

@@ -1,0 +1,19 @@
+{
+  "$v": 1,
+  "actors": [
+    "admin",
+    "manager",
+    "readonly"
+  ],
+  "clock": "2026-12-04T12:00:00Z",
+  "contract": [
+    "3",
+    "6a.7",
+    "8.3"
+  ],
+  "description": "Selection is stored per table id and actor. Keys outside the scope are dropped on add, `all` selects inside the scope, and the bulk run ignores keys and filters sent in the body: only the stored selection (item 1) is archived; forged items 3 and 6 stay draft.",
+  "id": "access/locked-selection",
+  "kind": "scenario",
+  "subject": "table",
+  "title": "Selection and bulk targets live on the server; client keys are not trusted"
+}

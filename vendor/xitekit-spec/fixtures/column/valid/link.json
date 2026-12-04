@@ -1,0 +1,8 @@
+{
+  "appearance": "button",
+  "color": "primary",
+  "name": "website",
+  "outline": true,
+  "target": "_blank",
+  "type": "link"
+}

@@ -1,0 +1,292 @@
+# laravel-rust gaps
+
+Where laravel-rust 0.2.0 and the xitekit contract (spec 0.3.0-alpha.0 at commit 0ed35ec, renderer `xitekit-vue`) don't
+line up, and what this repository does about each. Evidence paths are inside the published crates
+(`~/.cargo/registry/src/index.crates.io-*/<crate>-0.2.0/src/...`), as `file:line`.
+
+| # | Gap | Workaround here |
+|---|-----|-----------------|
+| 1 | Inertia error page props: `error: {status, message}` vs `status`, `message` | None; error pages stay off |
+| 2 | Without an Inertia error page, 403/404 on Inertia visits are HTML | None; spec JSON for JSON requests only |
+| 3 | 422 `message` can't be chosen | `ValidationError::message` is not sent |
+| 4 | Validation reads top-level input; xitekit posts `{values: {..}}` | `FormValues` middleware |
+| 5 | Rate limiter's error is a 429 with no form error | Demo returns a 422 on `email` |
+| 6 | No user provider without a database | Demo implements `UserProvider` in memory |
+| 7 | `#[auth::page]` only discovered in a crate named `app` | `auth.discover(env!("CARGO_CRATE_NAME"))` |
+| 8 | Extra `head` prop on every full visit; `page.schema.json` keeps props closed | `DropHeadProp` middleware |
+| 9 | Global `TrimStrings` trims `values.password` before `FormValues` runs | `trim_strings()` replaces it |
+| 10 | A dotted page prop cannot remove shared keys | `render` sets only `xk.layout.kind`; see 10 |
+| 11 | Failed submits redirect back with 302 to the `Referer`, with old input; successful ones are 302 for JSON clients too; several messages per key reach `props.errors` as the first only | `PageForm` + `page_form_errors` (D20, D22, D23) |
+| 12 | The Inertia page `url` is the request's path and query as sent, not a `localHref` | `local_page_urls` + `CheckPageUrl` |
+| 13 | `Redirect::intended` sends an absolute, unchecked URL | `intended_page` |
+
+## 1. Inertia error page props don't match `XitekitError`
+
+- **What.** `inertia::Middleware::error_page()` renders the named component with a single prop,
+  `error: {status, message}`, plus the shared props. The renderer's `XitekitError` component takes
+  `status`, optional `message` and `xk` as top-level props (`xitekit-vue/README.md:110`).
+- **Why it matters.** With `error_page() -> Some("XitekitError")` the page gets no `status` and
+  shows nothing useful. A custom component name can't change the prop shape.
+- **Evidence.**
+  - `laravel-rust-http-0.2.0/src/inertia/mod.rs:124-135`: trait docs ("The page receives an `error`
+    prop that holds the error's `status` and `message`").
+  - `laravel-rust-http-0.2.0/src/inertia/mod.rs:958-965`: `props! { error => json!({"status", "message"}) }`.
+- **Here.** `xitekit-laravel-rust` doesn't set `error_page`, and neither does the demo. One of
+  these would fix it: laravel-rust lets the middleware build the error props (a hook
+  `fn error_props(status, message) -> Props`), or the renderer also reads `error.status` and
+  `error.message`.
+
+## 2. Without an error page, Inertia visits get HTML for 403/404
+
+- **What.** For a request that doesn't expect JSON, the error handler renders the application's
+  error view or the built-in HTML page. An Inertia visit sends `X-Inertia` but not
+  `Accept: application/json`, so a 403 or 404 comes back as an HTML document. The Inertia client
+  shows that in its modal, not as a `XitekitError` page.
+- **Evidence.**
+  - `laravel-rust-http-0.2.0/src/errors/mod.rs:459-475`: a 403 keeps its message; then
+    `ErrorPages` if the Inertia middleware set one, else `error_view` / `page::simple`.
+  - JSON requests do get the spec body `{"message": ".."}`; see the 403/404 render above that, at
+    `errors/mod.rs:436-452`.
+- **Here.** `forbidden()` / `not_found()` (and the framework's own `authorize` denial) produce the
+  spec body for JSON requests: `{"message": "This action is unauthorized."}` and
+  `{"message": "Not Found"}`. Proper Inertia error pages depend on gap 1.
+
+## 3. The 422 `message` can't be chosen
+
+- **What.** `InvalidInput` renders JSON as
+  `{"message": <first error> (and N more errors), "errors": {..}}`. The message is the error's
+  `Display`, so there's no way to send a form-level message such as "Please fix the highlighted
+  fields."
+- **Evidence.**
+  - `laravel-rust-http-0.2.0/src/validation/invalid_input.rs:169-187`: `Display` writes the first
+    message and a count.
+  - `laravel-rust-http-0.2.0/src/validation/invalid_input.rs:192-210`: `render` uses
+    `error.to_string()` as `message` for JSON. Other requests are redirected back with the
+    `errors` bag and old input.
+- **Here.** `xitekit_laravel_rust::invalid(&ValidationError)` copies every key and message into
+  an `InvalidInput`; `ValidationError::message` is dropped. The spec's `message` is optional, so
+  responses still validate.
+
+## 4. Validation reads top-level input; xitekit posts `{values: {..}}`
+
+- **What.** The renderer saves with `form.schema.json#/$defs/saveRequest`:
+  `{values: {email, password}, updatedAt?, locked?}`. laravel-rust's `Valid<T>` and
+  `ValidRequest<T>` read top-level fields, so their errors would be keyed `values.email`, not
+  `email` as the form declares. (`Auth::attempt(login, &password)` takes the values from the
+  handler and doesn't read input; a failed attempt is a 422 on `Authenticatable::LOGIN_FIELD`,
+  `email` by default, `laravel-rust-http-0.2.0/src/auth/guard.rs:640`.)
+- **Evidence.** `laravel-rust-http-0.2.0/src/http/request.rs:429`: `Request::transform_input` is
+  the hook that makes this fixable without touching handlers.
+- **Here.** `xitekit_laravel_rust::FormValues` route middleware moves `values.*` to the top level
+  before extractors run. The demo applies it to every xitekit form endpoint.
+
+## 5. The rate limiter's error isn't a form error
+
+- **What.** `rate_limit::check` returns `TooManyAttempts`, which renders as a 429
+  `{"message": "Too Many Attempts."}`. For an Inertia visit that is an HTML error, not a message
+  under the email field. There's no login-throttle helper like Laravel's
+  `ThrottlesLogins` / Fortify's `EnsureLoginIsNotThrottled`, which answer with a 422 on `email`.
+- **Evidence.** `laravel-rust-cache-0.2.0/src/rate_limit.rs:135-160` (`TooManyAttempts`,
+  `retry_after`, `headers`) and `:210` (`check`).
+- **Here.** The demo's login handler turns `TooManyAttempts` into a 422 on `email` ("Too many
+  login attempts. Please try again in N seconds."). The spec has no 429 body; see the questions
+  file.
+
+## 6. No user provider without a database
+
+- **What.** The session guard needs a `UserProvider`. The built-in one reads a database model;
+  nothing in-memory exists for demos and tests.
+- **Evidence.** `laravel-rust-http-0.2.0/src/auth/mod.rs:336`: `pub trait UserProvider`;
+  `laravel-rust-0.2.0/src/model/users.rs:86`: the only implementation, `Users<M>` over a model.
+- **Here.** `examples/demo/src/users.rs` implements `UserProvider` over two synthetic users, with
+  password changes and remember tokens kept in memory. A real app uses its Postgres model
+  provider. The demo also uses the `memory` session driver: with the `cookie` driver, a copied
+  pre-logout cookie stays logged in until it expires and `destroy_other_sessions` does nothing
+  (`laravel-rust-http-0.2.0/src/session/mod.rs:286-288`, `laravel-rust-http-0.2.0/src/auth/guard.rs:570-573`).
+
+## 7. Auth pages are only discovered in a crate named `app`
+
+- **What.** `#[laravel::auth::page(login)]` registers through `inventory`; the framework only
+  scans the crate named `app`. Any other binary or library crate (the demo, xitekit's own crates)
+  must call `discover`.
+- **Evidence.** `laravel-rust-http-0.2.0/src/auth/mod.rs:542-551` ("Laravel adds the application's
+  `app` crate itself").
+- **Here.** The demo calls `auth.discover(env!("CARGO_CRATE_NAME"))`. `xitekit-laravel-rust`
+  defines no auth pages itself, so applications keep the `#[auth::page]` handlers in their own
+  crate.
+
+## 8. Extra `head` prop
+
+- **What.** laravel-rust adds a shared `head` prop (the `<title>` tags) to every full Inertia
+  visit; partial reloads leave it out. It's not part of the xitekit page props, and since
+  `0.3.0-alpha.0` `page.schema.json` keeps `props` closed (`additionalProperties: false`), so a
+  full visit from laravel-rust fails the page schema on this one key. The prop can be renamed
+  (`HeadConfig::inertia_prop`) but not switched off, and a page prop of that name fails the
+  render.
+- **Evidence.** `laravel-rust-http-0.2.0/src/head/config.rs:28` (`inertia_prop: "head"`),
+  `src/inertia/mod.rs:774-814` (`share_head`, `guard_head_prop`).
+- **Here.** `DropHeadProp`, a middleware in front of the Inertia middleware in the `web`
+  group, removes the prop from every page whose component is `Xitekit`: from the JSON of an
+  Inertia visit, and from the page data `<script data-page>` of a first visit's HTML document
+  (re-escaped as Inertia escapes it). It also leaves `sharedProps`. Other components keep
+  `head`, and the document's `<head>` keeps the title, which laravel-rust renders from the head
+  itself. The client-side title update the prop drove is the renderer's job. A renamed prop
+  needs `DropHeadProp::named`; a compressed body is left alone, so compression goes outside it.
+  The first-visit rewrite covers client-side rendering only: with an SSR gateway configured,
+  `document()` sends the page, `head` included, to the gateway before the middleware runs
+  (`inertia-laravel-rust-0.1.1/src/response.rs:290-307`), and the gateway's body is not the
+  `<script data-page=.. type="application/json">` form the middleware rewrites, so a
+  server-rendered first visit can still carry `head`. Inertia JSON is covered either way.
+  The demo installs it, and the adapter and demo tests validate the page objects as sent, with
+  nothing removed (`xitekit_pages_leave_out_the_framework_head`,
+  `every_page_follows_the_page_schema_as_sent`); without it the page schema fails
+  (`without_drop_head_prop_the_framework_head_breaks_the_page_schema`). Whether the spec should
+  allow framework props anyway is still asked (question W).
+
+## 9. The global `TrimStrings` trims passwords inside `values`
+
+- **What.** The default global `TrimStrings` spares only the top-level `password`,
+  `password_confirmation` and `current_password`. xitekit posts `{values: {password}}`; input
+  transforms apply in the order their middleware ran, and the global middleware runs before the
+  route middleware `FormValues`, so `values.password` is trimmed before it is moved to the top
+  level. A password with leading or trailing spaces silently changes.
+- **Evidence.** `TrimStrings::except` takes dot-notation paths
+  (`laravel-rust-http-0.2.0/src/http/middleware/input.rs:44-60`); `Request::transform_input`
+  queues transforms in middleware order (`laravel-rust-http-0.2.0/src/http/request.rs:429`).
+- **Here.** `xitekit_laravel_rust::trim_strings()` is `TrimStrings::except` with
+  `PASSWORD_VALUES` (`values.password`, `values.password_confirmation`,
+  `values.current_password` and the `currentPassword` spellings); applications install it with
+  `middleware.replace(..)`, as the demo does. `trim_strings_except` adds other names.
+  `tests/adapter.rs` checks both the fix and the default behaviour.
+
+## 10. A dotted page prop cannot remove shared keys
+
+- **What.** A page prop `xk.layout.kind` merges into a plain shared `xk` and keeps the siblings,
+  but there is no way to drop one. The `auth` layout (D18) forbids `topbar`,
+  `showNotifications` and `collapsibleSidebar`; if the shared layout has any of them, an `auth.*`
+  page that only changes the kind is invalid. The merge also needs `xk` to be a plain prop: a
+  lazy, deferred, `merge`, `once` or `always` prop is replaced, not merged
+  (`inertia-laravel-rust-0.1.1/src/props/resolver.rs:440-468`, `is_plain`).
+- **Here.** `render` sets only `xk.layout.kind` (S4), so brand, `showLocaleSwitcher` and
+  `showThemeToggle` stay. Share `xk` with `xitekit_laravel_rust::share` (a plain prop), and don't
+  share the forbidden keys on auth pages. Where that isn't possible, build the whole `xk` for the
+  page with `Page::shared(..)`: `SharedProps::for_page` drops the forbidden keys, and a page
+  that has `xk` sends it as a page prop that replaces the shared one.
+
+## 11. Failed submits go back with 302 to the `Referer`, with old input
+
+- **What.** For a request that doesn't expect JSON, laravel-rust renders `InvalidInput` as
+  `Redirect::back().with_errors(..).with_input_map(..)`: a 302 to the `Referer` (or the last
+  page of the session), with the input flashed as `_old_input` minus the top-level
+  `password`, `password_confirmation` and `current_password`. inertia-laravel-rust upgrades a
+  302 to 303 only after `PUT`, `PATCH`, `DELETE` and `QUERY`. D20 wants 303 for every method,
+  to the page that showed the form (never an unchecked `Referer`), and no password anywhere.
+- **Evidence.** `laravel-rust-http-0.2.0/src/validation/invalid_input.rs:192-210` (`render`),
+  `src/session/redirect.rs:14-24` (`Redirect::back` reads the `Referer`),
+  `src/errors/input.rs:82-93` (`scrub_input`), `inertia-laravel-rust-0.1.1/src/protocol.rs:40-106`.
+- **Also.** A successful submit is the handler's `Redirect` (302 by default), whoever asked;
+  D22 wants 303 for Inertia visits and the JSON body `auth#/$defs/response` for JSON clients.
+  The flashed errors keep every message, and inertia-laravel-rust sends the first per key
+  (all of them as a list with `all_errors`); D23 wants one string per key, several joined with
+  a space. A form named with `for_form`, `_form` or `#[validate(form = ..)]` lands in its own
+  bag, so `props.errors` would be `{form: {..}}`.
+- **Evidence (also).** `inertia-laravel-rust-0.1.1/src/errors.rs:76-90` (`to_value`, first
+  message), `:122-139` (`to_prop`, bags), `laravel-rust-http-0.2.0/src/validation/responses.rs:20-31`
+  (`Redirect::with_errors` flashes under the form's name).
+- **Here.** `PageForm` (route middleware) records the form's page, and `page_form_errors`
+  registers an `InvalidInput` renderer: for an Inertia visit, 303 to that page with only the
+  errors flashed, one joined message per key, always in the default bag; for any other
+  request, 422 JSON with the lists. On the way out `PageForm` turns a redirect into a 303 for
+  Inertia visits and into `{"redirect": target}` for other clients (keeping the cookies), and
+  answers 500 for a target that is not same-origin or is the endpoint (unless it is the form's
+  page). Routes without `PageForm` keep the framework's rendering. `tests/adapter.rs` and the
+  demo tests check it.
+
+## 12. The Inertia page `url` is the request's path and query as sent
+
+- **What.** `page.schema.json` makes the page `url` a same-origin `localHref`. inertia-laravel-rust
+  copies it from the request's raw path and query, and laravel-rust's router matches the raw
+  path. A request whose path or query holds a character `localHref` refuses gets a page that
+  breaks the schema, as Inertia JSON and in the first visit's `<script data-page>`. This is not
+  only a crafted client: browsers send a backslash in a query raw (the WHATWG query
+  percent-encode set leaves it), so a link or a typed `/admin/items?search=C:\x` is enough.
+  A client can also send `[ ] " { } | ^` and non-ASCII bytes raw in the path, and the router
+  routes `/reset-password/..`, `/reset-password/%2e%2e` or `/reset-password/a%2Fb` to
+  `/reset-password/{token}`.
+- **Evidence.** `inertia-laravel-rust-0.1.1/src/request.rs:26-29` (the `url` is
+  `path_and_query`), `src/response.rs:257-260` (the `url` resolver, if any, decides it),
+  `src/config.rs:111-115` (`Config::resolve_url_using`, public), and
+  `laravel-rust-http-0.2.0/src/inertia/mod.rs:121` (`inertia::Middleware::configure`, which
+  returns the changed `Config`). `http-1.6.0/src/uri/path.rs:418-458` lists what a request
+  target may hold raw.
+- **Here.** Two parts, both in the demo:
+  - `xitekit_laravel_rust::local_page_urls(config)`, from `HandleInertiaRequests::configure`,
+    installs `page_url` as the resolver: it percent-encodes what `localHref` refuses but encoding
+    can fix (`xitekit_core::encode_local_href`): a backslash, whitespace, control characters
+    and U+FEFF in the query; every byte of the path that is not a `pchar`, `/` or a `%XX`
+    escape. A valid `localHref` stays as it is.
+  - `CheckPageUrl`, in front of the Inertia middleware, answers 404 instead of a `Xitekit` page
+    whose final `url` still fails `check_local_href`: a `.`, `..` or empty segment, `%2e`,
+    `%2f` or `%5c`, a backslash in the path (a browser reads it as `/`, so encoding it would
+    change the page), or more than 2048 characters. It reads the page as `DropHeadProp` does,
+    so it shares its limit: with an SSR gateway, the first visit is not checked (Inertia JSON
+    is).
+  - `xitekit_core::Envelope` also fails to serialize a Xitekit page with a non-local `url`.
+  - Tests: `page_urls_are_local_hrefs_or_the_page_is_refused` (demo; the round-5 probes),
+    `page_urls_are_encoded_into_local_hrefs_where_they_can_be` (core, against the schema) and
+    `xitekit_pages_with_a_non_local_url_are_refused` (adapter).
+
+## 13. `Redirect::intended` sends an absolute, unchecked URL
+
+- **What.** `Authenticate` remembers a guest's `GET` as `Request::full_url()`, the origin from
+  the `Host` (or trusted forwarded) headers plus the path and query, and `Redirect::intended`
+  sends that string back as it is. Redirects after an auth step are same-origin `localHref`s,
+  so an absolute URL, a forged `Host`, or a path the `localHref` rule refuses (`%2e%2e`) must
+  not come back.
+- **Evidence.** `laravel-rust-http-0.2.0/src/auth/middleware.rs:89-95` (`remember_intended`),
+  `src/auth/redirect.rs:29-40` (`Redirect::intended`), `src/http/request.rs:473-477`
+  (`full_url`).
+- **Here.** `xitekit_laravel_rust::intended_page(request, fallback)` pulls the remembered URL,
+  keeps it only when its origin is the current request's and the rest is a `localHref`, and
+  otherwise returns `fallback`; the demo's login uses it with `Redirect::to`.
+  `login_returns_to_the_intended_page_on_this_origin_only` (demo) sends a guest `GET` with a
+  forged `Host` and checks the login goes to `/dashboard`, not to the forged origin.
+  laravel-rust's own guest redirect to the login page is built from the same headers.
+  `TrustHosts` is already default global middleware (`laravel-rust-http-0.2.0/src/defaults.rs:18`),
+  but it trusts the host in `APP_URL` and checks nothing when `APP_ENV` is `local` or `testing`
+  (`src/http/middleware/hosts.rs:14-16`). So set `APP_URL` (or `trust_hosts(..)`) to the real
+  host and never deploy with `APP_ENV=local`; the demo's `.env.example` uses `local` for local
+  runs only.
+
+## Behaviour this repository relies on
+
+Not gaps, but framework behaviour that `xitekit-laravel-rust` depends on; a change here would
+break it.
+
+- **Dotted page props merge into shared props.** For `auth.*` and `profile.*` preset forms,
+  `render` adds the page prop `xk.layout.kind`. inertia-laravel-rust combines the shared props
+  with the page's own (`inertia-laravel-rust-0.1.1/src/props/resolver.rs:72-75`), then unpacks
+  dotted keys into nested props, keeping the siblings of a plain shared object
+  (`resolver.rs:413-455`, "existing siblings survive"). So only `kind` changes; the rest of
+  `xk.layout` and of `xk` stays. `tests/adapter.rs` checks this.
+- **The intended page is the session key `url.intended`.** `intended_page` reads it under
+  that name, which laravel-rust keeps crate-private (`laravel-rust-http-0.2.0/src/auth/mod.rs:159`).
+  If the key changes, `intended_page` returns its fallback, and the demo test fails.
+- **`share` runs before the handler.** `HandleInertiaRequests::share` is awaited before the
+  route runs (`laravel-rust-http-0.2.0/src/inertia/mod.rs:698`), so a handler cannot change the
+  shared props it produced; the page prop above is the way to override them per page.
+- **Global middleware runs before routing, and the router matches the raw path.**
+  `RequireXitekitHeader::under(prefix)` relies on both: global middleware runs on every request
+  before the router (`laravel-rust-http-0.2.0/src/http/middleware/pipeline.rs:982-983`), and the
+  router matches `request.uri().path()` as sent (`src/routing/dispatch.rs:47`) against route
+  text percent-encoded as browsers do (`src/routing/pattern.rs:208-210`). So a path routed
+  under `/_xk/` starts with that prefix byte for byte, and the 400 for a missing `X-Xitekit`
+  comes before routing, for known and unknown URLs alike (D24).
+  `the_widget_header_is_checked_before_routing` (`tests/adapter.rs`) and the demo's
+  `plain_calls_under_xk_need_the_xitekit_header` check it.
+- **Partial reloads filter the props `render` gave.** inertia-laravel-rust answers
+  `X-Inertia-Partial-Data` with the requested props plus the always-prop `errors`, and leaves
+  out the rest, including `head` (which `DropHeadProp` removes when it is asked for)
+  (`inertia-laravel-rust-0.1.1/src/props/resolver.rs:104,225-239`). Since
+  `render` serializes the whole checked `Page`, the `data` of a partial reload is the same
+  checked rows. `partial_reloads_carry_only_data_and_errors` (`tests/adapter.rs`) checks it.

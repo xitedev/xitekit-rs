@@ -1,0 +1,184 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.3.0-alpha.0/schema/page.schema.json",
+  "title": "XitekitPage",
+  "description": "Inertia page object of every xitekit page (docs/decisions.md, D16): the generic envelope (`envelope.schema.json`) with `component: \"Xitekit\"` for every kind (form, table, dashboard; auth and profile pages are forms with a `preset`). The page payload is always the prop `schema`; `xk` carries the shared props (`shared-props.schema.json`), `errors` the Inertia error bag, and a table page its first page of rows in `data`. Other props are not part of a xitekit page. A partial reload (`only: [\"data\"]`) answers the same envelope with `props` reduced to `data` and/or `errors` (`$defs/partialProps`). Lazy widget loads and modal form loads are plain JSON requests, never this envelope.",
+  "type": "object",
+  "required": [
+    "component",
+    "props",
+    "url",
+    "version"
+  ],
+  "allOf": [
+    {
+      "$ref": "envelope.schema.json"
+    }
+  ],
+  "properties": {
+    "component": {
+      "const": "Xitekit"
+    },
+    "props": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/props"
+        },
+        {
+          "$ref": "#/$defs/partialProps"
+        }
+      ]
+    },
+    "url": {
+      "description": "Path and query of the page as Inertia sees it; the client re-requests it on partial reloads and puts it in the address bar, so it is same-origin (`localHref`).",
+      "$ref": "common.schema.json#/$defs/localHref"
+    }
+  },
+  "$defs": {
+    "props": {
+      "title": "XitekitPageProps",
+      "type": "object",
+      "required": [
+        "schema",
+        "xk"
+      ],
+      "properties": {
+        "schema": {
+          "$ref": "#/$defs/payload"
+        },
+        "data": {
+          "description": "First page of a table page (`table-data.schema.json`); present exactly when `schema.kind` is `table`. Partial reloads of a table page ask for `only: [\"data\"]`.",
+          "$ref": "table-data.schema.json"
+        },
+        "xk": {
+          "$ref": "shared-props.schema.json"
+        },
+        "errors": {
+          "$ref": "#/$defs/errors"
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "description": "`data` exactly on table pages.",
+          "if": {
+            "required": [
+              "schema"
+            ],
+            "properties": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "const": "table"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "data"
+            ]
+          },
+          "else": {
+            "properties": {
+              "data": false
+            }
+          }
+        },
+        {
+          "description": "D18: an `auth.*` preset page is rendered in the auth layout. The server MUST send `xk.layout` with `kind: \"auth\"`; a page without it, or with another kind, is invalid. (A client that receives no layout anyway falls back to `auth`; that is renderer robustness, not valid server output.)",
+          "if": {
+            "required": [
+              "schema"
+            ],
+            "properties": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "preset"
+                ],
+                "properties": {
+                  "preset": {
+                    "type": "string",
+                    "pattern": "^auth\\."
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "xk": {
+                "type": "object",
+                "required": [
+                  "layout"
+                ],
+                "properties": {
+                  "layout": {
+                    "type": "object",
+                    "required": [
+                      "kind"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "const": "auth"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "partialProps": {
+      "title": "XitekitPartialProps",
+      "description": "Props of a partial reload (Inertia `only: [...]`, D16): the server sends only the requested props, so `schema` and `xk` are absent. A partial response carries `data` (a table page re-queried with `only: [\"data\"]`) and/or `errors`, nothing else, and at least one of them. A full visit is validated against `#/$defs/props`.",
+      "type": "object",
+      "minProperties": 1,
+      "properties": {
+        "data": {
+          "$ref": "table-data.schema.json"
+        },
+        "errors": {
+          "$ref": "#/$defs/errors"
+        }
+      },
+      "additionalProperties": false
+    },
+    "payload": {
+      "title": "XitekitPagePayload",
+      "description": "The page payload, discriminated by `kind`. An unknown kind is invalid.",
+      "oneOf": [
+        {
+          "$ref": "form.schema.json"
+        },
+        {
+          "$ref": "table.schema.json"
+        },
+        {
+          "$ref": "dashboard.schema.json"
+        }
+      ]
+    },
+    "errors": {
+      "title": "XitekitPageErrors",
+      "description": "Inertia error bag of the page, `{}` when there are no errors. After a failed submit of a page-mode form the server answers 303 See Other to the form page, and this visit carries the errors (docs/decisions.md, D20). Keys are the dotted paths of `validation-error.schema.json`. Each value is ONE non-empty message string, the Inertia convention (D23): when a key has several messages, the server joins them with a single space (`\" \"`) before sending; the client never joins or splits. This differs on purpose from the 422 body (`validation-error.schema.json`), which keeps a list of messages per key. A message never quotes a submitted password, and there is no `old` or `values` prop: re-sent input travels only in the form's `values`, never for password inputs.",
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.([A-Za-z_][A-Za-z0-9_]*|[0-9]+|[a-z]{2,3}(-[A-Z]{2})?))*$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  }
+}

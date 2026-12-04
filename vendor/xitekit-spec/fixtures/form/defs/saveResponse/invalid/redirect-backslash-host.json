@@ -1,0 +1,8 @@
+{
+  "model": {
+    "key": 13,
+    "label": "New"
+  },
+  "redirect": "/\\evil.example",
+  "status": "created"
+}

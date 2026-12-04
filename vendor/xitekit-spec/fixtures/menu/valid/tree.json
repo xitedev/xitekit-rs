@@ -1,0 +1,45 @@
+[
+  {
+    "active": true,
+    "href": "/admin",
+    "icon": "i-heroicons-home",
+    "id": "dashboard",
+    "title": "Dashboard",
+    "type": "item"
+  },
+  {
+    "children": [
+      {
+        "active": false,
+        "badge": {
+          "color": "primary",
+          "text": "3"
+        },
+        "external": false,
+        "href": "/admin/items",
+        "id": "catalog.items",
+        "method": "get",
+        "target": null,
+        "title": "Items",
+        "type": "item"
+      },
+      {
+        "id": "catalog.divider",
+        "type": "divider"
+      },
+      {
+        "external": true,
+        "href": "https://example.com/docs",
+        "id": "catalog.docs",
+        "target": "_blank",
+        "title": "Docs",
+        "type": "item"
+      }
+    ],
+    "collapsed": false,
+    "icon": "i-heroicons-tag",
+    "id": "catalog",
+    "title": "Catalog",
+    "type": "group"
+  }
+]

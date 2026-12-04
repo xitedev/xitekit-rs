@@ -1,0 +1,210 @@
+{
+  "steps": [
+    {
+      "body": {
+        "component": "Xitekit",
+        "props": {
+          "errors": {},
+          "schema": {
+            "$v": 1,
+            "endpoint": "/_xk/profile/password",
+            "fields": [
+              {
+                "autocomplete": "current-password",
+                "currentPassword": true,
+                "inputType": "password",
+                "label": "Current password",
+                "name": "current_password",
+                "required": true,
+                "trim": false,
+                "type": "text"
+              },
+              {
+                "autocomplete": "new-password",
+                "confirmation": true,
+                "inputType": "password",
+                "label": "New password",
+                "name": "password",
+                "required": true,
+                "trim": false,
+                "type": "text"
+              }
+            ],
+            "id": "profile.password",
+            "kind": "form",
+            "mode": "page",
+            "preset": "profile.password",
+            "title": "Change password",
+            "values": {
+              "current_password": "",
+              "password": "",
+              "password_confirmation": ""
+            }
+          },
+          "xk": {
+            "i18n": {},
+            "layout": {
+              "kind": "app"
+            },
+            "locale": "en",
+            "user": {
+              "id": 3,
+              "name": "Member User"
+            }
+          }
+        },
+        "url": "/profile/password",
+        "version": ""
+      },
+      "id": "open",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "id": "save-without-new",
+      "location": "/profile/password",
+      "status": 303
+    },
+    {
+      "body": {
+        "component": "Xitekit",
+        "props": {
+          "errors": {
+            "password": "New password is required."
+          },
+          "schema": {
+            "$v": 1,
+            "endpoint": "/_xk/profile/password",
+            "fields": [
+              {
+                "autocomplete": "current-password",
+                "currentPassword": true,
+                "inputType": "password",
+                "label": "Current password",
+                "name": "current_password",
+                "required": true,
+                "trim": false,
+                "type": "text"
+              },
+              {
+                "autocomplete": "new-password",
+                "confirmation": true,
+                "inputType": "password",
+                "label": "New password",
+                "name": "password",
+                "required": true,
+                "trim": false,
+                "type": "text"
+              }
+            ],
+            "id": "profile.password",
+            "kind": "form",
+            "mode": "page",
+            "preset": "profile.password",
+            "title": "Change password",
+            "values": {
+              "current_password": "",
+              "password": "",
+              "password_confirmation": ""
+            }
+          },
+          "xk": {
+            "i18n": {},
+            "layout": {
+              "kind": "app"
+            },
+            "locale": "en",
+            "user": {
+              "id": 3,
+              "name": "Member User"
+            }
+          }
+        },
+        "url": "/profile/password",
+        "version": ""
+      },
+      "id": "after-without-new",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "id": "save-without-current",
+      "location": "/profile/password",
+      "status": 303
+    },
+    {
+      "body": {
+        "component": "Xitekit",
+        "props": {
+          "errors": {
+            "current_password": "Current password is required."
+          },
+          "schema": {
+            "$v": 1,
+            "endpoint": "/_xk/profile/password",
+            "fields": [
+              {
+                "autocomplete": "current-password",
+                "currentPassword": true,
+                "inputType": "password",
+                "label": "Current password",
+                "name": "current_password",
+                "required": true,
+                "trim": false,
+                "type": "text"
+              },
+              {
+                "autocomplete": "new-password",
+                "confirmation": true,
+                "inputType": "password",
+                "label": "New password",
+                "name": "password",
+                "required": true,
+                "trim": false,
+                "type": "text"
+              }
+            ],
+            "id": "profile.password",
+            "kind": "form",
+            "mode": "page",
+            "preset": "profile.password",
+            "title": "Change password",
+            "values": {
+              "current_password": "",
+              "password": "",
+              "password_confirmation": ""
+            }
+          },
+          "xk": {
+            "i18n": {},
+            "layout": {
+              "kind": "app"
+            },
+            "locale": "en",
+            "user": {
+              "id": 3,
+              "name": "Member User"
+            }
+          }
+        },
+        "url": "/profile/password",
+        "version": ""
+      },
+      "id": "after-without-current",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "errors": {
+          "password": [
+            "New password is required."
+          ]
+        }
+      },
+      "id": "save-json-client",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    }
+  ]
+}

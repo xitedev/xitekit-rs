@@ -1,0 +1,184 @@
+{
+  "$v": 1,
+  "contract": [
+    "8.13"
+  ],
+  "data": {
+    "libphonenumber": "1.13.18"
+  },
+  "description": "number is E.164 and country is the region the number belongs to, not the default region. Display strings use libphonenumber metadata (libphonenumber-js max); they are display only.",
+  "id": "phone/parse",
+  "kind": "phone",
+  "title": "Parsing user input into {number, country}",
+  "vectors": [
+    {
+      "expected": {
+        "international": "+380 50 123 4567",
+        "national": "050 123 4567",
+        "uri": "tel:+380501234567",
+        "value": {
+          "country": "UA",
+          "number": "+380501234567"
+        }
+      },
+      "input": {
+        "text": "+380501234567"
+      },
+      "op": "parse"
+    },
+    {
+      "expected": {
+        "international": "+380 50 123 4567",
+        "national": "050 123 4567",
+        "uri": "tel:+380501234567",
+        "value": {
+          "country": "UA",
+          "number": "+380501234567"
+        }
+      },
+      "input": {
+        "country": "UA",
+        "text": "050 123 4567"
+      },
+      "note": "national input with a default region",
+      "op": "parse"
+    },
+    {
+      "expected": {
+        "international": "+1 202 555 0143",
+        "national": "(202) 555-0143",
+        "uri": "tel:+12025550143",
+        "value": {
+          "country": "US",
+          "number": "+12025550143"
+        }
+      },
+      "input": {
+        "text": "+1 202-555-0143"
+      },
+      "op": "parse"
+    },
+    {
+      "expected": {
+        "international": "+1 202 555 0143",
+        "national": "(202) 555-0143",
+        "uri": "tel:+12025550143",
+        "value": {
+          "country": "US",
+          "number": "+12025550143"
+        }
+      },
+      "input": {
+        "country": "US",
+        "text": "(202) 555-0143"
+      },
+      "op": "parse"
+    },
+    {
+      "expected": {
+        "international": "+1 202 555 0143",
+        "national": "(202) 555-0143",
+        "uri": "tel:+12025550143",
+        "value": {
+          "country": "US",
+          "number": "+12025550143"
+        }
+      },
+      "input": {
+        "country": "UA",
+        "text": "+12025550143"
+      },
+      "note": "an international number keeps its own region",
+      "op": "parse"
+    },
+    {
+      "expected": {
+        "international": "+44 20 7946 0018",
+        "national": "020 7946 0018",
+        "uri": "tel:+442079460018",
+        "value": {
+          "country": "GB",
+          "number": "+442079460018"
+        }
+      },
+      "input": {
+        "text": "+44 20 7946 0018"
+      },
+      "op": "parse"
+    },
+    {
+      "expected": {
+        "international": "+995 32 212 34 56",
+        "national": "032 212 34 56",
+        "uri": "tel:+995322123456",
+        "value": {
+          "country": "GE",
+          "number": "+995322123456"
+        }
+      },
+      "input": {
+        "text": "+995 32 212 3456"
+      },
+      "op": "parse"
+    },
+    {
+      "error": "invalid_number",
+      "input": {
+        "country": "GB",
+        "text": "07700 900123"
+      },
+      "note": "possible length, but a range reserved for fiction",
+      "op": "parse"
+    },
+    {
+      "error": "invalid_number",
+      "input": {
+        "text": "+380 50 123"
+      },
+      "note": "too short",
+      "op": "parse"
+    },
+    {
+      "error": "not_a_number",
+      "input": {
+        "country": "US",
+        "text": "not a phone"
+      },
+      "op": "parse"
+    },
+    {
+      "error": "not_a_number",
+      "input": {
+        "country": "UA",
+        "text": ""
+      },
+      "op": "parse"
+    },
+    {
+      "error": "non_geographic",
+      "input": {
+        "country": "UA",
+        "text": "+800 1234 5678"
+      },
+      "note": "UIFN freephone: no region",
+      "op": "parse"
+    },
+    {
+      "error": "non_geographic",
+      "input": {
+        "country": "UA",
+        "text": "+881612345678"
+      },
+      "note": "Global mobile satellite system: no region",
+      "op": "parse"
+    },
+    {
+      "error": "non_geographic",
+      "input": {
+        "text": "+882 1234 567890"
+      },
+      "note": "International networks: no region",
+      "op": "parse"
+    }
+  ]
+}

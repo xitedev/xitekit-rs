@@ -1,0 +1,20 @@
+{
+  "$v": 1,
+  "endpoint": "/_xk/auth/two-factor",
+  "fields": [
+    {
+      "autocomplete": "one-time-code",
+      "inputType": "text",
+      "maxLength": 6,
+      "name": "code",
+      "type": "text"
+    }
+  ],
+  "id": "auth.twofactor",
+  "kind": "form",
+  "mode": "page",
+  "preset": "auth.twofactor",
+  "values": {
+    "code": ""
+  }
+}

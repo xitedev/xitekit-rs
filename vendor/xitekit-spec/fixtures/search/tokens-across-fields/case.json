@@ -1,0 +1,47 @@
+{
+  "$v": 1,
+  "actors": "../actor.json",
+  "contract": [
+    "8.14"
+  ],
+  "description": "globex matches products 3, 7, 8 by name or brand; blue matches products 3 and 4 by variant code; only 3 has both.",
+  "expected_ids": [
+    3
+  ],
+  "expected_ignored": [],
+  "id": "search/tokens-across-fields",
+  "input": "../input.json",
+  "kind": "search",
+  "seed": "../seed.sql",
+  "spec": {
+    "allowlist": [
+      "name",
+      "sku",
+      "brand.name"
+    ],
+    "enabled": true,
+    "fields": [
+      "name",
+      "sku"
+    ],
+    "normalize": {
+      "sku": "alnum_upper"
+    },
+    "relations": [
+      {
+        "fields": [
+          "name"
+        ],
+        "path": "brand"
+      },
+      {
+        "fields": [
+          "code"
+        ],
+        "path": "variants"
+      }
+    ]
+  },
+  "title": "Every token must match, each in any field or relation",
+  "url": "/products?search=globex%20blue"
+}

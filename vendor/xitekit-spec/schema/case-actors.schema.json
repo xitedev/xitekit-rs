@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.3.0-alpha.0/schema/case-actors.schema.json",
+  "title": "CaseActors",
+  "description": "`actor.json` of a conformance case: the users a case runs as, keyed by actor name (`admin`, `manager`, `readonly`, ...). Synthetic data only.",
+  "type": "object",
+  "minProperties": 1,
+  "propertyNames": {
+    "$ref": "common.schema.json#/$defs/name"
+  },
+  "additionalProperties": {
+    "$ref": "#/$defs/actor"
+  },
+  "$defs": {
+    "actor": {
+      "title": "CaseActor",
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "locale",
+        "roles",
+        "abilities",
+        "attributes"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "common.schema.json#/$defs/key"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "email": {
+          "type": "string",
+          "pattern": "^[a-z0-9._-]+@example\\.(com|org|net|test)$"
+        },
+        "locale": {
+          "$ref": "common.schema.json#/$defs/locale"
+        },
+        "roles": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/name"
+          },
+          "uniqueItems": true
+        },
+        "abilities": {
+          "type": "array",
+          "items": {
+            "$ref": "case-input.schema.json#/$defs/ability"
+          },
+          "uniqueItems": true
+        },
+        "attributes": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "common.schema.json#/$defs/name"
+          },
+          "additionalProperties": {
+            "type": [
+              "string",
+              "integer",
+              "boolean",
+              "null"
+            ]
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

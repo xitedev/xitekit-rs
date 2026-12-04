@@ -1,0 +1,49 @@
+{
+  "$v": 1,
+  "form": {
+    "endpoint": "/_xk/form/items.edit",
+    "fields": [
+      {
+        "label": "Name",
+        "name": "name",
+        "required": true,
+        "type": "text",
+        "update": "items.update"
+      },
+      {
+        "label": "Phone",
+        "name": "phone",
+        "sensitive": {
+          "mask": {
+            "keep": 4,
+            "kind": "phone"
+          },
+          "reveal": "items.phone.reveal",
+          "unmask": "items.phone.unmask"
+        },
+        "type": "phone",
+        "update": "items.update"
+      }
+    ],
+    "id": "items.edit",
+    "mode": "modal",
+    "save": "items.update",
+    "title": "Item"
+  },
+  "resource": {
+    "key": "id",
+    "label": "name",
+    "name": "items",
+    "table": "items",
+    "updatedAt": "updated_at"
+  },
+  "scope": {
+    "bypass": "items.view_any",
+    "where": [
+      {
+        "actor": "team_id",
+        "column": "team_id"
+      }
+    ]
+  }
+}

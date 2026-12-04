@@ -1,0 +1,32 @@
+{
+  "$v": 1,
+  "actors": [
+    "admin",
+    "manager",
+    "readonly"
+  ],
+  "clock": "2026-12-04T12:00:00Z",
+  "contract": [
+    "6a.2",
+    "8.1"
+  ],
+  "description": "internal_code needs items.internal.view. Without it the column is missing from columns, sort.allowed, filters, search and cells, and sort/filter/search on it are ignored with reason unknown, exactly like a column that does not exist.",
+  "id": "access/column-hidden",
+  "kind": "scenario",
+  "leaks": [
+    {
+      "actors": [
+        "manager",
+        "readonly"
+      ],
+      "reason": "hidden column name and values",
+      "values": [
+        "internal_code",
+        "Internal code",
+        "AC-00"
+      ]
+    }
+  ],
+  "subject": "table",
+  "title": "A column the actor may not see is absent everywhere"
+}

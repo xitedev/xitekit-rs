@@ -1,0 +1,37 @@
+{
+  "steps": [
+    {
+      "id": "prefill",
+      "method": "GET",
+      "url": "/_xk/form/items.edit?fill[name]=Preset&fill[phone]=%2B12025550177&fill[internal_code]=X-1"
+    },
+    {
+      "body": {
+        "updatedAt": "2026-12-01T09:00:00Z",
+        "values": {
+          "internal_code": "X-1",
+          "name": "Alpha Widget v2",
+          "phone": {
+            "country": "US",
+            "number": "+12025550177"
+          },
+          "team_id": 20
+        }
+      },
+      "id": "save",
+      "method": "PUT",
+      "url": "/_xk/form/items.edit/1"
+    },
+    {
+      "body": {
+        "updatedAt": "2026-12-01T09:00:00Z",
+        "values": {
+          "name": "Stale"
+        }
+      },
+      "id": "stale",
+      "method": "PUT",
+      "url": "/_xk/form/items.edit/1"
+    }
+  ]
+}

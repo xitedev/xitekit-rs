@@ -1,0 +1,6 @@
+{
+  "enabled": true,
+  "normalize": {
+    "name": "lowercase"
+  }
+}

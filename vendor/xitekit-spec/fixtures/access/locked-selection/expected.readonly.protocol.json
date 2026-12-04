@@ -1,0 +1,62 @@
+{
+  "effects": {
+    "db": {
+      "items": [
+        {
+          "id": 1,
+          "status": "draft"
+        },
+        {
+          "id": 3,
+          "status": "draft"
+        },
+        {
+          "id": 6,
+          "status": "draft"
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "body": {
+        "count": 1,
+        "showSelected": false
+      },
+      "id": "add",
+      "schema": "selection.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "count": 1,
+        "showSelected": false
+      },
+      "id": "remove",
+      "schema": "selection.schema.json",
+      "status": 200
+    },
+    {
+      "id": "run-forged",
+      "status": 403
+    },
+    {
+      "body": {
+        "count": 3,
+        "showSelected": false
+      },
+      "id": "all",
+      "schema": "selection.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "count": 0,
+        "showSelected": false
+      },
+      "id": "clear",
+      "schema": "selection.schema.json",
+      "status": 200
+    }
+  ]
+}

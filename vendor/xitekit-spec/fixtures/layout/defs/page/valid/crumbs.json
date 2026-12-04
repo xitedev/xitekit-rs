@@ -1,0 +1,14 @@
+{
+  "back": {
+    "href": "/admin/items"
+  },
+  "breadcrumbs": [
+    {
+      "href": "/admin/items",
+      "title": "Items"
+    },
+    {
+      "title": "Alpha Widget"
+    }
+  ]
+}

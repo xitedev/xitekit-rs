@@ -1,0 +1,45 @@
+{
+  "$v": 1,
+  "actors": "../actor.json",
+  "contract": [
+    "8.14"
+  ],
+  "description": "U+FEFF is not White_Space (JavaScript \\s would split on it). The term stays one token and matches nothing.",
+  "expected_ids": [],
+  "expected_ignored": [],
+  "id": "search/zero-width-not-space",
+  "input": "../input.json",
+  "kind": "search",
+  "seed": "../seed.sql",
+  "spec": {
+    "allowlist": [
+      "name",
+      "sku",
+      "brand.name"
+    ],
+    "enabled": true,
+    "fields": [
+      "name",
+      "sku"
+    ],
+    "normalize": {
+      "sku": "alnum_upper"
+    },
+    "relations": [
+      {
+        "fields": [
+          "name"
+        ],
+        "path": "brand"
+      },
+      {
+        "fields": [
+          "code"
+        ],
+        "path": "variants"
+      }
+    ]
+  },
+  "title": "U+FEFF does not separate tokens",
+  "url": "/products?search=acme%EF%BB%BFanvil"
+}

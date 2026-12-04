@@ -1,0 +1,40 @@
+{
+  "$v": 1,
+  "actors": [
+    "admin",
+    "manager",
+    "readonly"
+  ],
+  "clock": "2026-12-04T12:00:00Z",
+  "contract": [
+    "6a.5",
+    "8.16"
+  ],
+  "description": "Order of checks: the row is loaded through the actor scope (404), the column must be revealable (404), then the reveal ability is checked (403). Each successful reveal writes exactly one audit entry; refused calls write none.",
+  "id": "access/reveal-audit",
+  "kind": "scenario",
+  "leaks": [
+    {
+      "actors": [
+        "manager"
+      ],
+      "reason": "a reveal outside the actor scope returns nothing",
+      "values": [
+        "+12025550188"
+      ]
+    },
+    {
+      "actors": [
+        "readonly"
+      ],
+      "reason": "no reveal ability: no raw value in any response, error bodies included",
+      "values": [
+        "+380501234567",
+        "+12025550188",
+        "+12025550143"
+      ]
+    }
+  ],
+  "subject": "table",
+  "title": "Reveal returns the raw value only with the right, and audits every call"
+}

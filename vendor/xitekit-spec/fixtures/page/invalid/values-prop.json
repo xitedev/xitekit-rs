@@ -1,0 +1,66 @@
+{
+  "component": "Xitekit",
+  "props": {
+    "errors": {
+      "email": "These credentials do not match our records."
+    },
+    "schema": {
+      "$v": 1,
+      "endpoint": "/_xk/auth/login",
+      "fields": [
+        {
+          "autocomplete": "username",
+          "inputType": "email",
+          "name": "email",
+          "required": true,
+          "type": "text"
+        },
+        {
+          "autocomplete": "current-password",
+          "inputType": "password",
+          "name": "password",
+          "required": true,
+          "trim": false,
+          "type": "text"
+        },
+        {
+          "name": "remember",
+          "type": "boolean",
+          "variant": "checkbox"
+        }
+      ],
+      "id": "auth.login",
+      "kind": "form",
+      "links": {
+        "forgot": "/forgot-password",
+        "register": "/register"
+      },
+      "mode": "page",
+      "preset": "auth.login",
+      "submit": {
+        "label": "Sign in",
+        "method": "post"
+      },
+      "title": "Sign in",
+      "values": {
+        "email": "",
+        "password": "",
+        "remember": false
+      }
+    },
+    "values": {
+      "email": "user@example.com"
+    },
+    "xk": {
+      "i18n": {},
+      "layout": {
+        "kind": "auth",
+        "showLocaleSwitcher": true
+      },
+      "locale": "en",
+      "user": null
+    }
+  },
+  "url": "/login",
+  "version": "c32b8e4965f418ad16eaebba1d4e960f"
+}

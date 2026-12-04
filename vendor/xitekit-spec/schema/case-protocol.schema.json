@@ -1,0 +1,164 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.3.0-alpha.0/schema/case-protocol.schema.json",
+  "title": "CaseProtocol",
+  "description": "`expected.<actor>.protocol.json`: expected response of every request step for one actor, and the side effects after the last step. Bodies compare as canonical JSON, except values at the `ignore` JSON pointers (server-generated tokens and run ids), which only need to exist. A step without `body` and `bodyFile` expects no body: for 204, 302 and 303 the body is empty; for 400, 403 and 404 the body is empty or exactly `{message}` (common.schema.json#/$defs/errorBody), whose text is not compared. Runners apply the case `leaks` to the actual responses of every step, error bodies included.",
+  "type": "object",
+  "required": [
+    "steps"
+  ],
+  "properties": {
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/step"
+      }
+    },
+    "effects": {
+      "$ref": "#/$defs/effects"
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "step": {
+      "title": "CaseProtocolStep",
+      "type": "object",
+      "required": [
+        "id",
+        "status"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "status": {
+          "enum": [
+            200,
+            201,
+            204,
+            302,
+            303,
+            400,
+            403,
+            404,
+            409,
+            422
+          ]
+        },
+        "location": {
+          "description": "Expected `Location` header of a 302 or 303 answer, compared exactly. A failed submit of a page-mode form answers 303 to the form's page URL (`case-input` `form.url`), and the next visit carries the errors (docs/decisions.md, D20).",
+          "$ref": "common.schema.json#/$defs/localHref"
+        },
+        "schema": {
+          "description": "Schema of the body, relative to `schema/`, e.g. `reveal.schema.json` or `command.schema.json#/$defs/runStarted`.",
+          "type": "string",
+          "pattern": "^[a-z-]+\\.schema\\.json(#/\\$defs/[A-Za-z]+)?$"
+        },
+        "body": {
+          "description": "Expected body, compared as canonical JSON. Absent (and no `bodyFile`): no body, or the `{message}` error shape for 400, 403 and 404."
+        },
+        "bodyFile": {
+          "description": "Body stored in a sibling file such as `expected.admin.rows.json` or, when an actor has several, `expected.admin.<step>.rows.json`.",
+          "type": "string",
+          "pattern": "^expected\\.[A-Za-z_][A-Za-z0-9_]*(\\.[a-z][a-z0-9-]*)?\\.(schema|rows)\\.json$"
+        },
+        "ignore": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(/[^/]+)+$"
+          },
+          "uniqueItems": true
+        }
+      },
+      "additionalProperties": false,
+      "not": {
+        "required": [
+          "body",
+          "bodyFile"
+        ]
+      },
+      "allOf": [
+        {
+          "description": "`location` exactly on redirects; a 303 always names its target.",
+          "if": {
+            "required": [
+              "status"
+            ],
+            "properties": {
+              "status": {
+                "enum": [
+                  302,
+                  303
+                ]
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "location": false
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "status"
+            ],
+            "properties": {
+              "status": {
+                "const": 303
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "location"
+            ]
+          }
+        }
+      ]
+    },
+    "effects": {
+      "title": "CaseEffects",
+      "type": "object",
+      "properties": {
+        "audit": {
+          "description": "Complete list of audit entries written during the case, in order.",
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/auditEntry"
+          }
+        },
+        "db": {
+          "description": "Row state after the last step, by table. Rows are matched by `id`; only the listed columns are compared.",
+          "type": "object",
+          "propertyNames": {
+            "$ref": "common.schema.json#/$defs/name"
+          },
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id"
+              ],
+              "additionalProperties": {
+                "type": [
+                  "string",
+                  "integer",
+                  "number",
+                  "boolean",
+                  "null"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

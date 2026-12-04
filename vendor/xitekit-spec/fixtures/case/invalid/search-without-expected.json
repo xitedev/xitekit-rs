@@ -1,0 +1,15 @@
+{
+  "$v": 1,
+  "contract": [
+    "8.14"
+  ],
+  "id": "search/x",
+  "input": "../input.json",
+  "kind": "search",
+  "seed": "../seed.sql",
+  "spec": {
+    "enabled": true
+  },
+  "title": "x",
+  "url": "/items?search=x"
+}

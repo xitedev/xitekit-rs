@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.3.0-alpha.0/schema/auth.schema.json",
+  "title": "AuthForm",
+  "description": "Auth and profile pages (§8.6): an ordinary `kind: \"form\"` page form with a `preset` (`auth.*` or `profile.*`). This schema is the form schema plus a required `preset`; the preset rules (page mode, no model, `/_xk/auth|profile/*` endpoint, `autocomplete` on password and email inputs) live in form.schema.json and apply to every form that carries a preset.",
+  "type": "object",
+  "required": [
+    "preset"
+  ],
+  "allOf": [
+    {
+      "$ref": "form.schema.json"
+    }
+  ],
+  "$defs": {
+    "response": {
+      "title": "AuthResponse",
+      "description": "Successful auth step for a JSON client: where to go next (`localHref`). An Inertia visit gets the redirect itself. A failed step answers 303 back to the form page with the errors in the next visit, or 422 to a JSON client (D20).",
+      "type": "object",
+      "required": [
+        "redirect"
+      ],
+      "properties": {
+        "redirect": {
+          "$ref": "common.schema.json#/$defs/localHref"
+        },
+        "message": {
+          "$ref": "common.schema.json#/$defs/plainText"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

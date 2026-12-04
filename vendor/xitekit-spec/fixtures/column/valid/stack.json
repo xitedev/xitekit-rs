@@ -1,0 +1,18 @@
+{
+  "asRow": false,
+  "center": false,
+  "columns": [
+    {
+      "bold": true,
+      "name": "name",
+      "type": "text"
+    },
+    {
+      "name": "sku",
+      "small": true,
+      "type": "text"
+    }
+  ],
+  "name": "summary",
+  "type": "stack"
+}

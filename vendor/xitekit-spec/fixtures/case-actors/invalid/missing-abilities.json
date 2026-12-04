@@ -1,0 +1,9 @@
+{
+  "admin": {
+    "attributes": {},
+    "id": 1,
+    "locale": "en",
+    "name": "Admin",
+    "roles": []
+  }
+}

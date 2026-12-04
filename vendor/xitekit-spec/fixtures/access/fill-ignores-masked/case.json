@@ -1,0 +1,29 @@
+{
+  "$v": 1,
+  "actors": [
+    "admin",
+    "manager"
+  ],
+  "clock": "2026-12-04T12:00:00Z",
+  "contract": [
+    "5",
+    "6a.6",
+    "8.3"
+  ],
+  "description": "Prefill (fill[...]) and save ignore keys that are not fields (internal_code, team_id). For the manager the phone is masked: the prefilled phone is dropped and the submitted phone does not overwrite the stored one. A second save with the old updatedAt is a 409 conflict.",
+  "id": "access/fill-ignores-masked",
+  "kind": "scenario",
+  "leaks": [
+    {
+      "actors": [
+        "manager"
+      ],
+      "reason": "raw sensitive value",
+      "values": [
+        "+380501234567"
+      ]
+    }
+  ],
+  "subject": "form",
+  "title": "Fill and save use the schema as an allowlist; masked values are never overwritten"
+}

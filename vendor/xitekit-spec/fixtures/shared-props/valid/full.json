@@ -1,0 +1,117 @@
+{
+  "i18n": {
+    "ui.cancel": "Cancel",
+    "ui.save": "Save"
+  },
+  "layout": {
+    "brand": {
+      "href": "/admin",
+      "logo": "/brand/logo.svg",
+      "title": "Example Admin"
+    },
+    "collapsibleSidebar": false,
+    "kind": "app",
+    "showLocaleSwitcher": true,
+    "showNotifications": true,
+    "showThemeToggle": true,
+    "topbar": [
+      {
+        "action": {
+          "url": "/admin/inbox"
+        },
+        "badge": {
+          "text": "2"
+        },
+        "icon": "i-heroicons-inbox",
+        "id": "inbox"
+      },
+      {
+        "action": {
+          "event": "palette.open"
+        },
+        "icon": "i-heroicons-command-line",
+        "id": "palette"
+      }
+    ]
+  },
+  "locale": "en",
+  "locales": [
+    {
+      "code": "en",
+      "label": "English"
+    },
+    {
+      "code": "uk",
+      "label": "Українська"
+    }
+  ],
+  "menu": [
+    {
+      "active": true,
+      "href": "/admin",
+      "icon": "i-heroicons-home",
+      "id": "dashboard",
+      "title": "Dashboard",
+      "type": "item"
+    },
+    {
+      "children": [
+        {
+          "active": false,
+          "badge": {
+            "color": "primary",
+            "text": "3"
+          },
+          "external": false,
+          "href": "/admin/items",
+          "id": "catalog.items",
+          "method": "get",
+          "target": null,
+          "title": "Items",
+          "type": "item"
+        },
+        {
+          "id": "catalog.divider",
+          "type": "divider"
+        },
+        {
+          "external": true,
+          "href": "https://example.com/docs",
+          "id": "catalog.docs",
+          "target": "_blank",
+          "title": "Docs",
+          "type": "item"
+        }
+      ],
+      "collapsed": false,
+      "icon": "i-heroicons-tag",
+      "id": "catalog",
+      "title": "Catalog",
+      "type": "group"
+    }
+  ],
+  "notifications": {
+    "pollMs": 30000
+  },
+  "notify": [
+    {
+      "id": "t-1",
+      "message": "Saved.",
+      "timeout": 4000,
+      "type": "success"
+    }
+  ],
+  "page": {
+    "back": null,
+    "breadcrumbs": [
+      {
+        "title": "Items"
+      }
+    ]
+  },
+  "user": {
+    "email": "admin@example.com",
+    "id": 1,
+    "name": "Admin User"
+  }
+}

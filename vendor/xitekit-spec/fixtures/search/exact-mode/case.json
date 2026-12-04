@@ -1,0 +1,25 @@
+{
+  "$v": 1,
+  "actors": "../actor.json",
+  "contract": [
+    "8.14"
+  ],
+  "expected_ids": [
+    3
+  ],
+  "expected_ignored": [],
+  "id": "search/exact-mode",
+  "input": "../input.json",
+  "kind": "search",
+  "seed": "../seed.sql",
+  "spec": {
+    "enabled": true,
+    "fields": [
+      "name",
+      "sku"
+    ],
+    "mode": "exact"
+  },
+  "title": "Exact mode compares the whole term with = on every field",
+  "url": "/products?search=GLOBEX%20WIDGET"
+}

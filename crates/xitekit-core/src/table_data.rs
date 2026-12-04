@@ -1,0 +1,737 @@
+//! Table data props (`table-data.schema.json`): `rows` and `meta`, reloaded with Inertia partial
+//! reloads.
+
+use std::collections::BTreeMap;
+
+use rust_decimal::Decimal;
+use serde::{Deserialize, Serialize};
+
+use crate::column::TextFormat;
+use crate::common::{Href, Key, LocalHref, Media};
+use crate::money::{Money, Phone};
+use crate::number::{Figure, SafeInt, checked, figure, int_or_string, safe_u64, safe_u64_opt};
+use crate::serde_util::{present, wire_enum};
+
+/// Boolean, safe integer or string.
+///
+/// Integers beyond ±(2^53 − 1) and decimals become strings; there is no float (see
+/// [`crate::number`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Scalar {
+    /// Boolean.
+    Bool(bool),
+    /// Safe integer.
+    Int(SafeInt),
+    /// String, including decimal strings.
+    String(String),
+}
+
+macro_rules! scalar_from_int {
+    ($($t:ty),*) => {$(
+        impl From<$t> for Scalar {
+            fn from(value: $t) -> Self {
+                int_or_string(value).map_or_else(Self::String, Self::Int)
+            }
+        }
+    )*};
+}
+scalar_from_int!(i8, i16, i32, i64, u8, u16, u32, u64, isize, usize);
+
+impl From<SafeInt> for Scalar {
+    fn from(value: SafeInt) -> Self {
+        Self::Int(value)
+    }
+}
+
+/// A decimal in its one encoding (spec D19): an integral value is a JSON number (`12.00` is
+/// `12`), a fraction a canonical decimal string (`12.50` is `"12.5"`). Integral values beyond
+/// ±(2^53 − 1) become their decimal string, like large integers.
+impl From<Decimal> for Scalar {
+    fn from(value: Decimal) -> Self {
+        match figure(value) {
+            Ok(Figure::Int(int)) => Self::Int(int),
+            Ok(Figure::Decimal(text)) => Self::String(text),
+            Err(_) => Self::String(value.normalize().to_string()),
+        }
+    }
+}
+
+impl From<&str> for Scalar {
+    fn from(value: &str) -> Self {
+        Self::String(value.to_owned())
+    }
+}
+
+impl From<String> for Scalar {
+    fn from(value: String) -> Self {
+        Self::String(value)
+    }
+}
+
+impl From<bool> for Scalar {
+    fn from(value: bool) -> Self {
+        Self::Bool(value)
+    }
+}
+
+/// Raw cell value `v`: scalar, money, phone, list of scalars, or `null`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+#[non_exhaustive]
+pub enum CellValue {
+    /// `null`.
+    Null,
+    /// Scalar.
+    Scalar(Scalar),
+    /// Money.
+    Money(Money),
+    /// Phone.
+    Phone(Phone),
+    /// List of scalars.
+    List(Vec<Scalar>),
+}
+
+impl<T: Into<Scalar>> From<T> for CellValue {
+    fn from(value: T) -> Self {
+        Self::Scalar(value.into())
+    }
+}
+
+impl From<Money> for CellValue {
+    fn from(value: Money) -> Self {
+        Self::Money(value)
+    }
+}
+
+/// Popover text or `{title?, text}`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+#[non_exhaustive]
+pub enum Popover {
+    /// Text.
+    Text(String),
+    /// Titled.
+    Titled {
+        /// Title.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        title: Option<String>,
+        /// Text.
+        text: String,
+    },
+}
+
+/// Quick filter applied from a cell.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
+pub struct CellFilter {
+    /// Filter name (`^[A-Za-z_][A-Za-z0-9_]*$`; checked when serialized and read).
+    #[serde(
+        serialize_with = "crate::common::ser_name",
+        deserialize_with = "crate::common::de_name"
+    )]
+    pub name: String,
+    /// String or integer value.
+    #[serde(serialize_with = "checked")]
+    pub value: serde_json::Value,
+}
+
+/// Many-relation item.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
+pub struct CellItem {
+    /// Label.
+    pub label: String,
+    /// Key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<Key>,
+    /// Link.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub href: Option<Href>,
+    /// Color token.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+}
+
+/// One cell: structured JSON, never HTML (§2.1, §8.2).
+///
+/// A masked cell (`masked: true`) is `{v: mask}` plus at most `class`, `color` and `icon`
+/// (`table-data.schema.json#/$defs/cell`, columns.md): every other key could carry or rebuild
+/// the raw value, so serializing or reading a masked cell with one fails ([`Cell::problem`]).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+// `remote = "Self"` turns the derives into inherent `Cell::serialize` / `Cell::deserialize`,
+// which the checked trait impls below wrap.
+#[serde(remote = "Self", rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
+pub struct Cell {
+    /// Raw value; `Some(CellValue::Null)` is `null`.
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub v: Option<CellValue>,
+    /// Server display text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    /// Client format.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format: Option<TextFormat>,
+    /// Server display string for client formats (always present for money).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub formatted: Option<String>,
+    /// `v` is a mask.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub masked: Option<bool>,
+    /// Related key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<Key>,
+    /// Link; `Some(None)` is `null`.
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub href: Option<Option<Href>>,
+    /// CSS classes.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::common::ser_css_class",
+        deserialize_with = "crate::common::de_css_class"
+    )]
+    pub class: Option<String>,
+    /// Color token.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    /// Icon token.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+    /// Tooltip.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tooltip: Option<String>,
+    /// Popover.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub popover: Option<Popover>,
+    /// Clipboard text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copy: Option<String>,
+    /// Quick filter.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filter: Option<CellFilter>,
+    /// Search matches.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub highlight: Option<Vec<String>>,
+    /// Many-relation items.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub items: Option<Vec<CellItem>>,
+    /// Items not listed.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "safe_u64_opt"
+    )]
+    pub more: Option<u64>,
+    /// Media items.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub media: Option<Vec<Media>>,
+    /// Component props.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "checked"
+    )]
+    pub props: Option<serde_json::Map<String, serde_json::Value>>,
+}
+
+impl Cell {
+    /// Why this cell may not be sent, if it may not: a money cell without `formatted`, a
+    /// masked cell whose `v` is not the mask string, or that carries a key other than `class`,
+    /// `color` and `icon`. The message names the key, never its value.
+    #[must_use]
+    pub fn problem(&self) -> Option<String> {
+        if self.format == Some(TextFormat::Money) && self.formatted.is_none() {
+            return Some("a money cell (`format: money`) needs `formatted`".into());
+        }
+        if self.masked != Some(true) {
+            return None;
+        }
+        if !matches!(self.v, Some(CellValue::Scalar(Scalar::String(_)))) {
+            return Some("a masked cell needs `v`, the mask string".into());
+        }
+        let others = [
+            ("text", self.text.is_some()),
+            ("format", self.format.is_some()),
+            ("formatted", self.formatted.is_some()),
+            ("id", self.id.is_some()),
+            ("href", self.href.is_some()),
+            ("tooltip", self.tooltip.is_some()),
+            ("popover", self.popover.is_some()),
+            ("copy", self.copy.is_some()),
+            ("filter", self.filter.is_some()),
+            ("highlight", self.highlight.is_some()),
+            ("items", self.items.is_some()),
+            ("more", self.more.is_some()),
+            ("media", self.media.is_some()),
+            ("props", self.props.is_some()),
+        ];
+        others.iter().find(|(_, set)| *set).map(|(key, _)| {
+            format!(
+                "a masked cell carries `{key}`, which could rebuild the raw value \
+                 (only `v`, `masked`, `class`, `color` and `icon` are allowed)"
+            )
+        })
+    }
+
+    /// Whether `v` is a mask (`masked: true`).
+    #[must_use]
+    pub fn is_masked(&self) -> bool {
+        self.masked == Some(true)
+    }
+
+    /// `{v}`.
+    pub fn new(v: impl Into<CellValue>) -> Self {
+        Self {
+            v: Some(v.into()),
+            ..Self::default()
+        }
+    }
+
+    /// `{v: null}`.
+    #[must_use]
+    pub fn null() -> Self {
+        Self {
+            v: Some(CellValue::Null),
+            ..Self::default()
+        }
+    }
+
+    /// Money cell `{v, format: money, formatted}`.
+    pub fn money(money: Money, formatted: impl Into<String>) -> Self {
+        Self {
+            format: Some(TextFormat::Money),
+            formatted: Some(formatted.into()),
+            ..Self::new(money)
+        }
+    }
+
+    /// Masked cell `{v: mask, masked: true}`. Only [`class`](Self::class),
+    /// [`color`](Self::color) and [`icon`](Self::icon) may be added; a masked cell with any other
+    /// key fails to serialize ([`Cell::problem`]).
+    pub fn masked(mask: impl Into<String>) -> Self {
+        Self {
+            masked: Some(true),
+            ..Self::new(mask.into())
+        }
+    }
+
+    /// Display text.
+    #[must_use]
+    pub fn text(mut self, text: impl Into<String>) -> Self {
+        self.text = Some(text.into());
+        self
+    }
+
+    /// Client format.
+    #[must_use]
+    pub fn format(mut self, format: TextFormat) -> Self {
+        self.format = Some(format);
+        self
+    }
+
+    /// Color token.
+    #[must_use]
+    pub fn color(mut self, color: impl Into<String>) -> Self {
+        self.color = Some(color.into());
+        self
+    }
+
+    /// Icon token.
+    #[must_use]
+    pub fn icon(mut self, icon: impl Into<String>) -> Self {
+        self.icon = Some(icon.into());
+        self
+    }
+
+    /// CSS classes.
+    #[must_use]
+    pub fn class(mut self, class: impl Into<String>) -> Self {
+        self.class = Some(class.into());
+        self
+    }
+
+    /// Link.
+    #[must_use]
+    pub fn href(mut self, href: impl Into<Href>) -> Self {
+        self.href = Some(Some(href.into()));
+        self
+    }
+}
+
+impl Serialize for Cell {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if let Some(problem) = self.problem() {
+            return Err(serde::ser::Error::custom(problem));
+        }
+        Cell::serialize(self, serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for Cell {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let cell = Cell::deserialize(deserializer)?;
+        match cell.problem() {
+            Some(problem) => Err(serde::de::Error::custom(problem)),
+            None => Ok(cell),
+        }
+    }
+}
+
+/// One row.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
+pub struct Row {
+    /// Key.
+    pub key: Key,
+    /// Cells by column name.
+    pub cells: BTreeMap<String, Cell>,
+    /// Row CSS classes.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::common::ser_css_class",
+        deserialize_with = "crate::common::de_css_class"
+    )]
+    pub class: Option<String>,
+    /// Keys of the visible row commands.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub buttons: Option<Vec<String>>,
+    /// Per-row same-origin targets of link commands, by command key ([`LocalHref`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub links: Option<BTreeMap<String, LocalHref>>,
+    /// Selectable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub selectable: Option<bool>,
+}
+
+impl Row {
+    /// A row without cells.
+    pub fn new(key: impl Into<Key>) -> Self {
+        Self {
+            key: key.into(),
+            cells: BTreeMap::new(),
+            class: None,
+            buttons: None,
+            links: None,
+            selectable: None,
+        }
+    }
+
+    /// Add a cell.
+    #[must_use]
+    pub fn cell(mut self, column: impl Into<String>, cell: Cell) -> Self {
+        self.cells.insert(column.into(), cell);
+        self
+    }
+
+    /// The same-origin target of the `link` command `command` for this row.
+    #[must_use]
+    pub fn link(mut self, command: impl Into<String>, href: impl Into<LocalHref>) -> Self {
+        self.links
+            .get_or_insert_with(BTreeMap::new)
+            .insert(command.into(), href.into());
+        self
+    }
+
+    /// Visible row command keys.
+    #[must_use]
+    pub fn buttons(mut self, keys: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.buttons = Some(keys.into_iter().map(Into::into).collect());
+        self
+    }
+}
+
+/// Range filter value; at least one bound.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
+pub struct Range {
+    /// Lower bound: a safe integer or a string (dates, decimals).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "checked"
+    )]
+    pub from: Option<serde_json::Value>,
+    /// Upper bound.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "checked"
+    )]
+    pub to: Option<serde_json::Value>,
+}
+
+/// Typed filter state: scalar, list or range.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+#[non_exhaustive]
+pub enum FilterValue {
+    /// Scalar.
+    Scalar(Scalar),
+    /// List.
+    List(Vec<Scalar>),
+    /// Range.
+    Range(Range),
+}
+
+/// Effective search state; all keys always present.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
+pub struct SearchState {
+    /// Global term.
+    pub term: String,
+    /// Accepted `search[key]=` values.
+    pub fields: BTreeMap<String, String>,
+    /// Strict mode.
+    pub strict: bool,
+}
+
+/// Selection state (`selection.schema.json`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
+pub struct Selection {
+    /// Selected rows.
+    #[serde(serialize_with = "safe_u64")]
+    pub count: u64,
+    /// Showing only selected rows.
+    pub show_selected: bool,
+    /// Locked state handle.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<crate::LockedState>,
+}
+
+wire_enum! {
+    /// Why a query parameter was dropped.
+    pub enum IgnoreReason {
+        /// Not a visible column, filter or search key.
+        Unknown = "unknown",
+        /// Refers to a masked column.
+        Masked = "masked",
+        /// Visible but not allowed.
+        NotAllowed = "not_allowed",
+        /// Feature switched off.
+        Disabled = "disabled",
+    }
+}
+
+/// A dropped query parameter.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
+pub struct IgnoredParam {
+    /// Query key as sent.
+    pub param: String,
+    /// Echoed value for unbracketed parameters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
+    /// Reason.
+    pub reason: IgnoreReason,
+}
+
+impl IgnoredParam {
+    /// The query key `param` (`sort`, `filter[status]`, ...) was dropped for `reason`.
+    pub fn new(param: impl Into<String>, reason: IgnoreReason) -> Self {
+        Self {
+            param: param.into(),
+            value: None,
+            reason,
+        }
+    }
+
+    /// The echoed value of an unbracketed parameter (`sort=-id` gives `-id`).
+    #[must_use]
+    pub fn value(mut self, value: impl Into<String>) -> Self {
+        self.value = Some(value.into());
+        self
+    }
+}
+
+/// Effective table state after the server applied the query.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
+pub struct TableMeta {
+    /// Current page (from 1).
+    #[serde(serialize_with = "safe_u64")]
+    pub page: u64,
+    /// Rows per page.
+    #[serde(serialize_with = "safe_u64")]
+    pub per_page: u64,
+    /// Rows in the actor's scope.
+    #[serde(serialize_with = "safe_u64")]
+    pub total: u64,
+    /// Last page (at least 1).
+    #[serde(serialize_with = "safe_u64")]
+    pub last_page: u64,
+    /// Effective sort; empty when unsorted.
+    pub sort: String,
+    /// Search state.
+    pub search: SearchState,
+    /// Applied filters.
+    pub filters: BTreeMap<String, FilterValue>,
+    /// Selection, exactly when the table is selectable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub selection: Option<Selection>,
+    /// Dropped parameters, in query-string order.
+    pub ignored: Vec<IgnoredParam>,
+}
+
+impl TableMeta {
+    /// Meta for `page` of `total` rows, `per_page` per page, without sort, search or filters.
+    ///
+    /// `page` and `per_page` are at least 1, and all three are capped at
+    /// [`MAX_SAFE_INTEGER`](crate::number::MAX_SAFE_INTEGER), so the meta always serializes,
+    /// whatever page number a query asked for (`lastPage` follows from the capped values). The
+    /// fields are public: a value above that range written into them directly fails to
+    /// serialize, like every other integer on the wire.
+    ///
+    /// ```
+    /// use xitekit_core::number::MAX_SAFE_INTEGER;
+    /// use xitekit_core::TableMeta;
+    ///
+    /// let meta = TableMeta::paginate(u64::MAX, 25, 4);
+    /// assert_eq!(meta.page, MAX_SAFE_INTEGER.unsigned_abs());
+    /// assert_eq!(meta.last_page, 1);
+    /// assert!(serde_json::to_string(&meta).is_ok());
+    /// ```
+    #[must_use]
+    pub fn paginate(page: u64, per_page: u64, total: u64) -> Self {
+        let safe = |value: u64| value.min(crate::number::MAX_SAFE_INTEGER.unsigned_abs());
+        let per_page = safe(per_page).max(1);
+        let total = safe(total);
+        Self {
+            page: safe(page).max(1),
+            per_page,
+            total,
+            last_page: total.div_ceil(per_page).max(1),
+            sort: String::new(),
+            search: SearchState::default(),
+            filters: BTreeMap::new(),
+            selection: None,
+            ignored: Vec::new(),
+        }
+    }
+
+    /// Effective sort expression.
+    #[must_use]
+    pub fn sort(mut self, sort: impl Into<String>) -> Self {
+        self.sort = sort.into();
+        self
+    }
+}
+
+/// `table.rows` and `table.meta`.
+///
+/// The names the client reads back into queries and cell lookups are checked when serialized
+/// and read ([`TableData::problem`]).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+// `remote = "Self"`: the derives become inherent functions wrapped by the checked impls below.
+#[serde(remote = "Self", rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
+pub struct TableData {
+    /// Rows.
+    pub rows: Vec<Row>,
+    /// Meta.
+    pub meta: TableMeta,
+}
+
+impl TableData {
+    /// Data from rows and meta.
+    #[must_use]
+    pub fn new(rows: Vec<Row>, meta: TableMeta) -> Self {
+        Self { rows, meta }
+    }
+
+    /// Why this data may not be sent, if it may not: a cell key or `meta.filters` key that is
+    /// not a name, a row button that is not a command key or is listed twice, a `meta.search.fields` key that is
+    /// not a path, a `meta.sort` that is not a sort expression, or a `meta.ignored` entry
+    /// without its query key.
+    #[must_use]
+    pub fn problem(&self) -> Option<String> {
+        use crate::common::{is_command_key, is_name, is_path, is_sort_expression};
+
+        let bad = |what: &str, value: &str| {
+            Some(format!(
+                "table data: {what} `{}` is not allowed",
+                value.escape_debug()
+            ))
+        };
+        for row in &self.rows {
+            if let Some(name) = row.cells.keys().find(|name| !is_name(name)) {
+                return bad("cell key", name);
+            }
+            if let Some(key) = row
+                .buttons
+                .iter()
+                .flatten()
+                .find(|key| !is_command_key(key))
+            {
+                return bad("row button", key);
+            }
+            if let Some(problem) = row
+                .buttons
+                .as_deref()
+                .and_then(|buttons| crate::serde_util::duplicate("a row's buttons", buttons))
+            {
+                return Some(format!("table data: {problem}"));
+            }
+            if let Some(key) = row
+                .links
+                .iter()
+                .flat_map(BTreeMap::keys)
+                .find(|key| !is_command_key(key))
+            {
+                return bad("row link key", key);
+            }
+        }
+        let meta = &self.meta;
+        if let Some(name) = meta.filters.keys().find(|name| !is_name(name)) {
+            return bad("filter", name);
+        }
+        if let Some(key) = meta.search.fields.keys().find(|key| !is_path(key)) {
+            return bad("search key", key);
+        }
+        if !meta.sort.is_empty() && !is_sort_expression(&meta.sort) {
+            return bad("sort", &meta.sort);
+        }
+        if meta.ignored.iter().any(|ignored| ignored.param.is_empty()) {
+            return Some("table data: an ignored parameter needs its query key".into());
+        }
+        None
+    }
+}
+
+impl Serialize for TableData {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if let Some(problem) = self.problem() {
+            return Err(serde::ser::Error::custom(problem));
+        }
+        TableData::serialize(self, serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for TableData {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let data = TableData::deserialize(deserializer)?;
+        match data.problem() {
+            Some(problem) => Err(serde::de::Error::custom(problem)),
+            None => Ok(data),
+        }
+    }
+}

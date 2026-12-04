@@ -1,0 +1,75 @@
+{
+  "effects": {
+    "db": {
+      "items": [
+        {
+          "id": 1,
+          "status": "archived"
+        },
+        {
+          "id": 3,
+          "status": "draft"
+        },
+        {
+          "id": 6,
+          "status": "draft"
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "body": {
+        "count": 2,
+        "showSelected": false
+      },
+      "id": "add",
+      "schema": "selection.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "count": 1,
+        "showSelected": false
+      },
+      "id": "remove",
+      "schema": "selection.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "progress": {
+          "done": 1,
+          "failed": 0,
+          "finished": true,
+          "total": 1
+        },
+        "runId": "run-1"
+      },
+      "id": "run-forged",
+      "ignore": [
+        "/runId"
+      ],
+      "schema": "command.schema.json#/$defs/runStarted",
+      "status": 200
+    },
+    {
+      "body": {
+        "count": 6,
+        "showSelected": false
+      },
+      "id": "all",
+      "schema": "selection.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "count": 0,
+        "showSelected": false
+      },
+      "id": "clear",
+      "schema": "selection.schema.json",
+      "status": 200
+    }
+  ]
+}

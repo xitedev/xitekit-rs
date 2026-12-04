@@ -1,0 +1,9 @@
+{
+  "action": {
+    "method": "inviteSelected"
+  },
+  "key": "invite",
+  "kind": "action",
+  "scope": "row",
+  "title": "Invite"
+}

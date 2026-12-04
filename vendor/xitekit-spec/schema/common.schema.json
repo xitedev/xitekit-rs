@@ -1,0 +1,557 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.3.0-alpha.0/schema/common.schema.json",
+  "title": "Common",
+  "description": "Container for shared definitions referenced by the other schemas. Validate against a `$defs` entry, not the root.",
+  "$defs": {
+    "schemaVersion": {
+      "title": "SchemaVersion",
+      "description": "Contract generation marker `$v`. Breaking wire changes move to `$v: 2` with a new fixture branch.",
+      "type": "integer",
+      "const": 1
+    },
+    "key": {
+      "title": "Key",
+      "description": "Primary key of a row or model as the server exposes it. A string key is never `.` or `..` and never contains `/` or `\\`: the client appends keys to endpoints as one percent-encoded path segment and puts them into row links and page URLs, `encodeURIComponent` leaves dot segments unchanged, and `localHref` rejects the `%2F` and `%5C` a slash or backslash would become. Path-like identifiers (file paths, nested slugs) need another key. The update target of a model form is exactly `endpoint + \"/\" + encodeURIComponent(String(key))` (D25): `endpoint` never ends with `/` and is never `/`, the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `#/$defs/localHref`. An integer key travels as a JSON number, so one above 2^53-1 can reach a JavaScript client as a different id; large ids are string keys (open question 10).",
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 191,
+          "pattern": "^[^/\\\\]*$",
+          "not": {
+            "enum": [
+              ".",
+              ".."
+            ]
+          }
+        }
+      ]
+    },
+    "name": {
+      "title": "Name",
+      "description": "Column, field, filter or attribute name.",
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+      "maxLength": 128
+    },
+    "path": {
+      "title": "Path",
+      "description": "Dotted attribute path: a name, or a relation path such as `brand.name`.",
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$",
+      "maxLength": 255
+    },
+    "identifier": {
+      "title": "Identifier",
+      "description": "Stable id of a table, form, menu entry or command, e.g. `admin.items.edit-form`.",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_.-]*$",
+      "maxLength": 191
+    },
+    "componentName": {
+      "title": "ComponentName",
+      "description": "Name of a client component registered in the renderer (`registerColumn`, `registerField`). Never markup.",
+      "type": "string",
+      "pattern": "^[A-Z][A-Za-z0-9]*$",
+      "maxLength": 128
+    },
+    "href": {
+      "title": "Href",
+      "description": "Server-resolved link. Only app-relative paths, query or fragment references, http(s), mailto: and tel: are allowed; script-capable schemes and protocol-relative `//host` (or `/\\host`) are rejected. Control characters (C0, DEL, C1) and whitespace (including NBSP, U+2028 and U+FEFF) are rejected anywhere in the string: URL parsers strip tab and newline, so `/\\t/host` would otherwise resolve to `//host`. Spaces in a path or query are sent percent-encoded (`%20`).",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2048,
+      "pattern": "^(?![\\s\\S]*[\\u0000-\\u001F\\u007F-\\u009F\\s])(/(?![/\\\\])|\\?|#|https?://|mailto:|tel:)"
+    },
+    "localHref": {
+      "title": "LocalHref",
+      "description": "Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\\host`, `\\\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\\` (`%2e`, `%2f`, `%5c`), so neither a single percent-decoding nor URL-parser normalization can leave the app (a doubly encoded `%252f` stays valid; consumers decode once). Display links that may point elsewhere (menu, cells, breadcrumbs, stat cards, notifications, media) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2048,
+      "pattern": "^(?![\\s\\S]*[\\u0000-\\u001F\\u007F-\\u009F\\s\\\\])/(?:(?!\\.\\.?(?:[/?#]|$))(?:[A-Za-z0-9\\-._~!$&'()*+,;=:@]|%(?!2[eEfF]|5[cC])[0-9A-Fa-f]{2})+(?:/(?!\\.\\.?(?:[/?#]|$))(?:[A-Za-z0-9\\-._~!$&'()*+,;=:@]|%(?!2[eEfF]|5[cC])[0-9A-Fa-f]{2})+)*/?)?(?:\\?[^#]*)?(?:#[\\s\\S]*)?$"
+    },
+    "navHref": {
+      "title": "NavHref",
+      "description": "Navigation-only link that may leave the app (D21): a `localHref`, or an absolute `https://` URL such as an external identity provider's sign-up page. The absolute form has a host of letters, digits, `-` and `.`, an optional port, then an optional path, query and fragment; never `http:`, another scheme (`javascript:`, `data:`, `mailto:`), a protocol-relative `//host`, userinfo (`https://user@host`), a backslash, whitespace or a control character anywhere. It is rendered as a link and never used as a submit, load or redirect target. Used by the auth `links`.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/localHref"
+        },
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "pattern": "^(?![\\s\\S]*[\\u0000-\\u001F\\u007F-\\u009F\\s\\\\])https://[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*(?::[0-9]{1,5})?(?:[/?#][\\s\\S]*)?$"
+        }
+      ]
+    },
+    "endpoint": {
+      "title": "Endpoint",
+      "description": "Same-origin, app-relative endpoint path for protocol calls (submit, load, resolve, validate, options, upload, selection, actions, reveal, reorder), e.g. `/_xk/table/admin.items`. One or more `/`-separated segments of unreserved characters (`A-Z a-z 0-9 . _ ~ -`); a segment is never empty (`//`), `.` or `..`. Schemes, absolute and protocol-relative URLs, percent-escapes, `\\`, whitespace, control characters, query and fragment are rejected, so no encoding or URL-parser normalization can move the path elsewhere. An endpoint never ends with `/` and is never `/`. Computed targets (D25): `{endpoint}/{suffix}` is exactly `endpoint + \"/\" + suffix`. A fixed suffix (`resolve`, `validate`, `selection`, `reveal`, `reorder`) is appended as is; a path parameter (`{key}`, `{runId}`, `{name}`) is one segment `encodeURIComponent(String(param))` after its fixed prefix (`buttons/`, `actions/`, `actions/runs/`, `options/`, `upload/`). The client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `#/$defs/localHref`.",
+      "type": "string",
+      "pattern": "^(/(?!\\.\\.?(/|$))[A-Za-z0-9._~-]+)+$",
+      "maxLength": 2048
+    },
+    "icon": {
+      "title": "Icon",
+      "description": "Icon token resolved by the renderer, e.g. `heroicon-o-pencil` or `i-heroicons-tag`.",
+      "type": "string",
+      "pattern": "^[a-z0-9]+([:-][a-z0-9]+)*$",
+      "maxLength": 128
+    },
+    "color": {
+      "title": "Color",
+      "description": "Semantic color token (`primary`, `success`, `gray`, ...). Raw CSS colors are not allowed.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$",
+      "maxLength": 32
+    },
+    "cssClass": {
+      "title": "CssClass",
+      "description": "Utility class list. Markup and quote characters are rejected.",
+      "type": "string",
+      "pattern": "^[^<>\"'`]*$",
+      "maxLength": 512
+    },
+    "plainText": {
+      "title": "PlainText",
+      "description": "Text rendered escaped by the client. Never interpreted as HTML.",
+      "type": "string",
+      "maxLength": 4000
+    },
+    "inlineText": {
+      "title": "InlineText",
+      "description": "Help or description text: plain text or the restricted, server-sanitized inline set `<b>`, `<i>`, `<a href>` (§8.2). No other markup.",
+      "type": "string",
+      "maxLength": 4000
+    },
+    "instant": {
+      "title": "Instant",
+      "description": "UTC RFC 3339 instant with second precision, uppercase T and Z (docs/canonical-json.md).",
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    },
+    "date": {
+      "title": "Date",
+      "description": "Calendar date without time.",
+      "type": "string",
+      "format": "date"
+    },
+    "locale": {
+      "title": "Locale",
+      "description": "BCP 47 language tag limited to language or language-REGION.",
+      "type": "string",
+      "pattern": "^[a-z]{2,3}(-[A-Z]{2})?$"
+    },
+    "size": {
+      "title": "GridSize",
+      "description": "Width on a 12-column grid.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 12
+    },
+    "scalar": {
+      "title": "Scalar",
+      "type": [
+        "string",
+        "integer",
+        "number",
+        "boolean"
+      ]
+    },
+    "safeInteger": {
+      "title": "SafeInteger",
+      "description": "A JSON number on the wire is an integer within the IEEE 754 double safe range, |n| <= 2^53-1 = 9007199254740991 (docs/decisions.md, D19). Any value with a fractional part travels as a decimal string (`#/$defs/decimal`), money as `money.schema.json`. Used by dashboard stats; older number-typed keys are listed in open question 10.",
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "decimal": {
+      "title": "Decimal",
+      "description": "Non-integral decimal string in canonical form: optional minus, digits, `.`, at least one fractional digit, last fractional digit non-zero (`\"3.75\"`, `\"-0.5\"`). No exponent, no grouping, no leading `+`, no leading zeros, no trailing zeros. An integer is never a decimal string (`\"128\"` and `\"128.0\"` are invalid; send `128`), so every figure has exactly one encoding. Money keeps its own rule (`money.schema.json#/$defs/amount`, canonical currency scale).",
+      "type": "string",
+      "maxLength": 40,
+      "pattern": "^-?(0|[1-9][0-9]*)\\.[0-9]*[1-9]$"
+    },
+    "option": {
+      "title": "Option",
+      "description": "Choice for select, checkbox, radio and async options.",
+      "type": "object",
+      "required": [
+        "value",
+        "label"
+      ],
+      "properties": {
+        "value": {
+          "type": [
+            "string",
+            "integer",
+            "boolean"
+          ]
+        },
+        "label": {
+          "$ref": "#/$defs/plainText"
+        },
+        "description": {
+          "$ref": "#/$defs/plainText"
+        },
+        "disabled": {
+          "type": "boolean"
+        },
+        "depth": {
+          "description": "Nesting level for tree options; 0 is a root.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "icon": {
+          "$ref": "#/$defs/icon"
+        },
+        "color": {
+          "$ref": "#/$defs/color"
+        }
+      },
+      "additionalProperties": false
+    },
+    "can": {
+      "title": "Can",
+      "description": "UI hints computed by server policies. Only booleans; the server re-checks every call (§6a.7).",
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z][A-Za-z0-9_]*$"
+      },
+      "additionalProperties": {
+        "type": "boolean"
+      }
+    },
+    "attrs": {
+      "title": "Attrs",
+      "description": "Extra input attributes. Event-handler names (`on*`) and `style` are rejected.",
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^(?![oO][nN])(?![sS][tT][yY][lL][eE]$)[A-Za-z][A-Za-z0-9_:-]*$"
+      },
+      "additionalProperties": {
+        "type": [
+          "string",
+          "integer",
+          "number",
+          "boolean"
+        ]
+      }
+    },
+    "mask": {
+      "title": "Mask",
+      "description": "How a sensitive value is masked before it leaves the server. v1 defines only `phone`: `•••• •• ` followed by the last `keep` digits (constant prefix, so the length does not leak). Other kinds (email, partial, full) are not defined yet and are rejected until they come with vectors.",
+      "type": "object",
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "phone"
+          ]
+        },
+        "keep": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8
+        }
+      },
+      "additionalProperties": false
+    },
+    "confirm": {
+      "title": "Confirm",
+      "description": "Confirmation shown before a command runs. A string is the message.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/plainText"
+        },
+        {
+          "type": "object",
+          "required": [
+            "message"
+          ],
+          "properties": {
+            "title": {
+              "$ref": "#/$defs/plainText"
+            },
+            "message": {
+              "$ref": "#/$defs/plainText"
+            },
+            "confirmLabel": {
+              "$ref": "#/$defs/plainText"
+            },
+            "cancelLabel": {
+              "$ref": "#/$defs/plainText"
+            },
+            "danger": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "modalOptions": {
+      "title": "ModalOptions",
+      "description": "Modal and drawer presentation (§8.7). A drawer is `mode: slideover`; there is no separate drawer kind.",
+      "type": "object",
+      "properties": {
+        "mode": {
+          "enum": [
+            "modal",
+            "slideover"
+          ]
+        },
+        "side": {
+          "enum": [
+            "right",
+            "left"
+          ]
+        },
+        "maxWidth": {
+          "enum": [
+            "sm",
+            "md",
+            "lg",
+            "xl",
+            "2xl",
+            "3xl",
+            "4xl",
+            "5xl",
+            "6xl",
+            "7xl",
+            "full"
+          ]
+        },
+        "closeOnEscape": {
+          "type": "boolean"
+        },
+        "closeOnClickAway": {
+          "type": "boolean"
+        },
+        "destroyOnClose": {
+          "type": "boolean"
+        },
+        "skipPrevious": {
+          "type": "boolean"
+        },
+        "confirmDirtyClose": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "formRef": {
+      "title": "FormRef",
+      "description": "Reference to a form opened by id, with an optional presentation override.",
+      "type": "object",
+      "required": [
+        "form"
+      ],
+      "properties": {
+        "form": {
+          "$ref": "#/$defs/identifier"
+        },
+        "mode": {
+          "enum": [
+            "modal",
+            "slideover",
+            "page"
+          ]
+        },
+        "fill": {
+          "description": "Prefill map. `$q` is replaced by the current search text. The server still applies its fill allowlist (§6a.6).",
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/name"
+          },
+          "additionalProperties": {
+            "type": [
+              "string",
+              "integer",
+              "number",
+              "boolean",
+              "null"
+            ]
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "breadcrumb": {
+      "title": "Breadcrumb",
+      "type": "object",
+      "required": [
+        "title"
+      ],
+      "properties": {
+        "title": {
+          "$ref": "#/$defs/plainText"
+        },
+        "href": {
+          "$ref": "#/$defs/href"
+        }
+      },
+      "additionalProperties": false
+    },
+    "badge": {
+      "title": "Badge",
+      "type": "object",
+      "required": [
+        "text"
+      ],
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "color": {
+          "$ref": "#/$defs/color"
+        }
+      },
+      "additionalProperties": false
+    },
+    "clientAction": {
+      "title": "ClientAction",
+      "description": "Navigate to a same-origin URL (`#/$defs/localHref`) or emit a named client event. Exactly one of the two.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "url"
+          ],
+          "properties": {
+            "url": {
+              "$ref": "#/$defs/localHref"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "event"
+          ],
+          "properties": {
+            "event": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_.:-]*$"
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "lockedState": {
+      "title": "LockedState",
+      "description": "Opaque, server-signed handle for state the client must not change (§8.3.1): the selection, the action being run and its parameters, or locked form values. The client returns the token unchanged. The server reads the locked values from its own storage, scoped to table id and actor, never from the request body or the Referer.",
+      "type": "object",
+      "required": [
+        "token"
+      ],
+      "properties": {
+        "token": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 1024,
+          "pattern": "^[A-Za-z0-9._~-]+$"
+        },
+        "expiresAt": {
+          "$ref": "#/$defs/instant"
+        }
+      },
+      "additionalProperties": false
+    },
+    "media": {
+      "title": "Media",
+      "description": "Stored file or image, with URLs resolved by the server.",
+      "type": "object",
+      "required": [
+        "id",
+        "url"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/key"
+        },
+        "url": {
+          "$ref": "#/$defs/href"
+        },
+        "thumbnail": {
+          "$ref": "#/$defs/href"
+        },
+        "name": {
+          "$ref": "#/$defs/plainText"
+        },
+        "mime": {
+          "type": "string",
+          "pattern": "^[a-z]+/[a-z0-9.+-]+$"
+        },
+        "size": {
+          "description": "Bytes.",
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "auditEntry": {
+      "title": "AuditEntry",
+      "description": "Server-side audit record. It is never sent to the client; fixtures use it to assert side effects.",
+      "type": "object",
+      "required": [
+        "action",
+        "actor",
+        "resource",
+        "key",
+        "at"
+      ],
+      "properties": {
+        "action": {
+          "enum": [
+            "reveal"
+          ]
+        },
+        "actor": {
+          "$ref": "#/$defs/key"
+        },
+        "resource": {
+          "$ref": "#/$defs/identifier"
+        },
+        "key": {
+          "$ref": "#/$defs/key"
+        },
+        "column": {
+          "$ref": "#/$defs/name"
+        },
+        "at": {
+          "$ref": "#/$defs/instant"
+        }
+      },
+      "additionalProperties": false
+    },
+    "errorBody": {
+      "title": "ErrorBody",
+      "description": "Body of a 403 or 404 response when the server sends one: a single human-readable `message` and nothing else. The message text is not part of the contract (conformance steps do not compare it), but it must never carry data the actor may not see.",
+      "type": "object",
+      "required": [
+        "message"
+      ],
+      "properties": {
+        "message": {
+          "$ref": "#/$defs/plainText"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

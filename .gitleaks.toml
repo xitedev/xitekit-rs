@@ -1,0 +1,20 @@
+# gitleaks configuration: the default rules, plus one narrow allowlist.
+#
+# The vendored spec fixtures below are D20 negatives: they put the made-up password
+# "Synthetic-Pass-7781" into a form's values on purpose, to prove that it is rejected, and the
+# generic-api-key rule matches the `password` key. Only that exact value in those two files is
+# allowed (path AND value), so a real secret anywhere else, or another value there, still fails.
+# Path and value rather than per-commit fingerprints, so the allowlist also holds when the
+# history is squashed.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Synthetic D20 password value in vendored spec negative fixtures"
+condition = "AND"
+paths = [
+  '''(^|/)vendor/xitekit-spec/fixtures/auth/invalid/login-password-value\.json$''',
+  '''(^|/)vendor/xitekit-spec/fixtures/page/invalid/auth-login-errors-password-echo\.json$''',
+]
+regexes = ['''^Synthetic-Pass-7781$''']

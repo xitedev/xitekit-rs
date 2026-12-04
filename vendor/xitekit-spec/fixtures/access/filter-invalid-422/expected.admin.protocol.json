@@ -1,0 +1,46 @@
+{
+  "steps": [
+    {
+      "body": {
+        "errors": {
+          "filter.updatedAt.from": [
+            "Updated: invalid value."
+          ]
+        }
+      },
+      "id": "bad-date",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "filter.updatedAt": [
+            "Updated: invalid value."
+          ]
+        }
+      },
+      "id": "inverted-range",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "filter.status": [
+            "Status: invalid value."
+          ]
+        }
+      },
+      "id": "bad-option",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "bodyFile": "expected.admin.legacy.rows.json",
+      "id": "legacy",
+      "schema": "table-data.schema.json",
+      "status": 200
+    }
+  ]
+}

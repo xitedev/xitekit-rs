@@ -1,0 +1,15 @@
+{
+  "component": "Example/Show",
+  "props": {
+    "10": "later-index",
+    "2": "earlier-index",
+    "errors": {},
+    "item": {
+      "createdAt": "2026-12-04T12:00:00Z",
+      "id": 1,
+      "label": "Sample widget"
+    }
+  },
+  "url": "/example/1",
+  "version": "c32b8e4965f418ad16eaebba1d4e960f"
+}

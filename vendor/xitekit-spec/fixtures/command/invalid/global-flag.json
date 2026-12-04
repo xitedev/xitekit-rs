@@ -1,0 +1,9 @@
+{
+  "global": false,
+  "key": "edit",
+  "kind": "modal",
+  "modal": {
+    "form": "f"
+  },
+  "title": "Edit"
+}

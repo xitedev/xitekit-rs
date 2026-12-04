@@ -1,0 +1,17 @@
+{
+  "$v": 1,
+  "actors": [
+    "admin",
+    "manager"
+  ],
+  "clock": "2026-12-04T12:00:00Z",
+  "contract": [
+    "5",
+    "8.15"
+  ],
+  "description": "discount_note is visible only when status is published. While hidden it is not required and a submitted value is dropped; once visible it is validated (422, message from form.validation.required in i18n/en.json).",
+  "id": "access/hidden-not-saved",
+  "kind": "scenario",
+  "subject": "form",
+  "title": "A field hidden by displayIf is neither validated nor saved"
+}

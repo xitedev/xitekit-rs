@@ -1,0 +1,414 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.3.0-alpha.0/schema/table-data.schema.json",
+  "title": "TableData",
+  "description": "Table data props `table.rows` and `table.meta` (§2.1), reloaded with Inertia partial reloads. Cells are structured JSON; there is no raw HTML anywhere (§8.2).",
+  "type": "object",
+  "required": [
+    "rows",
+    "meta"
+  ],
+  "properties": {
+    "rows": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/row"
+      }
+    },
+    "meta": {
+      "$ref": "#/$defs/meta"
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "row": {
+      "title": "Row",
+      "type": "object",
+      "required": [
+        "key",
+        "cells"
+      ],
+      "properties": {
+        "key": {
+          "$ref": "common.schema.json#/$defs/key"
+        },
+        "cells": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "common.schema.json#/$defs/name"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/cell"
+          }
+        },
+        "class": {
+          "$ref": "common.schema.json#/$defs/cssClass"
+        },
+        "buttons": {
+          "description": "Keys of row commands visible for this row (displayIf and the per-row policy already applied).",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-zA-Z0-9_-]*$"
+          },
+          "uniqueItems": true
+        },
+        "links": {
+          "description": "Per-row same-origin href (`localHref`) of `link` commands, by command key.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "common.schema.json#/$defs/localHref"
+          }
+        },
+        "selectable": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "cell": {
+      "title": "Cell",
+      "description": "One cell. `v` is the raw value (scalar, money, phone, or null), already masked when the column is masked. `text` is server-formatted display text; `formatted` is the server display string for client formats (always present for money). A masked cell (`masked: true`) is `{v: mask}` plus at most `class`, `color` and `icon`; every key that could carry or rebuild the raw value (`formatted`, `text`, `href`, `tooltip`, `popover`, `copy`, `filter`, `highlight`, `items`, `media`, `props`, `id`, ...) is rejected (§6a.3).",
+      "type": "object",
+      "properties": {
+        "v": {
+          "anyOf": [
+            {
+              "type": [
+                "string",
+                "integer",
+                "number",
+                "boolean",
+                "null"
+              ]
+            },
+            {
+              "$ref": "money.schema.json"
+            },
+            {
+              "$ref": "phone.schema.json"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "integer",
+                  "number",
+                  "boolean"
+                ]
+              }
+            }
+          ]
+        },
+        "text": {
+          "$ref": "common.schema.json#/$defs/plainText"
+        },
+        "format": {
+          "$ref": "column.schema.json#/$defs/format"
+        },
+        "formatted": {
+          "$ref": "common.schema.json#/$defs/plainText"
+        },
+        "masked": {
+          "description": "`v` is a mask string; the raw value is not in the payload.",
+          "type": "boolean"
+        },
+        "id": {
+          "description": "Related key for relation cells.",
+          "$ref": "common.schema.json#/$defs/key"
+        },
+        "href": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/href"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "class": {
+          "$ref": "common.schema.json#/$defs/cssClass"
+        },
+        "color": {
+          "$ref": "common.schema.json#/$defs/color"
+        },
+        "icon": {
+          "$ref": "common.schema.json#/$defs/icon"
+        },
+        "tooltip": {
+          "$ref": "common.schema.json#/$defs/plainText"
+        },
+        "popover": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/plainText"
+            },
+            {
+              "type": "object",
+              "required": [
+                "text"
+              ],
+              "properties": {
+                "title": {
+                  "$ref": "common.schema.json#/$defs/plainText"
+                },
+                "text": {
+                  "$ref": "common.schema.json#/$defs/plainText"
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "copy": {
+          "description": "Text placed on the clipboard by the copy decoration.",
+          "type": "string"
+        },
+        "filter": {
+          "description": "Quick filter applied from this cell: `filter[name]=value`.",
+          "type": "object",
+          "required": [
+            "name",
+            "value"
+          ],
+          "properties": {
+            "name": {
+              "$ref": "common.schema.json#/$defs/name"
+            },
+            "value": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "highlight": {
+          "description": "Substrings of `text` (or `v`) that matched the search.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "items": {
+          "description": "Many-relation items.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "label"
+            ],
+            "properties": {
+              "label": {
+                "$ref": "common.schema.json#/$defs/plainText"
+              },
+              "id": {
+                "$ref": "common.schema.json#/$defs/key"
+              },
+              "href": {
+                "$ref": "common.schema.json#/$defs/href"
+              },
+              "color": {
+                "$ref": "common.schema.json#/$defs/color"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "more": {
+          "description": "Number of many-relation items not listed.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "media": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/media"
+          }
+        },
+        "props": {
+          "description": "Per-row JSON props for a `component` column.",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "format"
+            ],
+            "properties": {
+              "format": {
+                "const": "money"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "v"
+            ],
+            "properties": {
+              "v": {
+                "anyOf": [
+                  {
+                    "$ref": "money.schema.json"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "v"
+            ],
+            "properties": {
+              "v": {
+                "type": "object",
+                "required": [
+                  "amount"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "formatted"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "masked"
+            ],
+            "properties": {
+              "masked": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "v"
+            ],
+            "properties": {
+              "v": {
+                "type": "string"
+              },
+              "masked": true,
+              "class": true,
+              "color": true,
+              "icon": true
+            },
+            "additionalProperties": false
+          }
+        }
+      ]
+    },
+    "ignored": {
+      "title": "IgnoredParam",
+      "description": "A query parameter the server dropped instead of failing, in query-string order. `unknown`: not a visible column, filter or search key (a hidden column is reported exactly like a column that does not exist); `masked`: refers to a masked column; `not_allowed`: a visible column that is not in `sort.allowed`, the filters or the SearchSpec allowlist; `disabled`: a feature switched off (e.g. `strict` without `strictToggle`, or a control a dashboard table widget does not enable in `features`).",
+      "type": "object",
+      "required": [
+        "param",
+        "reason"
+      ],
+      "properties": {
+        "param": {
+          "description": "Query key as sent: `filter[status]`, `search[sku]`, `strict`, or `sort`; on a lazy dashboard table widget also `page` and `perPage` (reason `disabled` when the widget has pagination off).",
+          "type": "string",
+          "minLength": 1
+        },
+        "value": {
+          "description": "Echoed only for unbracketed parameters (`sort`, `strict`, `search`, `page`, `perPage`, the legacy `filter` string). For `sort`: the dropped sort key, e.g. `-phone`.",
+          "type": "string"
+        },
+        "reason": {
+          "enum": [
+            "unknown",
+            "masked",
+            "not_allowed",
+            "disabled"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "meta": {
+      "title": "TableMeta",
+      "description": "Effective state after the server applied and cleaned the query. `total` is counted inside the actor scope.",
+      "type": "object",
+      "required": [
+        "page",
+        "perPage",
+        "total",
+        "lastPage",
+        "sort",
+        "search",
+        "filters",
+        "ignored"
+      ],
+      "properties": {
+        "page": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "perPage": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "lastPage": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sort": {
+          "description": "Effective sort expression; empty when unsorted.",
+          "anyOf": [
+            {
+              "$ref": "table.schema.json#/$defs/sortExpression"
+            },
+            {
+              "const": ""
+            }
+          ]
+        },
+        "search": {
+          "$ref": "search.schema.json#/$defs/state"
+        },
+        "filters": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "common.schema.json#/$defs/name"
+          },
+          "additionalProperties": {
+            "$ref": "filter.schema.json#/$defs/value"
+          }
+        },
+        "selection": {
+          "$ref": "selection.schema.json"
+        },
+        "ignored": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ignored"
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

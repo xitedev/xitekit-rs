@@ -1,0 +1,18 @@
+{
+  "backgroundOnly": false,
+  "confirm": "Publish selected items?",
+  "description": "Publish selected items.",
+  "fields": [
+    {
+      "name": "publish_at",
+      "time": true,
+      "type": "datetime"
+    }
+  ],
+  "key": "publish",
+  "kind": "action",
+  "realtime": true,
+  "scope": "bulk",
+  "size": 6,
+  "title": "Publish"
+}

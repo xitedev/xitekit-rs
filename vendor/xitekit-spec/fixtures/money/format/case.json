@@ -1,0 +1,192 @@
+{
+  "$v": 1,
+  "contract": [
+    "8.13"
+  ],
+  "data": {
+    "cldr": "48.0",
+    "icu": "78.3"
+  },
+  "description": "formatted is display only and never parsed back. Strings follow the CLDR and ICU versions in data (Node.js 22.23.5 ships ICU 78.3 with CLDR 48.0); U+00A0 and U+202F are significant. A runner on another CLDR version skips the formatted comparison with a warning; PHP NumberFormatter needs ROUND_HALFUP set explicitly (its default is HALF_EVEN).",
+  "id": "money/format",
+  "kind": "money",
+  "title": "Display strings round HALF_UP (away from zero)",
+  "vectors": [
+    {
+      "expected": {
+        "formatted": "$1,234.50"
+      },
+      "input": {
+        "locale": "en",
+        "money": {
+          "amount": "1234.5",
+          "currency": "USD"
+        }
+      },
+      "op": "format"
+    },
+    {
+      "expected": {
+        "formatted": "12,50 ₴"
+      },
+      "input": {
+        "locale": "uk",
+        "money": {
+          "amount": "12.50",
+          "currency": "UAH"
+        }
+      },
+      "op": "format"
+    },
+    {
+      "expected": {
+        "formatted": "1.234,50 €"
+      },
+      "input": {
+        "locale": "de",
+        "money": {
+          "amount": "1234.5",
+          "currency": "EUR"
+        }
+      },
+      "op": "format"
+    },
+    {
+      "expected": {
+        "formatted": "1234,50 ₾"
+      },
+      "input": {
+        "locale": "ka",
+        "money": {
+          "amount": "1234.5",
+          "currency": "GEL"
+        }
+      },
+      "note": "no grouping below five digits in this locale",
+      "op": "format"
+    },
+    {
+      "expected": {
+        "formatted": "¥1,200"
+      },
+      "input": {
+        "locale": "en",
+        "money": {
+          "amount": "1200",
+          "currency": "JPY"
+        }
+      },
+      "op": "format"
+    },
+    {
+      "expected": {
+        "formatted": "€0.00"
+      },
+      "input": {
+        "locale": "en",
+        "money": {
+          "amount": "0.00",
+          "currency": "EUR"
+        }
+      },
+      "op": "format"
+    },
+    {
+      "expected": {
+        "formatted": "$2.35"
+      },
+      "input": {
+        "locale": "en",
+        "money": {
+          "amount": "2.345",
+          "currency": "USD"
+        }
+      },
+      "note": "half up, not half even",
+      "op": "format"
+    },
+    {
+      "expected": {
+        "formatted": "-$2.35"
+      },
+      "input": {
+        "locale": "en",
+        "money": {
+          "amount": "-2.345",
+          "currency": "USD"
+        }
+      },
+      "note": "away from zero",
+      "op": "format"
+    },
+    {
+      "expected": {
+        "formatted": "$1,235"
+      },
+      "input": {
+        "locale": "en",
+        "money": {
+          "amount": "1234.50",
+          "currency": "USD"
+        },
+        "scale": 0
+      },
+      "op": "format"
+    },
+    {
+      "expected": {
+        "formatted": "BHD 1.005"
+      },
+      "input": {
+        "locale": "en",
+        "money": {
+          "amount": "1.005",
+          "currency": "BHD"
+        }
+      },
+      "op": "format"
+    },
+    {
+      "expected": {
+        "formatted": "$12,345,678,901,234,567.89"
+      },
+      "input": {
+        "locale": "en",
+        "money": {
+          "amount": "12345678901234567.89",
+          "currency": "USD"
+        }
+      },
+      "note": "never through a float",
+      "op": "format"
+    },
+    {
+      "expected": {
+        "formatted": "HUF 13"
+      },
+      "input": {
+        "locale": "en",
+        "money": {
+          "amount": "12.50",
+          "currency": "HUF"
+        }
+      },
+      "note": "display scale is CLDR (0), HALF_UP; U+00A0 after the code",
+      "op": "format"
+    },
+    {
+      "expected": {
+        "formatted": "IQD 2"
+      },
+      "input": {
+        "locale": "en",
+        "money": {
+          "amount": "1.500",
+          "currency": "IQD"
+        }
+      },
+      "note": "display scale is CLDR (0)",
+      "op": "format"
+    }
+  ]
+}

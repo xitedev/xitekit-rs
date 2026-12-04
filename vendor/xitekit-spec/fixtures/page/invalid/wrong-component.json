@@ -1,0 +1,199 @@
+{
+  "component": "Dashboard",
+  "props": {
+    "errors": {},
+    "schema": {
+      "$v": 1,
+      "description": "Key figures for the last 30 days.",
+      "grid": {
+        "cols": 12
+      },
+      "id": "admin.dashboard",
+      "kind": "dashboard",
+      "title": "Dashboard",
+      "widgets": [
+        {
+          "id": "orders-today",
+          "label": "Orders today",
+          "span": 3,
+          "type": "stat",
+          "value": 128
+        },
+        {
+          "delta": {
+            "direction": "up",
+            "tone": "success",
+            "unit": "percent",
+            "value": "12.5"
+          },
+          "id": "conversion",
+          "label": "Conversion rate",
+          "span": 3,
+          "type": "stat",
+          "value": "3.75"
+        },
+        {
+          "delta": {
+            "direction": "down",
+            "tone": "danger",
+            "value": "430.00"
+          },
+          "id": "revenue",
+          "label": "Revenue",
+          "span": 3,
+          "type": "stat",
+          "value": {
+            "amount": "10250.00",
+            "currency": "USD"
+          }
+        },
+        {
+          "delta": {
+            "direction": "flat",
+            "unit": "percent",
+            "value": 0
+          },
+          "id": "active-customers",
+          "label": "Active customers",
+          "span": 3,
+          "type": "stat",
+          "value": 2048
+        },
+        {
+          "delta": {
+            "direction": "up",
+            "tone": "warning",
+            "value": 2
+          },
+          "href": "/admin/tickets?filter[status]=open",
+          "icon": "i-heroicons-lifebuoy",
+          "id": "open-tickets",
+          "label": "Open tickets",
+          "span": 4,
+          "type": "stat",
+          "value": 7
+        },
+        {
+          "data": {
+            "meta": {
+              "filters": {},
+              "ignored": [],
+              "lastPage": 1,
+              "page": 1,
+              "perPage": 5,
+              "search": {
+                "fields": {},
+                "strict": false,
+                "term": ""
+              },
+              "sort": "-id",
+              "total": 2
+            },
+            "rows": [
+              {
+                "cells": {
+                  "id": {
+                    "v": 42
+                  },
+                  "number": {
+                    "v": "ORD-0042"
+                  },
+                  "status": {
+                    "color": "success",
+                    "text": "Paid",
+                    "v": "paid"
+                  },
+                  "total": {
+                    "format": "money",
+                    "formatted": "$120.00",
+                    "v": {
+                      "amount": "120.00",
+                      "currency": "USD"
+                    }
+                  }
+                },
+                "key": 42
+              },
+              {
+                "cells": {
+                  "id": {
+                    "v": 41
+                  },
+                  "number": {
+                    "v": "ORD-0041"
+                  },
+                  "status": {
+                    "color": "warning",
+                    "text": "Pending",
+                    "v": "pending"
+                  },
+                  "total": {
+                    "format": "money",
+                    "formatted": "$75.50",
+                    "v": {
+                      "amount": "75.50",
+                      "currency": "USD"
+                    }
+                  }
+                },
+                "key": 41
+              }
+            ]
+          },
+          "id": "recent-orders",
+          "span": 8,
+          "table": {
+            "$v": 1,
+            "columns": [
+              {
+                "format": "id",
+                "name": "id",
+                "title": "ID",
+                "type": "text"
+              },
+              {
+                "name": "number",
+                "title": "Number",
+                "type": "text"
+              },
+              {
+                "name": "status",
+                "title": "Status",
+                "type": "badge"
+              },
+              {
+                "format": "money",
+                "name": "total",
+                "title": "Total",
+                "type": "text"
+              }
+            ],
+            "endpoint": "/_xk/table/admin.dashboard.recent-orders",
+            "id": "admin.dashboard.recent-orders",
+            "kind": "table",
+            "pagination": {
+              "perPage": 5
+            },
+            "title": "Recent orders"
+          },
+          "title": "Recent orders",
+          "type": "table"
+        }
+      ]
+    },
+    "xk": {
+      "i18n": {},
+      "layout": {
+        "kind": "app",
+        "showNotifications": true
+      },
+      "locale": "en",
+      "user": {
+        "id": 1,
+        "name": "Admin User"
+      }
+    }
+  },
+  "url": "/admin",
+  "version": "c32b8e4965f418ad16eaebba1d4e960f"
+}

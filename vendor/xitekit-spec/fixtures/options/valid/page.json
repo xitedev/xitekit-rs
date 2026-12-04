@@ -1,0 +1,15 @@
+{
+  "cursor": "eyJpZCI6Mn0",
+  "hasMore": true,
+  "items": [
+    {
+      "label": "Acme",
+      "value": 1
+    },
+    {
+      "depth": 1,
+      "label": "Acme Parts",
+      "value": 2
+    }
+  ]
+}

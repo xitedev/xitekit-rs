@@ -1,0 +1,74 @@
+{
+  "effects": {
+    "db": {
+      "items": [
+        {
+          "id": 1,
+          "status": "published"
+        },
+        {
+          "id": 2,
+          "status": "published"
+        },
+        {
+          "id": 3,
+          "status": "published"
+        },
+        {
+          "id": 4,
+          "status": "archived"
+        },
+        {
+          "id": 5,
+          "status": "archived"
+        },
+        {
+          "id": 6,
+          "status": "published"
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "bodyFile": "expected.admin.rows.json",
+      "id": "list",
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
+      "id": "publish-published",
+      "status": 403
+    },
+    {
+      "id": "publish-foreign",
+      "status": 204
+    },
+    {
+      "body": {
+        "count": 6,
+        "showSelected": false
+      },
+      "id": "select-all",
+      "schema": "selection.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "progress": {
+          "done": 2,
+          "failed": 4,
+          "finished": true,
+          "total": 6
+        },
+        "runId": "run-1"
+      },
+      "id": "run",
+      "ignore": [
+        "/runId"
+      ],
+      "schema": "command.schema.json#/$defs/runStarted",
+      "status": 200
+    }
+  ]
+}

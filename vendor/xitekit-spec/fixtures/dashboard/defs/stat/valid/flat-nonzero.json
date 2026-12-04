@@ -1,0 +1,11 @@
+{
+  "delta": {
+    "direction": "flat",
+    "unit": "percent",
+    "value": "0.1"
+  },
+  "id": "visits",
+  "label": "Visits",
+  "type": "stat",
+  "value": 5120
+}

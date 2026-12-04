@@ -1,0 +1,593 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.3.0-alpha.0/schema/column.schema.json",
+  "title": "Column",
+  "description": "Table column (§2.2 v1.1). Ten primitives: `text`, `badge`, `relation`, `media`, `link`, `stack`, `actions`, `checkbox`, `drag_handle`, `component`. `text` takes a `format` from the registry; any column takes composable `decorations`. Legacy class names (IdColumn, MoneyColumn, ...) are server-side presets that expand to these primitives (docs/columns.md). There is no `html` type. A column the actor may not see is absent; a masked column stays with `masked: true` and is never sortable, filterable or searchable (§6a.2-3).",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/text"
+    },
+    {
+      "$ref": "#/$defs/badge"
+    },
+    {
+      "$ref": "#/$defs/relation"
+    },
+    {
+      "$ref": "#/$defs/media"
+    },
+    {
+      "$ref": "#/$defs/link"
+    },
+    {
+      "$ref": "#/$defs/stack"
+    },
+    {
+      "$ref": "#/$defs/actions"
+    },
+    {
+      "$ref": "#/$defs/checkbox"
+    },
+    {
+      "$ref": "#/$defs/dragHandle"
+    },
+    {
+      "$ref": "#/$defs/component"
+    }
+  ],
+  "$defs": {
+    "base": {
+      "title": "ColumnBase",
+      "type": "object",
+      "required": [
+        "type",
+        "name"
+      ],
+      "properties": {
+        "type": {
+          "enum": [
+            "text",
+            "badge",
+            "relation",
+            "media",
+            "link",
+            "stack",
+            "actions",
+            "checkbox",
+            "drag_handle",
+            "component"
+          ]
+        },
+        "name": {
+          "$ref": "common.schema.json#/$defs/name"
+        },
+        "title": {
+          "$ref": "common.schema.json#/$defs/plainText"
+        },
+        "titleIcon": {
+          "$ref": "common.schema.json#/$defs/icon"
+        },
+        "sortable": {
+          "description": "`true` sorts by `name`; a string names the sort key used in `sort=`.",
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "common.schema.json#/$defs/path"
+            }
+          ]
+        },
+        "filterable": {
+          "description": "`true` or the filter name used by quick filters from cells.",
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "common.schema.json#/$defs/name"
+            }
+          ]
+        },
+        "searchable": {
+          "type": "boolean"
+        },
+        "width": {
+          "description": "Relative width on a 12-column grid.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12
+        },
+        "class": {
+          "$ref": "common.schema.json#/$defs/cssClass"
+        },
+        "center": {
+          "type": "boolean"
+        },
+        "noWrap": {
+          "type": "boolean"
+        },
+        "bold": {
+          "type": "boolean"
+        },
+        "small": {
+          "type": "boolean"
+        },
+        "decorations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/decoration"
+          }
+        },
+        "masked": {
+          "description": "Cells arrive already masked; the raw value is never in the JSON. A masked column is not sortable, filterable or searchable and takes no `copy`, `link` or `quick_filter` decoration.",
+          "type": "boolean"
+        },
+        "mask": {
+          "$ref": "common.schema.json#/$defs/mask"
+        },
+        "revealable": {
+          "description": "The actor may call `POST {endpoint}/reveal {key, column}`; every call is audited.",
+          "type": "boolean"
+        },
+        "dependsOnSensitive": {
+          "description": "Sensitive columns this computed column derives from; it inherits their mask (§6a.4).",
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/name"
+          },
+          "uniqueItems": true
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "masked"
+            ],
+            "properties": {
+              "masked": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "mask"
+            ],
+            "properties": {
+              "sortable": {
+                "const": false
+              },
+              "filterable": {
+                "const": false
+              },
+              "searchable": {
+                "const": false
+              },
+              "decorations": {
+                "description": "A masked column must not offer decorations that copy, link or filter by the raw value.",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "not": {
+                        "enum": [
+                          "copy",
+                          "link",
+                          "quick_filter"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "revealable"
+            ],
+            "properties": {
+              "revealable": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "masked"
+            ],
+            "properties": {
+              "masked": {
+                "const": true
+              }
+            }
+          }
+        }
+      ]
+    },
+    "decoration": {
+      "title": "ColumnDecoration",
+      "description": "Composable presentation added to any column. Per-row values (href, tooltip text, popover) come in the cell.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "copy",
+                "tooltip",
+                "popover",
+                "link"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "icon"
+          ],
+          "properties": {
+            "kind": {
+              "const": "icon"
+            },
+            "icon": {
+              "$ref": "common.schema.json#/$defs/icon"
+            },
+            "position": {
+              "enum": [
+                "start",
+                "end"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "filter"
+          ],
+          "properties": {
+            "kind": {
+              "const": "quick_filter"
+            },
+            "filter": {
+              "$ref": "common.schema.json#/$defs/name"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "text"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "prefix",
+                "suffix"
+              ]
+            },
+            "text": {
+              "$ref": "common.schema.json#/$defs/plainText"
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "format": {
+      "title": "TextFormat",
+      "description": "Registry of `text` formats. Server-formatted values arrive in `cell.text`/`cell.formatted`; client-side formats (`date`, `datetime`, `time`, `number`, `money`, `phone`) may be re-rendered with Intl or libphonenumber from `cell.v`. `money` cells always carry `formatted`.",
+      "enum": [
+        "plain",
+        "id",
+        "number",
+        "percent",
+        "money",
+        "phone",
+        "email",
+        "uuid",
+        "date",
+        "datetime",
+        "time",
+        "boolean",
+        "enum"
+      ]
+    },
+    "formatOptions": {
+      "title": "TextFormatOptions",
+      "type": "object",
+      "properties": {
+        "pattern": {
+          "description": "CLDR date/time pattern for `date`, `datetime`, `time`.",
+          "type": "string",
+          "maxLength": 64
+        },
+        "precision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8
+        },
+        "hideSymbol": {
+          "type": "boolean"
+        },
+        "hideZero": {
+          "type": "boolean"
+        },
+        "showSign": {
+          "type": "boolean"
+        },
+        "asLink": {
+          "description": "`phone`: render as a `tel:` link; `email`: as `mailto:`.",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "text": {
+      "title": "TextColumn",
+      "type": "object",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "type": {
+          "const": "text"
+        },
+        "format": {
+          "$ref": "#/$defs/format"
+        },
+        "formatOptions": {
+          "$ref": "#/$defs/formatOptions"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "badge": {
+      "title": "BadgeColumn",
+      "description": "Colored label. Covers enum and state presets; per-row color comes in `cell.color`.",
+      "type": "object",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "type": {
+          "const": "badge"
+        },
+        "paintOverText": {
+          "type": "boolean"
+        },
+        "hideText": {
+          "type": "boolean"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "relation": {
+      "title": "RelationColumn",
+      "description": "Related record(s). Single: `cell.v` + `cell.href`. Many: `cell.items` + `cell.more`. `count: true` shows only the number.",
+      "type": "object",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "type": {
+          "const": "relation"
+        },
+        "many": {
+          "type": "boolean"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "count": {
+          "type": "boolean"
+        },
+        "icon": {
+          "$ref": "common.schema.json#/$defs/icon"
+        },
+        "modal": {
+          "$ref": "common.schema.json#/$defs/formRef"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "media": {
+      "title": "MediaColumn",
+      "description": "Image, gallery or downloadable file; `cell.media` holds the items.",
+      "type": "object",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "type": {
+          "const": "media"
+        },
+        "display": {
+          "enum": [
+            "image",
+            "gallery",
+            "file"
+          ]
+        },
+        "collection": {
+          "$ref": "common.schema.json#/$defs/name"
+        },
+        "thumbnail": {
+          "$ref": "common.schema.json#/$defs/name"
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "innerClass": {
+          "$ref": "common.schema.json#/$defs/cssClass"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "link": {
+      "title": "LinkColumn",
+      "description": "Link or button-styled link; `cell.href` is computed per row.",
+      "type": "object",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "type": {
+          "const": "link"
+        },
+        "target": {
+          "enum": [
+            "_self",
+            "_blank"
+          ]
+        },
+        "appearance": {
+          "enum": [
+            "link",
+            "button"
+          ]
+        },
+        "color": {
+          "$ref": "common.schema.json#/$defs/color"
+        },
+        "outline": {
+          "type": "boolean"
+        },
+        "modal": {
+          "$ref": "common.schema.json#/$defs/formRef"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "stack": {
+      "title": "StackColumn",
+      "description": "Several columns rendered in one cell. Child cells are keyed by child name in `rows[].cells`.",
+      "type": "object",
+      "required": [
+        "columns"
+      ],
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "type": {
+          "const": "stack"
+        },
+        "columns": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#"
+          }
+        },
+        "asRow": {
+          "type": "boolean"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "actions": {
+      "title": "ActionsColumn",
+      "description": "Row commands from `buttons.row`, filtered per row by `rows[].buttons`.",
+      "type": "object",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "type": {
+          "const": "actions"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "checkbox": {
+      "title": "CheckboxColumn",
+      "description": "Row selection; disabled where `rows[].selectable` is false.",
+      "type": "object",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "type": {
+          "const": "checkbox"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "dragHandle": {
+      "title": "DragHandleColumn",
+      "description": "Drag-sort handle; reorder calls are authorized per model and scope (§8.3.2).",
+      "type": "object",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "type": {
+          "const": "drag_handle"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "component": {
+      "title": "ComponentColumn",
+      "description": "The only way to custom markup (§8.2): a registered client component with JSON props. Per-row props come in `cell.props`.",
+      "type": "object",
+      "required": [
+        "component"
+      ],
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "type": {
+          "const": "component"
+        },
+        "component": {
+          "$ref": "common.schema.json#/$defs/componentName"
+        },
+        "props": {
+          "type": "object"
+        }
+      },
+      "unevaluatedProperties": false
+    }
+  }
+}

@@ -1,0 +1,119 @@
+//! Serde types and fluent builders for the [xitekit](https://github.com/xitedev/xitekit-spec)
+//! JSON contract, pinned to spec `0.3.0-alpha.0` at commit `0ed35ec` on the spec's `main`
+//! (see `spec.lock`).
+//!
+//! The crate has no web-framework dependency. It covers what a backend needs first:
+//!
+//! - forms and fields ([`Form`], [`Field`]) and the auth / profile presets ([`auth`]);
+//! - tables ([`Table`], [`Column`], [`Command`]) and table data ([`TableData`]);
+//! - shared props `xk` ([`SharedProps`]), layout ([`Layout`]) and menu ([`Menu`]);
+//! - error bodies for 403 / 404 ([`ErrorBody`]) and 422 ([`ValidationError`]);
+//! - money ([`Money`]: a `rust_decimal::Decimal` amount at the currency's ISO 4217 minor unit,
+//!   on the wire as a decimal string);
+//! - links ([`Href`]: the spec's href rule, checked when serialized);
+//! - dashboards ([`Dashboard`]: stat and table widgets);
+//! - the page props of the `Xitekit` Inertia component ([`Page`]: `schema`, `data`, `xk`,
+//!   `errors`).
+//!
+//! JSON keys are camelCase; optional fields are omitted when unset. Types whose schema has
+//! `additionalProperties: false` (or `unevaluatedProperties: false`) reject unknown keys.
+//! JSON numbers are safe integers only; fractions travel as canonical decimal strings, one
+//! encoding per figure (spec D19, [`number`]). Values that break a spec rule the types can check
+//! (an unsafe link, a hidden column's cell, an `auth.*` page outside the `auth` layout, ...) fail
+//! serialization instead of reaching the client.
+//!
+//! # Permissions
+//!
+//! Menu entries, commands, columns, fields and dashboard widgets can be gated with
+//! `.visible_if(bool)` or `.can("permission.code")`. Gated entries are removed before
+//! serialization, never sent with a hidden flag (spec §6a.2). `.can(..)` needs a call to
+//! `authorize(&permissions)` on the container first; serializing an unresolved `.can(..)` fails
+//! instead of leaking the entry. See [`Permissions`].
+//!
+//! ```
+//! use xitekit_core::{auth, Field, Form};
+//!
+//! let login = auth::login();
+//! let json = serde_json::to_value(&login).unwrap();
+//! assert_eq!(json["preset"], "auth.login");
+//!
+//! let contact = Form::new("public.contact", "/_xk/form/public.contact")
+//!     .title("Contact")
+//!     .field(Field::email("email").label("Email").required())
+//!     .field(Field::textarea("message").label("Message"));
+//! assert_eq!(serde_json::to_value(&contact).unwrap()["kind"], "form");
+//! ```
+
+mod access;
+pub mod auth;
+mod column;
+mod command;
+mod common;
+mod dashboard;
+mod envelope;
+mod error;
+mod field;
+mod form;
+mod layout;
+mod menu;
+mod money;
+pub mod number;
+mod page;
+mod search;
+mod serde_util;
+mod shared;
+mod table;
+mod table_data;
+
+pub use access::{Permissions, UnresolvedPermission};
+pub use column::{
+    Column, ColumnType, Decoration, DecorationPosition, LinkAppearance, TextFormat,
+    TextFormatOptions,
+};
+pub use command::{Command, CommandKind, CommandResponse, CommandScope};
+pub use common::{
+    Back, Badge, Breadcrumb, Can, ClientAction, Confirm, ConfirmDialog, FormRef, FormRefMode, Href,
+    InvalidHref, InvalidLocalHref, InvalidNavHref, Key, LocalHref, LockedState, Mask, MaskKind,
+    Media, ModalMode, ModalOptions, ModalSide, ModalWidth, NavHref, SchemaVersion, SelectOption,
+    Target, check_href, check_local_href, check_nav_href, computed_target, encode_local_href,
+    encode_uri_component, is_attr_name, is_command_key, is_css_class, is_endpoint, is_identifier,
+    is_name, is_path, is_sort_expression, path_segment, target_problem,
+};
+pub use dashboard::{
+    DEFAULT_GRID_COLS, Dashboard, DashboardKind, DeltaUnit, Direction, Grid, InvalidDashboard,
+    StatDelta, StatValue, StatWidget, TableFeatures, TableSource, TableWidgetResponse, Tone,
+    Widget, WidgetKind,
+};
+pub use envelope::Envelope;
+pub use error::{
+    ErrorBody, ValidationError, forbidden, join_messages, not_found, validation_error,
+};
+pub use field::{BooleanVariant, Field, FieldType, InputType};
+pub use form::{
+    Form, FormKind, FormMode, FormModel, FormPage, FormPreset, SaveResponse, SaveStatus,
+    SavedModel, Submit, SubmitMethod,
+};
+pub use layout::{Brand, Layout, LayoutKind, PageChrome, TopbarItem};
+pub use menu::{Menu, MenuDivider, MenuEntry, MenuGroup, MenuItem, MenuMethod};
+pub use money::{
+    Currency, ISO_4217_EDITION, InvalidMoney, MAX_PRECISION, Money, MoneyErrorKind, Phone,
+};
+pub use page::{
+    InvalidPage, Page, PageErrors, PageSchema, PartialProps, XITEKIT_COMPONENT,
+    XITEKIT_ERROR_COMPONENT,
+};
+pub use search::{SearchMode, SearchNormalizer, SearchRelation, SearchSpec, SearchStrategy};
+pub use shared::{
+    LocaleOption, NotificationSettings, SharedProps, SharedUser, Toast, ToastType, i18n_problem,
+    is_i18n_key, is_i18n_value,
+};
+pub use table::{
+    InvalidTableData, Pagination, PaginationMode, Table, TableButtons, TableKind, TableSort,
+};
+pub use table_data::{
+    Cell, CellFilter, CellItem, CellValue, FilterValue, IgnoreReason, IgnoredParam, Popover, Range,
+    Row, Scalar, SearchState, Selection, TableData, TableMeta,
+};
+
+/// Spec version these types implement (`spec.lock`).
+pub const SPEC_VERSION: &str = "0.3.0-alpha.0";

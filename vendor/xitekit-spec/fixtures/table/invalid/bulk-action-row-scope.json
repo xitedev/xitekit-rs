@@ -1,0 +1,25 @@
+{
+  "$v": 1,
+  "actions": [
+    {
+      "confirm": {
+        "danger": true,
+        "message": "It will be hidden from lists.",
+        "title": "Archive item?"
+      },
+      "key": "archive",
+      "kind": "action",
+      "scope": "row",
+      "title": "Archive"
+    }
+  ],
+  "columns": [
+    {
+      "name": "name",
+      "type": "text"
+    }
+  ],
+  "endpoint": "/_xk/table/admin.tags",
+  "id": "admin.tags",
+  "kind": "table"
+}

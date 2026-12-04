@@ -1,0 +1,35 @@
+# cargo-deny: `cargo deny check licenses` runs in CI.
+# Only licenses compatible with distributing this MIT-licensed workspace are allowed.
+
+[graph]
+all-features = true
+
+[licenses]
+version = 2
+confidence-threshold = 0.9
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "BSL-1.0",
+    "Unicode-3.0",
+    # Mozilla's CA root list data (webpki-root-certs), a permissive data license.
+    "CDLA-Permissive-2.0",
+]
+
+[licenses.private]
+# The workspace crates are `publish = false`; their license (MIT) is checked by CI's license-check.
+ignore = true
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

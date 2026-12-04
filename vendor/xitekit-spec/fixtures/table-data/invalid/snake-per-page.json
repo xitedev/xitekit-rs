@@ -1,0 +1,54 @@
+{
+  "meta": {
+    "filters": {
+      "brand_id": "3",
+      "createdAt": {
+        "from": "2026-01-01",
+        "to": "2026-01-31"
+      },
+      "tag": [
+        1,
+        2
+      ]
+    },
+    "ignored": [
+      {
+        "param": "filter[nope]",
+        "reason": "unknown"
+      },
+      {
+        "param": "sort",
+        "reason": "masked",
+        "value": "-phone"
+      }
+    ],
+    "last_page": 1,
+    "page": 1,
+    "per_page": 25,
+    "search": {
+      "fields": {},
+      "strict": false,
+      "term": "al"
+    },
+    "selection": {
+      "count": 0,
+      "showSelected": false
+    },
+    "sort": "-id",
+    "total": 1
+  },
+  "rows": [
+    {
+      "cells": {
+        "x": {
+          "class": "font-mono",
+          "color": "gray",
+          "icon": "i-heroicons-lock-closed",
+          "masked": true,
+          "v": "•••• •• 4567"
+        }
+      },
+      "key": 1
+    }
+  ]
+}

@@ -1,0 +1,916 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.3.0-alpha.0/schema/field.schema.json",
+  "title": "Field",
+  "description": "Field primitive (FieldSpec, §4.1, §8.12, §8.15). `type` selects the registered client component. A field the actor may not see is absent from the form; a view-only field is `readonly: true`; a masked field carries the mask string in `values` and any value sent for it is ignored on save (§6a.6). `visible: false` (the result of displayIf) means the field is neither validated nor saved.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/text"
+    },
+    {
+      "$ref": "#/$defs/textarea"
+    },
+    {
+      "$ref": "#/$defs/boolean"
+    },
+    {
+      "$ref": "#/$defs/select"
+    },
+    {
+      "$ref": "#/$defs/asyncSelect"
+    },
+    {
+      "$ref": "#/$defs/datetime"
+    },
+    {
+      "$ref": "#/$defs/time"
+    },
+    {
+      "$ref": "#/$defs/money"
+    },
+    {
+      "$ref": "#/$defs/phone"
+    },
+    {
+      "$ref": "#/$defs/checkbox"
+    },
+    {
+      "$ref": "#/$defs/radio"
+    },
+    {
+      "$ref": "#/$defs/richText"
+    },
+    {
+      "$ref": "#/$defs/markdown"
+    },
+    {
+      "$ref": "#/$defs/keyValue"
+    },
+    {
+      "$ref": "#/$defs/file"
+    },
+    {
+      "$ref": "#/$defs/mediaGallery"
+    },
+    {
+      "$ref": "#/$defs/tags"
+    },
+    {
+      "$ref": "#/$defs/textList"
+    },
+    {
+      "$ref": "#/$defs/component"
+    }
+  ],
+  "$defs": {
+    "base": {
+      "title": "FieldBase",
+      "type": "object",
+      "required": [
+        "type",
+        "name"
+      ],
+      "properties": {
+        "type": {
+          "enum": [
+            "text",
+            "textarea",
+            "boolean",
+            "select",
+            "async_select",
+            "datetime",
+            "time",
+            "money",
+            "phone",
+            "checkbox",
+            "radio",
+            "rich_text",
+            "markdown",
+            "key_value",
+            "file",
+            "media_gallery",
+            "tags",
+            "text_list",
+            "component"
+          ]
+        },
+        "name": {
+          "$ref": "common.schema.json#/$defs/name"
+        },
+        "label": {
+          "$ref": "common.schema.json#/$defs/plainText"
+        },
+        "help": {
+          "$ref": "common.schema.json#/$defs/inlineText"
+        },
+        "placeholder": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/plainText"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "disabled": {
+          "type": "boolean"
+        },
+        "readonly": {
+          "type": "boolean"
+        },
+        "visible": {
+          "description": "Result of displayIf. False: the field is not rendered, not validated and not saved.",
+          "type": "boolean"
+        },
+        "size": {
+          "$ref": "common.schema.json#/$defs/size"
+        },
+        "class": {
+          "$ref": "common.schema.json#/$defs/cssClass"
+        },
+        "attrs": {
+          "$ref": "common.schema.json#/$defs/attrs"
+        },
+        "rules": {
+          "description": "Client-side validation hints only; the server is the source of truth.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z_]+(:.+)?$"
+          }
+        },
+        "dependsOn": {
+          "description": "Fields whose change triggers `POST {endpoint}/resolve`.",
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/name"
+          },
+          "uniqueItems": true
+        },
+        "disableUntilDependenciesSet": {
+          "description": "Disable the field until every `dependsOn` field has a value. Without this flag a dependent field is never disabled implicitly.",
+          "type": "boolean"
+        },
+        "can": {
+          "$ref": "common.schema.json#/$defs/can"
+        },
+        "sensitive": {
+          "description": "The underlying value is sensitive. Combined with `masked` for actors without access to the raw value.",
+          "type": "boolean"
+        },
+        "masked": {
+          "description": "The value in `values` is already masked for this actor. The field is readonly and any submitted value is ignored.",
+          "type": "boolean"
+        },
+        "mask": {
+          "$ref": "common.schema.json#/$defs/mask"
+        },
+        "revealable": {
+          "description": "The actor may call `POST {endpoint}/reveal`; every call is audited.",
+          "type": "boolean"
+        },
+        "translatable": {
+          "description": "Locales of a translatable value. The value becomes `{locale: text}`; errors use `name.locale`.",
+          "anyOf": [
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "common.schema.json#/$defs/locale"
+              },
+              "uniqueItems": true
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "prepend": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/plainText"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "append": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/plainText"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "autocomplete": {
+          "description": "Explicit HTML autocomplete token (§8.6), e.g. `username`, `current-password`, `new-password`, `one-time-code`, `off`.",
+          "type": "string",
+          "pattern": "^[a-z0-9 -]+$"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "masked"
+            ],
+            "properties": {
+              "masked": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "mask",
+              "readonly"
+            ],
+            "properties": {
+              "readonly": {
+                "const": true
+              }
+            }
+          }
+        }
+      ]
+    },
+    "text": {
+      "title": "TextField",
+      "description": "Text input. `inputType: password` is never trimmed; `confirmation` expects `<name>_confirmation`; `currentPassword` marks a current-password check (§8.6).",
+      "type": "object",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        },
+        {
+          "if": {
+            "required": [
+              "inputType"
+            ],
+            "properties": {
+              "inputType": {
+                "const": "password"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "trim": {
+                "const": false
+              }
+            }
+          }
+        }
+      ],
+      "properties": {
+        "type": {
+          "const": "text"
+        },
+        "inputType": {
+          "enum": [
+            "text",
+            "email",
+            "url",
+            "tel",
+            "number",
+            "password",
+            "hidden",
+            "search"
+          ]
+        },
+        "min": {
+          "type": "number"
+        },
+        "max": {
+          "type": "number"
+        },
+        "step": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "minLength": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "maxLength": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "generator": {
+          "description": "Name of a server-side value generator (e.g. slug, random password).",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "trim": {
+          "type": "boolean"
+        },
+        "confirmation": {
+          "type": "boolean"
+        },
+        "currentPassword": {
+          "type": "boolean"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "textarea": {
+      "title": "TextareaField",
+      "type": "object",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "type": {
+          "const": "textarea"
+        },
+        "rows": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "maxLength": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "trim": {
+          "type": "boolean"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "boolean": {
+      "title": "BooleanField",
+      "description": "Single on/off value. A single checkbox is `variant: checkbox` (§8.12).",
+      "type": "object",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "type": {
+          "const": "boolean"
+        },
+        "variant": {
+          "enum": [
+            "switch",
+            "checkbox"
+          ]
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "select": {
+      "title": "SelectField",
+      "type": "object",
+      "required": [
+        "options"
+      ],
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "type": {
+          "const": "select"
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/option"
+          }
+        },
+        "multiple": {
+          "type": "boolean"
+        },
+        "searchable": {
+          "type": "boolean"
+        },
+        "nullable": {
+          "type": "boolean"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "asyncSelect": {
+      "title": "AsyncSelectField",
+      "description": "Options loaded from `GET {endpoint}/options/{source.options}` (exactly `endpoint + \"/options/\" + encodeURIComponent(String(source.options))`; the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`; D25). `selected` carries labels for the current value.",
+      "type": "object",
+      "required": [
+        "source"
+      ],
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "type": {
+          "const": "async_select"
+        },
+        "source": {
+          "$ref": "filter.schema.json#/$defs/source"
+        },
+        "multiple": {
+          "type": "boolean"
+        },
+        "tree": {
+          "type": "boolean"
+        },
+        "searchable": {
+          "type": "boolean"
+        },
+        "nullable": {
+          "type": "boolean"
+        },
+        "minInputLength": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "selected": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/option"
+          }
+        },
+        "search": {
+          "$ref": "search.schema.json"
+        },
+        "create": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/formRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "edit": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/formRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "datetime": {
+      "title": "DateTimeField",
+      "description": "Date or date-time picker. Values are `date` strings, or canonical UTC instants when `time` is true; `mode: range` values are `{from, to}`.",
+      "type": "object",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "type": {
+          "const": "datetime"
+        },
+        "time": {
+          "type": "boolean"
+        },
+        "format": {
+          "description": "Display pattern (Unicode CLDR date pattern).",
+          "type": "string",
+          "maxLength": 64
+        },
+        "timeFormat": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "mode": {
+          "enum": [
+            "single",
+            "range"
+          ]
+        },
+        "allowClear": {
+          "type": "boolean"
+        },
+        "min": {
+          "type": "string",
+          "format": "date"
+        },
+        "max": {
+          "type": "string",
+          "format": "date"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "time": {
+      "title": "TimeField",
+      "type": "object",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "type": {
+          "const": "time"
+        },
+        "allowClear": {
+          "type": "boolean"
+        },
+        "seconds": {
+          "type": "boolean"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "money": {
+      "title": "MoneyField",
+      "description": "Value is `{amount, currency}` (money.schema.json). `precision` allows a scale above the currency exponent.",
+      "type": "object",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "type": {
+          "const": "money"
+        },
+        "currency": {
+          "$ref": "money.schema.json#/$defs/currency"
+        },
+        "currencies": {
+          "description": "Currencies the user may pick; absent means `currency` is fixed.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "money.schema.json#/$defs/currency"
+          },
+          "uniqueItems": true
+        },
+        "precision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8
+        },
+        "min": {
+          "$ref": "money.schema.json#/$defs/amount"
+        },
+        "max": {
+          "$ref": "money.schema.json#/$defs/amount"
+        },
+        "step": {
+          "$ref": "money.schema.json#/$defs/amount"
+        },
+        "lazy": {
+          "type": "boolean"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "phone": {
+      "title": "PhoneField",
+      "description": "Value is `{number, country}` (phone.schema.json), where `country` is the region of the number itself. The field option `country` is only the default region for national input (`050 123 4567` with `UA`); it is not copied into the value.",
+      "type": "object",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "type": {
+          "const": "phone"
+        },
+        "country": {
+          "type": "string",
+          "pattern": "^[A-Z]{2}$",
+          "description": "Default region for input without a `+` prefix, ISO 3166-1 alpha-2."
+        },
+        "countries": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$"
+          },
+          "uniqueItems": true,
+          "description": "Regions offered in the country picker."
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "checkbox": {
+      "title": "CheckboxField",
+      "description": "Checkbox group (§8.12). A single checkbox is `boolean` with `variant: checkbox`.",
+      "type": "object",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "type": {
+          "const": "checkbox"
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/option"
+          }
+        },
+        "multiple": {
+          "type": "boolean"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "radio": {
+      "title": "RadioField",
+      "type": "object",
+      "required": [
+        "options"
+      ],
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "type": {
+          "const": "radio"
+        },
+        "options": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "common.schema.json#/$defs/option"
+          }
+        },
+        "inline": {
+          "type": "boolean"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "richText": {
+      "title": "RichTextField",
+      "description": "Rich text. The stored value is sanitized by the server.",
+      "type": "object",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "type": {
+          "const": "rich_text"
+        },
+        "toolbar": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-zA-Z0-9_-]*$"
+          }
+        },
+        "minHeight": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "markdown": {
+      "title": "MarkdownField",
+      "type": "object",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "type": {
+          "const": "markdown"
+        },
+        "initialEditType": {
+          "enum": [
+            "markdown",
+            "wysiwyg"
+          ]
+        },
+        "previewStyle": {
+          "enum": [
+            "tab",
+            "vertical"
+          ]
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "toolbarItems": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-zA-Z0-9_-]*$"
+            }
+          }
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "keyValue": {
+      "title": "KeyValueField",
+      "description": "Value is an object of string keys to string values.",
+      "type": "object",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "type": {
+          "const": "key_value"
+        },
+        "keyLabel": {
+          "$ref": "common.schema.json#/$defs/plainText"
+        },
+        "valueLabel": {
+          "$ref": "common.schema.json#/$defs/plainText"
+        },
+        "keyPlaceholder": {
+          "$ref": "common.schema.json#/$defs/plainText"
+        },
+        "valuePlaceholder": {
+          "$ref": "common.schema.json#/$defs/plainText"
+        },
+        "addLabel": {
+          "$ref": "common.schema.json#/$defs/plainText"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "file": {
+      "title": "FileField",
+      "description": "Upload via `POST {endpoint}/upload/{name}` (exactly `endpoint + \"/upload/\" + encodeURIComponent(String(name))`; the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`; D25) returns a temporary token; the value holds tokens and kept media ids.",
+      "type": "object",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "type": {
+          "const": "file"
+        },
+        "multiple": {
+          "type": "boolean"
+        },
+        "accept": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^([a-z]+/[a-z0-9.+*-]+|\\.[a-z0-9]+)$"
+          }
+        },
+        "maxSize": {
+          "description": "Bytes.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "existing": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/media"
+          }
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "mediaGallery": {
+      "title": "MediaGalleryField",
+      "type": "object",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "type": {
+          "const": "media_gallery"
+        },
+        "collection": {
+          "$ref": "common.schema.json#/$defs/name"
+        },
+        "sortable": {
+          "type": "boolean"
+        },
+        "maxFiles": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "existing": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/media"
+          }
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "tags": {
+      "title": "TagsField",
+      "description": "Provisional (marked ⚠ in §4.1). Value is an array of strings.",
+      "type": "object",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "type": {
+          "const": "tags"
+        },
+        "suggestions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "allowCreate": {
+          "type": "boolean"
+        },
+        "maxItems": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "textList": {
+      "title": "TextListField",
+      "description": "Provisional (marked ⚠ in §4.1). Value is an ordered array of strings.",
+      "type": "object",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "type": {
+          "const": "text_list"
+        },
+        "addLabel": {
+          "$ref": "common.schema.json#/$defs/plainText"
+        },
+        "maxItems": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "component": {
+      "title": "ComponentField",
+      "description": "Custom client component registered by name; props are JSON only.",
+      "type": "object",
+      "required": [
+        "component"
+      ],
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "type": {
+          "const": "component"
+        },
+        "component": {
+          "$ref": "common.schema.json#/$defs/componentName"
+        },
+        "props": {
+          "type": "object"
+        }
+      },
+      "unevaluatedProperties": false
+    }
+  }
+}

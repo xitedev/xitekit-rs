@@ -1,0 +1,8 @@
+{
+  "format": "id",
+  "name": "id",
+  "sortable": true,
+  "title": "ID",
+  "type": "text",
+  "width": 1
+}

@@ -1,0 +1,17 @@
+{
+  "allowlist": [
+    "brand.code"
+  ],
+  "enabled": true,
+  "fields": [
+    "name"
+  ],
+  "relations": [
+    {
+      "fields": [
+        "name"
+      ],
+      "path": "brand"
+    }
+  ]
+}
