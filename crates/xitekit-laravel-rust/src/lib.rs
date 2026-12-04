@@ -1,0 +1,145 @@
+//! [xitekit](https://github.com/xitedev/xitekit-spec) pages on
+//! [laravel-rust](https://github.com/laravel/rust-framework) 0.2.
+//!
+//! Everything goes through laravel-rust's own Inertia middleware
+//! (`inertia::middleware(HandleInertiaRequests)` in the `web` group): pages render with
+//! [`laravel::inertia::render`], so shared props, flash data, the `errors` bag, asset versioning
+//! and history encryption work as for any other page.
+//!
+//! - [`render`] turns a [`xitekit_core::Page`] into an Inertia page for the `Xitekit` component.
+//! - [`share`] builds the `xk` shared prop for `HandleInertiaRequests::share`.
+//! - [`forbidden`], [`not_found`] and [`invalid`] return `laravel::Error`s that the framework's
+//!   error handler renders as the spec bodies: 403 / 404 `{message}`, and 422
+//!   `{message, errors}` for JSON requests or a redirect back with the `errors` bag for Inertia
+//!   visits.
+//! - [`FormValues`] is a route middleware that accepts the xitekit save body `{values: {..}}`, so
+//!   laravel-rust validation (`Valid<T>`, `Auth::attempt`) reads the field names directly and
+//!   reports errors under them.
+//!
+//! ```no_run
+//! use laravel::inertia::{self, Props};
+//! use laravel::prelude::*;
+//! use xitekit_core::{auth, Page, SharedProps};
+//!
+//! #[laravel::auth::page(login)]
+//! pub async fn show_login() -> inertia::Page {
+//!     xitekit_laravel_rust::render(Page::form(auth::login()))
+//! }
+//!
+//! pub struct HandleInertiaRequests;
+//!
+//! impl inertia::Middleware for HandleInertiaRequests {
+//!     async fn share(&self, _request: &Request) -> laravel::Result<Props> {
+//!         Ok(xitekit_laravel_rust::share(&SharedProps::guest("en")))
+//!     }
+//! }
+//! ```
+
+use laravel::http::{Middleware, Next, Request, Response};
+use laravel::inertia::{self, Props};
+use laravel::validation::InvalidInput;
+use serde_json::Value;
+
+pub use xitekit_core;
+use xitekit_core::{Page, SharedProps, ValidationError};
+
+/// Name of the shared prop that carries [`SharedProps`].
+pub const SHARED_PROP: &str = "xk";
+
+/// Render a xitekit page with the `Xitekit` Inertia component.
+///
+/// The page props are `schema` and, for table pages, `table`; the middleware adds the shared
+/// props (`xk`) and `errors`. Serializing an entry gated with `.can(..)` that was not resolved
+/// with `authorize` fails the render with a server error instead of leaking the entry.
+#[track_caller]
+pub fn render(page: Page) -> inertia::Page {
+    inertia::render(page.component(), page)
+}
+
+/// Shared props for `HandleInertiaRequests::share`: `{xk: shared}`.
+#[must_use]
+pub fn share(shared: &SharedProps) -> Props {
+    let mut props = Props::new();
+    props.insert(SHARED_PROP, shared.clone());
+    props
+}
+
+/// A 403 error. Rendered as `{"message": ".."}` for JSON requests, as the Inertia error page
+/// when the middleware names one, and as the framework's error view otherwise.
+pub fn forbidden() -> laravel::Error {
+    laravel::abort_with(403, xitekit_core::forbidden().message)
+}
+
+/// A 404 error; see [`forbidden`].
+pub fn not_found() -> laravel::Error {
+    laravel::abort_with(404, xitekit_core::not_found().message)
+}
+
+/// A 422 error from a [`ValidationError`].
+///
+/// The framework renders it: JSON requests get `{message, errors}` with the same dotted keys;
+/// Inertia visits are redirected back with the keys in the `errors` prop. laravel-rust writes
+/// the first error as `message`, so [`ValidationError::message`] is not sent (see
+/// `docs/laravel-rust-gaps.md`).
+pub fn invalid(error: &ValidationError) -> laravel::Error {
+    let mut input = InvalidInput::new();
+    for (key, messages) in &error.errors {
+        for message in messages {
+            input.add(key.clone(), message.clone());
+        }
+    }
+    input.into()
+}
+
+/// Route middleware that accepts the xitekit save body (`form.schema.json#/$defs/saveRequest`).
+///
+/// The renderer posts `{values: {email, password, ..}, updatedAt?, locked?}`. This middleware
+/// moves the keys of `values` to the top level before the handler and its extractors read the
+/// input, so `Valid<Login>` and `Auth::attempt` see `email` and `password` and their errors use
+/// the field names the form declared (spec 422 keys, §5, Q7). A key in `values` replaces a
+/// top-level key with the same name. Bodies without a `values` object pass through unchanged.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct FormValues;
+
+impl Middleware for FormValues {
+    async fn handle(&self, mut request: Request, next: Next) -> laravel::Result<Response> {
+        request.transform_input(flatten_values);
+        Ok(next.run(request).await)
+    }
+}
+
+fn flatten_values(input: &mut serde_json::Map<String, Value>) {
+    if !matches!(input.get("values"), Some(Value::Object(_))) {
+        return;
+    }
+    if let Some(Value::Object(values)) = input.remove("values") {
+        input.extend(values);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn values_move_to_the_top_level() {
+        let mut input = json!({"values": {"email": "a@example.test", "remember": true}, "locked": {"token": "x"}});
+        flatten_values(input.as_object_mut().unwrap());
+        assert_eq!(
+            input,
+            json!({"email": "a@example.test", "remember": true, "locked": {"token": "x"}})
+        );
+
+        let mut plain = json!({"email": "a@example.test", "values": "x"});
+        flatten_values(plain.as_object_mut().unwrap());
+        assert_eq!(plain, json!({"email": "a@example.test", "values": "x"}));
+    }
+
+    #[test]
+    fn shared_props_use_the_xk_key() {
+        let props = share(&SharedProps::guest("en"));
+        assert_eq!(props.keys().collect::<Vec<_>>(), ["xk"]);
+    }
+}
