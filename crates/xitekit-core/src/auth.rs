@@ -8,6 +8,16 @@
 //! Covered: [`login`], [`forgot`], [`reset`], [`profile_edit`], [`profile_password`] and the
 //! [`LOGOUT`] endpoint (logout is an action, not a form). Register, verify and two-factor
 //! builders are deferred; their [`FormPreset`] values exist.
+//!
+//! Each builder matches its spec fixture (`fixtures/auth/valid/*.json`). `login` and
+//! `profile_password` carry English texts; `forgot`, `reset` and `profile_edit` carry no title or
+//! submit label, so the renderer takes them from its dictionaries (`auth.<preset>.title`,
+//! `auth.<preset>.submit`, decision D15). Set `.title(..)` / `.submit(..)` to send
+//! server-localized text instead.
+//!
+//! An `auth.*` page must render in the `auth` layout: [`Page::form`](crate::Page::form) records
+//! it ([`Page::layout`](crate::Page::layout)) and the framework adapter puts it in
+//! `xk.layout`.
 
 use serde::{Deserialize, Serialize};
 
@@ -70,20 +80,71 @@ pub fn login() -> Form {
         .submit("Sign in", SubmitMethod::Post)
 }
 
-/// `auth.forgot`: email to send a reset link to.
+/// Links under an auth form: where "Forgot your password?" and "Create an account" go. An
+/// absent link is not shown. Link texts come from the dictionaries
+/// (`auth.login.forgot_link`, `auth.login.register_link`).
+///
+/// **Provisional**, feature `provisional-auth-links`: spec 0.3.0-alpha.0 names the link texts
+/// but has no wire key for the URLs, and the form schema is closed. The shape here,
+/// `links: {forgot?, register?}` on the form, is a guess pending the spec (R2a questions).
+#[cfg(feature = "provisional-auth-links")]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AuthLinks {
+    /// Forgot-password page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub forgot: Option<String>,
+    /// Registration page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub register: Option<String>,
+}
+
+#[cfg(feature = "provisional-auth-links")]
+impl AuthLinks {
+    /// No links.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Link to the forgot-password page.
+    #[must_use]
+    pub fn forgot(mut self, href: impl Into<String>) -> Self {
+        self.forgot = Some(href.into());
+        self
+    }
+
+    /// Link to the registration page.
+    #[must_use]
+    pub fn register(mut self, href: impl Into<String>) -> Self {
+        self.register = Some(href.into());
+        self
+    }
+}
+
+#[cfg(feature = "provisional-auth-links")]
+impl Form {
+    /// Links under the form (provisional, feature `provisional-auth-links`).
+    #[must_use]
+    pub fn links(mut self, links: AuthLinks) -> Self {
+        self.links = Some(links).filter(|l| l.forgot.is_some() || l.register.is_some());
+        self
+    }
+}
+
+/// `auth.forgot`: email to send a reset link to. Matches `fixtures/auth/valid/forgot.json`.
 #[must_use]
 pub fn forgot() -> Form {
     Form::preset(FormPreset::Forgot, "auth.forgot", FORGOT)
-        .title("Forgot your password?")
         .field(Field::email("email").autocomplete("email").required())
-        .submit("Send reset link", SubmitMethod::Post)
+        .submit_method(SubmitMethod::Post)
 }
 
-/// `auth.reset`: new password for the reset `token` (sent back as a hidden field).
+/// `auth.reset`: new password for the reset `token` (sent back as a hidden field). Matches
+/// `fixtures/auth/valid/reset.json`.
 #[must_use]
 pub fn reset(token: impl Into<String>, email: impl Into<String>) -> Form {
     Form::preset(FormPreset::Reset, "auth.reset", RESET)
-        .title("Reset password")
         .field(Field::hidden("token"))
         .field(Field::email("email").autocomplete("username").required())
         .field(
@@ -95,29 +156,19 @@ pub fn reset(token: impl Into<String>, email: impl Into<String>) -> Form {
         .value("token", token.into())
         .value("email", email.into())
         .value("password_confirmation", "")
-        .submit("Reset password", SubmitMethod::Post)
+        .submit_method(SubmitMethod::Post)
 }
 
-/// `profile.edit`: name and email of the logged-in user.
+/// `profile.edit`: name and email of the logged-in user. Matches
+/// `fixtures/auth/valid/profile-edit.json`.
 #[must_use]
 pub fn profile_edit(name: impl Into<String>, email: impl Into<String>) -> Form {
     Form::preset(FormPreset::ProfileEdit, "profile.edit", PROFILE)
-        .title("Profile")
-        .field(
-            Field::text("name")
-                .label("Name")
-                .autocomplete("name")
-                .required(),
-        )
-        .field(
-            Field::email("email")
-                .label("Email")
-                .autocomplete("email")
-                .required(),
-        )
+        .field(Field::text("name").autocomplete("name").required())
+        .field(Field::email("email").autocomplete("email").required())
         .value("name", name.into())
         .value("email", email.into())
-        .submit("Save", SubmitMethod::Put)
+        .submit_method(SubmitMethod::Post)
 }
 
 /// `profile.password`: current and new password. Matches

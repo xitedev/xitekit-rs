@@ -16,13 +16,17 @@ use support::{UnitFixture, errors, read_json, unit_fixtures};
 use xitekit_core as xk;
 
 /// Invalid fixtures whose rule JSON Schema cannot express (the spec's `check:schema` enforces
-/// them in code, `scripts/validate.mjs` `semanticProblems`): SearchSpec keys that must be
-/// declared in `fields`, `exact` or a relation.
+/// them in code, `scripts/validate.mjs` / `scripts/lib.mjs`): SearchSpec keys that must be
+/// declared in `fields`, `exact` or a relation, and unique widget and embedded table ids on a
+/// dashboard. The dashboard rules are enforced by `xitekit_core::Dashboard` instead (see
+/// `types_reject_invalid_fixtures_they_can_see`).
 const SCHEMA_CANNOT_REJECT: &[&str] = &[
     "case/invalid/search-allowlist-undeclared.json",
     "search/invalid/allowlist-relation-undeclared.json",
     "search/invalid/allowlist-undeclared.json",
     "search/invalid/normalize-undeclared.json",
+    "dashboard/invalid/duplicate-table-id.json",
+    "dashboard/invalid/duplicate-widget-id.json",
 ];
 
 #[test]
@@ -72,6 +76,9 @@ fn covering_type(fixture: &UnitFixture) -> Option<Roundtrip> {
         ("auth", None) | ("form", None) => roundtrip::<xk::Form>,
         ("auth", Some("response")) => roundtrip::<xk::auth::AuthResponse>,
         ("envelope", None) => roundtrip::<xk::Envelope>,
+        ("dashboard", None) => roundtrip::<xk::Dashboard>,
+        ("dashboard", Some("stat")) => roundtrip::<xk::Widget>,
+        ("dashboard", Some("tableWidgetResponse")) => roundtrip::<xk::TableWidgetResponse>,
         ("field", None) => roundtrip::<xk::Field>,
         ("column", None) => roundtrip::<xk::Column>,
         ("command", None) => roundtrip::<xk::Command>,
@@ -138,11 +145,31 @@ const DEFERRED: &[(&str, &str)] = &[
     ),
 ];
 
+/// Fixtures the spec pins by name for backends (`REQUIRED_FIXTURES` in the spec's
+/// `scripts/validate.mjs`, plus the stat and lazy-table defs): they must round-trip here.
+const REQUIRED_ROUNDTRIP: &[&str] = &[
+    "auth/valid/login.json",
+    "auth/valid/forgot.json",
+    "auth/valid/reset.json",
+    "auth/valid/register.json",
+    "auth/valid/verify.json",
+    "auth/valid/profile-edit.json",
+    "auth/valid/profile-password.json",
+    "dashboard/valid/empty.json",
+    "dashboard/valid/lazy-table.json",
+    "dashboard/valid/overview.json",
+    "dashboard/defs/stat/valid/money.json",
+    "dashboard/defs/tableWidgetResponse/valid/recent-orders.json",
+    "layout/valid/auth.json",
+    "shared-props/valid/auth-page.json",
+];
+
 #[test]
 fn covered_fixtures_roundtrip() {
     let mut problems = Vec::new();
     let mut deferred_seen = BTreeSet::new();
     let mut covered = 0;
+    let mut roundtripped = BTreeSet::new();
     for fixture in unit_fixtures().into_iter().filter(|f| f.valid) {
         let Some(roundtrip) = covering_type(&fixture) else {
             continue;
@@ -151,7 +178,10 @@ fn covered_fixtures_roundtrip() {
         let original = read_json(&fixture.path);
         let result = roundtrip(&original);
         match (result, deferred) {
-            (Ok(output), None) if output == original => covered += 1,
+            (Ok(output), None) if output == original => {
+                covered += 1;
+                roundtripped.insert(fixture.rel.clone());
+            }
             (Ok(output), None) => problems.push(format!(
                 "{} changed in the roundtrip:\n{}",
                 fixture.rel,
@@ -176,13 +206,20 @@ fn covered_fixtures_roundtrip() {
             ));
         }
     }
+    for rel in REQUIRED_ROUNDTRIP {
+        if !roundtripped.contains(*rel) {
+            problems.push(format!("required fixture {rel} did not round-trip"));
+        }
+    }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
     assert!(covered >= 60, "only {covered} fixtures round-tripped");
 }
 
 /// Invalid fixtures that the Rust types reject on their own: unknown keys, wrong enums and
-/// kinds, number amounts. Rules that tie one key to another (`rows` only on `textarea`, money
-/// cells need a money `v`) are left to the schema: `Field`, `Column` and `Cell` are flat.
+/// kinds, number amounts, fractional numbers, dashboard rules (unique ids, one table source,
+/// lazy URLs under `/_xk/`, spans). Rules that tie one key to another (`rows` only on
+/// `textarea`) are left to the schema: `Field`, `Column` and `Cell` are flat. Not checked by
+/// the types: `href` schemes (`dashboard/invalid/javascript-href.json`).
 #[test]
 fn types_reject_invalid_fixtures_they_can_see() {
     let must_reject = [
@@ -212,6 +249,36 @@ fn types_reject_invalid_fixtures_they_can_see() {
         "shared-props/invalid/missing-locale.json",
         "envelope/invalid.json",
         "envelope/invalid-type.json",
+        "table-data/invalid/money-number.json",
+        "layout/invalid/auth-with-topbar-item-without-action.json",
+        "dashboard/defs/stat/invalid/masked.json",
+        "dashboard/defs/tableWidgetResponse/invalid/missing-data.json",
+        "dashboard/invalid/comma-decimal-value.json",
+        "dashboard/invalid/delta-bad-direction.json",
+        "dashboard/invalid/delta-negative-value.json",
+        "dashboard/invalid/delta-number-value.json",
+        "dashboard/invalid/delta-unknown-tone.json",
+        "dashboard/invalid/duplicate-table-id.json",
+        "dashboard/invalid/duplicate-widget-id.json",
+        "dashboard/invalid/formatted-stat.json",
+        "dashboard/invalid/grid-cols-too-large.json",
+        "dashboard/invalid/lowercase-currency.json",
+        "dashboard/invalid/masked-stat.json",
+        "dashboard/invalid/missing-widgets.json",
+        "dashboard/invalid/number-money-amount.json",
+        "dashboard/invalid/snake-case-embedded-table.json",
+        "dashboard/invalid/snake-case-key.json",
+        "dashboard/invalid/span-too-large.json",
+        "dashboard/invalid/span-zero.json",
+        "dashboard/invalid/stat-without-label.json",
+        "dashboard/invalid/table-and-url.json",
+        "dashboard/invalid/table-without-data.json",
+        "dashboard/invalid/table-without-source.json",
+        "dashboard/invalid/unknown-key.json",
+        "dashboard/invalid/unknown-widget-type.json",
+        "dashboard/invalid/url-absolute.json",
+        "dashboard/invalid/url-outside-xk.json",
+        "dashboard/invalid/wrong-kind.json",
     ];
     let fixtures = unit_fixtures();
     let mut problems = Vec::new();

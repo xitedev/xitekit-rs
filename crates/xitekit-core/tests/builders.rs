@@ -5,12 +5,14 @@ mod support;
 use rust_decimal::Decimal;
 use serde_json::{Value, json};
 use support::{assert_valid, read_json, spec_dir};
+use xitekit_core::number::MAX_SAFE_INTEGER;
 use xitekit_core::{
     Badge, Breadcrumb, Cell, Column, Command, Currency, Field, Form, FormRef, Layout, Menu,
     MenuDivider, MenuGroup, MenuItem, MenuMethod, Money, Page, PageSchema, Row, SearchSpec,
     SelectOption, SharedProps, SharedUser, Table, TableData, TableMeta, TextFormat, Toast,
     ToastType, auth, forbidden, not_found, validation_error,
 };
+use xitekit_core::{Dashboard, Direction, StatDelta, TableWidgetResponse, Tone, Widget};
 
 fn to_json<T: serde::Serialize>(value: &T) -> Value {
     serde_json::to_value(value).expect("serializes")
@@ -36,18 +38,56 @@ fn profile_password_preset_is_the_spec_fixture() {
 }
 
 #[test]
-fn other_presets_follow_the_preset_rules() {
-    for form in [
-        auth::forgot(),
-        auth::reset("t0ken-0123456789", "demo@example.com"),
-        auth::profile_edit("Demo Admin", "admin@example.test"),
+fn other_presets_are_the_spec_fixtures() {
+    for (form, rel) in [
+        (auth::forgot(), "auth/valid/forgot.json"),
+        (
+            auth::reset("example-reset-token", "user@example.com"),
+            "auth/valid/reset.json",
+        ),
+        (
+            auth::profile_edit("Example User", "user@example.com"),
+            "auth/valid/profile-edit.json",
+        ),
     ] {
         let json = to_json(&form);
+        assert_eq!(json, fixture(rel), "{rel}");
         assert_valid("auth", None, &json);
         assert_valid("form", None, &json);
-        assert_eq!(json["mode"], "page");
-        assert!(json["endpoint"].as_str().unwrap().starts_with("/_xk/"));
     }
+}
+
+#[test]
+fn auth_presets_force_the_auth_layout() {
+    let app = SharedProps::app(
+        "en",
+        SharedUser::new(1, "Demo Admin"),
+        Menu::new().item(MenuItem::new("dashboard", "Dashboard", "/dashboard")),
+    )
+    .layout(Layout::app());
+    for page in [
+        Page::form(auth::login()),
+        Page::form(auth::forgot()),
+        Page::form(auth::reset("t", "")),
+    ] {
+        assert_eq!(page.layout(), Some(Layout::auth()));
+        let shared = to_json(&SharedProps::guest("en").for_page(&page));
+        assert_eq!(shared["layout"], json!({"kind": "auth"}));
+        assert_valid("shared-props", None, &shared);
+        // A layout set by the app is overridden too.
+        assert_eq!(
+            to_json(&app.clone().for_page(&page))["layout"]["kind"],
+            "auth"
+        );
+    }
+    let profile = Page::form(auth::profile_password());
+    assert_eq!(profile.layout(), None);
+    assert_eq!(to_json(&app.for_page(&profile))["layout"]["kind"], "app");
+    assert_valid(
+        "layout",
+        None,
+        &to_json(&Layout::auth().brand("Admin", "/")),
+    );
 }
 
 #[test]
@@ -344,47 +384,258 @@ fn page_inside_the_envelope_validates() {
     assert_valid("envelope", None, &envelope);
 }
 
-#[cfg(feature = "provisional-dashboard")]
-#[test]
-fn provisional_dashboard_shape() {
-    use xitekit_core::provisional::dashboard::{Dashboard, Widget};
-
-    let dashboard = Dashboard::new("dashboard")
-        .title("Dashboard")
-        .widget(
-            Widget::stat("Items", 2_i64)
-                .icon("i-heroicons-cube")
-                .href("/admin/items"),
-        )
-        .widget(
-            Widget::stat(
-                "Revenue",
-                Money::new(Decimal::new(125_000, 2), Currency::UAH),
+fn recent_orders() -> (Table, TableData) {
+    let table = Table::new("admin.dashboard.recent-orders")
+        .title("Recent orders")
+        .column(Column::formatted("id", TextFormat::Id).title("ID"))
+        .column(Column::text("number").title("Number"))
+        .column(Column::badge("status").title("Status"))
+        .column(Column::formatted("total", TextFormat::Money).title("Total"))
+        .per_page(5);
+    let order = |id: i64, status: &str, text: &str, color: &str, total: &str, shown: &str| {
+        Row::new(id)
+            .cell("id", Cell::new(id))
+            .cell("number", Cell::new(format!("ORD-{id:04}")))
+            .cell("status", Cell::new(status).text(text).color(color))
+            .cell(
+                "total",
+                Cell::money(Money::parse(total, "USD").unwrap(), shown),
             )
-            .delta(Decimal::new(125, 1), "up", "positive"),
+    };
+    let data = TableData::new(
+        vec![
+            order(42, "paid", "Paid", "success", "120.00", "$120.00"),
+            order(41, "pending", "Pending", "warning", "75.50", "$75.50"),
+        ],
+        TableMeta::paginate(1, 5, 2).sort("-id"),
+    );
+    (table, data)
+}
+
+#[test]
+fn dashboard_builder_is_the_spec_overview_fixture() {
+    let (table, data) = recent_orders();
+    let revenue = Money::new(Decimal::new(1_025_000, 2), Currency::USD);
+    let dashboard = Dashboard::new("admin.dashboard")
+        .title("Dashboard")
+        .description("Key figures for the last 30 days.")
+        .grid(12)
+        .widget(Widget::stat("orders-today", "Orders today", 128).span(3))
+        .widget(
+            Widget::stat("conversion", "Conversion rate", Decimal::new(375, 2))
+                .delta(
+                    StatDelta::up(Decimal::new(125, 1))
+                        .tone(Tone::Success)
+                        .percent(),
+                )
+                .span(3),
         )
-        .widget(Widget::stat("Tenants", 7_i64).can("admin.tenants.manage"))
-        .widget(Widget::table(demo_table()))
-        .authorize(&["admin.items.manage"][..]);
+        .widget(
+            Widget::stat("revenue", "Revenue", revenue)
+                .delta(StatDelta::down(Decimal::new(43_000, 2)).tone(Tone::Danger))
+                .span(3),
+        )
+        .widget(
+            Widget::stat("active-customers", "Active customers", 2048)
+                .delta(StatDelta::flat(Decimal::ZERO).percent())
+                .span(3),
+        )
+        .widget(
+            Widget::stat("open-tickets", "Open tickets", 7)
+                .delta(StatDelta::up(Decimal::TWO).tone(Tone::Warning))
+                .href("/admin/tickets?filter[status]=open")
+                .icon("i-heroicons-lifebuoy")
+                .span(4),
+        )
+        .widget(
+            Widget::table("recent-orders", table, data)
+                .title("Recent orders")
+                .span(8),
+        );
     let json = to_json(&dashboard);
-    assert_eq!(json["kind"], "dashboard");
-    let widgets = json["widgets"].as_array().unwrap();
-    assert_eq!(widgets.len(), 3);
-    assert_eq!(
-        widgets[0],
-        json!({"type": "stat", "label": "Items", "value": 2, "icon": "i-heroicons-cube", "href": "/admin/items"})
-    );
-    assert_eq!(
-        widgets[1]["value"],
-        json!({"amount": "1250.00", "currency": "UAH"})
-    );
-    assert_eq!(
-        widgets[1]["delta"],
-        json!({"value": "12.5", "direction": "up", "tone": "positive"})
-    );
-    assert_eq!(widgets[2]["type"], "table");
-    // The embedded table is a spec table schema.
-    assert_valid("table", None, &widgets[2]["table"]);
+    assert_eq!(json, fixture("dashboard/valid/overview.json"));
+    assert_valid("dashboard", None, &json);
+
     let page = Page::dashboard(dashboard).to_props().unwrap();
     assert_eq!(page["schema"]["kind"], "dashboard");
+    assert!(
+        page.get("table").is_none(),
+        "widget data stays in the schema"
+    );
+}
+
+#[test]
+fn lazy_table_widget_and_its_response() {
+    let dashboard = Dashboard::new("admin.dashboard").widget(
+        Widget::lazy_table(
+            "top-products",
+            "/_xk/dashboard/admin.dashboard/widgets/top-products",
+        )
+        .title("Top products")
+        .span(6),
+    );
+    let json = to_json(&dashboard);
+    assert_valid("dashboard", None, &json);
+    assert_eq!(
+        json["widgets"][0],
+        json!({"type": "table", "id": "top-products", "title": "Top products", "span": 6,
+               "url": "/_xk/dashboard/admin.dashboard/widgets/top-products"})
+    );
+
+    let (table, data) = recent_orders();
+    let response = to_json(&TableWidgetResponse { table, data });
+    assert_eq!(
+        response,
+        fixture("dashboard/defs/tableWidgetResponse/valid/recent-orders.json")
+    );
+    assert_valid("dashboard", Some("tableWidgetResponse"), &response);
+}
+
+#[test]
+fn dashboard_widgets_are_gated_like_other_entries() {
+    let (table, data) = recent_orders();
+    let build = || {
+        Dashboard::new("admin.dashboard")
+            .widget(Widget::stat("orders", "Orders", 3))
+            .widget(Widget::stat("margin", "Margin", Decimal::new(1, 1)).can("admin.finance.view"))
+            .widget(Widget::stat("hidden", "Hidden", 0).visible_if(false))
+            .widget(
+                Widget::table("recent-orders", table.clone(), data.clone())
+                    .can("admin.orders.view"),
+            )
+    };
+    // Unresolved permissions fail instead of leaking.
+    assert!(serde_json::to_value(build()).is_err());
+
+    let viewer = to_json(&build().authorize(&["admin.orders.view"][..]));
+    let ids: Vec<_> = viewer["widgets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|w| w["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["orders", "recent-orders"]);
+    assert_valid("dashboard", None, &viewer);
+
+    // Nothing visible is an empty dashboard, not an error.
+    let none: &[&str] = &[];
+    let empty = Dashboard::new("admin.dashboard")
+        .widget(Widget::stat("margin", "Margin", 1).can("admin.finance.view"))
+        .authorize(none);
+    let json = to_json(&empty);
+    assert_eq!(json["widgets"], json!([]));
+    assert_valid("dashboard", None, &json);
+}
+
+#[test]
+fn dashboard_rules_fail_serialization() {
+    let dup = Dashboard::new("d")
+        .widget(Widget::stat("a", "A", 1))
+        .widget(Widget::stat("a", "B", 2));
+    assert!(serde_json::to_value(&dup).is_err());
+
+    // A hidden duplicate is not sent, so it does not count.
+    let hidden_dup = Dashboard::new("d")
+        .widget(Widget::stat("a", "A", 1))
+        .widget(Widget::stat("a", "B", 2).visible_if(false));
+    assert_valid("dashboard", None, &to_json(&hidden_dup));
+
+    let (table, data) = recent_orders();
+    let dup_table = Dashboard::new("d")
+        .widget(Widget::table("one", table.clone(), data.clone()))
+        .widget(Widget::table("two", table, data));
+    assert!(serde_json::to_value(&dup_table).is_err());
+
+    for bad in [
+        Dashboard::new("d").widget(Widget::lazy_table("w", "/api/widgets/w")),
+        Dashboard::new("d").widget(Widget::lazy_table("w", "/_xk/w?x=1")),
+        Dashboard::new("d").widget(Widget::lazy_table("w", "https://example.com/_xk/w")),
+        Dashboard::new("d").widget(Widget::stat("w", "W", 1).span(0)),
+        Dashboard::new("d").widget(Widget::stat("w", "W", 1).span(13)),
+        Dashboard::new("d").grid(13),
+        Dashboard::new("d").widget(
+            Widget::stat("w", "W", 1).delta(StatDelta::new(Decimal::NEGATIVE_ONE, Direction::Up)),
+        ),
+    ] {
+        assert!(serde_json::to_value(&bad).is_err(), "{bad:?}");
+    }
+}
+
+#[test]
+fn stat_deltas_and_values() {
+    let delta = StatDelta::change(Decimal::new(-430, 0)).tone(Tone::Danger);
+    assert_eq!(
+        to_json(&delta),
+        json!({"value": "430", "direction": "down", "tone": "danger"})
+    );
+    assert_eq!(StatDelta::change(Decimal::ZERO).direction, Direction::Flat);
+    assert_eq!(StatDelta::change(Decimal::ONE).direction, Direction::Up);
+
+    let big = Dashboard::new("d")
+        .widget(Widget::stat("max", "Max", MAX_SAFE_INTEGER))
+        .widget(Widget::stat("over", "Over", MAX_SAFE_INTEGER + 1))
+        .widget(Widget::stat("u", "U", u64::MAX));
+    let json = to_json(&big);
+    assert_eq!(json["widgets"][0]["value"], json!(MAX_SAFE_INTEGER));
+    assert_eq!(json["widgets"][1]["value"], "9007199254740992");
+    assert_eq!(json["widgets"][2]["value"], u64::MAX.to_string());
+    assert_valid("dashboard", None, &json);
+}
+
+#[test]
+fn only_safe_integers_reach_the_wire() {
+    // Typed values: large integers and decimals become strings.
+    let row = Row::new(u64::MAX)
+        .cell("big", Cell::new(i64::MIN))
+        .cell("ratio", Cell::new(Decimal::new(15, 1)))
+        .cell("count", Cell::new(42_u32));
+    let json = to_json(&row);
+    assert_eq!(json["key"], u64::MAX.to_string());
+    assert_eq!(json["cells"]["big"]["v"], i64::MIN.to_string());
+    assert_eq!(json["cells"]["ratio"]["v"], "1.5");
+    assert_eq!(json["cells"]["count"]["v"], 42);
+
+    // Free-form JSON: a float or an unsafe integer fails serialization.
+    let float = Form::new("f", "/_xk/form/f")
+        .field(Field::text("x"))
+        .value("x", 1.5);
+    assert!(serde_json::to_value(&float).is_err());
+    let unsafe_int = Form::new("f", "/_xk/form/f")
+        .field(Field::text("x"))
+        .value("x", MAX_SAFE_INTEGER + 1);
+    assert!(serde_json::to_value(&unsafe_int).is_err());
+    let fine = Form::new("f", "/_xk/form/f")
+        .field(Field::number("x").min(0).max(100).step(5))
+        .value("x", MAX_SAFE_INTEGER);
+    assert_valid("form", None, &to_json(&fine));
+
+    // Counters too.
+    let mut meta = TableMeta::paginate(1, 25, 3);
+    meta.total = u64::MAX;
+    assert!(serde_json::to_value(&meta).is_err());
+
+    // And deserializing rejects what serializing would not send.
+    assert!(serde_json::from_value::<Cell>(json!({"v": 1.5})).is_err());
+    assert!(
+        serde_json::from_value::<Field>(
+            json!({"type": "text", "name": "x", "inputType": "number", "step": 0.5})
+        )
+        .is_err()
+    );
+}
+
+#[cfg(feature = "provisional-auth-links")]
+#[test]
+fn provisional_auth_links() {
+    use xitekit_core::auth::AuthLinks;
+
+    let login = auth::login().links(AuthLinks::new().forgot("/forgot-password"));
+    let json = to_json(&login);
+    assert_eq!(json["links"], json!({"forgot": "/forgot-password"}));
+    // Not in spec 0.3.0-alpha.0: the closed form schema rejects the key.
+    assert!(!support::errors("auth", None, &json).is_empty());
+
+    // No links: nothing is sent and the form stays the spec fixture.
+    let plain = to_json(&auth::login().links(AuthLinks::new()));
+    assert_eq!(plain, fixture("auth/valid/login.json"));
 }

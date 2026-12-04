@@ -10,8 +10,10 @@ wire_enum! {
     pub enum LayoutKind {
         /// Signed-in application layout (sidebar, topbar).
         App = "app",
-        /// Guest layout.
+        /// Public pages that are not auth pages.
         Guest = "guest",
+        /// `auth.*` preset pages: a centered card without app navigation (D15).
+        Auth = "auth",
     }
 }
 
@@ -84,6 +86,12 @@ impl Layout {
     #[must_use]
     pub fn guest() -> Self {
         Self::new(LayoutKind::Guest)
+    }
+
+    /// The `auth` layout, for `auth.*` preset forms (sign in, forgot and reset password).
+    #[must_use]
+    pub fn auth() -> Self {
+        Self::new(LayoutKind::Auth)
     }
 
     fn new(kind: LayoutKind) -> Self {

@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::common::Key;
 use crate::layout::{Layout, PageChrome};
 use crate::menu::Menu;
+use crate::number::{checked, safe_u64_opt};
 use crate::serde_util::{present, wire_enum};
 
 /// The signed-in user as pages see it.
@@ -76,7 +77,8 @@ pub struct Toast {
     #[serde(
         default,
         deserialize_with = "present",
-        skip_serializing_if = "Option::is_none"
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "checked"
     )]
     pub timeout: Option<Option<u64>>,
 }
@@ -113,7 +115,11 @@ impl Toast {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct NotificationSettings {
     /// Poll interval, at least 1000 ms.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "safe_u64_opt"
+    )]
     pub poll_ms: Option<u64>,
     /// Broadcast channel.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -204,6 +210,17 @@ impl SharedProps {
     #[must_use]
     pub fn layout(mut self, layout: Layout) -> Self {
         self.layout = Some(layout);
+        self
+    }
+
+    /// Apply the layout `page` requires ([`Page::layout`](crate::Page::layout)): `auth` for
+    /// `auth.*` presets, whatever layout was set before. For adapters that build `xk` per page;
+    /// `xitekit-laravel-rust` sets `xk.layout` in `render` instead.
+    #[must_use]
+    pub fn for_page(mut self, page: &crate::Page) -> Self {
+        if let Some(layout) = page.layout() {
+            self.layout = Some(layout);
+        }
         self
     }
 

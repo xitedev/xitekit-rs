@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
+use crate::number::{SafeInt, checked, int_or_string, safe_u64_opt};
 use crate::serde_util::wire_enum;
 
 /// The contract generation marker `$v`, always `1`.
@@ -29,30 +30,31 @@ impl<'de> Deserialize<'de> for SchemaVersion {
 }
 
 /// Primary key of a row or model: an integer or a non-empty string.
+///
+/// Integers beyond ±(2^53 − 1) become string keys (see [`crate::number`]).
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Key {
-    /// Integer key.
-    Int(i64),
+    /// Integer key, a safe integer.
+    Int(SafeInt),
     /// String key (1..=191 characters).
     Str(String),
 }
 
-impl From<i64> for Key {
-    fn from(value: i64) -> Self {
+macro_rules! key_from_int {
+    ($($t:ty),*) => {$(
+        impl From<$t> for Key {
+            fn from(value: $t) -> Self {
+                int_or_string(value).map_or_else(Self::Str, Self::Int)
+            }
+        }
+    )*};
+}
+key_from_int!(i8, i16, i32, i64, u8, u16, u32, u64, isize, usize);
+
+impl From<SafeInt> for Key {
+    fn from(value: SafeInt) -> Self {
         Self::Int(value)
-    }
-}
-
-impl From<i32> for Key {
-    fn from(value: i32) -> Self {
-        Self::Int(value.into())
-    }
-}
-
-impl From<u32> for Key {
-    fn from(value: u32) -> Self {
-        Self::Int(value.into())
     }
 }
 
@@ -141,6 +143,7 @@ impl Badge {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SelectOption {
     /// String, integer or boolean.
+    #[serde(serialize_with = "checked")]
     pub value: serde_json::Value,
     /// Text.
     pub label: String,
@@ -350,7 +353,11 @@ pub struct FormRef {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode: Option<FormRefMode>,
     /// Prefill map; `$q` is the current search text.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "checked"
+    )]
     pub fill: Option<BTreeMap<String, serde_json::Value>>,
 }
 
@@ -411,7 +418,11 @@ pub struct Media {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mime: Option<String>,
     /// Bytes.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "safe_u64_opt"
+    )]
     pub size: Option<u64>,
 }
 

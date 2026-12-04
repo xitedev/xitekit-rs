@@ -156,7 +156,7 @@ impl Money {
     }
 }
 
-fn parse_amount(text: &str) -> Result<Decimal, InvalidMoney> {
+pub(crate) fn parse_amount(text: &str) -> Result<Decimal, InvalidMoney> {
     let invalid = || InvalidMoney(format!("`{text}` is not a plain decimal amount"));
     let unsigned = text.strip_prefix('-').unwrap_or(text);
     let (int, frac) = match unsigned.split_once('.') {

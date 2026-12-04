@@ -1,17 +1,22 @@
 //! Props of the `Xitekit` Inertia page component.
 //!
-//! The renderer (`xitekit-vue`) mounts one Inertia component, `Xitekit`, with the props
-//! `schema` (a page schema with `kind`), `xk` (shared props, usually shared by the Inertia
-//! middleware) and `errors` (added by the Inertia adapter). A table's data travels in the prop
-//! `table` (`{rows, meta}`), so `only: ['table']` reloads data without the schema (§1.2).
-//! Error pages use the `XitekitError` component with `status` and `message`.
+//! Every kind renders with one Inertia component, `Xitekit`, and the props `schema` (the page
+//! payload: a form, table or dashboard with its `kind`), `xk` (shared props, usually shared by
+//! the Inertia middleware) and `errors` (added by the Inertia adapter). Dashboards carry the data
+//! of their table widgets inside `schema`. A table *page* needs its rows outside the cached
+//! schema; they travel in the prop `table` (`{rows, meta}`), so `only: ['table']` reloads data
+//! without the schema (§1.2; see the R2a questions). Error pages use the `XitekitError`
+//! component with `status` and `message`.
+//!
+//! [`Page::layout`] is the layout the page requires: `auth` for `auth.*` preset forms (D15).
+//! Adapters put it in `xk.layout`, over the layout the middleware shares.
 
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
 
+use crate::dashboard::Dashboard;
 use crate::form::Form;
-#[cfg(feature = "provisional-dashboard")]
-use crate::provisional::dashboard::Dashboard;
+use crate::layout::Layout;
 use crate::table::Table;
 use crate::table_data::TableData;
 
@@ -28,8 +33,7 @@ pub enum PageSchema {
     Form(Form),
     /// `kind: table`.
     Table(Table),
-    /// `kind: dashboard`. Provisional, feature `provisional-dashboard`.
-    #[cfg(feature = "provisional-dashboard")]
+    /// `kind: dashboard`.
     Dashboard(Dashboard),
 }
 
@@ -44,7 +48,6 @@ impl<'de> Deserialize<'de> for PageSchema {
         let parsed = match kind.as_str() {
             "form" => serde_json::from_value(value).map(Self::Form),
             "table" => serde_json::from_value(value).map(Self::Table),
-            #[cfg(feature = "provisional-dashboard")]
             "dashboard" => serde_json::from_value(value).map(Self::Dashboard),
             other => return Err(D::Error::custom(format!("unknown page kind `{other}`"))),
         };
@@ -91,9 +94,7 @@ impl Page {
         }
     }
 
-    /// A dashboard page (provisional, feature `provisional-dashboard`). Add the data of its
-    /// table widget with [`data`](Self::data).
-    #[cfg(feature = "provisional-dashboard")]
+    /// A dashboard page. Table widgets carry their own data.
     #[must_use]
     pub fn dashboard(dashboard: Dashboard) -> Self {
         Self {
@@ -107,6 +108,29 @@ impl Page {
     pub fn data(mut self, data: TableData) -> Self {
         self.table = Some(data);
         self
+    }
+
+    /// The layout this page must render in, over the shared one: `auth` for a form with an
+    /// `auth.*` preset (spec D15: servers send `auth` for auth presets), `None` otherwise.
+    ///
+    /// ```
+    /// use xitekit_core::{auth, LayoutKind, Page};
+    ///
+    /// assert_eq!(Page::form(auth::login()).layout().unwrap().kind, LayoutKind::Auth);
+    /// assert!(Page::form(auth::profile_password()).layout().is_none());
+    /// ```
+    #[must_use]
+    pub fn layout(&self) -> Option<Layout> {
+        match &self.schema {
+            PageSchema::Form(form)
+                if form
+                    .preset
+                    .is_some_and(|preset| preset.as_str().starts_with("auth.")) =>
+            {
+                Some(Layout::auth())
+            }
+            _ => None,
+        }
     }
 
     /// The Inertia component, `Xitekit`.

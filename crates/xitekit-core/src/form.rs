@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize, Serializer};
 use crate::access::{Permissions, visible};
 use crate::common::{Back, Breadcrumb, Can, Key, LockedState, ModalOptions, SchemaVersion};
 use crate::field::Field;
+use crate::number::checked;
 use crate::serde_util::{present, wire_enum};
 
 wire_enum! {
@@ -160,6 +161,12 @@ pub struct Form {
     /// i18n namespace.
     #[serde(default)]
     pub i18n: Option<String>,
+    /// Links under an auth form (`forgot`, `register`). **Provisional**, feature
+    /// `provisional-auth-links`: spec 0.3.0-alpha.0 has no wire key for them and the form
+    /// schema is closed, so a form with links does not validate against the pinned spec.
+    #[cfg(feature = "provisional-auth-links")]
+    #[serde(default)]
+    pub links: Option<crate::auth::AuthLinks>,
 }
 
 impl Form {
@@ -184,6 +191,8 @@ impl Form {
             can: None,
             locked: None,
             i18n: None,
+            #[cfg(feature = "provisional-auth-links")]
+            links: None,
         }
     }
 
@@ -266,6 +275,18 @@ impl Form {
         self
     }
 
+    /// Submit with `method` and no label: preset forms then take the label from the
+    /// dictionaries (`auth.<preset>.submit`, D15).
+    #[must_use]
+    pub fn submit_method(mut self, method: SubmitMethod) -> Self {
+        self.submit = Some(Submit {
+            label: None,
+            icon: None,
+            method: Some(method),
+        });
+        self
+    }
+
     /// A `can` hint.
     #[must_use]
     pub fn can(mut self, ability: impl Into<String>, allowed: bool) -> Self {
@@ -306,6 +327,7 @@ struct FormWire<'a> {
     modal: Option<&'a ModalOptions>,
     #[serde(skip_serializing_if = "Option::is_none")]
     page: Option<&'a FormPage>,
+    #[serde(serialize_with = "checked")]
     values: serde_json::Map<String, serde_json::Value>,
     #[serde(serialize_with = "visible")]
     fields: &'a [Field],
@@ -319,6 +341,9 @@ struct FormWire<'a> {
     locked: Option<&'a LockedState>,
     #[serde(skip_serializing_if = "Option::is_none")]
     i18n: Option<&'a String>,
+    #[cfg(feature = "provisional-auth-links")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    links: Option<&'a crate::auth::AuthLinks>,
 }
 
 impl Serialize for Form {
@@ -358,6 +383,8 @@ impl Serialize for Form {
             can: self.can.as_ref(),
             locked: self.locked.as_ref(),
             i18n: self.i18n.as_ref(),
+            #[cfg(feature = "provisional-auth-links")]
+            links: self.links.as_ref(),
         }
         .serialize(serializer)
     }

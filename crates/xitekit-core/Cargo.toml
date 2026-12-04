@@ -9,8 +9,9 @@ repository.workspace = true
 publish.workspace = true
 
 [features]
-# Dashboard page mirroring the announced spec 0.3.0-alpha.0 shape. Not in the pinned spec.
-provisional-dashboard = []
+# `links: {forgot?, register?}` on auth forms. Not in spec 0.3.0-alpha.0 (no wire key yet);
+# forms with links do not validate against the pinned schemas.
+provisional-auth-links = []
 
 [dependencies]
 serde.workspace = true

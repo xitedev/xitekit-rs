@@ -1,5 +1,5 @@
 //! Serde types and fluent builders for the [xitekit](https://github.com/xitedev/xitekit-spec)
-//! JSON contract, pinned to spec `0.2.0-alpha.0` (see `spec.lock`).
+//! JSON contract, pinned to spec `0.3.0-alpha.0` (see `spec.lock`).
 //!
 //! The crate has no web-framework dependency. It covers what a backend needs first:
 //!
@@ -8,16 +8,17 @@
 //! - shared props `xk` ([`SharedProps`]), layout ([`Layout`]) and menu ([`Menu`]);
 //! - error bodies for 403 / 404 ([`ErrorBody`]) and 422 ([`ValidationError`]);
 //! - money ([`Money`], `rust_decimal::Decimal` on the wire as a decimal string);
-//! - the page props of the `Xitekit` Inertia component ([`Page`]);
-//! - behind the `provisional-dashboard` feature, a dashboard page mirroring the announced spec
-//!   0.3.0-alpha.0 shape ([`provisional`]; not in the pinned spec, not schema-validated).
+//! - dashboards ([`Dashboard`]: stat and table widgets);
+//! - the page props of the `Xitekit` Inertia component ([`Page`]).
 //!
 //! JSON keys are camelCase; optional fields are omitted when unset. Types whose schema has
 //! `additionalProperties: false` (or `unevaluatedProperties: false`) reject unknown keys.
+//! JSON numbers are safe integers only; fractions and larger integers travel as decimal strings
+//! ([`number`]).
 //!
 //! # Permissions
 //!
-//! Menu entries, commands, columns, fields (and provisional dashboard widgets) can be gated with
+//! Menu entries, commands, columns, fields and dashboard widgets can be gated with
 //! `.visible_if(bool)` or `.can("permission.code")`. Gated entries are removed before
 //! serialization, never sent with a hidden flag (spec §6a.2). `.can(..)` needs a call to
 //! `authorize(&permissions)` on the container first; serializing an unresolved `.can(..)` fails
@@ -42,6 +43,7 @@ pub mod auth;
 mod column;
 mod command;
 mod common;
+mod dashboard;
 mod envelope;
 mod error;
 mod field;
@@ -49,8 +51,8 @@ mod form;
 mod layout;
 mod menu;
 mod money;
+pub mod number;
 mod page;
-pub mod provisional;
 mod search;
 mod serde_util;
 mod shared;
@@ -67,6 +69,10 @@ pub use common::{
     Back, Badge, Breadcrumb, Can, ClientAction, Confirm, ConfirmDialog, FormRef, FormRefMode, Key,
     LockedState, Mask, MaskKind, Media, ModalMode, ModalOptions, ModalSide, ModalWidth,
     SchemaVersion, SelectOption, Target,
+};
+pub use dashboard::{
+    Dashboard, DashboardKind, DeltaUnit, Direction, Grid, InvalidDashboard, StatDelta, StatValue,
+    StatWidget, TableSource, TableWidgetResponse, Tone, Widget, WidgetKind,
 };
 pub use envelope::Envelope;
 pub use error::{ErrorBody, ValidationError, forbidden, not_found, validation_error};
@@ -85,4 +91,4 @@ pub use table_data::{
 };
 
 /// Spec version these types implement (`spec.lock`).
-pub const SPEC_VERSION: &str = "0.2.0-alpha.0";
+pub const SPEC_VERSION: &str = "0.3.0-alpha.0";

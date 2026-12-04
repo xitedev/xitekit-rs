@@ -3,23 +3,52 @@
 
 use std::collections::BTreeMap;
 
+use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
 use crate::column::TextFormat;
 use crate::common::{Key, Media};
 use crate::money::{Money, Phone};
+use crate::number::{SafeInt, checked, decimal_string, int_or_string, safe_u64, safe_u64_opt};
 use crate::serde_util::{present, wire_enum};
 
-/// String, integer, number or boolean.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// Boolean, safe integer or string.
+///
+/// Integers beyond ±(2^53 − 1) and decimals become strings; there is no float (see
+/// [`crate::number`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Scalar {
     /// Boolean.
     Bool(bool),
-    /// Number (integers stay integers).
-    Number(serde_json::Number),
-    /// String.
+    /// Safe integer.
+    Int(SafeInt),
+    /// String, including decimal strings.
     String(String),
+}
+
+macro_rules! scalar_from_int {
+    ($($t:ty),*) => {$(
+        impl From<$t> for Scalar {
+            fn from(value: $t) -> Self {
+                int_or_string(value).map_or_else(Self::String, Self::Int)
+            }
+        }
+    )*};
+}
+scalar_from_int!(i8, i16, i32, i64, u8, u16, u32, u64, isize, usize);
+
+impl From<SafeInt> for Scalar {
+    fn from(value: SafeInt) -> Self {
+        Self::Int(value)
+    }
+}
+
+/// A decimal becomes its plain decimal string (`"12.50"`).
+impl From<Decimal> for Scalar {
+    fn from(value: Decimal) -> Self {
+        Self::String(decimal_string(value))
+    }
 }
 
 impl From<&str> for Scalar {
@@ -31,12 +60,6 @@ impl From<&str> for Scalar {
 impl From<String> for Scalar {
     fn from(value: String) -> Self {
         Self::String(value)
-    }
-}
-
-impl From<i64> for Scalar {
-    fn from(value: i64) -> Self {
-        Self::Number(value.into())
     }
 }
 
@@ -97,6 +120,7 @@ pub struct CellFilter {
     /// Filter name.
     pub name: String,
     /// String or integer value.
+    #[serde(serialize_with = "checked")]
     pub value: serde_json::Value,
 }
 
@@ -178,13 +202,21 @@ pub struct Cell {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub items: Option<Vec<CellItem>>,
     /// Items not listed.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "safe_u64_opt"
+    )]
     pub more: Option<u64>,
     /// Media items.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub media: Option<Vec<Media>>,
     /// Component props.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "checked"
+    )]
     pub props: Option<serde_json::Map<String, serde_json::Value>>,
 }
 
@@ -306,11 +338,19 @@ impl Row {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Range {
-    /// Lower bound.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// Lower bound: a safe integer or a string (dates, decimals).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "checked"
+    )]
     pub from: Option<serde_json::Value>,
     /// Upper bound.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "checked"
+    )]
     pub to: Option<serde_json::Value>,
 }
 
@@ -343,6 +383,7 @@ pub struct SearchState {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Selection {
     /// Selected rows.
+    #[serde(serialize_with = "safe_u64")]
     pub count: u64,
     /// Showing only selected rows.
     pub show_selected: bool,
@@ -383,12 +424,16 @@ pub struct IgnoredParam {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TableMeta {
     /// Current page (from 1).
+    #[serde(serialize_with = "safe_u64")]
     pub page: u64,
     /// Rows per page.
+    #[serde(serialize_with = "safe_u64")]
     pub per_page: u64,
     /// Rows in the actor's scope.
+    #[serde(serialize_with = "safe_u64")]
     pub total: u64,
     /// Last page (at least 1).
+    #[serde(serialize_with = "safe_u64")]
     pub last_page: u64,
     /// Effective sort; empty when unsorted.
     pub sort: String,

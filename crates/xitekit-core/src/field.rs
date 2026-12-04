@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::access::{Gate, gate_builders};
 use crate::common::{Can, Mask, SelectOption};
+use crate::number::{SafeInt, checked};
 use crate::serde_util::{present, wire_enum};
 
 wire_enum! {
@@ -108,7 +109,11 @@ pub struct Field {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub class: Option<String>,
     /// Extra input attributes.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "checked"
+    )]
     pub attrs: Option<BTreeMap<String, serde_json::Value>>,
     /// Client-side rule hints.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -162,15 +167,15 @@ pub struct Field {
     /// `text`: input type.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input_type: Option<InputType>,
-    /// `text`: number minimum.
+    /// `text`: number minimum (a safe integer; see the R2a questions on fractions).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub min: Option<serde_json::Number>,
+    pub min: Option<SafeInt>,
     /// `text`: number maximum.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub max: Option<serde_json::Number>,
+    pub max: Option<SafeInt>,
     /// `text`: number step.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub step: Option<serde_json::Number>,
+    pub step: Option<SafeInt>,
     /// `text`: minimum length.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub min_length: Option<u32>,
@@ -384,6 +389,27 @@ impl Field {
         rows: u32,
         /// `text`, `textarea`: trim the value (never `true` for passwords).
         trim: bool,
+    }
+
+    /// `text`: number minimum.
+    #[must_use]
+    pub fn min(mut self, min: impl Into<SafeInt>) -> Self {
+        self.min = Some(min.into());
+        self
+    }
+
+    /// `text`: number maximum.
+    #[must_use]
+    pub fn max(mut self, max: impl Into<SafeInt>) -> Self {
+        self.max = Some(max.into());
+        self
+    }
+
+    /// `text`: number step.
+    #[must_use]
+    pub fn step(mut self, step: impl Into<SafeInt>) -> Self {
+        self.step = Some(step.into());
+        self
     }
 
     /// Placeholder.
