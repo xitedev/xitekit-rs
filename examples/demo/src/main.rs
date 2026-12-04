@@ -16,9 +16,8 @@ mod users;
 use std::process::ExitCode;
 
 use laravel::auth::{Authenticate, RedirectIfAuthenticated};
-use laravel::inertia::{self, Props, RootPage};
+use laravel::inertia::{self, Props};
 use laravel::prelude::*;
-use laravel::view::Html;
 use xitekit_core::{Layout, SharedProps, Toast};
 use xitekit_laravel_rust::{
     CheckPageUrl, DropHeadProp, FormValues, PageForm, RequireXitekitHeader,
@@ -78,10 +77,6 @@ impl inertia::Middleware for HandleInertiaRequests {
         Ok(xitekit_laravel_rust::share(&shared))
     }
 
-    fn version(&self) -> Option<String> {
-        Some(env!("CARGO_PKG_VERSION").to_owned())
-    }
-
     /// The page `url` is a `localHref` (`page.schema.json`): encode the request's path and
     /// query where that makes one (a raw `\` in a query, `[ ]` in a path); `CheckPageUrl`
     /// refuses the rest.
@@ -89,14 +84,12 @@ impl inertia::Middleware for HandleInertiaRequests {
         xitekit_laravel_rust::local_page_urls(config)
     }
 
-    /// No Vite here: a bare document with the page object, enough to see the protocol work.
-    fn root_view(&self, page: &RootPage<'_>) -> laravel::Result<Html> {
-        Ok(Html::raw(format!(
-            "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>xitekit demo</title>\n{}\n</head>\n<body>\n{}\n</body>\n</html>\n",
-            page.head().into_string(),
-            page.body().into_string(),
-        )))
-    }
+    // No `version`: the asset version is the framework's default, a hash of Vite's
+    // `public/build/manifest.json` (`""` without a build), so a deploy with new assets reloads
+    // stale clients (an Inertia `GET` with another version gets 409; gaps doc, gap 15).
+    //
+    // No `root_view` either: the default renders `resources/views/app.html`, which loads
+    // only `resources/js/app.ts` (README, "Root view").
 }
 
 fn web(route: &mut Router) {

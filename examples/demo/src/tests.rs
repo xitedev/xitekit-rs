@@ -9,6 +9,7 @@ use laravel::Application;
 use laravel::auth::UserProvider;
 use laravel::testing::MakesHttpRequests;
 use serde_json::{Value, json};
+use xitekit_laravel_rust::testing::{AssertXitekit, inertia_visit};
 
 use crate::users::{DemoUsers, User};
 
@@ -34,12 +35,13 @@ async fn user(app: &Application, id: i64) -> User {
         .await
 }
 
+/// The demo's asset version: the framework's default, the hash of `public/build/manifest.json`,
+/// which is `""` here (the demo has no frontend build).
+const ASSET_VERSION: &str = "";
+
+/// `request` as an Inertia visit with the demo's asset version.
 fn inertia_headers(request: laravel::testing::TestRequest) -> laravel::testing::TestRequest {
-    request
-        .header("X-Inertia", "true")
-        .header("X-Inertia-Version", env!("CARGO_PKG_VERSION"))
-        .header("X-Requested-With", "XMLHttpRequest")
-        .header("Accept", "text/html, application/xhtml+xml")
+    inertia_visit(request, ASSET_VERSION)
 }
 
 /// Checklist 4: the viewer lacks `admin.items.manage`, and every protected endpoint says 403
@@ -73,7 +75,7 @@ async fn protected_endpoints_check_the_policy_on_every_call() {
     app.get("/admin/items")
         .acting_as(&admin)
         .header("X-Inertia", "true")
-        .header("X-Inertia-Version", env!("CARGO_PKG_VERSION"))
+        .header("X-Inertia-Version", ASSET_VERSION)
         .await
         .assert_ok();
     let widget = app
@@ -104,7 +106,7 @@ async fn the_dashboard_is_filtered_per_user() {
                 .get("/dashboard")
                 .acting_as(&user)
                 .header("X-Inertia", "true")
-                .header("X-Inertia-Version", env!("CARGO_PKG_VERSION"))
+                .header("X-Inertia-Version", ASSET_VERSION)
                 .await;
             response.assert_ok();
             response.json()
@@ -192,7 +194,7 @@ async fn plain_calls_under_xk_need_the_xitekit_header() {
     app.get("/dashboard")
         .acting_as(&admin)
         .header("X-Inertia", "true")
-        .header("X-Inertia-Version", env!("CARGO_PKG_VERSION"))
+        .header("X-Inertia-Version", ASSET_VERSION)
         .await
         .assert_ok();
 }
@@ -565,16 +567,21 @@ async fn logout_answers_json_clients_with_a_body() {
 async fn every_page_follows_the_page_schema_as_sent() {
     let app = demo();
     let admin = user(&app, 1).await;
-    let pages: [(&str, Option<&User>); 7] = [
-        ("/login", None),
-        ("/forgot-password", None),
-        ("/reset-password/tok-123", None),
-        ("/dashboard", Some(&admin)),
-        (crate::pages::ITEMS_PAGE, Some(&admin)),
-        ("/profile", Some(&admin)),
-        ("/profile/password", Some(&admin)),
+    let pages: [(&str, &str, Option<&str>, Option<&User>); 7] = [
+        ("/login", "form", Some("auth.login"), None),
+        ("/forgot-password", "form", Some("auth.forgot"), None),
+        ("/reset-password/tok-123", "form", Some("auth.reset"), None),
+        ("/dashboard", "dashboard", None, Some(&admin)),
+        (crate::pages::ITEMS_PAGE, "table", None, Some(&admin)),
+        ("/profile", "form", Some("profile.edit"), Some(&admin)),
+        (
+            "/profile/password",
+            "form",
+            Some("profile.password"),
+            Some(&admin),
+        ),
     ];
-    for (uri, acting) in pages {
+    for (uri, kind, preset, acting) in pages {
         let mut visit = inertia_headers(app.get(uri));
         let mut first = app.get(uri).header("Accept", "text/html");
         if let Some(user) = acting {
@@ -583,12 +590,20 @@ async fn every_page_follows_the_page_schema_as_sent() {
         }
         let visit = visit.await;
         visit.assert_ok();
+        // R2b (e): the component and schema, without a `Xitekit` page file.
+        let xitekit = visit.assert_xitekit();
+        xitekit.kind(kind);
+        match preset {
+            Some(preset) => xitekit.preset(preset).id(preset),
+            None => xitekit.no_preset(),
+        };
         let page = visit.json();
         assert!(page["props"].get("head").is_none(), "{uri}");
         support::assert_valid("page", None, &page);
 
         let first = first.await;
         first.assert_ok();
+        first.assert_xitekit().kind(kind);
         let html = first.text();
         // The framework's head is still in the document's `<head>`.
         assert!(
@@ -1053,4 +1068,135 @@ async fn throttled_logins_answer_303_or_429() {
             .unwrap()
             .starts_with("Too many")
     );
+}
+
+/// A copy of the demo's base path (its root view) with a Vite build or dev server, removed
+/// when dropped.
+struct BuiltDemo(std::path::PathBuf);
+
+impl BuiltDemo {
+    fn new(name: &str, public: &[(&str, &str)]) -> Self {
+        let base = std::env::temp_dir().join(format!(
+            "xitekit-demo-{name}-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = std::fs::remove_dir_all(&base);
+        let views = base.join("resources/views");
+        std::fs::create_dir_all(&views).unwrap();
+        std::fs::copy(
+            concat!(env!("CARGO_MANIFEST_DIR"), "/resources/views/app.html"),
+            views.join("app.html"),
+        )
+        .unwrap();
+        for (file, contents) in public {
+            let path = base.join("public").join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, contents).unwrap();
+        }
+        Self(base)
+    }
+
+    fn app(&self) -> Application {
+        crate::app_with(Some(crate::DemoOptions::default()))
+            .for_testing(&self.0)
+            .create()
+    }
+}
+
+impl Drop for BuiltDemo {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// A Vite manifest as `npm run build` writes it, with the app entry, its CSS and a page chunk
+/// the app imports lazily.
+const MANIFEST: &str = r#"{
+  "resources/js/app.ts": {"file": "assets/app-5e1c.js", "src": "resources/js/app.ts", "isEntry": true,
+                          "css": ["assets/app-77b0.css"], "dynamicImports": ["resources/js/pages/Reports.vue"]},
+  "resources/js/pages/Reports.vue": {"file": "assets/Reports-91aa.js", "src": "resources/js/pages/Reports.vue", "isDynamicEntry": true}
+}"#;
+
+/// R2b (f): the root view loads `resources/js/app.ts` only, never a per-component page: with a
+/// build it links the entry and its CSS, with the Vite dev server it loads the entry from it,
+/// and neither mentions `pages/Xitekit`.
+#[laravel::test]
+async fn the_root_view_loads_only_the_app_entry() {
+    let built = BuiltDemo::new("build", &[("build/manifest.json", MANIFEST)]);
+    let html = built
+        .app()
+        .get("/login")
+        .header("Accept", "text/html")
+        .await;
+    html.assert_ok();
+    html.assert_xitekit().kind("form").preset("auth.login");
+    let html = html.text();
+    assert!(
+        html.contains(r#"<script type="module" src="/build/assets/app-5e1c.js"></script>"#),
+        "{html}"
+    );
+    assert!(
+        html.contains(r#"<link rel="stylesheet" href="/build/assets/app-77b0.css">"#),
+        "{html}"
+    );
+    assert!(html.contains("<html lang=\"en\">"), "{html}");
+    assert!(html.contains("<title data-inertia=\"title\">"), "{html}");
+    assert!(!html.contains("Reports-91aa"), "{html}");
+    assert!(!html.contains("pages/"), "{html}");
+
+    let hot = BuiltDemo::new("hot", &[("hot", "http://127.0.0.1:5173")]);
+    let html = hot.app().get("/login").header("Accept", "text/html").await;
+    html.assert_ok();
+    let html = html.text();
+    assert!(
+        html.contains(r#"src="http://127.0.0.1:5173/@vite/client""#),
+        "{html}"
+    );
+    assert!(
+        html.contains(r#"src="http://127.0.0.1:5173/resources/js/app.ts""#),
+        "{html}"
+    );
+    assert!(!html.contains("pages/"), "{html}");
+}
+
+/// R2b (g), gap 15: once the demo has a build, its asset version is the manifest's hash. An
+/// Inertia `GET` without it (or with an old one) is a stale client and gets 409 with
+/// `X-Inertia-Location` (a full reload); with the version from the page it gets the page.
+/// Submits are not version-checked.
+#[laravel::test]
+async fn inertia_visits_need_the_asset_version_once_built() {
+    let built = BuiltDemo::new("version", &[("build/manifest.json", MANIFEST)]);
+    let app = built.app();
+    let first = app.get("/login").header("Accept", "text/html").await;
+    let version = first.assert_xitekit().page().version.clone();
+    assert_eq!(version.len(), 16, "{version}");
+
+    for stale in [
+        app.get("/login").header("X-Inertia", "true"),
+        inertia_visit(app.get("/login"), ""),
+        inertia_visit(app.get("/login"), "0000000000000000"),
+    ] {
+        let stale = stale.await;
+        stale.assert_status(409);
+        assert!(
+            stale
+                .header("x-inertia-location")
+                .unwrap()
+                .ends_with("/login"),
+            "{:?}",
+            stale.header("x-inertia-location")
+        );
+        assert_eq!(stale.header("x-inertia-version"), Some(version.as_str()));
+    }
+    inertia_visit(app.get("/login"), &version)
+        .await
+        .assert_xitekit()
+        .kind("form");
+    // A failed submit with the stale version still answers D20's 303, not 409.
+    let failed = inertia_visit(app.post(xitekit_core::auth::LOGIN), "")
+        .json(json!({"values": {"email": "viewer@example.test", "password": SUBMITTED}}))
+        .await;
+    failed.assert_status(303);
+    assert_eq!(failed.header("location"), Some("/login"));
 }

@@ -15,7 +15,7 @@ as git dependencies pinned to a commit.
 | Crate | What |
 |-------|------|
 | [`xitekit-core`](crates/xitekit-core) | Wire types and builders for the spec: forms, auth presets, tables and table data, dashboards, menu, layout, shared props, errors, money. serde only, no web framework. |
-| [`xitekit-laravel-rust`](crates/xitekit-laravel-rust) | Glue for [laravel-rust](https://github.com/laravel/rust-framework) 0.2: render through its Inertia middleware (`auth` layout kind for auth pages), the `xk` shared prop, 403/404/422 mapping, the `FormValues` middleware for the `{values}` save body, `PageForm` for the page-form answers (D20, D22, D23), `RequireXitekitHeader` for `X-Xitekit` under `/_xk/` (D24), `local_page_urls` and `CheckPageUrl` for a `localHref` page `url`, and a password-safe `TrimStrings`. |
+| [`xitekit-laravel-rust`](crates/xitekit-laravel-rust) | Glue for [laravel-rust](https://github.com/laravel/rust-framework) 0.2: render through its Inertia middleware (`auth` layout kind for auth pages), the `xk` shared prop, 403/404/422 mapping, the `FormValues` middleware for the `{values}` save body, `PageForm` for the page-form answers (D20, D22, D23), `RequireXitekitHeader` for `X-Xitekit` under `/_xk/` (D24), `local_page_urls` and `CheckPageUrl` for a `localHref` page `url`, a password-safe `TrimStrings`, throttled submits (303 or 429), `WithoutRememberTokens` for users without remember tokens, and test helpers (feature `testing`). |
 | [`examples/demo`](examples/demo) | Demo app: login, logout, forgot/reset, profile, a protected dashboard (stat cards, table widgets) and a table page. |
 
 ## Usage
@@ -24,7 +24,13 @@ as git dependencies pinned to a commit.
 [dependencies]
 xitekit-core = { git = "https://github.com/xitedev/xitekit-rs", rev = "<commit>" }
 xitekit-laravel-rust = { git = "https://github.com/xitedev/xitekit-rs", rev = "<commit>" }
+
+[dev-dependencies]
+xitekit-laravel-rust = { git = "https://github.com/xitedev/xitekit-rs", rev = "<commit>", features = ["testing"] }
 ```
+
+Fetching git dependencies, the npm package of the renderer, icons, and laravel-rust from git:
+[`docs/consumer-setup.md`](docs/consumer-setup.md).
 
 ```rust
 use laravel::inertia::{self, Props};
@@ -82,6 +88,27 @@ still trimmed. If the app has one, use `trim_strings_for(&[&form, ..])` with eve
 a password input; it spares their password inputs whatever their names
 (`Form::password_inputs`). `trim_strings_except([..])` takes input paths by hand. See
 [`examples/demo/src`](examples/demo/src) for the whole setup.
+
+### Preset fields
+
+The `auth.*` and `profile.*` builders match the spec fixtures, and their fields are the
+application's (§8.6, `presetRules`): `auth::profile_edit_with([(field, value), ..], email)` and
+`auth::register_with([(field, value), ..])` put the application's fields (`first_name`,
+`last_name`, ...) in place of `name` and keep the preset's email and password inputs, endpoint,
+page mode, `POST` and dictionary texts; label such fields, since the dictionaries only know the
+spec's names. `auth::login().without_remember()` leaves the remember-me checkbox out (log in
+with `remember(false)` then, whatever is posted), and `Form::field` / `Form::without_field` add
+or remove fields on any preset. Field names must be unique, and a password input never carries
+a value (D20): such a form fails to serialize.
+
+### Users without remember tokens
+
+laravel-rust's `Auth::logout` always stores a new remember token, so a user provider that has
+no `remember_token` column fails on logout. Register the guard with
+`auth.session::<xitekit_laravel_rust::WithoutRememberTokens<Users>>()`: it skips that call for
+users without a token (and only for them), so logout works; remember-me cannot, so use
+`auth::login().without_remember()` ([`docs/laravel-rust-gaps.md`](docs/laravel-rust-gaps.md),
+gap 14).
 
 ### Submits of page forms (D20, D22, D23)
 
@@ -220,6 +247,69 @@ merge cannot remove keys, and the `auth` layout forbids `topbar`, `showNotificat
 keys). An `auth.*` page that carries `xk` without a layout fails to serialize and to read
 (D18). See [`docs/laravel-rust-gaps.md`](docs/laravel-rust-gaps.md), gap 10.
 
+### Root view
+
+The first visit's HTML document is laravel-rust's root view, by default the template
+`resources/views/app.html` (feature `minijinja`). Load the app entry only:
+
+```html
+<!DOCTYPE html>
+<html lang="{{ page.props.xk.locale if page.props.xk else 'en' }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    {{ vite("resources/js/app.ts") }}
+    {{ inertia_head }}
+</head>
+<body>
+    {{ inertia }}
+</body>
+</html>
+```
+
+Every xitekit page is the component `Xitekit`, which `app.ts` takes from `@xitedev/xitekit`
+(`resolve: (name) => xitekit.resolve(name) ?? ..`), so there is no
+`resources/js/pages/Xitekit.vue`. laravel-rust's documented template preloads one page per
+component, `vite("resources/js/app.ts", "resources/js/pages/" ~ page.component ~ ".vue")`
+(`laravel-rust-http-0.2.0/src/inertia/mod.rs:926-934`): with a build the missing entry is
+skipped with a warning in the log, and with the Vite dev server it becomes a
+`<script type="module" src=".../resources/js/pages/Xitekit.vue">` that fails to load
+(`laravel-vite-rust-0.1.1/src/lib.rs:201-218` and `:234-239`). The demo uses this template
+([`examples/demo/resources/views/app.html`](examples/demo/resources/views/app.html)); a
+`root_view` written in Rust uses `laravel::view::vite(["resources/js/app.ts"])` the same way.
+Pages of the application's own components can still come from `resources/js/pages`, loaded by
+`app.ts` (lazily, so they are chunks of the entry).
+
+### Asset version
+
+Keep `inertia::Middleware::version` at its default, the hash of Vite's build manifest. An
+Inertia `GET` whose `X-Inertia-Version` differs from it (or leaves it out, once
+`public/build` exists) gets `409` with `X-Inertia-Location`, and Inertia's client reloads the
+page: that is how stale clients pick up a deploy. Hand-made Inertia requests, tests included,
+must send the page's `version` ([`docs/laravel-rust-gaps.md`](docs/laravel-rust-gaps.md),
+gap 15).
+
+### Testing
+
+With the feature `testing`, `xitekit_laravel_rust::testing` checks xitekit pages on
+laravel-rust's test responses. laravel-rust's `assert_inertia().component("Xitekit")` wants a
+`resources/js/pages/Xitekit.vue` once that directory exists; `assert_xitekit()` checks the
+component without it, and the schema's `kind`, `preset` and `id`:
+
+```rust
+use xitekit_laravel_rust::testing::{AssertXitekit, inertia_visit};
+
+inertia_visit(app.get("/login"), "")   // the asset version: "" without a build
+    .await
+    .assert_xitekit()
+    .kind("form")
+    .preset("auth.login")
+    .id("auth.login");
+```
+
+Failures name what differs and show the props; a `409` is reported as an asset-version
+conflict. `.inertia()` gives laravel-rust's `AssertablePage` for the other prop assertions.
+
 ### Permissions
 
 Entries take `.can("admin.items.manage")`, `.visible_if(bool)` (and fields also
@@ -340,19 +430,24 @@ and money amounts allow longer strings (up to 40 characters), so a longer one, s
 ## Demo
 
 ```sh
-cp examples/demo/.env.example .env
-cargo run -p xitekit-demo -- key:generate
-cargo run -p xitekit-demo        # http://127.0.0.1:8000/login
+cd examples/demo                 # the base path: resources/views/app.html
+cp .env.example .env
+cargo run -- key:generate
+cargo run                        # http://127.0.0.1:8000/login
 ```
 
 Demo users (synthetic): `admin@example.test` and `viewer@example.test`, password `password`.
 The demo keeps sessions and "remember me" tokens in memory (`SESSION_DRIVER=memory`), so a
-restart logs everyone out; `APP_DEBUG=true` in `.env.example` is for local use only.
+restart logs everyone out; `DEMO_REMEMBER_ME=false` takes remember-me off the login page and
+the login. Five failed logins a minute (per email and IP) throttle the next one: `303` back with
+the message for the page, `429` for a JSON client. `APP_DEBUG=true` in `.env.example` is for
+local use only.
 `/dashboard` shows stat cards, an embedded table widget and, for the admin, a revenue stat and a
 lazy table widget (`/_xk/dashboard/dashboard/widgets/top-items`). The viewer lacks
 `admin.items.manage`: those widgets and the admin menu are absent, and `/admin/items`, the lazy
-widget URL and the row action answer 403. The demo has no frontend build; it serves the Inertia
-page object.
+widget URL and the row action answer 403. The demo has no frontend build: its root view
+(`resources/views/app.html`) asks Vite for `resources/js/app.ts` and gets nothing, so a first
+visit is the HTML document with the page object and no script.
 
 ## Development
 
