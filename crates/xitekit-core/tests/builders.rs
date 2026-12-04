@@ -2669,6 +2669,12 @@ fn partial_reloads_carry_data_and_errors_only() {
         assert!(page.partial(only).is_err(), "{only:?}");
     }
     assert!(Page::form(auth::login()).partial(&["data"]).is_err());
+    // A requested error bag is `{}` when there are no errors, as Inertia sends it.
+    let no_errors = to_json(&Page::form(auth::login()).partial(&["errors"]).unwrap());
+    assert_eq!(no_errors, json!({"errors": {}}));
+    let envelope = json!({"component": "Xitekit", "props": no_errors, "url": "/login",
+                          "version": "1"});
+    assert_valid("page", None, &envelope);
     // Reading: an empty or foreign partial fails.
     for bad in [
         json!({}),

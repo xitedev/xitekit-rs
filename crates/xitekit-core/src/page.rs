@@ -248,7 +248,7 @@ impl Page {
     }
 
     /// The props of a partial reload of this page (Inertia `only: [...]`): `data` (table pages)
-    /// and/or `errors`, as named in `only`. The rows go through the same checks as a full
+    /// and/or `errors` (`{}` without errors), as named in `only`. The rows go through the same checks as a full
     /// visit ([`Table::visible_data`]), so no hidden column reaches the wire.
     ///
     /// ```
@@ -286,7 +286,10 @@ impl Page {
             ),
             _ => None,
         };
-        let errors = self.errors.clone().filter(|_| only.contains(&"errors"));
+        // Like Inertia's always-prop, a requested error bag is `{}` when there are no errors.
+        let errors = only
+            .contains(&"errors")
+            .then(|| self.errors.clone().unwrap_or_default());
         let partial = PartialProps { data, errors };
         match partial.problem() {
             Some(problem) => Err(InvalidPage(problem)),
