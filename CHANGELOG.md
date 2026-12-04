@@ -170,3 +170,10 @@
   (`/_xk/auth/logout`, `/logout`) is wrapped in `PageForm::new("/login")`, so JSON clients get
   `{"redirect": "/login"}`.
 - `PageForm` docs and the README state the ordering rule.
+
+### Added (review round 3)
+
+- `xitekit-laravel-rust`: `DropHeadProp` middleware (and `FRAMEWORK_HEAD_PROP`) removes
+  laravel-rust's `head` prop from `Xitekit` pages, in Inertia JSON and in the page data of the
+  first visit's HTML document, so they follow `page.schema.json` as sent. The demo installs it;
+  the adapter and demo tests validate the unmodified page objects.

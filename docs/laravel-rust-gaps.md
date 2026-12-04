@@ -13,7 +13,7 @@ line up, and what this repository does about each. Evidence paths are inside the
 | 5 | Rate limiter's error is a 429 with no form error | Demo returns a 422 on `email` |
 | 6 | No user provider without a database | Demo implements `UserProvider` in memory |
 | 7 | `#[auth::page]` only discovered in a crate named `app` | `auth.discover(env!("CARGO_CRATE_NAME"))` |
-| 8 | Extra `head` prop on every full visit; `page.schema.json` keeps props closed | None possible; spec question |
+| 8 | Extra `head` prop on every full visit; `page.schema.json` keeps props closed | `DropHeadProp` middleware |
 | 9 | Global `TrimStrings` trims `values.password` before `FormValues` runs | `trim_strings()` replaces it |
 | 10 | A dotted page prop cannot remove shared keys | `render` sets only `xk.layout.kind`; see 10 |
 | 11 | Failed submits redirect back with 302 to the `Referer`, with old input; successful ones are 302 for JSON clients too; several messages per key reach `props.errors` as the first only | `PageForm` + `page_form_errors` (D20, D22, D23) |
@@ -125,10 +125,18 @@ line up, and what this repository does about each. Evidence paths are inside the
   render.
 - **Evidence.** `laravel-rust-http-0.2.0/src/head/config.rs:28` (`inertia_prop: "head"`),
   `src/inertia/mod.rs:774-814` (`share_head`, `guard_head_prop`).
-- **Here.** Nothing the adapter can do short of rewriting response bodies. `schema`, `xk`,
-  `errors` and `data` are untouched, and the renderer ignores the prop. The adapter and demo
-  tests drop exactly `head` (after checking it is a list of strings) before validating full
-  visits against `page.schema.json`. Raised with the spec (questions file, round 2b).
+- **Here.** `DropHeadProp`, a middleware in front of the Inertia middleware in the `web`
+  group, removes the prop from every page whose component is `Xitekit`: from the JSON of an
+  Inertia visit, and from the page data `<script data-page>` of a first visit's HTML document
+  (re-escaped as Inertia escapes it). It also leaves `sharedProps`. Other components keep
+  `head`, and the document's `<head>` keeps the title, which laravel-rust renders from the head
+  itself. The client-side title update the prop drove is the renderer's job. A renamed prop
+  needs `DropHeadProp::named`; a compressed body is left alone, so compression goes outside it.
+  The demo installs it, and the adapter and demo tests validate the page objects as sent, with
+  nothing removed (`xitekit_pages_leave_out_the_framework_head`,
+  `every_page_follows_the_page_schema_as_sent`); without it the page schema fails
+  (`without_drop_head_prop_the_framework_head_breaks_the_page_schema`). Whether the spec should
+  allow framework props anyway is still asked (question W).
 
 ## 9. The global `TrimStrings` trims passwords inside `values`
 
@@ -248,7 +256,7 @@ break it.
   `plain_calls_under_xk_need_the_xitekit_header` check it.
 - **Partial reloads filter the props `render` gave.** inertia-laravel-rust answers
   `X-Inertia-Partial-Data` with the requested props plus the always-prop `errors`, and leaves
-  out the rest, including `head`
+  out the rest, including `head` (which `DropHeadProp` removes when it is asked for)
   (`inertia-laravel-rust-0.1.1/src/props/resolver.rs:104,225-239`). Since
   `render` serializes the whole checked `Page`, the `data` of a partial reload is the same
   checked rows. `partial_reloads_carry_only_data_and_errors` (`tests/adapter.rs`) checks it.

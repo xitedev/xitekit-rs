@@ -254,8 +254,8 @@ async fn page_forms_answer_303_and_never_echo_passwords() {
             "{endpoint}: no errors on {page}"
         );
         assert!(xitekit_core::check_local_href(page_json["url"].as_str().unwrap()).is_ok());
-        // D23: one message string per key; the whole page follows `page.schema.json` once
-        // laravel-rust's own `head` prop is left out (`docs/laravel-rust-gaps.md`).
+        // D23: one message string per key; the whole page follows `page.schema.json` as sent
+        // (`DropHeadProp` keeps laravel-rust's own `head` prop off).
         assert!(
             page_json["props"]["errors"]
                 .as_object()
@@ -263,9 +263,7 @@ async fn page_forms_answer_303_and_never_echo_passwords() {
                 .values()
                 .all(Value::is_string)
         );
-        let mut checked = page_json.clone();
-        checked["props"].as_object_mut().unwrap().remove("head");
-        support::assert_valid("page", None, &checked);
+        support::assert_valid("page", None, &page_json);
 
         // A JSON client (D22, D24): 422 with the error body, lists per key, no password.
         let mut json_request = app
@@ -541,5 +539,52 @@ async fn logout_answers_json_clients_with_a_body() {
         let visit = inertia_headers(app.post(endpoint).acting_as(&admin)).await;
         visit.assert_status(303);
         assert_eq!(visit.header("location"), Some("/login"), "{endpoint}");
+    }
+}
+
+/// Round 3 S2: every demo page follows `page.schema.json` as sent, with nothing removed by the
+/// test, both as an Inertia visit and as the page data of a first visit's HTML document; the
+/// document keeps its `<title>`.
+#[laravel::test]
+async fn every_page_follows_the_page_schema_as_sent() {
+    let app = demo();
+    let admin = user(&app, 1).await;
+    let pages: [(&str, Option<&User>); 7] = [
+        ("/login", None),
+        ("/forgot-password", None),
+        ("/reset-password/tok-123", None),
+        ("/dashboard", Some(&admin)),
+        (crate::pages::ITEMS_PAGE, Some(&admin)),
+        ("/profile", Some(&admin)),
+        ("/profile/password", Some(&admin)),
+    ];
+    for (uri, acting) in pages {
+        let mut visit = inertia_headers(app.get(uri));
+        let mut first = app.get(uri).header("Accept", "text/html");
+        if let Some(user) = acting {
+            visit = visit.acting_as(user);
+            first = first.acting_as(user);
+        }
+        let visit = visit.await;
+        visit.assert_ok();
+        let page = visit.json();
+        assert!(page["props"].get("head").is_none(), "{uri}");
+        support::assert_valid("page", None, &page);
+
+        let first = first.await;
+        first.assert_ok();
+        let html = first.text();
+        // The framework's head is still in the document's `<head>`.
+        assert!(
+            html.contains("<title data-inertia=\"title\">"),
+            "{uri}: {html}"
+        );
+        let (_, rest) = html
+            .split_once("<script data-page=\"app\" type=\"application/json\">")
+            .expect("page data");
+        let (json, _) = rest.split_once("</script>").expect("end of the page data");
+        let data: Value = serde_json::from_str(json).unwrap();
+        assert!(data["props"].get("head").is_none(), "{uri}");
+        support::assert_valid("page", None, &data);
     }
 }

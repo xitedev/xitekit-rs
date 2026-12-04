@@ -63,7 +63,8 @@ async fn share(&self, request: &Request) -> laravel::Result<Props> {
 }
 ```
 
-Register `inertia::middleware(HandleInertiaRequests)` in the `web` group as usual, wrap the
+Register `inertia::middleware(HandleInertiaRequests)` in the `web` group as usual (behind
+`DropHeadProp`, see below), wrap the
 xitekit form endpoints (`/_xk/auth/*`, `/_xk/profile*`, `/_xk/table/*/buttons/*`) in
 `xitekit_laravel_rust::FormValues`, and replace the global `TrimStrings`:
 
@@ -160,8 +161,23 @@ Every page is the `Xitekit` component (spec D16, `page.schema.json`) with the pr
 the prop `data`; dashboard table widgets carry theirs inside `schema`. A partial reload
 (`only: ["data"]`) carries `data` and `errors` only: Inertia filters the props `render` gave
 it, so the rows are the same checked rows as on a full visit (`Page::partial` and
-`PartialProps` build and read them without Inertia). laravel-rust adds its own `head` prop to
-full visits, which `page.schema.json` does not list
+`PartialProps` build and read them without Inertia).
+
+laravel-rust adds its own `head` prop (the `<title>` tags) to full visits and cannot switch it
+off, while `page.schema.json` keeps `props` closed. Install `DropHeadProp` in front of the
+Inertia middleware, and xitekit pages go out without it, as Inertia JSON and as the page data of
+the first visit's HTML document:
+
+```rust
+middleware.web(|web| {
+    web.append(xitekit_laravel_rust::DropHeadProp::default());
+    web.append(inertia::middleware(HandleInertiaRequests));
+});
+```
+
+Pages of other components keep `head`, and the document's `<head>` keeps its title; updating the
+title on client-side visits is the renderer's job. Use `DropHeadProp::named(..)` if the prop was
+renamed with `HeadConfig::inertia_prop`, and keep response compression outside it
 ([`docs/laravel-rust-gaps.md`](docs/laravel-rust-gaps.md), gap 8).
 
 `auth.*` preset forms use the `auth` layout and `profile.*` presets the `app` layout (D18).

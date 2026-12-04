@@ -25,8 +25,8 @@
 //! - [`RequireXitekitHeader`] answers `400` before routing to a plain request under `/_xk/`
 //!   without `X-Xitekit: 1` (spec D24); Inertia visits pass.
 //!
-//! laravel-rust also shares its document head as the Inertia prop `head` on full visits, which
-//! `page.schema.json` does not list (`docs/laravel-rust-gaps.md`).
+//! - [`DropHeadProp`] keeps laravel-rust's own `head` prop off xitekit pages, whose props
+//!   `page.schema.json` keeps closed (`docs/laravel-rust-gaps.md`, gap 8).
 //!
 //! `Auth::attempt(login, &password)` does not read the request: the handler passes the values
 //! it validated, and a failed attempt is a 422 on the user type's `LOGIN_FIELD` (`email` by
@@ -607,6 +607,208 @@ impl Middleware for RequireXitekitHeader {
     }
 }
 
+/// laravel-rust's name for the Inertia prop that carries the document head
+/// (`HeadConfig::inertia_prop`, `"head"` unless renamed).
+pub const FRAMEWORK_HEAD_PROP: &str = "head";
+
+/// Middleware that keeps laravel-rust's `head` prop off xitekit pages, so they follow
+/// `page.schema.json`, whose `props` are closed (`docs/laravel-rust-gaps.md`, gap 8).
+///
+/// laravel-rust 0.2 shares the document head (the `<title>` tags) as the lazy Inertia prop
+/// `head` on every full visit, and on a partial reload that asks for it. It can be renamed but
+/// not switched off. This middleware removes that prop from the page object of every page
+/// whose component is `Xitekit` ([`xitekit_core::XITEKIT_COMPONENT`]):
+///
+/// - in the JSON of an Inertia visit (`X-Inertia: true`), and
+/// - in the page data `<script data-page=".." type="application/json">` of the HTML document of
+///   a first visit.
+///
+/// The name also leaves `sharedProps`. Nothing else changes: the other props, the other fields
+/// of the page, headers, status and cookies stay as they were, and pages of other components
+/// keep their `head`. The `<head>` of the HTML document keeps the title: laravel-rust renders
+/// it from the head itself, not from the prop. What the prop did on client-side visits (update
+/// the title) is the xitekit renderer's job.
+///
+/// It must see the rendered page, so put it **in front of** the Inertia middleware, in the
+/// `web` group:
+///
+/// ```no_run
+/// # struct HandleInertiaRequests;
+/// # impl laravel::inertia::Middleware for HandleInertiaRequests {}
+/// use laravel::inertia;
+/// use laravel::prelude::*;
+/// use xitekit_laravel_rust::DropHeadProp;
+///
+/// Application::configure().with_middleware(|middleware, _| {
+///     middleware.web(|web| {
+///         web.append(DropHeadProp::default());
+///         web.append(inertia::middleware(HandleInertiaRequests));
+///     });
+/// });
+/// ```
+///
+/// With the head prop renamed (`HeadConfig::inertia_prop`), use [`DropHeadProp::named`]. A
+/// compressed body (`Content-Encoding`) is left alone, so keep compression outside it.
+#[derive(Debug, Clone)]
+pub struct DropHeadProp {
+    name: String,
+}
+
+impl Default for DropHeadProp {
+    fn default() -> Self {
+        Self {
+            name: FRAMEWORK_HEAD_PROP.to_owned(),
+        }
+    }
+}
+
+impl DropHeadProp {
+    /// Drop the head prop under the name it was given with `HeadConfig::inertia_prop`.
+    ///
+    /// # Panics
+    ///
+    /// When `name` is empty or one of the page's own props (`schema`, `data`, `xk`, `errors`).
+    #[track_caller]
+    #[must_use]
+    pub fn named(name: impl Into<String>) -> Self {
+        let name = name.into();
+        assert!(
+            !name.is_empty() && !["schema", "data", "xk", "errors"].contains(&name.as_str()),
+            "DropHeadProp::named: `{}` is not the framework's head prop",
+            name.escape_debug()
+        );
+        Self { name }
+    }
+
+    /// The page object without the head prop, when `page` is a xitekit page that has it.
+    fn without_head(&self, page: &mut Value) -> bool {
+        if page.get("component").and_then(Value::as_str) != Some(xitekit_core::XITEKIT_COMPONENT) {
+            return false;
+        }
+        let removed = page
+            .get_mut("props")
+            .and_then(Value::as_object_mut)
+            .and_then(|props| props.remove(&self.name))
+            .is_some();
+        let unlisted = page
+            .get_mut("sharedProps")
+            .and_then(Value::as_array_mut)
+            .is_some_and(|shared| {
+                let before = shared.len();
+                shared.retain(|key| key.as_str() != Some(self.name.as_str()));
+                shared.len() != before
+            });
+        removed || unlisted
+    }
+
+    /// The JSON page of an Inertia visit, rewritten; `None` when it stays as it is.
+    fn rewrite_json(&self, body: &[u8]) -> Option<Vec<u8>> {
+        let mut page: Value = serde_json::from_slice(body).ok()?;
+        if !self.without_head(&mut page) {
+            return None;
+        }
+        serde_json::to_vec(&page).ok()
+    }
+
+    /// The HTML document of a first visit with its page data rewritten; `None` when it stays as
+    /// it is.
+    fn rewrite_html(&self, body: &[u8]) -> Option<Vec<u8>> {
+        const OPEN: &str = "<script data-page=\"";
+        const CLOSE: &str = "</script>";
+
+        let html = std::str::from_utf8(body).ok()?;
+        let start = html.find(OPEN)?;
+        let tag_end = start + html[start..].find('>')? + 1;
+        if !html[start..tag_end].contains("type=\"application/json\"") {
+            return None;
+        }
+        let end = tag_end + html[tag_end..].find(CLOSE)?;
+        let mut page: Value = serde_json::from_str(&html[tag_end..end]).ok()?;
+        if !self.without_head(&mut page) {
+            return None;
+        }
+        let json = serde_json::to_string(&page).ok()?;
+        let mut rewritten = String::with_capacity(html.len());
+        rewritten.push_str(&html[..tag_end]);
+        push_html_safe(&mut rewritten, &json);
+        rewritten.push_str(&html[end..]);
+        Some(rewritten.into_bytes())
+    }
+
+    async fn rewrite(&self, response: Response) -> Response {
+        use laravel::http::header::{CONTENT_ENCODING, CONTENT_LENGTH, CONTENT_TYPE, VARY};
+
+        let headers = response.headers();
+        let header = |name: &str| {
+            headers
+                .get(name)
+                .and_then(|value| value.to_str().ok())
+                .unwrap_or_default()
+                .to_ascii_lowercase()
+        };
+        let json = header(XITEKIT_INERTIA_HEADER) == "true"
+            && header(CONTENT_TYPE.as_str()).starts_with("application/json");
+        // A first visit: the root view's document, which Inertia marks `Vary: X-Inertia`.
+        let html = !json
+            && header(CONTENT_TYPE.as_str()).starts_with("text/html")
+            && headers.get_all(VARY).iter().any(|vary| {
+                vary.to_str()
+                    .is_ok_and(|vary| vary.to_ascii_lowercase().contains("x-inertia"))
+            });
+        if !(json || html) || headers.contains_key(CONTENT_ENCODING) {
+            return response;
+        }
+
+        let (mut parts, body) = response.into_http().into_parts();
+        let Ok(bytes) = laravel::axum::body::to_bytes(body, usize::MAX).await else {
+            let body = serde_json::json!({ "message": "Server Error" });
+            return (StatusCode::INTERNAL_SERVER_ERROR, Json(body)).into_response();
+        };
+        let rewritten = if json {
+            self.rewrite_json(&bytes)
+        } else {
+            self.rewrite_html(&bytes)
+        };
+        let body = match rewritten {
+            Some(rewritten) => {
+                if parts.headers.contains_key(CONTENT_LENGTH) {
+                    parts.headers.insert(CONTENT_LENGTH, rewritten.len().into());
+                }
+                laravel::axum::body::Body::from(rewritten)
+            }
+            None => laravel::axum::body::Body::from(bytes),
+        };
+        Response::from_http(laravel::axum::http::Response::from_parts(parts, body))
+    }
+}
+
+impl Middleware for DropHeadProp {
+    async fn handle(&self, request: Request, next: Next) -> laravel::Result<Response> {
+        let response = next.run(request).await;
+        Ok(self.rewrite(response).await)
+    }
+}
+
+/// The response header that marks the JSON page of an Inertia visit.
+const XITEKIT_INERTIA_HEADER: &str = "x-inertia";
+
+/// `json` escaped as Inertia escapes page data for a `<script>` element: `/`, `<`, `>`, `&`,
+/// U+2028 and U+2029, so no string in it can end the element
+/// (`inertia-laravel-rust-0.1.1/src/json.rs`, `html_safe_json`).
+fn push_html_safe(out: &mut String, json: &str) {
+    for c in json.chars() {
+        match c {
+            '/' => out.push_str("\\/"),
+            '<' => out.push_str("\\u003c"),
+            '>' => out.push_str("\\u003e"),
+            '&' => out.push_str("\\u0026"),
+            '\u{2028}' => out.push_str("\\u2028"),
+            '\u{2029}' => out.push_str("\\u2029"),
+            c => out.push(c),
+        }
+    }
+}
+
 /// Route middleware that accepts the xitekit save body (`form.schema.json#/$defs/saveRequest`).
 ///
 /// The renderer posts `{values: {email, password, ..}, updatedAt?, locked?}`. This middleware
@@ -709,6 +911,74 @@ mod tests {
                 "{bad}"
             );
         }
+    }
+
+    #[test]
+    fn the_head_prop_leaves_xitekit_pages_only() {
+        let drop = DropHeadProp::default();
+        let page = json!({"component": "Xitekit", "props": {"schema": {}, "head": ["<title>"]},
+                          "url": "/x", "version": "", "sharedProps": ["xk", "head"]});
+        let rewritten: Value =
+            serde_json::from_slice(&drop.rewrite_json(page.to_string().as_bytes()).unwrap())
+                .unwrap();
+        assert_eq!(rewritten["props"], json!({"schema": {}}));
+        assert_eq!(rewritten["sharedProps"], json!(["xk"]));
+
+        // Left alone: another component, no head, not JSON.
+        let other = json!({"component": "Other", "props": {"head": []}});
+        assert!(drop.rewrite_json(other.to_string().as_bytes()).is_none());
+        let bare = json!({"component": "Xitekit", "props": {"schema": {}}});
+        assert!(drop.rewrite_json(bare.to_string().as_bytes()).is_none());
+        assert!(drop.rewrite_json(b"").is_none());
+        assert!(drop.rewrite_json(b"{\"component\":").is_none());
+
+        // A renamed head prop.
+        let renamed = json!({"component": "Xitekit", "props": {"meta": [], "head": 1}});
+        let rewritten: Value = serde_json::from_slice(
+            &DropHeadProp::named("meta")
+                .rewrite_json(renamed.to_string().as_bytes())
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(rewritten["props"], json!({"head": 1}));
+        for bad in ["", "schema", "data", "xk", "errors"] {
+            assert!(
+                std::panic::catch_unwind(|| DropHeadProp::named(bad)).is_err(),
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_page_data_of_a_document_is_rewritten_in_place() {
+        let drop = DropHeadProp::default();
+        let html = concat!(
+            "<html><head><title>t</title></head><body>",
+            r#"<script data-page="app" type="application/json">"#,
+            r#"{"component":"Xitekit","props":{"schema":{"t":"\u003c\/script\u003e\u0026\u2028"},"head":["\u003ctitle\u003e"]},"url":"\/x","version":""}"#,
+            r#"</script><div id="app"></div></body></html>"#
+        );
+        let rewritten = String::from_utf8(drop.rewrite_html(html.as_bytes()).unwrap()).unwrap();
+        assert_eq!(
+            rewritten,
+            concat!(
+                "<html><head><title>t</title></head><body>",
+                r#"<script data-page="app" type="application/json">"#,
+                r#"{"component":"Xitekit","props":{"schema":{"t":"\u003c\/script\u003e\u0026\u2028"}},"url":"\/x","version":""}"#,
+                r#"</script><div id="app"></div></body></html>"#
+            )
+        );
+
+        // Left alone: no page data, another type, broken JSON, another component.
+        for html in [
+            "<html><body>plain</body></html>",
+            r#"<script data-page="app" type="text/plain">{"component":"Xitekit","props":{"head":[]}}</script>"#,
+            r#"<script data-page="app" type="application/json">{"component":"Xitekit","#,
+            r#"<script data-page="app" type="application/json">{"component":"Other","props":{"head":[]}}</script>"#,
+        ] {
+            assert!(drop.rewrite_html(html.as_bytes()).is_none(), "{html}");
+        }
+        assert!(drop.rewrite_html(&[0xff, 0xfe]).is_none());
     }
 
     #[test]

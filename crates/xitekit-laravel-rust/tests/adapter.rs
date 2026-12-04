@@ -102,14 +102,22 @@ impl inertia::Middleware for Shares {
 }
 
 fn inertia_app(routes: fn(&mut Router)) -> Application {
+    inertia_app_with(true, routes)
+}
+
+/// The test application, with or without `DropHeadProp` in front of the Inertia middleware.
+fn inertia_app_with(drop_head: bool, routes: fn(&mut Router)) -> Application {
     Application::configure()
         .for_testing(env!("CARGO_MANIFEST_DIR"))
         .with_errors(|errors, _| {
             xitekit_laravel_rust::page_form_errors(errors);
         })
-        .with_middleware(|middleware, _| {
+        .with_middleware(move |middleware, _| {
             middleware.replace(xitekit_laravel_rust::trim_strings());
             middleware.web(|web| {
+                if drop_head {
+                    web.append(xitekit_laravel_rust::DropHeadProp::default());
+                }
                 web.append(inertia::middleware(Shares));
             });
         })
@@ -125,6 +133,8 @@ async fn visit(app: &Application, uri: &str) -> Value {
     response.assert_ok();
     let page = response.json();
     assert_eq!(page["component"], "Xitekit");
+    // The page object as sent (round 3 S2: `DropHeadProp` keeps the framework's `head` off).
+    support::assert_valid("page", None, &page);
     page["props"].clone()
 }
 
@@ -639,7 +649,7 @@ async fn page_errors_join_the_messages_of_a_key() {
         page["props"]["errors"],
         json!({"password": "The password is too short. The password needs a digit."})
     );
-    support::assert_valid("page", None, &without_framework_head(&page));
+    support::assert_valid("page", None, &page);
 
     let json_client = app
         .post("/_xk/auth/two")
@@ -712,7 +722,7 @@ async fn partial_reloads_carry_only_data_and_errors() {
     });
     let full = app.get("/items").header("X-Inertia", "true").await;
     let full = full.json();
-    support::assert_valid("page", None, &without_framework_head(&full));
+    support::assert_valid("page", None, &full);
     let version = full["version"].as_str().unwrap_or_default().to_owned();
 
     let partial = app
@@ -732,24 +742,131 @@ async fn partial_reloads_carry_only_data_and_errors() {
         .collect();
     assert_eq!(keys, ["data", "errors"].into());
     assert!(!page.to_string().contains("SECRET"));
-    // A partial reload leaves laravel-rust's lazy `head` prop out, so it is valid as is.
     support::assert_valid("page", None, &page);
     let props: xitekit_core::PartialProps = serde_json::from_value(page["props"].clone()).unwrap();
     assert_eq!(props.data().unwrap().rows.len(), 1);
 }
 
-/// laravel-rust 0.2 shares the document head as the Inertia prop `head` on every full visit
-/// (`laravel-rust-http-0.2.0/src/inertia/mod.rs`, `share_head`); it cannot be switched off,
-/// only renamed, and `page.schema.json` keeps `props` closed. Until the spec says how a
-/// framework prop is treated (`docs/laravel-rust-gaps.md`), the tests drop exactly that prop,
-/// after checking that it is the head (a list of strings) and nothing else is extra.
-fn without_framework_head(page: &Value) -> Value {
-    let mut page = page.clone();
-    let props = page["props"].as_object_mut().unwrap();
-    let head = props.remove("head").expect("laravel-rust shares `head`");
-    assert!(
-        head.as_array().unwrap().iter().all(Value::is_string),
-        "{head}"
+/// A cell text that would end a `<script>` element if the page data were not escaped.
+const SCRIPT_BREAKER: &str = "</script><b>&\u{2028}";
+
+fn head_routes(route: &mut Router) {
+    route.get("/login", async || {
+        xitekit_laravel_rust::render(Page::form(auth::login()))
+    });
+    route.get("/items", async || {
+        let table = Table::new("items").column(Column::text("name").title("Name"));
+        let data = TableData::new(
+            vec![xitekit_core::Row::new(1).cell("name", xitekit_core::Cell::new(SCRIPT_BREAKER))],
+            TableMeta::paginate(1, 25, 1),
+        );
+        xitekit_laravel_rust::render(Page::table(table, data))
+    });
+    route.get("/other", async || {
+        inertia::render("Other", json!({"title": "Not a xitekit page"}))
+    });
+}
+
+/// The page object in the `<script data-page>` element of a first visit's HTML document.
+fn page_data(html: &str) -> Value {
+    let (_, rest) = html
+        .split_once("<script data-page=\"app\" type=\"application/json\">")
+        .expect("page data");
+    let (json, _) = rest.split_once("</script>").expect("end of the page data");
+    serde_json::from_str(json).expect("page data JSON")
+}
+
+/// Round 3 S2: with `DropHeadProp` in front of the Inertia middleware, xitekit pages follow
+/// `page.schema.json` as sent, with no prop removed by the test: Inertia visits, the page
+/// data of first visits (HTML) and partial reloads that ask for `head`. Pages of other
+/// components keep laravel-rust's `head`.
+#[laravel::test]
+async fn xitekit_pages_leave_out_the_framework_head() {
+    let app = inertia_app(head_routes);
+    for uri in ["/login", "/items"] {
+        let visit = app.get(uri).header("X-Inertia", "true").await;
+        visit.assert_ok();
+        let page = visit.json();
+        assert!(page["props"].get("head").is_none(), "{uri}: {page}");
+        if let Some(shared) = page.get("sharedProps") {
+            assert!(
+                !shared.as_array().unwrap().contains(&json!("head")),
+                "{uri}"
+            );
+        }
+        support::assert_valid("page", None, &page);
+
+        let first = app.get(uri).header("Accept", "text/html").await;
+        first.assert_ok();
+        let html = first.text();
+        if let Some(length) = first.header("content-length") {
+            assert_eq!(length, html.len().to_string(), "{uri}");
+        }
+        let data = page_data(&html);
+        assert!(data["props"].get("head").is_none(), "{uri}");
+        support::assert_valid("page", None, &data);
+        assert_eq!(data["props"], page["props"], "{uri}");
+
+        let partial = app
+            .get(uri)
+            .header("X-Inertia", "true")
+            .header(
+                "X-Inertia-Version",
+                page["version"].as_str().unwrap_or_default(),
+            )
+            .header("X-Inertia-Partial-Component", "Xitekit")
+            .header("X-Inertia-Partial-Data", "head,errors")
+            .await;
+        partial.assert_ok();
+        let partial = partial.json();
+        assert!(partial["props"].get("head").is_none(), "{uri}: {partial}");
+        support::assert_valid("page", None, &partial);
+    }
+
+    // The page data is escaped as Inertia escapes it: a cell cannot end the `<script>`.
+    let html = app.get("/items").header("Accept", "text/html").await.text();
+    assert_eq!(html.matches("</script>").count(), 1, "{html}");
+    assert!(!html.contains('\u{2028}'));
+    assert_eq!(
+        page_data(&html)["props"]["data"]["rows"][0]["cells"]["name"]["v"],
+        SCRIPT_BREAKER
     );
-    page
+
+    // Other components keep the framework's head, in JSON and in the document.
+    let other = app.get("/other").header("X-Inertia", "true").await.json();
+    assert!(other["props"]["head"].is_array(), "{other}");
+    let html = app.get("/other").header("Accept", "text/html").await.text();
+    assert!(page_data(&html)["props"]["head"].is_array());
+}
+
+/// The negative of `xitekit_pages_leave_out_the_framework_head`: without `DropHeadProp`,
+/// laravel-rust's `head` reaches xitekit pages and `page.schema.json` rejects them.
+#[laravel::test]
+async fn without_drop_head_prop_the_framework_head_breaks_the_page_schema() {
+    let app = inertia_app_with(false, head_routes);
+    let page = app.get("/login").header("X-Inertia", "true").await.json();
+    assert!(page["props"]["head"].is_array(), "{page}");
+    assert!(!support::errors("page", None, &page).is_empty());
+    assert!(
+        page["sharedProps"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("head"))
+    );
+    let partial = app
+        .get("/login")
+        .header("X-Inertia", "true")
+        .header(
+            "X-Inertia-Version",
+            page["version"].as_str().unwrap_or_default(),
+        )
+        .header("X-Inertia-Partial-Component", "Xitekit")
+        .header("X-Inertia-Partial-Data", "head,errors")
+        .await
+        .json();
+    assert!(partial["props"]["head"].is_array(), "{partial}");
+    let html = app.get("/login").header("Accept", "text/html").await.text();
+    let data = page_data(&html);
+    assert!(data["props"]["head"].is_array());
+    assert!(!support::errors("page", None, &data).is_empty());
 }

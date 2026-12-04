@@ -20,7 +20,7 @@ use laravel::inertia::{self, Props, RootPage};
 use laravel::prelude::*;
 use laravel::view::Html;
 use xitekit_core::{Layout, SharedProps, Toast};
-use xitekit_laravel_rust::{FormValues, PageForm, RequireXitekitHeader};
+use xitekit_laravel_rust::{DropHeadProp, FormValues, PageForm, RequireXitekitHeader};
 
 use crate::users::{DemoUsers, User};
 
@@ -166,6 +166,10 @@ fn app() -> laravel::foundation::ApplicationBuilder {
             // (the preset forms' submits) pass.
             middleware.append(RequireXitekitHeader::under(pages::XK_PREFIX));
             middleware.web(|web| {
+                // laravel-rust shares its document head as the prop `head`, which
+                // `page.schema.json` does not allow; this keeps it off xitekit pages. It goes in
+                // front of the Inertia middleware, so it sees the rendered page.
+                web.append(DropHeadProp::default());
                 web.append(inertia::middleware(HandleInertiaRequests));
             });
         })
