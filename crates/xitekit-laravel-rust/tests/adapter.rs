@@ -525,6 +525,8 @@ fn preset_routes(route: &mut Router) {
         .group(|route| {
             route.post(auth::LOGIN, submit_and_redirect);
             route.post("/_xk/auth/two", submit_two_messages);
+            // A form page that posts to its own path.
+            route.post("/login", submit_and_redirect);
         });
 }
 
@@ -598,6 +600,21 @@ async fn preset_endpoints_answer_inertia_with_303_and_json_clients_with_a_body()
         .await;
     failed.assert_status(422);
     support::assert_valid("validation-error", None, &failed.json());
+
+    // A form page that posts to its own path goes back to it, but nowhere else on it.
+    let own = app
+        .post("/login")
+        .header("X-Inertia", "true")
+        .json(json!({"values": {}}))
+        .await;
+    own.assert_status(303);
+    assert_eq!(own.header("location"), Some("/login"));
+    let own = app
+        .post("/login")
+        .header("X-Inertia", "true")
+        .json(json!({"values": {"to": "/login?x=1", "status": 0}}))
+        .await;
+    own.assert_status(500);
 }
 
 /// D23: `props.errors` has one string per key, several messages joined with a space; the 422

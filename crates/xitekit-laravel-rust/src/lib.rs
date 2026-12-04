@@ -245,8 +245,9 @@ where
 ///   `auth.schema.json#/$defs/response`, `{"redirect": target}`, never a redirect (D22). The
 ///   cookies of the redirect (session, remember me) are kept.
 /// - The target must be same-origin (a `localHref`, or this request's origin followed by
-///   one) and not the endpoint itself; any other redirect becomes a `500`, so an off-site
-///   target never reaches the client.
+///   one) and not the endpoint itself (unless the form's page is that same path, as for a
+///   `POST /login` from `/login`); any other redirect becomes a `500`, so an off-site target
+///   never reaches the client.
 ///
 /// For a page form without a preset, answer JSON clients yourself with a
 /// [`xitekit_core::SaveResponse`]: only redirects are rewritten. Leave Inertia's
@@ -357,38 +358,56 @@ impl Middleware for PageForm {
         } else {
             self.page.clone()
         };
-        request.extensions_mut().insert(PageFormPage(page));
-        let inertia = request.header("x-inertia").is_some();
-        let origin = request.origin();
-        let endpoint = request.path().to_owned();
+        request.extensions_mut().insert(PageFormPage(page.clone()));
+        let submit = Submit {
+            inertia: request.header("x-inertia").is_some(),
+            origin: request.origin(),
+            endpoint: request.path().to_owned(),
+            page,
+        };
         let response = next.run(request).await;
-        Ok(answer_page_form(response, inertia, &origin, &endpoint))
+        Ok(submit.answer(response))
     }
 }
 
-/// D22: a redirect from a page-form endpoint is a `303` for an Inertia visit and
-/// `{"redirect": target}` for any other client; an off-site target or the endpoint itself is
-/// refused.
-fn answer_page_form(response: Response, inertia: bool, origin: &str, endpoint: &str) -> Response {
+/// A submit to a page-form endpoint, for [`Submit::answer`].
+struct Submit {
+    inertia: bool,
+    origin: String,
+    endpoint: String,
+    page: LocalHref,
+}
+
+impl Submit {
+    /// D22: a redirect from a page-form endpoint is a `303` for an Inertia visit and
+    /// `{"redirect": target}` for any other client. An off-site target is refused, and so is
+    /// the endpoint itself unless it is the page that shows the form (a form page that posts
+    /// to its own path, `POST /login`, answers a failed submit with that page).
+    fn answer(&self, response: Response) -> Response {
+        let status = response.status();
+        if !matches!(status.as_u16(), 301..=303 | 307 | 308) {
+            return response;
+        }
+        let target = response
+            .headers()
+            .get(laravel::http::header::LOCATION)
+            .and_then(|location| location.to_str().ok())
+            .and_then(|location| {
+                LocalHref::parse(location)
+                    .ok()
+                    .or_else(|| same_origin_target(location, &self.origin))
+            })
+            .filter(|target| {
+                let path_end = target.find(['?', '#']).unwrap_or(target.len());
+                target[..path_end] != self.endpoint || *target == self.page
+            });
+        answer_page_form(response, self.inertia, target)
+    }
+}
+
+fn answer_page_form(response: Response, inertia: bool, target: Option<LocalHref>) -> Response {
     use laravel::http::header::{CONTENT_LENGTH, CONTENT_TYPE, LOCATION};
 
-    let status = response.status();
-    if !matches!(status.as_u16(), 301..=303 | 307 | 308) {
-        return response;
-    }
-    let target = response
-        .headers()
-        .get(LOCATION)
-        .and_then(|location| location.to_str().ok())
-        .and_then(|location| {
-            LocalHref::parse(location)
-                .ok()
-                .or_else(|| same_origin_target(location, origin))
-        })
-        .filter(|target| {
-            let path_end = target.find(['?', '#']).unwrap_or(target.len());
-            target[..path_end] != *endpoint
-        });
     let Some(target) = target else {
         let body = serde_json::json!({ "message": "Server Error" });
         return (StatusCode::INTERNAL_SERVER_ERROR, Json(body)).into_response();
