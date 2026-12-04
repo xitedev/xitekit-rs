@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::access::{Gate, gate_builders};
 use crate::common::{Can, Mask, SelectOption};
-use crate::number::{SafeInt, checked};
+use crate::number::{Figure, checked, positive_figure};
 use crate::serde_util::{present, wire_enum};
 
 wire_enum! {
@@ -167,15 +167,21 @@ pub struct Field {
     /// `text`: input type.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input_type: Option<InputType>,
-    /// `text`: number minimum (a safe integer; see the R2a questions on fractions).
+    /// `text`: number minimum. An integer is a JSON number, a fraction a canonical decimal
+    /// string (owner decision; `field.schema.json` at the pinned spec still types it `number`,
+    /// see spec open question 10).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub min: Option<SafeInt>,
-    /// `text`: number maximum.
+    pub min: Option<Figure>,
+    /// `text`: number maximum; encoded like [`min`](Self::min).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub max: Option<SafeInt>,
-    /// `text`: number step.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub step: Option<SafeInt>,
+    pub max: Option<Figure>,
+    /// `text`: number step, greater than zero; encoded like [`min`](Self::min).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "positive_figure"
+    )]
+    pub step: Option<Figure>,
     /// `text`: minimum length.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub min_length: Option<u32>,
@@ -391,23 +397,24 @@ impl Field {
         trim: bool,
     }
 
-    /// `text`: number minimum.
+    /// `text`: number minimum: an integer, or a [`Figure`] for a fraction
+    /// (`Figure::try_from(Decimal::new(5, 1))?` is `"0.5"`).
     #[must_use]
-    pub fn min(mut self, min: impl Into<SafeInt>) -> Self {
+    pub fn min(mut self, min: impl Into<Figure>) -> Self {
         self.min = Some(min.into());
         self
     }
 
     /// `text`: number maximum.
     #[must_use]
-    pub fn max(mut self, max: impl Into<SafeInt>) -> Self {
+    pub fn max(mut self, max: impl Into<Figure>) -> Self {
         self.max = Some(max.into());
         self
     }
 
-    /// `text`: number step.
+    /// `text`: number step, greater than zero; see [`min`](Self::min).
     #[must_use]
-    pub fn step(mut self, step: impl Into<SafeInt>) -> Self {
+    pub fn step(mut self, step: impl Into<Figure>) -> Self {
         self.step = Some(step.into());
         self
     }

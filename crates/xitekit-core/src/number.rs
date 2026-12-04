@@ -154,7 +154,89 @@ impl Serialize for Figure {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         match self {
             Self::Int(int) => int.serialize(serializer),
-            Self::Decimal(text) => serializer.serialize_str(text),
+            Self::Decimal(text) => {
+                parse_canonical_decimal(text).map_err(S::Error::custom)?;
+                serializer.serialize_str(text)
+            }
+        }
+    }
+}
+
+/// `serialize_with` for a figure that must be greater than zero, such as a `step`.
+pub(crate) fn positive_figure<S: Serializer>(
+    value: &Option<Figure>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    match value {
+        Some(figure) if figure.to_decimal() <= Decimal::ZERO => Err(S::Error::custom(format!(
+            "a step must be greater than zero, got {figure:?}"
+        ))),
+        _ => value.serialize(serializer),
+    }
+}
+
+impl Figure {
+    /// The decimal value.
+    #[must_use]
+    pub fn to_decimal(&self) -> Decimal {
+        match self {
+            Self::Int(int) => Decimal::from(i64::from(*int)),
+            Self::Decimal(text) => text.parse().unwrap_or_default(),
+        }
+    }
+}
+
+macro_rules! figure_from_int {
+    ($($t:ty),*) => {$(
+        impl From<$t> for Figure {
+            fn from(value: $t) -> Self {
+                Self::Int(SafeInt::from(value))
+            }
+        }
+    )*};
+}
+figure_from_int!(i8, i16, i32, u8, u16, u32);
+
+impl From<SafeInt> for Figure {
+    fn from(value: SafeInt) -> Self {
+        Self::Int(value)
+    }
+}
+
+impl TryFrom<Decimal> for Figure {
+    type Error = UnsafeNumber;
+
+    fn try_from(value: Decimal) -> Result<Self, UnsafeNumber> {
+        figure(value)
+    }
+}
+
+impl TryFrom<i64> for Figure {
+    type Error = UnsafeNumber;
+
+    fn try_from(value: i64) -> Result<Self, UnsafeNumber> {
+        SafeInt::try_from(value).map(Self::Int)
+    }
+}
+
+/// Reads the one encoding of [`Serialize`]: a safe integer, or a canonical decimal string. A
+/// fractional JSON number is rejected (D19), although the older number-typed keys of the pinned
+/// schema still allow one (spec open question 10).
+impl<'de> Deserialize<'de> for Figure {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        match Value::deserialize(deserializer)? {
+            Value::String(text) => parse_canonical_decimal(&text)
+                .map(|_| Self::Decimal(text))
+                .map_err(D::Error::custom),
+            Value::Number(number) => match number.as_i64() {
+                Some(int) => SafeInt::try_from(int)
+                    .map(Self::Int)
+                    .map_err(D::Error::custom),
+                None => Err(D::Error::custom(UnsafeNumber(number.to_string()))),
+            },
+            other => Err(D::Error::custom(format!(
+                "expected a safe integer or a decimal string, got {other}"
+            ))),
         }
     }
 }
