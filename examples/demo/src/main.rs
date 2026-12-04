@@ -76,12 +76,13 @@ fn web(route: &mut Router) {
     route.middleware(Authenticate).group(|route| {
         route.get("/dashboard", pages::dashboard);
         route.get("/admin/items", pages::admin_items);
+        route.get(pages::TOP_ITEMS_URL, pages::top_items);
         route.get("/profile", pages::show_profile);
         route.get("/profile/password", pages::show_profile_password);
         route.post("/logout", pages::logout);
         route.post(xitekit_core::auth::LOGOUT, pages::logout);
         route.middleware(FormValues).group(|route| {
-            route.put(xitekit_core::auth::PROFILE, pages::update_profile);
+            route.post(xitekit_core::auth::PROFILE, pages::update_profile);
             route.post(xitekit_core::auth::PROFILE_PASSWORD, pages::update_password);
             route.post(
                 "/_xk/table/admin.items/buttons/archive",

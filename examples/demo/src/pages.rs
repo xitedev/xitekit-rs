@@ -11,9 +11,9 @@ use laravel::rate_limit::{self, Limit};
 use laravel::validation::ValidRequest;
 use rust_decimal::Decimal;
 use xitekit_core::{
-    Breadcrumb, Cell, Column, Command, Currency, FormRef, Menu, MenuGroup, MenuItem, MenuMethod,
-    Money, Page, Row, SearchSpec, Table, TableData, TableMeta, TextFormat, Toast, ToastType,
-    ValidationError, auth,
+    Breadcrumb, Cell, Column, Command, Currency, Dashboard, FormRef, Menu, MenuGroup, MenuItem,
+    MenuMethod, Money, Page, Row, SearchSpec, StatDelta, Table, TableData, TableMeta,
+    TableWidgetResponse, TextFormat, Toast, ToastType, Tone, ValidationError, Widget, auth,
 };
 use xitekit_laravel_rust::render;
 
@@ -73,7 +73,11 @@ pub fn menu(path: &str) -> Menu {
 
 #[laravel::auth::page(login)]
 pub async fn show_login() -> inertia::Page {
-    render(Page::form(auth::login()))
+    let form = auth::login();
+    // Not in spec 0.3.0-alpha.0: opt in with `--features provisional-auth-links`.
+    #[cfg(feature = "provisional-auth-links")]
+    let form = form.links(auth::AuthLinks::new().forgot("/forgot-password"));
+    render(Page::form(form))
 }
 
 #[laravel::input]
@@ -158,14 +162,88 @@ pub async fn reset() -> laravel::Result<Redirect> {
     ))
 }
 
+/// Dashboard id; lazy widget URLs live under `/_xk/dashboard/{id}/widgets/`.
+pub const DASHBOARD: &str = "dashboard";
+/// Lazy widget endpoint (admin only).
+pub const TOP_ITEMS_URL: &str = "/_xk/dashboard/dashboard/widgets/top-items";
+
+/// `GET /dashboard`: stat cards, the latest items as an embedded table widget and, for admins,
+/// a lazily loaded table widget. Widgets the user may not see are absent.
 #[laravel::auth::page(home)]
 pub async fn dashboard(Authenticated(user): Authenticated<User>) -> laravel::Result<inertia::Page> {
-    let table = items_table().authorize(&user);
-    let data = items_data(&table);
-    Ok(render(dashboard_page(table, data)))
+    let recent = recent_items_table().authorize(&user);
+    let recent_data = items_data(&recent, 5);
+    let revenue = ITEMS
+        .iter()
+        .map(|item| Decimal::new(item.cents, 2))
+        .sum::<Decimal>();
+    let active = ITEMS.iter().filter(|item| item.status == "active").count();
+
+    let dashboard = Dashboard::new(DASHBOARD)
+        .title("Dashboard")
+        .grid(12)
+        .widget(
+            Widget::stat("items", "Items", ITEMS.len())
+                .icon("i-heroicons-cube")
+                .href("/admin/items")
+                .span(4),
+        )
+        .widget(Widget::stat("active-items", "Active items", active).span(4))
+        .widget(
+            Widget::stat(
+                "revenue",
+                "Revenue (30 days)",
+                Money::new(revenue, Currency::UAH),
+            )
+            .delta(
+                StatDelta::change(Decimal::new(125, 1))
+                    .tone(Tone::Success)
+                    .percent(),
+            )
+            .span(4)
+            .can(MANAGE_ITEMS),
+        )
+        .widget(
+            Widget::table("recent-items", recent, recent_data)
+                .title("Recent items")
+                .span(8),
+        )
+        .widget(
+            Widget::lazy_table("top-items", TOP_ITEMS_URL)
+                .title("Top items")
+                .span(4)
+                .can(MANAGE_ITEMS),
+        )
+        .authorize(&user);
+    Ok(render(Page::dashboard(dashboard)))
 }
 
-/// `GET /admin/items`: the same table, behind the `manage` policy (403 for the viewer).
+/// `GET /_xk/dashboard/dashboard/widgets/top-items`: the lazy widget's `{table, data}`. A URL on
+/// the wire is not a grant, so the policy is checked again (403 `{message}` for the viewer).
+pub async fn top_items(
+    Authenticated(user): Authenticated<User>,
+) -> laravel::Result<Json<TableWidgetResponse>> {
+    user.authorize(ItemPolicy::manage, ()).await?;
+    let table = Table::new("dashboard.top-items")
+        .column(Column::text("name").title("Name"))
+        .column(Column::formatted("price", TextFormat::Money).title("Price"))
+        .per_page(3);
+    let mut items: Vec<&Item> = ITEMS.iter().collect();
+    items.sort_by_key(|item| std::cmp::Reverse(item.cents));
+    let rows = items
+        .into_iter()
+        .take(3)
+        .map(|item| {
+            Row::new(item.id)
+                .cell("name", Cell::new(item.name))
+                .cell("price", price_cell(item.cents))
+        })
+        .collect();
+    let data = TableData::new(rows, TableMeta::paginate(1, 3, 3).sort("-price"));
+    Ok(Json(TableWidgetResponse { table, data }))
+}
+
+/// `GET /admin/items`: the items table page, behind the `manage` policy (403 for the viewer).
 pub async fn admin_items(
     Authenticated(user): Authenticated<User>,
 ) -> laravel::Result<inertia::Page> {
@@ -173,39 +251,68 @@ pub async fn admin_items(
     // the spec's 403 body.
     user.authorize(ItemPolicy::manage, ()).await?;
     let table = items_table().authorize(&user);
-    let data = items_data(&table);
+    let data = items_data(&table, 25);
     Ok(render(Page::table(table, data)))
 }
 
-#[cfg(not(feature = "provisional-dashboard"))]
-fn dashboard_page(table: Table, data: TableData) -> Page {
-    // Spec 0.2.0-alpha.0 has no dashboard kind: the protected page is a table page.
-    Page::table(table, data)
+/// A demo item (synthetic).
+pub struct Item {
+    id: i64,
+    name: &'static str,
+    status: &'static str,
+    cents: i64,
 }
 
-#[cfg(feature = "provisional-dashboard")]
-fn dashboard_page(table: Table, data: TableData) -> Page {
-    use xitekit_core::provisional::dashboard::{Dashboard, Widget};
+const ITEMS: &[Item] = &[
+    Item {
+        id: 4,
+        name: "Delta Widget",
+        status: "active",
+        cents: 4_200,
+    },
+    Item {
+        id: 3,
+        name: "Gamma Widget",
+        status: "draft",
+        cents: 990,
+    },
+    Item {
+        id: 2,
+        name: "Beta Widget",
+        status: "active",
+        cents: 2_500,
+    },
+    Item {
+        id: 1,
+        name: "Alpha Widget",
+        status: "active",
+        cents: 1_250,
+    },
+];
 
-    let total = data.meta.total;
-    let dashboard = Dashboard::new("dashboard")
-        .title("Dashboard")
-        .widget(Widget::stat("Items", total).icon("i-heroicons-cube"))
-        .widget(
-            Widget::stat(
-                "Revenue",
-                Money::new(Decimal::new(125_000, 2), Currency::UAH),
-            )
-            .delta(Decimal::new(125, 1), "up", "positive"),
-        )
-        .widget(Widget::table(table));
-    Page::dashboard(dashboard).data(data)
+fn price_cell(cents: i64) -> Cell {
+    let price = Money::new(Decimal::new(cents, 2), Currency::UAH);
+    let formatted = format!("{} ₴", price.amount_string().replace('.', ","));
+    Cell::money(price, formatted)
+}
+
+/// The table inside the dashboard: latest items, no commands.
+fn recent_items_table() -> Table {
+    Table::new("dashboard.recent-items")
+        .column(Column::formatted("id", TextFormat::Id).title("ID"))
+        .column(Column::text("name").title("Name"))
+        .column(Column::badge("status").title("Status"))
+        .column(Column::formatted("price", TextFormat::Money).title("Price"))
+        .per_page(5)
 }
 
 fn items_table() -> Table {
     Table::new("admin.items")
         .title("Items")
-        .breadcrumbs([Breadcrumb::new("Dashboard")])
+        .breadcrumbs([
+            Breadcrumb::link("Dashboard", "/dashboard"),
+            Breadcrumb::new("Items"),
+        ])
         .column(
             Column::formatted("id", TextFormat::Id)
                 .title("ID")
@@ -231,33 +338,31 @@ fn items_table() -> Table {
         )
 }
 
-fn items_data(table: &Table) -> TableData {
-    let items = [
-        (3, "Gamma Widget", "draft", 990),
-        (2, "Beta Widget", "active", 2500),
-        (1, "Alpha Widget", "active", 1250),
-    ];
+fn items_data(table: &Table, per_page: u64) -> TableData {
     let buttons = table.row_button_keys();
-    let rows = items
-        .into_iter()
-        .map(|(id, name, status, cents)| {
-            let price = Money::new(Decimal::new(cents, 2), Currency::UAH);
-            let formatted = format!("{} ₴", price.amount_string().replace('.', ","));
-            let (text, color) = if status == "active" {
+    let rows: Vec<Row> = ITEMS
+        .iter()
+        .take(usize::try_from(per_page).unwrap_or(usize::MAX))
+        .map(|item| {
+            let (text, color) = if item.status == "active" {
                 ("Active", "success")
             } else {
                 ("Draft", "gray")
             };
-            Row::new(id)
-                .cell("id", Cell::new(id))
-                .cell("name", Cell::new(name))
-                .cell("status", Cell::new(status).text(text).color(color))
-                .cell("price", Cell::money(price, formatted))
-                .buttons(buttons.clone())
+            let row = Row::new(item.id)
+                .cell("id", Cell::new(item.id))
+                .cell("name", Cell::new(item.name))
+                .cell("status", Cell::new(item.status).text(text).color(color))
+                .cell("price", price_cell(item.cents));
+            if buttons.is_empty() {
+                row
+            } else {
+                row.buttons(buttons.clone())
+            }
         })
-        .collect::<Vec<_>>();
-    let total = rows.len() as u64;
-    TableData::new(rows, TableMeta::paginate(1, 25, total).sort("-id"))
+        .collect();
+    let total = ITEMS.len() as u64;
+    TableData::new(rows, TableMeta::paginate(1, per_page, total).sort("-id"))
 }
 
 /// `POST {endpoint}/buttons/archive`: the policy is checked on every call (403 for the viewer).
