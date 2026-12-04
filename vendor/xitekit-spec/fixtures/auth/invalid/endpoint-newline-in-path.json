@@ -1,0 +1,44 @@
+{
+  "$v": 1,
+  "endpoint": "/_xk/auth/\nlogin",
+  "fields": [
+    {
+      "autocomplete": "username",
+      "inputType": "email",
+      "name": "email",
+      "required": true,
+      "type": "text"
+    },
+    {
+      "autocomplete": "current-password",
+      "inputType": "password",
+      "name": "password",
+      "required": true,
+      "trim": false,
+      "type": "text"
+    },
+    {
+      "name": "remember",
+      "type": "boolean",
+      "variant": "checkbox"
+    }
+  ],
+  "id": "auth.login",
+  "kind": "form",
+  "links": {
+    "forgot": "/forgot-password",
+    "register": "/register"
+  },
+  "mode": "page",
+  "preset": "auth.login",
+  "submit": {
+    "label": "Sign in",
+    "method": "post"
+  },
+  "title": "Sign in",
+  "values": {
+    "email": "",
+    "password": "",
+    "remember": false
+  }
+}

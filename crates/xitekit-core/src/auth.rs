@@ -43,7 +43,7 @@ pub const PROFILE_PASSWORD: &str = "/_xk/profile/password";
 #[non_exhaustive]
 pub struct AuthResponse {
     /// Target.
-    pub redirect: crate::Href,
+    pub redirect: crate::LocalHref,
     /// Message for a toast.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
@@ -51,7 +51,7 @@ pub struct AuthResponse {
 
 impl AuthResponse {
     /// Redirect to `href`.
-    pub fn redirect(href: impl Into<crate::Href>) -> Self {
+    pub fn redirect(href: impl Into<crate::LocalHref>) -> Self {
         Self {
             redirect: href.into(),
             message: None,

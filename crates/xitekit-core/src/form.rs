@@ -82,7 +82,7 @@ pub struct FormModel {
 pub struct FormPage {
     /// Where to go after saving.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub redirect_after_save: Option<crate::Href>,
+    pub redirect_after_save: Option<crate::LocalHref>,
     /// Breadcrumbs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub breadcrumbs: Option<Vec<Breadcrumb>>,
@@ -370,7 +370,48 @@ impl Form {
                 self.endpoint.escape_debug()
             ));
         }
+        // D20: a password input is never pre-filled, also when the form is shown again after a
+        // failed submit. The value's text is not quoted in the error.
+        if let Some(name) = self.password_inputs().find(|name| {
+            !matches!(
+                self.values.get(name.as_str()),
+                None | Some(serde_json::Value::Null)
+            ) && self.values.get(name.as_str()) != Some(&serde_json::Value::from(""))
+        }) {
+            return Some(format!(
+                "form `{}`: password input `{name}` must not carry a value (D20)",
+                self.id
+            ));
+        }
         None
+    }
+
+    /// Names of the password inputs: every `text` field with `inputType: password`, and the
+    /// `<name>_confirmation` input of one with `confirmation: true`. Their `values` are never
+    /// sent (D20).
+    pub fn password_inputs(&self) -> impl Iterator<Item = String> + '_ {
+        self.fields
+            .iter()
+            .filter(|field| {
+                field.field_type == crate::FieldType::Text
+                    && field.input_type == Some(crate::InputType::Password)
+            })
+            .flat_map(|field| {
+                let confirmation = (field.confirmation == Some(true))
+                    .then(|| format!("{}_confirmation", field.name));
+                std::iter::once(field.name.clone()).chain(confirmation)
+            })
+    }
+
+    /// Clear the values of every password input ([`password_inputs`](Self::password_inputs)),
+    /// for a form built from submitted input. Serializing a form with a password value fails.
+    #[must_use]
+    pub fn without_password_values(mut self) -> Self {
+        let names: Vec<String> = self.password_inputs().collect();
+        for name in names {
+            self.values.remove(&name);
+        }
+        self
     }
 
     /// Whether the form has an `auth.*` preset.
@@ -430,4 +471,94 @@ impl Serialize for Form {
 fn is_confirmation_of(name: &str, hidden: &[&str]) -> bool {
     name.strip_suffix("_confirmation")
         .is_some_and(|base| hidden.contains(&base))
+}
+
+wire_enum! {
+    /// `status` of a [`SaveResponse`].
+    pub enum SaveStatus {
+        /// A model was created.
+        Created = "created",
+        /// A model was updated.
+        Updated = "updated",
+        /// A form without a model was submitted.
+        Submitted = "submitted",
+    }
+}
+
+/// The saved model in a [`SaveResponse`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
+pub struct SavedModel {
+    /// Key.
+    pub key: Key,
+    /// Label.
+    pub label: String,
+    /// New optimistic-lock token (UTC instant).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updated_at: Option<String>,
+}
+
+impl SavedModel {
+    /// The saved model `key` with `label`.
+    pub fn new(key: impl Into<Key>, label: impl Into<String>) -> Self {
+        Self {
+            key: key.into(),
+            label: label.into(),
+            updated_at: None,
+        }
+    }
+}
+
+/// Answer of a successful save to a JSON client (`form.schema.json#/$defs/saveResponse`).
+/// `redirect` is a same-origin [`LocalHref`](crate::LocalHref).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
+pub struct SaveResponse {
+    /// What happened.
+    pub status: SaveStatus,
+    /// Message for a toast.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+    /// The saved model.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<SavedModel>,
+    /// Same-origin target to visit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub redirect: Option<crate::LocalHref>,
+}
+
+impl SaveResponse {
+    /// An answer with `status`.
+    #[must_use]
+    pub fn new(status: SaveStatus) -> Self {
+        Self {
+            status,
+            message: None,
+            model: None,
+            redirect: None,
+        }
+    }
+
+    /// Toast message.
+    #[must_use]
+    pub fn message(mut self, message: impl Into<String>) -> Self {
+        self.message = Some(message.into());
+        self
+    }
+
+    /// The saved model.
+    #[must_use]
+    pub fn model(mut self, model: SavedModel) -> Self {
+        self.model = Some(model);
+        self
+    }
+
+    /// Visit `href` next.
+    #[must_use]
+    pub fn redirect(mut self, href: impl Into<crate::LocalHref>) -> Self {
+        self.redirect = Some(href.into());
+        self
+    }
 }

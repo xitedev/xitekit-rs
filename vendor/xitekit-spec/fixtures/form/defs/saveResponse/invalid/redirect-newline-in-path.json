@@ -1,0 +1,8 @@
+{
+  "model": {
+    "key": 13,
+    "label": "New"
+  },
+  "redirect": "/admin/items/\n13",
+  "status": "created"
+}

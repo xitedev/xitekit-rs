@@ -46,8 +46,8 @@
       "$ref": "common.schema.json#/$defs/cssClass"
     },
     "href": {
-      "description": "`kind: link` with a fixed URL. Row links that depend on the row come in `rows[].links[key]`.",
-      "$ref": "common.schema.json#/$defs/href"
+      "description": "`kind: link` with a fixed same-origin URL (`localHref`). Row links that depend on the row come in `rows[].links[key]`.",
+      "$ref": "common.schema.json#/$defs/localHref"
     },
     "target": {
       "enum": [
@@ -166,7 +166,7 @@
       "type": "object",
       "properties": {
         "redirect": {
-          "$ref": "common.schema.json#/$defs/href"
+          "$ref": "common.schema.json#/$defs/localHref"
         },
         "notify": {
           "type": "array",

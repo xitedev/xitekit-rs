@@ -1,0 +1,78 @@
+{
+  "$v": 1,
+  "can": {
+    "save": true
+  },
+  "endpoint": "/_xk/form/public.contact",
+  "fields": [
+    {
+      "autocomplete": "email",
+      "inputType": "email",
+      "name": "email",
+      "required": true,
+      "type": "text"
+    },
+    {
+      "name": "message",
+      "rows": 6,
+      "type": "textarea"
+    },
+    {
+      "multiple": true,
+      "name": "channels",
+      "options": [
+        {
+          "label": "Email",
+          "value": "email"
+        },
+        {
+          "label": "SMS",
+          "value": "sms"
+        }
+      ],
+      "type": "checkbox"
+    },
+    {
+      "inline": true,
+      "name": "plan",
+      "options": [
+        {
+          "label": "Basic",
+          "value": "basic"
+        },
+        {
+          "disabled": true,
+          "label": "Pro",
+          "value": "pro"
+        }
+      ],
+      "type": "radio"
+    }
+  ],
+  "id": "public.contact",
+  "kind": "form",
+  "mode": "page",
+  "page": {
+    "back": null,
+    "breadcrumbs": [
+      {
+        "href": "/",
+        "title": "Home"
+      },
+      {
+        "title": "Contact"
+      }
+    ],
+    "redirectAfterSave": "//evil.example/x"
+  },
+  "submit": {
+    "label": "Send",
+    "method": "post"
+  },
+  "title": "Contact",
+  "values": {
+    "channels": [],
+    "email": "",
+    "message": ""
+  }
+}

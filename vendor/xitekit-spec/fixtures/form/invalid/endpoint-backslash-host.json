@@ -1,0 +1,113 @@
+{
+  "$v": 1,
+  "can": {
+    "save": true
+  },
+  "endpoint": "/\\evil.example",
+  "fields": [
+    {
+      "attrs": {},
+      "class": "",
+      "dependsOn": [],
+      "disabled": false,
+      "help": "Shown in lists.",
+      "label": "Name",
+      "maxLength": 120,
+      "name": "name",
+      "placeholder": null,
+      "prepend": null,
+      "readonly": false,
+      "required": true,
+      "rules": [
+        "required",
+        "max:120"
+      ],
+      "size": 6,
+      "translatable": null,
+      "type": "text",
+      "visible": true
+    },
+    {
+      "create": {
+        "fill": {
+          "name": "$q"
+        },
+        "form": "admin.brands.modal-form"
+      },
+      "edit": null,
+      "label": "Brand",
+      "limit": 20,
+      "minInputLength": 0,
+      "multiple": false,
+      "name": "brand_id",
+      "nullable": false,
+      "required": true,
+      "search": {
+        "enabled": true,
+        "fields": [
+          "name"
+        ]
+      },
+      "searchable": true,
+      "selected": [
+        {
+          "label": "Acme",
+          "value": 3
+        }
+      ],
+      "source": {
+        "options": "brand_id"
+      },
+      "tree": false,
+      "type": "async_select"
+    },
+    {
+      "currency": "UAH",
+      "lazy": true,
+      "min": "0.00",
+      "name": "price",
+      "precision": 2,
+      "step": "0.01",
+      "type": "money"
+    },
+    {
+      "countries": [
+        "UA",
+        "US"
+      ],
+      "country": "UA",
+      "name": "phone",
+      "type": "phone"
+    }
+  ],
+  "id": "admin.items.create-form",
+  "kind": "form",
+  "modal": {
+    "closeOnEscape": true,
+    "confirmDirtyClose": true,
+    "maxWidth": "2xl"
+  },
+  "mode": "modal",
+  "rulesClient": {
+    "name": [
+      "required"
+    ]
+  },
+  "submit": {
+    "label": "Save",
+    "method": "put"
+  },
+  "title": "Item",
+  "values": {
+    "brand_id": 3,
+    "name": "Alpha Widget",
+    "phone": {
+      "country": "UA",
+      "number": "+380501234567"
+    },
+    "price": {
+      "amount": "12.50",
+      "currency": "UAH"
+    }
+  }
+}

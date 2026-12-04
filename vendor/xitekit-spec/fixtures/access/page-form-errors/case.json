@@ -1,0 +1,28 @@
+{
+  "$v": 1,
+  "actors": [
+    "member"
+  ],
+  "clock": "2026-12-04T12:00:00Z",
+  "contract": [
+    "5",
+    "8.6"
+  ],
+  "description": "profile.password is a page form (D20). Each failed submit is an Inertia visit answered 303 See Other with Location /profile/password; the following visit of that page carries props.errors (dotted keys, ErrorBag messages from form.validation.required in i18n/en.json). The submitted current and new passwords appear nowhere in what the member receives: not in props.errors, not in the form values, not in any other prop.",
+  "id": "access/page-form-errors",
+  "kind": "scenario",
+  "leaks": [
+    {
+      "actors": [
+        "member"
+      ],
+      "reason": "D20: password values are never echoed back, neither as old input nor inside an error message",
+      "values": [
+        "Synthetic-Old-4821",
+        "Synthetic-New-9135"
+      ]
+    }
+  ],
+  "subject": "form",
+  "title": "A failed page-form submit answers 303 to the form page; the next visit carries the errors and never a password"
+}

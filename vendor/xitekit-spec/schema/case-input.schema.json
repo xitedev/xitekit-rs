@@ -537,6 +537,10 @@
         "endpoint": {
           "$ref": "common.schema.json#/$defs/endpoint"
         },
+        "url": {
+          "description": "Page URL that shows a `mode: \"page\"` form; required for page forms. A failed submit answers 303 back to it and the next visit carries the errors (D20).",
+          "$ref": "common.schema.json#/$defs/localHref"
+        },
         "mode": {
           "enum": [
             "modal",
@@ -555,7 +559,26 @@
           }
         }
       },
-      "additionalProperties": false
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "mode"
+            ],
+            "properties": {
+              "mode": {
+                "const": "page"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "url"
+            ]
+          }
+        }
+      ]
     },
     "dashboard": {
       "title": "CaseDashboard",

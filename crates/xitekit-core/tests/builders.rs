@@ -1195,3 +1195,287 @@ fn invalid_validation_errors_fail_closed() {
     assert_valid("validation-error", None, &to_json(&fine));
     assert!(serde_json::from_value::<ValidationError>(json!({"errors": {"email": []}})).is_err());
 }
+
+/// Hostile and benign URLs for the differential tests below.
+const URL_CANDIDATES: &[&str] = &[
+    // benign
+    "/",
+    "/login",
+    "/admin/items/7",
+    "/admin/items/",
+    "/a.b/c",
+    "/a...b",
+    "/...",
+    "/a%20b",
+    "/a?b=c&d[]=1",
+    "/a?",
+    "/a#",
+    "/a#frag/../x",
+    "/a?x=/../y",
+    "/a?x=%2F%2F",
+    "/a/%7E",
+    "/_xk/table/admin.items",
+    "/a:b@c!$&'()*+,;=",
+    "?page=2",
+    "#top",
+    "https://example.com/a",
+    "http://example.com",
+    "mailto:team@example.test",
+    "tel:+380501234567",
+    // dot segments, empty segments
+    "/.",
+    "/..",
+    "/a/.",
+    "/a/..",
+    "/a/../b",
+    "/a/./b",
+    "/./a",
+    "/../a",
+    "/a/..?x",
+    "/a/..#x",
+    "/a//b",
+    "//",
+    // encoded variants
+    "/%2e%2e/admin",
+    "/%2E%2E/admin",
+    "/a/%2e/b",
+    "/%2F%2Fevil.example",
+    "/%2f%2fevil.example",
+    "/%5Cevil.example",
+    "/%5cevil.example",
+    "/%09/evil.example",
+    "/%0A/evil.example",
+    "/%0d/evil.example",
+    "/%00",
+    "/%",
+    "/%2",
+    "/%zz",
+    "/%E2%80%A8",
+    // scheme and host forms
+    "//evil.example/x",
+    "/\\evil.example",
+    "\\\\evil.example",
+    "\\evil.example",
+    "https://evil.example/x",
+    "HTTPS://evil.example/x",
+    "javascript:alert(1)",
+    "JavaScript:alert(1)",
+    "JAVASCRIPT:alert(1)",
+    "data:text/html,x",
+    "DATA:text/html,x",
+    "vbscript:x",
+    "VBScript:x",
+    "mailto:a@example.test",
+    "evil.example",
+    "a/b",
+    "",
+    // whitespace and control characters anywhere
+    " /login",
+    "\t/login",
+    "\n/login",
+    "/\t/evil.example",
+    "/\n/evil.example",
+    "/\r/evil.example",
+    "/a b",
+    "/a\u{a0}b",
+    "/a\u{2028}b",
+    "/a\u{feff}b",
+    "/a\u{85}b",
+    "/a\u{7f}b",
+    "/a\u{0}b",
+    "/login ",
+    "/a?x=\u{a0}",
+    "/a#\t",
+    "/a?x=\\",
+    // non-ASCII path
+    "/\u{0430}",
+    "/a?q=\u{0430}",
+];
+
+/// Spec "Same-origin action URLs": `check_local_href`, `check_href` and `is_endpoint` agree with
+/// `common.schema.json` (`localHref`, `href`, `endpoint`) on every candidate.
+#[test]
+fn url_rules_agree_with_the_schema() {
+    use support::errors;
+    use xitekit_core::{check_href, check_local_href, is_endpoint};
+
+    let mut problems = Vec::new();
+    for &url in URL_CANDIDATES {
+        let value = json!(url);
+        for (def, ours) in [
+            ("localHref", check_local_href(url).is_ok()),
+            ("href", check_href(url).is_ok()),
+            ("endpoint", is_endpoint(url)),
+        ] {
+            let schema = errors("common", Some(def), &value).is_empty();
+            if ours != schema {
+                problems.push(format!("{def} {url:?}: ours {ours}, schema {schema}"));
+            }
+        }
+    }
+    let long = format!("/{}", "a".repeat(2047));
+    assert!(check_local_href(&long).is_ok());
+    assert!(check_local_href(&format!("{long}a")).is_err());
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// Every same-origin target fails closed with an off-site, dot-segment or encoded value, on
+/// each site that carries one: auth, save and command redirects, `redirectAfterSave`, command
+/// `href`, client action `url` and row links. Display links (`href`) keep http(s).
+#[test]
+fn action_targets_are_same_origin() {
+    use xitekit_core::{
+        ClientAction, CommandResponse, FormPage, LocalHref, SaveResponse, SaveStatus,
+        check_local_href,
+    };
+
+    let sites = |href: &str| -> Vec<(&'static str, serde_json::Result<Value>)> {
+        let mut page = FormPage::default();
+        page.redirect_after_save = Some(href.into());
+        vec![
+            (
+                "auth redirect",
+                serde_json::to_value(auth::AuthResponse::redirect(href)),
+            ),
+            (
+                "save redirect",
+                serde_json::to_value(SaveResponse::new(SaveStatus::Created).redirect(href)),
+            ),
+            (
+                "command redirect",
+                serde_json::to_value(CommandResponse::new().redirect(href)),
+            ),
+            ("redirectAfterSave", serde_json::to_value(&page)),
+            (
+                "command href",
+                serde_json::to_value(Command::link("c", "C", href)),
+            ),
+            (
+                "client action",
+                serde_json::to_value(ClientAction::Url(href.into())),
+            ),
+            (
+                "row link",
+                serde_json::to_value(Row::new(1).link("open", href)),
+            ),
+            ("local href", serde_json::to_value(LocalHref::new(href))),
+        ]
+    };
+    for &url in URL_CANDIDATES {
+        let allowed = check_local_href(url).is_ok();
+        for (site, result) in sites(url) {
+            assert_eq!(result.is_ok(), allowed, "{site} with {url:?}");
+        }
+        assert_eq!(
+            serde_json::from_value::<LocalHref>(json!(url)).is_ok(),
+            allowed,
+            "{url:?}"
+        );
+    }
+    for off_site in [
+        "https://evil.example/x",
+        "//evil.example/x",
+        "/\\evil.example",
+        "\\\\evil.example",
+        "javascript:alert(1)",
+        "JavaScript:alert(1)",
+        "data:text/html,x",
+        "vbscript:x",
+        "/%2e%2e/logout",
+        "/%2F%2Fevil.example",
+        "/%5Cevil.example",
+        "/a/../b",
+        " /login",
+        "/\t/evil.example",
+        "/\n/evil.example",
+        "/\r/evil.example",
+    ] {
+        assert!(check_local_href(off_site).is_err(), "{off_site:?}");
+    }
+
+    // Valid targets validate where they are used.
+    assert_valid(
+        "auth",
+        Some("response"),
+        &to_json(&auth::AuthResponse::redirect("/dashboard?tab=1#top")),
+    );
+    assert_valid(
+        "form",
+        Some("saveResponse"),
+        &to_json(&SaveResponse::new(SaveStatus::Updated).redirect("/admin/items/7")),
+    );
+    assert_valid(
+        "command",
+        Some("buttonResponse"),
+        &to_json(
+            &CommandResponse::new()
+                .redirect("/admin/items")
+                .toast(Toast::new("t", ToastType::Success, "Archived.")),
+        ),
+    );
+    // A display link may leave the app; an action target may not.
+    assert!(serde_json::to_value(Cell::new("x").href("https://example.com/docs")).is_ok());
+    assert!(
+        serde_json::to_value(Command::link("docs", "Docs", "https://example.com/docs")).is_err()
+    );
+}
+
+/// `common.schema.json#/$defs/key`: a string key is never empty, longer than 191 characters,
+/// `.` or `..`.
+#[test]
+fn keys_are_one_path_segment() {
+    use xitekit_core::Key;
+
+    for bad in [".", "..", ""] {
+        assert!(serde_json::to_value(Key::from(bad)).is_err(), "{bad:?}");
+        assert!(serde_json::to_value(Row::new(bad)).is_err(), "{bad:?}");
+        assert!(
+            serde_json::from_value::<Key>(json!(bad)).is_err(),
+            "{bad:?}"
+        );
+    }
+    assert!(serde_json::to_value(Key::from("a".repeat(192))).is_err());
+    for good in ["...", ".a", "a.b", "a/b"] {
+        assert_valid("common", Some("key"), &to_json(&Key::from(good)));
+    }
+    assert_valid("common", Some("key"), &to_json(&Key::from(u64::MAX)));
+}
+
+/// D20: a password input is never pre-filled, whatever the form was built from.
+#[test]
+fn password_inputs_are_never_prefilled() {
+    let profile = auth::profile_password();
+    let names: Vec<String> = profile.password_inputs().collect();
+    assert_eq!(
+        names,
+        ["current_password", "password", "password_confirmation"]
+    );
+    for name in &names {
+        let echoed = auth::profile_password().value(name.as_str(), "Synthetic-Pass-1");
+        let error = serde_json::to_value(&echoed).unwrap_err().to_string();
+        assert!(error.contains(name.as_str()), "{error}");
+        // The value itself is never quoted in the error.
+        assert!(!error.contains("Synthetic-Pass-1"), "{error}");
+        // Cleared again, the form is valid.
+        assert_valid("auth", None, &to_json(&echoed.without_password_values()));
+    }
+    // Absent, "" and null are allowed; other values are not.
+    for allowed in [json!(""), Value::Null] {
+        assert!(serde_json::to_value(auth::login().value("password", allowed)).is_ok());
+    }
+    for other in [json!(" "), json!(0), json!(false), json!(["x"])] {
+        assert!(serde_json::to_value(auth::login().value("password", other)).is_err());
+    }
+    // Non-password input may come back in `values` (D20).
+    let again = auth::login().value("email", "user@example.test");
+    assert_valid("auth", None, &to_json(&again));
+    // A general form's password field follows the same rule, including its confirmation.
+    let form = Form::new("f", "/_xk/form/f")
+        .field(Field::password("pin").confirmation())
+        .value("pin_confirmation", "Synthetic-Pass-1");
+    assert!(serde_json::to_value(&form).is_err());
+    // And a Xitekit page that would echo one fails as a whole.
+    let page = Page::form(auth::login().value("password", "Synthetic-Pass-1"))
+        .shared(SharedProps::guest("en"));
+    assert!(page.to_props().is_err());
+}

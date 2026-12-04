@@ -1,0 +1,8 @@
+{
+  "href": "javascript:alert(1)",
+  "key": "create",
+  "kind": "link",
+  "scope": "global",
+  "target": "_self",
+  "title": "Create"
+}

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://xitedev.github.io/xitekit-spec/0.3.0-alpha.0/schema/validation-error.schema.json",
   "title": "ValidationError",
-  "description": "Body of a 422 response for forms, filters and auth (§5, §8.1): `{message?, errors}`. Keys are dotted paths, never brackets: `name`; `name.uk` for a translatable value; `items.0.name` for a list element (0-based index, then the element key); `filter.status` for a table filter; `filter.createdAt.from` and `filter.createdAt.to` for one bound of a range filter, `filter.createdAt` when the range as a whole is wrong (e.g. `from` after `to`). Each key has at least one message.",
+  "description": "Body of a 422 response for forms, filters and auth (§5, §8.1): `{message?, errors}`. 422 answers JSON requests: modal and drawer forms, live validation, filters, and JSON clients of page forms. A page-mode form submitted by an Inertia visit gets 303 See Other back to its page instead, and the same dotted keys arrive in that page's `props.errors` (docs/decisions.md, D20). Keys are dotted paths, never brackets: `name`; `name.uk` for a translatable value; `items.0.name` for a list element (0-based index, then the element key); `filter.status` for a table filter; `filter.createdAt.from` and `filter.createdAt.to` for one bound of a range filter, `filter.createdAt` when the range as a whole is wrong (e.g. `from` after `to`). Each key has at least one message.",
   "type": "object",
   "required": [
     "errors"

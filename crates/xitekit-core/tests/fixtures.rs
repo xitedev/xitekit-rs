@@ -20,8 +20,13 @@ use xitekit_core as xk;
 /// declared in `fields`, `exact` or a relation, and unique widget and embedded table ids on a
 /// dashboard, spans within `grid.cols`, and the SearchSpec rules of tables inside a dashboard.
 /// `xitekit_core::Dashboard` and `Table` enforce them instead (see
-/// `types_reject_invalid_fixtures_they_can_see`).
+/// `types_reject_invalid_fixtures_they_can_see`). Since D20 also: a password input on a form
+/// carries no value (`Form` fails to serialize one).
 const SCHEMA_CANNOT_REJECT: &[&str] = &[
+    "auth/invalid/login-password-value.json",
+    "auth/invalid/profile-password-confirmation-value.json",
+    "auth/invalid/profile-password-current-value.json",
+    "page/invalid/auth-login-errors-password-echo.json",
     "case/invalid/search-allowlist-undeclared.json",
     "search/invalid/allowlist-relation-undeclared.json",
     "search/invalid/allowlist-undeclared.json",
@@ -88,6 +93,8 @@ fn page_roundtrip(value: &Value) -> Result<Value, String> {
     if page.xk.is_none() {
         return Err("a Xitekit page needs `xk`".into());
     }
+    // The page `url` is same-origin (`localHref`).
+    xk::check_local_href(&envelope.url).map_err(|e| format!("url: {e}"))?;
     let props = page
         .to_props()
         .map_err(|e| format!("serialize props: {e}"))?;
@@ -97,10 +104,25 @@ fn page_roundtrip(value: &Value) -> Result<Value, String> {
 }
 
 /// Which Rust type covers the fixtures of a schema (or of one `$defs` entry).
+/// An endpoint is a plain string checked with `is_endpoint`; nothing else carries it alone.
+fn endpoint_roundtrip(value: &Value) -> Result<Value, String> {
+    let path: String = serde_json::from_value(value.clone()).map_err(|e| e.to_string())?;
+    if xk::is_endpoint(&path) {
+        Ok(Value::String(path))
+    } else {
+        Err(format!("`{}` is not an endpoint", path.escape_debug()))
+    }
+}
+
 fn covering_type(fixture: &UnitFixture) -> Option<Roundtrip> {
     Some(match (fixture.schema.as_str(), fixture.def.as_deref()) {
         ("auth", None) | ("form", None) => roundtrip::<xk::Form>,
         ("auth", Some("response")) => roundtrip::<xk::auth::AuthResponse>,
+        ("form", Some("saveResponse")) => roundtrip::<xk::SaveResponse>,
+        ("command", Some("buttonResponse")) => roundtrip::<xk::CommandResponse>,
+        ("common", Some("localHref")) => roundtrip::<xk::LocalHref>,
+        ("common", Some("key")) => roundtrip::<xk::Key>,
+        ("common", Some("endpoint")) => endpoint_roundtrip,
         ("envelope", None) => roundtrip::<xk::Envelope>,
         ("page", None) => page_roundtrip,
         ("dashboard", None) => roundtrip::<xk::Dashboard>,
@@ -328,6 +350,24 @@ fn types_reject_invalid_fixtures_they_can_see() {
         "layout/invalid/auth-",
         "money/invalid/",
         "validation-error/invalid/",
+        // Same-origin action URLs and D20 (spec f954398).
+        "common/defs/localHref/",
+        "common/defs/endpoint/",
+        "common/defs/key/",
+        "common/defs/clientAction/invalid/url-",
+        "command/invalid/href-",
+        "command/defs/buttonResponse/",
+        "form/defs/saveResponse/",
+        "form/invalid/endpoint-",
+        "form/invalid/redirect-after-save-",
+        "form/invalid/submit-action-key",
+        "table/invalid/endpoint-",
+        "table-data/invalid/row-link-",
+        "auth/invalid/endpoint-",
+        "auth/defs/response/",
+        "auth/invalid/login-password-value",
+        "auth/invalid/profile-password-",
+        "field/invalid/password-with-",
     ];
     let fixtures = unit_fixtures();
     let areas: Vec<&str> = fixtures
@@ -336,7 +376,7 @@ fn types_reject_invalid_fixtures_they_can_see() {
         .map(|f| f.rel.as_str())
         .collect();
     assert!(
-        areas.len() >= 120,
+        areas.len() >= 250,
         "only {} fixtures in the areas",
         areas.len()
     );

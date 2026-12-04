@@ -15,14 +15,14 @@
   "$defs": {
     "response": {
       "title": "AuthResponse",
-      "description": "Successful auth step: where to go next.",
+      "description": "Successful auth step for a JSON client: where to go next (`localHref`). An Inertia visit gets the redirect itself. A failed step answers 303 back to the form page with the errors in the next visit, or 422 to a JSON client (D20).",
       "type": "object",
       "required": [
         "redirect"
       ],
       "properties": {
         "redirect": {
-          "$ref": "common.schema.json#/$defs/href"
+          "$ref": "common.schema.json#/$defs/localHref"
         },
         "message": {
           "$ref": "common.schema.json#/$defs/plainText"

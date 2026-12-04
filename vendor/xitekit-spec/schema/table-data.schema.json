@@ -54,10 +54,10 @@
           "uniqueItems": true
         },
         "links": {
-          "description": "Per-row href of `link` commands, by command key.",
+          "description": "Per-row same-origin href (`localHref`) of `link` commands, by command key.",
           "type": "object",
           "additionalProperties": {
-            "$ref": "common.schema.json#/$defs/href"
+            "$ref": "common.schema.json#/$defs/localHref"
           }
         },
         "selectable": {

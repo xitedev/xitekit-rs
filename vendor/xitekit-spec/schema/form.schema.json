@@ -99,7 +99,7 @@
           "$ref": "#/$defs/page"
         },
         "values": {
-          "description": "Initial values keyed by field name. Masked fields carry the mask string. Complex types are structured JSON (money, phone, translatable).",
+          "description": "Initial values keyed by field name. Masked fields carry the mask string. Complex types are structured JSON (money, phone, translatable). A password input (`type: \"text\"`, `inputType: \"password\"`, and the `<name>_confirmation` input of a field with `confirmation: true`) is never pre-filled: its value is absent, `\"\"` or null, also when the form is shown again after a failed submit (docs/decisions.md, D20; `check:schema`). Other values may carry the submitted input there; there is no separate old-input bag.",
           "type": "object",
           "propertyNames": {
             "$ref": "common.schema.json#/$defs/name"
@@ -156,7 +156,7 @@
     },
     "presetRules": {
       "title": "FormPresetRules",
-      "description": "Rules for a form with a `preset`: a page without a model, posting to `/_xk/auth/*` or `/_xk/profile/*` (answers are 422 or a redirect, `auth.schema.json#/$defs/response`). Every `password` or `email` text input declares `autocomplete`.",
+      "description": "Rules for a form with a `preset`: a page without a model, posting to `/_xk/auth/*` or `/_xk/profile/*`. A failed submit by an Inertia visit answers 303 See Other back to the form page, and the next visit carries the errors in `props.errors` (D20); a JSON client gets 422 (`validation-error.schema.json`). Success is a redirect (`auth.schema.json#/$defs/response`). Every `password` or `email` text input declares `autocomplete`.",
       "type": "object",
       "properties": {
         "mode": {
@@ -237,7 +237,7 @@
       "type": "object",
       "properties": {
         "redirectAfterSave": {
-          "$ref": "common.schema.json#/$defs/href"
+          "$ref": "common.schema.json#/$defs/localHref"
         },
         "breadcrumbs": {
           "type": "array",
@@ -288,7 +288,7 @@
     },
     "saveRequest": {
       "title": "FormSaveRequest",
-      "description": "`POST {endpoint}` (create) or `PUT {endpoint}/{key}` (update). Unknown, hidden (`visible: false`), readonly and masked values are ignored by the server.",
+      "description": "`POST {endpoint}` (create) or `PUT {endpoint}/{key}` (update). Unknown, hidden (`visible: false`), readonly and masked values are ignored by the server. A modal or drawer form, and any JSON client, gets 422 with `validation-error.schema.json` on a failed save; a page-mode form submitted by an Inertia visit gets 303 back to its page and the errors in the next visit (D20).",
       "type": "object",
       "required": [
         "values"
@@ -343,7 +343,7 @@
           "additionalProperties": false
         },
         "redirect": {
-          "$ref": "common.schema.json#/$defs/href"
+          "$ref": "common.schema.json#/$defs/localHref"
         }
       },
       "additionalProperties": false

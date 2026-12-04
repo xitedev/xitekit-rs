@@ -12,7 +12,7 @@
     },
     "key": {
       "title": "Key",
-      "description": "Primary key of a row or model as the server exposes it.",
+      "description": "Primary key of a row or model as the server exposes it. A string key is never `.` or `..`: the client appends keys to endpoints as one percent-encoded path segment (`PUT {endpoint}/{key}`), and `encodeURIComponent` leaves dot segments unchanged.",
       "anyOf": [
         {
           "type": "integer"
@@ -20,7 +20,13 @@
         {
           "type": "string",
           "minLength": 1,
-          "maxLength": 191
+          "maxLength": 191,
+          "not": {
+            "enum": [
+              ".",
+              ".."
+            ]
+          }
         }
       ]
     },
@@ -60,9 +66,17 @@
       "maxLength": 2048,
       "pattern": "^(?![\\s\\S]*[\\u0000-\\u001F\\u007F-\\u009F\\s])(/(?![/\\\\])|\\?|#|https?://|mailto:|tel:)"
     },
+    "localHref": {
+      "title": "LocalHref",
+      "description": "Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\\host`, `\\\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\\` (`%2e`, `%2f`, `%5c`), so no decoding or URL-parser normalization can leave the app. Display links that may point elsewhere (menu, cells, breadcrumbs, stat cards, notifications, media) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2048,
+      "pattern": "^(?![\\s\\S]*[\\u0000-\\u001F\\u007F-\\u009F\\s\\\\])/(?:(?!\\.\\.?(?:[/?#]|$))(?:[A-Za-z0-9\\-._~!$&'()*+,;=:@]|%(?!2[eEfF]|5[cC])[0-9A-Fa-f]{2})+(?:/(?!\\.\\.?(?:[/?#]|$))(?:[A-Za-z0-9\\-._~!$&'()*+,;=:@]|%(?!2[eEfF]|5[cC])[0-9A-Fa-f]{2})+)*/?)?(?:\\?[^#]*)?(?:#[\\s\\S]*)?$"
+    },
     "endpoint": {
       "title": "Endpoint",
-      "description": "App-relative endpoint path for protocol calls, e.g. `/_xk/table/admin.items`. One or more `/`-separated segments of unreserved characters (`A-Z a-z 0-9 . _ ~ -`); a segment is never empty (`//`), `.` or `..`. Percent-escapes, `\\`, whitespace, control characters, query and fragment are rejected, so no encoding or URL-parser normalization can move the path elsewhere.",
+      "description": "Same-origin, app-relative endpoint path for protocol calls (submit, load, resolve, validate, options, upload, selection, actions, reveal, reorder), e.g. `/_xk/table/admin.items`. One or more `/`-separated segments of unreserved characters (`A-Z a-z 0-9 . _ ~ -`); a segment is never empty (`//`), `.` or `..`. Schemes, absolute and protocol-relative URLs, percent-escapes, `\\`, whitespace, control characters, query and fragment are rejected, so no encoding or URL-parser normalization can move the path elsewhere. Path parameters the client appends (`{key}`, `{runId}`, `{name}`) are one segment each, percent-encoded (`encodeURIComponent`).",
       "type": "string",
       "pattern": "^(/(?!\\.\\.?(/|$))[A-Za-z0-9._~-]+)+$",
       "maxLength": 2048
@@ -392,7 +406,7 @@
     },
     "clientAction": {
       "title": "ClientAction",
-      "description": "Navigate to a URL or emit a named client event. Exactly one of the two.",
+      "description": "Navigate to a same-origin URL (`#/$defs/localHref`) or emit a named client event. Exactly one of the two.",
       "oneOf": [
         {
           "type": "object",
@@ -401,7 +415,7 @@
           ],
           "properties": {
             "url": {
-              "$ref": "#/$defs/href"
+              "$ref": "#/$defs/localHref"
             }
           },
           "additionalProperties": false

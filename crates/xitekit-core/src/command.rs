@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::access::{Gate, gate_builders, visible};
-use crate::common::{Confirm, FormRef, Href, Target};
+use crate::common::{Confirm, FormRef, LocalHref, Target};
 use crate::field::Field;
 use crate::serde_util::wire_enum;
 
@@ -62,7 +62,7 @@ pub struct Command {
     pub class: Option<String>,
     /// `link`: fixed URL.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub href: Option<Href>,
+    pub href: Option<LocalHref>,
     /// `link`: target.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<Target>,
@@ -121,7 +121,11 @@ impl Command {
     }
 
     /// Toolbar link.
-    pub fn link(key: impl Into<String>, title: impl Into<String>, href: impl Into<Href>) -> Self {
+    pub fn link(
+        key: impl Into<String>,
+        title: impl Into<String>,
+        href: impl Into<LocalHref>,
+    ) -> Self {
         let mut command = Self::new(key, CommandScope::Global, CommandKind::Link).title(title);
         command.href = Some(href.into());
         command
@@ -188,4 +192,40 @@ fn some_visible<S: serde::Serializer>(
     serializer: S,
 ) -> Result<S::Ok, S::Error> {
     visible(fields.as_deref().unwrap_or_default(), serializer)
+}
+
+/// Answer of a row or global command call (`command.schema.json#/$defs/buttonResponse`):
+/// where to go next (a same-origin [`LocalHref`]) and toasts.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
+pub struct CommandResponse {
+    /// Same-origin target to visit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub redirect: Option<LocalHref>,
+    /// Toasts to show.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notify: Option<Vec<crate::Toast>>,
+}
+
+impl CommandResponse {
+    /// An empty answer.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Visit `href` next.
+    #[must_use]
+    pub fn redirect(mut self, href: impl Into<LocalHref>) -> Self {
+        self.redirect = Some(href.into());
+        self
+    }
+
+    /// Add a toast.
+    #[must_use]
+    pub fn toast(mut self, toast: crate::Toast) -> Self {
+        self.notify.get_or_insert_with(Vec::new).push(toast);
+        self
+    }
 }

@@ -30,16 +30,67 @@ impl<'de> Deserialize<'de> for SchemaVersion {
     }
 }
 
-/// Primary key of a row or model: an integer or a non-empty string.
+/// Primary key of a row or model: an integer or a string of 1 to 191 characters that is never
+/// `.` or `..` (the client appends keys to endpoints as one path segment).
 ///
-/// Integers beyond ±(2^53 − 1) become string keys (see [`crate::number`]).
-#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(untagged)]
+/// Integers beyond ±(2^53 − 1) become string keys (see [`crate::number`]). A string key that
+/// breaks the rule fails to serialize and to deserialize.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Deserialize)]
+#[serde(try_from = "KeyWire")]
 pub enum Key {
     /// Integer key, a safe integer.
     Int(SafeInt),
     /// String key (1..=191 characters).
     Str(String),
+}
+
+impl Key {
+    /// Why this key breaks `common.schema.json#/$defs/key`, if it does.
+    #[must_use]
+    pub fn problem(&self) -> Option<String> {
+        match self {
+            Self::Int(_) => None,
+            Self::Str(key) if !(1..=191).contains(&key.chars().count()) => {
+                Some(format!("key `{key}` must have 1 to 191 characters"))
+            }
+            Self::Str(key) if key == "." || key == ".." => {
+                Some(format!("key `{key}` is a dot segment"))
+            }
+            Self::Str(_) => None,
+        }
+    }
+}
+
+/// The wire form of [`Key`]; [`Key`] converts through it to check the string rule.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum KeyWire {
+    Int(SafeInt),
+    Str(String),
+}
+
+impl TryFrom<KeyWire> for Key {
+    type Error = String;
+
+    fn try_from(wire: KeyWire) -> Result<Self, String> {
+        let key = match wire {
+            KeyWire::Int(int) => Self::Int(int),
+            KeyWire::Str(text) => Self::Str(text),
+        };
+        key.problem().map_or(Ok(key), Err)
+    }
+}
+
+impl Serialize for Key {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if let Some(problem) = self.problem() {
+            return Err(serde::ser::Error::custom(problem));
+        }
+        match self {
+            Self::Int(int) => int.serialize(serializer),
+            Self::Str(text) => serializer.serialize_str(text),
+        }
+    }
 }
 
 macro_rules! key_from_int {
@@ -217,11 +268,221 @@ impl<'de> Deserialize<'de> for Href {
     }
 }
 
+/// A same-origin target that failed `common.schema.json#/$defs/localHref`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InvalidLocalHref(pub String);
+
+impl fmt::Display for InvalidLocalHref {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "`{}` is not a same-origin target: use an app-relative path (`/a/b?q#f`) without \
+             a scheme, `//`, backslashes, whitespace, control characters, empty, `.` or `..` \
+             segments, or `%2e` / `%2f` / `%5c` in the path",
+            self.0.escape_debug()
+        )
+    }
+}
+
+impl std::error::Error for InvalidLocalHref {}
+
+/// Checks a same-origin navigation target against `common.schema.json#/$defs/localHref`
+/// (spec "Same-origin action URLs"): redirects, command `href`, client action `url`, row links
+/// and the Inertia page `url`.
+///
+/// - It starts with a single `/`: no scheme (`https:`, `javascript:`, `mailto:`), no `//host`,
+///   `/\host` or `\\host`, no relative path, query-only or fragment-only target.
+/// - No backslash, whitespace or control character anywhere.
+/// - Path segments are RFC 3986 `pchar`s, never empty, `.` or `..`; a percent-escape in the
+///   path is two hex digits and never encodes `.`, `/` or `\` (`%2e`, `%2f`, `%5c`). The path
+///   may end with `/`.
+/// - Then an optional `?query` and `#fragment`.
+/// - 1 to 2048 characters.
+///
+/// ```
+/// use xitekit_core::check_local_href;
+///
+/// assert!(check_local_href("/admin/items/7?tab=log#top").is_ok());
+/// assert!(check_local_href("/").is_ok());
+/// assert!(check_local_href("https://evil.example/x").is_err());
+/// assert!(check_local_href("/%2e%2e/logout").is_err());
+/// assert!(check_local_href("/a/../b").is_err());
+/// ```
+///
+/// # Errors
+///
+/// [`InvalidLocalHref`] when the rule is broken.
+pub fn check_local_href(href: &str) -> Result<(), InvalidLocalHref> {
+    let invalid = || InvalidLocalHref(href.to_owned());
+    let forbidden = |c: char| c.is_control() || c.is_whitespace() || c == '\u{feff}' || c == '\\';
+    if !(1..=2048).contains(&href.chars().count()) || href.chars().any(forbidden) {
+        return Err(invalid());
+    }
+    let rest = href.strip_prefix('/').ok_or_else(invalid)?;
+    let path_end = rest.find(['?', '#']).unwrap_or(rest.len());
+    let path = &rest[..path_end];
+    if path.is_empty() {
+        return Ok(());
+    }
+    let path = path.strip_suffix('/').unwrap_or(path);
+    let pchar = |b: u8| {
+        b.is_ascii_alphanumeric()
+            || matches!(
+                b,
+                b'-' | b'.'
+                    | b'_'
+                    | b'~'
+                    | b'!'
+                    | b'$'
+                    | b'&'
+                    | b'\''
+                    | b'('
+                    | b')'
+                    | b'*'
+                    | b'+'
+                    | b','
+                    | b';'
+                    | b'='
+                    | b':'
+                    | b'@'
+            )
+    };
+    let segment_ok = |segment: &str| {
+        if segment.is_empty() || segment == "." || segment == ".." {
+            return false;
+        }
+        let bytes = segment.as_bytes();
+        let mut i = 0;
+        while i < bytes.len() {
+            if bytes[i] == b'%' {
+                let Some(hex) = segment.get(i + 1..i + 3) else {
+                    return false;
+                };
+                if !hex.bytes().all(|b| b.is_ascii_hexdigit())
+                    || ["2e", "2f", "5c"].contains(&hex.to_ascii_lowercase().as_str())
+                {
+                    return false;
+                }
+                i += 3;
+            } else if pchar(bytes[i]) {
+                i += 1;
+            } else {
+                return false;
+            }
+        }
+        true
+    };
+    if path.split('/').all(segment_ok) {
+        Ok(())
+    } else {
+        Err(invalid())
+    }
+}
+
+/// A same-origin navigation target (`common.schema.json#/$defs/localHref`): redirects after a
+/// save, an auth step or a row command, command `href`, client action `url`, row links and the
+/// Inertia page `url`. Display links that may leave the app are [`Href`].
+///
+/// Like [`Href`], builders accept any string and [`check_local_href`] runs when the value is
+/// serialized or deserialized, so an off-site or dot-segment target fails closed.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct LocalHref(String);
+
+impl LocalHref {
+    /// A target; checked when serialized. Use [`LocalHref::parse`] to check it now.
+    pub fn new(href: impl Into<String>) -> Self {
+        Self(href.into())
+    }
+
+    /// A checked target.
+    ///
+    /// # Errors
+    ///
+    /// [`InvalidLocalHref`] when `href` breaks the rule.
+    pub fn parse(href: impl Into<String>) -> Result<Self, InvalidLocalHref> {
+        let href = href.into();
+        check_local_href(&href)?;
+        Ok(Self(href))
+    }
+
+    /// The target.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::ops::Deref for LocalHref {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for LocalHref {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl From<&str> for LocalHref {
+    fn from(value: &str) -> Self {
+        Self::new(value)
+    }
+}
+
+impl From<String> for LocalHref {
+    fn from(value: String) -> Self {
+        Self(value)
+    }
+}
+
+impl From<&String> for LocalHref {
+    fn from(value: &String) -> Self {
+        Self(value.clone())
+    }
+}
+
+impl PartialEq<str> for LocalHref {
+    fn eq(&self, other: &str) -> bool {
+        self.0 == other
+    }
+}
+
+impl PartialEq<&str> for LocalHref {
+    fn eq(&self, other: &&str) -> bool {
+        self.0 == *other
+    }
+}
+
+impl Serialize for LocalHref {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        check_local_href(&self.0).map_err(serde::ser::Error::custom)?;
+        serializer.serialize_str(&self.0)
+    }
+}
+
+impl<'de> Deserialize<'de> for LocalHref {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Self::parse(String::deserialize(deserializer)?).map_err(D::Error::custom)
+    }
+}
+
 /// Whether `path` is a protocol endpoint (`common.schema.json#/$defs/endpoint`): one or more
 /// `/`-separated segments of `A-Z a-z 0-9 . _ ~ -`, none empty, `.` or `..`, at most 2048
 /// characters. So no `%`, `\`, whitespace, control character, query or fragment can move the
 /// path elsewhere.
-pub(crate) fn is_endpoint(path: &str) -> bool {
+///
+/// ```
+/// use xitekit_core::is_endpoint;
+///
+/// assert!(is_endpoint("/_xk/table/admin.items"));
+/// assert!(!is_endpoint("/_xk/a/../logout"));
+/// assert!(!is_endpoint("//evil.example/x"));
+/// ```
+#[must_use]
+pub fn is_endpoint(path: &str) -> bool {
     let segment_ok = |segment: &str| {
         !segment.is_empty()
             && segment != "."
@@ -560,7 +821,7 @@ impl FormRef {
 #[non_exhaustive]
 pub enum ClientAction {
     /// `{url}`.
-    Url(Href),
+    Url(LocalHref),
     /// `{event}`.
     Event(String),
 }

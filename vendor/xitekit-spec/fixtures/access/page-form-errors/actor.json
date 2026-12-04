@@ -1,0 +1,15 @@
+{
+  "member": {
+    "abilities": [],
+    "attributes": {
+      "team_id": 10
+    },
+    "email": "member@example.com",
+    "id": 3,
+    "locale": "en",
+    "name": "Member User",
+    "roles": [
+      "member"
+    ]
+  }
+}

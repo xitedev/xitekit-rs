@@ -7,7 +7,7 @@ use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
 use crate::column::TextFormat;
-use crate::common::{Href, Key, Media};
+use crate::common::{Href, Key, LocalHref, Media};
 use crate::money::{Money, Phone};
 use crate::number::{Figure, SafeInt, checked, figure, int_or_string, safe_u64, safe_u64_opt};
 use crate::serde_util::{present, wire_enum};
@@ -310,9 +310,9 @@ pub struct Row {
     /// Keys of the visible row commands.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub buttons: Option<Vec<String>>,
-    /// Per-row hrefs of link commands.
+    /// Per-row same-origin targets of link commands, by command key ([`LocalHref`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub links: Option<BTreeMap<String, Href>>,
+    pub links: Option<BTreeMap<String, LocalHref>>,
     /// Selectable.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub selectable: Option<bool>,
@@ -335,6 +335,15 @@ impl Row {
     #[must_use]
     pub fn cell(mut self, column: impl Into<String>, cell: Cell) -> Self {
         self.cells.insert(column.into(), cell);
+        self
+    }
+
+    /// The same-origin target of the `link` command `command` for this row.
+    #[must_use]
+    pub fn link(mut self, command: impl Into<String>, href: impl Into<LocalHref>) -> Self {
+        self.links
+            .get_or_insert_with(BTreeMap::new)
+            .insert(command.into(), href.into());
         self
     }
 

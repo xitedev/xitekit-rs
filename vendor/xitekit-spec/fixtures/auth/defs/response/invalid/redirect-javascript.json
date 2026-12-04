@@ -1,0 +1,4 @@
+{
+  "message": "Welcome back.",
+  "redirect": "javascript:alert(1)"
+}

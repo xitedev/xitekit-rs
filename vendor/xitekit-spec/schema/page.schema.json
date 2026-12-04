@@ -21,6 +21,10 @@
     },
     "props": {
       "$ref": "#/$defs/props"
+    },
+    "url": {
+      "description": "Path and query of the page as Inertia sees it; the client re-requests it on partial reloads and puts it in the address bar, so it is same-origin (`localHref`).",
+      "$ref": "common.schema.json#/$defs/localHref"
     }
   },
   "$defs": {
@@ -137,7 +141,7 @@
     },
     "errors": {
       "title": "XitekitPageErrors",
-      "description": "Inertia error bag of the page, `{}` when there are no errors. Keys are the dotted paths of `validation-error.schema.json`. A value is a list of messages (the ErrorBag shape) or a single message as Laravel's Inertia adapter sends it; which one is canonical is still open (docs/decisions.md, open question 11).",
+      "description": "Inertia error bag of the page, `{}` when there are no errors. After a failed submit of a page-mode form the server answers 303 See Other to the form page, and this visit carries the errors (docs/decisions.md, D20). Keys are the dotted paths of `validation-error.schema.json`. A value is a list of messages (the ErrorBag shape) or a single message as Laravel's Inertia adapter sends it; which one is canonical is still open (open question 11). A message never quotes a submitted password, and there is no `old` or `values` prop: re-sent input travels only in the form's `values`, never for password inputs.",
       "type": "object",
       "propertyNames": {
         "type": "string",
