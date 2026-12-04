@@ -219,3 +219,5 @@
   (names, each once), `FormRef.fill` keys (names), and `uniqueItems` on row `buttons`,
   `sort.allowed` and the SearchSpec key lists (a relation names at least one field). The README
   lists the string rules still left to the schema.
+- Docs: the README no longer lists row-command endpoints among those to wrap in `FormValues`;
+  they post `{rowKey}`.

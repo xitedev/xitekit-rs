@@ -65,8 +65,9 @@ async fn share(&self, request: &Request) -> laravel::Result<Props> {
 
 Register `inertia::middleware(HandleInertiaRequests)` in the `web` group as usual (behind
 `DropHeadProp`, see below), wrap the
-xitekit form endpoints (`/_xk/auth/*`, `/_xk/profile*`, `/_xk/table/*/buttons/*`) in
-`xitekit_laravel_rust::FormValues`, and replace the global `TrimStrings`:
+xitekit form endpoints (`/_xk/auth/*`, `/_xk/profile*`, any form's save endpoint) in
+`xitekit_laravel_rust::FormValues`, and replace the global `TrimStrings`. Row commands
+(`/_xk/table/*/buttons/*`) post `{rowKey}`, not a save body, so they need no `FormValues`:
 
 ```rust
 Application::configure().with_middleware(|middleware, _| {
