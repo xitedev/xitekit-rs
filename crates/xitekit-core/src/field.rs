@@ -183,9 +183,10 @@ pub struct Field {
     /// `text`: input type.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input_type: Option<InputType>,
-    /// `text`: number minimum. An integer is a JSON number, a fraction a canonical decimal
-    /// string (owner decision; `field.schema.json` at the pinned spec still types it `number`,
-    /// see spec open question 10).
+    /// `text`: number minimum, an integer (a JSON number). A fraction ([`Figure::Decimal`])
+    /// fails to serialize and to read for now: the owner chose canonical decimal strings, but
+    /// `field.schema.json` at the pinned spec still types the bounds `number` (spec open
+    /// question 10), so neither encoding of a fraction is valid on both sides yet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub min: Option<Figure>,
     /// `text`: number maximum; encoded like [`min`](Self::min).
@@ -277,13 +278,28 @@ impl Field {
     /// - an `attrs` key that is an event handler (`on*`) or `style`, or not an attribute name
     ///   ([`is_attr_name`](crate::is_attr_name)), or an `attrs` value that is not a string,
     ///   number or boolean (`common.schema.json#/$defs/attrs`);
-    /// - a `value` attribute on a password input, which would pre-fill it (D20).
+    /// - a `value` attribute on a password input, which would pre-fill it (D20);
+    /// - a fractional `min`, `max` or `step`: the pinned schema has no encoding for it yet.
     #[must_use]
     pub fn problem(&self) -> Option<String> {
         let password = self.input_type == Some(InputType::Password);
         if password && self.trim == Some(true) {
             return Some(format!(
                 "password input {:?} must not be trimmed (trim must be false or absent)",
+                self.name
+            ));
+        }
+        // The pinned `field.schema.json` types the bounds `number`, and D19 sends fractions as
+        // decimal strings only for dashboard stats (spec open question 10): until the schema
+        // takes a decimal here, a fractional bound has no valid encoding, so it fails closed.
+        let bounds = [("min", &self.min), ("max", &self.max), ("step", &self.step)];
+        if let Some((key, _)) = bounds
+            .iter()
+            .find(|(_, bound)| matches!(bound, Some(Figure::Decimal(_))))
+        {
+            return Some(format!(
+                "field {:?}: a fractional `{key}` is not in the pinned spec yet (open question \
+                 10); use an integer bound",
                 self.name
             ));
         }
@@ -475,8 +491,8 @@ impl Field {
         trim: bool,
     }
 
-    /// `text`: number minimum: an integer, or a [`Figure`] for a fraction
-    /// (`Figure::try_from(Decimal::new(5, 1))?` is `"0.5"`).
+    /// `text`: number minimum, an integer. A fractional [`Figure`] fails to serialize until
+    /// the spec takes decimal bounds (spec open question 10).
     #[must_use]
     pub fn min(mut self, min: impl Into<Figure>) -> Self {
         self.min = Some(min.into());

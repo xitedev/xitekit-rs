@@ -168,9 +168,11 @@ JSON numbers are safe integers only (|n| ≤ 2^53 − 1), and every figure has o
 `rust_decimal::Decimal` into that form; cell values, stat values and deltas use it. There are no
 conversions from `f64`. Free-form JSON (form `values`, `attrs`, `fill`, ...) and counters are
 checked when serialized: a fraction or unsafe integer fails serialization instead of reaching
-the client. Text field `min`, `max` and `step` follow D19 as well; the pinned
-`field.schema.json` still types them `number`, so a fractional bound is a decimal string the
-schema does not accept yet (spec open question 10).
+the client. Text field `min`, `max` and `step` are integers for now: the pinned
+`field.schema.json` types them `number` while D19 sends fractions as decimal strings, so a
+fractional bound has no encoding that is valid on both sides yet (spec open question 10). It
+fails to serialize and to read instead of sending a page a validating renderer rejects; a
+money input with `step 0.01` has to wait for the spec, or leave `step` out.
 
 `Money` serializes as `{"amount": "<decimal string>", "currency": "UAH"}` with the amount at the
 currency's ISO 4217 minor unit (`"12.50"` UAH, `"1250"` JPY, `"1.250"` IQD; spec S4). The

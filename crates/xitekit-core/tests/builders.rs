@@ -1250,9 +1250,10 @@ fn dashboard_rules_of_the_current_spec() {
     }
 }
 
-/// Owner decision: fractional `min`/`max`/`step` go as canonical decimal strings, integers stay
-/// JSON numbers. `field.schema.json` at the pinned spec types them `number` (spec open question
-/// 10), so only the integer form validates there.
+/// Integer `min`/`max`/`step` are JSON numbers. Round 2 S4: fractional bounds fail closed in
+/// both directions until the spec types them (`field.schema.json` at the pin says `number`, D19
+/// says decimal strings only for dashboard stats; spec open question 10), so nothing emitted
+/// here is invalid against the pinned schema.
 #[test]
 fn number_bounds_follow_d19() {
     use rust_decimal::Decimal;
@@ -1269,49 +1270,52 @@ fn number_bounds_follow_d19() {
         (json!(0), json!(100), json!(1))
     );
     assert_valid("field", None, &json);
+    let negative = to_json(&Field::number("t").min(-40).max(1_000_000));
+    assert_valid("field", None, &negative);
+    // `128.00` is the integer `128`, never `"128.00"`, and validates.
+    let integral =
+        to_json(&Field::number("n").max(Figure::try_from(Decimal::new(12_800, 2)).unwrap()));
+    assert_eq!(integral["max"], json!(128));
+    assert_valid("field", None, &integral);
 
-    let price = Field::number("price")
-        .min(Figure::try_from(Decimal::new(-250, 2)).unwrap())
-        .max(Figure::try_from(Decimal::new(99_990, 2)).unwrap())
-        .step(Figure::try_from(Decimal::new(10, 3)).unwrap());
-    let json = to_json(&price);
-    assert_eq!(
-        (
-            json["min"].clone(),
-            json["max"].clone(),
-            json["step"].clone()
-        ),
-        (json!("-2.5"), json!("999.9"), json!("0.01"))
-    );
-    // `128.00` is the integer `128`, never `"128.00"`.
-    assert_eq!(
-        to_json(&Field::number("n").max(Figure::try_from(Decimal::new(12_800, 2)).unwrap()))["max"],
-        json!(128)
-    );
-
-    // Read back from either form; a fractional JSON number is not the D19 encoding.
-    let read: Field = serde_json::from_value(json!({"name": "p", "type": "text", "inputType": "number", "step": "0.5", "min": "1.25", "max": 10})).unwrap();
-    assert_eq!(read.step, Some(Figure::Decimal("0.5".into())));
-    assert_eq!(read.min, Some(Figure::Decimal("1.25".into())));
-    assert_eq!(read.max, Some(Figure::Int(10.into())));
-    for bad in [json!("1.50"), json!("2"), json!("1e3"), json!(true)] {
-        assert!(
-            serde_json::from_value::<Field>(
-                json!({"name": "p", "type": "text", "inputType": "number", "min": bad})
-            )
-            .is_err()
-        );
+    // Fractions fail closed when built (the pilot's `step 0.01`) ...
+    for field in [
+        Field::number("price").step(Figure::try_from(Decimal::new(1, 2)).unwrap()),
+        Field::number("price").min(Figure::try_from(Decimal::new(5, 1)).unwrap()),
+        Field::number("price").max(Figure::try_from(Decimal::new(-25, 1)).unwrap()),
+    ] {
+        let error = serde_json::to_value(&field).unwrap_err().to_string();
+        assert!(error.contains("open question 10"), "{error}");
+        let form = Form::new("f", "/_xk/form/f").field(field);
+        assert!(serde_json::to_value(&form).is_err());
     }
+    // ... and when read, in either encoding.
+    for bad in [
+        json!("0.5"),
+        json!(0.5),
+        json!("1.50"),
+        json!("2"),
+        json!("1e3"),
+        json!(true),
+    ] {
+        for key in ["min", "max", "step"] {
+            let mut field = json!({"name": "p", "type": "text", "inputType": "number"});
+            field[key] = bad.clone();
+            assert!(
+                serde_json::from_value::<Field>(field.clone()).is_err(),
+                "{field}"
+            );
+        }
+    }
+    let read: Field = serde_json::from_value(
+        json!({"name": "p", "type": "text", "inputType": "number", "step": 5, "min": -1, "max": 10}),
+    )
+    .unwrap();
+    assert_eq!(read.step, Some(Figure::Int(5.into())));
 
-    // Steps are positive; a hand-built decimal that is not canonical fails closed.
+    // Steps are positive.
     assert!(serde_json::to_value(Field::number("n").step(0)).is_err());
-    assert!(
-        serde_json::to_value(
-            Field::number("n").step(Figure::try_from(Decimal::new(-1, 1)).unwrap())
-        )
-        .is_err()
-    );
-    assert!(serde_json::to_value(Field::number("n").min(Figure::Decimal("1.50".into()))).is_err());
+    assert!(serde_json::to_value(Field::number("n").step(-1)).is_err());
 }
 
 /// N1: a 422 body that the schema rejects is never sent.
