@@ -39,7 +39,11 @@ wire_enum! {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[non_exhaustive]
 pub struct Command {
-    /// Key.
+    /// Key, one path segment (`^[a-z][a-zA-Z0-9_-]*$`; checked when serialized).
+    #[serde(
+        serialize_with = "crate::common::ser_command_key",
+        deserialize_with = "crate::common::de_command_key"
+    )]
     pub key: String,
     /// Scope.
     pub scope: CommandScope,

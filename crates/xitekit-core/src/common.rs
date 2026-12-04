@@ -527,6 +527,69 @@ pub fn is_endpoint(path: &str) -> bool {
             .is_some_and(|rest| rest.split('/').all(segment_ok))
 }
 
+/// Whether `name` is a field, column, filter or attribute name (`common.schema.json#/$defs/name`):
+/// `^[A-Za-z_][A-Za-z0-9_]*$`, at most 128 characters. The client puts field names in endpoint
+/// paths (`{endpoint}/upload/{name}`), so a name is always one plain segment.
+#[must_use]
+pub fn is_name(name: &str) -> bool {
+    name.len() <= 128
+        && name
+            .bytes()
+            .next()
+            .is_some_and(|b| b.is_ascii_alphabetic() || b == b'_')
+        && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
+/// Whether `key` is a command key (`command.schema.json`, `key`): `^[a-z][a-zA-Z0-9_-]*$`, at
+/// most 64 characters. The client appends it to the table endpoint
+/// (`{endpoint}/buttons/{key}`), so it is always one plain segment.
+#[must_use]
+pub fn is_command_key(key: &str) -> bool {
+    key.len() <= 64
+        && key.bytes().next().is_some_and(|b| b.is_ascii_lowercase())
+        && key
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
+macro_rules! checked_string {
+    ($ser:ident, $de:ident, $check:ident, $what:literal) => {
+        pub(crate) fn $ser<S: Serializer>(value: &str, serializer: S) -> Result<S::Ok, S::Error> {
+            if !$check(value) {
+                return Err(serde::ser::Error::custom(format!(
+                    concat!("`{}` is not a ", $what),
+                    value.escape_debug()
+                )));
+            }
+            serializer.serialize_str(value)
+        }
+
+        pub(crate) fn $de<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+            let value = String::deserialize(deserializer)?;
+            if $check(&value) {
+                Ok(value)
+            } else {
+                Err(D::Error::custom(format!(
+                    concat!("`{}` is not a ", $what),
+                    value.escape_debug()
+                )))
+            }
+        }
+    };
+}
+checked_string!(
+    ser_name,
+    de_name,
+    is_name,
+    "name (`^[A-Za-z_][A-Za-z0-9_]*$`)"
+);
+checked_string!(
+    ser_command_key,
+    de_command_key,
+    is_command_key,
+    "command key (`^[a-z][a-zA-Z0-9_-]*$`)"
+);
+
 /// `can`: UI hints computed by server policies, only booleans.
 pub type Can = BTreeMap<String, bool>;
 

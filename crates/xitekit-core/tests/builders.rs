@@ -1583,3 +1583,58 @@ fn hidden_columns_are_not_named_by_visible_ones() {
     assert!(json["columns"][2].get("dependsOnSensitive").is_none());
     assert!(!json.to_string().contains("cost"));
 }
+
+/// Command keys and field names end up in endpoint paths the client builds
+/// (`{endpoint}/buttons/{key}`, `{endpoint}/upload/{name}`): they are one plain segment, and a
+/// key or name that is not fails to serialize and to deserialize.
+#[test]
+fn keys_and_names_are_plain_segments() {
+    use xitekit_core::{is_command_key, is_name};
+
+    for bad in [
+        "..",
+        "../logout",
+        "a/b",
+        "a%2fb",
+        "A",
+        "a b",
+        "",
+        "1a",
+        "a\\b",
+        "a?x",
+    ] {
+        assert!(!is_command_key(bad), "{bad:?}");
+        assert!(
+            serde_json::to_value(Command::row_action(bad, "X")).is_err(),
+            "{bad:?}"
+        );
+        assert!(
+            serde_json::from_value::<Command>(
+                json!({"key": bad, "scope": "row", "kind": "action"})
+            )
+            .is_err()
+        );
+    }
+    for bad in [
+        "..",
+        "a.b",
+        "a/b",
+        "a-b",
+        "",
+        "1a",
+        "a b",
+        "values.password",
+    ] {
+        assert!(!is_name(bad), "{bad:?}");
+        assert!(serde_json::to_value(Field::text(bad)).is_err(), "{bad:?}");
+    }
+    assert!(serde_json::to_value(Field::text("a".repeat(129))).is_err());
+    assert!(serde_json::to_value(Command::row_action("a".repeat(65), "X")).is_err());
+    for good in ["archive", "bulk-delete", "set_status2"] {
+        assert_valid("command", None, &to_json(&Command::row_action(good, "X")));
+    }
+    for good in ["name", "_x", "password_confirmation", "A1"] {
+        assert!(is_name(good), "{good}");
+        assert_valid("field", None, &to_json(&Field::text(good)));
+    }
+}

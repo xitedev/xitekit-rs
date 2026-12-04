@@ -76,7 +76,12 @@ pub struct Field {
     /// `type`.
     #[serde(rename = "type")]
     pub field_type: FieldType,
-    /// Field name, also the key in `values`.
+    /// Field name, also the key in `values` (`^[A-Za-z_][A-Za-z0-9_]*$`; checked when
+    /// serialized).
+    #[serde(
+        serialize_with = "crate::common::ser_name",
+        deserialize_with = "crate::common::de_name"
+    )]
     pub name: String,
     /// Label.
     #[serde(default, skip_serializing_if = "Option::is_none")]
