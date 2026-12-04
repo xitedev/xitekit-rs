@@ -29,7 +29,7 @@ use crate::users::{DemoUsers, User};
 #[derive(Debug, Clone, Copy)]
 pub struct DemoOptions {
     /// Offer "remember me" on the login page (`DEMO_REMEMBER_ME`, default `true`). With
-    /// `false`, the checkbox is left out (`auth::login().without_remember()`) and a posted
+    /// `false` (or `0`, `no`, `off`), the checkbox is left out (`auth::login().without_remember()`) and a posted
     /// `remember` is ignored, as for a user table without remember tokens
     /// (`xitekit_laravel_rust::WithoutRememberTokens`).
     pub remember: bool,
@@ -44,9 +44,18 @@ impl Default for DemoOptions {
 impl DemoOptions {
     /// The options in the environment; `.env` is exported to it before the application starts.
     fn from_env() -> Self {
-        let remember = std::env::var("DEMO_REMEMBER_ME")
-            .map_or(true, |value| !value.trim().eq_ignore_ascii_case("false"));
-        Self { remember }
+        Self {
+            remember: Self::switch(std::env::var("DEMO_REMEMBER_ME").ok().as_deref()),
+        }
+    }
+
+    /// A switch that is on unless set to `false`, `0`, `no` or `off`.
+    fn switch(value: Option<&str>) -> bool {
+        value.is_none_or(|value| {
+            !["false", "0", "no", "off"]
+                .iter()
+                .any(|off| value.trim().eq_ignore_ascii_case(off))
+        })
     }
 
     /// The options of the running application.

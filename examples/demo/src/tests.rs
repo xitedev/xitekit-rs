@@ -1200,3 +1200,26 @@ async fn inertia_visits_need_the_asset_version_once_built() {
     failed.assert_status(303);
     assert_eq!(failed.header("location"), Some("/login"));
 }
+
+#[test]
+fn demo_switches_and_throttle_texts() {
+    use crate::DemoOptions;
+    assert!(DemoOptions::switch(None));
+    assert!(DemoOptions::switch(Some("true")));
+    assert!(DemoOptions::switch(Some("")));
+    for off in ["false", "FALSE", " 0 ", "no", "Off"] {
+        assert!(!DemoOptions::switch(Some(off)), "{off}");
+    }
+    assert_eq!(
+        crate::pages::login_throttle(1),
+        "Too many login attempts. Please try again in 1 second."
+    );
+    assert_eq!(
+        crate::pages::login_throttle(42),
+        "Too many login attempts. Please try again in 42 seconds."
+    );
+    assert_eq!(
+        xitekit_laravel_rust::throttle_message(1),
+        "Too many attempts. Please try again in 1 second."
+    );
+}

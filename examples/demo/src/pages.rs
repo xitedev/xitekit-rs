@@ -77,7 +77,8 @@ pub fn menu(path: &str) -> Menu {
 
 /// The message of a throttled login, under `email` (`PageForm::on_throttle`).
 pub fn login_throttle(seconds: u64) -> String {
-    format!("Too many login attempts. Please try again in {seconds} seconds.")
+    let unit = if seconds == 1 { "second" } else { "seconds" };
+    format!("Too many login attempts. Please try again in {seconds} {unit}.")
 }
 
 #[laravel::auth::page(login)]
