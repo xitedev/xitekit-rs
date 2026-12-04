@@ -89,7 +89,9 @@ pub fn login() -> Form {
 /// label `auth.login.register_link`) go.
 ///
 /// A link that is absent is not rendered: that is how a backend switches off registration or
-/// password reset, and the client never builds these URLs itself. Only `auth.*` preset forms
+/// password reset, and the client never builds these URLs itself. Each link is a
+/// [`NavHref`](crate::NavHref) (D21): a same-origin path or an absolute `https://` URL of an
+/// external identity provider, never `http:`, userinfo or `//host`. Only `auth.*` preset forms
 /// may carry links, and never an empty `links` object ([`Form::links`] drops an empty one).
 ///
 /// ```
@@ -109,19 +111,19 @@ pub fn login() -> Form {
 pub struct AuthLinks {
     /// Forgot-password page.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub forgot: Option<crate::Href>,
+    pub forgot: Option<crate::NavHref>,
     /// Registration page.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub register: Option<crate::Href>,
+    pub register: Option<crate::NavHref>,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct AuthLinksWire {
     #[serde(default)]
-    forgot: Option<crate::Href>,
+    forgot: Option<crate::NavHref>,
     #[serde(default)]
-    register: Option<crate::Href>,
+    register: Option<crate::NavHref>,
 }
 
 impl TryFrom<AuthLinksWire> for AuthLinks {
@@ -149,14 +151,14 @@ impl AuthLinks {
 
     /// Link to the forgot-password page.
     #[must_use]
-    pub fn forgot(mut self, href: impl Into<crate::Href>) -> Self {
+    pub fn forgot(mut self, href: impl Into<crate::NavHref>) -> Self {
         self.forgot = Some(href.into());
         self
     }
 
     /// Link to the registration page.
     #[must_use]
-    pub fn register(mut self, href: impl Into<crate::Href>) -> Self {
+    pub fn register(mut self, href: impl Into<crate::NavHref>) -> Self {
         self.register = Some(href.into());
         self
     }

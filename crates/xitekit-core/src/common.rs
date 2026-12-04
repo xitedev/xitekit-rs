@@ -31,7 +31,8 @@ impl<'de> Deserialize<'de> for SchemaVersion {
 }
 
 /// Primary key of a row or model: an integer or a string of 1 to 191 characters that is never
-/// `.` or `..` (the client appends keys to endpoints as one path segment).
+/// `.` or `..` and never contains `/` or `\` (the client appends keys to endpoints as one
+/// `encodeURIComponent` segment, and a same-origin target never carries `%2F` or `%5C`).
 ///
 /// Integers beyond ±(2^53 − 1) become string keys (see [`crate::number`]). A string key that
 /// breaks the rule fails to serialize and to deserialize.
@@ -56,6 +57,10 @@ impl Key {
             Self::Str(key) if key == "." || key == ".." => {
                 Some(format!("key `{key}` is a dot segment"))
             }
+            Self::Str(key) if key.contains(['/', '\\']) => Some(format!(
+                "key `{}` contains `/` or `\\`: a same-origin path cannot carry it",
+                key.escape_debug()
+            )),
             Self::Str(_) => None,
         }
     }
@@ -120,6 +125,69 @@ impl From<String> for Key {
     fn from(value: String) -> Self {
         Self::Str(value)
     }
+}
+
+/// The trait impls the checked link types share: deref, display, conversions from strings,
+/// comparison with `str`, and serde that runs `$check` both ways.
+macro_rules! href_impls {
+    ($type:ident, $check:ident) => {
+        impl std::ops::Deref for $type {
+            type Target = str;
+
+            fn deref(&self) -> &str {
+                &self.0
+            }
+        }
+
+        impl fmt::Display for $type {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str(&self.0)
+            }
+        }
+
+        impl From<&str> for $type {
+            fn from(value: &str) -> Self {
+                Self::new(value)
+            }
+        }
+
+        impl From<String> for $type {
+            fn from(value: String) -> Self {
+                Self(value)
+            }
+        }
+
+        impl From<&String> for $type {
+            fn from(value: &String) -> Self {
+                Self(value.clone())
+            }
+        }
+
+        impl PartialEq<str> for $type {
+            fn eq(&self, other: &str) -> bool {
+                self.0 == other
+            }
+        }
+
+        impl PartialEq<&str> for $type {
+            fn eq(&self, other: &&str) -> bool {
+                self.0 == *other
+            }
+        }
+
+        impl Serialize for $type {
+            fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                $check(&self.0).map_err(serde::ser::Error::custom)?;
+                serializer.serialize_str(&self.0)
+            }
+        }
+
+        impl<'de> Deserialize<'de> for $type {
+            fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                Self::parse(String::deserialize(deserializer)?).map_err(D::Error::custom)
+            }
+        }
+    };
 }
 
 /// A link that failed the shared href rule (`common.schema.json#/$defs/href`).
@@ -211,62 +279,7 @@ impl Href {
     }
 }
 
-impl std::ops::Deref for Href {
-    type Target = str;
-
-    fn deref(&self) -> &str {
-        &self.0
-    }
-}
-
-impl fmt::Display for Href {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-impl From<&str> for Href {
-    fn from(value: &str) -> Self {
-        Self::new(value)
-    }
-}
-
-impl From<String> for Href {
-    fn from(value: String) -> Self {
-        Self(value)
-    }
-}
-
-impl From<&String> for Href {
-    fn from(value: &String) -> Self {
-        Self(value.clone())
-    }
-}
-
-impl PartialEq<str> for Href {
-    fn eq(&self, other: &str) -> bool {
-        self.0 == other
-    }
-}
-
-impl PartialEq<&str> for Href {
-    fn eq(&self, other: &&str) -> bool {
-        self.0 == *other
-    }
-}
-
-impl Serialize for Href {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        check_href(&self.0).map_err(serde::ser::Error::custom)?;
-        serializer.serialize_str(&self.0)
-    }
-}
-
-impl<'de> Deserialize<'de> for Href {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        Self::parse(String::deserialize(deserializer)?).map_err(D::Error::custom)
-    }
-}
+href_impls!(Href, check_href);
 
 /// A same-origin target that failed `common.schema.json#/$defs/localHref`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -442,61 +455,173 @@ impl LocalHref {
     }
 }
 
-impl std::ops::Deref for LocalHref {
-    type Target = str;
+href_impls!(LocalHref, check_local_href);
 
-    fn deref(&self) -> &str {
+/// An auth link that failed `common.schema.json#/$defs/navHref` (D21).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InvalidNavHref(pub String);
+
+impl fmt::Display for InvalidNavHref {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "`{}` is not a navigation link: use a same-origin path or `https://host[:port]` \
+             plus path, query and fragment, without userinfo, backslashes, whitespace or \
+             control characters",
+            self.0.escape_debug()
+        )
+    }
+}
+
+impl std::error::Error for InvalidNavHref {}
+
+/// Checks a navigation-only link against `common.schema.json#/$defs/navHref` (D21), the rule of
+/// the auth `links`: a same-origin target ([`check_local_href`]), or an absolute `https://` URL
+/// whose host is letters, digits, `-` and `.` (no empty label), with an optional port of one to
+/// five digits and then an optional path, query or fragment. `http:`, other schemes, `//host`,
+/// userinfo (`https://user@host`, `https://app.example@evil.example`), backslashes, whitespace
+/// and control characters fail; so does anything longer than 2048 characters.
+///
+/// ```
+/// use xitekit_core::check_nav_href;
+///
+/// assert!(check_nav_href("/register").is_ok());
+/// assert!(check_nav_href("https://id.example.test:8443/sign-up?from=app#top").is_ok());
+/// assert!(check_nav_href("http://id.example.test/sign-up").is_err());
+/// assert!(check_nav_href("https://app.example@evil.example/").is_err());
+/// assert!(check_nav_href("//evil.example").is_err());
+/// ```
+///
+/// # Errors
+///
+/// [`InvalidNavHref`] when the rule is broken.
+pub fn check_nav_href(href: &str) -> Result<(), InvalidNavHref> {
+    let invalid = || InvalidNavHref(href.to_owned());
+    if href.starts_with('/') {
+        return check_local_href(href).map_err(|_| invalid());
+    }
+    let forbidden = |c: char| c.is_control() || c.is_whitespace() || c == '\u{feff}' || c == '\\';
+    if !(1..=2048).contains(&href.chars().count()) || href.chars().any(forbidden) {
+        return Err(invalid());
+    }
+    let rest = href.strip_prefix("https://").ok_or_else(invalid)?;
+    let authority_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let (host, port) = match rest[..authority_end].split_once(':') {
+        Some((host, port)) => (host, Some(port)),
+        None => (&rest[..authority_end], None),
+    };
+    let label_ok = |label: &str| {
+        !label.is_empty()
+            && label
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    };
+    let port_ok = port.is_none_or(|port| {
+        (1..=5).contains(&port.len()) && port.bytes().all(|b| b.is_ascii_digit())
+    });
+    if host.split('.').all(label_ok) && port_ok {
+        Ok(())
+    } else {
+        Err(invalid())
+    }
+}
+
+/// A navigation-only link (`common.schema.json#/$defs/navHref`, D21): the auth `links`, which
+/// may point at an external identity provider over `https://`. It is rendered as a link and
+/// never used as a submit, load or redirect target; those are [`LocalHref`] and endpoints.
+///
+/// Like [`Href`], builders accept any string and [`check_nav_href`] runs when the value is
+/// serialized or deserialized.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct NavHref(String);
+
+impl NavHref {
+    /// A link; checked when serialized. Use [`NavHref::parse`] to check it now.
+    pub fn new(href: impl Into<String>) -> Self {
+        Self(href.into())
+    }
+
+    /// A checked link.
+    ///
+    /// # Errors
+    ///
+    /// [`InvalidNavHref`] when `href` breaks the rule.
+    pub fn parse(href: impl Into<String>) -> Result<Self, InvalidNavHref> {
+        let href = href.into();
+        check_nav_href(&href)?;
+        Ok(Self(href))
+    }
+
+    /// The link.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
         &self.0
     }
 }
 
-impl fmt::Display for LocalHref {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
+href_impls!(NavHref, check_nav_href);
+
+/// `encodeURIComponent` of ECMAScript: every UTF-8 byte outside `A-Z a-z 0-9 - _ . ! ~ * ' ( )`
+/// is percent-encoded with upper-case hex. This is how the client turns a path parameter
+/// (`{key}`, `{runId}`, `{name}`) into one segment of a computed target (D25).
+///
+/// ```
+/// use xitekit_core::encode_uri_component;
+///
+/// assert_eq!(encode_uri_component("a b/c"), "a%20b%2Fc");
+/// assert_eq!(encode_uri_component("it's(1)!*~"), "it's(1)!*~");
+/// assert_eq!(encode_uri_component("ключ"), "%D0%BA%D0%BB%D1%8E%D1%87");
+/// ```
+#[must_use]
+pub fn encode_uri_component(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric()
+            || matches!(
+                byte,
+                b'-' | b'_' | b'.' | b'!' | b'~' | b'*' | b'\'' | b'(' | b')'
+            )
+        {
+            out.push(char::from(byte));
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
     }
+    out
 }
 
-impl From<&str> for LocalHref {
-    fn from(value: &str) -> Self {
-        Self::new(value)
-    }
+/// The URL the client computes from an endpoint (D25): exactly `endpoint + "/" + suffix`, no
+/// slash stripped, added or normalized. Build a parameter suffix with
+/// [`encode_uri_component`], e.g. `format!("buttons/{}", encode_uri_component(key))`.
+#[must_use]
+pub fn computed_target(endpoint: &str, suffix: &str) -> String {
+    format!("{endpoint}/{suffix}")
 }
 
-impl From<String> for LocalHref {
-    fn from(value: String) -> Self {
-        Self(value)
-    }
-}
-
-impl From<&String> for LocalHref {
-    fn from(value: &String) -> Self {
-        Self(value.clone())
-    }
-}
-
-impl PartialEq<str> for LocalHref {
-    fn eq(&self, other: &str) -> bool {
-        self.0 == other
-    }
-}
-
-impl PartialEq<&str> for LocalHref {
-    fn eq(&self, other: &&str) -> bool {
-        self.0 == *other
-    }
-}
-
-impl Serialize for LocalHref {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        check_local_href(&self.0).map_err(serde::ser::Error::custom)?;
-        serializer.serialize_str(&self.0)
-    }
-}
-
-impl<'de> Deserialize<'de> for LocalHref {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        Self::parse(String::deserialize(deserializer)?).map_err(D::Error::custom)
-    }
+/// Why the computed target `endpoint + "/" + suffix` is not a same-origin target (D25), if it
+/// is not. With a valid endpoint and a valid parameter only the length can fail: an endpoint
+/// near its 2048-character limit pushes the target past the limit of `localHref`.
+///
+/// ```
+/// use xitekit_core::{encode_uri_component, target_problem};
+///
+/// assert!(target_problem("/_xk/form/items", &encode_uri_component("12")).is_none());
+/// // The endpoint `/` would give `//12`, a protocol-relative URL.
+/// assert!(target_problem("/", "12").is_some());
+/// let long = format!("/{}", "a".repeat(2046));
+/// assert!(target_problem(&long, "12").is_some());
+/// ```
+#[must_use]
+pub fn target_problem(endpoint: &str, suffix: &str) -> Option<String> {
+    let target = computed_target(endpoint, suffix);
+    check_local_href(&target).err().map(|_| {
+        let shown: String = target.chars().take(64).collect();
+        format!(
+            "computed target `{}` ({} characters) is not a same-origin target (D25)",
+            shown.escape_debug(),
+            target.chars().count()
+        )
+    })
 }
 
 /// Whether `path` is a protocol endpoint (`common.schema.json#/$defs/endpoint`): one or more

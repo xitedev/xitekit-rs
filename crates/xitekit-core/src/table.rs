@@ -333,6 +333,8 @@ struct Sent {
     hidden_keys: BTreeSet<String>,
     row_commands: BTreeSet<String>,
     row_links: BTreeSet<String>,
+    /// Suffixes of the targets the client computes from the endpoint for what is sent (D25).
+    targets: Vec<String>,
 }
 
 impl Sent {
@@ -385,15 +387,38 @@ impl Table {
 
         let mut row_commands = BTreeSet::new();
         let mut row_links = BTreeSet::new();
+        let mut targets = Vec::new();
+        let encode = crate::common::encode_uri_component;
         // Every gate is checked, so an unresolved one fails here as it does when serialized.
         for command in self
             .buttons
             .iter()
             .flat_map(|b| b.global.iter().chain(b.row.iter()))
-            .chain(self.actions.iter())
             .flatten()
         {
-            command.gate().check()?;
+            if command.gate().check()? && command.kind == CommandKind::Action {
+                targets.push(format!("buttons/{}", encode(&command.key)));
+            }
+        }
+        let mut bulk = false;
+        for command in self.actions.iter().flatten() {
+            if command.gate().check()? {
+                bulk = true;
+                targets.push(format!("actions/{}", encode(&command.key)));
+            }
+        }
+        if bulk || self.selectable == Some(true) {
+            targets.push("selection".into());
+        }
+        if self.sortable_rows == Some(true) {
+            targets.push("reorder".into());
+        }
+        if self
+            .columns
+            .iter()
+            .any(|column| column.revealable == Some(true) && masked.contains(&column.name))
+        {
+            targets.push("reveal".into());
         }
         for command in self.buttons.iter().flat_map(|b| b.row.iter()).flatten() {
             if command.gate().check()? {
@@ -409,6 +434,7 @@ impl Table {
             hidden_keys,
             row_commands,
             row_links,
+            targets,
         })
     }
 
@@ -520,6 +546,14 @@ impl Table {
                 "table `{id}`: endpoint `{}` is not a plain path",
                 self.endpoint.escape_debug()
             ));
+        }
+        // D25: every target computed from the endpoint is a same-origin target.
+        if let Some(problem) = sent
+            .targets
+            .iter()
+            .find_map(|suffix| crate::common::target_problem(&self.endpoint, suffix))
+        {
+            return Some(format!("table `{id}`: {problem}"));
         }
         let bad_sort = sort.and_then(|sort| {
             sort.allowed

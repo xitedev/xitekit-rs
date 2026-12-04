@@ -21,7 +21,9 @@ use xitekit_core as xk;
 /// dashboard, spans within `grid.cols`, and the SearchSpec rules of tables inside a dashboard.
 /// `xitekit_core::Dashboard` and `Table` enforce them instead (see
 /// `types_reject_invalid_fixtures_they_can_see`). Since D20 also: a password input on a form
-/// carries no value (`Form` fails to serialize one).
+/// carries no value (`Form` fails to serialize one). Since spec 372ed21: money stats at exactly
+/// the ISO 4217 minor unit, the computed update target of a form (D25), and the dashboard and
+/// SearchSpec rules of a Xitekit page's `schema`.
 const SCHEMA_CANNOT_REJECT: &[&str] = &[
     "auth/invalid/login-password-value.json",
     "auth/invalid/profile-password-confirmation-value.json",
@@ -37,6 +39,14 @@ const SCHEMA_CANNOT_REJECT: &[&str] = &[
     "dashboard/invalid/stat-span-exceeds-cols.json",
     "dashboard/invalid/embedded-table-search-allowlist.json",
     "dashboard/defs/tableWidgetResponse/invalid/search-normalize-undeclared.json",
+    "dashboard/invalid/delta-money-scale.json",
+    "dashboard/invalid/stat-money-scale-jpy.json",
+    "dashboard/invalid/stat-money-scale-long.json",
+    "dashboard/invalid/stat-money-scale-short.json",
+    "form/invalid/model-target-too-long.json",
+    "page/invalid/dashboard-span-exceeds-cols.json",
+    "page/invalid/form-model-target-too-long.json",
+    "page/invalid/table-search-allowlist-undeclared.json",
 ];
 
 #[test]
@@ -81,23 +91,33 @@ fn roundtrip<T: DeserializeOwned + Serialize>(value: &Value) -> Result<Value, St
 }
 
 /// A whole Xitekit page (`page.schema.json`): the envelope with component `Xitekit` and its
-/// props as an [`xk::Page`] (`schema`, `data`, `xk`, `errors`).
+/// props as an [`xk::Page`] (`schema`, `data`, `xk`, `errors`), or, for a partial reload
+/// (props without `schema`), as [`xk::PartialProps`] (`data` and/or `errors`).
 fn page_roundtrip(value: &Value) -> Result<Value, String> {
     let envelope: xk::Envelope =
         serde_json::from_value(value.clone()).map_err(|e| format!("deserialize: {e}"))?;
     if envelope.component != xk::XITEKIT_COMPONENT {
         return Err(format!("component `{}` is not Xitekit", envelope.component));
     }
-    let page: xk::Page = serde_json::from_value(Value::Object(envelope.props.clone()))
-        .map_err(|e| format!("deserialize props: {e}"))?;
-    if page.xk.is_none() {
-        return Err("a Xitekit page needs `xk`".into());
-    }
     // The page `url` is same-origin (`localHref`).
     xk::check_local_href(&envelope.url).map_err(|e| format!("url: {e}"))?;
-    let props = page
-        .to_props()
-        .map_err(|e| format!("serialize props: {e}"))?;
+    let props = Value::Object(envelope.props.clone());
+    let props = if envelope.props.contains_key("schema") {
+        let page: xk::Page =
+            serde_json::from_value(props).map_err(|e| format!("deserialize props: {e}"))?;
+        if page.xk.is_none() {
+            return Err("a Xitekit page needs `xk`".into());
+        }
+        page.to_props()
+            .map_err(|e| format!("serialize props: {e}"))?
+    } else {
+        let partial: xk::PartialProps =
+            serde_json::from_value(props).map_err(|e| format!("deserialize partial props: {e}"))?;
+        match serde_json::to_value(partial).map_err(|e| format!("serialize props: {e}"))? {
+            Value::Object(props) => props,
+            _ => return Err("partial props are not an object".into()),
+        }
+    };
     let mut envelope = envelope;
     envelope.props = props;
     serde_json::to_value(envelope).map_err(|e| format!("serialize: {e}"))
@@ -142,6 +162,7 @@ fn covering_type(fixture: &UnitFixture) -> Option<Roundtrip> {
         ("form", Some("saveResponse")) => roundtrip::<xk::SaveResponse>,
         ("command", Some("buttonResponse")) => roundtrip::<xk::CommandResponse>,
         ("common", Some("localHref")) => roundtrip::<xk::LocalHref>,
+        ("common", Some("navHref")) => roundtrip::<xk::NavHref>,
         ("common", Some("key")) => roundtrip::<xk::Key>,
         ("common", Some("endpoint")) => endpoint_roundtrip,
         ("common", Some("attrs")) => attrs_roundtrip,
@@ -244,9 +265,12 @@ const REQUIRED_ROUNDTRIP: &[&str] = &[
     "auth/valid/login-registration-disabled.json",
     "page/valid/auth-login.json",
     "page/valid/auth-login-errors.json",
-    "page/valid/auth-login-without-layout.json",
     "page/valid/dashboard.json",
     "page/valid/form.json",
+    "page/valid/partial-data.json",
+    "page/valid/partial-errors.json",
+    "auth/valid/login-external-register.json",
+    "dashboard/valid/stat-money-jpy.json",
 ];
 
 #[test]
@@ -384,10 +408,12 @@ fn types_reject_invalid_fixtures_they_can_see() {
         "layout/invalid/auth-",
         "money/invalid/",
         "validation-error/invalid/",
-        // Same-origin action URLs and D20 (spec f954398).
+        // Same-origin action URLs and D20 (spec f954398), D21 and D25 (spec 372ed21).
         "common/defs/localHref/",
         "common/defs/endpoint/",
         "common/defs/key/",
+        "common/defs/navHref/",
+        "form/invalid/model-",
         "common/defs/clientAction/invalid/url-",
         "command/invalid/href-",
         "command/defs/buttonResponse/",
@@ -586,4 +612,53 @@ fn every_other_invalid_fixture_is_rejected() {
         }
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// D25 fixtures fail for the D25 reason, not for a field type the types do not cover yet:
+/// with the uncovered fields dropped, the update target (or the endpoint) is still rejected,
+/// and the valid counterpart is read. Likewise the SearchSpec page fixture fails for its
+/// undeclared key, not for `filters`.
+#[test]
+fn d25_and_page_fixtures_fail_for_their_rule() {
+    let covered_fields_only = |rel: &str| {
+        let value = read_json(&support::spec_dir().join("fixtures").join(rel));
+        let mut form = value.pointer("/props/schema").unwrap_or(&value).clone();
+        let fields = form["fields"].as_array_mut().unwrap();
+        fields.retain(|field| {
+            ["text", "textarea", "checkbox", "radio"].contains(&field["type"].as_str().unwrap())
+        });
+        form
+    };
+    let valid = covered_fields_only("form/valid/with-model.json");
+    serde_json::from_value::<xk::Form>(valid).expect("the valid counterpart is read");
+    for (rel, reason) in [
+        ("form/invalid/model-target-too-long.json", "D25"),
+        ("page/invalid/form-model-target-too-long.json", "D25"),
+        ("form/invalid/model-endpoint-root.json", "endpoint"),
+        (
+            "form/invalid/model-endpoint-trailing-slash.json",
+            "endpoint",
+        ),
+    ] {
+        let error = serde_json::from_value::<xk::Form>(covered_fields_only(rel))
+            .expect_err(rel)
+            .to_string();
+        assert!(error.contains(reason), "{rel}: {error}");
+    }
+    // The table page fails for its undeclared allowlist key, also without `filters` (which
+    // `Table` does not cover yet).
+    let mut table = read_json(
+        &support::spec_dir()
+            .join("fixtures")
+            .join("page/invalid/table-search-allowlist-undeclared.json"),
+    )["props"]["schema"]
+        .clone();
+    table.as_object_mut().unwrap().remove("filters");
+    let error = serde_json::from_value::<xk::Table>(table)
+        .expect_err("undeclared allowlist key")
+        .to_string();
+    assert!(
+        error.contains("is not in fields, exact or relations"),
+        "{error}"
+    );
 }

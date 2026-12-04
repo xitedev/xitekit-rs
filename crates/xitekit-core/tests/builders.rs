@@ -1156,7 +1156,7 @@ fn whole_pages_validate_against_the_page_schema() {
     // With errors from the Inertia adapter.
     let errors = [(
         "email".to_owned(),
-        xitekit_core::ErrorMessages::One("These credentials do not match our records.".into()),
+        "These credentials do not match our records.".to_owned(),
     )]
     .into_iter()
     .collect();
@@ -1567,7 +1567,9 @@ fn action_targets_are_same_origin() {
 fn keys_are_one_path_segment() {
     use xitekit_core::Key;
 
-    for bad in [".", "..", ""] {
+    // Spec 372ed21: `/` and `\\` never appear in a string key either (a same-origin path
+    // cannot carry `%2F` or `%5C`).
+    for bad in [".", "..", "", "a/b", "/", "a\\b", "\\", "../x"] {
         assert!(serde_json::to_value(Key::from(bad)).is_err(), "{bad:?}");
         assert!(serde_json::to_value(Row::new(bad)).is_err(), "{bad:?}");
         assert!(
@@ -1576,7 +1578,7 @@ fn keys_are_one_path_segment() {
         );
     }
     assert!(serde_json::to_value(Key::from("a".repeat(192))).is_err());
-    for good in ["...", ".a", "a.b", "a/b"] {
+    for good in ["...", ".a", "a.b", "a%2Fb", "a b", "ключ"] {
         assert_valid("common", Some("key"), &to_json(&Key::from(good)));
     }
     assert_valid("common", Some("key"), &to_json(&Key::from(u64::MAX)));
@@ -2470,4 +2472,311 @@ fn hidden_relation_columns_leave_the_search_relations() {
     let json = to_json(&table().authorize(&["brands.see", "owners.see"][..]));
     assert_eq!(json["search"]["relations"].as_array().unwrap().len(), 2);
     assert_valid("table", None, &json);
+}
+
+/// D21: auth links are `navHref`, a same-origin path or an absolute `https://` URL without
+/// userinfo. `check_nav_href` agrees with the schema on every case.
+#[test]
+fn auth_links_are_nav_hrefs() {
+    use xitekit_core::auth::AuthLinks;
+    use xitekit_core::{NavHref, check_nav_href};
+
+    let good = [
+        "/register",
+        "/forgot-password?from=login#top",
+        "https://id.example.test/sign-up",
+        "https://id.example.test",
+        "https://id.example.test:8443/sign-up?x=1#y",
+        "https://localhost",
+        "https://id.example.test?q",
+        "https://id.example.test#f",
+        "https://a-b.example.test/%2F",
+    ];
+    let bad = [
+        "",
+        "http://id.example.test/sign-up",
+        "HTTPS://id.example.test/",
+        "https:/id.example.test",
+        "https://",
+        "https:///path",
+        "https://user@id.example.test/",
+        "https://app.example.test@evil.example/",
+        "https://id.example.test:443@evil.example/",
+        "https://id.example.test:/x",
+        "https://id.example.test:123456/",
+        "https://id..example.test/",
+        "https://id.example.test./",
+        "https://.example.test/",
+        "https://[::1]/",
+        "https://id.example.test\\@evil.example/",
+        "https://id.example.test/a\\b",
+        "https://id.example.test/a b",
+        "https://id.example.test/\u{a0}",
+        "https://id.example.test/\u{2028}",
+        "https://id.example.test/\u{feff}",
+        "https://id.example.test/\t",
+        "https://id.example.test/\u{85}",
+        "//evil.example/x",
+        "/\\evil.example",
+        "javascript:alert(1)",
+        "data:text/html,x",
+        "mailto:team@example.test",
+        "register",
+        "/a/../b",
+    ];
+    let too_long = format!("https://id.example.test/{}", "a".repeat(2048));
+    for href in good {
+        assert!(check_nav_href(href).is_ok(), "{href:?}");
+        assert_valid("common", Some("navHref"), &json!(href));
+    }
+    for href in bad.iter().copied().chain([too_long.as_str()]) {
+        assert!(check_nav_href(href).is_err(), "{href:?}");
+        assert!(
+            !support::errors("common", Some("navHref"), &json!(href)).is_empty(),
+            "the schema accepts {href:?}"
+        );
+        assert!(
+            serde_json::from_value::<NavHref>(json!(href)).is_err(),
+            "{href:?}"
+        );
+        let login = auth::login().links(AuthLinks::new().register(href));
+        assert!(serde_json::to_value(&login).is_err(), "{href:?}");
+    }
+
+    // An external identity provider's sign-up page is the spec fixture.
+    let external = to_json(
+        &auth::login().links(
+            AuthLinks::new()
+                .forgot("/forgot-password")
+                .register("https://id.example.com/register"),
+        ),
+    );
+    assert_valid("auth", None, &external);
+    let fixture = fixture("auth/valid/login-external-register.json");
+    assert_eq!(external["links"], fixture["links"]);
+    // Reading checks the links too.
+    let mut http = fixture.clone();
+    http["links"]["register"] = json!("http://id.example.com/sign-up");
+    assert!(serde_json::from_value::<Form>(http).is_err());
+}
+
+/// D23: `props.errors` has one message string per key; the 422 body keeps the lists.
+#[test]
+fn page_errors_are_one_string_per_key() {
+    use xitekit_core::{PageErrors, ValidationError, join_messages};
+
+    let error = ValidationError::new()
+        .error("password", "The password is too short.")
+        .error("password", "The password needs a digit.")
+        .error("email", "The email is required.");
+    let bag = error.page_errors();
+    assert_eq!(
+        bag["password"],
+        "The password is too short. The password needs a digit."
+    );
+    assert_eq!(bag["email"], "The email is required.");
+    assert_eq!(join_messages(&["a", "", "b"]), "a b");
+    // The 422 body keeps lists.
+    assert_eq!(
+        to_json(&error)["errors"]["password"],
+        json!(["The password is too short.", "The password needs a digit."])
+    );
+    assert_valid("validation-error", None, &to_json(&error));
+
+    let page = Page::form(auth::login())
+        .shared(SharedProps::guest("en"))
+        .errors(bag);
+    let props = page.to_props().unwrap();
+    assert_valid("page", None, &inertia_page(props.clone(), "/login"));
+    assert!(props["errors"]["password"].is_string());
+
+    // An empty message or a bracket key fails both ways; a list is not read.
+    for (key, message) in [("password", ""), ("items[0]", "Bad.")] {
+        let errors: PageErrors = [(key.to_owned(), message.to_owned())].into();
+        let bad = Page::form(auth::login())
+            .shared(SharedProps::guest("en"))
+            .errors(errors);
+        assert!(bad.to_props().is_err(), "{key}: {message:?}");
+        let mut json = Value::Object(props.clone());
+        json["errors"] = json!({ key: message });
+        assert!(serde_json::from_value::<Page>(json).is_err(), "{key}");
+    }
+    let mut list = Value::Object(props);
+    list["errors"] = json!({"password": ["The password is too short."]});
+    assert!(serde_json::from_value::<Page>(list).is_err());
+}
+
+/// D18 in the schema: an `auth.*` page with shared props names the `auth` layout.
+#[test]
+fn auth_pages_need_the_auth_layout() {
+    let mut shared = SharedProps::guest("en");
+    shared.layout = None;
+    let mut page = Page::form(auth::login());
+    page.xk = Some(shared.clone());
+    let error = page.to_props().unwrap_err().to_string();
+    assert!(error.contains("xk.layout"), "{error}");
+    // `Page::shared` sets it.
+    let props = Page::form(auth::login()).shared(shared).to_props().unwrap();
+    assert_eq!(props["xk"]["layout"]["kind"], "auth");
+    // Reading a page without it fails, as the spec fixture does.
+    let fixture = fixture("page/invalid/auth-login-without-layout.json");
+    assert!(serde_json::from_value::<Page>(fixture["props"].clone()).is_err());
+    // A page without `xk` gets it from the adapter's middleware.
+    assert!(Page::form(auth::login()).to_props().is_ok());
+    // Other pages need no layout.
+    let mut profile = Page::form(auth::profile_password());
+    profile.xk = Some(SharedProps::guest("en"));
+    profile.xk.as_mut().unwrap().layout = None;
+    assert!(profile.to_props().is_ok());
+}
+
+/// Partial reloads carry `data` and/or `errors`, nothing else, and the rows still leave out
+/// hidden columns.
+#[test]
+fn partial_reloads_carry_data_and_errors_only() {
+    use xitekit_core::PartialProps;
+
+    let table = Table::new("admin.items")
+        .column(Column::text("name"))
+        .column(Column::text("cost").can("admin.items.cost"));
+    let none: &[&str] = &[];
+    let data = TableData::new(
+        vec![
+            Row::new(1)
+                .cell("name", Cell::new("Alpha"))
+                .cell("cost", Cell::new("SECRET")),
+        ],
+        TableMeta::paginate(1, 25, 1),
+    );
+    // Unresolved gates fail here too.
+    assert!(
+        Page::table(table.clone(), data.clone())
+            .partial(&["data"])
+            .is_err()
+    );
+    let page = Page::table(table.authorize(none), data)
+        .errors([("name".to_owned(), "Bad.".to_owned())].into());
+    let partial = to_json(&page.partial(&["data"]).unwrap());
+    assert!(!partial.to_string().contains("SECRET"), "{partial}");
+    assert_eq!(partial.as_object().unwrap().len(), 1);
+    let envelope = json!({"component": "Xitekit", "props": partial, "url": "/admin/items",
+                          "version": "1"});
+    assert_valid("page", None, &envelope);
+    let both = to_json(&page.partial(&["data", "errors"]).unwrap());
+    assert_eq!(both["errors"], json!({"name": "Bad."}));
+    // Only `data` and `errors`; at least one of them.
+    for only in [&["schema"][..], &["xk"], &["data", "xk"], &[]] {
+        assert!(page.partial(only).is_err(), "{only:?}");
+    }
+    assert!(Page::form(auth::login()).partial(&["data"]).is_err());
+    // Reading: an empty or foreign partial fails.
+    for bad in [
+        json!({}),
+        json!({"data": partial["data"], "xk": {}}),
+        json!({"errors": {"name": ""}}),
+        json!({"errors": {"name": ["Bad."]}}),
+    ] {
+        assert!(
+            serde_json::from_value::<PartialProps>(bad.clone()).is_err(),
+            "{bad}"
+        );
+    }
+    let read: PartialProps = serde_json::from_value(both.clone()).unwrap();
+    assert_eq!(to_json(&read), both);
+}
+
+/// D25: the targets the client computes from an endpoint are same-origin targets, length
+/// included; only targets the sent schema uses are checked.
+#[test]
+fn computed_targets_are_local_hrefs() {
+    use xitekit_core::{FormModel, encode_uri_component, target_problem};
+
+    // `encodeURIComponent` keeps exactly `A-Z a-z 0-9 - _ . ! ~ * ' ( )`.
+    let ascii: String = (0x20u8..0x7f).map(char::from).collect();
+    let kept: String = encode_uri_component(&ascii)
+        .split('%')
+        .enumerate()
+        .flat_map(|(i, part)| part.chars().skip(if i == 0 { 0 } else { 2 }))
+        .collect();
+    assert_eq!(
+        kept,
+        "!'()*-.0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz~"
+    );
+    assert_eq!(encode_uri_component("ї/\\"), "%D1%97%2F%5C");
+    assert!(target_problem("/_xk/form/items", "12").is_none());
+    assert!(target_problem("/", "12").is_some());
+    assert!(target_problem("/_xk/form/items/", "12").is_some());
+
+    // An endpoint that is valid on its own (2039 characters), whose update target is too long.
+    let long = format!("/{}", "a".repeat(2038));
+    let form = |endpoint: &str, key: xitekit_core::Key| {
+        Form::new("item", endpoint)
+            .field(Field::text("name"))
+            .model(FormModel::new(key))
+    };
+    assert!(serde_json::to_value(form(&long, "12345678".into())).is_ok());
+    assert!(serde_json::to_value(form(&long, 12_345_678.into())).is_ok());
+    assert!(serde_json::to_value(form(&long, "123456789".into())).is_err());
+    assert!(serde_json::to_value(form(&long, 123_456_789.into())).is_err());
+    // The key is measured encoded: one Cyrillic letter is six characters.
+    let shorter = format!("/{}", "a".repeat(2029));
+    assert!(serde_json::to_value(form(&shorter, "abcd".into())).is_ok());
+    assert!(serde_json::to_value(form(&shorter, "ключ".into())).is_err());
+    // `validate` is always a target; `resolve` only with dependent fields.
+    let near = format!("/{}", "a".repeat(2038));
+    assert!(serde_json::to_value(Form::new("item", near.as_str()).field(Field::text("a"))).is_ok());
+    let longer = format!("/{}", "a".repeat(2039));
+    assert!(
+        serde_json::to_value(Form::new("item", longer.as_str()).field(Field::text("a"))).is_err()
+    );
+    // Reading checks the target too.
+    let mut read = to_json(&form(&long, "12345678".into()));
+    assert!(serde_json::from_value::<Form>(read.clone()).is_ok());
+    read["model"]["key"] = json!("123456789");
+    let error = serde_json::from_value::<Form>(read)
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("D25"), "{error}");
+
+    // Tables: row action, bulk action, selection, reorder and reveal targets, when used.
+    let none: &[&str] = &[];
+    let at = |len: usize| format!("/{}", "a".repeat(len));
+    let table = |endpoint: String| {
+        Table::new("items")
+            .endpoint(endpoint)
+            .column(Column::text("name"))
+    };
+    assert!(serde_json::to_value(table(at(2047)).authorize(none)).is_ok());
+    let action = Command::row_action("archive-all", "Archive");
+    assert!(serde_json::to_value(table(at(2047)).command(action.clone()).authorize(none)).is_err());
+    // A hidden command computes no target.
+    assert!(
+        serde_json::to_value(
+            table(at(2047))
+                .command(action.clone().can("x"))
+                .authorize(none)
+        )
+        .is_ok()
+    );
+    let link = Command::row_link("open", "Open");
+    assert!(serde_json::to_value(table(at(2047)).command(link).authorize(none)).is_ok());
+    // `reorder` fits up to an endpoint of 2040 characters, `selection` up to 2038.
+    for (len, fits) in [(2039, true), (2040, false)] {
+        let mut reorder = table(at(len));
+        reorder.sortable_rows = Some(true);
+        assert_eq!(
+            serde_json::to_value(reorder.authorize(none)).is_ok(),
+            fits,
+            "{len}"
+        );
+    }
+    for (len, fits) in [(2037, true), (2038, false)] {
+        let mut select = table(at(len));
+        select.selectable = Some(true);
+        assert_eq!(
+            serde_json::to_value(select.authorize(none)).is_ok(),
+            fits,
+            "{len}"
+        );
+    }
 }

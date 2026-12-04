@@ -75,6 +75,25 @@ pub struct FormModel {
     pub updated_at: Option<String>,
 }
 
+impl FormModel {
+    /// The model with `key`. The update target is `endpoint + "/" +
+    /// encodeURIComponent(String(key))` (D25), so a string key never contains `/` or `\\`.
+    pub fn new(key: impl Into<Key>) -> Self {
+        Self {
+            key: key.into(),
+            label: None,
+            updated_at: None,
+        }
+    }
+
+    /// Label.
+    #[must_use]
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        self.label = Some(label.into());
+        self
+    }
+}
+
 /// Page options of a `mode: page` form.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -384,6 +403,23 @@ impl Form {
                 self.id,
                 self.endpoint.escape_debug()
             ));
+        }
+        // D25: the targets the client computes from the endpoint are same-origin targets: the
+        // update target `endpoint + "/" + encodeURIComponent(String(model.key))`, `validate`
+        // (live validation needs no flag) and `resolve` when a field has dependents.
+        let model_target = self.model.as_ref().map(|model| match &model.key {
+            Key::Int(int) => int.to_string(),
+            Key::Str(key) => crate::common::encode_uri_component(key),
+        });
+        let resolves = self.fields.iter().any(|field| field.depends_on.is_some());
+        if let Some(problem) = model_target
+            .iter()
+            .map(String::as_str)
+            .chain(std::iter::once("validate"))
+            .chain(resolves.then_some("resolve"))
+            .find_map(|suffix| crate::common::target_problem(&self.endpoint, suffix))
+        {
+            return Some(format!("form `{}`: {problem}", self.id));
         }
         // A masked field carries the mask string, never a structured raw value (§6a.6).
         if let Some(field) = self.fields.iter().find(|field| {

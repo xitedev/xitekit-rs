@@ -73,10 +73,11 @@ pub use column::{
 pub use command::{Command, CommandKind, CommandResponse, CommandScope};
 pub use common::{
     Back, Badge, Breadcrumb, Can, ClientAction, Confirm, ConfirmDialog, FormRef, FormRefMode, Href,
-    InvalidHref, InvalidLocalHref, Key, LocalHref, LockedState, Mask, MaskKind, Media, ModalMode,
-    ModalOptions, ModalSide, ModalWidth, SchemaVersion, SelectOption, Target, check_href,
-    check_local_href, is_attr_name, is_command_key, is_css_class, is_endpoint, is_identifier,
-    is_name, is_path, is_sort_expression, path_segment,
+    InvalidHref, InvalidLocalHref, InvalidNavHref, Key, LocalHref, LockedState, Mask, MaskKind,
+    Media, ModalMode, ModalOptions, ModalSide, ModalWidth, NavHref, SchemaVersion, SelectOption,
+    Target, check_href, check_local_href, check_nav_href, computed_target, encode_uri_component,
+    is_attr_name, is_command_key, is_css_class, is_endpoint, is_identifier, is_name, is_path,
+    is_sort_expression, path_segment, target_problem,
 };
 pub use dashboard::{
     DEFAULT_GRID_COLS, Dashboard, DashboardKind, DeltaUnit, Direction, Grid, InvalidDashboard,
@@ -84,7 +85,9 @@ pub use dashboard::{
     Widget, WidgetKind,
 };
 pub use envelope::Envelope;
-pub use error::{ErrorBody, ValidationError, forbidden, not_found, validation_error};
+pub use error::{
+    ErrorBody, ValidationError, forbidden, join_messages, not_found, validation_error,
+};
 pub use field::{BooleanVariant, Field, FieldType, InputType};
 pub use form::{
     Form, FormKind, FormMode, FormModel, FormPage, FormPreset, SaveResponse, SaveStatus,
@@ -95,7 +98,10 @@ pub use menu::{Menu, MenuDivider, MenuEntry, MenuGroup, MenuItem, MenuMethod};
 pub use money::{
     Currency, ISO_4217_EDITION, InvalidMoney, MAX_PRECISION, Money, MoneyErrorKind, Phone,
 };
-pub use page::{ErrorMessages, Page, PageSchema, XITEKIT_COMPONENT, XITEKIT_ERROR_COMPONENT};
+pub use page::{
+    InvalidPage, Page, PageErrors, PageSchema, PartialProps, XITEKIT_COMPONENT,
+    XITEKIT_ERROR_COMPONENT,
+};
 pub use search::{SearchMode, SearchNormalizer, SearchRelation, SearchSpec, SearchStrategy};
 pub use shared::{LocaleOption, NotificationSettings, SharedProps, SharedUser, Toast, ToastType};
 pub use table::{

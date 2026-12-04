@@ -109,6 +109,42 @@ impl ValidationError {
     }
 }
 
+impl ValidationError {
+    /// The same errors as the `props.errors` of a page visit (D23): one message string per
+    /// key, several messages joined with a single space. The 422 body keeps the lists.
+    ///
+    /// ```
+    /// use xitekit_core::ValidationError;
+    ///
+    /// let error = ValidationError::new()
+    ///     .error("password", "The password is too short.")
+    ///     .error("password", "The password needs a digit.");
+    /// assert_eq!(
+    ///     error.page_errors()["password"],
+    ///     "The password is too short. The password needs a digit."
+    /// );
+    /// ```
+    #[must_use]
+    pub fn page_errors(&self) -> crate::PageErrors {
+        self.errors
+            .iter()
+            .map(|(key, messages)| (key.clone(), join_messages(messages)))
+            .collect()
+    }
+}
+
+/// The messages of one key as one `props.errors` message (D23): the non-empty messages joined
+/// with a single space.
+#[must_use]
+pub fn join_messages<S: AsRef<str>>(messages: &[S]) -> String {
+    messages
+        .iter()
+        .map(AsRef::as_ref)
+        .filter(|message| !message.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ValidationErrorWire {

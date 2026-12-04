@@ -7,9 +7,13 @@
 //! - `data`: on table pages only, the first page of rows (`table-data.schema.json`); a partial
 //!   reload asks for `only: ["data"]`. Dashboards carry their widget data inside `schema`;
 //! - `xk`: the shared props (usually shared by the Inertia middleware);
-//! - `errors`: the Inertia error bag (added by the Inertia adapter).
+//! - `errors`: the Inertia error bag (added by the Inertia adapter), one message string per
+//!   dotted key (D23; the 422 body keeps lists, [`crate::ValidationError::page_errors`] joins
+//!   them).
 //!
-//! No other prop belongs to a xitekit page. Error pages use the `XitekitError` component with
+//! No other prop belongs to a xitekit page. A partial reload (Inertia `only: ["data"]`)
+//! answers the same envelope with props reduced to `data` and/or `errors`
+//! ([`PartialProps`], [`Page::partial`]). Error pages use the `XitekitError` component with
 //! `status` and `message`.
 //!
 //! [`Page::layout_kind`] is the layout the page requires: `auth` for `auth.*` preset forms
@@ -66,28 +70,36 @@ impl<'de> Deserialize<'de> for PageSchema {
     }
 }
 
-/// Messages of one key in the Inertia error bag: a single message, as Laravel's Inertia adapter
-/// sends it, or a list (the 422 `ErrorBag` shape). Which one is canonical is open in the spec
-/// (open question 11); both are accepted.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(untagged)]
-pub enum ErrorMessages {
-    /// One message.
-    One(String),
-    /// Several messages.
-    Many(Vec<String>),
+/// The Inertia error bag of a page (`page.schema.json#/$defs/errors`, D23): each dotted key
+/// (`password`, `items.0.name`) has ONE non-empty message string. Several messages of a key are
+/// joined with a single space before sending ([`crate::ValidationError::page_errors`],
+/// [`crate::join_messages`]); the 422 body keeps a list per key.
+pub type PageErrors = BTreeMap<String, String>;
+
+/// Why an error bag breaks `page.schema.json#/$defs/errors`, if it does.
+fn errors_problem(errors: &PageErrors) -> Option<String> {
+    errors.iter().find_map(|(key, message)| {
+        if !is_error_key(key) {
+            Some(format!("error bag key `{key}` is not a dotted path"))
+        } else if message.is_empty() {
+            Some(format!("error bag key `{key}` has no message"))
+        } else {
+            None
+        }
+    })
 }
 
-impl ErrorMessages {
-    fn is_valid(&self) -> bool {
-        match self {
-            Self::One(message) => !message.is_empty(),
-            Self::Many(messages) => {
-                !messages.is_empty() && messages.iter().all(|message| !message.is_empty())
-            }
-        }
+/// A page that breaks a rule of `page.schema.json`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InvalidPage(pub String);
+
+impl std::fmt::Display for InvalidPage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
     }
 }
+
+impl std::error::Error for InvalidPage {}
 
 /// Props of a `Xitekit` page: `{schema, data?, xk?, errors?}`.
 ///
@@ -117,7 +129,7 @@ pub struct Page {
     /// Shared props, when the adapter builds them per page.
     pub xk: Option<SharedProps>,
     /// Inertia error bag, when the adapter builds it.
-    pub errors: Option<BTreeMap<String, ErrorMessages>>,
+    pub errors: Option<PageErrors>,
 }
 
 impl Page {
@@ -163,9 +175,9 @@ impl Page {
         self
     }
 
-    /// Inertia error bag.
+    /// Inertia error bag, one message per key (D23).
     #[must_use]
-    pub fn errors(mut self, errors: BTreeMap<String, ErrorMessages>) -> Self {
+    pub fn errors(mut self, errors: PageErrors) -> Self {
         self.errors = Some(errors);
         self
     }
@@ -235,6 +247,53 @@ impl Page {
         }
     }
 
+    /// The props of a partial reload of this page (Inertia `only: [...]`): `data` (table pages)
+    /// and/or `errors`, as named in `only`. The rows go through the same checks as a full
+    /// visit ([`Table::visible_data`]), so no hidden column reaches the wire.
+    ///
+    /// ```
+    /// use xitekit_core::{Column, Page, Table, TableData, TableMeta};
+    ///
+    /// let table = Table::new("items").column(Column::text("name"));
+    /// let page = Page::table(table, TableData::new(Vec::new(), TableMeta::paginate(1, 25, 0)));
+    /// let partial = serde_json::to_value(page.partial(&["data"]).unwrap()).unwrap();
+    /// assert!(partial.get("data").is_some() && partial.get("schema").is_none());
+    /// assert!(page.partial(&["schema"]).is_err());
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// [`InvalidPage`] when `only` names another prop (`schema` and `xk` are never reloaded
+    /// partially), when nothing named is on the page, or when the page or its rows break a rule.
+    pub fn partial(&self, only: &[&str]) -> Result<PartialProps, InvalidPage> {
+        if let Some(problem) = self.problem() {
+            return Err(InvalidPage(problem));
+        }
+        if let Some(other) = only
+            .iter()
+            .find(|name| !matches!(**name, "data" | "errors"))
+        {
+            return Err(InvalidPage(format!(
+                "a partial reload carries only `data` and `errors`, not `{}`",
+                other.escape_debug()
+            )));
+        }
+        let data = match (&self.schema, &self.data) {
+            (PageSchema::Table(table), Some(data)) if only.contains(&"data") => Some(
+                table
+                    .visible_data(data)
+                    .map_err(|error| InvalidPage(error.0))?,
+            ),
+            _ => None,
+        };
+        let errors = self.errors.clone().filter(|_| only.contains(&"errors"));
+        let partial = PartialProps { data, errors };
+        match partial.problem() {
+            Some(problem) => Err(InvalidPage(problem)),
+            None => Ok(partial),
+        }
+    }
+
     /// The page rules: `data` exactly on table pages, an `auth.*` page in the `auth` layout,
     /// error bag keys and messages.
     fn problem(&self) -> Option<String> {
@@ -245,24 +304,27 @@ impl Page {
         if !is_table && self.data.is_some() {
             return Some("only table pages carry `data`".into());
         }
+        // D18: with the shared props on the page, an `auth.*` page names the `auth` layout.
+        // Without `xk` the adapter's middleware adds it ([`Page::layout_kind`]).
         if self.layout_kind() == Some(LayoutKind::Auth)
-            && let Some(layout) = self.xk.as_ref().and_then(|xk| xk.layout.as_ref())
-            && layout.kind != LayoutKind::Auth
+            && let Some(xk) = &self.xk
         {
-            return Some(format!(
-                "an `auth.*` page renders in the `auth` layout, not `{}` (D18)",
-                layout.kind
-            ));
-        }
-        for (key, messages) in self.errors.iter().flatten() {
-            if !is_error_key(key) {
-                return Some(format!("error bag key `{key}` is not a dotted path"));
+            match &xk.layout {
+                None => {
+                    return Some(
+                        "an `auth.*` page needs `xk.layout` with kind `auth` (D18)".into(),
+                    );
+                }
+                Some(layout) if layout.kind != LayoutKind::Auth => {
+                    return Some(format!(
+                        "an `auth.*` page renders in the `auth` layout, not `{}` (D18)",
+                        layout.kind
+                    ));
+                }
+                Some(_) => {}
             }
-            if !messages.is_valid() {
-                return Some(format!("error bag key `{key}` has no message"));
-            }
         }
-        None
+        self.errors.as_ref().and_then(errors_problem)
     }
 }
 
@@ -274,7 +336,7 @@ struct PageOut<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     xk: Option<&'a SharedProps>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    errors: Option<&'a BTreeMap<String, ErrorMessages>>,
+    errors: Option<&'a PageErrors>,
 }
 
 impl Serialize for Page {
@@ -308,7 +370,7 @@ struct PageIn {
     #[serde(default)]
     xk: Option<SharedProps>,
     #[serde(default)]
-    errors: Option<BTreeMap<String, ErrorMessages>>,
+    errors: Option<PageErrors>,
 }
 
 impl<'de> Deserialize<'de> for Page {
@@ -323,6 +385,83 @@ impl<'de> Deserialize<'de> for Page {
         match page.problem() {
             Some(problem) => Err(D::Error::custom(problem)),
             None => Ok(page),
+        }
+    }
+}
+
+/// Props of a partial reload of a `Xitekit` page (`page.schema.json#/$defs/partialProps`):
+/// `data` (the rows of a table page) and/or `errors`, at least one, nothing else. `schema` and
+/// `xk` are not sent.
+///
+/// Built from the full page with [`Page::partial`], so the rows pass the same checks as on a
+/// full visit; reading one checks the error bag and the rows.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PartialProps {
+    data: Option<TableData>,
+    errors: Option<PageErrors>,
+}
+
+impl PartialProps {
+    /// The rows, when reloaded.
+    #[must_use]
+    pub fn data(&self) -> Option<&TableData> {
+        self.data.as_ref()
+    }
+
+    /// The error bag, when reloaded.
+    #[must_use]
+    pub fn errors(&self) -> Option<&PageErrors> {
+        self.errors.as_ref()
+    }
+
+    fn problem(&self) -> Option<String> {
+        if self.data.is_none() && self.errors.is_none() {
+            return Some("a partial reload carries `data` or `errors`".into());
+        }
+        self.errors.as_ref().and_then(errors_problem)
+    }
+}
+
+#[derive(Serialize)]
+struct PartialOut<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    data: Option<&'a TableData>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    errors: Option<&'a PageErrors>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PartialIn {
+    #[serde(default)]
+    data: Option<TableData>,
+    #[serde(default)]
+    errors: Option<PageErrors>,
+}
+
+impl Serialize for PartialProps {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if let Some(problem) = self.problem() {
+            return Err(S::Error::custom(problem));
+        }
+        PartialOut {
+            data: self.data.as_ref(),
+            errors: self.errors.as_ref(),
+        }
+        .serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for PartialProps {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let wire = PartialIn::deserialize(deserializer)?;
+        let partial = Self {
+            data: wire.data,
+            errors: wire.errors,
+        };
+        match partial.problem() {
+            Some(problem) => Err(D::Error::custom(problem)),
+            None => Ok(partial),
         }
     }
 }
