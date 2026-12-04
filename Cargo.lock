@@ -4013,6 +4013,7 @@ version = "0.0.0"
 dependencies = [
  "laravel-rust",
  "rust_decimal",
+ "serde_json",
  "tokio",
  "xitekit-core",
  "xitekit-laravel-rust",
