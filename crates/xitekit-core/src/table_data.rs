@@ -594,11 +594,29 @@ pub struct TableMeta {
 
 impl TableMeta {
     /// Meta for `page` of `total` rows, `per_page` per page, without sort, search or filters.
+    ///
+    /// `page` and `per_page` are at least 1, and all three are capped at
+    /// [`MAX_SAFE_INTEGER`](crate::number::MAX_SAFE_INTEGER), so the meta always serializes,
+    /// whatever page number a query asked for (`lastPage` follows from the capped values). The
+    /// fields are public: a value above that range written into them directly fails to
+    /// serialize, like every other integer on the wire.
+    ///
+    /// ```
+    /// use xitekit_core::number::MAX_SAFE_INTEGER;
+    /// use xitekit_core::TableMeta;
+    ///
+    /// let meta = TableMeta::paginate(u64::MAX, 25, 4);
+    /// assert_eq!(meta.page, MAX_SAFE_INTEGER.unsigned_abs());
+    /// assert_eq!(meta.last_page, 1);
+    /// assert!(serde_json::to_string(&meta).is_ok());
+    /// ```
     #[must_use]
     pub fn paginate(page: u64, per_page: u64, total: u64) -> Self {
-        let per_page = per_page.max(1);
+        let safe = |value: u64| value.min(crate::number::MAX_SAFE_INTEGER.unsigned_abs());
+        let per_page = safe(per_page).max(1);
+        let total = safe(total);
         Self {
-            page: page.max(1),
+            page: safe(page).max(1),
             per_page,
             total,
             last_page: total.div_ceil(per_page).max(1),

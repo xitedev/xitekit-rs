@@ -182,3 +182,9 @@
   laravel-rust's `head` prop from `Xitekit` pages, in Inertia JSON and in the page data of the
   first visit's HTML document, so they follow `page.schema.json` as sent. The demo installs it;
   the adapter and demo tests validate the unmodified page objects.
+
+### Fixed (review round 4)
+
+- `TableMeta::paginate` caps `page`, `perPage` and `total` at `MAX_SAFE_INTEGER` (`lastPage`
+  follows), so a page number taken from a query always serializes; it no longer fails at
+  render time above 2^53 − 1.

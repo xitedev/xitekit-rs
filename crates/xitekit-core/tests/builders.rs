@@ -748,6 +748,9 @@ fn only_safe_integers_reach_the_wire() {
     let mut meta = TableMeta::paginate(1, 25, 3);
     meta.total = u64::MAX;
     assert!(serde_json::to_value(&meta).is_err());
+    meta.total = 3;
+    meta.page = MAX_SAFE_INTEGER.unsigned_abs() + 1;
+    assert!(serde_json::to_value(&meta).is_err());
 
     // And deserializing rejects what serializing would not send.
     assert!(serde_json::from_value::<Cell>(json!({"v": 1.5})).is_err());
@@ -2785,4 +2788,46 @@ fn computed_targets_are_local_hrefs() {
             "{len}"
         );
     }
+}
+
+/// Round 4 S1: `TableMeta::paginate` caps page, perPage and total at the safe-integer range, so
+/// a page number taken from a query always serializes; `lastPage` follows from the capped values.
+#[test]
+fn paginate_keeps_every_counter_in_the_safe_range() {
+    let max = MAX_SAFE_INTEGER.unsigned_abs();
+    let data = |meta: TableMeta| to_json(&TableData::new(Vec::new(), meta));
+
+    for page in [max, max + 1, 1 << 60, u64::MAX] {
+        let sent = data(TableMeta::paginate(page, 25, 4));
+        assert_valid("table-data", None, &sent);
+        assert_eq!(sent["meta"]["page"], json!(MAX_SAFE_INTEGER), "{page}");
+        assert_eq!(sent["meta"]["lastPage"], 1, "{page}");
+        assert_eq!(sent["meta"]["total"], 4, "{page}");
+    }
+    let sent = data(TableMeta::paginate(u64::MAX, u64::MAX, u64::MAX));
+    assert_valid("table-data", None, &sent);
+    assert_eq!(
+        (
+            &sent["meta"]["page"],
+            &sent["meta"]["perPage"],
+            &sent["meta"]["total"]
+        ),
+        (
+            &json!(MAX_SAFE_INTEGER),
+            &json!(MAX_SAFE_INTEGER),
+            &json!(MAX_SAFE_INTEGER)
+        )
+    );
+    assert_eq!(sent["meta"]["lastPage"], 1);
+    let sent = data(TableMeta::paginate(2, 1, u64::MAX));
+    assert_eq!(sent["meta"]["lastPage"], json!(MAX_SAFE_INTEGER));
+    assert_eq!(sent["meta"]["total"], json!(MAX_SAFE_INTEGER));
+
+    // In range, nothing changes; 0 still becomes 1.
+    let sent = data(TableMeta::paginate(max - 1, 0, 0));
+    assert_eq!(sent["meta"]["page"], json!(MAX_SAFE_INTEGER - 1));
+    assert_eq!(sent["meta"]["perPage"], 1);
+    assert_eq!(sent["meta"]["lastPage"], 1);
+    assert_eq!(data(TableMeta::paginate(0, 25, 51))["meta"]["page"], 1);
+    assert_eq!(data(TableMeta::paginate(0, 25, 51))["meta"]["lastPage"], 3);
 }
