@@ -5,8 +5,13 @@ use serde::{Deserialize, Serialize, Serializer};
 
 use crate::number::checked;
 
+/// The keys [`Envelope`] writes from its own fields, never from `extra`.
+const OWN_KEYS: [&str; 4] = ["component", "props", "url", "version"];
+
 /// Minimal Inertia page object. Adapters build it; this type is for tests and clients.
-/// Extra protocol keys (`flash`, `deferredProps`, ...) are allowed and kept.
+/// Extra protocol keys (`flash`, `deferredProps`, ...) are allowed and kept; `extra` holding
+/// `component`, `props`, `url` or `version` fails to serialize, since it would write the key
+/// twice.
 ///
 /// The `url` of a `Xitekit` page is same-origin (`page.schema.json`,
 /// [`check_local_href`](crate::check_local_href)): such an envelope with another `url` fails to
@@ -55,6 +60,13 @@ impl Serialize for Envelope {
         }
         if self.component == crate::page::XITEKIT_COMPONENT {
             crate::check_local_href(&self.url).map_err(S::Error::custom)?;
+        }
+        // A key of the envelope itself in `extra` would be written twice, and a JSON parser
+        // keeps the last one: `extra.url` would replace the checked `url`.
+        if let Some(key) = OWN_KEYS.iter().find(|key| self.extra.contains_key(**key)) {
+            return Err(S::Error::custom(format!(
+                "`{key}` is a field of the envelope, not an extra key"
+            )));
         }
         Out {
             component: &self.component,

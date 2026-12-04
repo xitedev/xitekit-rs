@@ -1848,6 +1848,26 @@ fn xitekit_page_urls_are_same_origin() {
     }
     // Other components keep the generic envelope rule.
     assert!(serde_json::to_value(envelope("Welcome", "/a/../b")).is_ok());
+
+    // Round 5 N1: `extra` cannot write an envelope key a second time (a parser keeps the last
+    // one, so `extra.url` would replace the checked `url`), whatever the component.
+    for component in ["Xitekit", "Welcome"] {
+        for (key, value) in [
+            ("url", json!("//evil.example/x")),
+            ("component", json!("Other")),
+            ("props", json!({"schema": 1})),
+            ("version", json!("x")),
+        ] {
+            let mut env = envelope(component, "/x");
+            env.extra.insert(key.into(), value);
+            assert!(serde_json::to_string(&env).is_err(), "{component} {key}");
+        }
+        let mut env = envelope(component, "/x");
+        env.extra.insert("flash".into(), json!({"a": 1}));
+        let text = serde_json::to_string(&env).unwrap();
+        assert_eq!(text.matches("\"url\"").count(), 1);
+        assert!(text.contains("\"flash\""));
+    }
 }
 
 /// Checklist 3: a hidden column's name is not in another column's `dependsOnSensitive`.
