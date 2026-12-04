@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize, Serializer};
 
 use crate::access::{Gated, Permissions, UnresolvedPermission, visible};
 use crate::column::Column;
-use crate::command::{Command, CommandScope};
+use crate::command::{Command, CommandKind, CommandScope};
 use crate::common::{Breadcrumb, Can, FormRef, SchemaVersion, is_endpoint};
 use crate::search::SearchSpec;
 use crate::serde_util::wire_enum;
@@ -325,14 +325,14 @@ impl From<UnresolvedPermission> for InvalidTableData {
 }
 
 /// What a table sends for the current actor: visible column names, the query keys of hidden
-/// columns (name, sort key, filter name), the names of visible masked columns and the keys of
-/// visible row commands.
+/// columns (name, sort key, filter name), the names of visible masked columns, the keys of
+/// visible row commands and of those that are links.
 struct Sent {
     columns: BTreeSet<String>,
     masked: BTreeSet<String>,
     hidden_keys: BTreeSet<String>,
     row_commands: BTreeSet<String>,
-    commands: BTreeSet<String>,
+    row_links: BTreeSet<String>,
 }
 
 impl Sent {
@@ -384,21 +384,23 @@ impl Table {
         hidden_keys.retain(|key| !visible_keys.contains(key));
 
         let mut row_commands = BTreeSet::new();
-        let mut commands = BTreeSet::new();
-        let buttons = self.buttons.iter();
-        for command in buttons
-            .clone()
+        let mut row_links = BTreeSet::new();
+        // Every gate is checked, so an unresolved one fails here as it does when serialized.
+        for command in self
+            .buttons
+            .iter()
             .flat_map(|b| b.global.iter().chain(b.row.iter()))
             .chain(self.actions.iter())
             .flatten()
         {
-            if command.gate().check()? {
-                commands.insert(command.key.clone());
-            }
+            command.gate().check()?;
         }
-        for command in buttons.flat_map(|b| b.row.iter()).flatten() {
+        for command in self.buttons.iter().flat_map(|b| b.row.iter()).flatten() {
             if command.gate().check()? {
                 row_commands.insert(command.key.clone());
+                if command.kind == CommandKind::Link {
+                    row_links.insert(command.key.clone());
+                }
             }
         }
         Ok(Sent {
@@ -406,12 +408,12 @@ impl Table {
             masked,
             hidden_keys,
             row_commands,
-            commands,
+            row_links,
         })
     }
 
-    /// `data` as it may be sent with this table: cells only for visible columns, `buttons` and
-    /// `links` only for visible row commands, and no meta sort, filter or search key of a hidden
+    /// `data` as it may be sent with this table: cells only for visible columns, `buttons` only
+    /// for visible row commands, `links` only for visible row commands of kind `link`, and no meta sort, filter or search key of a hidden
     /// column. [`crate::Page::table`], [`crate::Widget::table`] and
     /// [`crate::TableWidgetResponse`] apply it when they serialize, so a cell built for a column
     /// the actor may not see never reaches the wire.
@@ -443,7 +445,7 @@ impl Table {
                 buttons.retain(|key| sent.row_commands.contains(key));
             }
             if let Some(links) = &mut row.links {
-                links.retain(|key, _| sent.commands.contains(key));
+                links.retain(|key, _| sent.row_links.contains(key));
             }
         }
         let meta = &mut data.meta;

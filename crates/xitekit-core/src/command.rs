@@ -146,6 +146,12 @@ impl Command {
         Self::new(key, CommandScope::Row, CommandKind::Action).title(title)
     }
 
+    /// Row command that navigates to each row's own target, set with
+    /// [`Row::link`](crate::Row::link).
+    pub fn row_link(key: impl Into<String>, title: impl Into<String>) -> Self {
+        Self::new(key, CommandScope::Row, CommandKind::Link).title(title)
+    }
+
     /// Row command that opens a form.
     pub fn row_modal(key: impl Into<String>, title: impl Into<String>, form: FormRef) -> Self {
         let mut command = Self::new(key, CommandScope::Row, CommandKind::Modal).title(title);

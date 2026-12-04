@@ -2315,3 +2315,53 @@ fn masked_fields_and_money_cells() {
         .is_err()
     );
 }
+
+/// Round 2 N6: row `links` are kept only for visible row commands of kind `link`.
+#[test]
+fn row_links_belong_to_visible_row_link_commands() {
+    let table = || {
+        Table::new("t")
+            .column(Column::text("name"))
+            .command(Command::new(
+                "export",
+                xitekit_core::CommandScope::Global,
+                xitekit_core::CommandKind::Action,
+            ))
+            .command(Command::row_modal("edit", "Edit", FormRef::new("f")))
+            .command(Command::row_link("open", "Open"))
+            .command(Command::row_link("audit", "Audit").can("admin.audit"))
+    };
+    let data = TableData::new(
+        vec![
+            Row::new(1)
+                .cell("name", Cell::new("A"))
+                .link("export", "/x")
+                .link("edit", "/e")
+                .link("open", "/items/1")
+                .link("audit", "/audit/1")
+                .link("nope", "/n"),
+        ],
+        TableMeta::paginate(1, 25, 1),
+    );
+    assert!(Page::table(table(), data.clone()).to_props().is_err());
+    let none: &[&str] = &[];
+    let props = Value::Object(
+        Page::table(table().authorize(none), data.clone())
+            .to_props()
+            .unwrap(),
+    );
+    assert_eq!(
+        props["data"]["rows"][0]["links"],
+        json!({"open": "/items/1"})
+    );
+    assert_valid("table-data", None, &props["data"]);
+    let props = Value::Object(
+        Page::table(table().authorize(&["admin.audit"][..]), data)
+            .to_props()
+            .unwrap(),
+    );
+    assert_eq!(
+        props["data"]["rows"][0]["links"],
+        json!({"audit": "/audit/1", "open": "/items/1"})
+    );
+}
