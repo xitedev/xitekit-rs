@@ -62,7 +62,12 @@ pub struct Command {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
     /// CSS classes.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::common::ser_css_class",
+        deserialize_with = "crate::common::de_css_class"
+    )]
     pub class: Option<String>,
     /// `link`: fixed URL.
     #[serde(default, skip_serializing_if = "Option::is_none")]

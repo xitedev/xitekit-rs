@@ -1981,3 +1981,158 @@ fn masked_cells_and_columns_never_reveal_the_raw_value() {
         .is_err()
     );
 }
+
+/// Round 2 S3: `attrs` never carry an event handler or `style`, class lists never carry markup
+/// or quotes, on every type that has them, both directions; a password input gets no `value`
+/// through `attrs` either.
+#[test]
+fn attributes_and_classes_cannot_inject_markup() {
+    use support::errors;
+    use xitekit_core::{is_attr_name, is_css_class};
+
+    // The checks agree with the schema patterns.
+    let mut problems = Vec::new();
+    for name in [
+        "inputmode",
+        "data-x",
+        "aria-label",
+        "xlink:href",
+        "a_b",
+        "A",
+        "maxlength",
+        "value",
+        "onfocus",
+        "onFocus",
+        "ONCLICK",
+        "oN",
+        "on",
+        "on-x",
+        "o",
+        "online",
+        "style",
+        "Style",
+        "STYLE",
+        "styles",
+        "style-x",
+        "xstyle",
+        "1a",
+        "-a",
+        "_a",
+        "a b",
+        "a\"",
+        "a=b",
+        "a.b",
+        "",
+        "é",
+        "a\u{0}",
+        "a/b",
+    ] {
+        let schema = errors("common", Some("attrs"), &json!({ name: "x" })).is_empty();
+        if is_attr_name(name) != schema {
+            problems.push(format!("attr {name:?}: ours {}, schema {schema}", !schema));
+        }
+    }
+    let long = "a".repeat(512);
+    let too_long = "é".repeat(513);
+    for class in [
+        "",
+        "font-mono text-sm",
+        "md:w-1/2 [&>*]:p-2",
+        "x\" onmouseover=\"a",
+        "x'",
+        "a<b",
+        "a>b",
+        "a`b",
+        "é",
+        long.as_str(),
+        too_long.as_str(),
+        "a\nb",
+    ] {
+        let schema = errors("common", Some("cssClass"), &json!(class)).is_empty();
+        if is_css_class(class) != schema {
+            problems.push(format!(
+                "class {class:?}: ours {}, schema {schema}",
+                !schema
+            ));
+        }
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+
+    // The review's probes.
+    let field = Field::text("n")
+        .attr("onfocus", "alert(1)")
+        .attr("style", "x");
+    assert!(serde_json::to_value(&field).is_err());
+    let form = Form::new("f", "/_xk/form/f").field(field);
+    assert!(serde_json::to_value(&form).is_err());
+    assert!(
+        serde_json::from_value::<Field>(
+            json!({"type": "text", "name": "n", "attrs": {"onfocus": "x()"}})
+        )
+        .is_err()
+    );
+    for value in [Value::Null, json!([1]), json!({"a": 1})] {
+        assert!(
+            serde_json::from_value::<Field>(
+                json!({"type": "text", "name": "n", "attrs": {"inputmode": value}})
+            )
+            .is_err()
+        );
+    }
+    let ok = Field::text("n")
+        .attr("inputmode", "numeric")
+        .attr("maxlength", 9);
+    assert_valid("field", None, &to_json(&ok));
+
+    // No pre-filled password through `attrs` (D20), in any case.
+    for key in ["value", "VALUE", "Value"] {
+        let password = Field::password("password").attr(key, "Synthetic-1");
+        assert!(serde_json::to_value(&password).is_err(), "{key}");
+        let form = auth::login();
+        let mut fields = form.fields.clone();
+        fields[1] = Field::password("password").attr(key, "x");
+        let mut form = form;
+        form.fields = fields;
+        assert!(serde_json::to_value(&form).is_err());
+        // The same form without the attribute serializes.
+        form.fields[1] = Field::password("password");
+        assert!(serde_json::to_value(&form).is_ok());
+    }
+    assert!(serde_json::to_value(Field::text("t").attr("value", "x")).is_ok());
+
+    // Every class: column, field, command, cell and row, both directions.
+    let bad = "x\" onmouseover=\"a";
+    assert!(serde_json::to_value(Column::text("name").class(bad)).is_err());
+    assert!(serde_json::to_value(Field::text("n").class(bad)).is_err());
+    let mut command = Command::row_action("archive", "Archive");
+    command.class = Some(bad.into());
+    assert!(serde_json::to_value(&command).is_err());
+    assert!(serde_json::to_value(Cell::new("a").class(bad)).is_err());
+    assert!(serde_json::to_value(Cell::masked("••").class(bad)).is_err());
+    let mut row = Row::new(1);
+    row.class = Some(bad.into());
+    assert!(serde_json::to_value(&row).is_err());
+    let table = Table::new("t").column(Column::text("name"));
+    let data = TableData::new(vec![row], TableMeta::paginate(1, 25, 1));
+    assert!(Page::table(table, data).to_props().is_err());
+    for json in [
+        json!({"type": "text", "name": "n", "class": bad}),
+        json!({"type": "text", "name": "n", "class": "a<b"}),
+    ] {
+        assert!(serde_json::from_value::<Field>(json.clone()).is_err());
+        assert!(serde_json::from_value::<Column>(json).is_err());
+    }
+    assert!(serde_json::from_value::<Cell>(json!({"v": 1, "class": "a'b"})).is_err());
+    assert!(serde_json::from_value::<Row>(json!({"key": 1, "cells": {}, "class": "a`b"})).is_err());
+    assert!(
+        serde_json::from_value::<Command>(
+            json!({"key": "a", "scope": "row", "kind": "action", "class": "a>b"})
+        )
+        .is_err()
+    );
+    assert_valid(
+        "column",
+        None,
+        &to_json(&Column::text("name").class("font-mono md:w-1/2")),
+    );
+}

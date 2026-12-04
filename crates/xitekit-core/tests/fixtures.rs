@@ -114,6 +114,27 @@ fn endpoint_roundtrip(value: &Value) -> Result<Value, String> {
     }
 }
 
+/// `attrs` travel on a field: checked by `Field` ([`xk::Field::problem`]).
+fn attrs_roundtrip(value: &Value) -> Result<Value, String> {
+    let field = serde_json::json!({"type": "text", "name": "x", "attrs": value});
+    let field: xk::Field = serde_json::from_value(field).map_err(|e| e.to_string())?;
+    let json = serde_json::to_value(field).map_err(|e| e.to_string())?;
+    Ok(json["attrs"].clone())
+}
+
+/// A CSS class list is a plain string checked with `is_css_class`.
+fn css_class_roundtrip(value: &Value) -> Result<Value, String> {
+    let class: String = serde_json::from_value(value.clone()).map_err(|e| e.to_string())?;
+    if xk::is_css_class(&class) {
+        Ok(Value::String(class))
+    } else {
+        Err(format!(
+            "`{}` is not a CSS class list",
+            class.escape_debug()
+        ))
+    }
+}
+
 fn covering_type(fixture: &UnitFixture) -> Option<Roundtrip> {
     Some(match (fixture.schema.as_str(), fixture.def.as_deref()) {
         ("auth", None) | ("form", None) => roundtrip::<xk::Form>,
@@ -123,6 +144,8 @@ fn covering_type(fixture: &UnitFixture) -> Option<Roundtrip> {
         ("common", Some("localHref")) => roundtrip::<xk::LocalHref>,
         ("common", Some("key")) => roundtrip::<xk::Key>,
         ("common", Some("endpoint")) => endpoint_roundtrip,
+        ("common", Some("attrs")) => attrs_roundtrip,
+        ("common", Some("cssClass")) => css_class_roundtrip,
         ("envelope", None) => roundtrip::<xk::Envelope>,
         ("page", None) => page_roundtrip,
         ("dashboard", None) => roundtrip::<xk::Dashboard>,
@@ -338,6 +361,7 @@ fn types_reject_invalid_fixtures_they_can_see() {
         "menu/invalid/js-href.json",
         "table-data/invalid/js-href.json",
         "common/defs/clientAction/invalid/js-url.json",
+        "field/invalid/event-attr.json",
     ];
     // Every invalid fixture of these areas: dashboards (D14, D17, D19, features, lazy URLs),
     // the Xitekit page (D16, D18), links (S2), auth links, the auth layout and money (S4).
@@ -372,6 +396,9 @@ fn types_reject_invalid_fixtures_they_can_see() {
         "table-data/invalid/masked-",
         "column/invalid/masked-",
         "column/invalid/revealable-unmasked",
+        // Event-handler and style attributes, markup in class lists (round 2 S3).
+        "common/defs/attrs/",
+        "common/defs/cssClass/",
     ];
     let fixtures = unit_fixtures();
     let areas: Vec<&str> = fixtures

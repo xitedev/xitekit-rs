@@ -590,6 +590,73 @@ checked_string!(
     "command key (`^[a-z][a-zA-Z0-9_-]*$`)"
 );
 
+/// Whether `class` is a CSS class list (`common.schema.json#/$defs/cssClass`): none of
+/// `<`, `>`, `"`, `'` and the backtick, so it cannot break out of an HTML attribute, and at
+/// most 512 characters.
+///
+/// ```
+/// use xitekit_core::is_css_class;
+///
+/// assert!(is_css_class("font-mono text-sm md:w-1/2"));
+/// assert!(!is_css_class("x\" onmouseover=\"a"));
+/// ```
+#[must_use]
+pub fn is_css_class(class: &str) -> bool {
+    class.chars().count() <= 512 && !class.contains(['<', '>', '"', '\'', '`'])
+}
+
+/// Whether `name` may be an `attrs` key of a field (`common.schema.json#/$defs/attrs`):
+/// `^[A-Za-z][A-Za-z0-9_:-]*$`, but no event handler (`on*`, any case) and not `style`.
+///
+/// ```
+/// use xitekit_core::is_attr_name;
+///
+/// assert!(is_attr_name("inputmode"));
+/// assert!(!is_attr_name("onFocus"));
+/// assert!(!is_attr_name("STYLE"));
+/// ```
+#[must_use]
+pub fn is_attr_name(name: &str) -> bool {
+    let bytes = name.as_bytes();
+    bytes.first().is_some_and(u8::is_ascii_alphabetic)
+        && bytes
+            .iter()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b':' | b'-'))
+        && !bytes
+            .get(..2)
+            .is_some_and(|start| start.eq_ignore_ascii_case(b"on"))
+        && !name.eq_ignore_ascii_case("style")
+}
+
+/// `serialize_with` / `deserialize_with` for an optional `class` ([`is_css_class`]).
+#[allow(clippy::ref_option)]
+pub(crate) fn ser_css_class<S: Serializer>(
+    class: &Option<String>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    match class {
+        Some(class) if !is_css_class(class) => Err(serde::ser::Error::custom(format!(
+            "`{}` is not a CSS class list (no `<>\"'` or backtick, at most 512 characters)",
+            class.escape_debug()
+        ))),
+        _ => class.serialize(serializer),
+    }
+}
+
+pub(crate) fn de_css_class<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<String>, D::Error> {
+    let class = String::deserialize(deserializer)?;
+    if is_css_class(&class) {
+        Ok(Some(class))
+    } else {
+        Err(D::Error::custom(format!(
+            "`{}` is not a CSS class list (no `<>\"'` or backtick, at most 512 characters)",
+            class.escape_debug()
+        )))
+    }
+}
+
 /// `can`: UI hints computed by server policies, only booleans.
 pub type Can = BTreeMap<String, bool>;
 

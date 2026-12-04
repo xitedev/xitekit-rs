@@ -117,7 +117,12 @@ pub struct Field {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<u8>,
     /// CSS utility classes.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::common::ser_css_class",
+        deserialize_with = "crate::common::de_css_class"
+    )]
     pub class: Option<String>,
     /// Extra input attributes.
     #[serde(
@@ -266,14 +271,43 @@ macro_rules! setters {
 }
 
 impl Field {
-    /// Why this field may not be sent, if it may not: a password input with `trim: true`.
+    /// Why this field may not be sent, if it may not:
+    ///
+    /// - a password input with `trim: true`;
+    /// - an `attrs` key that is an event handler (`on*`) or `style`, or not an attribute name
+    ///   ([`is_attr_name`](crate::is_attr_name)), or an `attrs` value that is not a string,
+    ///   number or boolean (`common.schema.json#/$defs/attrs`);
+    /// - a `value` attribute on a password input, which would pre-fill it (D20).
     #[must_use]
     pub fn problem(&self) -> Option<String> {
-        if self.input_type == Some(InputType::Password) && self.trim == Some(true) {
+        let password = self.input_type == Some(InputType::Password);
+        if password && self.trim == Some(true) {
             return Some(format!(
                 "password input {:?} must not be trimmed (trim must be false or absent)",
                 self.name
             ));
+        }
+        for (key, value) in self.attrs.iter().flatten() {
+            if !crate::common::is_attr_name(key) {
+                return Some(format!(
+                    "field {:?}: `attrs` key `{}` is not allowed (no `on*` event handler, no \
+                     `style`)",
+                    self.name,
+                    key.escape_debug()
+                ));
+            }
+            if value.is_null() || value.is_array() || value.is_object() {
+                return Some(format!(
+                    "field {:?}: `attrs.{key}` must be a string, number or boolean",
+                    self.name
+                ));
+            }
+            if password && key.eq_ignore_ascii_case("value") {
+                return Some(format!(
+                    "password input {:?} must not carry a value, also not in `attrs` (D20)",
+                    self.name
+                ));
+            }
         }
         None
     }
@@ -492,6 +526,16 @@ impl Field {
         if !editable {
             self.readonly = Some(true);
         }
+        self
+    }
+
+    /// An extra input attribute (`attrs`), such as `inputmode` or `maxlength`. Event handlers
+    /// (`on*`) and `style` fail serialization, as does `value` on a password input.
+    #[must_use]
+    pub fn attr(mut self, name: impl Into<String>, value: impl Into<serde_json::Value>) -> Self {
+        self.attrs
+            .get_or_insert_with(BTreeMap::new)
+            .insert(name.into(), value.into());
         self
     }
 

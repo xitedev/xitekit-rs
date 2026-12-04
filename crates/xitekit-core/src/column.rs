@@ -179,7 +179,12 @@ pub struct Column {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub width: Option<u8>,
     /// CSS classes.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::common::ser_css_class",
+        deserialize_with = "crate::common::de_css_class"
+    )]
     pub class: Option<String>,
     /// Centered.
     #[serde(default, skip_serializing_if = "Option::is_none")]

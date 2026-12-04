@@ -192,7 +192,12 @@ pub struct Cell {
     )]
     pub href: Option<Option<Href>>,
     /// CSS classes.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::common::ser_css_class",
+        deserialize_with = "crate::common::de_css_class"
+    )]
     pub class: Option<String>,
     /// Color token.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -387,7 +392,12 @@ pub struct Row {
     /// Cells by column name.
     pub cells: BTreeMap<String, Cell>,
     /// Row CSS classes.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::common::ser_css_class",
+        deserialize_with = "crate::common::de_css_class"
+    )]
     pub class: Option<String>,
     /// Keys of the visible row commands.
     #[serde(default, skip_serializing_if = "Option::is_none")]
