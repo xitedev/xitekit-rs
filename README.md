@@ -29,8 +29,18 @@ xitekit-laravel-rust = { git = "https://github.com/xitedev/xitekit-rs", rev = "<
 xitekit-laravel-rust = { git = "https://github.com/xitedev/xitekit-rs", rev = "<commit>", features = ["testing"] }
 ```
 
-Fetching git dependencies, the npm package of the renderer, icons, and laravel-rust from git:
-[`docs/consumer-setup.md`](docs/consumer-setup.md).
+Setting up an application ([`docs/consumer-setup.md`](docs/consumer-setup.md) has the
+details):
+
+- cargo cannot fetch the git dependencies (proxy, SSH-only setup, `insteadOf` rules): set
+  `CARGO_NET_GIT_FETCH_WITH_CLI=true` (or `[net] git-fetch-with-cli = true`).
+- The renderer from npm: `"@xitedev/xitekit": "git+https://github.com/xitedev/xitekit-vue.git#<commit-sha>"`,
+  over `https`, not SSH.
+- `i-heroicons-*` icons sent by the server: `npm install -D @iconify-json/heroicons` and list
+  them in `ui({ icon: { clientBundle: { icons: [...] } } })`; otherwise the browser fetches
+  them from the Iconify API.
+- laravel-rust from git (such as its `0.x` branch): add the same git source under
+  `[patch.crates-io]`, or the build has two `laravel` crates and fails with `E0308`.
 
 ```rust
 use laravel::inertia::{self, Props};
