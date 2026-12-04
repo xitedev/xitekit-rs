@@ -6,7 +6,7 @@ Status: pre-alpha. The crates are not stable and are not published (`publish = f
 as git dependencies pinned to a commit.
 
 - Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.3.0-alpha.0`, pinned in
-  [`spec.lock`](spec.lock) to commit `1327f63`, the head of spec PR #3 (branch
+  [`spec.lock`](spec.lock) to commit `f954398`, the head of spec PR #3 (branch
   `xit-071-dashboard-kind`) **before it is merged**. That commit is not on the spec's `main`;
   once the PR merges, re-pin to the merge commit with `scripts/sync-spec.sh` (and check with
   `scripts/check-spec.sh`).
@@ -17,7 +17,7 @@ as git dependencies pinned to a commit.
 | Crate | What |
 |-------|------|
 | [`xitekit-core`](crates/xitekit-core) | Wire types and builders for the spec: forms, auth presets, tables and table data, dashboards, menu, layout, shared props, errors, money. serde only, no web framework. |
-| [`xitekit-laravel-rust`](crates/xitekit-laravel-rust) | Glue for [laravel-rust](https://github.com/laravel/rust-framework) 0.2: render through its Inertia middleware (`auth` layout kind for auth pages), the `xk` shared prop, 403/404/422 mapping, the `FormValues` middleware for the `{values}` save body, and a password-safe `TrimStrings`. |
+| [`xitekit-laravel-rust`](crates/xitekit-laravel-rust) | Glue for [laravel-rust](https://github.com/laravel/rust-framework) 0.2: render through its Inertia middleware (`auth` layout kind for auth pages), the `xk` shared prop, 403/404/422 mapping, the `FormValues` middleware for the `{values}` save body, `PageForm` for D20 page-form errors, `RequireXitekitHeader` for lazy widgets, and a password-safe `TrimStrings`. |
 | [`examples/demo`](examples/demo) | Demo app: login, logout, forgot/reset, profile, a protected dashboard (stat cards, table widgets) and a table page. |
 
 ## Usage
@@ -80,6 +80,37 @@ Application::configure().with_middleware(|middleware, _| {
 `trim_strings_except([..])` adds other password inputs. See
 [`examples/demo/src`](examples/demo/src) for the whole setup.
 
+### Failed submits of page forms (D20)
+
+Auth and profile presets, and every `mode: page` form, are page forms. Wrap each submit
+endpoint in `PageForm` with the page that shows the form, and register `page_form_errors`:
+
+```rust
+Application::configure()
+    .with_errors(|errors, _| {
+        xitekit_laravel_rust::page_form_errors(errors);
+    })
+    .with_routing(|routing, _| {
+        routing.web(|route| {
+            route.middleware(FormValues).middleware(PageForm::new("/login")).group(|route| {
+                route.post(xitekit_core::auth::LOGIN, login);
+            });
+        });
+    });
+```
+
+A failed submit (any `InvalidInput`, including `invalid(..)` and `Auth::attempt`) by an Inertia
+visit then answers `303 See Other` to that page, never to the endpoint or the `Referer`; the
+next visit carries the errors in `props.errors`, once. Only the errors are flashed, never the
+input, so no password comes back. A JSON client gets `422` with the validation-error body.
+`PageForm::resolve(fallback, |request| ..)` builds the page from the input (such as
+`/reset-password/{token}` with `xitekit_core::path_segment`), and falls back when the result is
+not same-origin. A `Form` with a value for a password input fails to serialize, and its `Debug`
+output redacts such values.
+
+Lazy widget URLs go behind `RequireXitekitHeader`, before `Authenticate`: without
+`X-Xitekit: 1` they answer 400 for everyone.
+
 Every page is the `Xitekit` component (spec D16, `page.schema.json`) with the props `schema`
 (the form, table or dashboard), `xk` (shared) and `errors`. A table page also sends its rows in
 the prop `data`; dashboard table widgets carry theirs inside `schema`.
@@ -105,11 +136,23 @@ must still check policies.
 
 ### Links
 
-Every link (menu, breadcrumbs, back, cells, row links, stats, commands, brand, avatar, auth
-links, `AuthResponse.redirect`) is an `xitekit_core::Href`, checked against
-`common.schema.json#/$defs/href`: a path (`/x`, not `//x` or `/\x`), `?query`, `#fragment`,
-`http(s)://`, `mailto:` or `tel:`, with no whitespace or control characters. Anything else
-(`javascript:`, `data:`, ...) fails serialization (`check_href`, `Href::parse`).
+Two rules, both checked when serialized and deserialized:
+
+- **Action targets** are same-origin `xitekit_core::LocalHref`s
+  (`common.schema.json#/$defs/localHref`): `AuthResponse.redirect`, `SaveResponse.redirect`,
+  `CommandResponse.redirect`, `FormPage.redirect_after_save`, command `href`,
+  `ClientAction::Url`, row links (`Row::link`) and the `url` of a Xitekit page (`Envelope`).
+  One leading `/`, no scheme, no `//host`, `/\host` or `\\host`, no backslash, whitespace or
+  control character anywhere, no empty, `.` or `..` segment, no `%2e` / `%2f` / `%5c` in the
+  path (`check_local_href`).
+- **Display links** that may leave the app (menu, breadcrumbs, back, cells, stats, brand,
+  avatar, media, auth `links`) are `xitekit_core::Href` (`common.schema.json#/$defs/href`): a
+  path (`/x`, not `//x` or `/\x`), `?query`, `#fragment`, `http(s)://`, `mailto:` or `tel:`,
+  with no whitespace or control characters (`check_href`).
+
+Form and table endpoints and lazy widget URLs follow `common.schema.json#/$defs/endpoint`
+(`is_endpoint`). Command keys, field names and string row keys, which the client appends to
+endpoints, are checked too (`is_command_key`, `is_name`; a `Key` is never `.` or `..`).
 
 ### Numbers and money
 

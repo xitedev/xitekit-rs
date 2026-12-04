@@ -4,7 +4,7 @@
 
 ### Added
 
-- Spec pin: `spec.lock` (xitekit-spec 0.3.0-alpha.0 at `1327f63`, head of spec PR #3 before
+- Spec pin: `spec.lock` (xitekit-spec 0.3.0-alpha.0 at `f954398`, head of spec PR #3 before
   merge, to be re-pinned after it merges; first pinned at 0.2.0-alpha.0), `vendor/xitekit-spec/` (schema, fixtures, `SPEC_VERSION`),
   `scripts/sync-spec.sh` and `scripts/check-spec.sh`.
 - `xitekit-core`: serde types and builders for forms (text, textarea, boolean, select,
@@ -70,3 +70,26 @@
   403/404/422 bodies, 500 for an unresolved gate).
 - `xitekit-core`: `Href`, `InvalidHref`, `check_href`, `ErrorMessages`, `TableFeatures`,
   `DEFAULT_GRID_COLS`, `MoneyErrorKind`, `ISO_4217_EDITION`, `ValidationError::problem`.
+
+### Changed (review round 1b)
+
+- Re-pinned to spec `f954398`: same-origin action URLs and D20.
+- `LocalHref` for every navigation target of an action (auth, save and command redirects,
+  `redirectAfterSave`, command `href`, client action `url`, row links, the Xitekit page `url`);
+  display links keep `Href`.
+- A string `Key` is never `.` or `..`; command keys and field names are checked plain segments.
+- A form never carries a value for a password input (D20); `Form`'s `Debug` redacts them.
+- Hidden fields and columns are not named in `rulesClient`, `dependsOn` or
+  `dependsOnSensitive`.
+
+### Added (review round 1b)
+
+- `xitekit-core`: `LocalHref`, `InvalidLocalHref`, `check_local_href`, `is_endpoint`, `is_name`,
+  `is_command_key`, `path_segment`, `SaveResponse` / `SaveStatus` / `SavedModel`,
+  `CommandResponse`, `Row::link`, `Form::password_inputs`, `Form::without_password_values`.
+- `xitekit-laravel-rust`: `PageForm` and `page_form_errors` (303 to the form page for failed
+  page-form submits, D20), `RequireXitekitHeader` (400 without `X-Xitekit: 1`).
+- Demo: page forms behind `PageForm`, the lazy widget behind `RequireXitekitHeader`, and tests
+  against the app (403 on every protected endpoint, D20, the widget header).
+- `.gitleaks.toml` (one narrow allowlist for the synthetic D20 values of two vendored fixtures)
+  and `.gitleaksignore`; the CI gitleaks job verifies its download and scans the tree too.

@@ -1,6 +1,6 @@
 # laravel-rust gaps
 
-Where laravel-rust 0.2.0 and the xitekit contract (spec 0.3.0-alpha.0 at commit 1327f63, renderer `xitekit-vue`) don't
+Where laravel-rust 0.2.0 and the xitekit contract (spec 0.3.0-alpha.0 at commit f954398, renderer `xitekit-vue`) don't
 line up, and what this repository does about each. Evidence paths are inside the published crates
 (`~/.cargo/registry/src/index.crates.io-*/<crate>-0.2.0/src/...`), as `file:line`.
 
@@ -16,6 +16,8 @@ line up, and what this repository does about each. Evidence paths are inside the
 | 8 | Extra `head` prop on every page | None needed |
 | 9 | Global `TrimStrings` trims `values.password` before `FormValues` runs | `trim_strings()` replaces it |
 | 10 | A dotted page prop cannot remove shared keys | `render` sets only `xk.layout.kind`; see 10 |
+| 11 | Failed submits redirect back with 302 to the `Referer`, with old input | `PageForm` + `page_form_errors` (D20) |
+| 12 | The Inertia page `url` is the request's, unchecked | None; see 12 |
 
 ## 1. Inertia error page props don't match `XitekitError`
 
@@ -149,6 +151,31 @@ line up, and what this repository does about each. Evidence paths are inside the
   share the forbidden keys on auth pages. Where that isn't possible, build the whole `xk` for the
   page with `Page::shared(..)`: `SharedProps::for_page` drops the forbidden keys, and a page
   that has `xk` sends it as a page prop that replaces the shared one.
+
+## 11. Failed submits go back with 302 to the `Referer`, with old input
+
+- **What.** For a request that doesn't expect JSON, laravel-rust renders `InvalidInput` as
+  `Redirect::back().with_errors(..).with_input_map(..)`: a 302 to the `Referer` (or the last
+  page of the session), with the input flashed as `_old_input` minus the top-level
+  `password`, `password_confirmation` and `current_password`. inertia-laravel-rust upgrades a
+  302 to 303 only after `PUT`, `PATCH`, `DELETE` and `QUERY`. D20 wants 303 for every method,
+  to the page that showed the form (never an unchecked `Referer`), and no password anywhere.
+- **Evidence.** `laravel-rust-http-0.2.0/src/validation/invalid_input.rs:192-210` (`render`),
+  `src/session/redirect.rs:14-26` (`Redirect::back` reads the `Referer`),
+  `src/errors/input.rs:83-94` (`scrub_input`), `inertia-laravel-rust-0.1.1/src/protocol.rs:40-106`.
+- **Here.** `PageForm` (route middleware) records the form's page, and `page_form_errors`
+  registers an `InvalidInput` renderer: for an Inertia visit, 303 to that page with only the
+  errors flashed; for any other request, 422 JSON. Routes without `PageForm` keep the
+  framework's rendering. `tests/adapter.rs` and the demo tests check it.
+
+## 12. The Inertia page `url` is not checked
+
+- **What.** `page.schema.json` makes the page `url` a same-origin `localHref`. inertia-laravel-rust
+  takes it from the request (path and query); the adapter has no hook to check or rewrite it.
+  A request whose query carries a raw backslash, for instance, would produce a page whose `url`
+  is not a `localHref`.
+- **Here.** None in the adapter; `xitekit_core::Envelope` fails to serialize a Xitekit page with
+  such a `url`, which the golden tests use. Listed as an open question.
 
 ## Behaviour this repository relies on
 
