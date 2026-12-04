@@ -621,7 +621,12 @@ pub const FRAMEWORK_HEAD_PROP: &str = "head";
 ///
 /// - in the JSON of an Inertia visit (`X-Inertia: true`), and
 /// - in the page data `<script data-page=".." type="application/json">` of the HTML document of
-///   a first visit.
+///   a first visit, when it is rendered on the client (no SSR gateway).
+///
+/// With an SSR gateway configured, laravel-rust hands the page to the gateway before this
+/// middleware runs: the SSR renderer receives `head`, and the gateway's body is not the
+/// `<script data-page>` form this middleware rewrites, so a server-rendered first visit can
+/// still carry `head` (`docs/laravel-rust-gaps.md`, gap 8). Inertia JSON is covered either way.
 ///
 /// The name also leaves `sharedProps`. Nothing else changes: the other props, the other fields
 /// of the page, headers, status and cookies stay as they were, and pages of other components

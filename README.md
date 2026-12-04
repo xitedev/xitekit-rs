@@ -166,7 +166,7 @@ it, so the rows are the same checked rows as on a full visit (`Page::partial` an
 laravel-rust adds its own `head` prop (the `<title>` tags) to full visits and cannot switch it
 off, while `page.schema.json` keeps `props` closed. Install `DropHeadProp` in front of the
 Inertia middleware, and xitekit pages go out without it, as Inertia JSON and as the page data of
-the first visit's HTML document:
+the first visit's HTML document when that is rendered on the client:
 
 ```rust
 middleware.web(|web| {
@@ -178,7 +178,10 @@ middleware.web(|web| {
 Pages of other components keep `head`, and the document's `<head>` keeps its title; updating the
 title on client-side visits is the renderer's job. Use `DropHeadProp::named(..)` if the prop was
 renamed with `HeadConfig::inertia_prop`, and keep response compression outside it
-([`docs/laravel-rust-gaps.md`](docs/laravel-rust-gaps.md), gap 8).
+([`docs/laravel-rust-gaps.md`](docs/laravel-rust-gaps.md), gap 8). With an SSR gateway,
+laravel-rust passes the page (`head` included) to the gateway before the middleware runs, and
+the server-rendered document is not rewritten, so a server-rendered first visit can still carry
+`head`; Inertia JSON is covered either way.
 
 `auth.*` preset forms use the `auth` layout and `profile.*` presets the `app` layout (D18).
 `render` sets the page prop `xk.layout.kind`, which Inertia merges into the shared `xk`: brand,

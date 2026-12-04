@@ -192,3 +192,5 @@
   larger page number is unusable like `abc` (page 1) instead of a 500.
 - Demo: the lazy `top-items` widget reports the legacy `filter` string as `unknown`, as the
   table page does (decisions S9), not `disabled`.
+- Docs: `DropHeadProp`'s first-visit rewrite covers client-side rendering only; with an SSR
+  gateway the page reaches the gateway, `head` included, before the middleware runs.

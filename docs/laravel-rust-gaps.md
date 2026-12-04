@@ -132,6 +132,11 @@ line up, and what this repository does about each. Evidence paths are inside the
   `head`, and the document's `<head>` keeps the title, which laravel-rust renders from the head
   itself. The client-side title update the prop drove is the renderer's job. A renamed prop
   needs `DropHeadProp::named`; a compressed body is left alone, so compression goes outside it.
+  The first-visit rewrite covers client-side rendering only: with an SSR gateway configured,
+  `document()` sends the page, `head` included, to the gateway before the middleware runs
+  (`inertia-laravel-rust-0.1.1/src/response.rs:290-307`), and the gateway's body is not the
+  `<script data-page=.. type="application/json">` form the middleware rewrites, so a
+  server-rendered first visit can still carry `head`. Inertia JSON is covered either way.
   The demo installs it, and the adapter and demo tests validate the page objects as sent, with
   nothing removed (`xitekit_pages_leave_out_the_framework_head`,
   `every_page_follows_the_page_schema_as_sent`); without it the page schema fails
