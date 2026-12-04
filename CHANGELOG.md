@@ -173,6 +173,8 @@
 - Demo: the items table page applies its query (`page`, the allowed `sort` keys, `search` and
   the allowlisted `search[name]`) and lists every dropped table parameter in `meta.ignored`,
   in query-string order.
+  Dropped keys of masked columns are `masked`. The lazy `top-items` widget, which enables no
+  `features`, reports every table parameter on its URL as `disabled`.
 
 ### Added (review round 3)
 

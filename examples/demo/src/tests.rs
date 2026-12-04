@@ -715,3 +715,47 @@ async fn the_items_table_applies_its_query_and_reports_the_rest() {
         json!([{"param": "sort", "value": "nope", "reason": "unknown"}])
     );
 }
+
+/// Round 3 N2 sibling: the lazy widget enables no `features`, so each table parameter on its
+/// URL is ignored with reason `disabled`, in query-string order (D17), and the rows stay the
+/// same.
+#[laravel::test]
+async fn the_lazy_widget_reports_its_query_as_disabled() {
+    let app = demo();
+    let admin = user(&app, 1).await;
+    let get = |query: &str| {
+        app.get(format!("{}{query}", crate::pages::TOP_ITEMS_URL))
+            .acting_as(&admin)
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+    };
+    let plain = get("").await;
+    plain.assert_ok();
+    let plain = plain.json();
+    support::assert_valid("dashboard", Some("tableWidgetResponse"), &plain);
+    assert_eq!(plain["data"]["meta"]["ignored"], json!([]));
+
+    let queried = get(concat!(
+        "?page=2&sort=name&search=x&search%5Bname%5D=y&strict=1",
+        "&filter%5Bstatus%5D=a&filter=a:1&perPage=9&utm=1"
+    ))
+    .await;
+    queried.assert_ok();
+    let queried = queried.json();
+    support::assert_valid("dashboard", Some("tableWidgetResponse"), &queried);
+    assert_eq!(
+        queried["data"]["meta"]["ignored"],
+        json!([
+            {"param": "page", "value": "2", "reason": "disabled"},
+            {"param": "sort", "value": "name", "reason": "disabled"},
+            {"param": "search", "value": "x", "reason": "disabled"},
+            {"param": "search[name]", "reason": "disabled"},
+            {"param": "strict", "value": "1", "reason": "disabled"},
+            {"param": "filter[status]", "reason": "disabled"},
+            {"param": "filter", "value": "a:1", "reason": "disabled"},
+            {"param": "perPage", "value": "9", "reason": "disabled"},
+        ])
+    );
+    assert_eq!(queried["data"]["rows"], plain["data"]["rows"]);
+    assert_eq!(queried["data"]["meta"]["page"], 1);
+}

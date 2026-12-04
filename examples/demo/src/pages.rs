@@ -272,8 +272,12 @@ pub async fn dashboard(Authenticated(user): Authenticated<User>) -> laravel::Res
 
 /// `GET /_xk/dashboard/dashboard/widgets/top-items`: the lazy widget's `{table, data}`. A URL on
 /// the wire is not a grant, so the policy is checked again (403 `{message}` for the viewer).
+///
+/// The widget enables no `features`, so every table parameter on its URL is ignored with
+/// reason `disabled` (`meta.ignored`, D17).
 pub async fn top_items(
     Authenticated(user): Authenticated<User>,
+    Query(query): Query<Vec<(String, String)>>,
 ) -> laravel::Result<Json<TableWidgetResponse>> {
     user.authorize(ItemPolicy::manage, ()).await?;
     let table = Table::new("dashboard.top-items")
@@ -291,8 +295,12 @@ pub async fn top_items(
                 .cell("price", price_cell(item.cents))
         })
         .collect();
-    let data = TableData::new(rows, TableMeta::paginate(1, 3, 3).sort("-price"));
-    Ok(Json(TableWidgetResponse::new(table, data)))
+    let mut meta = TableMeta::paginate(1, 3, 3).sort("-price");
+    meta.ignored = TableQuery::all_disabled(&query);
+    Ok(Json(TableWidgetResponse::new(
+        table,
+        TableData::new(rows, meta),
+    )))
 }
 
 /// `GET /admin/items`: the items table page, behind the `manage` policy (403 for the viewer).
@@ -317,11 +325,12 @@ const ITEMS_PER_PAGE: u64 = 25;
 /// What a demo table applies from its query (spec §8.1, §8.14), read in query-string order:
 ///
 /// - `page`: a page number (anything else is page 1);
-/// - `sort`: the keys in `sort.allowed`, each once; any other key is dropped (`not_allowed` for
-///   a column, `unknown` otherwise; a hidden column is relabelled `unknown` by core). The last
+/// - `sort`: the keys in `sort.allowed`, each once; any other key is dropped (`masked` for a
+///   masked column, `not_allowed` for another column, `unknown` otherwise; core relabels a
+///   hidden column `unknown` when it serializes the data). The last
 ///   `sort` wins, and one without a usable key leaves the default sort;
-/// - `search`: the global term; `search[key]`: keys of the SearchSpec allowlist (`not_allowed`
-///   for another column, `unknown` otherwise); both `disabled` when the table has no search;
+/// - `search`: the global term; `search[key]`: keys of the SearchSpec allowlist (otherwise
+///   dropped as for `sort`); both `disabled` when the table has no search;
 /// - `strict`: `disabled` (the demo tables have no `strictToggle`);
 /// - `filter[..]` and the legacy `filter` string: `unknown` (the demo tables have no filters);
 /// - `perPage`: only the table's own page size; another one is `disabled`.
@@ -362,12 +371,10 @@ impl TableQuery {
         let allowlist: &[String] = search
             .and_then(|search| search.allowlist.as_deref())
             .unwrap_or_default();
-        let dropped = |key: &str| {
-            if table.columns.iter().any(|column| column.name == key) {
-                IgnoreReason::NotAllowed
-            } else {
-                IgnoreReason::Unknown
-            }
+        let dropped = |key: &str| match table.columns.iter().find(|column| column.name == key) {
+            Some(column) if column.is_masked() => IgnoreReason::Masked,
+            Some(_) => IgnoreReason::NotAllowed,
+            None => IgnoreReason::Unknown,
         };
         for (param, value) in query {
             let bracketed = |name: &str| {
@@ -426,6 +433,30 @@ impl TableQuery {
             }
         }
         read
+    }
+
+    /// The table parameters of `query` (`page`, `perPage`, `sort`, `search`, `strict`,
+    /// `filter`, `search[..]`, `filter[..]`), each ignored with reason `disabled`: a table
+    /// widget without `features` reads none of them. Values are echoed for unbracketed ones.
+    fn all_disabled(query: &[(String, String)]) -> Vec<IgnoredParam> {
+        query
+            .iter()
+            .filter_map(|(param, value)| {
+                let disabled = IgnoredParam::new(param, IgnoreReason::Disabled);
+                if ["page", "perPage", "sort", "search", "strict", "filter"]
+                    .contains(&param.as_str())
+                {
+                    Some(disabled.value(value))
+                } else if ["search[", "filter["]
+                    .iter()
+                    .any(|prefix| param.starts_with(prefix) && param.contains(']'))
+                {
+                    Some(disabled)
+                } else {
+                    None
+                }
+            })
+            .collect()
     }
 
     /// Whether `name` matches the search: every word of the term, and of each `search[name]`
@@ -662,4 +693,64 @@ pub async fn update_password(
     auth.update_password(&form.password).await?;
     Ok(Redirect::to("/profile/password")
         .with(TOAST, toast(ToastType::Success, "Password updated.")))
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+    use xitekit_core::Mask;
+
+    use super::*;
+
+    /// Round 3 N2: a dropped key of a masked column is `masked`; one of a hidden column leaves
+    /// as `unknown`, exactly like a column that does not exist (Q13), once core serializes it.
+    #[test]
+    fn dropped_keys_of_masked_and_hidden_columns() {
+        let none: &[&str] = &[];
+        let table = Table::new("people")
+            .column(Column::text("name").sortable())
+            .column(Column::text("phone").masked(Mask::phone(4)))
+            .column(Column::text("cost").can("people.cost"))
+            .sort("name", ["name"])
+            .search(SearchSpec::fields(["name"]).allowlist(["name"]))
+            .authorize(none);
+        let query: Vec<(String, String)> = [
+            ("sort", "phone,-cost,nope,name"),
+            ("search[phone]", "1"),
+            ("search[cost]", "1"),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.to_owned(), v.to_owned()))
+        .collect();
+        let read = TableQuery::read(&table, 25, &query);
+        assert_eq!(read.sort, "name");
+        let reasons: Vec<IgnoreReason> = read.ignored.iter().map(|i| i.reason).collect();
+        assert_eq!(
+            reasons,
+            [
+                IgnoreReason::Masked,
+                IgnoreReason::NotAllowed,
+                IgnoreReason::Unknown,
+                IgnoreReason::Masked,
+                IgnoreReason::NotAllowed,
+            ]
+        );
+
+        let mut meta = TableMeta::paginate(1, 25, 0).sort(&read.sort);
+        meta.ignored = read.ignored;
+        let sent = table
+            .visible_data(&TableData::new(Vec::new(), meta))
+            .unwrap();
+        let sent = serde_json::to_value(&sent.meta.ignored).unwrap();
+        assert_eq!(
+            sent,
+            json!([
+                {"param": "sort", "value": "phone", "reason": "masked"},
+                {"param": "sort", "value": "-cost", "reason": "unknown"},
+                {"param": "sort", "value": "nope", "reason": "unknown"},
+                {"param": "search[phone]", "reason": "masked"},
+                {"param": "search[cost]", "reason": "unknown"},
+            ])
+        );
+    }
 }
