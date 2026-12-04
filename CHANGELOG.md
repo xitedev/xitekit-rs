@@ -170,6 +170,9 @@
   (`/_xk/auth/logout`, `/logout`) is wrapped in `PageForm::new("/login")`, so JSON clients get
   `{"redirect": "/login"}`.
 - `PageForm` docs and the README state the ordering rule.
+- Demo: the items table page applies its query (`page`, the allowed `sort` keys, `search` and
+  the allowlisted `search[name]`) and lists every dropped table parameter in `meta.ignored`,
+  in query-string order.
 
 ### Added (review round 3)
 

@@ -588,3 +588,130 @@ async fn every_page_follows_the_page_schema_as_sent() {
         support::assert_valid("page", None, &data);
     }
 }
+
+/// Round 3 N2: the items table applies the query it accepts (page, the allowed sort keys, the
+/// global search and the allowlisted `search[name]`) and lists every table parameter it drops
+/// in `meta.ignored`, in query-string order (02-schema-contract §8.1, Q13).
+#[laravel::test]
+async fn the_items_table_applies_its_query_and_reports_the_rest() {
+    let app = demo();
+    let admin = user(&app, 1).await;
+    let data = |query: &str| {
+        let app = &app;
+        let admin = &admin;
+        let uri = format!("{}?{query}", crate::pages::ITEMS_PAGE);
+        async move {
+            let visit = inertia_headers(app.get(&uri)).acting_as(admin).await;
+            visit.assert_ok();
+            let page = visit.json();
+            support::assert_valid("page", None, &page);
+            page["props"]["data"].clone()
+        }
+    };
+    let names = |data: &Value| -> Vec<String> {
+        data["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| row["cells"]["name"]["v"].as_str().unwrap().to_owned())
+            .collect()
+    };
+
+    // The default: newest first, nothing ignored.
+    let plain = data("").await;
+    assert_eq!(plain["meta"]["sort"], "-id");
+    assert_eq!(plain["meta"]["ignored"], json!([]));
+    assert_eq!(
+        names(&plain),
+        [
+            "Delta Widget",
+            "Gamma Widget",
+            "Beta Widget",
+            "Alpha Widget"
+        ]
+    );
+
+    let by_name = data("sort=name").await;
+    assert_eq!(by_name["meta"]["sort"], "name");
+    assert_eq!(
+        names(&by_name),
+        [
+            "Alpha Widget",
+            "Beta Widget",
+            "Delta Widget",
+            "Gamma Widget"
+        ]
+    );
+    assert_eq!(by_name["meta"]["ignored"], json!([]));
+
+    // Keys outside `sort.allowed` are dropped one by one; the rest still applies.
+    let mixed = data("sort=-price,-name,nope,name").await;
+    assert_eq!(mixed["meta"]["sort"], "-name");
+    assert_eq!(
+        mixed["meta"]["ignored"],
+        json!([
+            {"param": "sort", "value": "-price", "reason": "not_allowed"},
+            {"param": "sort", "value": "nope", "reason": "unknown"},
+        ])
+    );
+    assert_eq!(names(&mixed)[0], "Gamma Widget");
+
+    // An unusable sort keeps the default; the last `sort` wins.
+    let unusable = data("sort=status").await;
+    assert_eq!(unusable["meta"]["sort"], "-id");
+    assert_eq!(data("sort=name&sort=nope").await["meta"]["sort"], "-id");
+    assert_eq!(data("sort=nope&sort=name").await["meta"]["sort"], "name");
+
+    let searched = data("search=BETA").await;
+    assert_eq!(names(&searched), ["Beta Widget"]);
+    assert_eq!(searched["meta"]["search"]["term"], "BETA");
+    assert_eq!(searched["meta"]["total"], 1);
+    let field = data("search%5Bname%5D=gamma%20widget").await;
+    assert_eq!(names(&field), ["Gamma Widget"]);
+    assert_eq!(
+        field["meta"]["search"]["fields"],
+        json!({"name": "gamma widget"})
+    );
+    assert_eq!(data("search=zzz").await["rows"], json!([]));
+
+    // Everything else the table would read is reported, in query-string order.
+    let dropped = data(concat!(
+        "search%5Bstatus%5D=x&search%5Bnope%5D=y&strict=1&filter%5Bstatus%5D=active",
+        "&filter=a:1;b:2&perPage=50&perPage=25&utm=x&page=2"
+    ))
+    .await;
+    assert_eq!(
+        dropped["meta"]["ignored"],
+        json!([
+            {"param": "search[status]", "reason": "not_allowed"},
+            {"param": "search[nope]", "reason": "unknown"},
+            {"param": "strict", "value": "1", "reason": "disabled"},
+            {"param": "filter[status]", "reason": "unknown"},
+            {"param": "filter", "value": "a:1;b:2", "reason": "unknown"},
+            {"param": "perPage", "value": "50", "reason": "disabled"},
+        ])
+    );
+    assert_eq!(dropped["meta"]["page"], 2);
+    assert_eq!(dropped["meta"]["perPage"], 25);
+    assert_eq!(dropped["rows"], json!([]));
+    assert_eq!(data("page=abc").await["meta"]["page"], 1);
+    assert_eq!(data("page=0").await["meta"]["page"], 1);
+
+    // A partial reload of `data` carries the same answer.
+    let partial = inertia_headers(app.get(format!(
+        "{}?sort=-id&sort=name,nope",
+        crate::pages::ITEMS_PAGE
+    )))
+    .acting_as(&admin)
+    .header("X-Inertia-Partial-Component", "Xitekit")
+    .header("X-Inertia-Partial-Data", "data")
+    .await;
+    partial.assert_ok();
+    let page = partial.json();
+    support::assert_valid("page", None, &page);
+    assert_eq!(page["props"]["data"]["meta"]["sort"], "name");
+    assert_eq!(
+        page["props"]["data"]["meta"]["ignored"],
+        json!([{"param": "sort", "value": "nope", "reason": "unknown"}])
+    );
+}

@@ -1,9 +1,11 @@
 //! Handlers. Pages are built with xitekit-core and rendered through laravel-rust's Inertia
 //! middleware with `xitekit_laravel_rust::render`.
 
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use laravel::auth::{Auth, Authenticated, policy};
+use laravel::axum::extract::Query;
 use laravel::hash::Password;
 use laravel::inertia::{self, Inertia};
 use laravel::prelude::*;
@@ -11,10 +13,10 @@ use laravel::rate_limit::{self, Limit};
 use laravel::validation::ValidRequest;
 use rust_decimal::Decimal;
 use xitekit_core::{
-    Breadcrumb, Cell, Column, Command, CommandResponse, Currency, Dashboard, FormRef, Menu,
-    MenuGroup, MenuItem, MenuMethod, Money, Page, Row, SearchSpec, StatDelta, Table, TableData,
-    TableMeta, TableWidgetResponse, TextFormat, Toast, ToastType, Tone, ValidationError, Widget,
-    auth,
+    Breadcrumb, Cell, Column, Command, CommandResponse, Currency, Dashboard, FormRef, IgnoreReason,
+    IgnoredParam, Menu, MenuGroup, MenuItem, MenuMethod, Money, Page, Row, SearchSpec, StatDelta,
+    Table, TableData, TableMeta, TableWidgetResponse, TextFormat, Toast, ToastType, Tone,
+    ValidationError, Widget, auth,
 };
 use xitekit_laravel_rust::render;
 
@@ -214,7 +216,9 @@ pub const XK_PREFIX: &str = "/_xk/";
 #[laravel::auth::page(home)]
 pub async fn dashboard(Authenticated(user): Authenticated<User>) -> laravel::Result<inertia::Page> {
     let recent = recent_items_table().authorize(&user);
-    let recent_data = items_data(&recent, 5);
+    let mut latest = TableQuery::first_page(&recent, 5);
+    "-id".clone_into(&mut latest.sort);
+    let recent_data = items_data(&recent, &latest);
     let revenue = ITEMS
         .iter()
         .map(|item| Decimal::new(item.cents, 2))
@@ -292,15 +296,147 @@ pub async fn top_items(
 }
 
 /// `GET /admin/items`: the items table page, behind the `manage` policy (403 for the viewer).
+/// It applies the table query (`?page=2&sort=name&search=beta&search[name]=..`) and lists what
+/// it drops in `meta.ignored` ([`TableQuery`]).
 pub async fn admin_items(
     Authenticated(user): Authenticated<User>,
+    Query(query): Query<Vec<(String, String)>>,
 ) -> laravel::Result<inertia::Page> {
     // A denial is laravel-rust's 403 `{"message": "This action is unauthorized."}`, which is
     // the spec's 403 body.
     user.authorize(ItemPolicy::manage, ()).await?;
     let table = items_table().authorize(&user);
-    let data = items_data(&table, 25);
+    let query = TableQuery::read(&table, ITEMS_PER_PAGE, &query);
+    let data = items_data(&table, &query);
     Ok(render(Page::table(table, data)))
+}
+
+/// Rows per page of the items table (it offers no `perPageOptions`).
+const ITEMS_PER_PAGE: u64 = 25;
+
+/// What a demo table applies from its query (spec §8.1, §8.14), read in query-string order:
+///
+/// - `page`: a page number (anything else is page 1);
+/// - `sort`: the keys in `sort.allowed`, each once; any other key is dropped (`not_allowed` for
+///   a column, `unknown` otherwise; a hidden column is relabelled `unknown` by core). The last
+///   `sort` wins, and one without a usable key leaves the default sort;
+/// - `search`: the global term; `search[key]`: keys of the SearchSpec allowlist (`not_allowed`
+///   for another column, `unknown` otherwise); both `disabled` when the table has no search;
+/// - `strict`: `disabled` (the demo tables have no `strictToggle`);
+/// - `filter[..]` and the legacy `filter` string: `unknown` (the demo tables have no filters);
+/// - `perPage`: only the table's own page size; another one is `disabled`.
+///
+/// Dropped parameters go to `meta.ignored`, with the value for unbracketed ones. Other query
+/// keys are not table parameters and are left alone.
+#[derive(Debug, Clone)]
+struct TableQuery {
+    page: u64,
+    per_page: u64,
+    sort: String,
+    term: String,
+    fields: BTreeMap<String, String>,
+    ignored: Vec<IgnoredParam>,
+}
+
+impl TableQuery {
+    /// The first page in the table's default sort.
+    fn first_page(table: &Table, per_page: u64) -> Self {
+        Self {
+            page: 1,
+            per_page,
+            sort: table
+                .sort
+                .as_ref()
+                .and_then(|sort| sort.default.clone())
+                .unwrap_or_default(),
+            term: String::new(),
+            fields: BTreeMap::new(),
+            ignored: Vec::new(),
+        }
+    }
+
+    fn read(table: &Table, per_page: u64, query: &[(String, String)]) -> Self {
+        let mut read = Self::first_page(table, per_page);
+        let allowed: &[String] = table.sort.as_ref().map_or(&[], |sort| &sort.allowed);
+        let search = table.search.as_ref().filter(|search| search.enabled);
+        let allowlist: &[String] = search
+            .and_then(|search| search.allowlist.as_deref())
+            .unwrap_or_default();
+        let dropped = |key: &str| {
+            if table.columns.iter().any(|column| column.name == key) {
+                IgnoreReason::NotAllowed
+            } else {
+                IgnoreReason::Unknown
+            }
+        };
+        for (param, value) in query {
+            let bracketed = |name: &str| {
+                param
+                    .strip_prefix(name)
+                    .and_then(|rest| rest.strip_prefix('['))
+                    .and_then(|rest| rest.split_once(']'))
+                    .map(|(key, _)| key)
+            };
+            match param.as_str() {
+                "page" => read.page = value.parse().ok().filter(|page| *page >= 1).unwrap_or(1),
+                "perPage" if value.parse() == Ok(per_page) => {}
+                "perPage" | "strict" => read
+                    .ignored
+                    .push(IgnoredParam::new(param, IgnoreReason::Disabled).value(value)),
+                "sort" => {
+                    let mut keys: Vec<&str> = Vec::new();
+                    for part in value.split(',').map(str::trim).filter(|p| !p.is_empty()) {
+                        let key = part.strip_prefix('-').unwrap_or(part);
+                        if !allowed.iter().any(|allowed| allowed == key) {
+                            read.ignored
+                                .push(IgnoredParam::new("sort", dropped(key)).value(part));
+                        } else if !keys.iter().any(|k| k.trim_start_matches('-') == key) {
+                            keys.push(part);
+                        }
+                    }
+                    // A later `sort` replaces an earlier one; with no usable key, the default.
+                    read.sort = if keys.is_empty() {
+                        Self::first_page(table, per_page).sort
+                    } else {
+                        keys.join(",")
+                    };
+                }
+                "search" if search.is_some() => value.trim().clone_into(&mut read.term),
+                "search" => read
+                    .ignored
+                    .push(IgnoredParam::new(param, IgnoreReason::Disabled).value(value)),
+                "filter" => read
+                    .ignored
+                    .push(IgnoredParam::new(param, IgnoreReason::Unknown).value(value)),
+                _ => {
+                    if let Some(key) = bracketed("search") {
+                        if search.is_none() {
+                            read.ignored
+                                .push(IgnoredParam::new(param, IgnoreReason::Disabled));
+                        } else if allowlist.iter().any(|allowed| allowed == key) {
+                            read.fields.insert(key.to_owned(), value.trim().to_owned());
+                        } else {
+                            read.ignored.push(IgnoredParam::new(param, dropped(key)));
+                        }
+                    } else if bracketed("filter").is_some() {
+                        read.ignored
+                            .push(IgnoredParam::new(param, IgnoreReason::Unknown));
+                    }
+                }
+            }
+        }
+        read
+    }
+
+    /// Whether `name` matches the search: every word of the term, and of each `search[name]`
+    /// value, occurs in it (hybrid mode, case-insensitive).
+    fn matches(&self, name: &str) -> bool {
+        let name = name.to_lowercase();
+        std::iter::once(&self.term)
+            .chain(self.fields.values())
+            .flat_map(|term| term.split_whitespace())
+            .all(|word| name.contains(&word.to_lowercase()))
+    }
 }
 
 /// A demo item (synthetic).
@@ -372,7 +508,11 @@ fn items_table() -> Table {
         .column(Column::badge("status").title("Status"))
         .column(Column::formatted("price", TextFormat::Money).title("Price"))
         .column(Column::actions("actions"))
-        .search(SearchSpec::fields(["name"]).placeholder("Search"))
+        .search(
+            SearchSpec::fields(["name"])
+                .allowlist(["name"])
+                .placeholder("Search"),
+        )
         .sort("-id", ["id", "name"])
         .per_page(25)
         .command(Command::link("create", "Create", "/admin/items/create").can(MANAGE_ITEMS))
@@ -387,11 +527,35 @@ fn items_table() -> Table {
         )
 }
 
-fn items_data(table: &Table, per_page: u64) -> TableData {
+fn items_data(table: &Table, query: &TableQuery) -> TableData {
     let buttons = table.row_button_keys();
-    let rows: Vec<Row> = ITEMS
+    let mut items: Vec<&Item> = ITEMS
         .iter()
-        .take(usize::try_from(per_page).unwrap_or(usize::MAX))
+        .filter(|item| query.matches(item.name))
+        .collect();
+    // Stable sorts from the least significant key: `id` breaks ties, so pages are stable, then
+    // the sort keys from last to first.
+    for part in std::iter::once("id").chain(query.sort.split(',').rev()) {
+        let key = part.strip_prefix('-').unwrap_or(part);
+        let descending = part.starts_with('-');
+        items.sort_by(|a, b| {
+            let order = match key {
+                "name" => a.name.cmp(b.name),
+                "id" => a.id.cmp(&b.id),
+                _ => std::cmp::Ordering::Equal,
+            };
+            if descending { order.reverse() } else { order }
+        });
+    }
+    let total = items.len() as u64;
+    let per_page = usize::try_from(query.per_page).unwrap_or(usize::MAX);
+    let skip = usize::try_from(query.page - 1)
+        .unwrap_or(usize::MAX)
+        .saturating_mul(per_page);
+    let rows: Vec<Row> = items
+        .into_iter()
+        .skip(skip)
+        .take(per_page)
         .map(|item| {
             let (text, color) = if item.status == "active" {
                 ("Active", "success")
@@ -410,8 +574,11 @@ fn items_data(table: &Table, per_page: u64) -> TableData {
             }
         })
         .collect();
-    let total = ITEMS.len() as u64;
-    TableData::new(rows, TableMeta::paginate(1, per_page, total).sort("-id"))
+    let mut meta = TableMeta::paginate(query.page, query.per_page, total).sort(&query.sort);
+    meta.search.term.clone_from(&query.term);
+    meta.search.fields.clone_from(&query.fields);
+    meta.ignored.clone_from(&query.ignored);
+    TableData::new(rows, meta)
 }
 
 /// The row command request `{rowKey}` (`command.schema.json#/$defs/buttonRequest`).
