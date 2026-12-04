@@ -224,6 +224,33 @@ fn hidden_fields_and_their_values_are_absent() {
     assert_eq!(json["values"], json!({"code": "", "name": ""}));
     assert_eq!(json["fields"][1]["readonly"], true);
     assert_eq!(json["fields"][1]["disabled"], true);
+
+    // A hidden field's name leaves `rulesClient` and other fields' `dependsOn` too.
+    let mut name = Field::text("name");
+    name.depends_on = Some(vec!["cost".into(), "code".into(), "secret".into()]);
+    let mut form = Form::new("admin.items.edit", "/_xk/form/admin.items.edit")
+        .field(name)
+        .field(Field::text("code"))
+        .field(Field::password("secret").confirmation().visible_if(false))
+        .field(Field::text("cost").can("admin.items.cost"))
+        .authorize(&|_: &str| false);
+    form.rules_client = Some(
+        [
+            ("name", vec!["required".to_owned()]),
+            ("cost", vec!["numeric".to_owned()]),
+            ("secret", vec!["min:8".to_owned()]),
+            ("secret_confirmation", vec!["same:secret".to_owned()]),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.to_owned(), v))
+        .collect(),
+    );
+    let json = to_json(&form);
+    assert_valid("form", None, &json);
+    assert_eq!(json["rulesClient"], json!({"name": ["required"]}));
+    assert_eq!(json["fields"][0]["dependsOn"], json!(["code"]));
+    let text = json.to_string();
+    assert!(!text.contains("cost") && !text.contains("secret"), "{text}");
 }
 
 #[test]
@@ -1535,4 +1562,24 @@ fn xitekit_page_urls_are_same_origin() {
     }
     // Other components keep the generic envelope rule.
     assert!(serde_json::to_value(envelope("Welcome", "/a/../b")).is_ok());
+}
+
+/// Checklist 3: a hidden column's name is not in another column's `dependsOnSensitive`.
+#[test]
+fn hidden_columns_are_not_named_by_visible_ones() {
+    let mut total = Column::text("total").title("Total");
+    total.depends_on_sensitive = Some(vec!["cost".into(), "price".into()]);
+    let mut margin = Column::text("margin").title("Margin");
+    margin.depends_on_sensitive = Some(vec!["cost".into()]);
+    let table = Table::new("admin.items")
+        .column(Column::text("price").title("Price"))
+        .column(Column::text("cost").title("Cost").can("admin.items.cost"))
+        .column(total)
+        .column(margin)
+        .authorize(&|_: &str| false);
+    let json = to_json(&table);
+    assert_valid("table", None, &json);
+    assert_eq!(json["columns"][1]["dependsOnSensitive"], json!(["price"]));
+    assert!(json["columns"][2].get("dependsOnSensitive").is_none());
+    assert!(!json.to_string().contains("cost"));
 }

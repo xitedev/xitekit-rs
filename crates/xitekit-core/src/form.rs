@@ -484,7 +484,26 @@ impl Serialize for Form {
             })
             .map(|(name, value)| (name.clone(), value.clone()))
             .collect();
-        let rules_client = self.rules_client.as_ref();
+        // Nor their client rules, nor references to them from other fields' `dependsOn`.
+        let sent = |name: &str| !hidden.contains(&name) && !is_confirmation_of(name, &hidden);
+        let rules_client = self.rules_client.as_ref().map(|rules| {
+            rules
+                .iter()
+                .filter(|(name, _)| sent(name))
+                .map(|(name, rules)| (name.clone(), rules.clone()))
+                .collect::<std::collections::BTreeMap<_, _>>()
+        });
+        let fields: Vec<Field> = self
+            .fields
+            .iter()
+            .map(|field| {
+                let mut field = field.clone();
+                if let Some(depends_on) = &mut field.depends_on {
+                    depends_on.retain(|name| sent(name));
+                }
+                field
+            })
+            .collect();
         FormWire {
             v: self.v,
             kind: self.kind,
@@ -498,8 +517,8 @@ impl Serialize for Form {
             modal: self.modal.as_ref(),
             page: self.page.as_ref(),
             values,
-            fields: &self.fields,
-            rules_client,
+            fields: &fields,
+            rules_client: rules_client.as_ref(),
             submit: self.submit.as_ref(),
             can: self.can.as_ref(),
             locked: self.locked.as_ref(),

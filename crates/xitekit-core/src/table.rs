@@ -507,6 +507,21 @@ impl Serialize for Table {
                 self.endpoint.escape_debug()
             )));
         }
+        // A visible column never names a hidden one in `dependsOnSensitive` (§6a.2).
+        let columns: Vec<Column> = self
+            .columns
+            .iter()
+            .map(|column| {
+                let mut column = column.clone();
+                if let Some(sources) = &mut column.depends_on_sensitive {
+                    sources.retain(|name| sent.columns.contains(name));
+                    if sources.is_empty() {
+                        column.depends_on_sensitive = None;
+                    }
+                }
+                column
+            })
+            .collect();
         TableWire {
             v: self.v,
             kind: self.kind,
@@ -516,7 +531,7 @@ impl Serialize for Table {
             can: self.can.as_ref(),
             create_form: self.create_form.as_ref(),
             edit_form: self.edit_form.as_ref(),
-            columns: &self.columns,
+            columns: &columns,
             search,
             sort,
             pagination: self.pagination.as_ref(),
