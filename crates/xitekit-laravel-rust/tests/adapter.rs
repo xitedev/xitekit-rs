@@ -101,7 +101,11 @@ impl inertia::Middleware for Shares {
 fn inertia_app(routes: fn(&mut Router)) -> Application {
     Application::configure()
         .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_errors(|errors, _| {
+            xitekit_laravel_rust::page_form_errors(errors);
+        })
         .with_middleware(|middleware, _| {
+            middleware.replace(xitekit_laravel_rust::trim_strings());
             middleware.web(|web| {
                 web.append(inertia::middleware(Shares));
             });
@@ -221,4 +225,136 @@ async fn errors_have_the_spec_bodies() {
         .header("Accept", "application/json")
         .await
         .assert_status(500);
+}
+
+#[laravel::input]
+#[validate(anyone)]
+struct Login {
+    #[validate(required, email)]
+    email: String,
+    #[validate(required)]
+    password: String,
+}
+
+/// A synthetic password that must never come back.
+const SUBMITTED: &str = "Synthetic-Pass-4417";
+
+async fn submit_login(Valid(login): Valid<Login>) -> laravel::Result<Json<Value>> {
+    // Credentials never match here: a failed attempt keyed on `email`, as `Auth::attempt` does.
+    let _ = login.password;
+    Err(xitekit_laravel_rust::invalid(
+        &ValidationError::new().error("email", "These credentials do not match our records."),
+    ))
+}
+
+fn page_form_routes(route: &mut Router) {
+    route.get("/login", async || {
+        xitekit_laravel_rust::render(Page::form(auth::login()))
+    });
+    route
+        .middleware(FormValues)
+        .middleware(xitekit_laravel_rust::PageForm::new("/login"))
+        .group(|route| {
+            route.post(auth::LOGIN, submit_login);
+        });
+    // The same handler without `PageForm`: the framework's own rendering.
+    route.middleware(FormValues).group(|route| {
+        route.post("/_xk/form/other", submit_login);
+    });
+}
+
+/// D20: a failed submit of a page form by an Inertia visit answers 303 to the form page, the
+/// next visit carries the errors once, and the submitted password comes back nowhere.
+#[laravel::test]
+async fn page_form_errors_redirect_with_303_and_never_echo_passwords() {
+    let app = inertia_app(page_form_routes);
+    for body in [
+        json!({"values": {"email": "user@example.test", "password": SUBMITTED}}),
+        json!({"values": {"email": "not-an-email", "password": SUBMITTED}}),
+    ] {
+        let failed = app
+            .post(auth::LOGIN)
+            .header("X-Inertia", "true")
+            .from("/login")
+            .json(&body)
+            .header("Accept", "text/html, application/xhtml+xml")
+            .header("X-Requested-With", "XMLHttpRequest")
+            .await;
+        failed.assert_status(303);
+        assert_eq!(failed.header("location"), Some("/login"));
+        assert!(!failed.text().contains(SUBMITTED));
+
+        let shown = app
+            .get("/login")
+            .header("X-Inertia", "true")
+            .with_cookies_from(&failed)
+            .await;
+        shown.assert_ok();
+        let text = shown.text();
+        assert!(!text.contains(SUBMITTED), "password echoed: {text}");
+        let page: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(page["url"], "/login");
+        assert!(xitekit_core::check_local_href(page["url"].as_str().unwrap()).is_ok());
+        let errors = page["props"]["errors"].as_object().unwrap();
+        assert!(errors.contains_key("email"), "{errors:?}");
+        for key in ["old", "values"] {
+            assert!(page["props"].get(key).is_none(), "prop `{key}`");
+        }
+        let values = &page["props"]["schema"]["values"];
+        assert!(
+            values
+                .get("password")
+                .is_none_or(|v| v == "" || v.is_null())
+        );
+
+        // Shown once.
+        let again = app
+            .get("/login")
+            .header("X-Inertia", "true")
+            .with_cookies_from(&shown)
+            .await;
+        assert_eq!(again.json()["props"]["errors"], json!({}));
+    }
+
+    // The Referer never decides where to go.
+    let elsewhere = app
+        .post(auth::LOGIN)
+        .header("X-Inertia", "true")
+        .from("https://evil.example/x")
+        .json(json!({"values": {"email": "", "password": SUBMITTED}}))
+        .await;
+    elsewhere.assert_status(303);
+    assert_eq!(elsewhere.header("location"), Some("/login"));
+
+    // A JSON client gets 422 with the error body and no password.
+    let json_client = app
+        .post(auth::LOGIN)
+        .header("Accept", "application/json")
+        .json(json!({"values": {"email": "", "password": SUBMITTED}}))
+        .await;
+    json_client.assert_status(422);
+    assert!(json_client.json()["errors"]["email"].is_array());
+    assert!(!json_client.text().contains(SUBMITTED));
+    // So does a request that is neither an Inertia visit nor asks for JSON.
+    let plain = app
+        .post(auth::LOGIN)
+        .json(json!({"values": {"email": "", "password": SUBMITTED}}))
+        .await;
+    plain.assert_status(422);
+    assert!(!plain.text().contains(SUBMITTED));
+
+    // Without `PageForm` the framework's rendering is unchanged (a redirect back).
+    let other = app
+        .post("/_xk/form/other")
+        .header("X-Inertia", "true")
+        .from("/somewhere")
+        .json(json!({"values": {"email": "", "password": SUBMITTED}}))
+        .await;
+    assert_ne!(other.status().as_u16(), 303);
+}
+
+#[test]
+#[should_panic(expected = "not a same-origin target")]
+fn page_form_rejects_an_off_site_page() {
+    let _ = xitekit_laravel_rust::PageForm::new("//evil.example/login");
 }

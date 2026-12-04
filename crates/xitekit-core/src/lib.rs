@@ -75,7 +75,7 @@ pub use common::{
     Back, Badge, Breadcrumb, Can, ClientAction, Confirm, ConfirmDialog, FormRef, FormRefMode, Href,
     InvalidHref, InvalidLocalHref, Key, LocalHref, LockedState, Mask, MaskKind, Media, ModalMode,
     ModalOptions, ModalSide, ModalWidth, SchemaVersion, SelectOption, Target, check_href,
-    check_local_href, is_endpoint,
+    check_local_href, is_endpoint, path_segment,
 };
 pub use dashboard::{
     DEFAULT_GRID_COLS, Dashboard, DashboardKind, DeltaUnit, Direction, Grid, InvalidDashboard,

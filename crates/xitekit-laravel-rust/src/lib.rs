@@ -43,14 +43,19 @@
 //! }
 //! ```
 
+use laravel::errors::Errors;
 use laravel::http::middleware::TrimStrings;
-use laravel::http::{Middleware, Next, Request, Response};
+use laravel::http::{
+    IntoResponse, Json, Middleware, Next, Redirect, Request, Response, StatusCode,
+};
 use laravel::inertia::{self, Props};
 use laravel::validation::InvalidInput;
+use std::sync::Arc;
+
 use serde_json::Value;
 
 pub use xitekit_core;
-use xitekit_core::{Page, SharedProps, ValidationError};
+use xitekit_core::{LocalHref, Page, SharedProps, ValidationError, check_local_href};
 
 /// Name of the shared prop that carries [`SharedProps`].
 pub const SHARED_PROP: &str = "xk";
@@ -181,6 +186,177 @@ where
             .map(str::to_owned)
             .chain(fields.into_iter().map(Into::into)),
     )
+}
+
+/// Route middleware for the submit endpoint of a page-mode form (every `auth.*` and
+/// `profile.*` preset, and any `mode: page` form): a failed submit answers as spec D20 requires.
+///
+/// - An Inertia visit (`X-Inertia`) gets `303 See Other` with `Location` set to the page that
+///   shows the form (`page`, never the endpoint and never the `Referer`), and the errors are
+///   flashed for the next visit, where they arrive in `props.errors`. No input is flashed, so no
+///   password comes back (there is no old-input prop either).
+/// - Any other request gets `422` with `validation-error.schema.json`.
+///
+/// It needs [`page_form_errors`] registered with the error handler, which does the rendering:
+///
+/// ```no_run
+/// use laravel::prelude::*;
+/// use xitekit_laravel_rust::{FormValues, PageForm};
+///
+/// Application::configure()
+///     .with_errors(|errors, _| {
+///         xitekit_laravel_rust::page_form_errors(errors);
+///     })
+///     .with_routing(|routing, _| {
+///         routing.web(|route| {
+///             route.middleware(FormValues).middleware(PageForm::new("/login")).group(|route| {
+///                 route.post(xitekit_core::auth::LOGIN, show_login_submit);
+///             });
+///         });
+///     });
+/// # async fn show_login_submit() {}
+/// ```
+#[derive(Clone)]
+pub struct PageForm {
+    page: LocalHref,
+    resolve: Option<Resolve>,
+}
+
+type Resolve = Arc<dyn Fn(&Request) -> Option<String> + Send + Sync>;
+
+impl std::fmt::Debug for PageForm {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PageForm")
+            .field("page", &self.page)
+            .field("resolve", &self.resolve.is_some())
+            .finish()
+    }
+}
+
+impl PageForm {
+    /// The form is shown at `page`, a same-origin path such as `/login`.
+    ///
+    /// # Panics
+    ///
+    /// When `page` is not a same-origin target (`common.schema.json#/$defs/localHref`). It is
+    /// part of the route configuration, so this is a programming error.
+    #[track_caller]
+    pub fn new(page: impl Into<String>) -> Self {
+        let page = page.into();
+        if let Err(error) = check_local_href(&page) {
+            panic!("PageForm: {error}");
+        }
+        Self {
+            page: LocalHref::new(page),
+            resolve: None,
+        }
+    }
+
+    /// A form whose page depends on the submitted input, such as `/reset-password/{token}`.
+    /// `resolve` runs on the failed request (its input is the flattened `values`); build the
+    /// path with [`xitekit_core::path_segment`] for each part. When it returns `None` or a
+    /// target that is not same-origin, the answer goes to `fallback`.
+    ///
+    /// # Panics
+    ///
+    /// When `fallback` is not a same-origin target.
+    #[track_caller]
+    pub fn resolve(
+        fallback: impl Into<String>,
+        resolve: impl Fn(&Request) -> Option<String> + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            resolve: Some(Arc::new(resolve)),
+            ..Self::new(fallback)
+        }
+    }
+
+    /// The page that shows the form (the fallback for [`resolve`](Self::resolve)).
+    #[must_use]
+    pub fn page(&self) -> &str {
+        self.page.as_str()
+    }
+
+    fn page_for(&self, request: &Request) -> LocalHref {
+        self.resolve
+            .as_ref()
+            .and_then(|resolve| resolve(request))
+            .and_then(|page| LocalHref::parse(page).ok())
+            .unwrap_or_else(|| self.page.clone())
+    }
+}
+
+/// The page a failed submit of the current request goes back to, set by [`PageForm`].
+#[derive(Debug, Clone)]
+struct PageFormPage(LocalHref);
+
+impl Middleware for PageForm {
+    async fn handle(&self, mut request: Request, next: Next) -> laravel::Result<Response> {
+        let page = if self.resolve.is_some() {
+            // The resolver reads the input; a body that can't be read falls back to `page`,
+            // and the handler reports the body error itself.
+            match request.load_input().await {
+                Ok(()) => self.page_for(&request),
+                Err(_) => self.page.clone(),
+            }
+        } else {
+            self.page.clone()
+        };
+        request.extensions_mut().insert(PageFormPage(page));
+        Ok(next.run(request).await)
+    }
+}
+
+/// Register the D20 rendering of failed page-form submits with the error handler (see
+/// [`PageForm`]). Requests to other routes keep the framework's rendering.
+pub fn page_form_errors(errors: &mut Errors) -> &mut Errors {
+    errors.render(|error: &InvalidInput, request, status| {
+        let PageFormPage(page) = request.extension::<PageFormPage>()?;
+        Some(render_page_form_error(error, request, status, page))
+    })
+}
+
+fn render_page_form_error(
+    error: &InvalidInput,
+    request: &Request,
+    status: StatusCode,
+    page: &LocalHref,
+) -> Response {
+    if request.header("x-inertia").is_some() {
+        // 303 for every method, so the browser follows with a GET (D20). Only the errors are
+        // flashed: never the input, so no password is echoed.
+        return Redirect::to(page.as_str())
+            .status(StatusCode::SEE_OTHER)
+            .with_errors(error)
+            .into_response();
+    }
+    let status = if status.is_client_error() {
+        status
+    } else {
+        StatusCode::UNPROCESSABLE_ENTITY
+    };
+    let body = serde_json::json!({ "message": error.to_string(), "errors": error });
+    (status, Json(body)).into_response()
+}
+
+/// The header every lazy widget load carries: `X-Xitekit: 1` (`docs/dashboard.md`).
+pub const XITEKIT_HEADER: &str = "x-xitekit";
+
+/// Route middleware for lazy widget URLs: a request without `X-Xitekit: 1` gets `400` with
+/// `{"message": "Bad Request"}` before the route's other middleware, its access checks and the
+/// handler run, so a plain navigation or a cross-site link never reaches the widget and the
+/// answer is the same for every actor and URL. Put it first, before `Authenticate`.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct RequireXitekitHeader;
+
+impl Middleware for RequireXitekitHeader {
+    async fn handle(&self, request: Request, next: Next) -> laravel::Result<Response> {
+        if request.header(XITEKIT_HEADER).map(str::trim) != Some("1") {
+            let body = serde_json::json!({ "message": "Bad Request" });
+            return Ok((StatusCode::BAD_REQUEST, Json(body)).into_response());
+        }
+        Ok(next.run(request).await)
+    }
 }
 
 /// Route middleware that accepts the xitekit save body (`form.schema.json#/$defs/saveRequest`).

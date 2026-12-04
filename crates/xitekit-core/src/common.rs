@@ -379,6 +379,36 @@ pub fn check_local_href(href: &str) -> Result<(), InvalidLocalHref> {
     }
 }
 
+/// One path segment for a same-origin target or an endpoint parameter: every byte outside
+/// `A-Z a-z 0-9 - . _ ~` is percent-encoded (like `encodeURIComponent`, which the client uses
+/// for `{key}`). `None` for an empty, `.` or `..` segment, which no encoding can make safe.
+///
+/// ```
+/// use xitekit_core::{check_local_href, path_segment};
+///
+/// let token = path_segment("a/b c").unwrap();
+/// assert_eq!(token, "a%2Fb%20c");
+/// // %2F is never accepted in a same-origin path: a decoded `/` could move it.
+/// assert!(check_local_href(&format!("/reset-password/{token}")).is_err());
+/// assert_eq!(path_segment("tok-123_~.x").unwrap(), "tok-123_~.x");
+/// assert!(path_segment("..").is_none());
+/// ```
+#[must_use]
+pub fn path_segment(text: &str) -> Option<String> {
+    if text.is_empty() || text == "." || text == ".." {
+        return None;
+    }
+    let mut out = String::with_capacity(text.len());
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
+            out.push(char::from(byte));
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    Some(out)
+}
+
 /// A same-origin navigation target (`common.schema.json#/$defs/localHref`): redirects after a
 /// save, an auth step or a row command, command `href`, client action `url`, row links and the
 /// Inertia page `url`. Display links that may leave the app are [`Href`].
