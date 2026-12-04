@@ -208,3 +208,7 @@
   deserialized (keys in the `ui`, `table`, `form`, `auth` namespaces; values of 1 to 500
   characters without `<` or `>`), so markup in a dictionary fails closed; `is_i18n_key`,
   `is_i18n_value` and `i18n_problem` are public. The `i18n` fixtures run against it.
+- `xitekit-core`: `Envelope` fails to serialize when `extra` holds `component`, `props`, `url`
+  or `version`, which would write the key twice and replace the checked `url`.
+- `xitekit-core`: on a form page, `Page::errors` and `Page::partial` drop the error-bag keys of
+  fields that are not sent (hidden or not granted) and of their `_confirmation` inputs.

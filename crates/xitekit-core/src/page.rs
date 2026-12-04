@@ -28,6 +28,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::dashboard::Dashboard;
 use crate::error::is_error_key;
+use crate::field::HiddenFields;
 use crate::form::{Form, FormPreset};
 use crate::layout::{Layout, LayoutKind};
 use crate::shared::SharedProps;
@@ -175,7 +176,11 @@ impl Page {
         self
     }
 
-    /// Inertia error bag, one message per key (D23).
+    /// Inertia error bag, one message per key (D23). On a form page, the keys of fields that
+    /// are not sent (hidden, or gated with `.can(..)` and not granted) are dropped when the
+    /// page is serialized, so an error never names a hidden field. Errors an Inertia
+    /// middleware adds on its own (flashed by a failed submit) do not pass through here: a
+    /// handler must not validate fields the actor may not see.
     #[must_use]
     pub fn errors(mut self, errors: PageErrors) -> Self {
         self.errors = Some(errors);
@@ -289,12 +294,30 @@ impl Page {
         // Like Inertia's always-prop, a requested error bag is `{}` when there are no errors.
         let errors = only
             .contains(&"errors")
-            .then(|| self.errors.clone().unwrap_or_default());
+            .then(|| self.sent_errors().unwrap_or_default());
         let partial = PartialProps { data, errors };
         match partial.problem() {
             Some(problem) => Err(InvalidPage(problem)),
             None => Ok(partial),
         }
+    }
+
+    /// The error bag as sent: on a form page, without the keys of fields that are not sent
+    /// (hidden, or gated and unresolved) and their `_confirmation` inputs (§6a.6), whose first
+    /// segment would name them.
+    fn sent_errors(&self) -> Option<PageErrors> {
+        let errors = self.errors.as_ref()?;
+        let PageSchema::Form(form) = &self.schema else {
+            return Some(errors.clone());
+        };
+        let hidden = HiddenFields::of(&form.fields);
+        Some(
+            errors
+                .iter()
+                .filter(|(key, _)| hidden.sends(key.split('.').next().unwrap_or_default()))
+                .map(|(key, message)| (key.clone(), message.clone()))
+                .collect(),
+        )
     }
 
     /// The page rules: `data` exactly on table pages, an `auth.*` page in the `auth` layout,
@@ -339,7 +362,7 @@ struct PageOut<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     xk: Option<&'a SharedProps>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    errors: Option<&'a PageErrors>,
+    errors: Option<PageErrors>,
 }
 
 impl Serialize for Page {
@@ -358,7 +381,7 @@ impl Serialize for Page {
             schema: &self.schema,
             data,
             xk: self.xk.as_ref(),
-            errors: self.errors.as_ref(),
+            errors: self.sent_errors(),
         }
         .serialize(serializer)
     }

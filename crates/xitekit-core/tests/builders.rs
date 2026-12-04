@@ -2792,6 +2792,76 @@ fn page_errors_are_one_string_per_key() {
     assert!(serde_json::from_value::<Page>(list).is_err());
 }
 
+/// Round 5 N2: the error bag of a form page never names a field that is not sent (hidden or
+/// not granted), nor its `_confirmation` input or a nested key under it, on a full visit and
+/// in a partial reload; visible fields keep their errors.
+#[test]
+fn page_errors_leave_out_hidden_fields() {
+    use xitekit_core::PageErrors;
+
+    let form = Form::new("vault", "/_xk/form/vault")
+        .field(Field::text("a").label("A"))
+        .field(
+            Field::password("secret")
+                .label("Secret")
+                .confirmation()
+                .can("x"),
+        )
+        .field(Field::text("off").label("Off").visible_if(false))
+        .authorize(&|_: &str| false);
+    let bag: PageErrors = [
+        ("a", "A is wrong."),
+        ("a.0", "A item is wrong."),
+        ("secret", "The secret is wrong."),
+        ("secret_confirmation", "The confirmation is wrong."),
+        ("secret.0", "Nested."),
+        ("off", "Off is wrong."),
+        ("other", "Not a field."),
+    ]
+    .into_iter()
+    .map(|(key, message)| (key.to_owned(), message.to_owned()))
+    .collect();
+    let page = Page::form(form)
+        .shared(SharedProps::guest("en"))
+        .errors(bag);
+    let props = page.to_props().unwrap();
+    assert_eq!(
+        props["errors"],
+        json!({"a": "A is wrong.", "a.0": "A item is wrong.", "other": "Not a field."})
+    );
+    assert_eq!(
+        props["schema"]["fields"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|field| field["name"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["a"]
+    );
+    let text = Value::Object(props).to_string();
+    for hidden in ["secret", "Off is wrong", "\"off\""] {
+        assert!(!text.contains(hidden), "{hidden}");
+    }
+    let partial = serde_json::to_value(page.partial(&["errors"]).unwrap()).unwrap();
+    assert_eq!(
+        partial["errors"],
+        json!({"a": "A is wrong.", "a.0": "A item is wrong.", "other": "Not a field."})
+    );
+
+    // Granted, the field and its errors are sent.
+    let granted = Form::new("vault", "/_xk/form/vault")
+        .field(
+            Field::password("secret")
+                .label("Secret")
+                .confirmation()
+                .can("x"),
+        )
+        .authorize(&|_: &str| true);
+    let bag: PageErrors = [("secret_confirmation".to_owned(), "Wrong.".to_owned())].into();
+    let props = Page::form(granted).errors(bag).to_props().unwrap();
+    assert_eq!(props["errors"], json!({"secret_confirmation": "Wrong."}));
+}
+
 /// D18 in the schema: an `auth.*` page with shared props names the `auth` layout.
 #[test]
 fn auth_pages_need_the_auth_layout() {
