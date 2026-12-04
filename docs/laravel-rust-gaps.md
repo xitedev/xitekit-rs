@@ -1,6 +1,6 @@
 # laravel-rust gaps
 
-Where laravel-rust 0.2.0 and the xitekit contract (spec 0.3.0-alpha.0, renderer `xitekit-vue`) don't
+Where laravel-rust 0.2.0 and the xitekit contract (spec 0.3.0-alpha.0 at commit 1327f63, renderer `xitekit-vue`) don't
 line up, and what this repository does about each. Evidence paths are inside the published crates
 (`~/.cargo/registry/src/index.crates.io-*/<crate>-0.2.0/src/...`), as `file:line`.
 
@@ -14,6 +14,8 @@ line up, and what this repository does about each. Evidence paths are inside the
 | 6 | No user provider without a database | Demo implements `UserProvider` in memory |
 | 7 | `#[auth::page]` only discovered in a crate named `app` | `auth.discover(env!("CARGO_CRATE_NAME"))` |
 | 8 | Extra `head` prop on every page | None needed |
+| 9 | Global `TrimStrings` trims `values.password` before `FormValues` runs | `trim_strings()` replaces it |
+| 10 | A dotted page prop cannot remove shared keys | `render` sets only `xk.layout.kind`; see 10 |
 
 ## 1. Inertia error page props don't match `XitekitError`
 
@@ -65,9 +67,11 @@ line up, and what this repository does about each. Evidence paths are inside the
 ## 4. Validation reads top-level input; xitekit posts `{values: {..}}`
 
 - **What.** The renderer saves with `form.schema.json#/$defs/saveRequest`:
-  `{values: {email, password}, updatedAt?, locked?}`. laravel-rust's `Valid<T>`,
-  `ValidRequest<T>` and `Auth::attempt` read top-level fields, so their errors would be keyed
-  `values.email`, not `email` as the form declares.
+  `{values: {email, password}, updatedAt?, locked?}`. laravel-rust's `Valid<T>` and
+  `ValidRequest<T>` read top-level fields, so their errors would be keyed `values.email`, not
+  `email` as the form declares. (`Auth::attempt(login, &password)` takes the values from the
+  handler and doesn't read input; a failed attempt is a 422 on `Authenticatable::LOGIN_FIELD`,
+  `email` by default, `laravel-rust-http-0.2.0/src/auth/guard.rs:640`.)
 - **Evidence.** `laravel-rust-http-0.2.0/src/http/request.rs:429`: `Request::transform_input` is
   the hook that makes this fixable without touching handlers.
 - **Here.** `xitekit_laravel_rust::FormValues` route middleware moves `values.*` to the top level
@@ -92,7 +96,10 @@ line up, and what this repository does about each. Evidence paths are inside the
 - **Evidence.** `laravel-rust-http-0.2.0/src/auth/mod.rs:336`: `pub trait UserProvider`;
   `laravel-rust-0.2.0/src/model/users.rs:86`: the only implementation, `Users<M>` over a model.
 - **Here.** `examples/demo/src/users.rs` implements `UserProvider` over two synthetic users, with
-  password changes kept in memory. A real app uses its Postgres model provider.
+  password changes and remember tokens kept in memory. A real app uses its Postgres model
+  provider. The demo also uses the `memory` session driver: with the `cookie` driver, a copied
+  pre-logout cookie stays logged in until it expires and `destroy_other_sessions` does nothing
+  (`laravel-rust-0.2.0/src/session/mod.rs:286-288`, `laravel-rust-http-0.2.0/src/auth/guard.rs:570-573`).
 
 ## 7. Auth pages are only discovered in a crate named `app`
 
@@ -113,17 +120,47 @@ line up, and what this repository does about each. Evidence paths are inside the
 - **Here.** Nothing to do: the renderer ignores unknown props and `schema` / `xk` / `errors` are
   untouched.
 
+## 9. The global `TrimStrings` trims passwords inside `values`
+
+- **What.** The default global `TrimStrings` spares only the top-level `password`,
+  `password_confirmation` and `current_password`. xitekit posts `{values: {password}}`; input
+  transforms apply in the order their middleware ran, and the global middleware runs before the
+  route middleware `FormValues`, so `values.password` is trimmed before it is moved to the top
+  level. A password with leading or trailing spaces silently changes.
+- **Evidence.** `TrimStrings::except` takes dot-notation paths
+  (`laravel-rust-http-0.2.0/src/http/middleware/input.rs:32-48`); `Request::transform_input`
+  queues transforms in middleware order (`laravel-rust-http-0.2.0/src/http/request.rs:429`).
+- **Here.** `xitekit_laravel_rust::trim_strings()` is `TrimStrings::except` with
+  `PASSWORD_VALUES` (`values.password`, `values.password_confirmation`,
+  `values.current_password` and the `currentPassword` spellings); applications install it with
+  `middleware.replace(..)`, as the demo does. `trim_strings_except` adds other names.
+  `tests/adapter.rs` checks both the fix and the default behaviour.
+
+## 10. A dotted page prop cannot remove shared keys
+
+- **What.** A page prop `xk.layout.kind` merges into a plain shared `xk` and keeps the siblings,
+  but there is no way to drop one. The `auth` layout (D18) forbids `topbar`,
+  `showNotifications` and `collapsibleSidebar`; if the shared layout has any of them, an `auth.*`
+  page that only changes the kind is invalid. The merge also needs `xk` to be a plain prop: a
+  lazy, deferred, `merge`, `once` or `always` prop is replaced, not merged
+  (`inertia-laravel-rust-0.1.1/src/props/resolver.rs:440-468`, `is_plain`).
+- **Here.** `render` sets only `xk.layout.kind` (S4), so brand, `showLocaleSwitcher` and
+  `showThemeToggle` stay. Share `xk` with `xitekit_laravel_rust::share` (a plain prop), and don't
+  share the forbidden keys on auth pages. Where that isn't possible, build the whole `xk` for the
+  page with `Page::shared(..)`: `SharedProps::for_page` drops the forbidden keys, and a page
+  that has `xk` sends it as a page prop that replaces the shared one.
+
 ## Behaviour this repository relies on
 
 Not gaps, but framework behaviour that `xitekit-laravel-rust` depends on; a change here would
 break it.
 
-- **Dotted page props merge into shared props.** For `auth.*` preset forms, `render` adds the
-  page prop `xk.layout`. inertia-laravel-rust combines the shared props with the page's own
-  (`inertia-laravel-rust-0.1.1/src/props/resolver.rs:72-75`), then unpacks dotted keys into
-  nested props, keeping the siblings of a plain shared object
-  (`resolver.rs:413-455`, "existing siblings survive"). So `xk.layout` replaces only the layout;
-  `locale`, `i18n`, `user` and the rest of the shared `xk` stay.
+- **Dotted page props merge into shared props.** For `auth.*` and `profile.*` preset forms,
+  `render` adds the page prop `xk.layout.kind`. inertia-laravel-rust combines the shared props
+  with the page's own (`inertia-laravel-rust-0.1.1/src/props/resolver.rs:72-75`), then unpacks
+  dotted keys into nested props, keeping the siblings of a plain shared object
+  (`resolver.rs:413-455`, "existing siblings survive"). So only `kind` changes; the rest of
+  `xk.layout` and of `xk` stays. `tests/adapter.rs` checks this.
 - **`share` runs before the handler.** `HandleInertiaRequests::share` is awaited before the
   route runs (`laravel-rust-http-0.2.0/src/inertia/mod.rs:698`), so a handler cannot change the
   shared props it produced; the page prop above is the way to override them per page.

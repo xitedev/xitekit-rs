@@ -11,12 +11,18 @@
 //!   `xk.layout.kind` to `auth` for `auth.*` preset forms (`app` for `profile.*`).
 //! - [`share`] builds the `xk` shared prop for `HandleInertiaRequests::share`.
 //! - [`forbidden`], [`not_found`] and [`invalid`] return `laravel::Error`s that the framework's
-//!   error handler renders as the spec bodies: 403 / 404 `{message}`, and 422
-//!   `{message, errors}` for JSON requests or a redirect back with the `errors` bag for Inertia
-//!   visits.
+//!   error handler renders. For JSON requests these are the spec bodies: 403 / 404 `{message}`
+//!   and 422 `{message, errors}`. An Inertia visit gets a redirect back with the `errors` bag
+//!   for a 422, and the framework's HTML error page for a 403 / 404 (`docs/laravel-rust-gaps.md`,
+//!   gaps 1 and 2).
 //! - [`FormValues`] is a route middleware that accepts the xitekit save body `{values: {..}}`, so
-//!   laravel-rust validation (`Valid<T>`, `Auth::attempt`) reads the field names directly and
-//!   reports errors under them.
+//!   `Valid<T>` reads the field names directly and reports errors under them.
+//! - [`trim_strings`] replaces the global `TrimStrings` so passwords posted inside `values` keep
+//!   their whitespace.
+//!
+//! `Auth::attempt(login, &password)` does not read the request: the handler passes the values
+//! it validated, and a failed attempt is a 422 on the user type's `LOGIN_FIELD` (`email` by
+//! default), which matches the `auth.login` preset.
 //!
 //! ```no_run
 //! use laravel::inertia::{self, Props};
@@ -181,8 +187,8 @@ where
 ///
 /// The renderer posts `{values: {email, password, ..}, updatedAt?, locked?}`. This middleware
 /// moves the keys of `values` to the top level before the handler and its extractors read the
-/// input, so `Valid<Login>` and `Auth::attempt` see `email` and `password` and their errors use
-/// the field names the form declared (spec 422 keys, §5, Q7). A key in `values` replaces a
+/// input, so `Valid<Login>` sees `email` and `password` and its errors use the field names the
+/// form declared (spec 422 keys, §5, Q7). A key in `values` replaces a
 /// top-level key with the same name. Bodies without a `values` object pass through unchanged.
 ///
 /// Input transforms run in the order their middleware ran, so the global `TrimStrings` has

@@ -5,9 +5,11 @@ Rust backend for xitekit: table and form builder for Laravel for Rust and Inerti
 Status: pre-alpha. The crates are not stable and are not published (`publish = false`); use them
 as git dependencies pinned to a commit.
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.3.0-alpha.0` (pinned in
-  [`spec.lock`](spec.lock) to the head of spec PR #3, branch `xit-071-dashboard-kind`, before
-  it is merged).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.3.0-alpha.0`, pinned in
+  [`spec.lock`](spec.lock) to commit `1327f63`, the head of spec PR #3 (branch
+  `xit-071-dashboard-kind`) **before it is merged**. That commit is not on the spec's `main`;
+  once the PR merges, re-pin to the merge commit with `scripts/sync-spec.sh` (and check with
+  `scripts/check-spec.sh`).
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
 ## Crates
@@ -15,7 +17,7 @@ as git dependencies pinned to a commit.
 | Crate | What |
 |-------|------|
 | [`xitekit-core`](crates/xitekit-core) | Wire types and builders for the spec: forms, auth presets, tables and table data, dashboards, menu, layout, shared props, errors, money. serde only, no web framework. |
-| [`xitekit-laravel-rust`](crates/xitekit-laravel-rust) | Glue for [laravel-rust](https://github.com/laravel/rust-framework) 0.2: render through its Inertia middleware (`auth` layout for auth pages), the `xk` shared prop, 403/404/422 mapping, the `FormValues` middleware for the `{values}` save body. |
+| [`xitekit-laravel-rust`](crates/xitekit-laravel-rust) | Glue for [laravel-rust](https://github.com/laravel/rust-framework) 0.2: render through its Inertia middleware (`auth` layout kind for auth pages), the `xk` shared prop, 403/404/422 mapping, the `FormValues` middleware for the `{values}` save body, and a password-safe `TrimStrings`. |
 | [`examples/demo`](examples/demo) | Demo app: login, logout, forgot/reset, profile, a protected dashboard (stat cards, table widgets) and a table page. |
 
 ## Usage
@@ -32,10 +34,11 @@ use laravel::prelude::*;
 use xitekit_core::{Column, Dashboard, Layout, Page, SharedProps, Table, TableData, Widget, auth};
 use xitekit_laravel_rust::render;
 
-// The login page, a spec `auth.login` form posting to /_xk/auth/login.
+// The login page, a spec `auth.login` form posting to /_xk/auth/login, with a
+// "forgot password" link (`register` is the other one).
 #[laravel::auth::page(login)]
 pub async fn show_login() -> inertia::Page {
-    render(Page::form(auth::login()))
+    render(Page::form(auth::login().links(auth::AuthLinks::new().forgot("/forgot-password"))))
 }
 
 // A dashboard. `.can("perm")` entries are resolved for the user, server-side.
@@ -60,15 +63,35 @@ async fn share(&self, request: &Request) -> laravel::Result<Props> {
 }
 ```
 
-Register `inertia::middleware(HandleInertiaRequests)` in the `web` group as usual, and wrap the
+Register `inertia::middleware(HandleInertiaRequests)` in the `web` group as usual, wrap the
 xitekit form endpoints (`/_xk/auth/*`, `/_xk/profile*`, `/_xk/table/*/buttons/*`) in
-`xitekit_laravel_rust::FormValues`. See [`examples/demo/src`](examples/demo/src) for the whole
-setup.
+`xitekit_laravel_rust::FormValues`, and replace the global `TrimStrings`:
 
-Every page is the `Xitekit` component with the props `schema` (the form, table or dashboard),
-`xk` (shared) and `errors`. A table page also sends its rows in the prop `table`; dashboard
-table widgets carry theirs inside `schema`. `render` sets `xk.layout` to `auth` for `auth.*`
-preset forms, whatever the middleware shares (spec D15).
+```rust
+Application::configure().with_middleware(|middleware, _| {
+    // Passwords are posted as `{values: {password}}`; the default `TrimStrings` would trim
+    // them before `FormValues` moves them to the top level.
+    middleware.replace(xitekit_laravel_rust::trim_strings());
+});
+```
+
+`trim_strings()` leaves `values.password`, `values.password_confirmation`,
+`values.current_password` (and the `currentPassword` spellings) untouched;
+`trim_strings_except([..])` adds other password inputs. See
+[`examples/demo/src`](examples/demo/src) for the whole setup.
+
+Every page is the `Xitekit` component (spec D16, `page.schema.json`) with the props `schema`
+(the form, table or dashboard), `xk` (shared) and `errors`. A table page also sends its rows in
+the prop `data`; dashboard table widgets carry theirs inside `schema`.
+
+`auth.*` preset forms use the `auth` layout and `profile.*` presets the `app` layout (D18).
+`render` sets the page prop `xk.layout.kind`, which Inertia merges into the shared `xk`: brand,
+`showLocaleSwitcher`, `showThemeToggle` and the rest of `xk` stay as shared. For that, share
+`xk` as a plain prop (`xitekit_laravel_rust::share`, not lazy, deferred, merge or once). The
+merge cannot remove keys, and the `auth` layout forbids `topbar`, `showNotifications` and
+`collapsibleSidebar`: don't share them on auth pages, or give the page its whole `xk` with
+`Page::shared(shared)`, which applies `SharedProps::for_page` (same merge, minus the forbidden
+keys). See [`docs/laravel-rust-gaps.md`](docs/laravel-rust-gaps.md), gap 10.
 
 ### Permissions
 
@@ -76,25 +99,36 @@ Entries take `.can("admin.items.manage")`, `.visible_if(bool)` (and fields also
 `.disabled_unless(bool)` / `.readonly_unless(bool)`). Call `.authorize(&perms)` with anything
 that implements `xitekit_core::Permissions` (your user, a set of codes, a closure) before
 rendering. Hidden entries are removed; serializing an unresolved `.can` fails instead of
-leaking the entry. This only shapes the UI: endpoints must still check policies.
+leaking the entry. A hidden column is gone from the rows' cells, `sort` and `search` too, and
+gated fields inside commands are resolved with the command. This only shapes the UI: endpoints
+must still check policies.
+
+### Links
+
+Every link (menu, breadcrumbs, back, cells, row links, stats, commands, brand, avatar, auth
+links, `AuthResponse.redirect`) is an `xitekit_core::Href`, checked against
+`common.schema.json#/$defs/href`: a path (`/x`, not `//x` or `/\x`), `?query`, `#fragment`,
+`http(s)://`, `mailto:` or `tel:`, with no whitespace or control characters. Anything else
+(`javascript:`, `data:`, ...) fails serialization (`check_href`, `Href::parse`).
 
 ### Numbers and money
 
-JSON numbers are safe integers only (|n| ≤ 2^53 − 1). Integers beyond that become strings where
-the schema allows them (keys, cell values, stat values); `rust_decimal::Decimal` becomes a plain
-decimal string; there are no conversions from `f64`. Free-form JSON (form `values`, `attrs`,
-`fill`, ...) and counters are checked when serialized: a fraction or unsafe integer fails
-serialization instead of reaching the client. See `xitekit_core::number`.
+JSON numbers are safe integers only (|n| ≤ 2^53 − 1), and every figure has one encoding
+(spec D19): an integer is a JSON number, a fraction a canonical decimal string (`"3.75"`, never
+`"3.750"`, and never `"128"` or `"128.0"` for an integer). `xitekit_core::number::figure` turns a
+`rust_decimal::Decimal` into that form; cell values, stat values and deltas use it. There are no
+conversions from `f64`. Free-form JSON (form `values`, `attrs`, `fill`, ...) and counters are
+checked when serialized: a fraction or unsafe integer fails serialization instead of reaching
+the client. Text field `min`, `max` and `step` follow D19 as well; the pinned
+`field.schema.json` still types them `number`, so a fractional bound is a decimal string the
+schema does not accept yet (spec open question 10).
 
-`Money { amount: rust_decimal::Decimal, currency }` serializes as
-`{"amount": "<decimal string>", "currency": "UAH"}`.
-
-### Features
-
-- `provisional-auth-links`: `links: {forgot?, register?}` on auth forms
-  (`auth::login().links(AuthLinks::new().forgot("/forgot-password"))`). Spec 0.3.0-alpha.0 has no
-  wire key for these URLs and its form schema is closed, so such forms do not validate against
-  the pinned spec; off by default.
+`Money` serializes as `{"amount": "<decimal string>", "currency": "UAH"}` with the amount at the
+currency's ISO 4217 minor unit (`"12.50"` UAH, `"1250"` JPY, `"1.250"` IQD; spec S4). The
+minor-unit table is embedded (`ISO_4217_EDITION`, same data as the spec's vectors);
+`Currency::new` rejects unknown codes and codes without a minor unit (`XXX`, `XAU`, `XDR`, ...).
+`Money::new` fails when the amount needs rounding, `Money::round` rounds half to even, and
+`Money::with_precision` sets the scale a column or field declares with `precision`.
 
 ## Demo
 
@@ -105,6 +139,8 @@ cargo run -p xitekit-demo        # http://127.0.0.1:8000/login
 ```
 
 Demo users (synthetic): `admin@example.test` and `viewer@example.test`, password `password`.
+The demo keeps sessions and "remember me" tokens in memory (`SESSION_DRIVER=memory`), so a
+restart logs everyone out; `APP_DEBUG=true` in `.env.example` is for local use only.
 `/dashboard` shows stat cards, an embedded table widget and, for the admin, a revenue stat and a
 lazy table widget (`/_xk/dashboard/dashboard/widgets/top-items`). The viewer lacks
 `admin.items.manage`: those widgets and the admin menu are absent, and `/admin/items`, the lazy

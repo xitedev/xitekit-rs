@@ -4,8 +4,8 @@
 
 ### Added
 
-- Spec pin: `spec.lock` (xitekit-spec 0.3.0-alpha.0, head of spec PR #3 before merge; first
-  pinned at 0.2.0-alpha.0), `vendor/xitekit-spec/` (schema, fixtures, `SPEC_VERSION`),
+- Spec pin: `spec.lock` (xitekit-spec 0.3.0-alpha.0 at `1327f63`, head of spec PR #3 before
+  merge, to be re-pinned after it merges; first pinned at 0.2.0-alpha.0), `vendor/xitekit-spec/` (schema, fixtures, `SPEC_VERSION`),
   `scripts/sync-spec.sh` and `scripts/check-spec.sh`.
 - `xitekit-core`: serde types and builders for forms (text, textarea, boolean, select,
   checkbox, radio fields), auth presets (login, forgot/reset password, profile, profile
@@ -16,10 +16,9 @@
 - Dashboards (`kind: dashboard`): stat widgets (safe integer, decimal string or money values;
   deltas with direction, tone and unit) and table widgets (embedded or lazy under `/_xk/`),
   gated per widget; unique widget and table ids enforced.
-- `auth` layout: `Page::layout`, `SharedProps::for_page`, and `render` in
+- `auth` layout: `Page::layout_kind`, `SharedProps::for_page`, and `render` in
   `xitekit-laravel-rust` force it for `auth.*` presets.
 - Safe-integer numbers on the wire (`xitekit_core::number`).
-- `provisional-auth-links` feature: `links` on auth forms (not in the spec yet).
 - `xitekit-laravel-rust`: `render` through laravel-rust's Inertia middleware, `share` for the
   `xk` prop, `forbidden` / `not_found` / `invalid` errors, `FormValues` middleware.
 - `examples/demo`: session-guard login (rate limited), logout, forgot/reset, profile pages, a
@@ -29,3 +28,45 @@
   invalid fixtures rejected; a deferred-fixture list.
 - CI: fmt, clippy, test, MSRV 1.99, cargo-deny (licenses), check-spec, scrub.
 - Docs: `docs/laravel-rust-gaps.md`.
+
+### Changed (review round 1 of PR #1)
+
+- Re-pinned to spec `1327f63` and followed D16–D19: page props `schema`, `data` (table rows,
+  was `table`), `xk`, `errors`, validated against `page.schema.json`; `auth.*` pages in the
+  `auth` layout (`Layout::for_auth`), `profile.*` pages in `app`; one encoding per figure
+  (`number::Figure`, `figure`); non-empty dashboard titles and labels, `span` within
+  `grid.cols`, table widget `features`.
+- Auth `links: {forgot?, register?}` per `form.schema.json`; the `provisional-auth-links`
+  feature is removed.
+- `xitekit-laravel-rust::render` merges only `xk.layout.kind` into the shared `xk` instead of
+  replacing `xk.layout`; `SharedProps::for_page` keeps brand and switches the same way.
+- Money amounts at the currency's ISO 4217 minor unit (embedded table, `ISO_4217_EDITION`);
+  `Currency::new` rejects unknown and N.A. codes; `Money::new` is fallible, `Money::round`
+  rounds half to even.
+- Text field `min`, `max` and `step` are `Figure`s: fractions as canonical decimal strings.
+- Wire enums and the builder-made structs are `#[non_exhaustive]`; `TableWidgetResponse::new`.
+- `ValidationError` with no errors, a bracket key or an empty message fails to serialize.
+- CI: the MSRV job checks all targets.
+
+### Fixed
+
+- A column hidden by `.can()` / `.visible_if()` is removed from every row's cells,
+  `sort.allowed` / `sort.default` and `search` (table pages, table widgets, lazy widget
+  responses); a table without visible columns fails to serialize.
+- `.can()` / `.visible_if()` on fields inside commands are enforced (`Command::authorize`).
+- Passwords posted as `{values: {password}}` are no longer trimmed:
+  `xitekit_laravel_rust::trim_strings()` replaces the global `TrimStrings`.
+- Every href is checked against the spec's href rule (`Href`, `check_href`) and fails closed;
+  lazy widget URLs and form and table endpoints are checked segment by segment (no `.`, `..`,
+  empty or percent-encoded segments).
+- Menu groups without visible entries are hidden even when built empty.
+- Demo: server-side (memory) sessions, working "remember me", the forgot-password message as a
+  toast, and the Items stat links to `/admin/items` only for users who may open it.
+
+### Added (review round 1)
+
+- `xitekit-laravel-rust`: `trim_strings`, `trim_strings_except`, `PASSWORD_VALUES`,
+  `LAYOUT_KIND_PROP`; adapter integration tests (password trimming, dotted `xk` merge,
+  403/404/422 bodies, 500 for an unresolved gate).
+- `xitekit-core`: `Href`, `InvalidHref`, `check_href`, `ErrorMessages`, `TableFeatures`,
+  `DEFAULT_GRID_COLS`, `MoneyErrorKind`, `ISO_4217_EDITION`, `ValidationError::problem`.
