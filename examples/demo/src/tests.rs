@@ -802,7 +802,8 @@ async fn the_items_table_applies_its_query_and_reports_the_rest() {
 
 /// Round 3 N2 sibling: the lazy widget enables no `features`, so each table parameter on its
 /// URL is ignored with reason `disabled`, in query-string order (D17), and the rows stay the
-/// same.
+/// same. Round 4 N1: the legacy `filter` string is not a table parameter, so it is `unknown`
+/// (decisions S9), as on the table page.
 #[laravel::test]
 async fn the_lazy_widget_reports_its_query_as_disabled() {
     let app = demo();
@@ -836,7 +837,7 @@ async fn the_lazy_widget_reports_its_query_as_disabled() {
             {"param": "search[name]", "reason": "disabled"},
             {"param": "strict", "value": "1", "reason": "disabled"},
             {"param": "filter[status]", "reason": "disabled"},
-            {"param": "filter", "value": "a:1", "reason": "disabled"},
+            {"param": "filter", "value": "a:1", "reason": "unknown"},
             {"param": "perPage", "value": "9", "reason": "disabled"},
         ])
     );

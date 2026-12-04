@@ -439,15 +439,17 @@ impl TableQuery {
     }
 
     /// The table parameters of `query` (`page`, `perPage`, `sort`, `search`, `strict`,
-    /// `filter`, `search[..]`, `filter[..]`), each ignored with reason `disabled`: a table
-    /// widget without `features` reads none of them. Values are echoed for unbracketed ones.
+    /// `search[..]`, `filter[..]`), each ignored with reason `disabled`: a table widget without
+    /// `features` reads none of them. The legacy `filter` string is not a table parameter, so
+    /// it is `unknown`, as on any table (decisions S9). Values are echoed for unbracketed ones.
     fn all_disabled(query: &[(String, String)]) -> Vec<IgnoredParam> {
         query
             .iter()
             .filter_map(|(param, value)| {
                 let disabled = IgnoredParam::new(param, IgnoreReason::Disabled);
-                if ["page", "perPage", "sort", "search", "strict", "filter"]
-                    .contains(&param.as_str())
+                if param == "filter" {
+                    Some(IgnoredParam::new(param, IgnoreReason::Unknown).value(value))
+                } else if ["page", "perPage", "sort", "search", "strict"].contains(&param.as_str())
                 {
                     Some(disabled.value(value))
                 } else if ["search[", "filter["]

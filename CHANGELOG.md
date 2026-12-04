@@ -188,3 +188,7 @@
 - `TableMeta::paginate` caps `page`, `perPage` and `total` at `MAX_SAFE_INTEGER` (`lastPage`
   follows), so a page number taken from a query always serializes; it no longer fails at
   render time above 2^53 − 1.
+- Demo: the items table reads `page` and `perPage` as decimal digits from 1 to 2^53 − 1; a
+  larger page number is unusable like `abc` (page 1) instead of a 500.
+- Demo: the lazy `top-items` widget reports the legacy `filter` string as `unknown`, as the
+  table page does (decisions S9), not `disabled`.
