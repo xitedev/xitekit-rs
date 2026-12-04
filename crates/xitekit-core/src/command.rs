@@ -37,6 +37,7 @@ wire_enum! {
 /// `.visible_if(..)` so they are left out. The server re-checks the policy on every call.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct Command {
     /// Key.
     pub key: String,

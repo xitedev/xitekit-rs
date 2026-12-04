@@ -91,7 +91,9 @@ fn page_roundtrip(value: &Value) -> Result<Value, String> {
     let props = page
         .to_props()
         .map_err(|e| format!("serialize props: {e}"))?;
-    serde_json::to_value(xk::Envelope { props, ..envelope }).map_err(|e| format!("serialize: {e}"))
+    let mut envelope = envelope;
+    envelope.props = props;
+    serde_json::to_value(envelope).map_err(|e| format!("serialize: {e}"))
 }
 
 /// Which Rust type covers the fixtures of a schema (or of one `$defs` entry).

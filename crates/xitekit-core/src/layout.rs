@@ -20,6 +20,7 @@ wire_enum! {
 /// Brand in the layout.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct Brand {
     /// Name.
     pub title: String,
@@ -34,6 +35,7 @@ pub struct Brand {
 /// Topbar item.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct TopbarItem {
     /// Identifier.
     pub id: String,
@@ -257,6 +259,7 @@ impl From<Layout> for LayoutWire {
 /// Per-page breadcrumbs and explicit back link (`layout.schema.json#/$defs/page`).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct PageChrome {
     /// Breadcrumbs.
     pub breadcrumbs: Vec<Breadcrumb>,

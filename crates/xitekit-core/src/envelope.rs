@@ -8,6 +8,7 @@ use crate::number::checked;
 /// Extra protocol keys (`flash`, `deferredProps`, ...) are allowed and kept.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub struct Envelope {
     /// Page component.
     pub component: String,

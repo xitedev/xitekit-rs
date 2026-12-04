@@ -242,6 +242,7 @@ pub type Can = BTreeMap<String, bool>;
 /// Breadcrumb `{title, href?}`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct Breadcrumb {
     /// Text.
     pub title: String,
@@ -271,6 +272,7 @@ impl Breadcrumb {
 /// Explicit back link `{href}`; pages use `Option<Back>` where `None` is `null`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct Back {
     /// Target.
     pub href: Href,
@@ -279,6 +281,7 @@ pub struct Back {
 /// Badge `{text, color?}`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct Badge {
     /// 1..=32 characters.
     pub text: String,
@@ -307,6 +310,7 @@ impl Badge {
 /// Choice for select, checkbox, radio and async options.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct SelectOption {
     /// String, integer or boolean.
     #[serde(serialize_with = "checked")]
@@ -363,6 +367,7 @@ wire_enum! {
 /// How a sensitive value is masked before it leaves the server.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct Mask {
     /// Mask kind.
     pub kind: MaskKind,
@@ -374,6 +379,7 @@ pub struct Mask {
 /// Confirmation dialog shown before a command runs.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct ConfirmDialog {
     /// Title.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -394,6 +400,7 @@ pub struct ConfirmDialog {
 /// `confirm`: a message, or a dialog.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
+#[non_exhaustive]
 pub enum Confirm {
     /// Plain message.
     Message(String),
@@ -470,6 +477,7 @@ wire_enum! {
 /// Modal and drawer presentation (§8.7).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct ModalOptions {
     /// Modal or drawer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -512,6 +520,7 @@ wire_enum! {
 /// Reference to a form opened by id.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct FormRef {
     /// Form identifier.
     pub form: String,
@@ -548,6 +557,7 @@ impl FormRef {
 /// Navigate to a URL or emit a named client event.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub enum ClientAction {
     /// `{url}`.
     Url(Href),
@@ -558,6 +568,7 @@ pub enum ClientAction {
 /// Opaque server-signed handle for locked state.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct LockedState {
     /// Token.
     pub token: String,
@@ -569,6 +580,7 @@ pub struct LockedState {
 /// Stored file or image.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct Media {
     /// Id.
     pub id: Key,

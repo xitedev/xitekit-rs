@@ -13,6 +13,7 @@ use crate::serde_util::{present, wire_enum};
 /// The signed-in user as pages see it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct SharedUser {
     /// Key.
     pub id: Key,
@@ -62,6 +63,7 @@ wire_enum! {
 /// Flash toast in `xk.notify`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct Toast {
     /// Server id.
     pub id: String,
@@ -113,6 +115,7 @@ impl Toast {
 /// Notification polling settings.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct NotificationSettings {
     /// Poll interval, at least 1000 ms.
     #[serde(
@@ -129,6 +132,7 @@ pub struct NotificationSettings {
 /// One entry of `xk.locales`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct LocaleOption {
     /// Code, e.g. `uk`.
     pub code: String,
@@ -139,6 +143,7 @@ pub struct LocaleOption {
 /// `props.xk`, already filtered for the current actor.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct SharedProps {
     /// Menu tree.
     #[serde(default, skip_serializing_if = "Option::is_none")]

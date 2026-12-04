@@ -63,6 +63,7 @@ wire_enum! {
 /// The edited model `{key, label?, updatedAt?}`. Preset forms have none.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct FormModel {
     /// Key.
     pub key: Key,
@@ -77,6 +78,7 @@ pub struct FormModel {
 /// Page options of a `mode: page` form.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct FormPage {
     /// Where to go after saving.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -96,6 +98,7 @@ pub struct FormPage {
 /// Submit button.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct Submit {
     /// Label.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -114,6 +117,7 @@ pub struct Submit {
 /// its value is left out of `values` (§6a.6).
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct Form {
     /// `$v`.
     #[serde(rename = "$v")]

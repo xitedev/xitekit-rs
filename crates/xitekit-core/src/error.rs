@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 /// not carry data the actor may not see.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct ErrorBody {
     /// Message.
     pub message: String,
@@ -39,6 +40,7 @@ pub fn not_found() -> ErrorBody {
 /// `filter.status`) and at least one message per key.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct ValidationError {
     /// Summary.
     #[serde(default, skip_serializing_if = "Option::is_none")]

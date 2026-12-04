@@ -26,6 +26,7 @@ wire_enum! {
 /// Sorting.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct TableSort {
     /// Default sort expression, e.g. `-id`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -47,6 +48,7 @@ wire_enum! {
 /// Pagination.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct Pagination {
     /// Rows per page (1..=500).
     pub per_page: u32,
@@ -61,6 +63,7 @@ pub struct Pagination {
 /// Toolbar and row buttons.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct TableButtons {
     /// Toolbar (`scope: global`).
     #[serde(
@@ -95,6 +98,7 @@ fn some_visible<S: serde::Serializer>(
 /// visible column fails to serialize (`columns` needs at least one entry).
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct Table {
     /// `$v`.
     #[serde(rename = "$v")]

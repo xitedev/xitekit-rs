@@ -78,6 +78,7 @@ impl From<bool> for Scalar {
 /// Raw cell value `v`: scalar, money, phone, list of scalars, or `null`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
+#[non_exhaustive]
 pub enum CellValue {
     /// `null`.
     Null,
@@ -106,6 +107,7 @@ impl From<Money> for CellValue {
 /// Popover text or `{title?, text}`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
+#[non_exhaustive]
 pub enum Popover {
     /// Text.
     Text(String),
@@ -122,6 +124,7 @@ pub enum Popover {
 /// Quick filter applied from a cell.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct CellFilter {
     /// Filter name.
     pub name: String,
@@ -133,6 +136,7 @@ pub struct CellFilter {
 /// Many-relation item.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct CellItem {
     /// Label.
     pub label: String,
@@ -150,6 +154,7 @@ pub struct CellItem {
 /// One cell: structured JSON, never HTML (§2.1, §8.2).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct Cell {
     /// Raw value; `Some(CellValue::Null)` is `null`.
     #[serde(
@@ -293,6 +298,7 @@ impl Cell {
 /// One row.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct Row {
     /// Key.
     pub key: Key,
@@ -343,6 +349,7 @@ impl Row {
 /// Range filter value; at least one bound.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct Range {
     /// Lower bound: a safe integer or a string (dates, decimals).
     #[serde(
@@ -363,6 +370,7 @@ pub struct Range {
 /// Typed filter state: scalar, list or range.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
+#[non_exhaustive]
 pub enum FilterValue {
     /// Scalar.
     Scalar(Scalar),
@@ -375,6 +383,7 @@ pub enum FilterValue {
 /// Effective search state; all keys always present.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct SearchState {
     /// Global term.
     pub term: String,
@@ -387,6 +396,7 @@ pub struct SearchState {
 /// Selection state (`selection.schema.json`).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct Selection {
     /// Selected rows.
     #[serde(serialize_with = "safe_u64")]
@@ -415,6 +425,7 @@ wire_enum! {
 /// A dropped query parameter.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct IgnoredParam {
     /// Query key as sent.
     pub param: String,
@@ -428,6 +439,7 @@ pub struct IgnoredParam {
 /// Effective table state after the server applied the query.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct TableMeta {
     /// Current page (from 1).
     #[serde(serialize_with = "safe_u64")]
@@ -483,6 +495,7 @@ impl TableMeta {
 /// `table.rows` and `table.meta`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct TableData {
     /// Rows.
     pub rows: Vec<Row>,

@@ -44,6 +44,7 @@ wire_enum! {
 /// Related columns searched through `EXISTS`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct SearchRelation {
     /// Relation path.
     pub path: String,
@@ -54,6 +55,7 @@ pub struct SearchRelation {
 /// SearchSpec of a table or async select.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct SearchSpec {
     /// Search on or off.
     pub enabled: bool,

@@ -71,6 +71,7 @@ wire_enum! {
 /// the schema.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct Field {
     /// `type`.
     #[serde(rename = "type")]

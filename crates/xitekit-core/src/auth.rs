@@ -40,6 +40,7 @@ pub const PROFILE_PASSWORD: &str = "/_xk/profile/password";
 /// Successful auth step: where to go next (`auth.schema.json#/$defs/response`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct AuthResponse {
     /// Target.
     pub redirect: crate::Href,

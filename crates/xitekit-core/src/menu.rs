@@ -19,6 +19,7 @@ wire_enum! {
 /// A link.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct MenuItem {
     /// Identifier.
     pub id: String,
@@ -112,6 +113,7 @@ impl MenuItem {
 /// A group of entries.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct MenuGroup {
     /// Identifier.
     pub id: String,
@@ -172,6 +174,7 @@ impl MenuGroup {
 /// A divider.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct MenuDivider {
     /// Identifier.
     pub id: String,
@@ -194,6 +197,7 @@ impl MenuDivider {
 /// A menu entry.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum MenuEntry {
     /// Link.
     Item(MenuItem),

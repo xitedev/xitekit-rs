@@ -526,7 +526,7 @@ fn lazy_table_widget_and_its_response() {
     );
 
     let (table, data) = recent_orders();
-    let response = to_json(&TableWidgetResponse { table, data });
+    let response = to_json(&TableWidgetResponse::new(table, data));
     assert_eq!(
         response,
         fixture("dashboard/defs/tableWidgetResponse/valid/recent-orders.json")
@@ -781,10 +781,7 @@ fn hidden_columns_never_reach_the_wire() {
     let widget = to_json(&Dashboard::new("d").widget(Widget::table("w", denied.clone(), data())));
     assert!(!leaks(&widget), "{widget}");
     assert_valid("dashboard", None, &widget);
-    let response = to_json(&TableWidgetResponse {
-        table: denied,
-        data: data(),
-    });
+    let response = to_json(&TableWidgetResponse::new(denied, data()));
     assert!(!leaks(&response), "{response}");
     assert_valid("dashboard", Some("tableWidgetResponse"), &response);
 

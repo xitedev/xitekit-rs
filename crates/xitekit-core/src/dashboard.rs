@@ -67,7 +67,6 @@ wire_enum! {
 
 wire_enum! {
     /// Direction of a [`StatDelta`]; it carries the sign of the change.
-    #[non_exhaustive]
     pub enum Direction {
         /// Rising.
         Up = "up",
@@ -80,7 +79,6 @@ wire_enum! {
 
 wire_enum! {
     /// Whether a change is good or bad, independently of its direction (`$defs/tone`).
-    #[non_exhaustive]
     pub enum Tone {
         /// Good.
         Success = "success",
@@ -97,7 +95,6 @@ wire_enum! {
 
 wire_enum! {
     /// Unit of a [`StatDelta`] value other than the stat's own.
-    #[non_exhaustive]
     pub enum DeltaUnit {
         /// The value is a percentage (`"12.5"` is 12.5 %).
         Percent = "percent",
@@ -1026,6 +1023,7 @@ impl<'de> Deserialize<'de> for Widget {
 /// bare body, 403/404 with the S3 bodies.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct TableWidgetResponse {
     /// Table schema.
     pub table: Table,
@@ -1062,6 +1060,7 @@ impl Serialize for TableWidgetResponse {
 /// `grid`: the number of columns every widget `span` is measured in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct Grid {
     /// 1–12.
     pub cols: u8,

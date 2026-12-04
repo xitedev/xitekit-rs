@@ -62,6 +62,7 @@ wire_enum! {
 /// `formatOptions` of a `text` column.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct TextFormatOptions {
     /// CLDR date/time pattern.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -96,6 +97,7 @@ wire_enum! {
 /// Composable column decoration.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+#[non_exhaustive]
 pub enum Decoration {
     /// Copy to clipboard.
     Copy,
@@ -143,6 +145,7 @@ wire_enum! {
 /// A table column.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
 pub struct Column {
     /// `type`.
     #[serde(rename = "type")]

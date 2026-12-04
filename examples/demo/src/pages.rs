@@ -248,7 +248,7 @@ pub async fn top_items(
         })
         .collect();
     let data = TableData::new(rows, TableMeta::paginate(1, 3, 3).sort("-price"));
-    Ok(Json(TableWidgetResponse { table, data }))
+    Ok(Json(TableWidgetResponse::new(table, data)))
 }
 
 /// `GET /admin/items`: the items table page, behind the `manage` policy (403 for the viewer).
