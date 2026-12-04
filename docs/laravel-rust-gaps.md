@@ -1,6 +1,6 @@
 # laravel-rust gaps
 
-Where laravel-rust 0.2.0 and the xitekit contract (spec 0.2.0-alpha.0, renderer `xitekit-vue`) don't
+Where laravel-rust 0.2.0 and the xitekit contract (spec 0.3.0-alpha.0, renderer `xitekit-vue`) don't
 line up, and what this repository does about each. Evidence paths are inside the published crates
 (`~/.cargo/registry/src/index.crates.io-*/<crate>-0.2.0/src/...`), as `file:line`.
 
@@ -112,3 +112,18 @@ line up, and what this repository does about each. Evidence paths are inside the
 - **Evidence.** `laravel-rust-http-0.2.0/src/head/config.rs:28` (`inertia_prop: "head"`).
 - **Here.** Nothing to do: the renderer ignores unknown props and `schema` / `xk` / `errors` are
   untouched.
+
+## Behaviour this repository relies on
+
+Not gaps, but framework behaviour that `xitekit-laravel-rust` depends on; a change here would
+break it.
+
+- **Dotted page props merge into shared props.** For `auth.*` preset forms, `render` adds the
+  page prop `xk.layout`. inertia-laravel-rust combines the shared props with the page's own
+  (`inertia-laravel-rust-0.1.1/src/props/resolver.rs:72-75`), then unpacks dotted keys into
+  nested props, keeping the siblings of a plain shared object
+  (`resolver.rs:413-455`, "existing siblings survive"). So `xk.layout` replaces only the layout;
+  `locale`, `i18n`, `user` and the rest of the shared `xk` stay.
+- **`share` runs before the handler.** `HandleInertiaRequests::share` is awaited before the
+  route runs (`laravel-rust-http-0.2.0/src/inertia/mod.rs:698`), so a handler cannot change the
+  shared props it produced; the page prop above is the way to override them per page.

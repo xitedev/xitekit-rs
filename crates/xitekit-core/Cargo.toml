@@ -1,6 +1,6 @@
 [package]
 name = "xitekit-core"
-description = "Serde types and builders for the xitekit JSON contract (forms, auth presets, tables, layout, errors). Framework-free."
+description = "Serde types and builders for the xitekit JSON contract (forms, auth presets, tables, dashboards, layout, errors). Framework-free."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
