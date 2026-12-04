@@ -4023,6 +4023,7 @@ dependencies = [
 name = "xitekit-laravel-rust"
 version = "0.0.0"
 dependencies = [
+ "jsonschema",
  "laravel-rust",
  "serde_json",
  "xitekit-core",

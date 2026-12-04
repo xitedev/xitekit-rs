@@ -19,6 +19,14 @@
 //!   `Valid<T>` reads the field names directly and reports errors under them.
 //! - [`trim_strings`] replaces the global `TrimStrings` so passwords posted inside `values` keep
 //!   their whitespace.
+//! - [`PageForm`] answers the submits of page forms as spec D20, D22 and D23 require: 303 for
+//!   Inertia visits (errors in the next visit, one message per key), 422 or `{redirect}` JSON
+//!   for JSON clients, and only same-origin targets.
+//! - [`RequireXitekitHeader`] answers `400` before routing to a plain request under `/_xk/`
+//!   without `X-Xitekit: 1` (spec D24); Inertia visits pass.
+//!
+//! laravel-rust also shares its document head as the Inertia prop `head` on full visits, which
+//! `page.schema.json` does not list (`docs/laravel-rust-gaps.md`).
 //!
 //! `Auth::attempt(login, &password)` does not read the request: the handler passes the values
 //! it validated, and a failed attempt is a 422 on the user type's `LOGIN_FIELD` (`email` by
@@ -217,13 +225,32 @@ where
 }
 
 /// Route middleware for the submit endpoint of a page-mode form (every `auth.*` and
-/// `profile.*` preset, and any `mode: page` form): a failed submit answers as spec D20 requires.
+/// `profile.*` preset, and any `mode: page` form): submits answer as spec D20 and D22 require.
+///
+/// A failed submit:
 ///
 /// - An Inertia visit (`X-Inertia`) gets `303 See Other` with `Location` set to the page that
 ///   shows the form (`page`, never the endpoint and never the `Referer`), and the errors are
-///   flashed for the next visit, where they arrive in `props.errors`. No input is flashed, so no
+///   flashed for the next visit, where they arrive in `props.errors` with one message per key
+///   (D23: several messages of a key are joined with a space, and they always go to the
+///   default error bag, so `props.errors` is `{key: message}`). No input is flashed, so no
 ///   password comes back (there is no old-input prop either).
-/// - Any other request gets `422` with `validation-error.schema.json`.
+/// - Any other request gets `422` with `validation-error.schema.json` (lists per key).
+///
+/// A successful submit is a redirect from the handler (`Redirect::to(..)`):
+///
+/// - An Inertia visit gets it as `303 See Other` (a `301`, `302`, `307` or `308` is changed;
+///   D22: an Inertia submit is never answered `302`).
+/// - Any other request (a JSON client, which sends `X-Xitekit: 1`) gets `200` with
+///   `auth.schema.json#/$defs/response`, `{"redirect": target}`, never a redirect (D22). The
+///   cookies of the redirect (session, remember me) are kept.
+/// - The target must be same-origin (a `localHref`, or this request's origin followed by
+///   one) and not the endpoint itself; any other redirect becomes a `500`, so an off-site
+///   target never reaches the client.
+///
+/// For a page form without a preset, answer JSON clients yourself with a
+/// [`xitekit_core::SaveResponse`]: only redirects are rewritten. Leave Inertia's
+/// `all_errors` off, so `props.errors` keeps one string per key.
 ///
 /// It needs [`page_form_errors`] registered with the error handler, which does the rendering:
 ///
@@ -331,8 +358,56 @@ impl Middleware for PageForm {
             self.page.clone()
         };
         request.extensions_mut().insert(PageFormPage(page));
-        Ok(next.run(request).await)
+        let inertia = request.header("x-inertia").is_some();
+        let origin = request.origin();
+        let endpoint = request.path().to_owned();
+        let response = next.run(request).await;
+        Ok(answer_page_form(response, inertia, &origin, &endpoint))
     }
+}
+
+/// D22: a redirect from a page-form endpoint is a `303` for an Inertia visit and
+/// `{"redirect": target}` for any other client; an off-site target or the endpoint itself is
+/// refused.
+fn answer_page_form(response: Response, inertia: bool, origin: &str, endpoint: &str) -> Response {
+    use laravel::http::header::{CONTENT_LENGTH, CONTENT_TYPE, LOCATION};
+
+    let status = response.status();
+    if !matches!(status.as_u16(), 301..=303 | 307 | 308) {
+        return response;
+    }
+    let target = response
+        .headers()
+        .get(LOCATION)
+        .and_then(|location| location.to_str().ok())
+        .and_then(|location| {
+            LocalHref::parse(location)
+                .ok()
+                .or_else(|| same_origin_target(location, origin))
+        })
+        .filter(|target| {
+            let path_end = target.find(['?', '#']).unwrap_or(target.len());
+            target[..path_end] != *endpoint
+        });
+    let Some(target) = target else {
+        let body = serde_json::json!({ "message": "Server Error" });
+        return (StatusCode::INTERNAL_SERVER_ERROR, Json(body)).into_response();
+    };
+    if inertia {
+        let mut response = response;
+        *response.status_mut() = StatusCode::SEE_OTHER;
+        if let Ok(location) = target.as_str().parse() {
+            response.headers_mut().insert(LOCATION, location);
+        }
+        return response;
+    }
+    let mut answer = Json(xitekit_core::auth::AuthResponse::redirect(target)).into_response();
+    for (name, value) in response.headers() {
+        if name != LOCATION && name != CONTENT_TYPE && name != CONTENT_LENGTH {
+            answer.headers_mut().append(name.clone(), value.clone());
+        }
+    }
+    answer
 }
 
 /// Register the D20 rendering of failed page-form submits with the error handler (see
@@ -352,10 +427,15 @@ fn render_page_form_error(
 ) -> Response {
     if request.header("x-inertia").is_some() {
         // 303 for every method, so the browser follows with a GET (D20). Only the errors are
-        // flashed: never the input, so no password is echoed.
+        // flashed: never the input, so no password is echoed. One message per key (D23), in
+        // the default bag, so `props.errors` is `{key: message}`.
+        let mut joined = InvalidInput::new().for_form("default");
+        for (key, messages) in error.errors() {
+            joined.add(key.as_str(), xitekit_core::join_messages(messages));
+        }
         return Redirect::to(page.as_str())
             .status(StatusCode::SEE_OTHER)
-            .with_errors(error)
+            .with_errors(joined)
             .into_response();
     }
     let status = if status.is_client_error() {
@@ -416,25 +496,28 @@ fn same_origin_target(url: &str, origin: &str) -> Option<LocalHref> {
     LocalHref::parse(rest).ok()
 }
 
-/// The header every lazy widget load carries: `X-Xitekit: 1` (`docs/dashboard.md`).
+/// The header every plain-JSON call under `/_xk/` carries: `X-Xitekit: 1` (spec D24).
 pub const XITEKIT_HEADER: &str = "x-xitekit";
 
-/// Lazy widget URLs need `X-Xitekit: 1` (`docs/dashboard.md`, "Lazy widget transport"): a
-/// request without it gets `400` with `{"message": "Bad Request"}`, so a plain navigation or a
-/// cross-site link never reaches a widget.
+/// Plain-JSON calls under `/_xk/` need `X-Xitekit: 1` (spec D24: table data, options,
+/// selection, actions, reorder, reveal, form load, resolve, validate, JSON saves, lazy widgets,
+/// palette, notifications, uploads): a request without it gets `400` with
+/// `{"message": "Bad Request"}`, so a plain navigation or a cross-site link never reaches a
+/// handler. Inertia visits (`X-Inertia`, e.g. the submit of a preset form) are let through:
+/// they carry a custom header of their own.
 ///
-/// The spec wants that answer *before routing*, the same for every actor and every URL, so it
-/// reveals nothing. Install it as **global** middleware with the prefix the widget URLs share,
-/// so it runs before the router and an unknown widget URL gets the same `400` as a real one
-/// (as route middleware it would only run on URLs that exist, and an unknown one would get
-/// `404`, which tells them apart):
+/// The spec wants that answer *before routing* and before any access check, the same for every
+/// actor and every URL, so it reveals nothing. Install it as **global** middleware with the
+/// `/_xk/` prefix, so it runs before the router and an unknown URL gets the same `400` as a
+/// real one (as route middleware it would only run on URLs that exist, and an unknown one
+/// would get `404`, which tells them apart):
 ///
 /// ```no_run
 /// use laravel::prelude::*;
 /// use xitekit_laravel_rust::RequireXitekitHeader;
 ///
 /// Application::configure().with_middleware(|middleware, _| {
-///     middleware.append(RequireXitekitHeader::under("/_xk/dashboard/"));
+///     middleware.append(RequireXitekitHeader::under("/_xk/"));
 /// });
 /// ```
 ///
@@ -482,7 +565,9 @@ impl RequireXitekitHeader {
 
 impl Middleware for RequireXitekitHeader {
     async fn handle(&self, request: Request, next: Next) -> laravel::Result<Response> {
-        if self.guards(request.path()) && request.header(XITEKIT_HEADER).map(str::trim) != Some("1")
+        if self.guards(request.path())
+            && request.header("x-inertia").is_none()
+            && request.header(XITEKIT_HEADER).map(str::trim) != Some("1")
         {
             let body = serde_json::json!({ "message": "Bad Request" });
             return Ok((StatusCode::BAD_REQUEST, Json(body)).into_response());
