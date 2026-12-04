@@ -7,8 +7,8 @@
 //! and history encryption work as for any other page.
 //!
 //! - [`render`] turns a [`xitekit_core::Page`] (form, table or dashboard) into an Inertia page
-//!   for the `Xitekit` component, props `schema` (+ `table` rows for table pages), and puts the
-//!   `auth` layout in `xk.layout` for `auth.*` preset forms.
+//!   for the `Xitekit` component, props `schema` (+ `data` rows for table pages), and sets
+//!   `xk.layout.kind` to `auth` for `auth.*` preset forms (`app` for `profile.*`).
 //! - [`share`] builds the `xk` shared prop for `HandleInertiaRequests::share`.
 //! - [`forbidden`], [`not_found`] and [`invalid`] return `laravel::Error`s that the framework's
 //!   error handler renders as the spec bodies: 403 / 404 `{message}`, and 422
@@ -49,29 +49,39 @@ use xitekit_core::{Page, SharedProps, ValidationError};
 /// Name of the shared prop that carries [`SharedProps`].
 pub const SHARED_PROP: &str = "xk";
 
-/// Render a xitekit page with the `Xitekit` Inertia component.
+/// Render a xitekit page with the `Xitekit` Inertia component (D16).
 ///
-/// The page props are `schema` and, for table pages, `table`; the middleware adds the shared
-/// props (`xk`) and `errors`. For an `auth.*` preset form ([`Page::layout`]) the page also
-/// sets the prop `xk.layout` to `{kind: "auth"}`: Inertia merges dotted page props into the
-/// shared `xk`, so the rest of `xk` (locale, i18n, user) is kept and the shared layout is
-/// replaced, as the spec requires for auth pages (D15).
+/// The page props are `schema` and, for table pages, `data` (the rows); the middleware adds
+/// the shared props (`xk`) and `errors`.
 ///
-/// Serializing an entry gated with `.can(..)` that was not resolved with `authorize`, or a
-/// number that is not a safe integer, fails the render with a server error instead of sending
-/// it.
+/// Pages with a required layout ([`Page::layout_kind`]: `auth` for `auth.*` presets (D18),
+/// `app` for `profile.*` presets) also get the page prop `xk.layout.kind`. Inertia merges a
+/// dotted page prop into the shared prop, so only `kind` changes: `brand`,
+/// `showLocaleSwitcher`, `showThemeToggle` and the rest of `xk` (locale, i18n, user) stay as
+/// shared. This needs `xk` to be shared as a plain prop ([`share`]); a lazy, deferred, merge
+/// or once prop is replaced instead of merged.
+///
+/// The merge cannot remove keys. The `auth` layout forbids `topbar`, `showNotifications` and
+/// `collapsibleSidebar`, so a shared layout with any of them makes an `auth.*` page invalid.
+/// Share a layout without them on auth pages, or pass the whole shared props with
+/// [`Page::shared`] (which applies [`SharedProps::for_page`]): a page with `xk` sends it as a
+/// page prop, which replaces the shared `xk`.
+///
+/// Serializing an entry gated with `.can(..)` that was not resolved with `authorize`, an unsafe
+/// link or number, or a page that breaks a spec rule fails the render with a server error
+/// instead of sending it.
 #[track_caller]
 pub fn render(page: Page) -> inertia::Page {
-    let layout = page.layout();
+    let kind = page.layout_kind().filter(|_| page.xk.is_none());
     let rendered = inertia::render(page.component(), page);
-    match layout {
-        Some(layout) => rendered.with(LAYOUT_PROP, layout),
+    match kind {
+        Some(kind) => rendered.with(LAYOUT_KIND_PROP, kind),
         None => rendered,
     }
 }
 
-/// The page prop that overrides the shared layout: `xk.layout`.
-const LAYOUT_PROP: &str = "xk.layout";
+/// The page prop that sets the kind of the shared layout: `xk.layout.kind`.
+pub const LAYOUT_KIND_PROP: &str = "xk.layout.kind";
 
 /// Shared props for `HandleInertiaRequests::share`: `{xk: shared}`.
 #[must_use]
