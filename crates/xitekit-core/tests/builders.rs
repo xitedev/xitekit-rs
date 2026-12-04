@@ -1441,6 +1441,9 @@ fn keys_are_one_path_segment() {
     assert_valid("common", Some("key"), &to_json(&Key::from(u64::MAX)));
 }
 
+/// A made-up value for the D20 tests; never a real credential.
+const SYNTHETIC_SECRET: &str = "Synthetic-Pass-1";
+
 /// D20: a password input is never pre-filled, whatever the form was built from.
 #[test]
 fn password_inputs_are_never_prefilled() {
@@ -1451,11 +1454,11 @@ fn password_inputs_are_never_prefilled() {
         ["current_password", "password", "password_confirmation"]
     );
     for name in &names {
-        let echoed = auth::profile_password().value(name.as_str(), "Synthetic-Pass-1");
+        let echoed = auth::profile_password().value(name.as_str(), SYNTHETIC_SECRET);
         let error = serde_json::to_value(&echoed).unwrap_err().to_string();
         assert!(error.contains(name.as_str()), "{error}");
         // The value itself is never quoted in the error.
-        assert!(!error.contains("Synthetic-Pass-1"), "{error}");
+        assert!(!error.contains(SYNTHETIC_SECRET), "{error}");
         // Cleared again, the form is valid.
         assert_valid("auth", None, &to_json(&echoed.without_password_values()));
     }
@@ -1472,10 +1475,10 @@ fn password_inputs_are_never_prefilled() {
     // A general form's password field follows the same rule, including its confirmation.
     let form = Form::new("f", "/_xk/form/f")
         .field(Field::password("pin").confirmation())
-        .value("pin_confirmation", "Synthetic-Pass-1");
+        .value("pin_confirmation", SYNTHETIC_SECRET);
     assert!(serde_json::to_value(&form).is_err());
     // And a Xitekit page that would echo one fails as a whole.
-    let page = Page::form(auth::login().value("password", "Synthetic-Pass-1"))
+    let page = Page::form(auth::login().value("password", SYNTHETIC_SECRET))
         .shared(SharedProps::guest("en"));
     assert!(page.to_props().is_err());
 }
