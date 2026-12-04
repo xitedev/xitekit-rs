@@ -1,0 +1,480 @@
+//! Form fields (`field.schema.json`).
+//!
+//! Covered field types: `text` (all input types), `textarea`, `boolean`, `select`, `checkbox`,
+//! `radio`. Other types (`async_select`, `datetime`, `time`, `money`, `phone`, `rich_text`,
+//! `markdown`, `key_value`, `file`, `media_gallery`, `tags`, `text_list`, `component`) are
+//! deferred: deserializing them fails instead of dropping keys.
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+use crate::access::{Gate, gate_builders};
+use crate::common::{Can, Mask, SelectOption};
+use crate::serde_util::{present, wire_enum};
+
+wire_enum! {
+    /// Field `type`. Only the covered types are listed.
+    pub enum FieldType {
+        /// Text input; see [`InputType`].
+        Text = "text",
+        /// Multi-line text.
+        Textarea = "textarea",
+        /// Single on/off value.
+        Boolean = "boolean",
+        /// Select.
+        Select = "select",
+        /// Checkbox group.
+        Checkbox = "checkbox",
+        /// Radio group.
+        Radio = "radio",
+    }
+}
+
+wire_enum! {
+    /// `inputType` of a `text` field.
+    pub enum InputType {
+        /// Plain text.
+        Text = "text",
+        /// Email.
+        Email = "email",
+        /// URL.
+        Url = "url",
+        /// Telephone.
+        Tel = "tel",
+        /// Number.
+        Number = "number",
+        /// Password; never trimmed.
+        Password = "password",
+        /// Hidden.
+        Hidden = "hidden",
+        /// Search.
+        Search = "search",
+    }
+}
+
+wire_enum! {
+    /// `variant` of a `boolean` field.
+    pub enum BooleanVariant {
+        /// Switch.
+        Switch = "switch",
+        /// Single checkbox.
+        Checkbox = "checkbox",
+    }
+}
+
+/// One form field (FieldSpec, §8.15).
+///
+/// The struct is flat: type-specific keys are `None` unless set. The type-specific builder
+/// methods document which `type` they belong to; the golden tests validate the output against
+/// the schema.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Field {
+    /// `type`.
+    #[serde(rename = "type")]
+    pub field_type: FieldType,
+    /// Field name, also the key in `values`.
+    pub name: String,
+    /// Label.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    /// Help text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub help: Option<String>,
+    /// Placeholder; `Some(None)` is an explicit `null`.
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub placeholder: Option<Option<String>>,
+    /// Required.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub required: Option<bool>,
+    /// Disabled.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disabled: Option<bool>,
+    /// Read-only (view-only access, §6a.6).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub readonly: Option<bool>,
+    /// Result of displayIf; `false` means not rendered, validated or saved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visible: Option<bool>,
+    /// Width on the 12-column grid.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<u8>,
+    /// CSS utility classes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub class: Option<String>,
+    /// Extra input attributes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attrs: Option<BTreeMap<String, serde_json::Value>>,
+    /// Client-side rule hints.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rules: Option<Vec<String>>,
+    /// Fields whose change triggers resolve.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub depends_on: Option<Vec<String>>,
+    /// Disable until every `dependsOn` field has a value.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disable_until_dependencies_set: Option<bool>,
+    /// Per-field `can` hints.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub can: Option<Can>,
+    /// The underlying value is sensitive.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sensitive: Option<bool>,
+    /// The value is already masked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub masked: Option<bool>,
+    /// Mask.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mask: Option<Mask>,
+    /// The actor may reveal the value.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revealable: Option<bool>,
+    /// Locales of a translatable value; `Some(None)` is `null`.
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub translatable: Option<Option<Vec<String>>>,
+    /// Text before the input; `Some(None)` is `null`.
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub prepend: Option<Option<String>>,
+    /// Text after the input; `Some(None)` is `null`.
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub append: Option<Option<String>>,
+    /// HTML autocomplete token, required on password and email inputs of preset forms.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub autocomplete: Option<String>,
+
+    /// `text`: input type.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input_type: Option<InputType>,
+    /// `text`: number minimum.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min: Option<serde_json::Number>,
+    /// `text`: number maximum.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max: Option<serde_json::Number>,
+    /// `text`: number step.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step: Option<serde_json::Number>,
+    /// `text`: minimum length.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_length: Option<u32>,
+    /// `text`, `textarea`: maximum length.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_length: Option<u32>,
+    /// `text`: server-side value generator.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub generator: Option<String>,
+    /// `text`, `textarea`: trim the value. Always `false` for passwords.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trim: Option<bool>,
+    /// `text`: expects `<name>_confirmation`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confirmation: Option<bool>,
+    /// `text`: current-password check.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current_password: Option<bool>,
+    /// `textarea`: visible rows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rows: Option<u32>,
+    /// `boolean`: switch or checkbox.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub variant: Option<BooleanVariant>,
+    /// `select`, `checkbox`, `radio`: options.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub options: Option<Vec<SelectOption>>,
+    /// `select`, `checkbox`: several values.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub multiple: Option<bool>,
+    /// `select`: searchable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub searchable: Option<bool>,
+    /// `select`: may be empty.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nullable: Option<bool>,
+    /// `radio`: inline layout.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inline: Option<bool>,
+
+    #[serde(skip)]
+    gate: Gate,
+}
+
+gate_builders!(Field);
+
+macro_rules! num_setters {
+    ($( $(#[$meta:meta])* $name:ident: $ty:ty ),+ $(,)?) => {
+        $(
+            $(#[$meta])*
+            #[must_use]
+            pub fn $name(mut self, value: $ty) -> Self {
+                self.$name = Some(value);
+                self
+            }
+        )+
+    };
+}
+
+macro_rules! setters {
+    ($( $(#[$meta:meta])* $name:ident: $field:ident = $ty:ty ),+ $(,)?) => {
+        $(
+            $(#[$meta])*
+            #[must_use]
+            pub fn $name(mut self, value: impl Into<$ty>) -> Self {
+                self.$field = Some(value.into());
+                self
+            }
+        )+
+    };
+}
+
+impl Field {
+    /// A field of `field_type` named `name`.
+    pub fn new(field_type: FieldType, name: impl Into<String>) -> Self {
+        Self {
+            field_type,
+            name: name.into(),
+            label: None,
+            help: None,
+            placeholder: None,
+            required: None,
+            disabled: None,
+            readonly: None,
+            visible: None,
+            size: None,
+            class: None,
+            attrs: None,
+            rules: None,
+            depends_on: None,
+            disable_until_dependencies_set: None,
+            can: None,
+            sensitive: None,
+            masked: None,
+            mask: None,
+            revealable: None,
+            translatable: None,
+            prepend: None,
+            append: None,
+            autocomplete: None,
+            input_type: None,
+            min: None,
+            max: None,
+            step: None,
+            min_length: None,
+            max_length: None,
+            generator: None,
+            trim: None,
+            confirmation: None,
+            current_password: None,
+            rows: None,
+            variant: None,
+            options: None,
+            multiple: None,
+            searchable: None,
+            nullable: None,
+            inline: None,
+            gate: Gate::default(),
+        }
+    }
+
+    /// `text` field without an `inputType`.
+    pub fn text(name: impl Into<String>) -> Self {
+        Self::new(FieldType::Text, name)
+    }
+
+    /// `text` field with `inputType`.
+    pub fn input(input_type: InputType, name: impl Into<String>) -> Self {
+        Self::text(name).input_type(input_type)
+    }
+
+    /// `text` field with `inputType: email`.
+    pub fn email(name: impl Into<String>) -> Self {
+        Self::input(InputType::Email, name)
+    }
+
+    /// `text` field with `inputType: password` and `trim: false` (passwords are never trimmed).
+    pub fn password(name: impl Into<String>) -> Self {
+        Self::input(InputType::Password, name).trim(false)
+    }
+
+    /// `text` field with `inputType: hidden`.
+    pub fn hidden(name: impl Into<String>) -> Self {
+        Self::input(InputType::Hidden, name)
+    }
+
+    /// `text` field with `inputType: number`.
+    pub fn number(name: impl Into<String>) -> Self {
+        Self::input(InputType::Number, name)
+    }
+
+    /// `textarea` field.
+    pub fn textarea(name: impl Into<String>) -> Self {
+        Self::new(FieldType::Textarea, name)
+    }
+
+    /// `boolean` field (switch by default in the renderer).
+    pub fn boolean(name: impl Into<String>) -> Self {
+        Self::new(FieldType::Boolean, name)
+    }
+
+    /// Single checkbox: `boolean` with `variant: checkbox` (§8.12).
+    pub fn checkbox(name: impl Into<String>) -> Self {
+        Self::boolean(name).variant(BooleanVariant::Checkbox)
+    }
+
+    /// Checkbox group with options.
+    pub fn checkbox_group(
+        name: impl Into<String>,
+        options: impl IntoIterator<Item = SelectOption>,
+    ) -> Self {
+        Self::new(FieldType::Checkbox, name).options(options)
+    }
+
+    /// `select` field with options.
+    pub fn select(
+        name: impl Into<String>,
+        options: impl IntoIterator<Item = SelectOption>,
+    ) -> Self {
+        Self::new(FieldType::Select, name).options(options)
+    }
+
+    /// `radio` field with options.
+    pub fn radio(name: impl Into<String>, options: impl IntoIterator<Item = SelectOption>) -> Self {
+        Self::new(FieldType::Radio, name).options(options)
+    }
+
+    setters! {
+        /// Label.
+        label: label = String,
+        /// Help text.
+        help: help = String,
+        /// CSS utility classes.
+        class: class = String,
+        /// HTML autocomplete token, e.g. `username`, `current-password`, `new-password`.
+        autocomplete: autocomplete = String,
+        /// `text`: input type.
+        input_type: input_type = InputType,
+        /// `boolean`: variant.
+        variant: variant = BooleanVariant,
+    }
+
+    num_setters! {
+        /// Width on the 12-column grid (1..=12).
+        size: u8,
+        /// `text`: minimum length.
+        min_length: u32,
+        /// `text`, `textarea`: maximum length.
+        max_length: u32,
+        /// `textarea`: rows.
+        rows: u32,
+        /// `text`, `textarea`: trim the value (never `true` for passwords).
+        trim: bool,
+    }
+
+    /// Placeholder.
+    #[must_use]
+    pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
+        self.placeholder = Some(Some(placeholder.into()));
+        self
+    }
+
+    /// Mark required.
+    #[must_use]
+    pub fn required(mut self) -> Self {
+        self.required = Some(true);
+        self
+    }
+
+    /// Send `disabled: true` unless `enabled` holds (for example a permission check).
+    #[must_use]
+    pub fn disabled_unless(mut self, enabled: bool) -> Self {
+        if !enabled {
+            self.disabled = Some(true);
+        }
+        self
+    }
+
+    /// Send `readonly: true` unless `editable` holds (view-only access, §6a.6).
+    #[must_use]
+    pub fn readonly_unless(mut self, editable: bool) -> Self {
+        if !editable {
+            self.readonly = Some(true);
+        }
+        self
+    }
+
+    /// Client-side rule hints such as `required` or `max:120`.
+    #[must_use]
+    pub fn rules(mut self, rules: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.rules = Some(rules.into_iter().map(Into::into).collect());
+        self
+    }
+
+    /// `select`, `checkbox`, `radio`: options.
+    #[must_use]
+    pub fn options(mut self, options: impl IntoIterator<Item = SelectOption>) -> Self {
+        self.options = Some(options.into_iter().collect());
+        self
+    }
+
+    /// `select`, `checkbox`: allow several values.
+    #[must_use]
+    pub fn multiple(mut self) -> Self {
+        self.multiple = Some(true);
+        self
+    }
+
+    /// `radio`: inline layout.
+    #[must_use]
+    pub fn inline(mut self) -> Self {
+        self.inline = Some(true);
+        self
+    }
+
+    /// `text` password: expects a `<name>_confirmation` value.
+    #[must_use]
+    pub fn confirmation(mut self) -> Self {
+        self.confirmation = Some(true);
+        self
+    }
+
+    /// `text` password: checked against the current password.
+    #[must_use]
+    pub fn current_password(mut self) -> Self {
+        self.current_password = Some(true);
+        self
+    }
+
+    /// The value this field starts with when the form has no value for it.
+    #[must_use]
+    pub fn empty_value(&self) -> serde_json::Value {
+        match self.field_type {
+            FieldType::Boolean => serde_json::Value::Bool(false),
+            FieldType::Checkbox | FieldType::Select if self.multiple == Some(true) => {
+                serde_json::Value::Array(vec![])
+            }
+            FieldType::Checkbox => serde_json::Value::Array(vec![]),
+            FieldType::Select | FieldType::Radio => serde_json::Value::Null,
+            FieldType::Text | FieldType::Textarea => serde_json::Value::String(String::new()),
+        }
+    }
+
+    pub(crate) fn authorize<P: crate::Permissions + ?Sized>(&mut self, permissions: &P) {
+        self.gate.authorize(permissions);
+    }
+}

@@ -1,0 +1,189 @@
+//! Shared props `xk` on every Inertia page (`shared-props.schema.json`).
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+use crate::common::Key;
+use crate::layout::{Layout, PageChrome};
+use crate::menu::Menu;
+use crate::serde_util::{present, wire_enum};
+
+/// The signed-in user as pages see it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SharedUser {
+    /// Key.
+    pub id: Key,
+    /// Display name.
+    pub name: String,
+    /// Email.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub email: Option<String>,
+    /// Avatar URL.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub avatar: Option<String>,
+}
+
+impl SharedUser {
+    /// A user.
+    pub fn new(id: impl Into<Key>, name: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            name: name.into(),
+            email: None,
+            avatar: None,
+        }
+    }
+
+    /// Email.
+    #[must_use]
+    pub fn email(mut self, email: impl Into<String>) -> Self {
+        self.email = Some(email.into());
+        self
+    }
+}
+
+wire_enum! {
+    /// Toast type.
+    pub enum ToastType {
+        /// Success.
+        Success = "success",
+        /// Info.
+        Info = "info",
+        /// Warning.
+        Warning = "warning",
+        /// Error.
+        Error = "error",
+    }
+}
+
+/// Flash toast in `xk.notify`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Toast {
+    /// Server id.
+    pub id: String,
+    /// Type.
+    #[serde(rename = "type")]
+    pub toast_type: ToastType,
+    /// Message.
+    pub message: String,
+    /// Details.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// Milliseconds; `Some(None)` (`null`) keeps it until dismissed.
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub timeout: Option<Option<u64>>,
+}
+
+/// Notification polling settings.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NotificationSettings {
+    /// Poll interval, at least 1000 ms.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub poll_ms: Option<u64>,
+    /// Broadcast channel.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel: Option<String>,
+}
+
+/// One entry of `xk.locales`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LocaleOption {
+    /// Code, e.g. `uk`.
+    pub code: String,
+    /// Label in its own language.
+    pub label: String,
+}
+
+/// `props.xk`, already filtered for the current actor.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SharedProps {
+    /// Menu tree.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub menu: Option<Menu>,
+    /// Layout.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout: Option<Layout>,
+    /// Page chrome.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<PageChrome>,
+    /// Toasts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notify: Option<Vec<Toast>>,
+    /// Notification settings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notifications: Option<NotificationSettings>,
+    /// Dictionary overrides (`ui.*`, `table.*`, `form.*`, `auth.*`).
+    pub i18n: BTreeMap<String, String>,
+    /// Current locale.
+    pub locale: String,
+    /// Locales for the switcher.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub locales: Option<Vec<LocaleOption>>,
+    /// Signed-in user; `Some(None)` is `null` (a guest).
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub user: Option<Option<SharedUser>>,
+}
+
+impl SharedProps {
+    /// Shared props for `locale` with no dictionary overrides.
+    pub fn new(locale: impl Into<String>) -> Self {
+        Self {
+            menu: None,
+            layout: None,
+            page: None,
+            notify: None,
+            notifications: None,
+            i18n: BTreeMap::new(),
+            locale: locale.into(),
+            locales: None,
+            user: None,
+        }
+    }
+
+    /// Guest: `guest` layout and `user: null`.
+    pub fn guest(locale: impl Into<String>) -> Self {
+        Self {
+            layout: Some(Layout::guest()),
+            user: Some(None),
+            ..Self::new(locale)
+        }
+    }
+
+    /// Signed in: `app` layout, menu and user.
+    pub fn app(locale: impl Into<String>, user: SharedUser, menu: Menu) -> Self {
+        Self {
+            layout: Some(Layout::app()),
+            user: Some(Some(user)),
+            menu: Some(menu),
+            ..Self::new(locale)
+        }
+    }
+
+    /// Layout.
+    #[must_use]
+    pub fn layout(mut self, layout: Layout) -> Self {
+        self.layout = Some(layout);
+        self
+    }
+
+    /// Add a toast.
+    #[must_use]
+    pub fn toast(mut self, toast: Toast) -> Self {
+        self.notify.get_or_insert_with(Vec::new).push(toast);
+        self
+    }
+}
