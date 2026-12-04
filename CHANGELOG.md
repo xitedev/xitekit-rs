@@ -89,7 +89,9 @@
   `is_command_key`, `path_segment`, `SaveResponse` / `SaveStatus` / `SavedModel`,
   `CommandResponse`, `Row::link`, `Form::password_inputs`, `Form::without_password_values`.
 - `xitekit-laravel-rust`: `PageForm` and `page_form_errors` (303 to the form page for failed
-  page-form submits, D20), `RequireXitekitHeader` (400 without `X-Xitekit: 1`).
+  page-form submits, D20), `RequireXitekitHeader` (400 without `X-Xitekit: 1`),
+  `intended_page` (the page a guest asked for, only as a same-origin `localHref`; replaces
+  `Redirect::intended` in the demo's login).
 - Demo: page forms behind `PageForm`, the lazy widget behind `RequireXitekitHeader`, and tests
   against the app (403 on every protected endpoint, D20, the widget header).
 - `.gitleaks.toml` (one narrow allowlist for the synthetic D20 values of two vendored fixtures)

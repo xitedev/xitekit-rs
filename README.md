@@ -108,6 +108,12 @@ input, so no password comes back. A JSON client gets `422` with the validation-e
 not same-origin. A `Form` with a value for a password input fails to serialize, and its `Debug`
 output redacts such values.
 
+After a successful login, redirect to `xitekit_laravel_rust::intended_page(request,
+"/dashboard")` rather than `Redirect::intended`: the framework remembers the guest's page as an
+absolute URL built from the request's `Host`, while redirects after an auth step are
+same-origin `localHref`s. `intended_page` keeps the remembered page only when it is on this
+origin and a `localHref`, and otherwise returns the fallback.
+
 Lazy widget URLs go behind `RequireXitekitHeader`, before `Authenticate`: without
 `X-Xitekit: 1` they answer 400 for everyone.
 

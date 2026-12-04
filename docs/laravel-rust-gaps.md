@@ -18,6 +18,7 @@ line up, and what this repository does about each. Evidence paths are inside the
 | 10 | A dotted page prop cannot remove shared keys | `render` sets only `xk.layout.kind`; see 10 |
 | 11 | Failed submits redirect back with 302 to the `Referer`, with old input | `PageForm` + `page_form_errors` (D20) |
 | 12 | The Inertia page `url` is the request's, unchecked | None; see 12 |
+| 13 | `Redirect::intended` sends an absolute, unchecked URL | `intended_page` |
 
 ## 1. Inertia error page props don't match `XitekitError`
 
@@ -177,6 +178,24 @@ line up, and what this repository does about each. Evidence paths are inside the
 - **Here.** None in the adapter; `xitekit_core::Envelope` fails to serialize a Xitekit page with
   such a `url`, which the golden tests use. Listed as an open question.
 
+## 13. `Redirect::intended` sends an absolute, unchecked URL
+
+- **What.** `Authenticate` remembers a guest's `GET` as `Request::full_url()`, the origin from
+  the `Host` (or trusted forwarded) headers plus the path and query, and `Redirect::intended`
+  sends that string back as it is. Redirects after an auth step are same-origin `localHref`s,
+  so an absolute URL, a forged `Host`, or a path the `localHref` rule refuses (`%2e%2e`) must
+  not come back.
+- **Evidence.** `laravel-rust-http-0.2.0/src/auth/middleware.rs:89-95` (`remember_intended`),
+  `src/auth/redirect.rs:29-40` (`Redirect::intended`), `src/http/request.rs:473-477`
+  (`full_url`).
+- **Here.** `xitekit_laravel_rust::intended_page(request, fallback)` pulls the remembered URL,
+  keeps it only when its origin is the current request's and the rest is a `localHref`, and
+  otherwise returns `fallback`; the demo's login uses it with `Redirect::to`.
+  `login_returns_to_the_intended_page_on_this_origin_only` (demo) sends a guest `GET` with a
+  forged `Host` and checks the login goes to `/dashboard`, not to the forged origin.
+  Deployments should still install `TrustHosts`: laravel-rust's own guest redirect to the
+  login page is built from the same headers.
+
 ## Behaviour this repository relies on
 
 Not gaps, but framework behaviour that `xitekit-laravel-rust` depends on; a change here would
@@ -188,6 +207,9 @@ break it.
   dotted keys into nested props, keeping the siblings of a plain shared object
   (`resolver.rs:413-455`, "existing siblings survive"). So only `kind` changes; the rest of
   `xk.layout` and of `xk` stays. `tests/adapter.rs` checks this.
+- **The intended page is the session key `url.intended`.** `intended_page` reads it under
+  that name, which laravel-rust keeps crate-private (`laravel-rust-http-0.2.0/src/auth/mod.rs:159`).
+  If the key changes, `intended_page` returns its fallback, and the demo test fails.
 - **`share` runs before the handler.** `HandleInertiaRequests::share` is awaited before the
   route runs (`laravel-rust-http-0.2.0/src/inertia/mod.rs:698`), so a handler cannot change the
   shared props it produced; the page prop above is the way to override them per page.
