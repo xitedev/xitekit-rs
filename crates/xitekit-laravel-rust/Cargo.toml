@@ -13,6 +13,10 @@ xitekit-core.workspace = true
 laravel-rust.workspace = true
 serde_json.workspace = true
 
+[features]
+# Test helpers (`xitekit_laravel_rust::testing`): enable in `[dev-dependencies]`.
+testing = []
+
 [dev-dependencies]
 jsonschema = { version = "0.64", default-features = false }
 

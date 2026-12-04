@@ -30,6 +30,10 @@
 //! - [`local_page_urls`] (with [`page_url`]) encodes the page `url` into a same-origin
 //!   `localHref` where it can, and [`CheckPageUrl`] answers `404` instead of a xitekit page
 //!   whose `url` still is not one (`docs/laravel-rust-gaps.md`, gap 12).
+//! - [`WithoutRememberTokens`] lets users without a remember token log out
+//!   (`docs/laravel-rust-gaps.md`, gap 14).
+//! - `testing` (feature `testing`): `assert_xitekit()` for laravel-rust's test responses, without
+//!   a `Xitekit` page file, and `inertia_visit`.
 //!
 //! `Auth::attempt(login, &password)` does not read the request: the handler passes the values
 //! it validated, and a failed attempt is a 422 on the user type's `LOGIN_FIELD` (`email` by
@@ -68,6 +72,9 @@ use serde_json::Value;
 
 mod remember;
 pub use remember::WithoutRememberTokens;
+
+#[cfg(feature = "testing")]
+pub mod testing;
 
 pub use xitekit_core;
 use xitekit_core::{LocalHref, Page, SharedProps, ValidationError, check_local_href};

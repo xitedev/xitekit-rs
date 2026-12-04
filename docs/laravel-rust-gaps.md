@@ -20,6 +20,7 @@ line up, and what this repository does about each. Evidence paths are inside the
 | 12 | The Inertia page `url` is the request's path and query as sent, not a `localHref` | `local_page_urls` + `CheckPageUrl` |
 | 13 | `Redirect::intended` sends an absolute, unchecked URL | `intended_page` |
 | 14 | `Auth::logout` always stores a new remember token, so a provider without one fails | `WithoutRememberTokens` |
+| 15 | An Inertia `GET` without `X-Inertia-Version` answers 409 once `public/build` exists | None needed: protocol behaviour; documented, `testing::inertia_visit` |
 
 ## 1. Inertia error page props don't match `XitekitError`
 
@@ -312,6 +313,49 @@ line up, and what this repository does about each. Evidence paths are inside the
 - **Upstream.** Skip the rotation in `logout` when `user.remember_token()` is `None` (there is
   no cookie to invalidate), or give `update_remember_token` a default and a way for the
   provider to say it does not support remember-me.
+
+## 15. An Inertia `GET` without `X-Inertia-Version` answers 409 once there is a build
+
+- **What.** A `GET` with `X-Inertia: true` whose `X-Inertia-Version` differs from the current
+  asset version gets `409 Conflict` with `X-Inertia-Location` (the request's absolute URL) and
+  `X-Inertia-Version` (the current version), and the handler does not run. A missing header
+  counts as `""`. Unless `inertia::Middleware::version` is overridden, the current version is a
+  hash of Vite's build manifest, and `""` when there is none. So without `public/build` a
+  visit that leaves the header out matches, and once `npm run build` has written the manifest
+  the same visit gets 409.
+- **Evidence.**
+  - `inertia-laravel-rust-0.1.1/src/protocol.rs:16-33` (`before`: only Inertia `GET`s are
+    checked; `request.version().unwrap_or_default() == version` passes, anything else gets
+    `location(request, request.full_url())` plus the version header), `:85-95` (`location`:
+    `409` with `X-Inertia-Location` for an Inertia visit).
+  - `laravel-rust-http-0.2.0/src/inertia/mod.rs:68-72` (`version()` defaults to `None`),
+    `:975-979` (`None` uses `vite.manifest_hash().unwrap_or_default()`), and
+    `src/view/mod.rs:661-663` (the manifest under `public/`, re-read on change when
+    `APP_DEBUG` is on).
+  - `laravel-vite-rust-0.1.1/src/lib.rs:142-157` (`public/build/.vite/manifest.json`, or
+    `public/build/manifest.json`), `:282-329` (the hash is FNV-1a of the manifest's bytes, 16
+    hex digits; no manifest gives `None`).
+- **Why.** This is Inertia's asset versioning, not a bug: a client whose page came from other
+  assets must reload the whole document, and `409` + `X-Inertia-Location` is how the server says
+  so. Inertia's client always sends the `version` of the page it holds, so a browser only sees
+  it after a deploy (or a rebuild while `APP_DEBUG` is on), and then reloads once. Requests
+  without `X-Inertia` (first visits, the JSON calls under `/_xk/`) are never checked, and nor
+  are submits (`POST` and the rest), so D20/D22 answers are unaffected.
+- **What clients must do.** Send the page's `version` as `X-Inertia-Version` on every Inertia
+  visit, and answer a `409` with `X-Inertia-Location` by loading that URL in full. A hand-made
+  client (a test, `curl`, a `fetch` with `X-Inertia: true`) that leaves the header out gets the
+  409 as soon as the app has a build.
+- **Recommended configuration.** Keep the default (the manifest hash): it changes exactly when
+  the assets change. If the version must come from elsewhere, return a build identifier that
+  changes with every asset build (such as the commit the assets were built from), never a
+  constant that outlives a deploy (stale clients would never reload) and never a value that
+  changes per process or request (every visit would get 409). The demo keeps the default.
+- **Here.** Nothing to fix in the adapter. Tests send the version:
+  `xitekit_laravel_rust::testing::inertia_visit(request, version)` (feature `testing`), with
+  `""` without a build or the `version` of a first visit's page; `assert_xitekit()` names a 409
+  instead of failing on its body. Reproduced in `tests/testing.rs`
+  (`inertia_visits_without_the_asset_version_conflict_once_built`) and in the demo
+  (`inertia_visits_need_the_asset_version_once_built`).
 
 ## Behaviour this repository relies on
 
