@@ -162,7 +162,7 @@ line up, and what this repository does about each. Evidence paths are inside the
   to the page that showed the form (never an unchecked `Referer`), and no password anywhere.
 - **Evidence.** `laravel-rust-http-0.2.0/src/validation/invalid_input.rs:192-210` (`render`),
   `src/session/redirect.rs:14-26` (`Redirect::back` reads the `Referer`),
-  `src/errors/input.rs:83-94` (`scrub_input`), `inertia-laravel-rust-0.1.1/src/protocol.rs:40-106`.
+  `src/errors/input.rs:82-94` (`scrub_input`), `inertia-laravel-rust-0.1.1/src/protocol.rs:40-106`.
 - **Here.** `PageForm` (route middleware) records the form's page, and `page_form_errors`
   registers an `InvalidInput` renderer: for an Inertia visit, 303 to that page with only the
   errors flashed; for any other request, 422 JSON. Routes without `PageForm` keep the
