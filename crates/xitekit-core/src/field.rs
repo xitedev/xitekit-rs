@@ -280,10 +280,29 @@ impl Field {
     ///   number or boolean (`common.schema.json#/$defs/attrs`);
     /// - a `value` attribute on a password input, which would pre-fill it (D20);
     /// - a fractional `min`, `max` or `step`: the pinned schema has no encoding for it yet;
-    /// - a masked field without a `mask` or `readonly: true`.
+    /// - a masked field without a `mask` or `readonly: true`;
+    /// - a `size` outside 1 to 12, or a `dependsOn` entry that is not a name or is listed twice.
     #[must_use]
     pub fn problem(&self) -> Option<String> {
         let password = self.input_type == Some(InputType::Password);
+        if let Some(size) = self.size.filter(|size| !(1..=12).contains(size)) {
+            return Some(format!(
+                "field {:?}: size {size} is not 1 to 12 grid columns",
+                self.name
+            ));
+        }
+        if let Some(depends_on) = &self.depends_on {
+            if let Some(name) = depends_on.iter().find(|name| !crate::is_name(name)) {
+                return Some(format!(
+                    "field {:?}: `dependsOn` entry `{}` is not a field name",
+                    self.name,
+                    name.escape_debug()
+                ));
+            }
+            if let Some(problem) = crate::serde_util::duplicate("`dependsOn`", depends_on) {
+                return Some(format!("field {:?}: {problem}", self.name));
+            }
+        }
         if password && self.trim == Some(true) {
             return Some(format!(
                 "password input {:?} must not be trimmed (trim must be false or absent)",

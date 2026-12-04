@@ -1501,6 +1501,227 @@ fn url_rules_agree_with_the_schema() {
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
+/// Round 5 N4: ranges, lengths and `uniqueItems` the schema sets on developer-set values fail
+/// closed both ways, and the schema refuses each case too: `pollMs` below 1000, a toast id or
+/// badge text outside its length, a `size` outside 1-12, duplicate row buttons, sort keys,
+/// search keys and `dependsOn` entries, a `dependsOn` entry or `fill` key that is not a name.
+#[test]
+fn ranges_lengths_and_unique_items_fail_closed() {
+    use support::errors;
+    use xitekit_core::{FormRef, NotificationSettings, SearchRelation};
+
+    // Each case: what it is, the value built in code, and the schema it is checked against.
+    let refused =
+        |what: &str, sent: serde_json::Result<Value>, wire: Value, schema: (&str, Option<&str>)| {
+            assert!(sent.is_err(), "{what}: serialized");
+            assert!(
+                !errors(schema.0, schema.1, &wire).is_empty(),
+                "{what}: the schema accepts {wire}"
+            );
+        };
+
+    // pollMs.
+    for ms in [0, 999] {
+        let mut settings = NotificationSettings::default();
+        settings.poll_ms = Some(ms);
+        let wire = json!({"pollMs": ms});
+        refused(
+            "pollMs",
+            serde_json::to_value(&settings),
+            wire.clone(),
+            ("notifications", Some("settings")),
+        );
+        assert!(serde_json::from_value::<NotificationSettings>(wire).is_err());
+    }
+    let mut settings = NotificationSettings::default();
+    settings.poll_ms = Some(1000);
+    assert_eq!(to_json(&settings), json!({"pollMs": 1000}));
+    settings.poll_ms = Some(u64::MAX);
+    assert!(
+        serde_json::to_value(&settings).is_err(),
+        "still a safe integer"
+    );
+
+    // Toast id.
+    let toast = |id: &str| json!({"id": id, "type": "info", "message": "Hi"});
+    for id in [String::new(), "a".repeat(65)] {
+        refused(
+            "toast id",
+            serde_json::to_value(Toast::new(id.clone(), ToastType::Info, "Hi")),
+            toast(&id),
+            ("notifications", Some("toast")),
+        );
+        assert!(serde_json::from_value::<Toast>(toast(&id)).is_err());
+    }
+    for id in ["a".to_owned(), "\u{e9}".repeat(64)] {
+        let json = to_json(&Toast::new(id.clone(), ToastType::Info, "Hi"));
+        assert_valid("notifications", Some("toast"), &json);
+        assert!(serde_json::from_value::<Toast>(toast(&id)).is_ok());
+    }
+
+    // Badge text.
+    for text in [String::new(), "a".repeat(33)] {
+        refused(
+            "badge",
+            serde_json::to_value(Badge::new(text.clone())),
+            json!({"text": text}),
+            ("common", Some("badge")),
+        );
+        assert!(serde_json::from_value::<Badge>(json!({"text": text})).is_err());
+    }
+    assert_valid(
+        "common",
+        Some("badge"),
+        &to_json(&Badge::new("a".repeat(32))),
+    );
+
+    // Field and command size.
+    for size in [0_u8, 13] {
+        let mut field = Field::text("a");
+        field.size = Some(size);
+        let wire = json!({"type": "text", "name": "a", "size": size});
+        refused(
+            "field size",
+            serde_json::to_value(&field),
+            wire.clone(),
+            ("field", None),
+        );
+        assert!(serde_json::from_value::<Field>(wire).is_err());
+
+        let mut command = Command::link("go", "Go", "/go");
+        command.size = Some(size);
+        let mut wire = to_json(&Command::link("go", "Go", "/go"));
+        wire["size"] = json!(size);
+        refused(
+            "command size",
+            serde_json::to_value(&command),
+            wire.clone(),
+            ("command", None),
+        );
+        assert!(serde_json::from_value::<Command>(wire).is_err());
+    }
+    for size in [1_u8, 12] {
+        let mut field = Field::text("a");
+        field.size = Some(size);
+        assert_valid("field", None, &to_json(&field));
+        let mut command = Command::link("go", "Go", "/go");
+        command.size = Some(size);
+        assert!(serde_json::to_value(&command).is_ok());
+    }
+
+    // dependsOn: names, each once.
+    for depends_on in [vec!["b", "b"], vec!["../x"], vec!["b", ""]] {
+        let mut field = Field::text("a");
+        field.depends_on = Some(depends_on.iter().map(|name| (*name).to_owned()).collect());
+        let wire = json!({"type": "text", "name": "a", "dependsOn": depends_on});
+        refused(
+            "dependsOn",
+            serde_json::to_value(&field),
+            wire.clone(),
+            ("field", None),
+        );
+        assert!(serde_json::from_value::<Field>(wire).is_err());
+    }
+
+    // Row buttons, each once.
+    let data = TableData::new(
+        vec![Row::new(1).buttons(["go", "go"])],
+        TableMeta::paginate(1, 25, 1),
+    );
+    let mut wire = to_json(&TableData::new(
+        vec![Row::new(1).buttons(["go"])],
+        TableMeta::paginate(1, 25, 1),
+    ));
+    wire["rows"][0]["buttons"] = json!(["go", "go"]);
+    refused(
+        "row buttons",
+        serde_json::to_value(&data),
+        wire.clone(),
+        ("table-data", None),
+    );
+    assert!(serde_json::from_value::<TableData>(wire).is_err());
+
+    // Sort and search keys, each once; a relation names at least one field.
+    let table = || {
+        Table::new("items")
+            .column(Column::text("name"))
+            .column(Column::text("sku"))
+    };
+    let valid = to_json(
+        &table()
+            .sort("name", ["name"])
+            .search(SearchSpec::fields(["name"]).relation(SearchRelation::new("brand", ["name"]))),
+    );
+    assert_valid("table", None, &valid);
+    let cases: [(&str, Table, &str, Value); 3] = [
+        (
+            "sort.allowed",
+            table().sort("name", ["name", "name"]),
+            "/sort/allowed",
+            json!(["name", "name"]),
+        ),
+        (
+            "search.fields",
+            table().search(SearchSpec::fields(["name", "name"])),
+            "/search/fields",
+            json!(["name", "name"]),
+        ),
+        (
+            "relation fields",
+            table().search(
+                SearchSpec::fields(["name"])
+                    .relation(SearchRelation::new("brand", ["name", "name"])),
+            ),
+            "/search/relations/0/fields",
+            json!(["name", "name"]),
+        ),
+    ];
+    for (what, built, pointer, list) in cases {
+        let mut wire = valid.clone();
+        *wire.pointer_mut(pointer).unwrap() = list;
+        refused(
+            what,
+            serde_json::to_value(&built),
+            wire.clone(),
+            ("table", None),
+        );
+        assert!(
+            serde_json::from_value::<Table>(wire).is_err(),
+            "{what}: read"
+        );
+    }
+
+    // A relation without fields: dropped when sent (as one whose fields are all hidden),
+    // refused when read.
+    let built = table().search(
+        SearchSpec::fields(["name"]).relation(SearchRelation::new("brand", Vec::<String>::new())),
+    );
+    assert!(
+        to_json(&built)["search"]
+            .get("relations")
+            .is_none_or(|r| r == &json!([]))
+    );
+    assert_valid("table", None, &to_json(&built));
+    let mut wire = valid.clone();
+    *wire.pointer_mut("/search/relations/0/fields").unwrap() = json!([]);
+    assert!(!errors("table", None, &wire).is_empty());
+    assert!(serde_json::from_value::<Table>(wire).is_err());
+
+    // FormRef fill keys are names.
+    let mut form_ref = FormRef::new("items.create");
+    form_ref.fill = Some([("../x".to_owned(), json!("$q"))].into());
+    let wire = json!({"form": "items.create", "fill": {"../x": "$q"}});
+    refused(
+        "fill",
+        serde_json::to_value(&form_ref),
+        wire.clone(),
+        ("common", Some("formRef")),
+    );
+    assert!(serde_json::from_value::<FormRef>(wire).is_err());
+    form_ref.fill = Some([("name".to_owned(), json!("$q"))].into());
+    assert_valid("common", Some("formRef"), &to_json(&form_ref));
+}
+
 /// Round 5 S2: `xk.i18n` follows `i18n.schema.json` both ways: keys in the `ui`, `table`,
 /// `form` and `auth` namespaces, values of 1 to 500 characters without `<` or `>`. Markup,
 /// empty or overlong values and other keys fail to serialize and to read; our checks agree

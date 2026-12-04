@@ -317,6 +317,12 @@ and money amounts allow longer strings (up to 40 characters), so a longer one, s
   `datetime`, `time`, `money`, `phone`, `rich_text`, `markdown`, `key_value`, `file`,
   `media_gallery`, `tags`, `text_list`, `component`. Reading them fails instead of dropping keys.
 - Fractional field bounds (see above).
+- String patterns and lengths the types leave to the schema: color and icon tokens, field
+  `rules` items, `autocomplete`, `lockedState.token`, `media.mime`, `clientAction.event`,
+  `locale`, the form and table `i18n` namespace token, `can` keys, the notification `channel`,
+  and the 4000-character limit of plain text (titles, labels, messages). The golden tests
+  validate builder output against them. URL, markup and identifier carriers, `xk.i18n`, sizes,
+  `pollMs`, toast ids, badge texts and the `uniqueItems` lists are checked both ways.
 - Cross-key rules that the flat `Field`, `Column` and `Command` types leave to the schema (keys
   per type, command scope and kind, preset autocomplete, phone numbers): the list is pinned in
   `crates/xitekit-core/tests/fixtures.rs` (`SCHEMA_ONLY`), and the golden tests validate builder

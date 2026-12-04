@@ -659,7 +659,7 @@ impl TableData {
     }
 
     /// Why this data may not be sent, if it may not: a cell key or `meta.filters` key that is
-    /// not a name, a row button that is not a command key, a `meta.search.fields` key that is
+    /// not a name, a row button that is not a command key or is listed twice, a `meta.search.fields` key that is
     /// not a path, or a `meta.sort` that is not a sort expression.
     #[must_use]
     pub fn problem(&self) -> Option<String> {
@@ -682,6 +682,13 @@ impl TableData {
                 .find(|key| !is_command_key(key))
             {
                 return bad("row button", key);
+            }
+            if let Some(problem) = row
+                .buttons
+                .as_deref()
+                .and_then(|buttons| crate::serde_util::duplicate("a row's buttons", buttons))
+            {
+                return Some(format!("table data: {problem}"));
             }
             if let Some(key) = row
                 .links

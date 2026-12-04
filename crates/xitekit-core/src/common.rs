@@ -950,7 +950,8 @@ pub struct Back {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[non_exhaustive]
 pub struct Badge {
-    /// 1..=32 characters.
+    /// 1..=32 characters (checked when serialized and read).
+    #[serde(with = "badge_text")]
     pub text: String,
     /// Semantic color token.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1233,12 +1234,9 @@ pub struct FormRef {
     /// Presentation override.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode: Option<FormRefMode>,
-    /// Prefill map; `$q` is the current search text.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        serialize_with = "checked"
-    )]
+    /// Prefill map; `$q` is the current search text. Keys are field names ([`is_name`];
+    /// checked when serialized and read).
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "fill_keys")]
     pub fill: Option<BTreeMap<String, serde_json::Value>>,
 }
 
@@ -1318,4 +1316,21 @@ wire_enum! {
         /// New tab.
         Blank = "_blank",
     }
+}
+
+crate::serde_util::checked_with! {
+    /// `common.schema.json#/$defs/badge/text`: 1 to 32 characters.
+    mod badge_text: String = |text| {
+        (!crate::serde_util::chars_between(text, 1, 32))
+            .then(|| "a badge text has 1 to 32 characters".to_owned())
+    };
+}
+
+crate::serde_util::checked_with! {
+    /// `common.schema.json#/$defs/formRef/fill`: keys are field names.
+    mod fill_keys: Option<BTreeMap<String, serde_json::Value>> = |fill| {
+        fill.iter().flat_map(BTreeMap::keys).find(|key| !is_name(key)).map(|key| {
+            format!("form fill key `{}` is not a field name", key.escape_debug())
+        })
+    }, via crate::number::checked;
 }

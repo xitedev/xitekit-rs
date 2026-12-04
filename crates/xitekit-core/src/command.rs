@@ -90,8 +90,8 @@ pub struct Command {
         serialize_with = "some_visible"
     )]
     pub fields: Option<Vec<Field>>,
-    /// Width of the parameter form.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// Width of the parameter form, 1 to 12 grid columns (checked when serialized and read).
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "grid_size")]
     pub size: Option<u8>,
     /// Runs only in the background.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -247,4 +247,12 @@ impl CommandResponse {
         self.notify.get_or_insert_with(Vec::new).push(toast);
         self
     }
+}
+
+crate::serde_util::checked_with! {
+    /// `common.schema.json#/$defs/size`: 1 to 12 grid columns.
+    mod grid_size: Option<u8> = |size| {
+        size.filter(|size| !(1..=12).contains(size))
+            .map(|size| format!("size {size} is not 1 to 12 grid columns"))
+    };
 }

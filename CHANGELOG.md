@@ -214,3 +214,8 @@
   fields that are not sent (hidden or not granted) and of their `_confirmation` inputs.
 - `xitekit-core`: a menu group without a sent entry (all hidden, only dividers, or none) is
   left out when serialized, with or without `authorize`.
+- `xitekit-core`: checked when serialized and read: `pollMs` at least 1000, toast `id` 1-64 and
+  badge `text` 1-32 characters, `size` 1-12 on fields and commands, `dependsOn` entries
+  (names, each once), `FormRef.fill` keys (names), and `uniqueItems` on row `buttons`,
+  `sort.allowed` and the SearchSpec key lists (a relation names at least one field). The README
+  lists the string rules still left to the schema.

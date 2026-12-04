@@ -7,7 +7,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use crate::common::Key;
 use crate::layout::{Layout, PageChrome};
 use crate::menu::Menu;
-use crate::number::{checked, safe_u64_opt};
+use crate::number::checked;
 use crate::serde_util::{present, wire_enum};
 
 /// The signed-in user as pages see it.
@@ -65,7 +65,8 @@ wire_enum! {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[non_exhaustive]
 pub struct Toast {
-    /// Server id.
+    /// Server id, 1 to 64 characters (checked when serialized and read).
+    #[serde(with = "toast_id")]
     pub id: String,
     /// Type.
     #[serde(rename = "type")]
@@ -117,12 +118,8 @@ impl Toast {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[non_exhaustive]
 pub struct NotificationSettings {
-    /// Poll interval, at least 1000 ms.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        serialize_with = "safe_u64_opt"
-    )]
+    /// Poll interval, at least 1000 ms (checked when serialized and read).
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "poll_ms")]
     pub poll_ms: Option<u64>,
     /// Broadcast channel.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -321,4 +318,20 @@ fn read_i18n<'de, D: Deserializer<'de>>(
         Some(problem) => Err(serde::de::Error::custom(problem)),
         None => Ok(dictionary),
     }
+}
+
+crate::serde_util::checked_with! {
+    /// `notifications.schema.json#/$defs/settings/pollMs`: at least 1000 ms.
+    mod poll_ms: Option<u64> = |ms| {
+        ms.filter(|ms| *ms < 1000)
+            .map(|ms| format!("pollMs {ms} is below 1000 ms"))
+    }, via crate::number::safe_u64_opt;
+}
+
+crate::serde_util::checked_with! {
+    /// `notifications.schema.json#/$defs/toast/id`: 1 to 64 characters.
+    mod toast_id: String = |id| {
+        (!crate::serde_util::chars_between(id, 1, 64))
+            .then(|| "a toast id has 1 to 64 characters".to_owned())
+    };
 }

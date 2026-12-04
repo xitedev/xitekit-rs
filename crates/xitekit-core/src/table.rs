@@ -519,7 +519,7 @@ impl Table {
 impl Table {
     /// The rules a table is checked against when it is serialized (with what the actor is
     /// sent) and read (everything): at least one column, a plain endpoint path, sort keys and
-    /// search keys that are names or paths, no masked column in `sort` or `search` (§6a.3), and
+    /// search keys that are names or paths, each listed once, no masked column in `sort` or `search` (§6a.3), and
     /// every SearchSpec key declared.
     fn problem(
         &self,
@@ -588,6 +588,44 @@ impl Table {
             return Some(format!(
                 "table `{id}`: sort or search key `{}` is not a name or path",
                 key.escape_debug()
+            ));
+        }
+        // `uniqueItems` on every list of sort and search keys; a relation names at least one
+        // field.
+        use crate::serde_util::duplicate;
+        let lists = sort
+            .map(|sort| ("sort.allowed", &sort.allowed))
+            .into_iter()
+            .chain(search.into_iter().flat_map(|search| {
+                [
+                    ("search.fields", &search.fields),
+                    ("search.exact", &search.exact),
+                    ("search.allowlist", &search.allowlist),
+                ]
+                .into_iter()
+                .filter_map(|(what, list)| list.as_ref().map(|list| (what, list)))
+            }))
+            .chain(
+                search
+                    .and_then(|search| search.relations.as_ref())
+                    .into_iter()
+                    .flatten()
+                    .map(|relation| ("a search relation's fields", &relation.fields)),
+            );
+        for (what, list) in lists {
+            if let Some(problem) = duplicate(what, list) {
+                return Some(format!("table `{id}`: {problem}"));
+            }
+        }
+        if let Some(relation) = search
+            .and_then(|search| search.relations.as_ref())
+            .into_iter()
+            .flatten()
+            .find(|relation| relation.fields.is_empty())
+        {
+            return Some(format!(
+                "table `{id}`: search relation `{}` names no field",
+                relation.path.escape_debug()
             ));
         }
         // A masked column is never sorted or searched by (§6a.3).
