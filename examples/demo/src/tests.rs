@@ -235,3 +235,39 @@ async fn page_forms_answer_303_and_never_echo_passwords() {
         );
     }
 }
+
+/// Checklist 1: after logging in, the user goes back to the page they asked for, as a
+/// same-origin path; a page remembered under another origin (a forged `Host`) is not followed.
+#[laravel::test]
+async fn login_returns_to_the_intended_page_on_this_origin_only() {
+    let app = demo();
+    let login = |remembered: &laravel::testing::TestResponse| {
+        inertia_headers(app.post(xitekit_core::auth::LOGIN).json(json!({
+            "values": {"email": "viewer@example.test", "password": crate::users::DEMO_PASSWORD}
+        })))
+        .with_cookies_from(remembered)
+    };
+
+    let guest = app.get("/profile").header("Accept", "text/html").await;
+    // laravel-rust's own guest redirect (absolute, to the login page).
+    assert!(guest.header("location").unwrap().ends_with("/login"));
+    let signed_in = login(&guest).await;
+    assert!(
+        signed_in.status().is_redirection(),
+        "{}",
+        signed_in.status()
+    );
+    assert_eq!(signed_in.header("location"), Some("/profile"));
+
+    let forged = app
+        .get("/profile")
+        .header("Accept", "text/html")
+        .header("Host", "evil.example")
+        .await;
+    assert!(forged.status().is_redirection(), "{}", forged.status());
+    // The framework took the forged origin, so it remembered `http://evil.example/profile`.
+    assert_eq!(forged.header("location"), Some("http://evil.example/login"));
+    let signed_in = login(&forged).await;
+    let location = signed_in.header("location").unwrap();
+    assert_eq!(location, "/dashboard");
+}

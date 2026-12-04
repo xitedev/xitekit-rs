@@ -120,7 +120,10 @@ pub async fn login(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Res
         return Err(error);
     }
     rate_limit::clear(&key).await?;
-    Ok(Redirect::intended(dashboard, ()).with(TOAST, toast(ToastType::Success, "Signed in.")))
+    // Not `Redirect::intended`: that sends the absolute URL remembered from the guest's request,
+    // and redirects after an auth step are same-origin `localHref`s.
+    let target = xitekit_laravel_rust::intended_page(login.request(), "/dashboard");
+    Ok(Redirect::to(target.as_str()).with(TOAST, toast(ToastType::Success, "Signed in.")))
 }
 
 pub async fn logout(auth: Auth<User>, inertia: Inertia) -> laravel::Result<Redirect> {
