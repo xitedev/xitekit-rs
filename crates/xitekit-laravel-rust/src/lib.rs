@@ -27,6 +27,9 @@
 //!
 //! - [`DropHeadProp`] keeps laravel-rust's own `head` prop off xitekit pages, whose props
 //!   `page.schema.json` keeps closed (`docs/laravel-rust-gaps.md`, gap 8).
+//! - [`local_page_urls`] (with [`page_url`]) encodes the page `url` into a same-origin
+//!   `localHref` where it can, and [`CheckPageUrl`] answers `404` instead of a xitekit page
+//!   whose `url` still is not one (`docs/laravel-rust-gaps.md`, gap 12).
 //!
 //! `Auth::attempt(login, &password)` does not read the request: the handler passes the values
 //! it validated, and a failed attempt is a 422 on the user type's `LOGIN_FIELD` (`email` by
@@ -707,90 +710,250 @@ impl DropHeadProp {
     }
 
     /// The JSON page of an Inertia visit, rewritten; `None` when it stays as it is.
+    #[cfg(test)]
     fn rewrite_json(&self, body: &[u8]) -> Option<Vec<u8>> {
-        let mut page: Value = serde_json::from_slice(body).ok()?;
-        if !self.without_head(&mut page) {
-            return None;
+        match edit_json(body, &|page| self.edit(page)) {
+            Edited::Changed(body) => Some(body),
+            _ => None,
         }
-        serde_json::to_vec(&page).ok()
     }
 
     /// The HTML document of a first visit with its page data rewritten; `None` when it stays as
     /// it is.
+    #[cfg(test)]
     fn rewrite_html(&self, body: &[u8]) -> Option<Vec<u8>> {
-        const OPEN: &str = "<script data-page=\"";
-        const CLOSE: &str = "</script>";
-
-        let html = std::str::from_utf8(body).ok()?;
-        let start = html.find(OPEN)?;
-        let tag_end = start + html[start..].find('>')? + 1;
-        if !html[start..tag_end].contains("type=\"application/json\"") {
-            return None;
+        match edit_html(body, &|page| self.edit(page)) {
+            Edited::Changed(body) => Some(body),
+            _ => None,
         }
-        let end = tag_end + html[tag_end..].find(CLOSE)?;
-        let mut page: Value = serde_json::from_str(&html[tag_end..end]).ok()?;
-        if !self.without_head(&mut page) {
-            return None;
-        }
-        let json = serde_json::to_string(&page).ok()?;
-        let mut rewritten = String::with_capacity(html.len());
-        rewritten.push_str(&html[..tag_end]);
-        push_html_safe(&mut rewritten, &json);
-        rewritten.push_str(&html[end..]);
-        Some(rewritten.into_bytes())
     }
 
-    async fn rewrite(&self, response: Response) -> Response {
-        use laravel::http::header::{CONTENT_ENCODING, CONTENT_LENGTH, CONTENT_TYPE, VARY};
-
-        let headers = response.headers();
-        let header = |name: &str| {
-            headers
-                .get(name)
-                .and_then(|value| value.to_str().ok())
-                .unwrap_or_default()
-                .to_ascii_lowercase()
-        };
-        let json = header(XITEKIT_INERTIA_HEADER) == "true"
-            && header(CONTENT_TYPE.as_str()).starts_with("application/json");
-        // A first visit: the root view's document, which Inertia marks `Vary: X-Inertia`.
-        let html = !json
-            && header(CONTENT_TYPE.as_str()).starts_with("text/html")
-            && headers.get_all(VARY).iter().any(|vary| {
-                vary.to_str()
-                    .is_ok_and(|vary| vary.to_ascii_lowercase().contains("x-inertia"))
-            });
-        if !(json || html) || headers.contains_key(CONTENT_ENCODING) {
-            return response;
-        }
-
-        let (mut parts, body) = response.into_http().into_parts();
-        let Ok(bytes) = laravel::axum::body::to_bytes(body, usize::MAX).await else {
-            let body = serde_json::json!({ "message": "Server Error" });
-            return (StatusCode::INTERNAL_SERVER_ERROR, Json(body)).into_response();
-        };
-        let rewritten = if json {
-            self.rewrite_json(&bytes)
+    fn edit(&self, page: &mut Value) -> Edit {
+        if self.without_head(page) {
+            Edit::Changed
         } else {
-            self.rewrite_html(&bytes)
-        };
-        let body = match rewritten {
-            Some(rewritten) => {
-                if parts.headers.contains_key(CONTENT_LENGTH) {
-                    parts.headers.insert(CONTENT_LENGTH, rewritten.len().into());
-                }
-                laravel::axum::body::Body::from(rewritten)
-            }
-            None => laravel::axum::body::Body::from(bytes),
-        };
-        Response::from_http(laravel::axum::http::Response::from_parts(parts, body))
+            Edit::Keep
+        }
     }
 }
 
 impl Middleware for DropHeadProp {
     async fn handle(&self, request: Request, next: Next) -> laravel::Result<Response> {
         let response = next.run(request).await;
-        Ok(self.rewrite(response).await)
+        edit_page(response, |page| self.edit(page)).await
+    }
+}
+
+/// What a page middleware does with the page object it found in a response.
+enum Edit {
+    /// Send it as it was.
+    Keep,
+    /// Send the edited page object.
+    Changed,
+    /// Answer `404` instead.
+    Refuse,
+}
+
+/// The outcome of an [`Edit`] on a response body.
+enum Edited {
+    Keep,
+    Changed(Vec<u8>),
+    Refuse,
+}
+
+/// The JSON page of an Inertia visit, edited.
+fn edit_json(body: &[u8], edit: &dyn Fn(&mut Value) -> Edit) -> Edited {
+    let Ok(mut page) = serde_json::from_slice::<Value>(body) else {
+        return Edited::Keep;
+    };
+    match edit(&mut page) {
+        Edit::Keep => Edited::Keep,
+        Edit::Refuse => Edited::Refuse,
+        Edit::Changed => serde_json::to_vec(&page).map_or(Edited::Refuse, Edited::Changed),
+    }
+}
+
+/// The HTML document of a first visit, with its page data `<script data-page=".."
+/// type="application/json">` edited in place.
+fn edit_html(body: &[u8], edit: &dyn Fn(&mut Value) -> Edit) -> Edited {
+    const OPEN: &str = "<script data-page=\"";
+    const CLOSE: &str = "</script>";
+
+    let Some((html, tag_end, end)) = std::str::from_utf8(body).ok().and_then(|html| {
+        let start = html.find(OPEN)?;
+        let tag_end = start + html[start..].find('>')? + 1;
+        if !html[start..tag_end].contains("type=\"application/json\"") {
+            return None;
+        }
+        let end = tag_end + html[tag_end..].find(CLOSE)?;
+        Some((html, tag_end, end))
+    }) else {
+        return Edited::Keep;
+    };
+    let Ok(mut page) = serde_json::from_str::<Value>(&html[tag_end..end]) else {
+        return Edited::Keep;
+    };
+    match edit(&mut page) {
+        Edit::Keep => Edited::Keep,
+        Edit::Refuse => Edited::Refuse,
+        Edit::Changed => {
+            let Ok(json) = serde_json::to_string(&page) else {
+                return Edited::Refuse;
+            };
+            let mut rewritten = String::with_capacity(html.len());
+            rewritten.push_str(&html[..tag_end]);
+            push_html_safe(&mut rewritten, &json);
+            rewritten.push_str(&html[end..]);
+            Edited::Changed(rewritten.into_bytes())
+        }
+    }
+}
+
+/// `response` with `edit` applied to its page object: the JSON of an Inertia visit, or the page
+/// data of the HTML document of a first visit rendered on the client. Any other response, and a
+/// compressed one, passes unchanged. [`Edit::Refuse`] answers `404` ([`not_found`]).
+async fn edit_page(
+    response: Response,
+    edit: impl Fn(&mut Value) -> Edit,
+) -> laravel::Result<Response> {
+    use laravel::http::header::{CONTENT_ENCODING, CONTENT_LENGTH, CONTENT_TYPE, VARY};
+
+    let headers = response.headers();
+    let header = |name: &str| {
+        headers
+            .get(name)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or_default()
+            .to_ascii_lowercase()
+    };
+    let json = header(XITEKIT_INERTIA_HEADER) == "true"
+        && header(CONTENT_TYPE.as_str()).starts_with("application/json");
+    // A first visit: the root view's document, which Inertia marks `Vary: X-Inertia`.
+    let html = !json
+        && header(CONTENT_TYPE.as_str()).starts_with("text/html")
+        && headers.get_all(VARY).iter().any(|vary| {
+            vary.to_str()
+                .is_ok_and(|vary| vary.to_ascii_lowercase().contains("x-inertia"))
+        });
+    if !(json || html) || headers.contains_key(CONTENT_ENCODING) {
+        return Ok(response);
+    }
+
+    let (mut parts, body) = response.into_http().into_parts();
+    let Ok(bytes) = laravel::axum::body::to_bytes(body, usize::MAX).await else {
+        let body = serde_json::json!({ "message": "Server Error" });
+        return Ok((StatusCode::INTERNAL_SERVER_ERROR, Json(body)).into_response());
+    };
+    let edited = if json {
+        edit_json(&bytes, &edit)
+    } else {
+        edit_html(&bytes, &edit)
+    };
+    let body = match edited {
+        Edited::Refuse => return Err(not_found()),
+        Edited::Changed(rewritten) => {
+            if parts.headers.contains_key(CONTENT_LENGTH) {
+                parts.headers.insert(CONTENT_LENGTH, rewritten.len().into());
+            }
+            laravel::axum::body::Body::from(rewritten)
+        }
+        Edited::Keep => laravel::axum::body::Body::from(bytes),
+    };
+    Ok(Response::from_http(
+        laravel::axum::http::Response::from_parts(parts, body),
+    ))
+}
+
+/// The page `url` for laravel-rust's Inertia middleware: the request's path and query
+/// (`url`, what inertia-laravel-rust sends by default) with what `localHref` refuses but
+/// percent-encoding can fix encoded ([`xitekit_core::encode_local_href`]).
+///
+/// `page.schema.json` makes the page `url` a same-origin `localHref`, but the router matches,
+/// and inertia-laravel-rust copies, the path and query as sent. Browsers send a backslash in a
+/// query raw (`/admin/items?search=C:\x`), and a client can send `[ ] " { } | ^` and the
+/// backtick, or non-ASCII bytes, in the path. This encodes them. A path that no encoding makes a
+/// `localHref` (a `.` or `..` segment, an empty segment, `%2e` / `%2f` / `%5c`, a backslash)
+/// comes back as it is: [`CheckPageUrl`] refuses such a page. Install the resolver with
+/// [`local_page_urls`].
+#[must_use]
+pub fn page_url(url: &str) -> String {
+    xitekit_core::encode_local_href(url)
+}
+
+/// `config` with [`page_url`] as its page `url` resolver, for
+/// `inertia::Middleware::configure` (`docs/laravel-rust-gaps.md`, gap 12):
+///
+/// ```no_run
+/// use laravel::inertia;
+///
+/// struct HandleInertiaRequests;
+///
+/// impl inertia::Middleware for HandleInertiaRequests {
+///     fn configure(&self, config: inertia::Config) -> inertia::Config {
+///         xitekit_laravel_rust::local_page_urls(config)
+///     }
+/// }
+/// ```
+///
+/// It replaces a resolver set before; to keep one, call [`page_url`] on its result instead.
+#[must_use]
+pub fn local_page_urls(config: inertia::Config) -> inertia::Config {
+    config.resolve_url_using(|request| page_url(request.url()))
+}
+
+/// Middleware that answers `404` instead of a xitekit page whose `url` is not a same-origin
+/// `localHref` (`common.schema.json#/$defs/localHref`), so no page that breaks
+/// `page.schema.json` that way is sent (`docs/laravel-rust-gaps.md`, gap 12).
+///
+/// [`page_url`] ([`local_page_urls`]) encodes what can be encoded. What remains are request
+/// paths that no encoding makes a `localHref`: a `.` or `..` segment, an empty segment, `%2e`,
+/// `%2f` or `%5c`, a backslash, or a target longer than 2048 characters. The router may still
+/// route them (`/reset-password/{token}` matches `/reset-password/..`), so this middleware
+/// checks the final `url` of every page whose component is `Xitekit`
+/// ([`xitekit_core::XITEKIT_COMPONENT`]), and answers with [`not_found`] when it fails:
+///
+/// - in the JSON of an Inertia visit, and
+/// - in the page data of the HTML document of a first visit rendered on the client.
+///
+/// Like [`DropHeadProp`] it does not see a page rendered by an SSR gateway, so with SSR the
+/// first visit of such a path still carries its `url`; Inertia JSON is covered either way.
+/// Pages of other components pass. Put it in front of the Inertia middleware, in the `web`
+/// group:
+///
+/// ```no_run
+/// # struct HandleInertiaRequests;
+/// # impl laravel::inertia::Middleware for HandleInertiaRequests {}
+/// use laravel::inertia;
+/// use laravel::prelude::*;
+/// use xitekit_laravel_rust::{CheckPageUrl, DropHeadProp};
+///
+/// Application::configure().with_middleware(|middleware, _| {
+///     middleware.web(|web| {
+///         web.append(CheckPageUrl);
+///         web.append(DropHeadProp::default());
+///         web.append(inertia::middleware(HandleInertiaRequests));
+///     });
+/// });
+/// ```
+#[derive(Debug, Clone, Copy, Default)]
+pub struct CheckPageUrl;
+
+impl CheckPageUrl {
+    fn edit(page: &mut Value) -> Edit {
+        if page.get("component").and_then(Value::as_str) != Some(xitekit_core::XITEKIT_COMPONENT) {
+            return Edit::Keep;
+        }
+        match page.get("url").and_then(Value::as_str) {
+            Some(url) if check_local_href(url).is_ok() => Edit::Keep,
+            _ => Edit::Refuse,
+        }
+    }
+}
+
+impl Middleware for CheckPageUrl {
+    async fn handle(&self, request: Request, next: Next) -> laravel::Result<Response> {
+        let response = next.run(request).await;
+        edit_page(response, Self::edit).await
     }
 }
 
@@ -984,6 +1147,56 @@ mod tests {
             assert!(drop.rewrite_html(html.as_bytes()).is_none(), "{html}");
         }
         assert!(drop.rewrite_html(&[0xff, 0xfe]).is_none());
+    }
+
+    /// Round 5 S1: a xitekit page whose `url` is not a `localHref` is refused, in Inertia JSON
+    /// and in a first visit's page data; other components and valid urls pass unchanged.
+    #[test]
+    fn xitekit_pages_with_a_non_local_url_are_refused() {
+        let check = |page: Value| {
+            let json = edit_json(page.to_string().as_bytes(), &CheckPageUrl::edit);
+            let html = format!(
+                r#"<script data-page="app" type="application/json">{}</script>"#,
+                page.to_string().replace('/', "\\/")
+            );
+            let html = edit_html(html.as_bytes(), &CheckPageUrl::edit);
+            match (json, html) {
+                (Edited::Keep, Edited::Keep) => "keep",
+                (Edited::Refuse, Edited::Refuse) => "refuse",
+                _ => "differs",
+            }
+        };
+        let page = |component: &str, url: Value| json!({"component": component, "props": {}, "url": url, "version": ""});
+        for url in ["/login?x=a%5Cb", "/", "/reset-password/a%5Bb%5D", "/x?{y}"] {
+            assert_eq!(check(page("Xitekit", json!(url))), "keep", "{url}");
+        }
+        for url in [
+            json!("/login?x=a\\b"),
+            json!("/reset-password/.."),
+            json!("/reset-password/%2e%2e"),
+            json!("/reset-password/a%2Fb"),
+            json!("/reset-password/a\\b"),
+            json!("/reset-password/a[b]"),
+            json!("//evil.example/x"),
+            json!("https://evil.example/x"),
+            json!(""),
+            json!(7),
+            Value::Null,
+        ] {
+            assert_eq!(check(page("Xitekit", url.clone())), "refuse", "{url}");
+            assert_eq!(check(page("Other", url.clone())), "keep", "{url}");
+        }
+        let mut no_url = page("Xitekit", Value::Null);
+        no_url.as_object_mut().unwrap().remove("url");
+        assert_eq!(check(no_url), "refuse");
+    }
+
+    #[test]
+    fn page_url_encodes_what_it_can() {
+        assert_eq!(page_url("/items?search=C:\\x"), "/items?search=C:%5Cx");
+        assert_eq!(page_url("/reset-password/a[b]"), "/reset-password/a%5Bb%5D");
+        assert_eq!(page_url("/reset-password/.."), "/reset-password/..");
+        assert_eq!(page_url("/a/b?c=d"), "/a/b?c=d");
     }
 
     #[test]
