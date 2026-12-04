@@ -317,7 +317,7 @@ fn demo_table() -> Table {
 }
 
 fn demo_data(table: &Table) -> TableData {
-    let price = Money::new(Decimal::new(1250, 2), Currency::UAH);
+    let price = Money::new(Decimal::new(1250, 2), Currency::UAH).unwrap();
     let rows = vec![
         Row::new(1)
             .cell("id", Cell::new(1))
@@ -415,7 +415,7 @@ fn recent_orders() -> (Table, TableData) {
 #[test]
 fn dashboard_builder_is_the_spec_overview_fixture() {
     let (table, data) = recent_orders();
-    let revenue = Money::new(Decimal::new(1_025_000, 2), Currency::USD);
+    let revenue = Money::new(Decimal::new(1_025_000, 2), Currency::USD).unwrap();
     let dashboard = Dashboard::new("admin.dashboard")
         .title("Dashboard")
         .description("Key figures for the last 30 days.")

@@ -80,7 +80,7 @@ pub use field::{BooleanVariant, Field, FieldType, InputType};
 pub use form::{Form, FormKind, FormMode, FormModel, FormPage, FormPreset, Submit, SubmitMethod};
 pub use layout::{Brand, Layout, LayoutKind, PageChrome, TopbarItem};
 pub use menu::{Menu, MenuDivider, MenuEntry, MenuGroup, MenuItem, MenuMethod};
-pub use money::{Currency, InvalidMoney, Money, Phone};
+pub use money::{Currency, ISO_4217_EDITION, InvalidMoney, Money, MoneyErrorKind, Phone};
 pub use page::{Page, PageSchema, XITEKIT_COMPONENT, XITEKIT_ERROR_COMPONENT};
 pub use search::{SearchMode, SearchNormalizer, SearchRelation, SearchSpec, SearchStrategy};
 pub use shared::{LocaleOption, NotificationSettings, SharedProps, SharedUser, Toast, ToastType};

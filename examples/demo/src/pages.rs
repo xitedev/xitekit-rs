@@ -193,7 +193,8 @@ pub async fn dashboard(Authenticated(user): Authenticated<User>) -> laravel::Res
             Widget::stat(
                 "revenue",
                 "Revenue (30 days)",
-                Money::new(revenue, Currency::UAH),
+                // Sums of whole kopiykas: already at the minor unit, nothing is rounded.
+                Money::round(revenue, Currency::UAH),
             )
             .delta(
                 StatDelta::change(Decimal::new(125, 1))
@@ -291,7 +292,8 @@ const ITEMS: &[Item] = &[
 ];
 
 fn price_cell(cents: i64) -> Cell {
-    let price = Money::new(Decimal::new(cents, 2), Currency::UAH);
+    // Whole kopiykas: already at the minor unit, nothing is rounded.
+    let price = Money::round(Decimal::new(cents, 2), Currency::UAH);
     let formatted = format!("{} ₴", price.amount_string().replace('.', ","));
     Cell::money(price, formatted)
 }

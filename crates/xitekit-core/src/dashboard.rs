@@ -13,7 +13,7 @@
 //! use rust_decimal::Decimal;
 //! use xitekit_core::{Currency, Dashboard, Money, StatDelta, Tone, Widget};
 //!
-//! let revenue = Money::new(Decimal::new(1_025_000, 2), Currency::USD);
+//! let revenue = Money::new(Decimal::new(1_025_000, 2), Currency::USD).unwrap();
 //! let page = Dashboard::new("admin.dashboard")
 //!     .title("Dashboard")
 //!     .grid(12)
