@@ -1,0 +1,15 @@
+{
+  "delta": {
+    "direction": "down",
+    "tone": "danger",
+    "value": "430.00"
+  },
+  "id": "revenue",
+  "label": "Revenue",
+  "span": 3,
+  "type": "stat",
+  "value": {
+    "amount": "10250.00",
+    "currency": "USD"
+  }
+}

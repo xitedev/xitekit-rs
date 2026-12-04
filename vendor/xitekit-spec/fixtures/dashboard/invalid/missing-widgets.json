@@ -1,0 +1,9 @@
+{
+  "$v": 1,
+  "grid": {
+    "cols": 2
+  },
+  "id": "admin.sales",
+  "kind": "dashboard",
+  "title": "Sales"
+}

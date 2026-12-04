@@ -1,0 +1,21 @@
+{
+  "i18n": {
+    "auth.login.title": "Sign in"
+  },
+  "layout": {
+    "kind": "auth",
+    "showLocaleSwitcher": true
+  },
+  "locale": "en",
+  "locales": [
+    {
+      "code": "en",
+      "label": "English"
+    },
+    {
+      "code": "uk",
+      "label": "Українська"
+    }
+  ],
+  "user": null
+}

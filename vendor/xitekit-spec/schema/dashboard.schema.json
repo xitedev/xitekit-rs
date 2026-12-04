@@ -1,0 +1,282 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.3.0-alpha.0/schema/dashboard.schema.json",
+  "title": "Dashboard",
+  "description": "Dashboard page (`kind: \"dashboard\"`, docs/dashboard.md): a page payload like `table` and `form`, holding an ordered list of widgets. A widget the actor may not see is absent, never flagged; an empty `widgets` list is valid. There is no access key on the wire. Widget ids are unique within the page, and so are the `table.id` values of embedded tables (checked by `check:schema`, not expressible in JSON Schema).",
+  "type": "object",
+  "required": [
+    "$v",
+    "kind",
+    "id",
+    "widgets"
+  ],
+  "properties": {
+    "$v": {
+      "$ref": "common.schema.json#/$defs/schemaVersion"
+    },
+    "kind": {
+      "const": "dashboard"
+    },
+    "id": {
+      "description": "Stable key of the dashboard page.",
+      "$ref": "common.schema.json#/$defs/identifier"
+    },
+    "title": {
+      "description": "Server-localized title. Without it the client shows `ui.dashboard.title`.",
+      "$ref": "common.schema.json#/$defs/plainText"
+    },
+    "description": {
+      "$ref": "common.schema.json#/$defs/plainText"
+    },
+    "grid": {
+      "$ref": "#/$defs/grid"
+    },
+    "widgets": {
+      "description": "Widgets in display order, already filtered for the actor. May be empty.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/widget"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "grid": {
+      "title": "DashboardGrid",
+      "description": "Layout hint: number of columns of the widget grid on wide screens. The client may use fewer columns on narrow screens.",
+      "type": "object",
+      "required": [
+        "cols"
+      ],
+      "properties": {
+        "cols": {
+          "$ref": "common.schema.json#/$defs/size"
+        }
+      },
+      "additionalProperties": false
+    },
+    "widget": {
+      "title": "DashboardWidget",
+      "description": "One widget, discriminated by `type`. An unknown `type` is invalid.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/stat"
+        },
+        {
+          "$ref": "#/$defs/table"
+        }
+      ]
+    },
+    "stat": {
+      "title": "StatWidget",
+      "description": "A single figure with an optional change indicator. The client formats `value` (and `delta.value`) with the display locale; there is no `formatted` key. A stat the actor may not see, or whose figure derives from a value the actor would only see masked, is absent: stats are hidden, never masked.",
+      "type": "object",
+      "required": [
+        "type",
+        "id",
+        "label",
+        "value"
+      ],
+      "properties": {
+        "type": {
+          "const": "stat"
+        },
+        "id": {
+          "$ref": "common.schema.json#/$defs/identifier"
+        },
+        "label": {
+          "description": "Server-localized label.",
+          "$ref": "common.schema.json#/$defs/plainText"
+        },
+        "value": {
+          "$ref": "#/$defs/statValue"
+        },
+        "delta": {
+          "$ref": "#/$defs/delta"
+        },
+        "icon": {
+          "$ref": "common.schema.json#/$defs/icon"
+        },
+        "href": {
+          "description": "Where the card links to, e.g. the filtered table behind the figure.",
+          "$ref": "common.schema.json#/$defs/href"
+        },
+        "span": {
+          "description": "Grid columns the widget spans.",
+          "$ref": "common.schema.json#/$defs/size"
+        }
+      },
+      "additionalProperties": false
+    },
+    "statValue": {
+      "title": "StatValue",
+      "description": "A JSON number (counts and other figures that fit a double exactly), a plain decimal string (exact decimals, `money.schema.json#/$defs/amount` rules), or money `{amount, currency}`.",
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "$ref": "money.schema.json#/$defs/amount"
+        },
+        {
+          "$ref": "money.schema.json"
+        }
+      ]
+    },
+    "delta": {
+      "title": "StatDelta",
+      "description": "Change against a comparison period chosen by the server. `value` is the magnitude, a non-negative plain decimal string; the sign is `direction`. With `unit: \"percent\"` the value is a percentage (`12.5` is 12.5 %); without `unit` it is in the unit of the stat value (for money, an amount in the stat's currency). `tone` says whether the change is good or bad and is independent of `direction` (rising costs are `up` and `danger`); without it the tone is `neutral`.",
+      "type": "object",
+      "required": [
+        "value",
+        "direction"
+      ],
+      "properties": {
+        "value": {
+          "allOf": [
+            {
+              "$ref": "money.schema.json#/$defs/amount"
+            },
+            {
+              "type": "string",
+              "pattern": "^[0-9]"
+            }
+          ]
+        },
+        "direction": {
+          "enum": [
+            "up",
+            "down",
+            "flat"
+          ]
+        },
+        "tone": {
+          "$ref": "#/$defs/tone"
+        },
+        "unit": {
+          "enum": [
+            "percent"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "tone": {
+      "title": "Tone",
+      "description": "Semantic tone of an indicator; the renderer maps it to its palette.",
+      "enum": [
+        "success",
+        "danger",
+        "warning",
+        "neutral",
+        "info"
+      ]
+    },
+    "table": {
+      "title": "TableWidget",
+      "description": "A table inside the dashboard: either embedded (`table` with its first page in `data`) or loaded lazily from `url`, never both. Every table rule applies unchanged: scoping, hidden and masked columns, 403/404 bodies, and selection scope by `table.id` plus actor. Paging, sorting, filtering and search inside a widget are not defined in this version.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/embeddedTable"
+        },
+        {
+          "$ref": "#/$defs/lazyTable"
+        }
+      ]
+    },
+    "embeddedTable": {
+      "title": "EmbeddedTableWidget",
+      "description": "Table widget with the table schema and its first page inline.",
+      "type": "object",
+      "required": [
+        "type",
+        "id",
+        "table",
+        "data"
+      ],
+      "properties": {
+        "type": {
+          "const": "table"
+        },
+        "id": {
+          "$ref": "common.schema.json#/$defs/identifier"
+        },
+        "title": {
+          "$ref": "common.schema.json#/$defs/plainText"
+        },
+        "span": {
+          "description": "Grid columns the widget spans.",
+          "$ref": "common.schema.json#/$defs/size"
+        },
+        "table": {
+          "$ref": "table.schema.json"
+        },
+        "data": {
+          "description": "Rows and meta of the embedded table, as for a table page.",
+          "$ref": "table-data.schema.json"
+        }
+      },
+      "additionalProperties": false
+    },
+    "lazyTable": {
+      "title": "LazyTableWidget",
+      "description": "Table widget loaded by the client with `GET {url}` after the page renders.",
+      "type": "object",
+      "required": [
+        "type",
+        "id",
+        "url"
+      ],
+      "properties": {
+        "type": {
+          "const": "table"
+        },
+        "id": {
+          "$ref": "common.schema.json#/$defs/identifier"
+        },
+        "title": {
+          "$ref": "common.schema.json#/$defs/plainText"
+        },
+        "span": {
+          "description": "Grid columns the widget spans.",
+          "$ref": "common.schema.json#/$defs/size"
+        },
+        "url": {
+          "$ref": "#/$defs/widgetUrl"
+        }
+      },
+      "additionalProperties": false
+    },
+    "widgetUrl": {
+      "title": "WidgetUrl",
+      "description": "Same-origin protocol path under `/_xk/` for a lazily loaded widget, without query or fragment. `GET` answers 200 with `#/$defs/tableWidgetResponse`, or 403/404 with an empty body or `common.schema.json#/$defs/errorBody`.",
+      "allOf": [
+        {
+          "$ref": "common.schema.json#/$defs/endpoint"
+        },
+        {
+          "type": "string",
+          "pattern": "^/_xk/[a-z0-9]"
+        }
+      ]
+    },
+    "tableWidgetResponse": {
+      "title": "TableWidgetResponse",
+      "description": "Body of `GET {url}` for a lazy table widget: the table schema and its first page, the same pair an embedded widget carries.",
+      "type": "object",
+      "required": [
+        "table",
+        "data"
+      ],
+      "properties": {
+        "table": {
+          "$ref": "table.schema.json"
+        },
+        "data": {
+          "$ref": "table-data.schema.json"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

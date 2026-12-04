@@ -1,0 +1,58 @@
+{
+  "$v": 1,
+  "grid": {
+    "cols": 2
+  },
+  "id": "admin.sales",
+  "kind": "dashboard",
+  "title": "Sales",
+  "widgets": [
+    {
+      "id": "orders-week",
+      "label": "Orders this week",
+      "span": 1,
+      "type": "stat",
+      "value": 311
+    },
+    {
+      "id": "top-products",
+      "span": 2,
+      "table": {
+        "$v": 1,
+        "columns": [
+          {
+            "format": "id",
+            "name": "id",
+            "title": "ID",
+            "type": "text"
+          },
+          {
+            "name": "number",
+            "title": "Number",
+            "type": "text"
+          },
+          {
+            "name": "status",
+            "title": "Status",
+            "type": "badge"
+          },
+          {
+            "format": "money",
+            "name": "total",
+            "title": "Total",
+            "type": "text"
+          }
+        ],
+        "endpoint": "/_xk/table/admin.dashboard.recent-orders",
+        "id": "admin.dashboard.recent-orders",
+        "kind": "table",
+        "pagination": {
+          "perPage": 5
+        },
+        "title": "Recent orders"
+      },
+      "title": "Top products",
+      "type": "table"
+    }
+  ]
+}

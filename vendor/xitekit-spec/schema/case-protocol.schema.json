@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.2.0-alpha.0/schema/case-protocol.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.3.0-alpha.0/schema/case-protocol.schema.json",
   "title": "CaseProtocol",
   "description": "`expected.<actor>.protocol.json`: expected response of every request step for one actor, and the side effects after the last step. Bodies compare as canonical JSON, except values at the `ignore` JSON pointers (server-generated tokens and run ids), which only need to exist. A step without `body` and `bodyFile` expects no body: for 204 and 302 the body is empty; for 403 and 404 the body is empty or exactly `{message}` (common.schema.json#/$defs/errorBody), whose text is not compared. Runners apply the case `leaks` to the actual responses of every step, error bodies included.",
   "type": "object",

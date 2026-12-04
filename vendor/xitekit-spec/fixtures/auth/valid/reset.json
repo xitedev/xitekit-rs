@@ -1,0 +1,40 @@
+{
+  "$v": 1,
+  "endpoint": "/_xk/auth/reset-password",
+  "fields": [
+    {
+      "inputType": "hidden",
+      "name": "token",
+      "type": "text"
+    },
+    {
+      "autocomplete": "username",
+      "inputType": "email",
+      "name": "email",
+      "required": true,
+      "type": "text"
+    },
+    {
+      "autocomplete": "new-password",
+      "confirmation": true,
+      "inputType": "password",
+      "name": "password",
+      "required": true,
+      "trim": false,
+      "type": "text"
+    }
+  ],
+  "id": "auth.reset",
+  "kind": "form",
+  "mode": "page",
+  "preset": "auth.reset",
+  "submit": {
+    "method": "post"
+  },
+  "values": {
+    "email": "user@example.com",
+    "password": "",
+    "password_confirmation": "",
+    "token": "example-reset-token"
+  }
+}

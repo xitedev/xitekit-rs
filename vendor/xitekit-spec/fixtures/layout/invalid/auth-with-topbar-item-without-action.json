@@ -1,0 +1,9 @@
+{
+  "kind": "auth",
+  "topbar": [
+    {
+      "icon": "i-heroicons-question-mark-circle",
+      "id": "help"
+    }
+  ]
+}

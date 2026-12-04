@@ -1,0 +1,23 @@
+{
+  "$v": 1,
+  "endpoint": "/_xk/auth/forgot-password",
+  "fields": [
+    {
+      "autocomplete": "email",
+      "inputType": "email",
+      "name": "email",
+      "required": true,
+      "type": "text"
+    }
+  ],
+  "id": "auth.forgot",
+  "kind": "form",
+  "mode": "page",
+  "preset": "auth.forgot",
+  "submit": {
+    "method": "post"
+  },
+  "values": {
+    "email": ""
+  }
+}

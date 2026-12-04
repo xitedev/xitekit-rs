@@ -1,0 +1,36 @@
+{
+  "table": {
+    "$v": 1,
+    "columns": [
+      {
+        "format": "id",
+        "name": "id",
+        "title": "ID",
+        "type": "text"
+      },
+      {
+        "name": "number",
+        "title": "Number",
+        "type": "text"
+      },
+      {
+        "name": "status",
+        "title": "Status",
+        "type": "badge"
+      },
+      {
+        "format": "money",
+        "name": "total",
+        "title": "Total",
+        "type": "text"
+      }
+    ],
+    "endpoint": "/_xk/table/admin.dashboard.recent-orders",
+    "id": "admin.dashboard.recent-orders",
+    "kind": "table",
+    "pagination": {
+      "perPage": 5
+    },
+    "title": "Recent orders"
+  }
+}

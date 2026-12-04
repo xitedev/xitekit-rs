@@ -1,0 +1,219 @@
+{
+  "$v": 1,
+  "grid": {
+    "cols": 2
+  },
+  "id": "admin.sales",
+  "kind": "dashboard",
+  "title": "Sales",
+  "widgets": [
+    {
+      "data": {
+        "meta": {
+          "filters": {},
+          "ignored": [],
+          "lastPage": 1,
+          "page": 1,
+          "perPage": 5,
+          "search": {
+            "fields": {},
+            "strict": false,
+            "term": ""
+          },
+          "sort": "-id",
+          "total": 2
+        },
+        "rows": [
+          {
+            "cells": {
+              "id": {
+                "v": 42
+              },
+              "number": {
+                "v": "ORD-0042"
+              },
+              "status": {
+                "color": "success",
+                "text": "Paid",
+                "v": "paid"
+              },
+              "total": {
+                "format": "money",
+                "formatted": "$120.00",
+                "v": {
+                  "amount": "120.00",
+                  "currency": "USD"
+                }
+              }
+            },
+            "key": 42
+          },
+          {
+            "cells": {
+              "id": {
+                "v": 41
+              },
+              "number": {
+                "v": "ORD-0041"
+              },
+              "status": {
+                "color": "warning",
+                "text": "Pending",
+                "v": "pending"
+              },
+              "total": {
+                "format": "money",
+                "formatted": "$75.50",
+                "v": {
+                  "amount": "75.50",
+                  "currency": "USD"
+                }
+              }
+            },
+            "key": 41
+          }
+        ]
+      },
+      "id": "orders-a",
+      "table": {
+        "$v": 1,
+        "columns": [
+          {
+            "format": "id",
+            "name": "id",
+            "title": "ID",
+            "type": "text"
+          },
+          {
+            "name": "number",
+            "title": "Number",
+            "type": "text"
+          },
+          {
+            "name": "status",
+            "title": "Status",
+            "type": "badge"
+          },
+          {
+            "format": "money",
+            "name": "total",
+            "title": "Total",
+            "type": "text"
+          }
+        ],
+        "endpoint": "/_xk/table/admin.dashboard.recent-orders",
+        "id": "admin.dashboard.recent-orders",
+        "kind": "table",
+        "pagination": {
+          "perPage": 5
+        },
+        "title": "Recent orders"
+      },
+      "type": "table"
+    },
+    {
+      "data": {
+        "meta": {
+          "filters": {},
+          "ignored": [],
+          "lastPage": 1,
+          "page": 1,
+          "perPage": 5,
+          "search": {
+            "fields": {},
+            "strict": false,
+            "term": ""
+          },
+          "sort": "-id",
+          "total": 2
+        },
+        "rows": [
+          {
+            "cells": {
+              "id": {
+                "v": 42
+              },
+              "number": {
+                "v": "ORD-0042"
+              },
+              "status": {
+                "color": "success",
+                "text": "Paid",
+                "v": "paid"
+              },
+              "total": {
+                "format": "money",
+                "formatted": "$120.00",
+                "v": {
+                  "amount": "120.00",
+                  "currency": "USD"
+                }
+              }
+            },
+            "key": 42
+          },
+          {
+            "cells": {
+              "id": {
+                "v": 41
+              },
+              "number": {
+                "v": "ORD-0041"
+              },
+              "status": {
+                "color": "warning",
+                "text": "Pending",
+                "v": "pending"
+              },
+              "total": {
+                "format": "money",
+                "formatted": "$75.50",
+                "v": {
+                  "amount": "75.50",
+                  "currency": "USD"
+                }
+              }
+            },
+            "key": 41
+          }
+        ]
+      },
+      "id": "orders-b",
+      "table": {
+        "$v": 1,
+        "columns": [
+          {
+            "format": "id",
+            "name": "id",
+            "title": "ID",
+            "type": "text"
+          },
+          {
+            "name": "number",
+            "title": "Number",
+            "type": "text"
+          },
+          {
+            "name": "status",
+            "title": "Status",
+            "type": "badge"
+          },
+          {
+            "format": "money",
+            "name": "total",
+            "title": "Total",
+            "type": "text"
+          }
+        ],
+        "endpoint": "/_xk/table/admin.dashboard.recent-orders",
+        "id": "admin.dashboard.recent-orders",
+        "kind": "table",
+        "pagination": {
+          "perPage": 5
+        },
+        "title": "Recent orders"
+      },
+      "type": "table"
+    }
+  ]
+}

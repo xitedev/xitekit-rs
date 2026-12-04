@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.2.0-alpha.0/schema/filter.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.3.0-alpha.0/schema/filter.schema.json",
   "title": "Filter",
   "description": "Table filter (§2, §8.1). URL form is Spatie style: `filter[name]=v`, `filter[name][]=a&filter[name][]=b`, `filter[name][from]=…&filter[name][to]=…`. Values are validated by filter type; an invalid value is `422` with `errors[\"filter.<name>\"]`, never 500. Masked or hidden columns have no filter.",
   "type": "object",
