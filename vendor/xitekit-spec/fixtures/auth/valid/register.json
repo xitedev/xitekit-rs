@@ -9,7 +9,7 @@
       "type": "text"
     },
     {
-      "autocomplete": "email",
+      "autocomplete": "username",
       "inputType": "email",
       "name": "email",
       "required": true,

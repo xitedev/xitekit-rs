@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::column::TextFormat;
 use crate::common::{Href, Key, Media};
 use crate::money::{Money, Phone};
-use crate::number::{SafeInt, checked, decimal_string, int_or_string, safe_u64, safe_u64_opt};
+use crate::number::{Figure, SafeInt, checked, figure, int_or_string, safe_u64, safe_u64_opt};
 use crate::serde_util::{present, wire_enum};
 
 /// Boolean, safe integer or string.
@@ -44,10 +44,16 @@ impl From<SafeInt> for Scalar {
     }
 }
 
-/// A decimal becomes its plain decimal string (`"12.50"`).
+/// A decimal in its one encoding (spec D19): an integral value is a JSON number (`12.00` is
+/// `12`), a fraction a canonical decimal string (`12.50` is `"12.5"`). Integral values beyond
+/// ±(2^53 − 1) become their decimal string, like large integers.
 impl From<Decimal> for Scalar {
     fn from(value: Decimal) -> Self {
-        Self::String(decimal_string(value))
+        match figure(value) {
+            Ok(Figure::Int(int)) => Self::Int(int),
+            Ok(Figure::Decimal(text)) => Self::String(text),
+            Err(_) => Self::String(value.normalize().to_string()),
+        }
     }
 }
 

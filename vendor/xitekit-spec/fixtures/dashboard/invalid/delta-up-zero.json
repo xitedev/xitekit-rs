@@ -1,0 +1,29 @@
+{
+  "$v": 1,
+  "grid": {
+    "cols": 2
+  },
+  "id": "admin.sales",
+  "kind": "dashboard",
+  "title": "Sales",
+  "widgets": [
+    {
+      "delta": {
+        "direction": "up",
+        "value": 0
+      },
+      "id": "orders-week",
+      "label": "Orders this week",
+      "span": 1,
+      "type": "stat",
+      "value": 311
+    },
+    {
+      "id": "top-products",
+      "span": 2,
+      "title": "Top products",
+      "type": "table",
+      "url": "/_xk/dashboard/admin.sales/widgets/top-products"
+    }
+  ]
+}

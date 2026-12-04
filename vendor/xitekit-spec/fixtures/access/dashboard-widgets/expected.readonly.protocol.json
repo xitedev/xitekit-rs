@@ -1,0 +1,26 @@
+{
+  "steps": [
+    {
+      "bodyFile": "expected.readonly.schema.json",
+      "id": "page",
+      "schema": "dashboard.schema.json",
+      "status": 200
+    },
+    {
+      "id": "widget",
+      "status": 403
+    },
+    {
+      "id": "widget-query",
+      "status": 403
+    },
+    {
+      "id": "widget-unknown",
+      "status": 404
+    },
+    {
+      "id": "widget-no-header",
+      "status": 400
+    }
+  ]
+}

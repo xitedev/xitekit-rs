@@ -47,7 +47,7 @@
       "delta": {
         "direction": "flat",
         "unit": "percent",
-        "value": "0"
+        "value": 0
       },
       "id": "active-customers",
       "label": "Active customers",
@@ -59,7 +59,7 @@
       "delta": {
         "direction": "up",
         "tone": "warning",
-        "value": "2"
+        "value": 2
       },
       "href": "/admin/tickets?filter[status]=open",
       "icon": "i-heroicons-lifebuoy",

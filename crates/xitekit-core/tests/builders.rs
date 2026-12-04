@@ -24,10 +24,51 @@ fn fixture(rel: &str) -> Value {
 
 #[test]
 fn login_preset_is_the_spec_fixture() {
+    use xitekit_core::auth::AuthLinks;
+
     let login = to_json(&auth::login());
-    assert_eq!(login, fixture("auth/valid/login.json"));
+    assert_eq!(login, fixture("auth/valid/login-without-links.json"));
     assert_valid("auth", None, &login);
     assert_valid("form", None, &login);
+
+    let with_links = to_json(
+        &auth::login().links(
+            AuthLinks::new()
+                .forgot("/forgot-password")
+                .register("/register"),
+        ),
+    );
+    assert_eq!(with_links, fixture("auth/valid/login.json"));
+    assert_valid("auth", None, &with_links);
+
+    // Registration switched off: the link is absent, not empty.
+    let no_register = to_json(&auth::login().links(AuthLinks::new().forgot("/forgot-password")));
+    assert_eq!(
+        no_register,
+        fixture("auth/valid/login-registration-disabled.json")
+    );
+}
+
+/// Owner decision: auth links per `form.schema.json#/$defs/authLinks`.
+#[test]
+fn auth_links_follow_the_spec_rules() {
+    use xitekit_core::auth::AuthLinks;
+
+    // An empty `links` is never sent.
+    assert_eq!(
+        to_json(&auth::login().links(AuthLinks::new())),
+        fixture("auth/valid/login-without-links.json")
+    );
+    // Only on `auth.*` presets.
+    let profile = auth::profile_edit("A", "a@example.test").links(AuthLinks::new().forgot("/f"));
+    assert!(serde_json::to_value(&profile).is_err());
+    let plain = Form::new("f", "/_xk/form/f").links(AuthLinks::new().register("/register"));
+    assert!(serde_json::to_value(&plain).is_err());
+    // Links are hrefs.
+    let unsafe_link = auth::login().links(AuthLinks::new().forgot("javascript:alert(1)"));
+    assert!(serde_json::to_value(&unsafe_link).is_err());
+    assert!(serde_json::from_value::<AuthLinks>(json!({})).is_err());
+    assert!(serde_json::from_value::<AuthLinks>(json!({"help": "/help"})).is_err());
 }
 
 #[test]
@@ -80,8 +121,9 @@ fn auth_presets_force_the_auth_layout() {
             "auth"
         );
     }
+    // `profile.*` pages use the `app` layout (owner decision).
     let profile = Page::form(auth::profile_password());
-    assert_eq!(profile.layout(), None);
+    assert_eq!(profile.layout(), Some(Layout::app()));
     assert_eq!(to_json(&app.for_page(&profile))["layout"]["kind"], "app");
     assert_valid(
         "layout",
@@ -367,14 +409,15 @@ fn table_page_props() {
     let props = page.to_props().unwrap();
     assert_eq!(page.component(), "Xitekit");
     assert_valid("table", None, &props["schema"]);
-    assert_valid("table-data", None, &props["table"]);
+    assert_valid("table-data", None, &props["data"]);
+    assert!(!props.contains_key("table"), "D16: the rows prop is `data`");
     let back: Page = serde_json::from_value(Value::Object(props.clone())).unwrap();
     assert!(matches!(back.schema, PageSchema::Table(_)));
     assert_eq!(to_json(&back), Value::Object(props));
 
     let login = Page::form(auth::login()).to_props().unwrap();
     assert_valid("auth", None, &login["schema"]);
-    assert!(!login.contains_key("table"));
+    assert!(!login.contains_key("data"));
 }
 
 #[test]
@@ -432,7 +475,7 @@ fn dashboard_builder_is_the_spec_overview_fixture() {
         )
         .widget(
             Widget::stat("revenue", "Revenue", revenue)
-                .delta(StatDelta::down(Decimal::new(43_000, 2)).tone(Tone::Danger))
+                .delta(StatDelta::down(Decimal::new(430, 0)).tone(Tone::Danger))
                 .span(3),
         )
         .widget(
@@ -459,7 +502,7 @@ fn dashboard_builder_is_the_spec_overview_fixture() {
     let page = Page::dashboard(dashboard).to_props().unwrap();
     assert_eq!(page["schema"]["kind"], "dashboard");
     assert!(
-        page.get("table").is_none(),
+        page.get("data").is_none(),
         "widget data stays in the schema"
     );
 }
@@ -563,23 +606,73 @@ fn dashboard_rules_fail_serialization() {
 
 #[test]
 fn stat_deltas_and_values() {
-    let delta = StatDelta::change(Decimal::new(-430, 0)).tone(Tone::Danger);
+    // D19: one encoding per figure.
+    let delta = StatDelta::change(Decimal::new(-43000, 2)).tone(Tone::Danger);
     assert_eq!(
         to_json(&delta),
-        json!({"value": "430", "direction": "down", "tone": "danger"})
+        json!({"value": 430, "direction": "down", "tone": "danger"})
+    );
+    assert_eq!(
+        to_json(&StatDelta::up(Decimal::new(1250, 3)).percent())["value"],
+        "1.25"
     );
     assert_eq!(StatDelta::change(Decimal::ZERO).direction, Direction::Flat);
     assert_eq!(StatDelta::change(Decimal::ONE).direction, Direction::Up);
+    // `up` and `down` need a non-zero magnitude.
+    assert!(serde_json::to_value(StatDelta::up(Decimal::ZERO)).is_err());
+    assert!(serde_json::to_value(StatDelta::down(Decimal::new(0, 2))).is_err());
 
-    let big = Dashboard::new("d")
+    let usd = |cents: i64| Money::new(Decimal::new(cents, 2), Currency::USD).unwrap();
+    let jpy = Money::new(Decimal::new(1200, 0), Currency::JPY).unwrap();
+    let stats = Dashboard::new("d")
         .widget(Widget::stat("max", "Max", MAX_SAFE_INTEGER))
-        .widget(Widget::stat("over", "Over", MAX_SAFE_INTEGER + 1))
-        .widget(Widget::stat("u", "U", u64::MAX));
-    let json = to_json(&big);
-    assert_eq!(json["widgets"][0]["value"], json!(MAX_SAFE_INTEGER));
-    assert_eq!(json["widgets"][1]["value"], "9007199254740992");
-    assert_eq!(json["widgets"][2]["value"], u64::MAX.to_string());
+        .widget(Widget::stat("neg", "Neg", -12).delta(StatDelta::down(Decimal::from(15))))
+        .widget(Widget::stat("integral", "Integral", Decimal::new(12800, 2)))
+        .widget(Widget::stat("rate", "Rate", Decimal::new(3750, 3)))
+        .widget(
+            Widget::stat("usd", "USD", usd(1_025_000)).delta(StatDelta::down(Decimal::new(430, 0))),
+        )
+        .widget(
+            Widget::stat("pct", "Pct", usd(100))
+                .delta(StatDelta::up(Decimal::new(300, 2)).percent()),
+        )
+        .widget(Widget::stat("jpy", "JPY", jpy).delta(StatDelta::up(Decimal::new(3000, 1))));
+    let json = to_json(&stats);
     assert_valid("dashboard", None, &json);
+    let values: Vec<&Value> = json["widgets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|w| &w["value"])
+        .collect();
+    assert_eq!(values[0], &json!(MAX_SAFE_INTEGER));
+    assert_eq!(values[1], &json!(-12));
+    assert_eq!(values[2], &json!(128), "an integral decimal is a number");
+    assert_eq!(values[3], &json!("3.75"), "no trailing zero");
+    assert_eq!(json["widgets"][1]["delta"]["value"], 15);
+    assert_eq!(
+        json["widgets"][4]["delta"]["value"], "430.00",
+        "a money delta is an amount"
+    );
+    assert_eq!(
+        json["widgets"][5]["delta"]["value"], 3,
+        "a percent delta follows the number rule"
+    );
+    assert_eq!(json["widgets"][6]["delta"]["value"], "300");
+
+    // Integers beyond 2^53 - 1 have no wire encoding: serialization fails.
+    let over = Dashboard::new("d").widget(Widget::stat("x", "X", MAX_SAFE_INTEGER + 1));
+    assert!(serde_json::to_value(&over).is_err());
+    let max = Dashboard::new("d").widget(Widget::stat("x", "X", u64::MAX));
+    assert!(serde_json::to_value(&max).is_err());
+    // A money delta that needs rounding, money above the canonical scale.
+    let sub_cent = Dashboard::new("d")
+        .widget(Widget::stat("x", "X", usd(100)).delta(StatDelta::up(Decimal::new(1, 3))));
+    assert!(serde_json::to_value(&sub_cent).is_err());
+    let precise = Money::with_precision(Decimal::ONE, Currency::USD, 4).unwrap();
+    assert!(
+        serde_json::to_value(Dashboard::new("d").widget(Widget::stat("x", "X", precise))).is_err()
+    );
 }
 
 #[test]
@@ -593,6 +686,9 @@ fn only_safe_integers_reach_the_wire() {
     assert_eq!(json["key"], u64::MAX.to_string());
     assert_eq!(json["cells"]["big"]["v"], i64::MIN.to_string());
     assert_eq!(json["cells"]["ratio"]["v"], "1.5");
+    // A decimal has one encoding (D19): integral values are numbers, no trailing zeros.
+    assert_eq!(to_json(&Cell::new(Decimal::new(1200, 2)))["v"], 12);
+    assert_eq!(to_json(&Cell::new(Decimal::new(1250, 2)))["v"], "12.5");
     assert_eq!(json["cells"]["count"]["v"], 42);
 
     // Free-form JSON: a float or an unsafe integer fails serialization.
@@ -622,22 +718,6 @@ fn only_safe_integers_reach_the_wire() {
         )
         .is_err()
     );
-}
-
-#[cfg(feature = "provisional-auth-links")]
-#[test]
-fn provisional_auth_links() {
-    use xitekit_core::auth::AuthLinks;
-
-    let login = auth::login().links(AuthLinks::new().forgot("/forgot-password"));
-    let json = to_json(&login);
-    assert_eq!(json["links"], json!({"forgot": "/forgot-password"}));
-    // Not in spec 0.3.0-alpha.0: the closed form schema rejects the key.
-    assert!(!support::errors("auth", None, &json).is_empty());
-
-    // No links: nothing is sent and the form stays the spec fixture.
-    let plain = to_json(&auth::login().links(AuthLinks::new()));
-    assert_eq!(plain, fixture("auth/valid/login.json"));
 }
 
 /// B1: a hidden column is absent from `columns`, `sort`, `search` and every row's cells, in
@@ -690,13 +770,13 @@ fn hidden_columns_never_reach_the_wire() {
     assert_eq!(props["schema"]["sort"], json!({"allowed": ["name"]}));
     assert_eq!(props["schema"]["search"]["fields"], json!(["name"]));
     assert_eq!(
-        props["table"]["rows"][0]["cells"],
+        props["data"]["rows"][0]["cells"],
         json!({"name": {"v": "Alpha"}})
     );
-    assert_eq!(props["table"]["rows"][0]["buttons"], json!([]));
-    assert_eq!(props["table"]["meta"]["sort"], "");
+    assert_eq!(props["data"]["rows"][0]["buttons"], json!([]));
+    assert_eq!(props["data"]["meta"]["sort"], "");
     assert_valid("table", None, &props["schema"]);
-    assert_valid("table-data", None, &props["table"]);
+    assert_valid("table-data", None, &props["data"]);
 
     let widget = to_json(&Dashboard::new("d").widget(Widget::table("w", denied.clone(), data())));
     assert!(!leaks(&widget), "{widget}");
@@ -717,10 +797,10 @@ fn hidden_columns_never_reach_the_wire() {
     );
     assert_eq!(props["schema"]["search"]["fields"], json!(["name", "cost"]));
     assert_eq!(
-        props["table"]["rows"][0]["cells"]["cost"],
+        props["data"]["rows"][0]["cells"]["cost"],
         json!({"v": "SECRET"})
     );
-    assert!(props["table"]["rows"][0]["cells"].get("secret").is_none());
+    assert!(props["data"]["rows"][0]["cells"].get("secret").is_none());
 
     // A table left without a visible column does not serialize (`minItems: 1`).
     let none = Table::new("t").column(Column::text("a").visible_if(false));
@@ -851,4 +931,175 @@ fn unsafe_links_fail_closed() {
     }
     assert!(check_href(&format!("/{}", "a".repeat(2047))).is_ok());
     assert!(check_href(&format!("/{}", "a".repeat(2048))).is_err());
+}
+
+/// The whole Inertia page object around `props`.
+fn inertia_page(props: serde_json::Map<String, Value>, url: &str) -> Value {
+    json!({"component": "Xitekit", "props": props, "url": url, "version": "1"})
+}
+
+fn app_shared() -> SharedProps {
+    SharedProps::app(
+        "en",
+        SharedUser::new(1, "Demo Admin"),
+        Menu::new().item(MenuItem::new("dashboard", "Dashboard", "/dashboard")),
+    )
+    .layout(
+        Layout::app()
+            .brand("Demo", "/dashboard")
+            .show_theme_toggle(true)
+            .show_locale_switcher(true)
+            .show_notifications(true),
+    )
+}
+
+/// D16 / D18: whole pages built here validate against `page.schema.json`.
+#[test]
+fn whole_pages_validate_against_the_page_schema() {
+    let none: &[&str] = &[];
+    let table = demo_table().authorize(none);
+    let data = demo_data(&table);
+    let (widget_table, widget_data) = recent_orders();
+    let pages = [
+        (
+            Page::form(auth::login().links(auth::AuthLinks::new().forgot("/forgot-password")))
+                .shared(SharedProps::guest("en").layout(Layout::guest().brand("Demo", "/"))),
+            "/login",
+        ),
+        (
+            Page::form(auth::reset("t", "a@example.test")).shared(app_shared()),
+            "/reset-password/t",
+        ),
+        (
+            Page::form(auth::profile_password()).shared(app_shared()),
+            "/profile/password",
+        ),
+        (
+            Page::table(table, data).shared(app_shared()),
+            "/admin/items",
+        ),
+        (
+            Page::dashboard(
+                Dashboard::new("admin.dashboard")
+                    .title("Dashboard")
+                    .widget(Widget::stat("orders", "Orders", 3).span(4))
+                    .widget(Widget::table("recent", widget_table, widget_data).span(8)),
+            )
+            .shared(app_shared()),
+            "/dashboard",
+        ),
+    ];
+    for (page, url) in pages {
+        let props = page.to_props().unwrap_or_else(|e| panic!("{url}: {e}"));
+        assert_valid("page", None, &inertia_page(props, url));
+    }
+
+    // An auth page keeps the app's brand and switches, and loses what `auth` forbids.
+    let login = Page::form(auth::login())
+        .shared(app_shared())
+        .to_props()
+        .unwrap();
+    assert_eq!(
+        login["xk"]["layout"],
+        json!({"kind": "auth", "brand": {"title": "Demo", "href": "/dashboard"},
+               "showLocaleSwitcher": true, "showThemeToggle": true})
+    );
+    assert_eq!(login["xk"]["locale"], "en");
+    assert_eq!(login["xk"]["user"]["name"], "Demo Admin");
+
+    // With errors from the Inertia adapter.
+    let errors = [(
+        "email".to_owned(),
+        xitekit_core::ErrorMessages::One("These credentials do not match our records.".into()),
+    )]
+    .into_iter()
+    .collect();
+    let failed = Page::form(auth::login())
+        .shared(SharedProps::guest("en"))
+        .errors(errors)
+        .to_props()
+        .unwrap();
+    assert_valid("page", None, &inertia_page(failed, "/login"));
+
+    // D18: an auth page with an explicit non-auth layout fails instead of rendering wrongly.
+    let mut wrong = Page::form(auth::login());
+    wrong.xk = Some(app_shared());
+    assert!(wrong.to_props().is_err());
+    // D16: `data` exactly on table pages.
+    let (t, d) = recent_orders();
+    assert!(
+        Page::form(auth::login())
+            .data(d.clone())
+            .to_props()
+            .is_err()
+    );
+    let mut bare = Page::table(t, d);
+    bare.data = None;
+    assert!(bare.to_props().is_err());
+}
+
+#[test]
+fn layout_auth_has_no_app_navigation() {
+    let app = app_shared().layout.unwrap();
+    let auth = app.clone().for_auth();
+    assert_valid("layout", None, &to_json(&auth));
+    // Forbidden keys fail closed, even when off.
+    let mut bad = Layout::auth();
+    bad.show_notifications = Some(false);
+    assert!(serde_json::to_value(&bad).is_err());
+    assert!(serde_json::from_value::<Layout>(json!({"kind": "auth", "topbar": []})).is_err());
+    assert_eq!(
+        app.with_kind(xitekit_core::LayoutKind::App)
+            .show_notifications,
+        Some(true)
+    );
+}
+
+/// Dashboard rules of spec 1327f63: spans within `grid.cols`, non-empty texts, features,
+/// segment-checked lazy URLs (N3).
+#[test]
+fn dashboard_rules_of_the_current_spec() {
+    use xitekit_core::TableFeatures;
+
+    let ok = Dashboard::new("d")
+        .grid(2)
+        .widget(Widget::stat("a", "A", 1).span(2))
+        .widget(
+            Widget::lazy_table("w", "/_xk/dashboard/d/widgets/w.v2")
+                .title("W")
+                .features(TableFeatures::new().pagination().sort().selection()),
+        );
+    let json = to_json(&ok);
+    assert_valid("dashboard", None, &json);
+    assert_eq!(
+        json["widgets"][1]["features"],
+        json!({"pagination": true, "sort": true, "selection": true})
+    );
+
+    let (table, data) = recent_orders();
+    let embedded_selection = Dashboard::new("d").widget(
+        Widget::table("t", table.clone(), data.clone()).features(TableFeatures::new().selection()),
+    );
+    assert_valid("dashboard", None, &to_json(&embedded_selection));
+
+    let bad = [
+        Dashboard::new("d")
+            .grid(2)
+            .widget(Widget::stat("a", "A", 1).span(3)),
+        Dashboard::new("d").title(""),
+        Dashboard::new("d").widget(Widget::stat("a", "", 1)),
+        Dashboard::new("d").widget(Widget::lazy_table("w", "/_xk/w").title("")),
+        Dashboard::new("d")
+            .widget(Widget::table("t", table, data).features(TableFeatures::new().pagination())),
+        Dashboard::new("d").widget(Widget::lazy_table("w", "/_xk/a/../../logout")),
+        Dashboard::new("d").widget(Widget::lazy_table("w", "/_xk/a/./b")),
+        Dashboard::new("d").widget(Widget::lazy_table("w", "/_xk/a//b")),
+        Dashboard::new("d").widget(Widget::lazy_table("w", "/_xk/a/%2e%2e/b")),
+        Dashboard::new("d").widget(Widget::lazy_table("w", "/_xk/a\\..\\b")),
+        Dashboard::new("d").widget(Widget::lazy_table("w", "/_xk/a/b/")),
+        Dashboard::new("d").widget(Widget::lazy_table("w", "/_xk/a\tb")),
+    ];
+    for dashboard in bad {
+        assert!(serde_json::to_value(&dashboard).is_err(), "{dashboard:?}");
+    }
 }

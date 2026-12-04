@@ -8,10 +8,6 @@ license.workspace = true
 repository.workspace = true
 publish.workspace = true
 
-[features]
-# Send `links: {forgot}` on the login form (provisional, not in spec 0.3.0-alpha.0).
-provisional-auth-links = ["xitekit-laravel-rust/provisional-auth-links"]
-
 [dependencies]
 xitekit-core.workspace = true
 xitekit-laravel-rust.workspace = true

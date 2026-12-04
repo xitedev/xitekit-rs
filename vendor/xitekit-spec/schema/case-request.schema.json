@@ -44,6 +44,18 @@
           "type": "string",
           "pattern": "^/[^\\s#]*$"
         },
+        "headers": {
+          "description": "Request headers the runner sends in addition to the session cookie, by name. Lazy dashboard widgets need `Accept: application/json` and `X-Xitekit: 1` (docs/dashboard.md); a step without a header tests the rejection.",
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9-]*$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[\\x20-\\x7E]*$"
+          }
+        },
         "body": {}
       },
       "additionalProperties": false

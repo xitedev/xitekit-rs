@@ -71,8 +71,9 @@ pub use common::{
     ModalWidth, SchemaVersion, SelectOption, Target, check_href,
 };
 pub use dashboard::{
-    Dashboard, DashboardKind, DeltaUnit, Direction, Grid, InvalidDashboard, StatDelta, StatValue,
-    StatWidget, TableSource, TableWidgetResponse, Tone, Widget, WidgetKind,
+    DEFAULT_GRID_COLS, Dashboard, DashboardKind, DeltaUnit, Direction, Grid, InvalidDashboard,
+    StatDelta, StatValue, StatWidget, TableFeatures, TableSource, TableWidgetResponse, Tone,
+    Widget, WidgetKind,
 };
 pub use envelope::Envelope;
 pub use error::{ErrorBody, ValidationError, forbidden, not_found, validation_error};
@@ -81,7 +82,7 @@ pub use form::{Form, FormKind, FormMode, FormModel, FormPage, FormPreset, Submit
 pub use layout::{Brand, Layout, LayoutKind, PageChrome, TopbarItem};
 pub use menu::{Menu, MenuDivider, MenuEntry, MenuGroup, MenuItem, MenuMethod};
 pub use money::{Currency, ISO_4217_EDITION, InvalidMoney, Money, MoneyErrorKind, Phone};
-pub use page::{Page, PageSchema, XITEKIT_COMPONENT, XITEKIT_ERROR_COMPONENT};
+pub use page::{ErrorMessages, Page, PageSchema, XITEKIT_COMPONENT, XITEKIT_ERROR_COMPONENT};
 pub use search::{SearchMode, SearchNormalizer, SearchRelation, SearchSpec, SearchStrategy};
 pub use shared::{LocaleOption, NotificationSettings, SharedProps, SharedUser, Toast, ToastType};
 pub use table::{Pagination, PaginationMode, Table, TableButtons, TableKind, TableSort};

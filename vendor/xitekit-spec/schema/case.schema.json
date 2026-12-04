@@ -93,7 +93,7 @@
     },
     "scenario": {
       "title": "ScenarioCase",
-      "description": "Files next to the manifest: `input.json`, `seed.sql`, `actor.json`, `request.json`, and per actor `expected.<actor>.protocol.json` plus optional `expected.<actor>.schema.json` and `expected.<actor>.rows.json`.",
+      "description": "Files next to the manifest: `input.json`, `seed.sql`, `actor.json`, `request.json`, and per actor `expected.<actor>.protocol.json` plus optional `expected.<actor>.schema.json` and `expected.<actor>.rows.json`. A `dashboard` subject declares `dashboard` in `input.json`; its expected schema files are `kind: \"dashboard\"`.",
       "type": "object",
       "required": [
         "subject",
@@ -112,7 +112,8 @@
         "subject": {
           "enum": [
             "table",
-            "form"
+            "form",
+            "dashboard"
           ]
         },
         "actors": {

@@ -1,0 +1,19 @@
+{
+  "brand": {
+    "href": "/",
+    "logo": "/brand/logo.svg",
+    "title": "Example Admin"
+  },
+  "kind": "auth",
+  "showLocaleSwitcher": true,
+  "showThemeToggle": true,
+  "topbar": [
+    {
+      "action": {
+        "url": "/help"
+      },
+      "icon": "i-heroicons-question-mark-circle",
+      "id": "help"
+    }
+  ]
+}

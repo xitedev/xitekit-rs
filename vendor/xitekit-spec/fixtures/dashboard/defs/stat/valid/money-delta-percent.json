@@ -1,0 +1,15 @@
+{
+  "delta": {
+    "direction": "up",
+    "tone": "success",
+    "unit": "percent",
+    "value": 3
+  },
+  "id": "revenue",
+  "label": "Revenue",
+  "type": "stat",
+  "value": {
+    "amount": "10250.00",
+    "currency": "USD"
+  }
+}

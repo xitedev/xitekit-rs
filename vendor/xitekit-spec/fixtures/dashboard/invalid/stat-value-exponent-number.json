@@ -10,10 +10,9 @@
     {
       "id": "orders-week",
       "label": "Orders this week",
-      "masked": true,
       "span": 1,
       "type": "stat",
-      "value": "•••• •• 4567"
+      "value": 1e+21
     },
     {
       "id": "top-products",

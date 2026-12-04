@@ -114,4 +114,35 @@ impl SearchSpec {
         self.placeholder = Some(placeholder.into());
         self
     }
+
+    /// The rule JSON Schema cannot express (the spec's `searchSpecProblems`): every key of
+    /// `allowlist`, `normalize` and `strategy` is declared in `fields`, `exact` or a relation
+    /// (`path.field`). The first undeclared key, if any.
+    #[must_use]
+    pub fn undeclared_key(&self) -> Option<String> {
+        let mut declared: Vec<String> = self
+            .fields
+            .iter()
+            .chain(self.exact.iter())
+            .flatten()
+            .cloned()
+            .collect();
+        for relation in self.relations.iter().flatten() {
+            declared.extend(
+                relation
+                    .fields
+                    .iter()
+                    .map(|field| format!("{}.{field}", relation.path)),
+            );
+        }
+        let keys = self
+            .allowlist
+            .iter()
+            .flatten()
+            .chain(self.normalize.iter().flat_map(BTreeMap::keys))
+            .chain(self.strategy.iter().flat_map(BTreeMap::keys));
+        keys.into_iter()
+            .find(|key| !declared.contains(key))
+            .cloned()
+    }
 }

@@ -1,0 +1,11 @@
+{
+  "delta": {
+    "direction": "up",
+    "unit": "percent",
+    "value": "0.5"
+  },
+  "id": "conversion",
+  "label": "Conversion rate",
+  "type": "stat",
+  "value": "3.75"
+}

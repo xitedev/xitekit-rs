@@ -317,7 +317,7 @@
     },
     "ignored": {
       "title": "IgnoredParam",
-      "description": "A query parameter the server dropped instead of failing, in query-string order. `unknown`: not a visible column, filter or search key (a hidden column is reported exactly like a column that does not exist); `masked`: refers to a masked column; `not_allowed`: a visible column that is not in `sort.allowed`, the filters or the SearchSpec allowlist; `disabled`: a feature switched off (e.g. `strict` without `strictToggle`).",
+      "description": "A query parameter the server dropped instead of failing, in query-string order. `unknown`: not a visible column, filter or search key (a hidden column is reported exactly like a column that does not exist); `masked`: refers to a masked column; `not_allowed`: a visible column that is not in `sort.allowed`, the filters or the SearchSpec allowlist; `disabled`: a feature switched off (e.g. `strict` without `strictToggle`, or a control a dashboard table widget does not enable in `features`).",
       "type": "object",
       "required": [
         "param",
@@ -325,12 +325,12 @@
       ],
       "properties": {
         "param": {
-          "description": "Query key as sent: `filter[status]`, `search[sku]`, `strict`, or `sort`.",
+          "description": "Query key as sent: `filter[status]`, `search[sku]`, `strict`, or `sort`; on a lazy dashboard table widget also `page` and `perPage` (reason `disabled` when the widget has pagination off).",
           "type": "string",
           "minLength": 1
         },
         "value": {
-          "description": "For `sort`: the dropped sort key, e.g. `-phone`.",
+          "description": "Echoed only for unbracketed parameters (`sort`, `strict`, `search`, `page`, `perPage`, the legacy `filter` string). For `sort`: the dropped sort key, e.g. `-phone`.",
           "type": "string"
         },
         "reason": {

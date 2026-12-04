@@ -1,0 +1,55 @@
+{
+  "$v": 1,
+  "actors": [
+    "admin",
+    "manager",
+    "readonly"
+  ],
+  "clock": "2026-12-04T12:00:00Z",
+  "contract": [
+    "6a.1",
+    "6a.2",
+    "8.4"
+  ],
+  "description": "Dashboard access (docs/dashboard.md, D14, D17). The revenue stat needs dashboard.revenue.view: the admin receives it, the manager and readonly do not, with no key and no placeholder. The items stat counts only rows inside the actor scope. The lazy table widget needs items.update: admin and manager get 200 with a tableWidgetResponse scoped like any table, readonly gets 403 and no widget on the page. Query parameters on the widget URL are ignored with reason disabled because the widget enables no features. An unknown widget is 404 for everyone, and a widget request without the X-Xitekit header is 400 before any access check.",
+  "id": "access/dashboard-widgets",
+  "kind": "scenario",
+  "leaks": [
+    {
+      "actors": [
+        "manager",
+        "readonly"
+      ],
+      "reason": "revenue stat needs dashboard.revenue.view",
+      "values": [
+        "Revenue (USD)",
+        "117.74"
+      ]
+    },
+    {
+      "actors": [
+        "manager",
+        "readonly"
+      ],
+      "reason": "rows of other teams",
+      "values": [
+        "Gamma Tool",
+        "Delta Part",
+        "Zeta Set"
+      ]
+    },
+    {
+      "actors": [
+        "readonly"
+      ],
+      "reason": "table widget needs items.update",
+      "values": [
+        "Recent items",
+        "recent-items",
+        "Alpha Widget"
+      ]
+    }
+  ],
+  "subject": "dashboard",
+  "title": "Dashboard widgets the actor may not see are absent, and the lazy widget URL re-checks access"
+}

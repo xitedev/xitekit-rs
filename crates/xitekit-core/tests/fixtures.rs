@@ -18,7 +18,8 @@ use xitekit_core as xk;
 /// Invalid fixtures whose rule JSON Schema cannot express (the spec's `check:schema` enforces
 /// them in code, `scripts/validate.mjs` / `scripts/lib.mjs`): SearchSpec keys that must be
 /// declared in `fields`, `exact` or a relation, and unique widget and embedded table ids on a
-/// dashboard. The dashboard rules are enforced by `xitekit_core::Dashboard` instead (see
+/// dashboard, spans within `grid.cols`, and the SearchSpec rules of tables inside a dashboard.
+/// `xitekit_core::Dashboard` and `Table` enforce them instead (see
 /// `types_reject_invalid_fixtures_they_can_see`).
 const SCHEMA_CANNOT_REJECT: &[&str] = &[
     "case/invalid/search-allowlist-undeclared.json",
@@ -27,6 +28,10 @@ const SCHEMA_CANNOT_REJECT: &[&str] = &[
     "search/invalid/normalize-undeclared.json",
     "dashboard/invalid/duplicate-table-id.json",
     "dashboard/invalid/duplicate-widget-id.json",
+    "dashboard/invalid/span-exceeds-cols.json",
+    "dashboard/invalid/stat-span-exceeds-cols.json",
+    "dashboard/invalid/embedded-table-search-allowlist.json",
+    "dashboard/defs/tableWidgetResponse/invalid/search-normalize-undeclared.json",
 ];
 
 #[test]
@@ -70,12 +75,32 @@ fn roundtrip<T: DeserializeOwned + Serialize>(value: &Value) -> Result<Value, St
     serde_json::to_value(&typed).map_err(|e| format!("serialize: {e}"))
 }
 
+/// A whole Xitekit page (`page.schema.json`): the envelope with component `Xitekit` and its
+/// props as an [`xk::Page`] (`schema`, `data`, `xk`, `errors`).
+fn page_roundtrip(value: &Value) -> Result<Value, String> {
+    let envelope: xk::Envelope =
+        serde_json::from_value(value.clone()).map_err(|e| format!("deserialize: {e}"))?;
+    if envelope.component != xk::XITEKIT_COMPONENT {
+        return Err(format!("component `{}` is not Xitekit", envelope.component));
+    }
+    let page: xk::Page = serde_json::from_value(Value::Object(envelope.props.clone()))
+        .map_err(|e| format!("deserialize props: {e}"))?;
+    if page.xk.is_none() {
+        return Err("a Xitekit page needs `xk`".into());
+    }
+    let props = page
+        .to_props()
+        .map_err(|e| format!("serialize props: {e}"))?;
+    serde_json::to_value(xk::Envelope { props, ..envelope }).map_err(|e| format!("serialize: {e}"))
+}
+
 /// Which Rust type covers the fixtures of a schema (or of one `$defs` entry).
 fn covering_type(fixture: &UnitFixture) -> Option<Roundtrip> {
     Some(match (fixture.schema.as_str(), fixture.def.as_deref()) {
         ("auth", None) | ("form", None) => roundtrip::<xk::Form>,
         ("auth", Some("response")) => roundtrip::<xk::auth::AuthResponse>,
         ("envelope", None) => roundtrip::<xk::Envelope>,
+        ("page", None) => page_roundtrip,
         ("dashboard", None) => roundtrip::<xk::Dashboard>,
         ("dashboard", Some("stat")) => roundtrip::<xk::Widget>,
         ("dashboard", Some("tableWidgetResponse")) => roundtrip::<xk::TableWidgetResponse>,
@@ -144,6 +169,7 @@ const DEFERRED: &[(&str, &str)] = &[
         "table/valid/full.json",
         "filters; column types `media`, `relation`; field type `datetime`",
     ),
+    ("page/valid/table.json", "table filters"),
 ];
 
 /// Fixtures the spec pins by name for backends (`REQUIRED_FIXTURES` in the spec's
@@ -163,6 +189,13 @@ const REQUIRED_ROUNDTRIP: &[&str] = &[
     "dashboard/defs/tableWidgetResponse/valid/recent-orders.json",
     "layout/valid/auth.json",
     "shared-props/valid/auth-page.json",
+    "auth/valid/login-without-links.json",
+    "auth/valid/login-registration-disabled.json",
+    "page/valid/auth-login.json",
+    "page/valid/auth-login-errors.json",
+    "page/valid/auth-login-without-layout.json",
+    "page/valid/dashboard.json",
+    "page/valid/form.json",
 ];
 
 #[test]
@@ -219,8 +252,8 @@ fn covered_fixtures_roundtrip() {
 /// Invalid fixtures that the Rust types reject on their own: unknown keys, wrong enums and
 /// kinds, number amounts, fractional numbers, dashboard rules (unique ids, one table source,
 /// lazy URLs under `/_xk/`, spans). Rules that tie one key to another (`rows` only on
-/// `textarea`) are left to the schema: `Field`, `Column` and `Cell` are flat. Every invalid
-/// `common/defs/href` fixture is rejected too.
+/// `textarea`) are left to the schema: `Field`, `Column` and `Cell` are flat. Whole areas are
+/// covered too (`whole_areas`): every invalid fixture there must be rejected.
 #[test]
 fn types_reject_invalid_fixtures_they_can_see() {
     let must_reject = [
@@ -251,8 +284,7 @@ fn types_reject_invalid_fixtures_they_can_see() {
         "envelope/invalid.json",
         "envelope/invalid-type.json",
         "table-data/invalid/money-number.json",
-        "layout/invalid/auth-with-topbar-item-without-action.json",
-        "dashboard/defs/stat/invalid/masked.json",
+        "dashboard/defs/stat/invalid/mask-string.json",
         "dashboard/defs/tableWidgetResponse/invalid/missing-data.json",
         "dashboard/invalid/comma-decimal-value.json",
         "dashboard/invalid/delta-bad-direction.json",
@@ -264,7 +296,6 @@ fn types_reject_invalid_fixtures_they_can_see() {
         "dashboard/invalid/formatted-stat.json",
         "dashboard/invalid/grid-cols-too-large.json",
         "dashboard/invalid/lowercase-currency.json",
-        "dashboard/invalid/masked-stat.json",
         "dashboard/invalid/missing-widgets.json",
         "dashboard/invalid/number-money-amount.json",
         "dashboard/invalid/snake-case-embedded-table.json",
@@ -280,20 +311,34 @@ fn types_reject_invalid_fixtures_they_can_see() {
         "dashboard/invalid/url-absolute.json",
         "dashboard/invalid/url-outside-xk.json",
         "dashboard/invalid/wrong-kind.json",
-        "dashboard/invalid/javascript-href.json",
         "menu/invalid/js-href.json",
         "table-data/invalid/js-href.json",
         "common/defs/clientAction/invalid/js-url.json",
     ];
+    // Every invalid fixture of these areas: dashboards (D14, D17, D19, features, lazy URLs),
+    // the Xitekit page (D16, D18), links (S2), auth links, the auth layout and money (S4).
+    let whole_areas = [
+        "dashboard/",
+        "page/",
+        "common/defs/href/",
+        "auth/invalid/links-",
+        "form/invalid/links-",
+        "layout/invalid/auth-",
+        "money/invalid/",
+    ];
     let fixtures = unit_fixtures();
-    let hrefs: Vec<&str> = fixtures
+    let areas: Vec<&str> = fixtures
         .iter()
-        .filter(|f| f.rel.starts_with("common/defs/href/invalid/"))
+        .filter(|f| !f.valid && whole_areas.iter().any(|area| f.rel.starts_with(area)))
         .map(|f| f.rel.as_str())
         .collect();
-    assert!(hrefs.len() >= 5);
+    assert!(
+        areas.len() >= 120,
+        "only {} fixtures in the areas",
+        areas.len()
+    );
     let mut problems = Vec::new();
-    for rel in must_reject.iter().copied().chain(hrefs) {
+    for rel in must_reject.iter().copied().chain(areas) {
         let fixture = fixtures
             .iter()
             .find(|f| f.rel == rel)
@@ -302,8 +347,11 @@ fn types_reject_invalid_fixtures_they_can_see() {
         let roundtrip =
             covering_type(fixture).unwrap_or_else(|| panic!("{rel} has no covering type"));
         let value = read_json(&fixture.path);
-        if roundtrip(&value).is_ok_and(|out| out == value) {
-            problems.push(format!("{rel} is accepted by the Rust type"));
+        // Rejected means an error (deserializing or serializing), not a changed roundtrip: a
+        // type that accepted the input and normalized it away would still be wrong.
+        if let Ok(out) = roundtrip(&value) {
+            let how = if out == value { "as is" } else { "normalized" };
+            problems.push(format!("{rel} is accepted by the Rust type ({how})"));
         }
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));

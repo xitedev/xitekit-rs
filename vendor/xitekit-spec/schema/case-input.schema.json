@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://xitedev.github.io/xitekit-spec/0.3.0-alpha.0/schema/case-input.schema.json",
   "title": "CaseInput",
-  "description": "Language-neutral DSL `input.json` of a conformance case (§7): the resource, its row scope, and the table and/or form as a backend would declare them, including server-only rules (abilities, masks, per-row policies) that never reach the client. Abilities are plain strings matched against `actor.json` abilities.",
+  "description": "Language-neutral DSL `input.json` of a conformance case (§7): the resource, its row scope, and the table, form and/or dashboard as a backend would declare them, including server-only rules (abilities, masks, per-row policies) that never reach the client. Abilities are plain strings matched against `actor.json` abilities.",
   "type": "object",
   "required": [
     "$v",
@@ -23,6 +23,9 @@
     },
     "form": {
       "$ref": "#/$defs/form"
+    },
+    "dashboard": {
+      "$ref": "#/$defs/dashboard"
     }
   },
   "additionalProperties": false,
@@ -550,6 +553,176 @@
           "items": {
             "$ref": "#/$defs/formField"
           }
+        }
+      },
+      "additionalProperties": false
+    },
+    "dashboard": {
+      "title": "CaseDashboard",
+      "description": "Dashboard page (docs/dashboard.md) as a backend would declare it. `url` is the page URL; a runner compares the page payload (`props.schema` of the Xitekit page, D16) with `expected.<actor>.schema.json`. Widgets keep their order; a widget whose `see` ability the actor lacks is absent from the payload.",
+      "type": "object",
+      "required": [
+        "id",
+        "url",
+        "widgets"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "common.schema.json#/$defs/identifier"
+        },
+        "title": {
+          "type": "string"
+        },
+        "url": {
+          "description": "Page URL that serves the dashboard.",
+          "$ref": "common.schema.json#/$defs/endpoint"
+        },
+        "grid": {
+          "$ref": "dashboard.schema.json#/$defs/grid"
+        },
+        "widgets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/dashboardWidget"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "dashboardWidget": {
+      "title": "CaseDashboardWidget",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/statWidget"
+        },
+        {
+          "$ref": "#/$defs/tableWidget"
+        }
+      ]
+    },
+    "statWidget": {
+      "title": "CaseStatWidget",
+      "description": "Stat computed by the server from `value` over the resource rows inside the actor scope.",
+      "type": "object",
+      "required": [
+        "type",
+        "id",
+        "label",
+        "value"
+      ],
+      "properties": {
+        "type": {
+          "const": "stat"
+        },
+        "id": {
+          "$ref": "common.schema.json#/$defs/identifier"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "see": {
+          "description": "Ability required to receive the widget at all; without it the widget is absent.",
+          "$ref": "#/$defs/ability"
+        },
+        "span": {
+          "$ref": "common.schema.json#/$defs/size"
+        },
+        "value": {
+          "$ref": "#/$defs/aggregate"
+        }
+      },
+      "additionalProperties": false
+    },
+    "aggregate": {
+      "title": "CaseAggregate",
+      "description": "`count`: number of rows, a JSON integer. `sum`: exact decimal sum of `column` as money `{amount, currency}` at the canonical scale of `currency`. Both run inside the actor scope (`#/$defs/scope`) and over the rows matching every `where` condition.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "fn"
+          ],
+          "properties": {
+            "fn": {
+              "const": "count"
+            },
+            "where": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/condition"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "fn",
+            "column",
+            "currency"
+          ],
+          "properties": {
+            "fn": {
+              "const": "sum"
+            },
+            "column": {
+              "$ref": "common.schema.json#/$defs/name"
+            },
+            "currency": {
+              "$ref": "money.schema.json#/$defs/currency"
+            },
+            "where": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/condition"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "tableWidget": {
+      "title": "CaseTableWidget",
+      "description": "Lazy table widget serving the case `table`, under its own `tableId` and `endpoint`: a widget table never reuses the id of a full-page table (D17), so selection state is never shared. `GET {url}` answers 200 with `dashboard.schema.json#/$defs/tableWidgetResponse`, 403 for an actor without `see`, 404 for an unknown widget, 400 without the `X-Xitekit: 1` header.",
+      "type": "object",
+      "required": [
+        "type",
+        "id",
+        "url",
+        "tableId",
+        "endpoint"
+      ],
+      "properties": {
+        "type": {
+          "const": "table"
+        },
+        "id": {
+          "$ref": "common.schema.json#/$defs/identifier"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "see": {
+          "$ref": "#/$defs/ability"
+        },
+        "span": {
+          "$ref": "common.schema.json#/$defs/size"
+        },
+        "url": {
+          "$ref": "dashboard.schema.json#/$defs/widgetUrl"
+        },
+        "tableId": {
+          "$ref": "common.schema.json#/$defs/identifier"
+        },
+        "endpoint": {
+          "$ref": "common.schema.json#/$defs/endpoint"
+        },
+        "features": {
+          "$ref": "dashboard.schema.json#/$defs/tableFeatures"
         }
       },
       "additionalProperties": false

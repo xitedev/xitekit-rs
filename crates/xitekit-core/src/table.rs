@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize, Serializer};
 use crate::access::{Gated, Permissions, UnresolvedPermission, visible};
 use crate::column::Column;
 use crate::command::{Command, CommandScope};
-use crate::common::{Breadcrumb, Can, FormRef, SchemaVersion};
+use crate::common::{Breadcrumb, Can, FormRef, SchemaVersion, is_endpoint};
 use crate::search::SearchSpec;
 use crate::serde_util::wire_enum;
 use crate::table_data::TableData;
@@ -490,6 +490,19 @@ impl Serialize for Table {
             }
             search
         });
+        if let Some(key) = search.as_ref().and_then(SearchSpec::undeclared_key) {
+            return Err(S::Error::custom(format!(
+                "table `{}`: search key `{key}` is not in fields, exact or relations",
+                self.id
+            )));
+        }
+        if !is_endpoint(&self.endpoint) {
+            return Err(S::Error::custom(format!(
+                "table `{}`: endpoint `{}` is not a plain path",
+                self.id,
+                self.endpoint.escape_debug()
+            )));
+        }
         TableWire {
             v: self.v,
             kind: self.kind,

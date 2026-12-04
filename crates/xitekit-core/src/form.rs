@@ -3,7 +3,9 @@
 use serde::{Deserialize, Serialize, Serializer};
 
 use crate::access::{Permissions, visible};
-use crate::common::{Back, Breadcrumb, Can, Key, LockedState, ModalOptions, SchemaVersion};
+use crate::common::{
+    Back, Breadcrumb, Can, Key, LockedState, ModalOptions, SchemaVersion, is_endpoint,
+};
 use crate::field::Field;
 use crate::number::checked;
 use crate::serde_util::{present, wire_enum};
@@ -161,10 +163,8 @@ pub struct Form {
     /// i18n namespace.
     #[serde(default)]
     pub i18n: Option<String>,
-    /// Links under an auth form (`forgot`, `register`). **Provisional**, feature
-    /// `provisional-auth-links`: spec 0.3.0-alpha.0 has no wire key for them and the form
-    /// schema is closed, so a form with links does not validate against the pinned spec.
-    #[cfg(feature = "provisional-auth-links")]
+    /// Links of an `auth.*` preset page (`forgot`, `register`); only on `auth.*` presets, never
+    /// empty. An absent link is not rendered.
     #[serde(default)]
     pub links: Option<crate::auth::AuthLinks>,
 }
@@ -191,7 +191,6 @@ impl Form {
             can: None,
             locked: None,
             i18n: None,
-            #[cfg(feature = "provisional-auth-links")]
             links: None,
         }
     }
@@ -341,13 +340,48 @@ struct FormWire<'a> {
     locked: Option<&'a LockedState>,
     #[serde(skip_serializing_if = "Option::is_none")]
     i18n: Option<&'a String>,
-    #[cfg(feature = "provisional-auth-links")]
     #[serde(skip_serializing_if = "Option::is_none")]
     links: Option<&'a crate::auth::AuthLinks>,
 }
 
+impl Form {
+    /// The form rules JSON Schema states across keys that the types check themselves: `links`
+    /// only on `auth.*` presets and never empty, and a plain endpoint path.
+    fn problem(&self) -> Option<String> {
+        if let Some(links) = &self.links {
+            if !self.is_auth_preset() {
+                return Some(format!(
+                    "form `{}`: `links` are only allowed on `auth.*` presets",
+                    self.id
+                ));
+            }
+            if links.is_empty() {
+                return Some(format!("form `{}`: `links` is empty", self.id));
+            }
+        }
+        if !is_endpoint(&self.endpoint) {
+            return Some(format!(
+                "form `{}`: endpoint `{}` is not a plain path",
+                self.id,
+                self.endpoint.escape_debug()
+            ));
+        }
+        None
+    }
+
+    /// Whether the form has an `auth.*` preset.
+    #[must_use]
+    pub fn is_auth_preset(&self) -> bool {
+        self.preset
+            .is_some_and(|preset| preset.as_str().starts_with("auth."))
+    }
+}
+
 impl Serialize for Form {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if let Some(problem) = self.problem() {
+            return Err(serde::ser::Error::custom(problem));
+        }
         // Values of fields that are not sent are not sent either (§6a.6).
         let hidden: Vec<&str> = self
             .fields
@@ -383,7 +417,6 @@ impl Serialize for Form {
             can: self.can.as_ref(),
             locked: self.locked.as_ref(),
             i18n: self.i18n.as_ref(),
-            #[cfg(feature = "provisional-auth-links")]
             links: self.links.as_ref(),
         }
         .serialize(serializer)

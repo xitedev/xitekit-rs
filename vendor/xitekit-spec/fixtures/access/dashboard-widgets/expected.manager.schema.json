@@ -1,0 +1,25 @@
+{
+  "$v": 1,
+  "grid": {
+    "cols": 12
+  },
+  "id": "admin.dashboard",
+  "kind": "dashboard",
+  "title": "Dashboard",
+  "widgets": [
+    {
+      "id": "items-total",
+      "label": "Items",
+      "span": 4,
+      "type": "stat",
+      "value": 3
+    },
+    {
+      "id": "recent-items",
+      "span": 12,
+      "title": "Recent items",
+      "type": "table",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/recent-items"
+    }
+  ]
+}

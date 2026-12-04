@@ -17,7 +17,7 @@
       "type": "string"
     },
     "props": {
-      "description": "Page props. Their shape is defined by the page, not by this envelope.",
+      "description": "Page props. Their shape is defined by the page, not by this envelope; xitekit pages use `page.schema.json` (component `Xitekit`, D16).",
       "type": "object"
     },
     "url": {

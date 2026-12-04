@@ -217,6 +217,25 @@ impl<'de> Deserialize<'de> for Href {
     }
 }
 
+/// Whether `path` is a protocol endpoint (`common.schema.json#/$defs/endpoint`): one or more
+/// `/`-separated segments of `A-Z a-z 0-9 . _ ~ -`, none empty, `.` or `..`, at most 2048
+/// characters. So no `%`, `\`, whitespace, control character, query or fragment can move the
+/// path elsewhere.
+pub(crate) fn is_endpoint(path: &str) -> bool {
+    let segment_ok = |segment: &str| {
+        !segment.is_empty()
+            && segment != "."
+            && segment != ".."
+            && segment
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'~' | b'-'))
+    };
+    path.len() <= 2048
+        && path
+            .strip_prefix('/')
+            .is_some_and(|rest| rest.split('/').all(segment_ok))
+}
+
 /// `can`: UI hints computed by server policies, only booleans.
 pub type Can = BTreeMap<String, bool>;
 

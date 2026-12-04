@@ -1,0 +1,164 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.3.0-alpha.0/schema/page.schema.json",
+  "title": "XitekitPage",
+  "description": "Inertia page object of every xitekit page (docs/decisions.md, D16): the generic envelope (`envelope.schema.json`) with `component: \"Xitekit\"` for every kind (form, table, dashboard; auth and profile pages are forms with a `preset`). The page payload is always the prop `schema`; `xk` carries the shared props (`shared-props.schema.json`), `errors` the Inertia error bag, and a table page its first page of rows in `data`. Other props are not part of a xitekit page. Lazy widget loads and modal form loads are plain JSON requests, never this envelope.",
+  "type": "object",
+  "required": [
+    "component",
+    "props",
+    "url",
+    "version"
+  ],
+  "allOf": [
+    {
+      "$ref": "envelope.schema.json"
+    }
+  ],
+  "properties": {
+    "component": {
+      "const": "Xitekit"
+    },
+    "props": {
+      "$ref": "#/$defs/props"
+    }
+  },
+  "$defs": {
+    "props": {
+      "title": "XitekitPageProps",
+      "type": "object",
+      "required": [
+        "schema",
+        "xk"
+      ],
+      "properties": {
+        "schema": {
+          "$ref": "#/$defs/payload"
+        },
+        "data": {
+          "description": "First page of a table page (`table-data.schema.json`); present exactly when `schema.kind` is `table`. Partial reloads of a table page ask for `only: [\"data\"]`.",
+          "$ref": "table-data.schema.json"
+        },
+        "xk": {
+          "$ref": "shared-props.schema.json"
+        },
+        "errors": {
+          "$ref": "#/$defs/errors"
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "description": "`data` exactly on table pages.",
+          "if": {
+            "required": [
+              "schema"
+            ],
+            "properties": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "const": "table"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "data"
+            ]
+          },
+          "else": {
+            "properties": {
+              "data": false
+            }
+          }
+        },
+        {
+          "description": "D18: an `auth.*` preset page is rendered in the auth layout. When `xk.layout` is present its `kind` must be `auth`; without it the client falls back to `auth`.",
+          "if": {
+            "required": [
+              "schema"
+            ],
+            "properties": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "preset"
+                ],
+                "properties": {
+                  "preset": {
+                    "type": "string",
+                    "pattern": "^auth\\."
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "xk": {
+                "type": "object",
+                "properties": {
+                  "layout": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "const": "auth"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "payload": {
+      "title": "XitekitPagePayload",
+      "description": "The page payload, discriminated by `kind`. An unknown kind is invalid.",
+      "oneOf": [
+        {
+          "$ref": "form.schema.json"
+        },
+        {
+          "$ref": "table.schema.json"
+        },
+        {
+          "$ref": "dashboard.schema.json"
+        }
+      ]
+    },
+    "errors": {
+      "title": "XitekitPageErrors",
+      "description": "Inertia error bag of the page, `{}` when there are no errors. Keys are the dotted paths of `validation-error.schema.json`. A value is a list of messages (the ErrorBag shape) or a single message as Laravel's Inertia adapter sends it; which one is canonical is still open (docs/decisions.md, open question 11).",
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.([A-Za-z_][A-Za-z0-9_]*|[0-9]+|[a-z]{2,3}(-[A-Z]{2})?))*$"
+      },
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": "string",
+            "minLength": 1
+          },
+          {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ]
+      }
+    }
+  }
+}

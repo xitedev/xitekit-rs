@@ -213,13 +213,18 @@ impl SharedProps {
         self
     }
 
-    /// Apply the layout `page` requires ([`Page::layout`](crate::Page::layout)): `auth` for
-    /// `auth.*` presets, whatever layout was set before. For adapters that build `xk` per page;
-    /// `xitekit-laravel-rust` sets `xk.layout` in `render` instead.
+    /// Apply the layout `page` requires ([`Page::layout_kind`](crate::Page::layout_kind)):
+    /// `auth` for `auth.*` presets (D18), `app` for `profile.*` presets. Only the `kind` of the
+    /// shared layout changes: `brand`, `showLocaleSwitcher` and `showThemeToggle` stay, and for
+    /// `auth` the keys it forbids (`topbar`, `showNotifications`, `collapsibleSidebar`) are
+    /// dropped ([`Layout::for_auth`]). Without a shared layout the page gets `{kind}`.
     #[must_use]
     pub fn for_page(mut self, page: &crate::Page) -> Self {
-        if let Some(layout) = page.layout() {
-            self.layout = Some(layout);
+        if let Some(kind) = page.layout_kind() {
+            self.layout = Some(match self.layout.take() {
+                Some(layout) => layout.with_kind(kind),
+                None => page.layout().unwrap_or_else(Layout::app),
+            });
         }
         self
     }

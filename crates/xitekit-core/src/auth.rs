@@ -65,7 +65,10 @@ impl AuthResponse {
     }
 }
 
-/// `auth.login`: email, password, remember me. Matches `fixtures/auth/valid/login.json`.
+/// `auth.login`: email, password, remember me, without links. Matches
+/// `fixtures/auth/valid/login-without-links.json`; with
+/// `.links(AuthLinks::new().forgot("/forgot-password").register("/register"))` it matches
+/// `fixtures/auth/valid/login.json`.
 #[must_use]
 pub fn login() -> Form {
     Form::preset(FormPreset::Login, "auth.login", LOGIN)
@@ -80,16 +83,28 @@ pub fn login() -> Form {
         .submit("Sign in", SubmitMethod::Post)
 }
 
-/// Links under an auth form: where "Forgot your password?" and "Create an account" go. An
-/// absent link is not shown. Link texts come from the dictionaries
-/// (`auth.login.forgot_link`, `auth.login.register_link`).
+/// Links of an `auth.*` preset page (`form.schema.json#/$defs/authLinks`): where "Forgot your
+/// password?" (`forgot`, label `auth.login.forgot_link`) and "Create an account" (`register`,
+/// label `auth.login.register_link`) go.
 ///
-/// **Provisional**, feature `provisional-auth-links`: spec 0.3.0-alpha.0 names the link texts
-/// but has no wire key for the URLs, and the form schema is closed. The shape here,
-/// `links: {forgot?, register?}` on the form, is a guess pending the spec (R2a questions).
-#[cfg(feature = "provisional-auth-links")]
+/// A link that is absent is not rendered: that is how a backend switches off registration or
+/// password reset, and the client never builds these URLs itself. Only `auth.*` preset forms
+/// may carry links, and never an empty `links` object ([`Form::links`] drops an empty one).
+///
+/// ```
+/// use xitekit_core::auth::{self, AuthLinks};
+///
+/// let login = auth::login().links(AuthLinks::new().forgot("/forgot-password"));
+/// let json = serde_json::to_value(&login).unwrap();
+/// assert_eq!(json["links"], serde_json::json!({"forgot": "/forgot-password"}));
+/// ```
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(
+    rename_all = "camelCase",
+    deny_unknown_fields,
+    try_from = "AuthLinksWire"
+)]
+#[non_exhaustive]
 pub struct AuthLinks {
     /// Forgot-password page.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -99,7 +114,31 @@ pub struct AuthLinks {
     pub register: Option<crate::Href>,
 }
 
-#[cfg(feature = "provisional-auth-links")]
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct AuthLinksWire {
+    #[serde(default)]
+    forgot: Option<crate::Href>,
+    #[serde(default)]
+    register: Option<crate::Href>,
+}
+
+impl TryFrom<AuthLinksWire> for AuthLinks {
+    type Error = &'static str;
+
+    fn try_from(wire: AuthLinksWire) -> Result<Self, Self::Error> {
+        let links = Self {
+            forgot: wire.forgot,
+            register: wire.register,
+        };
+        if links.is_empty() {
+            Err("`links` needs at least one link")
+        } else {
+            Ok(links)
+        }
+    }
+}
+
 impl AuthLinks {
     /// No links.
     #[must_use]
@@ -120,14 +159,20 @@ impl AuthLinks {
         self.register = Some(href.into());
         self
     }
+
+    /// Whether no link is set.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.forgot.is_none() && self.register.is_none()
+    }
 }
 
-#[cfg(feature = "provisional-auth-links")]
 impl Form {
-    /// Links under the form (provisional, feature `provisional-auth-links`).
+    /// Links of an `auth.*` preset page; an empty [`AuthLinks`] removes them. Serializing links
+    /// on a form without an `auth.*` preset fails.
     #[must_use]
     pub fn links(mut self, links: AuthLinks) -> Self {
-        self.links = Some(links).filter(|l| l.forgot.is_some() || l.register.is_some());
+        self.links = Some(links).filter(|links| !links.is_empty());
         self
     }
 }

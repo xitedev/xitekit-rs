@@ -25,6 +25,10 @@
   ],
   "id": "auth.login",
   "kind": "form",
+  "links": {
+    "forgot": "/forgot-password",
+    "register": "/register"
+  },
   "mode": "page",
   "preset": "auth.login",
   "submit": {

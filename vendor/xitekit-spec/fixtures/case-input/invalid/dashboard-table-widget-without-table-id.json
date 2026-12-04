@@ -1,0 +1,96 @@
+{
+  "$v": 1,
+  "dashboard": {
+    "grid": {
+      "cols": 12
+    },
+    "id": "admin.dashboard",
+    "title": "Dashboard",
+    "url": "/dashboard",
+    "widgets": [
+      {
+        "id": "items-total",
+        "label": "Items",
+        "span": 4,
+        "type": "stat",
+        "value": {
+          "fn": "count"
+        }
+      },
+      {
+        "id": "revenue",
+        "label": "Revenue (USD)",
+        "see": "dashboard.revenue.view",
+        "span": 4,
+        "type": "stat",
+        "value": {
+          "column": "cost_amount",
+          "currency": "USD",
+          "fn": "sum",
+          "where": [
+            {
+              "column": "cost_currency",
+              "in": [
+                "USD"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "endpoint": "/_xk/table/admin.dashboard.recent-items",
+        "id": "recent-items",
+        "see": "items.update",
+        "span": 12,
+        "title": "Recent items",
+        "type": "table",
+        "url": "/_xk/dashboard/admin.dashboard/widgets/recent-items"
+      }
+    ]
+  },
+  "resource": {
+    "key": "id",
+    "label": "name",
+    "name": "items",
+    "table": "items",
+    "updatedAt": "updated_at"
+  },
+  "scope": {
+    "bypass": "items.view_any",
+    "where": [
+      {
+        "actor": "team_id",
+        "column": "team_id"
+      }
+    ]
+  },
+  "table": {
+    "columns": [
+      {
+        "format": "id",
+        "name": "id",
+        "sortable": true,
+        "title": "ID",
+        "type": "text"
+      },
+      {
+        "name": "name",
+        "sortable": true,
+        "title": "Name",
+        "type": "text"
+      }
+    ],
+    "endpoint": "/_xk/table/items",
+    "id": "items",
+    "perPage": 5,
+    "sort": {
+      "allowed": [
+        "id",
+        "name"
+      ],
+      "default": "-id"
+    },
+    "title": "Recent items",
+    "url": "/items"
+  }
+}

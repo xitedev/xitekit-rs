@@ -73,11 +73,10 @@ pub fn menu(path: &str) -> Menu {
 
 #[laravel::auth::page(login)]
 pub async fn show_login() -> inertia::Page {
-    let form = auth::login();
-    // Not in spec 0.3.0-alpha.0: opt in with `--features provisional-auth-links`.
-    #[cfg(feature = "provisional-auth-links")]
-    let form = form.links(auth::AuthLinks::new().forgot("/forgot-password"));
-    render(Page::form(form))
+    // No `register` link: the demo has no registration, and an absent link is not rendered.
+    render(Page::form(
+        auth::login().links(auth::AuthLinks::new().forgot("/forgot-password")),
+    ))
 }
 
 #[laravel::input]

@@ -1,0 +1,33 @@
+{
+  "$v": 1,
+  "endpoint": "/_xk/profile",
+  "fields": [
+    {
+      "autocomplete": "name",
+      "name": "name",
+      "required": true,
+      "type": "text"
+    },
+    {
+      "autocomplete": "email",
+      "inputType": "email",
+      "name": "email",
+      "required": true,
+      "type": "text"
+    }
+  ],
+  "id": "profile.edit",
+  "kind": "form",
+  "links": {
+    "forgot": "/forgot-password"
+  },
+  "mode": "page",
+  "preset": "profile.edit",
+  "submit": {
+    "method": "post"
+  },
+  "values": {
+    "email": "user@example.com",
+    "name": "Example User"
+  }
+}

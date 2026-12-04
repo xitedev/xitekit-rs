@@ -1,0 +1,35 @@
+{
+  "$v": 1,
+  "grid": {
+    "cols": 12
+  },
+  "id": "admin.dashboard",
+  "kind": "dashboard",
+  "title": "Dashboard",
+  "widgets": [
+    {
+      "id": "items-total",
+      "label": "Items",
+      "span": 4,
+      "type": "stat",
+      "value": 6
+    },
+    {
+      "id": "revenue",
+      "label": "Revenue (USD)",
+      "span": 4,
+      "type": "stat",
+      "value": {
+        "amount": "117.74",
+        "currency": "USD"
+      }
+    },
+    {
+      "id": "recent-items",
+      "span": 12,
+      "title": "Recent items",
+      "type": "table",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/recent-items"
+    }
+  ]
+}

@@ -30,8 +30,8 @@ pub const MAX_SAFE_INTEGER: i64 = 9_007_199_254_740_991;
 /// Smallest integer a JSON number may carry, `−(2^53 − 1)`.
 pub const MIN_SAFE_INTEGER: i64 = -MAX_SAFE_INTEGER;
 
-/// A number the contract does not allow on the wire: a fraction, or an integer beyond
-/// ±(2^53 − 1).
+/// A number the contract does not allow on the wire: a fraction, an integer beyond
+/// ±(2^53 − 1), or a decimal string that is not in its canonical form.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnsafeNumber(pub String);
 
@@ -39,8 +39,8 @@ impl fmt::Display for UnsafeNumber {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
-            "`{}` is not a safe JSON integer (|n| <= 2^53 - 1); send fractions and larger \
-             integers as decimal strings",
+            "`{}` is not a safe JSON integer (|n| <= 2^53 - 1) or a canonical decimal string; \
+             send fractions as decimal strings",
             self.0
         )
     }
@@ -139,13 +139,69 @@ where
     SafeInt::try_from(value).map_err(|_| value.to_string())
 }
 
-/// The plain decimal string of `value` (`.` separator, no exponent, no negative zero).
-pub(crate) fn decimal_string(value: Decimal) -> String {
-    let mut value = value;
+/// A figure in its one wire encoding (spec D19): an integer as a JSON number, anything else as
+/// a canonical decimal string.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Figure {
+    /// An integer within ±(2^53 − 1), sent as a JSON number.
+    Int(SafeInt),
+    /// A non-integral value as a canonical decimal string (`"3.75"`): at least one fraction
+    /// digit, the last one non-zero, no exponent and no leading `+` or zeros.
+    Decimal(String),
+}
+
+impl Serialize for Figure {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Int(int) => int.serialize(serializer),
+            Self::Decimal(text) => serializer.serialize_str(text),
+        }
+    }
+}
+
+/// The one encoding of `value` (spec D19, `common.schema.json#/$defs/safeInteger` and
+/// `$defs/decimal`): trailing zeros are dropped, an integral value becomes a JSON number and a
+/// fraction a canonical decimal string. `128.00` is `128`, `3.750` is `"3.75"`, `-0.0` is `0`.
+///
+/// ```
+/// use rust_decimal::Decimal;
+/// use xitekit_core::number::{Figure, figure};
+///
+/// assert_eq!(figure(Decimal::new(12800, 2)).unwrap(), Figure::Int(128.into()));
+/// assert_eq!(figure(Decimal::new(3750, 3)).unwrap(), Figure::Decimal("3.75".into()));
+/// assert!(figure(Decimal::from(9_007_199_254_740_992_i64)).is_err());
+/// ```
+///
+/// # Errors
+///
+/// An integral value outside ±(2^53 − 1): it has no wire encoding.
+pub fn figure(value: Decimal) -> Result<Figure, UnsafeNumber> {
+    let mut value = value.normalize();
     if value.is_zero() {
         value.set_sign_positive(true);
     }
-    value.to_string()
+    if value.scale() == 0 {
+        let int = i64::try_from(value).map_err(|_| UnsafeNumber(value.to_string()))?;
+        return SafeInt::try_from(int).map(Figure::Int);
+    }
+    Ok(Figure::Decimal(value.to_string()))
+}
+
+/// Parses a canonical non-integral decimal string (`common.schema.json#/$defs/decimal`).
+pub(crate) fn parse_canonical_decimal(text: &str) -> Result<Decimal, UnsafeNumber> {
+    let invalid = || UnsafeNumber(text.to_owned());
+    let unsigned = text.strip_prefix('-').unwrap_or(text);
+    let (int, frac) = unsigned.split_once('.').ok_or_else(invalid)?;
+    let digits = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
+    if text.len() > 40
+        || !digits(int)
+        || (int.len() > 1 && int.starts_with('0'))
+        || !digits(frac)
+        || frac.ends_with('0')
+    {
+        return Err(invalid());
+    }
+    Decimal::from_str_exact(text).map_err(|_| invalid())
 }
 
 /// Every number in `value` is a safe integer.
@@ -221,10 +277,38 @@ mod tests {
     }
 
     #[test]
-    fn decimal_strings() {
+    fn figures_have_one_encoding() {
         let mut negative_zero = Decimal::new(0, 2);
         negative_zero.set_sign_negative(true);
-        assert_eq!(decimal_string(negative_zero), "0.00");
-        assert_eq!(decimal_string(Decimal::new(1250, 2)), "12.50");
+        assert_eq!(figure(negative_zero).unwrap(), Figure::Int(SafeInt(0)));
+        assert_eq!(
+            figure(Decimal::new(1250, 2)).unwrap(),
+            Figure::Decimal("12.5".into())
+        );
+        assert_eq!(
+            figure(Decimal::new(-5, 1)).unwrap(),
+            Figure::Decimal("-0.5".into())
+        );
+        assert_eq!(
+            figure(Decimal::new(1280, 1)).unwrap(),
+            Figure::Int(SafeInt(128))
+        );
+        assert!(figure(Decimal::from(MAX_SAFE_INTEGER) + Decimal::ONE).is_err());
+        assert_eq!(
+            figure(Decimal::from(MAX_SAFE_INTEGER) + Decimal::new(5, 1)).unwrap(),
+            Figure::Decimal("9007199254740991.5".into())
+        );
+    }
+
+    #[test]
+    fn canonical_decimal_strings() {
+        for good in ["3.75", "-0.5", "0.1", "12345.678"] {
+            assert!(parse_canonical_decimal(good).is_ok(), "{good}");
+        }
+        for bad in [
+            "128", "128.0", "3.750", "1.5e3", "+1.5", "01.5", ".5", "1.", "-0", "1,5",
+        ] {
+            assert!(parse_canonical_decimal(bad).is_err(), "{bad}");
+        }
     }
 }

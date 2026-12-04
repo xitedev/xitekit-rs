@@ -1,0 +1,15 @@
+{
+  "delta": {
+    "direction": "up",
+    "unit": "percent",
+    "value": "12.50"
+  },
+  "id": "revenue",
+  "label": "Revenue",
+  "span": 3,
+  "type": "stat",
+  "value": {
+    "amount": "10250.00",
+    "currency": "USD"
+  }
+}

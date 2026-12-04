@@ -1,0 +1,13 @@
+{
+  "delta": {
+    "direction": "up",
+    "value": "300"
+  },
+  "id": "revenue-jpy",
+  "label": "Revenue (JPY)",
+  "type": "stat",
+  "value": {
+    "amount": "1200",
+    "currency": "JPY"
+  }
+}

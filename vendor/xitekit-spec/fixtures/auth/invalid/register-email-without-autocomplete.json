@@ -11,6 +11,7 @@
     {
       "inputType": "email",
       "name": "email",
+      "required": true,
       "type": "text"
     },
     {

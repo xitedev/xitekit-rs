@@ -17,6 +17,25 @@
       "then": {
         "$ref": "#/$defs/presetRules"
       }
+    },
+    {
+      "description": "`links` only on `auth.*` preset forms.",
+      "if": {
+        "required": [
+          "links"
+        ]
+      },
+      "then": {
+        "required": [
+          "preset"
+        ],
+        "properties": {
+          "preset": {
+            "type": "string",
+            "pattern": "^auth\\."
+          }
+        }
+      }
     }
   ],
   "properties": {
@@ -25,6 +44,9 @@
     },
     "preset": {
       "$ref": "#/$defs/preset"
+    },
+    "links": {
+      "$ref": "#/$defs/authLinks"
     }
   },
   "unevaluatedProperties": false,
@@ -174,6 +196,21 @@
           }
         }
       }
+    },
+    "authLinks": {
+      "title": "AuthLinks",
+      "description": "Secondary links of an `auth.*` preset page: `forgot` (\"Forgot password?\", label `auth.login.forgot_link`) and `register` (\"Create an account\", label `auth.login.register_link`). A link that is absent MUST NOT be rendered: that is how a backend switches off registration or password reset. The client never builds these URLs itself. Only on `auth.*` presets.",
+      "type": "object",
+      "minProperties": 1,
+      "properties": {
+        "forgot": {
+          "$ref": "common.schema.json#/$defs/href"
+        },
+        "register": {
+          "$ref": "common.schema.json#/$defs/href"
+        }
+      },
+      "additionalProperties": false
     },
     "model": {
       "title": "FormModel",
