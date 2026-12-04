@@ -468,7 +468,15 @@ cargo test --workspace            # also --all-features
 bash scripts/check-spec.sh        # spec.lock and vendor/ match the spec commit
 bash scripts/check-scrub.sh
 cargo deny check licenses
+bash scripts/canary.sh            # the same against laravel-rust's 0.x branch (network)
 ```
+
+The `canary (laravel-rust 0.x)` CI job runs `scripts/canary.sh` on pull requests and on a
+weekday schedule. It is informational (`continue-on-error`): it patches crates.io's
+laravel-rust with the git branch in a scratch copy, then checks and tests the workspace, so a
+red canary means the next 0.2.x release would break these crates, not that the pull request
+did. It never changes `Cargo.lock`. An application on laravel-rust from git needs the same
+patch, or its build fails with `E0308` (gap 16, [`docs/consumer-setup.md`](docs/consumer-setup.md)).
 
 `scripts/sync-spec.sh` re-vendors `schema/`, `fixtures/` and `SPEC_VERSION` into
 `vendor/xitekit-spec/` for the commit in `spec.lock`. Vendored files are used by tests only.

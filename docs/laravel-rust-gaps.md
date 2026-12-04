@@ -21,6 +21,7 @@ line up, and what this repository does about each. Evidence paths are inside the
 | 13 | `Redirect::intended` sends an absolute, unchecked URL | `intended_page` |
 | 14 | `Auth::logout` always stores a new remember token, so a provider without one fails | `WithoutRememberTokens` |
 | 15 | An Inertia `GET` without `X-Inertia-Version` answers 409 once `public/build` exists | None needed: protocol behaviour; documented, `testing::inertia_visit` |
+| 16 | An application on laravel-rust from git builds two `laravel` crates: `E0308` | Documented: `[patch.crates-io]` in the application; `canary (laravel-rust 0.x)` CI job |
 
 ## 1. Inertia error page props don't match `XitekitError`
 
@@ -356,6 +357,49 @@ line up, and what this repository does about each. Evidence paths are inside the
   instead of failing on its body. Reproduced in `tests/testing.rs`
   (`inertia_visits_without_the_asset_version_conflict_once_built`) and in the demo
   (`inertia_visits_need_the_asset_version_once_built`).
+
+## 16. laravel-rust from git: two `laravel` crates, `E0308`
+
+- **What.** An application that depends on laravel-rust from its git repository (for example
+  `laravel-rust = { git = "https://github.com/laravel/rust-framework", branch = "0.x" }`) and
+  on these crates fails to build:
+
+  ```text
+  error[E0308]: mismatched types
+    |     xitekit_laravel_rust::render(Page::form(auth::login()))
+    |     ^^^^ expected `laravel::inertia::Page`, found a different `laravel::inertia::Page`
+  note: there are multiple different versions of crate `laravel` in the dependency graph
+  ```
+
+- **Why.** The crates depend on `laravel-rust = "0.2"` from crates.io (`Cargo.toml`,
+  `[workspace.dependencies]`). A git source is a different package to cargo even at the same
+  version, so the build holds both `laravel-rust 0.2.0` (crates.io) and `laravel-rust 0.2.0`
+  (git): `cargo tree -i laravel-rust` reports the spec as ambiguous between
+  `registry+https://github.com/rust-lang/crates.io-index#laravel-rust@0.2.0` and
+  `git+https://github.com/laravel/rust-framework?branch=0.x#laravel-rust@0.2.0`. Every type
+  that crosses from these crates to the application (`inertia::Page`, middleware, `Error`)
+  is then a different type. The crates themselves build and pass their tests against the
+  `0.x` branch (573bfd8 on 2026-12-04, `scripts/canary.sh`), so it is no API break.
+- **Why not fixed here.** Cargo applies `[patch]` only from the root manifest of the build
+  (the application's), not from a dependency's, and these crates cannot depend on the git
+  source without forcing it on every application on the crates.io release.
+- **What applications do.** Replace crates.io's laravel-rust with the git source for the
+  whole build:
+
+  ```toml
+  [patch.crates-io]
+  laravel-rust = { git = "https://github.com/laravel/rust-framework", branch = "0.x" }
+  ```
+
+  It applies while the branch's version still matches `0.2` (cargo warns that the patch "was
+  not used in the crate graph" otherwise; the `1.x` branch is `0.1.3` today, so it cannot be
+  used this way). `docs/consumer-setup.md` has the setup.
+- **Here.** The `canary (laravel-rust 0.x)` job (`.github/workflows/canary.yml`, on pull
+  requests, on a weekday schedule and by hand; `continue-on-error`) runs `scripts/canary.sh`:
+  a scratch copy of the tree, the same patch through `cargo --config`, then
+  `cargo check --workspace --all-targets --all-features` and `cargo test --workspace
+  --all-features`. It fails when the patch is unused or
+  two laravel-rust packages remain, and never changes this repository's `Cargo.lock`.
 
 ## Behaviour this repository relies on
 

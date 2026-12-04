@@ -1,0 +1,32 @@
+name: canary
+
+# Builds and tests the crates against laravel-rust's 0.x branch (scripts/canary.sh), to see
+# early what the next 0.2.x release breaks. Informational: it never blocks a pull request,
+# and it never changes Cargo.lock (the script works on a scratch copy).
+on:
+  schedule:
+    - cron: "17 5 * * 1-5"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  canary:
+    name: canary (laravel-rust 0.x)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: canary-laravel-rust-0x
+      - name: Check and test against laravel-rust 0.x
+        env:
+          LARAVEL_RUST_BRANCH: "0.x"
+          CARGO_TARGET_DIR: ${{ github.workspace }}/target
+        run: bash scripts/canary.sh
+      - name: Cargo.lock is unchanged
+        run: git diff --exit-code -- Cargo.lock Cargo.toml
