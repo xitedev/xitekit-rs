@@ -1638,3 +1638,25 @@ fn keys_and_names_are_plain_segments() {
         assert_valid("field", None, &to_json(&Field::text(good)));
     }
 }
+
+/// Passwords are never trimmed: a password input with `trim: true` fails to serialize, inside
+/// a form too, and fails to read (`field/invalid/password-trimmed.json`).
+#[test]
+fn password_inputs_are_never_trimmed() {
+    let trimmed = Field::password("password").trim(true);
+    let error = serde_json::to_value(&trimmed).unwrap_err().to_string();
+    assert!(error.contains("password"), "{error}");
+    let form = Form::new("f", "/_xk/form/f").field(Field::password("pin").trim(true));
+    assert!(serde_json::to_value(&form).is_err());
+    // Built without `trim`, a password input is also fine: absent means not trimmed.
+    let untouched = Field::input(xitekit_core::InputType::Password, "pin");
+    assert_valid("field", None, &to_json(&untouched));
+    assert_valid("field", None, &to_json(&Field::password("pin").trim(false)));
+    // Other text inputs may trim.
+    assert_valid("field", None, &to_json(&Field::text("name").trim(true)));
+    let mut trimmed = fixture("field/invalid/password-trimmed.json");
+    assert!(serde_json::from_value::<Field>(trimmed.clone()).is_err());
+    // The same field with `trim: false` reads.
+    trimmed["trim"] = json!(false);
+    assert!(serde_json::from_value::<Field>(trimmed).is_ok());
+}

@@ -367,7 +367,7 @@ fn types_reject_invalid_fixtures_they_can_see() {
         "auth/defs/response/",
         "auth/invalid/login-password-value",
         "auth/invalid/profile-password-",
-        "field/invalid/password-with-",
+        "field/invalid/password-",
     ];
     let fixtures = unit_fixtures();
     let areas: Vec<&str> = fixtures

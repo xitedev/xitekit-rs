@@ -69,8 +69,13 @@ wire_enum! {
 /// The struct is flat: type-specific keys are `None` unless set. The type-specific builder
 /// methods document which `type` they belong to; the golden tests validate the output against
 /// the schema.
+///
+/// A password input (`inputType: password`) is never trimmed: `trim` is absent or `false`.
+/// Serializing or reading a password input with `trim: true` fails.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+// `remote = "Self"` turns the derives into inherent `Field::serialize` / `Field::deserialize`,
+// which the checked trait impls below wrap.
+#[serde(remote = "Self", rename_all = "camelCase", deny_unknown_fields)]
 #[non_exhaustive]
 pub struct Field {
     /// `type`.
@@ -258,6 +263,39 @@ macro_rules! setters {
             }
         )+
     };
+}
+
+impl Field {
+    /// Why this field may not be sent, if it may not: a password input with `trim: true`.
+    #[must_use]
+    pub fn problem(&self) -> Option<String> {
+        if self.input_type == Some(InputType::Password) && self.trim == Some(true) {
+            return Some(format!(
+                "password input {:?} must not be trimmed (trim must be false or absent)",
+                self.name
+            ));
+        }
+        None
+    }
+}
+
+impl Serialize for Field {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if let Some(problem) = self.problem() {
+            return Err(serde::ser::Error::custom(problem));
+        }
+        Field::serialize(self, serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for Field {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let field = Field::deserialize(deserializer)?;
+        match field.problem() {
+            Some(problem) => Err(serde::de::Error::custom(problem)),
+            None => Ok(field),
+        }
+    }
 }
 
 impl Field {

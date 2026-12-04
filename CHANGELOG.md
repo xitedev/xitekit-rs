@@ -79,6 +79,7 @@
   display links keep `Href`.
 - A string `Key` is never `.` or `..`; command keys and field names are checked plain segments.
 - A form never carries a value for a password input (D20); `Form`'s `Debug` redacts them.
+- A password input with `trim: true` fails to serialize and to read (`Field::problem`).
 - Hidden fields and columns are not named in `rulesClient`, `dependsOn` or
   `dependsOnSensitive`.
 
