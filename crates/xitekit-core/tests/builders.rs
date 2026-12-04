@@ -1482,3 +1482,57 @@ fn password_inputs_are_never_prefilled() {
         .shared(SharedProps::guest("en"));
     assert!(page.to_props().is_err());
 }
+
+/// Checklist 2: a password value never shows in `Debug` output.
+#[test]
+fn debug_output_redacts_password_values() {
+    let form = auth::profile_password()
+        .value("current_password", SYNTHETIC_SECRET)
+        .value("password_confirmation", SYNTHETIC_SECRET);
+    let debug = format!("{form:?}");
+    assert!(!debug.contains(SYNTHETIC_SECRET), "{debug}");
+    assert!(debug.contains("[redacted]"));
+    let page = format!("{:?}", Page::form(form));
+    assert!(!page.contains(SYNTHETIC_SECRET), "{page}");
+    // Other values stay readable.
+    assert!(
+        format!("{:?}", auth::login().value("email", "user@example.test"))
+            .contains("user@example.test")
+    );
+}
+
+/// The Inertia `url` of a Xitekit page is same-origin (`page.schema.json`).
+#[test]
+fn xitekit_page_urls_are_same_origin() {
+    use xitekit_core::Envelope;
+
+    let envelope = |component: &str, url: &str| -> Envelope {
+        serde_json::from_value(
+            json!({"component": component, "props": {}, "url": url, "version": ""}),
+        )
+        .unwrap()
+    };
+    for url in ["/login", "/admin/items?page=2", "/"] {
+        assert!(
+            serde_json::to_value(envelope("Xitekit", url)).is_ok(),
+            "{url}"
+        );
+    }
+    for url in [
+        "//evil.example/x",
+        "https://evil.example/x",
+        "/\\evil.example",
+        "javascript:alert(1)",
+        "/a/../b",
+        "/%2e%2e/x",
+        "/\t/x",
+        "/login?q=\\x",
+    ] {
+        assert!(
+            serde_json::to_value(envelope("Xitekit", url)).is_err(),
+            "{url:?}"
+        );
+    }
+    // Other components keep the generic envelope rule.
+    assert!(serde_json::to_value(envelope("Welcome", "/a/../b")).is_ok());
+}

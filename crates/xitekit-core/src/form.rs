@@ -115,7 +115,10 @@ pub struct Submit {
 ///
 /// A field hidden with `visible_if(false)` or an unheld `.can(..)` is left out of `fields` and
 /// its value is left out of `values` (§6a.6).
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+///
+/// `Debug` output shows `"[redacted]"` for the value of every password input, so a form that
+/// (wrongly) carries one never puts it in a log line.
+#[derive(Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[non_exhaustive]
 pub struct Form {
@@ -419,6 +422,45 @@ impl Form {
     pub fn is_auth_preset(&self) -> bool {
         self.preset
             .is_some_and(|preset| preset.as_str().starts_with("auth."))
+    }
+}
+
+/// Debug with password values redacted.
+impl std::fmt::Debug for Form {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let passwords: Vec<String> = self.password_inputs().collect();
+        let values: serde_json::Map<String, serde_json::Value> = self
+            .values
+            .iter()
+            .map(|(name, value)| {
+                let shown = if passwords.contains(name) {
+                    serde_json::Value::from("[redacted]")
+                } else {
+                    value.clone()
+                };
+                (name.clone(), shown)
+            })
+            .collect();
+        f.debug_struct("Form")
+            .field("v", &self.v)
+            .field("kind", &self.kind)
+            .field("preset", &self.preset)
+            .field("id", &self.id)
+            .field("mode", &self.mode)
+            .field("title", &self.title)
+            .field("description", &self.description)
+            .field("endpoint", &self.endpoint)
+            .field("model", &self.model)
+            .field("modal", &self.modal)
+            .field("page", &self.page)
+            .field("values", &values)
+            .field("fields", &self.fields)
+            .field("rules_client", &self.rules_client)
+            .field("submit", &self.submit)
+            .field("can", &self.can)
+            .field("locked", &self.locked)
+            .field("links", &self.links)
+            .finish()
     }
 }
 
