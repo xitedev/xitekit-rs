@@ -391,16 +391,71 @@ fn same_origin_target(url: &str, origin: &str) -> Option<LocalHref> {
 /// The header every lazy widget load carries: `X-Xitekit: 1` (`docs/dashboard.md`).
 pub const XITEKIT_HEADER: &str = "x-xitekit";
 
-/// Route middleware for lazy widget URLs: a request without `X-Xitekit: 1` gets `400` with
-/// `{"message": "Bad Request"}` before the route's other middleware, its access checks and the
-/// handler run, so a plain navigation or a cross-site link never reaches the widget and the
-/// answer is the same for every actor and URL. Put it first, before `Authenticate`.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct RequireXitekitHeader;
+/// Lazy widget URLs need `X-Xitekit: 1` (`docs/dashboard.md`, "Lazy widget transport"): a
+/// request without it gets `400` with `{"message": "Bad Request"}`, so a plain navigation or a
+/// cross-site link never reaches a widget.
+///
+/// The spec wants that answer *before routing*, the same for every actor and every URL, so it
+/// reveals nothing. Install it as **global** middleware with the prefix the widget URLs share,
+/// so it runs before the router and an unknown widget URL gets the same `400` as a real one
+/// (as route middleware it would only run on URLs that exist, and an unknown one would get
+/// `404`, which tells them apart):
+///
+/// ```no_run
+/// use laravel::prelude::*;
+/// use xitekit_laravel_rust::RequireXitekitHeader;
+///
+/// Application::configure().with_middleware(|middleware, _| {
+///     middleware.append(RequireXitekitHeader::under("/_xk/dashboard/"));
+/// });
+/// ```
+///
+/// The prefix is compared with the request path as sent, byte for byte, the way laravel-rust's
+/// router matches it, so `/_xk/dashboard/...` in any form the router would route is covered.
+/// [`RequireXitekitHeader::default`] checks every request it sees, for use as route middleware
+/// in front of a single route (put it first, before `Authenticate`).
+#[derive(Debug, Clone, Default)]
+pub struct RequireXitekitHeader {
+    prefix: Option<String>,
+}
+
+impl RequireXitekitHeader {
+    /// Check every request whose path is `prefix` or lies under it (`/_xk/dashboard/` covers
+    /// `/_xk/dashboard` and `/_xk/dashboard/a/widgets/b`), and let others through.
+    ///
+    /// # Panics
+    ///
+    /// When `prefix` is not an endpoint path ([`xitekit_core::is_endpoint`], with or without a
+    /// trailing `/`); it is part of the configuration, so this is a programming error.
+    #[track_caller]
+    #[must_use]
+    pub fn under(prefix: impl Into<String>) -> Self {
+        let prefix = prefix.into();
+        let base = prefix.strip_suffix('/').unwrap_or(&prefix);
+        assert!(
+            xitekit_core::is_endpoint(base),
+            "RequireXitekitHeader::under: `{}` is not an endpoint path",
+            prefix.escape_debug()
+        );
+        Self {
+            prefix: Some(base.to_owned()),
+        }
+    }
+
+    /// Whether a request to `path` must carry the header.
+    #[must_use]
+    pub fn guards(&self, path: &str) -> bool {
+        self.prefix.as_deref().is_none_or(|base| {
+            path.strip_prefix(base)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+        })
+    }
+}
 
 impl Middleware for RequireXitekitHeader {
     async fn handle(&self, request: Request, next: Next) -> laravel::Result<Response> {
-        if request.header(XITEKIT_HEADER).map(str::trim) != Some("1") {
+        if self.guards(request.path()) && request.header(XITEKIT_HEADER).map(str::trim) != Some("1")
+        {
             let body = serde_json::json!({ "message": "Bad Request" });
             return Ok((StatusCode::BAD_REQUEST, Json(body)).into_response());
         }
@@ -484,6 +539,31 @@ mod tests {
             "",
         ] {
             assert_eq!(ok(hostile), None, "{hostile}");
+        }
+    }
+
+    #[test]
+    fn the_header_guard_covers_its_prefix_only() {
+        let guard = RequireXitekitHeader::under("/_xk/dashboard/");
+        for path in [
+            "/_xk/dashboard",
+            "/_xk/dashboard/",
+            "/_xk/dashboard/dashboard/widgets/top-items",
+            "/_xk/dashboard/nope",
+            "/_xk/dashboard//x",
+        ] {
+            assert!(guard.guards(path), "{path}");
+        }
+        for path in ["/_xk/dashboards", "/_xk/table/x", "/dashboard", "/", ""] {
+            assert!(!guard.guards(path), "{path}");
+        }
+        assert!(RequireXitekitHeader::under("/_xk/dashboard").guards("/_xk/dashboard/x"));
+        assert!(RequireXitekitHeader::default().guards("/anything"));
+        for bad in ["_xk/", "/_xk/../x/", "//evil/", "/a b/", ""] {
+            assert!(
+                std::panic::catch_unwind(|| RequireXitekitHeader::under(bad)).is_err(),
+                "{bad}"
+            );
         }
     }
 

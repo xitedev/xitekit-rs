@@ -200,6 +200,9 @@ pub const DASHBOARD: &str = "dashboard";
 /// Lazy widget endpoint (admin only).
 pub const TOP_ITEMS_URL: &str = "/_xk/dashboard/dashboard/widgets/top-items";
 
+/// The prefix every lazy widget URL of the demo shares, guarded by `RequireXitekitHeader`.
+pub const WIDGETS_PREFIX: &str = "/_xk/dashboard/";
+
 /// `GET /dashboard`: stat cards, the latest items as an embedded table widget and, for admins,
 /// a lazily loaded table widget. Widgets the user may not see are absent.
 #[laravel::auth::page(home)]

@@ -114,8 +114,11 @@ absolute URL built from the request's `Host`, while redirects after an auth step
 same-origin `localHref`s. `intended_page` keeps the remembered page only when it is on this
 origin and a `localHref`, and otherwise returns the fallback.
 
-Lazy widget URLs go behind `RequireXitekitHeader`, before `Authenticate`: without
-`X-Xitekit: 1` they answer 400 for everyone.
+Lazy widget URLs need `X-Xitekit: 1`. Install `RequireXitekitHeader::under("/_xk/dashboard/")`
+as global middleware (`middleware.append(..)`): it runs before routing, so every URL under the
+prefix, including one that does not exist, answers 400 `{"message": "Bad Request"}` for
+everyone without the header. As route middleware it would only see URLs that exist, and an
+unknown one would answer 404.
 
 Every page is the `Xitekit` component (spec D16, `page.schema.json`) with the props `schema`
 (the form, table or dashboard), `xk` (shared) and `errors`. A table page also sends its rows in

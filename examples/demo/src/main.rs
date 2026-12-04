@@ -89,15 +89,10 @@ fn web(route: &mut Router) {
             });
     });
 
-    // Lazy widgets: 400 without `X-Xitekit: 1`, before authentication and access checks.
-    route
-        .middleware(RequireXitekitHeader)
-        .middleware(Authenticate)
-        .group(|route| {
-            route.get(pages::TOP_ITEMS_URL, pages::top_items);
-        });
-
     route.middleware(Authenticate).group(|route| {
+        // Lazy widgets: `RequireXitekitHeader` (global, see `app`) answers 400 without
+        // `X-Xitekit: 1` before routing, authentication and access checks.
+        route.get(pages::TOP_ITEMS_URL, pages::top_items);
         route.get("/dashboard", pages::dashboard);
         route.get("/admin/items", pages::admin_items);
         route.get("/profile", pages::show_profile);
@@ -149,6 +144,9 @@ fn app() -> laravel::foundation::ApplicationBuilder {
             // Keep passwords posted as `{values: {password}}` untrimmed (the default global
             // `TrimStrings` only spares top-level password inputs).
             middleware.replace(xitekit_laravel_rust::trim_strings());
+            // Lazy widget URLs need `X-Xitekit: 1`; checked before routing, so a widget URL
+            // that does not exist gets the same 400 as one that does.
+            middleware.append(RequireXitekitHeader::under(pages::WIDGETS_PREFIX));
             middleware.web(|web| {
                 web.append(inertia::middleware(HandleInertiaRequests));
             });

@@ -358,3 +358,71 @@ async fn page_form_errors_redirect_with_303_and_never_echo_passwords() {
 fn page_form_rejects_an_off_site_page() {
     let _ = xitekit_laravel_rust::PageForm::new("//evil.example/login");
 }
+
+fn widget_routes(route: &mut Router) {
+    route.get("/_xk/dashboard/d/widgets/w", async || {
+        Json(json!({"ok": true}))
+    });
+}
+
+/// Round 2 S1: as global middleware, `RequireXitekitHeader::under` answers before routing, so
+/// an unknown widget URL without the header gets the same 400 as a real one, not a 404.
+#[laravel::test]
+async fn the_widget_header_is_checked_before_routing() {
+    let app = test_app(
+        |middleware| {
+            middleware.append(xitekit_laravel_rust::RequireXitekitHeader::under(
+                "/api/_xk/dashboard/",
+            ));
+        },
+        widget_routes,
+    );
+    for url in [
+        "/api/_xk/dashboard/d/widgets/w",
+        "/api/_xk/dashboard/d/widgets/nope",
+        "/api/_xk/dashboard/x",
+    ] {
+        app.get(url)
+            .header("Accept", "application/json")
+            .await
+            .assert_status(400)
+            .assert_exact_json(json!({"message": "Bad Request"}));
+    }
+    let with_header = |url: &'static str| {
+        app.get(url)
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+    };
+    with_header("/api/_xk/dashboard/d/widgets/w")
+        .await
+        .assert_ok()
+        .assert_exact_json(json!({"ok": true}));
+    with_header("/api/_xk/dashboard/d/widgets/nope")
+        .await
+        .assert_status(404);
+    // Outside the prefix nothing changes.
+    app.get("/api/other")
+        .header("Accept", "application/json")
+        .await
+        .assert_status(404);
+
+    // As route middleware only, the unknown URL would be told apart by its 404.
+    let routed = test_app(
+        |_| {},
+        |route| {
+            route
+                .middleware(xitekit_laravel_rust::RequireXitekitHeader::default())
+                .group(widget_routes);
+        },
+    );
+    routed
+        .get("/api/_xk/dashboard/d/widgets/w")
+        .header("Accept", "application/json")
+        .await
+        .assert_status(400);
+    routed
+        .get("/api/_xk/dashboard/d/widgets/nope")
+        .header("Accept", "application/json")
+        .await
+        .assert_status(404);
+}

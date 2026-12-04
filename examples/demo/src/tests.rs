@@ -117,27 +117,48 @@ async fn the_dashboard_is_filtered_per_user() {
     assert!(!viewer_text.contains("\"admin\""), "admin menu group");
 }
 
-/// The lazy widget URL answers 400 without `X-Xitekit: 1`, for guests and users alike, before
-/// any access check.
+/// Lazy widget URLs answer 400 without `X-Xitekit: 1`, for guests and users alike, before
+/// routing and any access check: a widget URL that does not exist gets the same answer as one
+/// that does (round 2 S1), so the answer reveals nothing.
 #[laravel::test]
 async fn lazy_widgets_need_the_xitekit_header() {
     let app = demo();
-    for request in [
-        app.get(crate::pages::TOP_ITEMS_URL),
-        app.get(crate::pages::TOP_ITEMS_URL)
-            .acting_as(&user(&app, 2).await),
-        app.get(crate::pages::TOP_ITEMS_URL)
-            .acting_as(&user(&app, 1).await),
-        app.get(crate::pages::TOP_ITEMS_URL)
-            .acting_as(&user(&app, 1).await)
-            .header("X-Xitekit", "0"),
+    let admin = user(&app, 1).await;
+    let viewer = user(&app, 2).await;
+    for url in [
+        crate::pages::TOP_ITEMS_URL,
+        "/_xk/dashboard/dashboard/widgets/nope",
+        "/_xk/dashboard/other/widgets/top-items",
+        "/_xk/dashboard/",
     ] {
-        request
-            .header("Accept", "application/json")
-            .await
-            .assert_status(400)
-            .assert_exact_json(json!({"message": "Bad Request"}));
+        for request in [
+            app.get(url),
+            app.get(url).acting_as(&viewer),
+            app.get(url).acting_as(&admin),
+            app.get(url).acting_as(&admin).header("X-Xitekit", "0"),
+            app.post(url).acting_as(&admin),
+        ] {
+            request
+                .header("Accept", "application/json")
+                .await
+                .assert_status(400)
+                .assert_exact_json(json!({"message": "Bad Request"}));
+        }
     }
+    // With the header, routing and the access checks run as usual.
+    app.get("/_xk/dashboard/dashboard/widgets/nope")
+        .acting_as(&admin)
+        .header("Accept", "application/json")
+        .header("X-Xitekit", "1")
+        .await
+        .assert_status(404);
+    // Other URLs are not guarded.
+    app.get("/dashboard")
+        .acting_as(&admin)
+        .header("X-Inertia", "true")
+        .header("X-Inertia-Version", env!("CARGO_PKG_VERSION"))
+        .await
+        .assert_ok();
 }
 
 /// D20 on every demo page form: 303 to the page that shows it, errors in the next visit, no
