@@ -90,12 +90,186 @@ fn other_presets_are_the_spec_fixtures() {
             auth::profile_edit("Example User", "user@example.com"),
             "auth/valid/profile-edit.json",
         ),
+        (auth::register(), "auth/valid/register.json"),
     ] {
         let json = to_json(&form);
         assert_eq!(json, fixture(rel), "{rel}");
         assert_valid("auth", None, &json);
         assert_valid("form", None, &json);
     }
+}
+
+/// R2b (a): `profile.edit` and `auth.register` take the application's own fields in place of
+/// `name`, and keep the preset's required parts: the email input (`autocomplete: email` on the
+/// profile, `username` on sign-up), the password inputs of sign-up, the endpoint, page mode,
+/// `POST`, no model and the dictionary title and submit label.
+#[test]
+fn preset_fields_are_the_applications_to_choose() {
+    let names = || {
+        [
+            (
+                Field::text("first_name")
+                    .label("First name")
+                    .autocomplete("given-name")
+                    .required(),
+                json!("Ada"),
+            ),
+            (
+                Field::text("last_name")
+                    .label("Last name")
+                    .autocomplete("family-name")
+                    .required(),
+                json!("Example"),
+            ),
+            (Field::textarea("bio").label("About you"), json!("")),
+        ]
+    };
+    let field_names = |form: &Value| -> Vec<String> {
+        form["fields"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|field| field["name"].as_str().unwrap().to_owned())
+            .collect()
+    };
+
+    let profile = to_json(&auth::profile_edit_with(names(), "ada@example.test"));
+    assert_valid("auth", None, &profile);
+    assert_valid("form", None, &profile);
+    assert_eq!(
+        field_names(&profile),
+        ["first_name", "last_name", "bio", "email"]
+    );
+    assert_eq!(
+        profile["values"],
+        json!({"first_name": "Ada", "last_name": "Example", "bio": "", "email": "ada@example.test"})
+    );
+    let preset = fixture("auth/valid/profile-edit.json");
+    assert_eq!(
+        profile["fields"][3], preset["fields"][1],
+        "the preset's email input"
+    );
+    for key in ["$v", "endpoint", "id", "kind", "mode", "preset", "submit"] {
+        assert_eq!(profile[key], preset[key], "{key}");
+    }
+    for absent in ["title", "model", "links"] {
+        assert!(profile.get(absent).is_none(), "{absent}");
+    }
+
+    let register = to_json(&auth::register_with(names()));
+    assert_valid("auth", None, &register);
+    assert_eq!(
+        field_names(&register),
+        ["first_name", "last_name", "bio", "email", "password"]
+    );
+    assert_eq!(register["values"]["password"], "");
+    assert_eq!(register["values"]["password_confirmation"], "");
+    let preset = fixture("auth/valid/register.json");
+    assert_eq!(register["fields"][3], preset["fields"][1]);
+    assert_eq!(register["fields"][4], preset["fields"][2]);
+    for key in ["$v", "endpoint", "id", "kind", "mode", "preset", "submit"] {
+        assert_eq!(register[key], preset[key], "{key}");
+    }
+
+    // Any preset takes more fields, and loses the ones the application does not want.
+    let password = to_json(
+        &auth::profile_password().field(
+            Field::text("otp")
+                .label("Code")
+                .autocomplete("one-time-code"),
+        ),
+    );
+    assert_valid("auth", None, &password);
+    assert_eq!(password["values"]["otp"], "");
+
+    // Negatives: the D20 and unique-name rules hold for the application's fields too.
+    let echoed = auth::profile_edit_with(
+        [(
+            Field::password("pin").autocomplete("new-password"),
+            json!("Synthetic-Pass-9035"),
+        )],
+        "a@example.test",
+    );
+    let error = serde_json::to_value(&echoed).unwrap_err().to_string();
+    assert!(error.contains("D20"), "{error}");
+    assert!(!error.contains("Synthetic-Pass-9035"), "{error}");
+    assert!(!format!("{echoed:?}").contains("Synthetic-Pass-9035"));
+    let twice = auth::profile_edit_with(
+        [(Field::email("email"), json!("b@example.test"))],
+        "a@example.test",
+    );
+    let error = serde_json::to_value(&twice).unwrap_err().to_string();
+    assert!(error.contains("`email`"), "{error}");
+    let confirmation_clash =
+        auth::register_with([(Field::text("password_confirmation"), json!(""))]);
+    assert!(serde_json::to_value(&confirmation_clash).is_err());
+}
+
+/// R2b (b): the login form without remember-me has neither the field nor its value; the
+/// default still is the spec fixture, links included.
+#[test]
+fn login_remember_me_can_be_left_out() {
+    use xitekit_core::auth::AuthLinks;
+
+    let login = to_json(&auth::login().without_remember());
+    assert_valid("auth", None, &login);
+    let mut expected = fixture("auth/valid/login-without-links.json");
+    expected["fields"].as_array_mut().unwrap().pop();
+    expected["values"]
+        .as_object_mut()
+        .unwrap()
+        .remove("remember");
+    assert_eq!(login, expected);
+
+    let with_links = to_json(
+        &auth::login().without_remember().links(
+            AuthLinks::new()
+                .forgot("/forgot-password")
+                .register("/register"),
+        ),
+    );
+    assert_valid("auth", None, &with_links);
+    assert!(!with_links.to_string().contains("remember"));
+    // Defaults are untouched.
+    assert_eq!(
+        to_json(&auth::login()),
+        fixture("auth/valid/login-without-links.json")
+    );
+
+    // `without_field` drops a confirmation input's value with it, and nothing else.
+    let reset = to_json(&auth::reset("t", "a@example.test").without_field("password"));
+    assert_eq!(
+        reset["values"],
+        json!({"token": "t", "email": "a@example.test"})
+    );
+    assert_eq!(
+        to_json(&auth::login().without_field("nope")),
+        to_json(&auth::login())
+    );
+}
+
+/// R2b sibling of (a): two inputs of one name are refused both ways, also when a field shares
+/// its name with another's `_confirmation` input.
+#[test]
+fn form_input_names_are_unique() {
+    let twice = Form::new("f", "/_xk/form/f")
+        .field(Field::text("name"))
+        .field(Field::text("name"));
+    assert!(serde_json::to_value(&twice).is_err());
+    let mut wire = to_json(&Form::new("f", "/_xk/form/f").field(Field::text("name")));
+    let field = wire["fields"][0].clone();
+    wire["fields"].as_array_mut().unwrap().push(field);
+    assert!(serde_json::from_value::<Form>(wire).is_err());
+
+    let clash = Form::new("f", "/_xk/form/f")
+        .field(Field::email("email").confirmation())
+        .field(Field::text("email_confirmation"));
+    assert!(serde_json::to_value(&clash).is_err());
+    // A hidden field still counts: the names are the form's, not only the sent ones.
+    let hidden_twin = Form::new("f", "/_xk/form/f")
+        .field(Field::text("name"))
+        .field(Field::text("name").visible_if(false));
+    assert!(serde_json::to_value(&hidden_twin).is_err());
 }
 
 #[test]

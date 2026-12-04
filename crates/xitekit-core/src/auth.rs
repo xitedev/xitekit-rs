@@ -5,9 +5,22 @@
 //! input. The server may add or replace fields afterwards. Endpoints answer 422
 //! (`validation-error.schema.json`) or a redirect ([`AuthResponse`]).
 //!
-//! Covered: [`login`], [`forgot`], [`reset`], [`profile_edit`], [`profile_password`] and the
-//! [`LOGOUT`] endpoint (logout is an action, not a form). Register, verify and two-factor
-//! builders are deferred; their [`FormPreset`] values exist.
+//! Covered: [`login`], [`register`], [`forgot`], [`reset`], [`profile_edit`],
+//! [`profile_password`] and the [`LOGOUT`] endpoint (logout is an action, not a form). Verify and
+//! two-factor builders are deferred; their [`FormPreset`] values exist.
+//!
+//! The fields are the application's to choose (§8.6: "the server may supplement or replace
+//! fields"; `form.schema.json#/$defs/presetRules` only asks for `mode: page`, no model, the
+//! preset endpoint and `autocomplete` on password and email inputs):
+//!
+//! - [`profile_edit_with`] and [`register_with`] take the application's own fields in place of
+//!   `name` (such as `first_name` and `last_name`), and keep the preset's email (and password)
+//!   inputs, endpoint, mode, method and dictionary texts;
+//! - [`Form::without_remember`] drops the remember-me checkbox of [`login`];
+//! - [`Form::field`] adds fields to any preset, and [`Form::without_field`] removes one.
+//!
+//! Field names are unique within a form, and a password input never carries a value (D20), so
+//! a form that breaks either fails to serialize.
 //!
 //! Each builder matches its spec fixture (`fixtures/auth/valid/*.json`). `login` and
 //! `profile_password` carry English texts; `forgot`, `reset` and `profile_edit` carry no title or
@@ -36,6 +49,11 @@ pub const RESET: &str = "/_xk/auth/reset-password";
 pub const PROFILE: &str = "/_xk/profile";
 /// Change-password endpoint.
 pub const PROFILE_PASSWORD: &str = "/_xk/profile/password";
+/// Registration endpoint.
+pub const REGISTER: &str = "/_xk/auth/register";
+
+/// Name of the remember-me checkbox of [`login`].
+pub const REMEMBER: &str = "remember";
 
 /// Successful auth step: where to go next (`auth.schema.json#/$defs/response`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -80,8 +98,29 @@ pub fn login() -> Form {
                 .autocomplete("current-password")
                 .required(),
         )
-        .field(Field::checkbox("remember"))
+        .field(Field::checkbox(REMEMBER))
         .submit("Sign in", SubmitMethod::Post)
+}
+
+impl Form {
+    /// The form without the remember-me checkbox ([`REMEMBER`]) and its value, for an
+    /// application whose users cannot be remembered (no remember-token storage):
+    ///
+    /// ```
+    /// use xitekit_core::auth;
+    ///
+    /// let login = auth::login().without_remember();
+    /// let json = serde_json::to_value(&login).unwrap();
+    /// assert!(json["fields"].as_array().unwrap().iter().all(|field| field["name"] != "remember"));
+    /// assert!(json["values"].get("remember").is_none());
+    /// ```
+    ///
+    /// The form only stops showing the checkbox: the login handler must also stop asking for
+    /// a remember cookie (`Auth::attempt(..).remember(false)`), whatever a client posts.
+    #[must_use]
+    pub fn without_remember(self) -> Self {
+        self.without_field(REMEMBER)
+    }
 }
 
 /// Links of an `auth.*` preset page (`form.schema.json#/$defs/authLinks`): where "Forgot your
@@ -208,15 +247,93 @@ pub fn reset(token: impl Into<String>, email: impl Into<String>) -> Form {
 }
 
 /// `profile.edit`: name and email of the logged-in user. Matches
-/// `fixtures/auth/valid/profile-edit.json`.
+/// `fixtures/auth/valid/profile-edit.json`. [`profile_edit_with`] takes other fields than
+/// `name`.
 #[must_use]
 pub fn profile_edit(name: impl Into<String>, email: impl Into<String>) -> Form {
-    Form::preset(FormPreset::ProfileEdit, "profile.edit", PROFILE)
-        .field(Field::text("name").autocomplete("name").required())
+    profile_edit_with([(name_input(), name.into().into())], email)
+}
+
+/// `profile.edit` with the application's own fields, each with its initial value, in place of
+/// `name`, followed by the preset's `email` input (`autocomplete: email`, required). The rest
+/// is the preset's: endpoint [`PROFILE`], page mode, no model, `POST`, and no title or submit
+/// label, so the renderer takes them from its dictionaries.
+///
+/// ```
+/// use serde_json::json;
+/// use xitekit_core::{Field, auth};
+///
+/// let form = auth::profile_edit_with(
+///     [
+///         (Field::text("first_name").label("First name").autocomplete("given-name").required(), json!("Ada")),
+///         (Field::text("last_name").label("Last name").autocomplete("family-name").required(), json!("Example")),
+///     ],
+///     "ada@example.test",
+/// );
+/// let json = serde_json::to_value(&form).unwrap();
+/// assert_eq!(json["values"], json!({"first_name": "Ada", "last_name": "Example", "email": "ada@example.test"}));
+/// assert_eq!(json["fields"][2]["autocomplete"], "email");
+/// ```
+///
+/// Give the fields a `label`: the dictionaries only label the spec's names (`auth.field.name`,
+/// `auth.field.email`, ...). A field named `email` would be listed twice, and a form whose field
+/// names repeat fails to serialize; so does a password input with a value (D20).
+#[must_use]
+pub fn profile_edit_with<I>(fields: I, email: impl Into<String>) -> Form
+where
+    I: IntoIterator<Item = (Field, serde_json::Value)>,
+{
+    let form = Form::preset(FormPreset::ProfileEdit, "profile.edit", PROFILE);
+    with_fields(form, fields)
         .field(Field::email("email").autocomplete("email").required())
-        .value("name", name.into())
         .value("email", email.into())
         .submit_method(SubmitMethod::Post)
+}
+
+/// `auth.register`: name, email (the account name, `autocomplete: username`) and a new
+/// password with its confirmation. Matches `fixtures/auth/valid/register.json`;
+/// [`register_with`] takes other fields than `name`.
+#[must_use]
+pub fn register() -> Form {
+    register_with([(name_input(), serde_json::Value::from(""))])
+}
+
+/// `auth.register` with the application's own fields, each with its initial value, in place of
+/// `name`, followed by the preset's `email` and `password` inputs (as in [`register`]). The rest
+/// is the preset's: endpoint [`REGISTER`], page mode, no model, `POST`, dictionary texts. As
+/// for [`profile_edit_with`], label the fields, keep their names unique and give password inputs
+/// no value.
+#[must_use]
+pub fn register_with<I>(fields: I) -> Form
+where
+    I: IntoIterator<Item = (Field, serde_json::Value)>,
+{
+    let form = Form::preset(FormPreset::Register, "auth.register", REGISTER);
+    with_fields(form, fields)
+        .field(Field::email("email").autocomplete("username").required())
+        .field(
+            Field::password("password")
+                .autocomplete("new-password")
+                .confirmation()
+                .required(),
+        )
+        .value("password_confirmation", "")
+        .submit_method(SubmitMethod::Post)
+}
+
+/// The spec's `name` input of `profile.edit` and `auth.register`.
+fn name_input() -> Field {
+    Field::text("name").autocomplete("name").required()
+}
+
+fn with_fields<I>(form: Form, fields: I) -> Form
+where
+    I: IntoIterator<Item = (Field, serde_json::Value)>,
+{
+    fields.into_iter().fold(form, |form, (field, value)| {
+        let name = field.name.clone();
+        form.field(field).value(name, value)
+    })
 }
 
 /// `profile.password`: current and new password. Matches
