@@ -426,3 +426,63 @@ async fn the_widget_header_is_checked_before_routing() {
         .await
         .assert_status(404);
 }
+
+#[laravel::input]
+#[validate(anyone)]
+struct Pin {
+    pin: String,
+    pin_confirmation: String,
+    note: String,
+}
+
+async fn echo_pin(Valid(input): Valid<Pin>) -> Json<Value> {
+    Json(json!({"pin": input.pin, "pin_confirmation": input.pin_confirmation, "note": input.note}))
+}
+
+fn pin_routes(route: &mut Router) {
+    route.middleware(FormValues).group(|route| {
+        route.post("/pin", echo_pin);
+    });
+}
+
+/// Round 2 N3: `trim_strings_for` spares the password inputs of the given forms, whatever
+/// their names; `trim_strings` alone trims a `pin`.
+#[laravel::test]
+async fn password_inputs_of_the_forms_are_not_trimmed() {
+    use xitekit_core::{Field, Form};
+
+    let body = json!({"values": {"pin": " 12 ", "pin_confirmation": " 12 ", "note": " n "}});
+    let app = test_app(
+        |middleware| {
+            let form = Form::new("pin", "/_xk/form/pin")
+                .field(Field::password("pin").confirmation())
+                .field(Field::text("note"));
+            middleware.replace(xitekit_laravel_rust::trim_strings_for(&[&form]));
+        },
+        pin_routes,
+    );
+    app.post("/api/pin")
+        .json(&body)
+        .await
+        .assert_ok()
+        .assert_exact_json(json!({"pin": " 12 ", "pin_confirmation": " 12 ", "note": "n"}));
+    // Posted at the top level too.
+    app.post("/api/pin")
+        .json(json!({"pin": " 12 ", "pin_confirmation": " 12 ", "note": " n "}))
+        .await
+        .assert_ok()
+        .assert_exact_json(json!({"pin": " 12 ", "pin_confirmation": " 12 ", "note": "n"}));
+
+    let presets_only = test_app(
+        |middleware| {
+            middleware.replace(xitekit_laravel_rust::trim_strings());
+        },
+        pin_routes,
+    );
+    presets_only
+        .post("/api/pin")
+        .json(&body)
+        .await
+        .assert_ok()
+        .assert_exact_json(json!({"pin": "12", "pin_confirmation": "12", "note": "n"}));
+}

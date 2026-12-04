@@ -167,14 +167,42 @@ pub const PASSWORD_VALUES: [&str; 5] = [
 /// });
 /// ```
 ///
-/// For password inputs with other names, use [`trim_strings_except`].
+/// **Password inputs with other names** (`Field::password("pin")`, `new_password`, ...) are
+/// still trimmed by this one: use [`trim_strings_for`] with the application's forms instead.
 #[must_use]
 pub fn trim_strings() -> TrimStrings {
     trim_strings_except(std::iter::empty::<String>())
 }
 
+/// [`trim_strings`] that also leaves the password inputs of `forms` untrimmed, whatever their
+/// names ([`Form::password_inputs`](xitekit_core::Form::password_inputs): every
+/// `inputType: password` field and the `_confirmation` input of one with `confirmation: true`),
+/// posted inside `values` or at the top level. Pass every form of the application that has a
+/// password input:
+///
+/// ```no_run
+/// use laravel::prelude::*;
+/// use xitekit_core::{Field, Form};
+///
+/// let pin_form = Form::new("pin", "/_xk/form/pin").field(Field::password("pin").confirmation());
+/// Application::configure().with_middleware(move |middleware, _| {
+///     middleware.replace(xitekit_laravel_rust::trim_strings_for(&[&pin_form]));
+/// });
+/// ```
+///
+/// [`trim_strings`] alone spares only the spec presets' names ([`PASSWORD_VALUES`]), so a
+/// `Field::password("pin")` would be trimmed.
+pub fn trim_strings_for(forms: &[&xitekit_core::Form]) -> TrimStrings {
+    trim_strings_except(
+        forms
+            .iter()
+            .flat_map(|form| form.password_inputs())
+            .flat_map(|name| [format!("values.{name}"), name]),
+    )
+}
+
 /// [`trim_strings`] that also leaves `fields` (dot-notation input paths, such as
-/// `values.pin`) untrimmed.
+/// `values.pin`) untrimmed. [`trim_strings_for`] builds the list from the forms.
 pub fn trim_strings_except<I, S>(fields: I) -> TrimStrings
 where
     I: IntoIterator<Item = S>,

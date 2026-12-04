@@ -76,8 +76,11 @@ Application::configure().with_middleware(|middleware, _| {
 ```
 
 `trim_strings()` leaves `values.password`, `values.password_confirmation`,
-`values.current_password` (and the `currentPassword` spellings) untouched;
-`trim_strings_except([..])` adds other password inputs. See
+`values.current_password` (and the `currentPassword` spellings) untouched, **and nothing
+else**: a password input with another name (`Field::password("pin")`, `new_password`) is
+still trimmed. If the app has one, use `trim_strings_for(&[&form, ..])` with every form that has
+a password input; it spares their password inputs whatever their names
+(`Form::password_inputs`). `trim_strings_except([..])` takes input paths by hand. See
 [`examples/demo/src`](examples/demo/src) for the whole setup.
 
 ### Failed submits of page forms (D20)
