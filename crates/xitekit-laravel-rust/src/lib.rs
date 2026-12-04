@@ -6,7 +6,9 @@
 //! [`laravel::inertia::render`], so shared props, flash data, the `errors` bag, asset versioning
 //! and history encryption work as for any other page.
 //!
-//! - [`render`] turns a [`xitekit_core::Page`] into an Inertia page for the `Xitekit` component.
+//! - [`render`] turns a [`xitekit_core::Page`] (form, table or dashboard) into an Inertia page
+//!   for the `Xitekit` component, props `schema` (+ `table` rows for table pages), and puts the
+//!   `auth` layout in `xk.layout` for `auth.*` preset forms.
 //! - [`share`] builds the `xk` shared prop for `HandleInertiaRequests::share`.
 //! - [`forbidden`], [`not_found`] and [`invalid`] return `laravel::Error`s that the framework's
 //!   error handler renders as the spec bodies: 403 / 404 `{message}`, and 422
@@ -49,12 +51,26 @@ pub const SHARED_PROP: &str = "xk";
 /// Render a xitekit page with the `Xitekit` Inertia component.
 ///
 /// The page props are `schema` and, for table pages, `table`; the middleware adds the shared
-/// props (`xk`) and `errors`. Serializing an entry gated with `.can(..)` that was not resolved
-/// with `authorize` fails the render with a server error instead of leaking the entry.
+/// props (`xk`) and `errors`. For an `auth.*` preset form ([`Page::layout`]) the page also
+/// sets the prop `xk.layout` to `{kind: "auth"}`: Inertia merges dotted page props into the
+/// shared `xk`, so the rest of `xk` (locale, i18n, user) is kept and the shared layout is
+/// replaced, as the spec requires for auth pages (D15).
+///
+/// Serializing an entry gated with `.can(..)` that was not resolved with `authorize`, or a
+/// number that is not a safe integer, fails the render with a server error instead of sending
+/// it.
 #[track_caller]
 pub fn render(page: Page) -> inertia::Page {
-    inertia::render(page.component(), page)
+    let layout = page.layout();
+    let rendered = inertia::render(page.component(), page);
+    match layout {
+        Some(layout) => rendered.with(LAYOUT_PROP, layout),
+        None => rendered,
+    }
 }
+
+/// The page prop that overrides the shared layout: `xk.layout`.
+const LAYOUT_PROP: &str = "xk.layout";
 
 /// Shared props for `HandleInertiaRequests::share`: `{xk: shared}`.
 #[must_use]
