@@ -639,3 +639,90 @@ fn provisional_auth_links() {
     let plain = to_json(&auth::login().links(AuthLinks::new()));
     assert_eq!(plain, fixture("auth/valid/login.json"));
 }
+
+/// B1: a hidden column is absent from `columns`, `sort`, `search` and every row's cells, in
+/// table pages, embedded table widgets and lazy widget responses (§6a.2).
+#[test]
+fn hidden_columns_never_reach_the_wire() {
+    let table = || {
+        Table::new("admin.items")
+            .column(Column::text("name").title("Name").sortable())
+            .column(
+                Column::formatted("cost", TextFormat::Money)
+                    .title("Cost")
+                    .sortable()
+                    .can("admin.items.cost"),
+            )
+            .column(
+                Column::text("secret")
+                    .sortable_by("secret_key")
+                    .visible_if(false),
+            )
+            .search(SearchSpec::fields(["name", "cost", "secret_key"]))
+            .sort("-cost", ["name", "cost", "secret_key"])
+            .command(Command::row_action("archive", "Archive").can("admin.items.manage"))
+    };
+    let data = || {
+        let mut meta = TableMeta::paginate(1, 25, 1).sort("-cost");
+        meta.search.fields.insert("cost".into(), "1".into());
+        TableData::new(
+            vec![
+                Row::new(1)
+                    .cell("name", Cell::new("Alpha"))
+                    .cell("cost", Cell::new("SECRET"))
+                    .cell("secret", Cell::new("SECRET"))
+                    .buttons(["archive"]),
+            ],
+            meta,
+        )
+    };
+    let leaks =
+        |json: &Value| json.to_string().contains("SECRET") || json.to_string().contains("cost");
+
+    // Unresolved permissions fail instead of leaking, also through the data.
+    assert!(Page::table(table(), data()).to_props().is_err());
+
+    let none: &[&str] = &[];
+    let denied = table().authorize(none);
+    let props = Value::Object(Page::table(denied.clone(), data()).to_props().unwrap());
+    assert!(!leaks(&props), "{props}");
+    assert!(!props.to_string().contains("secret_key"), "{props}");
+    assert_eq!(props["schema"]["sort"], json!({"allowed": ["name"]}));
+    assert_eq!(props["schema"]["search"]["fields"], json!(["name"]));
+    assert_eq!(
+        props["table"]["rows"][0]["cells"],
+        json!({"name": {"v": "Alpha"}})
+    );
+    assert_eq!(props["table"]["rows"][0]["buttons"], json!([]));
+    assert_eq!(props["table"]["meta"]["sort"], "");
+    assert_valid("table", None, &props["schema"]);
+    assert_valid("table-data", None, &props["table"]);
+
+    let widget = to_json(&Dashboard::new("d").widget(Widget::table("w", denied.clone(), data())));
+    assert!(!leaks(&widget), "{widget}");
+    assert_valid("dashboard", None, &widget);
+    let response = to_json(&TableWidgetResponse {
+        table: denied,
+        data: data(),
+    });
+    assert!(!leaks(&response), "{response}");
+    assert_valid("dashboard", Some("tableWidgetResponse"), &response);
+
+    // With the permission the column, its sort key, search field and cells stay.
+    let allowed = table().authorize(&["admin.items.cost"][..]);
+    let props = Value::Object(Page::table(allowed, data()).to_props().unwrap());
+    assert_eq!(
+        props["schema"]["sort"],
+        json!({"default": "-cost", "allowed": ["name", "cost"]})
+    );
+    assert_eq!(props["schema"]["search"]["fields"], json!(["name", "cost"]));
+    assert_eq!(
+        props["table"]["rows"][0]["cells"]["cost"],
+        json!({"v": "SECRET"})
+    );
+    assert!(props["table"]["rows"][0]["cells"].get("secret").is_none());
+
+    // A table left without a visible column does not serialize (`minItems: 1`).
+    let none = Table::new("t").column(Column::text("a").visible_if(false));
+    assert!(serde_json::to_value(&none).is_err());
+}

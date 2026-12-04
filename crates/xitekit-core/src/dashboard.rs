@@ -534,7 +534,7 @@ struct WidgetWire<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     table: Option<&'a Table>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    data: Option<&'a TableData>,
+    data: Option<TableData>,
     #[serde(skip_serializing_if = "Option::is_none")]
     url: Option<&'a String>,
 }
@@ -560,7 +560,7 @@ impl Serialize for Widget {
                 match source {
                     TableSource::Embedded { table, data } => {
                         wire.table = Some(table);
-                        wire.data = Some(data);
+                        wire.data = Some(table.visible_data(data).map_err(S::Error::custom)?);
                     }
                     TableSource::Lazy { url } => wire.url = Some(url),
                 }
@@ -625,14 +625,33 @@ impl<'de> Deserialize<'de> for Widget {
     }
 }
 
-/// Body of `GET {url}` for a lazy table widget: the table and its first page.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// Body of `GET {url}` for a lazy table widget: the table and its first page. Cells of hidden
+/// columns are left out when it serializes ([`Table::visible_data`]).
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TableWidgetResponse {
     /// Table schema.
     pub table: Table,
     /// First page.
     pub data: TableData,
+}
+
+impl Serialize for TableWidgetResponse {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        #[derive(Serialize)]
+        struct Wire<'a> {
+            table: &'a Table,
+            data: TableData,
+        }
+        Wire {
+            table: &self.table,
+            data: self
+                .table
+                .visible_data(&self.data)
+                .map_err(S::Error::custom)?,
+        }
+        .serialize(serializer)
+    }
 }
 
 /// `grid`: columns of the widget grid on wide screens.

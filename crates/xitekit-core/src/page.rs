@@ -12,7 +12,8 @@
 //! Adapters put it in `xk.layout`, over the layout the middleware shares.
 
 use serde::de::Error as _;
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::ser::Error as _;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::dashboard::Dashboard;
 use crate::form::Form;
@@ -65,7 +66,7 @@ impl<'de> Deserialize<'de> for PageSchema {
 /// assert_eq!(props["schema"]["preset"], "auth.login");
 /// assert_eq!(page.component(), "Xitekit");
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Page {
     /// The page schema.
@@ -149,7 +150,33 @@ impl Page {
     ) -> Result<serde_json::Map<String, serde_json::Value>, serde_json::Error> {
         match serde_json::to_value(self)? {
             serde_json::Value::Object(map) => Ok(map),
-            _ => Err(serde_json::Error::custom("page props must be an object")),
+            _ => Err(<serde_json::Error as serde::ser::Error>::custom(
+                "page props must be an object",
+            )),
         }
+    }
+}
+
+#[derive(Serialize)]
+struct PageWire<'a> {
+    schema: &'a PageSchema,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    table: Option<TableData>,
+}
+
+impl Serialize for Page {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        // Rows only carry what the table sends: no cell of a hidden column (§6a.2).
+        let table = match (&self.schema, &self.table) {
+            (PageSchema::Table(table), Some(data)) => {
+                Some(table.visible_data(data).map_err(S::Error::custom)?)
+            }
+            (_, data) => data.clone(),
+        };
+        PageWire {
+            schema: &self.schema,
+            table,
+        }
+        .serialize(serializer)
     }
 }
