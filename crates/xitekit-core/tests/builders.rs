@@ -1669,10 +1669,14 @@ fn xitekit_page_urls_are_same_origin() {
         "/\t/x",
         "/login?q=\\x",
     ] {
-        assert!(
-            serde_json::to_value(envelope("Xitekit", url)).is_err(),
-            "{url:?}"
+        // Built in code, it does not serialize; read, it is refused (round 2 N4).
+        let mut built = envelope("Welcome", url);
+        built.component = "Xitekit".into();
+        assert!(serde_json::to_value(&built).is_err(), "{url:?}");
+        let read = serde_json::from_value::<Envelope>(
+            json!({"component": "Xitekit", "props": {}, "url": url, "version": ""}),
         );
+        assert!(read.is_err(), "{url:?}");
     }
     // Other components keep the generic envelope rule.
     assert!(serde_json::to_value(envelope("Welcome", "/a/../b")).is_ok());
@@ -2138,5 +2142,176 @@ fn attributes_and_classes_cannot_inject_markup() {
         "column",
         None,
         &to_json(&Column::text("name").class("font-mono md:w-1/2")),
+    );
+}
+
+/// Round 2 N5 and siblings: every name the client puts in a query or reads a cell by is a plain
+/// name (or a dotted path for sort and search keys), both directions.
+#[test]
+fn column_sort_filter_and_search_names_are_plain() {
+    use xitekit_core::{Decoration, FilterValue, is_path, is_sort_expression};
+
+    let bad = ["a b/../c", "a]&x=1", "", "1a", "a-b", "é"];
+    for name in bad {
+        assert!(
+            serde_json::to_value(Column::text(name)).is_err(),
+            "{name:?}"
+        );
+        assert!(
+            serde_json::from_value::<Column>(json!({"type": "text", "name": name})).is_err(),
+            "{name:?}"
+        );
+        let mut filterable = Column::text("ok");
+        filterable.filterable = Some(json!(name));
+        assert!(serde_json::to_value(&filterable).is_err(), "{name:?}");
+        let mut sources = Column::text("ok");
+        sources.depends_on_sensitive = Some(vec![name.into()]);
+        assert!(serde_json::to_value(&sources).is_err(), "{name:?}");
+        let quick = Column::text("ok").decoration(Decoration::QuickFilter {
+            filter: name.into(),
+        });
+        assert!(serde_json::to_value(&quick).is_err(), "{name:?}");
+        assert!(
+            serde_json::to_value(Column::text("ok").sortable_by(name)).is_err(),
+            "{name:?}"
+        );
+
+        // In the data: cell keys, filters, search keys, a cell's quick filter.
+        let row = Row::new(1).cell(name, Cell::new("x"));
+        assert!(
+            serde_json::to_value(TableData::new(vec![row], TableMeta::paginate(1, 25, 1))).is_err()
+        );
+        let mut meta = TableMeta::paginate(1, 25, 1);
+        meta.filters
+            .insert(name.into(), FilterValue::Scalar("x".into()));
+        assert!(serde_json::to_value(TableData::new(vec![], meta)).is_err());
+        let mut meta = TableMeta::paginate(1, 25, 1);
+        meta.search.fields.insert(name.into(), "x".into());
+        assert!(serde_json::to_value(TableData::new(vec![], meta)).is_err());
+        assert!(
+            serde_json::from_value::<Cell>(json!({"v": 1, "filter": {"name": name, "value": 1}}))
+                .is_err()
+        );
+
+        // In the table: sort and search keys.
+        let table = || Table::new("t").column(Column::text("ok"));
+        assert!(serde_json::to_value(table().sort("ok", [name])).is_err());
+        assert!(serde_json::to_value(table().search(SearchSpec::fields([name]))).is_err());
+    }
+    for sort in ["-id,", ",", "a b", "id;drop", "--id", "-"] {
+        assert!(!is_sort_expression(sort), "{sort:?}");
+        let meta = TableMeta::paginate(1, 25, 1).sort(sort);
+        assert!(serde_json::to_value(TableData::new(vec![], meta)).is_err());
+        assert!(
+            serde_json::to_value(
+                Table::new("t")
+                    .column(Column::text("ok"))
+                    .sort(sort, ["ok"])
+            )
+            .is_err()
+        );
+    }
+    assert!(is_sort_expression("-createdAt,brand.name"));
+    assert!(is_path("brand.name") && !is_path("brand..name") && !is_path(".a"));
+    let mut row = Row::new(1);
+    row.buttons = Some(vec!["Archive".into()]);
+    assert!(
+        serde_json::to_value(TableData::new(vec![row], TableMeta::paginate(1, 25, 1))).is_err()
+    );
+
+    // Plain names and paths pass and validate.
+    let table = Table::new("t")
+        .column(Column::text("brand_name").sortable_by("brand.name"))
+        .search(SearchSpec::fields(["brand_name"]))
+        .sort("-brand.name", ["brand.name"]);
+    assert_valid("table", None, &to_json(&table));
+}
+
+/// Round 2 N4: the checks that run when serializing also run when reading a form, a table or
+/// an envelope (the envelope is in `xitekit_page_urls_are_same_origin`).
+#[test]
+fn reading_runs_the_same_checks() {
+    let form = to_json(&Form::new("f", "/_xk/form/f").field(Field::text("a")));
+    assert!(serde_json::from_value::<Form>(form.clone()).is_ok());
+    for (key, value) in [
+        ("endpoint", json!("//evil.example")),
+        ("endpoint", json!("https://evil.example/x")),
+        ("endpoint", json!("/_xk/a/../logout")),
+    ] {
+        let mut bad = form.clone();
+        bad[key] = value;
+        assert!(serde_json::from_value::<Form>(bad).is_err());
+    }
+    // D20: a password value is refused when read, too.
+    let mut login = to_json(&auth::login());
+    login["values"]["password"] = json!("Synthetic-1");
+    assert!(serde_json::from_value::<Form>(login).is_err());
+    // Links outside `auth.*` presets.
+    let mut linked = form.clone();
+    linked["links"] = json!({"forgot": "/forgot-password"});
+    assert!(serde_json::from_value::<Form>(linked).is_err());
+
+    let table = to_json(&Table::new("t").column(Column::text("a")));
+    assert!(serde_json::from_value::<Table>(table.clone()).is_ok());
+    for (key, value) in [
+        ("endpoint", json!("https://evil.example")),
+        ("endpoint", json!("/_xk/table/../x")),
+        ("columns", json!([])),
+        ("sort", json!({"allowed": ["a b"]})),
+        (
+            "search",
+            json!({"enabled": true, "fields": ["a"], "allowlist": ["b"]}),
+        ),
+    ] {
+        let mut bad = table.clone();
+        bad[key] = value;
+        assert!(
+            serde_json::from_value::<Table>(bad.clone()).is_err(),
+            "{bad}"
+        );
+    }
+}
+
+/// Siblings of round 2 B1: a masked field shows its mask read-only, and a money cell carries
+/// its display string.
+#[test]
+fn masked_fields_and_money_cells() {
+    use xitekit_core::Mask;
+
+    let phone = Field::text("phone").masked(Mask::phone(4));
+    assert_valid("field", None, &to_json(&phone));
+    let form = Form::new("f", "/_xk/form/f")
+        .field(phone.clone())
+        .value("phone", "•••• •• 4567");
+    assert_valid("form", None, &to_json(&form));
+    // A structured value is not a mask.
+    let raw = Form::new("f", "/_xk/form/f")
+        .field(phone.clone())
+        .value("phone", json!({"country": "UA", "number": "+380501234567"}));
+    assert!(serde_json::to_value(&raw).is_err());
+    // Without the mask or the read-only flag, both directions.
+    let mut editable = phone.clone();
+    editable.readonly = None;
+    assert!(serde_json::to_value(&editable).is_err());
+    let mut maskless = phone;
+    maskless.mask = None;
+    assert!(serde_json::to_value(&maskless).is_err());
+    for bad in [
+        json!({"type": "text", "name": "p", "masked": true, "mask": {"kind": "phone"}}),
+        json!({"type": "text", "name": "p", "masked": true, "readonly": true}),
+    ] {
+        assert!(serde_json::from_value::<Field>(bad).is_err());
+    }
+
+    let amount = Money::new(Decimal::new(1250, 2), Currency::new("UAH").unwrap()).unwrap();
+    let mut cell = Cell::money(amount, "12,50 ₴");
+    assert_valid("table-data", Some("cell"), &to_json(&cell));
+    cell.formatted = None;
+    assert!(serde_json::to_value(&cell).is_err());
+    assert!(
+        serde_json::from_value::<Cell>(
+            json!({"v": {"amount": "12.50", "currency": "UAH"}, "format": "money"})
+        )
+        .is_err()
     );
 }

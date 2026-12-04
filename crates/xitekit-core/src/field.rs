@@ -279,13 +279,21 @@ impl Field {
     ///   ([`is_attr_name`](crate::is_attr_name)), or an `attrs` value that is not a string,
     ///   number or boolean (`common.schema.json#/$defs/attrs`);
     /// - a `value` attribute on a password input, which would pre-fill it (D20);
-    /// - a fractional `min`, `max` or `step`: the pinned schema has no encoding for it yet.
+    /// - a fractional `min`, `max` or `step`: the pinned schema has no encoding for it yet;
+    /// - a masked field without a `mask` or `readonly: true`.
     #[must_use]
     pub fn problem(&self) -> Option<String> {
         let password = self.input_type == Some(InputType::Password);
         if password && self.trim == Some(true) {
             return Some(format!(
                 "password input {:?} must not be trimmed (trim must be false or absent)",
+                self.name
+            ));
+        }
+        // A masked field shows the mask string read-only; any submitted value is ignored.
+        if self.masked == Some(true) && (self.mask.is_none() || self.readonly != Some(true)) {
+            return Some(format!(
+                "masked field {:?} needs a `mask` and `readonly: true`",
                 self.name
             ));
         }
@@ -533,6 +541,16 @@ impl Field {
         if !enabled {
             self.disabled = Some(true);
         }
+        self
+    }
+
+    /// The value in `values` is already masked with `mask` for this actor (§6a.6): the field
+    /// is read-only, and the form's value for it must be the mask string.
+    #[must_use]
+    pub fn masked(mut self, mask: Mask) -> Self {
+        self.masked = Some(true);
+        self.mask = Some(mask);
+        self.readonly = Some(true);
         self
     }
 

@@ -10,9 +10,11 @@ use crate::number::checked;
 ///
 /// The `url` of a `Xitekit` page is same-origin (`page.schema.json`,
 /// [`check_local_href`](crate::check_local_href)): such an envelope with another `url` fails to
-/// serialize.
+/// serialize and to read.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase")]
+// `remote = "Self"`: the derived `Deserialize` becomes an inherent function, wrapped by the
+// checked impl.
+#[serde(remote = "Self", rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct Envelope {
     /// Page component.
@@ -27,6 +29,16 @@ pub struct Envelope {
     /// Other protocol keys.
     #[serde(flatten, serialize_with = "checked")]
     pub extra: serde_json::Map<String, serde_json::Value>,
+}
+
+impl<'de> serde::Deserialize<'de> for Envelope {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let envelope = Envelope::deserialize(deserializer)?;
+        if envelope.component == crate::page::XITEKIT_COMPONENT {
+            crate::check_local_href(&envelope.url).map_err(serde::de::Error::custom)?;
+        }
+        Ok(envelope)
+    }
 }
 
 impl Serialize for Envelope {

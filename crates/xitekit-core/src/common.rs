@@ -532,12 +532,36 @@ pub fn is_endpoint(path: &str) -> bool {
 /// paths (`{endpoint}/upload/{name}`), so a name is always one plain segment.
 #[must_use]
 pub fn is_name(name: &str) -> bool {
-    name.len() <= 128
-        && name
-            .bytes()
+    name.len() <= 128 && is_name_segment(name)
+}
+
+/// Whether `path` is a dotted attribute path (`common.schema.json#/$defs/path`): names joined
+/// by `.` (`brand.name`), at most 255 characters. Sort keys and search keys are paths.
+#[must_use]
+pub fn is_path(path: &str) -> bool {
+    path.len() <= 255 && path.split('.').all(is_name_segment)
+}
+
+fn is_name_segment(name: &str) -> bool {
+    name.bytes()
+        .next()
+        .is_some_and(|b| b.is_ascii_alphabetic() || b == b'_')
+        && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
+/// Whether `sort` is a sort expression (`table.schema.json#/$defs/sortExpression`):
+/// comma-separated keys, each with an optional `-` (`-createdAt,name`).
+#[must_use]
+pub fn is_sort_expression(sort: &str) -> bool {
+    sort.split(',').all(|key| {
+        let key = key.strip_prefix('-').unwrap_or(key);
+        key.bytes()
             .next()
             .is_some_and(|b| b.is_ascii_alphabetic() || b == b'_')
-        && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+            && key
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'.')
+    })
 }
 
 /// Whether `key` is a command key (`command.schema.json`, `key`): `^[a-z][a-zA-Z0-9_-]*$`, at

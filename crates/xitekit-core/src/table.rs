@@ -2,7 +2,7 @@
 //!
 //! Filters and the `relation`, `media`, `stack` and `component` columns are deferred.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::ser::Error as _;
 use serde::{Deserialize, Serialize, Serializer};
@@ -96,8 +96,13 @@ fn some_visible<S: serde::Serializer>(
 /// the table's data when it is sent through [`crate::Page::table`], [`crate::Widget::table`] or
 /// [`crate::TableWidgetResponse`] (see [`Table::visible_data`]). A table left without any
 /// visible column fails to serialize (`columns` needs at least one entry).
+///
+/// The same rules are checked when a table is read: a plain endpoint path, at least one
+/// column, names and paths in `sort` and `search`, no masked column there, declared search keys.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+// `remote = "Self"`: the derived `Deserialize` becomes an inherent function, wrapped by the
+// checked impl.
+#[serde(remote = "Self", rename_all = "camelCase", deny_unknown_fields)]
 #[non_exhaustive]
 pub struct Table {
     /// `$v`.
@@ -483,6 +488,105 @@ impl Table {
     }
 }
 
+impl Table {
+    /// The rules a table is checked against when it is serialized (with what the actor is
+    /// sent) and read (everything): at least one column, a plain endpoint path, sort keys and
+    /// search keys that are names or paths, no masked column in `sort` or `search` (§6a.3), and
+    /// every SearchSpec key declared.
+    fn problem(
+        &self,
+        sent: &Sent,
+        sort: Option<&TableSort>,
+        search: Option<&SearchSpec>,
+    ) -> Option<String> {
+        use crate::common::{is_name, is_path, is_sort_expression};
+
+        let id = &self.id;
+        if sent.columns.is_empty() {
+            return Some(format!(
+                "table `{id}` has no visible column; `columns` needs at least one"
+            ));
+        }
+        if !is_endpoint(&self.endpoint) {
+            return Some(format!(
+                "table `{id}`: endpoint `{}` is not a plain path",
+                self.endpoint.escape_debug()
+            ));
+        }
+        let bad_sort = sort.and_then(|sort| {
+            sort.allowed
+                .iter()
+                .find(|key| !is_path(key))
+                .or(sort.default.as_ref().filter(|d| !is_sort_expression(d)))
+        });
+        let bad_search = search.and_then(|search| {
+            let names = search.fields.iter().chain(search.exact.iter()).flatten();
+            let relations = search.relations.iter().flatten();
+            names
+                .clone()
+                .find(|name| !is_name(name))
+                .or_else(|| {
+                    relations
+                        .clone()
+                        .flat_map(|relation| &relation.fields)
+                        .find(|name| !is_name(name))
+                })
+                .or_else(|| relations.map(|r| &r.path).find(|path| !is_path(path)))
+                .or_else(|| {
+                    search
+                        .allowlist
+                        .iter()
+                        .flatten()
+                        .chain(search.normalize.iter().flat_map(BTreeMap::keys))
+                        .chain(search.strategy.iter().flat_map(BTreeMap::keys))
+                        .find(|key| !is_path(key))
+                })
+        });
+        if let Some(key) = bad_sort.or(bad_search) {
+            return Some(format!(
+                "table `{id}`: sort or search key `{}` is not a name or path",
+                key.escape_debug()
+            ));
+        }
+        // A masked column is never sorted or searched by (§6a.3).
+        let masked_sort = sort.and_then(|sort| {
+            sort.allowed
+                .iter()
+                .find_map(|key| sent.masked_in_sort(key))
+                .or_else(|| sort.default.as_deref().and_then(|d| sent.masked_in_sort(d)))
+        });
+        let masked_search = search.and_then(|search| {
+            [&search.fields, &search.exact, &search.allowlist]
+                .into_iter()
+                .flatten()
+                .flatten()
+                .find(|key| sent.masked.contains(*key))
+        });
+        if let Some(name) = masked_sort.or(masked_search.map(String::as_str)) {
+            return Some(format!(
+                "table `{id}`: masked column `{name}` is in `sort` or `search`"
+            ));
+        }
+        if let Some(key) = search.and_then(SearchSpec::undeclared_key) {
+            return Some(format!(
+                "table `{id}`: search key `{key}` is not in fields, exact or relations"
+            ));
+        }
+        None
+    }
+}
+
+impl<'de> Deserialize<'de> for Table {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let table = Table::deserialize(deserializer)?;
+        let sent = table.sent().map_err(serde::de::Error::custom)?;
+        match table.problem(&sent, table.sort.as_ref(), table.search.as_ref()) {
+            Some(problem) => Err(serde::de::Error::custom(problem)),
+            None => Ok(table),
+        }
+    }
+}
+
 /// The column, sort, filter or search keys an ignored parameter names: the parts of a `sort`
 /// value (`-cost,name`), the bracketed key of `filter[cost]` / `search[cost]`, and the
 /// parameter itself.
@@ -561,12 +665,6 @@ fn without_hidden(list: &mut Option<Vec<String>>, sent: &Sent) {
 impl Serialize for Table {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let sent = self.sent().map_err(S::Error::custom)?;
-        if sent.columns.is_empty() {
-            return Err(S::Error::custom(format!(
-                "table `{}` has no visible column; `columns` needs at least one",
-                self.id
-            )));
-        }
         let sort = self.sort.clone().map(|mut sort| {
             sort.allowed.retain(|key| !sent.hides(key));
             sort.default = sort
@@ -589,38 +687,8 @@ impl Serialize for Table {
             }
             search
         });
-        // A masked column is never sorted or searched by (§6a.3).
-        let masked_sort = sort.as_ref().and_then(|sort| {
-            sort.allowed
-                .iter()
-                .find_map(|key| sent.masked_in_sort(key))
-                .or_else(|| sort.default.as_deref().and_then(|d| sent.masked_in_sort(d)))
-        });
-        let masked_search = search.as_ref().and_then(|search| {
-            [&search.fields, &search.exact, &search.allowlist]
-                .into_iter()
-                .flatten()
-                .flatten()
-                .find(|key| sent.masked.contains(*key))
-        });
-        if let Some(name) = masked_sort.or(masked_search.map(String::as_str)) {
-            return Err(S::Error::custom(format!(
-                "table `{}`: masked column `{name}` is in `sort` or `search`",
-                self.id
-            )));
-        }
-        if let Some(key) = search.as_ref().and_then(SearchSpec::undeclared_key) {
-            return Err(S::Error::custom(format!(
-                "table `{}`: search key `{key}` is not in fields, exact or relations",
-                self.id
-            )));
-        }
-        if !is_endpoint(&self.endpoint) {
-            return Err(S::Error::custom(format!(
-                "table `{}`: endpoint `{}` is not a plain path",
-                self.id,
-                self.endpoint.escape_debug()
-            )));
+        if let Some(problem) = self.problem(&sent, sort.as_ref(), search.as_ref()) {
+            return Err(S::Error::custom(problem));
         }
         // A visible column never names a hidden one in `dependsOnSensitive` (§6a.2).
         let columns: Vec<Column> = self

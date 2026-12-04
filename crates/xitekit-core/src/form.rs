@@ -118,8 +118,13 @@ pub struct Submit {
 ///
 /// `Debug` output shows `"[redacted]"` for the value of every password input, so a form that
 /// (wrongly) carries one never puts it in a log line.
+///
+/// The form rules are checked when a form is read as well as when it is serialized: `links`
+/// only on `auth.*` presets, a plain endpoint path, no password value (D20).
 #[derive(Clone, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+// `remote = "Self"`: the derived `Deserialize` becomes an inherent function, wrapped by the
+// checked impl.
+#[serde(remote = "Self", rename_all = "camelCase", deny_unknown_fields)]
 #[non_exhaustive]
 pub struct Form {
     /// `$v`.
@@ -353,7 +358,8 @@ struct FormWire<'a> {
 
 impl Form {
     /// The form rules JSON Schema states across keys that the types check themselves: `links`
-    /// only on `auth.*` presets and never empty, and a plain endpoint path.
+    /// only on `auth.*` presets and never empty, a plain endpoint path, the mask string as the
+    /// value of a masked field, and no password value (D20).
     fn problem(&self) -> Option<String> {
         if let Some(links) = &self.links {
             if !self.is_auth_preset() {
@@ -371,6 +377,19 @@ impl Form {
                 "form `{}`: endpoint `{}` is not a plain path",
                 self.id,
                 self.endpoint.escape_debug()
+            ));
+        }
+        // A masked field carries the mask string, never a structured raw value (§6a.6).
+        if let Some(field) = self.fields.iter().find(|field| {
+            field.masked == Some(true)
+                && !matches!(
+                    self.values.get(&field.name),
+                    None | Some(serde_json::Value::Null | serde_json::Value::String(_))
+                )
+        }) {
+            return Some(format!(
+                "form `{}`: the value of masked field `{}` must be the mask string",
+                self.id, field.name
             ));
         }
         // D20: a password input is never pre-filled, also when the form is shown again after a
@@ -422,6 +441,16 @@ impl Form {
     pub fn is_auth_preset(&self) -> bool {
         self.preset
             .is_some_and(|preset| preset.as_str().starts_with("auth."))
+    }
+}
+
+impl<'de> Deserialize<'de> for Form {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let form = Form::deserialize(deserializer)?;
+        match form.problem() {
+            Some(problem) => Err(serde::de::Error::custom(problem)),
+            None => Ok(form),
+        }
     }
 }
 

@@ -258,9 +258,21 @@ impl Column {
     /// one that is sortable, filterable, searchable or has a `copy`, `link` or `quick_filter`
     /// decoration (each would make it an oracle for the raw value); a `revealable` column that
     /// is not masked.
+    ///
+    /// Also any name the client puts in a query (`sort=`, `filter[..]`, `search[..]`) or in a
+    /// cell key that is not a plain name: the column `name`, a `filterable` or quick filter
+    /// name, a `sortable` key (a dotted path) and the `dependsOnSensitive` names.
     #[must_use]
     pub fn problem(&self) -> Option<String> {
         let name = &self.name;
+        if let Some(bad) = self.bad_name() {
+            return Some(format!(
+                "column `{}`: `{}` is not a name (`^[A-Za-z_][A-Za-z0-9_]*$`, dotted for a sort \
+                 key)",
+                name.escape_debug(),
+                bad.escape_debug()
+            ));
+        }
         if self.revealable == Some(true) && !self.is_masked() {
             return Some(format!("column `{name}` is revealable but not masked"));
         }
@@ -290,6 +302,31 @@ impl Column {
                 });
         decoration
             .map(|kind| format!("masked column `{name}` must not have the `{kind}` decoration"))
+    }
+
+    /// The first name of this column that is not a plain name, if any.
+    fn bad_name(&self) -> Option<&str> {
+        fn named(value: Option<&serde_json::Value>) -> Option<&str> {
+            value.and_then(serde_json::Value::as_str)
+        }
+        let names =
+            std::iter::once(self.name.as_str())
+                .chain(named(self.filterable.as_ref()))
+                .chain(
+                    self.depends_on_sensitive
+                        .iter()
+                        .flatten()
+                        .map(String::as_str),
+                )
+                .chain(self.decorations.iter().flatten().filter_map(
+                    |decoration| match decoration {
+                        Decoration::QuickFilter { filter } => Some(filter.as_str()),
+                        _ => None,
+                    },
+                ));
+        let mut bad = names.filter(|name| !crate::common::is_name(name));
+        bad.next()
+            .or_else(|| named(self.sortable.as_ref()).filter(|key| !crate::common::is_path(key)))
     }
 
     /// Whether the column is masked (`masked: true`).

@@ -126,7 +126,11 @@ pub enum Popover {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[non_exhaustive]
 pub struct CellFilter {
-    /// Filter name.
+    /// Filter name (`^[A-Za-z_][A-Za-z0-9_]*$`; checked when serialized and read).
+    #[serde(
+        serialize_with = "crate::common::ser_name",
+        deserialize_with = "crate::common::de_name"
+    )]
     pub name: String,
     /// String or integer value.
     #[serde(serialize_with = "checked")]
@@ -243,11 +247,14 @@ pub struct Cell {
 }
 
 impl Cell {
-    /// Why this cell may not be sent, if it may not: a masked cell whose `v` is not the mask
-    /// string, or that carries a key other than `class`, `color` and `icon`. The message names
-    /// the key, never its value.
+    /// Why this cell may not be sent, if it may not: a money cell without `formatted`, a
+    /// masked cell whose `v` is not the mask string, or that carries a key other than `class`,
+    /// `color` and `icon`. The message names the key, never its value.
     #[must_use]
     pub fn problem(&self) -> Option<String> {
+        if self.format == Some(TextFormat::Money) && self.formatted.is_none() {
+            return Some("a money cell (`format: money`) needs `formatted`".into());
+        }
         if self.masked != Some(true) {
             return None;
         }
@@ -612,8 +619,12 @@ impl TableMeta {
 }
 
 /// `table.rows` and `table.meta`.
+///
+/// The names the client reads back into queries and cell lookups are checked when serialized
+/// and read ([`TableData::problem`]).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+// `remote = "Self"`: the derives become inherent functions wrapped by the checked impls below.
+#[serde(remote = "Self", rename_all = "camelCase", deny_unknown_fields)]
 #[non_exhaustive]
 pub struct TableData {
     /// Rows.
@@ -627,5 +638,71 @@ impl TableData {
     #[must_use]
     pub fn new(rows: Vec<Row>, meta: TableMeta) -> Self {
         Self { rows, meta }
+    }
+
+    /// Why this data may not be sent, if it may not: a cell key or `meta.filters` key that is
+    /// not a name, a row button that is not a command key, a `meta.search.fields` key that is
+    /// not a path, or a `meta.sort` that is not a sort expression.
+    #[must_use]
+    pub fn problem(&self) -> Option<String> {
+        use crate::common::{is_command_key, is_name, is_path, is_sort_expression};
+
+        let bad = |what: &str, value: &str| {
+            Some(format!(
+                "table data: {what} `{}` is not allowed",
+                value.escape_debug()
+            ))
+        };
+        for row in &self.rows {
+            if let Some(name) = row.cells.keys().find(|name| !is_name(name)) {
+                return bad("cell key", name);
+            }
+            if let Some(key) = row
+                .buttons
+                .iter()
+                .flatten()
+                .find(|key| !is_command_key(key))
+            {
+                return bad("row button", key);
+            }
+            if let Some(key) = row
+                .links
+                .iter()
+                .flat_map(BTreeMap::keys)
+                .find(|key| !is_command_key(key))
+            {
+                return bad("row link key", key);
+            }
+        }
+        let meta = &self.meta;
+        if let Some(name) = meta.filters.keys().find(|name| !is_name(name)) {
+            return bad("filter", name);
+        }
+        if let Some(key) = meta.search.fields.keys().find(|key| !is_path(key)) {
+            return bad("search key", key);
+        }
+        if !meta.sort.is_empty() && !is_sort_expression(&meta.sort) {
+            return bad("sort", &meta.sort);
+        }
+        None
+    }
+}
+
+impl Serialize for TableData {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if let Some(problem) = self.problem() {
+            return Err(serde::ser::Error::custom(problem));
+        }
+        TableData::serialize(self, serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for TableData {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let data = TableData::deserialize(deserializer)?;
+        match data.problem() {
+            Some(problem) => Err(serde::de::Error::custom(problem)),
+            None => Ok(data),
+        }
     }
 }

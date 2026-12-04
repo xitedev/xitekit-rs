@@ -430,3 +430,150 @@ fn types_reject_invalid_fixtures_they_can_see() {
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
+
+/// Invalid fixtures of covered schemas that the Rust types still accept, with the rule they
+/// leave to the schema (open question H). Everything else invalid must be rejected; the test
+/// fails when this list and reality drift apart, so a rule the types start to enforce must be
+/// removed here.
+const SCHEMA_ONLY: &[(&str, &str)] = &[
+    (
+        "auth/invalid/foreign-endpoint.json",
+        "preset endpoint per preset",
+    ),
+    (
+        "auth/invalid/missing-preset.json",
+        "auth page needs a preset",
+    ),
+    ("auth/invalid/modal-mode.json", "preset forms are pages"),
+    (
+        "auth/invalid/password-without-autocomplete.json",
+        "preset autocomplete",
+    ),
+    (
+        "auth/invalid/profile-edit-with-model.json",
+        "no model on presets",
+    ),
+    (
+        "auth/invalid/register-email-without-autocomplete.json",
+        "preset autocomplete",
+    ),
+    ("auth/invalid/with-model.json", "no model on presets"),
+    (
+        "column/invalid/format-on-badge.json",
+        "keys per column type (flat Column)",
+    ),
+    ("command/invalid/bulk-link.json", "kind per scope"),
+    (
+        "command/invalid/global-link-without-href.json",
+        "href on global links",
+    ),
+    (
+        "command/invalid/modal-without-form.json",
+        "modal needs a form",
+    ),
+    (
+        "command/invalid/row-with-fields.json",
+        "fields only on bulk",
+    ),
+    (
+        "common/defs/lockedState/invalid/short-token.json",
+        "token length",
+    ),
+    (
+        "common/defs/option/invalid/object-value.json",
+        "option value type",
+    ),
+    (
+        "field/invalid/radio-without-options.json",
+        "keys per field type (flat Field)",
+    ),
+    (
+        "field/invalid/unknown-key.json",
+        "keys per field type (flat Field)",
+    ),
+    (
+        "form/invalid/preset-password-without-autocomplete.json",
+        "preset autocomplete",
+    ),
+    ("form/invalid/preset-with-model.json", "no model on presets"),
+    (
+        "layout/defs/page/invalid/missing-back.json",
+        "page chrome back link",
+    ),
+    (
+        "phone/invalid/lowercase-country.json",
+        "phone numbers (no libphonenumber)",
+    ),
+    (
+        "phone/invalid/national.json",
+        "phone numbers (no libphonenumber)",
+    ),
+    (
+        "phone/invalid/non-geographic-800.json",
+        "phone numbers (no libphonenumber)",
+    ),
+    (
+        "phone/invalid/non-geographic-881.json",
+        "phone numbers (no libphonenumber)",
+    ),
+    (
+        "phone/invalid/non-geographic-882.json",
+        "phone numbers (no libphonenumber)",
+    ),
+    (
+        "phone/invalid/too-short.json",
+        "phone numbers (no libphonenumber)",
+    ),
+    (
+        "search/invalid/allowlist-relation-undeclared.json",
+        "standalone SearchSpec (a Table checks it)",
+    ),
+    (
+        "search/invalid/allowlist-undeclared.json",
+        "standalone SearchSpec (a Table checks it)",
+    ),
+    ("search/invalid/external-driver.json", "search driver"),
+    (
+        "search/invalid/normalize-undeclared.json",
+        "standalone SearchSpec (a Table checks it)",
+    ),
+    ("shared-props/invalid/full-locale-name.json", "locale code"),
+    (
+        "table/invalid/bulk-action-row-scope.json",
+        "command scope per list",
+    ),
+    (
+        "table/invalid/row-button-global-scope.json",
+        "command scope per list",
+    ),
+];
+
+#[test]
+fn every_other_invalid_fixture_is_rejected() {
+    let mut problems = Vec::new();
+    let mut accepted = BTreeSet::new();
+    for fixture in unit_fixtures().into_iter().filter(|f| !f.valid) {
+        let Some(roundtrip) = covering_type(&fixture) else {
+            continue;
+        };
+        let listed = SCHEMA_ONLY.iter().any(|(rel, _)| *rel == fixture.rel);
+        let rejected = roundtrip(&read_json(&fixture.path)).is_err();
+        match (rejected, listed) {
+            (false, false) => problems.push(format!("{} is accepted", fixture.rel)),
+            (true, true) => problems.push(format!(
+                "{} is rejected now; drop it from SCHEMA_ONLY",
+                fixture.rel
+            )),
+            (false, true) => {
+                accepted.insert(fixture.rel.clone());
+            }
+            (true, false) => {}
+        }
+    }
+    for (rel, _) in SCHEMA_ONLY {
+        if !accepted.contains(*rel) && !problems.iter().any(|p| p.starts_with(rel)) {
+            problems.push(format!("{rel} is not a covered invalid fixture"));
+        }
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
