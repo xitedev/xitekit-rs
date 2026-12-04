@@ -362,6 +362,18 @@ async fn the_row_action_follows_the_command_protocol() {
     for bad in [json!({"keys": [1]}), json!({}), json!({"rowKey": "x"})] {
         post(bad).await.assert_status(422);
     }
+    // Round 4 S1 sibling: numbers past the safe range in the body are a 404 or a 422, not a 500.
+    post(json!({"rowKey": 9_007_199_254_740_992_u64}))
+        .await
+        .assert_status(404);
+    for bad in [
+        json!({"rowKey": u64::MAX}),
+        json!({"rowKey": -1.5}),
+        json!({"rowKey": 1e300}),
+    ] {
+        let status = post(bad.clone()).await.status();
+        assert_eq!(status, 422, "{bad}");
+    }
 
     let visit = inertia_headers(
         app.post(ARCHIVE)
@@ -697,6 +709,78 @@ async fn the_items_table_applies_its_query_and_reports_the_rest() {
     assert_eq!(data("page=abc").await["meta"]["page"], 1);
     assert_eq!(data("page=0").await["meta"]["page"], 1);
 
+    // Round 4 S1: a page number above 2^53 - 1 is unusable like `abc` (page 1), not a 500; the
+    // largest safe page is a page past the last one, empty. Every numeric parameter is covered.
+    let first = names(&plain);
+    for unusable in [
+        "9007199254740992",
+        "18446744073709551615",
+        "18446744073709551616",
+        "99999999999999999999999999999999",
+        "-1",
+        "%2B2",
+        "1e3",
+    ] {
+        let page = data(&format!("page={unusable}")).await;
+        assert_eq!(page["meta"]["page"], 1, "{unusable}");
+        assert_eq!(page["meta"]["lastPage"], 1, "{unusable}");
+        assert_eq!(names(&page), first, "{unusable}");
+        assert_eq!(page["meta"]["ignored"], json!([]), "{unusable}");
+    }
+    let last_safe = data("page=9007199254740991").await;
+    assert_eq!(last_safe["meta"]["page"], json!(9_007_199_254_740_991_u64));
+    assert_eq!(last_safe["rows"], json!([]));
+    let sizes = data(concat!(
+        "perPage=9007199254740992&perPage=18446744073709551615&perPage=18446744073709551616",
+        "&perPage=%2B25&perPage=0"
+    ))
+    .await;
+    assert_eq!(sizes["meta"]["perPage"], 25);
+    assert_eq!(
+        sizes["meta"]["ignored"],
+        json!([
+            {"param": "perPage", "value": "9007199254740992", "reason": "disabled"},
+            {"param": "perPage", "value": "18446744073709551615", "reason": "disabled"},
+            {"param": "perPage", "value": "18446744073709551616", "reason": "disabled"},
+            {"param": "perPage", "value": "+25", "reason": "disabled"},
+            {"param": "perPage", "value": "0", "reason": "disabled"},
+        ])
+    );
+    // Numbers in the other parameters are plain strings: dropped or searched, never a 500.
+    let others = data(concat!(
+        "sort=18446744073709551616&search=18446744073709551616",
+        "&search%5Bname%5D=9007199254740992&filter%5B18446744073709551616%5D=1",
+        "&filter=18446744073709551616&strict=18446744073709551616"
+    ))
+    .await;
+    assert_eq!(others["rows"], json!([]));
+    assert_eq!(
+        others["meta"]["ignored"],
+        json!([
+            {"param": "sort", "value": "18446744073709551616", "reason": "unknown"},
+            {"param": "filter[18446744073709551616]", "reason": "unknown"},
+            {"param": "filter", "value": "18446744073709551616", "reason": "unknown"},
+            {"param": "strict", "value": "18446744073709551616", "reason": "disabled"},
+        ])
+    );
+    // The first visit's HTML document renders too.
+    for page in ["9007199254740992", "18446744073709551615"] {
+        let html = app
+            .get(format!("{}?page={page}", crate::pages::ITEMS_PAGE))
+            .header("Accept", "text/html")
+            .acting_as(&admin)
+            .await;
+        html.assert_ok();
+        let html = html.text();
+        let (_, rest) = html
+            .split_once("<script data-page=\"app\" type=\"application/json\">")
+            .expect("page data");
+        let (json, _) = rest.split_once("</script>").expect("end of the page data");
+        let page: Value = serde_json::from_str(json).unwrap();
+        support::assert_valid("page", None, &page);
+        assert_eq!(page["props"]["data"]["meta"]["page"], 1);
+    }
+
     // A partial reload of `data` carries the same answer.
     let partial = inertia_headers(app.get(format!(
         "{}?sort=-id&sort=name,nope",
@@ -758,4 +842,20 @@ async fn the_lazy_widget_reports_its_query_as_disabled() {
     );
     assert_eq!(queried["data"]["rows"], plain["data"]["rows"]);
     assert_eq!(queried["data"]["meta"]["page"], 1);
+
+    // Round 4 S1 sibling: pages and sizes above 2^53 - 1 are echoed, not read.
+    let huge =
+        get("?page=9007199254740992&perPage=18446744073709551615&page=18446744073709551616").await;
+    huge.assert_ok();
+    let huge = huge.json();
+    support::assert_valid("dashboard", Some("tableWidgetResponse"), &huge);
+    assert_eq!(huge["data"]["meta"]["page"], 1);
+    assert_eq!(
+        huge["data"]["meta"]["ignored"],
+        json!([
+            {"param": "page", "value": "9007199254740992", "reason": "disabled"},
+            {"param": "perPage", "value": "18446744073709551615", "reason": "disabled"},
+            {"param": "page", "value": "18446744073709551616", "reason": "disabled"},
+        ])
+    );
 }

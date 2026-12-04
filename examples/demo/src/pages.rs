@@ -324,7 +324,9 @@ const ITEMS_PER_PAGE: u64 = 25;
 
 /// What a demo table applies from its query (spec §8.1, §8.14), read in query-string order:
 ///
-/// - `page`: a page number (anything else is page 1);
+/// - `page`: a page number, decimal digits from 1 to `MAX_SAFE_INTEGER` (anything else, a
+///   sign, `0`, a page above 2^53 − 1 included, is page 1; a safe page past the last one is
+///   empty);
 /// - `sort`: the keys in `sort.allowed`, each once; any other key is dropped (`masked` for a
 ///   masked column, `not_allowed` for another column, `unknown` otherwise; core relabels a
 ///   hidden column `unknown` when it serializes the data). The last
@@ -333,7 +335,8 @@ const ITEMS_PER_PAGE: u64 = 25;
 ///   dropped as for `sort`); both `disabled` when the table has no search;
 /// - `strict`: `disabled` (the demo tables have no `strictToggle`);
 /// - `filter[..]` and the legacy `filter` string: `unknown` (the demo tables have no filters);
-/// - `perPage`: only the table's own page size; another one is `disabled`.
+/// - `perPage`: only the table's own page size, written as a page number; anything else is
+///   `disabled`.
 ///
 /// Dropped parameters go to `meta.ignored`, with the value for unbracketed ones. Other query
 /// keys are not table parameters and are left alone.
@@ -385,8 +388,8 @@ impl TableQuery {
                     .map(|(key, _)| key)
             };
             match param.as_str() {
-                "page" => read.page = value.parse().ok().filter(|page| *page >= 1).unwrap_or(1),
-                "perPage" if value.parse() == Ok(per_page) => {}
+                "page" => read.page = page_number(value).unwrap_or(1),
+                "perPage" if page_number(value) == Some(per_page) => {}
                 "perPage" | "strict" => read
                     .ignored
                     .push(IgnoredParam::new(param, IgnoreReason::Disabled).value(value)),
@@ -468,6 +471,18 @@ impl TableQuery {
             .flat_map(|term| term.split_whitespace())
             .all(|word| name.contains(&word.to_lowercase()))
     }
+}
+
+/// A page number or page size from a query: decimal digits only, from 1 to
+/// [`MAX_SAFE_INTEGER`](xitekit_core::number::MAX_SAFE_INTEGER), so it always fits the meta on
+/// the wire. A sign, a blank, `0` or a larger number is `None`.
+fn page_number(value: &str) -> Option<u64> {
+    if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    value.parse::<u64>().ok().filter(|number| {
+        (1..=xitekit_core::number::MAX_SAFE_INTEGER.unsigned_abs()).contains(number)
+    })
 }
 
 /// A demo item (synthetic).
@@ -752,5 +767,31 @@ mod tests {
                 {"param": "search[cost]", "reason": "unknown"},
             ])
         );
+    }
+
+    /// Round 4 S1: only digits from 1 to 2^53 − 1 are a page number.
+    #[test]
+    fn page_numbers_stay_in_the_safe_range() {
+        assert_eq!(page_number("1"), Some(1));
+        assert_eq!(page_number("02"), Some(2));
+        assert_eq!(page_number("9007199254740991"), Some(9_007_199_254_740_991));
+        for unusable in [
+            "",
+            "0",
+            "-1",
+            "+2",
+            " 2",
+            "2 ",
+            "1e3",
+            "2.0",
+            "abc",
+            "٣",
+            "9007199254740992",
+            "18446744073709551615",
+            "18446744073709551616",
+            "99999999999999999999999999999999",
+        ] {
+            assert_eq!(page_number(unusable), None, "{unusable:?}");
+        }
     }
 }
