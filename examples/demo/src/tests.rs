@@ -8,6 +8,9 @@ use serde_json::{Value, json};
 
 use crate::users::{DemoUsers, User};
 
+/// The row command of the items table.
+const ARCHIVE: &str = "/_xk/table/admin.items/buttons/archive";
+
 /// A synthetic password that must never come back.
 const SUBMITTED: &str = "Synthetic-Pass-9035";
 
@@ -51,10 +54,10 @@ async fn protected_endpoints_check_the_policy_on_every_call() {
         .header("X-Xitekit", "1")
         .await
         .assert_status(403);
-    app.post("/_xk/table/admin.items/buttons/archive")
+    app.post(ARCHIVE)
         .acting_as(&viewer)
         .header("Accept", "application/json")
-        .json(json!({"keys": [1]}))
+        .json(json!({"rowKey": 1}))
         .await
         .assert_status(403);
 
@@ -291,4 +294,42 @@ async fn login_returns_to_the_intended_page_on_this_origin_only() {
     let signed_in = login(&forged).await;
     let location = signed_in.header("location").unwrap();
     assert_eq!(location, "/dashboard");
+}
+
+/// Round 2 N1: the row action reads `{rowKey}` (`buttonRequest`): 404 for a key that is not a
+/// row, a `CommandResponse` for JSON clients, a redirect with a toast for Inertia visits.
+#[laravel::test]
+async fn the_row_action_follows_the_command_protocol() {
+    let app = demo();
+    let admin = user(&app, 1).await;
+    let post = |body: Value| {
+        app.post(ARCHIVE)
+            .acting_as(&admin)
+            .header("Accept", "application/json")
+            .json(body)
+    };
+
+    let answer = post(json!({"rowKey": 1})).await;
+    answer.assert_ok();
+    let response: xitekit_core::CommandResponse =
+        serde_json::from_value(answer.json()).expect("a buttonResponse");
+    assert_eq!(
+        response.redirect.as_ref().map(|r| r.as_str()),
+        Some(crate::pages::ITEMS_PAGE)
+    );
+    assert_eq!(response.notify.as_ref().map(Vec::len), Some(1));
+
+    post(json!({"rowKey": 999_999})).await.assert_status(404);
+    for bad in [json!({"keys": [1]}), json!({}), json!({"rowKey": "x"})] {
+        post(bad).await.assert_status(422);
+    }
+
+    let visit = inertia_headers(
+        app.post(ARCHIVE)
+            .acting_as(&admin)
+            .json(json!({"rowKey": 1})),
+    )
+    .await;
+    assert!(visit.status().is_redirection(), "{}", visit.status());
+    assert_eq!(visit.header("location"), Some(crate::pages::ITEMS_PAGE));
 }

@@ -11,9 +11,10 @@ use laravel::rate_limit::{self, Limit};
 use laravel::validation::ValidRequest;
 use rust_decimal::Decimal;
 use xitekit_core::{
-    Breadcrumb, Cell, Column, Command, Currency, Dashboard, FormRef, Menu, MenuGroup, MenuItem,
-    MenuMethod, Money, Page, Row, SearchSpec, StatDelta, Table, TableData, TableMeta,
-    TableWidgetResponse, TextFormat, Toast, ToastType, Tone, ValidationError, Widget, auth,
+    Breadcrumb, Cell, Column, Command, CommandResponse, Currency, Dashboard, FormRef, Menu,
+    MenuGroup, MenuItem, MenuMethod, Money, Page, Row, SearchSpec, StatDelta, Table, TableData,
+    TableMeta, TableWidgetResponse, TextFormat, Toast, ToastType, Tone, ValidationError, Widget,
+    auth,
 };
 use xitekit_laravel_rust::render;
 
@@ -28,6 +29,9 @@ pub fn toast(toast_type: ToastType, message: &str) -> Toast {
     let id = format!("demo-{}", NEXT.fetch_add(1, Ordering::Relaxed));
     Toast::new(id, toast_type, message)
 }
+
+/// The items table page.
+pub const ITEMS_PAGE: &str = "/admin/items";
 
 /// Permission code for managing items (synthetic).
 pub const MANAGE_ITEMS: &str = "admin.items.manage";
@@ -59,9 +63,7 @@ pub fn menu(path: &str) -> Menu {
         .group(
             MenuGroup::new("admin", "Admin")
                 .icon("i-heroicons-cog-6-tooth")
-                .entry(
-                    MenuItem::new("admin.items", "Manage items", "/admin/items").can(MANAGE_ITEMS),
-                ),
+                .entry(MenuItem::new("admin.items", "Manage items", ITEMS_PAGE).can(MANAGE_ITEMS)),
         )
         .item(
             MenuItem::new("logout", "Sign out", auth::LOGOUT)
@@ -224,7 +226,7 @@ pub async fn dashboard(Authenticated(user): Authenticated<User>) -> laravel::Res
                 .span(4);
             // Only link to the page the user may open; the viewer would get a 403 there.
             if xitekit_core::Permissions::allows(&user, MANAGE_ITEMS) {
-                items.href("/admin/items")
+                items.href(ITEMS_PAGE)
             } else {
                 items
             }
@@ -408,15 +410,39 @@ fn items_data(table: &Table, per_page: u64) -> TableData {
     TableData::new(rows, TableMeta::paginate(1, per_page, total).sort("-id"))
 }
 
-/// `POST {endpoint}/buttons/archive`: the policy is checked on every call (403 for the viewer).
-pub async fn archive_item(Authenticated(user): Authenticated<User>) -> laravel::Result<Redirect> {
+/// The row command request `{rowKey}` (`command.schema.json#/$defs/buttonRequest`).
+#[laravel::input]
+#[validate(authenticated)]
+#[serde(rename_all = "camelCase")]
+pub struct ArchiveRequest {
+    #[validate(required)]
+    row_key: i64,
+}
+
+/// `POST {endpoint}/buttons/archive` with `{rowKey}`: the policy is checked on every call (403
+/// for the viewer), then the row is looked up (404 for a key that is not a row). An Inertia
+/// visit is sent back to the table with a toast; any other client gets the spec's
+/// `CommandResponse` (`buttonResponse`).
+pub async fn archive_item(
+    Authenticated(user): Authenticated<User>,
+    body: ValidRequest<ArchiveRequest>,
+) -> laravel::Result<Response> {
     // A denial is laravel-rust's 403 `{"message": "This action is unauthorized."}`, which is
     // the spec's 403 body.
     user.authorize(ItemPolicy::manage, ()).await?;
-    Ok(Redirect::to("/dashboard").with(
-        TOAST,
-        toast(ToastType::Info, "Demo only: nothing was archived."),
-    ))
+    let Some(item) = ITEMS.iter().find(|item| item.id == body.row_key) else {
+        return Err(xitekit_laravel_rust::not_found());
+    };
+    let message = format!("Demo only: “{}” was not archived.", item.name);
+    if body.request().header("x-inertia").is_some() {
+        return Ok(Redirect::to(ITEMS_PAGE)
+            .with(TOAST, toast(ToastType::Info, &message))
+            .into_response());
+    }
+    let answer = CommandResponse::new()
+        .redirect(ITEMS_PAGE)
+        .toast(toast(ToastType::Info, &message));
+    Ok(Json(answer).into_response())
 }
 
 pub async fn show_profile(Authenticated(user): Authenticated<User>) -> inertia::Page {

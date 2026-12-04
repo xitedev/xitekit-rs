@@ -94,7 +94,7 @@ fn web(route: &mut Router) {
         // `X-Xitekit: 1` before routing, authentication and access checks.
         route.get(pages::TOP_ITEMS_URL, pages::top_items);
         route.get("/dashboard", pages::dashboard);
-        route.get("/admin/items", pages::admin_items);
+        route.get(pages::ITEMS_PAGE, pages::admin_items);
         route.get("/profile", pages::show_profile);
         route.get("/profile/password", pages::show_profile_password);
         route.post("/logout", pages::logout);
@@ -111,12 +111,11 @@ fn web(route: &mut Router) {
             .group(|route| {
                 route.post(xitekit_core::auth::PROFILE_PASSWORD, pages::update_password);
             });
-        route.middleware(FormValues).group(|route| {
-            route.post(
-                "/_xk/table/admin.items/buttons/archive",
-                pages::archive_item,
-            );
-        });
+        // A row command posts `{rowKey}` (`buttonRequest`), not a save body.
+        route.post(
+            "/_xk/table/admin.items/buttons/archive",
+            pages::archive_item,
+        );
     });
 
     route.fallback(async || -> laravel::Result<()> { Err(xitekit_laravel_rust::not_found()) });
