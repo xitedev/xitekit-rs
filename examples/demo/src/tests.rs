@@ -1,5 +1,9 @@
 //! The demo against laravel-rust's testing helpers: server-side access checks on every
-//! protected endpoint (not only hidden UI), page-form errors (D20) and the lazy widget header.
+//! protected endpoint (not only hidden UI), page-form answers (D20, D22) and the `X-Xitekit`
+//! header under `/_xk/` (D24).
+
+#[path = "../../../crates/xitekit-core/tests/support/mod.rs"]
+mod support;
 
 use laravel::Application;
 use laravel::auth::UserProvider;
@@ -57,6 +61,7 @@ async fn protected_endpoints_check_the_policy_on_every_call() {
     app.post(ARCHIVE)
         .acting_as(&viewer)
         .header("Accept", "application/json")
+        .header("X-Xitekit", "1")
         .json(json!({"rowKey": 1}))
         .await
         .assert_status(403);
@@ -120,11 +125,11 @@ async fn the_dashboard_is_filtered_per_user() {
     assert!(!viewer_text.contains("\"admin\""), "admin menu group");
 }
 
-/// Lazy widget URLs answer 400 without `X-Xitekit: 1`, for guests and users alike, before
-/// routing and any access check: a widget URL that does not exist gets the same answer as one
-/// that does (round 2 S1), so the answer reveals nothing.
+/// D24: plain requests under `/_xk/` answer 400 without `X-Xitekit: 1`, for guests and users
+/// alike, before routing and any access check: a URL that does not exist gets the same answer
+/// as one that does (round 2 S1), so the answer reveals nothing. Inertia visits pass.
 #[laravel::test]
-async fn lazy_widgets_need_the_xitekit_header() {
+async fn plain_calls_under_xk_need_the_xitekit_header() {
     let app = demo();
     let admin = user(&app, 1).await;
     let viewer = user(&app, 2).await;
@@ -133,6 +138,16 @@ async fn lazy_widgets_need_the_xitekit_header() {
         "/_xk/dashboard/dashboard/widgets/nope",
         "/_xk/dashboard/other/widgets/top-items",
         "/_xk/dashboard/",
+        "/_xk",
+        "/_xk/",
+        "/_xk/nope",
+        ARCHIVE,
+        xitekit_core::auth::LOGIN,
+        xitekit_core::auth::LOGOUT,
+        xitekit_core::auth::FORGOT,
+        xitekit_core::auth::RESET,
+        xitekit_core::auth::PROFILE,
+        xitekit_core::auth::PROFILE_PASSWORD,
     ] {
         for request in [
             app.get(url),
@@ -155,6 +170,20 @@ async fn lazy_widgets_need_the_xitekit_header() {
         .header("X-Xitekit", "1")
         .await
         .assert_status(404);
+    // Inertia visits pass: a preset submit and the row action as a visit.
+    inertia_headers(
+        app.post(xitekit_core::auth::FORGOT)
+            .json(json!({"values": {}})),
+    )
+    .await
+    .assert_status(303);
+    inertia_headers(
+        app.post(ARCHIVE)
+            .acting_as(&admin)
+            .json(json!({"rowKey": 1})),
+    )
+    .await
+    .assert_status(303);
     // Other URLs are not guarded.
     app.get("/dashboard")
         .acting_as(&admin)
@@ -225,11 +254,24 @@ async fn page_forms_answer_303_and_never_echo_passwords() {
             "{endpoint}: no errors on {page}"
         );
         assert!(xitekit_core::check_local_href(page_json["url"].as_str().unwrap()).is_ok());
+        // D23: one message string per key; the whole page follows `page.schema.json` once
+        // laravel-rust's own `head` prop is left out (`docs/laravel-rust-gaps.md`).
+        assert!(
+            page_json["props"]["errors"]
+                .as_object()
+                .unwrap()
+                .values()
+                .all(Value::is_string)
+        );
+        let mut checked = page_json.clone();
+        checked["props"].as_object_mut().unwrap().remove("head");
+        support::assert_valid("page", None, &checked);
 
-        // A JSON client: 422 with the error body, no password.
+        // A JSON client (D22, D24): 422 with the error body, lists per key, no password.
         let mut json_request = app
             .post(endpoint)
             .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
             .json(&body);
         if let Some(user) = acting {
             json_request = json_request.acting_as(user);
@@ -237,6 +279,7 @@ async fn page_forms_answer_303_and_never_echo_passwords() {
         let json_answer = json_request.await;
         json_answer.assert_status(422);
         assert!(!json_answer.text().contains(SUBMITTED));
+        support::assert_valid("validation-error", None, &json_answer.json());
     }
 
     // An unusable reset token falls back to the forgot-password page instead of building an
@@ -276,11 +319,8 @@ async fn login_returns_to_the_intended_page_on_this_origin_only() {
     // laravel-rust's own guest redirect (absolute, to the login page).
     assert!(guest.header("location").unwrap().ends_with("/login"));
     let signed_in = login(&guest).await;
-    assert!(
-        signed_in.status().is_redirection(),
-        "{}",
-        signed_in.status()
-    );
+    // D22: an Inertia submit is answered 303, never 302.
+    signed_in.assert_status(303);
     assert_eq!(signed_in.header("location"), Some("/profile"));
 
     let forged = app
@@ -306,6 +346,7 @@ async fn the_row_action_follows_the_command_protocol() {
         app.post(ARCHIVE)
             .acting_as(&admin)
             .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
             .json(body)
     };
 
@@ -330,6 +371,75 @@ async fn the_row_action_follows_the_command_protocol() {
             .json(json!({"rowKey": 1})),
     )
     .await;
-    assert!(visit.status().is_redirection(), "{}", visit.status());
+    visit.assert_status(303);
     assert_eq!(visit.header("location"), Some(crate::pages::ITEMS_PAGE));
+}
+
+/// D22: a JSON client of a preset endpoint gets `{redirect}` on success, never a redirect, and
+/// stays signed in with the cookies it got; an Inertia submit gets 303.
+#[laravel::test]
+async fn preset_endpoints_answer_json_clients_with_a_body() {
+    let app = demo();
+    let viewer = user(&app, 2).await;
+    let json_client = |request: laravel::testing::TestRequest| {
+        request
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+    };
+    let credentials = json!({"values": {"email": "viewer@example.test",
+                                        "password": crate::users::DEMO_PASSWORD}});
+
+    let signed_in = json_client(app.post(xitekit_core::auth::LOGIN).json(&credentials)).await;
+    signed_in.assert_ok();
+    assert!(signed_in.header("location").is_none());
+    let body = signed_in.json();
+    support::assert_valid("auth", Some("response"), &body);
+    assert_eq!(body, json!({"redirect": "/dashboard"}));
+    assert!(!signed_in.text().contains(crate::users::DEMO_PASSWORD));
+    // The session cookie came with it.
+    inertia_headers(app.get("/profile"))
+        .with_cookies_from(&signed_in)
+        .await
+        .assert_ok();
+
+    let visit = inertia_headers(app.post(xitekit_core::auth::LOGIN).json(&credentials)).await;
+    visit.assert_status(303);
+    assert_eq!(visit.header("location"), Some("/dashboard"));
+    let logout = inertia_headers(app.post(xitekit_core::auth::LOGOUT))
+        .with_cookies_from(&visit)
+        .await;
+    logout.assert_status(303);
+    assert_eq!(logout.header("location"), Some("/login"));
+
+    for (endpoint, body, target, acting) in [
+        (
+            xitekit_core::auth::PROFILE,
+            json!({"values": {"name": "Demo Viewer", "email": "viewer@example.test"}}),
+            "/profile",
+            Some(&viewer),
+        ),
+        (
+            xitekit_core::auth::FORGOT,
+            json!({"values": {"email": "viewer@example.test"}}),
+            "/login",
+            None,
+        ),
+    ] {
+        let mut request = json_client(app.post(endpoint).json(&body));
+        if let Some(user) = acting {
+            request = request.acting_as(user);
+        }
+        let answer = request.await;
+        answer.assert_ok();
+        assert_eq!(answer.json(), json!({ "redirect": target }), "{endpoint}");
+        support::assert_valid("auth", Some("response"), &answer.json());
+
+        let mut visit = inertia_headers(app.post(endpoint).json(&body));
+        if let Some(user) = acting {
+            visit = visit.acting_as(user);
+        }
+        let visit = visit.await;
+        visit.assert_status(303);
+        assert_eq!(visit.header("location"), Some(target), "{endpoint}");
+    }
 }

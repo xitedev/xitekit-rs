@@ -128,10 +128,12 @@ pub async fn login(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Res
     Ok(Redirect::to(target.as_str()).with(TOAST, toast(ToastType::Success, "Signed in.")))
 }
 
+/// `POST /_xk/auth/logout`: an action, not a preset form, answered `303` so the browser follows
+/// with a `GET` (as the preset endpoints are, D22).
 pub async fn logout(auth: Auth<User>, inertia: Inertia) -> laravel::Result<Redirect> {
     auth.logout().await?;
     inertia.clear_history();
-    Ok(Redirect::to("/login"))
+    Ok(Redirect::to("/login").status(StatusCode::SEE_OTHER))
 }
 
 pub async fn show_forgot() -> inertia::Page {
@@ -202,8 +204,9 @@ pub const DASHBOARD: &str = "dashboard";
 /// Lazy widget endpoint (admin only).
 pub const TOP_ITEMS_URL: &str = "/_xk/dashboard/dashboard/widgets/top-items";
 
-/// The prefix every lazy widget URL of the demo shares, guarded by `RequireXitekitHeader`.
-pub const WIDGETS_PREFIX: &str = "/_xk/dashboard/";
+/// Every plain-JSON call under this prefix carries `X-Xitekit: 1` (spec D24): widgets, the
+/// row action, JSON clients of the preset endpoints. Inertia visits pass.
+pub const XK_PREFIX: &str = "/_xk/";
 
 /// `GET /dashboard`: stat cards, the latest items as an embedded table widget and, for admins,
 /// a lazily loaded table widget. Widgets the user may not see are absent.
@@ -421,8 +424,9 @@ pub struct ArchiveRequest {
 
 /// `POST {endpoint}/buttons/archive` with `{rowKey}`: the policy is checked on every call (403
 /// for the viewer), then the row is looked up (404 for a key that is not a row). An Inertia
-/// visit is sent back to the table with a toast; any other client gets the spec's
-/// `CommandResponse` (`buttonResponse`).
+/// visit is sent back to the table with a toast (`303`, so the browser follows with a `GET`);
+/// any other client, which sends `X-Xitekit: 1`, gets the spec's `CommandResponse`
+/// (`buttonResponse`).
 pub async fn archive_item(
     Authenticated(user): Authenticated<User>,
     body: ValidRequest<ArchiveRequest>,
@@ -436,6 +440,7 @@ pub async fn archive_item(
     let message = format!("Demo only: “{}” was not archived.", item.name);
     if body.request().header("x-inertia").is_some() {
         return Ok(Redirect::to(ITEMS_PAGE)
+            .status(StatusCode::SEE_OTHER)
             .with(TOAST, toast(ToastType::Info, &message))
             .into_response());
     }
