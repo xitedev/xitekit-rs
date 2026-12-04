@@ -19,7 +19,11 @@ const ARCHIVE: &str = "/_xk/table/admin.items/buttons/archive";
 const SUBMITTED: &str = "Synthetic-Pass-9035";
 
 fn demo() -> Application {
-    crate::app()
+    demo_with(crate::DemoOptions::default())
+}
+
+fn demo_with(options: crate::DemoOptions) -> Application {
+    crate::app_with(Some(options))
         .for_testing(env!("CARGO_MANIFEST_DIR"))
         .create()
 }
@@ -948,4 +952,105 @@ async fn page_urls_are_local_hrefs_or_the_page_is_refused() {
             .assert_status(404)
             .assert_exact_json(json!({"message": "Not Found"}));
     }
+}
+
+/// R2b (b): with `DEMO_REMEMBER_ME=false` the login page has no remember-me checkbox and a
+/// posted `remember` sets no remember cookie; by default both work.
+#[laravel::test]
+async fn remember_me_can_be_switched_off() {
+    let login = |app: &Application| {
+        inertia_headers(app.post(xitekit_core::auth::LOGIN).json(json!({
+            "values": {"email": "viewer@example.test", "password": crate::users::DEMO_PASSWORD,
+                       "remember": true}
+        })))
+    };
+    let form = |app: &Application| inertia_headers(app.get("/login"));
+
+    let on = demo();
+    let page = form(&on).await.json();
+    support::assert_valid("page", None, &page);
+    assert_eq!(page["props"]["schema"]["values"]["remember"], false);
+    let signed_in = login(&on).await;
+    signed_in.assert_status(303);
+    assert!(signed_in.cookie("remember_web").is_some());
+
+    let off = demo_with(crate::DemoOptions { remember: false });
+    let page = form(&off).await.json();
+    support::assert_valid("page", None, &page);
+    let schema = &page["props"]["schema"];
+    assert!(schema["values"].get("remember").is_none());
+    assert!(
+        schema["fields"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|field| field["name"] != "remember")
+    );
+    // A client that posts `remember` anyway is not remembered.
+    let signed_in = login(&off).await;
+    signed_in.assert_status(303);
+    assert_eq!(signed_in.header("location"), Some("/dashboard"));
+    assert!(signed_in.cookie("remember_web").is_none());
+}
+
+/// R2b (d), gap 5: after five failed logins the sixth is throttled. An Inertia visit gets 303
+/// to `/login` and the message under `email` in the next visit; a JSON client gets 429 with
+/// `Retry-After` and `{"message"}`. The submitted password never comes back.
+#[laravel::test]
+async fn throttled_logins_answer_303_or_429() {
+    let app = demo();
+    let wrong = json!({"values": {"email": "viewer@example.test", "password": SUBMITTED}});
+    for _ in 0..5 {
+        let failed = inertia_headers(app.post(xitekit_core::auth::LOGIN).json(&wrong)).await;
+        failed.assert_status(303);
+    }
+    let throttled = inertia_headers(app.post(xitekit_core::auth::LOGIN).json(&wrong)).await;
+    throttled.assert_status(303);
+    assert_eq!(throttled.header("location"), Some("/login"));
+    assert!(throttled.header("retry-after").is_none());
+    let shown = inertia_headers(app.get("/login"))
+        .with_cookies_from(&throttled)
+        .await;
+    shown.assert_ok();
+    assert!(!shown.text().contains(SUBMITTED));
+    let page = shown.json();
+    support::assert_valid("page", None, &page);
+    let message = page["props"]["errors"]["email"].as_str().unwrap();
+    assert!(
+        message.starts_with("Too many login attempts. Please try again in "),
+        "{message}"
+    );
+    // Even the right password waits.
+    let right = json!({"values": {"email": "viewer@example.test",
+                                  "password": crate::users::DEMO_PASSWORD}});
+    let still = inertia_headers(app.post(xitekit_core::auth::LOGIN).json(&right)).await;
+    assert_eq!(still.header("location"), Some("/login"));
+
+    let json_client = app
+        .post(xitekit_core::auth::LOGIN)
+        .header("Accept", "application/json")
+        .header("X-Xitekit", "1")
+        .json(&wrong)
+        .await;
+    json_client.assert_status(429);
+    let retry: u64 = json_client.header("retry-after").unwrap().parse().unwrap();
+    assert!((1..=60).contains(&retry), "{retry}");
+    json_client.assert_exact_json(json!({"message": "Too Many Attempts."}));
+    support::assert_valid("common", Some("errorBody"), &json_client.json());
+    assert!(!json_client.text().contains(SUBMITTED));
+
+    // Another email is not throttled.
+    let other = json!({"values": {"email": "admin@example.test", "password": SUBMITTED}});
+    let failed = inertia_headers(app.post(xitekit_core::auth::LOGIN).json(&other)).await;
+    failed.assert_status(303);
+    let shown = inertia_headers(app.get("/login"))
+        .with_cookies_from(&failed)
+        .await
+        .json();
+    assert!(
+        !shown["props"]["errors"]["email"]
+            .as_str()
+            .unwrap()
+            .starts_with("Too many")
+    );
 }

@@ -26,6 +26,36 @@ use xitekit_laravel_rust::{
 
 use crate::users::{DemoUsers, User};
 
+/// Demo switches, read from the environment (or `.env`) when the application starts.
+#[derive(Debug, Clone, Copy)]
+pub struct DemoOptions {
+    /// Offer "remember me" on the login page (`DEMO_REMEMBER_ME`, default `true`). With
+    /// `false`, the checkbox is left out (`auth::login().without_remember()`) and a posted
+    /// `remember` is ignored, as for a user table without remember tokens
+    /// (`xitekit_laravel_rust::WithoutRememberTokens`).
+    pub remember: bool,
+}
+
+impl Default for DemoOptions {
+    fn default() -> Self {
+        Self { remember: true }
+    }
+}
+
+impl DemoOptions {
+    /// The options in the environment; `.env` is exported to it before the application starts.
+    fn from_env() -> Self {
+        let remember = std::env::var("DEMO_REMEMBER_ME")
+            .map_or(true, |value| !value.trim().eq_ignore_ascii_case("false"));
+        Self { remember }
+    }
+
+    /// The options of the running application.
+    pub async fn current() -> laravel::Result<laravel::container::Inject<Self>> {
+        laravel::container::resolve::<Self>().await
+    }
+}
+
 /// The application's Inertia middleware: shares `xk` with every page.
 pub struct HandleInertiaRequests;
 
@@ -83,9 +113,11 @@ fn web(route: &mut Router) {
     // redirects (a signed-in user submitting a stale login form, a guest whose session ended)
     // are answered like the handler's: `303` to a `localHref` for an Inertia visit,
     // `{"redirect"}` for a JSON client.
+    // A throttled login (`TooManyAttempts`) answers like a failed one: 303 back with the message
+    // under `email` for an Inertia visit, 429 with `Retry-After` for a JSON client.
     route
         .middleware(FormValues)
-        .middleware(PageForm::new("/login"))
+        .middleware(PageForm::new("/login").on_throttle("email", pages::login_throttle))
         .middleware(RedirectIfAuthenticated)
         .group(|route| {
             route.post("/login", pages::login);
@@ -154,9 +186,15 @@ fn main() -> ExitCode {
 
 /// The demo application; `main` runs it, the tests create it with `for_testing`.
 fn app() -> laravel::foundation::ApplicationBuilder {
+    app_with(None)
+}
+
+/// The demo application with `options`, or the options in the environment.
+fn app_with(options: Option<DemoOptions>) -> laravel::foundation::ApplicationBuilder {
     Application::configure()
-        .with_services(|app| {
+        .with_services(move |app| {
             app.instance(DemoUsers::default());
+            app.instance(options.unwrap_or_else(DemoOptions::from_env));
         })
         .with_auth(|auth, _| {
             auth.session::<DemoUsers>();
