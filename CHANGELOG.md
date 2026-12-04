@@ -204,3 +204,7 @@
   `localHref` where encoding can, and the `CheckPageUrl` middleware answers 404 instead of a
   `Xitekit` page whose `url` still is not one (`/reset-password/..`, `%2f`, a backslash in the
   path). The demo installs both. Gap 12 no longer says there is no hook.
+- `xitekit-core`: `SharedProps.i18n` follows `i18n.schema.json` when serialized and
+  deserialized (keys in the `ui`, `table`, `form`, `auth` namespaces; values of 1 to 500
+  characters without `<` or `>`), so markup in a dictionary fails closed; `is_i18n_key`,
+  `is_i18n_value` and `i18n_problem` are public. The `i18n` fixtures run against it.

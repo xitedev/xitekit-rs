@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::common::Key;
 use crate::layout::{Layout, PageChrome};
@@ -160,7 +160,11 @@ pub struct SharedProps {
     /// Notification settings.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notifications: Option<NotificationSettings>,
-    /// Dictionary overrides (`ui.*`, `table.*`, `form.*`, `auth.*`).
+    /// Dictionary overrides (`ui.*`, `table.*`, `form.*`, `auth.*`; `i18n.schema.json`):
+    /// checked with [`i18n_problem`] when serialized and deserialized, so a key outside the
+    /// namespaces or a value that is empty, longer than 500 characters or holds `<` / `>`
+    /// fails closed.
+    #[serde(serialize_with = "checked_i18n", deserialize_with = "read_i18n")]
     pub i18n: BTreeMap<String, String>,
     /// Current locale.
     pub locale: String,
@@ -239,5 +243,82 @@ impl SharedProps {
     pub fn toast(mut self, toast: Toast) -> Self {
         self.notify.get_or_insert_with(Vec::new).push(toast);
         self
+    }
+}
+
+/// Whether `key` is an `i18n.schema.json` dictionary key: dotted lowercase segments
+/// (`[a-z][a-z0-9_]*`) in the `ui`, `table`, `form` or `auth` namespace, such as
+/// `ui.pagination.page_of`.
+#[must_use]
+pub fn is_i18n_key(key: &str) -> bool {
+    let mut segments = key.split('.');
+    let namespace_ok = segments
+        .next()
+        .is_some_and(|namespace| ["ui", "table", "form", "auth"].contains(&namespace));
+    let mut rest = segments.peekable();
+    namespace_ok
+        && rest.peek().is_some()
+        && rest.all(|segment| {
+            let mut bytes = segment.bytes();
+            bytes.next().is_some_and(|b| b.is_ascii_lowercase())
+                && bytes.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+        })
+}
+
+/// Whether `text` is an `i18n.schema.json` dictionary value: 1 to 500 characters, no `<` or
+/// `>` (the schema's no-markup rule; a renderer may interpolate `{name}` placeholders into
+/// HTML).
+#[must_use]
+pub fn is_i18n_value(text: &str) -> bool {
+    (1..=500).contains(&text.chars().count()) && !text.contains(['<', '>'])
+}
+
+/// What is wrong with an `xk.i18n` dictionary (`i18n.schema.json`), if anything: the first
+/// key that is not [`is_i18n_key`] or whose value is not [`is_i18n_value`].
+///
+/// ```
+/// use std::collections::BTreeMap;
+/// use xitekit_core::i18n_problem;
+///
+/// let mut dictionary = BTreeMap::from([("ui.save".to_owned(), "Save".to_owned())]);
+/// assert_eq!(i18n_problem(&dictionary), None);
+/// dictionary.insert("ui.cancel".to_owned(), "<b>Cancel</b>".to_owned());
+/// assert!(i18n_problem(&dictionary).is_some());
+/// ```
+#[must_use]
+pub fn i18n_problem(dictionary: &BTreeMap<String, String>) -> Option<String> {
+    dictionary.iter().find_map(|(key, text)| {
+        if !is_i18n_key(key) {
+            Some(format!(
+                "i18n key `{}` is not a dotted key in the ui, table, form or auth namespace",
+                key.escape_debug()
+            ))
+        } else if !is_i18n_value(text) {
+            Some(format!(
+                "i18n value of `{key}` must be 1 to 500 characters without `<` or `>`"
+            ))
+        } else {
+            None
+        }
+    })
+}
+
+fn checked_i18n<S: Serializer>(
+    dictionary: &BTreeMap<String, String>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    if let Some(problem) = i18n_problem(dictionary) {
+        return Err(serde::ser::Error::custom(problem));
+    }
+    dictionary.serialize(serializer)
+}
+
+fn read_i18n<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<BTreeMap<String, String>, D::Error> {
+    let dictionary = BTreeMap::<String, String>::deserialize(deserializer)?;
+    match i18n_problem(&dictionary) {
+        Some(problem) => Err(serde::de::Error::custom(problem)),
+        None => Ok(dictionary),
     }
 }

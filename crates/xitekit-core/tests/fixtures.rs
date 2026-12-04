@@ -142,6 +142,14 @@ fn attrs_roundtrip(value: &Value) -> Result<Value, String> {
     Ok(json["attrs"].clone())
 }
 
+/// An `i18n` dictionary travels as `xk.i18n`: checked by [`xk::SharedProps`] both ways.
+fn i18n_roundtrip(value: &Value) -> Result<Value, String> {
+    let shared = serde_json::json!({"locale": "en", "i18n": value});
+    let shared: xk::SharedProps = serde_json::from_value(shared).map_err(|e| e.to_string())?;
+    let json = serde_json::to_value(shared).map_err(|e| e.to_string())?;
+    Ok(json["i18n"].clone())
+}
+
 /// A CSS class list is a plain string checked with `is_css_class`.
 fn css_class_roundtrip(value: &Value) -> Result<Value, String> {
     let class: String = serde_json::from_value(value.clone()).map_err(|e| e.to_string())?;
@@ -189,6 +197,7 @@ fn covering_type(fixture: &UnitFixture) -> Option<Roundtrip> {
         ("layout", Some("page")) => roundtrip::<xk::PageChrome>,
         ("menu", None) => roundtrip::<xk::Menu>,
         ("shared-props", None) => roundtrip::<xk::SharedProps>,
+        ("i18n", None) => i18n_roundtrip,
         ("money", None) => roundtrip::<xk::Money>,
         ("phone", None) => roundtrip::<xk::Phone>,
         ("search", None) => roundtrip::<xk::SearchSpec>,

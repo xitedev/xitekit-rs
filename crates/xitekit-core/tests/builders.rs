@@ -1463,6 +1463,89 @@ fn url_rules_agree_with_the_schema() {
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
+/// Round 5 S2: `xk.i18n` follows `i18n.schema.json` both ways: keys in the `ui`, `table`,
+/// `form` and `auth` namespaces, values of 1 to 500 characters without `<` or `>`. Markup,
+/// empty or overlong values and other keys fail to serialize and to read; our checks agree
+/// with the schema on every case.
+#[test]
+fn i18n_dictionaries_carry_no_markup_and_stay_in_their_namespaces() {
+    use support::errors;
+    use xitekit_core::{is_i18n_key, is_i18n_value};
+
+    let with = |key: &str, text: &str| {
+        let mut shared = SharedProps::guest("en");
+        shared.i18n.insert(key.to_owned(), text.to_owned());
+        shared
+    };
+    let wire = |key: &str, text: &str| json!({"locale": "en", "i18n": {key: text}});
+
+    let good = [
+        ("ui.save", "Save"),
+        ("auth.sign_in", "Sign in"),
+        ("table.empty", "Nothing found"),
+        ("form.required", "{field} is required"),
+        ("ui.pagination.page_of", "Page {page} of {last}"),
+        ("ui.a1_b", "x"),
+        ("ui.save", "a & b \u{e9} \"quoted\" 'x'"),
+    ];
+    let long = "a".repeat(500);
+    let longer = "a".repeat(501);
+    let multibyte = "\u{e9}".repeat(500);
+    let mut cases: Vec<(&str, &str, bool)> =
+        good.iter().map(|&(key, text)| (key, text, true)).collect();
+    cases.extend([
+        ("ui.save", long.as_str(), true),
+        ("ui.save", multibyte.as_str(), true),
+        ("ui.save", "<img src=x onerror=alert(1)>", false),
+        ("ui.save", "<b>x</b>", false),
+        ("ui.save", "a > b", false),
+        ("ui.save", "a < b", false),
+        ("ui.save", "", false),
+        ("ui.save", longer.as_str(), false),
+        ("save", "Save", false),
+        ("app.save", "Save", false),
+        ("ui", "Save", false),
+        ("ui.", "Save", false),
+        ("ui..save", "Save", false),
+        ("ui.Save", "Save", false),
+        ("ui.1save", "Save", false),
+        ("ui.save-now", "Save", false),
+        ("UI.save", "Save", false),
+        ("ui.save.", "Save", false),
+        (".ui.save", "Save", false),
+        ("", "Save", false),
+    ]);
+    for (key, text, ok) in cases {
+        let schema = errors("i18n", None, &json!({key: text})).is_empty();
+        assert_eq!(schema, ok, "schema: {key:?} = {text:?}");
+        assert_eq!(
+            is_i18n_key(key) && is_i18n_value(text),
+            ok,
+            "{key:?} = {text:?}"
+        );
+        let sent = serde_json::to_value(with(key, text));
+        let read = serde_json::from_value::<SharedProps>(wire(key, text));
+        assert_eq!(sent.is_ok(), ok, "serialize {key:?} = {text:?}");
+        assert_eq!(read.is_ok(), ok, "deserialize {key:?} = {text:?}");
+        if let Ok(sent) = sent {
+            assert_eq!(sent["i18n"][key], text);
+            support::assert_valid("shared-props", None, &sent);
+        }
+    }
+    // The review's probes: the markup never reaches the wire.
+    let text = serde_json::to_string(&with("ui.save", "<img src=x onerror=alert(1)>"));
+    assert!(text.is_err());
+    assert!(
+        serde_json::from_value::<SharedProps>(
+            json!({"locale": "en", "i18n": {"ui.save": "<b>x</b>"}})
+        )
+        .is_err()
+    );
+    // Through a whole page too.
+    let page = Page::form(auth::login()).shared(with("ui.save", "<b>x</b>"));
+    assert!(page.to_props().is_err());
+}
+
 /// Round 5 S1: `encode_local_href` (the Inertia page `url`) encodes what the `localHref` rule
 /// refuses but encoding can fix, leaves a valid target unchanged and never makes an invalid
 /// path valid by hiding a dot-segment, an encoded `.`/`/`/`\` or a raw backslash; whatever it

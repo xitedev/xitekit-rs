@@ -103,7 +103,10 @@ pub use page::{
     XITEKIT_ERROR_COMPONENT,
 };
 pub use search::{SearchMode, SearchNormalizer, SearchRelation, SearchSpec, SearchStrategy};
-pub use shared::{LocaleOption, NotificationSettings, SharedProps, SharedUser, Toast, ToastType};
+pub use shared::{
+    LocaleOption, NotificationSettings, SharedProps, SharedUser, Toast, ToastType, i18n_problem,
+    is_i18n_key, is_i18n_value,
+};
 pub use table::{
     InvalidTableData, Pagination, PaginationMode, Table, TableButtons, TableKind, TableSort,
 };
