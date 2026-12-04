@@ -725,9 +725,47 @@ wire_enum! {
 pub struct Mask {
     /// Mask kind.
     pub kind: MaskKind,
-    /// Digits kept at the end, 0..=8.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// Digits kept at the end, 0..=8 (checked when serialized and read).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "ser_keep",
+        deserialize_with = "de_keep"
+    )]
     pub keep: Option<u8>,
+}
+
+/// Most digits a mask keeps (`common.schema.json#/$defs/mask`).
+const MAX_KEEP: u8 = 8;
+
+#[allow(clippy::ref_option, clippy::trivially_copy_pass_by_ref)]
+fn ser_keep<S: Serializer>(keep: &Option<u8>, serializer: S) -> Result<S::Ok, S::Error> {
+    match keep {
+        Some(keep) if *keep > MAX_KEEP => Err(serde::ser::Error::custom(format!(
+            "mask `keep` {keep} is above {MAX_KEEP}"
+        ))),
+        _ => keep.serialize(serializer),
+    }
+}
+
+fn de_keep<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<u8>, D::Error> {
+    match u8::deserialize(deserializer)? {
+        keep if keep > MAX_KEEP => Err(D::Error::custom(format!(
+            "mask `keep` {keep} is above {MAX_KEEP}"
+        ))),
+        keep => Ok(Some(keep)),
+    }
+}
+
+impl Mask {
+    /// The `phone` mask: `•••• •• ` followed by the last `keep` digits (0..=8).
+    #[must_use]
+    pub fn phone(keep: u8) -> Self {
+        Self {
+            kind: MaskKind::Phone,
+            keep: Some(keep),
+        }
+    }
 }
 
 /// Confirmation dialog shown before a command runs.

@@ -95,7 +95,9 @@ pub use money::{Currency, ISO_4217_EDITION, InvalidMoney, Money, MoneyErrorKind,
 pub use page::{ErrorMessages, Page, PageSchema, XITEKIT_COMPONENT, XITEKIT_ERROR_COMPONENT};
 pub use search::{SearchMode, SearchNormalizer, SearchRelation, SearchSpec, SearchStrategy};
 pub use shared::{LocaleOption, NotificationSettings, SharedProps, SharedUser, Toast, ToastType};
-pub use table::{Pagination, PaginationMode, Table, TableButtons, TableKind, TableSort};
+pub use table::{
+    InvalidTableData, Pagination, PaginationMode, Table, TableButtons, TableKind, TableSort,
+};
 pub use table_data::{
     Cell, CellFilter, CellItem, CellValue, FilterValue, IgnoreReason, IgnoredParam, Popover, Range,
     Row, Scalar, SearchState, Selection, TableData, TableMeta,

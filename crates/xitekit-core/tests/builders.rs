@@ -1660,3 +1660,214 @@ fn password_inputs_are_never_trimmed() {
     trimmed["trim"] = json!(false);
     assert!(serde_json::from_value::<Field>(trimmed).is_ok());
 }
+
+/// Round 2 B1: a masked cell is `{v: mask}` plus at most `class`, `color` and `icon`, and a
+/// masked column is never an oracle for the raw value (§6a.3, columns.md).
+#[test]
+fn masked_cells_and_columns_never_reveal_the_raw_value() {
+    use xitekit_core::{Decoration, Href, Mask};
+
+    const RAW: &str = "+380501234567";
+    let mask = "•••• •• 4567";
+
+    // The review's probe: builders chained onto a masked cell fail instead of serializing.
+    let probe = Cell::masked(mask)
+        .text("050 123 4567")
+        .href(Href::parse(format!("tel:{RAW}")).unwrap());
+    assert!(serde_json::to_value(&probe).is_err());
+    let phone = || Column::text("phone").masked(Mask::phone(4));
+    let table = || Table::new("t").column(Column::text("name")).column(phone());
+    let data = |cell: Cell| {
+        TableData::new(
+            vec![Row::new(1).cell("name", Cell::new("A")).cell("phone", cell)],
+            TableMeta::paginate(1, 25, 1),
+        )
+    };
+    let page = |cell: Cell| Page::table(table(), data(cell)).to_props();
+    let error = page(probe).unwrap_err().to_string();
+    assert!(error.contains("`text`"), "{error}");
+    assert!(
+        !error.contains(RAW) && !error.contains("050 123"),
+        "{error}"
+    );
+
+    // Every key that could rebuild the raw value, one at a time, both directions.
+    let base = json!({"v": mask, "masked": true});
+    for (key, value) in [
+        ("text", json!("050 123 4567")),
+        ("format", json!("phone")),
+        ("formatted", json!("+380 50 123 4567")),
+        ("id", json!(7)),
+        ("href", json!(format!("tel:{RAW}"))),
+        ("href", Value::Null),
+        ("tooltip", json!(RAW)),
+        ("popover", json!(RAW)),
+        ("copy", json!(RAW)),
+        ("filter", json!({"name": "phone", "value": RAW})),
+        ("highlight", json!(["4567"])),
+        ("items", json!([{"label": RAW}])),
+        ("more", json!(1)),
+        ("media", json!([])),
+        ("props", json!({"raw": RAW})),
+    ] {
+        let mut cell = base.clone();
+        cell[key] = value;
+        assert!(
+            serde_json::from_value::<Cell>(cell.clone()).is_err(),
+            "{cell}"
+        );
+        // Built in code (the keys are public) it does not serialize either.
+        let mut built: Cell = serde_json::from_value(base.clone()).unwrap();
+        let unmasked: Cell = serde_json::from_value({
+            let mut c = cell.clone();
+            c["masked"] = json!(false);
+            c
+        })
+        .unwrap();
+        built.text.clone_from(&unmasked.text);
+        built.format = unmasked.format;
+        built.formatted.clone_from(&unmasked.formatted);
+        built.id.clone_from(&unmasked.id);
+        built.href.clone_from(&unmasked.href);
+        built.tooltip.clone_from(&unmasked.tooltip);
+        built.popover.clone_from(&unmasked.popover);
+        built.copy.clone_from(&unmasked.copy);
+        built.filter.clone_from(&unmasked.filter);
+        built.highlight.clone_from(&unmasked.highlight);
+        built.items.clone_from(&unmasked.items);
+        built.more = unmasked.more;
+        built.media.clone_from(&unmasked.media);
+        built.props.clone_from(&unmasked.props);
+        assert!(serde_json::to_value(&built).is_err(), "{cell}");
+    }
+    // `v` is the mask string: not structured, not null, not absent.
+    for v in [
+        json!({"country": "UA", "number": RAW}),
+        Value::Null,
+        json!(4567),
+        json!(["4567"]),
+    ] {
+        assert!(serde_json::from_value::<Cell>(json!({"v": v, "masked": true})).is_err());
+    }
+    assert!(serde_json::from_value::<Cell>(json!({"masked": true})).is_err());
+
+    // What a masked cell may carry passes and validates.
+    let allowed = Cell::masked(mask)
+        .class("font-mono")
+        .color("gray")
+        .icon("i-lock");
+    let props = Value::Object(page(allowed).unwrap());
+    assert_eq!(
+        props["data"]["rows"][0]["cells"]["phone"],
+        json!({"v": mask, "masked": true, "class": "font-mono", "color": "gray", "icon": "i-lock"})
+    );
+    assert_valid("table", None, &props["schema"]);
+    assert_valid("table-data", None, &props["data"]);
+    assert!(!props.to_string().contains(RAW));
+
+    // A masked column: a raw (or unmasked) cell is refused, not sent.
+    for raw in [Cell::new(RAW), Cell::null(), Cell::new(RAW).text(mask)] {
+        assert!(page(raw).is_err());
+    }
+    let widget = Dashboard::new("d").widget(Widget::table("w", table(), data(Cell::new(RAW))));
+    assert!(serde_json::to_value(&widget).is_err());
+    assert!(serde_json::to_value(TableWidgetResponse::new(table(), data(Cell::new(RAW)))).is_err());
+    // ... unless the column is hidden: then its cells are dropped.
+    let hidden = Table::new("t")
+        .column(Column::text("name"))
+        .column(phone().visible_if(false));
+    let props = Value::Object(
+        Page::table(hidden, data(Cell::new(RAW)))
+            .to_props()
+            .unwrap(),
+    );
+    assert!(!props.to_string().contains(RAW), "{props}");
+
+    // The column rules, both directions (the review's probe 2 is the sortable case).
+    assert_valid("column", None, &to_json(&phone().revealable()));
+    let oracles = [
+        phone().sortable(),
+        phone().sortable_by("phone_raw"),
+        {
+            let mut column = phone();
+            column.filterable = Some(json!("phone"));
+            column
+        },
+        {
+            let mut column = phone();
+            column.searchable = Some(true);
+            column
+        },
+        phone().decoration(Decoration::Copy),
+        phone().decoration(Decoration::Link),
+        phone().decoration(Decoration::QuickFilter {
+            filter: "phone".into(),
+        }),
+        {
+            let mut column = Column::text("phone");
+            column.masked = Some(true);
+            column
+        },
+        Column::text("phone").revealable(),
+    ];
+    for column in oracles {
+        let json = serde_json::to_value(&column);
+        assert!(json.is_err(), "{json:?}");
+        let table = Table::new("t").column(column);
+        assert!(
+            Page::table(table, data(Cell::masked(mask)))
+                .to_props()
+                .is_err()
+        );
+    }
+    // `false` and the decorations without the raw value stay allowed.
+    let mut quiet = phone().decoration(Decoration::Tooltip);
+    quiet.sortable = Some(json!(false));
+    quiet.filterable = Some(json!(false));
+    quiet.searchable = Some(false);
+    assert_valid("column", None, &to_json(&quiet));
+    for bad in [
+        json!({"type": "text", "name": "p", "masked": true}),
+        json!({"type": "text", "name": "p", "masked": true, "mask": {"kind": "phone"}, "sortable": "p"}),
+        json!({"type": "text", "name": "p", "masked": true, "mask": {"kind": "phone"}, "searchable": true}),
+        json!({"type": "text", "name": "p", "revealable": true}),
+        json!({"type": "text", "name": "p", "masked": true, "mask": {"kind": "phone", "keep": 9}}),
+    ] {
+        assert!(
+            serde_json::from_value::<Column>(bad.clone()).is_err(),
+            "{bad}"
+        );
+    }
+    assert!(serde_json::to_value(Mask::phone(9)).is_err());
+    assert_valid("common", Some("mask"), &to_json(&Mask::phone(8)));
+
+    // The table never sorts or searches by a masked column, in its schema or its meta.
+    let sorted = table().sort("name", ["name", "phone"]);
+    assert!(serde_json::to_value(&sorted).is_err());
+    let sorted = table().sort("-phone", ["name"]);
+    assert!(serde_json::to_value(&sorted).is_err());
+    let searched = table().search(SearchSpec::fields(["name", "phone"]));
+    assert!(serde_json::to_value(&searched).is_err());
+    let meta = |edit: fn(&mut TableMeta)| {
+        let mut data = data(Cell::masked(mask));
+        edit(&mut data.meta);
+        Page::table(table(), data).to_props()
+    };
+    assert!(meta(|_| {}).is_ok());
+    assert!(meta(|m| m.sort = "name,-phone".into()).is_err());
+    assert!(
+        meta(|m| {
+            m.filters.insert(
+                "phone".into(),
+                xitekit_core::FilterValue::Scalar(RAW.into()),
+            );
+        })
+        .is_err()
+    );
+    assert!(
+        meta(|m| {
+            m.search.fields.insert("phone".into(), "4567".into());
+        })
+        .is_err()
+    );
+}

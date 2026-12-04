@@ -368,6 +368,10 @@ fn types_reject_invalid_fixtures_they_can_see() {
         "auth/invalid/login-password-value",
         "auth/invalid/profile-password-",
         "field/invalid/password-",
+        // Masked cells and columns (§6a.3, review round 2 B1).
+        "table-data/invalid/masked-",
+        "column/invalid/masked-",
+        "column/invalid/revealable-unmasked",
     ];
     let fixtures = unit_fixtures();
     let areas: Vec<&str> = fixtures

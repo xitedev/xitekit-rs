@@ -143,8 +143,16 @@ wire_enum! {
 }
 
 /// A table column.
+///
+/// A masked column (`masked: true`, [`Column::masked`]) needs a `mask`, is never sortable,
+/// filterable or searchable, and takes no `copy`, `link` or `quick_filter` decoration; a
+/// `revealable` column is masked (`column.schema.json`, columns.md). Serializing or reading a
+/// column that breaks these rules fails ([`Column::problem`]); [`crate::Table`] also refuses to
+/// sort, search or send unmasked cells for a masked column.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+// `remote = "Self"` turns the derives into inherent `Column::serialize` /
+// `Column::deserialize`, which the checked trait impls below wrap.
+#[serde(remote = "Self", rename_all = "camelCase", deny_unknown_fields)]
 #[non_exhaustive]
 pub struct Column {
     /// `type`.
@@ -233,6 +241,77 @@ pub struct Column {
 }
 
 gate_builders!(Column);
+
+/// `sortable` / `filterable` set to anything but `false`.
+#[allow(clippy::ref_option)]
+fn enabled(value: &Option<serde_json::Value>) -> bool {
+    !matches!(value, None | Some(serde_json::Value::Bool(false)))
+}
+
+impl Column {
+    /// Why this column may not be sent, if it may not: a masked column without a `mask`, or
+    /// one that is sortable, filterable, searchable or has a `copy`, `link` or `quick_filter`
+    /// decoration (each would make it an oracle for the raw value); a `revealable` column that
+    /// is not masked.
+    #[must_use]
+    pub fn problem(&self) -> Option<String> {
+        let name = &self.name;
+        if self.revealable == Some(true) && !self.is_masked() {
+            return Some(format!("column `{name}` is revealable but not masked"));
+        }
+        if !self.is_masked() {
+            return None;
+        }
+        if self.mask.is_none() {
+            return Some(format!("masked column `{name}` needs a `mask`"));
+        }
+        let oracle = [
+            ("sortable", enabled(&self.sortable)),
+            ("filterable", enabled(&self.filterable)),
+            ("searchable", self.searchable == Some(true)),
+        ];
+        if let Some((key, _)) = oracle.iter().find(|(_, on)| *on) {
+            return Some(format!("masked column `{name}` must not be {key}"));
+        }
+        let decoration =
+            self.decorations
+                .iter()
+                .flatten()
+                .find_map(|decoration| match decoration {
+                    Decoration::Copy => Some("copy"),
+                    Decoration::Link => Some("link"),
+                    Decoration::QuickFilter { .. } => Some("quick_filter"),
+                    _ => None,
+                });
+        decoration
+            .map(|kind| format!("masked column `{name}` must not have the `{kind}` decoration"))
+    }
+
+    /// Whether the column is masked (`masked: true`).
+    #[must_use]
+    pub fn is_masked(&self) -> bool {
+        self.masked == Some(true)
+    }
+}
+
+impl Serialize for Column {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if let Some(problem) = self.problem() {
+            return Err(serde::ser::Error::custom(problem));
+        }
+        Column::serialize(self, serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for Column {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let column = Column::deserialize(deserializer)?;
+        match column.problem() {
+            Some(problem) => Err(serde::de::Error::custom(problem)),
+            None => Ok(column),
+        }
+    }
+}
 
 impl Column {
     /// A column of `column_type` named `name`.
@@ -345,6 +424,22 @@ impl Column {
     #[must_use]
     pub fn format_options(mut self, options: TextFormatOptions) -> Self {
         self.format_options = Some(options);
+        self
+    }
+
+    /// Cells arrive masked with `mask` (§6a.3): every cell of this column must be a
+    /// [`Cell::masked`](crate::Cell::masked). Not sortable, filterable or searchable.
+    #[must_use]
+    pub fn masked(mut self, mask: Mask) -> Self {
+        self.masked = Some(true);
+        self.mask = Some(mask);
+        self
+    }
+
+    /// The actor may reveal cells (`POST {endpoint}/reveal`); only on a masked column.
+    #[must_use]
+    pub fn revealable(mut self) -> Self {
+        self.revealable = Some(true);
         self
     }
 

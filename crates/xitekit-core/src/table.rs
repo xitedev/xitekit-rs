@@ -300,10 +300,31 @@ impl Table {
     }
 }
 
+/// Why table data may not be sent with its table ([`Table::visible_data`]): a `.can(..)` left
+/// unresolved, or data that would reveal a masked column.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InvalidTableData(pub String);
+
+impl std::fmt::Display for InvalidTableData {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for InvalidTableData {}
+
+impl From<UnresolvedPermission> for InvalidTableData {
+    fn from(error: UnresolvedPermission) -> Self {
+        Self(error.to_string())
+    }
+}
+
 /// What a table sends for the current actor: visible column names, the query keys of hidden
-/// columns (name, sort key, filter name) and the keys of visible row commands.
+/// columns (name, sort key, filter name), the names of visible masked columns and the keys of
+/// visible row commands.
 struct Sent {
     columns: BTreeSet<String>,
+    masked: BTreeSet<String>,
     hidden_keys: BTreeSet<String>,
     row_commands: BTreeSet<String>,
     commands: BTreeSet<String>,
@@ -317,6 +338,13 @@ impl Sent {
     /// A sort expression (`name` or `-name`) that names a hidden key.
     fn hides_sort(&self, sort: &str) -> bool {
         self.hides(sort.strip_prefix('-').unwrap_or(sort))
+    }
+
+    /// The masked column a sort expression (`name`, `-name` or a comma list) names, if any.
+    fn masked_in_sort<'a>(&self, sort: &'a str) -> Option<&'a str> {
+        sort.split(',')
+            .map(|part| part.trim().strip_prefix('-').unwrap_or(part.trim()))
+            .find(|key| self.masked.contains(*key))
     }
 }
 
@@ -333,11 +361,15 @@ fn column_keys(column: &Column) -> impl Iterator<Item = String> + '_ {
 impl Table {
     fn sent(&self) -> Result<Sent, UnresolvedPermission> {
         let mut columns = BTreeSet::new();
+        let mut masked = BTreeSet::new();
         let mut visible_keys = BTreeSet::new();
         let mut hidden_keys = BTreeSet::new();
         for column in &self.columns {
             if column.gate().check()? {
                 columns.insert(column.name.clone());
+                if column.is_masked() {
+                    masked.insert(column.name.clone());
+                }
                 visible_keys.extend(column_keys(column));
             } else {
                 hidden_keys.extend(column_keys(column));
@@ -366,6 +398,7 @@ impl Table {
         }
         Ok(Sent {
             columns,
+            masked,
             hidden_keys,
             row_commands,
             commands,
@@ -381,12 +414,26 @@ impl Table {
     /// # Errors
     ///
     /// Fails while a `.can(..)` of a column or command is unresolved (call
-    /// [`authorize`](Self::authorize) first).
-    pub fn visible_data(&self, data: &TableData) -> Result<TableData, UnresolvedPermission> {
+    /// [`authorize`](Self::authorize) first), and when the data would reveal a masked column
+    /// (§6a.3): a cell of a masked column that is not [`masked`](crate::Cell::masked), or a meta
+    /// sort, filter or search key that names a masked column (the server sorted or filtered by
+    /// the raw value).
+    pub fn visible_data(&self, data: &TableData) -> Result<TableData, InvalidTableData> {
         let sent = self.sent()?;
         let mut data = data.clone();
         for row in &mut data.rows {
             row.cells.retain(|name, _| sent.columns.contains(name));
+            if let Some(name) = row
+                .cells
+                .iter()
+                .find(|(name, cell)| sent.masked.contains(*name) && !cell.is_masked())
+                .map(|(name, _)| name)
+            {
+                return Err(InvalidTableData(format!(
+                    "table `{}`: the cell of masked column `{name}` is not masked",
+                    self.id
+                )));
+            }
             if let Some(buttons) = &mut row.buttons {
                 buttons.retain(|key| sent.row_commands.contains(key));
             }
@@ -395,6 +442,27 @@ impl Table {
             }
         }
         let meta = &mut data.meta;
+        let masked_key = sent
+            .masked_in_sort(&meta.sort)
+            .or_else(|| {
+                meta.filters
+                    .keys()
+                    .map(String::as_str)
+                    .find(|k| sent.masked.contains(*k))
+            })
+            .or_else(|| {
+                meta.search
+                    .fields
+                    .keys()
+                    .map(String::as_str)
+                    .find(|k| sent.masked.contains(*k))
+            });
+        if let Some(name) = masked_key {
+            return Err(InvalidTableData(format!(
+                "table `{}`: meta sorts, filters or searches by masked column `{name}`",
+                self.id
+            )));
+        }
         if meta
             .sort
             .split(',')
@@ -494,6 +562,26 @@ impl Serialize for Table {
             }
             search
         });
+        // A masked column is never sorted or searched by (§6a.3).
+        let masked_sort = sort.as_ref().and_then(|sort| {
+            sort.allowed
+                .iter()
+                .find_map(|key| sent.masked_in_sort(key))
+                .or_else(|| sort.default.as_deref().and_then(|d| sent.masked_in_sort(d)))
+        });
+        let masked_search = search.as_ref().and_then(|search| {
+            [&search.fields, &search.exact, &search.allowlist]
+                .into_iter()
+                .flatten()
+                .flatten()
+                .find(|key| sent.masked.contains(*key))
+        });
+        if let Some(name) = masked_sort.or(masked_search.map(String::as_str)) {
+            return Err(S::Error::custom(format!(
+                "table `{}`: masked column `{name}` is in `sort` or `search`",
+                self.id
+            )));
+        }
         if let Some(key) = search.as_ref().and_then(SearchSpec::undeclared_key) {
             return Err(S::Error::custom(format!(
                 "table `{}`: search key `{key}` is not in fields, exact or relations",

@@ -152,8 +152,14 @@ pub struct CellItem {
 }
 
 /// One cell: structured JSON, never HTML (§2.1, §8.2).
+///
+/// A masked cell (`masked: true`) is `{v: mask}` plus at most `class`, `color` and `icon`
+/// (`table-data.schema.json#/$defs/cell`, columns.md): every other key could carry or rebuild
+/// the raw value, so serializing or reading a masked cell with one fails ([`Cell::problem`]).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+// `remote = "Self"` turns the derives into inherent `Cell::serialize` / `Cell::deserialize`,
+// which the checked trait impls below wrap.
+#[serde(remote = "Self", rename_all = "camelCase", deny_unknown_fields)]
 #[non_exhaustive]
 pub struct Cell {
     /// Raw value; `Some(CellValue::Null)` is `null`.
@@ -232,6 +238,47 @@ pub struct Cell {
 }
 
 impl Cell {
+    /// Why this cell may not be sent, if it may not: a masked cell whose `v` is not the mask
+    /// string, or that carries a key other than `class`, `color` and `icon`. The message names
+    /// the key, never its value.
+    #[must_use]
+    pub fn problem(&self) -> Option<String> {
+        if self.masked != Some(true) {
+            return None;
+        }
+        if !matches!(self.v, Some(CellValue::Scalar(Scalar::String(_)))) {
+            return Some("a masked cell needs `v`, the mask string".into());
+        }
+        let others = [
+            ("text", self.text.is_some()),
+            ("format", self.format.is_some()),
+            ("formatted", self.formatted.is_some()),
+            ("id", self.id.is_some()),
+            ("href", self.href.is_some()),
+            ("tooltip", self.tooltip.is_some()),
+            ("popover", self.popover.is_some()),
+            ("copy", self.copy.is_some()),
+            ("filter", self.filter.is_some()),
+            ("highlight", self.highlight.is_some()),
+            ("items", self.items.is_some()),
+            ("more", self.more.is_some()),
+            ("media", self.media.is_some()),
+            ("props", self.props.is_some()),
+        ];
+        others.iter().find(|(_, set)| *set).map(|(key, _)| {
+            format!(
+                "a masked cell carries `{key}`, which could rebuild the raw value \
+                 (only `v`, `masked`, `class`, `color` and `icon` are allowed)"
+            )
+        })
+    }
+
+    /// Whether `v` is a mask (`masked: true`).
+    #[must_use]
+    pub fn is_masked(&self) -> bool {
+        self.masked == Some(true)
+    }
+
     /// `{v}`.
     pub fn new(v: impl Into<CellValue>) -> Self {
         Self {
@@ -258,7 +305,9 @@ impl Cell {
         }
     }
 
-    /// Masked cell `{v: mask, masked: true}`; nothing that could rebuild the raw value.
+    /// Masked cell `{v: mask, masked: true}`. Only [`class`](Self::class),
+    /// [`color`](Self::color) and [`icon`](Self::icon) may be added; a masked cell with any other
+    /// key fails to serialize ([`Cell::problem`]).
     pub fn masked(mask: impl Into<String>) -> Self {
         Self {
             masked: Some(true),
@@ -287,11 +336,44 @@ impl Cell {
         self
     }
 
+    /// Icon token.
+    #[must_use]
+    pub fn icon(mut self, icon: impl Into<String>) -> Self {
+        self.icon = Some(icon.into());
+        self
+    }
+
+    /// CSS classes.
+    #[must_use]
+    pub fn class(mut self, class: impl Into<String>) -> Self {
+        self.class = Some(class.into());
+        self
+    }
+
     /// Link.
     #[must_use]
     pub fn href(mut self, href: impl Into<Href>) -> Self {
         self.href = Some(Some(href.into()));
         self
+    }
+}
+
+impl Serialize for Cell {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if let Some(problem) = self.problem() {
+            return Err(serde::ser::Error::custom(problem));
+        }
+        Cell::serialize(self, serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for Cell {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let cell = Cell::deserialize(deserializer)?;
+        match cell.problem() {
+            Some(problem) => Err(serde::de::Error::custom(problem)),
+            None => Ok(cell),
+        }
     }
 }
 
