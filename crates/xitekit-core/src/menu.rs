@@ -234,13 +234,11 @@ impl MenuEntry {
         };
         gate.authorize(permissions);
         let Some(children) = children else { return };
-        let had_children = !children.is_empty();
         for child in children.iter_mut() {
             child.authorize(permissions);
         }
-        // A group whose every entry is hidden is hidden too.
+        // A group without a visible entry (hidden ones, or none at all) is hidden too.
         if let Self::Group(group) = self
-            && had_children
             && !group
                 .children
                 .iter()

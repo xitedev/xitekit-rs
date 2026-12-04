@@ -327,6 +327,7 @@ fn types_reject_invalid_fixtures_they_can_see() {
         "form/invalid/links-",
         "layout/invalid/auth-",
         "money/invalid/",
+        "validation-error/invalid/",
     ];
     let fixtures = unit_fixtures();
     let areas: Vec<&str> = fixtures

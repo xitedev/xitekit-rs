@@ -23,6 +23,7 @@ use serde::ser::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::dashboard::Dashboard;
+use crate::error::is_error_key;
 use crate::form::{Form, FormPreset};
 use crate::layout::{Layout, LayoutKind};
 use crate::shared::SharedProps;
@@ -86,29 +87,6 @@ impl ErrorMessages {
             }
         }
     }
-}
-
-/// An error bag key: the dotted paths of `validation-error.schema.json` (`email`, `name.uk`,
-/// `items.0.qty`), never brackets.
-fn is_error_key(key: &str) -> bool {
-    let identifier = |part: &str| {
-        part.bytes()
-            .next()
-            .is_some_and(|b| b.is_ascii_alphabetic() || b == b'_')
-            && part.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
-    };
-    let index = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
-    let locale = |part: &str| {
-        let (language, region) = part.split_once('-').unwrap_or((part, ""));
-        (2..=3).contains(&language.len())
-            && language.bytes().all(|b| b.is_ascii_lowercase())
-            && (region.is_empty()
-                || (region.len() == 2 && region.bytes().all(|b| b.is_ascii_uppercase())))
-            && (part.contains('-') == !region.is_empty())
-    };
-    let mut parts = key.split('.');
-    parts.next().is_some_and(identifier)
-        && parts.all(|part| identifier(part) || index(part) || locale(part))
 }
 
 /// Props of a `Xitekit` page: `{schema, data?, xk?, errors?}`.
@@ -351,7 +329,7 @@ impl<'de> Deserialize<'de> for Page {
 
 #[cfg(test)]
 mod tests {
-    use super::is_error_key;
+    use crate::error::is_error_key;
 
     #[test]
     fn error_keys() {

@@ -108,7 +108,15 @@ pub fn not_found() -> laravel::Error {
 /// Inertia visits are redirected back with the keys in the `errors` prop. laravel-rust writes
 /// the first error as `message`, so [`ValidationError::message`] is not sent (see
 /// `docs/laravel-rust-gaps.md`).
+///
+/// `error` must be a valid 422 body ([`ValidationError::problem`]): at least one error, dotted
+/// keys. Debug builds panic otherwise.
 pub fn invalid(error: &ValidationError) -> laravel::Error {
+    debug_assert!(
+        error.problem().is_none(),
+        "invalid 422 body: {}",
+        error.problem().unwrap_or_default()
+    );
     let mut input = InvalidInput::new();
     for (key, messages) in &error.errors {
         for message in messages {

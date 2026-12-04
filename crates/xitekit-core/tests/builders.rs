@@ -286,6 +286,18 @@ fn menu_filters_by_permission() {
     assert_eq!(children, ["catalog.items", "catalog.divider"]);
     assert_eq!(json[1]["active"], true);
     assert_eq!(json[0]["active"], false);
+
+    // N2: a group built without entries, or with only a divider left, is hidden too.
+    let none: &[&str] = &[];
+    let empty = Menu::new()
+        .item(MenuItem::new("home", "Home", "/"))
+        .group(MenuGroup::new("empty", "Empty"))
+        .group(MenuGroup::new("dividers", "Dividers").entry(MenuDivider::new("d")))
+        .authorize(none);
+    assert_eq!(
+        to_json(&empty),
+        json!([{"type": "item", "id": "home", "title": "Home", "href": "/"}])
+    );
 }
 
 #[test]
@@ -1163,4 +1175,23 @@ fn number_bounds_follow_d19() {
         .is_err()
     );
     assert!(serde_json::to_value(Field::number("n").min(Figure::Decimal("1.50".into()))).is_err());
+}
+
+/// N1: a 422 body that the schema rejects is never sent.
+#[test]
+fn invalid_validation_errors_fail_closed() {
+    use xitekit_core::ValidationError;
+
+    assert!(serde_json::to_value(ValidationError::new()).is_err());
+    assert!(serde_json::to_value(ValidationError::new().error("items[0]", "Bad.")).is_err());
+    assert!(serde_json::to_value(ValidationError::new().error("email", "")).is_err());
+    assert!(
+        serde_json::to_value(ValidationError::new().message("").error("email", "Bad.")).is_err()
+    );
+    let fine = ValidationError::new()
+        .error("name.uk", "Required.")
+        .error("items.0.qty", "Too small.")
+        .error("filter.createdAt.from", "Not a date.");
+    assert_valid("validation-error", None, &to_json(&fine));
+    assert!(serde_json::from_value::<ValidationError>(json!({"errors": {"email": []}})).is_err());
 }

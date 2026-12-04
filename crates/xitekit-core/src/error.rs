@@ -3,7 +3,8 @@
 
 use std::collections::BTreeMap;
 
-use serde::{Deserialize, Serialize};
+use serde::ser::Error as _;
+use serde::{Deserialize, Serialize, Serializer};
 
 /// Body of a 403 or 404: exactly `{message}`. The text is not part of the contract and must
 /// not carry data the actor may not see.
@@ -38,8 +39,15 @@ pub fn not_found() -> ErrorBody {
 
 /// Body of a 422: `{message?, errors}` with dotted keys (`name`, `name.uk`, `items.0.qty`,
 /// `filter.status`) and at least one message per key.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+///
+/// A body that breaks these rules (no errors, a key in bracket notation, an empty list or
+/// message) fails to serialize and to deserialize ([`problem`](Self::problem)).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(
+    rename_all = "camelCase",
+    deny_unknown_fields,
+    try_from = "ValidationErrorWire"
+)]
 #[non_exhaustive]
 pub struct ValidationError {
     /// Summary.
@@ -78,6 +86,66 @@ impl ValidationError {
     pub fn is_empty(&self) -> bool {
         self.errors.is_empty()
     }
+
+    /// What makes this body invalid, if anything: no errors, a key that is not a dotted path
+    /// (`items[0]`), a key without messages, or an empty message or summary.
+    #[must_use]
+    pub fn problem(&self) -> Option<String> {
+        if self.errors.is_empty() {
+            return Some("a 422 body needs at least one error".into());
+        }
+        if self.message.as_deref() == Some("") {
+            return Some("the 422 message is empty".into());
+        }
+        self.errors.iter().find_map(|(key, messages)| {
+            if !is_error_key(key) {
+                Some(format!("error key `{key}` is not a dotted path"))
+            } else if messages.is_empty() || messages.iter().any(String::is_empty) {
+                Some(format!("error key `{key}` needs non-empty messages"))
+            } else {
+                None
+            }
+        })
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ValidationErrorWire {
+    #[serde(default)]
+    message: Option<String>,
+    errors: BTreeMap<String, Vec<String>>,
+}
+
+impl TryFrom<ValidationErrorWire> for ValidationError {
+    type Error = String;
+
+    fn try_from(wire: ValidationErrorWire) -> Result<Self, String> {
+        let error = Self {
+            message: wire.message,
+            errors: wire.errors,
+        };
+        error.problem().map_or(Ok(error), Err)
+    }
+}
+
+impl Serialize for ValidationError {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        #[derive(Serialize)]
+        struct Out<'a> {
+            #[serde(skip_serializing_if = "Option::is_none")]
+            message: Option<&'a String>,
+            errors: &'a BTreeMap<String, Vec<String>>,
+        }
+        if let Some(problem) = self.problem() {
+            return Err(S::Error::custom(problem));
+        }
+        Out {
+            message: self.message.as_ref(),
+            errors: &self.errors,
+        }
+        .serialize(serializer)
+    }
 }
 
 /// A 422 body with one error for `key`, with `message` also as the summary.
@@ -86,4 +154,27 @@ pub fn validation_error(key: impl Into<String>, message: impl Into<String>) -> V
     ValidationError::new()
         .message(message.clone())
         .error(key, message)
+}
+
+/// An error bag key: the dotted paths of `validation-error.schema.json` (`email`, `name.uk`,
+/// `items.0.qty`), never brackets.
+pub(crate) fn is_error_key(key: &str) -> bool {
+    let identifier = |part: &str| {
+        part.bytes()
+            .next()
+            .is_some_and(|b| b.is_ascii_alphabetic() || b == b'_')
+            && part.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+    };
+    let index = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
+    let locale = |part: &str| {
+        let (language, region) = part.split_once('-').unwrap_or((part, ""));
+        (2..=3).contains(&language.len())
+            && language.bytes().all(|b| b.is_ascii_lowercase())
+            && (region.is_empty()
+                || (region.len() == 2 && region.bytes().all(|b| b.is_ascii_uppercase())))
+            && (part.contains('-') == !region.is_empty())
+    };
+    let mut parts = key.split('.');
+    parts.next().is_some_and(identifier)
+        && parts.all(|part| identifier(part) || index(part) || locale(part))
 }
