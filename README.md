@@ -17,7 +17,7 @@ as git dependencies pinned to a commit.
 | Crate | What |
 |-------|------|
 | [`xitekit-core`](crates/xitekit-core) | Wire types and builders for the spec: forms, auth presets, tables and table data, dashboards, menu, layout, shared props, errors, money. serde only, no web framework. |
-| [`xitekit-laravel-rust`](crates/xitekit-laravel-rust) | Glue for [laravel-rust](https://github.com/laravel/rust-framework) 0.2: render through its Inertia middleware (`auth` layout kind for auth pages), the `xk` shared prop, 403/404/422 mapping, the `FormValues` middleware for the `{values}` save body, `PageForm` for the page-form answers (D20, D22, D23), `RequireXitekitHeader` for `X-Xitekit` under `/_xk/` (D24), and a password-safe `TrimStrings`. |
+| [`xitekit-laravel-rust`](crates/xitekit-laravel-rust) | Glue for [laravel-rust](https://github.com/laravel/rust-framework) 0.2: render through its Inertia middleware (`auth` layout kind for auth pages), the `xk` shared prop, 403/404/422 mapping, the `FormValues` middleware for the `{values}` save body, `PageForm` for the page-form answers (D20, D22, D23), `RequireXitekitHeader` for `X-Xitekit` under `/_xk/` (D24), `local_page_urls` and `CheckPageUrl` for a `localHref` page `url`, and a password-safe `TrimStrings`. |
 | [`examples/demo`](examples/demo) | Demo app: login, logout, forgot/reset, profile, a protected dashboard (stat cards, table widgets) and a table page. |
 
 ## Usage
@@ -170,6 +170,27 @@ the first visit's HTML document when that is rendered on the client:
 
 ```rust
 middleware.web(|web| {
+    web.append(xitekit_laravel_rust::DropHeadProp::default());
+    web.append(inertia::middleware(HandleInertiaRequests));
+});
+```
+
+The page `url` must be a same-origin `localHref`, but Inertia copies the request's path and
+query as sent (a browser sends a backslash in a query raw). Install the `page_url` resolver from
+`HandleInertiaRequests::configure`, and `CheckPageUrl` next to `DropHeadProp`: the resolver
+percent-encodes what can be encoded, and `CheckPageUrl` answers 404 instead of a xitekit page
+whose `url` still is not a `localHref` (`/reset-password/..`, `%2f` or a backslash in the path;
+[`docs/laravel-rust-gaps.md`](docs/laravel-rust-gaps.md), gap 12):
+
+```rust
+impl inertia::Middleware for HandleInertiaRequests {
+    fn configure(&self, config: inertia::Config) -> inertia::Config {
+        xitekit_laravel_rust::local_page_urls(config)
+    }
+}
+
+middleware.web(|web| {
+    web.append(xitekit_laravel_rust::CheckPageUrl);
     web.append(xitekit_laravel_rust::DropHeadProp::default());
     web.append(inertia::middleware(HandleInertiaRequests));
 });

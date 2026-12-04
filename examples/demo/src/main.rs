@@ -20,7 +20,9 @@ use laravel::inertia::{self, Props, RootPage};
 use laravel::prelude::*;
 use laravel::view::Html;
 use xitekit_core::{Layout, SharedProps, Toast};
-use xitekit_laravel_rust::{DropHeadProp, FormValues, PageForm, RequireXitekitHeader};
+use xitekit_laravel_rust::{
+    CheckPageUrl, DropHeadProp, FormValues, PageForm, RequireXitekitHeader,
+};
 
 use crate::users::{DemoUsers, User};
 
@@ -48,6 +50,13 @@ impl inertia::Middleware for HandleInertiaRequests {
 
     fn version(&self) -> Option<String> {
         Some(env!("CARGO_PKG_VERSION").to_owned())
+    }
+
+    /// The page `url` is a `localHref` (`page.schema.json`): encode the request's path and
+    /// query where that makes one (a raw `\` in a query, `[ ]` in a path); `CheckPageUrl`
+    /// refuses the rest.
+    fn configure(&self, config: inertia::Config) -> inertia::Config {
+        xitekit_laravel_rust::local_page_urls(config)
     }
 
     /// No Vite here: a bare document with the page object, enough to see the protocol work.
@@ -170,6 +179,9 @@ fn app() -> laravel::foundation::ApplicationBuilder {
                 // `page.schema.json` does not allow; this keeps it off xitekit pages. It goes in
                 // front of the Inertia middleware, so it sees the rendered page.
                 web.append(DropHeadProp::default());
+                // A xitekit page whose `url` cannot be a `localHref` even encoded (`/reset-password/..`,
+                // `%2f`, a backslash in the path) answers 404 instead of breaking the page schema.
+                web.append(CheckPageUrl);
                 web.append(inertia::middleware(HandleInertiaRequests));
             });
         })

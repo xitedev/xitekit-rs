@@ -194,3 +194,13 @@
   table page does (decisions S9), not `disabled`.
 - Docs: `DropHeadProp`'s first-visit rewrite covers client-side rendering only; with an SSR
   gateway the page reaches the gateway, `head` included, before the middleware runs.
+
+### Fixed (review round 5)
+
+- `xitekit-core`: `encode_local_href` percent-encodes what `localHref` refuses but encoding can
+  fix (a backslash, whitespace or control character in the query; a non-`pchar` byte in the
+  path) and leaves the rest for `check_local_href` to refuse.
+- `xitekit-laravel-rust`: `page_url` / `local_page_urls(config)` make the Inertia page `url` a
+  `localHref` where encoding can, and the `CheckPageUrl` middleware answers 404 instead of a
+  `Xitekit` page whose `url` still is not one (`/reset-password/..`, `%2f`, a backslash in the
+  path). The demo installs both. Gap 12 no longer says there is no hook.

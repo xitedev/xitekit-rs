@@ -860,3 +860,92 @@ async fn the_lazy_widget_reports_its_query_as_disabled() {
         ])
     );
 }
+
+/// Round 5 S1: the page `url` of every xitekit page is a `localHref`. A request whose path or
+/// query holds what the rule refuses but encoding can fix (a raw `\` in a query, which browsers
+/// send as it is; `[ ] "` or non-ASCII in a path) gets its page with the `url` encoded, valid
+/// against `page.schema.json` as an Inertia visit and as a first visit. A path no encoding
+/// makes local (`..`, `%2e%2e`, `%2f`, `%5c`, a backslash) answers 404 instead of an invalid
+/// page.
+#[laravel::test]
+async fn page_urls_are_local_hrefs_or_the_page_is_refused() {
+    let app = demo();
+    let admin = user(&app, 1).await;
+    let first_visit_data = |html: &str| -> Value {
+        let (_, rest) = html
+            .split_once("<script data-page=\"app\" type=\"application/json\">")
+            .expect("page data");
+        let (json, _) = rest.split_once("</script>").expect("end of the page data");
+        serde_json::from_str(json).unwrap()
+    };
+
+    let encoded: [(&str, &str, Option<&User>); 9] = [
+        ("/login?x=a\\b", "/login?x=a%5Cb", None),
+        ("/login?x=%5C", "/login?x=%5C", None),
+        (
+            "/admin/items?search=a\\b",
+            "/admin/items?search=a%5Cb",
+            Some(&admin),
+        ),
+        ("/dashboard?{x}", "/dashboard?{x}", Some(&admin)),
+        ("/reset-password/a[b]", "/reset-password/a%5Bb%5D", None),
+        ("/reset-password/a\"b", "/reset-password/a%22b", None),
+        (
+            "/reset-password/a{b}|c^d",
+            "/reset-password/a%7Bb%7D%7Cc%5Ed",
+            None,
+        ),
+        (
+            "/login?x=a\u{a0}b\u{3000}c\u{feff}",
+            "/login?x=a%C2%A0b%E3%80%80c%EF%BB%BF",
+            None,
+        ),
+        (
+            "/reset-password/caf\u{e9}",
+            "/reset-password/caf%C3%A9",
+            None,
+        ),
+    ];
+    for (uri, url, acting) in encoded {
+        let mut visit = inertia_headers(app.get(uri));
+        let mut first = app.get(uri).header("Accept", "text/html");
+        if let Some(user) = acting {
+            visit = visit.acting_as(user);
+            first = first.acting_as(user);
+        }
+        let visit = visit.await;
+        visit.assert_ok();
+        let page = visit.json();
+        assert_eq!(page["url"], url, "{uri}");
+        support::assert_valid("page", None, &page);
+
+        let first = first.await;
+        first.assert_ok();
+        let data = first_visit_data(&first.text());
+        assert_eq!(data["url"], url, "{uri}");
+        support::assert_valid("page", None, &data);
+    }
+
+    for uri in [
+        "/reset-password/a%2Fb",
+        "/reset-password/%2e%2e",
+        "/reset-password/%2E",
+        "/reset-password/..",
+        "/reset-password/.",
+        "/reset-password/a\\b",
+        "/reset-password/a%5Cb",
+        "/reset-password/a%5cb",
+    ] {
+        let visit = inertia_headers(app.get(uri)).await;
+        visit.assert_status(404);
+        assert!(!visit.text().contains("\"component\""), "{uri}");
+        let first = app.get(uri).header("Accept", "text/html").await;
+        first.assert_status(404);
+        assert!(!first.text().contains("data-page"), "{uri}");
+        app.get(uri)
+            .header("Accept", "application/json")
+            .await
+            .assert_status(404)
+            .assert_exact_json(json!({"message": "Not Found"}));
+    }
+}

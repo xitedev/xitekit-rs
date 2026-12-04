@@ -17,7 +17,7 @@ line up, and what this repository does about each. Evidence paths are inside the
 | 9 | Global `TrimStrings` trims `values.password` before `FormValues` runs | `trim_strings()` replaces it |
 | 10 | A dotted page prop cannot remove shared keys | `render` sets only `xk.layout.kind`; see 10 |
 | 11 | Failed submits redirect back with 302 to the `Referer`, with old input; successful ones are 302 for JSON clients too; several messages per key reach `props.errors` as the first only | `PageForm` + `page_form_errors` (D20, D22, D23) |
-| 12 | The Inertia page `url` is the request's, unchecked | None; see 12 |
+| 12 | The Inertia page `url` is the request's path and query as sent, not a `localHref` | `local_page_urls` + `CheckPageUrl` |
 | 13 | `Redirect::intended` sends an absolute, unchecked URL | `intended_page` |
 
 ## 1. Inertia error page props don't match `XitekitError`
@@ -202,14 +202,39 @@ line up, and what this repository does about each. Evidence paths are inside the
   page). Routes without `PageForm` keep the framework's rendering. `tests/adapter.rs` and the
   demo tests check it.
 
-## 12. The Inertia page `url` is not checked
+## 12. The Inertia page `url` is the request's path and query as sent
 
 - **What.** `page.schema.json` makes the page `url` a same-origin `localHref`. inertia-laravel-rust
-  takes it from the request (path and query); the adapter has no hook to check or rewrite it.
-  A request whose query carries a raw backslash, for instance, would produce a page whose `url`
-  is not a `localHref`.
-- **Here.** None in the adapter; `xitekit_core::Envelope` fails to serialize a Xitekit page with
-  such a `url`, which the golden tests use. Listed as an open question.
+  copies it from the request's raw path and query, and laravel-rust's router matches the raw
+  path. A request whose path or query holds a character `localHref` refuses gets a page that
+  breaks the schema, as Inertia JSON and in the first visit's `<script data-page>`. This is not
+  only a crafted client: browsers send a backslash in a query raw (the WHATWG query
+  percent-encode set leaves it), so a link or a typed `/admin/items?search=C:\x` is enough.
+  A client can also send `[ ] " { } | ^` and non-ASCII bytes raw in the path, and the router
+  routes `/reset-password/..`, `/reset-password/%2e%2e` or `/reset-password/a%2Fb` to
+  `/reset-password/{token}`.
+- **Evidence.** `inertia-laravel-rust-0.1.1/src/request.rs:26-29` (the `url` is
+  `path_and_query`), `src/response.rs:257-260` (the `url` resolver, if any, decides it),
+  `src/config.rs:111-115` (`Config::resolve_url_using`, public), and
+  `laravel-rust-http-0.2.0/src/inertia/mod.rs:121` (`inertia::Middleware::configure`, which
+  returns the changed `Config`). `http-1.6.0/src/uri/path.rs:418-458` lists what a request
+  target may hold raw.
+- **Here.** Two parts, both in the demo:
+  - `xitekit_laravel_rust::local_page_urls(config)`, from `HandleInertiaRequests::configure`,
+    installs `page_url` as the resolver: it percent-encodes what `localHref` refuses but encoding
+    can fix (`xitekit_core::encode_local_href`): a backslash, whitespace, control characters
+    and U+FEFF in the query; every byte of the path that is not a `pchar`, `/` or a `%XX`
+    escape. A valid `localHref` stays as it is.
+  - `CheckPageUrl`, in front of the Inertia middleware, answers 404 instead of a `Xitekit` page
+    whose final `url` still fails `check_local_href`: a `.`, `..` or empty segment, `%2e`,
+    `%2f` or `%5c`, a backslash in the path (a browser reads it as `/`, so encoding it would
+    change the page), or more than 2048 characters. It reads the page as `DropHeadProp` does,
+    so it shares its limit: with an SSR gateway, the first visit is not checked (Inertia JSON
+    is).
+  - `xitekit_core::Envelope` also fails to serialize a Xitekit page with a non-local `url`.
+  - Tests: `page_urls_are_local_hrefs_or_the_page_is_refused` (demo; the round-5 probes),
+    `page_urls_are_encoded_into_local_hrefs_where_they_can_be` (core, against the schema) and
+    `xitekit_pages_with_a_non_local_url_are_refused` (adapter).
 
 ## 13. `Redirect::intended` sends an absolute, unchecked URL
 
