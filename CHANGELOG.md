@@ -96,3 +96,38 @@
   against the app (403 on every protected endpoint, D20, the widget header).
 - `.gitleaks.toml` (one narrow allowlist for the synthetic D20 values of two vendored fixtures)
   and `.gitleaksignore`; the CI gitleaks job verifies its download and scans the tree too.
+
+### Changed (review round 2)
+
+- Masked cells are `{v: mask}` plus at most `class`, `color`, `icon`; masked columns need a
+  `mask` and are never sortable, filterable, searchable or decorated with `copy`, `link` or
+  `quick_filter`; a revealable column is masked. Table data fails for a raw cell of a masked
+  column and for a meta sort, filter or search by it. Masked fields need `mask` and
+  `readonly: true`. Checked in both directions.
+- Command fields no longer name hidden fields in `dependsOn` or rule parameters (forms too,
+  and `rulesClient` rules); `meta.ignored` reports a hidden column as `unknown`.
+- Field `attrs` reject `on*` and `style` keys, non-scalar values and `value` on password inputs;
+  every `class` is checked against `cssClass`.
+- Fractional field `min`/`max`/`step` fail closed until the spec types them (open question 10).
+- Names in queries and cell lookups are checked (column, filter, sort and search keys, cell
+  keys, row buttons, meta), and `Form`, `Table` and `Envelope` run their checks when read too.
+- Row `links` are kept only for visible row commands of kind `link`.
+- `Money::round` returns `Result`; `Money::with_precision` takes minor unit..=8; `Money::parse`
+  rejects more than 8 fraction digits; a money cell needs `formatted`.
+- `Table::visible_data` returns `InvalidTableData`.
+- `xitekit-laravel-rust`: `RequireXitekitHeader` is a struct; `RequireXitekitHeader::under`
+  checks the header as global middleware, before routing.
+- Demo: the lazy widget header is checked before routing; the row action reads `{rowKey}` and
+  answers with a `CommandResponse`.
+
+### Added (review round 2)
+
+- `xitekit-core`: `Column::masked`, `Column::revealable`, `Field::masked`, `Field::attr`,
+  `Mask::phone`, `Cell::icon`, `Cell::class`, `Cell::problem`, `Column::problem`,
+  `TableData::problem`, `IgnoredParam::new`, `Command::row_link`, `is_attr_name`,
+  `is_css_class`, `is_path`, `is_sort_expression`, `MAX_PRECISION`,
+  `MoneyErrorKind::InvalidPrecision`.
+- `xitekit-laravel-rust`: `trim_strings_for(&[&form])` spares the password inputs of the given
+  forms whatever their names.
+- Tests: `SCHEMA_ONLY` pins the invalid fixtures the types leave to the schema; every other
+  covered invalid fixture must be rejected.

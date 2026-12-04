@@ -143,8 +143,22 @@ Entries take `.can("admin.items.manage")`, `.visible_if(bool)` (and fields also
 that implements `xitekit_core::Permissions` (your user, a set of codes, a closure) before
 rendering. Hidden entries are removed; serializing an unresolved `.can` fails instead of
 leaking the entry. A hidden column is gone from the rows' cells, `sort` and `search` too, and
-gated fields inside commands are resolved with the command. This only shapes the UI: endpoints
-must still check policies.
+gated fields inside commands are resolved with the command. Nothing that is sent names a
+hidden entry: not another field's `dependsOn` or rule parameters (`same:secret`), not
+`rulesClient`, not a column's `dependsOnSensitive`, and a dropped query parameter that names a
+hidden column is reported in `meta.ignored` as `unknown`, like a column that does not exist.
+This only shapes the UI: endpoints must still check policies.
+
+### Masked values
+
+A masked column (`Column::masked(Mask::phone(4))`) is never sortable, filterable or
+searchable, takes no `copy`, `link` or `quick_filter` decoration, and stays out of the table's
+`sort` and `search`. Each of its cells must be a `Cell::masked(mask)`: `{v: mask}` plus at most
+`class`, `color` and `icon`, because any other key could carry or rebuild the raw value.
+`Page::table`, table widgets and lazy widget responses fail instead of sending a raw cell for a
+masked column, or a `meta` that sorts, filters or searches by it. A masked field
+(`Field::masked`) is read-only and its form value is the mask string. These rules are checked
+when serialized and when read.
 
 ### Links
 
@@ -164,7 +178,15 @@ Two rules, both checked when serialized and deserialized:
 
 Form and table endpoints and lazy widget URLs follow `common.schema.json#/$defs/endpoint`
 (`is_endpoint`). Command keys, field names and string row keys, which the client appends to
-endpoints, are checked too (`is_command_key`, `is_name`; a `Key` is never `.` or `..`).
+endpoints, are checked too (`is_command_key`, `is_name`; a `Key` is never `.` or `..`), as are
+the names the client puts in queries or reads cells by: column, filter and quick-filter names,
+cell keys and row buttons (`is_name`, `is_command_key`), sort and search keys (`is_path`), and
+sort expressions (`is_sort_expression`).
+
+Strings that land in HTML attributes are checked as well: every `class` (fields, columns,
+commands, cells, rows) is a `cssClass` without `<>"'` or a backtick (`is_css_class`), and field
+`attrs` take no event handler (`on*`) or `style` key (`is_attr_name`), only scalar values, and
+no `value` on a password input.
 
 ### Numbers and money
 
@@ -184,8 +206,27 @@ money input with `step 0.01` has to wait for the spec, or leave `step` out.
 currency's ISO 4217 minor unit (`"12.50"` UAH, `"1250"` JPY, `"1.250"` IQD; spec S4). The
 minor-unit table is embedded (`ISO_4217_EDITION`, same data as the spec's vectors);
 `Currency::new` rejects unknown codes and codes without a minor unit (`XXX`, `XAU`, `XDR`, ...).
-`Money::new` fails when the amount needs rounding, `Money::round` rounds half to even, and
-`Money::with_precision` sets the scale a column or field declares with `precision`.
+`Money::new` fails when the amount needs rounding, `Money::round` rounds half to even (and
+fails when the result cannot be written at the currency scale), and `Money::with_precision` sets
+the scale a column or field declares with `precision`, from the minor unit up to 8.
+
+Decimals are `rust_decimal::Decimal`, which holds 28 significant digits. `common#/$defs/decimal`
+and money amounts allow longer strings (up to 40 characters), so a longer one, such as
+`"11111111111111111111111111111111111.5"`, fails to read instead of being rounded.
+
+### Not covered yet
+
+- **Table filters.** `Table` has no `filters`, so the spec's `page/valid/table.json` (a table page
+  with filters, one of its required fixtures) can be neither read nor emitted. A table that
+  needs filters has to wait for them.
+- Column types `relation`, `media`, `stack`, `component`; field types `async_select`,
+  `datetime`, `time`, `money`, `phone`, `rich_text`, `markdown`, `key_value`, `file`,
+  `media_gallery`, `tags`, `text_list`, `component`. Reading them fails instead of dropping keys.
+- Fractional field bounds (see above).
+- Cross-key rules that the flat `Field`, `Column` and `Command` types leave to the schema (keys
+  per type, command scope and kind, preset autocomplete, phone numbers): the list is pinned in
+  `crates/xitekit-core/tests/fixtures.rs` (`SCHEMA_ONLY`), and the golden tests validate builder
+  output against the schemas.
 
 ## Demo
 

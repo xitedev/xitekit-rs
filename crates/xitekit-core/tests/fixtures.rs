@@ -219,9 +219,13 @@ const DEFERRED: &[(&str, &str)] = &[
     ("page/valid/table.json", "table filters"),
 ];
 
-/// Fixtures the spec pins by name for backends (`REQUIRED_FIXTURES` in the spec's
-/// `scripts/validate.mjs`, plus the stat and lazy-table defs): they must round-trip here.
+/// Fixtures that must round-trip here: the spec's `REQUIRED_FIXTURES`
+/// (`scripts/validate.mjs`) except `page/valid/table.json`, which is in `DEFERRED` because
+/// `Table` has no `filters` yet (so the pinned spec's table page can be neither read nor
+/// emitted; see the README), plus fixtures of our own choosing (the stat def, auth variants,
+/// shared props).
 const REQUIRED_ROUNDTRIP: &[&str] = &[
+    "auth/valid/twofactor.json",
     "auth/valid/login.json",
     "auth/valid/forgot.json",
     "auth/valid/reset.json",
@@ -287,6 +291,8 @@ fn covered_fixtures_roundtrip() {
             ));
         }
     }
+    // The one spec-required fixture we cannot round-trip yet.
+    assert!(DEFERRED.iter().any(|(rel, _)| *rel == "page/valid/table.json"));
     for rel in REQUIRED_ROUNDTRIP {
         if !roundtripped.contains(*rel) {
             problems.push(format!("required fixture {rel} did not round-trip"));
