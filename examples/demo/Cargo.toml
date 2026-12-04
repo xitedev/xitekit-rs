@@ -15,5 +15,8 @@ laravel-rust.workspace = true
 rust_decimal.workspace = true
 tokio = { version = "1", features = ["sync"] }
 
+[dev-dependencies]
+serde_json.workspace = true
+
 [lints]
 workspace = true

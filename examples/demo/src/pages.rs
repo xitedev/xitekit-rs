@@ -157,8 +157,36 @@ pub async fn show_reset(Params(token): Params<String>) -> inertia::Page {
     render(Page::form(auth::reset(token, "")))
 }
 
-/// Demo only: there are no reset tokens, so every token is rejected with a 422 on `email`.
-pub async fn reset() -> laravel::Result<Redirect> {
+#[laravel::input]
+#[validate(anyone)]
+pub struct ResetToken {
+    token: String,
+}
+
+/// The page of a failed reset: `/reset-password/{token}` with the submitted token as one
+/// encoded path segment; `None` (so `/forgot-password`) when there is no usable token.
+pub fn reset_page(request: &Request) -> Option<String> {
+    let ResetToken { token } = request.parse().ok()?;
+    Some(format!(
+        "/reset-password/{}",
+        xitekit_core::path_segment(&token)?
+    ))
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct Reset {
+    #[validate(required)]
+    token: String,
+    #[validate(required, email)]
+    email: String,
+    #[validate(required, password, confirmed)]
+    password: Password,
+}
+
+/// Demo only: there are no reset tokens, so every valid request is rejected with a 422 on
+/// `email`.
+pub async fn reset(Valid(_form): Valid<Reset>) -> laravel::Result<Redirect> {
     Err(xitekit_laravel_rust::invalid(
         &ValidationError::new().error("email", "This password reset token is invalid."),
     ))

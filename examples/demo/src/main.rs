@@ -9,6 +9,8 @@
 //! ```
 
 mod pages;
+#[cfg(test)]
+mod tests;
 mod users;
 
 use std::process::ExitCode;
@@ -18,7 +20,7 @@ use laravel::inertia::{self, Props, RootPage};
 use laravel::prelude::*;
 use laravel::view::Html;
 use xitekit_core::{Layout, SharedProps, Toast};
-use xitekit_laravel_rust::FormValues;
+use xitekit_laravel_rust::{FormValues, PageForm, RequireXitekitHeader};
 
 use crate::users::{DemoUsers, User};
 
@@ -65,25 +67,56 @@ fn web(route: &mut Router) {
         route.get("/login", pages::show_login);
         route.get("/forgot-password", pages::show_forgot);
         route.get("/reset-password/{token}", pages::show_reset);
-        route.middleware(FormValues).group(|route| {
-            route.post("/login", pages::login);
-            route.post(xitekit_core::auth::LOGIN, pages::login);
-            route.post(xitekit_core::auth::FORGOT, pages::forgot);
-            route.post(xitekit_core::auth::RESET, pages::reset);
-        });
+        // Page forms (D20): a failed submit by an Inertia visit answers 303 to the form's page.
+        route
+            .middleware(FormValues)
+            .middleware(PageForm::new("/login"))
+            .group(|route| {
+                route.post("/login", pages::login);
+                route.post(xitekit_core::auth::LOGIN, pages::login);
+            });
+        route
+            .middleware(FormValues)
+            .middleware(PageForm::new("/forgot-password"))
+            .group(|route| {
+                route.post(xitekit_core::auth::FORGOT, pages::forgot);
+            });
+        route
+            .middleware(FormValues)
+            .middleware(PageForm::resolve("/forgot-password", pages::reset_page))
+            .group(|route| {
+                route.post(xitekit_core::auth::RESET, pages::reset);
+            });
     });
+
+    // Lazy widgets: 400 without `X-Xitekit: 1`, before authentication and access checks.
+    route
+        .middleware(RequireXitekitHeader)
+        .middleware(Authenticate)
+        .group(|route| {
+            route.get(pages::TOP_ITEMS_URL, pages::top_items);
+        });
 
     route.middleware(Authenticate).group(|route| {
         route.get("/dashboard", pages::dashboard);
         route.get("/admin/items", pages::admin_items);
-        route.get(pages::TOP_ITEMS_URL, pages::top_items);
         route.get("/profile", pages::show_profile);
         route.get("/profile/password", pages::show_profile_password);
         route.post("/logout", pages::logout);
         route.post(xitekit_core::auth::LOGOUT, pages::logout);
+        route
+            .middleware(FormValues)
+            .middleware(PageForm::new("/profile"))
+            .group(|route| {
+                route.post(xitekit_core::auth::PROFILE, pages::update_profile);
+            });
+        route
+            .middleware(FormValues)
+            .middleware(PageForm::new("/profile/password"))
+            .group(|route| {
+                route.post(xitekit_core::auth::PROFILE_PASSWORD, pages::update_password);
+            });
         route.middleware(FormValues).group(|route| {
-            route.post(xitekit_core::auth::PROFILE, pages::update_profile);
-            route.post(xitekit_core::auth::PROFILE_PASSWORD, pages::update_password);
             route.post(
                 "/_xk/table/admin.items/buttons/archive",
                 pages::archive_item,
@@ -95,6 +128,11 @@ fn web(route: &mut Router) {
 }
 
 fn main() -> ExitCode {
+    app().run()
+}
+
+/// The demo application; `main` runs it, the tests create it with `for_testing`.
+fn app() -> laravel::foundation::ApplicationBuilder {
     Application::configure()
         .with_services(|app| {
             app.instance(DemoUsers::default());
@@ -102,6 +140,10 @@ fn main() -> ExitCode {
         .with_auth(|auth, _| {
             auth.session::<DemoUsers>();
             auth.discover(env!("CARGO_CRATE_NAME"));
+        })
+        .with_errors(|errors, _| {
+            // Failed submits of page forms: 303 back to the page, no input flashed (D20).
+            xitekit_laravel_rust::page_form_errors(errors);
         })
         .with_middleware(|middleware, _| {
             // Keep passwords posted as `{values: {password}}` untrimmed (the default global
@@ -114,5 +156,4 @@ fn main() -> ExitCode {
         .with_routing(|routing, _| {
             routing.web(web);
         })
-        .run()
 }
