@@ -320,8 +320,11 @@ and money amounts allow longer strings (up to 40 characters), so a longer one, s
   `rules` items, `autocomplete`, `lockedState.token`, `media.mime`, `clientAction.event`,
   `locale`, the form and table `i18n` namespace token, `can` keys, the notification `channel`,
   and the 4000-character limit of plain text (titles, labels, messages). The golden tests
-  validate builder output against them. URL, markup and identifier carriers, `xk.i18n`, sizes,
-  `pollMs`, toast ids, badge texts and the `uniqueItems` lists are checked both ways.
+  validate builder output against them. Checked both ways: URL, markup and identifier
+  carriers, `xk.i18n`, sizes, `pollMs`, `perPage` and `perPageOptions` (1 to 500 rows), toast
+  ids, badge texts, and the lists the types model with `uniqueItems` or `minItems` (sort and
+  search keys, `dependsOn`, `dependsOnSensitive`, `translatable`, `perPageOptions`, row
+  `buttons`, `FormRef.fill` keys), plus unique field names in a form.
 - Cross-key rules that the flat `Field`, `Column` and `Command` types leave to the schema (keys
   per type, command scope and kind, preset autocomplete, phone numbers): the list is pinned in
   `crates/xitekit-core/tests/fixtures.rs` (`SCHEMA_ONLY`), and the golden tests validate builder

@@ -261,10 +261,18 @@ impl Column {
     ///
     /// Also any name the client puts in a query (`sort=`, `filter[..]`, `search[..]`) or in a
     /// cell key that is not a plain name: the column `name`, a `filterable` or quick filter
-    /// name, a `sortable` key (a dotted path) and the `dependsOnSensitive` names.
+    /// name, a `sortable` key (a dotted path) and the `dependsOnSensitive` names, and a
+    /// `dependsOnSensitive` name listed twice.
     #[must_use]
     pub fn problem(&self) -> Option<String> {
         let name = &self.name;
+        if let Some(problem) = self
+            .depends_on_sensitive
+            .as_deref()
+            .and_then(|names| crate::serde_util::duplicate("`dependsOnSensitive`", names))
+        {
+            return Some(format!("column `{}`: {problem}", self.name.escape_debug()));
+        }
         if let Some(bad) = self.bad_name() {
             return Some(format!(
                 "column `{}`: `{}` is not a name (`^[A-Za-z_][A-Za-z0-9_]*$`, dotted for a sort \

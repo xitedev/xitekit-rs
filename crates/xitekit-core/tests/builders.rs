@@ -1895,6 +1895,113 @@ fn ranges_lengths_and_unique_items_fail_closed() {
     assert!(!errors("table", None, &wire).is_empty());
     assert!(serde_json::from_value::<Table>(wire).is_err());
 
+    // R2b (round 6 nit): pagination sizes, `perPageOptions`, `dependsOnSensitive` and
+    // `translatable` lists, both ways.
+    let paged = |per_page: u32, options: Option<Vec<u32>>| {
+        let mut table = table().per_page(per_page);
+        table.pagination.as_mut().unwrap().per_page_options = options;
+        table
+    };
+    let valid = to_json(&paged(25, Some(vec![10, 25, 500])));
+    assert_valid("table", None, &valid);
+    assert_eq!(
+        serde_json::from_value::<Table>(valid.clone()).unwrap(),
+        paged(25, Some(vec![10, 25, 500]))
+    );
+    for (what, built, pointer, value) in [
+        ("perPage 0", paged(0, None), "/pagination/perPage", json!(0)),
+        (
+            "perPage 501",
+            paged(501, None),
+            "/pagination/perPage",
+            json!(501),
+        ),
+        (
+            "perPageOptions twice",
+            paged(10, Some(vec![10, 10])),
+            "/pagination/perPageOptions",
+            json!([10, 10]),
+        ),
+        (
+            "perPageOptions empty",
+            paged(10, Some(vec![])),
+            "/pagination/perPageOptions",
+            json!([]),
+        ),
+        (
+            "perPageOptions 0",
+            paged(10, Some(vec![0, 10])),
+            "/pagination/perPageOptions",
+            json!([0, 10]),
+        ),
+        (
+            "perPageOptions 501",
+            paged(10, Some(vec![10, 501])),
+            "/pagination/perPageOptions",
+            json!([10, 501]),
+        ),
+    ] {
+        let mut wire = valid.clone();
+        match wire.pointer_mut(pointer) {
+            Some(slot) => *slot = value,
+            None => {
+                wire["pagination"]["perPageOptions"] = value;
+            }
+        }
+        refused(
+            what,
+            serde_json::to_value(&built),
+            wire.clone(),
+            ("table", None),
+        );
+        assert!(
+            serde_json::from_value::<Table>(wire).is_err(),
+            "{what}: read"
+        );
+    }
+
+    let mut sensitive = Column::text("phone_digits");
+    sensitive.depends_on_sensitive = Some(vec!["phone".to_owned(), "phone".to_owned()]);
+    let built = table().column(Column::text("phone")).column(sensitive);
+    let mut column = Column::text("phone_digits");
+    column.depends_on_sensitive = Some(vec!["phone".to_owned()]);
+    let valid = to_json(&table().column(Column::text("phone")).column(column));
+    assert_valid("table", None, &valid);
+    let mut wire = valid.clone();
+    wire["columns"][3]["dependsOnSensitive"] = json!(["phone", "phone"]);
+    refused(
+        "dependsOnSensitive twice",
+        serde_json::to_value(&built),
+        wire.clone(),
+        ("table", None),
+    );
+    assert!(serde_json::from_value::<Table>(wire).is_err());
+
+    for (what, locales) in [
+        ("translatable twice", vec!["en", "en"]),
+        ("translatable empty", vec![]),
+    ] {
+        let mut field = Field::text("title");
+        field.translatable = Some(Some(locales.iter().map(|l| (*l).to_owned()).collect()));
+        let mut wire = to_json(&Field::text("title"));
+        wire["translatable"] = json!(locales);
+        refused(
+            what,
+            serde_json::to_value(&field),
+            wire.clone(),
+            ("field", None),
+        );
+        assert!(
+            serde_json::from_value::<Field>(wire).is_err(),
+            "{what}: read"
+        );
+    }
+    let mut field = Field::text("title");
+    field.translatable = Some(Some(vec!["en".to_owned(), "uk".to_owned()]));
+    assert_valid("field", None, &to_json(&field));
+    field.translatable = Some(None);
+    assert_valid("field", None, &to_json(&field));
+
     // FormRef fill keys are names.
     let mut form_ref = FormRef::new("items.create");
     form_ref.fill = Some([("../x".to_owned(), json!("$q"))].into());
