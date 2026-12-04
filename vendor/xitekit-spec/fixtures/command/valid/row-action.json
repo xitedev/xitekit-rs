@@ -1,0 +1,11 @@
+{
+  "confirm": {
+    "danger": true,
+    "message": "It will be hidden from lists.",
+    "title": "Archive item?"
+  },
+  "key": "archive",
+  "kind": "action",
+  "scope": "row",
+  "title": "Archive"
+}

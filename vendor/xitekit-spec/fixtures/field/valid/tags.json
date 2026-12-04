@@ -1,0 +1,9 @@
+{
+  "allowCreate": true,
+  "name": "labels",
+  "suggestions": [
+    "new",
+    "sale"
+  ],
+  "type": "tags"
+}

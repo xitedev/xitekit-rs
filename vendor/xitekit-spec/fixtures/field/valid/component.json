@@ -1,0 +1,11 @@
+{
+  "component": "ColorPicker",
+  "name": "color",
+  "props": {
+    "swatches": [
+      "red",
+      "blue"
+    ]
+  },
+  "type": "component"
+}

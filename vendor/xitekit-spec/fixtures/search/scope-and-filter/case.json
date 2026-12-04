@@ -1,0 +1,48 @@
+{
+  "$v": 1,
+  "actor": "manager",
+  "actors": "../actor.json",
+  "contract": [
+    "8.14"
+  ],
+  "description": "widget matches 3, 4, 6; the manager scope keeps team 10; the filter keeps published.",
+  "expected_ids": [
+    4
+  ],
+  "expected_ignored": [],
+  "id": "search/scope-and-filter",
+  "input": "../input.json",
+  "kind": "search",
+  "seed": "../seed.sql",
+  "spec": {
+    "allowlist": [
+      "name",
+      "sku",
+      "brand.name"
+    ],
+    "enabled": true,
+    "fields": [
+      "name",
+      "sku"
+    ],
+    "normalize": {
+      "sku": "alnum_upper"
+    },
+    "relations": [
+      {
+        "fields": [
+          "name"
+        ],
+        "path": "brand"
+      },
+      {
+        "fields": [
+          "code"
+        ],
+        "path": "variants"
+      }
+    ]
+  },
+  "title": "Search runs in the same SELECT as scope and filters",
+  "url": "/products?search=widget&filter[status]=published"
+}

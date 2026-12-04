@@ -1,0 +1,9 @@
+{
+  "kind": "app",
+  "topbar": [
+    {
+      "icon": "x",
+      "id": "x"
+    }
+  ]
+}

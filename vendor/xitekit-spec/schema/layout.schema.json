@@ -1,0 +1,137 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.2.0-alpha.0/schema/layout.schema.json",
+  "title": "Layout",
+  "description": "`shared.xk.layout` (§8.5). Page-level chrome (breadcrumbs, back) is `$defs/page`. Named slot zones: `brand`, `sidebar`, `headerLeft`, `topbar`, `breadcrumbs`, `actions`, `footer`.",
+  "type": "object",
+  "required": [
+    "kind"
+  ],
+  "properties": {
+    "kind": {
+      "enum": [
+        "app",
+        "guest"
+      ]
+    },
+    "showLocaleSwitcher": {
+      "type": "boolean"
+    },
+    "showNotifications": {
+      "type": "boolean"
+    },
+    "showThemeToggle": {
+      "type": "boolean"
+    },
+    "collapsibleSidebar": {
+      "type": "boolean"
+    },
+    "brand": {
+      "$ref": "#/$defs/brand"
+    },
+    "topbar": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/topbarItem"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "brand": {
+      "title": "LayoutBrand",
+      "type": "object",
+      "required": [
+        "title"
+      ],
+      "properties": {
+        "title": {
+          "$ref": "common.schema.json#/$defs/plainText"
+        },
+        "logo": {
+          "$ref": "common.schema.json#/$defs/href"
+        },
+        "href": {
+          "$ref": "common.schema.json#/$defs/href"
+        }
+      },
+      "additionalProperties": false
+    },
+    "topbarItem": {
+      "title": "TopbarItem",
+      "type": "object",
+      "required": [
+        "id",
+        "icon",
+        "action"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "common.schema.json#/$defs/identifier"
+        },
+        "icon": {
+          "$ref": "common.schema.json#/$defs/icon"
+        },
+        "title": {
+          "$ref": "common.schema.json#/$defs/plainText"
+        },
+        "badge": {
+          "$ref": "common.schema.json#/$defs/badge"
+        },
+        "action": {
+          "$ref": "common.schema.json#/$defs/clientAction"
+        }
+      },
+      "additionalProperties": false
+    },
+    "slot": {
+      "title": "LayoutSlot",
+      "enum": [
+        "brand",
+        "sidebar",
+        "headerLeft",
+        "topbar",
+        "breadcrumbs",
+        "actions",
+        "footer"
+      ]
+    },
+    "page": {
+      "title": "PageChrome",
+      "description": "Per-page breadcrumbs and an explicit back link (`null` means none; there is no automatic back).",
+      "type": "object",
+      "required": [
+        "breadcrumbs",
+        "back"
+      ],
+      "properties": {
+        "breadcrumbs": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/breadcrumb"
+          }
+        },
+        "back": {
+          "anyOf": [
+            {
+              "type": "object",
+              "required": [
+                "href"
+              ],
+              "properties": {
+                "href": {
+                  "$ref": "common.schema.json#/$defs/href"
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

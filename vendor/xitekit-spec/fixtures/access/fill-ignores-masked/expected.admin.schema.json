@@ -1,0 +1,32 @@
+{
+  "$v": 1,
+  "can": {
+    "save": true
+  },
+  "endpoint": "/_xk/form/items.edit",
+  "fields": [
+    {
+      "label": "Name",
+      "name": "name",
+      "required": true,
+      "type": "text"
+    },
+    {
+      "label": "Phone",
+      "name": "phone",
+      "sensitive": true,
+      "type": "phone"
+    }
+  ],
+  "id": "items.edit",
+  "kind": "form",
+  "mode": "modal",
+  "title": "Item",
+  "values": {
+    "name": "Preset",
+    "phone": {
+      "country": "US",
+      "number": "+12025550177"
+    }
+  }
+}

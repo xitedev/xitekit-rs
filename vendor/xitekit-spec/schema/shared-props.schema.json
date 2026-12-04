@@ -1,0 +1,135 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.2.0-alpha.0/schema/shared-props.schema.json",
+  "title": "SharedProps",
+  "description": "`props.xk` shared on every Inertia page (§6, §8.4-8.11). Everything here is already filtered for the current actor.",
+  "type": "object",
+  "required": [
+    "locale",
+    "i18n"
+  ],
+  "properties": {
+    "menu": {
+      "$ref": "menu.schema.json"
+    },
+    "layout": {
+      "$ref": "layout.schema.json"
+    },
+    "page": {
+      "$ref": "layout.schema.json#/$defs/page"
+    },
+    "notify": {
+      "type": "array",
+      "items": {
+        "$ref": "notifications.schema.json#/$defs/toast"
+      }
+    },
+    "notifications": {
+      "$ref": "notifications.schema.json#/$defs/settings"
+    },
+    "i18n": {
+      "$ref": "i18n.schema.json"
+    },
+    "locale": {
+      "$ref": "common.schema.json#/$defs/locale"
+    },
+    "locales": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "code",
+          "label"
+        ],
+        "properties": {
+          "code": {
+            "$ref": "common.schema.json#/$defs/locale"
+          },
+          "label": {
+            "$ref": "common.schema.json#/$defs/plainText"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "user": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/user"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "user": {
+      "title": "SharedUser",
+      "type": "object",
+      "required": [
+        "id",
+        "name"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "common.schema.json#/$defs/key"
+        },
+        "name": {
+          "$ref": "common.schema.json#/$defs/plainText"
+        },
+        "email": {
+          "type": "string",
+          "format": "email"
+        },
+        "avatar": {
+          "$ref": "common.schema.json#/$defs/href"
+        }
+      },
+      "additionalProperties": false
+    },
+    "localeRequest": {
+      "title": "LocaleRequest",
+      "description": "`POST /_xk/locale` → 204 with cookie/session; core middleware applies the stored locale on every request (§8.11).",
+      "type": "object",
+      "required": [
+        "locale"
+      ],
+      "properties": {
+        "locale": {
+          "$ref": "common.schema.json#/$defs/locale"
+        }
+      },
+      "additionalProperties": false
+    },
+    "paletteResult": {
+      "title": "PaletteResult",
+      "description": "One result of `GET /_xk/palette?q=&module=` (§6).",
+      "type": "object",
+      "required": [
+        "id",
+        "title",
+        "action"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "common.schema.json#/$defs/identifier"
+        },
+        "title": {
+          "$ref": "common.schema.json#/$defs/plainText"
+        },
+        "subtitle": {
+          "$ref": "common.schema.json#/$defs/plainText"
+        },
+        "icon": {
+          "$ref": "common.schema.json#/$defs/icon"
+        },
+        "action": {
+          "$ref": "common.schema.json#/$defs/clientAction"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

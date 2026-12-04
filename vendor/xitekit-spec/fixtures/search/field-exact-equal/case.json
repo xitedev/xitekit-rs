@@ -1,0 +1,34 @@
+{
+  "$v": 1,
+  "actors": "../actor.json",
+  "contract": [
+    "8.14"
+  ],
+  "description": "GW-300 and the stored gw-300 both normalize to GW300.",
+  "expected_ids": [
+    3
+  ],
+  "expected_ignored": [],
+  "id": "search/field-exact-equal",
+  "input": "../input.json",
+  "kind": "search",
+  "seed": "../seed.sql",
+  "spec": {
+    "allowlist": [
+      "name",
+      "sku"
+    ],
+    "enabled": true,
+    "exact": [
+      "sku"
+    ],
+    "fields": [
+      "name"
+    ],
+    "normalize": {
+      "sku": "alnum_upper"
+    }
+  },
+  "title": "search[key] on an exact[] key matches the whole normalized value",
+  "url": "/products?search[sku]=GW-300"
+}

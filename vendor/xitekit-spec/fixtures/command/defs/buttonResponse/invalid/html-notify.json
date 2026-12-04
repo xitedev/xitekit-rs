@@ -1,0 +1,8 @@
+{
+  "notify": [
+    {
+      "message": "x",
+      "type": "success"
+    }
+  ]
+}

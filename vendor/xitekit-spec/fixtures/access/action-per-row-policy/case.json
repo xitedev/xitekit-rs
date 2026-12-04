@@ -1,0 +1,19 @@
+{
+  "$v": 1,
+  "actors": [
+    "admin",
+    "manager",
+    "readonly"
+  ],
+  "clock": "2026-12-04T12:00:00Z",
+  "contract": [
+    "2.3",
+    "6a.7",
+    "8.3"
+  ],
+  "description": "publish requires items.publish and status draft on each row. rows[].buttons only lists it for draft rows, a direct call on a published row is 403, a row outside the scope is 404, and a bulk run over the stored selection skips non-draft rows (reported as failed).",
+  "id": "access/action-per-row-policy",
+  "kind": "scenario",
+  "subject": "table",
+  "title": "Row and bulk commands are authorized per row on every call"
+}

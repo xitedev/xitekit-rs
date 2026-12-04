@@ -1,0 +1,32 @@
+{
+  "$v": 1,
+  "actors": "../actor.json",
+  "contract": [
+    "8.14"
+  ],
+  "description": "sku is only in exact, so search[sku]= runs the global pipeline for that key: normalize, then =. gw is not GW300, so nothing matches; a partial LIKE would have found product 3.",
+  "expected_ids": [],
+  "expected_ignored": [],
+  "id": "search/field-exact-no-partial",
+  "input": "../input.json",
+  "kind": "search",
+  "seed": "../seed.sql",
+  "spec": {
+    "allowlist": [
+      "name",
+      "sku"
+    ],
+    "enabled": true,
+    "exact": [
+      "sku"
+    ],
+    "fields": [
+      "name"
+    ],
+    "normalize": {
+      "sku": "alnum_upper"
+    }
+  },
+  "title": "search[key] on an exact[] key compares with =, never partially",
+  "url": "/products?search[sku]=gw"
+}

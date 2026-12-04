@@ -1,0 +1,58 @@
+{
+  "$v": 1,
+  "actor": "manager",
+  "actors": "../actor.json",
+  "contract": [
+    "8.14"
+  ],
+  "description": "Strict searches root fields only. search[brand.name] is in the allowlist, so it is not unknown; strict switches it off and reports reason disabled. Only the manager scope (team 10) applies.",
+  "expected_ids": [
+    1,
+    2,
+    4,
+    5,
+    8
+  ],
+  "expected_ignored": [
+    {
+      "param": "search[brand.name]",
+      "reason": "disabled"
+    }
+  ],
+  "id": "search/strict-relation-key",
+  "input": "../input.json",
+  "kind": "search",
+  "seed": "../seed.sql",
+  "spec": {
+    "allowlist": [
+      "name",
+      "sku",
+      "brand.name"
+    ],
+    "enabled": true,
+    "fields": [
+      "name",
+      "sku"
+    ],
+    "normalize": {
+      "sku": "alnum_upper"
+    },
+    "relations": [
+      {
+        "fields": [
+          "name"
+        ],
+        "path": "brand"
+      },
+      {
+        "fields": [
+          "code"
+        ],
+        "path": "variants"
+      }
+    ],
+    "strictToggle": true
+  },
+  "title": "In strict mode a relation key is ignored as disabled",
+  "url": "/products?search[brand.name]=glob%25&strict=1"
+}

@@ -1,0 +1,9 @@
+{
+  "notify": [
+    {
+      "id": "n-1",
+      "message": "Archived.",
+      "type": "success"
+    }
+  ]
+}

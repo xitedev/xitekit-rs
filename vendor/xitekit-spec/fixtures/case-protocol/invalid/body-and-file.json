@@ -1,0 +1,10 @@
+{
+  "steps": [
+    {
+      "body": {},
+      "bodyFile": "expected.admin.rows.json",
+      "id": "a",
+      "status": 200
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "effects": {
+    "audit": []
+  },
+  "steps": [
+    {
+      "id": "own-row",
+      "status": 403
+    },
+    {
+      "id": "foreign-row",
+      "status": 404
+    },
+    {
+      "id": "plain-column",
+      "status": 404
+    }
+  ]
+}

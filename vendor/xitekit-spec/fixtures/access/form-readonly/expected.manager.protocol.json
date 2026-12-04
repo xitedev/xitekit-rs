@@ -1,0 +1,36 @@
+{
+  "effects": {
+    "db": {
+      "items": [
+        {
+          "id": 1,
+          "internal_code": "AC-001",
+          "name": "Alpha Prime",
+          "phone": "+380501234567",
+          "status": "draft"
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "bodyFile": "expected.manager.schema.json",
+      "id": "open",
+      "schema": "form.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "model": {
+          "key": 1,
+          "label": "Alpha Prime",
+          "updatedAt": "2026-12-04T12:00:00Z"
+        },
+        "status": "updated"
+      },
+      "id": "save",
+      "schema": "form.schema.json#/$defs/saveResponse",
+      "status": 200
+    }
+  ]
+}

@@ -1,0 +1,247 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.2.0-alpha.0/schema/table.schema.json",
+  "title": "Table",
+  "description": "Table schema (§2). Cached by the client; data comes separately (table-data.schema.json). Row scoping never appears here (§6a.1). Hidden columns are absent from `columns`, `sort.allowed`, `filters` and `search`; masked columns are not in `sort.allowed`, `filters` or `search`.",
+  "type": "object",
+  "required": [
+    "$v",
+    "kind",
+    "id",
+    "endpoint",
+    "columns"
+  ],
+  "properties": {
+    "$v": {
+      "$ref": "common.schema.json#/$defs/schemaVersion"
+    },
+    "kind": {
+      "const": "table"
+    },
+    "id": {
+      "description": "Stable key; also the scope of the stored selection (with the actor).",
+      "$ref": "common.schema.json#/$defs/identifier"
+    },
+    "title": {
+      "$ref": "common.schema.json#/$defs/plainText"
+    },
+    "endpoint": {
+      "$ref": "common.schema.json#/$defs/endpoint"
+    },
+    "can": {
+      "$ref": "common.schema.json#/$defs/can"
+    },
+    "createForm": {
+      "$ref": "common.schema.json#/$defs/formRef"
+    },
+    "editForm": {
+      "$ref": "common.schema.json#/$defs/formRef"
+    },
+    "columns": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "column.schema.json"
+      }
+    },
+    "filters": {
+      "type": "array",
+      "items": {
+        "$ref": "filter.schema.json"
+      }
+    },
+    "search": {
+      "$ref": "search.schema.json"
+    },
+    "sort": {
+      "$ref": "#/$defs/sort"
+    },
+    "pagination": {
+      "$ref": "#/$defs/pagination"
+    },
+    "buttons": {
+      "type": "object",
+      "properties": {
+        "global": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "command.schema.json"
+              }
+            ],
+            "properties": {
+              "scope": {
+                "const": "global"
+              }
+            }
+          }
+        },
+        "row": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "command.schema.json"
+              }
+            ],
+            "properties": {
+              "scope": {
+                "const": "row"
+              }
+            }
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "actions": {
+      "description": "Bulk commands.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "allOf": [
+          {
+            "$ref": "command.schema.json"
+          }
+        ],
+        "properties": {
+          "scope": {
+            "const": "bulk"
+          }
+        }
+      }
+    },
+    "selectable": {
+      "type": "boolean"
+    },
+    "sortableRows": {
+      "type": "boolean"
+    },
+    "breadcrumbs": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/breadcrumb"
+      }
+    },
+    "i18n": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]*$"
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "sortKey": {
+      "title": "SortKey",
+      "description": "One `sort=` key: a column sort key, `-` prefix for descending.",
+      "type": "string",
+      "pattern": "^-?[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$"
+    },
+    "sortExpression": {
+      "title": "SortExpression",
+      "description": "Comma-separated `sort=` keys, e.g. `-createdAt,name`.",
+      "type": "string",
+      "pattern": "^-?[A-Za-z_][A-Za-z0-9_.]*(,-?[A-Za-z_][A-Za-z0-9_.]*)*$"
+    },
+    "sort": {
+      "title": "TableSort",
+      "type": "object",
+      "required": [
+        "allowed"
+      ],
+      "properties": {
+        "default": {
+          "$ref": "#/$defs/sortExpression"
+        },
+        "allowed": {
+          "description": "Sort keys accepted in `sort=`; anything else is ignored and reported in `meta.ignored`.",
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/path"
+          },
+          "uniqueItems": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "pagination": {
+      "title": "TablePagination",
+      "type": "object",
+      "required": [
+        "perPage"
+      ],
+      "properties": {
+        "perPage": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500
+        },
+        "perPageOptions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500
+          },
+          "uniqueItems": true
+        },
+        "mode": {
+          "enum": [
+            "numbered",
+            "simple"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "reorderRequest": {
+      "title": "ReorderRequest",
+      "description": "`POST {endpoint}/reorder` for `sortableRows` tables (§8.3.2). `up` and `down` (moveUp, moveDown) swap the order value of `key` with its neighbour among the rows the actor can see (actor scope, ordered by the order column, then key); at the edge nothing changes. `order` (drag and drop) gives the new order of `keys`: the server takes the order values those rows already hold, sorts them ascending and assigns them to `keys` in the given order. Every key is loaded through the actor scope first: any key outside it is 404 and nothing changes; then the reorder ability is checked (403). Success is 204 without a body.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "op",
+            "key"
+          ],
+          "properties": {
+            "op": {
+              "enum": [
+                "up",
+                "down"
+              ]
+            },
+            "key": {
+              "$ref": "common.schema.json#/$defs/key"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "op",
+            "keys"
+          ],
+          "properties": {
+            "op": {
+              "const": "order"
+            },
+            "keys": {
+              "type": "array",
+              "minItems": 2,
+              "items": {
+                "$ref": "common.schema.json#/$defs/key"
+              },
+              "uniqueItems": true
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    }
+  }
+}

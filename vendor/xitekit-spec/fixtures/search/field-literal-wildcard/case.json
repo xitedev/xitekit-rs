@@ -1,0 +1,47 @@
+{
+  "$v": 1,
+  "actors": "../actor.json",
+  "contract": [
+    "8.14"
+  ],
+  "description": "% is escaped, so the pattern is %100\\%% and only the name that contains the literal text matches.",
+  "expected_ids": [
+    6
+  ],
+  "expected_ignored": [],
+  "id": "search/field-literal-wildcard",
+  "input": "../input.json",
+  "kind": "search",
+  "seed": "../seed.sql",
+  "spec": {
+    "allowlist": [
+      "name",
+      "sku",
+      "brand.name"
+    ],
+    "enabled": true,
+    "fields": [
+      "name",
+      "sku"
+    ],
+    "normalize": {
+      "sku": "alnum_upper"
+    },
+    "relations": [
+      {
+        "fields": [
+          "name"
+        ],
+        "path": "brand"
+      },
+      {
+        "fields": [
+          "code"
+        ],
+        "path": "variants"
+      }
+    ]
+  },
+  "title": "LIKE wildcards typed by the user are literal outside strict mode",
+  "url": "/products?search[name]=100%25"
+}

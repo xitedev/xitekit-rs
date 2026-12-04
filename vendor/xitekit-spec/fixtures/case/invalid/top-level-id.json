@@ -1,0 +1,18 @@
+{
+  "$v": 1,
+  "contract": [
+    "8.13"
+  ],
+  "id": "x",
+  "kind": "phone",
+  "title": "x",
+  "vectors": [
+    {
+      "error": "not_a_number",
+      "input": {
+        "text": "1"
+      },
+      "op": "parse"
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "create": {
+    "fill": {
+      "name": "$q"
+    },
+    "form": "admin.brands.modal-form"
+  },
+  "edit": null,
+  "label": "Brand",
+  "limit": 20,
+  "minInputLength": 0,
+  "multiple": false,
+  "name": "brand_id",
+  "nullable": false,
+  "required": true,
+  "search": {
+    "enabled": true,
+    "fields": [
+      "name"
+    ]
+  },
+  "searchable": true,
+  "selected": [
+    {
+      "label": "Acme",
+      "value": 3
+    }
+  ],
+  "source": {
+    "options": "brand_id"
+  },
+  "tree": false,
+  "type": "async_select"
+}

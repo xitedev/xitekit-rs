@@ -1,0 +1,288 @@
+{
+  "$v": 1,
+  "contract": [
+    "8.13"
+  ],
+  "data": {
+    "iso4217": "2026-09-17"
+  },
+  "description": "Input grammar is -?[0-9]+(.[0-9]+)? with an ISO 4217 code. The scale is the ISO 4217 minor unit of the currency (List One, edition in data.iso4217) unless precision is given; it is not the CLDR display digits, which differ for HUF, IQD and others. Padding and dropping trailing zeros never round; extra significant digits are an error. Codes without a numeric minor unit (metals, funds, test codes) are not money.",
+  "id": "money/canonicalize",
+  "kind": "money",
+  "title": "Canonical amount strings",
+  "vectors": [
+    {
+      "expected": {
+        "amount": "12.50",
+        "currency": "USD"
+      },
+      "input": {
+        "amount": "12.5",
+        "currency": "USD"
+      },
+      "op": "canonicalize"
+    },
+    {
+      "expected": {
+        "amount": "12.00",
+        "currency": "USD"
+      },
+      "input": {
+        "amount": "12",
+        "currency": "USD"
+      },
+      "op": "canonicalize"
+    },
+    {
+      "expected": {
+        "amount": "12.50",
+        "currency": "USD"
+      },
+      "input": {
+        "amount": "12.500",
+        "currency": "USD"
+      },
+      "op": "canonicalize"
+    },
+    {
+      "expected": {
+        "amount": "7.50",
+        "currency": "USD"
+      },
+      "input": {
+        "amount": "007.5",
+        "currency": "USD"
+      },
+      "note": "leading zeros are dropped",
+      "op": "canonicalize"
+    },
+    {
+      "expected": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "input": {
+        "amount": "-0.00",
+        "currency": "USD"
+      },
+      "note": "no negative zero",
+      "op": "canonicalize"
+    },
+    {
+      "expected": {
+        "amount": "-0.50",
+        "currency": "EUR"
+      },
+      "input": {
+        "amount": "-0.5",
+        "currency": "EUR"
+      },
+      "op": "canonicalize"
+    },
+    {
+      "expected": {
+        "amount": "1200",
+        "currency": "JPY"
+      },
+      "input": {
+        "amount": "1200.0",
+        "currency": "JPY"
+      },
+      "op": "canonicalize"
+    },
+    {
+      "expected": {
+        "amount": "1.005",
+        "currency": "BHD"
+      },
+      "input": {
+        "amount": "1.005",
+        "currency": "BHD"
+      },
+      "op": "canonicalize"
+    },
+    {
+      "expected": {
+        "amount": "12345678901234567.89",
+        "currency": "USD"
+      },
+      "input": {
+        "amount": "12345678901234567.89",
+        "currency": "USD"
+      },
+      "note": "never through a float",
+      "op": "canonicalize"
+    },
+    {
+      "expected": {
+        "amount": "1.5000",
+        "currency": "USD"
+      },
+      "input": {
+        "amount": "1.5",
+        "currency": "USD",
+        "precision": 4
+      },
+      "op": "canonicalize"
+    },
+    {
+      "error": "scale_exceeds_precision",
+      "input": {
+        "amount": "12.505",
+        "currency": "USD"
+      },
+      "op": "canonicalize"
+    },
+    {
+      "error": "scale_exceeds_precision",
+      "input": {
+        "amount": "1.23456",
+        "currency": "USD",
+        "precision": 4
+      },
+      "op": "canonicalize"
+    },
+    {
+      "error": "invalid_amount",
+      "input": {
+        "amount": "1e3",
+        "currency": "USD"
+      },
+      "op": "canonicalize"
+    },
+    {
+      "error": "invalid_amount",
+      "input": {
+        "amount": "12,50",
+        "currency": "UAH"
+      },
+      "op": "canonicalize"
+    },
+    {
+      "error": "invalid_amount",
+      "input": {
+        "amount": ".5",
+        "currency": "USD"
+      },
+      "op": "canonicalize"
+    },
+    {
+      "error": "invalid_amount",
+      "input": {
+        "amount": " 12.50",
+        "currency": "USD"
+      },
+      "op": "canonicalize"
+    },
+    {
+      "error": "invalid_amount",
+      "input": {
+        "amount": "",
+        "currency": "USD"
+      },
+      "op": "canonicalize"
+    },
+    {
+      "error": "invalid_currency",
+      "input": {
+        "amount": "12.50",
+        "currency": "usd"
+      },
+      "op": "canonicalize"
+    },
+    {
+      "error": "invalid_currency",
+      "input": {
+        "amount": "12.50",
+        "currency": "ABC"
+      },
+      "note": "not an ISO 4217 code",
+      "op": "canonicalize"
+    },
+    {
+      "expected": {
+        "amount": "12.50",
+        "currency": "HUF"
+      },
+      "input": {
+        "amount": "12.5",
+        "currency": "HUF"
+      },
+      "note": "ISO 4217 minor unit 2; CLDR displays 0 digits",
+      "op": "canonicalize"
+    },
+    {
+      "error": "scale_exceeds_precision",
+      "input": {
+        "amount": "1.005",
+        "currency": "HUF"
+      },
+      "op": "canonicalize"
+    },
+    {
+      "expected": {
+        "amount": "1.500",
+        "currency": "IQD"
+      },
+      "input": {
+        "amount": "1.5",
+        "currency": "IQD"
+      },
+      "note": "ISO 4217 minor unit 3; CLDR displays 0 digits",
+      "op": "canonicalize"
+    },
+    {
+      "expected": {
+        "amount": "250.000",
+        "currency": "IQD"
+      },
+      "input": {
+        "amount": "250",
+        "currency": "IQD"
+      },
+      "op": "canonicalize"
+    },
+    {
+      "expected": {
+        "amount": "9.90",
+        "currency": "IDR"
+      },
+      "input": {
+        "amount": "9.9",
+        "currency": "IDR"
+      },
+      "note": "ISO 2, CLDR 0",
+      "op": "canonicalize"
+    },
+    {
+      "expected": {
+        "amount": "1.0000",
+        "currency": "CLF"
+      },
+      "input": {
+        "amount": "1",
+        "currency": "CLF"
+      },
+      "note": "ISO minor unit 4",
+      "op": "canonicalize"
+    },
+    {
+      "error": "invalid_currency",
+      "input": {
+        "amount": "1.00",
+        "currency": "XAU"
+      },
+      "note": "gold: ISO minor unit N.A.",
+      "op": "canonicalize"
+    },
+    {
+      "error": "invalid_currency",
+      "input": {
+        "amount": "1",
+        "currency": "XXX"
+      },
+      "note": "no currency: ISO minor unit N.A.",
+      "op": "canonicalize"
+    }
+  ]
+}

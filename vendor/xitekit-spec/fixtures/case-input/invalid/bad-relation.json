@@ -1,0 +1,15 @@
+{
+  "$v": 1,
+  "resource": {
+    "key": "id",
+    "name": "items",
+    "relations": {
+      "brand": {
+        "foreignKey": "brand_id",
+        "kind": "morph_to",
+        "table": "brands"
+      }
+    },
+    "table": "items"
+  }
+}

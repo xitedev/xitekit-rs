@@ -1,0 +1,10 @@
+{
+  "allowlist": [
+    "name",
+    "secret"
+  ],
+  "enabled": true,
+  "fields": [
+    "name"
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "limit": 5,
+  "many": true,
+  "name": "models",
+  "sortable": "models_count",
+  "title": "Models",
+  "type": "relation"
+}

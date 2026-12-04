@@ -1,0 +1,16 @@
+{
+  "steps": [
+    {
+      "bodyFile": "expected.readonly.sort-search.rows.json",
+      "id": "sort-search",
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.readonly.filter.rows.json",
+      "id": "filter",
+      "schema": "table-data.schema.json",
+      "status": 200
+    }
+  ]
+}

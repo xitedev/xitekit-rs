@@ -1,0 +1,14 @@
+{
+  "errors": {
+    "items.0.qty": [
+      "Must be at least 1."
+    ],
+    "name": [
+      "Name is required."
+    ],
+    "title.uk": [
+      "Title (uk) is required."
+    ]
+  },
+  "message": "The given data was invalid."
+}

@@ -1,0 +1,78 @@
+{
+  "$v": 1,
+  "resource": {
+    "key": "id",
+    "label": "name",
+    "name": "items",
+    "table": "items",
+    "updatedAt": "updated_at"
+  },
+  "scope": {
+    "bypass": "items.view_any",
+    "where": [
+      {
+        "actor": "team_id",
+        "column": "team_id"
+      }
+    ]
+  },
+  "table": {
+    "columns": [
+      {
+        "format": "id",
+        "name": "id",
+        "sortable": true,
+        "title": "ID",
+        "type": "text"
+      },
+      {
+        "name": "name",
+        "sortable": true,
+        "title": "Name",
+        "type": "text"
+      },
+      {
+        "filterable": true,
+        "name": "internal_code",
+        "searchable": true,
+        "see": "items.internal.view",
+        "sortable": true,
+        "title": "Internal code",
+        "type": "text"
+      }
+    ],
+    "endpoint": "/_xk/table/items",
+    "filters": [
+      {
+        "column": "internal_code",
+        "name": "internal_code",
+        "see": "items.internal.view",
+        "strategy": "prefix",
+        "type": "text"
+      }
+    ],
+    "id": "items",
+    "perPage": 25,
+    "search": {
+      "allowlist": [
+        "name",
+        "internal_code"
+      ],
+      "enabled": true,
+      "fields": [
+        "name",
+        "internal_code"
+      ]
+    },
+    "sort": {
+      "allowed": [
+        "id",
+        "name",
+        "internal_code"
+      ],
+      "default": "id"
+    },
+    "title": "Items",
+    "url": "/items"
+  }
+}

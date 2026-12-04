@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.2.0-alpha.0/schema/case-request.schema.json",
+  "title": "CaseRequest",
+  "description": "`request.json` of a scenario case: HTTP steps run in order, in one session, for each actor. Bodies are client input and may be deliberately malformed or forged; they are not validated against the protocol schemas.",
+  "type": "object",
+  "required": [
+    "steps"
+  ],
+  "properties": {
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/step"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "step": {
+      "title": "CaseRequestStep",
+      "type": "object",
+      "required": [
+        "id",
+        "method",
+        "url"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "method": {
+          "enum": [
+            "GET",
+            "POST",
+            "PUT",
+            "DELETE"
+          ]
+        },
+        "url": {
+          "description": "Path and query. Brackets in Spatie-style keys are written literally for readability; clients may percent-encode them.",
+          "type": "string",
+          "pattern": "^/[^\\s#]*$"
+        },
+        "body": {}
+      },
+      "additionalProperties": false
+    }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "$v": 1,
+  "actors": "../actor.json",
+  "contract": [
+    "8.14"
+  ],
+  "description": "The fragment cannot be a key, so it only searches the text fields. Implementations must not round it to a float.",
+  "expected_ids": [],
+  "expected_ignored": [],
+  "id": "search/key-exact-overflow",
+  "input": "../input.json",
+  "kind": "search",
+  "seed": "../seed.sql",
+  "spec": {
+    "enabled": true,
+    "fields": [
+      "name"
+    ],
+    "keyExact": true
+  },
+  "title": "keyExact ignores a number above 2^63-1 instead of failing",
+  "url": "/products?search=99999999999999999999"
+}

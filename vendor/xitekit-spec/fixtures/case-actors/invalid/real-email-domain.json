@@ -1,0 +1,11 @@
+{
+  "admin": {
+    "abilities": [],
+    "attributes": {},
+    "email": "admin@company.io",
+    "id": 1,
+    "locale": "en",
+    "name": "Admin",
+    "roles": []
+  }
+}

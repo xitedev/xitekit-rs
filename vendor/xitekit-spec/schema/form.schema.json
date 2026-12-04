@@ -1,0 +1,414 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.2.0-alpha.0/schema/form.schema.json",
+  "title": "Form",
+  "description": "Form schema (§4, §8.6, §8.15). `model` is optional: without it the form creates or submits a standalone payload (auth, profile, filters). Auth and profile pages are ordinary `kind: \"form\"` forms with an optional `preset` (`auth.*`, `profile.*`); there is no separate auth kind. Values for fields the schema does not contain are ignored on fill and save (allowlist, §6a.6).",
+  "type": "object",
+  "allOf": [
+    {
+      "$ref": "#/$defs/body"
+    },
+    {
+      "if": {
+        "required": [
+          "preset"
+        ]
+      },
+      "then": {
+        "$ref": "#/$defs/presetRules"
+      }
+    }
+  ],
+  "properties": {
+    "kind": {
+      "const": "form"
+    },
+    "preset": {
+      "$ref": "#/$defs/preset"
+    }
+  },
+  "unevaluatedProperties": false,
+  "$defs": {
+    "body": {
+      "title": "FormBody",
+      "description": "Keys shared by every form, with or without a preset.",
+      "type": "object",
+      "required": [
+        "$v",
+        "kind",
+        "id",
+        "mode",
+        "endpoint",
+        "fields",
+        "values"
+      ],
+      "properties": {
+        "$v": {
+          "$ref": "common.schema.json#/$defs/schemaVersion"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "id": {
+          "$ref": "common.schema.json#/$defs/identifier"
+        },
+        "mode": {
+          "enum": [
+            "modal",
+            "page"
+          ]
+        },
+        "title": {
+          "$ref": "common.schema.json#/$defs/plainText"
+        },
+        "description": {
+          "$ref": "common.schema.json#/$defs/inlineText"
+        },
+        "endpoint": {
+          "$ref": "common.schema.json#/$defs/endpoint"
+        },
+        "model": {
+          "$ref": "#/$defs/model"
+        },
+        "modal": {
+          "$ref": "common.schema.json#/$defs/modalOptions"
+        },
+        "page": {
+          "$ref": "#/$defs/page"
+        },
+        "values": {
+          "description": "Initial values keyed by field name. Masked fields carry the mask string. Complex types are structured JSON (money, phone, translatable).",
+          "type": "object",
+          "propertyNames": {
+            "$ref": "common.schema.json#/$defs/name"
+          }
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "field.schema.json"
+          }
+        },
+        "rulesClient": {
+          "description": "UX hints per field; the server is the source of truth.",
+          "type": "object",
+          "propertyNames": {
+            "$ref": "common.schema.json#/$defs/name"
+          },
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z_]+(:.+)?$"
+            }
+          }
+        },
+        "submit": {
+          "$ref": "#/$defs/submit"
+        },
+        "can": {
+          "$ref": "common.schema.json#/$defs/can"
+        },
+        "locked": {
+          "$ref": "common.schema.json#/$defs/lockedState"
+        },
+        "i18n": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*$"
+        }
+      }
+    },
+    "preset": {
+      "title": "FormPreset",
+      "description": "Server-side preset for auth and profile pages (§8.6). It only names the default fields, titles and buttons the server started from; the server may add or replace fields. The wire stays `kind: \"form\"`.",
+      "enum": [
+        "auth.login",
+        "auth.register",
+        "auth.forgot",
+        "auth.reset",
+        "auth.verify",
+        "auth.twofactor",
+        "profile.edit",
+        "profile.password"
+      ]
+    },
+    "presetRules": {
+      "title": "FormPresetRules",
+      "description": "Rules for a form with a `preset`: a page without a model, posting to `/_xk/auth/*` or `/_xk/profile/*` (answers are 422 or a redirect, `auth.schema.json#/$defs/response`). Every `password` or `email` text input declares `autocomplete`.",
+      "type": "object",
+      "properties": {
+        "mode": {
+          "const": "page"
+        },
+        "model": false,
+        "endpoint": {
+          "type": "string",
+          "pattern": "^/_xk/(auth|profile)(/[a-z0-9-]+)*$"
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "if": {
+              "required": [
+                "type",
+                "inputType"
+              ],
+              "properties": {
+                "type": {
+                  "const": "text"
+                },
+                "inputType": {
+                  "enum": [
+                    "password",
+                    "email"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "autocomplete"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "model": {
+      "title": "FormModel",
+      "type": "object",
+      "required": [
+        "key"
+      ],
+      "properties": {
+        "key": {
+          "$ref": "common.schema.json#/$defs/key"
+        },
+        "label": {
+          "$ref": "common.schema.json#/$defs/plainText"
+        },
+        "updatedAt": {
+          "description": "Optimistic-lock token returned on save; a mismatch is 409.",
+          "$ref": "common.schema.json#/$defs/instant"
+        }
+      },
+      "additionalProperties": false
+    },
+    "page": {
+      "title": "FormPage",
+      "type": "object",
+      "properties": {
+        "redirectAfterSave": {
+          "$ref": "common.schema.json#/$defs/href"
+        },
+        "breadcrumbs": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/breadcrumb"
+          }
+        },
+        "back": {
+          "anyOf": [
+            {
+              "type": "object",
+              "required": [
+                "href"
+              ],
+              "properties": {
+                "href": {
+                  "$ref": "common.schema.json#/$defs/href"
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "submit": {
+      "title": "FormSubmit",
+      "type": "object",
+      "properties": {
+        "label": {
+          "$ref": "common.schema.json#/$defs/plainText"
+        },
+        "icon": {
+          "$ref": "common.schema.json#/$defs/icon"
+        },
+        "method": {
+          "enum": [
+            "post",
+            "put"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "saveRequest": {
+      "title": "FormSaveRequest",
+      "description": "`POST {endpoint}` (create) or `PUT {endpoint}/{key}` (update). Unknown, hidden (`visible: false`), readonly and masked values are ignored by the server.",
+      "type": "object",
+      "required": [
+        "values"
+      ],
+      "properties": {
+        "values": {
+          "type": "object"
+        },
+        "updatedAt": {
+          "$ref": "common.schema.json#/$defs/instant"
+        },
+        "locked": {
+          "$ref": "common.schema.json#/$defs/lockedState"
+        }
+      },
+      "additionalProperties": false
+    },
+    "saveResponse": {
+      "title": "FormSaveResponse",
+      "type": "object",
+      "required": [
+        "status"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "created",
+            "updated",
+            "submitted"
+          ]
+        },
+        "message": {
+          "$ref": "common.schema.json#/$defs/plainText"
+        },
+        "model": {
+          "type": "object",
+          "required": [
+            "key",
+            "label"
+          ],
+          "properties": {
+            "key": {
+              "$ref": "common.schema.json#/$defs/key"
+            },
+            "label": {
+              "$ref": "common.schema.json#/$defs/plainText"
+            },
+            "updatedAt": {
+              "$ref": "common.schema.json#/$defs/instant"
+            }
+          },
+          "additionalProperties": false
+        },
+        "redirect": {
+          "$ref": "common.schema.json#/$defs/href"
+        }
+      },
+      "additionalProperties": false
+    },
+    "conflictResponse": {
+      "title": "FormConflictResponse",
+      "description": "409: `updatedAt` did not match the stored model. `updatedAt` is the current lock token. The response never carries the current values: they would have to pass the same visibility and masking as the form (§6a.6), or a 409 would bypass them.",
+      "type": "object",
+      "required": [
+        "conflict"
+      ],
+      "properties": {
+        "conflict": {
+          "const": true
+        },
+        "message": {
+          "$ref": "common.schema.json#/$defs/plainText"
+        },
+        "updatedAt": {
+          "$ref": "common.schema.json#/$defs/instant"
+        }
+      },
+      "additionalProperties": false
+    },
+    "resolveRequest": {
+      "title": "FormResolveRequest",
+      "description": "`POST {endpoint}/resolve` after a field with dependents changed.",
+      "type": "object",
+      "required": [
+        "values",
+        "changed"
+      ],
+      "properties": {
+        "values": {
+          "type": "object"
+        },
+        "changed": {
+          "$ref": "common.schema.json#/$defs/name"
+        }
+      },
+      "additionalProperties": false
+    },
+    "resolveResponse": {
+      "title": "FormResolveResponse",
+      "description": "Only fields that changed, as full field specs, and value patches (dependent fields cleared).",
+      "type": "object",
+      "required": [
+        "fields",
+        "values"
+      ],
+      "properties": {
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "field.schema.json"
+          }
+        },
+        "values": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": false
+    },
+    "validateRequest": {
+      "title": "FormValidateRequest",
+      "description": "`POST {endpoint}/validate` for live validation of one field.",
+      "type": "object",
+      "required": [
+        "values",
+        "field"
+      ],
+      "properties": {
+        "values": {
+          "type": "object"
+        },
+        "field": {
+          "$ref": "common.schema.json#/$defs/name"
+        }
+      },
+      "additionalProperties": false
+    },
+    "validateResponse": {
+      "title": "FormValidateResponse",
+      "description": "Live validation result; an empty object means the field is valid.",
+      "type": "object",
+      "required": [
+        "errors"
+      ],
+      "properties": {
+        "errors": {
+          "anyOf": [
+            {
+              "$ref": "validation-error.schema.json#/$defs/errors"
+            },
+            {
+              "type": "object",
+              "maxProperties": 0
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

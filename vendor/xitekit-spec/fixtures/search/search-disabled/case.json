@@ -1,0 +1,51 @@
+{
+  "$v": 1,
+  "actors": "../actor.json",
+  "contract": [
+    "8.1",
+    "8.14"
+  ],
+  "description": "Every search parameter is reported in meta.ignored with reason disabled; value is echoed only for unbracketed parameters.",
+  "expected_ids": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8
+  ],
+  "expected_ignored": [
+    {
+      "param": "search",
+      "reason": "disabled",
+      "value": "acme"
+    },
+    {
+      "param": "search[name]",
+      "reason": "disabled"
+    },
+    {
+      "param": "strict",
+      "reason": "disabled",
+      "value": "1"
+    }
+  ],
+  "id": "search/search-disabled",
+  "input": "../input.json",
+  "kind": "search",
+  "seed": "../seed.sql",
+  "spec": {
+    "allowlist": [
+      "name"
+    ],
+    "enabled": false,
+    "fields": [
+      "name"
+    ],
+    "strictToggle": true
+  },
+  "title": "enabled: false ignores search=, search[key]= and strict=",
+  "url": "/products?search=acme&search[name]=rocket&strict=1"
+}

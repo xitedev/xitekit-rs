@@ -1,0 +1,48 @@
+{
+  "$v": 1,
+  "actor": "manager",
+  "actors": "../actor.json",
+  "contract": [
+    "8.14"
+  ],
+  "description": "Globex products are 3, 7 and 8; only 8 is in team 10.",
+  "expected_ids": [
+    8
+  ],
+  "expected_ignored": [],
+  "id": "search/relation-field-search",
+  "input": "../input.json",
+  "kind": "search",
+  "seed": "../seed.sql",
+  "spec": {
+    "allowlist": [
+      "name",
+      "sku",
+      "brand.name"
+    ],
+    "enabled": true,
+    "fields": [
+      "name",
+      "sku"
+    ],
+    "normalize": {
+      "sku": "alnum_upper"
+    },
+    "relations": [
+      {
+        "fields": [
+          "name"
+        ],
+        "path": "brand"
+      },
+      {
+        "fields": [
+          "code"
+        ],
+        "path": "variants"
+      }
+    ]
+  },
+  "title": "search[relation.field] searches through the relation inside the actor scope",
+  "url": "/products?search[brand.name]=glob"
+}

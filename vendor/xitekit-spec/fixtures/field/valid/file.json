@@ -1,0 +1,18 @@
+{
+  "accept": [
+    "application/pdf",
+    ".csv"
+  ],
+  "existing": [
+    {
+      "id": 7,
+      "mime": "application/pdf",
+      "name": "report.pdf",
+      "size": 2048,
+      "url": "/media/7/report.pdf"
+    }
+  ],
+  "maxSize": 1048576,
+  "name": "attachment",
+  "type": "file"
+}

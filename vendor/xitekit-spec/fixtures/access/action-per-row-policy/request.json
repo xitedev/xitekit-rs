@@ -1,0 +1,42 @@
+{
+  "steps": [
+    {
+      "id": "list",
+      "method": "GET",
+      "url": "/items?sort=id"
+    },
+    {
+      "body": {
+        "rowKey": 2
+      },
+      "id": "publish-published",
+      "method": "POST",
+      "url": "/_xk/table/items/buttons/publish"
+    },
+    {
+      "body": {
+        "rowKey": 3
+      },
+      "id": "publish-foreign",
+      "method": "POST",
+      "url": "/_xk/table/items/buttons/publish"
+    },
+    {
+      "body": {
+        "op": "all"
+      },
+      "id": "select-all",
+      "method": "POST",
+      "url": "/_xk/table/items/selection"
+    },
+    {
+      "body": {
+        "background": false,
+        "fields": {}
+      },
+      "id": "run",
+      "method": "POST",
+      "url": "/_xk/table/items/actions/publish-selected"
+    }
+  ]
+}

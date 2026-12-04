@@ -1,0 +1,8 @@
+{
+  "component": "OrderProgressCell",
+  "name": "progress",
+  "props": {
+    "steps": 4
+  },
+  "type": "component"
+}

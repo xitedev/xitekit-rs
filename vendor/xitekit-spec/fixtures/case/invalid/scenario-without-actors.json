@@ -1,0 +1,11 @@
+{
+  "$v": 1,
+  "clock": "2026-12-04T12:00:00Z",
+  "contract": [
+    "6a.1"
+  ],
+  "id": "access/x",
+  "kind": "scenario",
+  "subject": "table",
+  "title": "x"
+}

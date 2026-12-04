@@ -1,0 +1,161 @@
+{
+  "$v": 1,
+  "contract": [
+    "8.13"
+  ],
+  "data": {
+    "iso4217": "2026-09-17"
+  },
+  "description": "Exact decimal arithmetic; the result is rounded once, half to even, and negative zero becomes zero.",
+  "id": "money/divide",
+  "kind": "money",
+  "title": "Division rounds HALF_EVEN to the currency scale",
+  "vectors": [
+    {
+      "expected": {
+        "amount": "3.33",
+        "currency": "USD"
+      },
+      "input": {
+        "by": 3,
+        "money": {
+          "amount": "10.00",
+          "currency": "USD"
+        }
+      },
+      "op": "divide"
+    },
+    {
+      "expected": {
+        "amount": "2.50",
+        "currency": "USD"
+      },
+      "input": {
+        "by": 4,
+        "money": {
+          "amount": "10.00",
+          "currency": "USD"
+        }
+      },
+      "op": "divide"
+    },
+    {
+      "expected": {
+        "amount": "0.02",
+        "currency": "USD"
+      },
+      "input": {
+        "by": 2,
+        "money": {
+          "amount": "0.05",
+          "currency": "USD"
+        }
+      },
+      "note": "0.025 rounds to even",
+      "op": "divide"
+    },
+    {
+      "expected": {
+        "amount": "0.08",
+        "currency": "USD"
+      },
+      "input": {
+        "by": 2,
+        "money": {
+          "amount": "0.15",
+          "currency": "USD"
+        }
+      },
+      "note": "0.075 rounds to even",
+      "op": "divide"
+    },
+    {
+      "expected": {
+        "amount": "-0.02",
+        "currency": "USD"
+      },
+      "input": {
+        "by": 2,
+        "money": {
+          "amount": "-0.05",
+          "currency": "USD"
+        }
+      },
+      "op": "divide"
+    },
+    {
+      "expected": {
+        "amount": "0.00",
+        "currency": "USD"
+      },
+      "input": {
+        "by": 2,
+        "money": {
+          "amount": "-0.01",
+          "currency": "USD"
+        }
+      },
+      "note": "no negative zero",
+      "op": "divide"
+    },
+    {
+      "expected": {
+        "amount": "12",
+        "currency": "JPY"
+      },
+      "input": {
+        "by": 8,
+        "money": {
+          "amount": "100",
+          "currency": "JPY"
+        }
+      },
+      "note": "12.5 rounds to even",
+      "op": "divide"
+    },
+    {
+      "expected": {
+        "amount": "0.333",
+        "currency": "BHD"
+      },
+      "input": {
+        "by": 3,
+        "money": {
+          "amount": "1.000",
+          "currency": "BHD"
+        }
+      },
+      "op": "divide"
+    },
+    {
+      "expected": {
+        "amount": "3.33",
+        "currency": "HUF"
+      },
+      "input": {
+        "by": 3,
+        "money": {
+          "amount": "10.00",
+          "currency": "HUF"
+        }
+      },
+      "note": "ISO scale 2, not CLDR 0",
+      "op": "divide"
+    },
+    {
+      "expected": {
+        "amount": "0.333",
+        "currency": "IQD"
+      },
+      "input": {
+        "by": 3,
+        "money": {
+          "amount": "1.000",
+          "currency": "IQD"
+        }
+      },
+      "note": "ISO scale 3, not CLDR 0",
+      "op": "divide"
+    }
+  ]
+}

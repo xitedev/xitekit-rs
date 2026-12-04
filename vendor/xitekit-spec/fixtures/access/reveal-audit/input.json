@@ -1,0 +1,65 @@
+{
+  "$v": 1,
+  "resource": {
+    "key": "id",
+    "label": "name",
+    "name": "items",
+    "table": "items",
+    "updatedAt": "updated_at"
+  },
+  "scope": {
+    "bypass": "items.view_any",
+    "where": [
+      {
+        "actor": "team_id",
+        "column": "team_id"
+      }
+    ]
+  },
+  "table": {
+    "columns": [
+      {
+        "format": "id",
+        "name": "id",
+        "sortable": true,
+        "title": "ID",
+        "type": "text"
+      },
+      {
+        "name": "name",
+        "sortable": true,
+        "title": "Name",
+        "type": "text"
+      },
+      {
+        "filterable": true,
+        "format": "phone",
+        "name": "phone",
+        "searchable": true,
+        "sensitive": {
+          "mask": {
+            "keep": 4,
+            "kind": "phone"
+          },
+          "reveal": "items.phone.reveal",
+          "unmask": "items.phone.unmask"
+        },
+        "sortable": true,
+        "title": "Phone",
+        "type": "text"
+      }
+    ],
+    "endpoint": "/_xk/table/items",
+    "id": "items",
+    "perPage": 25,
+    "sort": {
+      "allowed": [
+        "id",
+        "name"
+      ],
+      "default": "id"
+    },
+    "title": "Items",
+    "url": "/items"
+  }
+}

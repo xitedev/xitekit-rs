@@ -1,0 +1,9 @@
+{
+  "steps": [
+    {
+      "id": "a",
+      "method": "PATCH",
+      "url": "/x"
+    }
+  ]
+}

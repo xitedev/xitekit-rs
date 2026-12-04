@@ -1,0 +1,50 @@
+{
+  "effects": {
+    "audit": [
+      {
+        "action": "reveal",
+        "actor": 1,
+        "at": "2026-12-04T12:00:00Z",
+        "column": "phone",
+        "key": 1,
+        "resource": "items"
+      },
+      {
+        "action": "reveal",
+        "actor": 1,
+        "at": "2026-12-04T12:00:00Z",
+        "column": "phone",
+        "key": 3,
+        "resource": "items"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "body": {
+        "value": {
+          "country": "UA",
+          "number": "+380501234567"
+        }
+      },
+      "id": "own-row",
+      "schema": "reveal.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "value": {
+          "country": "US",
+          "number": "+12025550188"
+        }
+      },
+      "id": "foreign-row",
+      "schema": "reveal.schema.json",
+      "status": 200
+    },
+    {
+      "id": "plain-column",
+      "status": 404
+    }
+  ]
+}

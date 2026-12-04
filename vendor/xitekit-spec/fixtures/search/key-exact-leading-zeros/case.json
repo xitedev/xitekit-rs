@@ -1,0 +1,25 @@
+{
+  "$v": 1,
+  "actors": "../actor.json",
+  "contract": [
+    "8.14"
+  ],
+  "description": "A digits-only fragment is read as an unsigned decimal integer; leading zeros are ignored.",
+  "expected_ids": [
+    7
+  ],
+  "expected_ignored": [],
+  "id": "search/key-exact-leading-zeros",
+  "input": "../input.json",
+  "kind": "search",
+  "seed": "../seed.sql",
+  "spec": {
+    "enabled": true,
+    "fields": [
+      "name"
+    ],
+    "keyExact": true
+  },
+  "title": "keyExact compares the numeric value: 007 is key 7",
+  "url": "/products?search=007"
+}

@@ -1,0 +1,25 @@
+{
+  "$v": 1,
+  "actors": "../actor.json",
+  "contract": [
+    "8.14"
+  ],
+  "description": "Every LIKE in every mode carries ESCAPE '\\'. SQLite has no default escape character, so without the clause the pattern spare\\_part would match nothing there while MySQL matches Spare_part.",
+  "expected_ids": [
+    7
+  ],
+  "expected_ignored": [],
+  "id": "search/strict-escape",
+  "input": "../input.json",
+  "kind": "search",
+  "seed": "../seed.sql",
+  "spec": {
+    "enabled": true,
+    "fields": [
+      "name"
+    ],
+    "strictToggle": true
+  },
+  "title": "Strict LIKE uses ESCAPE '\\': \\_ is a literal underscore",
+  "url": "/products?search=spare%5C_part&strict=1"
+}

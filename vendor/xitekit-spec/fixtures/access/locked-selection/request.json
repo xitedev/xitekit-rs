@@ -1,0 +1,59 @@
+{
+  "steps": [
+    {
+      "body": {
+        "keys": [
+          1,
+          3
+        ],
+        "op": "add"
+      },
+      "id": "add",
+      "method": "POST",
+      "url": "/_xk/table/items/selection"
+    },
+    {
+      "body": {
+        "keys": [
+          3
+        ],
+        "op": "remove"
+      },
+      "id": "remove",
+      "method": "POST",
+      "url": "/_xk/table/items/selection"
+    },
+    {
+      "body": {
+        "background": false,
+        "fields": {},
+        "filter": {
+          "team_id": 20
+        },
+        "keys": [
+          3,
+          6
+        ]
+      },
+      "id": "run-forged",
+      "method": "POST",
+      "url": "/_xk/table/items/actions/archive"
+    },
+    {
+      "body": {
+        "op": "all"
+      },
+      "id": "all",
+      "method": "POST",
+      "url": "/_xk/table/items/selection"
+    },
+    {
+      "body": {
+        "op": "clear"
+      },
+      "id": "clear",
+      "method": "POST",
+      "url": "/_xk/table/items/selection"
+    }
+  ]
+}

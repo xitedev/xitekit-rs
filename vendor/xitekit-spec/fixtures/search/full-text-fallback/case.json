@@ -1,0 +1,28 @@
+{
+  "$v": 1,
+  "actors": "../actor.json",
+  "contract": [
+    "8.14"
+  ],
+  "description": "mysql, mariadb and pgsql may use a full-text index; the SQLite reference uses %term%.",
+  "expected_ids": [
+    2,
+    8
+  ],
+  "expected_ignored": [],
+  "id": "search/full-text-fallback",
+  "input": "../input.json",
+  "kind": "search",
+  "seed": "../seed.sql",
+  "spec": {
+    "enabled": true,
+    "fields": [
+      "name"
+    ],
+    "strategy": {
+      "name": "full_text"
+    }
+  },
+  "title": "full_text falls back to like on sqlite",
+  "url": "/products?search=rocket"
+}

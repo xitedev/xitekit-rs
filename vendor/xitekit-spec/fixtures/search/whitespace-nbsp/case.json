@@ -1,0 +1,47 @@
+{
+  "$v": 1,
+  "actors": "../actor.json",
+  "contract": [
+    "8.14"
+  ],
+  "description": "Tokens are split on Unicode White_Space, which includes U+00A0. PHP needs preg_split with the u flag; Rust split_whitespace agrees.",
+  "expected_ids": [
+    3
+  ],
+  "expected_ignored": [],
+  "id": "search/whitespace-nbsp",
+  "input": "../input.json",
+  "kind": "search",
+  "seed": "../seed.sql",
+  "spec": {
+    "allowlist": [
+      "name",
+      "sku",
+      "brand.name"
+    ],
+    "enabled": true,
+    "fields": [
+      "name",
+      "sku"
+    ],
+    "normalize": {
+      "sku": "alnum_upper"
+    },
+    "relations": [
+      {
+        "fields": [
+          "name"
+        ],
+        "path": "brand"
+      },
+      {
+        "fields": [
+          "code"
+        ],
+        "path": "variants"
+      }
+    ]
+  },
+  "title": "U+00A0 separates tokens (Unicode White_Space)",
+  "url": "/products?search=globex%C2%A0blue"
+}

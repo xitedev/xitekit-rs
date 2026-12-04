@@ -1,0 +1,9 @@
+{
+  "steps": [
+    {
+      "id": "a",
+      "method": "GET",
+      "url": "https://example.com/x"
+    }
+  ]
+}

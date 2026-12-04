@@ -1,0 +1,5 @@
+{
+  "addLabel": "Add alias",
+  "name": "aliases",
+  "type": "text_list"
+}

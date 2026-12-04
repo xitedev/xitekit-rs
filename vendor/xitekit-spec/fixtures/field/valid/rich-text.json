@@ -1,0 +1,10 @@
+{
+  "minHeight": 200,
+  "name": "body",
+  "toolbar": [
+    "bold",
+    "italic",
+    "link"
+  ],
+  "type": "rich_text"
+}

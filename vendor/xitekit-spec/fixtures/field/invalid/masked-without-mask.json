@@ -1,0 +1,6 @@
+{
+  "masked": true,
+  "name": "phone",
+  "readonly": true,
+  "type": "text"
+}

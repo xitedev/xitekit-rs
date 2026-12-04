@@ -1,0 +1,96 @@
+{
+  "meta": {
+    "filters": {},
+    "ignored": [
+      {
+        "param": "filter",
+        "reason": "unknown",
+        "value": "status:draft;team_id:20"
+      }
+    ],
+    "lastPage": 1,
+    "page": 1,
+    "perPage": 25,
+    "search": {
+      "fields": {},
+      "strict": false,
+      "term": ""
+    },
+    "sort": "id",
+    "total": 3
+  },
+  "rows": [
+    {
+      "cells": {
+        "cost": {
+          "format": "money",
+          "formatted": "$12.50",
+          "v": {
+            "amount": "12.50",
+            "currency": "USD"
+          }
+        },
+        "id": {
+          "v": 1
+        },
+        "name": {
+          "v": "Alpha Widget"
+        },
+        "status": {
+          "color": "gray",
+          "text": "Draft",
+          "v": "draft"
+        }
+      },
+      "key": 1
+    },
+    {
+      "cells": {
+        "cost": {
+          "format": "money",
+          "formatted": "$99.00",
+          "v": {
+            "amount": "99.00",
+            "currency": "USD"
+          }
+        },
+        "id": {
+          "v": 2
+        },
+        "name": {
+          "v": "Beta Gadget"
+        },
+        "status": {
+          "color": "success",
+          "text": "Published",
+          "v": "published"
+        }
+      },
+      "key": 2
+    },
+    {
+      "cells": {
+        "cost": {
+          "format": "money",
+          "formatted": "¥1,200",
+          "v": {
+            "amount": "1200",
+            "currency": "JPY"
+          }
+        },
+        "id": {
+          "v": 5
+        },
+        "name": {
+          "v": "Epsilon Kit"
+        },
+        "status": {
+          "color": "warning",
+          "text": "Archived",
+          "v": "archived"
+        }
+      },
+      "key": 5
+    }
+  ]
+}

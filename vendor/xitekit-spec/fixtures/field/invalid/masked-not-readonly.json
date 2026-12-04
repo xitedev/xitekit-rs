@@ -1,0 +1,9 @@
+{
+  "mask": {
+    "keep": 4,
+    "kind": "phone"
+  },
+  "masked": true,
+  "name": "phone",
+  "type": "text"
+}

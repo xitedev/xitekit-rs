@@ -1,0 +1,6 @@
+{
+  "fields": {},
+  "filter": {
+    "status": "draft"
+  }
+}

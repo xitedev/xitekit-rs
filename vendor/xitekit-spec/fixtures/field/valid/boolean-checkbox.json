@@ -1,0 +1,6 @@
+{
+  "name": "accept_terms",
+  "required": true,
+  "type": "boolean",
+  "variant": "checkbox"
+}

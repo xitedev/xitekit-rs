@@ -1,0 +1,49 @@
+{
+  "$v": 1,
+  "actors": "../actor.json",
+  "contract": [
+    "8.14"
+  ],
+  "description": "No automatic %, no tokens, no relations, no normalizers; wildcards in the term are honoured.",
+  "expected_ids": [
+    1,
+    2
+  ],
+  "expected_ignored": [],
+  "id": "search/strict",
+  "input": "../input.json",
+  "kind": "search",
+  "seed": "../seed.sql",
+  "spec": {
+    "allowlist": [
+      "name",
+      "sku",
+      "brand.name"
+    ],
+    "enabled": true,
+    "fields": [
+      "name",
+      "sku"
+    ],
+    "normalize": {
+      "sku": "alnum_upper"
+    },
+    "relations": [
+      {
+        "fields": [
+          "name"
+        ],
+        "path": "brand"
+      },
+      {
+        "fields": [
+          "code"
+        ],
+        "path": "variants"
+      }
+    ],
+    "strictToggle": true
+  },
+  "title": "strict=1 uses the term as a LIKE pattern on root fields only",
+  "url": "/products?search=acme%25&strict=1"
+}

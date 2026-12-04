@@ -1,0 +1,32 @@
+{
+  "$v": 1,
+  "actors": [
+    "admin",
+    "manager",
+    "readonly"
+  ],
+  "clock": "2026-12-04T12:00:00Z",
+  "contract": [
+    "8.3.2",
+    "6a.7"
+  ],
+  "description": "Reorder calls are authorized per model and scope on every call. up and down swap with the neighbour inside the actor scope, so the manager's down on item 1 swaps with item 2 (team 10), while the admin's swaps with item 3. An order call that names a row outside the scope is 404 and changes nothing, even when the other keys are allowed. Without the reorder ability an in-scope call is 403. effects.db holds the final positions.",
+  "id": "access/reorder-policy",
+  "kind": "scenario",
+  "leaks": [
+    {
+      "actors": [
+        "manager",
+        "readonly"
+      ],
+      "reason": "foreign rows never reach the client",
+      "values": [
+        "Gamma Tool",
+        "Delta Part",
+        "Zeta Set"
+      ]
+    }
+  ],
+  "subject": "table",
+  "title": "Reorder, moveUp and moveDown check policy and scope per call"
+}

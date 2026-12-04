@@ -1,0 +1,16 @@
+{
+  "inline": true,
+  "name": "plan",
+  "options": [
+    {
+      "label": "Basic",
+      "value": "basic"
+    },
+    {
+      "disabled": true,
+      "label": "Pro",
+      "value": "pro"
+    }
+  ],
+  "type": "radio"
+}

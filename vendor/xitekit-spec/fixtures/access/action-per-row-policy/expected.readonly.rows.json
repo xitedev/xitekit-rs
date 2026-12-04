@@ -1,0 +1,73 @@
+{
+  "meta": {
+    "filters": {},
+    "ignored": [],
+    "lastPage": 1,
+    "page": 1,
+    "perPage": 25,
+    "search": {
+      "fields": {},
+      "strict": false,
+      "term": ""
+    },
+    "selection": {
+      "count": 0,
+      "showSelected": false
+    },
+    "sort": "id",
+    "total": 3
+  },
+  "rows": [
+    {
+      "cells": {
+        "id": {
+          "v": 1
+        },
+        "name": {
+          "v": "Alpha Widget"
+        },
+        "status": {
+          "color": "gray",
+          "text": "Draft",
+          "v": "draft"
+        }
+      },
+      "key": 1,
+      "selectable": true
+    },
+    {
+      "cells": {
+        "id": {
+          "v": 2
+        },
+        "name": {
+          "v": "Beta Gadget"
+        },
+        "status": {
+          "color": "success",
+          "text": "Published",
+          "v": "published"
+        }
+      },
+      "key": 2,
+      "selectable": true
+    },
+    {
+      "cells": {
+        "id": {
+          "v": 5
+        },
+        "name": {
+          "v": "Epsilon Kit"
+        },
+        "status": {
+          "color": "warning",
+          "text": "Archived",
+          "v": "archived"
+        }
+      },
+      "key": 5,
+      "selectable": true
+    }
+  ]
+}

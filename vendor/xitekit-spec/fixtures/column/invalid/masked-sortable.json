@@ -1,0 +1,10 @@
+{
+  "mask": {
+    "keep": 4,
+    "kind": "phone"
+  },
+  "masked": true,
+  "name": "phone",
+  "sortable": true,
+  "type": "text"
+}

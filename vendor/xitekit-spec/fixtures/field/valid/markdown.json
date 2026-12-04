@@ -1,0 +1,17 @@
+{
+  "height": 300,
+  "initialEditType": "markdown",
+  "name": "readme",
+  "previewStyle": "tab",
+  "toolbarItems": [
+    [
+      "heading",
+      "bold"
+    ],
+    [
+      "ul",
+      "ol"
+    ]
+  ],
+  "type": "markdown"
+}

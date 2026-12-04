@@ -1,0 +1,558 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.2.0-alpha.0/schema/case-input.schema.json",
+  "title": "CaseInput",
+  "description": "Language-neutral DSL `input.json` of a conformance case (§7): the resource, its row scope, and the table and/or form as a backend would declare them, including server-only rules (abilities, masks, per-row policies) that never reach the client. Abilities are plain strings matched against `actor.json` abilities.",
+  "type": "object",
+  "required": [
+    "$v",
+    "resource"
+  ],
+  "properties": {
+    "$v": {
+      "$ref": "common.schema.json#/$defs/schemaVersion"
+    },
+    "resource": {
+      "$ref": "#/$defs/resource"
+    },
+    "scope": {
+      "$ref": "#/$defs/scope"
+    },
+    "table": {
+      "$ref": "#/$defs/table"
+    },
+    "form": {
+      "$ref": "#/$defs/form"
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "ability": {
+      "title": "Ability",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$"
+    },
+    "resource": {
+      "title": "CaseResource",
+      "type": "object",
+      "required": [
+        "name",
+        "table",
+        "key"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "common.schema.json#/$defs/identifier"
+        },
+        "table": {
+          "$ref": "common.schema.json#/$defs/name"
+        },
+        "key": {
+          "$ref": "common.schema.json#/$defs/name"
+        },
+        "label": {
+          "description": "Column used as the model label.",
+          "$ref": "common.schema.json#/$defs/name"
+        },
+        "updatedAt": {
+          "description": "Column used as the optimistic-lock token.",
+          "$ref": "common.schema.json#/$defs/name"
+        },
+        "relations": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "common.schema.json#/$defs/name"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/relation"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "relation": {
+      "title": "CaseRelation",
+      "description": "`belongs_to`: `<base>.<foreignKey> = <table>.<ownerKey>`. `has_many`: `<table>.<foreignKey> = <base>.<key>`.",
+      "type": "object",
+      "required": [
+        "kind",
+        "table",
+        "foreignKey"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "belongs_to",
+            "has_many"
+          ]
+        },
+        "table": {
+          "$ref": "common.schema.json#/$defs/name"
+        },
+        "foreignKey": {
+          "$ref": "common.schema.json#/$defs/name"
+        },
+        "ownerKey": {
+          "$ref": "common.schema.json#/$defs/name"
+        }
+      },
+      "additionalProperties": false
+    },
+    "scope": {
+      "title": "CaseScope",
+      "description": "Row scope applied to every read and write. Actors holding `bypass` see every row; everyone else sees rows where each `where` column equals the actor attribute.",
+      "type": "object",
+      "required": [
+        "where"
+      ],
+      "properties": {
+        "bypass": {
+          "$ref": "#/$defs/ability"
+        },
+        "where": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "column",
+              "actor"
+            ],
+            "properties": {
+              "column": {
+                "$ref": "common.schema.json#/$defs/name"
+              },
+              "actor": {
+                "description": "Attribute of the actor (`id` or a key of `attributes`).",
+                "$ref": "common.schema.json#/$defs/name"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "sensitive": {
+      "title": "CaseSensitive",
+      "description": "Sensitive value: masked with `mask` unless the actor holds `unmask`; `reveal` allows `POST reveal` for masked actors.",
+      "type": "object",
+      "required": [
+        "mask"
+      ],
+      "properties": {
+        "mask": {
+          "$ref": "common.schema.json#/$defs/mask"
+        },
+        "unmask": {
+          "$ref": "#/$defs/ability"
+        },
+        "reveal": {
+          "$ref": "#/$defs/ability"
+        }
+      },
+      "additionalProperties": false
+    },
+    "condition": {
+      "title": "CaseCondition",
+      "description": "Row condition: column equals one of the values.",
+      "type": "object",
+      "required": [
+        "column",
+        "in"
+      ],
+      "properties": {
+        "column": {
+          "$ref": "common.schema.json#/$defs/name"
+        },
+        "in": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": [
+              "string",
+              "integer",
+              "boolean",
+              "null"
+            ]
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "column": {
+      "title": "CaseColumn",
+      "type": "object",
+      "required": [
+        "name",
+        "type"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "common.schema.json#/$defs/name"
+        },
+        "type": {
+          "enum": [
+            "text",
+            "badge",
+            "relation",
+            "media",
+            "link",
+            "stack",
+            "actions",
+            "checkbox",
+            "drag_handle",
+            "component"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "source": {
+          "description": "Database column or relation path; defaults to `name`.",
+          "$ref": "common.schema.json#/$defs/path"
+        },
+        "currency": {
+          "description": "`format: money`: column holding the currency code.",
+          "$ref": "common.schema.json#/$defs/name"
+        },
+        "format": {
+          "$ref": "column.schema.json#/$defs/format"
+        },
+        "sortable": {
+          "type": "boolean"
+        },
+        "filterable": {
+          "type": "boolean"
+        },
+        "searchable": {
+          "type": "boolean"
+        },
+        "see": {
+          "description": "Ability required to see the column; without it the column is absent everywhere.",
+          "$ref": "#/$defs/ability"
+        },
+        "sensitive": {
+          "$ref": "#/$defs/sensitive"
+        },
+        "colors": {
+          "description": "`badge`: color token per raw value.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "common.schema.json#/$defs/color"
+          }
+        },
+        "labels": {
+          "description": "`badge`: display text per raw value.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "filter": {
+      "title": "CaseFilter",
+      "type": "object",
+      "required": [
+        "name",
+        "type",
+        "strategy"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "common.schema.json#/$defs/name"
+        },
+        "type": {
+          "enum": [
+            "text",
+            "number",
+            "boolean",
+            "select",
+            "async_select",
+            "date",
+            "date_range",
+            "number_range"
+          ]
+        },
+        "column": {
+          "$ref": "common.schema.json#/$defs/name"
+        },
+        "strategy": {
+          "enum": [
+            "exact",
+            "prefix",
+            "in",
+            "range",
+            "custom"
+          ]
+        },
+        "see": {
+          "$ref": "#/$defs/ability"
+        },
+        "title": {
+          "description": "Filter title; defaults to the title of the column with the same name.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "command": {
+      "title": "CaseCommand",
+      "description": "Command with its server policy. `ability` is checked on every call; `rows` must hold for each affected row (per-row policy, §8.3.2); `effect` is the update applied to each allowed row.",
+      "type": "object",
+      "required": [
+        "key",
+        "scope",
+        "kind",
+        "title",
+        "ability"
+      ],
+      "properties": {
+        "key": {
+          "type": "string",
+          "pattern": "^[a-z][a-zA-Z0-9_-]*$"
+        },
+        "scope": {
+          "enum": [
+            "global",
+            "row",
+            "bulk"
+          ]
+        },
+        "kind": {
+          "enum": [
+            "link",
+            "modal",
+            "action"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "ability": {
+          "$ref": "#/$defs/ability"
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/condition"
+          }
+        },
+        "effect": {
+          "type": "object",
+          "required": [
+            "set"
+          ],
+          "properties": {
+            "set": {
+              "type": "object",
+              "propertyNames": {
+                "$ref": "common.schema.json#/$defs/name"
+              },
+              "additionalProperties": {
+                "type": [
+                  "string",
+                  "integer",
+                  "boolean",
+                  "null"
+                ]
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "table": {
+      "title": "CaseTable",
+      "type": "object",
+      "required": [
+        "id",
+        "endpoint",
+        "columns"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "common.schema.json#/$defs/identifier"
+        },
+        "title": {
+          "type": "string"
+        },
+        "endpoint": {
+          "$ref": "common.schema.json#/$defs/endpoint"
+        },
+        "url": {
+          "description": "Page URL that serves the table.",
+          "$ref": "common.schema.json#/$defs/endpoint"
+        },
+        "columns": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/column"
+          }
+        },
+        "filters": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/filter"
+          }
+        },
+        "search": {
+          "$ref": "search.schema.json"
+        },
+        "sort": {
+          "$ref": "table.schema.json#/$defs/sort"
+        },
+        "perPage": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "selectable": {
+          "type": "boolean"
+        },
+        "commands": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/command"
+          }
+        },
+        "reorder": {
+          "description": "Row reordering (`drag_handle`, moveUp, moveDown): the integer `column` that holds the order and the `ability` checked on every reorder call. Calls are authorized per model and scope (§8.3.2).",
+          "type": "object",
+          "required": [
+            "column",
+            "ability"
+          ],
+          "properties": {
+            "column": {
+              "$ref": "common.schema.json#/$defs/name"
+            },
+            "ability": {
+              "$ref": "#/$defs/ability"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "formField": {
+      "title": "CaseFormField",
+      "type": "object",
+      "required": [
+        "name",
+        "type"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "common.schema.json#/$defs/name"
+        },
+        "type": {
+          "type": "string",
+          "pattern": "^[a-z_]+$"
+        },
+        "label": {
+          "type": "string"
+        },
+        "inputType": {
+          "type": "string"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/option"
+          }
+        },
+        "see": {
+          "description": "Ability required to see the field; without it the field is absent.",
+          "$ref": "#/$defs/ability"
+        },
+        "update": {
+          "description": "Ability required to edit; without it the field is `readonly: true`.",
+          "$ref": "#/$defs/ability"
+        },
+        "sensitive": {
+          "$ref": "#/$defs/sensitive"
+        },
+        "visibleWhen": {
+          "description": "displayIf: the field is visible only when another field's value is in the list.",
+          "type": "object",
+          "required": [
+            "field",
+            "in"
+          ],
+          "properties": {
+            "field": {
+              "$ref": "common.schema.json#/$defs/name"
+            },
+            "in": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": [
+                  "string",
+                  "integer",
+                  "boolean"
+                ]
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "dependsOn": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/name"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "form": {
+      "title": "CaseForm",
+      "type": "object",
+      "required": [
+        "id",
+        "endpoint",
+        "mode",
+        "fields"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "common.schema.json#/$defs/identifier"
+        },
+        "title": {
+          "type": "string"
+        },
+        "endpoint": {
+          "$ref": "common.schema.json#/$defs/endpoint"
+        },
+        "mode": {
+          "enum": [
+            "modal",
+            "page"
+          ]
+        },
+        "save": {
+          "description": "Ability required to save.",
+          "$ref": "#/$defs/ability"
+        },
+        "fields": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/formField"
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

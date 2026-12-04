@@ -1,0 +1,12 @@
+{
+  "mask": {
+    "keep": 4,
+    "kind": "phone"
+  },
+  "masked": true,
+  "name": "phone",
+  "readonly": true,
+  "revealable": true,
+  "sensitive": true,
+  "type": "phone"
+}

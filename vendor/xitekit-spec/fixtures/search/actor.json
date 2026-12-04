@@ -1,0 +1,34 @@
+{
+  "admin": {
+    "abilities": [
+      "products.view",
+      "products.view_any",
+      "products.note.view"
+    ],
+    "attributes": {
+      "team_id": 10
+    },
+    "email": "admin@example.com",
+    "id": 1,
+    "locale": "en",
+    "name": "Admin User",
+    "roles": [
+      "admin"
+    ]
+  },
+  "manager": {
+    "abilities": [
+      "products.view"
+    ],
+    "attributes": {
+      "team_id": 10
+    },
+    "email": "manager@example.com",
+    "id": 2,
+    "locale": "en",
+    "name": "Manager User",
+    "roles": [
+      "manager"
+    ]
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "effects": {
+    "db": {
+      "items": [
+        {
+          "id": 1,
+          "internal_code": "ZZ-999",
+          "name": "Alpha Prime",
+          "phone": "+12025550177",
+          "status": "published"
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "bodyFile": "expected.admin.schema.json",
+      "id": "open",
+      "schema": "form.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "model": {
+          "key": 1,
+          "label": "Alpha Prime",
+          "updatedAt": "2026-12-04T12:00:00Z"
+        },
+        "status": "updated"
+      },
+      "id": "save",
+      "schema": "form.schema.json#/$defs/saveResponse",
+      "status": 200
+    }
+  ]
+}

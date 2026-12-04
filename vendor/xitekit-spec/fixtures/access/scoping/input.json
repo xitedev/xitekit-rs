@@ -1,0 +1,84 @@
+{
+  "$v": 1,
+  "resource": {
+    "key": "id",
+    "label": "name",
+    "name": "items",
+    "table": "items",
+    "updatedAt": "updated_at"
+  },
+  "scope": {
+    "bypass": "items.view_any",
+    "where": [
+      {
+        "actor": "team_id",
+        "column": "team_id"
+      }
+    ]
+  },
+  "table": {
+    "columns": [
+      {
+        "format": "id",
+        "name": "id",
+        "sortable": true,
+        "title": "ID",
+        "type": "text"
+      },
+      {
+        "name": "name",
+        "sortable": true,
+        "title": "Name",
+        "type": "text"
+      },
+      {
+        "colors": {
+          "archived": "warning",
+          "draft": "gray",
+          "published": "success"
+        },
+        "filterable": true,
+        "labels": {
+          "archived": "Archived",
+          "draft": "Draft",
+          "published": "Published"
+        },
+        "name": "status",
+        "sortable": true,
+        "title": "Status",
+        "type": "badge"
+      },
+      {
+        "currency": "cost_currency",
+        "format": "money",
+        "name": "cost",
+        "sortable": true,
+        "source": "cost_amount",
+        "title": "Cost",
+        "type": "text"
+      }
+    ],
+    "endpoint": "/_xk/table/items",
+    "filters": [
+      {
+        "column": "status",
+        "name": "status",
+        "strategy": "exact",
+        "type": "select"
+      }
+    ],
+    "id": "items",
+    "perPage": 25,
+    "sort": {
+      "allowed": [
+        "id",
+        "name",
+        "status",
+        "cost"
+      ],
+      "default": "id"
+    },
+    "title": "Items",
+    "url": "/items"
+  }
+}

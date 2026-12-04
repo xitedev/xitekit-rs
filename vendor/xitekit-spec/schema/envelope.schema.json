@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.2.0-alpha.0/schema/envelope.schema.json",
+  "title": "Inertia page envelope",
+  "description": "Minimal Inertia page object. The four core keys are required; additional protocol fields are allowed so later optional keys can be added without a breaking bump.",
+  "type": "object",
+  "required": [
+    "component",
+    "props",
+    "url",
+    "version"
+  ],
+  "properties": {
+    "component": {
+      "description": "Page component name resolved by the frontend adapter.",
+      "minLength": 1,
+      "type": "string"
+    },
+    "props": {
+      "description": "Page props. Their shape is defined by the page, not by this envelope.",
+      "type": "object"
+    },
+    "url": {
+      "description": "Request path and query as seen by Inertia. Not required to be an absolute URI.",
+      "minLength": 1,
+      "type": "string"
+    },
+    "version": {
+      "description": "Asset version used for stale-response detection. Empty string means unversioned.",
+      "type": "string"
+    }
+  }
+}

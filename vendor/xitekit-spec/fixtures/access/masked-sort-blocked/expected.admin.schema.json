@@ -1,0 +1,70 @@
+{
+  "$v": 1,
+  "actions": [],
+  "buttons": {
+    "global": [],
+    "row": []
+  },
+  "columns": [
+    {
+      "format": "id",
+      "name": "id",
+      "sortable": true,
+      "title": "ID",
+      "type": "text"
+    },
+    {
+      "name": "name",
+      "sortable": true,
+      "title": "Name",
+      "type": "text"
+    },
+    {
+      "filterable": true,
+      "format": "phone",
+      "name": "phone",
+      "searchable": true,
+      "sortable": true,
+      "title": "Phone",
+      "type": "text"
+    }
+  ],
+  "endpoint": "/_xk/table/items",
+  "filters": [
+    {
+      "name": "phone",
+      "strategy": "exact",
+      "title": "Phone",
+      "type": "text"
+    }
+  ],
+  "id": "items",
+  "kind": "table",
+  "pagination": {
+    "perPage": 25
+  },
+  "search": {
+    "allowlist": [
+      "name",
+      "phone"
+    ],
+    "enabled": true,
+    "fields": [
+      "name",
+      "phone"
+    ],
+    "normalize": {
+      "phone": "digits"
+    }
+  },
+  "selectable": false,
+  "sort": {
+    "allowed": [
+      "id",
+      "name",
+      "phone"
+    ],
+    "default": "id"
+  },
+  "title": "Items"
+}

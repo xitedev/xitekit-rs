@@ -1,0 +1,11 @@
+{
+  "icon": "heroicon-o-pencil",
+  "key": "edit",
+  "kind": "modal",
+  "modal": {
+    "form": "admin.items.edit-form",
+    "mode": "modal"
+  },
+  "scope": "row",
+  "title": "Edit"
+}

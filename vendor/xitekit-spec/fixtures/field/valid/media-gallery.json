@@ -1,0 +1,7 @@
+{
+  "collection": "photos",
+  "maxFiles": 10,
+  "name": "photos",
+  "sortable": true,
+  "type": "media_gallery"
+}

@@ -1,0 +1,513 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.2.0-alpha.0/schema/common.schema.json",
+  "title": "Common",
+  "description": "Container for shared definitions referenced by the other schemas. Validate against a `$defs` entry, not the root.",
+  "$defs": {
+    "schemaVersion": {
+      "title": "SchemaVersion",
+      "description": "Contract generation marker `$v`. Breaking wire changes move to `$v: 2` with a new fixture branch.",
+      "type": "integer",
+      "const": 1
+    },
+    "key": {
+      "title": "Key",
+      "description": "Primary key of a row or model as the server exposes it.",
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 191
+        }
+      ]
+    },
+    "name": {
+      "title": "Name",
+      "description": "Column, field, filter or attribute name.",
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+      "maxLength": 128
+    },
+    "path": {
+      "title": "Path",
+      "description": "Dotted attribute path: a name, or a relation path such as `brand.name`.",
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$",
+      "maxLength": 255
+    },
+    "identifier": {
+      "title": "Identifier",
+      "description": "Stable id of a table, form, menu entry or command, e.g. `admin.items.edit-form`.",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_.-]*$",
+      "maxLength": 191
+    },
+    "componentName": {
+      "title": "ComponentName",
+      "description": "Name of a client component registered in the renderer (`registerColumn`, `registerField`). Never markup.",
+      "type": "string",
+      "pattern": "^[A-Z][A-Za-z0-9]*$",
+      "maxLength": 128
+    },
+    "href": {
+      "title": "Href",
+      "description": "Server-resolved link. Only app-relative paths, query or fragment references, http(s), mailto: and tel: are allowed; script-capable schemes and protocol-relative `//host` (or `/\\host`) are rejected.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2048,
+      "pattern": "^(/(?![/\\\\])|\\?|#|https?://|mailto:|tel:)"
+    },
+    "endpoint": {
+      "title": "Endpoint",
+      "description": "App-relative endpoint path for protocol calls, e.g. `/_xk/table/admin.items`.",
+      "type": "string",
+      "pattern": "^/[^\\s?#]*$",
+      "maxLength": 2048
+    },
+    "icon": {
+      "title": "Icon",
+      "description": "Icon token resolved by the renderer, e.g. `heroicon-o-pencil` or `i-heroicons-tag`.",
+      "type": "string",
+      "pattern": "^[a-z0-9]+([:-][a-z0-9]+)*$",
+      "maxLength": 128
+    },
+    "color": {
+      "title": "Color",
+      "description": "Semantic color token (`primary`, `success`, `gray`, ...). Raw CSS colors are not allowed.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$",
+      "maxLength": 32
+    },
+    "cssClass": {
+      "title": "CssClass",
+      "description": "Utility class list. Markup and quote characters are rejected.",
+      "type": "string",
+      "pattern": "^[^<>\"'`]*$",
+      "maxLength": 512
+    },
+    "plainText": {
+      "title": "PlainText",
+      "description": "Text rendered escaped by the client. Never interpreted as HTML.",
+      "type": "string",
+      "maxLength": 4000
+    },
+    "inlineText": {
+      "title": "InlineText",
+      "description": "Help or description text: plain text or the restricted, server-sanitized inline set `<b>`, `<i>`, `<a href>` (§8.2). No other markup.",
+      "type": "string",
+      "maxLength": 4000
+    },
+    "instant": {
+      "title": "Instant",
+      "description": "UTC RFC 3339 instant with second precision, uppercase T and Z (docs/canonical-json.md).",
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    },
+    "date": {
+      "title": "Date",
+      "description": "Calendar date without time.",
+      "type": "string",
+      "format": "date"
+    },
+    "locale": {
+      "title": "Locale",
+      "description": "BCP 47 language tag limited to language or language-REGION.",
+      "type": "string",
+      "pattern": "^[a-z]{2,3}(-[A-Z]{2})?$"
+    },
+    "size": {
+      "title": "GridSize",
+      "description": "Width on a 12-column grid.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 12
+    },
+    "scalar": {
+      "title": "Scalar",
+      "type": [
+        "string",
+        "integer",
+        "number",
+        "boolean"
+      ]
+    },
+    "option": {
+      "title": "Option",
+      "description": "Choice for select, checkbox, radio and async options.",
+      "type": "object",
+      "required": [
+        "value",
+        "label"
+      ],
+      "properties": {
+        "value": {
+          "type": [
+            "string",
+            "integer",
+            "boolean"
+          ]
+        },
+        "label": {
+          "$ref": "#/$defs/plainText"
+        },
+        "description": {
+          "$ref": "#/$defs/plainText"
+        },
+        "disabled": {
+          "type": "boolean"
+        },
+        "depth": {
+          "description": "Nesting level for tree options; 0 is a root.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "icon": {
+          "$ref": "#/$defs/icon"
+        },
+        "color": {
+          "$ref": "#/$defs/color"
+        }
+      },
+      "additionalProperties": false
+    },
+    "can": {
+      "title": "Can",
+      "description": "UI hints computed by server policies. Only booleans; the server re-checks every call (§6a.7).",
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z][A-Za-z0-9_]*$"
+      },
+      "additionalProperties": {
+        "type": "boolean"
+      }
+    },
+    "attrs": {
+      "title": "Attrs",
+      "description": "Extra input attributes. Event-handler names (`on*`) and `style` are rejected.",
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^(?![oO][nN])(?![sS][tT][yY][lL][eE]$)[A-Za-z][A-Za-z0-9_:-]*$"
+      },
+      "additionalProperties": {
+        "type": [
+          "string",
+          "integer",
+          "number",
+          "boolean"
+        ]
+      }
+    },
+    "mask": {
+      "title": "Mask",
+      "description": "How a sensitive value is masked before it leaves the server. v1 defines only `phone`: `•••• •• ` followed by the last `keep` digits (constant prefix, so the length does not leak). Other kinds (email, partial, full) are not defined yet and are rejected until they come with vectors.",
+      "type": "object",
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "phone"
+          ]
+        },
+        "keep": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8
+        }
+      },
+      "additionalProperties": false
+    },
+    "confirm": {
+      "title": "Confirm",
+      "description": "Confirmation shown before a command runs. A string is the message.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/plainText"
+        },
+        {
+          "type": "object",
+          "required": [
+            "message"
+          ],
+          "properties": {
+            "title": {
+              "$ref": "#/$defs/plainText"
+            },
+            "message": {
+              "$ref": "#/$defs/plainText"
+            },
+            "confirmLabel": {
+              "$ref": "#/$defs/plainText"
+            },
+            "cancelLabel": {
+              "$ref": "#/$defs/plainText"
+            },
+            "danger": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "modalOptions": {
+      "title": "ModalOptions",
+      "description": "Modal and drawer presentation (§8.7). A drawer is `mode: slideover`; there is no separate drawer kind.",
+      "type": "object",
+      "properties": {
+        "mode": {
+          "enum": [
+            "modal",
+            "slideover"
+          ]
+        },
+        "side": {
+          "enum": [
+            "right",
+            "left"
+          ]
+        },
+        "maxWidth": {
+          "enum": [
+            "sm",
+            "md",
+            "lg",
+            "xl",
+            "2xl",
+            "3xl",
+            "4xl",
+            "5xl",
+            "6xl",
+            "7xl",
+            "full"
+          ]
+        },
+        "closeOnEscape": {
+          "type": "boolean"
+        },
+        "closeOnClickAway": {
+          "type": "boolean"
+        },
+        "destroyOnClose": {
+          "type": "boolean"
+        },
+        "skipPrevious": {
+          "type": "boolean"
+        },
+        "confirmDirtyClose": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "formRef": {
+      "title": "FormRef",
+      "description": "Reference to a form opened by id, with an optional presentation override.",
+      "type": "object",
+      "required": [
+        "form"
+      ],
+      "properties": {
+        "form": {
+          "$ref": "#/$defs/identifier"
+        },
+        "mode": {
+          "enum": [
+            "modal",
+            "slideover",
+            "page"
+          ]
+        },
+        "fill": {
+          "description": "Prefill map. `$q` is replaced by the current search text. The server still applies its fill allowlist (§6a.6).",
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/name"
+          },
+          "additionalProperties": {
+            "type": [
+              "string",
+              "integer",
+              "number",
+              "boolean",
+              "null"
+            ]
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "breadcrumb": {
+      "title": "Breadcrumb",
+      "type": "object",
+      "required": [
+        "title"
+      ],
+      "properties": {
+        "title": {
+          "$ref": "#/$defs/plainText"
+        },
+        "href": {
+          "$ref": "#/$defs/href"
+        }
+      },
+      "additionalProperties": false
+    },
+    "badge": {
+      "title": "Badge",
+      "type": "object",
+      "required": [
+        "text"
+      ],
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "color": {
+          "$ref": "#/$defs/color"
+        }
+      },
+      "additionalProperties": false
+    },
+    "clientAction": {
+      "title": "ClientAction",
+      "description": "Navigate to a URL or emit a named client event. Exactly one of the two.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "url"
+          ],
+          "properties": {
+            "url": {
+              "$ref": "#/$defs/href"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "event"
+          ],
+          "properties": {
+            "event": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_.:-]*$"
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "lockedState": {
+      "title": "LockedState",
+      "description": "Opaque, server-signed handle for state the client must not change (§8.3.1): the selection, the action being run and its parameters, or locked form values. The client returns the token unchanged. The server reads the locked values from its own storage, scoped to table id and actor, never from the request body or the Referer.",
+      "type": "object",
+      "required": [
+        "token"
+      ],
+      "properties": {
+        "token": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 1024,
+          "pattern": "^[A-Za-z0-9._~-]+$"
+        },
+        "expiresAt": {
+          "$ref": "#/$defs/instant"
+        }
+      },
+      "additionalProperties": false
+    },
+    "media": {
+      "title": "Media",
+      "description": "Stored file or image, with URLs resolved by the server.",
+      "type": "object",
+      "required": [
+        "id",
+        "url"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/key"
+        },
+        "url": {
+          "$ref": "#/$defs/href"
+        },
+        "thumbnail": {
+          "$ref": "#/$defs/href"
+        },
+        "name": {
+          "$ref": "#/$defs/plainText"
+        },
+        "mime": {
+          "type": "string",
+          "pattern": "^[a-z]+/[a-z0-9.+-]+$"
+        },
+        "size": {
+          "description": "Bytes.",
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "auditEntry": {
+      "title": "AuditEntry",
+      "description": "Server-side audit record. It is never sent to the client; fixtures use it to assert side effects.",
+      "type": "object",
+      "required": [
+        "action",
+        "actor",
+        "resource",
+        "key",
+        "at"
+      ],
+      "properties": {
+        "action": {
+          "enum": [
+            "reveal"
+          ]
+        },
+        "actor": {
+          "$ref": "#/$defs/key"
+        },
+        "resource": {
+          "$ref": "#/$defs/identifier"
+        },
+        "key": {
+          "$ref": "#/$defs/key"
+        },
+        "column": {
+          "$ref": "#/$defs/name"
+        },
+        "at": {
+          "$ref": "#/$defs/instant"
+        }
+      },
+      "additionalProperties": false
+    },
+    "errorBody": {
+      "title": "ErrorBody",
+      "description": "Body of a 403 or 404 response when the server sends one: a single human-readable `message` and nothing else. The message text is not part of the contract (conformance steps do not compare it), but it must never carry data the actor may not see.",
+      "type": "object",
+      "required": [
+        "message"
+      ],
+      "properties": {
+        "message": {
+          "$ref": "#/$defs/plainText"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "fields": [
+    {
+      "name": "discount_note",
+      "type": "text",
+      "visible": false
+    }
+  ],
+  "values": {
+    "discount_note": null
+  }
+}

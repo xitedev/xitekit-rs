@@ -1,0 +1,9 @@
+{
+  "steps": [
+    {
+      "id": "list",
+      "method": "GET",
+      "url": "/items?sort=id&filter[team_id]=20"
+    }
+  ]
+}

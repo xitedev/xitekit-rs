@@ -1,0 +1,146 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.2.0-alpha.0/schema/menu.schema.json",
+  "title": "Menu",
+  "description": "`shared.xk.menu` (§8.4): the menu tree after the server ran canSee, canSeeWhen and badge callbacks. An entry the actor may not see is absent.",
+  "type": "array",
+  "items": {
+    "$ref": "#/$defs/entry"
+  },
+  "$defs": {
+    "entry": {
+      "title": "MenuEntry",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/item"
+        },
+        {
+          "$ref": "#/$defs/group"
+        },
+        {
+          "$ref": "#/$defs/divider"
+        }
+      ]
+    },
+    "item": {
+      "title": "MenuItem",
+      "type": "object",
+      "required": [
+        "type",
+        "id",
+        "title",
+        "href"
+      ],
+      "properties": {
+        "type": {
+          "const": "item"
+        },
+        "id": {
+          "$ref": "common.schema.json#/$defs/identifier"
+        },
+        "title": {
+          "$ref": "common.schema.json#/$defs/plainText"
+        },
+        "icon": {
+          "$ref": "common.schema.json#/$defs/icon"
+        },
+        "href": {
+          "description": "URL; a named route is resolved by the server.",
+          "$ref": "common.schema.json#/$defs/href"
+        },
+        "external": {
+          "type": "boolean"
+        },
+        "method": {
+          "enum": [
+            "get",
+            "post"
+          ]
+        },
+        "target": {
+          "anyOf": [
+            {
+              "enum": [
+                "_self",
+                "_blank"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "badge": {
+          "$ref": "common.schema.json#/$defs/badge"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/entry"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "group": {
+      "title": "MenuGroup",
+      "type": "object",
+      "required": [
+        "type",
+        "id",
+        "title",
+        "children"
+      ],
+      "properties": {
+        "type": {
+          "const": "group"
+        },
+        "id": {
+          "$ref": "common.schema.json#/$defs/identifier"
+        },
+        "title": {
+          "$ref": "common.schema.json#/$defs/plainText"
+        },
+        "icon": {
+          "$ref": "common.schema.json#/$defs/icon"
+        },
+        "badge": {
+          "$ref": "common.schema.json#/$defs/badge"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "collapsed": {
+          "type": "boolean"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/entry"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "divider": {
+      "title": "MenuDivider",
+      "type": "object",
+      "required": [
+        "type",
+        "id"
+      ],
+      "properties": {
+        "type": {
+          "const": "divider"
+        },
+        "id": {
+          "$ref": "common.schema.json#/$defs/identifier"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

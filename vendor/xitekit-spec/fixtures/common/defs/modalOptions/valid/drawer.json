@@ -1,0 +1,10 @@
+{
+  "closeOnClickAway": false,
+  "closeOnEscape": true,
+  "confirmDirtyClose": true,
+  "destroyOnClose": true,
+  "maxWidth": "2xl",
+  "mode": "slideover",
+  "side": "right",
+  "skipPrevious": false
+}

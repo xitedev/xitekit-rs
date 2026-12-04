@@ -1,0 +1,11 @@
+{
+  "errors": {
+    "items.0.name": [
+      "Name is required."
+    ],
+    "items.2.qty": [
+      "Qty is invalid."
+    ]
+  },
+  "message": "The given data was invalid."
+}
