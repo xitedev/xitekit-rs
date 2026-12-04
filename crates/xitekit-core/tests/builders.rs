@@ -7,10 +7,10 @@ use serde_json::{Value, json};
 use support::{assert_valid, read_json, spec_dir};
 use xitekit_core::number::MAX_SAFE_INTEGER;
 use xitekit_core::{
-    Badge, Breadcrumb, Cell, Column, Command, Currency, Field, Form, FormRef, Layout, Menu,
-    MenuDivider, MenuGroup, MenuItem, MenuMethod, Money, Page, PageSchema, Row, SearchSpec,
-    SelectOption, SharedProps, SharedUser, Table, TableData, TableMeta, TextFormat, Toast,
-    ToastType, auth, forbidden, not_found, validation_error,
+    Badge, Breadcrumb, Cell, Column, Command, Currency, Field, Form, FormRef, IgnoreReason,
+    IgnoredParam, Layout, Menu, MenuDivider, MenuGroup, MenuItem, MenuMethod, Money, Page,
+    PageSchema, Row, SearchSpec, SelectOption, SharedProps, SharedUser, Table, TableData,
+    TableMeta, TextFormat, Toast, ToastType, auth, forbidden, not_found, validation_error,
 };
 use xitekit_core::{Dashboard, Direction, StatDelta, TableWidgetResponse, Tone, Widget};
 
@@ -784,6 +784,14 @@ fn hidden_columns_never_reach_the_wire() {
     let data = || {
         let mut meta = TableMeta::paginate(1, 25, 1).sort("-cost");
         meta.search.fields.insert("cost".into(), "1".into());
+        // Round 2 S2: parameters dropped for naming the column the actor may not see.
+        meta.ignored = vec![
+            IgnoredParam::new("sort", IgnoreReason::NotAllowed).value("name,-cost"),
+            IgnoredParam::new("filter[cost]", IgnoreReason::NotAllowed),
+            IgnoredParam::new("search[secret_key]", IgnoreReason::Masked),
+            IgnoredParam::new("filter[nope]", IgnoreReason::Unknown),
+            IgnoredParam::new("per_page", IgnoreReason::Disabled).value("1000"),
+        ];
         TableData::new(
             vec![
                 Row::new(1)
@@ -795,8 +803,24 @@ fn hidden_columns_never_reach_the_wire() {
             meta,
         )
     };
-    let leaks =
-        |json: &Value| json.to_string().contains("SECRET") || json.to_string().contains("cost");
+    // `meta.ignored` echoes the client's own query (`filter[cost]`), so it is left out here
+    // and checked on its own below.
+    let leaks = |json: &Value| {
+        let mut json = json.clone();
+        for path in ["/data/meta", "/meta"] {
+            if let Some(meta) = json.pointer_mut(path).and_then(Value::as_object_mut) {
+                meta.remove("ignored");
+            }
+        }
+        if let Some(widgets) = json["widgets"].as_array_mut() {
+            for widget in widgets {
+                if let Some(meta) = widget["data"]["meta"].as_object_mut() {
+                    meta.remove("ignored");
+                }
+            }
+        }
+        json.to_string().contains("SECRET") || json.to_string().contains("cost")
+    };
 
     // Unresolved permissions fail instead of leaking, also through the data.
     assert!(Page::table(table(), data()).to_props().is_err());
@@ -805,7 +829,9 @@ fn hidden_columns_never_reach_the_wire() {
     let denied = table().authorize(none);
     let props = Value::Object(Page::table(denied.clone(), data()).to_props().unwrap());
     assert!(!leaks(&props), "{props}");
-    assert!(!props.to_string().contains("secret_key"), "{props}");
+    let mut without_echo = props.clone();
+    without_echo["data"]["meta"]["ignored"] = json!([]);
+    assert!(!without_echo.to_string().contains("secret_key"), "{props}");
     assert_eq!(props["schema"]["sort"], json!({"allowed": ["name"]}));
     assert_eq!(props["schema"]["search"]["fields"], json!(["name"]));
     assert_eq!(
@@ -814,6 +840,18 @@ fn hidden_columns_never_reach_the_wire() {
     );
     assert_eq!(props["data"]["rows"][0]["buttons"], json!([]));
     assert_eq!(props["data"]["meta"]["sort"], "");
+    // Hidden columns are reported like columns that do not exist (spec Q13); others keep their
+    // reason.
+    let reasons: Vec<&str> = props["data"]["meta"]["ignored"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|ignored| ignored["reason"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        reasons,
+        ["unknown", "unknown", "unknown", "unknown", "disabled"]
+    );
     assert_valid("table", None, &props["schema"]);
     assert_valid("table-data", None, &props["data"]);
 
@@ -837,6 +875,22 @@ fn hidden_columns_never_reach_the_wire() {
         json!({"v": "SECRET"})
     );
     assert!(props["data"]["rows"][0]["cells"].get("secret").is_none());
+    let reasons: Vec<&str> = props["data"]["meta"]["ignored"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|ignored| ignored["reason"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        reasons,
+        [
+            "not_allowed",
+            "not_allowed",
+            "unknown",
+            "unknown",
+            "disabled"
+        ]
+    );
 
     // A table left without a visible column does not serialize (`minItems: 1`).
     let none = Table::new("t").column(Column::text("a").visible_if(false));
@@ -858,6 +912,24 @@ fn command_fields_are_gated() {
             Field::text("secret")
                 .label("Secret")
                 .can("admin.items.cost"),
+            Field::text("never").visible_if(false),
+        ])
+    };
+    // Round 2 S2: a visible field that names the hidden one (`dependsOn`, rule parameters).
+    let naming = || {
+        bulk().fields([
+            Field::text("note").label("Note").rules([
+                "required",
+                "max:120",
+                "same:secret",
+                "required_with:note,never",
+            ]),
+            {
+                let mut field = Field::text("other");
+                field.depends_on = Some(vec!["note".into(), "secret".into(), "never".into()]);
+                field
+            },
+            Field::text("secret").can("admin.items.cost"),
             Field::text("never").visible_if(false),
         ])
     };
@@ -890,6 +962,44 @@ fn command_fields_are_gated() {
         .map(|f| f["name"].as_str().unwrap())
         .collect();
     assert_eq!(names, ["note", "secret"]);
+
+    let denied = to_json(&naming().authorize(none));
+    assert!(!denied.to_string().contains("secret"), "{denied}");
+    assert!(!denied.to_string().contains("never"), "{denied}");
+    assert_eq!(denied["fields"][0]["rules"], json!(["required", "max:120"]));
+    assert_eq!(denied["fields"][1]["dependsOn"], json!(["note"]));
+    assert_valid("command", None, &denied);
+    let allowed = to_json(&naming().authorize(&["admin.items.cost"][..]));
+    assert_eq!(
+        allowed["fields"][0]["rules"],
+        json!(["required", "max:120", "same:secret"])
+    );
+    assert_eq!(allowed["fields"][1]["dependsOn"], json!(["note", "secret"]));
+
+    // The same for a form: rule parameters and `rulesClient` rules (round 2 S2).
+    let mut form = Form::new("f", "/_xk/form/f")
+        .field(Field::text("note").rules(["same:secret", "min:2"]))
+        .field(Field::text("secret").can("admin.items.cost"));
+    form.rules_client = Some(
+        [
+            (
+                "note".to_owned(),
+                vec!["required_with:secret".to_owned(), "required".to_owned()],
+            ),
+            ("secret".to_owned(), vec!["required".to_owned()]),
+        ]
+        .into(),
+    );
+    let denied = to_json(&form.clone().authorize(none));
+    assert!(!denied.to_string().contains("secret"), "{denied}");
+    assert_eq!(denied["fields"][0]["rules"], json!(["min:2"]));
+    assert_eq!(denied["rulesClient"], json!({"note": ["required"]}));
+    assert_valid("form", None, &denied);
+    let allowed = to_json(&form.authorize(&["admin.items.cost"][..]));
+    assert_eq!(
+        allowed["fields"][0]["rules"],
+        json!(["same:secret", "min:2"])
+    );
 }
 
 /// S2: every link is checked against `common.schema.json#/$defs/href` when it is serialized.

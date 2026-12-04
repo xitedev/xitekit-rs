@@ -555,3 +555,48 @@ impl Field {
         self.gate.authorize(permissions);
     }
 }
+
+/// The names of the fields of one form (or one command's parameter form) that are not sent,
+/// so the fields that are sent never name them (§6a.6): not in `dependsOn`, not as a rule
+/// parameter (`same:secret`), not as a `rulesClient` key or rule.
+pub(crate) struct HiddenFields<'a>(Vec<&'a str>);
+
+impl<'a> HiddenFields<'a> {
+    /// The fields of `fields` that are not visible (unresolved ones included; serializing them
+    /// fails anyway).
+    pub(crate) fn of(fields: &'a [Field]) -> Self {
+        Self(
+            fields
+                .iter()
+                .filter(|field| !field.is_visible())
+                .map(|field| field.name.as_str())
+                .collect(),
+        )
+    }
+
+    /// Whether `name` is sent: not a hidden field nor the `_confirmation` input of one.
+    pub(crate) fn sends(&self, name: &str) -> bool {
+        !self.0.contains(&name)
+            && !name
+                .strip_suffix("_confirmation")
+                .is_some_and(|base| self.0.contains(&base))
+    }
+
+    /// Whether `rule` (`name` or `name:p1,p2`) names no hidden field among its parameters.
+    pub(crate) fn sends_rule(&self, rule: &str) -> bool {
+        rule.split_once(':')
+            .is_none_or(|(_, params)| params.split(',').all(|param| self.sends(param.trim())))
+    }
+
+    /// `field` as sent next to the others: without hidden names in `dependsOn` and `rules`.
+    pub(crate) fn strip(&self, field: &Field) -> Field {
+        let mut field = field.clone();
+        if let Some(depends_on) = &mut field.depends_on {
+            depends_on.retain(|name| self.sends(name));
+        }
+        if let Some(rules) = &mut field.rules {
+            rules.retain(|rule| self.sends_rule(rule));
+        }
+        field
+    }
+}

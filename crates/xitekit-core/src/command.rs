@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::access::{Gate, gate_builders, visible};
 use crate::common::{Confirm, FormRef, LocalHref, Target};
-use crate::field::Field;
+use crate::field::{Field, HiddenFields};
 use crate::serde_util::wire_enum;
 
 wire_enum! {
@@ -77,7 +77,8 @@ pub struct Command {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub confirm: Option<Confirm>,
     /// Bulk parameters. A field gated with `.can(..)` / `.visible_if(..)` is left out like any
-    /// other form field; an unresolved `.can(..)` fails serialization.
+    /// other form field, and the fields that are sent do not name it (`dependsOn`, rule
+    /// parameters); an unresolved `.can(..)` fails serialization.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -195,7 +196,10 @@ fn some_visible<S: serde::Serializer>(
     fields: &Option<Vec<Field>>,
     serializer: S,
 ) -> Result<S::Ok, S::Error> {
-    visible(fields.as_deref().unwrap_or_default(), serializer)
+    let fields = fields.as_deref().unwrap_or_default();
+    let hidden = HiddenFields::of(fields);
+    let fields: Vec<Field> = fields.iter().map(|field| hidden.strip(field)).collect();
+    visible(&fields, serializer)
 }
 
 /// Answer of a row or global command call (`command.schema.json#/$defs/buttonResponse`):

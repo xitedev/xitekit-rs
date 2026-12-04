@@ -6,7 +6,7 @@ use crate::access::{Permissions, visible};
 use crate::common::{
     Back, Breadcrumb, Can, Key, LockedState, ModalOptions, SchemaVersion, is_endpoint,
 };
-use crate::field::Field;
+use crate::field::{Field, HiddenFields};
 use crate::number::checked;
 use crate::serde_util::{present, wire_enum};
 
@@ -469,40 +469,29 @@ impl Serialize for Form {
         if let Some(problem) = self.problem() {
             return Err(serde::ser::Error::custom(problem));
         }
-        // Values of fields that are not sent are not sent either (§6a.6).
-        let hidden: Vec<&str> = self
-            .fields
-            .iter()
-            .filter(|field| !field.is_visible())
-            .map(|field| field.name.as_str())
-            .collect();
+        // Values of fields that are not sent are not sent either (§6a.6), nor their client
+        // rules, nor references to them from other fields (`dependsOn`, rule parameters).
+        let hidden = HiddenFields::of(&self.fields);
         let values = self
             .values
             .iter()
-            .filter(|(name, _)| {
-                !hidden.contains(&name.as_str()) && !is_confirmation_of(name, &hidden)
-            })
+            .filter(|(name, _)| hidden.sends(name))
             .map(|(name, value)| (name.clone(), value.clone()))
             .collect();
-        // Nor their client rules, nor references to them from other fields' `dependsOn`.
-        let sent = |name: &str| !hidden.contains(&name) && !is_confirmation_of(name, &hidden);
         let rules_client = self.rules_client.as_ref().map(|rules| {
             rules
                 .iter()
-                .filter(|(name, _)| sent(name))
-                .map(|(name, rules)| (name.clone(), rules.clone()))
-                .collect::<std::collections::BTreeMap<_, _>>()
+                .filter(|(name, _)| hidden.sends(name))
+                .map(|(name, rules)| {
+                    let rules = rules.iter().filter(|rule| hidden.sends_rule(rule));
+                    (name.clone(), rules.cloned().collect())
+                })
+                .collect::<std::collections::BTreeMap<_, Vec<String>>>()
         });
         let fields: Vec<Field> = self
             .fields
             .iter()
-            .map(|field| {
-                let mut field = field.clone();
-                if let Some(depends_on) = &mut field.depends_on {
-                    depends_on.retain(|name| sent(name));
-                }
-                field
-            })
+            .map(|field| hidden.strip(field))
             .collect();
         FormWire {
             v: self.v,
@@ -527,11 +516,6 @@ impl Serialize for Form {
         }
         .serialize(serializer)
     }
-}
-
-fn is_confirmation_of(name: &str, hidden: &[&str]) -> bool {
-    name.strip_suffix("_confirmation")
-        .is_some_and(|base| hidden.contains(&base))
 }
 
 wire_enum! {

@@ -527,6 +527,24 @@ pub struct IgnoredParam {
     pub reason: IgnoreReason,
 }
 
+impl IgnoredParam {
+    /// The query key `param` (`sort`, `filter[status]`, ...) was dropped for `reason`.
+    pub fn new(param: impl Into<String>, reason: IgnoreReason) -> Self {
+        Self {
+            param: param.into(),
+            value: None,
+            reason,
+        }
+    }
+
+    /// The echoed value of an unbracketed parameter (`sort=-id` gives `-id`).
+    #[must_use]
+    pub fn value(mut self, value: impl Into<String>) -> Self {
+        self.value = Some(value.into());
+        self
+    }
+}
+
 /// Effective table state after the server applied the query.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

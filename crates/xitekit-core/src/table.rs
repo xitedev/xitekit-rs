@@ -13,7 +13,7 @@ use crate::command::{Command, CommandScope};
 use crate::common::{Breadcrumb, Can, FormRef, SchemaVersion, is_endpoint};
 use crate::search::SearchSpec;
 use crate::serde_util::wire_enum;
-use crate::table_data::TableData;
+use crate::table_data::{IgnoreReason, IgnoredParam, TableData};
 
 wire_enum! {
     /// The table `kind`, always `table`.
@@ -472,8 +472,35 @@ impl Table {
         }
         meta.filters.retain(|name, _| !sent.hides(name));
         meta.search.fields.retain(|name, _| !sent.hides(name));
+        // A dropped parameter that names a hidden column is reported like a column that does
+        // not exist (spec Q13), whatever reason the server gave.
+        for ignored in &mut meta.ignored {
+            if ignored_keys(ignored).any(|key| sent.hides(key)) {
+                ignored.reason = IgnoreReason::Unknown;
+            }
+        }
         Ok(data)
     }
+}
+
+/// The column, sort, filter or search keys an ignored parameter names: the parts of a `sort`
+/// value (`-cost,name`), the bracketed key of `filter[cost]` / `search[cost]`, and the
+/// parameter itself.
+fn ignored_keys(ignored: &IgnoredParam) -> impl Iterator<Item = &str> {
+    let bracketed = ignored
+        .param
+        .split_once('[')
+        .and_then(|(_, rest)| rest.split_once(']'))
+        .map(|(key, _)| key);
+    let sort = (ignored.param == "sort")
+        .then_some(ignored.value.as_deref())
+        .flatten()
+        .into_iter()
+        .flat_map(|value| value.split(','))
+        .map(|part| part.trim().strip_prefix('-').unwrap_or(part.trim()));
+    std::iter::once(ignored.param.as_str())
+        .chain(bracketed)
+        .chain(sort)
 }
 
 #[derive(Serialize)]
