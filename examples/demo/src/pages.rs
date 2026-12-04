@@ -144,8 +144,11 @@ pub struct Forgot {
 /// the address exists.
 pub async fn forgot(Valid(_form): Valid<Forgot>) -> Redirect {
     Redirect::to("/login").with(
-        "status",
-        "If the address is registered, a reset link is on its way.",
+        TOAST,
+        toast(
+            ToastType::Info,
+            "If the address is registered, a reset link is on its way.",
+        ),
     )
 }
 
@@ -181,12 +184,17 @@ pub async fn dashboard(Authenticated(user): Authenticated<User>) -> laravel::Res
     let dashboard = Dashboard::new(DASHBOARD)
         .title("Dashboard")
         .grid(12)
-        .widget(
-            Widget::stat("items", "Items", ITEMS.len())
+        .widget({
+            let items = Widget::stat("items", "Items", ITEMS.len())
                 .icon("i-heroicons-cube")
-                .href("/admin/items")
-                .span(4),
-        )
+                .span(4);
+            // Only link to the page the user may open; the viewer would get a 403 there.
+            if xitekit_core::Permissions::allows(&user, MANAGE_ITEMS) {
+                items.href("/admin/items")
+            } else {
+                items
+            }
+        })
         .widget(Widget::stat("active-items", "Active items", active).span(4))
         .widget(
             Widget::stat(

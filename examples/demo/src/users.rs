@@ -19,6 +19,8 @@ pub struct User {
     pub email: String,
     pub permissions: Vec<String>,
     pub password: PasswordHash,
+    /// The "remember me" token, kept in memory by [`DemoUsers`].
+    pub remember_token: Option<String>,
 }
 
 impl Authenticatable for User {
@@ -33,7 +35,7 @@ impl Authenticatable for User {
     }
 
     fn remember_token(&self) -> Option<&str> {
-        None
+        self.remember_token.as_deref()
     }
 }
 
@@ -71,11 +73,13 @@ const RECORDS: &[Record] = &[
     },
 ];
 
-/// The user provider for the session guard: two fixed users, password hashes in memory.
+/// The user provider for the session guard: two fixed users, password hashes and remember
+/// tokens in memory (lost on restart, which also logs every remembered browser out).
 #[derive(Default)]
 pub struct DemoUsers {
     initial: OnceCell<PasswordHash>,
     changed: RwLock<Vec<(i64, PasswordHash)>>,
+    remember_tokens: RwLock<Vec<(i64, String)>>,
 }
 
 impl DemoUsers {
@@ -95,7 +99,15 @@ impl DemoUsers {
                 .await?
                 .clone(),
         };
+        let remember_token = self
+            .remember_tokens
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+            .find(|(id, _)| *id == record.id)
+            .map(|(_, token)| token.clone());
         Ok(User {
+            remember_token,
             id: record.id,
             name: record.name.to_owned(),
             email: record.email.to_owned(),
@@ -135,7 +147,13 @@ impl UserProvider for DemoUsers {
         Ok(())
     }
 
-    async fn update_remember_token(&self, _user: &User, _token: &str) -> laravel::Result<()> {
+    async fn update_remember_token(&self, user: &User, token: &str) -> laravel::Result<()> {
+        let mut tokens = self
+            .remember_tokens
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        tokens.retain(|(id, _)| *id != user.id);
+        tokens.push((user.id, token.to_owned()));
         Ok(())
     }
 }
