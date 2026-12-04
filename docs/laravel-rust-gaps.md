@@ -19,6 +19,7 @@ line up, and what this repository does about each. Evidence paths are inside the
 | 11 | Failed submits redirect back with 302 to the `Referer`, with old input; successful ones are 302 for JSON clients too; several messages per key reach `props.errors` as the first only | `PageForm` + `page_form_errors` (D20, D22, D23) |
 | 12 | The Inertia page `url` is the request's path and query as sent, not a `localHref` | `local_page_urls` + `CheckPageUrl` |
 | 13 | `Redirect::intended` sends an absolute, unchecked URL | `intended_page` |
+| 14 | `Auth::logout` always stores a new remember token, so a provider without one fails | `WithoutRememberTokens` |
 
 ## 1. Inertia error page props don't match `XitekitError`
 
@@ -257,6 +258,40 @@ line up, and what this repository does about each. Evidence paths are inside the
   (`src/http/middleware/hosts.rs:14-16`). So set `APP_URL` (or `trust_hosts(..)`) to the real
   host and never deploy with `APP_ENV=local`; the demo's `.env.example` uses `local` for local
   runs only.
+
+## 14. `Auth::logout` always stores a new remember token
+
+- **What.** `Auth::logout` gives the logged-in user a new remember token through
+  `UserProvider::update_remember_token`, whether or not the user has one, so that remember
+  cookies on other devices stop working. A user table without a `remember_token` column (or a
+  provider that cannot store the token) makes that call fail, and logging out answers `500`.
+  `update_remember_token` is a required trait method, so such a provider cannot leave it out.
+- **Evidence.**
+  - `laravel-rust-http-0.2.0/src/auth/guard.rs:530-538`: `logout` calls
+    `update_remember_token(&user, &try_random(TOKEN_LENGTH)?)` for any logged-in user, and `?`
+    returns its error.
+  - `guard.rs:620-630`: a login with `remember(true)` also stores a new token when the user has
+    none; `guard.rs:667-674`: a remember cookie only logs in a user whose stored
+    `remember_token()` matches it.
+  - `src/auth/mod.rs:372-377`: `update_remember_token` has no default.
+  - `laravel-rust-http-macros-0.2.0/src/authenticatable.rs:145`: `#[derive(Authenticatable)]`
+    requires a remember token field, so only hand-written providers can lack one.
+- **Here.** `xitekit_laravel_rust::WithoutRememberTokens<P>` wraps the provider:
+  `auth.session::<WithoutRememberTokens<Users>>()`. It forwards every call to `P`, except
+  `update_remember_token` for a user whose `remember_token()` is `None` or empty, which it
+  skips: such a user has no remember cookie that could still work. For a user who has a token,
+  the call still goes to `P` (and a failure still fails the logout), so wrapping a provider by
+  mistake never leaves an old token valid. Remember-me cannot work through it (the token of a
+  remember cookie is stored nowhere, so the cookie logs nobody in), so leave the checkbox out
+  (`auth::login().without_remember()`) and log in with `remember(false)`. The adaptor also
+  forwards laravel-rust's hidden provider hooks `__id_column` and `__resolve`
+  (`src/auth/mod.rs:428-441`), so `P` is resolved as before; a change there shows up in the
+  canary job. Tests: `crates/xitekit-laravel-rust/tests/remember.rs` (logout fails without the
+  adaptor, works with it, the remember cookie logs nobody in, a control provider that stores
+  tokens, and a user with a token is not skipped).
+- **Upstream.** Skip the rotation in `logout` when `user.remember_token()` is `None` (there is
+  no cookie to invalidate), or give `update_remember_token` a default and a way for the
+  provider to say it does not support remember-me.
 
 ## Behaviour this repository relies on
 

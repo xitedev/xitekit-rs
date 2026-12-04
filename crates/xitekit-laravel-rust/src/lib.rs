@@ -65,6 +65,9 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
+mod remember;
+pub use remember::WithoutRememberTokens;
+
 pub use xitekit_core;
 use xitekit_core::{LocalHref, Page, SharedProps, ValidationError, check_local_href};
 
