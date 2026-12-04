@@ -249,6 +249,13 @@ where
 ///   `POST /login` from `/login`); any other redirect becomes a `500`, so an off-site target
 ///   never reaches the client.
 ///
+/// **Install it as the outermost middleware of the route that can redirect**, after
+/// [`FormValues`] and before guards such as `RedirectIfAuthenticated` and `Authenticate`. It
+/// only rewrites the redirects that pass through it: a guard in front of it answers on its own,
+/// so a signed-in user submitting a stale login form would get the framework's `302` with an
+/// absolute `Location`. Behind it, that redirect is `303 /dashboard` or
+/// `{"redirect": "/dashboard"}`, and a guest's redirect to log in is `303 /login`.
+///
 /// For a page form without a preset, answer JSON clients yourself with a
 /// [`xitekit_core::SaveResponse`]: only redirects are rewritten. Leave Inertia's
 /// `all_errors` off, so `props.errors` keeps one string per key.
@@ -256,6 +263,7 @@ where
 /// It needs [`page_form_errors`] registered with the error handler, which does the rendering:
 ///
 /// ```no_run
+/// use laravel::auth::RedirectIfAuthenticated;
 /// use laravel::prelude::*;
 /// use xitekit_laravel_rust::{FormValues, PageForm};
 ///
@@ -265,9 +273,13 @@ where
 ///     })
 ///     .with_routing(|routing, _| {
 ///         routing.web(|route| {
-///             route.middleware(FormValues).middleware(PageForm::new("/login")).group(|route| {
-///                 route.post(xitekit_core::auth::LOGIN, show_login_submit);
-///             });
+///             route
+///                 .middleware(FormValues)
+///                 .middleware(PageForm::new("/login"))
+///                 .middleware(RedirectIfAuthenticated)
+///                 .group(|route| {
+///                     route.post(xitekit_core::auth::LOGIN, show_login_submit);
+///                 });
 ///         });
 ///     });
 /// # async fn show_login_submit() {}

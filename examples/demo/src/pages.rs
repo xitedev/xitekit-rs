@@ -128,8 +128,9 @@ pub async fn login(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Res
     Ok(Redirect::to(target.as_str()).with(TOAST, toast(ToastType::Success, "Signed in.")))
 }
 
-/// `POST /_xk/auth/logout`: an action, not a preset form, answered `303` so the browser follows
-/// with a `GET` (as the preset endpoints are, D22).
+/// `POST /_xk/auth/logout`: an action, not a preset form. Behind `PageForm` (see `web`), an
+/// Inertia visit gets `303 /login`, so the browser follows with a `GET`, and a JSON client gets
+/// `{"redirect": "/login"}` (D22).
 pub async fn logout(auth: Auth<User>, inertia: Inertia) -> laravel::Result<Redirect> {
     auth.logout().await?;
     inertia.clear_history();

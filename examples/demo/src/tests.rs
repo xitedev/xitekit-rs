@@ -443,3 +443,103 @@ async fn preset_endpoints_answer_json_clients_with_a_body() {
         assert_eq!(visit.header("location"), Some(target), "{endpoint}");
     }
 }
+
+/// Round 3 S1: `PageForm` wraps `RedirectIfAuthenticated` and `Authenticate`, so a redirect of
+/// a page-form submit by either guard is answered like the handler's (D22): `303` to a
+/// `localHref` for an Inertia visit, `{redirect}` for a JSON client; never a `302`, never an
+/// absolute `Location`.
+#[laravel::test]
+async fn guards_in_front_of_page_forms_answer_like_the_forms() {
+    let app = demo();
+    let admin = user(&app, 1).await;
+    let json_client = |request: laravel::testing::TestRequest| {
+        request
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+    };
+
+    // A signed-in user submits a stale guest form (signed in in another tab).
+    for (endpoint, body) in [
+        (
+            xitekit_core::auth::LOGIN,
+            json!({"values": {"email": "admin@example.test", "password": SUBMITTED}}),
+        ),
+        (
+            "/login",
+            json!({"values": {"email": "admin@example.test", "password": SUBMITTED}}),
+        ),
+        (
+            xitekit_core::auth::FORGOT,
+            json!({"values": {"email": "admin@example.test"}}),
+        ),
+        (
+            xitekit_core::auth::RESET,
+            json!({"values": {"token": "tok-123", "email": "admin@example.test",
+                              "password": SUBMITTED, "password_confirmation": SUBMITTED}}),
+        ),
+    ] {
+        let visit = inertia_headers(app.post(endpoint).acting_as(&admin).json(&body)).await;
+        visit.assert_status(303);
+        assert_eq!(visit.header("location"), Some("/dashboard"), "{endpoint}");
+
+        let answer = json_client(app.post(endpoint).acting_as(&admin).json(&body)).await;
+        answer.assert_ok();
+        assert!(answer.header("location").is_none(), "{endpoint}");
+        assert_eq!(
+            answer.json(),
+            json!({"redirect": "/dashboard"}),
+            "{endpoint}"
+        );
+        support::assert_valid("auth", Some("response"), &answer.json());
+        assert!(!answer.text().contains(SUBMITTED));
+    }
+
+    // A guest (the session ended) submits a signed-in form or logs out.
+    for (endpoint, body) in [
+        (
+            xitekit_core::auth::PROFILE,
+            json!({"values": {"name": "Demo Admin", "email": "admin@example.test"}}),
+        ),
+        (
+            xitekit_core::auth::PROFILE_PASSWORD,
+            json!({"values": {"current_password": SUBMITTED, "password": SUBMITTED,
+                              "password_confirmation": SUBMITTED}}),
+        ),
+        (xitekit_core::auth::LOGOUT, json!({})),
+        ("/logout", json!({})),
+    ] {
+        let visit = inertia_headers(app.post(endpoint).json(&body)).await;
+        visit.assert_status(303);
+        assert_eq!(visit.header("location"), Some("/login"), "{endpoint}");
+
+        // A JSON client gets the framework's 401, not a redirect.
+        let answer = json_client(app.post(endpoint).json(&body)).await;
+        answer.assert_status(401);
+        assert!(answer.header("location").is_none(), "{endpoint}");
+        assert!(!answer.text().contains(SUBMITTED));
+    }
+}
+
+/// Round 3 N1: logout lives under `/_xk/auth/`, so a JSON client gets `{redirect}` (D22), and
+/// an Inertia visit still gets `303 /login`.
+#[laravel::test]
+async fn logout_answers_json_clients_with_a_body() {
+    let app = demo();
+    for endpoint in [xitekit_core::auth::LOGOUT, "/logout"] {
+        let admin = user(&app, 1).await;
+        let answer = app
+            .post(endpoint)
+            .acting_as(&admin)
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .await;
+        answer.assert_ok();
+        assert!(answer.header("location").is_none(), "{endpoint}");
+        assert_eq!(answer.json(), json!({"redirect": "/login"}), "{endpoint}");
+        support::assert_valid("auth", Some("response"), &answer.json());
+
+        let visit = inertia_headers(app.post(endpoint).acting_as(&admin)).await;
+        visit.assert_status(303);
+        assert_eq!(visit.header("location"), Some("/login"), "{endpoint}");
+    }
+}

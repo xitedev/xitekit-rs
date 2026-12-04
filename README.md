@@ -110,6 +110,28 @@ errors are flashed, never the input, so no password comes back. A JSON client (w
 `X-Xitekit: 1`) gets `422` with the validation-error body, whose values stay lists. Leave
 Inertia's `all_errors` off.
 
+**`PageForm` must be the outermost middleware of the route that can redirect.** It only
+rewrites the redirects that pass through it, so a guard in front of it answers on its own: with
+`RedirectIfAuthenticated` outside, a signed-in user who submits a stale login form gets the
+framework's `302` with an absolute `Location`, to Inertia and JSON clients alike. Put
+`FormValues` and `PageForm` first and the guards after them:
+
+```rust
+route
+    .middleware(FormValues)
+    .middleware(PageForm::new("/login"))
+    .middleware(RedirectIfAuthenticated)
+    .group(|route| {
+        route.post(xitekit_core::auth::LOGIN, login);
+    });
+```
+
+Then the guard's redirect is answered like the handler's (`303 /dashboard`, or
+`{"redirect": "/dashboard"}`), and `Authenticate`'s redirect of a guest whose session ended is
+`303 /login` (a JSON client gets its `401`). Keep the `GET` routes of the pages in a separate
+group. Logout (`/_xk/auth/logout`) is no form, but it is under `/_xk/auth/`, where a JSON client
+never gets a redirect: wrap it in `PageForm::new("/login")` too.
+
 A successful submit is the handler's redirect. `PageForm` sends it to an Inertia visit as
 `303` (never `302`), and to a JSON client as `200` with `{"redirect": "/dashboard"}`
 (`auth#/$defs/response`, D22), keeping the session cookies. A target that is not same-origin,

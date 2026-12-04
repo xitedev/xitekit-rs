@@ -161,3 +161,12 @@
   `FormModel::new`.
 - Tests: the adapter and demo answers are validated against the vendored schemas; D25 and
   page fixtures are checked to fail for their own rule.
+
+### Changed (review round 3)
+
+- Demo: `FormValues` and `PageForm` are the outermost middleware of every page-form submit,
+  with `RedirectIfAuthenticated` / `Authenticate` inside, so a guard's redirect is a `303` to
+  a `localHref` for Inertia visits and `{redirect}` for JSON clients (D22). Logout
+  (`/_xk/auth/logout`, `/logout`) is wrapped in `PageForm::new("/login")`, so JSON clients get
+  `{"redirect": "/login"}`.
+- `PageForm` docs and the README state the ordering rule.

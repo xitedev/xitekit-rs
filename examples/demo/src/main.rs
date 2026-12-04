@@ -67,27 +67,59 @@ fn web(route: &mut Router) {
         route.get("/login", pages::show_login);
         route.get("/forgot-password", pages::show_forgot);
         route.get("/reset-password/{token}", pages::show_reset);
-        // Page forms (D20): a failed submit by an Inertia visit answers 303 to the form's page.
-        route
-            .middleware(FormValues)
-            .middleware(PageForm::new("/login"))
-            .group(|route| {
-                route.post("/login", pages::login);
-                route.post(xitekit_core::auth::LOGIN, pages::login);
-            });
-        route
-            .middleware(FormValues)
-            .middleware(PageForm::new("/forgot-password"))
-            .group(|route| {
-                route.post(xitekit_core::auth::FORGOT, pages::forgot);
-            });
-        route
-            .middleware(FormValues)
-            .middleware(PageForm::resolve("/forgot-password", pages::reset_page))
-            .group(|route| {
-                route.post(xitekit_core::auth::RESET, pages::reset);
-            });
     });
+
+    // Page forms (D20, D22). `PageForm` (with `FormValues`) is the outermost middleware that
+    // can redirect: `RedirectIfAuthenticated` and `Authenticate` run inside it, so their
+    // redirects (a signed-in user submitting a stale login form, a guest whose session ended)
+    // are answered like the handler's: `303` to a `localHref` for an Inertia visit,
+    // `{"redirect"}` for a JSON client.
+    route
+        .middleware(FormValues)
+        .middleware(PageForm::new("/login"))
+        .middleware(RedirectIfAuthenticated)
+        .group(|route| {
+            route.post("/login", pages::login);
+            route.post(xitekit_core::auth::LOGIN, pages::login);
+        });
+    route
+        .middleware(FormValues)
+        .middleware(PageForm::new("/forgot-password"))
+        .middleware(RedirectIfAuthenticated)
+        .group(|route| {
+            route.post(xitekit_core::auth::FORGOT, pages::forgot);
+        });
+    route
+        .middleware(FormValues)
+        .middleware(PageForm::resolve("/forgot-password", pages::reset_page))
+        .middleware(RedirectIfAuthenticated)
+        .group(|route| {
+            route.post(xitekit_core::auth::RESET, pages::reset);
+        });
+    route
+        .middleware(FormValues)
+        .middleware(PageForm::new("/profile"))
+        .middleware(Authenticate)
+        .group(|route| {
+            route.post(xitekit_core::auth::PROFILE, pages::update_profile);
+        });
+    route
+        .middleware(FormValues)
+        .middleware(PageForm::new("/profile/password"))
+        .middleware(Authenticate)
+        .group(|route| {
+            route.post(xitekit_core::auth::PROFILE_PASSWORD, pages::update_password);
+        });
+    // Logout is an action, not a form, but it lives under `/_xk/auth/`, where a JSON client
+    // never gets a redirect (D22): `PageForm` answers it `{"redirect": "/login"}` and keeps
+    // the `303` for Inertia visits.
+    route
+        .middleware(PageForm::new("/login"))
+        .middleware(Authenticate)
+        .group(|route| {
+            route.post("/logout", pages::logout);
+            route.post(xitekit_core::auth::LOGOUT, pages::logout);
+        });
 
     route.middleware(Authenticate).group(|route| {
         // Under `/_xk/`, `RequireXitekitHeader` (global, see `app`) answers 400 to a plain
@@ -97,20 +129,6 @@ fn web(route: &mut Router) {
         route.get(pages::ITEMS_PAGE, pages::admin_items);
         route.get("/profile", pages::show_profile);
         route.get("/profile/password", pages::show_profile_password);
-        route.post("/logout", pages::logout);
-        route.post(xitekit_core::auth::LOGOUT, pages::logout);
-        route
-            .middleware(FormValues)
-            .middleware(PageForm::new("/profile"))
-            .group(|route| {
-                route.post(xitekit_core::auth::PROFILE, pages::update_profile);
-            });
-        route
-            .middleware(FormValues)
-            .middleware(PageForm::new("/profile/password"))
-            .group(|route| {
-                route.post(xitekit_core::auth::PROFILE_PASSWORD, pages::update_password);
-            });
         // A row command posts `{rowKey}` (`buttonRequest`), not a save body.
         route.post(
             "/_xk/table/admin.items/buttons/archive",
