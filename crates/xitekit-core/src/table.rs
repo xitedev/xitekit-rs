@@ -279,7 +279,7 @@ impl Table {
             .iter_mut()
             .flat_map(|b| b.global.iter_mut().chain(b.row.iter_mut()));
         for command in buttons.chain(self.actions.iter_mut()).flatten() {
-            command.authorize(permissions);
+            command.authorize_in_place(permissions);
         }
         self
     }

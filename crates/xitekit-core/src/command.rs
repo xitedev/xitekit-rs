@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::access::{Gate, gate_builders};
+use crate::access::{Gate, gate_builders, visible};
 use crate::common::{Confirm, FormRef, Target};
 use crate::field::Field;
 use crate::serde_util::wire_enum;
@@ -71,8 +71,13 @@ pub struct Command {
     /// Confirmation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub confirm: Option<Confirm>,
-    /// Bulk parameters.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// Bulk parameters. A field gated with `.can(..)` / `.visible_if(..)` is left out like any
+    /// other form field; an unresolved `.can(..)` fails serialization.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "some_visible"
+    )]
     pub fields: Option<Vec<Field>>,
     /// Width of the parameter form.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -154,7 +159,32 @@ impl Command {
         self
     }
 
-    pub(crate) fn authorize<P: crate::Permissions + ?Sized>(&mut self, permissions: &P) {
-        self.gate.authorize(permissions);
+    /// Bulk parameters (fields of the parameter form).
+    #[must_use]
+    pub fn fields(mut self, fields: impl IntoIterator<Item = Field>) -> Self {
+        self.fields = Some(fields.into_iter().collect());
+        self
     }
+
+    /// Resolve the `.can(..)` permissions of the command and of its fields.
+    #[must_use]
+    pub fn authorize<P: crate::Permissions + ?Sized>(mut self, permissions: &P) -> Self {
+        self.authorize_in_place(permissions);
+        self
+    }
+
+    pub(crate) fn authorize_in_place<P: crate::Permissions + ?Sized>(&mut self, permissions: &P) {
+        self.gate.authorize(permissions);
+        for field in self.fields.iter_mut().flatten() {
+            field.authorize(permissions);
+        }
+    }
+}
+
+#[allow(clippy::ref_option)]
+fn some_visible<S: serde::Serializer>(
+    fields: &Option<Vec<Field>>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    visible(fields.as_deref().unwrap_or_default(), serializer)
 }

@@ -726,3 +726,52 @@ fn hidden_columns_never_reach_the_wire() {
     let none = Table::new("t").column(Column::text("a").visible_if(false));
     assert!(serde_json::to_value(&none).is_err());
 }
+
+/// B2: `.can(..)` / `.visible_if(..)` on the fields of a command are enforced like on a form.
+#[test]
+fn command_fields_are_gated() {
+    let bulk = || {
+        Command::new(
+            "reprice",
+            xitekit_core::CommandScope::Bulk,
+            xitekit_core::CommandKind::Action,
+        )
+        .title("Reprice")
+        .fields([
+            Field::text("note").label("Note"),
+            Field::text("secret")
+                .label("Secret")
+                .can("admin.items.cost"),
+            Field::text("never").visible_if(false),
+        ])
+    };
+    // Unresolved: serializing fails, alone and inside a table.
+    let error = serde_json::to_value(bulk()).unwrap_err().to_string();
+    assert!(error.contains("admin.items.cost"), "{error}");
+    let table = Table::new("admin.items")
+        .column(Column::text("name"))
+        .command(bulk());
+    assert!(serde_json::to_value(&table).is_err());
+
+    // Denied: the field is absent.
+    let none: &[&str] = &[];
+    let denied = to_json(&bulk().authorize(none));
+    assert_eq!(
+        denied["fields"],
+        json!([{"type": "text", "name": "note", "label": "Note"}])
+    );
+    assert_valid("command", None, &denied);
+    let table = to_json(&table.authorize(none));
+    assert_eq!(table["actions"][0]["fields"].as_array().unwrap().len(), 1);
+    assert_valid("table", None, &table);
+
+    // Allowed: it stays.
+    let allowed = to_json(&bulk().authorize(&["admin.items.cost"][..]));
+    let names: Vec<_> = allowed["fields"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["note", "secret"]);
+}
