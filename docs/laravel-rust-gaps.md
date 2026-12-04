@@ -102,7 +102,7 @@ line up, and what this repository does about each. Evidence paths are inside the
   password changes and remember tokens kept in memory. A real app uses its Postgres model
   provider. The demo also uses the `memory` session driver: with the `cookie` driver, a copied
   pre-logout cookie stays logged in until it expires and `destroy_other_sessions` does nothing
-  (`laravel-rust-0.2.0/src/session/mod.rs:286-288`, `laravel-rust-http-0.2.0/src/auth/guard.rs:570-573`).
+  (`laravel-rust-http-0.2.0/src/session/mod.rs:286-288`, `laravel-rust-http-0.2.0/src/auth/guard.rs:570-573`).
 
 ## 7. Auth pages are only discovered in a crate named `app`
 
@@ -131,7 +131,7 @@ line up, and what this repository does about each. Evidence paths are inside the
   route middleware `FormValues`, so `values.password` is trimmed before it is moved to the top
   level. A password with leading or trailing spaces silently changes.
 - **Evidence.** `TrimStrings::except` takes dot-notation paths
-  (`laravel-rust-http-0.2.0/src/http/middleware/input.rs:32-48`); `Request::transform_input`
+  (`laravel-rust-http-0.2.0/src/http/middleware/input.rs:44-60`); `Request::transform_input`
   queues transforms in middleware order (`laravel-rust-http-0.2.0/src/http/request.rs:429`).
 - **Here.** `xitekit_laravel_rust::trim_strings()` is `TrimStrings::except` with
   `PASSWORD_VALUES` (`values.password`, `values.password_confirmation`,
@@ -162,8 +162,8 @@ line up, and what this repository does about each. Evidence paths are inside the
   302 to 303 only after `PUT`, `PATCH`, `DELETE` and `QUERY`. D20 wants 303 for every method,
   to the page that showed the form (never an unchecked `Referer`), and no password anywhere.
 - **Evidence.** `laravel-rust-http-0.2.0/src/validation/invalid_input.rs:192-210` (`render`),
-  `src/session/redirect.rs:14-26` (`Redirect::back` reads the `Referer`),
-  `src/errors/input.rs:82-94` (`scrub_input`), `inertia-laravel-rust-0.1.1/src/protocol.rs:40-106`.
+  `src/session/redirect.rs:14-24` (`Redirect::back` reads the `Referer`),
+  `src/errors/input.rs:82-93` (`scrub_input`), `inertia-laravel-rust-0.1.1/src/protocol.rs:40-106`.
 - **Here.** `PageForm` (route middleware) records the form's page, and `page_form_errors`
   registers an `InvalidInput` renderer: for an Inertia visit, 303 to that page with only the
   errors flashed; for any other request, 422 JSON. Routes without `PageForm` keep the
@@ -193,8 +193,12 @@ line up, and what this repository does about each. Evidence paths are inside the
   otherwise returns `fallback`; the demo's login uses it with `Redirect::to`.
   `login_returns_to_the_intended_page_on_this_origin_only` (demo) sends a guest `GET` with a
   forged `Host` and checks the login goes to `/dashboard`, not to the forged origin.
-  Deployments should still install `TrustHosts`: laravel-rust's own guest redirect to the
-  login page is built from the same headers.
+  laravel-rust's own guest redirect to the login page is built from the same headers.
+  `TrustHosts` is already default global middleware (`laravel-rust-http-0.2.0/src/defaults.rs:18`),
+  but it trusts the host in `APP_URL` and checks nothing when `APP_ENV` is `local` or `testing`
+  (`src/http/middleware/hosts.rs:14-16`). So set `APP_URL` (or `trust_hosts(..)`) to the real
+  host and never deploy with `APP_ENV=local`; the demo's `.env.example` uses `local` for local
+  runs only.
 
 ## Behaviour this repository relies on
 
@@ -213,3 +217,11 @@ break it.
 - **`share` runs before the handler.** `HandleInertiaRequests::share` is awaited before the
   route runs (`laravel-rust-http-0.2.0/src/inertia/mod.rs:698`), so a handler cannot change the
   shared props it produced; the page prop above is the way to override them per page.
+- **Global middleware runs before routing, and the router matches the raw path.**
+  `RequireXitekitHeader::under(prefix)` relies on both: global middleware runs on every request
+  before the router (`laravel-rust-http-0.2.0/src/http/middleware/pipeline.rs:982-983`), and the
+  router matches `request.uri().path()` as sent (`src/routing/dispatch.rs:47`) against route
+  text percent-encoded as browsers do (`src/routing/pattern.rs:208-210`). So a path routed to a
+  widget under `/_xk/dashboard/` starts with that prefix byte for byte, and the 400 for a
+  missing `X-Xitekit` comes before routing, for known and unknown widget URLs alike.
+  `the_widget_header_is_checked_before_routing` (`tests/adapter.rs`) checks it.
