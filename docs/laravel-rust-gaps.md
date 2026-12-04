@@ -10,7 +10,7 @@ line up, and what this repository does about each. Evidence paths are inside the
 | 2 | Without an Inertia error page, 403/404 on Inertia visits are HTML | None; spec JSON for JSON requests only |
 | 3 | 422 `message` can't be chosen | `ValidationError::message` is not sent |
 | 4 | Validation reads top-level input; xitekit posts `{values: {..}}` | `FormValues` middleware |
-| 5 | Rate limiter's error is a 429 with no form error | Demo returns a 422 on `email` |
+| 5 | Rate limiter's error is a 429 with no form error, also for an Inertia visit | `page_form_errors`: 303 back with the message, or 429 + `Retry-After` |
 | 6 | No user provider without a database | Demo implements `UserProvider` in memory |
 | 7 | `#[auth::page]` only discovered in a crate named `app` | `auth.discover(env!("CARGO_CRATE_NAME"))` |
 | 8 | Extra `head` prop on every full visit; `page.schema.json` keeps props closed | `DropHeadProp` middleware |
@@ -83,15 +83,35 @@ line up, and what this repository does about each. Evidence paths are inside the
 
 ## 5. The rate limiter's error isn't a form error
 
-- **What.** `rate_limit::check` returns `TooManyAttempts`, which renders as a 429
-  `{"message": "Too Many Attempts."}`. For an Inertia visit that is an HTML error, not a message
-  under the email field. There's no login-throttle helper like Laravel's
-  `ThrottlesLogins` / Fortify's `EnsureLoginIsNotThrottled`, which answer with a 422 on `email`.
-- **Evidence.** `laravel-rust-cache-0.2.0/src/rate_limit.rs:135-160` (`TooManyAttempts`,
-  `retry_after`, `headers`) and `:210` (`check`).
-- **Here.** The demo's login handler turns `TooManyAttempts` into a 422 on `email` ("Too many
-  login attempts. Please try again in N seconds."). The spec has no 429 body; see the questions
-  file.
+- **What.** `rate_limit::check` and `attempt` return `TooManyAttempts`, which the error handler
+  renders as a `429` with `Retry-After`, `X-RateLimit-Limit`, `X-RateLimit-Remaining` and
+  `X-RateLimit-Reset`, and `{"message": "Too Many Attempts."}` for JSON. An Inertia visit (a
+  page-form submit) gets the 429 as an HTML error page in Inertia's modal instead of a message
+  on the form. There's no login-throttle helper like Laravel's `ThrottlesLogins` / Fortify's
+  `EnsureLoginIsNotThrottled`.
+- **Evidence.** `laravel-rust-cache-0.2.0/src/rate_limit.rs:128-171` (`TooManyAttempts`, status
+  429, `retry_after`, `headers`: whole seconds rounded up, at least 1), `:194-212` (`attempt`,
+  `check`); `laravel-rust-http-0.2.0/src/errors/mod.rs:131-135` (the responder that adds those
+  headers to every answer to a `TooManyAttempts`), `:352-383` (responders run on the rendered
+  response, renderers first), `:436-451` (the JSON body).
+- **The spec.** It names no 429 and no throttle answer (no `429`, `Retry-After` or throttle
+  text in `docs/` or `schema/`). D20 says a failed page-form submit by an Inertia visit answers
+  303 back to the form page with the errors in the next visit, and D22 that a JSON client of a
+  preset endpoint gets the JSON answers. So, as the least surprising reading (question 1 in the
+  R2b questions file):
+- **Here.** `page_form_errors` also renders `TooManyAttempts` on routes behind `PageForm`
+  (from the handler's `rate_limit::..??`, or a `Throttle` middleware inside `PageForm`):
+  - an Inertia visit gets `303` to the form page, and the next visit's `props.errors` carries
+    the message under `email` (`PageForm::on_throttle(field, message)` picks the key and the
+    text). The 303 goes without `Retry-After`, which on a redirect asks the client to wait
+    before following it; the `X-RateLimit-*` headers stay. No input is flashed.
+  - any other request gets `429` with `Retry-After` (and the framework's `X-RateLimit-*`) and
+    `{"message": "Too Many Attempts."}`, which is `common.schema.json#/$defs/errorBody`.
+  - Routes without `PageForm` keep the framework's answer (a 429 for an Inertia visit too).
+  The demo's login uses it (5 failed attempts a minute per email and IP; the message is
+  "Too many login attempts. Please try again in N seconds."). Tests:
+  `throttled_page_form_submits_answer_per_client` (adapter) and `throttled_logins_answer_303_or_429`
+  (demo).
 
 ## 6. No user provider without a database
 

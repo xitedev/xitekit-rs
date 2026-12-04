@@ -142,6 +142,13 @@ clients yourself with a `SaveResponse`.
 not same-origin. A `Form` with a value for a password input fails to serialize, and its `Debug`
 output redacts such values.
 
+A submit over a rate limit is a failed submit too. With `rate_limit::check(&key,
+limit).await??` in the handler (or a `Throttle` middleware inside `PageForm`), an Inertia visit
+gets `303` back to the page with the message in `props.errors` (under `email` unless
+`PageForm::on_throttle(field, message)` says otherwise), and a JSON client gets `429` with
+`Retry-After` and `{"message": "Too Many Attempts."}` (`errorBody`; the spec has no 429 body of
+its own, see [`docs/laravel-rust-gaps.md`](docs/laravel-rust-gaps.md), gap 5).
+
 After a successful login, redirect to `xitekit_laravel_rust::intended_page(request,
 "/dashboard")` rather than `Redirect::intended`: the framework remembers the guest's page as an
 absolute URL built from the request's `Host`, while redirects after an auth step are
