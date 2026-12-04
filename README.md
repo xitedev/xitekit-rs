@@ -6,10 +6,8 @@ Status: pre-alpha. The crates are not stable and are not published (`publish = f
 as git dependencies pinned to a commit.
 
 - Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.3.0-alpha.0`, pinned in
-  [`spec.lock`](spec.lock) to commit `372ed21`, the head of spec PR #3 (branch
-  `xit-071-dashboard-kind`) **before it is merged**. That commit is not on the spec's `main`;
-  once the PR merges, re-pin to the merge commit with `scripts/sync-spec.sh` (and check with
-  `scripts/check-spec.sh`).
+  [`spec.lock`](spec.lock) to commit `0ed35ec` on the spec's `main` (squash-merge of PR #3).
+  Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
 ## Crates

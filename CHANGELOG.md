@@ -4,8 +4,8 @@
 
 ### Added
 
-- Spec pin: `spec.lock` (xitekit-spec 0.3.0-alpha.0 at `372ed21`, head of spec PR #3 before
-  merge, to be re-pinned after it merges; first pinned at 0.2.0-alpha.0), `vendor/xitekit-spec/` (schema, fixtures, `SPEC_VERSION`),
+- Spec pin: `spec.lock` (xitekit-spec 0.3.0-alpha.0 at `0ed35ec` on the spec's `main`, squash-merge of PR #3;
+  first pinned at 0.2.0-alpha.0), `vendor/xitekit-spec/` (schema, fixtures, `SPEC_VERSION`),
   `scripts/sync-spec.sh` and `scripts/check-spec.sh`.
 - `xitekit-core`: serde types and builders for forms (text, textarea, boolean, select,
   checkbox, radio fields), auth presets (login, forgot/reset password, profile, profile
