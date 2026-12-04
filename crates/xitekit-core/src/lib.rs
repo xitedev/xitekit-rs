@@ -1,5 +1,6 @@
 //! Serde types and fluent builders for the [xitekit](https://github.com/xitedev/xitekit-spec)
-//! JSON contract, pinned to spec `0.3.0-alpha.0` (see `spec.lock`).
+//! JSON contract, pinned to spec `0.3.0-alpha.0` at commit `1327f63`, a pre-merge commit of the
+//! spec (see `spec.lock`).
 //!
 //! The crate has no web-framework dependency. It covers what a backend needs first:
 //!
@@ -7,14 +8,19 @@
 //! - tables ([`Table`], [`Column`], [`Command`]) and table data ([`TableData`]);
 //! - shared props `xk` ([`SharedProps`]), layout ([`Layout`]) and menu ([`Menu`]);
 //! - error bodies for 403 / 404 ([`ErrorBody`]) and 422 ([`ValidationError`]);
-//! - money ([`Money`], `rust_decimal::Decimal` on the wire as a decimal string);
+//! - money ([`Money`]: a `rust_decimal::Decimal` amount at the currency's ISO 4217 minor unit,
+//!   on the wire as a decimal string);
+//! - links ([`Href`]: the spec's href rule, checked when serialized);
 //! - dashboards ([`Dashboard`]: stat and table widgets);
-//! - the page props of the `Xitekit` Inertia component ([`Page`]).
+//! - the page props of the `Xitekit` Inertia component ([`Page`]: `schema`, `data`, `xk`,
+//!   `errors`).
 //!
 //! JSON keys are camelCase; optional fields are omitted when unset. Types whose schema has
 //! `additionalProperties: false` (or `unevaluatedProperties: false`) reject unknown keys.
-//! JSON numbers are safe integers only; fractions and larger integers travel as decimal strings
-//! ([`number`]).
+//! JSON numbers are safe integers only; fractions travel as canonical decimal strings, one
+//! encoding per figure (spec D19, [`number`]). Values that break a spec rule the types can check
+//! (an unsafe link, a hidden column's cell, an `auth.*` page outside the `auth` layout, ...) fail
+//! serialization instead of reaching the client.
 //!
 //! # Permissions
 //!
