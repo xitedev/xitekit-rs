@@ -339,6 +339,55 @@ fn render_page_form_error(
     (status, Json(body)).into_response()
 }
 
+/// The session key under which laravel-rust's `Authenticate` remembers the page a guest asked
+/// for (Laravel's `url.intended`; `laravel-rust-http-0.2.0/src/auth/mod.rs:159`).
+const INTENDED: &str = "url.intended";
+
+/// Where to send a user after an auth step: the page they asked for before being sent to log
+/// in, or else `fallback`. Use it instead of `Redirect::intended`:
+///
+/// ```no_run
+/// # fn login(request: &laravel::http::Request) -> laravel::http::Redirect {
+/// let target = xitekit_laravel_rust::intended_page(request, "/dashboard");
+/// laravel::http::Redirect::to(target.as_str())
+/// # }
+/// ```
+///
+/// `Redirect::intended` sends back what laravel-rust remembered, `Request::full_url()`: an
+/// absolute URL whose origin comes from the `Host` (or forwarded) headers of that earlier
+/// request, and whose path is not checked. Redirects after an auth step are same-origin
+/// `localHref`s (`common.schema.json#/$defs/localHref`), so this function pulls (reads and
+/// forgets) the remembered URL, keeps it only when its origin is this request's origin, and
+/// returns the rest when it is a `localHref`. Anything else, and a request without a session,
+/// gives `fallback`.
+///
+/// # Panics
+///
+/// When `fallback` is not a same-origin target; it is part of the application, so this is a
+/// programming error.
+#[track_caller]
+pub fn intended_page(request: &Request, fallback: &str) -> LocalHref {
+    let fallback = match LocalHref::parse(fallback) {
+        Ok(fallback) => fallback,
+        Err(error) => panic!("intended_page: {error}"),
+    };
+    request
+        .session()
+        .ok()
+        .and_then(|session| session.pull::<String>(INTENDED))
+        .and_then(|url| same_origin_target(&url, &request.origin()))
+        .unwrap_or(fallback)
+}
+
+/// The `localHref` part of `url` when it is `origin` followed by a same-origin target.
+fn same_origin_target(url: &str, origin: &str) -> Option<LocalHref> {
+    let rest = url.strip_prefix(origin)?;
+    if !rest.starts_with('/') {
+        return None;
+    }
+    LocalHref::parse(rest).ok()
+}
+
 /// The header every lazy widget load carries: `X-Xitekit: 1` (`docs/dashboard.md`).
 pub const XITEKIT_HEADER: &str = "x-xitekit";
 
@@ -407,6 +456,35 @@ mod tests {
         let mut plain = json!({"email": "a@example.test", "values": "x"});
         flatten_values(plain.as_object_mut().unwrap());
         assert_eq!(plain, json!({"email": "a@example.test", "values": "x"}));
+    }
+
+    #[test]
+    fn only_same_origin_local_targets_are_intended() {
+        let origin = "https://app.example.test";
+        let ok = |url: &str| same_origin_target(url, origin).map(|t| t.as_str().to_owned());
+        assert_eq!(
+            ok("https://app.example.test/profile?tab=2#a").as_deref(),
+            Some("/profile?tab=2#a")
+        );
+        assert_eq!(ok("https://app.example.test/").as_deref(), Some("/"));
+        for hostile in [
+            "https://evil.example.test/profile",
+            "http://app.example.test/profile",
+            "https://app.example.test.evil.test/profile",
+            "https://app.example.test@evil.test/profile",
+            "https://app.example.test:8443/profile",
+            "https://app.example.test//evil.test/x",
+            "https://app.example.test/\\evil.test",
+            "https://app.example.test/a/%2e%2e/admin",
+            "https://app.example.test/a/../admin",
+            "https://app.example.test/a%2fb",
+            "https://app.example.test/a b",
+            "https://app.example.test",
+            "/profile",
+            "",
+        ] {
+            assert_eq!(ok(hostile), None, "{hostile}");
+        }
     }
 
     #[test]
