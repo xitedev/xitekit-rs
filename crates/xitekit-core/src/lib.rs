@@ -1,5 +1,5 @@
 //! Serde types and fluent builders for the [xitekit](https://github.com/xitedev/xitekit-spec)
-//! JSON contract, pinned to spec `0.3.0-alpha.0` at commit `f954398`, a pre-merge commit of the
+//! JSON contract, pinned to spec `0.3.0-alpha.0` at commit `372ed21`, a pre-merge commit of the
 //! spec (see `spec.lock`).
 //!
 //! The crate has no web-framework dependency. It covers what a backend needs first:

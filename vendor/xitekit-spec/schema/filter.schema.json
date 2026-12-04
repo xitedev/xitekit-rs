@@ -133,7 +133,7 @@
   "$defs": {
     "source": {
       "title": "OptionsSource",
-      "description": "Where async options come from: `GET {endpoint}/options/{options}`.",
+      "description": "Where async options come from: `GET {endpoint}/options/{options}` (exactly `endpoint + \"/options/\" + encodeURIComponent(String(options))`; the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`; D25).",
       "type": "object",
       "required": [
         "options"

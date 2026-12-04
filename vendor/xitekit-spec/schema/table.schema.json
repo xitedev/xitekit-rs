@@ -199,7 +199,7 @@
     },
     "reorderRequest": {
       "title": "ReorderRequest",
-      "description": "`POST {endpoint}/reorder` for `sortableRows` tables (§8.3.2). `up` and `down` (moveUp, moveDown) swap the order value of `key` with its neighbour among the rows the actor can see (actor scope, ordered by the order column, then key); at the edge nothing changes. `order` (drag and drop) gives the new order of `keys`: the server takes the order values those rows already hold, sorts them ascending and assigns them to `keys` in the given order. Every key is loaded through the actor scope first: any key outside it is 404 and nothing changes; then the reorder ability is checked (403). Success is 204 without a body.",
+      "description": "`POST {endpoint}/reorder` (exactly `endpoint + \"/reorder\"`, D25) for `sortableRows` tables (§8.3.2). `up` and `down` (moveUp, moveDown) swap the order value of `key` with its neighbour among the rows the actor can see (actor scope, ordered by the order column, then key); at the edge nothing changes. `order` (drag and drop) gives the new order of `keys`: the server takes the order values those rows already hold, sorts them ascending and assigns them to `keys` in the given order. Every key is loaded through the actor scope first: any key outside it is 404 and nothing changes; then the reorder ability is checked (403). Success is 204 without a body.",
       "oneOf": [
         {
           "type": "object",

@@ -47,9 +47,10 @@
           "$ref": "common.schema.json#/$defs/plainText"
         },
         "url": {
+          "description": "Where the notification leads when clicked: same-origin (`localHref`, D21), or null for none.",
           "anyOf": [
             {
-              "$ref": "common.schema.json#/$defs/href"
+              "$ref": "common.schema.json#/$defs/localHref"
             },
             {
               "type": "null"

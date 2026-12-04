@@ -149,7 +149,7 @@
   "$defs": {
     "buttonRequest": {
       "title": "RowCommandRequest",
-      "description": "`POST {endpoint}/buttons/{key}` for a row `action` command. The row is re-loaded through scope and the policy is checked for it.",
+      "description": "`POST {endpoint}/buttons/{key}` (exactly `endpoint + \"/buttons/\" + encodeURIComponent(String(key))`; the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`; D25) for a row `action` command. The row is re-loaded through scope and the policy is checked for it.",
       "type": "object",
       "required": [
         "rowKey"
@@ -179,7 +179,7 @@
     },
     "runRequest": {
       "title": "BulkRunRequest",
-      "description": "`POST {endpoint}/actions/{key}`. There is no key list: the server runs on its stored selection for this table and actor (§8.3.1). Any extra key in the body is ignored.",
+      "description": "`POST {endpoint}/actions/{key}` (exactly `endpoint + \"/actions/\" + encodeURIComponent(String(key))`; the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`; D25). There is no key list: the server runs on its stored selection for this table and actor (§8.3.1). Any extra key in the body is ignored.",
       "type": "object",
       "required": [
         "fields"
@@ -217,7 +217,7 @@
     },
     "runProgress": {
       "title": "BulkRunProgress",
-      "description": "`GET {endpoint}/actions/runs/{runId}`. `failed` counts rows refused by the per-row policy or failing in the handler.",
+      "description": "`GET {endpoint}/actions/runs/{runId}` (exactly `endpoint + \"/actions/runs/\" + encodeURIComponent(String(runId))`; the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`; D25). `failed` counts rows refused by the per-row policy or failing in the handler.",
       "type": "object",
       "required": [
         "done",

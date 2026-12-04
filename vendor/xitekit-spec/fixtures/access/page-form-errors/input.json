@@ -11,6 +11,7 @@
         "type": "text"
       },
       {
+        "confirmation": true,
         "inputType": "password",
         "label": "New password",
         "name": "password",

@@ -464,6 +464,10 @@
         "inputType": {
           "type": "string"
         },
+        "confirmation": {
+          "description": "A password field with a `<name>_confirmation` twin, as on the wire (`field.schema.json` text `confirmation`). Both inputs count as password inputs for the echo check (D20).",
+          "type": "boolean"
+        },
         "required": {
           "type": "boolean"
         },

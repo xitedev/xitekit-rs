@@ -403,7 +403,7 @@
     },
     "asyncSelect": {
       "title": "AsyncSelectField",
-      "description": "Options loaded from `GET {endpoint}/options/{source.options}`. `selected` carries labels for the current value.",
+      "description": "Options loaded from `GET {endpoint}/options/{source.options}` (exactly `endpoint + \"/options/\" + encodeURIComponent(String(source.options))`; the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`; D25). `selected` carries labels for the current value.",
       "type": "object",
       "required": [
         "source"
@@ -769,7 +769,7 @@
     },
     "file": {
       "title": "FileField",
-      "description": "Upload via `POST {endpoint}/upload/{name}` returns a temporary token; the value holds tokens and kept media ids.",
+      "description": "Upload via `POST {endpoint}/upload/{name}` (exactly `endpoint + \"/upload/\" + encodeURIComponent(String(name))`; the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`; D25) returns a temporary token; the value holds tokens and kept media ids.",
       "type": "object",
       "allOf": [
         {

@@ -2,9 +2,7 @@
   "component": "Xitekit",
   "props": {
     "errors": {
-      "values[email]": [
-        "Required."
-      ]
+      "values[email]": "Required."
     },
     "schema": {
       "$v": 1,

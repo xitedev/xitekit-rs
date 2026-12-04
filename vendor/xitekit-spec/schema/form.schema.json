@@ -199,21 +199,22 @@
     },
     "authLinks": {
       "title": "AuthLinks",
-      "description": "Secondary links of an `auth.*` preset page: `forgot` (\"Forgot password?\", label `auth.login.forgot_link`) and `register` (\"Create an account\", label `auth.login.register_link`). A link that is absent MUST NOT be rendered: that is how a backend switches off registration or password reset. The client never builds these URLs itself. Only on `auth.*` presets.",
+      "description": "Secondary links of an `auth.*` preset page: `forgot` (\"Forgot password?\", label `auth.login.forgot_link`) and `register` (\"Create an account\", label `auth.login.register_link`). A link that is absent MUST NOT be rendered: that is how a backend switches off registration or password reset. The client never builds these URLs itself. Each is a `navHref` (D21): a same-origin `localHref` or an absolute `https://` URL (an external identity provider); navigation only, never a submit target. Only on `auth.*` presets.",
       "type": "object",
       "minProperties": 1,
       "properties": {
         "forgot": {
-          "$ref": "common.schema.json#/$defs/href"
+          "$ref": "common.schema.json#/$defs/navHref"
         },
         "register": {
-          "$ref": "common.schema.json#/$defs/href"
+          "$ref": "common.schema.json#/$defs/navHref"
         }
       },
       "additionalProperties": false
     },
     "model": {
       "title": "FormModel",
+      "description": "The model being edited. The update target is exactly `endpoint + \"/\" + encodeURIComponent(String(model.key))` (D25): `endpoint` never ends with `/` and is never `/`, the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref` (`check:schema` checks it).",
       "type": "object",
       "required": [
         "key"
@@ -288,7 +289,7 @@
     },
     "saveRequest": {
       "title": "FormSaveRequest",
-      "description": "`POST {endpoint}` (create) or `PUT {endpoint}/{key}` (update). Unknown, hidden (`visible: false`), readonly and masked values are ignored by the server. A modal or drawer form, and any JSON client, gets 422 with `validation-error.schema.json` on a failed save; a page-mode form submitted by an Inertia visit gets 303 back to its page and the errors in the next visit (D20).",
+      "description": "`POST {endpoint}` (create) or `PUT {endpoint}/{key}` (update). The update target is exactly `endpoint + \"/\" + encodeURIComponent(String(model.key))` (D25): the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`. Unknown, hidden (`visible: false`), readonly and masked values are ignored by the server. A modal or drawer form, and any JSON client, gets 422 with `validation-error.schema.json` on a failed save; a page-mode form submitted by an Inertia visit gets 303 back to its page and the errors in the next visit (D20).",
       "type": "object",
       "required": [
         "values"
@@ -370,7 +371,7 @@
     },
     "resolveRequest": {
       "title": "FormResolveRequest",
-      "description": "`POST {endpoint}/resolve` after a field with dependents changed.",
+      "description": "`POST {endpoint}/resolve` (exactly `endpoint + \"/resolve\"`, D25) after a field with dependents changed.",
       "type": "object",
       "required": [
         "values",
@@ -409,7 +410,7 @@
     },
     "validateRequest": {
       "title": "FormValidateRequest",
-      "description": "`POST {endpoint}/validate` for live validation of one field.",
+      "description": "`POST {endpoint}/validate` (exactly `endpoint + \"/validate\"`, D25) for live validation of one field.",
       "type": "object",
       "required": [
         "values",

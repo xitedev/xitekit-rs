@@ -12,7 +12,8 @@
       "body": {
         "values": {
           "current_password": "Synthetic-Old-4821",
-          "password": ""
+          "password": "",
+          "password_confirmation": ""
         }
       },
       "headers": {
@@ -34,7 +35,8 @@
       "body": {
         "values": {
           "current_password": "",
-          "password": "Synthetic-New-9135"
+          "password": "Synthetic-New-9135",
+          "password_confirmation": "Synthetic-New-9135"
         }
       },
       "headers": {
@@ -51,6 +53,22 @@
       "id": "after-without-current",
       "method": "GET",
       "url": "/profile/password"
+    },
+    {
+      "body": {
+        "values": {
+          "current_password": "Synthetic-Old-4821",
+          "password": "",
+          "password_confirmation": ""
+        }
+      },
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "save-json-client",
+      "method": "POST",
+      "url": "/_xk/profile/password"
     }
   ]
 }
