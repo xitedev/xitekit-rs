@@ -612,7 +612,7 @@ and money amounts allow longer strings (up to 40 characters), so a longer one, s
 - The protocol helpers of selection, bulk actions and reveal (the table declares and checks
   their targets, but there is no request type or adapter helper yet), and the spec's
   `table/valid/full.json` fixture (it uses the column types below). Reorder has its request
-  type and parser (D34, below), not an endpoint: moving rows is the application's.
+  type and parser ([D34, above](#reorder-d34)), not an endpoint: moving rows is the application's.
 - Column types `relation`, `media`, `stack`, `component`; field types `async_select`,
   `datetime`, `time`, `money`, `phone`, `rich_text`, `markdown`, `key_value`, `file`,
   `media_gallery`, `tags`, `text_list`, `component`. Reading them fails instead of dropping keys.
