@@ -1266,6 +1266,15 @@ pub struct FormRef {
     /// checked when serialized and read).
     #[serde(default, skip_serializing_if = "Option::is_none", with = "fill_keys")]
     pub fill: Option<BTreeMap<String, serde_json::Value>>,
+    /// Endpoint the client loads the form from (D59); without it the client loads
+    /// `/_xk/form/{form}`. A plain path ([`is_endpoint`]; checked when serialized and read).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "ser_endpoint_opt",
+        deserialize_with = "de_endpoint_opt"
+    )]
+    pub endpoint: Option<String>,
 }
 
 impl FormRef {
@@ -1275,6 +1284,24 @@ impl FormRef {
             form: form.into(),
             mode: None,
             fill: None,
+            endpoint: None,
+        }
+    }
+
+    /// Load the form from `endpoint` (D59: servers should send it).
+    #[must_use]
+    pub fn endpoint(mut self, endpoint: impl Into<String>) -> Self {
+        self.endpoint = Some(endpoint.into());
+        self
+    }
+
+    /// The path the client loads the form from: `endpoint`, else
+    /// `/_xk/form/` + `encodeURIComponent(form)` (D59).
+    #[must_use]
+    pub fn load_endpoint(&self) -> String {
+        match &self.endpoint {
+            Some(endpoint) => endpoint.clone(),
+            None => format!("/_xk/form/{}", encode_uri_component(&self.form)),
         }
     }
 
@@ -1385,4 +1412,30 @@ pub(crate) fn is_component_name(name: &str) -> bool {
     name.len() <= 128
         && name.bytes().next().is_some_and(|b| b.is_ascii_uppercase())
         && name.bytes().all(|b| b.is_ascii_alphanumeric())
+}
+
+#[allow(clippy::ref_option)]
+fn ser_endpoint_opt<S: Serializer>(
+    endpoint: &Option<String>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    match endpoint {
+        Some(path) if !is_endpoint(path) => Err(serde::ser::Error::custom(format!(
+            "endpoint `{}` is not a plain path",
+            path.escape_debug()
+        ))),
+        _ => endpoint.serialize(serializer),
+    }
+}
+
+fn de_endpoint_opt<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
+    let path = String::deserialize(deserializer)?;
+    if is_endpoint(&path) {
+        Ok(Some(path))
+    } else {
+        Err(serde::de::Error::custom(format!(
+            "endpoint `{}` is not a plain path",
+            path.escape_debug()
+        )))
+    }
 }

@@ -1115,7 +1115,9 @@ fn options_requests_are_bounded_and_names_resolve_to_sent_filters() {
         OptionsRequest::parse("search=%00ac%0Ame%7F&cursor=ab%00c&values[brand]=1%002&limit=5");
     assert_eq!(request.search.as_deref(), Some("ac me"));
     assert!(request.cursor.is_none());
-    assert_eq!(request.values.as_ref().unwrap()["brand"], json!("1 2"));
+    // D58: a dependency value with a control character is invalid (empty items), not mended.
+    assert!(!request.values.as_ref().unwrap().contains_key("brand"));
+    assert!(request.has_invalid_values());
     assert_eq!(request.limit(), 5);
     assert!(OptionsRequest::parse("search=%00%09").search.is_none());
     assert_eq!(
@@ -1499,4 +1501,114 @@ fn widget_query_pins_its_sort() {
     let admin = widget_table().authorize(&["cost"][..]);
     let query = TableQuery::parse_widget_sorted(&admin, None, "-cost", "").unwrap();
     assert_eq!(query.sort_expression(), "-cost");
+}
+
+/// D58: a single dependency value is `values[name]=`, a list `values[name][]=` once per item,
+/// a boolean `1` / `0`, and `null`, an absent value and an empty list are sent empty.
+#[test]
+fn options_dependency_values_follow_d58() {
+    use xitekit_core::OptionsRequest;
+
+    let request = OptionsRequest::parse(
+        "values[brand_id]=3&values%5Btags%5D%5B%5D=new&values[tags][]=sale&values[active]=1\
+         &values[country]=&values[a.b][]=x&values[shut]=0&values[odd]=yes",
+    );
+    assert_eq!(
+        request.values.as_ref().unwrap(),
+        &serde_json::from_value(json!({
+            "brand_id": "3",
+            "tags": ["new", "sale"],
+            "active": "1",
+            "country": "",
+            "shut": "0",
+            "odd": "yes",
+        }))
+        .unwrap()
+    );
+    assert_valid("options", Some("request"), &to_json(&request));
+    assert_eq!(request.value("brand_id"), Some("3"));
+    assert_eq!(request.value("country"), None);
+    assert_eq!(request.value("tags"), None);
+    assert_eq!(request.list("tags"), ["new", "sale"]);
+    assert_eq!(request.list("brand_id"), ["3"]);
+    assert!(request.list("country").is_empty());
+    assert_eq!(request.flag("active"), Some(true));
+    assert_eq!(request.flag("shut"), Some(false));
+    assert_eq!(request.flag("odd"), None);
+    assert_eq!(request.flag("missing"), None);
+    assert!(!request.has_invalid_values());
+
+    let long = "x".repeat(256);
+    let invalid = OptionsRequest::parse(&format!("values[a]={long}&values[b]=ok"));
+    assert!(invalid.has_invalid_values());
+    assert_eq!(invalid.value("a"), None);
+    assert_eq!(invalid.value("b"), Some("ok"));
+    let many: String = (0..101).map(|i| format!("values[t][]={i}&")).collect();
+    let invalid = OptionsRequest::parse(&many);
+    assert!(invalid.has_invalid_values());
+    assert!(invalid.list("t").is_empty());
+    assert!(OptionsRequest::parse("values[t][]=").list("t").is_empty());
+}
+
+/// D59: the modal load query, the fill allowlist and the load path of a `formRef`.
+#[test]
+fn modal_form_loads_follow_d59() {
+    use xitekit_core::{Field, FillValue, Form, FormRef, Key, LoadRequest};
+
+    let request = LoadRequest::parse(
+        "key=12&fill[name]=Preset&fill[tags][]=new&fill[tags][]=sale&fill[a.b]=x&fill[secret]=s\
+         &fill[locked]=l&fill[gone]=g&fill[pw]=p&parent=7",
+    );
+    assert_eq!(request.key, Some(Key::from(12)));
+    assert_eq!(
+        request.fill["tags"],
+        FillValue::Many(vec!["new".into(), "sale".into()])
+    );
+    assert!(!request.fill.contains_key("a.b"));
+    assert_valid("form", Some("loadRequest"), &to_json(&request));
+
+    let form = Form::new("admin.item", "/_xk/form/admin.item")
+        .field(Field::text("name"))
+        .field(Field::text("tags"))
+        .field(Field::text("locked").readonly_unless(false))
+        .field(Field::text("gone").visible_if(false))
+        .field(Field::password("pw"));
+    let allowed: Vec<&str> = request.fill_for(&form).into_keys().collect();
+    assert_eq!(allowed, ["name", "tags"]);
+
+    assert_eq!(LoadRequest::parse("key=007").key, Some(Key::from("007")));
+    assert_eq!(LoadRequest::parse("key=abc").key, Some(Key::from("abc")));
+    for broken in ["key=..", "key=a%2Fb", "key="] {
+        assert!(LoadRequest::parse(broken).key.is_none(), "{broken}");
+        assert!(LoadRequest::sent_key(broken), "{broken}");
+    }
+    assert!(!LoadRequest::sent_key("fill[name]=x"));
+    // Review (cross-model): a control character is no key, `-0` is a string key, and a key
+    // past the pair cap is still sent, so the load is a 404 rather than a create.
+    assert!(LoadRequest::parse("key=a%00b").key.is_none());
+    assert_eq!(LoadRequest::parse("key=-0").key, Some(Key::from("-0")));
+    assert_eq!(LoadRequest::parse("key=-5").key, Some(Key::from(-5)));
+    let padded = format!("{}key=12", "x=1&".repeat(1000));
+    assert!(LoadRequest::parse(&padded).key.is_none());
+    assert!(LoadRequest::sent_key(&padded));
+    assert!(serde_json::from_value::<LoadRequest>(json!({"key": null})).is_err());
+    // Fill values keep line breaks and tabs and are not trimmed.
+    let text = LoadRequest::parse("fill[note]=%20l1%0Al2%09t%00");
+    assert_eq!(text.fill["note"], FillValue::One(" l1\nl2\tt".into()));
+    let structured = Form::new("f", "/_xk/form/f")
+        .field(Field::money("price", xitekit_core::Currency::UAH))
+        .field(Field::phone("phone"));
+    let request = LoadRequest::parse("fill[price]=3&fill[phone]=4");
+    assert!(request.fill_for(&structured).is_empty());
+    assert!(LoadRequest::parse("").fill.is_empty());
+
+    assert_eq!(
+        FormRef::new("admin.item").load_endpoint(),
+        "/_xk/form/admin.item"
+    );
+    assert_eq!(FormRef::new("a b").load_endpoint(), "/_xk/form/a%20b");
+    let with = FormRef::new("admin.item").endpoint("/_xk/items/form");
+    assert_eq!(with.load_endpoint(), "/_xk/items/form");
+    assert_valid("common", Some("formRef"), &to_json(&with));
+    assert!(serde_json::to_value(FormRef::new("x").endpoint("https://evil.test/f")).is_err());
 }

@@ -174,3 +174,12 @@ pub fn command_answer(request: &Request, answer: CommandResponse, back: &str) ->
     }
     Answer::json(&answer)
 }
+
+/// The answer of a modal form load (D59): `200` with the bare form (`form.schema.json`), never
+/// an Inertia page; a `500` when the form cannot be serialized (an unresolved gate, a broken
+/// schema rule). Build it after [`crate::form_load`], with the record loaded through the
+/// actor's scope and the fill values of
+/// [`LoadRequest::fill_for`](xitekit_core::LoadRequest::fill_for) in `values`.
+pub fn form_answer(form: &xitekit_core::Form) -> Answer {
+    Answer::json(form)
+}

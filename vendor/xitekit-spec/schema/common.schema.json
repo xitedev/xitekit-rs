@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.5.0-alpha.0/schema/common.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.5.0-alpha.2/schema/common.schema.json",
   "title": "Common",
   "description": "Container for shared definitions referenced by the other schemas. Validate against a `$defs` entry, not the root.",
   "$defs": {
@@ -351,7 +351,7 @@
     },
     "formRef": {
       "title": "FormRef",
-      "description": "Reference to a form opened by id, with an optional presentation override.",
+      "description": "Reference to a form opened by a `modal` command (D59), with an optional presentation override. The client loads the form with a plain JSON `GET` of its endpoint: `endpoint` when present, otherwise `/_xk/form/` + `encodeURIComponent(form)` (D25, the path of every fixture). The query carries `key` (the row key of a row command, `model.key` of a detail page; none for a global command, which creates) and `fill[<name>]` for each entry of `fill` (`form.schema.json#/$defs/loadRequest`). The answer is a bare form (`form.schema.json`), never an Inertia page.",
       "type": "object",
       "required": [
         "form"
@@ -360,15 +360,20 @@
         "form": {
           "$ref": "#/$defs/identifier"
         },
+        "endpoint": {
+          "description": "Endpoint of the referenced form (D59). When present the client loads `GET {endpoint}?…` and never builds a path from `form`; the loaded form's own `endpoint` is then used for resolve, validate, options and save. Servers SHOULD send it.",
+          "$ref": "#/$defs/endpoint"
+        },
         "mode": {
           "enum": [
             "modal",
             "slideover",
             "page"
-          ]
+          ],
+          "description": "Presentation override of the loaded form: `modal` (dialog) or `slideover` (drawer). `page` is not loaded as a modal: a renderer shows it as `modal`; a command that opens a form page is a `link` (D59)."
         },
         "fill": {
-          "description": "Prefill map. `$q` is replaced by the current search text. The server still applies its fill allowlist (§6a.6).",
+          "description": "Prefill map, sent as `fill[<name>]=<v>` on the load request with the encoding of D58 (booleans `1`/`0`, `null` empty). `$q` is replaced by the current search text. The server still applies its fill allowlist (§6a.6): names the form does not have, read-only, hidden and masked fields are ignored.",
           "type": "object",
           "propertyNames": {
             "$ref": "#/$defs/name"

@@ -82,7 +82,7 @@ mod answer;
 mod button;
 mod protocol;
 mod remember;
-pub use answer::{Answer, command_answer, save_answer};
+pub use answer::{Answer, command_answer, form_answer, save_answer};
 pub use button::{Button, button_request, detail_button_request};
 pub use protocol::{Reveal, reveal_request, run_id, run_request, selection_request};
 pub use remember::WithoutRememberTokens;
@@ -422,6 +422,31 @@ pub fn field_options<'f>(
     let field = form.options_field(name).ok_or_else(not_found)?;
     let query = xitekit_core::OptionsRequest::parse(request.uri().query().unwrap_or_default());
     Ok((field, query))
+}
+
+/// The query of a modal form load, `GET {formRef.endpoint}?key=&fill[name]=` (D59,
+/// `form.schema.json#/$defs/loadRequest`): `400` without `X-Xitekit: 1` (D24), `404` for a
+/// `key` that is not a `common.schema.json#/$defs/key` (an unknown record, never a create).
+///
+/// Then load the record through the actor's scope (`404` outside it), check the form's
+/// ability (`403`), keep only [`LoadRequest::fill_for`](xitekit_core::LoadRequest::fill_for)
+/// of the fill values, and answer the bare form with [`form_answer`]: `model` exactly when
+/// `key` was given, password inputs empty. A modal save is the JSON form protocol, so
+/// [`save_answer`] answers it `200` (never a `303`) because the client sends no `X-Inertia`.
+///
+/// # Errors
+///
+/// `400` without the header, `404` for a key that breaks the key rule.
+pub fn form_load(request: &Request) -> laravel::Result<xitekit_core::LoadRequest> {
+    if request.header(XITEKIT_HEADER).map(str::trim) != Some("1") {
+        return Err(laravel::abort_with(400, "Bad Request"));
+    }
+    let query = request.uri().query().unwrap_or_default();
+    let load = xitekit_core::LoadRequest::parse(query);
+    if load.key.is_none() && xitekit_core::LoadRequest::sent_key(query) {
+        return Err(not_found());
+    }
+    Ok(load)
 }
 
 /// The body of `POST {endpoint}/reorder` of a table with `sortableRows` (D34,
