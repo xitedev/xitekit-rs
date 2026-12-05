@@ -413,6 +413,8 @@
   label and that has no non-empty `label` (such as `Field::text("first_name")` added to
   `profile.edit`, or `Field::checkbox("terms")` on `auth.login`) now fails to serialize and to
   deserialize. Give such fields a `label`; `auth::dictionary_labels` tells which need none.
+  The spec's schema still accepts such forms (D29 is not machine-checked there); this crate
+  enforces the server's MUST on both sides, as it does for D28.
 - D28: repeated input names (a field and another's `<name>_confirmation` included) were already
   refused since R2b; the error now cites D28. No newly refused form.
 - D33: `Page::partial(&["data"])` now also carries `errors` (an output change; both shapes are

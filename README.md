@@ -116,7 +116,7 @@ preset form (the application's too, such as `Field::email("backup_email")`) decl
 breaks one of these fails to serialize and to read.
 
 Since spec 0.3.0-alpha.1 two more rules are checked the same way (both are documented in the
-spec but not machine-checked there, open question 15):
+spec but not machine-checked there; for D28 see the spec's open question 15):
 
 - **Unique input names (D28).** The input names of a form are every field's `name` plus
   `<name>_confirmation` for a `text` field with `confirmation: true`, and none repeats. So an
