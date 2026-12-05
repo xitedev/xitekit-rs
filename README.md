@@ -440,8 +440,8 @@ the table **as the actor sees it** (call it after `authorize`), with `table_quer
   renderer sends it; the applied state in `meta.filters` is `true` / `false`, D38; `0` matches
   false only, never NULL, also on a `nullable` filter, D35), typed per filter
   (`FilterInput`: text, a decimal number (an integral one must be a safe integer, |n| <=
-  2^53 − 1, D19), a `Date`, the matching option value, lists, ranges). No value means NULL on any
-  filter type (D61): `nullable` adds no value, so the `exact`, `prefix`, `in` and `range`
+  2^53 − 1, D19), a `Date`, the matching option value, lists, ranges). No wire value stands for NULL on
+  any filter type (D61): `nullable` adds no value, so the `exact`, `prefix`, `in` and `range`
   strategies never match NULL; a "not set" choice is a declared option (`none`) with
   `strategy: "custom"`, which the application's scope turns into `IS NULL`;
 - everything it does not apply goes to `ignored` (`meta.ignored`) with the spec's reason

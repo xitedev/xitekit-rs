@@ -1665,4 +1665,31 @@ fn nullable_filters_follow_d61() {
         query.filter("category"),
         Some(&FilterInput::Choice(Scalar::from("hardware")))
     );
+    assert!(TableQuery::parse(&table(), "filter[category]=null").is_err());
+
+    // `in` and `range` on nullable filters: blanks are not applied, one bound stays open.
+    let both = || {
+        Table::new("items")
+            .column(Column::text("name"))
+            .filter(status.clone())
+            .filter(Filter::date_range("createdAt").nullable())
+    };
+    let parse = |query: &str| TableQuery::parse(&both(), query).unwrap();
+    assert_eq!(
+        parse("filter[status][]=draft&filter[status][]=").filter("status"),
+        Some(&FilterInput::Choices(vec![Scalar::from("draft")]))
+    );
+    assert!(parse("filter[status][]=").filter("status").is_none());
+    assert_eq!(
+        parse("filter[createdAt][from]=2026-01-01&filter[createdAt][to]=").filter("createdAt"),
+        Some(&FilterInput::DateRange {
+            from: Date::parse("2026-01-01"),
+            to: None
+        })
+    );
+    assert!(
+        parse("filter[createdAt][from]=&filter[createdAt][to]=")
+            .filter("createdAt")
+            .is_none()
+    );
 }

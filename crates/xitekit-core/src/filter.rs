@@ -156,8 +156,8 @@ pub struct Filter {
     /// Options can be searched.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub searchable: Option<bool>,
-    /// The underlying value can be NULL (D61). No wire value and no option: the declared
-    /// comparisons never match NULL, and a "not set" choice is a declared option handled with
+    /// The underlying value can be NULL (D61). No wire value and no option: the `exact`,
+    /// `prefix`, `in` and `range` strategies never match NULL, and a "not set" choice is a declared option handled with
     /// `strategy: "custom"`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub nullable: Option<bool>,
