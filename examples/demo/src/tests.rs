@@ -343,56 +343,118 @@ async fn login_returns_to_the_intended_page_on_this_origin_only() {
     assert_eq!(location, "/dashboard");
 }
 
-/// Round 2 N1: the row action reads `{rowKey}` (`buttonRequest`): 404 for a key that is not a
-/// row, a `CommandResponse` for JSON clients, a redirect with a toast for Inertia visits.
+/// D39 and D40: the row and global actions of the items table, per client. A JSON client gets
+/// `buttonResponse`, 404 for a row or a key that is not there, 422 under `rowKey` or under the
+/// command key; an Inertia visit gets `303` to its `return` (or the bare page), with a refusal
+/// in the next visit's `props.errors` under the command key, and 403 / 404 as plain JSON.
 #[laravel::test]
-async fn the_row_action_follows_the_command_protocol() {
+async fn the_table_actions_follow_the_command_protocol() {
     let app = demo();
     let admin = user(&app, 1).await;
-    let post = |body: Value| {
-        app.post(ARCHIVE)
+    let viewer = user(&app, 2).await;
+    let recount = "/_xk/table/admin.items/buttons/recount";
+    let post = |url: &'static str, body: Value| {
+        app.post(url)
             .acting_as(&admin)
             .header("Accept", "application/json")
             .header("X-Xitekit", "1")
             .json(body)
     };
 
-    let answer = post(json!({"rowKey": 1})).await;
+    let answer = post(ARCHIVE, json!({"rowKey": 1})).await;
     answer.assert_ok();
-    support::assert_valid("command", Some("buttonResponse"), &answer.json());
-    let response: xitekit_core::CommandResponse =
-        serde_json::from_value(answer.json()).expect("a buttonResponse");
-    assert_eq!(
-        response.redirect.as_ref().map(|r| r.as_str()),
-        Some(crate::pages::ITEMS_PAGE)
-    );
-    assert_eq!(response.notify.as_ref().map(Vec::len), Some(1));
-
-    post(json!({"rowKey": 999_999})).await.assert_status(404);
-    for bad in [json!({"keys": [1]}), json!({}), json!({"rowKey": "x"})] {
-        post(bad).await.assert_status(422);
-    }
-    // Round 4 S1 sibling: numbers past the safe range in the body are a 404 or a 422, not a 500.
-    post(json!({"rowKey": 9_007_199_254_740_992_u64}))
-        .await
-        .assert_status(404);
-    for bad in [
-        json!({"rowKey": u64::MAX}),
-        json!({"rowKey": -1.5}),
-        json!({"rowKey": 1e300}),
+    let body = answer.json();
+    support::assert_valid("command", Some("buttonResponse"), &body);
+    assert_eq!(body["notify"].as_array().map(Vec::len), Some(1));
+    // A global action: no `rowKey`; a `rowKey` sent to it is ignored (D39).
+    for body in [
+        json!({}),
+        json!({"rowKey": 1}),
+        json!({"return": "/admin/items"}),
     ] {
-        let status = post(bad.clone()).await.status();
-        assert_eq!(status, 422, "{bad}");
+        let answer = post(recount, body).await;
+        answer.assert_ok();
+        support::assert_valid("command", Some("buttonResponse"), &answer.json());
     }
+    // The row action without a row: 422 under `rowKey`.
+    let missing = post(ARCHIVE, json!({})).await;
+    missing.assert_status(422);
+    assert!(missing.json()["errors"]["rowKey"].is_array());
+    support::assert_valid("validation-error", None, &missing.json());
+    // A row or key that is not there: 404 `{message}`; a bulk key is not a button.
+    for (url, body) in [
+        (ARCHIVE, json!({"rowKey": 999_999})),
+        (ARCHIVE, json!({"rowKey": "x"})),
+        (ARCHIVE, json!({"rowKey": 9_007_199_254_740_992_u64})),
+        (ARCHIVE, json!({"rowKey": -1.5})),
+        (
+            "/_xk/table/admin.items/buttons/publish",
+            json!({"rowKey": 1}),
+        ),
+        ("/_xk/table/admin.items/buttons/nope", json!({})),
+    ] {
+        let answer = post(url, body.clone()).await;
+        answer.assert_status(404);
+        support::assert_valid("common", Some("errorBody"), &answer.json());
+    }
+    // A body that is not an object: 400.
+    post(ARCHIVE, json!([1])).await.assert_status(400);
+    // A domain refusal: 422 under the command key (D40).
+    let refused = post(ARCHIVE, json!({"rowKey": 3})).await;
+    refused.assert_status(422);
+    let body = refused.json();
+    support::assert_valid("validation-error", None, &body);
+    assert!(body["errors"]["archive"].is_array(), "{body}");
 
-    let visit = inertia_headers(
+    // Inertia visits: 303 to `return` when it is the table page, else the bare page path.
+    let visit = |body: Value| inertia_headers(app.post(ARCHIVE).acting_as(&admin).json(body));
+    for (return_to, location) in [
+        (
+            json!("/admin/items?page=2&filter[status]=active"),
+            "/admin/items?page=2&filter[status]=active",
+        ),
+        (json!("/dashboard"), crate::pages::ITEMS_PAGE),
+        (
+            json!("https://evil.example/admin/items"),
+            crate::pages::ITEMS_PAGE,
+        ),
+        (
+            json!("//evil.example/admin/items"),
+            crate::pages::ITEMS_PAGE,
+        ),
+        (json!(null), crate::pages::ITEMS_PAGE),
+    ] {
+        let answer = visit(json!({"rowKey": 1, "return": return_to})).await;
+        answer.assert_status(303);
+        assert_eq!(answer.header("location"), Some(location), "{return_to}");
+    }
+    // A refused visit: 303 back, the message in the next visit under the command key.
+    let refused = visit(json!({"rowKey": 3, "return": "/admin/items?sort=name"})).await;
+    refused.assert_status(303);
+    assert_eq!(refused.header("location"), Some("/admin/items?sort=name"));
+    let next = inertia_headers(app.get("/admin/items?sort=name"))
+        .acting_as(&admin)
+        .with_cookies_from(&refused)
+        .await;
+    let page = next.json();
+    support::assert_valid("page", None, &page);
+    assert!(page["props"]["errors"]["archive"].is_string(), "{page}");
+    // The row action without a row as a visit: 303 back, the message under the command key.
+    let missing = visit(json!({})).await;
+    missing.assert_status(303);
+    // 403 and 404 stay plain JSON for a visit too, never a page or a redirect.
+    let forbidden = inertia_headers(
         app.post(ARCHIVE)
-            .acting_as(&admin)
+            .acting_as(&viewer)
             .json(json!({"rowKey": 1})),
     )
     .await;
-    visit.assert_status(303);
-    assert_eq!(visit.header("location"), Some(crate::pages::ITEMS_PAGE));
+    forbidden.assert_status(403);
+    assert!(forbidden.header("location").is_none());
+    support::assert_valid("common", Some("errorBody"), &forbidden.json());
+    let gone = visit(json!({"rowKey": 999_999})).await;
+    gone.assert_status(404);
+    support::assert_valid("common", Some("errorBody"), &gone.json());
 }
 
 /// D22: a JSON client of a preset endpoint gets `{redirect}` on success, never a redirect, and

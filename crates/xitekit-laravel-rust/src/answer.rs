@@ -40,7 +40,23 @@ impl Answer {
         }
     }
 
-    fn json(body: &impl Serialize) -> Self {
+    /// `response` as it is (`status` is what it answers).
+    pub(crate) fn response(status: StatusCode, response: impl IntoResponse) -> Self {
+        let mut response = response.into_response();
+        *response.status_mut() = status;
+        Self(Kind::Json(response))
+    }
+
+    pub(crate) fn failed() -> Self {
+        Self(Kind::Failed)
+    }
+
+    /// A framework error, rendered by the error handler as usual.
+    pub(crate) fn from_error(error: laravel::Error) -> Self {
+        Self(Kind::Json(error.into_response()))
+    }
+
+    pub(crate) fn json(body: &impl Serialize) -> Self {
         // Serializing checks the body (a `redirect` that is not a `localHref`, an unsafe toast
         // link): it fails closed instead of reaching the client.
         match serde_json::to_value(body) {
@@ -49,13 +65,31 @@ impl Answer {
         }
     }
 
-    fn visit(target: Option<&LocalHref>) -> Self {
+    pub(crate) fn visit(target: Option<&LocalHref>) -> Self {
         match target.filter(|target| xitekit_core::check_local_href(target.as_str()).is_ok()) {
             Some(target) => Self(Kind::Visit(
                 Redirect::to(target.as_str()).status(StatusCode::SEE_OTHER),
             )),
             None => Self(Kind::Failed),
         }
+    }
+}
+
+/// A framework error (a failed policy check with `?`, a database error) as an answer: `403`
+/// and `404` become `{message}` for every client, an Inertia visit included, never an error
+/// page (D40); anything else is rendered by the error handler as usual.
+impl From<laravel::Error> for Answer {
+    fn from(error: laravel::Error) -> Self {
+        let status = error.status();
+        if matches!(status.as_u16(), 403 | 404) {
+            let body = if status == StatusCode::FORBIDDEN {
+                xitekit_core::forbidden()
+            } else {
+                xitekit_core::not_found()
+            };
+            return Self::response(status, Json(body));
+        }
+        Self::from_error(error)
     }
 }
 
@@ -73,7 +107,7 @@ impl IntoResponse for Answer {
 }
 
 fn is_inertia(request: &Request) -> bool {
-    request.header("x-inertia").is_some()
+    crate::Client::of(request) == crate::Client::Inertia
 }
 
 /// The answer of a successful save of a page form without a preset (spec §5, D22).

@@ -744,6 +744,24 @@ impl Table {
         if let Some(problem) = self.filters_problem(sent) {
             return Some(format!("table `{id}`: {problem}"));
         }
+        // D39: command keys are unique within each of `buttons.global`, `buttons.row` and
+        // `actions` (the same key may appear in two of them).
+        let buttons = self.buttons.as_ref();
+        for (what, list) in [
+            ("`buttons.global`", buttons.and_then(|b| b.global.as_ref())),
+            ("`buttons.row`", buttons.and_then(|b| b.row.as_ref())),
+            ("`actions`", self.actions.as_ref()),
+        ] {
+            let keys: Vec<String> = list
+                .into_iter()
+                .flatten()
+                .filter(|command| command.is_visible())
+                .map(|command| command.key.clone())
+                .collect();
+            if let Some(problem) = crate::serde_util::duplicate(what, &keys) {
+                return Some(format!("table `{id}`: {problem}"));
+            }
+        }
         let bad_sort = sort.and_then(|sort| {
             sort.allowed
                 .iter()
@@ -1180,6 +1198,59 @@ impl Table {
             sort_default,
             search,
             strict_toggle: enabled.is_some_and(|search| search.strict_toggle == Some(true)),
+        }
+    }
+}
+
+impl Table {
+    /// The command `POST {endpoint}/buttons/{key}` runs (D39) for a body with a `rowKey`
+    /// (`with_row_key`) or without one, among the `action` commands sent
+    /// to the actor (an entry gated with `.can(..)` that is not granted, or not resolved, is
+    /// not there):
+    ///
+    /// 1. with a `rowKey`: the row `action` of `key`; otherwise the global one (the `rowKey` is
+    ///    ignored); otherwise [`ButtonRefusal::NotFound`];
+    /// 2. without one: the global `action` of `key`; otherwise
+    ///    [`ButtonRefusal::RowKeyMissing`] when a row `action` of `key` exists; otherwise
+    ///    [`ButtonRefusal::NotFound`].
+    ///
+    /// Bulk commands (`actions/{key}`) are never run here.
+    ///
+    /// ```
+    /// use xitekit_core::{ButtonCall, ButtonRefusal, Column, Command, CommandKind, CommandScope, Table};
+    ///
+    /// let table = Table::new("items")
+    ///     .column(Column::text("name"))
+    ///     .command(Command::row_action("archive", "Archive"))
+    ///     .command(Command::new("archive", CommandScope::Global, CommandKind::Action));
+    /// assert!(matches!(table.button_call("archive", true), Ok(ButtonCall::Row(..))));
+    /// assert!(matches!(table.button_call("archive", false), Ok(ButtonCall::Global(..))));
+    /// assert_eq!(table.button_call("nope", false), Err(ButtonRefusal::NotFound));
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// [`ButtonRefusal`] when no command of `key` runs for this body.
+    pub fn button_call<'t>(
+        &'t self,
+        key: &str,
+        with_row_key: bool,
+    ) -> Result<crate::ButtonCall<'t>, crate::ButtonRefusal> {
+        use crate::{ButtonCall, ButtonRefusal, CommandKind};
+
+        let find = |commands: Option<&'t Vec<Command>>| {
+            commands.into_iter().flatten().find(|command| {
+                command.key == key && command.kind == CommandKind::Action && command.is_visible()
+            })
+        };
+        let buttons = self.buttons.as_ref();
+        let row = find(buttons.and_then(|buttons| buttons.row.as_ref()));
+        let global = find(buttons.and_then(|buttons| buttons.global.as_ref()));
+        match (row, global, with_row_key) {
+            (Some(command), _, true) => Ok(ButtonCall::Row(command)),
+            (_, Some(command), _) => Ok(ButtonCall::Global(command)),
+            (Some(_), None, false) => Err(ButtonRefusal::RowKeyMissing),
+            (None, None, _) => Err(ButtonRefusal::NotFound),
         }
     }
 }

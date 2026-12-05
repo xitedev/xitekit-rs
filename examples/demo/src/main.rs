@@ -186,11 +186,9 @@ fn web(route: &mut Router) {
         route.get("/profile/password", pages::show_profile_password);
         // Async options of the items table's filters (`GET {endpoint}/options/{name}`).
         route.get("/_xk/table/admin.items/options/{name}", pages::item_options);
-        // A row command posts `{rowKey}` (`buttonRequest`), not a save body.
-        route.post(
-            "/_xk/table/admin.items/buttons/archive",
-            pages::archive_item,
-        );
+        // Row and global actions post `{rowKey?, return?}` (`buttonRequest`, D39), not a save
+        // body.
+        route.post("/_xk/table/admin.items/buttons/{key}", pages::table_button);
         // Selection, bulk runs and reveal; the library checks targets and bodies.
         route.post("/_xk/table/admin.items/selection", protocol::selection);
         route.post("/_xk/table/admin.items/actions/{key}", protocol::run_action);

@@ -169,6 +169,8 @@ fn covering_type(fixture: &UnitFixture) -> Option<Roundtrip> {
         ("auth", Some("response")) => roundtrip::<xk::auth::AuthResponse>,
         ("form", Some("saveResponse")) => roundtrip::<xk::SaveResponse>,
         ("command", Some("buttonResponse")) => roundtrip::<xk::CommandResponse>,
+        ("command", Some("buttonRequest")) => roundtrip::<xk::CommandRequest>,
+        ("command", Some("globalButtonRequest")) => roundtrip::<xk::GlobalCommandRequest>,
         ("common", Some("localHref")) => roundtrip::<xk::LocalHref>,
         ("common", Some("navHref")) => roundtrip::<xk::NavHref>,
         ("common", Some("key")) => roundtrip::<xk::Key>,
@@ -312,6 +314,18 @@ const REQUIRED_ROUNDTRIP: &[&str] = &[
     "common/defs/errorBody/valid/too-many-attempts.json",
     "table/defs/reorderRequest/valid/order.json",
     "table/defs/reorderRequest/valid/up.json",
+    // Spec 0.3.0-alpha.2 (D35–D53).
+    "filter/valid/boolean-nullable.json",
+    "filter/valid/boolean-default.json",
+    "table-data/valid/typed-filters.json",
+    "command/valid/global-action.json",
+    "command/defs/globalButtonRequest/valid/empty.json",
+    "command/defs/globalButtonRequest/valid/with-return.json",
+    "command/defs/buttonRequest/valid/row-with-return.json",
+    "page/valid/table-command-error.json",
+    "page/valid/partial-data-with-filter-errors.json",
+    "validation-error/valid/command-key.json",
+    "validation-error/valid/row-key.json",
 ];
 
 #[test]

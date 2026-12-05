@@ -80,9 +80,8 @@ impl OptionsRequest {
                 "limit" => {
                     let digits = value.trim_start_matches('-');
                     let integer = !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit());
-                    let positive = integer
-                        && !value.starts_with('-')
-                        && digits.bytes().any(|b| b != b'0');
+                    let positive =
+                        integer && !value.starts_with('-') && digits.bytes().any(|b| b != b'0');
                     request.limit = positive.then(|| {
                         digits
                             .parse::<u32>()
