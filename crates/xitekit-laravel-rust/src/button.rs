@@ -1,13 +1,13 @@
 //! Row and global `action` calls, `POST {endpoint}/buttons/{key}` (D39), and their answers per
 //! client (D40).
 
-use laravel::http::{IntoResponse, Json, Redirect, Request, StatusCode};
+use laravel::http::{Json, Redirect, Request, StatusCode};
 use laravel::rate_limit::TooManyAttempts;
 use laravel::validation::InvalidInput;
 use serde_json::Value;
 use xitekit_core::{ButtonCall, ButtonRefusal, Command, CommandResponse, Key, LocalHref, Table};
 
-use crate::{Answer, Client, THROTTLE_BODY};
+use crate::{Answer, Client};
 
 /// A row or global `action` call that resolved to a command of the table (D39), with the
 /// answers D40 gives it. Build it with [`button_request`].
@@ -83,22 +83,14 @@ impl<'t> Button<'t> {
     /// [`location`](Self::location), without `Retry-After`, and `message(seconds)` under the
     /// command key in the next visit.
     pub fn throttled(&self, error: &TooManyAttempts, message: impl Fn(u64) -> String) -> Answer {
-        let wait = std::time::Duration::from(error.retry_after());
-        let seconds = u64::try_from(wait.as_millis().div_ceil(1_000))
-            .unwrap_or(u64::MAX)
-            .max(1);
+        let seconds = crate::retry_after_seconds(error);
         if self.client == Client::Inertia {
             return self.back_with(message(seconds));
         }
-        let mut response = (
+        Answer::response(
             StatusCode::TOO_MANY_REQUESTS,
-            Json(xitekit_core::ErrorBody::new(THROTTLE_BODY)),
+            crate::too_many_attempts(seconds),
         )
-            .into_response();
-        response
-            .headers_mut()
-            .insert(laravel::http::header::RETRY_AFTER, seconds.into());
-        Answer::response(StatusCode::TOO_MANY_REQUESTS, response)
     }
 
     /// `403` with `{message}` for every client, an Inertia visit included: never an error page

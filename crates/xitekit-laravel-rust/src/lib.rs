@@ -1005,11 +1005,7 @@ fn render_throttled(
     request: &Request,
     page_form: &PageFormPage,
 ) -> Response {
-    let wait = std::time::Duration::from(error.retry_after());
-    // Whole seconds, rounded up and at least one, as laravel-rust's `Retry-After`.
-    let seconds = u64::try_from(wait.as_millis().div_ceil(1_000))
-        .unwrap_or(u64::MAX)
-        .max(1);
+    let seconds = retry_after_seconds(error);
     if request.header("x-inertia").is_some() {
         let throttle = &page_form.throttle;
         let errors = InvalidInput::new()
@@ -1020,6 +1016,35 @@ fn render_throttled(
             .with_errors(errors)
             .into_response();
     }
+    too_many_attempts(seconds)
+}
+
+/// Register the D50 rendering of rate limits on plain-JSON calls (`X-Xitekit: 1`: lazy widgets,
+/// options, actions, reorder, selection, reveal, form loads): laravel-rust's `TooManyAttempts`
+/// (a `Throttle` middleware or `rate_limit::attempt(..)??` in the handler) becomes
+/// `429 Too Many Requests` with `Retry-After` (whole seconds, at least 1) and
+/// `{"message": "Too Many Attempts."}` (`common.schema.json#/$defs/errorBody`), whatever the
+/// request's `Accept`. Submits behind [`PageForm`] keep [`page_form_errors`]; Inertia visits and
+/// document requests keep the framework's answer.
+pub fn json_call_errors(errors: &mut Errors) -> &mut Errors {
+    errors.render(|error: &TooManyAttempts, request, _status| {
+        if Client::of(request) != Client::Json || request.extension::<PageFormPage>().is_some() {
+            return None;
+        }
+        Some(too_many_attempts(retry_after_seconds(error)))
+    })
+}
+
+/// Whole seconds of a rate limit's wait, rounded up and at least one, as laravel-rust's
+/// `Retry-After`.
+pub(crate) fn retry_after_seconds(error: &TooManyAttempts) -> u64 {
+    let wait = std::time::Duration::from(error.retry_after());
+    u64::try_from(wait.as_millis().div_ceil(1_000))
+        .unwrap_or(u64::MAX)
+        .max(1)
+}
+
+pub(crate) fn too_many_attempts(seconds: u64) -> Response {
     let body = xitekit_core::ErrorBody::new(THROTTLE_BODY);
     let mut response = (StatusCode::TOO_MANY_REQUESTS, Json(body)).into_response();
     response

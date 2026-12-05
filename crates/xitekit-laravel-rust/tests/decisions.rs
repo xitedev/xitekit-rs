@@ -1,4 +1,4 @@
-//! Spec 0.3.0-alpha.1 (D26, D30, D33, D34) against laravel-rust 0.2 itself: requests go
+//! Spec 0.3.0-alpha.2 (D26, D30, D33, D34, D50, D52) against laravel-rust 0.2 itself: requests go
 //! through the framework's middleware, routing and error handling, and the tests act as
 //! Inertia clients (`X-Inertia-Version` on every Inertia `GET`, D30; this app has no build, so
 //! its version is `""`).
@@ -50,6 +50,7 @@ fn app(routes: fn(&mut Router)) -> Application {
         .for_testing(env!("CARGO_MANIFEST_DIR"))
         .with_errors(|errors, _| {
             xitekit_laravel_rust::page_form_errors(errors);
+            xitekit_laravel_rust::json_call_errors(errors);
         })
         .with_middleware(|middleware, _| {
             middleware.replace(xitekit_laravel_rust::trim_strings());
@@ -582,4 +583,150 @@ async fn reorder_statuses_follow_the_spec_cases_d34_d52() {
             }
         }
     }
+}
+
+/// `profile.password` of `access/rate-limited-submit`: one submit a minute (`maxAttempts: 1`,
+/// `decaySeconds: 60`), counted before the input is read, so a failed submit counts too.
+async fn change_password(request: Request) -> laravel::Result<Json<Value>> {
+    use laravel::rate_limit::{self, Limit};
+    let _ = request;
+    rate_limit::attempt("profile.password:3", Limit::per_minute(1)).await??;
+    Err(xitekit_laravel_rust::invalid(
+        &ValidationError::new().error("password", "New password is required."),
+    ))
+}
+
+fn password_routes(route: &mut Router) {
+    route.get("/profile/password", async || {
+        // The case's form: the preset with its own labels and rules (`input.json`).
+        let password = |name: &str, autocomplete: &str, label: &str| {
+            Field::input(xitekit_core::InputType::Password, name)
+                .autocomplete(autocomplete)
+                .label(label)
+                .required()
+                .trim(false)
+        };
+        let form = xitekit_core::Form::preset(
+            xitekit_core::FormPreset::ProfilePassword,
+            "profile.password",
+            "/_xk/profile/password",
+        )
+        .title("Change password")
+        .field(
+            password("current_password", "current-password", "Current password").current_password(),
+        )
+        .field(password("password", "new-password", "New password").confirmation())
+        .value("password_confirmation", "");
+        xitekit_laravel_rust::render(Page::form(form))
+    });
+    route
+        .middleware(FormValues)
+        .middleware(
+            PageForm::new("/profile/password")
+                .on_throttle("current_password", xitekit_laravel_rust::throttle_message),
+        )
+        .group(|route| {
+            route.post("/_xk/profile/password", change_password);
+        });
+    route.get(
+        "/_xk/widget/limited",
+        async || -> laravel::Result<Json<Value>> {
+            use laravel::rate_limit::{self, Limit};
+            rate_limit::attempt("widget.limited", Limit::per_minute(1)).await??;
+            Ok(Json(json!({"data": []})))
+        },
+    );
+}
+
+/// D26, D27, D47, D50 with the spec's `access/rate-limited-submit`: the steps of
+/// `request.json` answer the statuses, `Location`, `Retry-After` and `props.errors` of
+/// `expected.member.protocol.json`; the JSON client gets exactly `{message}`, and the submitted
+/// password never comes back.
+#[laravel::test]
+async fn rate_limited_submits_follow_the_spec_case_d50() {
+    let dir = "access/rate-limited-submit";
+    let app = app(password_routes);
+    let steps = fixture(&format!("{dir}/request.json"))["steps"].clone();
+    let expected = fixture(&format!("{dir}/expected.member.protocol.json"))["steps"].clone();
+    let leak = "Synthetic-Old-4821";
+    let mut cookies = None;
+    for (step, expected) in steps
+        .as_array()
+        .unwrap()
+        .iter()
+        .zip(expected.as_array().unwrap())
+    {
+        let id = &step["id"];
+        assert_eq!(id, &expected["id"]);
+        let url = step["url"].as_str().unwrap();
+        let mut request = if step["method"] == "GET" {
+            app.get(url)
+        } else {
+            app.post(url)
+        };
+        let headers = step["headers"].as_object().unwrap();
+        if headers.contains_key("X-Inertia") {
+            request = inertia(request);
+        }
+        for (name, value) in headers {
+            request = request.header(name.as_str(), value.as_str().unwrap());
+        }
+        if let Some(previous) = &cookies {
+            request = request.with_cookies_from(previous);
+        }
+        if let Some(body) = step.get("body") {
+            request = request.json(body.clone());
+        }
+        let response = request.await;
+        assert_eq!(
+            Value::from(response.status().as_u16()),
+            expected["status"],
+            "{id}"
+        );
+        assert!(!response.text().contains(leak), "{id}");
+        if let Some(location) = expected.get("location") {
+            assert_eq!(response.header("location"), location.as_str(), "{id}");
+        }
+        for (name, value) in expected
+            .get("headers")
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten()
+        {
+            assert_eq!(response.header(name), value.as_str(), "{id} {name}");
+        }
+        if let Some(body) = expected.get("body") {
+            let page = response.json();
+            support::assert_valid("page", None, &page);
+            let errors = &page["props"]["errors"];
+            let want = &body["props"]["errors"];
+            assert_eq!(
+                errors.as_object().unwrap().keys().collect::<Vec<_>>(),
+                want.as_object().unwrap().keys().collect::<Vec<_>>(),
+                "{id}"
+            );
+            if id != "after-throttled" {
+                assert_eq!(errors, want, "{id}");
+            }
+            assert_eq!(page["props"]["schema"], body["props"]["schema"], "{id}");
+        }
+        if expected["status"] == 429 {
+            let body = response.json();
+            assert_eq!(body, json!({"message": "Too Many Attempts."}));
+        }
+        cookies = Some(response);
+    }
+}
+
+/// D50: a plain-JSON call (`X-Xitekit: 1`) over a rate limit outside any page form gets `429`
+/// with `Retry-After` and exactly `{message}`, even without `Accept: application/json`.
+#[laravel::test]
+async fn throttled_json_calls_answer_429_with_a_message_d50() {
+    let app = app(password_routes);
+    let call = || app.get("/_xk/widget/limited").header("X-Xitekit", "1");
+    call().await.assert_ok();
+    let limited = call().await;
+    limited.assert_status(429);
+    assert_eq!(limited.header("retry-after"), Some("60"));
+    assert_eq!(limited.json(), json!({"message": "Too Many Attempts."}));
 }

@@ -41,9 +41,12 @@
   `Button` with `answer`, `refuse`, `conflict`, `throttled`, `forbidden`, `not_found`, per
   client; `From<laravel::Error> for Answer` (`403` / `404` as `{message}` for every client).
   The demo serves its row `archive` and a global `recount` on one `buttons/{key}` route.
+- `json_call_errors` (D50): a rate-limited plain-JSON call (`X-Xitekit: 1`) outside a page
+  form gets `429` with `Retry-After` and exactly `{message}`, whatever its `Accept`. The demo
+  registers it.
 - `IgnoreErrorBag` middleware (D51): a client's `X-Inertia-Error-Bag` never nests `errors`.
 - Tests replay the spec cases `access/table-query-rules` (`tests/query_rules.rs`) and
-  `access/reorder-invalid`; the new unit fixtures round-trip.
+  `access/reorder-invalid` and `access/rate-limited-submit`; the new unit fixtures round-trip.
 
 ### Added
 

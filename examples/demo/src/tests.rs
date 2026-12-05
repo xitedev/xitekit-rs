@@ -457,6 +457,13 @@ async fn the_table_actions_follow_the_command_protocol() {
     // The row action without a row as a visit: 303 back, the message under the command key.
     let missing = visit(json!({})).await;
     missing.assert_status(303);
+    let next = inertia_headers(app.get(crate::pages::ITEMS_PAGE))
+        .acting_as(&admin)
+        .with_cookies_from(&missing)
+        .await;
+    let errors = next.json()["props"]["errors"].clone();
+    assert!(errors["archive"].is_string(), "{errors}");
+    assert!(errors.get("rowKey").is_none(), "{errors}");
     // 403 and 404 stay plain JSON for a visit too, never a page or a redirect.
     let forbidden = inertia_headers(
         app.post(ARCHIVE)

@@ -228,6 +228,7 @@ fn app_with(options: Option<DemoOptions>) -> laravel::foundation::ApplicationBui
             // Invalid filter values of a table query: 422 with the validation-error body for a
             // plain-JSON client (S9); Inertia visits get the page with `props.errors` (D48).
             xitekit_laravel_rust::table_query_errors(errors);
+            xitekit_laravel_rust::json_call_errors(errors);
         })
         .with_middleware(|middleware, _| {
             // Keep passwords posted as `{values: {password}}` untrimmed (the default global

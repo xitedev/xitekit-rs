@@ -15,7 +15,7 @@ as git dependencies pinned to a commit.
 | Crate | What |
 |-------|------|
 | [`xitekit-core`](crates/xitekit-core) | Wire types and builders for the spec: forms, auth presets, tables and table data, the table query and reorder requests, dashboards, menu, layout, shared props, errors, money. serde only, no web framework. |
-| [`xitekit-laravel-rust`](crates/xitekit-laravel-rust) | Glue for [laravel-rust](https://github.com/laravel/rust-framework) 0.2: render through its Inertia middleware (`auth` layout kind for auth pages), the `xk` shared prop, 403/404/422 mapping, the `FormValues` middleware for the `{values}` save body, `PageForm` for the page-form answers (D20, D22, D23), `RequireXitekitHeader` for `X-Xitekit` under `/_xk/` (D24), `local_page_urls` and `CheckPageUrl` for a `localHref` page `url`, a password-safe `TrimStrings`, throttled submits (303 or 429, D26), `errors` on every Inertia answer (D33), `reorder_request` (D34, D52), `table_query` per client class (D48), `button_request` for row and global actions (D39, D40), `IgnoreErrorBag` (D51), `WithoutRememberTokens` for users without remember tokens, and test helpers (feature `testing`). |
+| [`xitekit-laravel-rust`](crates/xitekit-laravel-rust) | Glue for [laravel-rust](https://github.com/laravel/rust-framework) 0.2: render through its Inertia middleware (`auth` layout kind for auth pages), the `xk` shared prop, 403/404/422 mapping, the `FormValues` middleware for the `{values}` save body, `PageForm` for the page-form answers (D20, D22, D23), `RequireXitekitHeader` for `X-Xitekit` under `/_xk/` (D24), `local_page_urls` and `CheckPageUrl` for a `localHref` page `url`, a password-safe `TrimStrings`, throttled submits (303 or 429, D26) and plain-JSON calls (`json_call_errors`, D50), `errors` on every Inertia answer (D33), `reorder_request` (D34, D52), `table_query` per client class (D48), `button_request` for row and global actions (D39, D40), `IgnoreErrorBag` (D51), `WithoutRememberTokens` for users without remember tokens, and test helpers (feature `testing`). |
 | [`examples/demo`](examples/demo) | Demo app: login, logout, forgot/reset, profile, a protected dashboard (stat cards, table widgets) and a table page. |
 
 ## Usage
@@ -151,6 +151,7 @@ endpoint in `PageForm` with the page that shows the form, and register `page_for
 Application::configure()
     .with_errors(|errors, _| {
         xitekit_laravel_rust::page_form_errors(errors);
+        xitekit_laravel_rust::json_call_errors(errors);
     })
     .with_routing(|routing, _| {
         routing.web(|route| {
@@ -224,6 +225,12 @@ right when the form shows an `email` field: `profile.password` has none, so name
 the form's error alert (there is no reserved form-level key). The message closure only gets the
 seconds to wait; never build it from the submitted input. The key does not change the answers
 above (D26).
+
+Every other plain-JSON call (`X-Xitekit: 1`: lazy widgets, options, reorder, selection,
+reveal, form loads) over a rate limit answers the same `429`, whatever its `Accept` (D50), once
+`json_call_errors` is registered next to `page_form_errors`; without it laravel-rust answers
+such a call with its HTML error page unless the request asks for JSON. Inertia visits and
+document requests keep the framework's answer.
 
 No password is echoed in either answer, and no input is flashed, so the next visit shows the
 form without the submitted email (the spec's `page/valid/auth-login-throttled.json` keeps it; the
@@ -783,10 +790,6 @@ and money amounts allow longer strings (up to 40 characters), so a longer one, s
   application fields on preset forms (D29).
 - Keeping the submitted (non-password) input for the visit after a failed or throttled submit:
   no input is flashed (gap 5); D50 makes the kept email a SHOULD.
-- A rate limit on plain-JSON calls other than submits and actions (D50: lazy widgets, options,
-  reorder, selection, reveal, the locale switch): laravel-rust's own `TooManyAttempts` answer
-  (`429`, `Retry-After`, `{"message": "Too Many Attempts."}`) is what such a call gets; the
-  library adds nothing there.
 - Cross-key rules that the flat `Field`, `Column` and `Command` types leave to the schema (keys
   per type, command scope and kind, phone numbers): the list is pinned in
   `crates/xitekit-core/tests/fixtures.rs` (`SCHEMA_ONLY`), and the golden tests validate builder
