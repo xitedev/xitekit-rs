@@ -103,18 +103,28 @@ pub const SHARED_PROP: &str = "xk";
 /// Serializing an entry gated with `.can(..)` that was not resolved with `authorize`, an unsafe
 /// link or number, or a page that breaks a spec rule fails the render with a server error
 /// instead of sending it.
+///
+/// A page's own breadcrumbs and back link ([`Page::chrome`]) are sent the same way, as the page
+/// prop `xk.page`, replacing the shared `xk.page` when the page has no `xk` of its own.
 #[track_caller]
 pub fn render(page: Page) -> inertia::Page {
     let kind = page.layout_kind().filter(|_| page.xk.is_none());
-    let rendered = inertia::render(page.component(), page);
-    match kind {
-        Some(kind) => rendered.with(LAYOUT_KIND_PROP, kind),
-        None => rendered,
+    let chrome = page.chrome.clone().filter(|_| page.xk.is_none());
+    let mut rendered = inertia::render(page.component(), page);
+    if let Some(kind) = kind {
+        rendered = rendered.with(LAYOUT_KIND_PROP, kind);
     }
+    if let Some(chrome) = chrome {
+        rendered = rendered.with(PAGE_CHROME_PROP, chrome);
+    }
+    rendered
 }
 
 /// The page prop that sets the kind of the shared layout: `xk.layout.kind`.
 pub const LAYOUT_KIND_PROP: &str = "xk.layout.kind";
+
+/// The page prop that carries a page's breadcrumbs and back link: `xk.page`.
+pub const PAGE_CHROME_PROP: &str = "xk.page";
 
 /// Shared props for `HandleInertiaRequests::share`: `{xk: shared}`.
 #[must_use]

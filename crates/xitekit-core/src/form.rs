@@ -114,6 +114,42 @@ pub struct FormPage {
     pub back: Option<Option<Back>>,
 }
 
+impl FormPage {
+    /// Page options without breadcrumbs or back link.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Where to go after saving (a same-origin `localHref`).
+    #[must_use]
+    pub fn redirect_after_save(mut self, target: impl Into<crate::LocalHref>) -> Self {
+        self.redirect_after_save = Some(target.into());
+        self
+    }
+
+    /// Breadcrumbs.
+    #[must_use]
+    pub fn breadcrumbs(mut self, breadcrumbs: impl IntoIterator<Item = Breadcrumb>) -> Self {
+        self.breadcrumbs = Some(breadcrumbs.into_iter().collect());
+        self
+    }
+
+    /// The back link (`back: {href}`).
+    #[must_use]
+    pub fn back(mut self, back: Back) -> Self {
+        self.back = Some(Some(back));
+        self
+    }
+
+    /// No back link: an explicit `back: null`.
+    #[must_use]
+    pub fn no_back(mut self) -> Self {
+        self.back = Some(None);
+        self
+    }
+}
+
 /// Submit button.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -267,6 +303,20 @@ impl Form {
     #[must_use]
     pub fn page(mut self, page: FormPage) -> Self {
         self.page = Some(page);
+        self
+    }
+
+    /// The back link of the form page (`page.back`), keeping the other page options.
+    #[must_use]
+    pub fn back(mut self, back: Back) -> Self {
+        self.page.get_or_insert_with(FormPage::default).back = Some(Some(back));
+        self
+    }
+
+    /// No back link (`page.back: null`), keeping the other page options.
+    #[must_use]
+    pub fn no_back(mut self) -> Self {
+        self.page.get_or_insert_with(FormPage::default).back = Some(None);
         self
     }
 

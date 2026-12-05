@@ -30,7 +30,7 @@ use crate::dashboard::Dashboard;
 use crate::error::is_error_key;
 use crate::field::HiddenFields;
 use crate::form::{Form, FormPreset};
-use crate::layout::{Layout, LayoutKind};
+use crate::layout::{Layout, LayoutKind, PageChrome};
 use crate::shared::SharedProps;
 use crate::table::Table;
 use crate::table_data::TableData;
@@ -131,6 +131,8 @@ pub struct Page {
     pub xk: Option<SharedProps>,
     /// Inertia error bag, when the adapter builds it.
     pub errors: Option<PageErrors>,
+    /// Breadcrumbs and back link of this page (`xk.page`), set with [`Page::chrome`].
+    pub chrome: Option<PageChrome>,
 }
 
 impl Page {
@@ -140,6 +142,7 @@ impl Page {
             data,
             xk: None,
             errors: None,
+            chrome: None,
         }
     }
 
@@ -173,6 +176,28 @@ impl Page {
     #[must_use]
     pub fn shared(mut self, shared: SharedProps) -> Self {
         self.xk = Some(shared.for_page(&self));
+        self
+    }
+
+    /// Breadcrumbs and back link of this page (`xk.page`, `layout.schema.json#/$defs/page`),
+    /// on any page: a table or dashboard page has no `back` of its own, and a form page may
+    /// use this as well as its `page.back`. With shared props ([`Page::shared`]) they are sent
+    /// as their `page`; without them the adapter sends `xk.page` as a page prop, merged into
+    /// the shared `xk` (`xitekit_laravel_rust::render`).
+    ///
+    /// ```
+    /// use xitekit_core::{Back, Column, Page, PageChrome, SharedProps, Table, TableData, TableMeta};
+    ///
+    /// let table = Table::new("items").column(Column::text("name"));
+    /// let page = Page::table(table, TableData::new(Vec::new(), TableMeta::paginate(1, 25, 0)))
+    ///     .chrome(PageChrome::new().back(Back::new("/admin")))
+    ///     .shared(SharedProps::guest("en"));
+    /// let props = page.to_props().unwrap();
+    /// assert_eq!(props["xk"]["page"]["back"]["href"], "/admin");
+    /// ```
+    #[must_use]
+    pub fn chrome(mut self, chrome: PageChrome) -> Self {
+        self.chrome = Some(chrome);
         self
     }
 
@@ -377,10 +402,18 @@ impl Serialize for Page {
             }
             _ => None,
         };
+        // The page's own chrome replaces the shared one.
+        let xk = match (&self.xk, &self.chrome) {
+            (Some(xk), Some(chrome)) => Some(std::borrow::Cow::Owned(SharedProps {
+                page: Some(chrome.clone()),
+                ..xk.clone()
+            })),
+            (xk, _) => xk.as_ref().map(std::borrow::Cow::Borrowed),
+        };
         PageOut {
             schema: &self.schema,
             data,
-            xk: self.xk.as_ref(),
+            xk: xk.as_deref(),
             errors: self.sent_errors(),
         }
         .serialize(serializer)
@@ -407,6 +440,7 @@ impl<'de> Deserialize<'de> for Page {
             data: wire.data,
             xk: wire.xk,
             errors: wire.errors,
+            chrome: None,
         };
         match page.problem() {
             Some(problem) => Err(D::Error::custom(problem)),

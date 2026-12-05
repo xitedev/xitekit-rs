@@ -13,8 +13,8 @@ use laravel::validation::Valid;
 use laravel::view::Html;
 use serde_json::{Value, json};
 use xitekit_core::{
-    Column, Layout, Menu, MenuItem, Page, SharedProps, SharedUser, Table, TableData, TableMeta,
-    ValidationError, auth,
+    Back, Breadcrumb, Column, Layout, Menu, MenuItem, Page, PageChrome, SharedProps, SharedUser,
+    Table, TableData, TableMeta, ValidationError, auth,
 };
 use xitekit_laravel_rust::FormValues;
 
@@ -177,6 +177,59 @@ async fn auth_pages_merge_the_layout_kind_into_the_shared_xk() {
     let items = visit(&app, "/items").await;
     assert_eq!(items["data"]["rows"], json!([]));
     assert_eq!(items["xk"]["layout"]["kind"], "app");
+}
+
+/// Gap 10: a table page's back link (`Page::chrome`) is merged into the shared `xk` as `xk.page`,
+/// keeping the rest of `xk`; an unsafe back link fails the render instead of reaching the client.
+#[laravel::test]
+async fn a_table_page_sends_its_back_link_as_xk_page() {
+    fn items(chrome: PageChrome) -> inertia::Page {
+        let table = Table::new("items").column(Column::text("name").title("Name"));
+        xitekit_laravel_rust::render(
+            Page::table(
+                table,
+                TableData::new(Vec::new(), TableMeta::paginate(1, 25, 0)),
+            )
+            .chrome(chrome),
+        )
+    }
+    let app = inertia_app(|route| {
+        route.get("/items", async || {
+            items(
+                PageChrome::new()
+                    .breadcrumbs([
+                        Breadcrumb::link("Admin", "/admin"),
+                        Breadcrumb::new("Items"),
+                    ])
+                    .back(Back::new("/admin")),
+            )
+        });
+        route.get("/plain", async || items(PageChrome::new()));
+        route.get("/evil", async || {
+            items(PageChrome::new().back(Back::new("javascript:alert(1)")))
+        });
+    });
+
+    let props = visit(&app, "/items").await;
+    assert_eq!(
+        props["xk"]["page"],
+        json!({"breadcrumbs": [{"title": "Admin", "href": "/admin"}, {"title": "Items"}],
+               "back": {"href": "/admin"}})
+    );
+    assert_eq!(props["xk"]["locale"], "en");
+    assert_eq!(props["xk"]["layout"]["brand"]["title"], "Demo");
+    support::assert_valid("layout", Some("page"), &props["xk"]["page"]);
+
+    let plain = visit(&app, "/plain").await;
+    assert_eq!(
+        plain["xk"]["page"],
+        json!({"breadcrumbs": [], "back": null})
+    );
+
+    let evil = app.get("/evil").header("X-Inertia", "true").await;
+    // A server error (the debug page of the test app names the problem), no Inertia page.
+    assert_eq!(evil.status(), 500);
+    assert!(serde_json::from_str::<Value>(&evil.text()).is_err());
 }
 
 fn error_routes(route: &mut Router) {

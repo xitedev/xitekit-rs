@@ -260,7 +260,19 @@ impl From<Layout> for LayoutWire {
     }
 }
 
-/// Per-page breadcrumbs and explicit back link (`layout.schema.json#/$defs/page`).
+/// Per-page breadcrumbs and explicit back link (`layout.schema.json#/$defs/page`), sent as
+/// `xk.page` ([`crate::Page::chrome`]) on any page, a table or a dashboard included.
+///
+/// ```
+/// use xitekit_core::{Back, Breadcrumb, PageChrome};
+///
+/// let chrome = PageChrome::new()
+///     .breadcrumbs([Breadcrumb::link("Items", "/admin/items"), Breadcrumb::new("Item 12")])
+///     .back(Back::new("/admin/items"));
+/// assert_eq!(serde_json::to_value(&chrome).unwrap()["back"]["href"], "/admin/items");
+/// let none = PageChrome::new();
+/// assert_eq!(serde_json::to_value(&none).unwrap()["back"], serde_json::Value::Null);
+/// ```
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[non_exhaustive]
@@ -269,4 +281,33 @@ pub struct PageChrome {
     pub breadcrumbs: Vec<Breadcrumb>,
     /// Back link; `None` is `null`.
     pub back: Option<Back>,
+}
+
+impl PageChrome {
+    /// No breadcrumbs and no back link (`back: null`).
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Breadcrumbs.
+    #[must_use]
+    pub fn breadcrumbs(mut self, breadcrumbs: impl IntoIterator<Item = Breadcrumb>) -> Self {
+        self.breadcrumbs = breadcrumbs.into_iter().collect();
+        self
+    }
+
+    /// The back link.
+    #[must_use]
+    pub fn back(mut self, back: Back) -> Self {
+        self.back = Some(back);
+        self
+    }
+
+    /// No back link (`back: null`, the default).
+    #[must_use]
+    pub fn no_back(mut self) -> Self {
+        self.back = None;
+        self
+    }
 }

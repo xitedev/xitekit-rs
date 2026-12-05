@@ -936,13 +936,41 @@ impl Breadcrumb {
     }
 }
 
-/// Explicit back link `{href}`; pages use `Option<Back>` where `None` is `null`.
+/// Explicit back link `{href}` (§8.5); pages use `Option<Back>` where `None` is `null`, "no
+/// back link" (there is no automatic back). The `href` follows the display-link rule
+/// (`common.schema.json#/$defs/href`, as `page.schema.json` and `layout.schema.json` give it):
+/// checked when serialized and read, so `javascript:`, `//host`, `/\host`, whitespace and
+/// control characters never reach the client.
+///
+/// ```
+/// use xitekit_core::Back;
+///
+/// assert!(Back::parse("/admin/items").is_ok());
+/// assert!(Back::parse("javascript:alert(1)").is_err());
+/// assert!(serde_json::to_value(Back::new("//evil.example")).is_err());
+/// ```
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[non_exhaustive]
 pub struct Back {
     /// Target.
     pub href: Href,
+}
+
+impl Back {
+    /// A back link to `href`, checked when serialized ([`Back::parse`] checks it now).
+    pub fn new(href: impl Into<Href>) -> Self {
+        Self { href: href.into() }
+    }
+
+    /// A checked back link.
+    ///
+    /// # Errors
+    ///
+    /// [`InvalidHref`] when `href` breaks the href rule ([`check_href`]).
+    pub fn parse(href: impl Into<String>) -> Result<Self, InvalidHref> {
+        Href::parse(href).map(|href| Self { href })
+    }
 }
 
 /// Badge `{text, color?}`.
