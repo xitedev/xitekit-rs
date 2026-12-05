@@ -205,6 +205,9 @@ fn app_with(options: Option<DemoOptions>) -> laravel::foundation::ApplicationBui
         .with_errors(|errors, _| {
             // Failed submits of page forms: 303 back to the page, no input flashed (D20).
             xitekit_laravel_rust::page_form_errors(errors);
+            // Invalid filter values of a table query: 422 with the validation-error body, for
+            // Inertia visits too (S9).
+            xitekit_laravel_rust::table_query_errors(errors);
         })
         .with_middleware(|middleware, _| {
             // Keep passwords posted as `{values: {password}}` untrimmed (the default global

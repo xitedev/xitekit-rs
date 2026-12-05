@@ -235,6 +235,16 @@ pub struct SortKey {
     pub descending: bool,
 }
 
+impl SortKey {
+    /// `key`, descending when `descending`.
+    pub fn new(key: impl Into<String>, descending: bool) -> Self {
+        Self {
+            key: key.into(),
+            descending,
+        }
+    }
+}
+
 impl fmt::Display for SortKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if self.descending {

@@ -705,10 +705,11 @@ async fn the_items_table_applies_its_query_and_reports_the_rest() {
     );
     assert_eq!(data("search=zzz").await["rows"], json!([]));
 
-    // Everything else the table would read is reported, in query-string order.
+    // Everything else the table would read is reported, in query-string order; `filter[status]`
+    // (a single value of a multiple filter) and the offered page sizes apply, the last one wins.
     let dropped = data(concat!(
         "search%5Bstatus%5D=x&search%5Bnope%5D=y&strict=1&filter%5Bstatus%5D=active",
-        "&filter=a:1;b:2&perPage=50&perPage=25&utm=x&page=2"
+        "&filter%5Bname%5D=x&filter%5Bnope%5D=1&filter=a:1;b:2&perPage=50&perPage=25&utm=x&page=2"
     ))
     .await;
     assert_eq!(
@@ -717,11 +718,13 @@ async fn the_items_table_applies_its_query_and_reports_the_rest() {
             {"param": "search[status]", "reason": "not_allowed"},
             {"param": "search[nope]", "reason": "unknown"},
             {"param": "strict", "value": "1", "reason": "disabled"},
-            {"param": "filter[status]", "reason": "unknown"},
+            {"param": "filter[name]", "reason": "not_allowed"},
+            {"param": "filter[nope]", "reason": "unknown"},
             {"param": "filter", "value": "a:1;b:2", "reason": "unknown"},
-            {"param": "perPage", "value": "50", "reason": "disabled"},
         ])
     );
+    assert_eq!(dropped["meta"]["filters"], json!({"status": ["active"]}));
+    assert_eq!(dropped["meta"]["total"], 3);
     assert_eq!(dropped["meta"]["page"], 2);
     assert_eq!(dropped["meta"]["perPage"], 25);
     assert_eq!(dropped["rows"], json!([]));
@@ -754,16 +757,16 @@ async fn the_items_table_applies_its_query_and_reports_the_rest() {
         "&perPage=%2B25&perPage=0"
     ))
     .await;
+    // The table offers page sizes, so a size it does not offer is the default (not reported).
     assert_eq!(sizes["meta"]["perPage"], 25);
+    assert_eq!(sizes["meta"]["ignored"], json!([]));
+    let ten = data("perPage=10").await;
     assert_eq!(
-        sizes["meta"]["ignored"],
-        json!([
-            {"param": "perPage", "value": "9007199254740992", "reason": "disabled"},
-            {"param": "perPage", "value": "18446744073709551615", "reason": "disabled"},
-            {"param": "perPage", "value": "18446744073709551616", "reason": "disabled"},
-            {"param": "perPage", "value": "+25", "reason": "disabled"},
-            {"param": "perPage", "value": "0", "reason": "disabled"},
-        ])
+        (
+            ten["meta"]["perPage"].clone(),
+            ten["meta"]["ignored"].clone()
+        ),
+        (json!(10), json!([]))
     );
     // Numbers in the other parameters are plain strings: dropped or searched, never a 500.
     let others = data(concat!(
@@ -1222,4 +1225,81 @@ fn demo_switches_and_throttle_texts() {
         xitekit_laravel_rust::throttle_message(1),
         "Too many attempts. Please try again in 1 second."
     );
+}
+
+/// Gaps 1, 7, 8: the items table's filters apply typed values (200), an invalid filter value is
+/// 422 with the Q7 key for Inertia visits and JSON clients alike (S9), and the viewer still
+/// gets 403 first.
+#[laravel::test]
+async fn the_items_table_filters_and_answers_invalid_values_with_422() {
+    let app = demo();
+    let admin = user(&app, 1).await;
+    let viewer = user(&app, 2).await;
+    let uri = |query: &str| format!("{}?{query}", crate::pages::ITEMS_PAGE);
+
+    let visit = inertia_headers(app.get(uri(concat!(
+        "filter%5Bstatus%5D%5B%5D=active&filter%5Bstatus%5D%5B%5D=draft",
+        "&filter%5Bprice%5D%5Bfrom%5D=20&filter%5Bprice%5D%5Bto%5D=42.00&sort=name"
+    ))))
+    .acting_as(&admin)
+    .await;
+    visit.assert_ok();
+    let page = visit.json();
+    support::assert_valid("page", None, &page);
+    let data = &page["props"]["data"];
+    assert_eq!(
+        data["meta"]["filters"],
+        json!({"status": ["active", "draft"], "price": {"from": 20, "to": 42}})
+    );
+    let names: Vec<&str> = data["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["cells"]["name"]["v"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["Beta Widget", "Delta Widget"]);
+    let schema = &page["props"]["schema"];
+    assert_eq!(schema["filters"][0]["name"], "status");
+    assert_eq!(schema["pagination"]["perPageOptions"], json!([10, 25, 50]));
+
+    for (query, key, message) in [
+        (
+            "filter%5Bprice%5D%5Bfrom%5D=abc",
+            "filter.price.from",
+            "Price: invalid value.",
+        ),
+        (
+            "filter%5Bprice%5D%5Bfrom%5D=50&filter%5Bprice%5D%5Bto%5D=1",
+            "filter.price",
+            "Price: invalid value.",
+        ),
+        (
+            "filter%5Bstatus%5D%5B%5D=bogus",
+            "filter.status",
+            "Status: invalid value.",
+        ),
+    ] {
+        let body = json!({"errors": {key: [message]}});
+        // A partial reload of the table (Inertia) and a JSON client get the same 422.
+        let inertia = inertia_headers(app.get(uri(query)))
+            .acting_as(&admin)
+            .header("X-Inertia-Partial-Component", "Xitekit")
+            .header("X-Inertia-Partial-Data", "data")
+            .await;
+        inertia.assert_status(422).assert_exact_json(body.clone());
+        assert!(inertia.headers().get("x-inertia").is_none());
+        let json_client = app
+            .get(uri(query))
+            .acting_as(&admin)
+            .header("Accept", "application/json")
+            .await;
+        json_client.assert_status(422).assert_exact_json(body);
+        support::assert_valid("validation-error", None, &json_client.json());
+    }
+    // The policy comes first: the viewer gets 403, whatever the filters.
+    app.get(uri("filter%5Bprice%5D%5Bfrom%5D=abc"))
+        .acting_as(&viewer)
+        .header("Accept", "application/json")
+        .await
+        .assert_status(403);
 }

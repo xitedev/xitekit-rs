@@ -159,6 +159,87 @@ pub fn invalid(error: &ValidationError) -> laravel::Error {
     input.into()
 }
 
+/// The invalid filter values of a table query, rendered `422` with the validation-error body
+/// for every client by [`table_query_errors`] (S9, Q7).
+#[derive(Debug, Clone)]
+pub struct InvalidTableQuery(pub ValidationError);
+
+impl std::fmt::Display for InvalidTableQuery {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("invalid table query: ")?;
+        let keys: Vec<&str> = self.0.errors.keys().map(String::as_str).collect();
+        f.write_str(&keys.join(", "))
+    }
+}
+
+impl std::error::Error for InvalidTableQuery {}
+
+impl From<xitekit_core::InvalidFilters> for InvalidTableQuery {
+    fn from(error: xitekit_core::InvalidFilters) -> Self {
+        Self(error.validation_error())
+    }
+}
+
+/// The table query of `request` (its raw query string), read against `table` as the actor
+/// sees it ([`xitekit_core::TableQuery::parse`]): page, page size, sort, search and typed
+/// filter values, with what was dropped in `ignored`.
+///
+/// Invalid filter values fail with a `422` error ([`InvalidTableQuery`]). Register
+/// [`table_query_errors`] so it is answered with the validation-error body (`{errors:
+/// {"filter.status": [..]}}`) to Inertia visits and JSON clients alike: the renderer shows a
+/// 422 of a table visit above the rows, and laravel-rust's default for an Inertia visit would
+/// redirect back instead.
+///
+/// ```no_run
+/// use laravel::prelude::*;
+/// use xitekit_core::{Page, Table, TableData};
+///
+/// async fn items(request: Request) -> laravel::Result<laravel::inertia::Page> {
+///     let table = Table::new("items");
+///     let query = xitekit_laravel_rust::table_query(&request, &table)?;
+///     let rows = Vec::new(); // load query.offset(), query.per_page, query.sort, query.filters
+///     Ok(xitekit_laravel_rust::render(Page::table(table, TableData::new(rows, query.meta(0)))))
+/// }
+/// ```
+///
+/// # Errors
+///
+/// `422` ([`InvalidTableQuery`]) for invalid filter values.
+pub fn table_query(
+    request: &Request,
+    table: &xitekit_core::Table,
+) -> laravel::Result<xitekit_core::TableQuery> {
+    xitekit_core::TableQuery::parse(table, request.uri().query().unwrap_or_default())
+        .map_err(|error| laravel::Error::new(422, InvalidTableQuery::from(error)))
+}
+
+/// [`table_query`] for a lazy dashboard table widget: controls its `features` do not switch on
+/// are ignored as `disabled` ([`xitekit_core::TableQuery::parse_widget`]).
+///
+/// # Errors
+///
+/// As [`table_query`].
+pub fn table_widget_query(
+    request: &Request,
+    table: &xitekit_core::Table,
+    features: Option<&xitekit_core::TableFeatures>,
+) -> laravel::Result<xitekit_core::TableQuery> {
+    xitekit_core::TableQuery::parse_widget(
+        table,
+        features,
+        request.uri().query().unwrap_or_default(),
+    )
+    .map_err(|error| laravel::Error::new(422, InvalidTableQuery::from(error)))
+}
+
+/// Register the rendering of [`InvalidTableQuery`]: `422` with the validation-error body for
+/// every request, Inertia visits included (spec S9, Q7).
+pub fn table_query_errors(errors: &mut Errors) -> &mut Errors {
+    errors.render(|error: &InvalidTableQuery, _request, _status| {
+        Some((StatusCode::UNPROCESSABLE_ENTITY, Json(error.0.clone())).into_response())
+    })
+}
+
 /// Input paths of the password inputs in a xitekit save body, never trimmed by [`trim_strings`].
 ///
 /// The spec presets name their password inputs `password`, `password_confirmation` (the
