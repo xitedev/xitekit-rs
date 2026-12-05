@@ -207,8 +207,7 @@ impl TryFrom<i64> for Figure {
 }
 
 /// Reads the one encoding of [`Serialize`]: a safe integer, or a canonical decimal string. A
-/// fractional JSON number is rejected (D19), although the older number-typed keys of the pinned
-/// schema still allow one (spec open question 10).
+/// fractional JSON number is rejected (D19, D68).
 impl<'de> Deserialize<'de> for Figure {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         match Value::deserialize(deserializer)? {

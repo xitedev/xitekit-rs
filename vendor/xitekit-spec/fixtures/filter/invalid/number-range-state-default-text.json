@@ -1,0 +1,9 @@
+{
+  "default": {
+    "from": "abc"
+  },
+  "name": "qty",
+  "state": "range",
+  "title": "Quantity",
+  "type": "number"
+}

@@ -47,7 +47,7 @@ fn menu() -> Menu {
                         .visible_if(false),
                 ),
         )
-        .item(MenuItem::new("ext", "Docs", "https://example.test/admins"))
+        .item(MenuItem::new("ext", "Docs", "https://example.test/admins").external())
 }
 
 #[test]
