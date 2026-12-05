@@ -297,6 +297,7 @@ const REQUIRED_ROUNDTRIP: &[&str] = &[
     "filter/valid/select-nullable-not-set.json",
     "filter/valid/multi-select-nullable.json",
     "filter/valid/date-range-nullable.json",
+    "dashboard/valid/default-span.json",
     "filter/valid/boolean-default.json",
     "table-data/valid/typed-filters.json",
     "command/valid/global-action.json",

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.5.0-alpha.4/schema/dashboard.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.5.0-alpha.5/schema/dashboard.schema.json",
   "title": "Dashboard",
   "description": "Dashboard page (`kind: \"dashboard\"`, docs/dashboard.md): a page payload like `table` and `form`, holding an ordered list of widgets. A widget the actor may not see is absent, never flagged; an empty `widgets` list is valid. There is no access key on the wire. Widget ids are unique within the page, and so are the `table.id` values of embedded tables; every `span` is <= `grid.cols` (12 without `grid`). `check:schema` checks these rules, which JSON Schema cannot express.",
   "type": "object",
@@ -128,7 +128,7 @@
           "$ref": "common.schema.json#/$defs/href"
         },
         "span": {
-          "description": "Columns of the page grid the widget covers, measured in `grid.cols` (12 when `grid` is absent); 1 <= span <= cols. A span wider than `cols` is invalid (checked by `check:schema`). Without `span` the renderer picks the width.",
+          "description": "Columns of the page grid the widget covers, measured in `grid.cols` (12 when `grid` is absent); 1 <= span <= cols. A span wider than `cols` is invalid (checked by `check:schema`). Without `span` the width is the default of D62: a stat covers `ceil(cols / 4)` columns, a table widget the full row (`cols`).",
           "$ref": "common.schema.json#/$defs/size"
         }
       },
@@ -707,7 +707,7 @@
           ]
         },
         "span": {
-          "description": "Columns of the page grid the widget covers, measured in `grid.cols` (12 when `grid` is absent); 1 <= span <= cols. A span wider than `cols` is invalid (checked by `check:schema`). Without `span` the renderer picks the width.",
+          "description": "Columns of the page grid the widget covers, measured in `grid.cols` (12 when `grid` is absent); 1 <= span <= cols. A span wider than `cols` is invalid (checked by `check:schema`). Without `span` the width is the default of D62: a stat covers `ceil(cols / 4)` columns, a table widget the full row (`cols`).",
           "$ref": "common.schema.json#/$defs/size"
         },
         "features": {
@@ -774,7 +774,7 @@
           ]
         },
         "span": {
-          "description": "Columns of the page grid the widget covers, measured in `grid.cols` (12 when `grid` is absent); 1 <= span <= cols. A span wider than `cols` is invalid (checked by `check:schema`). Without `span` the renderer picks the width.",
+          "description": "Columns of the page grid the widget covers, measured in `grid.cols` (12 when `grid` is absent); 1 <= span <= cols. A span wider than `cols` is invalid (checked by `check:schema`). Without `span` the width is the default of D62: a stat covers `ceil(cols / 4)` columns, a table widget the full row (`cols`).",
           "$ref": "common.schema.json#/$defs/size"
         },
         "features": {

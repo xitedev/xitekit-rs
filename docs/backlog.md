@@ -8,7 +8,7 @@ Related repositories: [xitekit-spec](https://github.com/xitedev/xitekit-spec), [
 
 | Pin | Value |
 | --- | --- |
-| Pinned spec | `0.5.0-alpha.4` at `1074264bf812e89551e4b0e98a753e26733cbad0` (`spec.lock`, D35–D61) |
+| Pinned spec | `0.5.0-alpha.5` at `a60d88494c35fc10aa590810de815a8cfc505360` (`spec.lock`, D35–D62) |
 | Toolchain | Edition 2024, MSRV 1.99, laravel-rust 0.2 |
 
 Done: RS-1..RS-5 (XIT-079), RS-7 (XIT-084), RS-6 (XIT-086: the repin onto D35–D53), the
@@ -17,8 +17,8 @@ repin onto 0.5.0-alpha.0 with detail pages and typed and lazy stats (XIT-095, D5
 (XIT-089), RS-8 column types `relation`, `media`, `stack`, `component` and field types
 `rich_text`, `markdown`, `key_value`, `file`, `media_gallery`, `component` (XIT-092), the repin
 onto 0.5.0-alpha.2 with D58 options values and D59 modal load and save (XIT-098), RS-8
-`tags` / `text_list` on spec 0.5.0-alpha.3 (XIT-111, D60), and the repin onto 0.5.0-alpha.4
-(XIT-112, D61 `nullable` on every filter type). RS-8 is complete. Re-read `origin/main` and the pinned vendor before starting.
+`tags` / `text_list` on spec 0.5.0-alpha.3 (XIT-111, D60), and the repin onto 0.5.0-alpha.5
+(XIT-112, D61 `nullable` on every filter type, D62 default widget span). RS-8 is complete. Re-read `origin/main` and the pinned vendor before starting.
 
 ## How to run a task
 

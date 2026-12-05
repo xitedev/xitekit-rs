@@ -2,9 +2,11 @@
 
 ## [Unreleased]
 
-### Changed (spec 0.5.0-alpha.4, D61)
+### Changed (spec 0.5.0-alpha.5, D61–D62)
 
-- Pinned to spec `0.5.0-alpha.4` (`1074264`).
+- Pinned to spec `0.5.0-alpha.5` (`a60d884`).
+- D62 (default widget `span`) is renderer-side: a widget without `span` stays without one on
+  the wire; the docs of `Widget::span` name the default.
 - D61: `Filter::nullable` is documented as the spec now defines it on every filter type:
   no wire value and no option, the `exact` / `prefix` / `in` / `range` strategies never match
   NULL, and a "not set" choice is a declared option with `strategy: "custom"`. The library
