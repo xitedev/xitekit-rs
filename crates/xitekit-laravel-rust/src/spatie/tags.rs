@@ -37,10 +37,7 @@ use std::collections::BTreeSet;
 use laravel::db;
 use serde_json::{Map, Value};
 use spatie_tags::{Tag, TagModel, Taggable, Tags};
-use xitekit_core::Field;
-
-/// The longest suggestion sent (the spec's 255-character label limit).
-const MAX_SUGGESTION: usize = 255;
+use xitekit_core::{Field, MAX_STRING_LIST_ITEM};
 
 /// A `tags` field over one spatie tag namespace in one locale.
 #[derive(Debug, Clone, Copy)]
@@ -65,9 +62,11 @@ impl<'a, T: TagModel> TagsField<'a, T> {
         self
     }
 
-    /// The field's value: names of the model's tags in this namespace, in spatie's tag order.
-    /// A tag without a name in the locale is left out (no fallback); [`save`](Self::save) keeps
-    /// it attached.
+    /// The field's value: the names of the model's tags in this namespace, in spatie's global
+    /// tag order (spatie keeps no per-model order, as in PHP), each name once. Only names that
+    /// are valid D60 labels are shown (trimmed, not empty, at most 255 characters, no control
+    /// characters); a tag without such a name in the locale is not shown (no fallback), and
+    /// [`save`](Self::save) keeps it attached.
     ///
     /// # Errors
     ///
@@ -75,50 +74,45 @@ impl<'a, T: TagModel> TagsField<'a, T> {
     pub async fn value(&self, taggable: &Taggable<'_, T>) -> laravel::Result<Value> {
         let attached = taggable.tags_with_type(self.tag_type).get().await?;
         Ok(Value::Array(
-            attached
-                .iter()
-                .filter_map(|tag| self.name(tag))
+            self.labels(&attached)
+                .into_iter()
                 .map(|name| Value::String(name.to_owned()))
                 .collect(),
         ))
     }
 
     /// Up to `limit` names of existing tags in this namespace, in spatie's tag order, for
-    /// [`Field::suggestions`]: unique, not empty, at most 255 characters. A field built with
-    /// [`Field::only_suggestions`] accepts only these, so pass a limit that covers the namespace.
+    /// [`Field::suggestions`]: valid labels, each once. It reads the whole namespace, so keep
+    /// namespaces offered this way small. With [`Field::only_suggestions`], [`save`](Self::save)
+    /// also accepts the names already attached, so a limit below the namespace size never
+    /// refuses an unchanged value.
     ///
     /// # Errors
     ///
     /// A database error.
     pub async fn suggestions(&self, limit: usize) -> laravel::Result<Vec<String>> {
-        let mut seen = BTreeSet::new();
-        Ok(Tags::<T>::with_type(self.tag_type)
-            .get()
-            .await?
-            .iter()
-            .filter_map(|tag| self.name(tag))
-            .filter(|name| {
-                !name.trim().is_empty()
-                    && name.chars().count() <= MAX_SUGGESTION
-                    && !name.chars().any(char::is_control)
-            })
-            .filter(|name| seen.insert(name.to_owned()))
+        let existing = Tags::<T>::with_type(self.tag_type).get().await?;
+        Ok(self
+            .labels(&existing)
+            .into_iter()
             .take(limit)
             .map(str::to_owned)
             .collect())
     }
 
-    /// Save the field from the form's `values`: replace the model's tags in this namespace with
-    /// the cleaned names ([`Field::string_list`]), creating unknown tags in this locale (spatie
-    /// matches a name or a slug). Tags in other namespaces stay attached, and so do attached
-    /// tags of this namespace that have no name in the locale, since the form did not show them.
+    /// Save the field from the form's `values`, in one transaction: the value is cleaned as D60
+    /// says ([`Field::string_list`]; a field with `allowCreate: false` also accepts the names
+    /// already attached), then the model's tags of this namespace are replaced. A name matches
+    /// an attached tag with that name first, then spatie's lookup (a name or a slug in the
+    /// locale), and an unknown name becomes a new tag in the locale. Tags in other namespaces
+    /// stay attached, and so do attached tags that [`value`](Self::value) does not show.
     /// Does nothing when the field is absent from `values`, `readonly`, `disabled` or not sent
-    /// to the actor.
+    /// to the actor. `required` is the application's rule.
     ///
     /// # Errors
     ///
-    /// A `422` ([`crate::invalid`]) for a value D60 refuses; a database or spatie error. The
-    /// write is one transaction.
+    /// A `422` ([`crate::invalid`]) for a value D60 refuses; a database or spatie error. Nothing
+    /// is written then.
     pub async fn save(
         &self,
         field: &Field,
@@ -135,38 +129,81 @@ impl<'a, T: TagModel> TagsField<'a, T> {
         {
             return Ok(());
         }
-        let names = field
-            .string_list(Some(sent))
-            .map_err(|error| crate::invalid(&error))?;
-        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        // The tag model's connection, as spatie picks it, so spatie's own transactions nest in this one.
         let connection = match T::META.connection {
             Some(name) => db::connection(name),
             None => db::default_connection(),
         }?;
         connection
             .transaction(async |_| {
-                let unnamed = taggable
-                    .tags_with_type(self.tag_type)
-                    .get()
-                    .await?
-                    .into_iter()
-                    .filter(|tag| self.name(tag).is_none())
-                    .map(|tag| *T::META.key.get(&tag));
-                let resolved = Box::pin(self.tags.find_many_or_create(&names, self.tag_type))
-                    .await?
-                    .into_iter()
-                    .map(|tag| *T::META.key.get(&tag));
-                let mut seen = BTreeSet::new();
-                let ids: Vec<i64> = resolved
-                    .chain(unnamed)
-                    .filter(|id| seen.insert(*id))
+                let attached = taggable.tags_with_type(self.tag_type).get().await?;
+                let shown = self.labels(&attached);
+                let names = self
+                    .accepting(field, &shown)
+                    .string_list(Some(sent))
+                    .map_err(|error| crate::invalid(&error))?;
+                let unknown: Vec<&str> = names
+                    .iter()
+                    .map(String::as_str)
+                    .filter(|name| !shown.contains(name))
                     .collect();
+                let found =
+                    Box::pin(self.tags.find_many_or_create(&unknown, self.tag_type)).await?;
+                let mut found = found.iter().map(|tag| *T::META.key.get(tag));
+                let mut ids = Vec::new();
+                for name in &names {
+                    if shown.contains(&name.as_str()) {
+                        ids.extend(
+                            attached
+                                .iter()
+                                .filter(|tag| self.label(tag) == Some(name.as_str()))
+                                .map(|tag| *T::META.key.get(tag)),
+                        );
+                    } else {
+                        ids.extend(found.next());
+                    }
+                }
+                ids.extend(
+                    attached
+                        .iter()
+                        .filter(|tag| self.label(tag).is_none())
+                        .map(|tag| *T::META.key.get(tag)),
+                );
+                let mut seen = BTreeSet::new();
+                ids.retain(|id| seen.insert(*id));
                 Box::pin(taggable.sync_with_type(&ids, self.tag_type)).await
             })
             .await
     }
 
-    fn name<'t>(&self, tag: &'t T) -> Option<&'t str> {
-        T::NAME.get(tag).0.get(self.tags.locale())?.as_str()
+    fn accepting(&self, field: &Field, shown: &[&str]) -> Field {
+        let mut field = field.clone();
+        if field.allow_create == Some(false) {
+            field
+                .suggestions
+                .get_or_insert_default()
+                .extend(shown.iter().map(|name| (*name).to_owned()));
+        }
+        field
+    }
+
+    /// The distinct labels of `tags`, in order.
+    fn labels<'t>(&self, tags: &'t [T]) -> Vec<&'t str> {
+        let mut seen = BTreeSet::new();
+        tags.iter()
+            .filter_map(|tag| self.label(tag))
+            .filter(|name| seen.insert(*name))
+            .collect()
+    }
+
+    /// The tag's name in the locale when it is a valid D60 label, which a save gives back
+    /// unchanged.
+    fn label<'t>(&self, tag: &'t T) -> Option<&'t str> {
+        let name = T::NAME.get(tag).0.get(self.tags.locale())?.as_str()?;
+        (!name.is_empty()
+            && name == name.trim()
+            && name.chars().count() <= MAX_STRING_LIST_ITEM
+            && !name.chars().any(char::is_control))
+        .then_some(name)
     }
 }

@@ -28,8 +28,9 @@
   so set events carry the true old value).
 - Adapter feature `spatie-tags`: `spatie::tags::TagsField` backs a `tags` field with one
   spatie-laravel-tags namespace in one locale: `value`, `suggestions` and `save` (D60
-  cleaning, then one transaction that resolves or creates the tags and syncs the namespace,
-  keeping tags the form did not show).
+  cleaning, then one transaction that matches attached tags by name first, resolves or creates
+  the rest and syncs the namespace, keeping tags the form did not show; a closed field also
+  accepts the attached names).
 
 ### Added (spec 0.6.0-alpha.1, D69)
 

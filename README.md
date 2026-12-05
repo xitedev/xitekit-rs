@@ -823,8 +823,9 @@ A `tags` field over [spatie-laravel-tags](https://github.com/spatie/laravel-tags
 feature `spatie-tags`) goes through `spatie::tags::TagsField`, one namespace in one locale:
 `value(&taggable)` and `suggestions(limit)` build the field, and `save(&field, &values,
 &taggable)` cleans the value as D60 says and replaces the model's tags of that namespace in one
-transaction (unknown names become tags; other namespaces and tags without a name in the locale
-stay attached).
+transaction. Unknown names become tags; other namespaces and tags whose name in the locale is
+not a valid label (so the form did not show them) stay attached, and resaving the shown value
+changes nothing. `required` stays the application's rule.
 
 ### Masked values
 

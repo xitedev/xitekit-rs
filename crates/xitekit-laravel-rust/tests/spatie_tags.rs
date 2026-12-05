@@ -168,3 +168,96 @@ async fn absent_readonly_or_hidden_fields_leave_the_tags() {
     })
     .await;
 }
+
+#[laravel::test]
+async fn saving_the_shown_value_changes_nothing() {
+    run(async || {
+        let en = Tags::new("en")?;
+        let mut ids = Vec::new();
+        for name in ["Rust tips", "rust-tips", "Dup", "Dup", " Padded ", "Web"] {
+            ids.push(en.create(json!({ "en": name }), Some("topics")).await?.id);
+        }
+        let post = Taggable::new(POST, 1);
+        post.attach(&ids).await?;
+        let before = names(&post, Some("topics")).await?;
+
+        let topics = TagsField::new(&en).of_type("topics");
+        let shown = topics.value(&post).await?;
+        assert_eq!(shown, json!(["Rust tips", "rust-tips", "Dup", "Web"]));
+        topics
+            .save(&Field::tags("topics"), &values(shown), &post)
+            .await?;
+        assert_eq!(names(&post, Some("topics")).await?, before);
+
+        topics
+            .save(&Field::tags("topics"), &values(json!(["Dup"])), &post)
+            .await?;
+        assert_eq!(
+            names(&post, Some("topics")).await?,
+            [
+                json!({"en": "Dup"}),
+                json!({"en": "Dup"}),
+                json!({"en": " Padded "})
+            ]
+        );
+        Ok(())
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn a_closed_field_accepts_attached_names_beyond_the_suggestions() {
+    run(async || {
+        let en = Tags::new("en")?;
+        let rust = en.create(json!({"en": "Rust"}), Some("topics")).await?;
+        let web = en.create(json!({"en": "Web"}), Some("topics")).await?;
+        en.create(json!({"en": "Go"}), Some("topics")).await?;
+        let post = Taggable::new(POST, 1);
+        post.attach(&[web.id]).await?;
+        let topics = TagsField::new(&en).of_type("topics");
+
+        let suggestions = topics.suggestions(1).await?;
+        assert_eq!(suggestions, ["Rust"]);
+        let closed = Field::tags("topics")
+            .suggestions(suggestions)
+            .only_suggestions();
+        topics
+            .save(&closed, &values(json!(["Web", "Rust"])), &post)
+            .await?;
+        let attached: Vec<i64> = post
+            .tags_with_type(Some("topics"))
+            .get()
+            .await?
+            .iter()
+            .map(|tag: &Tag| tag.id)
+            .collect();
+        assert_eq!(attached, [rust.id, web.id]);
+        assert!(
+            topics
+                .save(&closed, &values(json!(["Go"])), &post)
+                .await
+                .is_err()
+        );
+        Ok(())
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn the_untyped_namespace_leaves_typed_tags_alone() {
+    run(async || {
+        let en = Tags::new("en")?;
+        let typed = en.create(json!({"en": "Rust"}), Some("topics")).await?;
+        let post = Taggable::new(POST, 1);
+        post.attach(&[typed.id]).await?;
+
+        TagsField::new(&en)
+            .save(&Field::tags("topics"), &values(json!(["Rust"])), &post)
+            .await?;
+        assert_eq!(names(&post, Some("topics")).await?, [json!({"en": "Rust"})]);
+        assert_eq!(names(&post, None).await?, [json!({"en": "Rust"})]);
+        assert_ne!(en.find("Rust", None).await?.unwrap().id, typed.id);
+        Ok(())
+    })
+    .await;
+}
