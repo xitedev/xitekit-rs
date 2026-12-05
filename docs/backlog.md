@@ -8,7 +8,7 @@ Related repositories: [xitekit-spec](https://github.com/xitedev/xitekit-spec), [
 
 | Pin | Value |
 | --- | --- |
-| Pinned spec | `0.5.0-alpha.7` at `5ef95ebd45f738b2c57c37f772e6d91b1515132f` (`spec.lock`, D35–D64) |
+| Pinned spec | `0.5.0-alpha.10` at `1345302591f86a6c40e575a494ff60034cce039c` (`spec.lock`, D35–D67) |
 | Toolchain | Edition 2024, MSRV 1.99, laravel-rust 0.2 |
 
 Done: RS-1..RS-5 (XIT-079), RS-7 (XIT-084), RS-6 (XIT-086: the repin onto D35–D53), the
@@ -18,8 +18,11 @@ repin onto 0.5.0-alpha.0 with detail pages and typed and lazy stats (XIT-095, D5
 `rich_text`, `markdown`, `key_value`, `file`, `media_gallery`, `component` (XIT-092), the repin
 onto 0.5.0-alpha.2 with D58 options values and D59 modal load and save (XIT-098), RS-8
 `tags` / `text_list` on spec 0.5.0-alpha.3 (XIT-111, D60), and the repin onto 0.5.0-alpha.5
-(XIT-112, D61 `nullable` on every filter type, D62 default widget span), and the repin onto 0.5.0-alpha.7 (XIT-115, D64 `delta.label`; D63 is
-renderer-side). RS-8 is complete. Re-read `origin/main` and the pinned vendor before starting.
+(XIT-112, D61 `nullable` on every filter type, D62 default widget span), the repin onto 0.5.0-alpha.7 (XIT-115, D64 `delta.label`; D63 is
+renderer-side), and the repin onto 0.5.0-alpha.10 (XIT-116: D66 `lockedState` tokens issued
+and checked by the adapter, D67 `model.version` lock with `SaveRequest` and `ConflictResponse`;
+D65 is renderer-side). RS-8 is complete. Next: XIT-117, the breaking repin onto 0.6.0-alpha.0
+(D68). Re-read `origin/main` and the pinned vendor before starting.
 
 ## How to run a task
 

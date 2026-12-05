@@ -1,0 +1,9 @@
+{
+  "i18n": {},
+  "locale": "uk",
+  "user": {
+    "email": "admin@example.com",
+    "id": 1,
+    "name": "Admin User"
+  }
+}

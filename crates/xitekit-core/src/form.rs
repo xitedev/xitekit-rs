@@ -60,7 +60,10 @@ wire_enum! {
     }
 }
 
-/// The edited model `{key, label?, updatedAt?}`. Preset forms have none.
+/// The edited model `{key, label?, updatedAt?, version?}`. Preset forms have none.
+///
+/// The lock of an update is `version` when the model has one, else `updatedAt` (D67): see
+/// [`SaveRequest::conflicts`]. Send `version` only to clients on 0.5.0-alpha.10 or later.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[non_exhaustive]
@@ -73,6 +76,9 @@ pub struct FormModel {
     /// Optimistic-lock token (UTC instant).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub updated_at: Option<String>,
+    /// Opaque optimistic-lock token (D67), the lock instead of `updatedAt` when present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
 }
 
 impl FormModel {
@@ -83,6 +89,7 @@ impl FormModel {
             key: key.into(),
             label: None,
             updated_at: None,
+            version: None,
         }
     }
 
@@ -92,6 +99,43 @@ impl FormModel {
         self.label = Some(label.into());
         self
     }
+
+    /// The stored `updatedAt`, a UTC instant such as `2026-01-31T12:00:00Z`.
+    #[must_use]
+    pub fn updated_at(mut self, instant: impl Into<String>) -> Self {
+        self.updated_at = Some(instant.into());
+        self
+    }
+
+    /// The stored lock version (D67): 1 to 128 characters of `[A-Za-z0-9._~-]`. A per-write
+    /// counter or random value is recommended; a value derived from the record's content must
+    /// be a keyed MAC under a server-only secret whenever any input is hidden or masked.
+    #[must_use]
+    pub fn version(mut self, version: impl Into<String>) -> Self {
+        self.version = Some(version.into());
+        self
+    }
+}
+
+/// Whether `value` is a `form.schema.json#/$defs/lockVersion`: 1 to 128 characters of
+/// `[A-Za-z0-9._~-]` (D67).
+#[must_use]
+pub fn is_lock_version(value: &str) -> bool {
+    (1..=128).contains(&value.len())
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'~' | b'-'))
+}
+
+fn version_problem(what: &str, version: Option<&String>) -> Option<String> {
+    version
+        .filter(|version| !is_lock_version(version))
+        .map(|version| {
+            format!(
+                "{what} `version` `{}` is not 1 to 128 characters of [A-Za-z0-9._~-]",
+                version.escape_debug()
+            )
+        })
 }
 
 /// Page options of a `mode: page` form.
@@ -570,6 +614,12 @@ impl Form {
                 instant.escape_debug()
             ));
         }
+        if let Some(problem) = version_problem(
+            &format!("form `{}`: model", self.id),
+            self.model.as_ref().and_then(|model| model.version.as_ref()),
+        ) {
+            return Some(problem);
+        }
         // D25: the targets the client computes from the endpoint are same-origin targets: the
         // update target `endpoint + "/" + encodeURIComponent(String(model.key))`, `validate`
         // (live validation needs no flag) and `resolve` when a field has dependents.
@@ -779,6 +829,9 @@ pub struct SavedModel {
     /// New optimistic-lock token (UTC instant).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub updated_at: Option<String>,
+    /// New lock version (D67), when the model has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
 }
 
 impl SavedModel {
@@ -788,6 +841,7 @@ impl SavedModel {
             key: key.into(),
             label: label.into(),
             updated_at: None,
+            version: None,
         }
     }
 
@@ -795,6 +849,14 @@ impl SavedModel {
     #[must_use]
     pub fn updated_at(mut self, instant: impl Into<String>) -> Self {
         self.updated_at = Some(instant.into());
+        self
+    }
+
+    /// The new lock version (D67): send it whenever the loaded model carried one, so the client
+    /// can save again without a reload.
+    #[must_use]
+    pub fn version(mut self, version: impl Into<String>) -> Self {
+        self.version = Some(version.into());
         self
     }
 }
@@ -897,7 +959,8 @@ impl SaveResponse {
     }
 
     /// Why this answer breaks `saveResponse`, if it does: a `message` or model `label` longer
-    /// than 4000 characters, an `updatedAt` that is not a UTC instant, an invalid model key.
+    /// than 4000 characters, an `updatedAt` that is not a UTC instant, a `version` that is not a lock version, an
+    /// invalid model key.
     /// (`redirect` is checked as a [`LocalHref`](crate::LocalHref) when serialized.)
     #[must_use]
     pub fn problem(&self) -> Option<String> {
@@ -920,7 +983,7 @@ impl SaveResponse {
                 "saved model `updatedAt` `{}` is not a UTC instant (YYYY-MM-DDTHH:MM:SSZ)",
                 instant.escape_debug()
             )),
-            _ => None,
+            _ => version_problem("saved model", model.version.as_ref()),
         }
     }
 }
@@ -937,6 +1000,238 @@ impl Serialize for SaveResponse {
 impl<'de> Deserialize<'de> for SaveResponse {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let response = SaveResponse::deserialize(deserializer)?;
+        match response.problem() {
+            Some(problem) => Err(serde::de::Error::custom(problem)),
+            None => Ok(response),
+        }
+    }
+}
+
+/// The body of a save (`form.schema.json#/$defs/saveRequest`): `POST {endpoint}` creates,
+/// `PUT {endpoint}/{key}` updates. Checked when read: `updatedAt` is a UTC instant, `version` a
+/// lock version and `locked` a [`LockedState`]. Resolve `locked` (the adapter's
+/// `check_locked_state`) before validating `values` and before [`SaveRequest::conflicts`].
+///
+/// ```
+/// use xitekit_core::{FormModel, SaveRequest};
+///
+/// let save: SaveRequest = serde_json::from_value(serde_json::json!({
+///     "values": {"name": "Widget"},
+///     "version": "7",
+/// }))
+/// .unwrap();
+/// assert!(!save.conflicts(&FormModel::new(12).version("7")));
+/// assert!(save.conflicts(&FormModel::new(12).version("8")));
+/// ```
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(remote = "Self", rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
+pub struct SaveRequest {
+    /// Submitted values by field name.
+    pub values: serde_json::Map<String, serde_json::Value>,
+    /// The `updatedAt` of the loaded model, returned unchanged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updated_at: Option<String>,
+    /// The locked state handle of the form, returned unchanged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub locked: Option<LockedState>,
+    /// The `version` of the loaded model, returned unchanged (D67).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+}
+
+impl SaveRequest {
+    /// A save of `values`, without a lock.
+    #[must_use]
+    pub fn new(values: serde_json::Map<String, serde_json::Value>) -> Self {
+        Self {
+            values,
+            updated_at: None,
+            locked: None,
+            version: None,
+        }
+    }
+
+    /// Whether this update must be refused with `409` against `stored`, the record as it is now
+    /// (D67, Q22). With a stored `version`, `version` is the lock: a different or missing one
+    /// conflicts, whatever `updatedAt` says. Otherwise a stored `updatedAt` is the lock: a
+    /// different or missing one conflicts, because a client returns the `updatedAt` of the
+    /// loaded model unchanged. A record with neither has no lock.
+    ///
+    /// Compare after the session, ability, scope and locked state checks, and in the same
+    /// transaction as the write, so a save in between cannot slip through.
+    #[must_use]
+    pub fn conflicts(&self, stored: &FormModel) -> bool {
+        match (&stored.version, &stored.updated_at) {
+            (Some(version), _) => self.version.as_ref() != Some(version),
+            (None, Some(instant)) => self.updated_at.as_ref() != Some(instant),
+            (None, None) => false,
+        }
+    }
+
+    /// Why this body breaks `saveRequest`, if it does.
+    #[must_use]
+    pub fn problem(&self) -> Option<String> {
+        match &self.updated_at {
+            Some(instant) if !is_instant(instant) => Some(format!(
+                "save `updatedAt` `{}` is not a UTC instant (YYYY-MM-DDTHH:MM:SSZ)",
+                instant.escape_debug()
+            )),
+            _ => version_problem("save", self.version.as_ref()),
+        }
+    }
+}
+
+impl Serialize for SaveRequest {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if let Some(problem) = self.problem() {
+            return Err(serde::ser::Error::custom(problem));
+        }
+        SaveRequest::serialize(self, serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for SaveRequest {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let request = SaveRequest::deserialize(deserializer)?;
+        match request.problem() {
+            Some(problem) => Err(serde::de::Error::custom(problem)),
+            None => Ok(request),
+        }
+    }
+}
+
+/// The body of a save's `409` (`form.schema.json#/$defs/conflictResponse`): the lock did not
+/// match the stored record. It carries the current lock (`version` when the model has one,
+/// else `updatedAt`), never the current values, and a client reloads the form instead of
+/// retrying with it. Checked when serialized: `message` is plain text of at most 4000
+/// characters, `updatedAt` a UTC instant, `version` a lock version.
+///
+/// ```
+/// use xitekit_core::ConflictResponse;
+///
+/// let conflict = ConflictResponse::new().message("Someone else saved this item.").version("8");
+/// assert_eq!(
+///     serde_json::to_value(&conflict).unwrap(),
+///     serde_json::json!({"conflict": true, "message": "Someone else saved this item.", "version": "8"})
+/// );
+/// ```
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ConflictResponse {
+    /// Message for the user.
+    pub message: Option<String>,
+    /// The stored `updatedAt`.
+    pub updated_at: Option<String>,
+    /// The stored `version` (D67).
+    pub version: Option<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ConflictWire {
+    conflict: ConflictTrue,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    message: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    updated_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    version: Option<String>,
+}
+
+#[derive(Clone, Copy, Serialize, Deserialize)]
+#[serde(try_from = "bool", into = "bool")]
+struct ConflictTrue;
+
+impl TryFrom<bool> for ConflictTrue {
+    type Error = &'static str;
+
+    fn try_from(value: bool) -> Result<Self, Self::Error> {
+        if value {
+            Ok(Self)
+        } else {
+            Err("`conflict` is always true")
+        }
+    }
+}
+
+impl From<ConflictTrue> for bool {
+    fn from(_: ConflictTrue) -> Self {
+        true
+    }
+}
+
+impl ConflictResponse {
+    /// A conflict without a message or lock.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Message for the user.
+    #[must_use]
+    pub fn message(mut self, message: impl Into<String>) -> Self {
+        self.message = Some(message.into());
+        self
+    }
+
+    /// The stored `updatedAt`.
+    #[must_use]
+    pub fn updated_at(mut self, instant: impl Into<String>) -> Self {
+        self.updated_at = Some(instant.into());
+        self
+    }
+
+    /// The stored `version` (D67).
+    #[must_use]
+    pub fn version(mut self, version: impl Into<String>) -> Self {
+        self.version = Some(version.into());
+        self
+    }
+
+    /// Why this body breaks `conflictResponse`, if it does.
+    #[must_use]
+    pub fn problem(&self) -> Option<String> {
+        if self
+            .message
+            .as_ref()
+            .is_some_and(|message| message.chars().count() > MAX_PLAIN_TEXT)
+        {
+            return Some("conflict `message` is longer than 4000 characters".into());
+        }
+        match &self.updated_at {
+            Some(instant) if !is_instant(instant) => Some(format!(
+                "conflict `updatedAt` `{}` is not a UTC instant (YYYY-MM-DDTHH:MM:SSZ)",
+                instant.escape_debug()
+            )),
+            _ => version_problem("conflict", self.version.as_ref()),
+        }
+    }
+}
+
+impl Serialize for ConflictResponse {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if let Some(problem) = self.problem() {
+            return Err(serde::ser::Error::custom(problem));
+        }
+        ConflictWire {
+            conflict: ConflictTrue,
+            message: self.message.clone(),
+            updated_at: self.updated_at.clone(),
+            version: self.version.clone(),
+        }
+        .serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for ConflictResponse {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let wire = ConflictWire::deserialize(deserializer)?;
+        let response = Self {
+            message: wire.message,
+            updated_at: wire.updated_at,
+            version: wire.version,
+        };
         match response.problem() {
             Some(problem) => Err(serde::de::Error::custom(problem)),
             None => Ok(response),

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.5.0-alpha.7/schema/form.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.5.0-alpha.10/schema/form.schema.json",
   "title": "Form",
   "description": "Form schema (§4, §8.6, §8.15). `model` is optional: without it the form creates or submits a standalone payload (auth, profile, filters). Auth and profile pages are ordinary `kind: \"form\"` forms with an optional `preset` (`auth.*`, `profile.*`); there is no separate auth kind. Values for fields the schema does not contain are ignored on fill and save (allowlist, §6a.6).",
   "type": "object",
@@ -228,8 +228,11 @@
           "$ref": "common.schema.json#/$defs/plainText"
         },
         "updatedAt": {
-          "description": "Optimistic-lock token returned on save; a mismatch is 409.",
+          "description": "Optimistic-lock token returned on save; a mismatch is 409. With `version` present, `version` is the lock (D67).",
           "$ref": "common.schema.json#/$defs/instant"
+        },
+        "version": {
+          "$ref": "#/$defs/lockVersion"
         }
       },
       "additionalProperties": false
@@ -291,7 +294,7 @@
     },
     "saveRequest": {
       "title": "FormSaveRequest",
-      "description": "`POST {endpoint}` (create) or `PUT {endpoint}/{key}` (update). The update target is exactly `endpoint + \"/\" + encodeURIComponent(String(model.key))` (D25): the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`. Unknown, hidden (`visible: false`), readonly and masked values are ignored by the server. A modal or drawer form, and any JSON client, gets 422 with `validation-error.schema.json` on a failed save; a page-mode form submitted by an Inertia visit gets 303 back to its page and the errors in the next visit (D20).",
+      "description": "`POST {endpoint}` (create) or `PUT {endpoint}/{key}` (update). The update target is exactly `endpoint + \"/\" + encodeURIComponent(String(model.key))` (D25): the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`. Unknown, hidden (`visible: false`), readonly and masked values are ignored by the server. A modal or drawer form, and any JSON client, gets 422 with `validation-error.schema.json` on a failed save; a page-mode form submitted by an Inertia visit gets 303 back to its page and the errors in the next visit (D20). `locked`, when the form carried it, is returned unchanged; a token the server cannot resolve fails the save like a failed save (422, or the 303 of D20), never a 409 (D66).",
       "type": "object",
       "required": [
         "values"
@@ -305,6 +308,9 @@
         },
         "locked": {
           "$ref": "common.schema.json#/$defs/lockedState"
+        },
+        "version": {
+          "$ref": "#/$defs/lockVersion"
         }
       },
       "additionalProperties": false
@@ -342,6 +348,9 @@
             },
             "updatedAt": {
               "$ref": "common.schema.json#/$defs/instant"
+            },
+            "version": {
+              "$ref": "#/$defs/lockVersion"
             }
           },
           "additionalProperties": false
@@ -354,7 +363,7 @@
     },
     "conflictResponse": {
       "title": "FormConflictResponse",
-      "description": "409: `updatedAt` did not match the stored model. `updatedAt` is the current lock token. The response never carries the current values: they would have to pass the same visibility and masking as the form (§6a.6), or a 409 would bypass them.",
+      "description": "409: the lock did not match the stored model. `version`, when the model has one, else `updatedAt`, is the current lock token (D67). The response never carries the current values: they would have to pass the same visibility and masking as the form (§6a.6), or a 409 would bypass them. A client reloads the form instead of retrying with this lock.",
       "type": "object",
       "required": [
         "conflict"
@@ -368,6 +377,9 @@
         },
         "updatedAt": {
           "$ref": "common.schema.json#/$defs/instant"
+        },
+        "version": {
+          "$ref": "#/$defs/lockVersion"
         }
       },
       "additionalProperties": false
@@ -480,6 +492,14 @@
         }
       },
       "additionalProperties": false
+    },
+    "lockVersion": {
+      "title": "LockVersion",
+      "description": "Opaque optimistic-lock token chosen by the server (D67): when the loaded model has it, it is the lock instead of `updatedAt`. The client returns it unchanged and never parses it. Content-derived tokens are a keyed MAC under a server-only secret; a per-write counter or random value is recommended.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9._~-]+$"
     }
   }
 }

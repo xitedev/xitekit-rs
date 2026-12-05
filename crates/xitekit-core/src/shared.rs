@@ -178,7 +178,10 @@ pub struct SharedProps {
 }
 
 impl SharedProps {
-    /// Shared props for `locale` with no dictionary overrides.
+    /// Shared props for `locale` with no dictionary overrides and no layout. A renderer shows a
+    /// page without `layout` (or without a known `kind`) in `guest`, never `app` inferred from
+    /// `user` or `menu` (D65): set [`Layout::app`] where the app shell is needed, and a layout
+    /// on every page.
     pub fn new(locale: impl Into<String>) -> Self {
         Self {
             menu: None,

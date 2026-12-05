@@ -80,10 +80,16 @@ use serde_json::Value;
 
 mod answer;
 mod button;
+mod locked;
 mod protocol;
 mod remember;
-pub use answer::{Answer, command_answer, form_answer, save_answer};
+pub use answer::{Answer, command_answer, form_answer, save_answer, save_conflict};
 pub use button::{Button, button_request, detail_button_request};
+pub use locked::{
+    LOCKED_STATE_GRACE, LOCKED_STATE_MESSAGE, LOCKED_STATE_TTL, LockScope, LockedStateCheck,
+    MAX_LOCKED_STATES, MAX_LOCKED_STATES_PER_SCOPE, check_locked_state, issue_locked_state,
+    refuse_locked_state, revoke_locked_states,
+};
 pub use protocol::{Reveal, reveal_request, run_id, run_request, selection_request};
 pub use remember::WithoutRememberTokens;
 

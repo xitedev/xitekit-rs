@@ -4,7 +4,7 @@
 
 use laravel::http::{IntoResponse, Json, Redirect, Request, Response, StatusCode};
 use serde::Serialize;
-use xitekit_core::{CommandResponse, LocalHref, SaveResponse};
+use xitekit_core::{CommandResponse, ConflictResponse, LocalHref, SaveResponse};
 
 /// The answer of a save ([`save_answer`]) or a command ([`command_answer`]): a JSON body for a
 /// JSON client, a `303 See Other` for an Inertia visit, or a `500` when the answer cannot be
@@ -144,6 +144,30 @@ pub fn save_answer(request: &Request, answer: SaveResponse) -> Answer {
         return Answer::visit(answer.redirect.as_ref().or(page));
     }
     Answer::json(&answer)
+}
+
+/// The answer of an update whose lock does not match the stored record
+/// ([`SaveRequest::conflicts`](xitekit_core::SaveRequest::conflicts), Q22, D67).
+///
+/// - A JSON client (a modal, a drawer, `X-Xitekit: 1`) gets `409` with the
+///   `conflictResponse` body: the current `version` or `updatedAt`, never the current values.
+/// - An Inertia visit gets the `303` of D20 back to the form's page (the route must be behind
+///   [`crate::PageForm`]), with the message in `props.errors` under `key`, a key of the
+///   server's choice (D27). The page after the redirect shows the stored values with the
+///   current lock, never the submitted values with a fresh one.
+///
+/// A body that breaks the schema is a `500`.
+pub fn save_conflict(request: &Request, conflict: ConflictResponse, key: &str) -> Answer {
+    if is_inertia(request) {
+        let message = conflict.message.clone().unwrap_or_default();
+        return Answer::from_error(crate::invalid(&xitekit_core::validation_error(
+            key, message,
+        )));
+    }
+    match serde_json::to_value(&conflict) {
+        Ok(body) => Answer::response(StatusCode::CONFLICT, Json(body)),
+        Err(_) => Answer::failed(),
+    }
 }
 
 /// The answer of a row or global command (`POST {endpoint}/buttons/{name}`, §6a).

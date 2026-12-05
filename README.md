@@ -5,8 +5,8 @@ Rust backend for xitekit: table and form builder for Laravel for Rust and Inerti
 Status: pre-alpha. The crates are not stable and are not published (`publish = false`); use them
 as git dependencies pinned to a commit.
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.5.0-alpha.7`, pinned in
-  [`spec.lock`](spec.lock) to commit `5ef95eb` on the spec's `main` (decisions D35–D64).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.5.0-alpha.10`, pinned in
+  [`spec.lock`](spec.lock) to commit `1345302` on the spec's `main` (decisions D35–D67).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -663,6 +663,20 @@ and `access/reveal-audit` expect for their `readonly` actor, not the helper's `4
 The demo serves all three on its items table (a fictional supplier phone is the revealable
 column), and the adapter tests replay both spec cases for their three actors.
 
+**Locked state tokens (D66).** A table's `state` (selection and run) and a form's `locked` are
+handles issued by the backend that owns the table or form. `issue_locked_state(&request,
+&LockScope::table(actor, table_id))?` (or `LockScope::form(actor, form_id, Some(&key))`, `None`
+for a create) returns a `LockedState` with 40 random letters and digits and an `expiresAt` 12
+hours out. Tokens live in the session, under the actor: a request from another actor (sign-in,
+sign-out, impersonation) replaces them all, a session-id regeneration keeps them, and
+`revoke_locked_states(&request)?` ends them for a password change or "log out other sessions".
+Issuing again for the same scope keeps the older tokens for five minutes at most (and four per
+scope). After session, ability and scope, and before validating `fields` or `values`,
+`check_locked_state(&request, &scope, sent)?` says `Absent` (use the stored state), `Resolved`
+or `Refused`; answer a refusal with `refuse_locked_state(key)`, `422` under the command key of a
+run or a key of your choice on a form (the `303` of D20 behind `PageForm`), never a `409`.
+`LockedState`'s `Debug` leaves the token out; never log it or put it in a URL.
+
 ### Back links and breadcrumbs
 
 `Back::new(href)` (checked when serialized) or `Back::parse(href)` (checked now) builds the back
@@ -680,6 +694,20 @@ breadcrumbs and back link with `Page::chrome(PageChrome::new().breadcrumbs([..])
 preset: `200` with the whole `saveResponse` (`status`, `message`, `model` with `updatedAt`,
 `redirect`) for a JSON client, `303` to `redirect` (or the form's page, from `PageForm`) for an
 Inertia visit.
+
+**Optimistic lock (Q22, D67).** `FormModel::new(key).updated_at(..).version(..)` sends the lock
+with the form; `version` (1 to 128 characters of `[A-Za-z0-9._~-]`, a per-write counter or a
+random value, a keyed MAC if derived from content with hidden or masked inputs) is the lock
+when present. Read the save body as a `SaveRequest` and refuse with
+`save.conflicts(&stored)`, where `stored` is the record's current `FormModel`: a different or
+missing `version` conflicts when the record has one, else a different or missing `updatedAt`.
+`save_conflict(&request, ConflictResponse::new().message(..).version(..), key)` answers `409`
+with the current lock (never the values) to a JSON client and the `303` of D20 with the message
+under `key` to an Inertia visit. Return the new lock in `SavedModel::version`. The objects are
+closed: send `version` only to clients on spec 0.5.0-alpha.10 or later. Behind `FormValues`
+the body is flattened, so `updatedAt`, `version` and `locked` stay at the top level next to
+the values; a field named after one of them would replace it, so don't name fields that way on
+a form that locks.
 
 **Row and global actions (D39, D40).** One route serves every `action` command of a table,
 `POST {endpoint}/buttons/{key}`. `button_request(&mut request, &table, &key, page).await?`
