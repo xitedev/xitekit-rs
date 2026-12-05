@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="{{ page.props.xk.locale if page.props.xk else 'en' }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    {#- Only the app entry. Every xitekit page is the `Xitekit` component, which app.ts takes
+        from `@xitedev/xitekit` (`createXitekit().resolve`): there is no
+        `resources/js/pages/Xitekit.vue` to preload, so the framework's example
+        `vite("resources/js/app.ts", "resources/js/pages/" ~ page.component ~ ".vue")` must not
+        be used here. #}
+    {{ vite("resources/js/app.ts") }}
+    {{ inertia_head }}
+</head>
+<body>
+    {{ inertia }}
+</body>
+</html>

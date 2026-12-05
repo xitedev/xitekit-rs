@@ -281,7 +281,8 @@ impl Field {
     /// - a `value` attribute on a password input, which would pre-fill it (D20);
     /// - a fractional `min`, `max` or `step`: the pinned schema has no encoding for it yet;
     /// - a masked field without a `mask` or `readonly: true`;
-    /// - a `size` outside 1 to 12, or a `dependsOn` entry that is not a name or is listed twice.
+    /// - a `size` outside 1 to 12, or a `dependsOn` entry that is not a name or is listed twice;
+    /// - an empty `translatable` list, or one that lists a locale twice.
     #[must_use]
     pub fn problem(&self) -> Option<String> {
         let password = self.input_type == Some(InputType::Password);
@@ -300,6 +301,17 @@ impl Field {
                 ));
             }
             if let Some(problem) = crate::serde_util::duplicate("`dependsOn`", depends_on) {
+                return Some(format!("field {:?}: {problem}", self.name));
+            }
+        }
+        if let Some(Some(locales)) = &self.translatable {
+            if locales.is_empty() {
+                return Some(format!(
+                    "field {:?}: `translatable` lists no locale (minItems 1; `null` for none)",
+                    self.name
+                ));
+            }
+            if let Some(problem) = crate::serde_util::duplicate("`translatable`", locales) {
                 return Some(format!("field {:?}: {problem}", self.name));
             }
         }

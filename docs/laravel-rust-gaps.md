@@ -10,7 +10,7 @@ line up, and what this repository does about each. Evidence paths are inside the
 | 2 | Without an Inertia error page, 403/404 on Inertia visits are HTML | None; spec JSON for JSON requests only |
 | 3 | 422 `message` can't be chosen | `ValidationError::message` is not sent |
 | 4 | Validation reads top-level input; xitekit posts `{values: {..}}` | `FormValues` middleware |
-| 5 | Rate limiter's error is a 429 with no form error | Demo returns a 422 on `email` |
+| 5 | Rate limiter's error is a 429 with no form error, also for an Inertia visit | `page_form_errors`: 303 back with the message, or 429 + `Retry-After` |
 | 6 | No user provider without a database | Demo implements `UserProvider` in memory |
 | 7 | `#[auth::page]` only discovered in a crate named `app` | `auth.discover(env!("CARGO_CRATE_NAME"))` |
 | 8 | Extra `head` prop on every full visit; `page.schema.json` keeps props closed | `DropHeadProp` middleware |
@@ -19,6 +19,9 @@ line up, and what this repository does about each. Evidence paths are inside the
 | 11 | Failed submits redirect back with 302 to the `Referer`, with old input; successful ones are 302 for JSON clients too; several messages per key reach `props.errors` as the first only | `PageForm` + `page_form_errors` (D20, D22, D23) |
 | 12 | The Inertia page `url` is the request's path and query as sent, not a `localHref` | `local_page_urls` + `CheckPageUrl` |
 | 13 | `Redirect::intended` sends an absolute, unchecked URL | `intended_page` |
+| 14 | `Auth::logout` always stores a new remember token, so a provider without one fails | `WithoutRememberTokens` |
+| 15 | An Inertia `GET` without `X-Inertia-Version` answers 409 once `public/build` exists | None needed: protocol behaviour; documented, `testing::inertia_visit` |
+| 16 | An application on laravel-rust from git builds two `laravel` crates: `E0308` | Documented: `[patch.crates-io]` in the application; `canary (laravel-rust 0.x)` CI job |
 
 ## 1. Inertia error page props don't match `XitekitError`
 
@@ -82,15 +85,35 @@ line up, and what this repository does about each. Evidence paths are inside the
 
 ## 5. The rate limiter's error isn't a form error
 
-- **What.** `rate_limit::check` returns `TooManyAttempts`, which renders as a 429
-  `{"message": "Too Many Attempts."}`. For an Inertia visit that is an HTML error, not a message
-  under the email field. There's no login-throttle helper like Laravel's
-  `ThrottlesLogins` / Fortify's `EnsureLoginIsNotThrottled`, which answer with a 422 on `email`.
-- **Evidence.** `laravel-rust-cache-0.2.0/src/rate_limit.rs:135-160` (`TooManyAttempts`,
-  `retry_after`, `headers`) and `:210` (`check`).
-- **Here.** The demo's login handler turns `TooManyAttempts` into a 422 on `email` ("Too many
-  login attempts. Please try again in N seconds."). The spec has no 429 body; see the questions
-  file.
+- **What.** `rate_limit::check` and `attempt` return `TooManyAttempts`, which the error handler
+  renders as a `429` with `Retry-After`, `X-RateLimit-Limit`, `X-RateLimit-Remaining` and
+  `X-RateLimit-Reset`, and `{"message": "Too Many Attempts."}` for JSON. An Inertia visit (a
+  page-form submit) gets the 429 as an HTML error page in Inertia's modal instead of a message
+  on the form. There's no login-throttle helper like Laravel's `ThrottlesLogins` / Fortify's
+  `EnsureLoginIsNotThrottled`.
+- **Evidence.** `laravel-rust-cache-0.2.0/src/rate_limit.rs:128-171` (`TooManyAttempts`, status
+  429, `retry_after`, `headers`: whole seconds rounded up, at least 1), `:194-212` (`attempt`,
+  `check`); `laravel-rust-http-0.2.0/src/errors/mod.rs:131-135` (the responder that adds those
+  headers to every answer to a `TooManyAttempts`), `:352-383` (responders run on the rendered
+  response, renderers first), `:436-451` (the JSON body).
+- **The spec.** It names no 429 and no throttle answer (no `429`, `Retry-After` or throttle
+  text in `docs/` or `schema/`). D20 says a failed page-form submit by an Inertia visit answers
+  303 back to the form page with the errors in the next visit, and D22 that a JSON client of a
+  preset endpoint gets the JSON answers. So, as the least surprising reading (question 1 in the
+  R2b questions file):
+- **Here.** `page_form_errors` also renders `TooManyAttempts` on routes behind `PageForm`
+  (from the handler's `rate_limit::..??`, or a `Throttle` middleware inside `PageForm`):
+  - an Inertia visit gets `303` to the form page, and the next visit's `props.errors` carries
+    the message under `email` (`PageForm::on_throttle(field, message)` picks the key and the
+    text). The 303 goes without `Retry-After`, which on a redirect asks the client to wait
+    before following it; the `X-RateLimit-*` headers stay. No input is flashed.
+  - any other request gets `429` with `Retry-After` (and the framework's `X-RateLimit-*`) and
+    `{"message": "Too Many Attempts."}`, which is `common.schema.json#/$defs/errorBody`.
+  - Routes without `PageForm` keep the framework's answer (a 429 for an Inertia visit too).
+  The demo's login uses it (5 failed attempts a minute per email and IP; the message is
+  "Too many login attempts. Please try again in N seconds."). Tests:
+  `throttled_page_form_submits_answer_per_client` (adapter) and `throttled_logins_answer_303_or_429`
+  (demo).
 
 ## 6. No user provider without a database
 
@@ -257,6 +280,126 @@ line up, and what this repository does about each. Evidence paths are inside the
   (`src/http/middleware/hosts.rs:14-16`). So set `APP_URL` (or `trust_hosts(..)`) to the real
   host and never deploy with `APP_ENV=local`; the demo's `.env.example` uses `local` for local
   runs only.
+
+## 14. `Auth::logout` always stores a new remember token
+
+- **What.** `Auth::logout` gives the logged-in user a new remember token through
+  `UserProvider::update_remember_token`, whether or not the user has one, so that remember
+  cookies on other devices stop working. A user table without a `remember_token` column (or a
+  provider that cannot store the token) makes that call fail, and logging out answers `500`.
+  `update_remember_token` is a required trait method, so such a provider cannot leave it out.
+- **Evidence.**
+  - `laravel-rust-http-0.2.0/src/auth/guard.rs:530-538`: `logout` calls
+    `update_remember_token(&user, &try_random(TOKEN_LENGTH)?)` for any logged-in user, and `?`
+    returns its error.
+  - `guard.rs:620-630`: a login with `remember(true)` also stores a new token when the user has
+    none; `guard.rs:667-674`: a remember cookie only logs in a user whose stored
+    `remember_token()` matches it.
+  - `src/auth/mod.rs:372-377`: `update_remember_token` has no default.
+  - `laravel-rust-http-macros-0.2.0/src/authenticatable.rs:145`: `#[derive(Authenticatable)]`
+    requires a remember token field, so only hand-written providers can lack one.
+- **Here.** `xitekit_laravel_rust::WithoutRememberTokens<P>` wraps the provider:
+  `auth.session::<WithoutRememberTokens<Users>>()`. It forwards every call to `P`, except
+  `update_remember_token` for a user whose `remember_token()` is `None` or empty, which it
+  skips: such a user has no remember cookie that could still work. For a user who has a token,
+  the call still goes to `P` (and a failure still fails the logout), so wrapping a provider by
+  mistake never leaves an old token valid. Remember-me cannot work through it (the token of a
+  remember cookie is stored nowhere, so the cookie logs nobody in), so leave the checkbox out
+  (`auth::login().without_remember()`) and log in with `remember(false)`. The adaptor also
+  forwards laravel-rust's hidden provider hooks `__id_column` and `__resolve`
+  (`src/auth/mod.rs:428-441`), so `P` is resolved as before; a change there shows up in the
+  canary job. Tests: `crates/xitekit-laravel-rust/tests/remember.rs` (logout fails without the
+  adaptor, works with it, the remember cookie logs nobody in, a control provider that stores
+  tokens, and a user with a token is not skipped).
+- **Upstream.** Skip the rotation in `logout` when `user.remember_token()` is `None` (there is
+  no cookie to invalidate), or give `update_remember_token` a default and a way for the
+  provider to say it does not support remember-me.
+
+## 15. An Inertia `GET` without `X-Inertia-Version` answers 409 once there is a build
+
+- **What.** A `GET` with `X-Inertia: true` whose `X-Inertia-Version` differs from the current
+  asset version gets `409 Conflict` with `X-Inertia-Location` (the request's absolute URL) and
+  `X-Inertia-Version` (the current version), and the handler does not run. A missing header
+  counts as `""`. Unless `inertia::Middleware::version` is overridden, the current version is a
+  hash of Vite's build manifest, and `""` when there is none. So without `public/build` a
+  visit that leaves the header out matches, and once `npm run build` has written the manifest
+  the same visit gets 409.
+- **Evidence.**
+  - `inertia-laravel-rust-0.1.1/src/protocol.rs:16-33` (`before`: only Inertia `GET`s are
+    checked; `request.version().unwrap_or_default() == version` passes, anything else gets
+    `location(request, request.full_url())` plus the version header), `:85-95` (`location`:
+    `409` with `X-Inertia-Location` for an Inertia visit).
+  - `laravel-rust-http-0.2.0/src/inertia/mod.rs:68-72` (`version()` defaults to `None`),
+    `:975-979` (`None` uses `vite.manifest_hash().unwrap_or_default()`), and
+    `src/view/mod.rs:661-663` (the manifest under `public/`, re-read on change when
+    `APP_DEBUG` is on).
+  - `laravel-vite-rust-0.1.1/src/lib.rs:142-157` (`public/build/.vite/manifest.json`, or
+    `public/build/manifest.json`), `:282-329` (the hash is FNV-1a of the manifest's bytes, 16
+    hex digits; no manifest gives `None`).
+- **Why.** This is Inertia's asset versioning, not a bug: a client whose page came from other
+  assets must reload the whole document, and `409` + `X-Inertia-Location` is how the server says
+  so. Inertia's client always sends the `version` of the page it holds, so a browser only sees
+  it after a deploy (or a rebuild while `APP_DEBUG` is on), and then reloads once. Requests
+  without `X-Inertia` (first visits, the JSON calls under `/_xk/`) are never checked, and nor
+  are submits (`POST` and the rest), so D20/D22 answers are unaffected.
+- **What clients must do.** Send the page's `version` as `X-Inertia-Version` on every Inertia
+  visit, and answer a `409` with `X-Inertia-Location` by loading that URL in full. A hand-made
+  client (a test, `curl`, a `fetch` with `X-Inertia: true`) that leaves the header out gets the
+  409 as soon as the app has a build.
+- **Recommended configuration.** Keep the default (the manifest hash): it changes exactly when
+  the assets change. If the version must come from elsewhere, return a build identifier that
+  changes with every asset build (such as the commit the assets were built from), never a
+  constant that outlives a deploy (stale clients would never reload) and never a value that
+  changes per process or request (every visit would get 409). The demo keeps the default.
+- **Here.** Nothing to fix in the adapter. Tests send the version:
+  `xitekit_laravel_rust::testing::inertia_visit(request, version)` (feature `testing`), with
+  `""` without a build or the `version` of a first visit's page; `assert_xitekit()` names a 409
+  instead of failing on its body. Reproduced in `tests/testing.rs`
+  (`inertia_visits_without_the_asset_version_conflict_once_built`) and in the demo
+  (`inertia_visits_need_the_asset_version_once_built`).
+
+## 16. laravel-rust from git: two `laravel` crates, `E0308`
+
+- **What.** An application that depends on laravel-rust from its git repository (for example
+  `laravel-rust = { git = "https://github.com/laravel/rust-framework", branch = "0.x" }`) and
+  on these crates fails to build:
+
+  ```text
+  error[E0308]: mismatched types
+    |     xitekit_laravel_rust::render(Page::form(auth::login()))
+    |     ^^^^ expected `laravel::inertia::Page`, found a different `laravel::inertia::Page`
+  note: there are multiple different versions of crate `laravel` in the dependency graph
+  ```
+
+- **Why.** The crates depend on `laravel-rust = "0.2"` from crates.io (`Cargo.toml`,
+  `[workspace.dependencies]`). A git source is a different package to cargo even at the same
+  version, so the build holds both `laravel-rust 0.2.0` (crates.io) and `laravel-rust 0.2.0`
+  (git): `cargo tree -i laravel-rust` reports the spec as ambiguous between
+  `registry+https://github.com/rust-lang/crates.io-index#laravel-rust@0.2.0` and
+  `git+https://github.com/laravel/rust-framework?branch=0.x#laravel-rust@0.2.0`. Every type
+  that crosses from these crates to the application (`inertia::Page`, middleware, `Error`)
+  is then a different type. The crates themselves build and pass their tests against the
+  `0.x` branch (573bfd8 on 2026-12-04, `scripts/canary.sh`), so it is no API break.
+- **Why not fixed here.** Cargo applies `[patch]` only from the root manifest of the build
+  (the application's), not from a dependency's, and these crates cannot depend on the git
+  source without forcing it on every application on the crates.io release.
+- **What applications do.** Replace crates.io's laravel-rust with the git source for the
+  whole build:
+
+  ```toml
+  [patch.crates-io]
+  laravel-rust = { git = "https://github.com/laravel/rust-framework", branch = "0.x" }
+  ```
+
+  It applies while the branch's version still matches `0.2` (cargo warns that the patch "was
+  not used in the crate graph" otherwise; the `1.x` branch is `0.1.3` today, so it cannot be
+  used this way). `docs/consumer-setup.md` has the setup.
+- **Here.** The `canary (laravel-rust 0.x)` job (`.github/workflows/canary.yml`, on pull
+  requests, on a weekday schedule and by hand; `continue-on-error`) runs `scripts/canary.sh`:
+  a scratch copy of the tree, the same patch through `cargo --config`, then
+  `cargo check --workspace --all-targets --all-features` and `cargo test --workspace
+  --all-features`. It fails when the patch is unused or
+  two laravel-rust packages remain, and never changes this repository's `Cargo.lock`.
 
 ## Behaviour this repository relies on
 

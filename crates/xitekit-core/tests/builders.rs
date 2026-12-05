@@ -90,12 +90,186 @@ fn other_presets_are_the_spec_fixtures() {
             auth::profile_edit("Example User", "user@example.com"),
             "auth/valid/profile-edit.json",
         ),
+        (auth::register(), "auth/valid/register.json"),
     ] {
         let json = to_json(&form);
         assert_eq!(json, fixture(rel), "{rel}");
         assert_valid("auth", None, &json);
         assert_valid("form", None, &json);
     }
+}
+
+/// R2b (a): `profile.edit` and `auth.register` take the application's own fields in place of
+/// `name`, and keep the preset's required parts: the email input (`autocomplete: email` on the
+/// profile, `username` on sign-up), the password inputs of sign-up, the endpoint, page mode,
+/// `POST`, no model and the dictionary title and submit label.
+#[test]
+fn preset_fields_are_the_applications_to_choose() {
+    let names = || {
+        [
+            (
+                Field::text("first_name")
+                    .label("First name")
+                    .autocomplete("given-name")
+                    .required(),
+                json!("Ada"),
+            ),
+            (
+                Field::text("last_name")
+                    .label("Last name")
+                    .autocomplete("family-name")
+                    .required(),
+                json!("Example"),
+            ),
+            (Field::textarea("bio").label("About you"), json!("")),
+        ]
+    };
+    let field_names = |form: &Value| -> Vec<String> {
+        form["fields"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|field| field["name"].as_str().unwrap().to_owned())
+            .collect()
+    };
+
+    let profile = to_json(&auth::profile_edit_with(names(), "ada@example.test"));
+    assert_valid("auth", None, &profile);
+    assert_valid("form", None, &profile);
+    assert_eq!(
+        field_names(&profile),
+        ["first_name", "last_name", "bio", "email"]
+    );
+    assert_eq!(
+        profile["values"],
+        json!({"first_name": "Ada", "last_name": "Example", "bio": "", "email": "ada@example.test"})
+    );
+    let preset = fixture("auth/valid/profile-edit.json");
+    assert_eq!(
+        profile["fields"][3], preset["fields"][1],
+        "the preset's email input"
+    );
+    for key in ["$v", "endpoint", "id", "kind", "mode", "preset", "submit"] {
+        assert_eq!(profile[key], preset[key], "{key}");
+    }
+    for absent in ["title", "model", "links"] {
+        assert!(profile.get(absent).is_none(), "{absent}");
+    }
+
+    let register = to_json(&auth::register_with(names()));
+    assert_valid("auth", None, &register);
+    assert_eq!(
+        field_names(&register),
+        ["first_name", "last_name", "bio", "email", "password"]
+    );
+    assert_eq!(register["values"]["password"], "");
+    assert_eq!(register["values"]["password_confirmation"], "");
+    let preset = fixture("auth/valid/register.json");
+    assert_eq!(register["fields"][3], preset["fields"][1]);
+    assert_eq!(register["fields"][4], preset["fields"][2]);
+    for key in ["$v", "endpoint", "id", "kind", "mode", "preset", "submit"] {
+        assert_eq!(register[key], preset[key], "{key}");
+    }
+
+    // Any preset takes more fields, and loses the ones the application does not want.
+    let password = to_json(
+        &auth::profile_password().field(
+            Field::text("otp")
+                .label("Code")
+                .autocomplete("one-time-code"),
+        ),
+    );
+    assert_valid("auth", None, &password);
+    assert_eq!(password["values"]["otp"], "");
+
+    // Negatives: the D20 and unique-name rules hold for the application's fields too.
+    let echoed = auth::profile_edit_with(
+        [(
+            Field::password("pin").autocomplete("new-password"),
+            json!("Synthetic-Pass-9035"),
+        )],
+        "a@example.test",
+    );
+    let error = serde_json::to_value(&echoed).unwrap_err().to_string();
+    assert!(error.contains("D20"), "{error}");
+    assert!(!error.contains("Synthetic-Pass-9035"), "{error}");
+    assert!(!format!("{echoed:?}").contains("Synthetic-Pass-9035"));
+    let twice = auth::profile_edit_with(
+        [(Field::email("email"), json!("b@example.test"))],
+        "a@example.test",
+    );
+    let error = serde_json::to_value(&twice).unwrap_err().to_string();
+    assert!(error.contains("`email`"), "{error}");
+    let confirmation_clash =
+        auth::register_with([(Field::text("password_confirmation"), json!(""))]);
+    assert!(serde_json::to_value(&confirmation_clash).is_err());
+}
+
+/// R2b (b): the login form without remember-me has neither the field nor its value; the
+/// default still is the spec fixture, links included.
+#[test]
+fn login_remember_me_can_be_left_out() {
+    use xitekit_core::auth::AuthLinks;
+
+    let login = to_json(&auth::login().without_remember());
+    assert_valid("auth", None, &login);
+    let mut expected = fixture("auth/valid/login-without-links.json");
+    expected["fields"].as_array_mut().unwrap().pop();
+    expected["values"]
+        .as_object_mut()
+        .unwrap()
+        .remove("remember");
+    assert_eq!(login, expected);
+
+    let with_links = to_json(
+        &auth::login().without_remember().links(
+            AuthLinks::new()
+                .forgot("/forgot-password")
+                .register("/register"),
+        ),
+    );
+    assert_valid("auth", None, &with_links);
+    assert!(!with_links.to_string().contains("remember"));
+    // Defaults are untouched.
+    assert_eq!(
+        to_json(&auth::login()),
+        fixture("auth/valid/login-without-links.json")
+    );
+
+    // `without_field` drops a confirmation input's value with it, and nothing else.
+    let reset = to_json(&auth::reset("t", "a@example.test").without_field("password"));
+    assert_eq!(
+        reset["values"],
+        json!({"token": "t", "email": "a@example.test"})
+    );
+    assert_eq!(
+        to_json(&auth::login().without_field("nope")),
+        to_json(&auth::login())
+    );
+}
+
+/// R2b sibling of (a): two inputs of one name are refused both ways, also when a field shares
+/// its name with another's `_confirmation` input.
+#[test]
+fn form_input_names_are_unique() {
+    let twice = Form::new("f", "/_xk/form/f")
+        .field(Field::text("name"))
+        .field(Field::text("name"));
+    assert!(serde_json::to_value(&twice).is_err());
+    let mut wire = to_json(&Form::new("f", "/_xk/form/f").field(Field::text("name")));
+    let field = wire["fields"][0].clone();
+    wire["fields"].as_array_mut().unwrap().push(field);
+    assert!(serde_json::from_value::<Form>(wire).is_err());
+
+    let clash = Form::new("f", "/_xk/form/f")
+        .field(Field::email("email").confirmation())
+        .field(Field::text("email_confirmation"));
+    assert!(serde_json::to_value(&clash).is_err());
+    // A hidden field still counts: the names are the form's, not only the sent ones.
+    let hidden_twin = Form::new("f", "/_xk/form/f")
+        .field(Field::text("name"))
+        .field(Field::text("name").visible_if(false));
+    assert!(serde_json::to_value(&hidden_twin).is_err());
 }
 
 #[test]
@@ -1720,6 +1894,113 @@ fn ranges_lengths_and_unique_items_fail_closed() {
     *wire.pointer_mut("/search/relations/0/fields").unwrap() = json!([]);
     assert!(!errors("table", None, &wire).is_empty());
     assert!(serde_json::from_value::<Table>(wire).is_err());
+
+    // R2b (round 6 nit): pagination sizes, `perPageOptions`, `dependsOnSensitive` and
+    // `translatable` lists, both ways.
+    let paged = |per_page: u32, options: Option<Vec<u32>>| {
+        let mut table = table().per_page(per_page);
+        table.pagination.as_mut().unwrap().per_page_options = options;
+        table
+    };
+    let valid = to_json(&paged(25, Some(vec![10, 25, 500])));
+    assert_valid("table", None, &valid);
+    assert_eq!(
+        serde_json::from_value::<Table>(valid.clone()).unwrap(),
+        paged(25, Some(vec![10, 25, 500]))
+    );
+    for (what, built, pointer, value) in [
+        ("perPage 0", paged(0, None), "/pagination/perPage", json!(0)),
+        (
+            "perPage 501",
+            paged(501, None),
+            "/pagination/perPage",
+            json!(501),
+        ),
+        (
+            "perPageOptions twice",
+            paged(10, Some(vec![10, 10])),
+            "/pagination/perPageOptions",
+            json!([10, 10]),
+        ),
+        (
+            "perPageOptions empty",
+            paged(10, Some(vec![])),
+            "/pagination/perPageOptions",
+            json!([]),
+        ),
+        (
+            "perPageOptions 0",
+            paged(10, Some(vec![0, 10])),
+            "/pagination/perPageOptions",
+            json!([0, 10]),
+        ),
+        (
+            "perPageOptions 501",
+            paged(10, Some(vec![10, 501])),
+            "/pagination/perPageOptions",
+            json!([10, 501]),
+        ),
+    ] {
+        let mut wire = valid.clone();
+        match wire.pointer_mut(pointer) {
+            Some(slot) => *slot = value,
+            None => {
+                wire["pagination"]["perPageOptions"] = value;
+            }
+        }
+        refused(
+            what,
+            serde_json::to_value(&built),
+            wire.clone(),
+            ("table", None),
+        );
+        assert!(
+            serde_json::from_value::<Table>(wire).is_err(),
+            "{what}: read"
+        );
+    }
+
+    let mut sensitive = Column::text("phone_digits");
+    sensitive.depends_on_sensitive = Some(vec!["phone".to_owned(), "phone".to_owned()]);
+    let built = table().column(Column::text("phone")).column(sensitive);
+    let mut column = Column::text("phone_digits");
+    column.depends_on_sensitive = Some(vec!["phone".to_owned()]);
+    let valid = to_json(&table().column(Column::text("phone")).column(column));
+    assert_valid("table", None, &valid);
+    let mut wire = valid.clone();
+    wire["columns"][3]["dependsOnSensitive"] = json!(["phone", "phone"]);
+    refused(
+        "dependsOnSensitive twice",
+        serde_json::to_value(&built),
+        wire.clone(),
+        ("table", None),
+    );
+    assert!(serde_json::from_value::<Table>(wire).is_err());
+
+    for (what, locales) in [
+        ("translatable twice", vec!["en", "en"]),
+        ("translatable empty", vec![]),
+    ] {
+        let mut field = Field::text("title");
+        field.translatable = Some(Some(locales.iter().map(|l| (*l).to_owned()).collect()));
+        let mut wire = to_json(&Field::text("title"));
+        wire["translatable"] = json!(locales);
+        refused(
+            what,
+            serde_json::to_value(&field),
+            wire.clone(),
+            ("field", None),
+        );
+        assert!(
+            serde_json::from_value::<Field>(wire).is_err(),
+            "{what}: read"
+        );
+    }
+    let mut field = Field::text("title");
+    field.translatable = Some(Some(vec!["en".to_owned(), "uk".to_owned()]));
+    assert_valid("field", None, &to_json(&field));
+    field.translatable = Some(None);
+    assert_valid("field", None, &to_json(&field));
 
     // FormRef fill keys are names.
     let mut form_ref = FormRef::new("items.create");

@@ -75,12 +75,23 @@ pub fn menu(path: &str) -> Menu {
         .activate(path)
 }
 
+/// The message of a throttled login, under `email` (`PageForm::on_throttle`).
+pub fn login_throttle(seconds: u64) -> String {
+    let unit = if seconds == 1 { "second" } else { "seconds" };
+    format!("Too many login attempts. Please try again in {seconds} {unit}.")
+}
+
 #[laravel::auth::page(login)]
-pub async fn show_login() -> inertia::Page {
+pub async fn show_login() -> laravel::Result<inertia::Page> {
     // No `register` link: the demo has no registration, and an absent link is not rendered.
-    render(Page::form(
-        auth::login().links(auth::AuthLinks::new().forgot("/forgot-password")),
-    ))
+    let form = auth::login().links(auth::AuthLinks::new().forgot("/forgot-password"));
+    // Without remember-me (`DEMO_REMEMBER_ME=false`), the checkbox is not on the form.
+    let form = if crate::DemoOptions::current().await?.remember {
+        form
+    } else {
+        form.without_remember()
+    };
+    Ok(render(Page::form(form)))
 }
 
 #[laravel::input]
@@ -96,28 +107,21 @@ pub struct Login {
 }
 
 /// `POST /_xk/auth/login` (and `/login`). Failed attempts are limited to 5 a minute per email
-/// and IP with the framework rate limiter; over the limit, the error is a 422 on `email`. A wrong password is a 422 with the error on `email`; success redirects to the page
-/// the guest wanted, or `/dashboard`.
+/// and IP with the framework rate limiter. Over the limit, `TooManyAttempts` goes to
+/// `page_form_errors`: an Inertia visit is sent back to `/login` with the message under `email`
+/// (see [`login_throttle`]), a JSON client gets `429` with `Retry-After`. A wrong password is a
+/// 422 with the error on `email`; success redirects to the page the guest wanted, or
+/// `/dashboard`.
 pub async fn login(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Result<Redirect> {
     let limit = Limit::per_minute(5);
     let key = format!("login:{}|{}", login.email, login.request().ip());
-    if let Err(throttled) = rate_limit::check(&key, limit).await? {
-        // Like Laravel's own login throttle: a 422 on `email`, so the form shows it (the spec
-        // has no 429 body; see the questions file).
-        let seconds = std::time::Duration::from(throttled.retry_after())
-            .as_secs()
-            .max(1);
-        return Err(xitekit_laravel_rust::invalid(
-            &ValidationError::new().error(
-                "email",
-                format!("Too many login attempts. Please try again in {seconds} seconds."),
-            ),
-        ));
-    }
+    rate_limit::check(&key, limit).await??;
 
+    // Remember-me only where the demo offers it (`DemoOptions`), whatever the client posts.
+    let remember = login.remember && crate::DemoOptions::current().await?.remember;
     if let Err(error) = auth
         .attempt(&login.email, &login.password)
-        .remember(login.remember)
+        .remember(remember)
         .await
     {
         rate_limit::hit(&key, limit).await?;

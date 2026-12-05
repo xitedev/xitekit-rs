@@ -366,6 +366,127 @@ async fn page_form_errors_redirect_with_303_and_never_echo_passwords() {
     assert_ne!(other.status().as_u16(), 303);
 }
 
+/// One submit a minute per email (synthetic key): the second answers `TooManyAttempts`.
+async fn submit_throttled(Valid(login): Valid<Login>) -> laravel::Result<laravel::http::Redirect> {
+    use laravel::rate_limit::{self, Limit};
+    let _ = login.password;
+    rate_limit::attempt(&format!("test-login:{}", login.email), Limit::per_minute(1)).await??;
+    Ok(laravel::http::Redirect::to("/dashboard"))
+}
+
+fn throttle_routes(route: &mut Router) {
+    route.get("/login", async || {
+        xitekit_laravel_rust::render(Page::form(auth::login()))
+    });
+    route
+        .middleware(FormValues)
+        .middleware(xitekit_laravel_rust::PageForm::new("/login"))
+        .group(|route| {
+            route.post(auth::LOGIN, submit_throttled);
+        });
+    route
+        .middleware(FormValues)
+        .middleware(
+            xitekit_laravel_rust::PageForm::new("/login")
+                .on_throttle("password", |seconds| format!("Wait {seconds}s.")),
+        )
+        .group(|route| {
+            route.post("/_xk/auth/login-custom", submit_throttled);
+        });
+    // Without `PageForm`: the framework's own 429.
+    route.middleware(FormValues).group(|route| {
+        route.post("/_xk/form/throttled", submit_throttled);
+    });
+}
+
+/// R2b (d), gap 5: a throttled page-form submit is a failed submit. An Inertia visit gets 303
+/// to the form page and the message in the next visit's `props.errors` (no `Retry-After` on
+/// the redirect); a JSON client gets 429 with `Retry-After` and an `errorBody`. No password
+/// anywhere.
+#[laravel::test]
+async fn throttled_page_form_submits_answer_per_client() {
+    let app = inertia_app(throttle_routes);
+    let body = |email: &str| json!({"values": {"email": email, "password": SUBMITTED}});
+    let visit = |uri: &'static str, body: Value| {
+        app.post(uri)
+            .header("X-Inertia", "true")
+            .header("X-Requested-With", "XMLHttpRequest")
+            .from("/elsewhere")
+            .json(body)
+    };
+
+    // Within the limit: the handler's redirect, as before.
+    visit(auth::LOGIN, body("a@example.test"))
+        .await
+        .assert_status(303);
+    let throttled = visit(auth::LOGIN, body("a@example.test")).await;
+    throttled.assert_status(303);
+    assert_eq!(throttled.header("location"), Some("/login"));
+    assert!(throttled.header("retry-after").is_none());
+    assert!(!throttled.text().contains(SUBMITTED));
+    let shown = app
+        .get("/login")
+        .header("X-Inertia", "true")
+        .with_cookies_from(&throttled)
+        .await;
+    shown.assert_ok();
+    let page = shown.json();
+    support::assert_valid("page", None, &page);
+    let message = page["props"]["errors"]["email"].as_str().unwrap();
+    assert!(
+        message.starts_with("Too many attempts. Please try again in "),
+        "{message}"
+    );
+    assert!(!shown.text().contains(SUBMITTED));
+
+    // The field and text can be chosen.
+    visit("/_xk/auth/login-custom", body("b@example.test"))
+        .await
+        .assert_status(303);
+    let custom = visit("/_xk/auth/login-custom", body("b@example.test")).await;
+    custom.assert_status(303);
+    let page = app
+        .get("/login")
+        .header("X-Inertia", "true")
+        .with_cookies_from(&custom)
+        .await
+        .json();
+    let errors = page["props"]["errors"].as_object().unwrap();
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert!(errors["password"].as_str().unwrap().starts_with("Wait "));
+
+    // A JSON client: 429, `Retry-After` in whole seconds, the spec's error body.
+    let json_client = |email: &str| {
+        app.post(auth::LOGIN)
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .json(body(email))
+    };
+    json_client("c@example.test").await.assert_ok();
+    let limited = json_client("c@example.test").await;
+    limited.assert_status(429);
+    let retry: u64 = limited.header("retry-after").unwrap().parse().unwrap();
+    assert!((1..=60).contains(&retry), "{retry}");
+    assert!(limited.header("x-ratelimit-limit").is_some());
+    assert!(limited.header("location").is_none());
+    limited.assert_exact_json(json!({"message": "Too Many Attempts."}));
+    support::assert_valid("common", Some("errorBody"), &limited.json());
+    assert!(!limited.text().contains(SUBMITTED));
+
+    // Without `PageForm` the framework answers 429 itself, also to an Inertia visit (the gap).
+    visit("/_xk/form/throttled", body("d@example.test"))
+        .await
+        .assert_status(302);
+    let framework = visit("/_xk/form/throttled", body("d@example.test")).await;
+    framework.assert_status(429);
+}
+
+#[test]
+#[should_panic(expected = "is not a field path")]
+fn on_throttle_rejects_a_non_field_key() {
+    let _ = xitekit_laravel_rust::PageForm::new("/login").on_throttle("../x", |_| String::new());
+}
+
 #[test]
 #[should_panic(expected = "not a same-origin target")]
 fn page_form_rejects_an_off_site_page() {

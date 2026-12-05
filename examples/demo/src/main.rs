@@ -16,15 +16,53 @@ mod users;
 use std::process::ExitCode;
 
 use laravel::auth::{Authenticate, RedirectIfAuthenticated};
-use laravel::inertia::{self, Props, RootPage};
+use laravel::inertia::{self, Props};
 use laravel::prelude::*;
-use laravel::view::Html;
 use xitekit_core::{Layout, SharedProps, Toast};
 use xitekit_laravel_rust::{
     CheckPageUrl, DropHeadProp, FormValues, PageForm, RequireXitekitHeader,
 };
 
 use crate::users::{DemoUsers, User};
+
+/// Demo switches, read from the environment (or `.env`) when the application starts.
+#[derive(Debug, Clone, Copy)]
+pub struct DemoOptions {
+    /// Offer "remember me" on the login page (`DEMO_REMEMBER_ME`, default `true`). With
+    /// `false` (or `0`, `no`, `off`), the checkbox is left out (`auth::login().without_remember()`) and a posted
+    /// `remember` is ignored, as for a user table without remember tokens
+    /// (`xitekit_laravel_rust::WithoutRememberTokens`).
+    pub remember: bool,
+}
+
+impl Default for DemoOptions {
+    fn default() -> Self {
+        Self { remember: true }
+    }
+}
+
+impl DemoOptions {
+    /// The options in the environment; `.env` is exported to it before the application starts.
+    fn from_env() -> Self {
+        Self {
+            remember: Self::switch(std::env::var("DEMO_REMEMBER_ME").ok().as_deref()),
+        }
+    }
+
+    /// A switch that is on unless set to `false`, `0`, `no` or `off`.
+    fn switch(value: Option<&str>) -> bool {
+        value.is_none_or(|value| {
+            !["false", "0", "no", "off"]
+                .iter()
+                .any(|off| value.trim().eq_ignore_ascii_case(off))
+        })
+    }
+
+    /// The options of the running application.
+    pub async fn current() -> laravel::Result<laravel::container::Inject<Self>> {
+        laravel::container::resolve::<Self>().await
+    }
+}
 
 /// The application's Inertia middleware: shares `xk` with every page.
 pub struct HandleInertiaRequests;
@@ -48,10 +86,6 @@ impl inertia::Middleware for HandleInertiaRequests {
         Ok(xitekit_laravel_rust::share(&shared))
     }
 
-    fn version(&self) -> Option<String> {
-        Some(env!("CARGO_PKG_VERSION").to_owned())
-    }
-
     /// The page `url` is a `localHref` (`page.schema.json`): encode the request's path and
     /// query where that makes one (a raw `\` in a query, `[ ]` in a path); `CheckPageUrl`
     /// refuses the rest.
@@ -59,14 +93,12 @@ impl inertia::Middleware for HandleInertiaRequests {
         xitekit_laravel_rust::local_page_urls(config)
     }
 
-    /// No Vite here: a bare document with the page object, enough to see the protocol work.
-    fn root_view(&self, page: &RootPage<'_>) -> laravel::Result<Html> {
-        Ok(Html::raw(format!(
-            "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>xitekit demo</title>\n{}\n</head>\n<body>\n{}\n</body>\n</html>\n",
-            page.head().into_string(),
-            page.body().into_string(),
-        )))
-    }
+    // No `version`: the asset version is the framework's default, a hash of Vite's
+    // `public/build/manifest.json` (`""` without a build), so a deploy with new assets reloads
+    // stale clients (an Inertia `GET` with another version gets 409; gaps doc, gap 15).
+    //
+    // No `root_view` either: the default renders `resources/views/app.html`, which loads
+    // only `resources/js/app.ts` (README, "Root view").
 }
 
 fn web(route: &mut Router) {
@@ -83,9 +115,11 @@ fn web(route: &mut Router) {
     // redirects (a signed-in user submitting a stale login form, a guest whose session ended)
     // are answered like the handler's: `303` to a `localHref` for an Inertia visit,
     // `{"redirect"}` for a JSON client.
+    // A throttled login (`TooManyAttempts`) answers like a failed one: 303 back with the message
+    // under `email` for an Inertia visit, 429 with `Retry-After` for a JSON client.
     route
         .middleware(FormValues)
-        .middleware(PageForm::new("/login"))
+        .middleware(PageForm::new("/login").on_throttle("email", pages::login_throttle))
         .middleware(RedirectIfAuthenticated)
         .group(|route| {
             route.post("/login", pages::login);
@@ -154,9 +188,15 @@ fn main() -> ExitCode {
 
 /// The demo application; `main` runs it, the tests create it with `for_testing`.
 fn app() -> laravel::foundation::ApplicationBuilder {
+    app_with(None)
+}
+
+/// The demo application with `options`, or the options in the environment.
+fn app_with(options: Option<DemoOptions>) -> laravel::foundation::ApplicationBuilder {
     Application::configure()
-        .with_services(|app| {
+        .with_services(move |app| {
             app.instance(DemoUsers::default());
+            app.instance(options.unwrap_or_else(DemoOptions::from_env));
         })
         .with_auth(|auth, _| {
             auth.session::<DemoUsers>();

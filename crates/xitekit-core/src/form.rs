@@ -139,7 +139,8 @@ pub struct Submit {
 /// (wrongly) carries one never puts it in a log line.
 ///
 /// The form rules are checked when a form is read as well as when it is serialized: `links`
-/// only on `auth.*` presets, a plain endpoint path, no password value (D20).
+/// only on `auth.*` presets, a plain endpoint path, no password value (D20), and unique input
+/// names.
 #[derive(Clone, PartialEq, Deserialize)]
 // `remote = "Self"`: the derived `Deserialize` becomes an inherent function, wrapped by the
 // checked impl.
@@ -280,6 +281,26 @@ impl Form {
         self
     }
 
+    /// Remove the field named `name` and its initial value (and, for a text input with
+    /// `confirmation: true`, the value of its `<name>_confirmation` input). A preset's own field,
+    /// such as the remember-me checkbox of `auth.login`, can be left out this way; nothing
+    /// happens when there is no such field.
+    #[must_use]
+    pub fn without_field(mut self, name: &str) -> Self {
+        let confirmations: Vec<String> = self
+            .fields
+            .iter()
+            .filter(|field| field.name == name && field.confirmation == Some(true))
+            .map(|field| format!("{}_confirmation", field.name))
+            .collect();
+        self.fields.retain(|field| field.name != name);
+        self.values.remove(name);
+        for confirmation in confirmations {
+            self.values.remove(&confirmation);
+        }
+        self
+    }
+
     /// Add a field without an initial value in `values`.
     #[must_use]
     pub fn field_without_value(mut self, field: Field) -> Self {
@@ -378,13 +399,32 @@ struct FormWire<'a> {
 impl Form {
     /// The form rules JSON Schema states across keys that the types check themselves: `links`
     /// only on `auth.*` presets and never empty, a plain endpoint path, the mask string as the
-    /// value of a masked field, and no password value (D20).
+    /// value of a masked field, and no password value (D20). Beyond the schema: field names
+    /// (with the `_confirmation` inputs) are unique.
     fn problem(&self) -> Option<String> {
         if !crate::common::is_identifier(&self.id) {
             return Some(format!(
                 "form id `{}` is not an identifier (`^[a-z0-9][a-z0-9_.-]*$`)",
                 self.id.escape_debug()
             ));
+        }
+        // Values, errors and old input are keyed by name, so two inputs of one name (two fields,
+        // or a field and the `_confirmation` input of another) would share them.
+        let mut names: Vec<String> = Vec::new();
+        for field in &self.fields {
+            let confirmation = (field.field_type == crate::FieldType::Text
+                && field.confirmation == Some(true))
+            .then(|| format!("{}_confirmation", field.name));
+            for name in std::iter::once(field.name.clone()).chain(confirmation) {
+                if names.contains(&name) {
+                    return Some(format!(
+                        "form `{}`: two inputs are named `{}` (field names are unique)",
+                        self.id,
+                        name.escape_debug()
+                    ));
+                }
+                names.push(name);
+            }
         }
         if let Some(links) = &self.links {
             if !self.is_auth_preset() {

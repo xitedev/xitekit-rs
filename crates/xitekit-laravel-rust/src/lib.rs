@@ -30,6 +30,10 @@
 //! - [`local_page_urls`] (with [`page_url`]) encodes the page `url` into a same-origin
 //!   `localHref` where it can, and [`CheckPageUrl`] answers `404` instead of a xitekit page
 //!   whose `url` still is not one (`docs/laravel-rust-gaps.md`, gap 12).
+//! - [`WithoutRememberTokens`] lets users without a remember token log out
+//!   (`docs/laravel-rust-gaps.md`, gap 14).
+//! - `testing` (feature `testing`): `assert_xitekit()` for laravel-rust's test responses, without
+//!   a `Xitekit` page file, and `inertia_visit`.
 //!
 //! `Auth::attempt(login, &password)` does not read the request: the handler passes the values
 //! it validated, and a failed attempt is a 422 on the user type's `LOGIN_FIELD` (`email` by
@@ -60,10 +64,17 @@ use laravel::http::{
     IntoResponse, Json, Middleware, Next, Redirect, Request, Response, StatusCode,
 };
 use laravel::inertia::{self, Props};
+use laravel::rate_limit::TooManyAttempts;
 use laravel::validation::InvalidInput;
 use std::sync::Arc;
 
 use serde_json::Value;
+
+mod remember;
+pub use remember::WithoutRememberTokens;
+
+#[cfg(feature = "testing")]
+pub mod testing;
 
 pub use xitekit_core;
 use xitekit_core::{LocalHref, Page, SharedProps, ValidationError, check_local_href};
@@ -291,15 +302,50 @@ where
 pub struct PageForm {
     page: LocalHref,
     resolve: Option<Resolve>,
+    throttle: Throttle,
 }
 
 type Resolve = Arc<dyn Fn(&Request) -> Option<String> + Send + Sync>;
+
+/// Where a throttled Inertia submit shows its message: the error key and the text for the
+/// number of seconds to wait.
+#[derive(Clone)]
+struct Throttle {
+    field: String,
+    message: Arc<dyn Fn(u64) -> String + Send + Sync>,
+}
+
+impl Default for Throttle {
+    fn default() -> Self {
+        Self {
+            field: THROTTLE_FIELD.to_owned(),
+            message: Arc::new(throttle_message),
+        }
+    }
+}
+
+/// The error key of a throttled Inertia submit unless [`PageForm::on_throttle`] names another:
+/// `email`, the field the auth presets log in with (laravel-rust's `Auth::attempt` reports a
+/// failed login there too).
+pub const THROTTLE_FIELD: &str = "email";
+
+/// The body of a `429` to a JSON client (`common.schema.json#/$defs/errorBody`), laravel-rust's
+/// own text for `TooManyAttempts`.
+pub const THROTTLE_BODY: &str = "Too Many Attempts.";
+
+/// The default message of a throttled Inertia submit.
+#[must_use]
+pub fn throttle_message(seconds: u64) -> String {
+    let unit = if seconds == 1 { "second" } else { "seconds" };
+    format!("Too many attempts. Please try again in {seconds} {unit}.")
+}
 
 impl std::fmt::Debug for PageForm {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("PageForm")
             .field("page", &self.page)
             .field("resolve", &self.resolve.is_some())
+            .field("throttle_field", &self.throttle.field)
             .finish()
     }
 }
@@ -320,7 +366,36 @@ impl PageForm {
         Self {
             page: LocalHref::new(page),
             resolve: None,
+            throttle: Throttle::default(),
         }
+    }
+
+    /// Where a throttled Inertia submit shows its message (see [`page_form_errors`]): under
+    /// `field` (default [`THROTTLE_FIELD`], `email`), with the text `message` builds from the
+    /// seconds to wait (default [`throttle_message`]). The renderer lists a key no field
+    /// shows in the form's error alert. Never put the submitted input in the message.
+    ///
+    /// # Panics
+    ///
+    /// When `field` is not a dotted field path ([`xitekit_core::is_path`]).
+    #[track_caller]
+    #[must_use]
+    pub fn on_throttle(
+        mut self,
+        field: impl Into<String>,
+        message: impl Fn(u64) -> String + Send + Sync + 'static,
+    ) -> Self {
+        let field = field.into();
+        assert!(
+            xitekit_core::is_path(&field),
+            "PageForm::on_throttle: `{}` is not a field path",
+            field.escape_debug()
+        );
+        self.throttle = Throttle {
+            field,
+            message: Arc::new(message),
+        };
+        self
     }
 
     /// A form whose page depends on the submitted input, such as `/reset-password/{token}`.
@@ -357,9 +432,13 @@ impl PageForm {
     }
 }
 
-/// The page a failed submit of the current request goes back to, set by [`PageForm`].
-#[derive(Debug, Clone)]
-struct PageFormPage(LocalHref);
+/// The page a failed submit of the current request goes back to, and where a throttled one
+/// shows its message; set by [`PageForm`].
+#[derive(Clone)]
+struct PageFormPage {
+    page: LocalHref,
+    throttle: Throttle,
+}
 
 impl Middleware for PageForm {
     async fn handle(&self, mut request: Request, next: Next) -> laravel::Result<Response> {
@@ -373,7 +452,10 @@ impl Middleware for PageForm {
         } else {
             self.page.clone()
         };
-        request.extensions_mut().insert(PageFormPage(page.clone()));
+        request.extensions_mut().insert(PageFormPage {
+            page: page.clone(),
+            throttle: self.throttle.clone(),
+        });
         let submit = Submit {
             inertia: request.header("x-inertia").is_some(),
             origin: request.origin(),
@@ -433,6 +515,11 @@ fn answer_page_form(response: Response, inertia: bool, target: Option<LocalHref>
         if let Ok(location) = target.as_str().parse() {
             response.headers_mut().insert(LOCATION, location);
         }
+        // On a redirect, `Retry-After` asks the client to wait before following it; the
+        // framework adds it to every answer to a throttled request, the 303 back included.
+        response
+            .headers_mut()
+            .remove(laravel::http::header::RETRY_AFTER);
         return response;
     }
     let mut answer = Json(xitekit_core::auth::AuthResponse::redirect(target)).into_response();
@@ -446,11 +533,60 @@ fn answer_page_form(response: Response, inertia: bool, target: Option<LocalHref>
 
 /// Register the D20 rendering of failed page-form submits with the error handler (see
 /// [`PageForm`]). Requests to other routes keep the framework's rendering.
+///
+/// A submit over a rate limit (laravel-rust's `TooManyAttempts`, from
+/// `rate_limit::attempt(..)??` / `check(..)??` in the handler or a `Throttle` middleware behind
+/// `PageForm`) is a failed submit too (`docs/laravel-rust-gaps.md`, gap 5):
+///
+/// - an Inertia visit gets `303 See Other` to the form's page, and the next visit carries the
+///   message in `props.errors` under [`THROTTLE_FIELD`] (`email`; see
+///   [`PageForm::on_throttle`]), like any other failed submit (D20, D23), without
+///   `Retry-After` (which would delay following the redirect);
+/// - any other request gets `429 Too Many Requests` with `Retry-After` (seconds) and the
+///   framework's `X-RateLimit-*` headers, and the body `{"message": "Too Many Attempts."}`
+///   (`common.schema.json#/$defs/errorBody`; the spec has no 429 body of its own).
+///
+/// Nothing of the input is echoed or flashed.
 pub fn page_form_errors(errors: &mut Errors) -> &mut Errors {
-    errors.render(|error: &InvalidInput, request, status| {
-        let PageFormPage(page) = request.extension::<PageFormPage>()?;
-        Some(render_page_form_error(error, request, status, page))
-    })
+    errors
+        .render(|error: &InvalidInput, request, status| {
+            let PageFormPage { page, .. } = request.extension::<PageFormPage>()?;
+            Some(render_page_form_error(error, request, status, page))
+        })
+        .render(|error: &TooManyAttempts, request, _status| {
+            let page_form = request.extension::<PageFormPage>()?;
+            Some(render_throttled(error, request, page_form))
+        })
+}
+
+/// A throttled page-form submit: 303 back with the message for an Inertia visit, 429 with
+/// `Retry-After` for any other client.
+fn render_throttled(
+    error: &TooManyAttempts,
+    request: &Request,
+    page_form: &PageFormPage,
+) -> Response {
+    let wait = std::time::Duration::from(error.retry_after());
+    // Whole seconds, rounded up and at least one, as laravel-rust's `Retry-After`.
+    let seconds = u64::try_from(wait.as_millis().div_ceil(1_000))
+        .unwrap_or(u64::MAX)
+        .max(1);
+    if request.header("x-inertia").is_some() {
+        let throttle = &page_form.throttle;
+        let errors = InvalidInput::new()
+            .for_form("default")
+            .with(throttle.field.as_str(), (throttle.message)(seconds));
+        return Redirect::to(page_form.page.as_str())
+            .status(StatusCode::SEE_OTHER)
+            .with_errors(errors)
+            .into_response();
+    }
+    let body = xitekit_core::ErrorBody::new(THROTTLE_BODY);
+    let mut response = (StatusCode::TOO_MANY_REQUESTS, Json(body)).into_response();
+    response
+        .headers_mut()
+        .insert(laravel::http::header::RETRY_AFTER, seconds.into());
+    response
 }
 
 fn render_page_form_error(

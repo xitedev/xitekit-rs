@@ -45,7 +45,8 @@ wire_enum! {
     }
 }
 
-/// Pagination.
+/// Pagination: `perPage` and each of `perPageOptions` are 1 to 500 rows, and the options are
+/// a non-empty list without repeats (checked with the table, both ways).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[non_exhaustive]
@@ -160,6 +161,31 @@ pub struct Table {
     /// i18n namespace.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub i18n: Option<String>,
+}
+
+impl Pagination {
+    /// The rows per page a table may offer (`table.schema.json#/$defs/pagination`).
+    pub const PER_PAGE: std::ops::RangeInclusive<u32> = 1..=500;
+
+    fn problem(&self) -> Option<String> {
+        if !Self::PER_PAGE.contains(&self.per_page) {
+            return Some(format!("`perPage` {} is not 1 to 500 rows", self.per_page));
+        }
+        let options = self.per_page_options.as_deref()?;
+        if options.is_empty() {
+            return Some("`perPageOptions` is empty (minItems 1)".to_owned());
+        }
+        if let Some(option) = options
+            .iter()
+            .find(|option| !Self::PER_PAGE.contains(option))
+        {
+            return Some(format!(
+                "`perPageOptions` entry {option} is not 1 to 500 rows"
+            ));
+        }
+        let listed: Vec<String> = options.iter().map(u32::to_string).collect();
+        crate::serde_util::duplicate("`perPageOptions`", &listed)
+    }
 }
 
 impl Table {
@@ -546,6 +572,9 @@ impl Table {
                 "table `{id}`: endpoint `{}` is not a plain path",
                 self.endpoint.escape_debug()
             ));
+        }
+        if let Some(problem) = self.pagination.as_ref().and_then(Pagination::problem) {
+            return Some(format!("table `{id}`: {problem}"));
         }
         // D25: every target computed from the endpoint is a same-origin target.
         if let Some(problem) = sent

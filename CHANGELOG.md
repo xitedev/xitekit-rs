@@ -222,3 +222,48 @@
 - Docs: the README no longer lists row-command endpoints among those to wrap in `FormValues`;
   they post `{rowKey}`.
 - `xitekit-core`: a `meta.ignored` entry without its query key (`param: ""`) fails both ways.
+
+### Added (R2b, feedback from a downstream app)
+
+- `xitekit-core`: preset fields are the application's to choose: `auth::profile_edit_with`
+  (any fields before the email input, such as first and last name instead of `name`),
+  `auth::register` / `auth::register_with` (the spec's `auth.register` fixture, or other
+  fields before email and password), and `Form::without_field`. Email and password inputs
+  keep the autocomplete the spec's `presetRules` require.
+- `xitekit-core`: `Form::without_remember()` leaves the "remember me" checkbox out of
+  `auth::login()`; the demo hides it with `DEMO_REMEMBER_ME=false` and then never logs in
+  with a remember cookie.
+- `xitekit-laravel-rust`: `WithoutRememberTokens<P>`, a `UserProvider` adaptor for user
+  tables without a remember-token column: `Auth::logout` (which always stores a new token)
+  works for users without one; a user who has a token still needs it replaced (gap 14).
+- `xitekit-laravel-rust`: a throttled submit (`TooManyAttempts` from `rate_limit`) under
+  `PageForm` answers an Inertia visit with `303` back and the message on a form field
+  (`email` by default, `PageForm::on_throttle`), and other clients with `429`,
+  `Retry-After` and an `errorBody` (`{"message": "Too Many Attempts."}`) instead of a bare
+  429 page (gap 5). The demo's login uses it.
+- `xitekit-laravel-rust`, feature `testing`: `AssertXitekit::assert_xitekit()` (component
+  `Xitekit` without a page file in `resources/js/pages`, plus `kind`, `preset`, `id`
+  assertions) and `inertia_visit(request, version)`.
+- Demo: a minijinja root view, `resources/views/app.html`, that loads only
+  `resources/js/app.ts` through Vite (no eager page imports), instead of the inline HTML.
+- Docs: `docs/consumer-setup.md` (`CARGO_NET_GIT_FETCH_WITH_CLI`, the renderer as a
+  `git+https` npm dependency, bundling `i-heroicons-*` icons, laravel-rust from git), and gaps
+  14 to 16: `Auth::logout` and remember tokens, the `409` of an Inertia `GET` without
+  `X-Inertia-Version` once there is a build (protocol behaviour, documented and tested), and
+  the `E0308` of two `laravel` crates when an application takes laravel-rust from git
+  (`[patch.crates-io]`).
+- CI: `canary (laravel-rust 0.x)` (`scripts/canary.sh`, informational) builds and tests the
+  workspace against laravel-rust's `0.x` branch on pull requests and on a schedule, without
+  changing `Cargo.lock`.
+
+### Fixed (R2b)
+
+- `xitekit-core`: checked when serialized and read: `perPage` and `perPageOptions` entries
+  from 1 to 500, `perPageOptions` non-empty and unique, `dependsOnSensitive` entries unique,
+  `translatable` non-empty and unique, and the input names of a form unique (a confirmation
+  field also owns `<name>_confirmation`). The README's "left to the schema" list no longer
+  names them (review round 6).
+- `xitekit-laravel-rust`: the `303` of an Inertia page-form answer no longer carries a
+  `Retry-After` header.
+- Demo: runs from `examples/demo` (its `.env`), and keeps the framework's default asset version
+  (the build manifest's hash) and root view.

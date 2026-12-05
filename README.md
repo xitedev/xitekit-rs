@@ -15,7 +15,7 @@ as git dependencies pinned to a commit.
 | Crate | What |
 |-------|------|
 | [`xitekit-core`](crates/xitekit-core) | Wire types and builders for the spec: forms, auth presets, tables and table data, dashboards, menu, layout, shared props, errors, money. serde only, no web framework. |
-| [`xitekit-laravel-rust`](crates/xitekit-laravel-rust) | Glue for [laravel-rust](https://github.com/laravel/rust-framework) 0.2: render through its Inertia middleware (`auth` layout kind for auth pages), the `xk` shared prop, 403/404/422 mapping, the `FormValues` middleware for the `{values}` save body, `PageForm` for the page-form answers (D20, D22, D23), `RequireXitekitHeader` for `X-Xitekit` under `/_xk/` (D24), `local_page_urls` and `CheckPageUrl` for a `localHref` page `url`, and a password-safe `TrimStrings`. |
+| [`xitekit-laravel-rust`](crates/xitekit-laravel-rust) | Glue for [laravel-rust](https://github.com/laravel/rust-framework) 0.2: render through its Inertia middleware (`auth` layout kind for auth pages), the `xk` shared prop, 403/404/422 mapping, the `FormValues` middleware for the `{values}` save body, `PageForm` for the page-form answers (D20, D22, D23), `RequireXitekitHeader` for `X-Xitekit` under `/_xk/` (D24), `local_page_urls` and `CheckPageUrl` for a `localHref` page `url`, a password-safe `TrimStrings`, throttled submits (303 or 429), `WithoutRememberTokens` for users without remember tokens, and test helpers (feature `testing`). |
 | [`examples/demo`](examples/demo) | Demo app: login, logout, forgot/reset, profile, a protected dashboard (stat cards, table widgets) and a table page. |
 
 ## Usage
@@ -24,7 +24,23 @@ as git dependencies pinned to a commit.
 [dependencies]
 xitekit-core = { git = "https://github.com/xitedev/xitekit-rs", rev = "<commit>" }
 xitekit-laravel-rust = { git = "https://github.com/xitedev/xitekit-rs", rev = "<commit>" }
+
+[dev-dependencies]
+xitekit-laravel-rust = { git = "https://github.com/xitedev/xitekit-rs", rev = "<commit>", features = ["testing"] }
 ```
+
+Setting up an application ([`docs/consumer-setup.md`](docs/consumer-setup.md) has the
+details):
+
+- cargo cannot fetch the git dependencies (proxy, SSH-only setup, `insteadOf` rules): set
+  `CARGO_NET_GIT_FETCH_WITH_CLI=true` (or `[net] git-fetch-with-cli = true`).
+- The renderer from npm: `"@xitedev/xitekit": "git+https://github.com/xitedev/xitekit-vue.git#<commit-sha>"`,
+  over `https`, not SSH.
+- `i-heroicons-*` icons sent by the server: `npm install -D @iconify-json/heroicons` and list
+  them in `ui({ icon: { clientBundle: { icons: [...] } } })`; otherwise the browser fetches
+  them from the Iconify API.
+- laravel-rust from git (such as its `0.x` branch): add the same git source under
+  `[patch.crates-io]`, or the build has two `laravel` crates and fails with `E0308`.
 
 ```rust
 use laravel::inertia::{self, Props};
@@ -82,6 +98,27 @@ still trimmed. If the app has one, use `trim_strings_for(&[&form, ..])` with eve
 a password input; it spares their password inputs whatever their names
 (`Form::password_inputs`). `trim_strings_except([..])` takes input paths by hand. See
 [`examples/demo/src`](examples/demo/src) for the whole setup.
+
+### Preset fields
+
+The `auth.*` and `profile.*` builders match the spec fixtures, and their fields are the
+application's (§8.6, `presetRules`): `auth::profile_edit_with([(field, value), ..], email)` and
+`auth::register_with([(field, value), ..])` put the application's fields (`first_name`,
+`last_name`, ...) in place of `name` and keep the preset's email and password inputs, endpoint,
+page mode, `POST` and dictionary texts; label such fields, since the dictionaries only know the
+spec's names. `auth::login().without_remember()` leaves the remember-me checkbox out (log in
+with `remember(false)` then, whatever is posted), and `Form::field` / `Form::without_field` add
+or remove fields on any preset. Field names must be unique, and a password input never carries
+a value (D20): such a form fails to serialize.
+
+### Users without remember tokens
+
+laravel-rust's `Auth::logout` always stores a new remember token, so a user provider that has
+no `remember_token` column fails on logout. Register the guard with
+`auth.session::<xitekit_laravel_rust::WithoutRememberTokens<Users>>()`: it skips that call for
+users without a token (and only for them), so logout works; remember-me cannot, so use
+`auth::login().without_remember()` ([`docs/laravel-rust-gaps.md`](docs/laravel-rust-gaps.md),
+gap 14).
 
 ### Submits of page forms (D20, D22, D23)
 
@@ -141,6 +178,13 @@ clients yourself with a `SaveResponse`.
 `/reset-password/{token}` with `xitekit_core::path_segment`), and falls back when the result is
 not same-origin. A `Form` with a value for a password input fails to serialize, and its `Debug`
 output redacts such values.
+
+A submit over a rate limit is a failed submit too. With `rate_limit::check(&key,
+limit).await??` in the handler (or a `Throttle` middleware inside `PageForm`), an Inertia visit
+gets `303` back to the page with the message in `props.errors` (under `email` unless
+`PageForm::on_throttle(field, message)` says otherwise), and a JSON client gets `429` with
+`Retry-After` and `{"message": "Too Many Attempts."}` (`errorBody`; the spec has no 429 body of
+its own, see [`docs/laravel-rust-gaps.md`](docs/laravel-rust-gaps.md), gap 5).
 
 After a successful login, redirect to `xitekit_laravel_rust::intended_page(request,
 "/dashboard")` rather than `Redirect::intended`: the framework remembers the guest's page as an
@@ -212,6 +256,69 @@ merge cannot remove keys, and the `auth` layout forbids `topbar`, `showNotificat
 `Page::shared(shared)`, which applies `SharedProps::for_page` (same merge, minus the forbidden
 keys). An `auth.*` page that carries `xk` without a layout fails to serialize and to read
 (D18). See [`docs/laravel-rust-gaps.md`](docs/laravel-rust-gaps.md), gap 10.
+
+### Root view
+
+The first visit's HTML document is laravel-rust's root view, by default the template
+`resources/views/app.html` (feature `minijinja`). Load the app entry only:
+
+```html
+<!DOCTYPE html>
+<html lang="{{ page.props.xk.locale if page.props.xk else 'en' }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    {{ vite("resources/js/app.ts") }}
+    {{ inertia_head }}
+</head>
+<body>
+    {{ inertia }}
+</body>
+</html>
+```
+
+Every xitekit page is the component `Xitekit`, which `app.ts` takes from `@xitedev/xitekit`
+(`resolve: (name) => xitekit.resolve(name) ?? ..`), so there is no
+`resources/js/pages/Xitekit.vue`. laravel-rust's documented template preloads one page per
+component, `vite("resources/js/app.ts", "resources/js/pages/" ~ page.component ~ ".vue")`
+(`laravel-rust-http-0.2.0/src/inertia/mod.rs:926-934`): with a build the missing entry is
+skipped with a warning in the log, and with the Vite dev server it becomes a
+`<script type="module" src=".../resources/js/pages/Xitekit.vue">` that fails to load
+(`laravel-vite-rust-0.1.1/src/lib.rs:201-218` and `:234-239`). The demo uses this template
+([`examples/demo/resources/views/app.html`](examples/demo/resources/views/app.html)); a
+`root_view` written in Rust uses `laravel::view::vite(["resources/js/app.ts"])` the same way.
+Pages of the application's own components can still come from `resources/js/pages`, loaded by
+`app.ts` (lazily, so they are chunks of the entry).
+
+### Asset version
+
+Keep `inertia::Middleware::version` at its default, the hash of Vite's build manifest. An
+Inertia `GET` whose `X-Inertia-Version` differs from it (or leaves it out, once
+`public/build` exists) gets `409` with `X-Inertia-Location`, and Inertia's client reloads the
+page: that is how stale clients pick up a deploy. Hand-made Inertia requests, tests included,
+must send the page's `version` ([`docs/laravel-rust-gaps.md`](docs/laravel-rust-gaps.md),
+gap 15).
+
+### Testing
+
+With the feature `testing`, `xitekit_laravel_rust::testing` checks xitekit pages on
+laravel-rust's test responses. laravel-rust's `assert_inertia().component("Xitekit")` wants a
+`resources/js/pages/Xitekit.vue` once that directory exists; `assert_xitekit()` checks the
+component without it, and the schema's `kind`, `preset` and `id`:
+
+```rust
+use xitekit_laravel_rust::testing::{AssertXitekit, inertia_visit};
+
+inertia_visit(app.get("/login"), "")   // the asset version: "" without a build
+    .await
+    .assert_xitekit()
+    .kind("form")
+    .preset("auth.login")
+    .id("auth.login");
+```
+
+Failures name what differs and show the props; a `409` is reported as an asset-version
+conflict. `.inertia()` gives laravel-rust's `AssertablePage` for the other prop assertions.
 
 ### Permissions
 
@@ -320,8 +427,11 @@ and money amounts allow longer strings (up to 40 characters), so a longer one, s
   `rules` items, `autocomplete`, `lockedState.token`, `media.mime`, `clientAction.event`,
   `locale`, the form and table `i18n` namespace token, `can` keys, the notification `channel`,
   and the 4000-character limit of plain text (titles, labels, messages). The golden tests
-  validate builder output against them. URL, markup and identifier carriers, `xk.i18n`, sizes,
-  `pollMs`, toast ids, badge texts and the `uniqueItems` lists are checked both ways.
+  validate builder output against them. Checked both ways: URL, markup and identifier
+  carriers, `xk.i18n`, sizes, `pollMs`, `perPage` and `perPageOptions` (1 to 500 rows), toast
+  ids, badge texts, and the lists the types model with `uniqueItems` or `minItems` (sort and
+  search keys, `dependsOn`, `dependsOnSensitive`, `translatable`, `perPageOptions`, row
+  `buttons`, `FormRef.fill` keys), plus unique field names in a form.
 - Cross-key rules that the flat `Field`, `Column` and `Command` types leave to the schema (keys
   per type, command scope and kind, preset autocomplete, phone numbers): the list is pinned in
   `crates/xitekit-core/tests/fixtures.rs` (`SCHEMA_ONLY`), and the golden tests validate builder
@@ -330,19 +440,24 @@ and money amounts allow longer strings (up to 40 characters), so a longer one, s
 ## Demo
 
 ```sh
-cp examples/demo/.env.example .env
-cargo run -p xitekit-demo -- key:generate
-cargo run -p xitekit-demo        # http://127.0.0.1:8000/login
+cd examples/demo                 # the base path: resources/views/app.html
+cp .env.example .env
+cargo run -- key:generate
+cargo run                        # http://127.0.0.1:8000/login
 ```
 
 Demo users (synthetic): `admin@example.test` and `viewer@example.test`, password `password`.
 The demo keeps sessions and "remember me" tokens in memory (`SESSION_DRIVER=memory`), so a
-restart logs everyone out; `APP_DEBUG=true` in `.env.example` is for local use only.
+restart logs everyone out; `DEMO_REMEMBER_ME=false` takes remember-me off the login page and
+the login. Five failed logins a minute (per email and IP) throttle the next one: `303` back with
+the message for the page, `429` for a JSON client. `APP_DEBUG=true` in `.env.example` is for
+local use only.
 `/dashboard` shows stat cards, an embedded table widget and, for the admin, a revenue stat and a
 lazy table widget (`/_xk/dashboard/dashboard/widgets/top-items`). The viewer lacks
 `admin.items.manage`: those widgets and the admin menu are absent, and `/admin/items`, the lazy
-widget URL and the row action answer 403. The demo has no frontend build; it serves the Inertia
-page object.
+widget URL and the row action answer 403. The demo has no frontend build: its root view
+(`resources/views/app.html`) asks Vite for `resources/js/app.ts` and gets nothing, so a first
+visit is the HTML document with the page object and no script.
 
 ## Development
 
@@ -353,7 +468,15 @@ cargo test --workspace            # also --all-features
 bash scripts/check-spec.sh        # spec.lock and vendor/ match the spec commit
 bash scripts/check-scrub.sh
 cargo deny check licenses
+bash scripts/canary.sh            # the same against laravel-rust's 0.x branch (network)
 ```
+
+The `canary (laravel-rust 0.x)` CI job runs `scripts/canary.sh` on pull requests and on a
+weekday schedule. It is informational (`continue-on-error`): it patches crates.io's
+laravel-rust with the git branch in a scratch copy, then checks and tests the workspace, so a
+red canary means the next 0.2.x release would break these crates, not that the pull request
+did. It never changes `Cargo.lock`. An application on laravel-rust from git needs the same
+patch, or its build fails with `E0308` (gap 16, [`docs/consumer-setup.md`](docs/consumer-setup.md)).
 
 `scripts/sync-spec.sh` re-vendors `schema/`, `fixtures/` and `SPEC_VERSION` into
 `vendor/xitekit-spec/` for the commit in `spec.lock`. Vendored files are used by tests only.
