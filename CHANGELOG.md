@@ -337,3 +337,17 @@
   4000 characters, `updatedAt` a UTC instant, a valid model key.
 - `xitekit-core`: `Table::per_page` keeps the page-size choices and mode set before (it
   replaced the whole `pagination`).
+
+### Fixed (R2c self-review)
+
+- `xitekit-core`: in strict mode a relation search key (`search[brand.name]`) is dropped as
+  `disabled` instead of applied (spec S5, `search/strict-relation-key`), wherever `strict=1`
+  stands in the query.
+- `xitekit-core`: an ignored parameter of a hidden filter named like a visible column keeps the
+  column's `not_allowed` (rewriting it to `unknown` told that the hidden filter exists); a
+  table whose filters are all hidden sends no `filters` key instead of `[]`.
+- `xitekit-core`: a boolean filter is always one value (`multiple` no longer makes it a list),
+  as the renderer reads it; an empty `filter[x]=` on a range filter is no filter (it was a
+  422); `TableQuery::offset` saturates for a `page` set to 0 by hand; a `SaveResponse`
+  `updatedAt` needs its month, day and time parts in range.
+- Demo: the row command checks the policy before it validates the body (403 before 422).

@@ -366,12 +366,16 @@ the table **as the actor sees it** (call it after `authorize`), with `table_quer
 
 - `page` (1 or more), `perPage` (only a size the table offers, 1 to 500), `sort=-a,b` (sortable
   visible columns only, else the table's default sort), `search=`, `search[field]=` (the
-  table's search allowlist), `strict=1` (when the table offers the toggle);
+  table's search allowlist), `strict=1` (when the table offers the toggle; strict searches
+  root fields only, so a relation key such as `search[brand.name]` is then dropped as
+  `disabled`, spec S5);
 - `filter[x]=v`, `filter[x][]=a&filter[x][]=b` (a `multiple` filter), `filter[x][from]=` /
-  `filter[x][to]=` (ranges), a boolean filter's `1` / `0` (D32), typed per filter
+  `filter[x][to]=` (ranges), a boolean filter's `1` / `0` (D32; always one value, as the
+  renderer sends it), typed per filter
   (`FilterInput`: text, a decimal number, a `Date`, the matching option value, lists, ranges);
 - everything it does not apply goes to `ignored` (`meta.ignored`) with the spec's reason
-  (Q13): `unknown` (no such column or filter, a hidden one, the legacy `filter=a:1;b:2`),
+  (Q13): `unknown` (no such column or filter, a hidden one, the legacy `filter=a:1;b:2`; a
+  hidden filter named like a visible column gets that column's `not_allowed`),
   `masked`, `not_allowed` (a visible column that is not sortable / searchable / filterable),
   `disabled` (a control the table does not offer);
 - an **invalid filter value** is a `422` (`InvalidFilters`, spec S9) with the Q7 keys
