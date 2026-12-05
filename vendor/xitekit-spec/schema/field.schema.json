@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.0/schema/field.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.1/schema/field.schema.json",
   "title": "Field",
   "description": "Field primitive (FieldSpec, §4.1, §8.12, §8.15). `type` selects the registered client component. A field the actor may not see is absent from the form; a view-only field is `readonly: true`; a masked field carries the mask string in `values` and any value sent for it is ignored on save (§6a.6). `visible: false` (the result of displayIf) means the field is neither validated nor saved.",
   "oneOf": [
@@ -809,7 +809,7 @@
     },
     "file": {
       "title": "FileField",
-      "description": "Upload via `POST {endpoint}/upload/{name}` (exactly `endpoint + \"/upload/\" + encodeURIComponent(String(name))`; the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`; D25) returns a temporary token; the value holds tokens and kept media ids.",
+      "description": "Upload via `POST {endpoint}/upload/{name}` (exactly `endpoint + \"/upload/\" + encodeURIComponent(String(name))`; the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`; D25), one file per request, answered by `upload.schema.json` with a temporary token (D69). The value is `upload.schema.json#/$defs/value`: without `multiple: true`, `null` or one item; with it, a list. An item is `{id}` (one of `existing`, kept) or `{token}` (a new upload).",
       "type": "object",
       "allOf": [
         {
@@ -840,12 +840,18 @@
           "items": {
             "$ref": "common.schema.json#/$defs/media"
           }
+        },
+        "maxFiles": {
+          "description": "With `multiple: true`: most items (kept and new together), at least 1 (D69).",
+          "type": "integer",
+          "minimum": 1
         }
       },
       "unevaluatedProperties": false
     },
     "mediaGallery": {
       "title": "MediaGalleryField",
+      "description": "A list of stored and newly uploaded media (D69): uploads as for `file`, the value a list of `upload.schema.json#/$defs/item` (`[]` when empty) in the user's order, stored as the media order when `sortable`; at most `maxFiles` items.",
       "type": "object",
       "allOf": [
         {

@@ -1,5 +1,5 @@
 //! Serde types and fluent builders for the [xitekit](https://github.com/xitedev/xitekit-spec)
-//! JSON contract, pinned to spec `0.6.0-alpha.0` at commit `3114223` on the spec's `main`
+//! JSON contract, pinned to spec `0.6.0-alpha.1` at commit `4e3a079` on the spec's `main`
 //! (see `spec.lock`).
 //!
 //! The crate has no web-framework dependency. It covers what a backend needs first:
@@ -73,6 +73,7 @@ mod serde_util;
 mod shared;
 mod table;
 mod table_data;
+mod upload;
 
 pub use access::{Permissions, UnresolvedPermission};
 pub use column::{
@@ -148,6 +149,7 @@ pub use table_data::{
     Row, Scalar, SearchState, Selection, TableData, TableMeta,
 };
 
+pub use rust_decimal::{self, Decimal};
 /// The decimal type behind money, figures, stat values and number filters.
 ///
 /// Re-exported so an application names it through this crate (`xitekit_core::Decimal`) and
@@ -162,7 +164,12 @@ pub use table_data::{
 /// let value = FilterInput::Number(min);
 /// assert!(matches!(value, FilterInput::Number(n) if n.to_string() == "12.50"));
 /// ```
-pub use rust_decimal::{self, Decimal};
+pub use upload::{
+    FILE_ITEM_MESSAGE, FILE_REQUIRED_MESSAGE, FILE_VALUE_MESSAGE, FileItem, FileValue, KeptMedia,
+    MAX_FILE_ITEMS, NewUpload, REPEATED_FILE_MESSAGE, SentFile, SentFiles, SentItem,
+    TOO_MANY_FILES_MESSAGE, UploadResponse, UploadToken, is_upload_file_name, is_upload_mime,
+    is_upload_token, sent_files, upload_file_name,
+};
 
 /// Spec version these types implement (`spec.lock`).
-pub const SPEC_VERSION: &str = "0.6.0-alpha.0";
+pub const SPEC_VERSION: &str = "0.6.0-alpha.1";

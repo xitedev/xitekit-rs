@@ -257,8 +257,9 @@ pub fn check_locked_state(
     })
 }
 
-/// End the tokens of this session's login session. Call it right after a sign-in or an
-/// impersonation start or stop, and after a password change in the session that made it.
+/// End the tokens of this session's login session, the D69 upload tokens included. Call it
+/// right after a sign-in or an impersonation start or stop, and after a password change in the
+/// session that made it.
 /// It reaches this session only: other sessions of the actor lose their tokens when they are
 /// signed out.
 ///
@@ -266,7 +267,9 @@ pub fn check_locked_state(
 ///
 /// A server error when the route runs without the session.
 pub fn revoke_locked_states(request: &Request) -> laravel::Result<()> {
-    request.session()?.forget(SESSION_KEY);
+    let session = request.session()?;
+    session.forget(SESSION_KEY);
+    session.forget(crate::upload::SESSION_KEY);
     Ok(())
 }
 

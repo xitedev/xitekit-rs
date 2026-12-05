@@ -253,6 +253,10 @@ fn covering_type(fixture: &UnitFixture) -> Option<Roundtrip> {
         ("reveal", Some("request")) => roundtrip::<xk::RevealRequest>,
         ("common", Some("auditEntry")) => roundtrip::<xk::AuditEntry>,
         ("table", Some("reorderRequest")) => roundtrip::<xk::ReorderRequest>,
+        ("upload", None) => roundtrip::<xk::UploadResponse>,
+        ("upload", Some("token")) => roundtrip::<xk::UploadToken>,
+        ("upload", Some("item")) => roundtrip::<xk::FileItem>,
+        ("upload", Some("value")) => roundtrip::<xk::FileValue>,
         _ => return None,
     })
 }
@@ -328,6 +332,17 @@ const REQUIRED_ROUNDTRIP: &[&str] = &[
     "menu/valid/external-local-href.json",
     "reveal/valid/decimal-string.json",
     "table/defs/reorderRequest/valid/order-500-keys.json",
+    // Spec 0.6.0-alpha.1 (D69).
+    "field/valid/file-multiple.json",
+    "upload/valid/token.json",
+    "upload/valid/image.json",
+    "upload/defs/item/valid/kept.json",
+    "upload/defs/item/valid/kept-string-id.json",
+    "upload/defs/item/valid/new.json",
+    "upload/defs/value/valid/null.json",
+    "upload/defs/value/valid/single.json",
+    "upload/defs/value/valid/empty-list.json",
+    "upload/defs/value/valid/ordered.json",
     // Spec 0.5.0-alpha.8 (D65) and 0.5.0-alpha.10 (D67).
     "shared-props/valid/user-without-layout.json",
     "form/valid/model-version.json",
@@ -584,6 +599,9 @@ fn types_reject_invalid_fixtures_they_can_see() {
         // Event-handler and style attributes, markup in class lists (round 2 S3).
         "common/defs/attrs/",
         "common/defs/cssClass/",
+        // Uploads (D69): the answer, the token, the item and the value.
+        "upload/",
+        "field/invalid/file-max-files-zero.json",
     ];
     let fixtures = unit_fixtures();
     let areas: Vec<&str> = fixtures

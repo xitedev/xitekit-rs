@@ -2,6 +2,29 @@
 
 ## [Unreleased]
 
+### Added (spec 0.6.0-alpha.1, D69)
+
+- Pinned to spec `0.6.0-alpha.1` (`4e3a079`). Additive.
+- Core: `UploadResponse` (the `201` of `POST {endpoint}/upload/{name}`, checked both ways, token
+  left out of `Debug`), `UploadToken`, `FileItem` (`{id}` / `{token}`), `FileValue` (with
+  `FileValue::existing`, the value a client starts from), `upload_file_name`,
+  `is_upload_token`, `is_upload_file_name`, `is_upload_mime`.
+- Core: `sent_files` reads a saved `file` / `media_gallery` value: `Untouched` when the field is
+  absent from the values or readonly / disabled; `422` under `name.index` for a malformed item
+  or an id outside `existing`, under `name` for `null` or one item on a list, a list on a single
+  file, too many items (`maxFiles`, at most 1000), a repeated item (`{"id": 7}` and
+  `{"id": "7"}` are the same) or a `required` field without a file. Tokens stay unresolved.
+- Field: `max_files`, `max_size`, `sortable` builders; `maxFiles` on a `file` (with
+  `multiple`) as well as a `media_gallery`. Refused: `maxFiles` on other types, `masked` /
+  `mask` on upload fields, more than one `existing` on a single `file`.
+- Adapter: `Uploads` (`receive`, `sent`, `consume`), `ResolvedFile`, `PendingUpload`,
+  `prune_uploads` and the `UPLOAD_*` constants. An upload is stored under a random name in
+  `xitekit-uploads/` and answered with a token `{id}.{secret}` bound to actor, login session,
+  form and field, kept in the cache; every unresolvable token gets one refusal; consume takes
+  each token once (`cache::forget`) and puts back what it took when one is gone.
+  `revoke_locked_states` now ends upload tokens too.
+- Demo: the new-item form has a `manual` upload field (`POST /_xk/form/admin.item/upload/{name}`).
+
 ### Breaking (spec 0.6.0-alpha.0, D68)
 
 - Pinned to spec `0.6.0-alpha.0` (`3114223`).

@@ -14,10 +14,10 @@ xitekit-laravel-rust.workspace = true
 # `minijinja`: the root view is the template `resources/views/app.html`.
 laravel-rust = { workspace = true, features = ["minijinja"] }
 tokio = { version = "1", features = ["sync"] }
+serde_json.workspace = true
 
 [dev-dependencies]
 xitekit-laravel-rust = { workspace = true, features = ["testing"] }
-serde_json.workspace = true
 jsonschema = { version = "0.64", default-features = false }
 
 [lints]

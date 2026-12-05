@@ -188,6 +188,11 @@ fn web(route: &mut Router) {
             "/_xk/form/admin.item/options/{name}",
             pages::new_item_options,
         );
+        // One file per call for the new-item form's upload fields (D69).
+        route.post(
+            "/_xk/form/admin.item/upload/{name}",
+            pages::upload_item_file,
+        );
         route.post("/_xk/items/{id}/buttons/{key}", pages::item_button);
         route.get("/_xk/items/{id}/widgets/views", pages::item_views);
         route.get("/profile", pages::show_profile);
