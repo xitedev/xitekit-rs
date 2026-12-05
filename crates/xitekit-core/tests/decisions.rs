@@ -110,7 +110,7 @@ fn input_names_are_unique_d28() {
               "autocomplete": "new-password" }
         ]
     });
-    // JSON Schema cannot see it (open question 15); the type does.
+    // JSON Schema cannot see it (the spec's `check:schema` does since D68); the type does too.
     assert_valid("form", None, &example);
     let error = serde_json::from_value::<Form>(example)
         .unwrap_err()

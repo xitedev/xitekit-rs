@@ -206,12 +206,11 @@ fn invalid_filter_defaults_fail_the_schema() {
         let error = with(filter).expect_err(&json.to_string()).to_string();
         assert!(error.contains("D36"), "{error}");
     }
-    // A reader accepts it: the rule is the server's (D36), not the schema's.
-    let filter: Filter = serde_json::from_value(json!({
+    // D68: the spec checks it too, so a reader refuses it.
+    let read = serde_json::from_value::<Filter>(json!({
         "name": "s", "type": "select", "options": [{"value": "a", "label": "A"}], "default": "z"
-    }))
-    .unwrap();
-    assert_eq!(filter.name, "s");
+    }));
+    assert!(read.unwrap_err().to_string().contains("D36"));
 }
 
 /// D37: blank values in every shape, the order blank test → trim → control check, and

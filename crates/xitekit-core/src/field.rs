@@ -93,15 +93,17 @@ wire_enum! {
     }
 }
 
-/// A `min`, `max` or `step` of a field, in the encoding of its type: an integer for a `text`
-/// number input, a money amount string (`"0.00"`) for `money`, a date (`"2026-01-31"`) for
-/// `datetime`. [`Field::problem`] checks the encoding against the field's type.
+/// A `min`, `max` or `step` of a field, in the encoding of its type: a safe integer or a
+/// canonical decimal string (`"0.01"`, D68) for a `text` number input, a money amount string
+/// (`"0.00"`) for `money`, a date (`"2026-01-31"`) for `datetime`. [`Field::problem`] checks the
+/// encoding against the field's type; the bounds exist on those three types only.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Bound {
     /// A number (`text`).
     Number(Figure),
-    /// A money amount or a date, as a string.
+    /// A string: a `text` decimal, a money amount or a date. A decimal read from JSON lands
+    /// here too.
     Text(String),
 }
 
@@ -641,10 +643,11 @@ impl Field {
                     .is_none()
                     .then(|| format!("`{key}` `{date}` is not a date `YYYY-MM-DD`")),
                 (FieldType::Datetime, _) => Some(format!("a datetime `{key}` is a date string")),
-                (_, Bound::Number(Figure::Int(int))) => (key == "step" && i64::from(*int) <= 0)
+                (FieldType::Text, Bound::Number(Figure::Int(int))) => (key == "step"
+                    && i64::from(*int) <= 0)
                     .then(|| "a `step` must be greater than zero".to_owned()),
                 // D68: a fraction is a canonical decimal string; a step is positive.
-                (_, Bound::Number(Figure::Decimal(text)) | Bound::Text(text)) => {
+                (FieldType::Text, Bound::Number(Figure::Decimal(text)) | Bound::Text(text)) => {
                     match crate::number::parse_canonical_decimal(text) {
                         Err(_) => Some(format!(
                             "`{key}` `{}` is not a safe integer or a canonical decimal string",
@@ -656,6 +659,9 @@ impl Field {
                         Ok(_) => None,
                     }
                 }
+                (_, _) => Some(format!(
+                    "`{key}` is only on `text`, `money` and `datetime` fields"
+                )),
             };
             if problem.is_some() {
                 return problem;

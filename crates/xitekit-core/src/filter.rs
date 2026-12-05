@@ -529,7 +529,41 @@ impl Filter {
         if let Some(problem) = self.default.as_ref().and_then(FilterValue::problem) {
             return Some(format!("filter `{name}`: `default`: {problem}"));
         }
-        None
+        self.default_problem()
+            .map(|problem| format!("filter `{name}`: `default` {problem} (D36, D68)"))
+    }
+
+    /// D36, machine-checked since D68: a `default` fits the filter. A present `options` list is
+    /// authoritative whatever the type (outside ranges): the default is one of its values, or a
+    /// non-empty list of them. Otherwise it must read back as the filter would read it from the
+    /// query string.
+    fn default_problem(&self) -> Option<&'static str> {
+        let default = self.default.as_ref()?;
+        let range = self.state == Some(FilterState::Range)
+            || matches!(
+                self.filter_type,
+                FilterType::DateRange | FilterType::NumberRange
+            );
+        let list = self.multiple == Some(true) || self.state == Some(FilterState::List);
+        if let (Some(options), false) = (&self.options, range) {
+            let is_option = |scalar: &Scalar| {
+                serde_json::to_value(scalar)
+                    .is_ok_and(|value| options.iter().any(|option| option.value == value))
+            };
+            let fits = match default {
+                FilterValue::List(items) if list => {
+                    !items.is_empty() && items.iter().all(is_option)
+                }
+                FilterValue::Scalar(scalar) if !list => is_option(scalar),
+                _ => false,
+            };
+            if !fits {
+                return Some("is not one of the option values");
+            }
+        }
+        crate::query::default_input(self)
+            .is_none()
+            .then_some("is not a valid value of this filter")
     }
 }
 
@@ -537,15 +571,6 @@ impl Serialize for Filter {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         if let Some(problem) = self.problem() {
             return Err(serde::ser::Error::custom(problem));
-        }
-        // D36: a `default` the filter could not read from the query string is a server
-        // error, checked where the schema is built. A reader does not check it (a renderer
-        // may ignore such a default), so deserializing accepts it.
-        if self.default.is_some() && crate::query::default_input(self).is_none() {
-            return Err(serde::ser::Error::custom(format!(
-                "filter `{}`: `default` is not a valid value of this filter (D36)",
-                self.name
-            )));
         }
         Filter::serialize(self, serializer)
     }

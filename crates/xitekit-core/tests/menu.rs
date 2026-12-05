@@ -156,3 +156,31 @@ fn hidden_items_never_activate_their_groups() {
         assert_eq!(on(&with), ["v"]);
     }
 }
+
+/// D68: an item's `href` stays in the app unless the item is external, and an external item is
+/// followed with `get`; the other in-app links refuse external targets.
+#[test]
+fn in_app_links_follow_d68() {
+    use xitekit_core::{Breadcrumb, Layout, MenuMethod, Widget};
+
+    let read = |item: Value| serde_json::from_value::<MenuItem>(item).is_ok();
+    assert!(read(json!({"id": "a", "title": "A", "href": "/a"})));
+    assert!(!read(
+        json!({"id": "a", "title": "A", "href": "https://x.test", "external": false})
+    ));
+    assert!(!read(json!({"id": "a", "title": "A", "href": "#"})));
+    assert!(read(
+        json!({"id": "a", "title": "A", "href": "https://x.test", "external": true, "method": "get"})
+    ));
+    assert!(!read(
+        json!({"id": "a", "title": "A", "href": "https://x.test", "external": true, "method": "post"})
+    ));
+    let post = MenuItem::new("out", "Out", "/logout").method(MenuMethod::Post);
+    assert!(serde_json::to_value(&post).is_ok());
+
+    assert!(serde_json::to_value(Breadcrumb::link("Docs", "https://x.test")).is_err());
+    assert!(serde_json::to_value(Layout::app().brand("Admin", "https://x.test")).is_err());
+    assert!(serde_json::to_value(Layout::app().brand("Admin", "/dashboard")).is_ok());
+    let stat = Widget::stat("s", "S", 1).href("https://x.test");
+    assert!(serde_json::to_value(&stat).is_err());
+}

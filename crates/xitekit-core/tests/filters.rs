@@ -1693,3 +1693,78 @@ fn nullable_filters_follow_d61() {
             .is_none()
     );
 }
+
+/// D68: the rules the spec now machine-checks are refused when read, not only when sent.
+#[test]
+fn d68_invalid_fixtures_fail_to_read() {
+    fn read<T: serde::de::DeserializeOwned>(rel: &str) -> bool {
+        serde_json::from_value::<T>(support::read_json(
+            &support::spec_dir().join("fixtures").join(rel),
+        ))
+        .is_err()
+    }
+    for rel in [
+        "filter/invalid/boolean-default-string.json",
+        "filter/invalid/date-range-default-not-date.json",
+        "filter/invalid/default-outside-options.json",
+        "filter/invalid/number-default-fraction.json",
+        "filter/invalid/number-range-state-default-text.json",
+        "filter/invalid/select-empty-options-default.json",
+        "filter/invalid/text-default-blank.json",
+    ] {
+        assert!(read::<xitekit_core::Filter>(rel), "{rel}");
+    }
+    for rel in [
+        "table/invalid/filter-default-invalid.json",
+        "table/invalid/duplicate-action-key.json",
+        "table/invalid/duplicate-filter-name.json",
+        "table/invalid/duplicate-global-key.json",
+        "table/invalid/duplicate-row-key.json",
+    ] {
+        assert!(read::<xitekit_core::Table>(rel), "{rel}");
+    }
+    for rel in [
+        "menu/invalid/external-false-https.json",
+        "menu/invalid/external-href-without-flag.json",
+        "menu/invalid/external-post.json",
+        "menu/invalid/hash-placeholder.json",
+    ] {
+        assert!(read::<xitekit_core::Menu>(rel), "{rel}");
+    }
+    assert!(read::<xitekit_core::Layout>(
+        "layout/invalid/brand-href-external.json"
+    ));
+    assert!(read::<xitekit_core::Widget>(
+        "dashboard/defs/stat/invalid/href-external.json"
+    ));
+    assert!(read::<xitekit_core::Form>(
+        "form/invalid/back-external.json"
+    ));
+    for rel in [
+        "form/invalid/duplicate-input-name.json",
+        "form/invalid/duplicate-confirmation-name.json",
+    ] {
+        assert!(read::<xitekit_core::Form>(rel), "{rel}");
+    }
+    for rel in [
+        "field/invalid/text-max-unsafe.json",
+        "field/invalid/text-min-trailing-zero.json",
+        "field/invalid/text-step-fraction.json",
+        "field/invalid/text-step-negative.json",
+        "field/invalid/text-step-zero.json",
+    ] {
+        assert!(read::<xitekit_core::Field>(rel), "{rel}");
+    }
+
+    // A present `options` list is authoritative whatever the type.
+    for filter in [
+        json!({"type": "text", "name": "t", "options": [{"value": "a", "label": "A"}], "default": "b"}),
+        json!({"type": "number", "name": "n", "options": [], "default": 3}),
+        json!({"type": "date", "name": "d", "options": [{"value": "x", "label": "X"}], "default": "2026-01-01"}),
+    ] {
+        assert!(
+            serde_json::from_value::<xitekit_core::Filter>(filter.clone()).is_err(),
+            "{filter}"
+        );
+    }
+}
