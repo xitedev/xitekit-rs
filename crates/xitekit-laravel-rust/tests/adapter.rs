@@ -13,8 +13,9 @@ use laravel::validation::Valid;
 use laravel::view::Html;
 use serde_json::{Value, json};
 use xitekit_core::{
-    Back, Breadcrumb, Column, Layout, Menu, MenuItem, Page, PageChrome, SharedProps, SharedUser,
-    Table, TableData, TableMeta, ValidationError, auth,
+    Back, Breadcrumb, Column, CommandResponse, Layout, Menu, MenuItem, Page, PageChrome,
+    SaveResponse, SaveStatus, SavedModel, SharedProps, SharedUser, Table, TableData, TableMeta,
+    Toast, ToastType, ValidationError, auth,
 };
 use xitekit_laravel_rust::FormValues;
 
@@ -425,6 +426,128 @@ async fn submit_throttled(Valid(login): Valid<Login>) -> laravel::Result<laravel
     let _ = login.password;
     rate_limit::attempt(&format!("test-login:{}", login.email), Limit::per_minute(1)).await??;
     Ok(laravel::http::Redirect::to("/dashboard"))
+}
+
+async fn save_plain() -> laravel::http::Redirect {
+    laravel::http::Redirect::to("/things/1")
+}
+
+async fn save_full(request: Request) -> xitekit_laravel_rust::Answer {
+    let answer = SaveResponse::new(SaveStatus::Created)
+        .message("Created.")
+        .model(SavedModel::new(7, "Thing 7").updated_at("2026-01-31T12:00:00Z"));
+    xitekit_laravel_rust::save_answer(&request, answer).flash("toast", "Created.")
+}
+
+async fn save_off_site(request: Request) -> xitekit_laravel_rust::Answer {
+    let answer = SaveResponse::new(SaveStatus::Updated).redirect("//evil.example/things");
+    xitekit_laravel_rust::save_answer(&request, answer)
+}
+
+async fn command(request: Request) -> xitekit_laravel_rust::Answer {
+    let toast = Toast::new("t1", ToastType::Success, "Done.");
+    xitekit_laravel_rust::command_answer(&request, CommandResponse::new().toast(toast), "/things")
+}
+
+async fn command_off_site(request: Request) -> xitekit_laravel_rust::Answer {
+    xitekit_laravel_rust::command_answer(&request, CommandResponse::new(), "https://evil.example")
+}
+
+fn answer_routes(route: &mut Router) {
+    route
+        .middleware(FormValues)
+        .middleware(xitekit_laravel_rust::PageForm::new("/things/new").saves(SaveStatus::Updated))
+        .group(|route| {
+            route.post("/_xk/form/plain", save_plain);
+        });
+    route
+        .middleware(FormValues)
+        .middleware(xitekit_laravel_rust::PageForm::new("/things/new"))
+        .group(|route| {
+            route.post("/_xk/form/full", save_full);
+            route.post("/_xk/form/off-site", save_off_site);
+        });
+    // Without `PageForm`: an Inertia visit has nowhere safe to go back to.
+    route.post("/_xk/form/bare", save_full);
+    route.post("/_xk/table/things/buttons/go", command);
+    route.post("/_xk/table/things/buttons/off-site", command_off_site);
+}
+
+/// Gap 11: a page form without a preset answers a JSON client with the whole `saveResponse`
+/// (`PageForm::saves` for a plain redirect, `save_answer` for the rest), a row command with the
+/// whole `buttonResponse`; an Inertia visit gets a `303`; an unsafe target is a `500`.
+#[laravel::test]
+async fn saves_and_commands_answer_json_clients_with_the_spec_bodies() {
+    let app = inertia_app(answer_routes);
+    let json_client = |uri: &'static str| {
+        app.post(uri)
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .json(json!({"values": {"name": "x"}}))
+    };
+    let visit = |uri: &'static str| {
+        app.post(uri)
+            .header("X-Inertia", "true")
+            .header("X-Requested-With", "XMLHttpRequest")
+            .from("/elsewhere")
+            .json(json!({"values": {"name": "x"}}))
+    };
+
+    let plain = json_client("/_xk/form/plain").await;
+    plain.assert_ok();
+    assert!(plain.header("location").is_none());
+    assert_eq!(
+        plain.json(),
+        json!({"status": "updated", "redirect": "/things/1"})
+    );
+    support::assert_valid("form", Some("saveResponse"), &plain.json());
+    let plain = visit("/_xk/form/plain").await;
+    plain.assert_status(303);
+    assert_eq!(plain.header("location"), Some("/things/1"));
+
+    for uri in ["/_xk/form/full", "/_xk/form/bare"] {
+        let full = json_client(uri).await;
+        full.assert_ok();
+        assert_eq!(
+            full.json(),
+            json!({"status": "created", "message": "Created.",
+                   "model": {"key": 7, "label": "Thing 7", "updatedAt": "2026-01-31T12:00:00Z"}}),
+            "{uri}"
+        );
+        support::assert_valid("form", Some("saveResponse"), &full.json());
+    }
+    // Without a `redirect`, the visit goes back to the form's page, never to the `Referer`.
+    let full = visit("/_xk/form/full").await;
+    full.assert_status(303);
+    assert_eq!(full.header("location"), Some("/things/new"));
+    let bare = visit("/_xk/form/bare").await;
+    bare.assert_status(500);
+    assert!(bare.header("location").is_none());
+
+    let off_site = json_client("/_xk/form/off-site").await;
+    off_site.assert_status(500);
+    assert!(!off_site.text().contains("evil"));
+    let off_site = visit("/_xk/form/off-site").await;
+    off_site.assert_status(500);
+    assert!(off_site.header("location").is_none());
+
+    let done = json_client("/_xk/table/things/buttons/go").await;
+    done.assert_ok();
+    assert_eq!(
+        done.json(),
+        json!({"notify": [{"id": "t1", "type": "success", "message": "Done."}]})
+    );
+    support::assert_valid("command", Some("buttonResponse"), &done.json());
+    let done = visit("/_xk/table/things/buttons/go").await;
+    done.assert_status(303);
+    assert_eq!(done.header("location"), Some("/things"));
+
+    let off_site = json_client("/_xk/table/things/buttons/off-site").await;
+    off_site.assert_ok();
+    assert_eq!(off_site.json(), json!({}));
+    let off_site = visit("/_xk/table/things/buttons/off-site").await;
+    off_site.assert_status(500);
+    assert!(off_site.header("location").is_none());
 }
 
 fn throttle_routes(route: &mut Router) {

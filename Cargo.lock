@@ -4047,6 +4047,7 @@ version = "0.0.0"
 dependencies = [
  "jsonschema",
  "laravel-rust",
+ "serde",
  "serde_json",
  "xitekit-core",
 ]

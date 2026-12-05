@@ -356,6 +356,7 @@ async fn the_row_action_follows_the_command_protocol() {
 
     let answer = post(json!({"rowKey": 1})).await;
     answer.assert_ok();
+    support::assert_valid("command", Some("buttonResponse"), &answer.json());
     let response: xitekit_core::CommandResponse =
         serde_json::from_value(answer.json()).expect("a buttonResponse");
     assert_eq!(
@@ -567,8 +568,9 @@ async fn logout_answers_json_clients_with_a_body() {
 async fn every_page_follows_the_page_schema_as_sent() {
     let app = demo();
     let admin = user(&app, 1).await;
-    let pages: [(&str, &str, Option<&str>, Option<&User>); 7] = [
+    let pages: [(&str, &str, Option<&str>, Option<&User>); 8] = [
         ("/login", "form", Some("auth.login"), None),
+        (crate::pages::NEW_ITEM_PAGE, "form", None, Some(&admin)),
         ("/forgot-password", "form", Some("auth.forgot"), None),
         ("/reset-password/tok-123", "form", Some("auth.reset"), None),
         ("/dashboard", "dashboard", None, Some(&admin)),
@@ -1365,4 +1367,89 @@ async fn async_filter_options_follow_the_options_protocol() {
     let data = &visit.json()["props"]["data"];
     assert_eq!(data["meta"]["filters"], json!({"item": "2"}));
     assert_eq!(data["meta"]["total"], 1);
+}
+
+/// Gap 11: the new-item form has no preset, so a JSON client gets the whole `saveResponse`
+/// (never `{redirect}` alone) and an Inertia visit a `303` to the table; the policy answers
+/// 403 before the input is read (422); the page sends its back link (gap 10).
+#[laravel::test]
+async fn the_new_item_form_answers_with_a_save_response() {
+    use crate::pages::{ITEMS_PAGE, NEW_ITEM_ENDPOINT, NEW_ITEM_PAGE};
+
+    let app = demo();
+    let admin = user(&app, 1).await;
+    let viewer = user(&app, 2).await;
+    let json_client = |acting: &User, body: Value| {
+        app.post(NEW_ITEM_ENDPOINT)
+            .acting_as(acting)
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .json(body)
+    };
+
+    let page = inertia_headers(app.get(NEW_ITEM_PAGE).acting_as(&admin)).await;
+    page.assert_ok();
+    let schema = page.json()["props"]["schema"].clone();
+    assert_eq!(schema["page"]["back"], json!({"href": ITEMS_PAGE}));
+    support::assert_valid("form", None, &schema);
+    inertia_headers(app.get(NEW_ITEM_PAGE).acting_as(&viewer))
+        .await
+        .assert_status(403);
+
+    let saved = json_client(&admin, json!({"values": {"name": "Widget"}})).await;
+    saved.assert_ok();
+    assert!(saved.header("location").is_none());
+    let body = saved.json();
+    support::assert_valid("form", Some("saveResponse"), &body);
+    assert_eq!(body["status"], "created");
+    assert_eq!(body["redirect"], ITEMS_PAGE);
+    assert_eq!(body["model"]["label"], "Widget");
+    assert!(body["message"].as_str().unwrap().contains("Widget"));
+
+    let visit = inertia_headers(
+        app.post(NEW_ITEM_ENDPOINT)
+            .acting_as(&admin)
+            .json(json!({"values": {"name": "Widget"}})),
+    )
+    .await;
+    visit.assert_status(303);
+    assert_eq!(visit.header("location"), Some(ITEMS_PAGE));
+
+    // Invalid input: 422 for a JSON client, 303 back to the form's page for a visit.
+    let invalid = json_client(&admin, json!({"values": {"name": ""}})).await;
+    invalid.assert_status(422);
+    support::assert_valid("validation-error", None, &invalid.json());
+    let invalid = inertia_headers(
+        app.post(NEW_ITEM_ENDPOINT)
+            .acting_as(&admin)
+            .json(json!({"values": {"name": ""}})),
+    )
+    .await;
+    invalid.assert_status(303);
+    assert_eq!(invalid.header("location"), Some(NEW_ITEM_PAGE));
+
+    // The policy comes first: the viewer gets 403 even for invalid input.
+    for body in [json!({"values": {"name": "Widget"}}), json!({"values": {}})] {
+        json_client(&viewer, body).await.assert_status(403);
+    }
+    // A guest JSON client gets the framework's 401, not a save answer.
+    app.post(NEW_ITEM_ENDPOINT)
+        .header("Accept", "application/json")
+        .header("X-Xitekit", "1")
+        .json(json!({"values": {"name": "Widget"}}))
+        .await
+        .assert_status(401);
+}
+
+/// Gap 10: the items table page sends its breadcrumbs and back link as `xk.page`.
+#[laravel::test]
+async fn the_items_table_sends_its_back_link() {
+    let app = demo();
+    let admin = user(&app, 1).await;
+    let page = inertia_headers(app.get(crate::pages::ITEMS_PAGE).acting_as(&admin)).await;
+    page.assert_ok();
+    let chrome = &page.json()["props"]["xk"]["page"];
+    assert_eq!(chrome["back"], json!({"href": "/dashboard"}));
+    assert_eq!(chrome["breadcrumbs"][1], json!({"title": "Items"}));
+    support::assert_valid("layout", Some("page"), chrome);
 }

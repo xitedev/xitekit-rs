@@ -11,12 +11,13 @@ use laravel::rate_limit::{self, Limit};
 use laravel::validation::ValidRequest;
 use rust_decimal::Decimal;
 use xitekit_core::{
-    Breadcrumb, Cell, Column, Command, CommandResponse, Currency, Dashboard, Filter, FilterInput,
-    FormRef, Menu, MenuGroup, MenuItem, MenuMethod, Money, Page, Row, Scalar, SearchSpec, SortKey,
-    StatDelta, Table, TableData, TableQuery, TableWidgetResponse, TextFormat, Toast, ToastType,
-    Tone, ValidationError, Widget, auth,
+    Back, Breadcrumb, Cell, Column, Command, CommandResponse, Currency, Dashboard, Field, Filter,
+    FilterInput, Form, FormPage, FormRef, Menu, MenuGroup, MenuItem, MenuMethod, Money, Page,
+    PageChrome, Row, SaveResponse, SaveStatus, SavedModel, Scalar, SearchSpec, SortKey, StatDelta,
+    Table, TableData, TableQuery, TableWidgetResponse, TextFormat, Toast, ToastType, Tone,
+    ValidationError, Widget, auth,
 };
-use xitekit_laravel_rust::render;
+use xitekit_laravel_rust::{Answer, command_answer, render, save_answer};
 
 use crate::users::User;
 
@@ -322,7 +323,14 @@ pub async fn admin_items(
     let table = items_table().authorize(&user);
     let query = xitekit_laravel_rust::table_query(&request, &table)?;
     let data = items_data(&table, &query);
-    Ok(render(Page::table(table, data)))
+    // Breadcrumbs and a back link for a table page go to `xk.page` (`Page::chrome`).
+    let chrome = PageChrome::new()
+        .breadcrumbs([
+            Breadcrumb::link("Dashboard", "/dashboard"),
+            Breadcrumb::new("Items"),
+        ])
+        .back(Back::new("/dashboard"));
+    Ok(render(Page::table(table, data).chrome(chrome)))
 }
 
 /// A demo item (synthetic).
@@ -551,6 +559,58 @@ pub async fn item_options(
     }))
 }
 
+/// The page of the new-item form (a page form without a preset).
+pub const NEW_ITEM_PAGE: &str = "/admin/items/new";
+
+/// The endpoint of the new-item form.
+pub const NEW_ITEM_ENDPOINT: &str = "/_xk/form/admin.item";
+
+/// The new-item form: a page form without a preset, with breadcrumbs and a back link to the
+/// table (`page.back`).
+pub fn new_item_form() -> Form {
+    Form::new("admin.item", NEW_ITEM_ENDPOINT)
+        .title("New item")
+        .field(Field::text("name").label("Name").required())
+        .page(
+            FormPage::new()
+                .breadcrumbs([
+                    Breadcrumb::link("Items", ITEMS_PAGE),
+                    Breadcrumb::new("New item"),
+                ])
+                .back(Back::new(ITEMS_PAGE)),
+        )
+}
+
+/// `GET /admin/items/new`: managers only (403 for the viewer).
+pub async fn new_item(Authenticated(user): Authenticated<User>) -> laravel::Result<inertia::Page> {
+    user.authorize(ItemPolicy::manage, ()).await?;
+    Ok(render(Page::form(new_item_form())))
+}
+
+/// The new-item input; the policy runs before the input is validated (403 before 422).
+#[laravel::input]
+#[validate(authorize(ItemPolicy::manage))]
+pub struct StoreItem {
+    #[validate(required, max_length(255))]
+    name: String,
+}
+
+/// `POST /_xk/form/admin.item`: the policy first (403), then the input (422, or 303 back for an
+/// Inertia visit). A JSON client gets the whole `saveResponse` (`status`, `message`, `model`,
+/// `redirect`); an Inertia visit gets `303` to the table with a toast. Demo only: nothing is
+/// stored.
+pub async fn store_item(body: ValidRequest<StoreItem>) -> Answer {
+    let message = format!("Demo only: “{}” was not stored.", body.name.trim());
+    let next = u32::try_from(ITEMS.len())
+        .unwrap_or(u32::MAX)
+        .saturating_add(1);
+    let answer = SaveResponse::new(SaveStatus::Created)
+        .message(message.clone())
+        .model(SavedModel::new(next, body.name.trim()))
+        .redirect(ITEMS_PAGE);
+    save_answer(body.request(), answer).flash(TOAST, toast(ToastType::Info, &message))
+}
+
 /// The row command request `{rowKey}` (`command.schema.json#/$defs/buttonRequest`).
 #[laravel::input]
 #[validate(authenticated)]
@@ -564,11 +624,11 @@ pub struct ArchiveRequest {
 /// for the viewer), then the row is looked up (404 for a key that is not a row). An Inertia
 /// visit is sent back to the table with a toast (`303`, so the browser follows with a `GET`);
 /// any other client, which sends `X-Xitekit: 1`, gets the spec's `CommandResponse`
-/// (`buttonResponse`).
+/// (`buttonResponse`), both through `command_answer`.
 pub async fn archive_item(
     Authenticated(user): Authenticated<User>,
     body: ValidRequest<ArchiveRequest>,
-) -> laravel::Result<Response> {
+) -> laravel::Result<Answer> {
     // A denial is laravel-rust's 403 `{"message": "This action is unauthorized."}`, which is
     // the spec's 403 body.
     user.authorize(ItemPolicy::manage, ()).await?;
@@ -576,16 +636,11 @@ pub async fn archive_item(
         return Err(xitekit_laravel_rust::not_found());
     };
     let message = format!("Demo only: “{}” was not archived.", item.name);
-    if body.request().header("x-inertia").is_some() {
-        return Ok(Redirect::to(ITEMS_PAGE)
-            .status(StatusCode::SEE_OTHER)
-            .with(TOAST, toast(ToastType::Info, &message))
-            .into_response());
-    }
+    let toast = toast(ToastType::Info, &message);
     let answer = CommandResponse::new()
         .redirect(ITEMS_PAGE)
-        .toast(toast(ToastType::Info, &message));
-    Ok(Json(answer).into_response())
+        .toast(toast.clone());
+    Ok(command_answer(body.request(), answer, ITEMS_PAGE).flash(TOAST, toast))
 }
 
 pub async fn show_profile(Authenticated(user): Authenticated<User>) -> inertia::Page {

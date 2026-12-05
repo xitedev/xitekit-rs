@@ -70,7 +70,9 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
+mod answer;
 mod remember;
+pub use answer::{Answer, command_answer, save_answer};
 pub use remember::WithoutRememberTokens;
 
 #[cfg(feature = "testing")]
@@ -399,8 +401,10 @@ where
 /// absolute `Location`. Behind it, that redirect is `303 /dashboard` or
 /// `{"redirect": "/dashboard"}`, and a guest's redirect to log in is `303 /login`.
 ///
-/// For a page form without a preset, answer JSON clients yourself with a
-/// [`xitekit_core::SaveResponse`]: only redirects are rewritten. Leave Inertia's
+/// A page form without a preset answers with `form.schema.json#/$defs/saveResponse`, not
+/// `{"redirect"}`: name its save status with [`PageForm::saves`], so a redirect from the
+/// handler becomes `{"status": .., "redirect": target}` for a JSON client, or return
+/// [`save_answer`] (the whole `saveResponse`, with `message` and `model`). Leave Inertia's
 /// `all_errors` off, so `props.errors` keeps one string per key.
 ///
 /// It needs [`page_form_errors`] registered with the error handler, which does the rendering:
@@ -432,6 +436,7 @@ pub struct PageForm {
     page: LocalHref,
     resolve: Option<Resolve>,
     throttle: Throttle,
+    saves: Option<xitekit_core::SaveStatus>,
 }
 
 type Resolve = Arc<dyn Fn(&Request) -> Option<String> + Send + Sync>;
@@ -475,6 +480,7 @@ impl std::fmt::Debug for PageForm {
             .field("page", &self.page)
             .field("resolve", &self.resolve.is_some())
             .field("throttle_field", &self.throttle.field)
+            .field("saves", &self.saves)
             .finish()
     }
 }
@@ -496,7 +502,26 @@ impl PageForm {
             page: LocalHref::new(page),
             resolve: None,
             throttle: Throttle::default(),
+            saves: None,
         }
+    }
+
+    /// The form has no preset (`mode: page`, a model or a plain form): a redirect from the
+    /// handler answers a JSON client with `saveResponse` `{"status": status, "redirect":
+    /// target}` instead of the `{"redirect"}` of the auth presets (D22). An Inertia visit still
+    /// gets the `303`. Return [`save_answer`] to send a `message` or the saved `model` too.
+    ///
+    /// ```
+    /// use xitekit_core::SaveStatus;
+    /// use xitekit_laravel_rust::PageForm;
+    ///
+    /// let form = PageForm::new("/admin/items/new").saves(SaveStatus::Created);
+    /// assert_eq!(form.page(), "/admin/items/new");
+    /// ```
+    #[must_use]
+    pub fn saves(mut self, status: xitekit_core::SaveStatus) -> Self {
+        self.saves = Some(status);
+        self
     }
 
     /// Where a throttled Inertia submit shows its message (see [`page_form_errors`]): under
@@ -564,8 +589,8 @@ impl PageForm {
 /// The page a failed submit of the current request goes back to, and where a throttled one
 /// shows its message; set by [`PageForm`].
 #[derive(Clone)]
-struct PageFormPage {
-    page: LocalHref,
+pub(crate) struct PageFormPage {
+    pub(crate) page: LocalHref,
     throttle: Throttle,
 }
 
@@ -590,6 +615,7 @@ impl Middleware for PageForm {
             origin: request.origin(),
             endpoint: request.path().to_owned(),
             page,
+            saves: self.saves,
         };
         let response = next.run(request).await;
         Ok(submit.answer(response))
@@ -602,6 +628,7 @@ struct Submit {
     origin: String,
     endpoint: String,
     page: LocalHref,
+    saves: Option<xitekit_core::SaveStatus>,
 }
 
 impl Submit {
@@ -627,11 +654,16 @@ impl Submit {
                 let path_end = target.find(['?', '#']).unwrap_or(target.len());
                 target[..path_end] != self.endpoint || *target == self.page
             });
-        answer_page_form(response, self.inertia, target)
+        answer_page_form(response, self.inertia, target, self.saves)
     }
 }
 
-fn answer_page_form(response: Response, inertia: bool, target: Option<LocalHref>) -> Response {
+fn answer_page_form(
+    response: Response,
+    inertia: bool,
+    target: Option<LocalHref>,
+    saves: Option<xitekit_core::SaveStatus>,
+) -> Response {
     use laravel::http::header::{CONTENT_LENGTH, CONTENT_TYPE, LOCATION};
 
     let Some(target) = target else {
@@ -651,7 +683,12 @@ fn answer_page_form(response: Response, inertia: bool, target: Option<LocalHref>
             .remove(laravel::http::header::RETRY_AFTER);
         return response;
     }
-    let mut answer = Json(xitekit_core::auth::AuthResponse::redirect(target)).into_response();
+    let mut answer = match saves {
+        Some(status) => {
+            Json(xitekit_core::SaveResponse::new(status).redirect(target)).into_response()
+        }
+        None => Json(xitekit_core::auth::AuthResponse::redirect(target)).into_response(),
+    };
     for (name, value) in response.headers() {
         if name != LOCATION && name != CONTENT_TYPE && name != CONTENT_LENGTH {
             answer.headers_mut().append(name.clone(), value.clone());
