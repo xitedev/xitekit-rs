@@ -657,8 +657,14 @@ impl Table {
             .retain(|name, _| !sent.hides(name) && !sent.hidden_filters.contains(name));
         meta.search.fields.retain(|name, _| !sent.hides(name));
         // A dropped parameter that names a hidden column or filter is reported like one that
-        // does not exist (spec Q13), whatever reason the server gave.
-        for ignored in &mut meta.ignored {
+        // does not exist (spec Q13), whatever key-dependent reason the server gave. `disabled`
+        // (the control is off) does not depend on the key, so it stays: rewriting it would tell
+        // a hidden key from a missing one.
+        for ignored in meta
+            .ignored
+            .iter_mut()
+            .filter(|ignored| ignored.reason != IgnoreReason::Disabled)
+        {
             // A hidden filter named by a key of a visible column (its name or its
             // `filterable_by` key) keeps the reason of that key (`not_allowed`), as if the
             // filter did not exist.
