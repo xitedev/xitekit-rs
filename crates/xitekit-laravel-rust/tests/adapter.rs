@@ -1415,7 +1415,7 @@ async fn filter_options_checks_the_header_and_the_name_itself() {
         .await
         .assert_ok()
         .assert_exact_json(
-            json!({"filter": "brand", "search": "ac", "limit": 20, "cursor": "abc"}),
+            json!({"filter": "brand", "search": "ac", "limit": 100, "cursor": "abc"}),
         );
     get("/api/items/options/brands?limit=5".to_owned())
         .header("X-Xitekit", "1")

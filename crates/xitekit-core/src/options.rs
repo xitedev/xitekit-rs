@@ -44,8 +44,8 @@ pub struct OptionsRequest {
 
 impl OptionsRequest {
     /// Reads a raw query string (without `?`): `search` (control characters become spaces,
-    /// then trimmed and cut to 255 characters), `limit` (a number outside 1..=100 or no number
-    /// is [`DEFAULT_OPTIONS_LIMIT`]), `cursor` (one longer than 512 characters or with a control
+    /// then trimmed and cut to 255 characters), `limit` (D42: not an integer or below 1 is
+    /// [`DEFAULT_OPTIONS_LIMIT`], above 100 is 100), `cursor` (one longer than 512 characters or with a control
     /// character is dropped: the first page), and `values[name]` (plain names only, at most
     /// [`MAX_OPTIONS_VALUES`], each cleaned and cut as `search` is). Every other parameter, the
     /// `q=` and `page=` of the old spelling included (Q6), is not read. No input panics, and no
@@ -57,7 +57,8 @@ impl OptionsRequest {
     ///
     /// let request = OptionsRequest::parse("search=acm&limit=1000&cursor=eyJpZCI6Mn0&q=x");
     /// assert_eq!(request.search.as_deref(), Some("acm"));
-    /// assert_eq!(request.limit(), 20);
+    /// assert_eq!(request.limit(), 100);
+    /// assert_eq!(OptionsRequest::parse("limit=1.5").limit(), 20);
     /// assert_eq!(request.cursor.as_deref(), Some("eyJpZCI6Mn0"));
     /// ```
     #[must_use]
@@ -74,11 +75,19 @@ impl OptionsRequest {
                     let term = crate::query::clean_term(&value, MAX_OPTIONS_SEARCH);
                     request.search = Some(term).filter(|term| !term.is_empty());
                 }
+                // D42: lenient and bounded, never a 422. Not an integer or below 1 is the
+                // default, above 100 is 100.
                 "limit" => {
-                    request.limit = (value.len() <= 3)
-                        .then(|| value.parse::<u32>().ok())
-                        .flatten()
-                        .filter(|limit| (1..=MAX_OPTIONS_LIMIT).contains(limit));
+                    let digits = value.trim_start_matches('-');
+                    let integer = !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit());
+                    let positive = integer
+                        && !value.starts_with('-')
+                        && digits.bytes().any(|b| b != b'0');
+                    request.limit = positive.then(|| {
+                        digits
+                            .parse::<u32>()
+                            .map_or(MAX_OPTIONS_LIMIT, |limit| limit.min(MAX_OPTIONS_LIMIT))
+                    });
                 }
                 "cursor" => {
                     request.cursor = Some(value).filter(|cursor| {

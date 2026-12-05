@@ -1079,13 +1079,21 @@ fn options_requests_are_bounded_and_names_resolve_to_sent_filters() {
     assert_eq!(request.cursor.as_deref(), Some("abc"));
     assert_eq!(request.values.as_ref().unwrap().len(), 1);
     assert_valid("options", Some("request"), &to_json(&request));
+    // D42: not an integer or below 1 is 20, above 100 is 100.
     for (query, limit) in [
         ("limit=0", 20),
-        ("limit=101", 20),
+        ("limit=000", 20),
+        ("limit=101", 100),
         ("limit=-1", 20),
+        ("limit=-500", 20),
         ("limit=1e2", 20),
+        ("limit=1.5", 20),
+        ("limit=", 20),
+        ("limit=abc", 20),
         ("limit=100", 100),
-        ("limit=99999999999", 20),
+        ("limit=007", 7),
+        ("limit=99999999999", 100),
+        ("limit=99999999999999999999999999999", 100),
     ] {
         assert_eq!(OptionsRequest::parse(query).limit(), limit, "{query}");
     }
