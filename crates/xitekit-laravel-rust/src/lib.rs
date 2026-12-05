@@ -309,6 +309,62 @@ pub fn filter_options<'t>(
     Ok((filter, query))
 }
 
+/// The body of `POST {endpoint}/reorder` of a table with `sortableRows` (D34,
+/// `table.schema.json#/$defs/reorderRequest`), read in the spec's order:
+///
+/// 1. without `X-Xitekit: 1` it is `400` (D24; [`RequireXitekitHeader`] usually answers first);
+/// 2. a `table` (as the actor sees it) without `sortableRows: true` has no reorder target, so it
+///    is `404`;
+/// 3. a body that is not a [`ReorderRequest`](xitekit_core::ReorderRequest) (another shape, a
+///    key that is not a `common.schema.json#/$defs/key`, an `order` with fewer than two, more
+///    than [`MAX_REORDER_KEYS`](xitekit_core::MAX_REORDER_KEYS) or repeated keys) is `400`
+///    `{message}`.
+///
+/// Nothing is moved here. The handler then does what S9 asks, in this order: load every key of
+/// [`ReorderRequest::keys`](xitekit_core::ReorderRequest::keys) through the actor scope (any
+/// key outside it: `404` for the whole call, nothing changes), check the reorder ability
+/// (`403`), move the rows, and answer `204` without a body.
+///
+/// ```no_run
+/// use laravel::http::StatusCode;
+/// use laravel::prelude::*;
+/// use xitekit_core::{ReorderRequest, Table};
+///
+/// async fn reorder(mut request: Request) -> laravel::Result<StatusCode> {
+///     let table = Table::new("items").sortable_rows(); // as the actor sees it, authorized
+///     let reorder = xitekit_laravel_rust::reorder_request(&mut request, &table).await?;
+///     // 1. every key in reorder.keys() through the actor scope, else 404;
+///     // 2. the reorder ability, else 403;
+///     // 3. move the rows (`up` / `down`: swap with the neighbour; `order`: reassign the order
+///     //    values the rows already hold, ascending, in the given order).
+///     Ok(StatusCode::NO_CONTENT)
+/// }
+/// ```
+///
+/// String keys are read after the input transforms of the route (the framework's
+/// `TrimStrings` trims them); a key with leading or trailing whitespace is then a different
+/// key, which the scope check answers like any other.
+///
+/// # Errors
+///
+/// `400` without the header or for a body that is not a reorder request, `404` for a table
+/// without `sortableRows`, and the framework's `413` for an oversized body.
+pub async fn reorder_request(
+    request: &mut Request,
+    table: &xitekit_core::Table,
+) -> laravel::Result<xitekit_core::ReorderRequest> {
+    if request.header(XITEKIT_HEADER).map(str::trim) != Some("1") {
+        return Err(laravel::abort_with(400, "Bad Request"));
+    }
+    if table.sortable_rows != Some(true) {
+        return Err(not_found());
+    }
+    request.load_input().await?;
+    let body: Value = request.json()?;
+    serde_json::from_value(body)
+        .map_err(|_| laravel::abort_with(400, "The reorder request is invalid."))
+}
+
 /// Register the rendering of [`InvalidTableQuery`]: `422` with the validation-error body for
 /// every request, Inertia visits included (spec S9, Q7).
 pub fn table_query_errors(errors: &mut Errors) -> &mut Errors {

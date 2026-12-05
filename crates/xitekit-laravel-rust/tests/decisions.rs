@@ -1,4 +1,4 @@
-//! Spec 0.3.0-alpha.1 (D26, D30, D33) against laravel-rust 0.2 itself: requests go
+//! Spec 0.3.0-alpha.1 (D26, D30, D33, D34) against laravel-rust 0.2 itself: requests go
 //! through the framework's middleware, routing and error handling, and the tests act as
 //! Inertia clients (`X-Inertia-Version` on every Inertia `GET`, D30; this app has no build, so
 //! its version is `""`).
@@ -7,7 +7,7 @@
 mod support;
 
 use laravel::Application;
-use laravel::http::{Json, Request};
+use laravel::http::{Json, Request, StatusCode};
 use laravel::inertia::{self, Props, RootPage};
 use laravel::routing::Router;
 use laravel::testing::{MakesHttpRequests, TestRequest};
@@ -15,7 +15,8 @@ use laravel::validation::Valid;
 use laravel::view::Html;
 use serde_json::{Value, json};
 use xitekit_core::{
-    Column, Layout, Page, Row, SharedProps, Table, TableData, TableMeta, ValidationError, auth,
+    Column, Layout, Page, ReorderRequest, Row, SharedProps, Table, TableData, TableMeta,
+    ValidationError, auth,
 };
 use xitekit_laravel_rust::{FormValues, PageForm};
 
@@ -273,4 +274,134 @@ async fn every_inertia_answer_carries_errors_d33() {
         json!({"name": "The name is wrong."})
     );
     support::assert_valid("page", None, &reload);
+}
+
+fn reorder_routes(route: &mut Router) {
+    route.post(
+        "/_xk/table/items/reorder",
+        async |mut request: Request| -> laravel::Result<StatusCode> {
+            let table = Table::new("items")
+                .endpoint("/_xk/table/items")
+                .column(Column::text("name"))
+                .sortable_rows();
+            let reorder = xitekit_laravel_rust::reorder_request(&mut request, &table).await?;
+            // The application's part (S9): scope (404), then ability (403), then 204.
+            let in_scope = |key: &xitekit_core::Key| {
+                matches!(key, xitekit_core::Key::Int(int) if (1..=4).contains(&int.get()))
+            };
+            if !reorder.keys().iter().all(in_scope) {
+                return Err(xitekit_laravel_rust::not_found());
+            }
+            if matches!(reorder, ReorderRequest::Order(_)) && reorder.keys().contains(&4.into()) {
+                return Err(xitekit_laravel_rust::forbidden());
+            }
+            Ok(StatusCode::NO_CONTENT)
+        },
+    );
+    route.post(
+        "/_xk/table/fixed/reorder",
+        async |mut request: Request| -> laravel::Result<StatusCode> {
+            let table = Table::new("fixed")
+                .endpoint("/_xk/table/fixed")
+                .column(Column::text("name"));
+            xitekit_laravel_rust::reorder_request(&mut request, &table).await?;
+            Ok(StatusCode::NO_CONTENT)
+        },
+    );
+}
+
+fn api_app(routes: fn(&mut Router)) -> Application {
+    Application::configure()
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_routing(move |routing, _| {
+            routing.api(routes);
+        })
+        .create()
+}
+
+/// D34: `reorder_request` reads the body in the spec's order (header 400, no `sortableRows`
+/// 404, a body that is not a `reorderRequest` 400), and the handler then answers scope 404,
+/// ability 403, success 204. Hostile keys never reach the handler.
+#[laravel::test]
+async fn reorder_requests_are_read_in_the_spec_order_d34() {
+    let app = api_app(reorder_routes);
+    let post = |url: &str, body: Value| {
+        app.post(url)
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .json(body)
+    };
+    let url = "/api/_xk/table/items/reorder";
+
+    // D24: the header first, whatever the body.
+    for header in [None, Some("0"), Some("true"), Some("")] {
+        let mut request = app
+            .post(url)
+            .header("Accept", "application/json")
+            .json(json!({"op": "up", "key": 1}));
+        if let Some(header) = header {
+            request = request.header("X-Xitekit", header);
+        }
+        request.await.assert_status(400);
+    }
+    // A table without `sortableRows` has no reorder target.
+    post(
+        "/api/_xk/table/fixed/reorder",
+        json!({"op": "up", "key": 1}),
+    )
+    .await
+    .assert_status(404)
+    .assert_exact_json(json!({"message": "Not Found"}));
+
+    // The spec's own requests (`access/reorder-policy`), and the S9 order behind them.
+    post(url, json!({"op": "down", "key": 1}))
+        .await
+        .assert_status(204);
+    post(url, json!({"op": "up", "key": 2}))
+        .await
+        .assert_status(204);
+    post(url, json!({"op": "order", "keys": [3, 2, 1]}))
+        .await
+        .assert_status(204);
+    post(url, json!({"op": "order", "keys": [3, 9, 1]}))
+        .await
+        .assert_status(404);
+    post(url, json!({"op": "order", "keys": [3, 4, 1]}))
+        .await
+        .assert_status(403);
+
+    // Not a reorder request: 400 `{message}`, nothing reaches the handler.
+    let long = "k".repeat(192);
+    let many: Vec<Value> = (0..=xitekit_core::MAX_REORDER_KEYS)
+        .map(|i| json!(i))
+        .collect();
+    for hostile in [
+        json!({"op": "move", "key": 1, "after": 3}),
+        json!({"op": "order", "keys": [5]}),
+        json!({"op": "up", "key": 2, "keys": [1, 2]}),
+        json!({"op": "order", "keys": [1, 1]}),
+        json!({"op": "order", "keys": [1, "1"]}),
+        json!({"op": "order", "keys": many}),
+        json!({"op": "up", "key": "../1"}),
+        json!({"op": "up", "key": "a\\b"}),
+        json!({"op": "up", "key": ".."}),
+        json!({"op": "up", "key": long}),
+        json!({"op": "up", "key": 9_007_199_254_740_992_i64}),
+        json!({"op": "up", "key": null}),
+        json!([1, 2]),
+    ] {
+        let response = post(url, hostile.clone()).await;
+        response.assert_status(400);
+        let body = response.json();
+        support::assert_valid("common", Some("errorBody"), &body);
+        assert!(!body.to_string().contains(".."), "{hostile}: {body}");
+    }
+    // A body that is not JSON.
+    app.post(url)
+        .header("Accept", "application/json")
+        .header("X-Xitekit", "1")
+        .header("Content-Type", "application/json")
+        .body("{\"op\": ")
+        .await
+        .assert_status(400);
 }
