@@ -5,8 +5,8 @@ Rust backend for xitekit: table and form builder for Laravel for Rust and Inerti
 Status: pre-alpha. The crates are not stable and are not published (`publish = false`); use them
 as git dependencies pinned to a commit.
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.3.0-alpha.0`, pinned in
-  [`spec.lock`](spec.lock) to commit `0ed35ec` on the spec's `main` (squash-merge of PR #3).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.3.0-alpha.1`, pinned in
+  [`spec.lock`](spec.lock) to commit `2e3f09e` on the spec's `main` (decisions D26–D34).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -370,8 +370,8 @@ the table **as the actor sees it** (call it after `authorize`), with `table_quer
   root fields only, so a relation key such as `search[brand.name]` is then dropped as
   `disabled`, spec S5);
 - `filter[x]=v`, `filter[x][]=a&filter[x][]=b` (a `multiple` filter), `filter[x][from]=` /
-  `filter[x][to]=` (ranges), a boolean filter's `1` / `0` (D32, pending on the spec branch, not in the
-  pinned spec `0ed35ec`; always one value, as the renderer sends it), typed per filter
+  `filter[x][to]=` (ranges), a boolean filter's `1` / `0` (D32; always one value, as the renderer
+  sends it), typed per filter
   (`FilterInput`: text, a decimal number (an integral one must be a safe integer, |n| <=
   2^53 − 1, D19), a `Date`, the matching option value, lists, ranges);
 - everything it does not apply goes to `ignored` (`meta.ignored`) with the spec's reason

@@ -1,5 +1,5 @@
 //! Serde types and fluent builders for the [xitekit](https://github.com/xitedev/xitekit-spec)
-//! JSON contract, pinned to spec `0.3.0-alpha.0` at commit `0ed35ec` on the spec's `main`
+//! JSON contract, pinned to spec `0.3.0-alpha.1` at commit `2e3f09e` on the spec's `main`
 //! (see `spec.lock`).
 //!
 //! The crate has no web-framework dependency. It covers what a backend needs first:
@@ -128,4 +128,4 @@ pub use table_data::{
 };
 
 /// Spec version these types implement (`spec.lock`).
-pub const SPEC_VERSION: &str = "0.3.0-alpha.0";
+pub const SPEC_VERSION: &str = "0.3.0-alpha.1";

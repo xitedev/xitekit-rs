@@ -1,0 +1,17 @@
+{
+  "name": "archived",
+  "options": [
+    {
+      "label": "Archived only",
+      "value": "only"
+    },
+    {
+      "label": "With archived",
+      "value": "with"
+    }
+  ],
+  "state": "scalar",
+  "strategy": "custom",
+  "title": "Archived",
+  "type": "boolean"
+}

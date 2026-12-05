@@ -4,8 +4,8 @@
 
 ### Added
 
-- Spec pin: `spec.lock` (xitekit-spec 0.3.0-alpha.0 at `0ed35ec` on the spec's `main`, squash-merge of PR #3;
-  first pinned at 0.2.0-alpha.0), `vendor/xitekit-spec/` (schema, fixtures, `SPEC_VERSION`),
+- Spec pin: `spec.lock` (xitekit-spec 0.3.0-alpha.1 at `2e3f09e` on the spec's `main`; first pinned
+  at 0.2.0-alpha.0, then 0.3.0-alpha.0 at `0ed35ec`), `vendor/xitekit-spec/` (schema, fixtures, `SPEC_VERSION`),
   `scripts/sync-spec.sh` and `scripts/check-spec.sh`.
 - `xitekit-core`: serde types and builders for forms (text, textarea, boolean, select,
   checkbox, radio fields), auth presets (login, forgot/reset password, profile, profile
@@ -295,8 +295,7 @@
   `page/valid/table.json`, every `filter/` fixture and `table/valid/minimal.json` round-trip.
 - `xitekit-core`: `TableQuery`, the framework-free table query parser (the renderer's
   Spatie-style query: `page`, `perPage`, `sort`, `search`, `search[field]`, `strict`,
-  `filter[x]`, `filter[x][]`, `filter[x][from|to]`, boolean `1` / `0` per D32, pending on the spec branch and
-  not in the pinned spec `0ed35ec`) against the
+  `filter[x]`, `filter[x][]`, `filter[x][from|to]`, boolean `1` / `0` per D32) against the
   table as the actor sees it: typed values (`FilterInput`, `Date`, `SortKey`), dropped
   parameters in `ignored` with the Q13 reasons, invalid filter values as `InvalidFilters`
   (422, Q7 keys `filter.x`, `filter.x.from`, `filter.x.to`; spec S9), `meta(total)` for
@@ -373,3 +372,10 @@
   string (D19).
 - `xitekit-laravel-rust`: `InvalidTableQuery` is `#[non_exhaustive]` (new in R2c; `.0` stays
   readable).
+
+### Changed (XIT-076: spec 0.3.0-alpha.1)
+
+- Spec repinned from 0.3.0-alpha.0 (`0ed35ec`) to 0.3.0-alpha.1 (`2e3f09e`, decisions D26–D34):
+  `spec.lock` (version, commit, `schemaSha256`), `vendor/xitekit-spec/` re-synced with
+  `scripts/sync-spec.sh`, `xitekit_core::SPEC_VERSION` is `0.3.0-alpha.1`. D32 (boolean filter
+  `1` / `0`) is now in the pinned spec; the docs no longer call it pending.

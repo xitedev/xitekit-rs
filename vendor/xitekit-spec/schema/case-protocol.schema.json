@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.3.0-alpha.0/schema/case-protocol.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.3.0-alpha.1/schema/case-protocol.schema.json",
   "title": "CaseProtocol",
-  "description": "`expected.<actor>.protocol.json`: expected response of every request step for one actor, and the side effects after the last step. Bodies compare as canonical JSON, except values at the `ignore` JSON pointers (server-generated tokens and run ids), which only need to exist. A step without `body` and `bodyFile` expects no body: for 204, 302 and 303 the body is empty; for 400, 403 and 404 the body is empty or exactly `{message}` (common.schema.json#/$defs/errorBody), whose text is not compared. Runners apply the case `leaks` to the actual responses of every step, error bodies included.",
+  "description": "`expected.<actor>.protocol.json`: expected response of every request step for one actor, and the side effects after the last step. Bodies compare as canonical JSON, except values at the `ignore` JSON pointers (server-generated tokens and run ids), which only need to exist. A step without `body` and `bodyFile` expects no body: for 204, 302 and 303 the body is empty; for 400, 403 and 404 the body is empty or exactly `{message}` (common.schema.json#/$defs/errorBody), whose text is not compared; a 429 (a rate-limited submit of a JSON client, docs/decisions.md D26) always has that body, so a 429 step without a body expects exactly `{message}`. Response headers other than `Location` (such as the `Retry-After` of a 429) are not compared. Runners apply the case `leaks` to the actual responses of every step, error bodies included.",
   "type": "object",
   "required": [
     "steps"
@@ -44,7 +44,8 @@
             403,
             404,
             409,
-            422
+            422,
+            429
           ]
         },
         "location": {
@@ -57,7 +58,7 @@
           "pattern": "^[a-z-]+\\.schema\\.json(#/\\$defs/[A-Za-z]+)?$"
         },
         "body": {
-          "description": "Expected body, compared as canonical JSON. Absent (and no `bodyFile`): no body, or the `{message}` error shape for 400, 403 and 404."
+          "description": "Expected body, compared as canonical JSON. Absent (and no `bodyFile`): no body, or the `{message}` error shape for 400, 403 and 404; exactly that shape for 429."
         },
         "bodyFile": {
           "description": "Body stored in a sibling file such as `expected.admin.rows.json` or, when an actor has several, `expected.admin.<step>.rows.json`.",
