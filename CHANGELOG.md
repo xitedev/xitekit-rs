@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+### Added (spec 0.6.0-alpha.2, D70, D71)
+
+- Pinned to spec `0.6.0-alpha.2` (`eb4d02b`). Additive.
+- D70: `ValidateRequest` (`values`, `field`, optional `key`; `read` tells a malformed body from
+  a key that breaks the key rule, `ValidateRefusal`), `target` (only a field the save would
+  write), `values_for_rules` (stored values for fields the actor cannot change, so validation
+  is no oracle), `ValidateResponse` (`valid`, `for_field`). Adapter: `validate_request`
+  (`400` / `404` in D70's order).
+- D71: translatable values of every listed type. `translates`, `translations_value` (every
+  listed locale, the type's empty value where none is stored), `is_empty_translation`;
+  `Field::problem` refuses `translatable` on other types.
+
+### Changed (D71)
+
+- `sent_translations` reads each locale as a value of the field type (`SentTranslations::Locales`
+  now holds JSON values): text, D60-cleaned lists (items under `name.locale.index`),
+  `key_value` objects, option values. Locales the field does not list are ignored (no longer a
+  `422`), and a `null` value is now a `422` like any non-object. `TRANSLATIONS_LOCALE_MESSAGE`
+  is gone; `TRANSLATION_PAIRS_MESSAGE` and `TRANSLATION_OPTION_MESSAGE` are new.
+- `spatie::translatable::translation_value` takes the field and answers every listed locale;
+  `apply_translations` stores any type's value.
+
 ### Added (spatie bridges)
 
 - `docs/spatie-packages.md`: xitekit adopts spatie's Rust packages (permission, medialibrary,

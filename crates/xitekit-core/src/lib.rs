@@ -1,5 +1,5 @@
 //! Serde types and fluent builders for the [xitekit](https://github.com/xitedev/xitekit-spec)
-//! JSON contract, pinned to spec `0.6.0-alpha.1` at commit `4e3a079` on the spec's `main`
+//! JSON contract, pinned to spec `0.6.0-alpha.2` at commit `eb4d02b` on the spec's `main`
 //! (see `spec.lock`).
 //!
 //! The crate has no web-framework dependency. It covers what a backend needs first:
@@ -75,6 +75,7 @@ mod table;
 mod table_data;
 mod translatable;
 mod upload;
+mod validate;
 
 pub use access::{Permissions, UnresolvedPermission};
 pub use column::{
@@ -166,8 +167,9 @@ pub use table_data::{
 /// ```
 pub use rust_decimal::{self, Decimal};
 pub use translatable::{
-    SentTranslations, TRANSLATION_CONTROL_MESSAGE, TRANSLATION_TEXT_MESSAGE,
-    TRANSLATIONS_LOCALE_MESSAGE, TRANSLATIONS_VALUE_MESSAGE, sent_translations,
+    SentTranslations, TRANSLATION_CONTROL_MESSAGE, TRANSLATION_OPTION_MESSAGE,
+    TRANSLATION_PAIRS_MESSAGE, TRANSLATION_TEXT_MESSAGE, TRANSLATIONS_VALUE_MESSAGE,
+    is_empty_translation, sent_translations, translates, translations_value,
 };
 pub use upload::{
     FILE_ITEM_MESSAGE, FILE_REQUIRED_MESSAGE, FILE_VALUE_MESSAGE, FileItem, FileValue, KeptMedia,
@@ -175,6 +177,7 @@ pub use upload::{
     TOO_MANY_FILES_MESSAGE, UploadResponse, UploadToken, is_upload_file_name, is_upload_mime,
     is_upload_token, sent_files, upload_file_name,
 };
+pub use validate::{ValidateRefusal, ValidateRequest, ValidateResponse};
 
 /// Spec version these types implement (`spec.lock`).
-pub const SPEC_VERSION: &str = "0.6.0-alpha.1";
+pub const SPEC_VERSION: &str = "0.6.0-alpha.2";

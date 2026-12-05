@@ -200,6 +200,8 @@ fn covering_type(fixture: &UnitFixture) -> Option<Roundtrip> {
         ("form", Some("loadRequest")) => roundtrip::<xk::LoadRequest>,
         ("form", Some("saveRequest")) => roundtrip::<xk::SaveRequest>,
         ("form", Some("conflictResponse")) => roundtrip::<xk::ConflictResponse>,
+        ("form", Some("validateRequest")) => roundtrip::<xk::ValidateRequest>,
+        ("form", Some("validateResponse")) => roundtrip::<xk::ValidateResponse>,
         ("common", Some("formRef")) => roundtrip::<xk::FormRef>,
         ("common", Some("breadcrumb")) => roundtrip::<xk::Breadcrumb>,
         ("command", Some("buttonResponse")) => roundtrip::<xk::CommandResponse>,
@@ -332,6 +334,12 @@ const REQUIRED_ROUNDTRIP: &[&str] = &[
     "menu/valid/external-local-href.json",
     "reveal/valid/decimal-string.json",
     "table/defs/reorderRequest/valid/order-500-keys.json",
+    // Spec 0.6.0-alpha.2 (D70, D71).
+    "form/defs/validateRequest/valid/edit-key.json",
+    "form/defs/validateRequest/valid/edit-string-key.json",
+    "field/valid/tags-translatable.json",
+    "form/valid/translatable-tags.json",
+    "validation-error/valid/translatable-item.json",
     // Spec 0.6.0-alpha.1 (D69).
     "field/valid/file-multiple.json",
     "upload/valid/token.json",
@@ -585,8 +593,9 @@ fn types_reject_invalid_fixtures_they_can_see() {
         "table/invalid/missing-columns",
         "table/invalid/scope-leak",
         "table/invalid/form-kind",
-        // The reorder request (D34).
+        // The reorder request (D34) and the live validation request (D70).
         "table/defs/reorderRequest/",
+        "form/defs/validateRequest/",
         // Masked cells and columns (§6a.3, review round 2 B1).
         "table-data/invalid/masked-",
         "column/invalid/masked-",

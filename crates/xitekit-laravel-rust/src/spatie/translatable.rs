@@ -1,6 +1,7 @@
-//! Translatable fields (`Field::translatable`) backed by [`spatie_translatable`]: the JSON
-//! `{locale: text}` columns of the PHP package, read and written through spatie's
-//! [`Translations`].
+//! Translatable fields (`Field::translatable`, D71) backed by [`spatie_translatable`]: the JSON
+//! `{locale: value}` columns of the PHP package, read and written through spatie's
+//! [`Translations`]. Every type D71 translates works: text, lists (`tags`, `text_list`),
+//! `key_value` objects and option values are stored as the locale's JSON value.
 //!
 //! Show a value with [`translation_value`]; on save, read it with
 //! [`xitekit_core::sent_translations`] (one `422` with the other values) and write it with
@@ -29,12 +30,13 @@
 
 use serde_json::{Map, Value};
 use spatie_translatable::{HasTranslations, Translations};
-use xitekit_core::SentTranslations;
+use xitekit_core::{Field, SentTranslations, is_empty_translation, translations_value};
 
-/// The stored translations of `key` in `locales`, as a translatable field's value
-/// (`{locale: text}`), without fallbacks: a locale without a translation is left out, so the
-/// form shows it empty. Non-text entries are left out too, so a save that sends that locale
-/// empty removes them.
+/// The stored translations of `key` as `field`'s value (D71): every locale the field lists, with
+/// its stored translation when that is a valid value of the field type, else the type's empty
+/// value. No fallback locale is applied, so an untranslated locale shows empty and a save does
+/// not copy the fallback into it. A stored entry that is not a valid value shows empty, so a
+/// save that sends it empty removes it.
 ///
 /// # Errors
 ///
@@ -42,23 +44,21 @@ use xitekit_core::SentTranslations;
 pub fn translation_value<M: HasTranslations>(
     translations: &Translations<'_, M>,
     key: &str,
-    locales: &[&str],
+    field: &Field,
 ) -> spatie_translatable::Result<Value> {
-    let stored = translations.get_translations(key, Some(locales))?;
-    Ok(Value::Object(
-        stored
-            .into_iter()
-            .filter(|(_, text)| text.is_string())
-            .collect::<Map<String, Value>>(),
-    ))
+    let stored: Map<String, Value> = translations
+        .get_translations(key, None)?
+        .into_iter()
+        .collect();
+    Ok(translations_value(field, &stored))
 }
 
-/// Write a read value into the model: each locale sent as `null` or empty text loses its
-/// translation (`forget_translation`, only when one is stored), then each locale with text gets
-/// it (`set_translation`); locales the value leaves out keep theirs.
+/// Write a read value into the model: each locale sent empty (`""`, `[]`, `{}` or `null`) loses
+/// its translation (`forget_translation`, only when one is stored), then each other locale gets
+/// its value (`set_translation`); locales the value leaves out keep theirs.
 /// [`SentTranslations::Untouched`] writes nothing. Save the model afterwards.
 ///
-/// Empty text is a removal even when spatie's `allow_empty_string_for_translation` is on.
+/// An empty value is a removal even when spatie's `allow_empty_string_for_translation` is on.
 /// Removals run first because spatie's `forget_translation` rewrites the remaining locales
 /// (with their events, as in PHP); setting afterwards gives each set's event the true old value.
 ///
@@ -75,20 +75,18 @@ pub async fn apply_translations<M: HasTranslations>(
     };
     for (locale, _) in locales
         .iter()
-        .filter(|(_, text)| is_removal(text.as_deref()))
+        .filter(|(_, value)| is_empty_translation(value))
     {
         if translations.has_translation(key, Some(locale))? {
             translations.forget_translation(key, locale).await?;
         }
     }
-    for (locale, text) in locales {
-        if let Some(text) = text.as_deref().filter(|text| !text.is_empty()) {
-            translations.set_translation(key, locale, text).await?;
+    for (locale, value) in locales {
+        if !is_empty_translation(value) {
+            translations
+                .set_translation(key, locale, value.clone())
+                .await?;
         }
     }
     Ok(())
-}
-
-fn is_removal(text: Option<&str>) -> bool {
-    text.is_none_or(str::is_empty)
 }

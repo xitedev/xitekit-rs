@@ -1,0 +1,9 @@
+{
+  "label": "Keywords",
+  "name": "keywords",
+  "translatable": [
+    "en",
+    "uk"
+  ],
+  "type": "tags"
+}

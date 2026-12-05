@@ -22,13 +22,19 @@ pub struct NewsItem {
     pub id: i64,
     /// Translations keyed by locale.
     pub name: Json<Value>,
+    /// Keyword lists keyed by locale.
+    pub keywords: Json<Value>,
 }
 
 impl HasTranslations for NewsItem {
-    const TRANSLATABLE: &'static [&'static str] = &["name"];
+    const TRANSLATABLE: &'static [&'static str] = &["name", "keywords"];
 
     fn translation_attribute(&self, column: &str) -> Option<&Value> {
-        (column == "name").then_some(&self.name.0)
+        match column {
+            "name" => Some(&self.name.0),
+            "keywords" => Some(&self.keywords.0),
+            _ => None,
+        }
     }
 
     fn translation_attribute_mut(
@@ -37,6 +43,7 @@ impl HasTranslations for NewsItem {
     ) -> spatie_translatable::Result<&mut Value> {
         match column {
             "name" => Ok(&mut self.name.0),
+            "keywords" => Ok(&mut self.keywords.0),
             _ => Err(Error::UnknownColumn(column.into())),
         }
     }
@@ -73,13 +80,14 @@ fn sent(value: Value) -> SentTranslations {
 async fn shows_only_the_fields_locales_without_fallback() {
     run(async || {
         let mut item = NewsItem::create()
+            .keywords(Json(json!({})))
             .name(Json(json!({"en": "Hello", "de": "Hallo", "uk": 5})))
             .await?;
         let settings = Translatable::default();
         let translations = Translations::new(&mut item, &settings);
         assert_eq!(
-            translation_value(&translations, "name", &["en", "uk"])?,
-            json!({"en": "Hello"})
+            translation_value(&translations, "name", &field())?,
+            json!({"en": "Hello", "uk": ""})
         );
         Ok(())
     })
@@ -90,6 +98,7 @@ async fn shows_only_the_fields_locales_without_fallback() {
 async fn a_save_sets_removes_and_keeps_locales() {
     run(async || {
         let mut item = NewsItem::create()
+            .keywords(Json(json!({})))
             .name(Json(json!({"en": "Hello", "uk": "Привіт", "de": "Hallo"})))
             .await?;
         let settings = Translatable::default();
@@ -127,16 +136,17 @@ async fn a_save_sets_removes_and_keeps_locales() {
 }
 
 #[laravel::test]
-async fn null_clears_every_locale_of_the_field() {
+async fn empty_values_clear_the_listed_locales() {
     run(async || {
         let mut item = NewsItem::create()
+            .keywords(Json(json!({})))
             .name(Json(json!({"en": "Hello", "uk": "Привіт", "de": "Hallo"})))
             .await?;
         let settings = Translatable::default();
         apply_translations(
             &mut Translations::new(&mut item, &settings),
             "name",
-            &sent(Value::Null),
+            &sent(json!({"en": null, "uk": "", "de": "ignored"})),
         )
         .await?;
         assert_eq!(item.name.0, json!({"de": "Hallo"}));
@@ -149,6 +159,7 @@ async fn null_clears_every_locale_of_the_field() {
 async fn removals_run_first_so_events_carry_the_true_old_value() {
     run(async || {
         let mut item = NewsItem::create()
+            .keywords(Json(json!({})))
             .name(Json(json!({"en": "Hello", "uk": "Привіт"})))
             .await?;
         let events = event::fake().only::<TranslationHasBeenSetEvent>();
@@ -177,10 +188,47 @@ async fn removals_run_first_so_events_carry_the_true_old_value() {
 #[laravel::test]
 async fn an_attribute_that_is_not_translatable_is_an_error() {
     run(async || {
-        let mut item = NewsItem::create().name(Json(json!({}))).await?;
+        let mut item = NewsItem::create()
+            .keywords(Json(json!({})))
+            .name(Json(json!({})))
+            .await?;
         let settings = Translatable::default();
         let translations = Translations::new(&mut item, &settings);
-        assert!(translation_value(&translations, "body", &["en"]).is_err());
+        assert!(translation_value(&translations, "body", &field()).is_err());
+        Ok(())
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn list_translations_are_stored_per_locale() {
+    run(async || {
+        let mut item = NewsItem::create()
+            .keywords(Json(json!({"en": ["old"], "uk": ["старе"], "de": ["alt"]})))
+            .name(Json(json!({})))
+            .await?;
+        let keywords = Field::tags("keywords").translatable(["en", "uk", "pl"]);
+        let settings = Translatable::default();
+        assert_eq!(
+            translation_value(
+                &Translations::new(&mut item, &settings),
+                "keywords",
+                &keywords
+            )?,
+            json!({"en": ["old"], "uk": ["старе"], "pl": []})
+        );
+        let values = json!({"keywords": {"en": [" new ", "new", "rust"], "uk": [], "de": ["x"]}});
+        let sent = sent_translations(&keywords, values.as_object().unwrap()).unwrap();
+        apply_translations(
+            &mut Translations::new(&mut item, &settings),
+            "keywords",
+            &sent,
+        )
+        .await?;
+        assert_eq!(
+            item.keywords.0,
+            json!({"de": ["alt"], "en": ["new", "rust"]})
+        );
         Ok(())
     })
     .await;

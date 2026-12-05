@@ -8,7 +8,7 @@ Related repositories: [xitekit-spec](https://github.com/xitedev/xitekit-spec), [
 
 | Pin | Value |
 | --- | --- |
-| Pinned spec | `0.6.0-alpha.1` at `4e3a079dd30cda33385ab7f7956b1747688e2b0a` (`spec.lock`, D35–D69) |
+| Pinned spec | `0.6.0-alpha.2` at `eb4d02be992be9da863049bd33a549ac46b852fa` (`spec.lock`, D35–D71) |
 | Toolchain | Edition 2024, MSRV 1.99, laravel-rust 0.2 |
 
 Done: RS-1..RS-5 (XIT-079), RS-7 (XIT-084), RS-6 (XIT-086: the repin onto D35–D53), the
@@ -84,6 +84,7 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-10 | Adapter feature `spatie-permission`: `PermissionSet` for `spatie-laravel-permission` (teams, wildcards); the design doc is part of XIT-130 | P1 | Design in [`spatie-packages.md`](spatie-packages.md) | Done (XIT-130) |
 | RS-11 | Adapter feature `spatie-media`: `file` / `media_gallery` values and D69 uploads into `spatie-laravel-medialibrary` | P1 | RS-10 | Done (XIT-131) |
 | RS-12 | Adapter features `spatie-translatable` and `spatie-tags` | P2 | RS-10 | Done (XIT-133, XIT-134; sluggable needs no bridge) |
+| RS-13 | Repin 0.6.0-alpha.2: D70 live validation with `key`, D71 translatable values per type | P1 | Spec 0.6.0-alpha.2 (XIT-138) | Done (XIT-141) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.
 

@@ -547,7 +547,8 @@ impl Field {
     /// - a fractional `min`, `max` or `step`: the pinned schema has no encoding for it yet;
     /// - a masked field without a `mask` or `readonly: true`;
     /// - a `size` outside 1 to 12, or a `dependsOn` entry that is not a name or is listed twice;
-    /// - an empty `translatable` list, or one that lists a locale twice.
+    /// - an empty `translatable` list, or one that lists a locale twice;
+    /// - `translatable` on a type D71 does not translate ([`translates`](crate::translates)).
     #[must_use]
     pub fn problem(&self) -> Option<String> {
         let password = self.input_type == Some(InputType::Password);
@@ -578,6 +579,12 @@ impl Field {
             }
             if let Some(problem) = crate::serde_util::duplicate("`translatable`", locales) {
                 return Some(format!("field {:?}: {problem}", self.name));
+            }
+            if !crate::translates(self) {
+                return Some(format!(
+                    "field {:?}: this type has no translatable value (D71)",
+                    self.name
+                ));
             }
         }
         if password && self.trim == Some(true) {
@@ -1366,8 +1373,11 @@ impl Field {
         self
     }
 
-    /// A translatable value in `locales` (`{locale: text}`, errors under `name.locale`); read
-    /// the saved value with [`sent_translations`](crate::sent_translations).
+    /// A translatable value in `locales` (D71: `{locale: value}`, each a value of the field
+    /// type; errors under `name.locale`); send it with
+    /// [`translations_value`](crate::translations_value) and read the saved value with
+    /// [`sent_translations`](crate::sent_translations). Only the types of
+    /// [`translates`](crate::translates) can be translatable.
     #[must_use]
     pub fn translatable(mut self, locales: impl IntoIterator<Item = impl Into<String>>) -> Self {
         self.translatable = Some(Some(locales.into_iter().map(Into::into).collect()));

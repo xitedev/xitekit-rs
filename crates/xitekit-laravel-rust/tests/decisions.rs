@@ -730,3 +730,95 @@ async fn throttled_json_calls_answer_429_with_a_message_d50() {
     assert_eq!(limited.header("retry-after"), Some("60"));
     assert_eq!(limited.json(), json!({"message": "Too Many Attempts."}));
 }
+
+/// D70: a live validation with the record it belongs to. The handler loads the record in the
+/// actor's scope (404), checks the ability (403), validates only what the save writes, and
+/// lets record-aware rules (a unique SKU that ignores the record itself) see the stored values
+/// of fields the actor cannot change.
+fn validate_routes(route: &mut Router) {
+    route.post(
+        "/_xk/form/products/validate",
+        async |mut request: Request| -> laravel::Result<Json<xitekit_core::ValidateResponse>> {
+            use xitekit_core::{Field, Form, ValidateResponse, ValidationError};
+            let live = xitekit_laravel_rust::validate_request(&mut request).await?;
+            let form = Form::new("products", "/_xk/form/products")
+                .field(Field::text("sku"))
+                .field(Field::text("owner").readonly_unless(false));
+            // Records: 1 (sku A-1, in scope), 2 (sku B-2, in scope, not editable), 3 (other team).
+            let stored = match &live.key {
+                None => json!({"owner": "me"}),
+                Some(key) if *key == 1.into() => json!({"sku": "A-1", "owner": "me"}),
+                Some(key) if *key == 2.into() => return Err(xitekit_laravel_rust::forbidden()),
+                Some(_) => return Err(xitekit_laravel_rust::not_found()),
+            };
+            let Some(field) = live.target(&form) else {
+                return Ok(Json(ValidateResponse::valid()));
+            };
+            let values = live.values_for_rules(&form, stored.as_object().expect("object"));
+            let mut errors = ValidationError::new();
+            let sku = values.get("sku").and_then(Value::as_str);
+            let own_sku = stored.get("sku").and_then(Value::as_str);
+            if field.name == "sku" && matches!(sku, Some("A-1" | "B-2")) && sku != own_sku {
+                errors = errors.error("sku", "The SKU is taken.");
+            }
+            if values.get("owner") != Some(&json!("me")) {
+                errors = errors.error("owner", "Must be me.");
+            }
+            Ok(Json(ValidateResponse::for_field(&live.field, &errors)))
+        },
+    );
+}
+
+#[laravel::test]
+async fn live_validation_resolves_its_record_d70() {
+    let app = api_app(validate_routes);
+    let url = "/api/_xk/form/products/validate";
+    let post = |body: Value| {
+        app.post(url)
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .json(body)
+    };
+
+    app.post(url)
+        .header("Accept", "application/json")
+        .json(json!({"values": {}, "field": "sku"}))
+        .await
+        .assert_status(400);
+    post(json!({"values": {}, "field": "sku", "extra": true}))
+        .await
+        .assert_status(400)
+        .assert_exact_json(json!({"message": "The validation request is invalid."}));
+    for key in [
+        json!({"id": 1}),
+        json!(null),
+        json!(".."),
+        json!(""),
+        json!(9_007_199_254_740_992_u64),
+    ] {
+        post(json!({"values": {}, "field": "sku", "key": key}))
+            .await
+            .assert_status(404);
+    }
+    post(json!({"values": {"sku": "A-1"}, "field": "sku", "key": 3}))
+        .await
+        .assert_status(404);
+    post(json!({"values": {"sku": "A-1"}, "field": "sku", "key": 2}))
+        .await
+        .assert_status(403);
+
+    // The record's own SKU is not taken; without the record it is.
+    post(json!({"values": {"sku": "A-1", "owner": "x"}, "field": "sku", "key": 1}))
+        .await
+        .assert_status(200)
+        .assert_exact_json(json!({"errors": {}}));
+    post(json!({"values": {"sku": "A-1", "owner": "x"}, "field": "sku"}))
+        .await
+        .assert_status(200)
+        .assert_exact_json(json!({"errors": {"sku": ["The SKU is taken."]}}));
+    // A read-only field runs no rule, whatever is sent for it.
+    post(json!({"values": {"owner": "x"}, "field": "owner", "key": 1}))
+        .await
+        .assert_status(200)
+        .assert_exact_json(json!({"errors": {}}));
+}
