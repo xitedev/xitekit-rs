@@ -15,14 +15,14 @@ Done: RS-1..RS-5 (XIT-079), RS-7 (XIT-084), RS-6 (XIT-086: the repin onto D35–
 repin onto 0.5.0-alpha.0 with detail pages and typed and lazy stats (XIT-095, D54–D57; see
 `CHANGELOG.md`), RS-8 field types `async_select`, `datetime`, `time`, `money`, `phone`
 (XIT-089), RS-8 column types `relation`, `media`, `stack`, `component` and field types
-`rich_text`, `markdown`, `key_value`, `file`, `media_gallery`, `component` (XIT-092). the repin
-onto 0.5.0-alpha.2 with D58 options values and D59 modal load and save (XIT-098). Next:
-`tags` / `text_list` once spec Q18 settles. Re-read `origin/main` and the pinned vendor before starting.
+`rich_text`, `markdown`, `key_value`, `file`, `media_gallery`, `component` (XIT-092), and the
+repin onto 0.5.0-alpha.2 with D58 options values and D59 modal load and save (XIT-098). Next:
+`tags` / `text_list` (XIT-111) once spec Q18 (XIT-099, D60) merges. Re-read `origin/main` and the pinned vendor before starting.
 
 ## How to run a task
 
 1. Take **one** task from the index, or the RS-1..RS-5 cluster as a single PR if the owner wants one id for the launch helpers (they do not depend on each other). If `Can start` is not "now", wait.
-2. Request a new task id from the register in [xitedev/tasks](https://github.com/xitedev/tasks) if you do not already have one. Ids are issued only into that register. **Do not invent an `XIT-NNN`. Do not edit `REGISTER.md` yourself.**
+2. Get a task id before you start. The coordinator issues the next free `XIT-NNN` and records it in the register in [xitedev/tasks](https://github.com/xitedev/tasks) (`REGISTER.md`). **Do not invent an `XIT-NNN`.**
 3. Branch from a fresh `origin/main`: `xit-NNN-short-slug`.
 4. Open a pull request titled `[XIT-NNN] …` (English body: What / Why / How verified / Deferred / Open questions). No private names, no AI trailers. Say "a downstream app", never a private application name.
 5. Review loop: fix, then re-review, until the review is **clean (0 blocker, 0 should)** before asking to merge.
@@ -66,14 +66,14 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 
 | Id | Title | Priority | Dependencies | Can start |
 | --- | --- | --- | --- | --- |
-| RS-1 | Re-export `rust_decimal` from `xitekit-core` | P0 | None | Now |
-| RS-2 | `PageForm` analogue of `saves` for a row command's JSON answer | P0 | None (D22-style; D35+ may refine action answers — design so a later change is small) | Now |
-| RS-3 | Select filter options from a Rust enum | P0 | None | Now |
-| RS-4 | Fixed-sort API for a lazy table widget | P0 | None (no spec change: `table.sort.default` + `features.sort: false` already define the wire) | Now |
-| RS-5 | Document `PageForm::on_throttle` against D27 (`email` on `auth.*`) | P1 | None | Now |
+| RS-1 | Re-export `rust_decimal` from `xitekit-core` | P0 | None | Done (XIT-079) |
+| RS-2 | `PageForm` analogue of `saves` for a row command's JSON answer | P0 | None (D22-style; D35+ may refine action answers — design so a later change is small) | Done (XIT-079) |
+| RS-3 | Select filter options from a Rust enum | P0 | None | Done (XIT-079) |
+| RS-4 | Fixed-sort API for a lazy table widget | P0 | None (no spec change: `table.sort.default` + `features.sort: false` already define the wire) | Done (XIT-079) |
+| RS-5 | Document `PageForm::on_throttle` against D27 (`email` on `auth.*`) | P1 | None | Done (XIT-079) |
 | RS-6 | Repin to D35+ and implement the library side | P0 | XIT-077 merged | Done (XIT-086) |
-| RS-7 | Protocol helpers for selection, bulk actions, and reveal | P2 | Spec already has the shapes. D35+ may refine statuses; follow the merged rule if it has landed. | Now (or after RS-6) |
-| RS-8 | Remaining field and column types | P2 | Some field types wait on later spec work (`tags` / `text_list` = Q18) | Now |
+| RS-7 | Protocol helpers for selection, bulk actions, and reveal | P2 | Spec already has the shapes. D35+ may refine statuses; follow the merged rule if it has landed. | Done (XIT-084) |
+| RS-8 | Remaining field and column types | P2 | Some field types wait on later spec work (`tags` / `text_list` = Q18) | Done except `tags` / `text_list` (XIT-089, XIT-092; `tags` / `text_list` = XIT-111) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 now; RS-6 after the spec). **P1** is documentation. **P2** can wait.
 
