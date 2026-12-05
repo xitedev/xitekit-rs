@@ -93,15 +93,17 @@ wire_enum! {
     }
 }
 
-/// A `min`, `max` or `step` of a field, in the encoding of its type: an integer for a `text`
-/// number input, a money amount string (`"0.00"`) for `money`, a date (`"2026-01-31"`) for
-/// `datetime`. [`Field::problem`] checks the encoding against the field's type.
+/// A `min`, `max` or `step` of a field, in the encoding of its type: a safe integer or a
+/// canonical decimal string (`"0.01"`, D68) for a `text` number input, a money amount string
+/// (`"0.00"`) for `money`, a date (`"2026-01-31"`) for `datetime`. [`Field::problem`] checks the
+/// encoding against the field's type; the bounds exist on those three types only.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Bound {
     /// A number (`text`).
     Number(Figure),
-    /// A money amount or a date, as a string.
+    /// A string: a `text` decimal, a money amount or a date. A decimal read from JSON lands
+    /// here too.
     Text(String),
 }
 
@@ -146,6 +148,15 @@ impl From<Figure> for Bound {
 impl From<Money> for Bound {
     fn from(value: Money) -> Self {
         Self::Text(value.amount_string())
+    }
+}
+
+/// A `text` bound or step (D68): an integral value is a JSON number, a fraction a canonical
+/// decimal string (`Decimal::new(1, 2)` is `"0.01"`). An integer beyond ±(2^53 − 1) has no
+/// encoding and fails when the field is serialized.
+impl From<rust_decimal::Decimal> for Bound {
+    fn from(value: rust_decimal::Decimal) -> Self {
+        crate::number::figure(value).map_or_else(|_| Self::Text(value.to_string()), Self::Number)
     }
 }
 
@@ -307,8 +318,8 @@ pub struct Field {
     /// `text`: input type.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input_type: Option<InputType>,
-    /// `text`: number minimum, an integer (a JSON number; a fraction fails until the spec
-    /// takes decimal bounds, open question 10); `money`: an amount string; `datetime`: a date.
+    /// `text`: number minimum, a safe integer or a canonical decimal string (D68); `money`: an
+    /// amount string; `datetime`: a date.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub min: Option<Bound>,
     /// Maximum; encoded like [`min`](Self::min).
@@ -632,14 +643,24 @@ impl Field {
                     .is_none()
                     .then(|| format!("`{key}` `{date}` is not a date `YYYY-MM-DD`")),
                 (FieldType::Datetime, _) => Some(format!("a datetime `{key}` is a date string")),
-                (_, Bound::Number(Figure::Int(int))) => (key == "step" && i64::from(*int) <= 0)
+                (FieldType::Text, Bound::Number(Figure::Int(int))) => (key == "step"
+                    && i64::from(*int) <= 0)
                     .then(|| "a `step` must be greater than zero".to_owned()),
-                // The pinned `field.schema.json` types number bounds `number`, and D19 sends
-                // fractions as decimal strings only for stats (open question 10): a fractional
-                // bound has no valid encoding yet, so it fails closed.
+                // D68: a fraction is a canonical decimal string; a step is positive.
+                (FieldType::Text, Bound::Number(Figure::Decimal(text)) | Bound::Text(text)) => {
+                    match crate::number::parse_canonical_decimal(text) {
+                        Err(_) => Some(format!(
+                            "`{key}` `{}` is not a safe integer or a canonical decimal string",
+                            text.escape_debug()
+                        )),
+                        Ok(value) if key == "step" && value.is_sign_negative() => {
+                            Some("a `step` must be greater than zero".to_owned())
+                        }
+                        Ok(_) => None,
+                    }
+                }
                 (_, _) => Some(format!(
-                    "a fractional or string `{key}` is not in the pinned spec yet (open question \
-                     10); use an integer bound"
+                    "`{key}` is only on `text`, `money` and `datetime` fields"
                 )),
             };
             if problem.is_some() {

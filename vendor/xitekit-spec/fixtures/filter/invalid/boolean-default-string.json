@@ -1,0 +1,8 @@
+{
+  "default": "1",
+  "name": "active",
+  "state": "scalar",
+  "strategy": "exact",
+  "title": "Active",
+  "type": "boolean"
+}

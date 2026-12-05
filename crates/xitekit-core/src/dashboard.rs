@@ -47,7 +47,7 @@ use serde::ser::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::access::{Gate, Gated, Permissions, gate_builders};
-use crate::common::{Badge, Href, LocalHref, SchemaVersion, is_endpoint};
+use crate::common::{Badge, LocalHref, SchemaVersion, is_endpoint};
 use crate::money::{Currency, Money, parse_amount};
 use crate::number::{Figure, SafeInt, figure, int_or_string, parse_canonical_decimal};
 use crate::query::Date;
@@ -871,8 +871,8 @@ pub struct StatWidget {
     pub source: StatSource,
     /// Icon token.
     pub icon: Option<String>,
-    /// Link of the card; never on a `link` stat.
-    pub href: Option<Href>,
+    /// Link of the card, a same-origin [`LocalHref`] (D68); never on a `link` stat.
+    pub href: Option<LocalHref>,
 }
 
 impl StatWidget {
@@ -908,7 +908,7 @@ struct StatOut<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     icon: Option<&'a String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    href: Option<&'a Href>,
+    href: Option<&'a LocalHref>,
 }
 
 impl Serialize for StatWidget {
@@ -950,7 +950,7 @@ impl<'de> Deserialize<'de> for StatWidget {
         let label: String =
             take(&mut map, "label")?.ok_or_else(|| D::Error::missing_field("label"))?;
         let icon: Option<String> = take(&mut map, "icon")?;
-        let href: Option<Href> = take(&mut map, "href")?;
+        let href: Option<LocalHref> = take(&mut map, "href")?;
         let url: Option<String> = take(&mut map, "url")?;
         let source = match (url, map.contains_key("value")) {
             (Some(_), true) => {
@@ -1309,9 +1309,9 @@ impl Widget {
         self
     }
 
-    /// Link of a stat card.
+    /// Link of a stat card, a same-origin target (D68).
     #[must_use]
-    pub fn href(mut self, href: impl Into<Href>) -> Self {
+    pub fn href(mut self, href: impl Into<LocalHref>) -> Self {
         if let Some(stat) = self.stat_mut("href") {
             stat.href = Some(href.into());
         }

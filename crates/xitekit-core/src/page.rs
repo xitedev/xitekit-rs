@@ -356,7 +356,7 @@ impl Page {
         };
         // D33, like Inertia's always-prop: the error bag goes with every partial reload, `{}`
         // when there are no errors.
-        let errors = Some(self.sent_errors().unwrap_or_default());
+        let errors = self.sent_errors().unwrap_or_default();
         let partial = PartialProps { data, errors };
         match partial.problem() {
             Some(problem) => Err(InvalidPage(problem)),
@@ -487,15 +487,15 @@ impl<'de> Deserialize<'de> for Page {
 }
 
 /// Props of a partial reload of a `Xitekit` page (`page.schema.json#/$defs/partialProps`):
-/// `data` (the rows of a table page) and/or `errors`, at least one, nothing else. `schema` and
-/// `xk` are not sent.
+/// `errors` always (`{}` without errors, D68) and `data` (the rows of a table page) when
+/// reloaded, nothing else. `schema` and `xk` are not sent.
 ///
 /// Built from the full page with [`Page::partial`], so the rows pass the same checks as on a
 /// full visit; reading one checks the error bag and the rows.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PartialProps {
     data: Option<TableData>,
-    errors: Option<PageErrors>,
+    errors: PageErrors,
 }
 
 impl PartialProps {
@@ -505,17 +505,14 @@ impl PartialProps {
         self.data.as_ref()
     }
 
-    /// The error bag, when reloaded.
+    /// The error bag, `{}` without errors.
     #[must_use]
-    pub fn errors(&self) -> Option<&PageErrors> {
-        self.errors.as_ref()
+    pub fn errors(&self) -> &PageErrors {
+        &self.errors
     }
 
     fn problem(&self) -> Option<String> {
-        if self.data.is_none() && self.errors.is_none() {
-            return Some("a partial reload carries `data` or `errors`".into());
-        }
-        self.errors.as_ref().and_then(errors_problem)
+        errors_problem(&self.errors)
     }
 }
 
@@ -523,8 +520,7 @@ impl PartialProps {
 struct PartialOut<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     data: Option<&'a TableData>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    errors: Option<&'a PageErrors>,
+    errors: &'a PageErrors,
 }
 
 #[derive(Deserialize)]
@@ -532,8 +528,7 @@ struct PartialOut<'a> {
 struct PartialIn {
     #[serde(default)]
     data: Option<TableData>,
-    #[serde(default)]
-    errors: Option<PageErrors>,
+    errors: PageErrors,
 }
 
 impl Serialize for PartialProps {
@@ -543,7 +538,7 @@ impl Serialize for PartialProps {
         }
         PartialOut {
             data: self.data.as_ref(),
-            errors: self.errors.as_ref(),
+            errors: &self.errors,
         }
         .serialize(serializer)
     }

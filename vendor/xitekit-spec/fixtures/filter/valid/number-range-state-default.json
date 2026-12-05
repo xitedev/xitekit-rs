@@ -1,0 +1,10 @@
+{
+  "default": {
+    "from": 1,
+    "to": "5.5"
+  },
+  "name": "qty",
+  "state": "range",
+  "title": "Quantity",
+  "type": "number"
+}

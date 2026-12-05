@@ -1,0 +1,37 @@
+{
+  "kind": "diff",
+  "labels": {
+    "brand_id": "Brand",
+    "name": "Name",
+    "phone": "Phone",
+    "price": "Price",
+    "weight": "Weight"
+  },
+  "masked": [
+    "phone"
+  ],
+  "old": {
+    "brand_id": 3,
+    "name": "Alpha Widget",
+    "phone": "•••• •• 4567",
+    "price": {
+      "amount": "12.50",
+      "currency": "USD"
+    }
+  },
+  "properties": {
+    "brand_id": 4,
+    "name": "Alpha Widget v2",
+    "phone": "•••• •• 4567",
+    "price": {
+      "amount": "13.00",
+      "currency": "USD"
+    },
+    "weight": 1.25
+  },
+  "resolvers": {
+    "brand_id": {
+      "label": "Brand"
+    }
+  }
+}

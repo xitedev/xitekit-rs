@@ -1535,12 +1535,9 @@ fn dashboard_rules_of_the_current_spec() {
     }
 }
 
-/// Integer `min`/`max`/`step` are JSON numbers. Round 2 S4: fractional bounds fail closed in
-/// both directions until the spec types them (`field.schema.json` at the pin says `number`, D19
-/// says decimal strings only for dashboard stats; spec open question 10), so nothing emitted
-/// here is invalid against the pinned schema.
+/// Integer `min`/`max`/`step` are JSON numbers; fractions are canonical decimal strings (D68).
 #[test]
-fn number_bounds_follow_d19() {
+fn number_bounds_follow_d68() {
     use rust_decimal::Decimal;
     use xitekit_core::number::Figure;
 
@@ -1563,20 +1560,37 @@ fn number_bounds_follow_d19() {
     assert_eq!(integral["max"], json!(128));
     assert_valid("field", None, &integral);
 
-    // Fractions fail closed when built (the pilot's `step 0.01`) ...
+    // Fractions are decimal strings, in both directions.
+    let price = Field::number("price")
+        .min(0)
+        .max(Decimal::new(999_999, 2))
+        .step(Decimal::new(1, 2));
+    let json = to_json(&price);
+    assert_eq!(
+        (
+            json["min"].clone(),
+            json["max"].clone(),
+            json["step"].clone()
+        ),
+        (json!(0), json!("9999.99"), json!("0.01"))
+    );
+    assert_valid("field", None, &json);
+    let read: Field = serde_json::from_value(json.clone()).unwrap();
+    assert_eq!(to_json(&read), json);
+    let negative = to_json(&Field::number("t").min(Decimal::new(-25, 1)));
+    assert_eq!(negative["min"], json!("-2.5"));
+    assert_valid("field", None, &negative);
     for field in [
-        Field::number("price").step(Figure::try_from(Decimal::new(1, 2)).unwrap()),
-        Field::number("price").min(Figure::try_from(Decimal::new(5, 1)).unwrap()),
-        Field::number("price").max(Figure::try_from(Decimal::new(-25, 1)).unwrap()),
+        Field::number("price").step(Decimal::new(-1, 2)),
+        Field::number("price").step(Decimal::ZERO),
+        Field::number("price").max(Decimal::from(9_007_199_254_740_992_i64)),
     ] {
-        let error = serde_json::to_value(&field).unwrap_err().to_string();
-        assert!(error.contains("open question 10"), "{error}");
+        assert!(serde_json::to_value(&field).is_err(), "{field:?}");
         let form = Form::new("f", "/_xk/form/f").field(field);
         assert!(serde_json::to_value(&form).is_err());
     }
-    // ... and when read, in either encoding.
+    // Non-canonical or fractional numbers are refused when read.
     for bad in [
-        json!("0.5"),
         json!(0.5),
         json!("1.50"),
         json!("2"),

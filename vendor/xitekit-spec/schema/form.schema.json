@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.5.0-alpha.10/schema/form.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.0/schema/form.schema.json",
   "title": "Form",
   "description": "Form schema (§4, §8.6, §8.15). `model` is optional: without it the form creates or submits a standalone payload (auth, profile, filters). Auth and profile pages are ordinary `kind: \"form\"` forms with an optional `preset` (`auth.*`, `profile.*`); there is no separate auth kind. Values for fields the schema does not contain are ignored on fill and save (allowlist, §6a.6).",
   "type": "object",
@@ -251,7 +251,7 @@
           }
         },
         "back": {
-          "description": "Explicit back link of the page. A display link (`common.schema.json#/$defs/href`), which may leave the app like a breadcrumb; narrowing it to `localHref` is open question 13 and would be breaking (D46).",
+          "description": "Explicit back link of the page: a same-origin `localHref` (D68; was a display link, D46). `null` hides it.",
           "anyOf": [
             {
               "type": "object",
@@ -260,7 +260,7 @@
               ],
               "properties": {
                 "href": {
-                  "$ref": "common.schema.json#/$defs/href"
+                  "$ref": "common.schema.json#/$defs/localHref"
                 }
               },
               "additionalProperties": false

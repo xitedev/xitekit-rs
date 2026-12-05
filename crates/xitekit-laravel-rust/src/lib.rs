@@ -146,7 +146,7 @@ pub fn render(page: Page) -> inertia::Page {
         .errors
         .as_ref()
         .and_then(|_| page.partial(&["errors"]).ok())
-        .and_then(|partial| partial.errors().cloned());
+        .map(|partial| partial.errors().clone());
     let mut page = page;
     if errors.is_some() {
         page.errors = None;

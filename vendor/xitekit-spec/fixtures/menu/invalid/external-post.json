@@ -1,0 +1,10 @@
+[
+  {
+    "external": true,
+    "href": "https://docs.example.com",
+    "id": "docs",
+    "method": "post",
+    "title": "Docs",
+    "type": "item"
+  }
+]

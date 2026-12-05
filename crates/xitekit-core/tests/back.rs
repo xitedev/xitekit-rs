@@ -34,13 +34,23 @@ fn form() -> Form {
 
 #[test]
 fn back_links_follow_the_href_rule() {
-    for href in [
-        "/admin/items",
-        "/admin/items?page=2#top",
-        "https://example.test/x",
-    ] {
+    for href in ["/admin/items", "/admin/items?page=2#top"] {
         let back = Back::parse(href).expect(href);
         assert_eq!(serde_json::to_value(&back).unwrap(), json!({"href": href}));
+    }
+    // D68: a back link stays in the app.
+    for href in [
+        "https://example.test/x",
+        "mailto:a@example.test",
+        "?page=2",
+        "#top",
+        "#",
+    ] {
+        assert!(Back::parse(href).is_err(), "{href:?}");
+        assert!(
+            serde_json::from_value::<Back>(json!({"href": href})).is_err(),
+            "{href:?}"
+        );
     }
     for href in HOSTILE {
         assert!(Back::parse(*href).is_err(), "{href:?}");

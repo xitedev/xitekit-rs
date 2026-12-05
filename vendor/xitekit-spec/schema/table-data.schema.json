@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.5.0-alpha.10/schema/table-data.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.0/schema/table-data.schema.json",
   "title": "TableData",
   "description": "Table data props `table.rows` and `table.meta` (§2.1), reloaded with Inertia partial reloads. Cells are structured JSON; there is no raw HTML anywhere (§8.2).",
   "type": "object",
@@ -74,12 +74,17 @@
         "v": {
           "anyOf": [
             {
-              "type": [
-                "string",
-                "integer",
-                "number",
-                "boolean",
-                "null"
+              "anyOf": [
+                {
+                  "type": [
+                    "string",
+                    "boolean",
+                    "null"
+                  ]
+                },
+                {
+                  "$ref": "common.schema.json#/$defs/safeInteger"
+                }
               ]
             },
             {
@@ -91,11 +96,16 @@
             {
               "type": "array",
               "items": {
-                "type": [
-                  "string",
-                  "integer",
-                  "number",
-                  "boolean"
+                "anyOf": [
+                  {
+                    "type": [
+                      "string",
+                      "boolean"
+                    ]
+                  },
+                  {
+                    "$ref": "common.schema.json#/$defs/safeInteger"
+                  }
                 ]
               }
             }
@@ -390,7 +400,7 @@
           "$ref": "search.schema.json#/$defs/state"
         },
         "filters": {
-          "description": "Applied filters by name, in their typed state (D38), the shape of a filter `default`: `true`/`false` for a `boolean` filter without `options`; the declared option `value` with its type for a filter with `options`; JSON integers within `safeInteger` for `number` and `number_range` (fractional or larger values: open question 10); strings for `date`, `date_range` and `text` (trimmed); strings exactly as sent for `async_select` (`filter[owner]=12` is `\"12\"`), a list for `multiple`. A default the server applied is reported (D36); a blank filter is absent (D37).",
+          "description": "Applied filters by name, in their typed state (D38), the shape of a filter `default`: `true`/`false` for a `boolean` filter without `options`; the declared option `value` with its type for a filter with `options`; safe integers, or decimal strings for fractional values, for `number` and `number_range` (D68 (1)); strings for `date`, `date_range` and `text` (trimmed); strings exactly as sent for `async_select` (`filter[owner]=12` is `\"12\"`), a list for `multiple`. A default the server applied is reported (D36); a blank filter is absent (D37).",
           "type": "object",
           "propertyNames": {
             "$ref": "common.schema.json#/$defs/name"

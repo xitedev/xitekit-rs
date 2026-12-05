@@ -1,0 +1,22 @@
+{
+  "attrs": {},
+  "class": "",
+  "dependsOn": [],
+  "disabled": false,
+  "help": "Shown in lists.",
+  "inputType": "number",
+  "label": "Price",
+  "max": "9999.99",
+  "min": 0,
+  "name": "price",
+  "placeholder": null,
+  "prepend": null,
+  "readonly": false,
+  "required": true,
+  "rules": [],
+  "size": 6,
+  "step": 0.01,
+  "translatable": null,
+  "type": "text",
+  "visible": true
+}

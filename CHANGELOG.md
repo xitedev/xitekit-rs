@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+### Breaking (spec 0.6.0-alpha.0, D68)
+
+- Pinned to spec `0.6.0-alpha.0` (`3114223`).
+- Links: `Back::href`, `Breadcrumb::href`, `Brand::href` and the stat card `href` are
+  `LocalHref` (`Back::new`, `Back::parse`, `Breadcrumb::link`, `Layout::brand` and
+  `Widget::href` take one; `Back::parse` returns `InvalidLocalHref`). A `MenuItem` whose
+  `href` is not a same-origin target must be `MenuItem::external()`, and an external item
+  cannot use `post`; both are checked when serialized and read.
+- `PartialProps::errors` returns `&PageErrors`: a partial reload always carries `errors`, and
+  one without it no longer reads.
+- Text field `min`, `max` and `step` take a canonical decimal string for a fraction
+  (`impl From<Decimal> for Bound`); a step is positive. They no longer fail as "open question
+  10".
+- `MenuItem` has hand-written `Serialize` / `Deserialize` and a new `MenuItem::problem`. A
+  `"#"` placeholder item now fails: make it a `MenuGroup`.
+- A filter `default` that does not fit the filter is refused when read too, not only when
+  sent, and a present `options` list is authoritative whatever the filter type (D36, D68).
+- Field `min` / `max` / `step` exist on `text`, `money` and `datetime` fields only.
+- Already enforced here and now machine-checked by the spec: safe-integer wire numbers, unique
+  input, filter and command names, at most 500 reorder keys. Decimal strings longer than 28
+  significant digits do not fit `Decimal` and are refused.
+
 ### Added (spec 0.5.0-alpha.8 to 0.5.0-alpha.10, D65–D67)
 
 - Pinned to spec `0.5.0-alpha.10` (`1345302`).

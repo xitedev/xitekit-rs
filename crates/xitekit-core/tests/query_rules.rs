@@ -206,12 +206,11 @@ fn invalid_filter_defaults_fail_the_schema() {
         let error = with(filter).expect_err(&json.to_string()).to_string();
         assert!(error.contains("D36"), "{error}");
     }
-    // A reader accepts it: the rule is the server's (D36), not the schema's.
-    let filter: Filter = serde_json::from_value(json!({
+    // D68: the spec checks it too, so a reader refuses it.
+    let read = serde_json::from_value::<Filter>(json!({
         "name": "s", "type": "select", "options": [{"value": "a", "label": "A"}], "default": "z"
-    }))
-    .unwrap();
-    assert_eq!(filter.name, "s");
+    }));
+    assert!(read.unwrap_err().to_string().contains("D36"));
 }
 
 /// D37: blank values in every shape, the order blank test → trim → control check, and
@@ -297,7 +296,7 @@ fn invalid_filters_give_the_query_without_them() {
     assert_eq!(errors["filter.status"], "Status: invalid value.");
     let page = Page::table(table, TableData::new(Vec::new(), query.meta(0))).query_errors(&query);
     let partial = page.partial(&["data"]).unwrap();
-    assert_eq!(partial.errors().unwrap(), &errors);
+    assert_eq!(partial.errors(), &errors);
     let json = serde_json::to_value(&partial).unwrap();
     assert_valid("page", Some("partialProps"), &json);
     // A query without invalid values adds nothing.

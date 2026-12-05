@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.5.0-alpha.10/schema/menu.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.0/schema/menu.schema.json",
   "title": "Menu",
   "description": "`shared.xk.menu` (§8.4): the menu tree after the server ran canSee, canSeeWhen and badge callbacks. An entry the actor may not see is absent.",
   "type": "array",
@@ -45,7 +45,7 @@
           "$ref": "common.schema.json#/$defs/icon"
         },
         "href": {
-          "description": "URL; a named route is resolved by the server.",
+          "description": "URL; a named route is resolved by the server. Without `external: true` a same-origin `localHref`; with it any display link (`href`: `https:`, `mailto:`, `tel:` too), D68.",
           "$ref": "common.schema.json#/$defs/href"
         },
         "external": {
@@ -83,7 +83,55 @@
           }
         }
       },
-      "additionalProperties": false
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "description": "D68: a menu link leaves the app only when it says so with `external: true`.",
+          "if": {
+            "type": "object",
+            "not": {
+              "required": [
+                "external"
+              ],
+              "properties": {
+                "external": {
+                  "const": true
+                }
+              }
+            }
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "href": {
+                "$ref": "common.schema.json#/$defs/localHref"
+              }
+            }
+          }
+        },
+        {
+          "description": "D68: an external link is a plain `get` anchor, never a POST or an Inertia visit.",
+          "if": {
+            "type": "object",
+            "required": [
+              "external"
+            ],
+            "properties": {
+              "external": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "method": {
+                "const": "get"
+              }
+            }
+          }
+        }
+      ]
     },
     "group": {
       "title": "MenuGroup",

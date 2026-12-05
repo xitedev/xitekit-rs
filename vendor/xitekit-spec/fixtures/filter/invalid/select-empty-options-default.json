@@ -1,0 +1,8 @@
+{
+  "default": "zzz",
+  "name": "status",
+  "options": [],
+  "state": "scalar",
+  "title": "Status",
+  "type": "select"
+}

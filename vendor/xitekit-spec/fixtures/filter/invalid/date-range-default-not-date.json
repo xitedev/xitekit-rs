@@ -1,0 +1,9 @@
+{
+  "default": {
+    "from": "not-a-date"
+  },
+  "name": "createdAt",
+  "state": "range",
+  "strategy": "range",
+  "type": "date_range"
+}

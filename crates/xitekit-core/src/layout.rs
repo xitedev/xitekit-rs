@@ -27,9 +27,9 @@ pub struct Brand {
     /// Logo URL.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub logo: Option<Href>,
-    /// Home link.
+    /// Home link, a same-origin [`LocalHref`](crate::LocalHref) (D68).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub href: Option<Href>,
+    pub href: Option<crate::LocalHref>,
 }
 
 /// Topbar item.
@@ -170,7 +170,7 @@ impl Layout {
 
     /// Brand title and home link.
     #[must_use]
-    pub fn brand(mut self, title: impl Into<String>, href: impl Into<Href>) -> Self {
+    pub fn brand(mut self, title: impl Into<String>, href: impl Into<crate::LocalHref>) -> Self {
         self.brand = Some(Brand {
             title: title.into(),
             logo: None,

@@ -1,0 +1,20 @@
+{
+  "default": [
+    "draft"
+  ],
+  "multiple": true,
+  "name": "status",
+  "options": [
+    {
+      "label": "Draft",
+      "value": "draft"
+    },
+    {
+      "label": "Published",
+      "value": "published"
+    }
+  ],
+  "state": "list",
+  "strategy": "in",
+  "type": "select"
+}
