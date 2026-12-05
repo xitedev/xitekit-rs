@@ -735,12 +735,51 @@ impl SavedModel {
             updated_at: None,
         }
     }
+
+    /// The new optimistic-lock token, a UTC instant such as `2026-01-31T12:00:00Z`.
+    #[must_use]
+    pub fn updated_at(mut self, instant: impl Into<String>) -> Self {
+        self.updated_at = Some(instant.into());
+        self
+    }
+}
+
+/// Longest `common.schema.json#/$defs/plainText`, in characters.
+const MAX_PLAIN_TEXT: usize = 4000;
+
+/// Whether `value` is a `common.schema.json#/$defs/instant`: `YYYY-MM-DDTHH:MM:SSZ`.
+fn is_instant(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    bytes.len() == 20
+        && bytes.iter().enumerate().all(|(at, byte)| match at {
+            4 | 7 => *byte == b'-',
+            10 => *byte == b'T',
+            13 | 16 => *byte == b':',
+            19 => *byte == b'Z',
+            _ => byte.is_ascii_digit(),
+        })
 }
 
 /// Answer of a successful save to a JSON client (`form.schema.json#/$defs/saveResponse`).
-/// `redirect` is a same-origin [`LocalHref`](crate::LocalHref).
+/// `redirect` is a same-origin [`LocalHref`](crate::LocalHref). Checked both ways
+/// ([`SaveResponse::problem`]): `message` and the model `label` are plain text of at most 4000
+/// characters, `updatedAt` is a UTC instant (`2026-01-31T12:00:00Z`).
+///
+/// ```
+/// use xitekit_core::{SaveResponse, SaveStatus, SavedModel};
+///
+/// let saved = SaveResponse::new(SaveStatus::Updated)
+///     .message("Saved.")
+///     .model(SavedModel::new(12, "Item 12").updated_at("2026-01-31T12:00:00Z"))
+///     .redirect("/admin/items/12");
+/// assert_eq!(serde_json::to_value(&saved).unwrap()["model"]["updatedAt"], "2026-01-31T12:00:00Z");
+/// let late = SaveResponse::new(SaveStatus::Updated)
+///     .model(SavedModel::new(12, "Item 12").updated_at("2026-01-31 12:00"));
+/// assert!(serde_json::to_value(&late).is_err());
+/// ```
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+// `remote = "Self"`: the derives become inherent functions wrapped by the checked impls below.
+#[serde(remote = "Self", rename_all = "camelCase", deny_unknown_fields)]
 #[non_exhaustive]
 pub struct SaveResponse {
     /// What happened.
@@ -787,5 +826,52 @@ impl SaveResponse {
     pub fn redirect(mut self, href: impl Into<crate::LocalHref>) -> Self {
         self.redirect = Some(href.into());
         self
+    }
+
+    /// Why this answer breaks `saveResponse`, if it does: a `message` or model `label` longer
+    /// than 4000 characters, an `updatedAt` that is not a UTC instant, an invalid model key.
+    /// (`redirect` is checked as a [`LocalHref`](crate::LocalHref) when serialized.)
+    #[must_use]
+    pub fn problem(&self) -> Option<String> {
+        if self
+            .message
+            .as_ref()
+            .is_some_and(|message| message.chars().count() > MAX_PLAIN_TEXT)
+        {
+            return Some("save `message` is longer than 4000 characters".into());
+        }
+        let model = self.model.as_ref()?;
+        if let Some(problem) = model.key.problem() {
+            return Some(problem);
+        }
+        if model.label.chars().count() > MAX_PLAIN_TEXT {
+            return Some("saved model `label` is longer than 4000 characters".into());
+        }
+        match &model.updated_at {
+            Some(instant) if !is_instant(instant) => Some(format!(
+                "saved model `updatedAt` `{}` is not a UTC instant (YYYY-MM-DDTHH:MM:SSZ)",
+                instant.escape_debug()
+            )),
+            _ => None,
+        }
+    }
+}
+
+impl Serialize for SaveResponse {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if let Some(problem) = self.problem() {
+            return Err(serde::ser::Error::custom(problem));
+        }
+        SaveResponse::serialize(self, serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for SaveResponse {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let response = SaveResponse::deserialize(deserializer)?;
+        match response.problem() {
+            Some(problem) => Err(serde::de::Error::custom(problem)),
+            None => Ok(response),
+        }
     }
 }
