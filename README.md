@@ -5,8 +5,8 @@ Rust backend for xitekit: table and form builder for Laravel for Rust and Inerti
 Status: pre-alpha. The crates are not stable and are not published (`publish = false`); use them
 as git dependencies pinned to a commit.
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.5.0-alpha.3`, pinned in
-  [`spec.lock`](spec.lock) to commit `2d2743e` on the spec's `main` (decisions D35–D60).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.5.0-alpha.4`, pinned in
+  [`spec.lock`](spec.lock) to commit `1074264` on the spec's `main` (decisions D35–D61).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -440,7 +440,10 @@ the table **as the actor sees it** (call it after `authorize`), with `table_quer
   renderer sends it; the applied state in `meta.filters` is `true` / `false`, D38; `0` matches
   false only, never NULL, also on a `nullable` filter, D35), typed per filter
   (`FilterInput`: text, a decimal number (an integral one must be a safe integer, |n| <=
-  2^53 − 1, D19), a `Date`, the matching option value, lists, ranges);
+  2^53 − 1, D19), a `Date`, the matching option value, lists, ranges). No value means NULL on any
+  filter type (D61): `nullable` adds no value, so the `exact`, `prefix`, `in` and `range`
+  strategies never match NULL; a "not set" choice is a declared option (`none`) with
+  `strategy: "custom"`, which the application's scope turns into `IS NULL`;
 - everything it does not apply goes to `ignored` (`meta.ignored`) with the spec's reason
   (Q13): `unknown` (no such column or filter, a hidden one, the legacy `filter=a:1;b:2`; a
   hidden filter named by a key of a visible column, its name or its `filterable_by` key, gets

@@ -156,7 +156,9 @@ pub struct Filter {
     /// Options can be searched.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub searchable: Option<bool>,
-    /// `null` is a value.
+    /// The underlying value can be NULL (D61). No wire value and no option: the declared
+    /// comparisons never match NULL, and a "not set" choice is a declared option handled with
+    /// `strategy: "custom"`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub nullable: Option<bool>,
     /// Prefill the create form with this filter's value.
@@ -383,7 +385,11 @@ impl Filter {
         self
     }
 
-    /// The filter can be cleared (`nullable: true`, a UI hint).
+    /// The underlying value can be NULL (`nullable: true`, D61). It adds no value or option: the
+    /// `exact`, `prefix`, `in` and `range` strategies never match a NULL row, which appears only
+    /// while the filter is not applied. For a "not set" choice declare an option (for example
+    /// `none`) and use `strategy: "custom"`. On a `boolean` filter it also turns off the
+    /// two-state switch (D35).
     #[must_use]
     pub fn nullable(mut self) -> Self {
         self.nullable = Some(true);

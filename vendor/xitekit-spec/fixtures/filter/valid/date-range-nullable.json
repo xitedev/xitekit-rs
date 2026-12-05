@@ -1,0 +1,7 @@
+{
+  "name": "createdAt",
+  "nullable": true,
+  "state": "range",
+  "strategy": "range",
+  "type": "date_range"
+}

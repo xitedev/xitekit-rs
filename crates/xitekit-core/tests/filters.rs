@@ -1612,3 +1612,57 @@ fn modal_form_loads_follow_d59() {
     assert_valid("common", Some("formRef"), &to_json(&with));
     assert!(serde_json::to_value(FormRef::new("x").endpoint("https://evil.test/f")).is_err());
 }
+
+/// D61: `nullable` adds no value or option on any filter type; a "not set" choice is a
+/// declared option with `strategy: "custom"`, applied like any other value.
+#[test]
+fn nullable_filters_follow_d61() {
+    use xitekit_core::{FilterState, FilterStrategy};
+
+    let fixture = |rel: &str| read_json(&spec_dir().join("fixtures/filter/valid").join(rel));
+    let category = Filter::select("category")
+        .title("Category")
+        .options([
+            SelectOption::new("hardware", "Hardware"),
+            SelectOption::new("software", "Software"),
+            SelectOption::new("none", "Not set"),
+        ])
+        .state(FilterState::Scalar)
+        .strategy(FilterStrategy::Custom)
+        .nullable()
+        .default_value(FilterValue::Scalar(Scalar::from("none")));
+    assert_eq!(to_json(&category), fixture("select-nullable-not-set.json"));
+    let status = Filter::select("status")
+        .options([
+            SelectOption::new("draft", "Draft"),
+            SelectOption::new("published", "Published"),
+        ])
+        .multiple()
+        .strategy(FilterStrategy::In)
+        .nullable();
+    assert_eq!(to_json(&status), fixture("multi-select-nullable.json"));
+    assert_eq!(
+        to_json(&Filter::date_range("createdAt").nullable()),
+        fixture("date-range-nullable.json")
+    );
+
+    // The "not set" option is a value like any other (the default here); a blank parameter
+    // means "not applied", never NULL.
+    let table = || {
+        Table::new("items")
+            .column(Column::text("name"))
+            .filter(category.clone())
+    };
+    let query = TableQuery::parse(&table(), "").unwrap();
+    assert_eq!(
+        query.filter("category"),
+        Some(&FilterInput::Choice(Scalar::from("none")))
+    );
+    let query = TableQuery::parse(&table(), "filter[category]=").unwrap();
+    assert!(query.filter("category").is_none());
+    let query = TableQuery::parse(&table(), "filter[category]=hardware").unwrap();
+    assert_eq!(
+        query.filter("category"),
+        Some(&FilterInput::Choice(Scalar::from("hardware")))
+    );
+}
