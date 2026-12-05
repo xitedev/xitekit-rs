@@ -20,6 +20,9 @@ fn to_json<T: serde::Serialize>(value: &T) -> Value {
     serde_json::to_value(value).expect("serializes")
 }
 
+/// A synthetic password that must never come back.
+const SUBMITTED: &str = "Synthetic-Pass-4417";
+
 /// The version the page fixtures carry.
 const FIXTURE_VERSION: &str = "c32b8e4965f418ad16eaebba1d4e960f";
 
@@ -66,12 +69,12 @@ fn throttled_login_page_is_the_spec_fixture() {
     assert_eq!(built["props"]["schema"]["values"]["password"], "");
 
     // A password value never goes out with the throttled page either (D20, D26).
-    let echoed = Page::form(auth::login().value("password", "Synthetic-Pass-4417"))
+    let echoed = Page::form(auth::login().value("password", SUBMITTED))
         .shared(SharedProps::guest("en"))
         .errors([("email".to_owned(), message.to_owned())].into());
     let error = echoed.to_props().unwrap_err().to_string();
     assert!(error.contains("D20"), "{error}");
-    assert!(!error.contains("Synthetic-Pass-4417"), "{error}");
+    assert!(!error.contains(SUBMITTED), "{error}");
 }
 
 /// D26: the body of a 429 is exactly `{message}` (`errorBody`), here the spec fixture.
