@@ -294,6 +294,7 @@ const REQUIRED_ROUNDTRIP: &[&str] = &[
     "table/defs/reorderRequest/valid/up.json",
     // Spec 0.3.0-alpha.2 (D35–D53).
     "filter/valid/boolean-nullable.json",
+    // Spec 0.5.0-alpha.4 (D61) and 0.5.0-alpha.5 (D62).
     "filter/valid/select-nullable-not-set.json",
     "filter/valid/multi-select-nullable.json",
     "filter/valid/date-range-nullable.json",
