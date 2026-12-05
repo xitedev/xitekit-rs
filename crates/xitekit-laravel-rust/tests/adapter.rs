@@ -449,6 +449,11 @@ async fn command(request: Request) -> xitekit_laravel_rust::Answer {
     xitekit_laravel_rust::command_answer(&request, CommandResponse::new().toast(toast), "/things")
 }
 
+async fn command_redirect_off_site(request: Request) -> xitekit_laravel_rust::Answer {
+    let answer = CommandResponse::new().redirect("/\\evil.example/things");
+    xitekit_laravel_rust::command_answer(&request, answer, "/things")
+}
+
 async fn command_off_site(request: Request) -> xitekit_laravel_rust::Answer {
     xitekit_laravel_rust::command_answer(&request, CommandResponse::new(), "https://evil.example")
 }
@@ -469,6 +474,11 @@ fn answer_routes(route: &mut Router) {
         });
     // Without `PageForm`: an Inertia visit has nowhere safe to go back to.
     route.post("/_xk/form/bare", save_full);
+    route.post("/_xk/form/bare-off-site", save_off_site);
+    route.post(
+        "/_xk/table/things/buttons/redirect-off-site",
+        command_redirect_off_site,
+    );
     route.post("/_xk/table/things/buttons/go", command);
     route.post("/_xk/table/things/buttons/off-site", command_off_site);
 }
@@ -524,12 +534,19 @@ async fn saves_and_commands_answer_json_clients_with_the_spec_bodies() {
     bare.assert_status(500);
     assert!(bare.header("location").is_none());
 
-    let off_site = json_client("/_xk/form/off-site").await;
-    off_site.assert_status(500);
-    assert!(!off_site.text().contains("evil"));
-    let off_site = visit("/_xk/form/off-site").await;
-    off_site.assert_status(500);
-    assert!(off_site.header("location").is_none());
+    // An off-site `redirect` is refused by the answer itself, behind `PageForm` or not.
+    for uri in [
+        "/_xk/form/off-site",
+        "/_xk/form/bare-off-site",
+        "/_xk/table/things/buttons/redirect-off-site",
+    ] {
+        let off_site = json_client(uri).await;
+        off_site.assert_status(500);
+        assert!(!off_site.text().contains("evil"), "{uri}");
+        let off_site = visit(uri).await;
+        off_site.assert_status(500);
+        assert!(off_site.header("location").is_none(), "{uri}");
+    }
 
     let done = json_client("/_xk/table/things/buttons/go").await;
     done.assert_ok();
