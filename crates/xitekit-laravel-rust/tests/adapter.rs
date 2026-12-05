@@ -1230,3 +1230,100 @@ async fn without_drop_head_prop_the_framework_head_breaks_the_page_schema() {
     assert!(data["props"]["head"].is_array());
     assert!(!support::errors("page", None, &data).is_empty());
 }
+
+/// The table of the options tests: one async filter the actor is sent (`brands`), one gated on
+/// its own (`secret_brands`), one of a hidden column (`owners`) and one of a masked column
+/// (`phones`, a table that also fails to serialize), as the actor without abilities sees it.
+fn options_table() -> Table {
+    Table::new("items")
+        .column(Column::text("name"))
+        .column(Column::text("owner").can("items.owner"))
+        .column(Column::text("phone").masked(xitekit_core::Mask::phone(4)))
+        .filter(xitekit_core::Filter::async_select("brand", "brands"))
+        .filter(xitekit_core::Filter::async_select("secret", "secret_brands").can("brands.secret"))
+        .filter(xitekit_core::Filter::async_select("owner", "owners"))
+        .filter(xitekit_core::Filter::async_select("phone", "phones"))
+        .authorize(&["nothing"][..])
+}
+
+fn options_routes(route: &mut Router) {
+    route.get(
+        "/items/options/{name}",
+        async |laravel::routing::Params(name): laravel::routing::Params<String>,
+               request: Request|
+               -> laravel::Result<Json<Value>> {
+            let table = options_table();
+            let (filter, query) = xitekit_laravel_rust::filter_options(&request, &table, &name)?;
+            Ok(Json(json!({
+                "filter": filter.name,
+                "search": query.search,
+                "limit": query.limit(),
+                "cursor": query.cursor,
+            })))
+        },
+    );
+    route.get(
+        "/unresolved/options/{name}",
+        async |laravel::routing::Params(name): laravel::routing::Params<String>,
+               request: Request|
+               -> laravel::Result<Json<Value>> {
+            // `.can(..)` never resolved: the filter counts as hidden.
+            let table = Table::new("items")
+                .column(Column::text("name"))
+                .filter(xitekit_core::Filter::async_select("brand", "brands").can("brands"));
+            let (filter, _) = xitekit_laravel_rust::filter_options(&request, &table, &name)?;
+            Ok(Json(json!({"filter": filter.name})))
+        },
+    );
+}
+
+/// Review S2: `filter_options` checks the header (D24) and the name (hidden = absent) itself,
+/// so a route outside `RequireXitekitHeader` is just as safe.
+#[laravel::test]
+async fn filter_options_checks_the_header_and_the_name_itself() {
+    let app = test_app(|_| {}, options_routes);
+    let get = |url: String| app.get(&url).header("Accept", "application/json");
+    // D24: without `X-Xitekit: 1`, 400, before the name is looked at.
+    for name in ["brands", "nope", "owners"] {
+        get(format!("/api/items/options/{name}"))
+            .await
+            .assert_status(400)
+            .assert_exact_json(json!({"message": "Bad Request"}));
+        for header in ["0", "true", "", "11"] {
+            get(format!("/api/items/options/{name}"))
+                .header("X-Xitekit", header)
+                .await
+                .assert_status(400);
+        }
+    }
+    // Unknown, gated, of a hidden column, of a masked column, a filter name instead of its
+    // options name, or unresolved: 404, all alike.
+    for url in [
+        "/api/items/options/nope",
+        "/api/items/options/secret_brands",
+        "/api/items/options/owners",
+        "/api/items/options/phones",
+        "/api/items/options/brand",
+        "/api/items/options/BRANDS",
+        "/api/unresolved/options/brands",
+    ] {
+        get(url.to_owned())
+            .header("X-Xitekit", "1")
+            .await
+            .assert_status(404)
+            .assert_exact_json(json!({"message": "Not Found"}));
+    }
+    // The sent filter: 200 with the bounded request.
+    get("/api/items/options/brands?search=%20ac%20&limit=1000&cursor=abc&q=x".to_owned())
+        .header("X-Xitekit", "1")
+        .await
+        .assert_ok()
+        .assert_exact_json(
+            json!({"filter": "brand", "search": "ac", "limit": 20, "cursor": "abc"}),
+        );
+    get("/api/items/options/brands?limit=5".to_owned())
+        .header("X-Xitekit", "1")
+        .await
+        .assert_ok()
+        .assert_exact_json(json!({"filter": "brand", "search": null, "limit": 5, "cursor": null}));
+}
