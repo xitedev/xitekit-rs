@@ -26,6 +26,10 @@
   translations in the field's locales, no fallback) and `apply_translations` (set, forget, or
   leave each locale through spatie-laravel-translatable's `Translations`; removals before sets,
   so set events carry the true old value).
+- Adapter feature `spatie-tags`: `spatie::tags::TagsField` backs a `tags` field with one
+  spatie-laravel-tags namespace in one locale: `value`, `suggestions` and `save` (D60
+  cleaning, then one transaction that resolves or creates the tags and syncs the namespace,
+  keeping tags the form did not show).
 
 ### Added (spec 0.6.0-alpha.1, D69)
 
