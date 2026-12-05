@@ -1,0 +1,260 @@
+//! Async options of filters (`options.schema.json`, §8.14, Q6, D25):
+//! `GET {endpoint}/options/{name}?search=&limit=&cursor=`.
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+use crate::common::{SelectOption, is_name};
+use crate::filter::Filter;
+use crate::serde_util::{chars_between, present};
+use crate::table::Table;
+
+/// Most items of one options page (`limit`, `options.schema.json#/$defs/request`).
+pub const MAX_OPTIONS_LIMIT: u32 = 100;
+/// Items of one page when the request names no `limit`.
+pub const DEFAULT_OPTIONS_LIMIT: u32 = 20;
+/// Longest options `search` term, in characters.
+pub const MAX_OPTIONS_SEARCH: usize = 255;
+/// Longest `cursor`, in characters.
+pub const MAX_CURSOR: usize = 512;
+/// Most `values[name]` entries read from an options request.
+pub const MAX_OPTIONS_VALUES: usize = 50;
+
+/// The query of an options request (`options.schema.json#/$defs/request`), read leniently and
+/// bounded ([`OptionsRequest::parse`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+// `remote = "Self"`: the derives become inherent functions wrapped by the checked impls below.
+#[serde(remote = "Self", rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
+pub struct OptionsRequest {
+    /// Search term (at most 255 characters).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub search: Option<String>,
+    /// Page size, 1 to 100.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u32>,
+    /// Opaque cursor from the previous page (at most 512 characters).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<String>,
+    /// Values the options depend on (`values[name]=..`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub values: Option<BTreeMap<String, serde_json::Value>>,
+}
+
+impl OptionsRequest {
+    /// Reads a raw query string (without `?`): `search` (trimmed, cut to 255 characters),
+    /// `limit` (a number outside 1..=100 or no number is [`DEFAULT_OPTIONS_LIMIT`]), `cursor`
+    /// (a longer one than 512 characters is dropped: the first page), and `values[name]` (plain
+    /// names only, at most [`MAX_OPTIONS_VALUES`]). Every other parameter, the `q=` and `page=`
+    /// of the old spelling included (Q6), is not read. No input panics.
+    ///
+    /// ```
+    /// use xitekit_core::OptionsRequest;
+    ///
+    /// let request = OptionsRequest::parse("search=acm&limit=1000&cursor=eyJpZCI6Mn0&q=x");
+    /// assert_eq!(request.search.as_deref(), Some("acm"));
+    /// assert_eq!(request.limit(), 20);
+    /// assert_eq!(request.cursor.as_deref(), Some("eyJpZCI6Mn0"));
+    /// ```
+    #[must_use]
+    pub fn parse(query: &str) -> Self {
+        let mut request = Self {
+            search: None,
+            limit: None,
+            cursor: None,
+            values: None,
+        };
+        for (name, value) in crate::query::split_query(query).take(crate::query::MAX_QUERY_PAIRS) {
+            match name.as_str() {
+                "search" => {
+                    let term: String = value.trim().chars().take(MAX_OPTIONS_SEARCH).collect();
+                    request.search = Some(term).filter(|term| !term.is_empty());
+                }
+                "limit" => {
+                    request.limit = (value.len() <= 3)
+                        .then(|| value.parse::<u32>().ok())
+                        .flatten()
+                        .filter(|limit| (1..=MAX_OPTIONS_LIMIT).contains(limit));
+                }
+                "cursor" => {
+                    request.cursor =
+                        Some(value).filter(|cursor| chars_between(cursor, 1, MAX_CURSOR));
+                }
+                _ => {
+                    let Some(key) = name
+                        .strip_prefix("values[")
+                        .and_then(|rest| rest.strip_suffix(']'))
+                        .filter(|key| is_name(key))
+                    else {
+                        continue;
+                    };
+                    let values = request.values.get_or_insert_with(BTreeMap::new);
+                    if values.len() < MAX_OPTIONS_VALUES || values.contains_key(key) {
+                        let value: String = value.chars().take(MAX_OPTIONS_SEARCH).collect();
+                        values.insert(key.to_owned(), value.into());
+                    }
+                }
+            }
+        }
+        request
+    }
+
+    /// The page size: `limit`, or [`DEFAULT_OPTIONS_LIMIT`].
+    #[must_use]
+    pub fn limit(&self) -> u32 {
+        self.limit.unwrap_or(DEFAULT_OPTIONS_LIMIT)
+    }
+
+    /// Why this request breaks the schema, if it does.
+    #[must_use]
+    pub fn problem(&self) -> Option<String> {
+        if self
+            .search
+            .as_ref()
+            .is_some_and(|search| search.chars().count() > MAX_OPTIONS_SEARCH)
+        {
+            return Some("options `search` is longer than 255 characters".into());
+        }
+        if self
+            .limit
+            .is_some_and(|limit| !(1..=MAX_OPTIONS_LIMIT).contains(&limit))
+        {
+            return Some("options `limit` is not 1 to 100".into());
+        }
+        if self
+            .cursor
+            .as_ref()
+            .is_some_and(|cursor| cursor.chars().count() > MAX_CURSOR)
+        {
+            return Some("options `cursor` is longer than 512 characters".into());
+        }
+        None
+    }
+}
+
+impl Serialize for OptionsRequest {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if let Some(problem) = self.problem() {
+            return Err(serde::ser::Error::custom(problem));
+        }
+        OptionsRequest::serialize(self, serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for OptionsRequest {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let request = OptionsRequest::deserialize(deserializer)?;
+        match request.problem() {
+            Some(problem) => Err(serde::de::Error::custom(problem)),
+            None => Ok(request),
+        }
+    }
+}
+
+/// One page of options (`options.schema.json`): items already scoped and authorized for the
+/// actor, whether more follow, and the cursor of the next page (`null` on the last).
+///
+/// ```
+/// use xitekit_core::{OptionsResponse, SelectOption};
+///
+/// let page = OptionsResponse::page([SelectOption::new(1, "Acme")], "eyJpZCI6MX0");
+/// assert_eq!(serde_json::to_value(&page).unwrap()["hasMore"], true);
+/// let last = OptionsResponse::last([]);
+/// assert_eq!(serde_json::to_string(&last).unwrap(), r#"{"items":[],"hasMore":false,"cursor":null}"#);
+/// ```
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+// `remote = "Self"`: the derives become inherent functions wrapped by the checked impls below.
+#[serde(remote = "Self", rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
+pub struct OptionsResponse {
+    /// Options.
+    pub items: Vec<SelectOption>,
+    /// More pages follow.
+    pub has_more: bool,
+    /// Cursor of the next page; `Some(None)` is `null`.
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub cursor: Option<Option<String>>,
+}
+
+impl OptionsResponse {
+    /// A page followed by more, from `cursor` on.
+    pub fn page(items: impl IntoIterator<Item = SelectOption>, cursor: impl Into<String>) -> Self {
+        Self {
+            items: items.into_iter().collect(),
+            has_more: true,
+            cursor: Some(Some(cursor.into())),
+        }
+    }
+
+    /// The last page (`hasMore: false`, `cursor: null`).
+    pub fn last(items: impl IntoIterator<Item = SelectOption>) -> Self {
+        Self {
+            items: items.into_iter().collect(),
+            has_more: false,
+            cursor: Some(None),
+        }
+    }
+
+    /// Why this page may not be sent, if it may not: a cursor longer than 512 characters, an
+    /// option value that is not a string, safe integer or boolean.
+    #[must_use]
+    pub fn problem(&self) -> Option<String> {
+        if let Some(Some(cursor)) = &self.cursor
+            && cursor.chars().count() > MAX_CURSOR
+        {
+            return Some("options `cursor` is longer than 512 characters".into());
+        }
+        self.items.iter().find_map(|option| {
+            let ok = match &option.value {
+                serde_json::Value::String(_) | serde_json::Value::Bool(_) => true,
+                serde_json::Value::Number(number) => number
+                    .as_i64()
+                    .is_some_and(|int| crate::number::SafeInt::new(int).is_some()),
+                _ => false,
+            };
+            (!ok).then(|| {
+                format!(
+                    "option value `{}` is not a string, safe integer or boolean",
+                    option.value
+                )
+            })
+        })
+    }
+}
+
+impl Serialize for OptionsResponse {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if let Some(problem) = self.problem() {
+            return Err(serde::ser::Error::custom(problem));
+        }
+        OptionsResponse::serialize(self, serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for OptionsResponse {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let response = OptionsResponse::deserialize(deserializer)?;
+        match response.problem() {
+            Some(problem) => Err(serde::de::Error::custom(problem)),
+            None => Ok(response),
+        }
+    }
+}
+
+impl Table {
+    /// The filter whose async options are named `name` (`source.options`), if the actor is
+    /// sent it: not hidden, not of a hidden or masked column. An options endpoint answers 404
+    /// for any other name, before it checks the actor's ability.
+    #[must_use]
+    pub fn options_filter(&self, name: &str) -> Option<&Filter> {
+        self.query_scope()
+            .filters
+            .into_iter()
+            .find(|filter| filter.options_name() == Some(name))
+    }
+}

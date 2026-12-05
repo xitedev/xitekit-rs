@@ -1303,3 +1303,66 @@ async fn the_items_table_filters_and_answers_invalid_values_with_422() {
         .await
         .assert_status(403);
 }
+
+/// Gap 4: async filter options (`GET {endpoint}/options/{name}`): 400 without `X-Xitekit`
+/// (D24), 404 for a name that is no filter's options, 403 for the viewer, then pages of
+/// `options.schema.json` with `search`, a bounded `limit` and `cursor`.
+#[laravel::test]
+async fn async_filter_options_follow_the_options_protocol() {
+    let app = demo();
+    let admin = user(&app, 1).await;
+    let viewer = user(&app, 2).await;
+    let url = |name: &str, query: &str| format!("/_xk/table/admin.items/options/{name}?{query}");
+    let get = |uri: String, who: &User| {
+        app.get(uri)
+            .acting_as(who)
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+    };
+
+    app.get(url("items", ""))
+        .acting_as(&admin)
+        .header("Accept", "application/json")
+        .await
+        .assert_status(400);
+    for name in ["nope", "status", "price", "item"] {
+        get(url(name, ""), &admin).await.assert_status(404);
+    }
+    get(url("items", ""), &viewer).await.assert_status(403);
+    // An unknown name is 404 for the viewer too: the scope comes before the ability.
+    get(url("nope", ""), &viewer).await.assert_status(404);
+
+    let first = get(url("items", "limit=3"), &admin).await;
+    first.assert_ok();
+    let body = first.json();
+    support::assert_valid("options", None, &body);
+    assert_eq!(body["hasMore"], true);
+    assert_eq!(body["items"].as_array().unwrap().len(), 3);
+    let cursor = body["cursor"].as_str().unwrap().to_owned();
+    let last = get(url("items", &format!("limit=3&cursor={cursor}")), &admin).await;
+    let body = last.json();
+    support::assert_valid("options", None, &body);
+    assert_eq!(
+        body,
+        json!({"items": [{"value": 1, "label": "Alpha Widget"}], "hasMore": false, "cursor": null})
+    );
+
+    let searched = get(url("items", "search=GAMMA&limit=1000&q=x&page=2"), &admin)
+        .await
+        .json();
+    support::assert_valid("options", None, &searched);
+    assert_eq!(
+        searched["items"],
+        json!([{"value": 3, "label": "Gamma Widget"}])
+    );
+
+    // The chosen option filters the table (an async value arrives as sent).
+    let visit =
+        inertia_headers(app.get(format!("{}?filter%5Bitem%5D=2", crate::pages::ITEMS_PAGE)))
+            .acting_as(&admin)
+            .await;
+    visit.assert_ok();
+    let data = &visit.json()["props"]["data"];
+    assert_eq!(data["meta"]["filters"], json!({"item": "2"}));
+    assert_eq!(data["meta"]["total"], 1);
+}

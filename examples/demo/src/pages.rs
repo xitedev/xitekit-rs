@@ -406,6 +406,11 @@ fn items_table() -> Table {
                 .multiple(),
         )
         .filter(Filter::number_range("price").title("Price"))
+        .filter(
+            Filter::async_select("item", ITEM_OPTIONS)
+                .title("Item")
+                .searchable(),
+        )
         .search(
             SearchSpec::fields(["name"])
                 .allowlist(["name"])
@@ -496,7 +501,54 @@ fn matches(query: &TableQuery, item: &Item) -> bool {
         }
         _ => true,
     };
-    words && status && in_range
+    // An async choice arrives as sent; the demo compares it with the id's decimal form.
+    let picked = match query.filter("item") {
+        Some(FilterInput::Choice(Scalar::String(id))) => *id == item.id.to_string(),
+        Some(_) => false,
+        None => true,
+    };
+    words && status && in_range && picked
+}
+
+/// The options name of the items table's `item` filter.
+pub const ITEM_OPTIONS: &str = "items";
+
+/// `GET /_xk/table/admin.items/options/{name}?search=&limit=&cursor=`: the async options of the
+/// `item` filter (§8.14). `filter_options` answers 400 without `X-Xitekit: 1` and 404 for a name
+/// that is not a filter's options; then the policy (403), then one page of items whose name
+/// contains the search term. The cursor is the offset of the next page (a real app would sign
+/// or encode a keyset position).
+pub async fn item_options(
+    Authenticated(user): Authenticated<User>,
+    Params(name): Params<String>,
+    request: Request,
+) -> laravel::Result<Json<xitekit_core::OptionsResponse>> {
+    let table = items_table().authorize(&user);
+    let (_filter, query) = xitekit_laravel_rust::filter_options(&request, &table, &name)?;
+    user.authorize(ItemPolicy::manage, ()).await?;
+    let term = query.search.as_deref().unwrap_or_default().to_lowercase();
+    let matching: Vec<&Item> = ITEMS
+        .iter()
+        .filter(|item| item.name.to_lowercase().contains(&term))
+        .collect();
+    let offset = query
+        .cursor
+        .as_deref()
+        .and_then(|cursor| cursor.parse::<usize>().ok())
+        .unwrap_or(0)
+        .min(matching.len());
+    let limit = usize::try_from(query.limit()).unwrap_or(usize::MAX);
+    let items = matching
+        .iter()
+        .skip(offset)
+        .take(limit)
+        .map(|item| xitekit_core::SelectOption::new(item.id, item.name));
+    let next = offset.saturating_add(limit);
+    Ok(Json(if next < matching.len() {
+        xitekit_core::OptionsResponse::page(items, next.to_string())
+    } else {
+        xitekit_core::OptionsResponse::last(items)
+    }))
 }
 
 /// The row command request `{rowKey}` (`command.schema.json#/$defs/buttonRequest`).

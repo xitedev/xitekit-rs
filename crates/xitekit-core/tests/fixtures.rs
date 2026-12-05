@@ -186,6 +186,8 @@ fn covering_type(fixture: &UnitFixture) -> Option<Roundtrip> {
         ("table", None) => roundtrip::<xk::Table>,
         ("filter", None) => roundtrip::<xk::Filter>,
         ("filter", Some("value")) => roundtrip::<xk::FilterValue>,
+        ("options", None) => roundtrip::<xk::OptionsResponse>,
+        ("options", Some("request")) => roundtrip::<xk::OptionsRequest>,
         ("table-data", None) => roundtrip::<xk::TableData>,
         ("validation-error", None) => roundtrip::<xk::ValidationError>,
         ("common", Some("errorBody")) => roundtrip::<xk::ErrorBody>,
@@ -286,6 +288,10 @@ const REQUIRED_ROUNDTRIP: &[&str] = &[
     "filter/defs/value/valid/range.json",
     "filter/defs/value/valid/scalar.json",
     "table/valid/minimal.json",
+    "options/valid/last.json",
+    "options/valid/page.json",
+    "options/defs/request/valid/cursor.json",
+    "options/defs/request/valid/search.json",
     "auth/valid/login-external-register.json",
     "dashboard/valid/stat-money-jpy.json",
 ];
@@ -441,6 +447,7 @@ fn types_reject_invalid_fixtures_they_can_see() {
         "field/invalid/password-",
         // Filters (§8.1): every invalid filter and filter value.
         "filter/",
+        "options/",
         "table/invalid/legacy-sort",
         "table/invalid/missing-columns",
         "table/invalid/scope-leak",

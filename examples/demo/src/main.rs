@@ -172,6 +172,8 @@ fn web(route: &mut Router) {
         route.get(pages::ITEMS_PAGE, pages::admin_items);
         route.get("/profile", pages::show_profile);
         route.get("/profile/password", pages::show_profile_password);
+        // Async options of the items table's filters (`GET {endpoint}/options/{name}`).
+        route.get("/_xk/table/admin.items/options/{name}", pages::item_options);
         // A row command posts `{rowKey}` (`buttonRequest`), not a save body.
         route.post(
             "/_xk/table/admin.items/buttons/archive",

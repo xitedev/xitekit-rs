@@ -902,7 +902,7 @@ fn bracketed(name: &str) -> Option<(&str, &str, &str)> {
 
 /// Splits a raw query string into decoded pairs (`+` is a space, `%XX` a byte, invalid
 /// UTF-8 becomes U+FFFD, a malformed escape stays as it is).
-fn split_query(query: &str) -> impl Iterator<Item = (String, String)> + '_ {
+pub(crate) fn split_query(query: &str) -> impl Iterator<Item = (String, String)> + '_ {
     query
         .strip_prefix('?')
         .unwrap_or(query)

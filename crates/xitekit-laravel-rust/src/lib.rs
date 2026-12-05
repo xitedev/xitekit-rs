@@ -232,6 +232,44 @@ pub fn table_widget_query(
     .map_err(|error| laravel::Error::new(422, InvalidTableQuery::from(error)))
 }
 
+/// The request of an async filter's options, `GET {endpoint}/options/{name}` (§8.14, D25), in
+/// the spec's order: without `X-Xitekit: 1` it is `400` (D24; [`RequireXitekitHeader`] usually
+/// answers first), and a `name` that is not the options of a filter the actor is sent (unknown,
+/// hidden, of a hidden or masked column) is `404`. Then the handler checks its own ability
+/// (403) and answers an [`xitekit_core::OptionsResponse`] of items scoped to the actor, at most
+/// [`xitekit_core::OptionsRequest::limit`] of them.
+///
+/// Returns the filter and the bounded request ([`xitekit_core::OptionsRequest::parse`]:
+/// `search`, `limit` 1..=100, `cursor`, `values[name]`).
+///
+/// ```no_run
+/// use laravel::prelude::*;
+/// use xitekit_core::{OptionsResponse, Table};
+///
+/// async fn options(Params(name): Params<String>, request: Request) -> laravel::Result<Json<OptionsResponse>> {
+///     let table = Table::new("items"); // the table as the actor sees it, authorized
+///     let (_filter, query) = xitekit_laravel_rust::filter_options(&request, &table, &name)?;
+///     // check the ability, then load at most `query.limit()` items within the actor's scope
+///     Ok(Json(OptionsResponse::last([])))
+/// }
+/// ```
+///
+/// # Errors
+///
+/// `400` without the header, `404` for an options name the actor is not sent.
+pub fn filter_options<'t>(
+    request: &Request,
+    table: &'t xitekit_core::Table,
+    name: &str,
+) -> laravel::Result<(&'t xitekit_core::Filter, xitekit_core::OptionsRequest)> {
+    if request.header(XITEKIT_HEADER).map(str::trim) != Some("1") {
+        return Err(laravel::abort_with(400, "Bad Request"));
+    }
+    let filter = table.options_filter(name).ok_or_else(not_found)?;
+    let query = xitekit_core::OptionsRequest::parse(request.uri().query().unwrap_or_default());
+    Ok((filter, query))
+}
+
 /// Register the rendering of [`InvalidTableQuery`]: `422` with the validation-error body for
 /// every request, Inertia visits included (spec S9, Q7).
 pub fn table_query_errors(errors: &mut Errors) -> &mut Errors {

@@ -715,3 +715,61 @@ fn dates() {
     assert!(Date::parse("2026-04-31").is_none());
     assert!(Date::parse("2026-01-01") < Date::parse("2026-01-02"));
 }
+
+#[test]
+fn options_requests_are_bounded_and_names_resolve_to_sent_filters() {
+    use xitekit_core::{OptionsRequest, OptionsResponse};
+
+    let request = OptionsRequest::parse(
+        "search=%20acme%20&limit=50&cursor=abc&values[brand]=1&values[a.b]=2&q=x&page=3",
+    );
+    assert_eq!(request.search.as_deref(), Some("acme"));
+    assert_eq!(request.limit(), 50);
+    assert_eq!(request.cursor.as_deref(), Some("abc"));
+    assert_eq!(request.values.as_ref().unwrap().len(), 1);
+    assert_valid("options", Some("request"), &to_json(&request));
+    for (query, limit) in [
+        ("limit=0", 20),
+        ("limit=101", 20),
+        ("limit=-1", 20),
+        ("limit=1e2", 20),
+        ("limit=100", 100),
+        ("limit=99999999999", 20),
+    ] {
+        assert_eq!(OptionsRequest::parse(query).limit(), limit, "{query}");
+    }
+    let long = "x".repeat(5000);
+    let request = OptionsRequest::parse(&format!("search={long}&cursor={long}"));
+    assert_eq!(request.search.unwrap().chars().count(), 255);
+    assert!(request.cursor.is_none());
+    let many: String = (0..500).map(|i| format!("values[v{i}]=1&")).collect();
+    assert_eq!(
+        OptionsRequest::parse(&many).values.unwrap().len(),
+        xitekit_core::MAX_OPTIONS_VALUES
+    );
+    for raw in ["%", "values[]=1", "values[=1", "=&=", "search=%FF"] {
+        let _ = OptionsRequest::parse(raw);
+    }
+
+    let long_cursor = OptionsResponse::page([], "c".repeat(513));
+    assert!(serde_json::to_value(&long_cursor).is_err());
+    let object = OptionsResponse::last([SelectOption::new(json!({"a": 1}), "A")]);
+    assert!(serde_json::to_value(&object).is_err());
+
+    // Only the options of a filter the actor is sent resolve.
+    let table = Table::new("t")
+        .column(
+            Column::text("brand")
+                .filterable_by("brand_id")
+                .can("brands"),
+        )
+        .column(Column::text("maker"))
+        .filter(Filter::async_select("brand_id", "brands"))
+        .filter(Filter::async_select("maker", "makers"))
+        .filter(Filter::async_select("owner", "owners").can("owners"))
+        .authorize(&["nothing"][..]);
+    assert!(table.options_filter("brands").is_none());
+    assert!(table.options_filter("owners").is_none());
+    assert!(table.options_filter("nope").is_none());
+    assert_eq!(table.options_filter("makers").unwrap().name, "maker");
+}

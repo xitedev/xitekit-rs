@@ -59,6 +59,7 @@ mod layout;
 mod menu;
 mod money;
 pub mod number;
+mod options;
 mod page;
 mod query;
 mod search;
@@ -100,6 +101,10 @@ pub use layout::{Brand, Layout, LayoutKind, PageChrome, TopbarItem};
 pub use menu::{Menu, MenuDivider, MenuEntry, MenuGroup, MenuItem, MenuMethod};
 pub use money::{
     Currency, ISO_4217_EDITION, InvalidMoney, MAX_PRECISION, Money, MoneyErrorKind, Phone,
+};
+pub use options::{
+    DEFAULT_OPTIONS_LIMIT, MAX_CURSOR, MAX_OPTIONS_LIMIT, MAX_OPTIONS_SEARCH, MAX_OPTIONS_VALUES,
+    OptionsRequest, OptionsResponse,
 };
 pub use page::{
     InvalidPage, Page, PageErrors, PageSchema, PartialProps, XITEKIT_COMPONENT,
