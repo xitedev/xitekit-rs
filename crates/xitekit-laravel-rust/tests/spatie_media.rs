@@ -1,0 +1,408 @@
+//! `spatie::media::MediaField`: D69 uploads saved into spatie-laravel-medialibrary collections,
+//! on SQLite with fake disks.
+
+use laravel::Application;
+use laravel::container::Inject;
+use laravel::http::client::Attachment;
+use laravel::http::{Created, Json, Request};
+use laravel::routing::{Params, Router};
+use laravel::storage::FakeDisk;
+use laravel::testing::{MakesConsoleRequests, MakesHttpRequests, TestRequest, TestResponse};
+use serde_json::{Value, json};
+use spatie_medialibrary::{Collection, MediaLibrary, ModelRef, service_provider};
+use tempfile::TempDir;
+use xitekit_core::{Field, Form, UploadResponse};
+use xitekit_laravel_rust::spatie::media::{MediaField, TEMPORARY_URL_TTL};
+use xitekit_laravel_rust::{UPLOAD_DIRECTORY, UPLOAD_TYPE_MESSAGE, Uploads};
+
+const OWNER: &str = "App\\Models\\Article";
+
+fn owner() -> ModelRef {
+    ModelRef::new(OWNER, 1)
+}
+
+fn field<'a>(library: &'a MediaLibrary, owner: &'a ModelRef, name: &'a str) -> MediaField<'a> {
+    MediaField::new(library, owner, name)
+}
+
+async fn form(library: &MediaLibrary) -> laravel::Result<Form> {
+    let owner = owner();
+    Ok(Form::new("article", "/_xk/form/article")
+        .field(
+            Field::media_gallery("photos", "photos")
+                .existing(field(library, &owner, "photos").existing().await?),
+        )
+        .field(
+            Field::file("docs", ["application/pdf", "image/png"])
+                .multiple()
+                .existing(field(library, &owner, "docs").existing().await?),
+        ))
+}
+
+fn routes(route: &mut Router) {
+    route.post(
+        "/_xk/form/article/upload/{name}",
+        async |Params(name): Params<String>,
+               library: Inject<MediaLibrary>,
+               request: Request|
+               -> laravel::Result<Created<UploadResponse>> {
+            Uploads::new("7")
+                .receive(&request, &form(&library).await?, &name)
+                .await
+        },
+    );
+    route.post(
+        "/save/{name}",
+        async |Params(name): Params<String>,
+               library: Inject<MediaLibrary>,
+               request: Request|
+               -> laravel::Result<Json<Value>> {
+            let body: Value = request.json()?;
+            let values = body["values"].as_object().cloned().unwrap_or_default();
+            let uploads = Uploads::new("7");
+            let form = form(&library).await?;
+            let Some(files) = uploads
+                .sent(&request, &form, &name, &values)
+                .await
+                .map_err(|error| xitekit_laravel_rust::invalid(&error))?
+            else {
+                return Ok(Json(json!({"untouched": true})));
+            };
+            let owner = owner();
+            let media = field(&library, &owner, &name);
+            media
+                .check(&files)
+                .map_err(|error| xitekit_laravel_rust::invalid(&error))?;
+            uploads.consume(&request, &files).await?;
+            let saved = laravel::db::transaction(async |_| media.save(&files).await).await?;
+            let items: Vec<Value> = saved
+                .iter()
+                .map(|media| json!({"id": media.id, "file_name": media.file_name}))
+                .collect();
+            Ok(Json(json!({"items": items})))
+        },
+    );
+}
+
+fn library() -> MediaLibrary {
+    let mut library = MediaLibrary::new();
+    library.config.disk = "public".into();
+    library
+        .register_collection(
+            OWNER,
+            Collection::new("photos").accepts_mime_types(["image/png"]),
+        )
+        .register_collection(
+            OWNER,
+            Collection::new("docs").accepts_mime_types(["image/png"]),
+        );
+    library
+}
+
+struct Setup {
+    _directory: TempDir,
+    app: Application,
+    uploads: FakeDisk,
+    _media: FakeDisk,
+}
+
+async fn setup() -> Setup {
+    let directory = TempDir::new().unwrap();
+    let url = format!(
+        "sqlite://{}?mode=rwc",
+        directory.path().join("app.sqlite").display()
+    );
+    let app = Application::configure()
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_env("DB_CONNECTION", "sqlite")
+        .with_env("DATABASE_URL", url)
+        .with_providers(|providers| {
+            providers.add(service_provider());
+        })
+        .with_services(|services| {
+            services.instance(library());
+        })
+        .with_errors(|errors, _| {
+            xitekit_laravel_rust::json_call_errors(errors);
+        })
+        .with_routing(|routing, _| {
+            routing.web(routes);
+        })
+        .create();
+    app.command("migrate --no-interaction")
+        .await
+        .assert_successful();
+    let (uploads, media) = app
+        .scope(async || {
+            (
+                laravel::storage::fake("local").unwrap(),
+                laravel::storage::fake("public").unwrap(),
+            )
+        })
+        .await;
+    Setup {
+        _directory: directory,
+        app,
+        uploads,
+        _media: media,
+    }
+}
+
+fn json_call(request: TestRequest) -> TestRequest {
+    request
+        .header("Accept", "application/json")
+        .header("X-Xitekit", "1")
+}
+
+async fn upload(
+    app: &Application,
+    name: &str,
+    file: Attachment,
+    from: Option<&TestResponse>,
+) -> TestResponse {
+    let mut request =
+        json_call(app.post(format!("/_xk/form/article/upload/{name}"))).attach("file", file);
+    if let Some(from) = from {
+        request = request.with_cookies_from(from);
+    }
+    let response = request.await;
+    response.assert_status(201);
+    response
+}
+
+fn token(response: &TestResponse) -> String {
+    response.json()["token"]
+        .as_str()
+        .expect("a token")
+        .to_owned()
+}
+
+async fn save(app: &Application, name: &str, value: Value, from: &TestResponse) -> TestResponse {
+    json_call(app.post(format!("/save/{name}")))
+        .header("Content-Type", "application/json")
+        .body(json!({"values": {name: value}}).to_string())
+        .with_cookies_from(from)
+        .await
+}
+
+async fn temporary_files(app: &Application, disk: &FakeDisk) -> usize {
+    use laravel::stream::TryStreamExt;
+    app.scope(async || {
+        if !disk.directory_exists(UPLOAD_DIRECTORY).await.unwrap() {
+            return 0;
+        }
+        let files: Vec<String> = disk.files(UPLOAD_DIRECTORY).try_collect().await.unwrap();
+        files.len()
+    })
+    .await
+}
+
+fn ids(response: &TestResponse) -> Vec<i64> {
+    response.json()["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .map(|item| item["id"].as_i64().expect("an id"))
+        .collect()
+}
+
+#[laravel::test]
+async fn uploads_are_attached_in_order_then_kept_removed_and_reordered() {
+    let setup = setup().await;
+    let (app, uploads) = (&setup.app, &setup.uploads);
+    let first = upload(
+        app,
+        "photos",
+        Attachment::fake_image("Sunset.png", 4, 4),
+        None,
+    )
+    .await;
+    let second = upload(
+        app,
+        "photos",
+        Attachment::fake_image("Beach.png", 4, 4),
+        Some(&first),
+    )
+    .await;
+    assert_eq!(temporary_files(app, uploads).await, 2);
+
+    let saved = save(
+        app,
+        "photos",
+        json!([{"token": token(&first)}, {"token": token(&second)}]),
+        &second,
+    )
+    .await;
+    saved.assert_ok();
+    let [sunset, beach] = ids(&saved)[..] else {
+        panic!("two media")
+    };
+    let body = saved.json();
+    let names: Vec<&str> = body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["file_name"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        names,
+        ["Sunset.png", "Beach.png"],
+        "the client's cleaned names"
+    );
+    assert_eq!(
+        temporary_files(app, uploads).await,
+        0,
+        "moved out after commit"
+    );
+
+    let third = upload(
+        app,
+        "photos",
+        Attachment::fake_image("Forest.png", 4, 4),
+        Some(&saved),
+    )
+    .await;
+    let saved = save(
+        app,
+        "photos",
+        json!([{"token": token(&third)}, {"id": beach}]),
+        &third,
+    )
+    .await;
+    saved.assert_ok();
+    let order = ids(&saved);
+    assert_eq!(order.len(), 2);
+    assert_eq!(order[1], beach, "the user's order");
+    assert!(
+        !order.contains(&sunset),
+        "an id the value no longer lists is detached"
+    );
+
+    app.scope(async || {
+        let library = laravel::resolve::<MediaLibrary>().await?;
+        let owner = owner();
+        let stored = library.get_media(&owner, "photos").await?;
+        let mut by_order = stored.clone();
+        by_order.sort_by_key(|media| media.order_column);
+        assert_eq!(
+            by_order.iter().map(|media| media.id).collect::<Vec<_>>(),
+            order
+        );
+        for media in &stored {
+            assert!(media_exists(&media.original_path, &media.disk).await);
+        }
+        let existing = field(&library, &owner, "photos").existing().await?;
+        let existing = serde_json::to_value(&existing)?;
+        assert_eq!(existing[0]["id"], json!(order[0]));
+        assert_eq!(existing[0]["name"], "Forest.png");
+        assert_eq!(existing[0]["mime"], "image/png");
+        assert!(
+            existing[0]["url"]
+                .as_str()
+                .is_some_and(|url| !url.is_empty())
+        );
+        Ok::<_, laravel::Error>(())
+    })
+    .await
+    .unwrap();
+}
+
+async fn media_exists(path: &str, disk: &str) -> bool {
+    laravel::storage::disk(disk)
+        .unwrap()
+        .exists(path)
+        .await
+        .unwrap()
+}
+
+#[laravel::test]
+async fn a_file_the_collection_refuses_is_a_422_before_the_upload_is_consumed() {
+    let setup = setup().await;
+    let app = setup.app.clone();
+    let pdf = Attachment::from_data(b"%PDF-1.4\n%synthetic\n".to_vec(), "Manual.pdf");
+    let first = upload(&app, "docs", pdf, None).await;
+    assert_eq!(first.json()["mime"], "application/pdf");
+
+    let value = json!([{"token": token(&first)}]);
+    for _ in 0..2 {
+        save(&app, "docs", value.clone(), &first)
+            .await
+            .assert_status(422)
+            .assert_exact_json(json!({
+                "message": UPLOAD_TYPE_MESSAGE,
+                "errors": {"docs.0": [UPLOAD_TYPE_MESSAGE]},
+            }));
+    }
+
+    app.scope(async || {
+        let library = laravel::resolve::<MediaLibrary>().await?;
+        assert!(library.get_media(&owner(), "docs").await?.is_empty());
+        Ok::<_, laravel::Error>(())
+    })
+    .await
+    .unwrap();
+}
+
+#[laravel::test]
+async fn temporary_urls_are_signed() {
+    let setup = setup().await;
+    let app = setup.app.clone();
+    let first = upload(
+        &app,
+        "photos",
+        Attachment::fake_image("Private.png", 4, 4),
+        None,
+    )
+    .await;
+    save(&app, "photos", json!([{"token": token(&first)}]), &first)
+        .await
+        .assert_ok();
+    app.scope(async || {
+        let library = laravel::resolve::<MediaLibrary>().await?;
+        let owner = owner();
+        let public = field(&library, &owner, "photos").existing().await?;
+        let signed = field(&library, &owner, "photos")
+            .temporary_urls(TEMPORARY_URL_TTL)
+            .existing()
+            .await?;
+        assert_ne!(public[0].url, signed[0].url);
+        let url = serde_json::to_value(&signed[0])?["url"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        assert!(url.contains("signature="), "{url}");
+        Ok::<_, laravel::Error>(())
+    })
+    .await
+    .unwrap();
+}
+
+#[laravel::test]
+async fn an_untouched_value_leaves_the_collection_alone() {
+    let setup = setup().await;
+    let app = setup.app.clone();
+    let first = upload(
+        &app,
+        "photos",
+        Attachment::fake_image("Keep.png", 4, 4),
+        None,
+    )
+    .await;
+    save(&app, "photos", json!([{"token": token(&first)}]), &first)
+        .await
+        .assert_ok();
+    json_call(app.post("/save/photos"))
+        .header("Content-Type", "application/json")
+        .body(json!({"values": {}}).to_string())
+        .with_cookies_from(&first)
+        .await
+        .assert_ok()
+        .assert_exact_json(json!({"untouched": true}));
+    app.scope(async || {
+        let library = laravel::resolve::<MediaLibrary>().await?;
+        assert_eq!(library.get_media(&owner(), "photos").await?.len(), 1);
+        Ok::<_, laravel::Error>(())
+    })
+    .await
+    .unwrap();
+}

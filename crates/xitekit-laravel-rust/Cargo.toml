@@ -17,6 +17,7 @@ serde_json.workspace = true
 sha2 = "0.11"
 # Bridges to spatie's Rust packages (`docs/spatie-packages.md`): 0.1.x, read the changelog before a bump.
 spatie-laravel-permission = { version = "0.1.3", optional = true }
+spatie-laravel-medialibrary = { version = "0.1.6", optional = true }
 
 [features]
 # Test helpers (`xitekit_laravel_rust::testing`): enable in `[dev-dependencies]`.
@@ -24,6 +25,8 @@ testing = []
 # `spatie::permission`: `PermissionSet` for spatie-laravel-permission. The application enables a
 # laravel-rust database driver (`database-sqlite` / `-postgres` / `-mysql`); none is chosen here.
 spatie-permission = ["dep:spatie-laravel-permission"]
+# `spatie::media`: `MediaField` for spatie-laravel-medialibrary (same driver note).
+spatie-media = ["dep:spatie-laravel-medialibrary"]
 
 [dev-dependencies]
 laravel-rust = { workspace = true, features = ["database-sqlite"] }
@@ -37,3 +40,7 @@ workspace = true
 [[test]]
 name = "spatie_permission"
 required-features = ["spatie-permission"]
+
+[[test]]
+name = "spatie_media"
+required-features = ["spatie-media"]
