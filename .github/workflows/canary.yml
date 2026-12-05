@@ -29,4 +29,6 @@ jobs:
           CARGO_TARGET_DIR: ${{ github.workspace }}/target
         run: bash scripts/canary.sh
       - name: Cargo.lock is unchanged
+        # Also when the canary failed: the lock must never change either way.
+        if: always()
         run: git diff --exit-code -- Cargo.lock Cargo.toml

@@ -272,6 +272,72 @@ fn form_input_names_are_unique() {
     assert!(serde_json::to_value(&hidden_twin).is_err());
 }
 
+/// R2b review N1: on a preset form, the application's email and password inputs need
+/// `autocomplete` too (`presetRules`), when serialized and when read; forms without a preset and
+/// inputs that are not sent are not affected.
+#[test]
+fn preset_email_and_password_inputs_need_autocomplete() {
+    let without = [
+        auth::profile_edit_with(
+            [(
+                Field::email("backup_email").label("Backup"),
+                json!("b@example.test"),
+            )],
+            "a@example.test",
+        ),
+        auth::register_with([(Field::password("pin").label("PIN"), json!(""))]),
+        auth::login().field(Field::email("recovery")),
+    ];
+    for form in &without {
+        let error = serde_json::to_value(form).unwrap_err().to_string();
+        assert!(error.contains("autocomplete"), "{error}");
+    }
+    // The same forms with the token serialize and are valid for the schemas.
+    let with = [
+        auth::profile_edit_with(
+            [(
+                Field::email("backup_email")
+                    .label("Backup")
+                    .autocomplete("email"),
+                json!("b@example.test"),
+            )],
+            "a@example.test",
+        ),
+        auth::register_with([(
+            Field::password("pin")
+                .label("PIN")
+                .autocomplete("new-password"),
+            json!(""),
+        )]),
+        auth::login().field(Field::email("recovery").autocomplete("email")),
+    ];
+    for form in &with {
+        let json = to_json(form);
+        assert_valid("auth", None, &json);
+        // Read back: removing the token makes the wire form invalid both ways.
+        let mut broken = json.clone();
+        let fields = broken["fields"].as_array_mut().unwrap();
+        let added = fields
+            .iter_mut()
+            .find(|field| {
+                ["backup_email", "pin", "recovery"].contains(&field["name"].as_str().unwrap())
+            })
+            .unwrap();
+        added.as_object_mut().unwrap().remove("autocomplete");
+        assert!(support::errors("auth", None, &broken).len() == 1);
+        let error = serde_json::from_value::<Form>(broken)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("autocomplete"), "{error}");
+        assert!(serde_json::from_value::<Form>(json).is_ok());
+    }
+    // Not a preset form, or a hidden input: no token needed.
+    let plain = Form::new("contact", "/_xk/form/contact").field(Field::email("email"));
+    assert_valid("form", None, &to_json(&plain));
+    let hidden = auth::login().field(Field::email("recovery").visible_if(false));
+    assert_valid("auth", None, &to_json(&hidden));
+}
+
 #[test]
 fn auth_presets_force_the_auth_layout() {
     let app = SharedProps::app(
@@ -2840,12 +2906,15 @@ fn attributes_and_classes_cannot_inject_markup() {
         assert!(serde_json::to_value(&password).is_err(), "{key}");
         let form = auth::login();
         let mut fields = form.fields.clone();
-        fields[1] = Field::password("password").attr(key, "x");
+        fields[1] = Field::password("password")
+            .autocomplete("current-password")
+            .attr(key, "x");
         let mut form = form;
         form.fields = fields;
         assert!(serde_json::to_value(&form).is_err());
-        // The same form without the attribute serializes.
-        form.fields[1] = Field::password("password");
+        // The same form without the attribute serializes (a preset's password input declares
+        // `autocomplete`, `presetRules`).
+        form.fields[1] = Field::password("password").autocomplete("current-password");
         assert!(serde_json::to_value(&form).is_ok());
     }
     assert!(serde_json::to_value(Field::text("t").attr("value", "x")).is_ok());

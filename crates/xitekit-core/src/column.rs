@@ -456,6 +456,41 @@ impl Column {
         self
     }
 
+    /// Filterable by the table filter with the column's name (`filterable: true`). Declare
+    /// the filter with [`Table::filter`](crate::Table::filter); while that filter is not sent
+    /// (hidden, or not declared), the column goes out without `filterable`.
+    #[must_use]
+    pub fn filterable(mut self) -> Self {
+        self.filterable = Some(true.into());
+        self
+    }
+
+    /// Filterable by the table filter named `filter` (`filterable: "brand_id"`), such as a
+    /// relation column filtered by its foreign key. That filter is hidden with this column.
+    #[must_use]
+    pub fn filterable_by(mut self, filter: impl Into<String>) -> Self {
+        self.filterable = Some(filter.into().into());
+        self
+    }
+
+    /// Searchable (`searchable: true`); list the column in the table's SearchSpec too.
+    #[must_use]
+    pub fn searchable(mut self) -> Self {
+        self.searchable = Some(true);
+        self
+    }
+
+    /// The name of the filter this column is filterable by: its own name for
+    /// `filterable: true`, the given name for `filterable: "name"`, `None` otherwise.
+    #[must_use]
+    pub fn filter_name(&self) -> Option<&str> {
+        match &self.filterable {
+            Some(serde_json::Value::Bool(true)) => Some(&self.name),
+            Some(serde_json::Value::String(name)) => Some(name),
+            _ => None,
+        }
+    }
+
     /// Relative width.
     #[must_use]
     pub fn width(mut self, width: u8) -> Self {

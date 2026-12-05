@@ -197,6 +197,31 @@ async fn the_adaptor_lets_users_without_a_token_log_out() {
         .assert_ok();
 }
 
+/// R2b review N2: an empty remember token (`NOT NULL DEFAULT ''` column) counts as no token, so
+/// logging out through the adaptor never reaches `update_remember_token`, which fails for this
+/// provider.
+#[laravel::test]
+async fn an_empty_remember_token_counts_as_none() {
+    let empty = User {
+        id: 1,
+        token: Some(String::new()),
+    };
+    // Without the adaptor the framework stores a new token, and the provider fails.
+    app::<NoTokenColumn>()
+        .post("/logout")
+        .acting_as(&empty)
+        .header("Accept", "application/json")
+        .await
+        .assert_status(500);
+    app::<WithoutRememberTokens<NoTokenColumn>>()
+        .post("/logout")
+        .acting_as(&empty)
+        .header("Accept", "application/json")
+        .await
+        .assert_ok()
+        .assert_exact_json(json!({"ok": true}));
+}
+
 /// The token of a "remember me" login is stored nowhere, so the cookie never logs anyone in
 /// (fail closed), and the login itself does not fail.
 #[laravel::test]

@@ -317,6 +317,63 @@ fn some_visible<S: Serializer>(
     visible_entries(items.as_deref().unwrap_or_default(), serializer)
 }
 
+/// Sets `active` on every item (`hit`, or an active child) and group (an active entry);
+/// whether any was active. A hidden item or group (`.visible_if(false)`, or `.can(..)`
+/// resolved and not held) is never active and its children are not looked at, so an entry
+/// the actor cannot see never makes a visible group active.
+fn mark(entries: &mut [MenuEntry], hit: &dyn Fn(&MenuItem) -> bool) -> bool {
+    let mut any = false;
+    for entry in entries {
+        if entry.gate().check().is_ok_and(|sent| !sent) {
+            match entry {
+                MenuEntry::Item(item) => item.active = Some(false),
+                MenuEntry::Group(group) => group.active = Some(false),
+                MenuEntry::Divider(_) => {}
+            }
+            continue;
+        }
+        match entry {
+            MenuEntry::Item(item) => {
+                let child = item
+                    .children
+                    .as_deref_mut()
+                    .is_some_and(|children| mark(children, hit));
+                let active = hit(item) || child;
+                item.active = Some(active);
+                any |= active;
+            }
+            MenuEntry::Group(group) => {
+                let active = mark(&mut group.children, hit);
+                group.active = Some(active);
+                any |= active;
+            }
+            MenuEntry::Divider(_) => {}
+        }
+    }
+    any
+}
+
+/// The app path of an href without query, fragment and trailing slashes (`/` stays `/`);
+/// `None` for anything that is not an app path (`https:`, `mailto:`, `//host`, `/\host`).
+fn section_of(href: &str) -> Option<&str> {
+    let end = href.find(['?', '#']).unwrap_or(href.len());
+    let path = &href[..end];
+    if !path.starts_with('/') || path.starts_with("//") || path.starts_with("/\\") {
+        return None;
+    }
+    let trimmed = path.trim_end_matches('/');
+    Some(if trimmed.is_empty() { "/" } else { trimmed })
+}
+
+/// Whether `path` is `section` or below it on a segment boundary; `/` only matches `/`.
+fn in_section(path: &str, section: &str) -> bool {
+    path == section
+        || (section != "/"
+            && path
+                .strip_prefix(section)
+                .is_some_and(|rest| rest.starts_with('/')))
+}
+
 /// The menu tree `xk.menu`. Entries the actor may not see are absent (§8.4).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -348,33 +405,66 @@ impl Menu {
         self.entry(group)
     }
 
-    /// Mark the item whose `href` equals `path` (and its groups) active.
+    /// Mark the item whose `href` equals `path` (and its groups) active. See
+    /// [`activate_prefix`](Self::activate_prefix) for sections (`/admins/12/edit` under
+    /// `/admins`).
     #[must_use]
     pub fn activate(mut self, path: &str) -> Self {
-        fn walk(entries: &mut [MenuEntry], path: &str) -> bool {
-            let mut any = false;
-            for entry in entries {
-                match entry {
-                    MenuEntry::Item(item) => {
-                        let child = item
-                            .children
-                            .as_deref_mut()
-                            .is_some_and(|children| walk(children, path));
-                        let active = item.href.as_str() == path || child;
-                        item.active = Some(active);
-                        any |= active;
+        mark(&mut self.0, &|item: &MenuItem| item.href.as_str() == path);
+        self
+    }
+
+    /// Mark the item whose `href` is the longest path prefix of `path`, on segment boundaries,
+    /// active (and its parents and groups): `/admins/12/edit` activates `/admins`, while
+    /// `/adminsx` does not; with `/admins` and `/admins/12` both in the menu, `/admins/12`
+    /// wins. Query strings and fragments (of `path` and of the hrefs) are ignored, trailing
+    /// slashes too; an item `/` matches only `/` itself; links that are not app paths
+    /// (`https:`, `mailto:`, `//host`) never match. Items already hidden (`.visible_if(false)`,
+    /// or `.can(..)` resolved and not held) are skipped, so call it after `authorize` to skip
+    /// every item the actor cannot see. Several items with the same best href are all active.
+    ///
+    /// ```
+    /// use xitekit_core::{Menu, MenuItem};
+    ///
+    /// let menu = Menu::new()
+    ///     .item(MenuItem::new("home", "Home", "/"))
+    ///     .item(MenuItem::new("admins", "Admins", "/admins"))
+    ///     .item(MenuItem::new("adminsx", "Other", "/adminsx"))
+    ///     .activate_prefix("/admins/12/edit?tab=1");
+    /// let json = serde_json::to_value(&menu).unwrap();
+    /// assert_eq!(json[0]["active"], false);
+    /// assert_eq!(json[1]["active"], true);
+    /// assert_eq!(json[2]["active"], false);
+    /// ```
+    #[must_use]
+    pub fn activate_prefix(mut self, path: &str) -> Self {
+        fn best(entries: &[MenuEntry], path: &str) -> Option<usize> {
+            entries
+                .iter()
+                .filter_map(|entry| match entry {
+                    MenuEntry::Item(item) if !item.gate.check().is_ok_and(|sent| !sent) => {
+                        let own = section_of(item.href.as_str())
+                            .filter(|section| in_section(path, section))
+                            .map(str::len);
+                        let child = item.children.as_deref().and_then(|c| best(c, path));
+                        own.max(child)
                     }
-                    MenuEntry::Group(group) => {
-                        let active = walk(&mut group.children, path);
-                        group.active = Some(active);
-                        any |= active;
+                    MenuEntry::Group(group) if !group.gate.check().is_ok_and(|sent| !sent) => {
+                        best(&group.children, path)
                     }
-                    MenuEntry::Divider(_) => {}
-                }
-            }
-            any
+                    _ => None,
+                })
+                .max()
         }
-        walk(&mut self.0, path);
+        let path = section_of(path).unwrap_or_default();
+        match best(&self.0, path) {
+            Some(length) => mark(&mut self.0, &|item: &MenuItem| {
+                !item.gate.check().is_ok_and(|sent| !sent)
+                    && section_of(item.href.as_str())
+                        .is_some_and(|section| section.len() == length && in_section(path, section))
+            }),
+            None => mark(&mut self.0, &|_: &MenuItem| false),
+        };
         self
     }
 

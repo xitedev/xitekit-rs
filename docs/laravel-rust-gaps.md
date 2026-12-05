@@ -393,13 +393,37 @@ line up, and what this repository does about each. Evidence paths are inside the
 
   It applies while the branch's version still matches `0.2` (cargo warns that the patch "was
   not used in the crate graph" otherwise; the `1.x` branch is `0.1.3` today, so it cannot be
-  used this way). `docs/consumer-setup.md` has the setup.
+  used this way). Add the patch before adding these crates: with a `Cargo.lock` that already
+  locks `inertia-laravel-rust` 0.1.1, the unpatched build stops earlier, at "failed to select a
+  version for `inertia-laravel-rust`" (crates.io laravel-rust 0.2.0 asks for `^0.1.1`, the
+  `0.x` branch since `e46420b` for `^0.1.2`; reproduced on 2026-12-05 in a scratch consumer,
+  and the patch resolves it to one 0.1.2). These crates pin neither (`laravel-rust = "0.2"`, no
+  direct `inertia-laravel-rust` dependency). `docs/consumer-setup.md` has the setup and the
+  order of steps.
 - **Here.** The `canary (laravel-rust 0.x)` job (`.github/workflows/canary.yml`, on pull
   requests, on a weekday schedule and by hand; `continue-on-error`) runs `scripts/canary.sh`:
   a scratch copy of the tree, the same patch through `cargo --config`, then
   `cargo check --workspace --all-targets --all-features` and `cargo test --workspace
   --all-features`. It fails when the patch is unused or
   two laravel-rust packages remain, and never changes this repository's `Cargo.lock`.
+
+## 17. A 422 of an Inertia `GET` is an HTML page or a redirect back, not JSON
+
+- **What.** An invalid filter value in a table query is a `422` with the validation-error body
+  (spec S9, Q7), and the renderer shows that body above the rows when it comes back from the
+  table's Inertia visit or partial reload. laravel-rust renders an error of an Inertia request as
+  for a browser: `Request::expects_json` is false whenever `X-Inertia` is set
+  (`laravel-rust-http-0.2.0/src/routing/request.rs:27-29`), so an `Error::new(422, ..)` becomes
+  the HTML error page "Unprocessable Content" (`src/errors/mod.rs:436-472`), and an
+  `InvalidInput` (what `invalid(..)` raises) a redirect back with the errors flashed
+  (`src/validation/invalid_input.rs:198-210`). Neither reaches the renderer as a 422 body.
+- **Why not fixed here.** The rendering is the framework's error handler; an application decides
+  per error type with `Errors::render` (`src/errors/mod.rs:215`).
+- **What applications do.** `table_query` raises its own error type, `InvalidTableQuery`, and
+  `xitekit_laravel_rust::table_query_errors(errors)` registers its rendering: `422` with the
+  validation-error body for every client, Inertia visits included. The demo registers it, and
+  `the_items_table_filters_and_answers_invalid_values_with_422` checks the 422 body of an
+  Inertia partial reload and of a JSON call.
 
 ## Behaviour this repository relies on
 

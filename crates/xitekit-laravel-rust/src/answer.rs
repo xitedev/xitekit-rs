@@ -1,0 +1,142 @@
+//! Answers of a save or a command to the client that sent it (gap 11): the spec's JSON body
+//! (`form.schema.json#/$defs/saveResponse`, `command.schema.json#/$defs/buttonResponse`) for a
+//! JSON client, a `303 See Other` for an Inertia visit.
+
+use laravel::http::{IntoResponse, Json, Redirect, Request, Response, StatusCode};
+use serde::Serialize;
+use xitekit_core::{CommandResponse, LocalHref, SaveResponse};
+
+/// The answer of a save ([`save_answer`]) or a command ([`command_answer`]): a JSON body for a
+/// JSON client, a `303 See Other` for an Inertia visit, or a `500` when the answer cannot be
+/// sent (an unsafe target, a value that breaks the schema). Return it from the handler.
+///
+/// An Inertia visit only gets the redirect: flash what the next page should show (a toast)
+/// with [`Answer::flash`], which the shared props of that page read back.
+#[derive(Debug)]
+#[must_use]
+pub struct Answer(Kind);
+
+#[derive(Debug)]
+enum Kind {
+    Json(Response),
+    Visit(Redirect),
+    Failed,
+}
+
+impl Answer {
+    /// Whether this answers an Inertia visit with a redirect.
+    #[must_use]
+    pub fn is_visit(&self) -> bool {
+        matches!(self.0, Kind::Visit(_))
+    }
+
+    /// Flash `value` under `key` with the redirect of an Inertia visit
+    /// (`Redirect::with`, which needs the session). A JSON client's answer is unchanged: it
+    /// carries its toasts and message in the body.
+    pub fn flash(self, key: impl Into<String>, value: impl Serialize) -> Self {
+        match self.0 {
+            Kind::Visit(redirect) => Self(Kind::Visit(redirect.with(key, value))),
+            other => Self(other),
+        }
+    }
+
+    fn json(body: &impl Serialize) -> Self {
+        // Serializing checks the body (a `redirect` that is not a `localHref`, an unsafe toast
+        // link): it fails closed instead of reaching the client.
+        match serde_json::to_value(body) {
+            Ok(body) => Self(Kind::Json(Json(body).into_response())),
+            Err(_) => Self(Kind::Failed),
+        }
+    }
+
+    fn visit(target: Option<&LocalHref>) -> Self {
+        match target.filter(|target| xitekit_core::check_local_href(target.as_str()).is_ok()) {
+            Some(target) => Self(Kind::Visit(
+                Redirect::to(target.as_str()).status(StatusCode::SEE_OTHER),
+            )),
+            None => Self(Kind::Failed),
+        }
+    }
+}
+
+impl IntoResponse for Answer {
+    fn into_response(self) -> Response {
+        match self.0 {
+            Kind::Json(response) => response,
+            Kind::Visit(redirect) => redirect.into_response(),
+            Kind::Failed => {
+                let body = serde_json::json!({ "message": "Server Error" });
+                (StatusCode::INTERNAL_SERVER_ERROR, Json(body)).into_response()
+            }
+        }
+    }
+}
+
+fn is_inertia(request: &Request) -> bool {
+    request.header("x-inertia").is_some()
+}
+
+/// The answer of a successful save of a page form without a preset (spec §5, D22).
+///
+/// - A JSON client (`X-Xitekit: 1`) gets `200` with the whole `saveResponse` (`status`,
+///   `message`, `model`, `redirect`), never a redirect.
+/// - An Inertia visit gets `303 See Other` to `answer.redirect`, or else to the page that shows
+///   the form when the route is behind [`crate::PageForm`]; with neither, the answer is a `500`
+///   (there is nowhere safe to send it: never the `Referer`).
+///
+/// A `redirect` that is not a same-origin `localHref` is a `500` for both.
+///
+/// ```no_run
+/// use laravel::http::Request;
+/// use xitekit_core::{SaveResponse, SaveStatus, SavedModel};
+/// use xitekit_laravel_rust::{Answer, save_answer};
+///
+/// async fn store(request: Request) -> Answer {
+///     // ... validate and save, then:
+///     save_answer(
+///         &request,
+///         SaveResponse::new(SaveStatus::Created)
+///             .message("Item created.")
+///             .model(SavedModel::new(12, "Item 12"))
+///             .redirect("/admin/items/12"),
+///     )
+/// }
+/// ```
+pub fn save_answer(request: &Request, answer: SaveResponse) -> Answer {
+    if is_inertia(request) {
+        let page = request
+            .extension::<crate::PageFormPage>()
+            .map(|page_form| &page_form.page);
+        return Answer::visit(answer.redirect.as_ref().or(page));
+    }
+    Answer::json(&answer)
+}
+
+/// The answer of a row or global command (`POST {endpoint}/buttons/{name}`, §6a).
+///
+/// - A JSON client gets `200` with the whole `buttonResponse` (`redirect`, `notify`).
+/// - An Inertia visit gets `303 See Other` to `answer.redirect`, or else to `back` (the page
+///   that shows the table, a same-origin `localHref`); flash its toasts yourself with
+///   [`Answer::flash`].
+///
+/// A target that is not a same-origin `localHref` is a `500` for both.
+///
+/// ```no_run
+/// use laravel::http::Request;
+/// use xitekit_core::{CommandResponse, Toast, ToastType};
+/// use xitekit_laravel_rust::{Answer, command_answer};
+///
+/// async fn archive(request: Request) -> Answer {
+///     // ... check scope (404) and ability (403), archive, then:
+///     let toast = Toast::new("archived", ToastType::Success, "Archived.");
+///     command_answer(&request, CommandResponse::new().toast(toast.clone()), "/admin/items")
+///         .flash("toast", toast)
+/// }
+/// ```
+pub fn command_answer(request: &Request, answer: CommandResponse, back: &str) -> Answer {
+    if is_inertia(request) {
+        let back = LocalHref::parse(back).ok();
+        return Answer::visit(answer.redirect.as_ref().or(back.as_ref()));
+    }
+    Answer::json(&answer)
+}

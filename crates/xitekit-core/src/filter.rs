@@ -1,0 +1,474 @@
+//! Table filters (`filter.schema.json`).
+//!
+//! A [`Filter`] is declared on a [`crate::Table`] with [`crate::Table::filter`]. It belongs to
+//! the column whose `name` (or whose `filterable` filter name, [`crate::Column::filterable_by`])
+//! equals the filter's name: a filter of a hidden column is absent like the column (§6a.2), and
+//! a filter of a masked column is refused (§6a.3). A filter can also be gated on its own with
+//! `.can(..)` / `.visible_if(..)`.
+//!
+//! The URL form of a filter value (Spatie style, §8.1) is read by [`crate::TableQuery`].
+
+use serde::{Deserialize, Serialize};
+
+use crate::access::{Gate, gate_builders};
+use crate::common::{SelectOption, is_name};
+use crate::serde_util::wire_enum;
+use crate::table_data::FilterValue;
+
+wire_enum! {
+    /// Filter `type`.
+    pub enum FilterType {
+        /// Free text (`filter[x]=v`).
+        Text = "text",
+        /// A number (`filter[x]=12.5`).
+        Number = "number",
+        /// Yes / no: `filter[x]=1` or `filter[x]=0` without `options` (D32, pending on
+        /// the spec branch, not in the pinned spec `0ed35ec`).
+        Boolean = "boolean",
+        /// One of the declared `options` (or several with `multiple`).
+        Select = "select",
+        /// Options loaded from `GET {endpoint}/options/{source.options}`.
+        AsyncSelect = "async_select",
+        /// A calendar date `YYYY-MM-DD`.
+        Date = "date",
+        /// A range of dates (`filter[x][from]`, `filter[x][to]`).
+        DateRange = "date_range",
+        /// A range of numbers.
+        NumberRange = "number_range",
+    }
+}
+
+wire_enum! {
+    /// Shape of a filter value (`state`).
+    pub enum FilterState {
+        /// One value.
+        Scalar = "scalar",
+        /// A list (`filter[x][]=a&filter[x][]=b`).
+        List = "list",
+        /// `from` / `to`.
+        Range = "range",
+    }
+}
+
+wire_enum! {
+    /// Server comparison (`strategy`).
+    pub enum FilterStrategy {
+        /// `=`.
+        Exact = "exact",
+        /// `v%`.
+        Prefix = "prefix",
+        /// `IN (...)`.
+        In = "in",
+        /// `>= from AND <= to`.
+        Range = "range",
+        /// A named server scope.
+        Custom = "custom",
+    }
+}
+
+/// Where async options come from: `GET {endpoint}/options/{options}` (`filter.schema.json#/$defs/source`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
+pub struct OptionsSource {
+    /// The options name, a plain name (`^[A-Za-z_][A-Za-z0-9_]*$`).
+    pub options: String,
+}
+
+impl OptionsSource {
+    /// Options named `options`.
+    pub fn new(options: impl Into<String>) -> Self {
+        Self {
+            options: options.into(),
+        }
+    }
+}
+
+/// A table filter (`filter.schema.json`).
+///
+/// Checked when serialized and read ([`Filter::problem`]): a plain `name`, `size` 1 to 12, an
+/// `async_select` with a `source` whose options name is a plain name, a range type
+/// (`date_range`, `number_range`) with `state` `range` and without `multiple`, option values
+/// that are strings, safe integers or booleans, `resetOnChange` names that are plain names and
+/// listed once, and a valid `default` ([`FilterValue`]).
+///
+/// ```
+/// use xitekit_core::{Filter, SelectOption};
+///
+/// let status = Filter::select("status")
+///     .title("Status")
+///     .options([SelectOption::new("draft", "Draft"), SelectOption::new("published", "Published")])
+///     .multiple();
+/// let json = serde_json::to_value(&status).unwrap();
+/// assert_eq!(json["state"], "list");
+/// assert_eq!(json["strategy"], "in");
+/// ```
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+// `remote = "Self"`: the derives become inherent functions wrapped by the checked impls below.
+#[serde(remote = "Self", rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
+pub struct Filter {
+    /// `type`.
+    #[serde(rename = "type")]
+    pub filter_type: FilterType,
+    /// Name; the key of `filter[name]` and of `meta.filters`.
+    pub name: String,
+    /// Label.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// Placeholder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placeholder: Option<String>,
+    /// Shape of the value.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<FilterState>,
+    /// Server comparison.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strategy: Option<FilterStrategy>,
+    /// Width on a 12-column grid.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<u8>,
+    /// Several values.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub multiple: Option<bool>,
+    /// Options can be searched.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub searchable: Option<bool>,
+    /// `null` is a value.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nullable: Option<bool>,
+    /// Prefill the create form with this filter's value.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fill_on_create: Option<bool>,
+    /// Static options.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub options: Option<Vec<SelectOption>>,
+    /// Async options.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<OptionsSource>,
+    /// Filters cleared when this one changes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reset_on_change: Option<Vec<String>>,
+    /// Default value shown by the client. [`crate::TableQuery`] does not apply it: the query
+    /// string is the state.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default: Option<FilterValue>,
+
+    #[serde(skip)]
+    gate: Gate,
+}
+
+gate_builders!(Filter);
+
+/// The shape a filter value takes in the URL and in `meta.filters`.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FilterShape {
+    /// `filter[x]=v`.
+    Scalar,
+    /// `filter[x][]=a&filter[x][]=b` (a single `filter[x]=a` is read as a one-item list).
+    List,
+    /// `filter[x][from]=..&filter[x][to]=..`.
+    Range,
+}
+
+impl Filter {
+    /// A filter of `filter_type` named `name`.
+    pub fn new(filter_type: FilterType, name: impl Into<String>) -> Self {
+        Self {
+            filter_type,
+            name: name.into(),
+            title: None,
+            placeholder: None,
+            state: None,
+            strategy: None,
+            size: None,
+            multiple: None,
+            searchable: None,
+            nullable: None,
+            fill_on_create: None,
+            options: None,
+            source: None,
+            reset_on_change: None,
+            default: None,
+            gate: Gate::default(),
+        }
+    }
+
+    /// `text` filter.
+    pub fn text(name: impl Into<String>) -> Self {
+        Self::new(FilterType::Text, name)
+    }
+
+    /// `number` filter.
+    pub fn number(name: impl Into<String>) -> Self {
+        Self::new(FilterType::Number, name)
+    }
+
+    /// `boolean` filter: `filter[x]=1` / `filter[x]=0` (D32, pending on the spec branch, not in
+    /// the pinned spec `0ed35ec`), or one of its `options` if it declares any.
+    pub fn boolean(name: impl Into<String>) -> Self {
+        Self::new(FilterType::Boolean, name)
+    }
+
+    /// `select` filter; give it [`options`](Self::options).
+    pub fn select(name: impl Into<String>) -> Self {
+        Self::new(FilterType::Select, name)
+    }
+
+    /// `async_select` filter whose options come from `GET {endpoint}/options/{options}`.
+    pub fn async_select(name: impl Into<String>, options: impl Into<String>) -> Self {
+        Self::new(FilterType::AsyncSelect, name).source(options)
+    }
+
+    /// `date` filter (`YYYY-MM-DD`).
+    pub fn date(name: impl Into<String>) -> Self {
+        Self::new(FilterType::Date, name)
+    }
+
+    /// `date_range` filter (`state: range`, `strategy: range`).
+    pub fn date_range(name: impl Into<String>) -> Self {
+        let mut filter = Self::new(FilterType::DateRange, name);
+        filter.state = Some(FilterState::Range);
+        filter.strategy = Some(FilterStrategy::Range);
+        filter
+    }
+
+    /// `number_range` filter (`state: range`, `strategy: range`).
+    pub fn number_range(name: impl Into<String>) -> Self {
+        let mut filter = Self::new(FilterType::NumberRange, name);
+        filter.state = Some(FilterState::Range);
+        filter.strategy = Some(FilterStrategy::Range);
+        filter
+    }
+
+    /// Label.
+    #[must_use]
+    pub fn title(mut self, title: impl Into<String>) -> Self {
+        self.title = Some(title.into());
+        self
+    }
+
+    /// Placeholder.
+    #[must_use]
+    pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
+        self.placeholder = Some(placeholder.into());
+        self
+    }
+
+    /// Static options (replaces earlier ones).
+    #[must_use]
+    pub fn options(mut self, options: impl IntoIterator<Item = SelectOption>) -> Self {
+        self.options = Some(options.into_iter().collect());
+        self
+    }
+
+    /// Add one static option.
+    #[must_use]
+    pub fn option(mut self, value: impl Into<serde_json::Value>, label: impl Into<String>) -> Self {
+        self.options
+            .get_or_insert_with(Vec::new)
+            .push(SelectOption::new(value, label));
+        self
+    }
+
+    /// Several values (`multiple: true`, `state: list`, `strategy: in`).
+    #[must_use]
+    pub fn multiple(mut self) -> Self {
+        self.multiple = Some(true);
+        self.state = Some(FilterState::List);
+        self.strategy = Some(FilterStrategy::In);
+        self
+    }
+
+    /// Server comparison.
+    #[must_use]
+    pub fn strategy(mut self, strategy: FilterStrategy) -> Self {
+        self.strategy = Some(strategy);
+        self
+    }
+
+    /// Shape of the value.
+    #[must_use]
+    pub fn state(mut self, state: FilterState) -> Self {
+        self.state = Some(state);
+        self
+    }
+
+    /// Width on a 12-column grid (1..=12).
+    #[must_use]
+    pub fn size(mut self, size: u8) -> Self {
+        self.size = Some(size);
+        self
+    }
+
+    /// Options can be searched.
+    #[must_use]
+    pub fn searchable(mut self) -> Self {
+        self.searchable = Some(true);
+        self
+    }
+
+    /// The filter can be cleared (`nullable: true`, a UI hint).
+    #[must_use]
+    pub fn nullable(mut self) -> Self {
+        self.nullable = Some(true);
+        self
+    }
+
+    /// Prefill the create form with this filter's value.
+    #[must_use]
+    pub fn fill_on_create(mut self) -> Self {
+        self.fill_on_create = Some(true);
+        self
+    }
+
+    /// Async options named `options` (`source: {options}`).
+    #[must_use]
+    pub fn source(mut self, options: impl Into<String>) -> Self {
+        self.source = Some(OptionsSource::new(options));
+        self
+    }
+
+    /// Filters cleared when this one changes.
+    #[must_use]
+    pub fn reset_on_change(mut self, names: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.reset_on_change = Some(names.into_iter().map(Into::into).collect());
+        self
+    }
+
+    /// Default value shown by the client (not applied by [`crate::TableQuery`]).
+    #[must_use]
+    pub fn default_value(mut self, value: FilterValue) -> Self {
+        self.default = Some(value);
+        self
+    }
+
+    /// The shape of this filter's value: a range for `date_range`, `number_range` and
+    /// `state: range`; a list for `state: list` or `multiple: true` on a `select` or
+    /// `async_select`; one value otherwise, a `boolean` always (the same reading as the Vue
+    /// renderer, which never lists a boolean, text, date or number control).
+    #[must_use]
+    pub fn shape(&self) -> FilterShape {
+        let range = matches!(
+            self.filter_type,
+            FilterType::DateRange | FilterType::NumberRange
+        ) || self.state == Some(FilterState::Range);
+        if range {
+            return FilterShape::Range;
+        }
+        let list = self.state == Some(FilterState::List) || self.multiple == Some(true);
+        let can_list = matches!(
+            self.filter_type,
+            FilterType::Select | FilterType::AsyncSelect
+        );
+        if list && can_list {
+            FilterShape::List
+        } else {
+            FilterShape::Scalar
+        }
+    }
+
+    /// Whether the filter declares at least one static option.
+    #[must_use]
+    pub fn has_options(&self) -> bool {
+        self.options
+            .as_ref()
+            .is_some_and(|options| !options.is_empty())
+    }
+
+    /// The name of its async options (`source.options`), if any.
+    #[must_use]
+    pub fn options_name(&self) -> Option<&str> {
+        self.source.as_ref().map(|source| source.options.as_str())
+    }
+
+    /// Why this filter may not be sent or read, if it may not (see [`Filter`]).
+    #[must_use]
+    pub fn problem(&self) -> Option<String> {
+        let name = &self.name;
+        if !is_name(name) {
+            return Some(format!(
+                "filter name `{}` is not a name (`^[A-Za-z_][A-Za-z0-9_]*$`)",
+                name.escape_debug()
+            ));
+        }
+        if let Some(size) = self.size.filter(|size| !(1..=12).contains(size)) {
+            return Some(format!("filter `{name}`: `size` {size} is not 1 to 12"));
+        }
+        if self.filter_type == FilterType::AsyncSelect && self.source.is_none() {
+            return Some(format!("async_select filter `{name}` needs a `source`"));
+        }
+        if let Some(options) = self.options_name().filter(|options| !is_name(options)) {
+            return Some(format!(
+                "filter `{name}`: options name `{}` is not a name",
+                options.escape_debug()
+            ));
+        }
+        if matches!(
+            self.filter_type,
+            FilterType::DateRange | FilterType::NumberRange
+        ) {
+            if self.state.is_some_and(|state| state != FilterState::Range) {
+                return Some(format!("range filter `{name}` must have `state: range`"));
+            }
+            if self.multiple == Some(true) {
+                return Some(format!("range filter `{name}` cannot be `multiple`"));
+            }
+        }
+        if let Some(value) = self.options.iter().flatten().find_map(|option| {
+            let ok = match &option.value {
+                serde_json::Value::String(_) | serde_json::Value::Bool(_) => true,
+                serde_json::Value::Number(number) => number
+                    .as_i64()
+                    .is_some_and(|int| crate::number::SafeInt::new(int).is_some()),
+                _ => false,
+            };
+            (!ok).then_some(&option.value)
+        }) {
+            return Some(format!(
+                "filter `{name}`: option value `{value}` is not a string, safe integer or boolean"
+            ));
+        }
+        if let Some(names) = &self.reset_on_change {
+            if let Some(bad) = names.iter().find(|other| !is_name(other)) {
+                return Some(format!(
+                    "filter `{name}`: `resetOnChange` entry `{}` is not a name",
+                    bad.escape_debug()
+                ));
+            }
+            if let Some(problem) = crate::serde_util::duplicate("`resetOnChange`", names) {
+                return Some(format!("filter `{name}`: {problem}"));
+            }
+        }
+        if let Some(problem) = self.default.as_ref().and_then(FilterValue::problem) {
+            return Some(format!("filter `{name}`: `default`: {problem}"));
+        }
+        None
+    }
+}
+
+impl Serialize for Filter {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if let Some(problem) = self.problem() {
+            return Err(serde::ser::Error::custom(problem));
+        }
+        Filter::serialize(self, serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for Filter {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let filter = Filter::deserialize(deserializer)?;
+        match filter.problem() {
+            Some(problem) => Err(serde::de::Error::custom(problem)),
+            None => Ok(filter),
+        }
+    }
+}
+
+impl Filter {
+    pub(crate) fn authorize<P: crate::Permissions + ?Sized>(&mut self, permissions: &P) {
+        self.gate.authorize(permissions);
+    }
+}

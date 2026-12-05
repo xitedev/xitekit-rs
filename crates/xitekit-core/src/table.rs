@@ -1,6 +1,6 @@
 //! Table schema (`table.schema.json`).
 //!
-//! Filters and the `relation`, `media`, `stack` and `component` columns are deferred.
+//! The `relation`, `media`, `stack` and `component` columns are deferred.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -11,6 +11,7 @@ use crate::access::{Gated, Permissions, UnresolvedPermission, visible};
 use crate::column::Column;
 use crate::command::{Command, CommandKind, CommandScope};
 use crate::common::{Breadcrumb, Can, FormRef, SchemaVersion, is_endpoint};
+use crate::filter::Filter;
 use crate::search::SearchSpec;
 use crate::serde_util::wire_enum;
 use crate::table_data::{IgnoreReason, IgnoredParam, TableData};
@@ -130,6 +131,10 @@ pub struct Table {
     /// Columns (at least one).
     #[serde(serialize_with = "visible")]
     pub columns: Vec<Column>,
+    /// Filters ([`Table::filter`]). A filter of a hidden column, or one hidden itself, is
+    /// absent; a filter of a masked column fails the table.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filters: Option<Vec<Filter>>,
     /// Search.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub search: Option<SearchSpec>,
@@ -167,6 +172,42 @@ impl Pagination {
     /// The rows per page a table may offer (`table.schema.json#/$defs/pagination`).
     pub const PER_PAGE: std::ops::RangeInclusive<u32> = 1..=500;
 
+    /// `per_page` rows per page (1..=500), no choices, the renderer's mode.
+    #[must_use]
+    pub fn new(per_page: u32) -> Self {
+        Self {
+            per_page,
+            per_page_options: None,
+            mode: None,
+        }
+    }
+
+    /// Page sizes the client may pick (`perPageOptions`; each 1..=500, listed once).
+    #[must_use]
+    pub fn options(mut self, options: impl IntoIterator<Item = u32>) -> Self {
+        self.per_page_options = Some(options.into_iter().collect());
+        self
+    }
+
+    /// Pagination mode.
+    #[must_use]
+    pub fn mode(mut self, mode: PaginationMode) -> Self {
+        self.mode = Some(mode);
+        self
+    }
+
+    /// Whether `per_page` is a page size the client may ask for: the default `perPage` or one
+    /// of `perPageOptions`.
+    #[must_use]
+    pub fn offers(&self, per_page: u32) -> bool {
+        Self::PER_PAGE.contains(&per_page)
+            && (per_page == self.per_page
+                || self
+                    .per_page_options
+                    .as_deref()
+                    .is_some_and(|options| options.contains(&per_page)))
+    }
+
     fn problem(&self) -> Option<String> {
         if !Self::PER_PAGE.contains(&self.per_page) {
             return Some(format!("`perPage` {} is not 1 to 500 rows", self.per_page));
@@ -202,6 +243,7 @@ impl Table {
             create_form: None,
             edit_form: None,
             columns: Vec::new(),
+            filters: None,
             search: None,
             sort: None,
             pagination: None,
@@ -256,14 +298,69 @@ impl Table {
         self
     }
 
-    /// Rows per page.
+    /// Add a filter. It belongs to the column with the same name (or whose
+    /// [`filterable_by`](Column::filterable_by) names it): hidden with that column, and refused
+    /// on a masked one.
+    ///
+    /// ```
+    /// use xitekit_core::{Column, Filter, Table};
+    ///
+    /// let table = Table::new("items")
+    ///     .column(Column::badge("status").filterable())
+    ///     .filter(Filter::select("status").option("draft", "Draft").option("published", "Published"));
+    /// let json = serde_json::to_value(&table).unwrap();
+    /// assert_eq!(json["filters"][0]["name"], "status");
+    /// ```
+    #[must_use]
+    pub fn filter(mut self, filter: Filter) -> Self {
+        self.filters.get_or_insert_with(Vec::new).push(filter);
+        self
+    }
+
+    /// Rows per page. Keeps the page-size choices and mode set before.
     #[must_use]
     pub fn per_page(mut self, per_page: u32) -> Self {
-        self.pagination = Some(Pagination {
-            per_page,
+        match &mut self.pagination {
+            Some(pagination) => pagination.per_page = per_page,
+            None => {
+                self.pagination = Some(Pagination {
+                    per_page,
+                    per_page_options: None,
+                    mode: None,
+                });
+            }
+        }
+        self
+    }
+
+    /// Page sizes the client may pick (`pagination.perPageOptions`, each 1 to 500, listed
+    /// once). [`crate::TableQuery`] accepts `perPage` only from this list (or the default
+    /// `perPage`). Without an earlier [`per_page`](Self::per_page), the default page size is the
+    /// first option.
+    ///
+    /// ```
+    /// use xitekit_core::{Column, Table};
+    ///
+    /// let table = Table::new("items").column(Column::text("name")).per_page(25).per_page_options([10, 25, 100]);
+    /// let json = serde_json::to_value(&table).unwrap();
+    /// assert_eq!(json["pagination"]["perPageOptions"], serde_json::json!([10, 25, 100]));
+    /// ```
+    #[must_use]
+    pub fn per_page_options(mut self, options: impl IntoIterator<Item = u32>) -> Self {
+        let options: Vec<u32> = options.into_iter().collect();
+        let pagination = self.pagination.get_or_insert_with(|| Pagination {
+            per_page: options.first().copied().unwrap_or(0),
             per_page_options: None,
             mode: None,
         });
+        pagination.per_page_options = Some(options);
+        self
+    }
+
+    /// Pagination: page size, choices and mode ([`Pagination::new`]).
+    #[must_use]
+    pub fn pagination(mut self, pagination: Pagination) -> Self {
+        self.pagination = Some(pagination);
         self
     }
 
@@ -308,6 +405,9 @@ impl Table {
     pub fn authorize<P: Permissions + ?Sized>(mut self, permissions: &P) -> Self {
         for column in &mut self.columns {
             column.authorize(permissions);
+        }
+        for filter in self.filters.iter_mut().flatten() {
+            filter.authorize(permissions);
         }
         let buttons = self
             .buttons
@@ -356,9 +456,16 @@ impl From<UnresolvedPermission> for InvalidTableData {
 struct Sent {
     columns: BTreeSet<String>,
     masked: BTreeSet<String>,
+    /// Every query key of a visible column (name, sort key, filter name).
+    visible_keys: BTreeSet<String>,
     hidden_keys: BTreeSet<String>,
     row_commands: BTreeSet<String>,
     row_links: BTreeSet<String>,
+    /// Names of the filters that are sent.
+    filters: BTreeSet<String>,
+    /// Names of filters that are not sent (hidden themselves, or of a hidden column) and that no
+    /// sent filter uses.
+    hidden_filters: BTreeSet<String>,
     /// Suffixes of the targets the client computes from the endpoint for what is sent (D25).
     targets: Vec<String>,
 }
@@ -411,10 +518,24 @@ impl Table {
         // A key a visible column also uses stays.
         hidden_keys.retain(|key| !visible_keys.contains(key));
 
-        let mut row_commands = BTreeSet::new();
-        let mut row_links = BTreeSet::new();
+        let mut filters = BTreeSet::new();
+        let mut hidden_filters = BTreeSet::new();
         let mut targets = Vec::new();
         let encode = crate::common::encode_uri_component;
+        for filter in self.filters.iter().flatten() {
+            if filter.gate().check()? && !hidden_keys.contains(&filter.name) {
+                filters.insert(filter.name.clone());
+                if let Some(options) = filter.options_name() {
+                    targets.push(format!("options/{}", encode(options)));
+                }
+            } else {
+                hidden_filters.insert(filter.name.clone());
+            }
+        }
+        hidden_filters.retain(|name| !filters.contains(name));
+
+        let mut row_commands = BTreeSet::new();
+        let mut row_links = BTreeSet::new();
         // Every gate is checked, so an unresolved one fails here as it does when serialized.
         for command in self
             .buttons
@@ -457,9 +578,12 @@ impl Table {
         Ok(Sent {
             columns,
             masked,
+            visible_keys,
             hidden_keys,
             row_commands,
             row_links,
+            filters,
+            hidden_filters,
             targets,
         })
     }
@@ -529,12 +653,25 @@ impl Table {
         {
             meta.sort.clear();
         }
-        meta.filters.retain(|name, _| !sent.hides(name));
+        meta.filters
+            .retain(|name, _| !sent.hides(name) && !sent.hidden_filters.contains(name));
         meta.search.fields.retain(|name, _| !sent.hides(name));
-        // A dropped parameter that names a hidden column is reported like a column that does
-        // not exist (spec Q13), whatever reason the server gave.
-        for ignored in &mut meta.ignored {
-            if ignored_keys(ignored).any(|key| sent.hides(key)) {
+        // A dropped parameter that names a hidden column or filter is reported like one that
+        // does not exist (spec Q13), whatever key-dependent reason the server gave. `disabled`
+        // (the control is off) does not depend on the key, so it stays: rewriting it would tell
+        // a hidden key from a missing one.
+        for ignored in meta
+            .ignored
+            .iter_mut()
+            .filter(|ignored| ignored.reason != IgnoreReason::Disabled)
+        {
+            // A hidden filter named by a key of a visible column (its name or its
+            // `filterable_by` key) keeps the reason of that key (`not_allowed`), as if the
+            // filter did not exist.
+            let hidden_filter = filter_key(ignored).is_some_and(|name| {
+                sent.hidden_filters.contains(name) && !sent.visible_keys.contains(name)
+            });
+            if hidden_filter || ignored_keys(ignored).any(|key| sent.hides(key)) {
                 ignored.reason = IgnoreReason::Unknown;
             }
         }
@@ -582,6 +719,9 @@ impl Table {
             .iter()
             .find_map(|suffix| crate::common::target_problem(&self.endpoint, suffix))
         {
+            return Some(format!("table `{id}`: {problem}"));
+        }
+        if let Some(problem) = self.filters_problem(sent) {
             return Some(format!("table `{id}`: {problem}"));
         }
         let bad_sort = sort.and_then(|sort| {
@@ -685,6 +825,40 @@ impl Table {
     }
 }
 
+impl Table {
+    /// The sent filters: each valid ([`Filter::problem`]), listed once, and none of a masked
+    /// column (§6a.3).
+    fn filters_problem(&self, sent: &Sent) -> Option<String> {
+        let mut seen = BTreeSet::new();
+        for filter in self.sent_filters(sent) {
+            if let Some(problem) = filter.problem() {
+                return Some(problem);
+            }
+            if !seen.insert(filter.name.as_str()) {
+                return Some(format!(
+                    "filter `{}` is declared twice (filter names must be unique)",
+                    filter.name
+                ));
+            }
+            if sent.masked.contains(&filter.name) {
+                return Some(format!(
+                    "masked column `{}` cannot have a filter",
+                    filter.name
+                ));
+            }
+        }
+        None
+    }
+
+    /// The filters that are sent, in order.
+    fn sent_filters<'a>(&'a self, sent: &'a Sent) -> impl Iterator<Item = &'a Filter> + 'a {
+        self.filters
+            .iter()
+            .flatten()
+            .filter(|filter| filter.is_visible() && sent.filters.contains(&filter.name))
+    }
+}
+
 impl<'de> Deserialize<'de> for Table {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let table = Table::deserialize(deserializer)?;
@@ -694,6 +868,15 @@ impl<'de> Deserialize<'de> for Table {
             None => Ok(table),
         }
     }
+}
+
+/// The filter an ignored `filter[name]..` parameter names.
+fn filter_key(ignored: &IgnoredParam) -> Option<&str> {
+    ignored
+        .param
+        .strip_prefix("filter[")
+        .and_then(|rest| rest.split_once(']'))
+        .map(|(name, _)| name)
 }
 
 /// The column, sort, filter or search keys an ignored parameter names: the parts of a `sort`
@@ -734,6 +917,8 @@ struct TableWire<'a> {
     edit_form: Option<&'a FormRef>,
     #[serde(serialize_with = "visible")]
     columns: &'a [Column],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    filters: Option<Vec<Filter>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     search: Option<SearchSpec>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -808,7 +993,8 @@ impl Serialize for Table {
         if let Some(problem) = self.problem(&sent, sort.as_ref(), search.as_ref()) {
             return Err(S::Error::custom(problem));
         }
-        // A visible column never names a hidden one in `dependsOnSensitive` (§6a.2).
+        // A visible column never names a hidden one in `dependsOnSensitive` (§6a.2), and is
+        // `filterable` only while its filter is sent.
         let columns: Vec<Column> = self
             .columns
             .iter()
@@ -820,9 +1006,33 @@ impl Serialize for Table {
                         column.depends_on_sensitive = None;
                     }
                 }
+                // A column that breaks a rule (a masked one that is filterable) keeps it and
+                // fails when serialized.
+                if column.problem().is_none()
+                    && column
+                        .filter_name()
+                        .is_some_and(|filter| !sent.filters.contains(filter))
+                {
+                    column.filterable = None;
+                }
                 column
             })
             .collect();
+        // `resetOnChange` names only filters that are sent. When every filter is hidden the key
+        // is left out, so an empty list does not tell that some exist.
+        let filters = self.filters.as_ref().and_then(|declared| {
+            let sent_filters: Vec<Filter> = self
+                .sent_filters(&sent)
+                .map(|filter| {
+                    let mut filter = filter.clone();
+                    if let Some(names) = &mut filter.reset_on_change {
+                        names.retain(|name| sent.filters.contains(name));
+                    }
+                    filter
+                })
+                .collect();
+            (declared.is_empty() || !sent_filters.is_empty()).then_some(sent_filters)
+        });
         TableWire {
             v: self.v,
             kind: self.kind,
@@ -833,6 +1043,7 @@ impl Serialize for Table {
             create_form: self.create_form.as_ref(),
             edit_form: self.edit_form.as_ref(),
             columns: &columns,
+            filters,
             search,
             sort,
             pagination: self.pagination.as_ref(),
@@ -844,5 +1055,96 @@ impl Serialize for Table {
             i18n: self.i18n.as_ref(),
         }
         .serialize(serializer)
+    }
+}
+
+/// What a query may name, for [`crate::TableQuery`]: the table as the actor sees it. An entry
+/// whose `.can(..)` is unresolved counts as hidden, so nothing unresolved is ever applied.
+pub(crate) struct QueryScope<'a> {
+    /// Visible column names, with their title.
+    pub(crate) columns: BTreeMap<&'a str, Option<&'a str>>,
+    /// Every key of a visible column (name, sort key, filter name).
+    pub(crate) column_keys: BTreeSet<String>,
+    /// Names and keys of visible masked columns.
+    pub(crate) masked: BTreeSet<String>,
+    /// Filters that may be applied, in table order, each name once.
+    pub(crate) filters: Vec<&'a Filter>,
+    /// Sort keys that may be applied.
+    pub(crate) sort_allowed: Vec<&'a str>,
+    /// The default sort, when it names only keys that may be applied.
+    pub(crate) sort_default: Option<&'a str>,
+    /// `search[key]` keys that may be applied; `None` when search is off.
+    pub(crate) search: Option<Vec<&'a str>>,
+    /// `strict=1` is offered.
+    pub(crate) strict_toggle: bool,
+}
+
+impl Table {
+    pub(crate) fn query_scope(&self) -> QueryScope<'_> {
+        let mut columns = BTreeMap::new();
+        let mut column_keys_visible = BTreeSet::new();
+        let mut masked = BTreeSet::new();
+        let mut hidden = BTreeSet::new();
+        for column in &self.columns {
+            if column.is_visible() {
+                columns.insert(column.name.as_str(), column.title.as_deref());
+                column_keys_visible.extend(column_keys(column));
+                if column.is_masked() {
+                    masked.extend(column_keys(column));
+                }
+            } else {
+                hidden.extend(column_keys(column));
+            }
+        }
+        hidden.retain(|key| !column_keys_visible.contains(key));
+        let usable = |key: &str| !hidden.contains(key) && !masked.contains(key);
+        let mut filters: Vec<&Filter> = Vec::new();
+        for filter in self.filters.iter().flatten() {
+            if filter.is_visible()
+                && usable(&filter.name)
+                && filter.problem().is_none()
+                && !filters.iter().any(|seen| seen.name == filter.name)
+            {
+                filters.push(filter);
+            }
+        }
+        let sort_allowed = self
+            .sort
+            .iter()
+            .flat_map(|sort| &sort.allowed)
+            .map(String::as_str)
+            .filter(|key| usable(key) && crate::common::is_path(key))
+            .collect::<Vec<_>>();
+        let sort_default = self
+            .sort
+            .as_ref()
+            .and_then(|sort| sort.default.as_deref())
+            .filter(|default| {
+                crate::common::is_sort_expression(default)
+                    && default.split(',').all(|part| {
+                        let key = part.strip_prefix('-').unwrap_or(part);
+                        sort_allowed.contains(&key) || usable(key)
+                    })
+            });
+        let enabled = self.search.as_ref().filter(|search| search.enabled);
+        let search = enabled.map(|search| {
+            search
+                .allowlist
+                .iter()
+                .flatten()
+                .map(String::as_str)
+                .filter(|key| usable(key) && crate::common::is_path(key))
+                .collect()
+        });
+        QueryScope {
+            columns,
+            column_keys: column_keys_visible,
+            masked,
+            filters,
+            sort_allowed,
+            sort_default,
+            search,
+            strict_toggle: enabled.is_some_and(|search| search.strict_toggle == Some(true)),
+        }
     }
 }

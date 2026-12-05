@@ -70,7 +70,9 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
+mod answer;
 mod remember;
+pub use answer::{Answer, command_answer, save_answer};
 pub use remember::WithoutRememberTokens;
 
 #[cfg(feature = "testing")]
@@ -103,18 +105,28 @@ pub const SHARED_PROP: &str = "xk";
 /// Serializing an entry gated with `.can(..)` that was not resolved with `authorize`, an unsafe
 /// link or number, or a page that breaks a spec rule fails the render with a server error
 /// instead of sending it.
+///
+/// A page's own breadcrumbs and back link ([`Page::chrome`]) are sent the same way, as the page
+/// prop `xk.page`, replacing the shared `xk.page` when the page has no `xk` of its own.
 #[track_caller]
 pub fn render(page: Page) -> inertia::Page {
     let kind = page.layout_kind().filter(|_| page.xk.is_none());
-    let rendered = inertia::render(page.component(), page);
-    match kind {
-        Some(kind) => rendered.with(LAYOUT_KIND_PROP, kind),
-        None => rendered,
+    let chrome = page.chrome.clone().filter(|_| page.xk.is_none());
+    let mut rendered = inertia::render(page.component(), page);
+    if let Some(kind) = kind {
+        rendered = rendered.with(LAYOUT_KIND_PROP, kind);
     }
+    if let Some(chrome) = chrome {
+        rendered = rendered.with(PAGE_CHROME_PROP, chrome);
+    }
+    rendered
 }
 
 /// The page prop that sets the kind of the shared layout: `xk.layout.kind`.
 pub const LAYOUT_KIND_PROP: &str = "xk.layout.kind";
+
+/// The page prop that carries a page's breadcrumbs and back link: `xk.page`.
+pub const PAGE_CHROME_PROP: &str = "xk.page";
 
 /// Shared props for `HandleInertiaRequests::share`: `{xk: shared}`.
 #[must_use]
@@ -157,6 +169,126 @@ pub fn invalid(error: &ValidationError) -> laravel::Error {
         }
     }
     input.into()
+}
+
+/// The invalid filter values of a table query, rendered `422` with the validation-error body
+/// for every client by [`table_query_errors`] (S9, Q7).
+#[derive(Debug, Clone)]
+#[non_exhaustive]
+pub struct InvalidTableQuery(pub ValidationError);
+
+impl std::fmt::Display for InvalidTableQuery {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("invalid table query: ")?;
+        let keys: Vec<&str> = self.0.errors.keys().map(String::as_str).collect();
+        f.write_str(&keys.join(", "))
+    }
+}
+
+impl std::error::Error for InvalidTableQuery {}
+
+impl From<xitekit_core::InvalidFilters> for InvalidTableQuery {
+    fn from(error: xitekit_core::InvalidFilters) -> Self {
+        Self(error.validation_error())
+    }
+}
+
+/// The table query of `request` (its raw query string), read against `table` as the actor
+/// sees it ([`xitekit_core::TableQuery::parse`]): page, page size, sort, search and typed
+/// filter values, with what was dropped in `ignored`.
+///
+/// Invalid filter values fail with a `422` error ([`InvalidTableQuery`]). Register
+/// [`table_query_errors`] so it is answered with the validation-error body (`{errors:
+/// {"filter.status": [..]}}`) to Inertia visits and JSON clients alike: the renderer shows a
+/// 422 of a table visit above the rows, and laravel-rust's default for an Inertia visit is an
+/// HTML error page (`docs/laravel-rust-gaps.md`, gap 17).
+///
+/// ```no_run
+/// use laravel::prelude::*;
+/// use xitekit_core::{Page, Table, TableData};
+///
+/// async fn items(request: Request) -> laravel::Result<laravel::inertia::Page> {
+///     let table = Table::new("items");
+///     let query = xitekit_laravel_rust::table_query(&request, &table)?;
+///     let rows = Vec::new(); // load query.offset(), query.per_page, query.sort, query.filters
+///     Ok(xitekit_laravel_rust::render(Page::table(table, TableData::new(rows, query.meta(0)))))
+/// }
+/// ```
+///
+/// # Errors
+///
+/// `422` ([`InvalidTableQuery`]) for invalid filter values.
+pub fn table_query(
+    request: &Request,
+    table: &xitekit_core::Table,
+) -> laravel::Result<xitekit_core::TableQuery> {
+    xitekit_core::TableQuery::parse(table, request.uri().query().unwrap_or_default())
+        .map_err(|error| laravel::Error::new(422, InvalidTableQuery::from(error)))
+}
+
+/// [`table_query`] for a lazy dashboard table widget: controls its `features` do not switch on
+/// are ignored as `disabled` ([`xitekit_core::TableQuery::parse_widget`]).
+///
+/// # Errors
+///
+/// As [`table_query`].
+pub fn table_widget_query(
+    request: &Request,
+    table: &xitekit_core::Table,
+    features: Option<&xitekit_core::TableFeatures>,
+) -> laravel::Result<xitekit_core::TableQuery> {
+    xitekit_core::TableQuery::parse_widget(
+        table,
+        features,
+        request.uri().query().unwrap_or_default(),
+    )
+    .map_err(|error| laravel::Error::new(422, InvalidTableQuery::from(error)))
+}
+
+/// The request of an async filter's options, `GET {endpoint}/options/{name}` (§8.14, D25), in
+/// the spec's order: without `X-Xitekit: 1` it is `400` (D24; [`RequireXitekitHeader`] usually
+/// answers first), and a `name` that is not the options of a filter the actor is sent (unknown,
+/// hidden, of a hidden or masked column) is `404`. Then the handler checks its own ability
+/// (403) and answers an [`xitekit_core::OptionsResponse`] of items scoped to the actor, at most
+/// [`xitekit_core::OptionsRequest::limit`] of them.
+///
+/// Returns the filter and the bounded request ([`xitekit_core::OptionsRequest::parse`]:
+/// `search`, `limit` 1..=100, `cursor`, `values[name]`).
+///
+/// ```no_run
+/// use laravel::prelude::*;
+/// use xitekit_core::{OptionsResponse, Table};
+///
+/// async fn options(Params(name): Params<String>, request: Request) -> laravel::Result<Json<OptionsResponse>> {
+///     let table = Table::new("items"); // the table as the actor sees it, authorized
+///     let (_filter, query) = xitekit_laravel_rust::filter_options(&request, &table, &name)?;
+///     // check the ability, then load at most `query.limit()` items within the actor's scope
+///     Ok(Json(OptionsResponse::last([])))
+/// }
+/// ```
+///
+/// # Errors
+///
+/// `400` without the header, `404` for an options name the actor is not sent.
+pub fn filter_options<'t>(
+    request: &Request,
+    table: &'t xitekit_core::Table,
+    name: &str,
+) -> laravel::Result<(&'t xitekit_core::Filter, xitekit_core::OptionsRequest)> {
+    if request.header(XITEKIT_HEADER).map(str::trim) != Some("1") {
+        return Err(laravel::abort_with(400, "Bad Request"));
+    }
+    let filter = table.options_filter(name).ok_or_else(not_found)?;
+    let query = xitekit_core::OptionsRequest::parse(request.uri().query().unwrap_or_default());
+    Ok((filter, query))
+}
+
+/// Register the rendering of [`InvalidTableQuery`]: `422` with the validation-error body for
+/// every request, Inertia visits included (spec S9, Q7).
+pub fn table_query_errors(errors: &mut Errors) -> &mut Errors {
+    errors.render(|error: &InvalidTableQuery, _request, _status| {
+        Some((StatusCode::UNPROCESSABLE_ENTITY, Json(error.0.clone())).into_response())
+    })
 }
 
 /// Input paths of the password inputs in a xitekit save body, never trimmed by [`trim_strings`].
@@ -270,8 +402,10 @@ where
 /// absolute `Location`. Behind it, that redirect is `303 /dashboard` or
 /// `{"redirect": "/dashboard"}`, and a guest's redirect to log in is `303 /login`.
 ///
-/// For a page form without a preset, answer JSON clients yourself with a
-/// [`xitekit_core::SaveResponse`]: only redirects are rewritten. Leave Inertia's
+/// A page form without a preset answers with `form.schema.json#/$defs/saveResponse`, not
+/// `{"redirect"}`: name its save status with [`PageForm::saves`], so a redirect from the
+/// handler becomes `{"status": .., "redirect": target}` for a JSON client, or return
+/// [`save_answer`] (the whole `saveResponse`, with `message` and `model`). Leave Inertia's
 /// `all_errors` off, so `props.errors` keeps one string per key.
 ///
 /// It needs [`page_form_errors`] registered with the error handler, which does the rendering:
@@ -303,6 +437,7 @@ pub struct PageForm {
     page: LocalHref,
     resolve: Option<Resolve>,
     throttle: Throttle,
+    saves: Option<xitekit_core::SaveStatus>,
 }
 
 type Resolve = Arc<dyn Fn(&Request) -> Option<String> + Send + Sync>;
@@ -346,6 +481,7 @@ impl std::fmt::Debug for PageForm {
             .field("page", &self.page)
             .field("resolve", &self.resolve.is_some())
             .field("throttle_field", &self.throttle.field)
+            .field("saves", &self.saves)
             .finish()
     }
 }
@@ -367,7 +503,26 @@ impl PageForm {
             page: LocalHref::new(page),
             resolve: None,
             throttle: Throttle::default(),
+            saves: None,
         }
+    }
+
+    /// The form has no preset (`mode: page`, a model or a plain form): a redirect from the
+    /// handler answers a JSON client with `saveResponse` `{"status": status, "redirect":
+    /// target}` instead of the `{"redirect"}` of the auth presets (D22). An Inertia visit still
+    /// gets the `303`. Return [`save_answer`] to send a `message` or the saved `model` too.
+    ///
+    /// ```
+    /// use xitekit_core::SaveStatus;
+    /// use xitekit_laravel_rust::PageForm;
+    ///
+    /// let form = PageForm::new("/admin/items/new").saves(SaveStatus::Created);
+    /// assert_eq!(form.page(), "/admin/items/new");
+    /// ```
+    #[must_use]
+    pub fn saves(mut self, status: xitekit_core::SaveStatus) -> Self {
+        self.saves = Some(status);
+        self
     }
 
     /// Where a throttled Inertia submit shows its message (see [`page_form_errors`]): under
@@ -435,8 +590,8 @@ impl PageForm {
 /// The page a failed submit of the current request goes back to, and where a throttled one
 /// shows its message; set by [`PageForm`].
 #[derive(Clone)]
-struct PageFormPage {
-    page: LocalHref,
+pub(crate) struct PageFormPage {
+    pub(crate) page: LocalHref,
     throttle: Throttle,
 }
 
@@ -461,6 +616,7 @@ impl Middleware for PageForm {
             origin: request.origin(),
             endpoint: request.path().to_owned(),
             page,
+            saves: self.saves,
         };
         let response = next.run(request).await;
         Ok(submit.answer(response))
@@ -473,6 +629,7 @@ struct Submit {
     origin: String,
     endpoint: String,
     page: LocalHref,
+    saves: Option<xitekit_core::SaveStatus>,
 }
 
 impl Submit {
@@ -498,11 +655,16 @@ impl Submit {
                 let path_end = target.find(['?', '#']).unwrap_or(target.len());
                 target[..path_end] != self.endpoint || *target == self.page
             });
-        answer_page_form(response, self.inertia, target)
+        answer_page_form(response, self.inertia, target, self.saves)
     }
 }
 
-fn answer_page_form(response: Response, inertia: bool, target: Option<LocalHref>) -> Response {
+fn answer_page_form(
+    response: Response,
+    inertia: bool,
+    target: Option<LocalHref>,
+    saves: Option<xitekit_core::SaveStatus>,
+) -> Response {
     use laravel::http::header::{CONTENT_LENGTH, CONTENT_TYPE, LOCATION};
 
     let Some(target) = target else {
@@ -522,7 +684,12 @@ fn answer_page_form(response: Response, inertia: bool, target: Option<LocalHref>
             .remove(laravel::http::header::RETRY_AFTER);
         return response;
     }
-    let mut answer = Json(xitekit_core::auth::AuthResponse::redirect(target)).into_response();
+    let mut answer = match saves {
+        Some(status) => {
+            Json(xitekit_core::SaveResponse::new(status).redirect(target)).into_response()
+        }
+        None => Json(xitekit_core::auth::AuthResponse::redirect(target)).into_response(),
+    };
     for (name, value) in response.headers() {
         if name != LOCATION && name != CONTENT_TYPE && name != CONTENT_LENGTH {
             answer.headers_mut().append(name.clone(), value.clone());

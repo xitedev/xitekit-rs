@@ -114,6 +114,42 @@ pub struct FormPage {
     pub back: Option<Option<Back>>,
 }
 
+impl FormPage {
+    /// Page options without breadcrumbs or back link.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Where to go after saving (a same-origin `localHref`).
+    #[must_use]
+    pub fn redirect_after_save(mut self, target: impl Into<crate::LocalHref>) -> Self {
+        self.redirect_after_save = Some(target.into());
+        self
+    }
+
+    /// Breadcrumbs.
+    #[must_use]
+    pub fn breadcrumbs(mut self, breadcrumbs: impl IntoIterator<Item = Breadcrumb>) -> Self {
+        self.breadcrumbs = Some(breadcrumbs.into_iter().collect());
+        self
+    }
+
+    /// The back link (`back: {href}`).
+    #[must_use]
+    pub fn back(mut self, back: Back) -> Self {
+        self.back = Some(Some(back));
+        self
+    }
+
+    /// No back link: an explicit `back: null`.
+    #[must_use]
+    pub fn no_back(mut self) -> Self {
+        self.back = Some(None);
+        self
+    }
+}
+
 /// Submit button.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -270,6 +306,20 @@ impl Form {
         self
     }
 
+    /// The back link of the form page (`page.back`), keeping the other page options.
+    #[must_use]
+    pub fn back(mut self, back: Back) -> Self {
+        self.page.get_or_insert_with(FormPage::default).back = Some(Some(back));
+        self
+    }
+
+    /// No back link (`page.back: null`), keeping the other page options.
+    #[must_use]
+    pub fn no_back(mut self) -> Self {
+        self.page.get_or_insert_with(FormPage::default).back = Some(None);
+        self
+    }
+
     /// Add a field. Its initial value is the field's empty value (`""`, `false`, `[]` or
     /// `null`) unless [`value`](Self::value) sets one.
     #[must_use]
@@ -398,8 +448,9 @@ struct FormWire<'a> {
 
 impl Form {
     /// The form rules JSON Schema states across keys that the types check themselves: `links`
-    /// only on `auth.*` presets and never empty, a plain endpoint path, the mask string as the
-    /// value of a masked field, and no password value (D20). Beyond the schema: field names
+    /// only on `auth.*` presets and never empty, `autocomplete` on the email and password inputs
+    /// of a preset form (`presetRules`), a plain endpoint path, the mask string as the value of
+    /// a masked field, and no password value (D20). Beyond the schema: field names
     /// (with the `_confirmation` inputs) are unique.
     fn problem(&self) -> Option<String> {
         if !crate::common::is_identifier(&self.id) {
@@ -425,6 +476,26 @@ impl Form {
                 }
                 names.push(name);
             }
+        }
+        // `presetRules`: on a preset form, every email or password text input that is sent
+        // declares `autocomplete`, the preset's own inputs and the application's alike.
+        if self.preset.is_some()
+            && let Some(field) = self.fields.iter().find(|field| {
+                field.is_visible()
+                    && field.field_type == crate::FieldType::Text
+                    && matches!(
+                        field.input_type,
+                        Some(crate::InputType::Email | crate::InputType::Password)
+                    )
+                    && field.autocomplete.is_none()
+            })
+        {
+            return Some(format!(
+                "form `{}`: email or password input `{}` of a preset form needs `autocomplete` \
+                 (presetRules)",
+                self.id,
+                field.name.escape_debug()
+            ));
         }
         if let Some(links) = &self.links {
             if !self.is_auth_preset() {
@@ -664,12 +735,64 @@ impl SavedModel {
             updated_at: None,
         }
     }
+
+    /// The new optimistic-lock token, a UTC instant such as `2026-01-31T12:00:00Z`.
+    #[must_use]
+    pub fn updated_at(mut self, instant: impl Into<String>) -> Self {
+        self.updated_at = Some(instant.into());
+        self
+    }
+}
+
+/// Longest `common.schema.json#/$defs/plainText`, in characters.
+const MAX_PLAIN_TEXT: usize = 4000;
+
+/// Whether `value` is a `common.schema.json#/$defs/instant`: `YYYY-MM-DDTHH:MM:SSZ` naming a
+/// real UTC time (`format: date-time`, RFC 3339 as format validators check it): a day that
+/// exists in its month (leap years included, years 1 to 9999), hours to 23, minutes to 59, and
+/// a leap second `:60` only at `23:59`.
+fn is_instant(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    let shaped = bytes.len() == 20
+        && bytes.iter().enumerate().all(|(at, byte)| match at {
+            4 | 7 => *byte == b'-',
+            10 => *byte == b'T',
+            13 | 16 => *byte == b':',
+            19 => *byte == b'Z',
+            _ => byte.is_ascii_digit(),
+        });
+    if !shaped {
+        return false;
+    }
+    let part = |from: usize| (bytes[from] - b'0') * 10 + (bytes[from + 1] - b'0');
+    let year = u16::from(part(0)) * 100 + u16::from(part(2));
+    let (hour, minute, second) = (part(11), part(14), part(17));
+    crate::query::Date::new(year, part(5), part(8)).is_some()
+        && hour <= 23
+        && minute <= 59
+        && (second <= 59 || (second == 60 && hour == 23 && minute == 59))
 }
 
 /// Answer of a successful save to a JSON client (`form.schema.json#/$defs/saveResponse`).
-/// `redirect` is a same-origin [`LocalHref`](crate::LocalHref).
+/// `redirect` is a same-origin [`LocalHref`](crate::LocalHref). Checked both ways
+/// ([`SaveResponse::problem`]): `message` and the model `label` are plain text of at most 4000
+/// characters, `updatedAt` is a UTC instant (`2026-01-31T12:00:00Z`).
+///
+/// ```
+/// use xitekit_core::{SaveResponse, SaveStatus, SavedModel};
+///
+/// let saved = SaveResponse::new(SaveStatus::Updated)
+///     .message("Saved.")
+///     .model(SavedModel::new(12, "Item 12").updated_at("2026-01-31T12:00:00Z"))
+///     .redirect("/admin/items/12");
+/// assert_eq!(serde_json::to_value(&saved).unwrap()["model"]["updatedAt"], "2026-01-31T12:00:00Z");
+/// let late = SaveResponse::new(SaveStatus::Updated)
+///     .model(SavedModel::new(12, "Item 12").updated_at("2026-01-31 12:00"));
+/// assert!(serde_json::to_value(&late).is_err());
+/// ```
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+// `remote = "Self"`: the derives become inherent functions wrapped by the checked impls below.
+#[serde(remote = "Self", rename_all = "camelCase", deny_unknown_fields)]
 #[non_exhaustive]
 pub struct SaveResponse {
     /// What happened.
@@ -716,5 +839,52 @@ impl SaveResponse {
     pub fn redirect(mut self, href: impl Into<crate::LocalHref>) -> Self {
         self.redirect = Some(href.into());
         self
+    }
+
+    /// Why this answer breaks `saveResponse`, if it does: a `message` or model `label` longer
+    /// than 4000 characters, an `updatedAt` that is not a UTC instant, an invalid model key.
+    /// (`redirect` is checked as a [`LocalHref`](crate::LocalHref) when serialized.)
+    #[must_use]
+    pub fn problem(&self) -> Option<String> {
+        if self
+            .message
+            .as_ref()
+            .is_some_and(|message| message.chars().count() > MAX_PLAIN_TEXT)
+        {
+            return Some("save `message` is longer than 4000 characters".into());
+        }
+        let model = self.model.as_ref()?;
+        if let Some(problem) = model.key.problem() {
+            return Some(problem);
+        }
+        if model.label.chars().count() > MAX_PLAIN_TEXT {
+            return Some("saved model `label` is longer than 4000 characters".into());
+        }
+        match &model.updated_at {
+            Some(instant) if !is_instant(instant) => Some(format!(
+                "saved model `updatedAt` `{}` is not a UTC instant (YYYY-MM-DDTHH:MM:SSZ)",
+                instant.escape_debug()
+            )),
+            _ => None,
+        }
+    }
+}
+
+impl Serialize for SaveResponse {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if let Some(problem) = self.problem() {
+            return Err(serde::ser::Error::custom(problem));
+        }
+        SaveResponse::serialize(self, serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for SaveResponse {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let response = SaveResponse::deserialize(deserializer)?;
+        match response.problem() {
+            Some(problem) => Err(serde::de::Error::custom(problem)),
+            None => Ok(response),
+        }
     }
 }

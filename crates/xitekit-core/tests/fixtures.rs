@@ -184,6 +184,10 @@ fn covering_type(fixture: &UnitFixture) -> Option<Roundtrip> {
         ("column", None) => roundtrip::<xk::Column>,
         ("command", None) => roundtrip::<xk::Command>,
         ("table", None) => roundtrip::<xk::Table>,
+        ("filter", None) => roundtrip::<xk::Filter>,
+        ("filter", Some("value")) => roundtrip::<xk::FilterValue>,
+        ("options", None) => roundtrip::<xk::OptionsResponse>,
+        ("options", Some("request")) => roundtrip::<xk::OptionsRequest>,
         ("table-data", None) => roundtrip::<xk::TableData>,
         ("validation-error", None) => roundtrip::<xk::ValidationError>,
         ("common", Some("errorBody")) => roundtrip::<xk::ErrorBody>,
@@ -244,16 +248,13 @@ const DEFERRED: &[(&str, &str)] = &[
     ),
     (
         "table/valid/full.json",
-        "filters; column types `media`, `relation`; field type `datetime`",
+        "column types `media`, `relation`; field type `datetime`",
     ),
-    ("page/valid/table.json", "table filters"),
 ];
 
 /// Fixtures that must round-trip here: the spec's `REQUIRED_FIXTURES`
-/// (`scripts/validate.mjs`) except `page/valid/table.json`, which is in `DEFERRED` because
-/// `Table` has no `filters` yet (so the pinned spec's table page can be neither read nor
-/// emitted; see the README), plus fixtures of our own choosing (the stat def, auth variants,
-/// shared props).
+/// (`scripts/validate.mjs`), plus fixtures of our own choosing (the stat def, auth variants,
+/// shared props, filters).
 const REQUIRED_ROUNDTRIP: &[&str] = &[
     "auth/valid/twofactor.json",
     "auth/valid/login.json",
@@ -278,6 +279,19 @@ const REQUIRED_ROUNDTRIP: &[&str] = &[
     "page/valid/form.json",
     "page/valid/partial-data.json",
     "page/valid/partial-errors.json",
+    "page/valid/table.json",
+    "filter/valid/async-select.json",
+    "filter/valid/date-range.json",
+    "filter/valid/multi-select.json",
+    "filter/defs/value/valid/list.json",
+    "filter/defs/value/valid/open-range.json",
+    "filter/defs/value/valid/range.json",
+    "filter/defs/value/valid/scalar.json",
+    "table/valid/minimal.json",
+    "options/valid/last.json",
+    "options/valid/page.json",
+    "options/defs/request/valid/cursor.json",
+    "options/defs/request/valid/search.json",
     "auth/valid/login-external-register.json",
     "dashboard/valid/stat-money-jpy.json",
 ];
@@ -324,12 +338,6 @@ fn covered_fixtures_roundtrip() {
             ));
         }
     }
-    // The one spec-required fixture we cannot round-trip yet.
-    assert!(
-        DEFERRED
-            .iter()
-            .any(|(rel, _)| *rel == "page/valid/table.json")
-    );
     for rel in REQUIRED_ROUNDTRIP {
         if !roundtripped.contains(*rel) {
             problems.push(format!("required fixture {rel} did not round-trip"));
@@ -437,6 +445,13 @@ fn types_reject_invalid_fixtures_they_can_see() {
         "auth/invalid/login-password-value",
         "auth/invalid/profile-password-",
         "field/invalid/password-",
+        // Filters (§8.1): every invalid filter and filter value.
+        "filter/",
+        "options/",
+        "table/invalid/legacy-sort",
+        "table/invalid/missing-columns",
+        "table/invalid/scope-leak",
+        "table/invalid/form-kind",
         // Masked cells and columns (§6a.3, review round 2 B1).
         "table-data/invalid/masked-",
         "column/invalid/masked-",
@@ -491,16 +506,8 @@ const SCHEMA_ONLY: &[(&str, &str)] = &[
     ),
     ("auth/invalid/modal-mode.json", "preset forms are pages"),
     (
-        "auth/invalid/password-without-autocomplete.json",
-        "preset autocomplete",
-    ),
-    (
         "auth/invalid/profile-edit-with-model.json",
         "no model on presets",
-    ),
-    (
-        "auth/invalid/register-email-without-autocomplete.json",
-        "preset autocomplete",
     ),
     ("auth/invalid/with-model.json", "no model on presets"),
     (
@@ -535,10 +542,6 @@ const SCHEMA_ONLY: &[(&str, &str)] = &[
     (
         "field/invalid/unknown-key.json",
         "keys per field type (flat Field)",
-    ),
-    (
-        "form/invalid/preset-password-without-autocomplete.json",
-        "preset autocomplete",
     ),
     ("form/invalid/preset-with-model.json", "no model on presets"),
     (
@@ -626,7 +629,7 @@ fn every_other_invalid_fixture_is_rejected() {
 /// D25 fixtures fail for the D25 reason, not for a field type the types do not cover yet:
 /// with the uncovered fields dropped, the update target (or the endpoint) is still rejected,
 /// and the valid counterpart is read. Likewise the SearchSpec page fixture fails for its
-/// undeclared key, not for `filters`.
+/// undeclared key.
 #[test]
 fn d25_and_page_fixtures_fail_for_their_rule() {
     let covered_fields_only = |rel: &str| {
@@ -654,15 +657,13 @@ fn d25_and_page_fixtures_fail_for_their_rule() {
             .to_string();
         assert!(error.contains(reason), "{rel}: {error}");
     }
-    // The table page fails for its undeclared allowlist key, also without `filters` (which
-    // `Table` does not cover yet).
-    let mut table = read_json(
+    // The table page fails for its undeclared allowlist key.
+    let table = read_json(
         &support::spec_dir()
             .join("fixtures")
             .join("page/invalid/table-search-allowlist-undeclared.json"),
     )["props"]["schema"]
         .clone();
-    table.as_object_mut().unwrap().remove("filters");
     let error = serde_json::from_value::<xk::Table>(table)
         .expect_err("undeclared allowlist key")
         .to_string();

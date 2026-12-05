@@ -1,11 +1,9 @@
 //! Handlers. Pages are built with xitekit-core and rendered through laravel-rust's Inertia
 //! middleware with `xitekit_laravel_rust::render`.
 
-use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use laravel::auth::{Auth, Authenticated, policy};
-use laravel::axum::extract::Query;
 use laravel::hash::Password;
 use laravel::inertia::{self, Inertia};
 use laravel::prelude::*;
@@ -13,12 +11,13 @@ use laravel::rate_limit::{self, Limit};
 use laravel::validation::ValidRequest;
 use rust_decimal::Decimal;
 use xitekit_core::{
-    Breadcrumb, Cell, Column, Command, CommandResponse, Currency, Dashboard, FormRef, IgnoreReason,
-    IgnoredParam, Menu, MenuGroup, MenuItem, MenuMethod, Money, Page, Row, SearchSpec, StatDelta,
-    Table, TableData, TableMeta, TableWidgetResponse, TextFormat, Toast, ToastType, Tone,
+    Back, Breadcrumb, Cell, Column, Command, CommandResponse, Currency, Dashboard, Field, Filter,
+    FilterInput, Form, FormPage, FormRef, Menu, MenuGroup, MenuItem, MenuMethod, Money, Page,
+    PageChrome, Row, SaveResponse, SaveStatus, SavedModel, Scalar, SearchSpec, SortKey, StatDelta,
+    Table, TableData, TableQuery, TableWidgetResponse, TextFormat, Toast, ToastType, Tone,
     ValidationError, Widget, auth,
 };
-use xitekit_laravel_rust::render;
+use xitekit_laravel_rust::{Answer, command_answer, render, save_answer};
 
 use crate::users::User;
 
@@ -72,7 +71,7 @@ pub fn menu(path: &str) -> Menu {
                 .method(MenuMethod::Post)
                 .icon("i-heroicons-arrow-right-on-rectangle"),
         )
-        .activate(path)
+        .activate_prefix(path)
 }
 
 /// The message of a throttled login, under `email` (`PageForm::on_throttle`).
@@ -220,8 +219,8 @@ pub const XK_PREFIX: &str = "/_xk/";
 #[laravel::auth::page(home)]
 pub async fn dashboard(Authenticated(user): Authenticated<User>) -> laravel::Result<inertia::Page> {
     let recent = recent_items_table().authorize(&user);
-    let mut latest = TableQuery::first_page(&recent, 5);
-    "-id".clone_into(&mut latest.sort);
+    let mut latest = TableQuery::first_page(&recent);
+    latest.sort = vec![SortKey::new("id", true)];
     let recent_data = items_data(&recent, &latest);
     let revenue = ITEMS
         .iter()
@@ -281,7 +280,7 @@ pub async fn dashboard(Authenticated(user): Authenticated<User>) -> laravel::Res
 /// reason `disabled` (`meta.ignored`, D17).
 pub async fn top_items(
     Authenticated(user): Authenticated<User>,
-    Query(query): Query<Vec<(String, String)>>,
+    request: Request,
 ) -> laravel::Result<Json<TableWidgetResponse>> {
     user.authorize(ItemPolicy::manage, ()).await?;
     let table = Table::new("dashboard.top-items")
@@ -299,8 +298,10 @@ pub async fn top_items(
                 .cell("price", price_cell(item.cents))
         })
         .collect();
-    let mut meta = TableMeta::paginate(1, 3, 3).sort("-price");
-    meta.ignored = TableQuery::all_disabled(&query);
+    // No `features`: every table parameter is `disabled` (the legacy `filter` string `unknown`).
+    let mut query = xitekit_laravel_rust::table_widget_query(&request, &table, None)?;
+    query.sort = vec![SortKey::new("price", true)];
+    let meta = query.meta(3);
     Ok(Json(TableWidgetResponse::new(
         table,
         TableData::new(rows, meta),
@@ -308,187 +309,28 @@ pub async fn top_items(
 }
 
 /// `GET /admin/items`: the items table page, behind the `manage` policy (403 for the viewer).
-/// It applies the table query (`?page=2&sort=name&search=beta&search[name]=..`) and lists what
-/// it drops in `meta.ignored` ([`TableQuery`]).
+/// It applies the table query (`?page=2&perPage=10&sort=name&search=beta&search[name]=..&
+/// filter[status][]=draft&filter[price][from]=10`) with the library's [`TableQuery`], lists what
+/// it drops in `meta.ignored`, and answers an invalid filter value with 422 (`filter.price.from`;
+/// `table_query_errors` renders it).
 pub async fn admin_items(
     Authenticated(user): Authenticated<User>,
-    Query(query): Query<Vec<(String, String)>>,
+    request: Request,
 ) -> laravel::Result<inertia::Page> {
     // A denial is laravel-rust's 403 `{"message": "This action is unauthorized."}`, which is
     // the spec's 403 body.
     user.authorize(ItemPolicy::manage, ()).await?;
     let table = items_table().authorize(&user);
-    let query = TableQuery::read(&table, ITEMS_PER_PAGE, &query);
+    let query = xitekit_laravel_rust::table_query(&request, &table)?;
     let data = items_data(&table, &query);
-    Ok(render(Page::table(table, data)))
-}
-
-/// Rows per page of the items table (it offers no `perPageOptions`).
-const ITEMS_PER_PAGE: u64 = 25;
-
-/// What a demo table applies from its query (spec §8.1, §8.14), read in query-string order:
-///
-/// - `page`: a page number, decimal digits from 1 to `MAX_SAFE_INTEGER` (anything else, a
-///   sign, `0`, a page above 2^53 − 1 included, is page 1; a safe page past the last one is
-///   empty);
-/// - `sort`: the keys in `sort.allowed`, each once; any other key is dropped (`masked` for a
-///   masked column, `not_allowed` for another column, `unknown` otherwise; core relabels a
-///   hidden column `unknown` when it serializes the data). The last
-///   `sort` wins, and one without a usable key leaves the default sort;
-/// - `search`: the global term; `search[key]`: keys of the SearchSpec allowlist (otherwise
-///   dropped as for `sort`); both `disabled` when the table has no search;
-/// - `strict`: `disabled` (the demo tables have no `strictToggle`);
-/// - `filter[..]` and the legacy `filter` string: `unknown` (the demo tables have no filters);
-/// - `perPage`: only the table's own page size, written as a page number; anything else is
-///   `disabled`.
-///
-/// Dropped parameters go to `meta.ignored`, with the value for unbracketed ones. Other query
-/// keys are not table parameters and are left alone.
-#[derive(Debug, Clone)]
-struct TableQuery {
-    page: u64,
-    per_page: u64,
-    sort: String,
-    term: String,
-    fields: BTreeMap<String, String>,
-    ignored: Vec<IgnoredParam>,
-}
-
-impl TableQuery {
-    /// The first page in the table's default sort.
-    fn first_page(table: &Table, per_page: u64) -> Self {
-        Self {
-            page: 1,
-            per_page,
-            sort: table
-                .sort
-                .as_ref()
-                .and_then(|sort| sort.default.clone())
-                .unwrap_or_default(),
-            term: String::new(),
-            fields: BTreeMap::new(),
-            ignored: Vec::new(),
-        }
-    }
-
-    fn read(table: &Table, per_page: u64, query: &[(String, String)]) -> Self {
-        let mut read = Self::first_page(table, per_page);
-        let allowed: &[String] = table.sort.as_ref().map_or(&[], |sort| &sort.allowed);
-        let search = table.search.as_ref().filter(|search| search.enabled);
-        let allowlist: &[String] = search
-            .and_then(|search| search.allowlist.as_deref())
-            .unwrap_or_default();
-        let dropped = |key: &str| match table.columns.iter().find(|column| column.name == key) {
-            Some(column) if column.is_masked() => IgnoreReason::Masked,
-            Some(_) => IgnoreReason::NotAllowed,
-            None => IgnoreReason::Unknown,
-        };
-        for (param, value) in query {
-            let bracketed = |name: &str| {
-                param
-                    .strip_prefix(name)
-                    .and_then(|rest| rest.strip_prefix('['))
-                    .and_then(|rest| rest.split_once(']'))
-                    .map(|(key, _)| key)
-            };
-            match param.as_str() {
-                "page" => read.page = page_number(value).unwrap_or(1),
-                "perPage" if page_number(value) == Some(per_page) => {}
-                "perPage" | "strict" => read
-                    .ignored
-                    .push(IgnoredParam::new(param, IgnoreReason::Disabled).value(value)),
-                "sort" => {
-                    let mut keys: Vec<&str> = Vec::new();
-                    for part in value.split(',').map(str::trim).filter(|p| !p.is_empty()) {
-                        let key = part.strip_prefix('-').unwrap_or(part);
-                        if !allowed.iter().any(|allowed| allowed == key) {
-                            read.ignored
-                                .push(IgnoredParam::new("sort", dropped(key)).value(part));
-                        } else if !keys.iter().any(|k| k.trim_start_matches('-') == key) {
-                            keys.push(part);
-                        }
-                    }
-                    // A later `sort` replaces an earlier one; with no usable key, the default.
-                    read.sort = if keys.is_empty() {
-                        Self::first_page(table, per_page).sort
-                    } else {
-                        keys.join(",")
-                    };
-                }
-                "search" if search.is_some() => value.trim().clone_into(&mut read.term),
-                "search" => read
-                    .ignored
-                    .push(IgnoredParam::new(param, IgnoreReason::Disabled).value(value)),
-                "filter" => read
-                    .ignored
-                    .push(IgnoredParam::new(param, IgnoreReason::Unknown).value(value)),
-                _ => {
-                    if let Some(key) = bracketed("search") {
-                        if search.is_none() {
-                            read.ignored
-                                .push(IgnoredParam::new(param, IgnoreReason::Disabled));
-                        } else if allowlist.iter().any(|allowed| allowed == key) {
-                            read.fields.insert(key.to_owned(), value.trim().to_owned());
-                        } else {
-                            read.ignored.push(IgnoredParam::new(param, dropped(key)));
-                        }
-                    } else if bracketed("filter").is_some() {
-                        read.ignored
-                            .push(IgnoredParam::new(param, IgnoreReason::Unknown));
-                    }
-                }
-            }
-        }
-        read
-    }
-
-    /// The table parameters of `query` (`page`, `perPage`, `sort`, `search`, `strict`,
-    /// `search[..]`, `filter[..]`), each ignored with reason `disabled`: a table widget without
-    /// `features` reads none of them. The legacy `filter` string is not a table parameter, so
-    /// it is `unknown`, as on any table (decisions S9). Values are echoed for unbracketed ones.
-    fn all_disabled(query: &[(String, String)]) -> Vec<IgnoredParam> {
-        query
-            .iter()
-            .filter_map(|(param, value)| {
-                let disabled = IgnoredParam::new(param, IgnoreReason::Disabled);
-                if param == "filter" {
-                    Some(IgnoredParam::new(param, IgnoreReason::Unknown).value(value))
-                } else if ["page", "perPage", "sort", "search", "strict"].contains(&param.as_str())
-                {
-                    Some(disabled.value(value))
-                } else if ["search[", "filter["]
-                    .iter()
-                    .any(|prefix| param.starts_with(prefix) && param.contains(']'))
-                {
-                    Some(disabled)
-                } else {
-                    None
-                }
-            })
-            .collect()
-    }
-
-    /// Whether `name` matches the search: every word of the term, and of each `search[name]`
-    /// value, occurs in it (hybrid mode, case-insensitive).
-    fn matches(&self, name: &str) -> bool {
-        let name = name.to_lowercase();
-        std::iter::once(&self.term)
-            .chain(self.fields.values())
-            .flat_map(|term| term.split_whitespace())
-            .all(|word| name.contains(&word.to_lowercase()))
-    }
-}
-
-/// A page number or page size from a query: decimal digits only, from 1 to
-/// [`MAX_SAFE_INTEGER`](xitekit_core::number::MAX_SAFE_INTEGER), so it always fits the meta on
-/// the wire. A sign, a blank, `0` or a larger number is `None`.
-fn page_number(value: &str) -> Option<u64> {
-    if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit()) {
-        return None;
-    }
-    value.parse::<u64>().ok().filter(|number| {
-        (1..=xitekit_core::number::MAX_SAFE_INTEGER.unsigned_abs()).contains(number)
-    })
+    // Breadcrumbs and a back link for a table page go to `xk.page` (`Page::chrome`).
+    let chrome = PageChrome::new()
+        .breadcrumbs([
+            Breadcrumb::link("Dashboard", "/dashboard"),
+            Breadcrumb::new("Items"),
+        ])
+        .back(Back::new("/dashboard"));
+    Ok(render(Page::table(table, data).chrome(chrome)))
 }
 
 /// A demo item (synthetic).
@@ -557,9 +399,26 @@ fn items_table() -> Table {
                 .width(1),
         )
         .column(Column::text("name").title("Name").sortable())
-        .column(Column::badge("status").title("Status"))
-        .column(Column::formatted("price", TextFormat::Money).title("Price"))
+        .column(Column::badge("status").title("Status").filterable())
+        .column(
+            Column::formatted("price", TextFormat::Money)
+                .title("Price")
+                .filterable(),
+        )
         .column(Column::actions("actions"))
+        .filter(
+            Filter::select("status")
+                .title("Status")
+                .option("active", "Active")
+                .option("draft", "Draft")
+                .multiple(),
+        )
+        .filter(Filter::number_range("price").title("Price"))
+        .filter(
+            Filter::async_select("item", ITEM_OPTIONS)
+                .title("Item")
+                .searchable(),
+        )
         .search(
             SearchSpec::fields(["name"])
                 .allowlist(["name"])
@@ -567,6 +426,7 @@ fn items_table() -> Table {
         )
         .sort("-id", ["id", "name"])
         .per_page(25)
+        .per_page_options([10, 25, 50])
         .command(Command::link("create", "Create", "/admin/items/create").can(MANAGE_ITEMS))
         .command(
             Command::row_modal("edit", "Edit", FormRef::new("admin.items.edit-form"))
@@ -581,29 +441,27 @@ fn items_table() -> Table {
 
 fn items_data(table: &Table, query: &TableQuery) -> TableData {
     let buttons = table.row_button_keys();
-    let mut items: Vec<&Item> = ITEMS
-        .iter()
-        .filter(|item| query.matches(item.name))
-        .collect();
+    let mut items: Vec<&Item> = ITEMS.iter().filter(|item| matches(query, item)).collect();
     // Stable sorts from the least significant key: `id` breaks ties, so pages are stable, then
     // the sort keys from last to first.
-    for part in std::iter::once("id").chain(query.sort.split(',').rev()) {
-        let key = part.strip_prefix('-').unwrap_or(part);
-        let descending = part.starts_with('-');
+    let tie = SortKey::new("id", false);
+    for sort in std::iter::once(&tie).chain(query.sort.iter().rev()) {
         items.sort_by(|a, b| {
-            let order = match key {
+            let order = match sort.key.as_str() {
                 "name" => a.name.cmp(b.name),
                 "id" => a.id.cmp(&b.id),
                 _ => std::cmp::Ordering::Equal,
             };
-            if descending { order.reverse() } else { order }
+            if sort.descending {
+                order.reverse()
+            } else {
+                order
+            }
         });
     }
     let total = items.len() as u64;
     let per_page = usize::try_from(query.per_page).unwrap_or(usize::MAX);
-    let skip = usize::try_from(query.page - 1)
-        .unwrap_or(usize::MAX)
-        .saturating_mul(per_page);
+    let skip = usize::try_from(query.offset()).unwrap_or(usize::MAX);
     let rows: Vec<Row> = items
         .into_iter()
         .skip(skip)
@@ -626,16 +484,137 @@ fn items_data(table: &Table, query: &TableQuery) -> TableData {
             }
         })
         .collect();
-    let mut meta = TableMeta::paginate(query.page, query.per_page, total).sort(&query.sort);
-    meta.search.term.clone_from(&query.term);
-    meta.search.fields.clone_from(&query.fields);
-    meta.ignored.clone_from(&query.ignored);
-    TableData::new(rows, meta)
+    TableData::new(rows, query.meta(total))
 }
 
-/// The row command request `{rowKey}` (`command.schema.json#/$defs/buttonRequest`).
+/// Whether `item` matches the search (every word of the term and of each `search[name]` value
+/// occurs in its name, case-insensitively: hybrid mode) and the filters (`status` one of the
+/// chosen values, `price` within the range, in hryvnias).
+fn matches(query: &TableQuery, item: &Item) -> bool {
+    let name = item.name.to_lowercase();
+    let words = std::iter::once(&query.search.term)
+        .chain(query.search.fields.values())
+        .flat_map(|term| term.split_whitespace())
+        .all(|word| name.contains(&word.to_lowercase()));
+    let status = match query.filter("status") {
+        Some(FilterInput::Choices(choices)) => {
+            choices.contains(&Scalar::String(item.status.to_owned()))
+        }
+        _ => true,
+    };
+    let price = Decimal::new(item.cents, 2);
+    let in_range = match query.filter("price") {
+        Some(FilterInput::NumberRange { from, to }) => {
+            from.is_none_or(|from| price >= from) && to.is_none_or(|to| price <= to)
+        }
+        _ => true,
+    };
+    // An async choice arrives as sent; the demo compares it with the id's decimal form.
+    let picked = match query.filter("item") {
+        Some(FilterInput::Choice(Scalar::String(id))) => *id == item.id.to_string(),
+        Some(_) => false,
+        None => true,
+    };
+    words && status && in_range && picked
+}
+
+/// The options name of the items table's `item` filter.
+pub const ITEM_OPTIONS: &str = "items";
+
+/// `GET /_xk/table/admin.items/options/{name}?search=&limit=&cursor=`: the async options of the
+/// `item` filter (§8.14). `filter_options` answers 400 without `X-Xitekit: 1` and 404 for a name
+/// that is not a filter's options; then the policy (403), then one page of items whose name
+/// contains the search term. The cursor is the offset of the next page (a real app would sign
+/// or encode a keyset position).
+pub async fn item_options(
+    Authenticated(user): Authenticated<User>,
+    Params(name): Params<String>,
+    request: Request,
+) -> laravel::Result<Json<xitekit_core::OptionsResponse>> {
+    let table = items_table().authorize(&user);
+    let (_filter, query) = xitekit_laravel_rust::filter_options(&request, &table, &name)?;
+    user.authorize(ItemPolicy::manage, ()).await?;
+    let term = query.search.as_deref().unwrap_or_default().to_lowercase();
+    let matching: Vec<&Item> = ITEMS
+        .iter()
+        .filter(|item| item.name.to_lowercase().contains(&term))
+        .collect();
+    let offset = query
+        .cursor
+        .as_deref()
+        .and_then(|cursor| cursor.parse::<usize>().ok())
+        .unwrap_or(0)
+        .min(matching.len());
+    let limit = usize::try_from(query.limit()).unwrap_or(usize::MAX);
+    let items = matching
+        .iter()
+        .skip(offset)
+        .take(limit)
+        .map(|item| xitekit_core::SelectOption::new(item.id, item.name));
+    let next = offset.saturating_add(limit);
+    Ok(Json(if next < matching.len() {
+        xitekit_core::OptionsResponse::page(items, next.to_string())
+    } else {
+        xitekit_core::OptionsResponse::last(items)
+    }))
+}
+
+/// The page of the new-item form (a page form without a preset).
+pub const NEW_ITEM_PAGE: &str = "/admin/items/new";
+
+/// The endpoint of the new-item form.
+pub const NEW_ITEM_ENDPOINT: &str = "/_xk/form/admin.item";
+
+/// The new-item form: a page form without a preset, with breadcrumbs and a back link to the
+/// table (`page.back`).
+pub fn new_item_form() -> Form {
+    Form::new("admin.item", NEW_ITEM_ENDPOINT)
+        .title("New item")
+        .field(Field::text("name").label("Name").required())
+        .page(
+            FormPage::new()
+                .breadcrumbs([
+                    Breadcrumb::link("Items", ITEMS_PAGE),
+                    Breadcrumb::new("New item"),
+                ])
+                .back(Back::new(ITEMS_PAGE)),
+        )
+}
+
+/// `GET /admin/items/new`: managers only (403 for the viewer).
+pub async fn new_item(Authenticated(user): Authenticated<User>) -> laravel::Result<inertia::Page> {
+    user.authorize(ItemPolicy::manage, ()).await?;
+    Ok(render(Page::form(new_item_form())))
+}
+
+/// The new-item input; the policy runs before the input is validated (403 before 422).
 #[laravel::input]
-#[validate(authenticated)]
+#[validate(authorize(ItemPolicy::manage))]
+pub struct StoreItem {
+    #[validate(required, max_length(255))]
+    name: String,
+}
+
+/// `POST /_xk/form/admin.item`: the policy first (403), then the input (422, or 303 back for an
+/// Inertia visit). A JSON client gets the whole `saveResponse` (`status`, `message`, `model`,
+/// `redirect`); an Inertia visit gets `303` to the table with a toast. Demo only: nothing is
+/// stored.
+pub async fn store_item(body: ValidRequest<StoreItem>) -> Answer {
+    let message = format!("Demo only: “{}” was not stored.", body.name.trim());
+    let next = u32::try_from(ITEMS.len())
+        .unwrap_or(u32::MAX)
+        .saturating_add(1);
+    let answer = SaveResponse::new(SaveStatus::Created)
+        .message(message.clone())
+        .model(SavedModel::new(next, body.name.trim()))
+        .redirect(ITEMS_PAGE);
+    save_answer(body.request(), answer).flash(TOAST, toast(ToastType::Info, &message))
+}
+
+/// The row command request `{rowKey}` (`command.schema.json#/$defs/buttonRequest`). The policy
+/// runs before the body is read, so a user who may not manage items gets 403 whatever they post.
+#[laravel::input]
+#[validate(authorize(ItemPolicy::manage))]
 #[serde(rename_all = "camelCase")]
 pub struct ArchiveRequest {
     #[validate(required)]
@@ -643,31 +622,24 @@ pub struct ArchiveRequest {
 }
 
 /// `POST {endpoint}/buttons/archive` with `{rowKey}`: the policy is checked on every call (403
-/// for the viewer), then the row is looked up (404 for a key that is not a row). An Inertia
-/// visit is sent back to the table with a toast (`303`, so the browser follows with a `GET`);
-/// any other client, which sends `X-Xitekit: 1`, gets the spec's `CommandResponse`
-/// (`buttonResponse`).
-pub async fn archive_item(
-    Authenticated(user): Authenticated<User>,
-    body: ValidRequest<ArchiveRequest>,
-) -> laravel::Result<Response> {
+/// for the viewer, before the body is validated), then the body (422), then the row is looked
+/// up (404 for a key that is not a row). The viewer may not open the items table at all, so
+/// the table-level ability comes before the row scope; a row-level policy would look the row up
+/// first (404, then 403). An Inertia visit is sent back to the table with a toast (`303`, so the
+/// browser follows with a `GET`); any other client, which sends `X-Xitekit: 1`, gets the spec's
+/// `CommandResponse` (`buttonResponse`), both through `command_answer`.
+pub async fn archive_item(body: ValidRequest<ArchiveRequest>) -> laravel::Result<Answer> {
     // A denial is laravel-rust's 403 `{"message": "This action is unauthorized."}`, which is
     // the spec's 403 body.
-    user.authorize(ItemPolicy::manage, ()).await?;
     let Some(item) = ITEMS.iter().find(|item| item.id == body.row_key) else {
         return Err(xitekit_laravel_rust::not_found());
     };
     let message = format!("Demo only: “{}” was not archived.", item.name);
-    if body.request().header("x-inertia").is_some() {
-        return Ok(Redirect::to(ITEMS_PAGE)
-            .status(StatusCode::SEE_OTHER)
-            .with(TOAST, toast(ToastType::Info, &message))
-            .into_response());
-    }
+    let toast = toast(ToastType::Info, &message);
     let answer = CommandResponse::new()
         .redirect(ITEMS_PAGE)
-        .toast(toast(ToastType::Info, &message));
-    Ok(Json(answer).into_response())
+        .toast(toast.clone());
+    Ok(command_answer(body.request(), answer, ITEMS_PAGE).flash(TOAST, toast))
 }
 
 pub async fn show_profile(Authenticated(user): Authenticated<User>) -> inertia::Page {
@@ -714,90 +686,4 @@ pub async fn update_password(
     auth.update_password(&form.password).await?;
     Ok(Redirect::to("/profile/password")
         .with(TOAST, toast(ToastType::Success, "Password updated.")))
-}
-
-#[cfg(test)]
-mod tests {
-    use serde_json::json;
-    use xitekit_core::Mask;
-
-    use super::*;
-
-    /// Round 3 N2: a dropped key of a masked column is `masked`; one of a hidden column leaves
-    /// as `unknown`, exactly like a column that does not exist (Q13), once core serializes it.
-    #[test]
-    fn dropped_keys_of_masked_and_hidden_columns() {
-        let none: &[&str] = &[];
-        let table = Table::new("people")
-            .column(Column::text("name").sortable())
-            .column(Column::text("phone").masked(Mask::phone(4)))
-            .column(Column::text("cost").can("people.cost"))
-            .sort("name", ["name"])
-            .search(SearchSpec::fields(["name"]).allowlist(["name"]))
-            .authorize(none);
-        let query: Vec<(String, String)> = [
-            ("sort", "phone,-cost,nope,name"),
-            ("search[phone]", "1"),
-            ("search[cost]", "1"),
-        ]
-        .into_iter()
-        .map(|(k, v)| (k.to_owned(), v.to_owned()))
-        .collect();
-        let read = TableQuery::read(&table, 25, &query);
-        assert_eq!(read.sort, "name");
-        let reasons: Vec<IgnoreReason> = read.ignored.iter().map(|i| i.reason).collect();
-        assert_eq!(
-            reasons,
-            [
-                IgnoreReason::Masked,
-                IgnoreReason::NotAllowed,
-                IgnoreReason::Unknown,
-                IgnoreReason::Masked,
-                IgnoreReason::NotAllowed,
-            ]
-        );
-
-        let mut meta = TableMeta::paginate(1, 25, 0).sort(&read.sort);
-        meta.ignored = read.ignored;
-        let sent = table
-            .visible_data(&TableData::new(Vec::new(), meta))
-            .unwrap();
-        let sent = serde_json::to_value(&sent.meta.ignored).unwrap();
-        assert_eq!(
-            sent,
-            json!([
-                {"param": "sort", "value": "phone", "reason": "masked"},
-                {"param": "sort", "value": "-cost", "reason": "unknown"},
-                {"param": "sort", "value": "nope", "reason": "unknown"},
-                {"param": "search[phone]", "reason": "masked"},
-                {"param": "search[cost]", "reason": "unknown"},
-            ])
-        );
-    }
-
-    /// Round 4 S1: only digits from 1 to 2^53 − 1 are a page number.
-    #[test]
-    fn page_numbers_stay_in_the_safe_range() {
-        assert_eq!(page_number("1"), Some(1));
-        assert_eq!(page_number("02"), Some(2));
-        assert_eq!(page_number("9007199254740991"), Some(9_007_199_254_740_991));
-        for unusable in [
-            "",
-            "0",
-            "-1",
-            "+2",
-            " 2",
-            "2 ",
-            "1e3",
-            "2.0",
-            "abc",
-            "٣",
-            "9007199254740992",
-            "18446744073709551615",
-            "18446744073709551616",
-            "99999999999999999999999999999999",
-        ] {
-            assert_eq!(page_number(unusable), None, "{unusable:?}");
-        }
-    }
 }

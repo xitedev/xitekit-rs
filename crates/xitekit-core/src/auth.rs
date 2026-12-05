@@ -277,7 +277,8 @@ pub fn profile_edit(name: impl Into<String>, email: impl Into<String>) -> Form {
 ///
 /// Give the fields a `label`: the dictionaries only label the spec's names (`auth.field.name`,
 /// `auth.field.email`, ...). A field named `email` would be listed twice, and a form whose field
-/// names repeat fails to serialize; so does a password input with a value (D20).
+/// names repeat fails to serialize; so does a password input with a value (D20), and an email or
+/// password input without `autocomplete` (`presetRules` covers the application's inputs too).
 #[must_use]
 pub fn profile_edit_with<I>(fields: I, email: impl Into<String>) -> Form
 where
@@ -301,8 +302,8 @@ pub fn register() -> Form {
 /// `auth.register` with the application's own fields, each with its initial value, in place of
 /// `name`, followed by the preset's `email` and `password` inputs (as in [`register`]). The rest
 /// is the preset's: endpoint [`REGISTER`], page mode, no model, `POST`, dictionary texts. As
-/// for [`profile_edit_with`], label the fields, keep their names unique and give password inputs
-/// no value.
+/// for [`profile_edit_with`], label the fields, keep their names unique, give password inputs
+/// no value and email or password inputs an `autocomplete`.
 #[must_use]
 pub fn register_with<I>(fields: I) -> Form
 where

@@ -2,7 +2,8 @@
 
 What an application needs around the crates: fetching them from git, the renderer's npm
 package, icons, and laravel-rust from git. Checked on 2026-12-04 with cargo 1.100, npm 11.21
-and `@nuxt/ui` 4.13.1 (the renderer's pinned peer).
+and `@nuxt/ui` 4.13.1 (the renderer's pinned peer); the laravel-rust section again on
+2026-12-05 against the `0.x` branch at `e46420b`.
 
 ## Cargo: git dependencies
 
@@ -31,32 +32,10 @@ git-fetch-with-cli = true
 
 ## npm: the renderer from git
 
-`@xitedev/xitekit` (`xitedev/xitekit-vue`) is not on npm. Use a `git+https` URL pinned to a
-commit, not `git+ssh://git@github.com/..` or `git@github.com:..`:
-
-```json
-{
-  "dependencies": {
-    "@xitedev/xitekit": "git+https://github.com/xitedev/xitekit-vue.git#<commit-sha>"
-  }
-}
-```
-
-The peers (`vue`, `@inertiajs/vue3`, `@nuxt/ui`, `tailwindcss`), the Vite plugins, the CSS
-`@source` line and the `allowScripts` approval for the package's `prepare` build are listed in
-the renderer's README (Install from git), which spells the dependency `github:xitedev/xitekit-vue#..`;
-both name the same repository, and an `allowScripts` key in either spelling (such as
-`"github:xitedev/xitekit-vue": true`) covers a `git+https` dependency, since npm compares
-GitHub repositories by their canonical URL.
-
-npm 11 records a GitHub dependency as `resolved: "git+ssh://git@github.com/..."` in
-`package-lock.json` whatever spelling `package.json` uses, and falls back to HTTPS for a public
-repository: `npm ci` from such a lockfile worked on a machine without SSH keys. If a CI runner
-still insists on SSH, rewrite the URL for git:
-
-```sh
-git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
-```
+`@xitedev/xitekit` (`xitedev/xitekit-vue`) is not on npm. How to install it from git (the
+dependency spelling, the peers, the Vite plugins, the CSS `@source` line and the approval of the
+package's `prepare` build) is described in the renderer's README, section "Install from git";
+follow that, this document does not repeat it.
 
 ## Icons
 
@@ -109,7 +88,38 @@ laravel-rust = { git = "https://github.com/laravel/rust-framework", branch = "0.
 laravel-rust = { git = "https://github.com/laravel/rust-framework", branch = "0.x" }
 ```
 
-`cargo tree -i laravel-rust` should then show a single `laravel-rust`. The patch only applies
+`cargo tree -i laravel-rust` should then show a single `laravel-rust`, and
+`cargo tree -i inertia-laravel-rust` a single `inertia-laravel-rust`.
+
+### Order of steps: the patch before `cargo add`
+
+Add the `[patch.crates-io]` section **before** adding these crates (`cargo add --git ..`), or
+before updating them, in an application that takes laravel-rust from git. Without it the build
+mixes two laravel-rust packages, and their requirements on `inertia-laravel-rust` differ:
+laravel-rust 0.2.0 on crates.io asks for `^0.1.1`, the `0.x` branch (since `e46420b`, "Support
+Inertia DevTools") for `^0.1.2`. Two things can go wrong:
+
+- with a `Cargo.lock` that already locks `inertia-laravel-rust` 0.1.1, cargo stops before
+  compiling:
+
+  ```text
+  error: failed to select a version for `inertia-laravel-rust`.
+      ... required by package `laravel-rust v0.2.0`
+      ... which satisfies dependency `laravel-rust = "^0.2"` (locked to 0.2.0) of package `xitekit-laravel-rust v0.0.0 (..)`
+  versions that meet the requirements `^0.1.1` (locked to 0.1.1) are: 0.1.1
+  ...
+    previously selected package `inertia-laravel-rust v0.1.2`
+      ... which satisfies dependency `inertia-laravel-rust = "^0.1.2"` of package `laravel-rust v0.2.0 (https://github.com/laravel/rust-framework?branch=0.x#..)`
+  ```
+
+- without such a lock, it resolves and then fails to compile with `E0308` (two `laravel`
+  crates, above).
+
+The crates themselves pin nothing here: they ask for `laravel-rust = "0.2"` (caret) and have no
+direct `inertia-laravel-rust` dependency, so there is nothing to loosen on this side. Adding the
+patch fixes both cases, with or without an old lock: cargo updates `inertia-laravel-rust` to
+0.1.2 (`Updating inertia-laravel-rust v0.1.1 -> v0.1.2`) and builds one laravel-rust. An
+application on laravel-rust 0.2 from crates.io needs no patch at all. The patch only applies
 while the branch's version still matches `0.2` (cargo warns "patch ... was not used"
 otherwise). This repository's `canary (laravel-rust 0.x)` CI job checks the crates against that
 branch (`scripts/canary.sh`).

@@ -18,7 +18,7 @@ use std::process::ExitCode;
 use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::inertia::{self, Props};
 use laravel::prelude::*;
-use xitekit_core::{Layout, SharedProps, Toast};
+use xitekit_core::{Layout, SaveStatus, SharedProps, Toast};
 use xitekit_laravel_rust::{
     CheckPageUrl, DropHeadProp, FormValues, PageForm, RequireXitekitHeader,
 };
@@ -164,14 +164,27 @@ fn web(route: &mut Router) {
             route.post(xitekit_core::auth::LOGOUT, pages::logout);
         });
 
+    // A page form without a preset: a JSON client gets the whole `saveResponse` (`store_item`
+    // answers with `save_answer`; a plain redirect would be `{"status": "created", "redirect"}`).
+    route
+        .middleware(FormValues)
+        .middleware(PageForm::new(pages::NEW_ITEM_PAGE).saves(SaveStatus::Created))
+        .middleware(Authenticate)
+        .group(|route| {
+            route.post(pages::NEW_ITEM_ENDPOINT, pages::store_item);
+        });
+
     route.middleware(Authenticate).group(|route| {
         // Under `/_xk/`, `RequireXitekitHeader` (global, see `app`) answers 400 to a plain
         // request without `X-Xitekit: 1` before routing, authentication and access checks.
         route.get(pages::TOP_ITEMS_URL, pages::top_items);
         route.get("/dashboard", pages::dashboard);
         route.get(pages::ITEMS_PAGE, pages::admin_items);
+        route.get(pages::NEW_ITEM_PAGE, pages::new_item);
         route.get("/profile", pages::show_profile);
         route.get("/profile/password", pages::show_profile_password);
+        // Async options of the items table's filters (`GET {endpoint}/options/{name}`).
+        route.get("/_xk/table/admin.items/options/{name}", pages::item_options);
         // A row command posts `{rowKey}` (`buttonRequest`), not a save body.
         route.post(
             "/_xk/table/admin.items/buttons/archive",
@@ -205,6 +218,9 @@ fn app_with(options: Option<DemoOptions>) -> laravel::foundation::ApplicationBui
         .with_errors(|errors, _| {
             // Failed submits of page forms: 303 back to the page, no input flashed (D20).
             xitekit_laravel_rust::page_form_errors(errors);
+            // Invalid filter values of a table query: 422 with the validation-error body, for
+            // Inertia visits too (S9).
+            xitekit_laravel_rust::table_query_errors(errors);
         })
         .with_middleware(|middleware, _| {
             // Keep passwords posted as `{values: {password}}` untrimmed (the default global

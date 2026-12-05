@@ -64,13 +64,16 @@ async fn protected_endpoints_check_the_policy_on_every_call() {
         .header("X-Xitekit", "1")
         .await
         .assert_status(403);
-    app.post(ARCHIVE)
-        .acting_as(&viewer)
-        .header("Accept", "application/json")
-        .header("X-Xitekit", "1")
-        .json(json!({"rowKey": 1}))
-        .await
-        .assert_status(403);
+    // The policy comes before the body (422) and the row (404).
+    for body in [json!({"rowKey": 1}), json!({}), json!({"rowKey": 999_999})] {
+        app.post(ARCHIVE)
+            .acting_as(&viewer)
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .json(body)
+            .await
+            .assert_status(403);
+    }
 
     app.get("/admin/items")
         .acting_as(&admin)
@@ -356,6 +359,7 @@ async fn the_row_action_follows_the_command_protocol() {
 
     let answer = post(json!({"rowKey": 1})).await;
     answer.assert_ok();
+    support::assert_valid("command", Some("buttonResponse"), &answer.json());
     let response: xitekit_core::CommandResponse =
         serde_json::from_value(answer.json()).expect("a buttonResponse");
     assert_eq!(
@@ -567,8 +571,9 @@ async fn logout_answers_json_clients_with_a_body() {
 async fn every_page_follows_the_page_schema_as_sent() {
     let app = demo();
     let admin = user(&app, 1).await;
-    let pages: [(&str, &str, Option<&str>, Option<&User>); 7] = [
+    let pages: [(&str, &str, Option<&str>, Option<&User>); 8] = [
         ("/login", "form", Some("auth.login"), None),
+        (crate::pages::NEW_ITEM_PAGE, "form", None, Some(&admin)),
         ("/forgot-password", "form", Some("auth.forgot"), None),
         ("/reset-password/tok-123", "form", Some("auth.reset"), None),
         ("/dashboard", "dashboard", None, Some(&admin)),
@@ -705,10 +710,11 @@ async fn the_items_table_applies_its_query_and_reports_the_rest() {
     );
     assert_eq!(data("search=zzz").await["rows"], json!([]));
 
-    // Everything else the table would read is reported, in query-string order.
+    // Everything else the table would read is reported, in query-string order; `filter[status]`
+    // (a single value of a multiple filter) and the offered page sizes apply, the last one wins.
     let dropped = data(concat!(
         "search%5Bstatus%5D=x&search%5Bnope%5D=y&strict=1&filter%5Bstatus%5D=active",
-        "&filter=a:1;b:2&perPage=50&perPage=25&utm=x&page=2"
+        "&filter%5Bname%5D=x&filter%5Bnope%5D=1&filter=a:1;b:2&perPage=50&perPage=25&utm=x&page=2"
     ))
     .await;
     assert_eq!(
@@ -717,11 +723,13 @@ async fn the_items_table_applies_its_query_and_reports_the_rest() {
             {"param": "search[status]", "reason": "not_allowed"},
             {"param": "search[nope]", "reason": "unknown"},
             {"param": "strict", "value": "1", "reason": "disabled"},
-            {"param": "filter[status]", "reason": "unknown"},
+            {"param": "filter[name]", "reason": "not_allowed"},
+            {"param": "filter[nope]", "reason": "unknown"},
             {"param": "filter", "value": "a:1;b:2", "reason": "unknown"},
-            {"param": "perPage", "value": "50", "reason": "disabled"},
         ])
     );
+    assert_eq!(dropped["meta"]["filters"], json!({"status": ["active"]}));
+    assert_eq!(dropped["meta"]["total"], 3);
     assert_eq!(dropped["meta"]["page"], 2);
     assert_eq!(dropped["meta"]["perPage"], 25);
     assert_eq!(dropped["rows"], json!([]));
@@ -754,16 +762,16 @@ async fn the_items_table_applies_its_query_and_reports_the_rest() {
         "&perPage=%2B25&perPage=0"
     ))
     .await;
+    // The table offers page sizes, so a size it does not offer is the default (not reported).
     assert_eq!(sizes["meta"]["perPage"], 25);
+    assert_eq!(sizes["meta"]["ignored"], json!([]));
+    let ten = data("perPage=10").await;
     assert_eq!(
-        sizes["meta"]["ignored"],
-        json!([
-            {"param": "perPage", "value": "9007199254740992", "reason": "disabled"},
-            {"param": "perPage", "value": "18446744073709551615", "reason": "disabled"},
-            {"param": "perPage", "value": "18446744073709551616", "reason": "disabled"},
-            {"param": "perPage", "value": "+25", "reason": "disabled"},
-            {"param": "perPage", "value": "0", "reason": "disabled"},
-        ])
+        (
+            ten["meta"]["perPage"].clone(),
+            ten["meta"]["ignored"].clone()
+        ),
+        (json!(10), json!([]))
     );
     // Numbers in the other parameters are plain strings: dropped or searched, never a 500.
     let others = data(concat!(
@@ -1222,4 +1230,250 @@ fn demo_switches_and_throttle_texts() {
         xitekit_laravel_rust::throttle_message(1),
         "Too many attempts. Please try again in 1 second."
     );
+}
+
+/// Gaps 1, 7, 8: the items table's filters apply typed values (200), an invalid filter value is
+/// 422 with the Q7 key for Inertia visits and JSON clients alike (S9), and the viewer still
+/// gets 403 first.
+#[laravel::test]
+async fn the_items_table_filters_and_answers_invalid_values_with_422() {
+    let app = demo();
+    let admin = user(&app, 1).await;
+    let viewer = user(&app, 2).await;
+    let uri = |query: &str| format!("{}?{query}", crate::pages::ITEMS_PAGE);
+
+    let visit = inertia_headers(app.get(uri(concat!(
+        "filter%5Bstatus%5D%5B%5D=active&filter%5Bstatus%5D%5B%5D=draft",
+        "&filter%5Bprice%5D%5Bfrom%5D=20&filter%5Bprice%5D%5Bto%5D=42.00&sort=name"
+    ))))
+    .acting_as(&admin)
+    .await;
+    visit.assert_ok();
+    let page = visit.json();
+    support::assert_valid("page", None, &page);
+    let data = &page["props"]["data"];
+    assert_eq!(
+        data["meta"]["filters"],
+        json!({"status": ["active", "draft"], "price": {"from": 20, "to": 42}})
+    );
+    let names: Vec<&str> = data["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["cells"]["name"]["v"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["Beta Widget", "Delta Widget"]);
+    let schema = &page["props"]["schema"];
+    assert_eq!(schema["filters"][0]["name"], "status");
+    assert_eq!(schema["pagination"]["perPageOptions"], json!([10, 25, 50]));
+
+    for (query, key, message) in [
+        (
+            "filter%5Bprice%5D%5Bfrom%5D=abc",
+            "filter.price.from",
+            "Price: invalid value.",
+        ),
+        (
+            "filter%5Bprice%5D%5Bfrom%5D=50&filter%5Bprice%5D%5Bto%5D=1",
+            "filter.price",
+            "Price: invalid value.",
+        ),
+        (
+            "filter%5Bstatus%5D%5B%5D=bogus",
+            "filter.status",
+            "Status: invalid value.",
+        ),
+        // A control character in an async value is a 422 too, not a database error (review v2
+        // S1).
+        (
+            "filter%5Bitem%5D=1%002",
+            "filter.item",
+            "Item: invalid value.",
+        ),
+        (
+            "filter%5Bitem%5D=%00",
+            "filter.item",
+            "Item: invalid value.",
+        ),
+    ] {
+        let body = json!({"errors": {key: [message]}});
+        // A partial reload of the table (Inertia) and a JSON client get the same 422.
+        let inertia = inertia_headers(app.get(uri(query)))
+            .acting_as(&admin)
+            .header("X-Inertia-Partial-Component", "Xitekit")
+            .header("X-Inertia-Partial-Data", "data")
+            .await;
+        inertia.assert_status(422).assert_exact_json(body.clone());
+        assert!(inertia.headers().get("x-inertia").is_none());
+        let json_client = app
+            .get(uri(query))
+            .acting_as(&admin)
+            .header("Accept", "application/json")
+            .await;
+        json_client.assert_status(422).assert_exact_json(body);
+        support::assert_valid("validation-error", None, &json_client.json());
+    }
+    // A search term loses its control characters: `%00beta` searches `beta`.
+    let cleaned = inertia_headers(app.get(uri("search=%00beta%00")))
+        .acting_as(&admin)
+        .await;
+    cleaned.assert_ok();
+    let page = cleaned.json();
+    support::assert_valid("page", None, &page);
+    assert_eq!(page["props"]["data"]["meta"]["search"]["term"], "beta");
+    assert_eq!(page["props"]["data"]["meta"]["total"], 1);
+    // The policy comes first: the viewer gets 403, whatever the filters.
+    app.get(uri("filter%5Bprice%5D%5Bfrom%5D=abc"))
+        .acting_as(&viewer)
+        .header("Accept", "application/json")
+        .await
+        .assert_status(403);
+}
+
+/// Gap 4: async filter options (`GET {endpoint}/options/{name}`): 400 without `X-Xitekit`
+/// (D24), 404 for a name that is no filter's options, 403 for the viewer, then pages of
+/// `options.schema.json` with `search`, a bounded `limit` and `cursor`.
+#[laravel::test]
+async fn async_filter_options_follow_the_options_protocol() {
+    let app = demo();
+    let admin = user(&app, 1).await;
+    let viewer = user(&app, 2).await;
+    let url = |name: &str, query: &str| format!("/_xk/table/admin.items/options/{name}?{query}");
+    let get = |uri: String, who: &User| {
+        app.get(uri)
+            .acting_as(who)
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+    };
+
+    app.get(url("items", ""))
+        .acting_as(&admin)
+        .header("Accept", "application/json")
+        .await
+        .assert_status(400);
+    for name in ["nope", "status", "price", "item"] {
+        get(url(name, ""), &admin).await.assert_status(404);
+    }
+    get(url("items", ""), &viewer).await.assert_status(403);
+    // An unknown name is 404 for the viewer too: the scope comes before the ability.
+    get(url("nope", ""), &viewer).await.assert_status(404);
+
+    let first = get(url("items", "limit=3"), &admin).await;
+    first.assert_ok();
+    let body = first.json();
+    support::assert_valid("options", None, &body);
+    assert_eq!(body["hasMore"], true);
+    assert_eq!(body["items"].as_array().unwrap().len(), 3);
+    let cursor = body["cursor"].as_str().unwrap().to_owned();
+    let last = get(url("items", &format!("limit=3&cursor={cursor}")), &admin).await;
+    let body = last.json();
+    support::assert_valid("options", None, &body);
+    assert_eq!(
+        body,
+        json!({"items": [{"value": 1, "label": "Alpha Widget"}], "hasMore": false, "cursor": null})
+    );
+
+    let searched = get(url("items", "search=GAMMA&limit=1000&q=x&page=2"), &admin)
+        .await
+        .json();
+    support::assert_valid("options", None, &searched);
+    assert_eq!(
+        searched["items"],
+        json!([{"value": 3, "label": "Gamma Widget"}])
+    );
+
+    // The chosen option filters the table (an async value arrives as sent).
+    let visit =
+        inertia_headers(app.get(format!("{}?filter%5Bitem%5D=2", crate::pages::ITEMS_PAGE)))
+            .acting_as(&admin)
+            .await;
+    visit.assert_ok();
+    let data = &visit.json()["props"]["data"];
+    assert_eq!(data["meta"]["filters"], json!({"item": "2"}));
+    assert_eq!(data["meta"]["total"], 1);
+}
+
+/// Gap 11: the new-item form has no preset, so a JSON client gets the whole `saveResponse`
+/// (never `{redirect}` alone) and an Inertia visit a `303` to the table; the policy answers
+/// 403 before the input is read (422); the page sends its back link (gap 10).
+#[laravel::test]
+async fn the_new_item_form_answers_with_a_save_response() {
+    use crate::pages::{ITEMS_PAGE, NEW_ITEM_ENDPOINT, NEW_ITEM_PAGE};
+
+    let app = demo();
+    let admin = user(&app, 1).await;
+    let viewer = user(&app, 2).await;
+    let json_client = |acting: &User, body: Value| {
+        app.post(NEW_ITEM_ENDPOINT)
+            .acting_as(acting)
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .json(body)
+    };
+
+    let page = inertia_headers(app.get(NEW_ITEM_PAGE).acting_as(&admin)).await;
+    page.assert_ok();
+    let schema = page.json()["props"]["schema"].clone();
+    assert_eq!(schema["page"]["back"], json!({"href": ITEMS_PAGE}));
+    support::assert_valid("form", None, &schema);
+    inertia_headers(app.get(NEW_ITEM_PAGE).acting_as(&viewer))
+        .await
+        .assert_status(403);
+
+    let saved = json_client(&admin, json!({"values": {"name": "Widget"}})).await;
+    saved.assert_ok();
+    assert!(saved.header("location").is_none());
+    let body = saved.json();
+    support::assert_valid("form", Some("saveResponse"), &body);
+    assert_eq!(body["status"], "created");
+    assert_eq!(body["redirect"], ITEMS_PAGE);
+    assert_eq!(body["model"]["label"], "Widget");
+    assert!(body["message"].as_str().unwrap().contains("Widget"));
+
+    let visit = inertia_headers(
+        app.post(NEW_ITEM_ENDPOINT)
+            .acting_as(&admin)
+            .json(json!({"values": {"name": "Widget"}})),
+    )
+    .await;
+    visit.assert_status(303);
+    assert_eq!(visit.header("location"), Some(ITEMS_PAGE));
+
+    // Invalid input: 422 for a JSON client, 303 back to the form's page for a visit.
+    let invalid = json_client(&admin, json!({"values": {"name": ""}})).await;
+    invalid.assert_status(422);
+    support::assert_valid("validation-error", None, &invalid.json());
+    let invalid = inertia_headers(
+        app.post(NEW_ITEM_ENDPOINT)
+            .acting_as(&admin)
+            .json(json!({"values": {"name": ""}})),
+    )
+    .await;
+    invalid.assert_status(303);
+    assert_eq!(invalid.header("location"), Some(NEW_ITEM_PAGE));
+
+    // The policy comes first: the viewer gets 403 even for invalid input.
+    for body in [json!({"values": {"name": "Widget"}}), json!({"values": {}})] {
+        json_client(&viewer, body).await.assert_status(403);
+    }
+    // A guest JSON client gets the framework's 401, not a save answer.
+    app.post(NEW_ITEM_ENDPOINT)
+        .header("Accept", "application/json")
+        .header("X-Xitekit", "1")
+        .json(json!({"values": {"name": "Widget"}}))
+        .await
+        .assert_status(401);
+}
+
+/// Gap 10: the items table page sends its breadcrumbs and back link as `xk.page`.
+#[laravel::test]
+async fn the_items_table_sends_its_back_link() {
+    let app = demo();
+    let admin = user(&app, 1).await;
+    let page = inertia_headers(app.get(crate::pages::ITEMS_PAGE).acting_as(&admin)).await;
+    page.assert_ok();
+    let chrome = &page.json()["props"]["xk"]["page"];
+    assert_eq!(chrome["back"], json!({"href": "/dashboard"}));
+    assert_eq!(chrome["breadcrumbs"][1], json!({"title": "Items"}));
+    support::assert_valid("layout", Some("page"), chrome);
 }
