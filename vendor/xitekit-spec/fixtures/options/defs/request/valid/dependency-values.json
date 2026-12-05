@@ -1,0 +1,13 @@
+{
+  "limit": 25,
+  "search": "mod",
+  "values": {
+    "active": "1",
+    "brand_id": "3",
+    "country": "",
+    "tags": [
+      "new",
+      "sale"
+    ]
+  }
+}

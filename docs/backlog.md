@@ -8,15 +8,16 @@ Related repositories: [xitekit-spec](https://github.com/xitedev/xitekit-spec), [
 
 | Pin | Value |
 | --- | --- |
-| Pinned spec | `0.5.0-alpha.0` at `0ba3a22584de5f13d3c6bd1398c1e50eabbfe4e2` (`spec.lock`, D35–D57) |
+| Pinned spec | `0.5.0-alpha.2` at `11b4324abf7e911f11029902e3265580a1a8decd` (`spec.lock`, D35–D59) |
 | Toolchain | Edition 2024, MSRV 1.99, laravel-rust 0.2 |
 
 Done: RS-1..RS-5 (XIT-079), RS-7 (XIT-084), RS-6 (XIT-086: the repin onto D35–D53), the
 repin onto 0.5.0-alpha.0 with detail pages and typed and lazy stats (XIT-095, D54–D57; see
 `CHANGELOG.md`), RS-8 field types `async_select`, `datetime`, `time`, `money`, `phone`
 (XIT-089), RS-8 column types `relation`, `media`, `stack`, `component` and field types
-`rich_text`, `markdown`, `key_value`, `file`, `media_gallery`, `component` (XIT-092). Next:
-`tags` / `text_list` once spec Q18 settles, and the spec 0.5.0-alpha.2 repin (D58, D59). Re-read `origin/main` and the pinned vendor before starting.
+`rich_text`, `markdown`, `key_value`, `file`, `media_gallery`, `component` (XIT-092). the repin
+onto 0.5.0-alpha.2 with D58 options values and D59 modal load and save (XIT-098). Next:
+`tags` / `text_list` once spec Q18 settles. Re-read `origin/main` and the pinned vendor before starting.
 
 ## How to run a task
 

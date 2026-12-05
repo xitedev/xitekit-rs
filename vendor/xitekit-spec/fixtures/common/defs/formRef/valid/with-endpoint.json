@@ -1,0 +1,9 @@
+{
+  "endpoint": "/_xk/form/admin.items.edit-form",
+  "fill": {
+    "name": "$q",
+    "team_id": 20
+  },
+  "form": "admin.items.edit-form",
+  "mode": "slideover"
+}

@@ -39,7 +39,9 @@ pub struct OptionsRequest {
     /// Opaque cursor from the previous page (at most 512 characters).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cursor: Option<String>,
-    /// Values the options depend on (`values[name]=..`).
+    /// Values the options depend on (D58): `values[name]=..` as a string, `values[name][]=..`
+    /// as a list of strings. Read them with [`OptionsRequest::value`], [`OptionsRequest::list`]
+    /// and [`OptionsRequest::flag`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub values: Option<BTreeMap<String, serde_json::Value>>,
 }
@@ -97,22 +99,72 @@ impl OptionsRequest {
                     });
                 }
                 _ => {
-                    let Some(key) = name
-                        .strip_prefix("values[")
-                        .and_then(|rest| rest.strip_suffix(']'))
-                        .filter(|key| is_name(key))
-                    else {
+                    let Some(inner) = name.strip_prefix("values[") else {
                         continue;
                     };
+                    // D58: `values[name][]=` once per item of a list.
+                    let (key, list) = match inner.strip_suffix("][]") {
+                        Some(key) => (key, true),
+                        None => (inner.strip_suffix(']').unwrap_or_default(), false),
+                    };
+                    if !is_name(key) {
+                        continue;
+                    }
                     let values = request.values.get_or_insert_with(BTreeMap::new);
-                    if values.len() < MAX_OPTIONS_VALUES || values.contains_key(key) {
-                        let value = crate::query::clean_term(&value, MAX_OPTIONS_SEARCH);
+                    if values.len() >= MAX_OPTIONS_VALUES && !values.contains_key(key) {
+                        continue;
+                    }
+                    let value = crate::query::clean_term(&value, MAX_OPTIONS_SEARCH);
+                    if list {
+                        let entry = values
+                            .entry(key.to_owned())
+                            .or_insert_with(|| serde_json::Value::Array(vec![]));
+                        match entry {
+                            serde_json::Value::Array(items) => items.push(value.into()),
+                            scalar => *scalar = serde_json::Value::Array(vec![value.into()]),
+                        }
+                    } else {
                         values.insert(key.to_owned(), value.into());
                     }
                 }
             }
         }
         request
+    }
+
+    /// The single dependency value `name` (D58): `None` when it was not sent or is empty
+    /// (`null`, an absent value and an empty list are all sent empty), or when a list came.
+    #[must_use]
+    pub fn value(&self, name: &str) -> Option<&str> {
+        self.values
+            .as_ref()?
+            .get(name)?
+            .as_str()
+            .filter(|value| !value.is_empty())
+    }
+
+    /// The list dependency value `name` (D58: `values[name][]=` per item); empty when it was
+    /// not sent or sent empty. A single value reads as a list of one.
+    #[must_use]
+    pub fn list(&self, name: &str) -> Vec<&str> {
+        match self.values.as_ref().and_then(|values| values.get(name)) {
+            Some(serde_json::Value::Array(items)) => {
+                items.iter().filter_map(serde_json::Value::as_str).collect()
+            }
+            Some(serde_json::Value::String(value)) if !value.is_empty() => vec![value.as_str()],
+            _ => vec![],
+        }
+    }
+
+    /// The boolean dependency value `name` (D58: `1` or `0`); `None` when empty or not a
+    /// boolean, so the application answers empty items rather than a 422.
+    #[must_use]
+    pub fn flag(&self, name: &str) -> Option<bool> {
+        match self.value(name)? {
+            "1" => Some(true),
+            "0" => Some(false),
+            _ => None,
+        }
     }
 
     /// The page size: `limit`, or [`DEFAULT_OPTIONS_LIMIT`].

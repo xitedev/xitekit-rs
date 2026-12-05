@@ -1905,3 +1905,48 @@ async fn the_new_item_form_serves_its_field_options() {
         .await
         .assert_status(403);
 }
+
+/// D59: the new-item form loads as a bare form for a modal (`GET /_xk/form/admin.item`), with
+/// allowed fill values; 400 without `X-Xitekit: 1`, 404 for a key (the form only creates) or a
+/// broken key, 403 for the viewer. A JSON save is `200 saveResponse`, never a `303`.
+#[laravel::test]
+async fn the_new_item_form_loads_and_saves_as_a_modal_d59() {
+    let app = demo();
+    let admin = user(&app, 1).await;
+    let viewer = user(&app, 2).await;
+    let load = |url: &'static str| {
+        app.get(url)
+            .acting_as(&admin)
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+    };
+    let loaded = load("/_xk/form/admin.item?fill[name]=Preset&fill[nope]=x&fill[a.b]=y").await;
+    loaded.assert_ok();
+    let form = loaded.json();
+    support::assert_valid("form", None, &form);
+    assert_eq!(form["id"], "admin.item");
+    assert_eq!(form["values"]["name"], "Preset");
+    assert!(form["values"].get("nope").is_none());
+    assert!(form.get("component").is_none(), "a bare form, not a page");
+    load("/_xk/form/admin.item?key=12").await.assert_status(404);
+    load("/_xk/form/admin.item?key=..").await.assert_status(404);
+    app.get("/_xk/form/admin.item")
+        .acting_as(&admin)
+        .await
+        .assert_status(400);
+    app.get("/_xk/form/admin.item")
+        .acting_as(&viewer)
+        .header("X-Xitekit", "1")
+        .await
+        .assert_status(403);
+
+    let saved = app
+        .post("/_xk/form/admin.item")
+        .acting_as(&admin)
+        .header("Accept", "application/json")
+        .header("X-Xitekit", "1")
+        .json(serde_json::json!({"values": {"name": "Modal"}}))
+        .await;
+    saved.assert_ok();
+    support::assert_valid("form", Some("saveResponse"), &saved.json());
+}

@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Changed (spec 0.5.0-alpha.2, D58–D59)
+
+- Pinned to spec `0.5.0-alpha.2` (`11b4324`).
+- D58: `OptionsRequest::parse` reads lists as `values[name][]=..` (one item each), and
+  `OptionsRequest::value`, `list` and `flag` read single values, lists and `1` / `0` booleans;
+  an empty value reads as none.
+- D59: `FormRef::endpoint` and `FormRef::load_endpoint` (`/_xk/form/{form}` without one);
+  `LoadRequest` (`form.schema.json#/$defs/loadRequest`) with `parse`, `sent_key` and the fill
+  allowlist `fill_for`; `FillValue`. Adapter: `form_load` (400 without the header, 404 for a
+  broken key) and `form_answer` (the bare form). The demo serves the new-item form's modal load.
+
 ### Added (RS-8, part 2)
 
 - Column types `relation`, `media`, `stack` and `component` (`Column::relation`,

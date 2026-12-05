@@ -5,7 +5,7 @@ Rust backend for xitekit: table and form builder for Laravel for Rust and Inerti
 Status: pre-alpha. The crates are not stable and are not published (`publish = false`); use them
 as git dependencies pinned to a commit.
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.5.0-alpha.0`, pinned in
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.5.0-alpha.2`, pinned in
   [`spec.lock`](spec.lock) to commit `0ba3a22` on the spec's `main` (decisions D35–D57).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
@@ -545,8 +545,22 @@ The `async_select` fields of a form (`Field::async_select(name, options)`) load 
 from the form's endpoint: `field_options(&request, &form, &name)?` answers 400 without the
 header and 404 for a name that is not the options of a field the actor is sent, and returns
 the field and the `OptionsRequest`. A dependent field's renderer sends the values of its
-`dependsOn` fields as `values[name]=..` (`query.values`); scope the options by them and check
-them again on save.
+`dependsOn` fields with the encoding of D58: `values[name]=..` for one value,
+`values[name][]=..` per item of a list, booleans as `1` / `0`, and `null`, an absent value and
+an empty list sent empty. Read them with `query.value(name)`, `query.list(name)` and
+`query.flag(name)`; scope the options by them, answer an invalid value with empty items (never
+a 422), and check them again on save.
+
+### Modal forms (D59)
+
+A `modal` command names its form with a `FormRef`; give it the form's `endpoint`
+(`FormRef::new("admin.item").endpoint("/_xk/form/admin.item")`), or the client loads
+`FormRef::load_endpoint()`, `/_xk/form/{form}`. Serve the load `GET {endpoint}?key=&fill[name]=`
+with `form_load(&request)?` (400 without `X-Xitekit: 1`, 404 for a broken key), then load the
+record through the actor's scope (404), check the form's ability (403), put
+`load.fill_for(&form)` into `values`, and answer `form_answer(&form)`: a bare form, never an
+Inertia page. The modal save is the JSON form protocol, so `save_answer` answers `200` with
+the `saveResponse` (never a `303`).
 
 ### Field types
 

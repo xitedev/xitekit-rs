@@ -694,6 +694,33 @@ pub async fn new_item_options(
     Ok(Json(xitekit_core::OptionsResponse::last(brands)))
 }
 
+/// `GET /_xk/form/admin.item`: the modal load of the new-item form (D59). `form_load` answers
+/// 400 without `X-Xitekit: 1` and 404 for a broken key; then the policy (403). The form only
+/// creates, so any `key` is an unknown record (404). Allowed `fill[name]` values prefill it.
+pub async fn load_new_item(
+    Authenticated(user): Authenticated<User>,
+    request: Request,
+) -> laravel::Result<Answer> {
+    let load = xitekit_laravel_rust::form_load(&request)?;
+    user.authorize(ItemPolicy::manage, ()).await?;
+    if load.key.is_some() {
+        return Err(xitekit_laravel_rust::not_found());
+    }
+    let mut form = new_item_form();
+    let fill: Vec<(String, String)> = load
+        .fill_for(&form)
+        .into_iter()
+        .filter_map(|(name, value)| match value {
+            xitekit_core::FillValue::One(text) => Some((name.to_owned(), text.clone())),
+            _ => None,
+        })
+        .collect();
+    for (name, text) in fill {
+        form.values.insert(name, text.into());
+    }
+    Ok(xitekit_laravel_rust::form_answer(&form))
+}
+
 /// The new-item input; the policy runs before the input is validated (403 before 422).
 #[laravel::input]
 #[validate(authorize(ItemPolicy::manage))]

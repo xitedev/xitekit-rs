@@ -180,6 +180,8 @@ fn covering_type(fixture: &UnitFixture) -> Option<Roundtrip> {
         ("auth", None) | ("form", None) => roundtrip::<xk::Form>,
         ("auth", Some("response")) => roundtrip::<xk::auth::AuthResponse>,
         ("form", Some("saveResponse")) => roundtrip::<xk::SaveResponse>,
+        ("form", Some("loadRequest")) => roundtrip::<xk::LoadRequest>,
+        ("common", Some("formRef")) => roundtrip::<xk::FormRef>,
         ("command", Some("buttonResponse")) => roundtrip::<xk::CommandResponse>,
         ("command", Some("buttonRequest")) => roundtrip::<xk::CommandRequest>,
         ("command", Some("globalButtonRequest")) => roundtrip::<xk::GlobalCommandRequest>,

@@ -183,6 +183,7 @@ fn web(route: &mut Router) {
         route.get(pages::ITEMS_PAGE, pages::admin_items);
         route.get(pages::NEW_ITEM_PAGE, pages::new_item);
         route.get("/admin/items/{id}", pages::show_item);
+        route.get(pages::NEW_ITEM_ENDPOINT, pages::load_new_item);
         route.get(
             "/_xk/form/admin.item/options/{name}",
             pages::new_item_options,

