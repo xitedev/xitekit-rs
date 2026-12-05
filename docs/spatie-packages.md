@@ -128,39 +128,62 @@ menus, columns, commands and fields works with `authorize(&set)`. How it works:
 
 ### XIT-131: media bridge
 
-**Field values.** The bridge maps a model's collection to a field value:
+`spatie::media::MediaField` (feature `spatie-media`) binds one owner's collection to a `file` or
+`media_gallery` field.
+
+**Field values** (`existing`):
 
 - A `file` field gets one item and a `media_gallery` field gets an ordered list.
-- Each item has the id, name, mime type and size, a URL, and a thumbnail URL. The thumbnail uses
-  `get_available_url`, because conversions run in jobs and may not exist yet.
-- The application states per field whether the disk is public or private. For a private disk the
-  URL is a temporary URL (`get_temporary_url`) with a short lifetime, default 5 minutes, because
-  the URL lands in page props and browser history.
+- Each item has the id, file name, mime type, size and URL.
+- The thumbnail is the named conversion once it is generated, because conversions run in jobs.
+  Until then an image shows itself and other files show no thumbnail.
+- For a private disk the application asks for temporary URLs (`get_temporary_url`). They have a
+  short lifetime, 5 minutes by default, because the URL lands in page props and browser
+  history.
 - The bridge builds URLs only for the owner and collection the application passes, after its own
   view check.
-- The URL must fit the spec's `href` (`https`, at most 2048 characters). An item whose URL does
-  not fit is an error, not a broken link.
+- Each URL must pass the spec's `href` check: at most 2048 characters and a safe scheme. An item
+  whose URL does not pass is an error, not a broken link. A presigned S3 URL with a session
+  token can be that long.
 
-**Save.** After D69 `Uploads::consume`, the bridge does three things:
+**Check** (before D69 `Uploads::consume`). Each new upload is checked as the library will check
+it:
 
-1. **Attach new files.** Each consumed upload is added with
-   `add_media_from_disk(owner, disk, path)`:
-   - The adapter's default disk resolves to its name.
-   - `using_name` and `using_file_name` come from the upload's cleaned client name, not the
-     temporary name.
-   - The source file goes away after commit, which is what we want.
-   - Collection rules (mime, size, single file) are checked against the pending upload before
-     `consume`. A refused file is then a `422` on the field and loses no upload. The field's
-     `accept` and `maxSize` should mirror the collection's rules.
-2. **Keep and remove.** Kept ids pass through `clear_media_collection_except(owner, collection,
-   kept)`, which is owner-checked, never a bare `delete_media(id)`. Media ids are integers; a
-   string key is refused. The field's `existing` list must come from the same owner and
-   collection, because `sent_files` checks kept ids only against it.
-3. **Order.** A gallery's order goes through `set_new_order(owner, ids, 1)`.
+- the type is detected from the bytes with the library's own detector (`file-format`);
+- `accepts_file`, the size limit, and disallowed and allowed extensions;
+- the number of files an `only_keep_latest` / `single_file` collection keeps.
 
-The owner's save and the attach run in one database transaction.
+A refused file is a `422` under its item and loses no upload. The field's `accept` and
+`maxSize` should mirror the collection's rules.
 
-**Tests** run on SQLite with a fake disk.
+**Save** (in the owner's write transaction):
+
+1. **Remove.** Unlisted media go through `clear_media_collection_except(owner, collection,
+   kept)`, which is owner-checked, never a bare `delete_media(id)`. This comes first, because a
+   collection with `only_keep_latest` trims its oldest media when one is attached, and those must
+   be the ones the user dropped. Kept ids are integers (digit strings are accepted). The field's
+   `existing` list must come from the same owner and collection, because `sent_files` checks
+   kept ids only against it.
+2. **Attach.** Each consumed upload is added with `add_media_from_disk(owner, disk, path)`:
+   - the adapter's default disk resolves to its name;
+   - `using_file_name` takes the upload's cleaned client name, and the media name follows from
+     it;
+   - the temporary file is deleted after commit.
+   
+   If the library still refuses a file at this point, the save is a `422` under that item and
+   rolls back. Its tokens are spent, and originals already written for earlier items of the
+   save stay until `media-library:clean`.
+3. **Order.** When the stored order differs from the user's, `set_new_order(owner, ids, 1)`.
+
+**Tests** run on SQLite with fake disks. They cover:
+
+- order, kept and removed items;
+- a single-file swap;
+- `only_keep_latest` never dropping a kept file, and refusing too many;
+- isolation from other owners and other collections;
+- type, size and extension refusals before consume;
+- signed URLs and their expiry;
+- thumbnails.
 
 ### Later
 

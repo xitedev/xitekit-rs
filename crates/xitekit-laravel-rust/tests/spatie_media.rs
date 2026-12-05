@@ -12,8 +12,8 @@ use serde_json::{Value, json};
 use spatie_medialibrary::{Collection, MediaLibrary, ModelRef, service_provider};
 use tempfile::TempDir;
 use xitekit_core::{Field, Form, UploadResponse};
-use xitekit_laravel_rust::spatie::media::{MediaField, TEMPORARY_URL_TTL};
-use xitekit_laravel_rust::{UPLOAD_DIRECTORY, UPLOAD_TYPE_MESSAGE, Uploads};
+use xitekit_laravel_rust::spatie::media::{MEDIA_COUNT_MESSAGE, MediaField, TEMPORARY_URL_TTL};
+use xitekit_laravel_rust::{UPLOAD_DIRECTORY, UPLOAD_SIZE_MESSAGE, UPLOAD_TYPE_MESSAGE, Uploads};
 
 const OWNER: &str = "App\\Models\\Article";
 
@@ -31,6 +31,14 @@ async fn form(library: &MediaLibrary) -> laravel::Result<Form> {
         .field(
             Field::media_gallery("photos", "photos")
                 .existing(field(library, &owner, "photos").existing().await?),
+        )
+        .field(
+            Field::file("cover", ["image/*"])
+                .existing(field(library, &owner, "cover").existing().await?),
+        )
+        .field(
+            Field::media_gallery("pair", "pair")
+                .existing(field(library, &owner, "pair").existing().await?),
         )
         .field(
             Field::file("docs", ["application/pdf", "image/png"])
@@ -70,9 +78,7 @@ fn routes(route: &mut Router) {
             };
             let owner = owner();
             let media = field(&library, &owner, &name);
-            media
-                .check(&files)
-                .map_err(|error| xitekit_laravel_rust::invalid(&error))?;
+            media.check(&files).await?;
             uploads.consume(&request, &files).await?;
             let saved = laravel::db::transaction(async |_| media.save(&files).await).await?;
             let items: Vec<Value> = saved
@@ -95,6 +101,11 @@ fn library() -> MediaLibrary {
         .register_collection(
             OWNER,
             Collection::new("docs").accepts_mime_types(["image/png"]),
+        )
+        .register_collection(OWNER, Collection::new("cover").single_file())
+        .register_collection(
+            OWNER,
+            Collection::new("pair").only_keep_latest(std::num::NonZeroUsize::new(2).unwrap()),
         );
     library
 }
@@ -107,6 +118,10 @@ struct Setup {
 }
 
 async fn setup() -> Setup {
+    setup_with(library()).await
+}
+
+async fn setup_with(library: MediaLibrary) -> Setup {
     let directory = TempDir::new().unwrap();
     let url = format!(
         "sqlite://{}?mode=rwc",
@@ -119,8 +134,8 @@ async fn setup() -> Setup {
         .with_providers(|providers| {
             providers.add(service_provider());
         })
-        .with_services(|services| {
-            services.instance(library());
+        .with_services(move |services| {
+            services.instance(library);
         })
         .with_errors(|errors, _| {
             xitekit_laravel_rust::json_call_errors(errors);
@@ -401,6 +416,211 @@ async fn an_untouched_value_leaves_the_collection_alone() {
     app.scope(async || {
         let library = laravel::resolve::<MediaLibrary>().await?;
         assert_eq!(library.get_media(&owner(), "photos").await?.len(), 1);
+        Ok::<_, laravel::Error>(())
+    })
+    .await
+    .unwrap();
+}
+
+async fn stored(app: &Application, owner: ModelRef, collection: &str) -> Vec<(i64, String)> {
+    app.scope(async || {
+        let library = laravel::resolve::<MediaLibrary>().await?;
+        let mut media = library.get_media(&owner, collection).await?;
+        media.sort_by_key(|media| media.order_column);
+        Ok::<_, laravel::Error>(
+            media
+                .into_iter()
+                .map(|media| (media.id, media.file_name))
+                .collect(),
+        )
+    })
+    .await
+    .unwrap()
+}
+
+fn png(name: &str) -> Attachment {
+    Attachment::fake_image(name, 4, 4)
+}
+
+#[laravel::test]
+async fn a_single_file_collection_swaps_its_file() {
+    let setup = setup().await;
+    let app = &setup.app;
+    let first = upload(app, "cover", png("Old.png"), None).await;
+    save(app, "cover", json!({"token": token(&first)}), &first)
+        .await
+        .assert_ok();
+    let second = upload(app, "cover", png("New.png"), Some(&first)).await;
+    save(app, "cover", json!({"token": token(&second)}), &second)
+        .await
+        .assert_ok();
+    let names: Vec<String> = stored(app, owner(), "cover")
+        .await
+        .into_iter()
+        .map(|(_, name)| name)
+        .collect();
+    assert_eq!(names, ["New.png"]);
+}
+
+#[laravel::test]
+async fn keep_latest_never_drops_a_kept_file_and_refuses_too_many() {
+    let setup = setup().await;
+    let app = &setup.app;
+    let a = upload(app, "pair", png("A.png"), None).await;
+    let b = upload(app, "pair", png("B.png"), Some(&a)).await;
+    save(
+        app,
+        "pair",
+        json!([{"token": token(&a)}, {"token": token(&b)}]),
+        &b,
+    )
+    .await
+    .assert_ok();
+    let [(a_id, _), (_, _)] = stored(app, owner(), "pair").await[..] else {
+        panic!("two media")
+    };
+
+    // The user keeps A, drops B and adds C: the collection holds A and C, not C alone.
+    let c = upload(app, "pair", png("C.png"), Some(&b)).await;
+    save(app, "pair", json!([{"id": a_id}, {"token": token(&c)}]), &c)
+        .await
+        .assert_ok();
+    let names: Vec<String> = stored(app, owner(), "pair")
+        .await
+        .into_iter()
+        .map(|(_, name)| name)
+        .collect();
+    assert_eq!(names, ["A.png", "C.png"]);
+
+    let stored_now = stored(app, owner(), "pair").await;
+    let d = upload(app, "pair", png("D.png"), Some(&c)).await;
+    save(
+        app,
+        "pair",
+        json!([{"id": stored_now[0].0}, {"id": stored_now[1].0}, {"token": token(&d)}]),
+        &d,
+    )
+    .await
+    .assert_status(422)
+    .assert_exact_json(json!({
+        "message": MEDIA_COUNT_MESSAGE,
+        "errors": {"pair.2": [MEDIA_COUNT_MESSAGE]},
+    }));
+    assert_eq!(stored(app, owner(), "pair").await, stored_now);
+}
+
+#[laravel::test]
+async fn a_save_touches_only_its_owner_and_collection() {
+    let setup = setup().await;
+    let app = &setup.app;
+    app.scope(async || {
+        let library = laravel::resolve::<MediaLibrary>().await?;
+        library
+            .add_media_from_bytes(&ModelRef::new(OWNER, 2), "Other.png", png_bytes())
+            .to_media_collection("photos", None)
+            .await?;
+        library
+            .add_media_from_bytes(&owner(), "Doc.png", png_bytes())
+            .to_media_collection("docs", None)
+            .await?;
+        Ok::<_, laravel::Error>(())
+    })
+    .await
+    .unwrap();
+    let first = upload(app, "photos", png("Mine.png"), None).await;
+    save(app, "photos", json!([{"token": token(&first)}]), &first)
+        .await
+        .assert_ok();
+    save(app, "photos", json!([]), &first).await.assert_ok();
+
+    assert!(stored(app, owner(), "photos").await.is_empty());
+    assert_eq!(
+        stored(app, ModelRef::new(OWNER, 2), "photos").await.len(),
+        1
+    );
+    assert_eq!(stored(app, owner(), "docs").await.len(), 1);
+
+    // An id of another owner is not in this field's `existing`.
+    let other = stored(app, ModelRef::new(OWNER, 2), "photos").await[0].0;
+    save(app, "photos", json!([{"id": other}]), &first)
+        .await
+        .assert_status(422);
+    assert_eq!(
+        stored(app, ModelRef::new(OWNER, 2), "photos").await.len(),
+        1
+    );
+}
+
+fn png_bytes() -> Vec<u8> {
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    image::RgbImage::new(2, 2)
+        .write_to(&mut bytes, image::ImageFormat::Png)
+        .unwrap();
+    bytes.into_inner()
+}
+
+#[laravel::test]
+async fn the_librarys_size_limit_and_extension_rules_apply_before_consume() {
+    let mut library = library();
+    library.config.max_file_size = 64;
+    let setup = setup_with(library).await;
+    let app = &setup.app;
+    let big = upload(app, "photos", png("Big.png"), None).await;
+    for _ in 0..2 {
+        save(app, "photos", json!([{"token": token(&big)}]), &big)
+            .await
+            .assert_status(422)
+            .assert_exact_json(json!({
+                "message": UPLOAD_SIZE_MESSAGE,
+                "errors": {"photos.0": [UPLOAD_SIZE_MESSAGE]},
+            }));
+    }
+
+    let mut library = self::library();
+    library.config.allowed_extensions = Some(vec!["jpg".into()]);
+    let setup = setup_with(library).await;
+    let app = &setup.app;
+    let png_file = upload(app, "photos", png("Photo.png"), None).await;
+    save(
+        app,
+        "photos",
+        json!([{"token": token(&png_file)}]),
+        &png_file,
+    )
+    .await
+    .assert_status(422)
+    .assert_exact_json(json!({
+        "message": UPLOAD_TYPE_MESSAGE,
+        "errors": {"photos.0": [UPLOAD_TYPE_MESSAGE]},
+    }));
+}
+
+#[laravel::test]
+async fn thumbnails_fall_back_to_the_original_only_for_images() {
+    let setup = setup().await;
+    let app = &setup.app;
+    let first = upload(app, "photos", png("Pic.png"), None).await;
+    save(app, "photos", json!([{"token": token(&first)}]), &first)
+        .await
+        .assert_ok();
+    app.scope(async || {
+        let library = laravel::resolve::<MediaLibrary>().await?;
+        let owner = owner();
+        let items = field(&library, &owner, "photos")
+            .thumbnail("thumb")
+            .existing()
+            .await?;
+        assert_eq!(items[0].thumbnail.as_ref(), Some(&items[0].url));
+        let pdf = library
+            .add_media_from_bytes(&owner, "Doc.pdf", b"%PDF-1.4\n%synthetic\n".to_vec())
+            .to_media_collection("files", None)
+            .await?;
+        assert_eq!(pdf.mime_type, "application/pdf");
+        let items = field(&library, &owner, "files")
+            .thumbnail("thumb")
+            .existing()
+            .await?;
+        assert_eq!(items[0].thumbnail, None);
         Ok::<_, laravel::Error>(())
     })
     .await

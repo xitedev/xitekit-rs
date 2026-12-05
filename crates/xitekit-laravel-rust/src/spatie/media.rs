@@ -5,12 +5,15 @@
 //! value starts from), then on save:
 //!
 //! 1. [`Uploads::sent`](crate::Uploads::sent) reads the value, and [`MediaField::check`] checks
-//!    each new upload against the collection's rules (mime types, `accepts_file`, the library's
-//!    size limit and disallowed extensions); merge both into the save's one `422`.
+//!    each new upload against the collection's rules as the library will: the type detected
+//!    from the file's bytes with the same detector (`file-format`), `accepts_file`, the
+//!    library's size limit, disallowed and allowed extensions, and the number of files an
+//!    `only_keep_latest` / `single_file` collection holds; merge both into the save's one `422`.
 //! 2. [`Uploads::consume`](crate::Uploads::consume) takes the uploads.
 //! 3. In one `laravel::db::transaction` with the owner's own write, [`MediaField::save`]
-//!    attaches the new files, detaches every media of the collection the value no longer lists
-//!    (owner-checked: `clear_media_collection_except`) and stores the order the user gave.
+//!    detaches every media of the collection the value no longer lists (owner-checked:
+//!    `clear_media_collection_except`), attaches the new files and stores the order the user
+//!    gave.
 //!
 //! ```no_run
 //! # async fn save(request: &laravel::http::Request, form: &xitekit_core::Form,
@@ -29,7 +32,7 @@
 //!     .await
 //!     .map_err(|error| xitekit_laravel_rust::invalid(&error))?;
 //! if let Some(files) = files {
-//!     photos.check(&files).map_err(|error| xitekit_laravel_rust::invalid(&error))?;
+//!     photos.check(&files).await?;
 //!     uploads.consume(request, &files).await?;
 //!     laravel::db::transaction(async |_| photos.save(&files).await).await?;
 //! }
@@ -37,11 +40,15 @@
 //! ```
 //!
 //! The owner ([`ModelRef`]) is the record the actor was authorized for, never one named by the
-//! request. [`MediaField::check`] sees the type the client declared; the library detects the
-//! type from the bytes when it stores the file, and a file it still refuses after
-//! [`consume`](crate::Uploads::consume) fails the save with a `422` under that item, so the
-//! user uploads it again. Mirror the collection's rules in the field's `accept` and `max_size`
-//! so the upload call refuses most of them first.
+//! request. Should the library still refuse a file after
+//! [`consume`](crate::Uploads::consume) (a custom file namer, a rule changed in between), the
+//! save fails with a `422` under that item and rolls back; the save's tokens are spent, so the
+//! user uploads again, and originals already written for earlier items of that save stay on
+//! the media disk until `media-library:clean`. Mirror the collection's rules in the field's
+//! `accept` and `max_size` so the upload call refuses most files first.
+//!
+//! The library reads each file into memory (up to its `max_file_size`, 10 MiB by default) to
+//! check and to store it.
 //!
 //! The spatie crate turns on laravel-rust's `database` feature without a driver, so the
 //! application enables one of laravel-rust's `database-*` features.
@@ -52,6 +59,9 @@ use spatie_medialibrary::{Error as MediaError, FileInfo, MediaLibrary, ModelRef}
 use xitekit_core::{Href, Key, Media, ValidationError};
 
 use crate::{PendingUpload, ResolvedFile, UPLOAD_SIZE_MESSAGE, UPLOAD_TYPE_MESSAGE};
+
+/// The message of a value with more files than an `only_keep_latest` collection holds.
+pub const MEDIA_COUNT_MESSAGE: &str = "Too many files.";
 
 /// Default lifetime of a temporary URL: it lands in page props and browser history.
 pub const TEMPORARY_URL_TTL: Duration = Duration::from_secs(5 * 60);
@@ -112,24 +122,27 @@ impl<'a> MediaField<'a> {
     ///
     /// # Errors
     ///
-    /// Database or storage errors, and a URL the spec's `href` refuses (too long, not `https`
-    /// or same-origin): an error rather than a broken link.
+    /// Database or storage errors, and a URL the spec's `href` check refuses (longer than 2048
+    /// characters, which a presigned S3 URL with a session token can be, or an unsafe scheme):
+    /// an error rather than a broken link.
     pub async fn existing(&self) -> laravel::Result<Vec<Media>> {
         let mut items = Vec::new();
         for media in self.library.get_media(self.owner, self.collection).await? {
             let url = self.url(&media, "").await?;
+            let thumbnail = match self.thumbnail {
+                Some(conversion) if media.has_generated_conversion(conversion) => {
+                    Some(self.url(&media, conversion).await?)
+                }
+                // Until the conversion runs, an image shows itself; other files show no picture.
+                Some(_) if media.mime_type.starts_with("image/") => Some(url.clone()),
+                _ => None,
+            };
             let mut item = Media::new(media.id, url);
+            item.thumbnail = thumbnail.map(Href::new);
             item.name = Some(media.file_name.clone());
-            item.mime = Some(media.mime_type.clone()).filter(|mime| !mime.is_empty());
+            item.mime =
+                Some(media.mime_type.clone()).filter(|mime| xitekit_core::is_upload_mime(mime));
             item.size = Some(media.size);
-            if let Some(conversion) = self.thumbnail {
-                let thumbnail = if media.has_generated_conversion(conversion) {
-                    self.url(&media, conversion).await?
-                } else {
-                    self.url(&media, "").await?
-                };
-                item.thumbnail = Some(Href::new(thumbnail));
-            }
             items.push(item);
         }
         Ok(items)
@@ -156,35 +169,47 @@ impl<'a> MediaField<'a> {
     }
 
     /// Check each new upload of `files` against the collection's rules before
-    /// [`consume`](crate::Uploads::consume). Refusals go under the item's key, with
-    /// [`UPLOAD_TYPE_MESSAGE`] or [`UPLOAD_SIZE_MESSAGE`].
+    /// [`consume`](crate::Uploads::consume), reading each temporary file to detect its type as
+    /// the library does. Refusals go under the item's key, with [`UPLOAD_TYPE_MESSAGE`],
+    /// [`UPLOAD_SIZE_MESSAGE`], or [`MEDIA_COUNT_MESSAGE`] when the value lists more files than
+    /// an `only_keep_latest` / `single_file` collection keeps (the library would drop the
+    /// oldest ones the user kept).
     ///
     /// # Errors
     ///
-    /// The `422` body for the refused items.
-    pub fn check(&self, files: &[ResolvedFile]) -> Result<(), ValidationError> {
+    /// The `422` (see [`invalid`](crate::invalid)) for the refused items, or a storage error.
+    pub async fn check(&self, files: &[ResolvedFile]) -> laravel::Result<()> {
         let collection = self
             .library
             .registered_collections(self.owner)
             .into_iter()
             .find(|collection| collection.name == self.collection);
         let config = &self.library.config;
+        let default_disk = default_disk();
         let mut error = ValidationError::new();
+        let mut last_new = None;
         for upload in new_uploads(files) {
-            let file_name = upload.name().unwrap_or_default();
-            let mime = upload.mime().unwrap_or_default();
+            last_new = Some(upload.key());
+            if upload.size() > config.max_file_size {
+                error = error.error(upload.key(), UPLOAD_SIZE_MESSAGE);
+                continue;
+            }
+            let file_name = upload
+                .name()
+                .unwrap_or_else(|| upload.path().rsplit('/').next().unwrap_or_default());
+            let disk = laravel::storage::disk(upload.disk().unwrap_or(&default_disk))?;
+            let bytes = disk
+                .get_with_limit(upload.path(), config.max_file_size)
+                .await?;
+            let head = &bytes[..bytes.len().min(64 * 1024)];
+            let format = file_format::FileFormat::from_bytes(head);
+            let mime = format.media_type();
             let info = FileInfo {
                 file_name,
                 mime_type: mime,
-                size: upload.size(),
+                size: bytes.len() as u64,
             };
-            let extension_refused = file_name.split('.').skip(1).any(|part| {
-                config
-                    .disallowed_extensions
-                    .iter()
-                    .any(|extension| extension.trim_start_matches('.').eq_ignore_ascii_case(part))
-            });
-            let type_refused = extension_refused
+            let refused = !extension_allowed(config, file_name)
                 || collection.is_some_and(|collection| {
                     (!collection.mime_types.is_empty()
                         && !collection
@@ -196,45 +221,61 @@ impl<'a> MediaField<'a> {
                             .as_ref()
                             .is_some_and(|accepts| !accepts(&info))
                 });
-            if type_refused {
+            if refused {
                 error = error.error(upload.key(), UPLOAD_TYPE_MESSAGE);
-            } else if upload.size() > config.max_file_size {
-                error = error.error(upload.key(), UPLOAD_SIZE_MESSAGE);
             }
         }
-        if error.is_empty() { Ok(()) } else { Err(error) }
+        if let (Some(keep), Some(key)) = (
+            collection.and_then(|collection| collection.keep_latest),
+            last_new,
+        ) && files.len() > keep.get()
+        {
+            error = error.error(key, MEDIA_COUNT_MESSAGE);
+        }
+        if error.is_empty() {
+            Ok(())
+        } else {
+            Err(crate::invalid(&error))
+        }
     }
 
-    /// Make the collection hold exactly `files`, in their order: attach each consumed upload
-    /// (moved from its temporary file, named after the client's cleaned file name), keep the
-    /// listed ids, detach the other media of the collection and store the order. Run it in the
-    /// owner's write transaction, after [`consume`](crate::Uploads::consume).
+    /// Make the collection hold exactly `files`, in their order: detach the media of the
+    /// collection the value no longer lists, attach each consumed upload (from its temporary
+    /// file, under the client's cleaned file name) and store the order when it changed. Run it
+    /// in the owner's write transaction, after [`check`](Self::check) and
+    /// [`consume`](crate::Uploads::consume).
     ///
     /// # Errors
     ///
-    /// A `422` under the item's key when the library still refuses an upload, or a kept id
-    /// that is not an integer; database and storage errors otherwise. The transaction rolls
-    /// back; temporary files stay for `prune_uploads`.
+    /// A `422` under the item's key when the library still refuses an upload (see the module
+    /// docs: the save's tokens are spent and earlier originals of the save stay on the disk);
+    /// a server error for a kept id that is not an integer, which [`existing`](Self::existing)
+    /// never produces; database and storage errors otherwise. The transaction rolls back and
+    /// the temporary files stay for `prune_uploads`.
     pub async fn save(
         &self,
         files: &[ResolvedFile],
     ) -> laravel::Result<Vec<spatie_medialibrary::Media>> {
-        let default_disk = laravel::config()
-            .section::<laravel::config::filesystems::Filesystems>()
-            .default
-            .clone();
-        let mut ids = Vec::with_capacity(files.len());
+        let mut kept = Vec::new();
         for (index, file) in files.iter().enumerate() {
+            if let ResolvedFile::Kept(key) = file {
+                // `sent` only lets through ids of the field's `existing`, built from integers.
+                kept.push(media_id(key).ok_or_else(|| {
+                    laravel::Error::msg(format!("kept media id at item {index} is not an integer"))
+                })?);
+            }
+        }
+        // Detach first: a collection with `only_keep_latest` trims its oldest media when one
+        // is attached, and those must be the ones the user dropped, not ones the user kept.
+        self.library
+            .clear_media_collection_except(self.owner, self.collection, &kept)
+            .await?;
+        let default_disk = default_disk();
+        let mut ids = Vec::with_capacity(files.len());
+        let mut kept = kept.into_iter();
+        for file in files {
             match file {
-                ResolvedFile::Kept(key) => {
-                    // `sent` only lets through ids of the field's `existing`, built from integers.
-                    let id = media_id(key).ok_or_else(|| {
-                        laravel::Error::msg(format!(
-                            "kept media id at item {index} is not an integer"
-                        ))
-                    })?;
-                    ids.push(id);
-                }
+                ResolvedFile::Kept(_) => ids.extend(kept.next()),
                 ResolvedFile::New(upload) => {
                     let disk = upload.disk().unwrap_or(&default_disk);
                     let mut adder = self
@@ -257,21 +298,50 @@ impl<'a> MediaField<'a> {
                 }
             }
         }
-        self.library
-            .clear_media_collection_except(self.owner, self.collection, &ids)
-            .await?;
-        // A single-file collection may already have dropped a kept id.
-        let left = self.library.get_media(self.owner, self.collection).await?;
-        let order: Vec<i64> = ids
-            .into_iter()
-            .filter(|id| left.iter().any(|media| media.id == *id))
-            .collect();
-        if order.len() > 1 {
-            self.library.set_new_order(self.owner, &order, 1).await?;
-        }
         let mut media = self.library.get_media(self.owner, self.collection).await?;
-        media.sort_by_key(|media| order.iter().position(|id| *id == media.id));
+        media.sort_by_key(|media| media.order_column);
+        let stored: Vec<i64> = media.iter().map(|media| media.id).collect();
+        // A kept media removed concurrently is gone; order what is left.
+        ids.retain(|id| stored.contains(id));
+        if stored != ids && ids.len() > 1 {
+            self.library.set_new_order(self.owner, &ids, 1).await?;
+            media = self.library.get_media(self.owner, self.collection).await?;
+            media.sort_by_key(|media| ids.iter().position(|id| *id == media.id));
+        }
         Ok(media)
+    }
+}
+
+fn default_disk() -> String {
+    laravel::config()
+        .section::<laravel::config::filesystems::Filesystems>()
+        .default
+        .clone()
+}
+
+/// The library's extension rules (`validate_extension`): no disallowed extension anywhere in
+/// the name, and the last one on the allow-list when there is one.
+fn extension_allowed(config: &spatie_medialibrary::Config, name: &str) -> bool {
+    let parts: Vec<String> = name
+        .split('.')
+        .skip(1)
+        .map(str::to_ascii_lowercase)
+        .collect();
+    let listed = |list: &[String], part: &str| {
+        list.iter()
+            .any(|extension| extension.trim_start_matches('.').eq_ignore_ascii_case(part))
+    };
+    if parts
+        .iter()
+        .any(|part| listed(&config.disallowed_extensions, part))
+    {
+        return false;
+    }
+    match &config.allowed_extensions {
+        Some(allowed) if !allowed.is_empty() => {
+            parts.last().is_some_and(|part| listed(allowed, part))
+        }
+        _ => true,
     }
 }
 
