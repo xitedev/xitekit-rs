@@ -132,6 +132,9 @@ fn filters_serialize_per_the_schema() {
         ),
         fixture("multi-select.json")
     );
+    let nullable = to_json(&Filter::select("status").option("a", "A").nullable());
+    assert_eq!(nullable["nullable"], true);
+    support::assert_valid("filter", None, &nullable);
 }
 
 #[test]

@@ -308,6 +308,13 @@ impl Filter {
         self
     }
 
+    /// The filter can be cleared (`nullable: true`, a UI hint).
+    #[must_use]
+    pub fn nullable(mut self) -> Self {
+        self.nullable = Some(true);
+        self
+    }
+
     /// Prefill the create form with this filter's value.
     #[must_use]
     pub fn fill_on_create(mut self) -> Self {
