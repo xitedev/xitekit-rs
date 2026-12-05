@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.3.0-alpha.1/schema/case-input.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.3.0-alpha.2/schema/case-input.schema.json",
   "title": "CaseInput",
   "description": "Language-neutral DSL `input.json` of a conformance case (§7): the resource, its row scope, and the table, form and/or dashboard as a backend would declare them, including server-only rules (abilities, masks, per-row policies) that never reach the client. Abilities are plain strings matched against `actor.json` abilities.",
   "type": "object",
@@ -34,6 +34,33 @@
       "title": "Ability",
       "type": "string",
       "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$"
+    },
+    "throttle": {
+      "title": "CaseThrottle",
+      "description": "Rate limit of a form submit or a command call, so a runner can reach it against the frozen `clock` (D26, D47). The endpoint accepts at most `maxAttempts` calls per actor within `decaySeconds`; every call counts, whatever its answer, and Inertia and JSON calls share the count. The next call is refused: an Inertia visit with 303 (no `Retry-After`) and the message in `props.errors` of the next visit under `key`, a JSON client with 429, `Retry-After` and `{message}`. With the clock frozen, `Retry-After` is exactly `decaySeconds`.",
+      "type": "object",
+      "required": [
+        "maxAttempts",
+        "decaySeconds"
+      ],
+      "properties": {
+        "maxAttempts": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "decaySeconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 86400
+        },
+        "key": {
+          "description": "Error key of the message on the Inertia path (D27). On a form: default `email`, the key of the `auth.*` presets; a form without a preset names the key its backend chooses. On a command the key is always the command key (D40): `key` defaults to it, and `check:cases` rejects any other value.",
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_-]*(\\.([A-Za-z_][A-Za-z0-9_]*|[0-9]+))*$"
+        }
+      },
+      "additionalProperties": false
     },
     "resource": {
       "title": "CaseResource",
@@ -297,6 +324,10 @@
         "title": {
           "description": "Filter title; defaults to the title of the column with the same name.",
           "type": "string"
+        },
+        "default": {
+          "description": "The filter's `default` (D36), sent in the table schema and applied by the server when a step's URL has no `filter[name]` parameter of any shape; a blank parameter clears it (D37).",
+          "$ref": "filter.schema.json#/$defs/value"
         }
       },
       "additionalProperties": false
@@ -365,6 +396,9 @@
             }
           },
           "additionalProperties": false
+        },
+        "throttle": {
+          "$ref": "#/$defs/throttle"
         }
       },
       "additionalProperties": false
@@ -413,6 +447,10 @@
         "perPage": {
           "type": "integer",
           "minimum": 1
+        },
+        "perPageOptions": {
+          "description": "Page sizes the table offers (`pagination.perPageOptions`). A `perPage` outside them (and other than `perPage`) falls back to `perPage` and is reported in `meta.ignored` as `not_allowed`; without them any `perPage` is ignored as `disabled` (D42).",
+          "$ref": "table.schema.json#/$defs/pagination/properties/perPageOptions"
         },
         "selectable": {
           "type": "boolean"
@@ -561,6 +599,9 @@
           "items": {
             "$ref": "#/$defs/formField"
           }
+        },
+        "throttle": {
+          "$ref": "#/$defs/throttle"
         }
       },
       "additionalProperties": false,

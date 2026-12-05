@@ -1,0 +1,44 @@
+{
+  "meta": {
+    "filters": {
+      "status": "archived"
+    },
+    "ignored": [],
+    "lastPage": 1,
+    "page": 1,
+    "perPage": 25,
+    "search": {
+      "fields": {},
+      "strict": false,
+      "term": ""
+    },
+    "sort": "id",
+    "total": 1
+  },
+  "rows": [
+    {
+      "cells": {
+        "cost": {
+          "format": "money",
+          "formatted": "¥1,200",
+          "v": {
+            "amount": "1200",
+            "currency": "JPY"
+          }
+        },
+        "id": {
+          "v": 5
+        },
+        "name": {
+          "v": "Epsilon Kit"
+        },
+        "status": {
+          "color": "warning",
+          "text": "Archived",
+          "v": "archived"
+        }
+      },
+      "key": 5
+    }
+  ]
+}

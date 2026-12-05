@@ -762,26 +762,38 @@ fn hostile_queries_never_panic_and_stay_bounded() {
     );
     assert!(to_json(&parse("page=9007199254740991&perPage=100").unwrap().meta(0)).is_object());
 
-    // perPage: only the table's sizes; another size is the default.
-    for (value, size) in [
-        ("10", 10),
-        ("100", 100),
-        ("50", 25),
-        ("501", 25),
-        ("0", 25),
-        ("x", 25),
+    // perPage: only the table's sizes; another size is the table's, reported as `not_allowed`
+    // with the value as sent (D42).
+    for (value, size, reported) in [
+        ("10", 10, false),
+        ("100", 100, false),
+        ("25", 25, false),
+        ("50", 25, true),
+        ("501", 25, true),
+        ("0", 25, true),
+        ("x", 25, true),
     ] {
         let query = parse(&format!("perPage={value}")).unwrap();
         assert_eq!(query.per_page, size, "{value}");
-        assert!(query.ignored.is_empty());
+        if reported {
+            assert_eq!(
+                query.ignored,
+                [
+                    xitekit_core::IgnoredParam::new("perPage", IgnoreReason::NotAllowed)
+                        .value(value)
+                ],
+                "{value}"
+            );
+        } else {
+            assert!(query.ignored.is_empty(), "{value}");
+        }
     }
-    // Without page-size choices, `perPage` is `disabled` unless it is the table's size.
+    // Without page-size choices, every `perPage` is `disabled`, the table's own size too (D42).
     let plain = Table::new("t").column(Column::text("n")).per_page(25);
-    assert!(
-        TableQuery::parse(&plain, "perPage=25")
-            .unwrap()
-            .ignored
-            .is_empty()
+    let query = TableQuery::parse(&plain, "perPage=25").unwrap();
+    assert_eq!(
+        (query.per_page, query.ignored[0].reason),
+        (25, IgnoreReason::Disabled)
     );
     let query = TableQuery::parse(&plain, "perPage=500").unwrap();
     assert_eq!(
@@ -1067,13 +1079,21 @@ fn options_requests_are_bounded_and_names_resolve_to_sent_filters() {
     assert_eq!(request.cursor.as_deref(), Some("abc"));
     assert_eq!(request.values.as_ref().unwrap().len(), 1);
     assert_valid("options", Some("request"), &to_json(&request));
+    // D42: not an integer or below 1 is 20, above 100 is 100.
     for (query, limit) in [
         ("limit=0", 20),
-        ("limit=101", 20),
+        ("limit=000", 20),
+        ("limit=101", 100),
         ("limit=-1", 20),
+        ("limit=-500", 20),
         ("limit=1e2", 20),
+        ("limit=1.5", 20),
+        ("limit=", 20),
+        ("limit=abc", 20),
         ("limit=100", 100),
-        ("limit=99999999999", 20),
+        ("limit=007", 7),
+        ("limit=99999999999", 100),
+        ("limit=99999999999999999999999999999", 100),
     ] {
         assert_eq!(OptionsRequest::parse(query).limit(), limit, "{query}");
     }

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.3.0-alpha.1/schema/common.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.3.0-alpha.2/schema/common.schema.json",
   "title": "Common",
   "description": "Container for shared definitions referenced by the other schemas. Validate against a `$defs` entry, not the root.",
   "$defs": {
@@ -220,10 +220,10 @@
     },
     "can": {
       "title": "Can",
-      "description": "UI hints computed by server policies. Only booleans; the server re-checks every call (§6a.7).",
+      "description": "UI hints computed by server policies. Only booleans; the server re-checks every call (§6a.7). `can.<commandKey>: false` hides the table command with that key; `can` never shows a command the server did not send (D43). Keys follow the command `key` pattern (a `-` is allowed after the first character, e.g. `mark-paid`), so every command key can be named.",
       "type": "object",
       "propertyNames": {
-        "pattern": "^[a-z][A-Za-z0-9_]*$"
+        "pattern": "^[a-z][A-Za-z0-9_-]*$"
       },
       "additionalProperties": {
         "type": "boolean"
@@ -268,7 +268,7 @@
     },
     "confirm": {
       "title": "Confirm",
-      "description": "Confirmation shown before a command runs. A string is the message.",
+      "description": "Confirmation shown before a command runs or a confirmed `link` navigates. A string is the message. `\"\"` still shows the dialog (title only); a server that wants no confirmation sends no `confirm` (D43). A renderer drops a command whose `confirm` is malformed rather than run it unconfirmed (D43).",
       "anyOf": [
         {
           "$ref": "#/$defs/plainText"
@@ -541,7 +541,7 @@
     },
     "errorBody": {
       "title": "ErrorBody",
-      "description": "Body of a 403 or 404 response when the server sends one, and of every 429 (a rate-limited submit by a JSON client, with `Retry-After` in whole seconds, at least 1; docs/decisions.md D26): a single human-readable `message` and nothing else. The message text is not part of the contract (conformance steps do not compare it), but it must never carry data the actor may not see.",
+      "description": "Body of a 400, 403, 404 or 409 response when the server sends one (a 400 for a reorder body that is not a reorder request, D52; a 409 of an action call to a plain-JSON client, D40), and of every 429 (any rate-limited plain-JSON call under `/_xk/`, submits included, with `Retry-After` in whole seconds, at least 1; docs/decisions.md D26, D50): a single human-readable `message` and nothing else. The message text is not part of the contract (conformance steps do not compare it), but it must never carry data the actor may not see.",
       "type": "object",
       "required": [
         "message"

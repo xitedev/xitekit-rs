@@ -66,8 +66,9 @@ pub const DICTIONARY_FIELD_NAMES: &[&str] = &["code", "email", "name", "password
 /// `label` (D29; "Field labels" in the spec's `docs/dashboard.md`):
 ///
 /// - a password input with `autocomplete: "new-password"` (`ui.password.new`);
-/// - a password input with `autocomplete: "current-password"` named `current_password` or
-///   `currentPassword` (`ui.password.current`);
+/// - the password input named `current_password` (`ui.password.current`; D51: the single
+///   canonical name, `currentPassword` is not a match), whose `autocomplete` is
+///   `current-password` or absent;
 /// - any field named in [`DICTIONARY_FIELD_NAMES`] (`auth.field.<name>`).
 ///
 /// The `<name>_confirmation` input of a field with `confirmation: true` is labelled by
@@ -90,8 +91,8 @@ pub fn dictionary_labels(field: &Field) -> bool {
     let autocomplete = field.autocomplete.as_deref();
     (password && autocomplete == Some("new-password"))
         || (password
-            && autocomplete == Some("current-password")
-            && matches!(field.name.as_str(), "current_password" | "currentPassword"))
+            && field.name == "current_password"
+            && autocomplete.is_none_or(|token| token == "current-password"))
         || DICTIONARY_FIELD_NAMES.contains(&field.name.as_str())
 }
 

@@ -1,0 +1,23 @@
+{
+  "$v": 1,
+  "resource": {
+    "key": "id",
+    "name": "items",
+    "table": "items"
+  },
+  "table": {
+    "columns": [
+      {
+        "name": "id",
+        "type": "text"
+      }
+    ],
+    "endpoint": "/_xk/table/items",
+    "id": "items",
+    "perPage": 25,
+    "perPageOptions": [
+      0,
+      25
+    ]
+  }
+}

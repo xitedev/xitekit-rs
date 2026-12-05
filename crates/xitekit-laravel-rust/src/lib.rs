@@ -79,9 +79,11 @@ use std::sync::Arc;
 use serde_json::Value;
 
 mod answer;
+mod button;
 mod protocol;
 mod remember;
 pub use answer::{Answer, command_answer, save_answer};
+pub use button::{Button, button_request};
 pub use protocol::{Reveal, reveal_request, run_id, run_request, selection_request};
 pub use remember::WithoutRememberTokens;
 
@@ -207,8 +209,8 @@ pub fn invalid(error: &ValidationError) -> laravel::Error {
     input.into()
 }
 
-/// The invalid filter values of a table query, rendered `422` with the validation-error body
-/// for every client by [`table_query_errors`] (S9, Q7).
+/// The invalid filter values of a table query of a plain-JSON client, rendered `422` with the
+/// validation-error body by [`table_query_errors`] (S9, Q7, D48).
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub struct InvalidTableQuery(pub ValidationError);
@@ -229,15 +231,46 @@ impl From<xitekit_core::InvalidFilters> for InvalidTableQuery {
     }
 }
 
+/// The client class of a request (D48), read from its headers only, in this order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Client {
+    /// `X-Inertia: true`: a full Inertia visit or a partial reload.
+    Inertia,
+    /// Otherwise `X-Xitekit: 1` (D24): lazy widgets, actions and every other JSON call.
+    Json,
+    /// Otherwise: a browser navigation, a bookmark, a link opened in a new tab.
+    Document,
+}
+
+impl Client {
+    /// The class of `request`. "A JSON client" in D20, D22, D26 and D40 is [`Client::Json`].
+    #[must_use]
+    pub fn of(request: &Request) -> Self {
+        if request.header("x-inertia").map(str::trim) == Some("true") {
+            Self::Inertia
+        } else if request.header(XITEKIT_HEADER).map(str::trim) == Some("1") {
+            Self::Json
+        } else {
+            Self::Document
+        }
+    }
+}
+
 /// The table query of `request` (its raw query string), read against `table` as the actor
 /// sees it ([`xitekit_core::TableQuery::parse`]): page, page size, sort, search and typed
-/// filter values, with what was dropped in `ignored`.
+/// filter values (a filter's `default` applied when its parameter is missing, D36), with what
+/// was dropped in `ignored`.
 ///
-/// Invalid filter values fail with a `422` error ([`InvalidTableQuery`]). Register
-/// [`table_query_errors`] so it is answered with the validation-error body (`{errors:
-/// {"filter.status": [..]}}`) to Inertia visits and JSON clients alike: the renderer shows a
-/// 422 of a table visit above the rows, and laravel-rust's default for an Inertia visit is an
-/// HTML error page (`docs/laravel-rust-gaps.md`, gap 17).
+/// Invalid filter values are answered by client class (D48):
+///
+/// - a plain-JSON client ([`Client::Json`]) gets a `422` error ([`InvalidTableQuery`]);
+///   register [`table_query_errors`] so it is rendered as the validation-error body
+///   (`{errors: {"filter.status": [..]}}`);
+/// - an Inertia visit (full or partial) or a document request gets the query with each invalid
+///   filter dropped and [`TableQuery::invalid`](xitekit_core::TableQuery::invalid) set: render
+///   the page as usual and add [`Page::query_errors`](xitekit_core::Page::query_errors), so the
+///   messages go to `props.errors` of this response only (stateless, nothing is flashed).
 ///
 /// ```no_run
 /// use laravel::prelude::*;
@@ -247,19 +280,23 @@ impl From<xitekit_core::InvalidFilters> for InvalidTableQuery {
 ///     let table = Table::new("items");
 ///     let query = xitekit_laravel_rust::table_query(&request, &table)?;
 ///     let rows = Vec::new(); // load query.offset(), query.per_page, query.sort, query.filters
-///     Ok(xitekit_laravel_rust::render(Page::table(table, TableData::new(rows, query.meta(0)))))
+///     let page = Page::table(table, TableData::new(rows, query.meta(0))).query_errors(&query);
+///     Ok(xitekit_laravel_rust::render(page))
 /// }
 /// ```
 ///
 /// # Errors
 ///
-/// `422` ([`InvalidTableQuery`]) for invalid filter values.
+/// `422` ([`InvalidTableQuery`]) for invalid filter values of a plain-JSON client.
 pub fn table_query(
     request: &Request,
     table: &xitekit_core::Table,
 ) -> laravel::Result<xitekit_core::TableQuery> {
-    xitekit_core::TableQuery::parse(table, request.uri().query().unwrap_or_default())
-        .map_err(|error| laravel::Error::new(422, InvalidTableQuery::from(error)))
+    match xitekit_core::TableQuery::parse(table, request.uri().query().unwrap_or_default()) {
+        Ok(query) => Ok(query),
+        Err(error) if Client::of(request) != Client::Json => Ok(*error.query),
+        Err(error) => Err(laravel::Error::new(422, InvalidTableQuery::from(error))),
+    }
 }
 
 /// [`table_query`] for a lazy dashboard table widget: controls its `features` do not switch on
@@ -365,16 +402,17 @@ pub fn filter_options<'t>(
 }
 
 /// The body of `POST {endpoint}/reorder` of a table with `sortableRows` (D34,
-/// `table.schema.json#/$defs/reorderRequest`), read in the spec's order:
+/// `table.schema.json#/$defs/reorderRequest`), read in the order of D52:
 ///
 /// 1. without `X-Xitekit: 1` it is `400` (D24; [`RequireXitekitHeader`] usually answers first);
-/// 2. a `table` without `sortableRows: true` has no reorder target, so it is `404`;
-/// 3. a body that is not a [`ReorderRequest`](xitekit_core::ReorderRequest) (another shape, a
-///    key that is not a `common.schema.json#/$defs/key`, an `order` with fewer than two, more
-///    than [`MAX_REORDER_KEYS`](xitekit_core::MAX_REORDER_KEYS) or repeated keys) is `400`
-///    `{message}`.
+/// 2. a body that is not a [`ReorderRequest`](xitekit_core::ReorderRequest) (not JSON, another
+///    shape, an unknown `op`, `key` with `keys`, a key that is not a
+///    `common.schema.json#/$defs/key`, an `order` with fewer than two, more than
+///    [`MAX_REORDER_KEYS`](xitekit_core::MAX_REORDER_KEYS) or repeated keys, `1` and `"1"`
+///    included) is `400` `{message}`, a message that never quotes the input;
+/// 3. a `table` without `sortableRows: true` has no reorder target, so it is `404`.
 ///
-/// Nothing is moved here. The handler then does what S9 asks, in this order: load every key of
+/// Nothing is moved here. The handler then goes on in the same order: load every key of
 /// [`ReorderRequest::keys`](xitekit_core::ReorderRequest::keys) through the actor scope (any
 /// key outside it: `404` for the whole call, nothing changes), check the reorder ability
 /// (`403`), move the rows, and answer `204` without a body.
@@ -382,8 +420,7 @@ pub fn filter_options<'t>(
 /// **Pass the table as declared for the resource.** Its `sortableRows` must not depend on the
 /// actor's reorder ability, even when the page shows drag handles only to actors who may
 /// reorder: an actor without the ability must get the handler's `403` (the `readonly` actor of
-/// the spec's `access/reorder-policy`), not this helper's `404`, which would break S9's order
-/// (scope `404`, then ability `403`).
+/// the spec's `access/reorder-policy`), not this helper's `404` (D52).
 ///
 /// ```no_run
 /// use laravel::http::StatusCode;
@@ -402,9 +439,9 @@ pub fn filter_options<'t>(
 /// }
 /// ```
 ///
-/// String keys are read after the input transforms of the route (the framework's
-/// `TrimStrings` trims them); a key with leading or trailing whitespace is then a different
-/// key, which the scope check answers like any other.
+/// The body is read from the bytes as sent, not from the request input, so input transforms
+/// (the framework's `TrimStrings`) never change a string key: keys are compared exactly as sent
+/// (D52).
 ///
 /// # Errors
 ///
@@ -417,26 +454,29 @@ pub async fn reorder_request(
     if request.header(XITEKIT_HEADER).map(str::trim) != Some("1") {
         return Err(laravel::abort_with(400, "Bad Request"));
     }
+    let invalid = || laravel::abort_with(400, "The reorder request is invalid.");
+    // The framework's 413 (oversized) stays; a body it cannot read as its content type is a
+    // body that is not a reorder request.
+    request.load_input().await.map_err(|error| {
+        if error.status() == StatusCode::PAYLOAD_TOO_LARGE {
+            error
+        } else {
+            invalid()
+        }
+    })?;
+    let reorder: xitekit_core::ReorderRequest = request
+        .content()
+        .and_then(|bytes| serde_json::from_slice(bytes).ok())
+        .ok_or_else(invalid)?;
     if table.sortable_rows != Some(true) {
         return Err(not_found());
     }
-    let invalid = || laravel::abort_with(400, "The reorder request is invalid.");
-    request.load_input().await?;
-    // `json` answers 422 (the framework's validation body) when its input layer cannot hold a
-    // value, such as the number `1e400`; that is a body that is not a reorder request, too.
-    // Its 400 (not JSON) and 413 (oversized) stay as they are.
-    let body: Value = request.json().map_err(|error| {
-        if error.status() == StatusCode::UNPROCESSABLE_ENTITY {
-            invalid()
-        } else {
-            error
-        }
-    })?;
-    serde_json::from_value(body).map_err(|_| invalid())
+    Ok(reorder)
 }
 
-/// Register the rendering of [`InvalidTableQuery`]: `422` with the validation-error body for
-/// every request, Inertia visits included (spec S9, Q7).
+/// Register the rendering of [`InvalidTableQuery`]: `422` with the validation-error body (spec
+/// S9, Q7). [`table_query`] raises it for plain-JSON clients only (D48); the widget queries
+/// raise it for every client, since a lazy widget is always a plain-JSON call.
 pub fn table_query_errors(errors: &mut Errors) -> &mut Errors {
     errors.render(|error: &InvalidTableQuery, _request, _status| {
         Some((StatusCode::UNPROCESSABLE_ENTITY, Json(error.0.clone())).into_response())
@@ -965,11 +1005,7 @@ fn render_throttled(
     request: &Request,
     page_form: &PageFormPage,
 ) -> Response {
-    let wait = std::time::Duration::from(error.retry_after());
-    // Whole seconds, rounded up and at least one, as laravel-rust's `Retry-After`.
-    let seconds = u64::try_from(wait.as_millis().div_ceil(1_000))
-        .unwrap_or(u64::MAX)
-        .max(1);
+    let seconds = retry_after_seconds(error);
     if request.header("x-inertia").is_some() {
         let throttle = &page_form.throttle;
         let errors = InvalidInput::new()
@@ -980,6 +1016,35 @@ fn render_throttled(
             .with_errors(errors)
             .into_response();
     }
+    too_many_attempts(seconds)
+}
+
+/// Register the D50 rendering of rate limits on plain-JSON calls (`X-Xitekit: 1`: lazy widgets,
+/// options, actions, reorder, selection, reveal, form loads): laravel-rust's `TooManyAttempts`
+/// (a `Throttle` middleware or `rate_limit::attempt(..)??` in the handler) becomes
+/// `429 Too Many Requests` with `Retry-After` (whole seconds, at least 1) and
+/// `{"message": "Too Many Attempts."}` (`common.schema.json#/$defs/errorBody`), whatever the
+/// request's `Accept`. Submits behind [`PageForm`] keep [`page_form_errors`]; Inertia visits and
+/// document requests keep the framework's answer.
+pub fn json_call_errors(errors: &mut Errors) -> &mut Errors {
+    errors.render(|error: &TooManyAttempts, request, _status| {
+        if Client::of(request) != Client::Json || request.extension::<PageFormPage>().is_some() {
+            return None;
+        }
+        Some(too_many_attempts(retry_after_seconds(error)))
+    })
+}
+
+/// Whole seconds of a rate limit's wait, rounded up and at least one, as laravel-rust's
+/// `Retry-After`.
+pub(crate) fn retry_after_seconds(error: &TooManyAttempts) -> u64 {
+    let wait = std::time::Duration::from(error.retry_after());
+    u64::try_from(wait.as_millis().div_ceil(1_000))
+        .unwrap_or(u64::MAX)
+        .max(1)
+}
+
+pub(crate) fn too_many_attempts(seconds: u64) -> Response {
     let body = xitekit_core::ErrorBody::new(THROTTLE_BODY);
     let mut response = (StatusCode::TOO_MANY_REQUESTS, Json(body)).into_response();
     response
@@ -1142,6 +1207,24 @@ impl Middleware for RequireXitekitHeader {
             return Ok((StatusCode::BAD_REQUEST, Json(body)).into_response());
         }
         Ok(next.run(request).await)
+    }
+}
+
+/// Drops the `X-Inertia-Error-Bag` request header (D51): a xitekit page never uses a named
+/// error bag, and the Inertia middleware would otherwise nest `errors` under the name a client
+/// asks for, which `page.schema.json#/$defs/errors` does not allow. Append it in front of the
+/// Inertia middleware in the web group.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct IgnoreErrorBag;
+
+impl Middleware for IgnoreErrorBag {
+    async fn handle(&self, request: Request, next: Next) -> laravel::Result<Response> {
+        if request.header("x-inertia-error-bag").is_none() {
+            return Ok(next.run(request).await);
+        }
+        let mut request = request.into_http();
+        request.headers_mut().remove("x-inertia-error-bag");
+        Ok(next.run(Request::from_http(request)).await)
     }
 }
 

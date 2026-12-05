@@ -21,7 +21,7 @@ use laravel::inertia::{self, Props};
 use laravel::prelude::*;
 use xitekit_core::{Layout, SaveStatus, SharedProps, Toast};
 use xitekit_laravel_rust::{
-    CheckPageUrl, DropHeadProp, FormValues, PageForm, RequireXitekitHeader,
+    CheckPageUrl, DropHeadProp, FormValues, IgnoreErrorBag, PageForm, RequireXitekitHeader,
 };
 
 use crate::users::{DemoUsers, User};
@@ -186,11 +186,9 @@ fn web(route: &mut Router) {
         route.get("/profile/password", pages::show_profile_password);
         // Async options of the items table's filters (`GET {endpoint}/options/{name}`).
         route.get("/_xk/table/admin.items/options/{name}", pages::item_options);
-        // A row command posts `{rowKey}` (`buttonRequest`), not a save body.
-        route.post(
-            "/_xk/table/admin.items/buttons/archive",
-            pages::archive_item,
-        );
+        // Row and global actions post `{rowKey?, return?}` (`buttonRequest`, D39), not a save
+        // body.
+        route.post("/_xk/table/admin.items/buttons/{key}", pages::table_button);
         // Selection, bulk runs and reveal; the library checks targets and bodies.
         route.post("/_xk/table/admin.items/selection", protocol::selection);
         route.post("/_xk/table/admin.items/actions/{key}", protocol::run_action);
@@ -227,9 +225,10 @@ fn app_with(options: Option<DemoOptions>) -> laravel::foundation::ApplicationBui
         .with_errors(|errors, _| {
             // Failed submits of page forms: 303 back to the page, no input flashed (D20).
             xitekit_laravel_rust::page_form_errors(errors);
-            // Invalid filter values of a table query: 422 with the validation-error body, for
-            // Inertia visits too (S9).
+            // Invalid filter values of a table query: 422 with the validation-error body for a
+            // plain-JSON client (S9); Inertia visits get the page with `props.errors` (D48).
             xitekit_laravel_rust::table_query_errors(errors);
+            xitekit_laravel_rust::json_call_errors(errors);
         })
         .with_middleware(|middleware, _| {
             // Keep passwords posted as `{values: {password}}` untrimmed (the default global
@@ -247,6 +246,8 @@ fn app_with(options: Option<DemoOptions>) -> laravel::foundation::ApplicationBui
                 // A xitekit page whose `url` cannot be a `localHref` even encoded (`/reset-password/..`,
                 // `%2f`, a backslash in the path) answers 404 instead of breaking the page schema.
                 web.append(CheckPageUrl);
+                // Errors are never nested under a client's `X-Inertia-Error-Bag` (D51).
+                web.append(IgnoreErrorBag);
                 web.append(inertia::middleware(HandleInertiaRequests));
             });
         })

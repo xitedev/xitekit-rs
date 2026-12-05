@@ -2,6 +2,52 @@
 
 ## [Unreleased]
 
+### Changed (spec 0.3.0-alpha.2, D35–D53)
+
+- Spec pin: `spec.lock` and `vendor/xitekit-spec/` now xitekit-spec `0.3.0-alpha.2` at
+  `9603f1f` (D35–D53); `SPEC_VERSION` follows.
+- **Breaking (D42):** a `perPage` the table does not offer still falls back to the table's
+  size and is now listed in `meta.ignored` as `not_allowed` with its value; on a table without
+  `perPageOptions` every `perPage`, the table's own size included, is `disabled`.
+- **Breaking (D48):** `table_query` answers invalid filter values with `422` only for
+  plain-JSON clients (`X-Xitekit: 1`). An Inertia visit (full or partial) or a document request
+  gets the query with the invalid filter dropped; render the page and add
+  `Page::query_errors(&query)`, which puts the messages in `props.errors` (200 instead of 422).
+  New: `Client` (`Client::of`), `InvalidFilters::query`, `TableQuery::invalid`,
+  `TableQuery::page_errors` / `page_errors_with`, `Page::query_errors`. `InvalidFilters` and
+  `WidgetQueryError` no longer implement `Eq`.
+- **Breaking (D36):** a filter `default` is applied when the query has no parameter for it,
+  and reported in `meta.filters`; a blank parameter clears it. A table whose filter `default`
+  is not a valid value of the filter (exactly as typed) fails to serialize.
+- **Breaking (D37):** a blank parameter of a shape the filter does not take (`filter[flag][]=`
+  on a boolean, `filter[status][from]=` on a select) is no value instead of a `422`.
+- **Breaking (D42):** the options request's `limit` above 100 is 100 (was the default 20).
+- **Breaking (D52):** `reorder_request` reads the body before the `sortableRows` check (a
+  broken body on a table without `sortableRows` is `400`, not `404`), and reads it from the
+  bytes as sent, so input transforms never change a string key.
+- **Breaking (D51):** `ui.password.current` labels only the password input named
+  `current_password` (with `autocomplete: "current-password"` or none); `currentPassword` needs
+  a `label`. A `current_password` password input with another `autocomplete` fails to
+  serialize on a preset form.
+- **Breaking (D39):** command keys must be unique within each of `buttons.global`,
+  `buttons.row` and `actions` (checked when the table is serialized).
+- Error bag and validation-error keys accept `-` in the first segment (`mark-paid`, D40).
+
+### Added (spec 0.3.0-alpha.2)
+
+- Row and global actions (D39, D40): `CommandRequest` (`buttonRequest`), `GlobalCommandRequest`
+  (`globalButtonRequest`), `Table::button_call` (`ButtonCall`, `ButtonRefusal`), `landing`
+  (the `Location` of a `303` from `return`, never the `Referer`). Adapter: `button_request` and
+  `Button` with `answer`, `refuse`, `conflict`, `throttled`, `forbidden`, `not_found`, per
+  client; `From<laravel::Error> for Answer` (`403` / `404` as `{message}` for every client).
+  The demo serves its row `archive` and a global `recount` on one `buttons/{key}` route.
+- `json_call_errors` (D50): a rate-limited plain-JSON call (`X-Xitekit: 1`) outside a page
+  form gets `429` with `Retry-After` and exactly `{message}`, whatever its `Accept`. The demo
+  registers it.
+- `IgnoreErrorBag` middleware (D51): a client's `X-Inertia-Error-Bag` never nests `errors`.
+- Tests replay the spec cases `access/table-query-rules` (`tests/query_rules.rs`) and
+  `access/reorder-invalid` and `access/rate-limited-submit`; the new unit fixtures round-trip.
+
 ### Added
 
 - Selection, bulk runs and reveal (RS-7): `SelectionRequest`, `SelectedRows` (the stored

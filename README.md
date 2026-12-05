@@ -5,8 +5,8 @@ Rust backend for xitekit: table and form builder for Laravel for Rust and Inerti
 Status: pre-alpha. The crates are not stable and are not published (`publish = false`); use them
 as git dependencies pinned to a commit.
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.3.0-alpha.1`, pinned in
-  [`spec.lock`](spec.lock) to commit `2e3f09e` on the spec's `main` (decisions D26–D34).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.3.0-alpha.2`, pinned in
+  [`spec.lock`](spec.lock) to commit `9603f1f` on the spec's `main` (decisions D35–D53).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -15,7 +15,7 @@ as git dependencies pinned to a commit.
 | Crate | What |
 |-------|------|
 | [`xitekit-core`](crates/xitekit-core) | Wire types and builders for the spec: forms, auth presets, tables and table data, the table query and reorder requests, dashboards, menu, layout, shared props, errors, money. serde only, no web framework. |
-| [`xitekit-laravel-rust`](crates/xitekit-laravel-rust) | Glue for [laravel-rust](https://github.com/laravel/rust-framework) 0.2: render through its Inertia middleware (`auth` layout kind for auth pages), the `xk` shared prop, 403/404/422 mapping, the `FormValues` middleware for the `{values}` save body, `PageForm` for the page-form answers (D20, D22, D23), `RequireXitekitHeader` for `X-Xitekit` under `/_xk/` (D24), `local_page_urls` and `CheckPageUrl` for a `localHref` page `url`, a password-safe `TrimStrings`, throttled submits (303 or 429, D26), `errors` on every Inertia answer (D33), `reorder_request` (D34), `WithoutRememberTokens` for users without remember tokens, and test helpers (feature `testing`). |
+| [`xitekit-laravel-rust`](crates/xitekit-laravel-rust) | Glue for [laravel-rust](https://github.com/laravel/rust-framework) 0.2: render through its Inertia middleware (`auth` layout kind for auth pages), the `xk` shared prop, 403/404/422 mapping, the `FormValues` middleware for the `{values}` save body, `PageForm` for the page-form answers (D20, D22, D23), `RequireXitekitHeader` for `X-Xitekit` under `/_xk/` (D24), `local_page_urls` and `CheckPageUrl` for a `localHref` page `url`, a password-safe `TrimStrings`, throttled submits (303 or 429, D26) and plain-JSON calls (`json_call_errors`, D50), `errors` on every Inertia answer (D33), `reorder_request` (D34, D52), `table_query` per client class (D48), `button_request` for row and global actions (D39, D40), `IgnoreErrorBag` (D51), `WithoutRememberTokens` for users without remember tokens, and test helpers (feature `testing`). |
 | [`examples/demo`](examples/demo) | Demo app: login, logout, forgot/reset, profile, a protected dashboard (stat cards, table widgets) and a table page. |
 
 ## Usage
@@ -126,9 +126,10 @@ spec but not machine-checked there; for D28 see the spec's open question 15):
   dictionaries do not label carries a non-empty `label`. The dictionaries label a field named
   `code`, `email`, `name`, `password` or `remember` (`auth.field.<name>`,
   `auth::DICTIONARY_FIELD_NAMES`), a password input with `autocomplete: "new-password"`
-  (`ui.password.new`), and one with `autocomplete: "current-password"` named
-  `current_password` or `currentPassword` (`ui.password.current`); `auth::dictionary_labels`
-  tells. A hidden input, a field with `visible: false` and a field that is not sent need no
+  (`ui.password.new`), and the password input named `current_password` (`ui.password.current`;
+  since D51 the single canonical name: `currentPassword` needs a `label`); a blank `label`
+  counts as none; `auth::dictionary_labels` tells. A `current_password` password input sends
+  `autocomplete: "current-password"` or none (D51); another token fails to serialize. A hidden input, a field with `visible: false` and a field that is not sent need no
   label. **Breaking:** an unlabelled application field such as `Field::text("first_name")` on
   `profile.edit`, which serialized before, now fails.
 
@@ -150,6 +151,7 @@ endpoint in `PageForm` with the page that shows the form, and register `page_for
 Application::configure()
     .with_errors(|errors, _| {
         xitekit_laravel_rust::page_form_errors(errors);
+        xitekit_laravel_rust::json_call_errors(errors);
     })
     .with_routing(|routing, _| {
         routing.web(|route| {
@@ -223,6 +225,12 @@ right when the form shows an `email` field: `profile.password` has none, so name
 the form's error alert (there is no reserved form-level key). The message closure only gets the
 seconds to wait; never build it from the submitted input. The key does not change the answers
 above (D26).
+
+Every other plain-JSON call (`X-Xitekit: 1`: lazy widgets, options, reorder, selection,
+reveal, form loads) over a rate limit answers the same `429`, whatever its `Accept` (D50), once
+`json_call_errors` is registered next to `page_form_errors`; without it laravel-rust answers
+such a call with its HTML error page unless the request asks for JSON. Inertia visits and
+document requests keep the framework's answer.
 
 No password is echoed in either answer, and no input is flashed, so the next visit shows the
 form without the submitted email (the spec's `page/valid/auth-login-throttled.json` keeps it; the
@@ -338,7 +346,8 @@ Pages of the application's own components can still come from `resources/js/page
 Keep `inertia::Middleware::version` at its default, the hash of Vite's build manifest (`""`
 without a build). Every Inertia `GET`, partial reloads included, sends `X-Inertia-Version`
 with the `version` of the last page it received (D30); one whose version differs from the
-server's (or leaves it out, once `public/build` exists) gets `409` with `X-Inertia-Location`,
+server's (or leaves it out, once `public/build` exists; without a build the version is `""`
+and a visit without the header is a match, D53) gets `409` with `X-Inertia-Location`,
 and Inertia's client does a full page load: that is how stale clients pick up a deploy. This
 409 is not the save conflict of a form. Hand-made Inertia requests, tests included, must send
 the backend's current version ([`docs/laravel-rust-gaps.md`](docs/laravel-rust-gaps.md),
@@ -352,7 +361,8 @@ middleware shares the session's error bag as an always-prop, and `render` sends 
 `Page::errors` as an always-prop too (a plain page prop would be left out of the reload). Do
 not share a prop named `errors` yourself. `Page::partial`, for adapters that build the partial
 answer themselves, does the same ([`docs/laravel-rust-gaps.md`](docs/laravel-rust-gaps.md),
-gap 18).
+gap 18). A xitekit page never uses a named error bag (D51): append `IgnoreErrorBag` in front of
+the Inertia middleware, so a client's `X-Inertia-Error-Bag` never nests `errors` under its name.
 
 ### Testing
 
@@ -416,7 +426,9 @@ An `async_select` filter adds its options target (`{endpoint}/options/{name}`) t
 the table **as the actor sees it** (call it after `authorize`), with `table_query(&request,
 &table)?` as the laravel-rust helper:
 
-- `page` (1 or more), `perPage` (only a size the table offers, 1 to 500), `sort=-a,b` (sortable
+- `page` (1 or more), `perPage` (a size the table offers; another one falls back to the
+  table's size and is reported as `not_allowed` with its value, and on a table without
+  `perPageOptions` every `perPage` is `disabled`, D42), `sort=-a,b` (sortable
   visible columns only, else the table's default sort), `search=`, `search[field]=` (the
   table's search allowlist), `strict=1` (when the table offers the toggle; strict searches
   root fields only, so a relation key such as `search[brand.name]` is then dropped as
@@ -425,8 +437,8 @@ the table **as the actor sees it** (call it after `authorize`), with `table_quer
   `filter[x][to]=` (ranges), a boolean filter's value (D32: without `options` exactly `1` or
   `0`, any other value such as `true`, `yes`, `2`, a list or a range a `422` on `filter.x`; with
   `options`, one of their values, anything else the same `422`; always one value, as the
-  renderer sends it; the applied state in `meta.filters` is `true` / `false`, spec open
-  question 16), typed per filter
+  renderer sends it; the applied state in `meta.filters` is `true` / `false`, D38; `0` matches
+  false only, never NULL, also on a `nullable` filter, D35), typed per filter
   (`FilterInput`: text, a decimal number (an integral one must be a safe integer, |n| <=
   2^53 − 1, D19), a `Date`, the matching option value, lists, ranges);
 - everything it does not apply goes to `ignored` (`meta.ignored`) with the spec's reason
@@ -436,10 +448,21 @@ the table **as the actor sees it** (call it after `authorize`), with `table_quer
   `masked`, `not_allowed` (a visible column that is not sortable / searchable / filterable),
   `disabled` (a control the table does not offer; it does not depend on the key, so a hidden
   key keeps it too);
-- an **invalid filter value** is a `422` (`InvalidFilters`, spec S9) with the Q7 keys
-  `filter.x`, `filter.x.from`, `filter.x.to` (and `filter.x` for an inverted range), never a
-  silent drop. Register `table_query_errors(errors)` so the `422` goes out as the
-  validation-error body to Inertia visits too (the renderer shows it above the rows).
+- a filter's **`default`** (`Filter::default_value`) is applied when the query has no
+  `filter[x]` parameter of any shape, and reported in `meta.filters`; a blank `filter[x]=` (or
+  `filter[x][]=`, `filter[x][from]=&filter[x][to]=`) clears it (D36). A widget applies it only
+  with `features.filters` on; a gated filter has none. The default must be a valid value of
+  its filter, exactly as typed (`3`, not `"3"`, for an integer option): a table with an
+  invalid one fails to serialize, so it is never sent;
+- an **invalid filter value** (`InvalidFilters`, spec S9) has the Q7 keys `filter.x`,
+  `filter.x.from`, `filter.x.to` (and `filter.x` for an inverted range), never a silent drop.
+  The answer follows the client (D48): `table_query(&request, &table)?` answers a plain-JSON
+  client (`X-Xitekit: 1`) with `422` (register `table_query_errors(errors)` for the
+  validation-error body), and gives an Inertia visit (full or partial) or a document request
+  the query with the invalid filter dropped (`InvalidFilters::query`, `TableQuery::invalid`):
+  render the page as usual and add `Page::query_errors(&query)`, so the messages go to
+  `props.errors` of that response only (`TableQuery::page_errors`). `Client::of(&request)`
+  tells the three classes apart.
 
 Values are never interpolated into SQL by the library: the application gets typed values
 (`query.filter("status")`, `query.sort`, `query.search`, `query.offset()`, `query.per_page`)
@@ -454,9 +477,15 @@ control character (U+0000 to U+001F, U+007F to U+009F; PostgreSQL rejects U+0000
 text parameter): one in a text, async-select or text-range filter value is a `422`, and in a
 `search` / `search[key]` term (and the options request's `search` and `values[name]`) it becomes
 a space before the term is trimmed and cut; an options `cursor` with one is dropped. An empty
-value or one of only whitespace (`filter[x]=`, `filter[x][from]=%20`, `filter[x][]=`) is no
-value: nothing is applied or reported. Text values are trimmed; others are read as sent. A filter's `default` is not applied by the parser (the
-renderer does not send it either).
+value or one of only whitespace (Unicode White_Space: `filter[x]=`, `filter[x][from]=%20`,
+`filter[x][]=`, `filter[x]=%C2%A0`) is no value in any shape, also one the filter does not
+take (`filter[flag][]=` on a boolean): nothing is applied or reported (D37). The blank test runs
+on the value as sent, then text values (and text range bounds) are trimmed of Unicode
+White_Space, then the control-character test runs: `filter[name]=%09` is blank,
+`filter[name]=%09Alpha%0A` is `Alpha`, `filter[name]=Al%09pha` is a `422`. Other values are
+read as sent (`filter[qty]=%205` is a `422`). Blank list items are dropped; a range with one
+blank bound is half-open. The spec's `access/table-query-rules` case is replayed in
+`crates/xitekit-core/tests/query_rules.rs`.
 
 **Select options from an enum.** Implement `FilterEnum` for a fieldless enum (`VARIANTS`,
 `value` as a `Scalar`, `label`; override `option` for a description, icon or color) and build
@@ -506,11 +535,13 @@ expression) is an `InvalidSort`, a `500` from the adapter, so nothing is sorted 
 options of an `async_select` filter. `filter_options(&request, &table, &name)?` checks
 `X-Xitekit: 1` (400, D24) and that `name` is the options of a filter the actor is sent (404 for
 an unknown or hidden one), and returns the filter with the bounded `OptionsRequest` (`search`
-up to 255 characters, `limit` 1 to 100, default 20, `cursor` up to 512, `values[name]`; no control characters, see above). Check
+up to 255 characters; `limit` 1 to 100, default 20, leniently (D42: not an integer or below 1
+is 20, above 100 is 100, never a 422); `cursor` up to 512, else the first page; `values[name]`;
+no control characters, see above). Check
 the ability next (403), then answer `OptionsResponse::page(items, next_cursor)` or
 `OptionsResponse::last(items)` with items scoped to the actor.
 
-### Reorder (D34)
+### Reorder (D34, D52)
 
 A table with `Table::sortable_rows()` lets the client post `table.schema.json#/$defs/reorderRequest`
 to `{endpoint}/reorder`: `{op: "up" | "down", key}` (moveUp, moveDown) or `{op: "order", keys}`
@@ -518,9 +549,11 @@ to `{endpoint}/reorder`: `{op: "up" | "down", key}` (moveUp, moveDown) or `{op: 
 a `common.schema.json#/$defs/key` (a safe integer, or a string of 1 to 191 characters that is
 not `.` or `..` and has no `/` or `\`), an `order` with 2 to `MAX_REORDER_KEYS` (500) keys,
 none twice (`1` and `"1"` count as one row). In a handler,
-`reorder_request(&mut request, &table).await?` answers `400` without `X-Xitekit: 1` (D24), `404`
-for a table without `sortableRows`, `400` `{message}` for a body that is not a reorder request,
-and returns the request. Nothing is moved: the handler then follows S9, in this order: every key
+`reorder_request(&mut request, &table).await?` checks in the order of D52: `400` without
+`X-Xitekit: 1` (D24), `400` `{message}` for a body that is not a reorder request (not JSON, an
+unknown `op`, `[1, "1"]`, more than 500 keys), then `404` for a table without `sortableRows`,
+and returns the request. The body is read from the bytes as sent, so input transforms such as
+`TrimStrings` never change a string key. Nothing is moved: the handler then follows S9, in this order: every key
 of `request.keys()` through the actor scope (any key outside it: `404` for the whole call,
 nothing changes), the reorder ability (`403`), the move (`up` / `down` swap with the neighbour
 among the rows the actor can see; `order` reassigns the order values the rows already hold,
@@ -528,7 +561,8 @@ ascending, in the given order), and `204` without a body. The `table` passed to 
 carries `sortableRows` as declared for the resource, never derived from the actor's reorder
 ability (even when the page shows drag handles only to actors who may reorder): an actor without
 the ability must reach the handler's `403`, as the spec's `access/reorder-policy` expects for its
-`readonly` actor, not the helper's `404`.
+`readonly` actor, not the helper's `404`. The tests replay `access/reorder-policy` and
+`access/reorder-invalid`.
 
 ### Selection, bulk actions and reveal
 
@@ -589,9 +623,31 @@ breadcrumbs and back link with `Page::chrome(PageChrome::new().breadcrumbs([..])
 `save_answer(&request, SaveResponse)` answers a successful save of a page form without a
 preset: `200` with the whole `saveResponse` (`status`, `message`, `model` with `updatedAt`,
 `redirect`) for a JSON client, `303` to `redirect` (or the form's page, from `PageForm`) for an
-Inertia visit. `command_answer(&request, CommandResponse, back)` does the same for a row or
-global command (`buttonResponse`: `redirect`, `notify`), with `back` (the table's page) when the
-answer has no `redirect`. Both return an `Answer`; `.flash(key, value)` flashes a toast for the
+Inertia visit.
+
+**Row and global actions (D39, D40).** One route serves every `action` command of a table,
+`POST {endpoint}/buttons/{key}`. `button_request(&mut request, &table, &key, page).await?`
+reads the body (`rowKey`, `return`; other keys ignored) and resolves the command with
+`Table::button_call`: with a `rowKey`, the row action of the key, else the global one; without
+one, the global action, else `422` under `rowKey` when only a row action has the key; `404` for
+a key without an action (bulk keys included). Command keys are unique within each of
+`buttons.global`, `buttons.row` and `actions` (checked when the table is serialized); the same
+key may live in two of them. The `Button` it returns answers per client:
+
+| | plain JSON (`X-Xitekit: 1`) | Inertia visit |
+| --- | --- | --- |
+| `button.answer(CommandResponse)` | `200` `buttonResponse` | `303` to `redirect`, else to `return` when it is a `localHref` of the table page, else the bare page path (never the `Referer`; `landing`) |
+| `button.refuse(message)` | `422` under the command key | `303` back, the message in the next visit's `props.errors` under the command key |
+| `button.conflict(message)` | `409` `{message}` | as `refuse` |
+| `button.throttled(&error, message)` | `429` with `Retry-After` and `{message}` | as `refuse`, without `Retry-After` |
+| `button.forbidden()`, `button.not_found()` | `403` / `404` `{message}` | the same, never an error page or a redirect |
+
+A handler returns `Result<Answer, Answer>`: a framework error raised with `?` (a failed
+`authorize`) becomes an `Answer` too, `403` and `404` as plain `{message}` for every client.
+A document request (no `X-Inertia`, no `X-Xitekit`) is `400`. Widget tables call their actions
+as plain JSON, so they never get a `303`. `command_answer(&request, CommandResponse, back)`
+stays for a route that does not use `button_request`: it answers success like
+`button.answer`, with `back` (the table's page) when the answer has no `redirect`. Both return an `Answer`; `.flash(key, value)` flashes a toast for the
 next page of an Inertia visit. A target that is not a same-origin `localHref` is a `500` for both
 clients. `SaveResponse` is checked both ways (plain text up to 4000 characters, `updatedAt` a
 UTC instant).
@@ -733,7 +789,7 @@ and money amounts allow longer strings (up to 40 characters), so a longer one, s
   `buttons`, `FormRef.fill` keys), plus unique input names in a form (D28) and labels of
   application fields on preset forms (D29).
 - Keeping the submitted (non-password) input for the visit after a failed or throttled submit:
-  no input is flashed (gap 5).
+  no input is flashed (gap 5); D50 makes the kept email a SHOULD.
 - Cross-key rules that the flat `Field`, `Column` and `Command` types leave to the schema (keys
   per type, command scope and kind, phone numbers): the list is pinned in
   `crates/xitekit-core/tests/fixtures.rs` (`SCHEMA_ONLY`), and the golden tests validate builder

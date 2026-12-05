@@ -212,6 +212,19 @@ impl Page {
         self
     }
 
+    /// The errors of the invalid filter values `query` dropped
+    /// ([`TableQuery::page_errors`](crate::TableQuery::page_errors), D48), added to the page's
+    /// error bag; nothing when the query had none.
+    #[must_use]
+    pub fn query_errors(mut self, query: &crate::TableQuery) -> Self {
+        if let Some(errors) = query.page_errors() {
+            self.errors
+                .get_or_insert_with(PageErrors::new)
+                .extend(errors);
+        }
+        self
+    }
+
     /// The preset of a form page.
     #[must_use]
     pub fn preset(&self) -> Option<FormPreset> {
@@ -545,10 +558,28 @@ mod tests {
 
     #[test]
     fn error_keys() {
-        for good in ["email", "name.uk", "items.0.qty", "title.pt-BR", "_x.y_1"] {
+        // D40: a command key with `-` carries a message; `-` stays out of later segments.
+        for good in [
+            "email",
+            "name.uk",
+            "items.0.qty",
+            "title.pt-BR",
+            "_x.y_1",
+            "mark-paid",
+        ] {
             assert!(is_error_key(good), "{good}");
         }
-        for bad in ["", "items[0]", "0.name", "a..b", "a.", "name.pt-br", "a-b"] {
+        for bad in [
+            "",
+            "items[0]",
+            "0.name",
+            "a..b",
+            "a.",
+            "name.pt-br",
+            "-a",
+            "a.b-c",
+            "a.-b",
+        ] {
             assert!(!is_error_key(bad), "{bad}");
         }
     }

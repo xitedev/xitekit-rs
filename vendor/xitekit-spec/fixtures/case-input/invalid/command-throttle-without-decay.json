@@ -1,0 +1,30 @@
+{
+  "$v": 1,
+  "resource": {
+    "key": "id",
+    "name": "items",
+    "table": "items"
+  },
+  "table": {
+    "columns": [
+      {
+        "name": "id",
+        "type": "text"
+      }
+    ],
+    "commands": [
+      {
+        "ability": "items.publish",
+        "key": "publish",
+        "kind": "action",
+        "scope": "row",
+        "throttle": {
+          "maxAttempts": 5
+        },
+        "title": "Publish"
+      }
+    ],
+    "endpoint": "/_xk/table/items",
+    "id": "items"
+  }
+}

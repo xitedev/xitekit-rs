@@ -1,0 +1,108 @@
+{
+  "effects": {
+    "db": {
+      "items": [
+        {
+          "id": 1,
+          "position": 1
+        },
+        {
+          "id": 2,
+          "position": 3
+        },
+        {
+          "id": 3,
+          "position": 2
+        },
+        {
+          "id": 4,
+          "position": 4
+        },
+        {
+          "id": 5,
+          "position": 5
+        },
+        {
+          "id": 6,
+          "position": 6
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "id": "no-header",
+      "status": 400
+    },
+    {
+      "body": {
+        "message": "The reorder request is not valid."
+      },
+      "id": "unknown-op",
+      "ignore": [
+        "/message"
+      ],
+      "schema": "common.schema.json#/$defs/errorBody",
+      "status": 400
+    },
+    {
+      "body": {
+        "message": "The reorder request is not valid."
+      },
+      "id": "key-and-keys",
+      "ignore": [
+        "/message"
+      ],
+      "schema": "common.schema.json#/$defs/errorBody",
+      "status": 400
+    },
+    {
+      "body": {
+        "message": "The reorder request is not valid."
+      },
+      "id": "one-key",
+      "ignore": [
+        "/message"
+      ],
+      "schema": "common.schema.json#/$defs/errorBody",
+      "status": 400
+    },
+    {
+      "body": {
+        "message": "The reorder request is not valid."
+      },
+      "id": "same-row-twice",
+      "ignore": [
+        "/message"
+      ],
+      "schema": "common.schema.json#/$defs/errorBody",
+      "status": 400
+    },
+    {
+      "body": {
+        "message": "The reorder request is not valid."
+      },
+      "id": "path-key",
+      "ignore": [
+        "/message"
+      ],
+      "schema": "common.schema.json#/$defs/errorBody",
+      "status": 400
+    },
+    {
+      "body": {
+        "message": "The reorder request is not valid."
+      },
+      "id": "foreign-unknown-op",
+      "ignore": [
+        "/message"
+      ],
+      "schema": "common.schema.json#/$defs/errorBody",
+      "status": 400
+    },
+    {
+      "id": "up-at-edge",
+      "status": 403
+    }
+  ]
+}

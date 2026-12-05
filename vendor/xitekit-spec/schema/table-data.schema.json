@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.3.0-alpha.1/schema/table-data.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.3.0-alpha.2/schema/table-data.schema.json",
   "title": "TableData",
   "description": "Table data props `table.rows` and `table.meta` (§2.1), reloaded with Inertia partial reloads. Cells are structured JSON; there is no raw HTML anywhere (§8.2).",
   "type": "object",
@@ -54,7 +54,7 @@
           "uniqueItems": true
         },
         "links": {
-          "description": "Per-row same-origin href (`localHref`) of `link` commands, by command key.",
+          "description": "Per-row same-origin href (`localHref`) of `link` commands, by command key. A row link wins over the command `href`; one that is not a `localHref` drops the command for that row, with no fallback; a key without a command is ignored (D43).",
           "type": "object",
           "additionalProperties": {
             "$ref": "common.schema.json#/$defs/localHref"
@@ -317,7 +317,7 @@
     },
     "ignored": {
       "title": "IgnoredParam",
-      "description": "A query parameter the server dropped instead of failing, in query-string order. `unknown`: not a visible column, filter or search key (a hidden column is reported exactly like a column that does not exist); `masked`: refers to a masked column; `not_allowed`: a visible column that is not in `sort.allowed`, the filters or the SearchSpec allowlist; `disabled`: a feature switched off (e.g. `strict` without `strictToggle`, or a control a dashboard table widget does not enable in `features`).",
+      "description": "A query parameter the server dropped instead of failing, in query-string order. `unknown`: not a visible column, filter or search key (a hidden column is reported exactly like a column that does not exist); `masked`: refers to a masked column; `not_allowed`: a visible, unmasked column that is not in `sort.allowed`, the filters or the SearchSpec allowlist (including `filter[k]` where `k` is a sort or filter field of a visible, unmasked column and the table sends no filter `k`, D41; the reasons are tried in this order: `unknown`, `masked`, `not_allowed`), or a value the table does not offer for this parameter (a `perPage` outside `perPageOptions`, D42); `disabled`: a feature switched off (e.g. `strict` without `strictToggle`, any `perPage`, the table's own size included, on a table without `perPageOptions` (a renderer SHOULD NOT send one there), or a control a dashboard table widget does not enable in `features`). An invalid filter value is never listed here: it is a 422 for a plain-JSON client and an error in `props.errors` for an Inertia visit (D41, D48); a blank one is no value and not listed either (D37). A renderer SHOULD show these in a small dismissible notice that is not `role=\"alert\"`: one line per entry (`param`, or `param=value` when echoed), at most 20, each cut at 120 characters, with the texts `ui.table.ignored.*` (D44). `param` and `value` are client input from the address: a renderer MUST render them as escaped plain text, never as HTML or through an HTML-interpolating i18n call (D44, D27).",
       "type": "object",
       "required": [
         "param",
@@ -325,7 +325,7 @@
       ],
       "properties": {
         "param": {
-          "description": "Query key as sent: `filter[status]`, `search[sku]`, `strict`, or `sort`; on a lazy dashboard table widget also `page` and `perPage` (reason `disabled` when the widget has pagination off).",
+          "description": "Query key as sent: `filter[status]`, `search[sku]`, `strict`, or `sort`; `perPage` (reason `not_allowed` for a size the table does not offer, `disabled` without `perPageOptions`, D42); on a lazy dashboard table widget also `page` and `perPage` (reason `disabled` when the widget has pagination off).",
           "type": "string",
           "minLength": 1
         },
@@ -390,6 +390,7 @@
           "$ref": "search.schema.json#/$defs/state"
         },
         "filters": {
+          "description": "Applied filters by name, in their typed state (D38), the shape of a filter `default`: `true`/`false` for a `boolean` filter without `options`; the declared option `value` with its type for a filter with `options`; JSON integers within `safeInteger` for `number` and `number_range` (fractional or larger values: open question 10); strings for `date`, `date_range` and `text` (trimmed); strings exactly as sent for `async_select` (`filter[owner]=12` is `\"12\"`), a list for `multiple`. A default the server applied is reported (D36); a blank filter is absent (D37).",
           "type": "object",
           "propertyNames": {
             "$ref": "common.schema.json#/$defs/name"

@@ -500,6 +500,24 @@ impl Form {
                 field.name.escape_debug()
             ));
         }
+        // D51: `autocomplete` on the password input named `current_password` is
+        // `current-password` or absent.
+        if self.preset.is_some()
+            && let Some(field) = self.fields.iter().find(|field| {
+                field.name == "current_password"
+                    && field.input_type == Some(crate::InputType::Password)
+                    && field
+                        .autocomplete
+                        .as_deref()
+                        .is_some_and(|token| token != "current-password")
+            })
+        {
+            return Some(format!(
+                "form `{}`: `{}` sends `autocomplete` other than `current-password` (D51)",
+                self.id,
+                field.name.escape_debug()
+            ));
+        }
         // D29: on a preset form, a rendered field that no dictionary row labels (an application
         // field such as `first_name`) carries a non-empty `label`. Not rendered: a field that is
         // not sent, a hidden input and a field with `visible: false` (D27).

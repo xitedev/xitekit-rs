@@ -1,0 +1,33 @@
+{
+  "$v": 1,
+  "actors": [
+    "admin",
+    "manager"
+  ],
+  "clock": "2026-12-04T12:00:00Z",
+  "contract": [
+    "3",
+    "8.1"
+  ],
+  "data": {
+    "cldr": "48.0",
+    "icu": "78.3"
+  },
+  "description": "status has default draft (D36): without filter[status] the server applies it and reports it in meta.filters; filter[status]= (blank, D37) clears it; an explicit value replaces it. A blank range filter[updatedAt][from]=&filter[updatedAt][to]= applies nothing and reports nothing, and the status default still applies because its parameter is missing. filter[id] names the sort key of a visible column without a filter and is ignored as not_allowed; filter[nope] names nothing and is unknown (D41). A text filter value is trimmed (D37) and reported typed (D38); a control character in it is 422 with filter.name (D41). The order of D37: the blank test runs on the value as sent, then text is trimmed, then the control-character test runs, so filter[name]=%09 (a tab, both White_Space and a control character) is blank, filter[name]=%09Alpha%0A is Alpha, filter[name]=%C2%A0Alpha%E3%80%80 (NO-BREAK SPACE and IDEOGRAPHIC SPACE, Unicode White_Space) is Alpha too, and filter[name]=Al%09pha is 422. perPage=50 is one of the perPageOptions and applied; perPage=7 is not offered, falls back to 25 and is reported as not_allowed with its value (D42). A bad date sent as an Inertia visit, full or partial, is not a 422: the page is rendered with the error in props.errors under filter.updatedAt.from, the bad filter is dropped and the status default stays (D48). The manager sees only the rows of team 10.",
+  "id": "access/table-query-rules",
+  "kind": "scenario",
+  "leaks": [
+    {
+      "actors": [
+        "admin",
+        "manager"
+      ],
+      "reason": "scope conditions never reach the client",
+      "values": [
+        "Team Ten"
+      ]
+    }
+  ],
+  "subject": "table",
+  "title": "Filter defaults, blank values, query keys without a filter, control characters, perPage, and bad filters on Inertia visits"
+}

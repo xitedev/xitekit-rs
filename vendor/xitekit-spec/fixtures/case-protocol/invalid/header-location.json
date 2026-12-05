@@ -1,0 +1,12 @@
+{
+  "steps": [
+    {
+      "headers": {
+        "location": "/profile/password"
+      },
+      "id": "save",
+      "location": "/profile/password",
+      "status": 303
+    }
+  ]
+}

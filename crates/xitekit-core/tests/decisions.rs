@@ -227,15 +227,16 @@ fn application_fields_of_preset_forms_carry_a_label_d29() {
         Field::text("name"),
         Field::checkbox("remember"),
         Field::password("pin").autocomplete("new-password"),
-        Field::password("currentPassword").autocomplete("current-password"),
         Field::password("current_password").autocomplete("current-password"),
     ] {
         assert!(auth::dictionary_labels(&field), "{}", field.name);
         let form = auth::forgot().field(field);
         assert!(serde_json::to_value(&form).is_ok());
     }
-    // Not labelled: a current password under another name, or a password without the token.
+    // Not labelled: a current password under another name (`currentPassword` too, D51), or a
+    // password without the token.
     for field in [
+        Field::password("currentPassword").autocomplete("current-password"),
         Field::password("old_pin").autocomplete("current-password"),
         Field::password("pin").autocomplete("one-time-code"),
         Field::text("token"),
@@ -243,6 +244,19 @@ fn application_fields_of_preset_forms_carry_a_label_d29() {
         assert!(!auth::dictionary_labels(&field), "{}", field.name);
         assert!(serde_json::to_value(auth::forgot().field(field)).is_err());
     }
+    // D51: `current_password` sends `current-password` or no `autocomplete`; another token is a
+    // server error, even with a label.
+    assert!(auth::dictionary_labels(&Field::password(
+        "current_password"
+    )));
+    let wrong = Field::password("current_password")
+        .autocomplete("new-password")
+        .label("Current");
+    let error = serde_json::to_value(auth::forgot().field(wrong))
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("D51"), "{error}");
+
     // Not rendered, so no label needed: a hidden input, a field with `visible: false`, a field
     // that is not sent (gated off).
     let mut invisible = Field::text("nickname");

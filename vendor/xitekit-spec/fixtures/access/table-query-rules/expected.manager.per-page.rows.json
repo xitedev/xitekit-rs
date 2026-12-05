@@ -1,0 +1,44 @@
+{
+  "meta": {
+    "filters": {
+      "status": "draft"
+    },
+    "ignored": [],
+    "lastPage": 1,
+    "page": 1,
+    "perPage": 50,
+    "search": {
+      "fields": {},
+      "strict": false,
+      "term": ""
+    },
+    "sort": "id",
+    "total": 1
+  },
+  "rows": [
+    {
+      "cells": {
+        "cost": {
+          "format": "money",
+          "formatted": "$12.50",
+          "v": {
+            "amount": "12.50",
+            "currency": "USD"
+          }
+        },
+        "id": {
+          "v": 1
+        },
+        "name": {
+          "v": "Alpha Widget"
+        },
+        "status": {
+          "color": "gray",
+          "text": "Draft",
+          "v": "draft"
+        }
+      },
+      "key": 1
+    }
+  ]
+}

@@ -1,0 +1,98 @@
+{
+  "meta": {
+    "filters": {
+      "status": "draft"
+    },
+    "ignored": [
+      {
+        "param": "perPage",
+        "reason": "not_allowed",
+        "value": "7"
+      }
+    ],
+    "lastPage": 1,
+    "page": 1,
+    "perPage": 25,
+    "search": {
+      "fields": {},
+      "strict": false,
+      "term": ""
+    },
+    "sort": "id",
+    "total": 3
+  },
+  "rows": [
+    {
+      "cells": {
+        "cost": {
+          "format": "money",
+          "formatted": "$12.50",
+          "v": {
+            "amount": "12.50",
+            "currency": "USD"
+          }
+        },
+        "id": {
+          "v": 1
+        },
+        "name": {
+          "v": "Alpha Widget"
+        },
+        "status": {
+          "color": "gray",
+          "text": "Draft",
+          "v": "draft"
+        }
+      },
+      "key": 1
+    },
+    {
+      "cells": {
+        "cost": {
+          "format": "money",
+          "formatted": "$5.25",
+          "v": {
+            "amount": "5.25",
+            "currency": "USD"
+          }
+        },
+        "id": {
+          "v": 3
+        },
+        "name": {
+          "v": "Gamma Tool"
+        },
+        "status": {
+          "color": "gray",
+          "text": "Draft",
+          "v": "draft"
+        }
+      },
+      "key": 3
+    },
+    {
+      "cells": {
+        "cost": {
+          "format": "money",
+          "formatted": "€40.00",
+          "v": {
+            "amount": "40.00",
+            "currency": "EUR"
+          }
+        },
+        "id": {
+          "v": 6
+        },
+        "name": {
+          "v": "Zeta Set"
+        },
+        "status": {
+          "color": "gray",
+          "text": "Draft",
+          "v": "draft"
+        }
+      },
+      "key": 6
+    }
+  ]
+}

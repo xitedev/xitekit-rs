@@ -8,18 +8,12 @@ Related repositories: [xitekit-spec](https://github.com/xitedev/xitekit-spec), [
 
 | Pin | Value |
 | --- | --- |
-| This repo `main` | `5a54c0b9020c01c6d2342875bc6452b1b084abfd` — `[XIT-076]` |
-| Pinned spec | `0.3.0-alpha.1` at `2e3f09eeb1d0d494ef2ff3e7d6f77cbb9a05afd4` (`spec.lock`) |
-| xitekit-vue `main` | `603ebf198078f83edad08ca32aa5628ba402cd74` — `[XIT-075]` |
+| Pinned spec | `0.3.0-alpha.2` at `9603f1fd2be6018cc1ae62990020295a9f9da64f` (`spec.lock`, D35–D53) |
 | Toolchain | Edition 2024, MSRV 1.99, laravel-rust 0.2 |
 
-Already on `main`: auth presets and `PageForm` (D20, D22, D23, D26, D27, D31), dashboards, `Table` filters, `TableQuery` / `table_query` / `table_widget_query`, async filter options, row commands via `command_answer`, `PageForm::saves` for non-preset forms, reorder request types (D34). A downstream app can run the auth flow and a dashboard against this pin.
-
-**Known gaps those apps still hit** (the first four are P0 and do not wait on the spec): `rust_decimal` is used in `TableQuery` number filters but not re-exported from `xitekit-core`; a row command that goes through `PageForm` and only redirects answers a JSON client with a bare `{"redirect"}` (`command_answer` exists, `PageForm` has no analogue of `saves`); select-filter options cannot be filled from a Rust enum; a lazy widget with a fixed sort has to overwrite `query.sort` after `table_widget_query`. Pending D35+: a `perPage` that is not in the table's options falls back silently and is omitted from `meta.ignored`; a 422 on a bad filter during a full Inertia or document request is raw JSON, not a page.
-
-**In flight on the spec:** XIT-077 (`xit-077-spec-d35`) is writing D35+. Do not implement those questions as if they were already on the pinned spec. Do not edit the spec repository from this work.
-
-Re-read `origin/main` and the pinned vendor (then the merged D35+ commit once it exists) before starting.
+Done: RS-1..RS-5 (XIT-079), RS-7 (XIT-084), RS-6 (XIT-086: the repin onto D35–D53, see
+`CHANGELOG.md`). Next: RS-8. Re-read `origin/main` and the pinned vendor before starting; a
+later spec release (0.4.0-alpha.0) is repinned the same way.
 
 ## How to run a task
 
@@ -73,9 +67,9 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-3 | Select filter options from a Rust enum | P0 | None | Now |
 | RS-4 | Fixed-sort API for a lazy table widget | P0 | None (no spec change: `table.sort.default` + `features.sort: false` already define the wire) | Now |
 | RS-5 | Document `PageForm::on_throttle` against D27 (`email` on `auth.*`) | P1 | None | Now |
-| RS-6 | Repin to D35+ and implement the library side | P0 | XIT-077 merged (includes `perPage` → `meta.ignored` and 422-on-full-visit, both pending D35+) | After XIT-077 |
+| RS-6 | Repin to D35+ and implement the library side | P0 | XIT-077 merged | Done (XIT-086) |
 | RS-7 | Protocol helpers for selection, bulk actions, and reveal | P2 | Spec already has the shapes. D35+ may refine statuses; follow the merged rule if it has landed. | Now (or after RS-6) |
-| RS-8 | Remaining field and column types | P2 | Some field types wait on later spec work (`tags` / `text_list` = Q18) | Later |
+| RS-8 | Remaining field and column types | P2 | Some field types wait on later spec work (`tags` / `text_list` = Q18) | Now |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 now; RS-6 after the spec). **P1** is documentation. **P2** can wait.
 

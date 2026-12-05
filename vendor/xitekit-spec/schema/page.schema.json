@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.3.0-alpha.1/schema/page.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.3.0-alpha.2/schema/page.schema.json",
   "title": "XitekitPage",
   "description": "Inertia page object of every xitekit page (docs/decisions.md, D16): the generic envelope (`envelope.schema.json`) with `component: \"Xitekit\"` for every kind (form, table, dashboard; auth and profile pages are forms with a `preset`). The page payload is always the prop `schema`; `xk` carries the shared props (`shared-props.schema.json`), `errors` the Inertia error bag, and a table page its first page of rows in `data`. Other props are not part of a xitekit page. A partial reload (`only: [\"data\"]`) answers the same envelope with `props` reduced to `data` and/or `errors` (`$defs/partialProps`). Lazy widget loads and modal form loads are plain JSON requests, never this envelope.",
   "type": "object",
@@ -169,11 +169,11 @@
     },
     "errors": {
       "title": "XitekitPageErrors",
-      "description": "Inertia error bag of the page, `{}` when there are no errors. After a failed submit of a page-mode form the server answers 303 See Other to the form page, and this visit carries the errors (docs/decisions.md, D20); a rate-limited Inertia submit is answered the same way, with the message under one key (`email` on `auth.*` presets; D26, D27). Keys are the dotted paths of `validation-error.schema.json`. Each value is ONE non-empty message string, the Inertia convention (D23): when a key has several messages, the server joins them with a single space (`\" \"`) before sending; the client never joins or splits. This differs on purpose from the 422 body (`validation-error.schema.json`), which keeps a list of messages per key. A message never quotes a submitted password, and there is no `old` or `values` prop: re-sent input travels only in the form's `values`, never for password inputs.",
+      "description": "Inertia error bag of the page, `{}` when there are no errors. Always flat: a xitekit page never uses a named error bag, renderers do not send `X-Inertia-Error-Bag`, and a server ignores it and never nests `errors` under a bag name (D51). After a failed submit of a page-mode form the server answers 303 See Other to the form page, and this visit carries the errors (docs/decisions.md, D20); a rate-limited Inertia submit is answered the same way, with the message under one key (`email` on `auth.*` presets; D26, D27). Keys are the dotted paths of `validation-error.schema.json`. After a row or global `action` command refused for a reason the user must read (a 422, 409 or 429), the server answers the Inertia visit 303 to the table page and this visit carries the message under the command `key` (D40); the renderer shows it in the table's error area. An Inertia visit of a table page (full or partial) that carries an invalid filter value is answered 200 with that filter dropped and its message here under the Q7 key (`filter.x`, `filter.x.from`, `filter.x.to`), for this response only (D48). Each value is ONE non-empty message string, the Inertia convention (D23): when a key has several messages, the server joins them with a single space (`\" \"`) before sending; the client never joins or splits. This differs on purpose from the 422 body (`validation-error.schema.json`), which keeps a list of messages per key. A message never quotes a submitted password, and there is no `old` or `values` prop: re-sent input travels only in the form's `values`, never for password inputs.",
       "type": "object",
       "propertyNames": {
         "type": "string",
-        "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.([A-Za-z_][A-Za-z0-9_]*|[0-9]+|[a-z]{2,3}(-[A-Z]{2})?))*$"
+        "pattern": "^[A-Za-z_][A-Za-z0-9_-]*(\\.([A-Za-z_][A-Za-z0-9_]*|[0-9]+|[a-z]{2,3}(-[A-Z]{2})?))*$"
       },
       "additionalProperties": {
         "type": "string",

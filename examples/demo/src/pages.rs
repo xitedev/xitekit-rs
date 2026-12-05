@@ -12,12 +12,12 @@ use laravel::validation::ValidRequest;
 use xitekit_core::Decimal;
 use xitekit_core::{
     Back, Breadcrumb, Cell, Column, Command, CommandKind, CommandResponse, CommandScope, Currency,
-    Dashboard, Field, Filter, FilterEnum, FilterInput, Form, FormPage, FormRef, Mask, Menu,
+    Dashboard, Field, Filter, FilterEnum, FilterInput, Form, FormPage, FormRef, Key, Mask, Menu,
     MenuGroup, MenuItem, MenuMethod, Money, Page, PageChrome, Row, SaveResponse, SaveStatus,
     SavedModel, Scalar, SearchSpec, SortKey, StatDelta, Table, TableData, TableQuery,
     TableWidgetResponse, TextFormat, Toast, ToastType, Tone, ValidationError, Widget, auth,
 };
-use xitekit_laravel_rust::{Answer, command_answer, render, save_answer};
+use xitekit_laravel_rust::{Answer, button_request, render, save_answer};
 
 use crate::users::User;
 
@@ -332,7 +332,9 @@ pub async fn admin_items(
             Breadcrumb::new("Items"),
         ])
         .back(Back::new("/dashboard"));
-    Ok(render(Page::table(table, data).chrome(chrome)))
+    Ok(render(
+        Page::table(table, data).chrome(chrome).query_errors(&query),
+    ))
 }
 
 /// A demo item (synthetic).
@@ -487,6 +489,12 @@ pub(crate) fn items_table() -> Table {
         .command(
             Command::row_action("archive", "Archive")
                 .confirm("Archive this item?")
+                .can(MANAGE_ITEMS),
+        )
+        // A global `action` posts to `buttons/{key}` without `rowKey` (D39).
+        .command(
+            Command::new("recount", CommandScope::Global, CommandKind::Action)
+                .title("Recount stock")
                 .can(MANAGE_ITEMS),
         )
         .selectable()
@@ -672,35 +680,44 @@ pub async fn store_item(body: ValidRequest<StoreItem>) -> Answer {
     save_answer(body.request(), answer).flash(TOAST, toast(ToastType::Info, &message))
 }
 
-/// The row command request `{rowKey}` (`command.schema.json#/$defs/buttonRequest`). The policy
-/// runs before the body is read, so a user who may not manage items gets 403 whatever they post.
-#[laravel::input]
-#[validate(authorize(ItemPolicy::manage))]
-#[serde(rename_all = "camelCase")]
-pub struct ArchiveRequest {
-    #[validate(required)]
-    row_key: i64,
-}
-
-/// `POST {endpoint}/buttons/archive` with `{rowKey}`: the policy is checked on every call (403
-/// for the viewer, before the body is validated), then the body (422), then the row is looked
-/// up (404 for a key that is not a row). The viewer may not open the items table at all, so
-/// the table-level ability comes before the row scope; a row-level policy would look the row up
-/// first (404, then 403). An Inertia visit is sent back to the table with a toast (`303`, so the
-/// browser follows with a `GET`); any other client, which sends `X-Xitekit: 1`, gets the spec's
-/// `CommandResponse` (`buttonResponse`), both through `command_answer`.
-pub async fn archive_item(body: ValidRequest<ArchiveRequest>) -> laravel::Result<Answer> {
-    // A denial is laravel-rust's 403 `{"message": "This action is unauthorized."}`, which is
-    // the spec's 403 body.
-    let Some(item) = ITEMS.iter().find(|item| item.id == body.row_key) else {
-        return Err(xitekit_laravel_rust::not_found());
+/// `POST {endpoint}/buttons/{key}`, the row and global actions of the items table (D39, D40).
+///
+/// The policy is checked on every call (403 for the viewer, whatever the body says), then
+/// `button_request` resolves the command (404 for a key without an action, 422 under `rowKey`
+/// when the row action is posted without a row; a body that is not an object is 400), then the
+/// row is looked up (404 for a key that is not a row). Archiving a draft is refused (a domain
+/// rule): a JSON client gets 422 under the command key, an Inertia visit `303` back to the page
+/// it came from (`return`) with the message in `props.errors`. Success: `buttonResponse` for a
+/// JSON client (it sends `X-Xitekit: 1`), `303` with a toast for an Inertia visit. Demo only:
+/// nothing changes.
+pub async fn table_button(
+    Authenticated(user): Authenticated<User>,
+    Params(key): Params<String>,
+    mut request: Request,
+) -> Result<Answer, Answer> {
+    // A denial is laravel-rust's 403, answered `{"message": ..}` to every client (D40).
+    user.authorize(ItemPolicy::manage, ()).await?;
+    let table = items_table().authorize(&user);
+    let button = button_request(&mut request, &table, &key, ITEMS_PAGE).await?;
+    let message = match button.row_key() {
+        None => "Demo only: the stock was not recounted.".to_owned(),
+        Some(row_key) => {
+            let item = match row_key {
+                Key::Int(id) => ITEMS.iter().find(|item| item.id == id.get()),
+                _ => None,
+            };
+            let Some(item) = item else {
+                return Err(button.not_found());
+            };
+            if item.status == ItemStatus::Draft {
+                return Err(button.refuse(format!("“{}” is a draft: publish it first.", item.name)));
+            }
+            format!("Demo only: “{}” was not archived.", item.name)
+        }
     };
-    let message = format!("Demo only: “{}” was not archived.", item.name);
     let toast = toast(ToastType::Info, &message);
-    let answer = CommandResponse::new()
-        .redirect(ITEMS_PAGE)
-        .toast(toast.clone());
-    Ok(command_answer(body.request(), answer, ITEMS_PAGE).flash(TOAST, toast))
+    let answer = CommandResponse::new().toast(toast.clone());
+    Ok(button.answer(answer).flash(TOAST, toast))
 }
 
 pub async fn show_profile(Authenticated(user): Authenticated<User>) -> inertia::Page {

@@ -1,0 +1,11 @@
+{
+  "confirm": {
+    "message": "Totals of every item are computed again.",
+    "title": "Recalculate all?"
+  },
+  "icon": "i-heroicons-arrow-path",
+  "key": "recalculate",
+  "kind": "action",
+  "scope": "global",
+  "title": "Recalculate all"
+}

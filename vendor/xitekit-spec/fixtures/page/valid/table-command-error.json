@@ -1,0 +1,291 @@
+{
+  "component": "Xitekit",
+  "props": {
+    "data": {
+      "meta": {
+        "filters": {},
+        "ignored": [
+          {
+            "param": "filter[team_id]",
+            "reason": "unknown"
+          }
+        ],
+        "lastPage": 1,
+        "page": 1,
+        "perPage": 25,
+        "search": {
+          "fields": {},
+          "strict": false,
+          "term": ""
+        },
+        "sort": "id",
+        "total": 6
+      },
+      "rows": [
+        {
+          "buttons": [
+            "mark-paid"
+          ],
+          "cells": {
+            "cost": {
+              "format": "money",
+              "formatted": "$12.50",
+              "v": {
+                "amount": "12.50",
+                "currency": "USD"
+              }
+            },
+            "id": {
+              "v": 1
+            },
+            "name": {
+              "v": "Alpha Widget"
+            },
+            "status": {
+              "color": "gray",
+              "text": "Draft",
+              "v": "draft"
+            }
+          },
+          "key": 1
+        },
+        {
+          "buttons": [
+            "mark-paid"
+          ],
+          "cells": {
+            "cost": {
+              "format": "money",
+              "formatted": "$99.00",
+              "v": {
+                "amount": "99.00",
+                "currency": "USD"
+              }
+            },
+            "id": {
+              "v": 2
+            },
+            "name": {
+              "v": "Beta Gadget"
+            },
+            "status": {
+              "color": "success",
+              "text": "Published",
+              "v": "published"
+            }
+          },
+          "key": 2
+        },
+        {
+          "buttons": [
+            "mark-paid"
+          ],
+          "cells": {
+            "cost": {
+              "format": "money",
+              "formatted": "$5.25",
+              "v": {
+                "amount": "5.25",
+                "currency": "USD"
+              }
+            },
+            "id": {
+              "v": 3
+            },
+            "name": {
+              "v": "Gamma Tool"
+            },
+            "status": {
+              "color": "gray",
+              "text": "Draft",
+              "v": "draft"
+            }
+          },
+          "key": 3
+        },
+        {
+          "buttons": [
+            "mark-paid"
+          ],
+          "cells": {
+            "cost": {
+              "format": "money",
+              "formatted": "$0.99",
+              "v": {
+                "amount": "0.99",
+                "currency": "USD"
+              }
+            },
+            "id": {
+              "v": 4
+            },
+            "name": {
+              "v": "Delta Part"
+            },
+            "status": {
+              "color": "warning",
+              "text": "Archived",
+              "v": "archived"
+            }
+          },
+          "key": 4
+        },
+        {
+          "buttons": [
+            "mark-paid"
+          ],
+          "cells": {
+            "cost": {
+              "format": "money",
+              "formatted": "¥1,200",
+              "v": {
+                "amount": "1200",
+                "currency": "JPY"
+              }
+            },
+            "id": {
+              "v": 5
+            },
+            "name": {
+              "v": "Epsilon Kit"
+            },
+            "status": {
+              "color": "warning",
+              "text": "Archived",
+              "v": "archived"
+            }
+          },
+          "key": 5
+        },
+        {
+          "buttons": [
+            "mark-paid"
+          ],
+          "cells": {
+            "cost": {
+              "format": "money",
+              "formatted": "€40.00",
+              "v": {
+                "amount": "40.00",
+                "currency": "EUR"
+              }
+            },
+            "id": {
+              "v": 6
+            },
+            "name": {
+              "v": "Zeta Set"
+            },
+            "status": {
+              "color": "gray",
+              "text": "Draft",
+              "v": "draft"
+            }
+          },
+          "key": 6
+        }
+      ]
+    },
+    "errors": {
+      "mark-paid": "Only open invoices can be marked as paid."
+    },
+    "schema": {
+      "$v": 1,
+      "actions": [],
+      "buttons": {
+        "global": [],
+        "row": [
+          {
+            "confirm": "Paid items cannot be changed later.",
+            "key": "mark-paid",
+            "kind": "action",
+            "scope": "row",
+            "title": "Mark as paid"
+          }
+        ]
+      },
+      "columns": [
+        {
+          "format": "id",
+          "name": "id",
+          "sortable": true,
+          "title": "ID",
+          "type": "text"
+        },
+        {
+          "name": "name",
+          "sortable": true,
+          "title": "Name",
+          "type": "text"
+        },
+        {
+          "filterable": true,
+          "name": "status",
+          "sortable": true,
+          "title": "Status",
+          "type": "badge"
+        },
+        {
+          "format": "money",
+          "name": "cost",
+          "sortable": true,
+          "title": "Cost",
+          "type": "text"
+        }
+      ],
+      "endpoint": "/_xk/table/items",
+      "filters": [
+        {
+          "name": "status",
+          "options": [
+            {
+              "label": "Draft",
+              "value": "draft"
+            },
+            {
+              "label": "Published",
+              "value": "published"
+            },
+            {
+              "label": "Archived",
+              "value": "archived"
+            }
+          ],
+          "strategy": "exact",
+          "title": "Status",
+          "type": "select"
+        }
+      ],
+      "id": "items",
+      "kind": "table",
+      "pagination": {
+        "perPage": 25
+      },
+      "selectable": false,
+      "sort": {
+        "allowed": [
+          "id",
+          "name",
+          "status",
+          "cost"
+        ],
+        "default": "id"
+      },
+      "title": "Items"
+    },
+    "xk": {
+      "i18n": {},
+      "layout": {
+        "kind": "app",
+        "showNotifications": true
+      },
+      "locale": "en",
+      "user": {
+        "id": 1,
+        "name": "Admin User"
+      }
+    }
+  },
+  "url": "/items",
+  "version": "c32b8e4965f418ad16eaebba1d4e960f"
+}

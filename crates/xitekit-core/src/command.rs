@@ -256,3 +256,95 @@ crate::serde_util::checked_with! {
             .map(|size| format!("size {size} is not 1 to 12 grid columns"))
     };
 }
+
+/// The body of a call to a row `action` command, `POST {endpoint}/buttons/{key}`
+/// (`command.schema.json#/$defs/buttonRequest`, title `RowCommandRequest`, D39): the row's key
+/// and, from an Inertia visit of a page table, the page URL the `303` lands on (D40).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
+pub struct CommandRequest {
+    /// Key of the row.
+    pub row_key: crate::common::Key,
+    /// The table page URL the client is on, query included (D40).
+    #[serde(default, rename = "return", skip_serializing_if = "Option::is_none")]
+    pub return_to: Option<LocalHref>,
+}
+
+impl CommandRequest {
+    /// A call for row `row_key`.
+    pub fn new(row_key: impl Into<crate::common::Key>) -> Self {
+        Self {
+            row_key: row_key.into(),
+            return_to: None,
+        }
+    }
+}
+
+/// The body of a call to a global `action` command, `POST {endpoint}/buttons/{key}` without
+/// `rowKey` (`command.schema.json#/$defs/globalButtonRequest`, D39).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct GlobalCommandRequest {
+    /// The table page URL the client is on, query included (D40).
+    #[serde(default, rename = "return", skip_serializing_if = "Option::is_none")]
+    pub return_to: Option<LocalHref>,
+}
+
+/// The command a call to `POST {endpoint}/buttons/{key}` runs (D39), resolved by
+/// [`Table::button_call`](crate::Table::button_call).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ButtonCall<'t> {
+    /// The row `action` command of the key, for the row the body names. Load the row through
+    /// the actor scope (404 outside it) and check the command's ability for it (403).
+    Row(&'t Command),
+    /// The global `action` command of the key (any `rowKey` was ignored). Check its ability
+    /// (403); the table scope applies to everything it touches.
+    Global(&'t Command),
+}
+
+impl ButtonCall<'_> {
+    /// The command that runs.
+    #[must_use]
+    pub fn command(&self) -> &Command {
+        match self {
+            Self::Row(command) | Self::Global(command) => command,
+        }
+    }
+}
+
+/// Why `POST {endpoint}/buttons/{key}` resolves to no command (D39).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ButtonRefusal {
+    /// No row or global `action` command of this key is sent to the actor: `404`.
+    NotFound,
+    /// No `rowKey`, and the key has only a row command: `422` with the key `rowKey`.
+    RowKeyMissing,
+}
+
+/// Where the `303` of an Inertia visit of a row or global action lands (D40): `return` when it
+/// is a `localHref` whose path is the table page's path (query and fragment kept), else the
+/// table page's path without a query. Never the `Referer`.
+///
+/// ```
+/// use xitekit_core::{LocalHref, landing};
+///
+/// let page = LocalHref::parse("/admin/items").unwrap();
+/// assert_eq!(landing(&page, Some("/admin/items?page=2")).as_str(), "/admin/items?page=2");
+/// for ignored in [None, Some("/admin/other?page=2"), Some("https://evil.test/admin/items"), Some("//evil.test/x")] {
+///     assert_eq!(landing(&page, ignored).as_str(), "/admin/items");
+/// }
+/// ```
+#[must_use]
+pub fn landing(page: &LocalHref, return_to: Option<&str>) -> LocalHref {
+    fn path(href: &str) -> &str {
+        &href[..href.find(['?', '#']).unwrap_or(href.len())]
+    }
+    let page_path = path(page.as_str());
+    return_to
+        .and_then(|href| LocalHref::parse(href).ok())
+        .filter(|href| path(href.as_str()) == page_path)
+        .unwrap_or_else(|| LocalHref::parse(page_path).unwrap_or_else(|_| page.clone()))
+}
