@@ -317,8 +317,7 @@ pub fn filter_options<'t>(
 /// `table.schema.json#/$defs/reorderRequest`), read in the spec's order:
 ///
 /// 1. without `X-Xitekit: 1` it is `400` (D24; [`RequireXitekitHeader`] usually answers first);
-/// 2. a `table` (as the actor sees it) without `sortableRows: true` has no reorder target, so it
-///    is `404`;
+/// 2. a `table` without `sortableRows: true` has no reorder target, so it is `404`;
 /// 3. a body that is not a [`ReorderRequest`](xitekit_core::ReorderRequest) (another shape, a
 ///    key that is not a `common.schema.json#/$defs/key`, an `order` with fewer than two, more
 ///    than [`MAX_REORDER_KEYS`](xitekit_core::MAX_REORDER_KEYS) or repeated keys) is `400`
@@ -329,13 +328,20 @@ pub fn filter_options<'t>(
 /// key outside it: `404` for the whole call, nothing changes), check the reorder ability
 /// (`403`), move the rows, and answer `204` without a body.
 ///
+/// **Pass the table as declared for the resource.** Its `sortableRows` must not depend on the
+/// actor's reorder ability, even when the page shows drag handles only to actors who may
+/// reorder: an actor without the ability must get the handler's `403` (the `readonly` actor of
+/// the spec's `access/reorder-policy`), not this helper's `404`, which would break S9's order
+/// (scope `404`, then ability `403`).
+///
 /// ```no_run
 /// use laravel::http::StatusCode;
 /// use laravel::prelude::*;
 /// use xitekit_core::{ReorderRequest, Table};
 ///
 /// async fn reorder(mut request: Request) -> laravel::Result<StatusCode> {
-///     let table = Table::new("items").sortable_rows(); // as the actor sees it, authorized
+///     // As declared for the resource: `sortable_rows()` whatever the actor may do.
+///     let table = Table::new("items").sortable_rows();
 ///     let reorder = xitekit_laravel_rust::reorder_request(&mut request, &table).await?;
 ///     // 1. every key in reorder.keys() through the actor scope, else 404;
 ///     // 2. the reorder ability, else 403;

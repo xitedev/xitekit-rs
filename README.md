@@ -474,7 +474,11 @@ and returns the request. Nothing is moved: the handler then follows S9, in this 
 of `request.keys()` through the actor scope (any key outside it: `404` for the whole call,
 nothing changes), the reorder ability (`403`), the move (`up` / `down` swap with the neighbour
 among the rows the actor can see; `order` reassigns the order values the rows already hold,
-ascending, in the given order), and `204` without a body.
+ascending, in the given order), and `204` without a body. The `table` passed to `reorder_request`
+carries `sortableRows` as declared for the resource, never derived from the actor's reorder
+ability (even when the page shows drag handles only to actors who may reorder): an actor without
+the ability must reach the handler's `403`, as the spec's `access/reorder-policy` expects for its
+`readonly` actor, not the helper's `404`.
 
 ### Back links and breadcrumbs
 

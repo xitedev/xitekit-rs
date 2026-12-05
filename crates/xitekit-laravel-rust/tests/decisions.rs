@@ -337,6 +337,64 @@ fn reorder_routes(route: &mut Router) {
     );
 }
 
+/// The spec's `access/reorder-policy` case as an application would serve it: the table is the
+/// one declared for the resource (`sortableRows` whatever the actor may do), the actor comes
+/// from the test's `X-Test-Actor` header, the scope and the ability from the case's
+/// `input.json` and `actor.json`, the rows' teams from its `seed.sql`.
+fn reorder_policy_routes(route: &mut Router) {
+    route.post(
+        "/_xk/table/items/reorder",
+        async |mut request: Request| -> laravel::Result<StatusCode> {
+            let case = |name: &str| fixture(&format!("access/reorder-policy/{name}"));
+            let (input, actors) = (case("input.json"), case("actor.json"));
+            let actor = &actors[request.header("X-Test-Actor").unwrap_or_default()];
+            let abilities: Vec<&str> = actor["abilities"]
+                .as_array()
+                .expect("abilities")
+                .iter()
+                .filter_map(Value::as_str)
+                .collect();
+            let table = Table::new("items")
+                .endpoint("/_xk/table/items")
+                .column(Column::text("name"))
+                .sortable_rows();
+            let reorder = xitekit_laravel_rust::reorder_request(&mut request, &table).await?;
+            // 1. The actor scope (404 for the whole call).
+            let bypass = input["scope"]["bypass"].as_str().expect("bypass");
+            let team = actor["attributes"]["team_id"].as_i64().expect("team_id");
+            let seed = std::fs::read_to_string(
+                support::spec_dir().join("fixtures/access/reorder-policy/seed.sql"),
+            )
+            .expect("seed.sql");
+            let team_of = |id: i64| {
+                seed.lines()
+                    .filter_map(|line| line.strip_prefix("INSERT INTO items "))
+                    .filter_map(|line| line.split_once("VALUES ("))
+                    .map(|(_, values)| values.split(", ").collect::<Vec<_>>())
+                    .find(|values| values[0] == id.to_string())
+                    .map(|values| values[1].parse::<i64>().expect("team_id"))
+            };
+            let in_scope = |key: &xitekit_core::Key| match key {
+                xitekit_core::Key::Int(id) => team_of(id.get())
+                    .is_some_and(|row_team| abilities.contains(&bypass) || row_team == team),
+                _ => false,
+            };
+            if !reorder.keys().iter().all(in_scope) {
+                return Err(xitekit_laravel_rust::not_found());
+            }
+            // 2. The reorder ability (403).
+            let ability = input["table"]["reorder"]["ability"]
+                .as_str()
+                .expect("ability");
+            if !abilities.contains(&ability) {
+                return Err(xitekit_laravel_rust::forbidden());
+            }
+            // 3. Move the rows (not modelled here), 204.
+            Ok(StatusCode::NO_CONTENT)
+        },
+    );
+}
+
 fn api_app(routes: fn(&mut Router)) -> Application {
     Application::configure()
         .for_testing(env!("CARGO_MANIFEST_DIR"))
@@ -459,4 +517,42 @@ async fn reorder_requests_are_read_in_the_spec_order_d34() {
         .body("{\"op\": ")
         .await
         .assert_status(400);
+}
+
+/// D34 with the spec's `access/reorder-policy`: every actor's steps answer the statuses of its
+/// `expected.<actor>.protocol.json`. The `readonly` actor (no reorder ability) gets 403 on
+/// in-scope keys, so `reorder_request` must not answer 404 for a table that is sortable for the
+/// resource, and a forged key outside the scope is still 404 before the ability.
+#[laravel::test]
+async fn reorder_policy_statuses_follow_the_spec_case_d34() {
+    let app = api_app(reorder_policy_routes);
+    let steps = fixture("access/reorder-policy/request.json")["steps"].clone();
+    let case = fixture("access/reorder-policy/case.json");
+    let actors = case["actors"].as_array().expect("actors");
+    assert_eq!(actors.len(), 3);
+    for actor in actors {
+        let actor = actor.as_str().expect("actor");
+        let expected = fixture(&format!(
+            "access/reorder-policy/expected.{actor}.protocol.json"
+        ))["steps"]
+            .clone();
+        for (step, expected) in steps
+            .as_array()
+            .unwrap()
+            .iter()
+            .zip(expected.as_array().unwrap())
+        {
+            assert_eq!(step["id"], expected["id"]);
+            assert_eq!(step["method"], "POST");
+            let status = u16::try_from(expected["status"].as_u64().unwrap()).unwrap();
+            let response = app
+                .post(format!("/api{}", step["url"].as_str().unwrap()))
+                .header("Accept", "application/json")
+                .header("X-Xitekit", "1")
+                .header("X-Test-Actor", actor)
+                .json(step["body"].clone())
+                .await;
+            assert_eq!(response.status().as_u16(), status, "{actor} {}", step["id"]);
+        }
+    }
 }
