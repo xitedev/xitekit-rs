@@ -398,8 +398,9 @@ struct FormWire<'a> {
 
 impl Form {
     /// The form rules JSON Schema states across keys that the types check themselves: `links`
-    /// only on `auth.*` presets and never empty, a plain endpoint path, the mask string as the
-    /// value of a masked field, and no password value (D20). Beyond the schema: field names
+    /// only on `auth.*` presets and never empty, `autocomplete` on the email and password inputs
+    /// of a preset form (`presetRules`), a plain endpoint path, the mask string as the value of
+    /// a masked field, and no password value (D20). Beyond the schema: field names
     /// (with the `_confirmation` inputs) are unique.
     fn problem(&self) -> Option<String> {
         if !crate::common::is_identifier(&self.id) {
@@ -425,6 +426,26 @@ impl Form {
                 }
                 names.push(name);
             }
+        }
+        // `presetRules`: on a preset form, every email or password text input that is sent
+        // declares `autocomplete`, the preset's own inputs and the application's alike.
+        if self.preset.is_some()
+            && let Some(field) = self.fields.iter().find(|field| {
+                field.is_visible()
+                    && field.field_type == crate::FieldType::Text
+                    && matches!(
+                        field.input_type,
+                        Some(crate::InputType::Email | crate::InputType::Password)
+                    )
+                    && field.autocomplete.is_none()
+            })
+        {
+            return Some(format!(
+                "form `{}`: email or password input `{}` of a preset form needs `autocomplete` \
+                 (presetRules)",
+                self.id,
+                field.name.escape_debug()
+            ));
         }
         if let Some(links) = &self.links {
             if !self.is_auth_preset() {

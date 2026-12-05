@@ -228,8 +228,8 @@
 - `xitekit-core`: preset fields are the application's to choose: `auth::profile_edit_with`
   (any fields before the email input, such as first and last name instead of `name`),
   `auth::register` / `auth::register_with` (the spec's `auth.register` fixture, or other
-  fields before email and password), and `Form::without_field`. Email and password inputs
-  keep the autocomplete the spec's `presetRules` require.
+  fields before email and password), and `Form::without_field`. The preset's own email and
+  password inputs keep the autocomplete the spec's `presetRules` require.
 - `xitekit-core`: `Form::without_remember()` leaves the "remember me" checkbox out of
   `auth::login()`; the demo hides it with `DEMO_REMEMBER_ME=false` and then never logs in
   with a remember cookie.
@@ -267,3 +267,11 @@
   `Retry-After` header.
 - Demo: runs from `examples/demo` (its `.env`), and keeps the framework's default asset version
   (the build manifest's hash) and root view.
+
+### Fixed (R2c: R2b review nits)
+
+- `xitekit-core`: a preset form fails to serialize and to read when an email or password text
+  input that is sent has no `autocomplete`, the application's inputs included
+  (`form.schema.json#/$defs/presetRules`); before, `profile_edit_with`, `register_with` and
+  `Form::field` on a preset could emit a form the schema rejects. The three "preset
+  autocomplete" fixtures leave `SCHEMA_ONLY`.

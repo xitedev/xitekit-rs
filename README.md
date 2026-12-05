@@ -108,8 +108,10 @@ application's (§8.6, `presetRules`): `auth::profile_edit_with([(field, value), 
 page mode, `POST` and dictionary texts; label such fields, since the dictionaries only know the
 spec's names. `auth::login().without_remember()` leaves the remember-me checkbox out (log in
 with `remember(false)` then, whatever is posted), and `Form::field` / `Form::without_field` add
-or remove fields on any preset. Field names must be unique, and a password input never carries
-a value (D20): such a form fails to serialize.
+or remove fields on any preset. Field names must be unique, every email or password input of a
+preset form (the application's too, such as `Field::email("backup_email")`) declares
+`autocomplete` (`presetRules`), and a password input never carries a value (D20): a form that
+breaks one of these fails to serialize and to read.
 
 ### Users without remember tokens
 
@@ -433,7 +435,7 @@ and money amounts allow longer strings (up to 40 characters), so a longer one, s
   search keys, `dependsOn`, `dependsOnSensitive`, `translatable`, `perPageOptions`, row
   `buttons`, `FormRef.fill` keys), plus unique field names in a form.
 - Cross-key rules that the flat `Field`, `Column` and `Command` types leave to the schema (keys
-  per type, command scope and kind, preset autocomplete, phone numbers): the list is pinned in
+  per type, command scope and kind, phone numbers): the list is pinned in
   `crates/xitekit-core/tests/fixtures.rs` (`SCHEMA_ONLY`), and the golden tests validate builder
   output against the schemas.
 

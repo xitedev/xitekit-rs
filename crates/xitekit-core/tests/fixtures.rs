@@ -491,16 +491,8 @@ const SCHEMA_ONLY: &[(&str, &str)] = &[
     ),
     ("auth/invalid/modal-mode.json", "preset forms are pages"),
     (
-        "auth/invalid/password-without-autocomplete.json",
-        "preset autocomplete",
-    ),
-    (
         "auth/invalid/profile-edit-with-model.json",
         "no model on presets",
-    ),
-    (
-        "auth/invalid/register-email-without-autocomplete.json",
-        "preset autocomplete",
     ),
     ("auth/invalid/with-model.json", "no model on presets"),
     (
@@ -535,10 +527,6 @@ const SCHEMA_ONLY: &[(&str, &str)] = &[
     (
         "field/invalid/unknown-key.json",
         "keys per field type (flat Field)",
-    ),
-    (
-        "form/invalid/preset-password-without-autocomplete.json",
-        "preset autocomplete",
     ),
     ("form/invalid/preset-with-model.json", "no model on presets"),
     (
