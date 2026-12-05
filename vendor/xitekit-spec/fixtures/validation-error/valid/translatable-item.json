@@ -1,0 +1,11 @@
+{
+  "errors": {
+    "keywords.uk.2": [
+      "Too long."
+    ],
+    "title.en-US": [
+      "Required."
+    ]
+  },
+  "message": "The given data was invalid."
+}

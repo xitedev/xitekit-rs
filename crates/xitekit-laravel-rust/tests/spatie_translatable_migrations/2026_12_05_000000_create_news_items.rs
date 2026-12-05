@@ -3,6 +3,7 @@ pub async fn migrate(tx: &mut laravel::db::AnyTransaction<'_>) -> laravel::Resul
         .create("news_items", |table| {
             table.id();
             table.json("name");
+            table.json("keywords");
         })
         .await
 }

@@ -189,18 +189,22 @@ A refused file is a `422` under its item and loses no upload. The field's `accep
 ### XIT-133: translatable bridge
 
 - Feature `spatie-translatable`, module `spatie::translatable`.
-- Core reads the saved value: `sent_translations(&field, &values)` gives `Untouched` (field
-  absent, not translatable, readonly, disabled or hidden) or `Locales` (each named locale with
-  text or `None`). Errors go under `name` (not an object, unknown locale) or `name.locale` (not
-  text, control characters).
-- `translation_value(&translations, key, locales)`: the stored translations of the field's
-  locales, without spatie's fallback, so an untranslated locale shows empty instead of the
-  fallback text, and saving the form does not copy the fallback into it.
-- `apply_translations(&mut translations, key, &sent)`: text sets the locale; `null` or empty
-  text forgets it; locales the value leaves out keep theirs. Removals run before sets: spatie's
+- Core reads the saved value (D71, since XIT-141): `sent_translations(&field, &values)` gives
+  `Untouched` (field absent, readonly, disabled, masked, hidden or of a type D71 does not
+  translate) or `Locales` (each listed locale the value names, with its cleaned value of the
+  field type; other locales are ignored). Errors go under `name` (not an object) or
+  `name.locale` (`name.locale.index` for list items).
+- `translation_value(&translations, key, &field)`: every listed locale, with the stored
+  translation when it is a valid value of the type, else the type's empty value; without
+  spatie's fallback, so an untranslated locale shows empty instead of the fallback text, and
+  saving the form does not copy the fallback into it.
+- `apply_translations(&mut translations, key, &sent)`: a value sets the locale (any type's
+  JSON value); an empty one (`""`, `[]`, `{}`, `null`) forgets it; locales the value leaves out
+  keep theirs. Removals run before sets: spatie's
   `forget_translation` replays the remaining locales (with events, as in PHP), so setting last
   gives each set's event the true old value. The application saves the model afterwards and
-  applies `required`, trimming and length rules itself.
+  applies `required` per locale itself, plus trimming and length limits for text (lists are
+  cleaned by D60 in core).
 
 ### XIT-134: tags bridge
 

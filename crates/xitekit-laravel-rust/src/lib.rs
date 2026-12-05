@@ -474,6 +474,92 @@ pub fn form_load(request: &Request) -> laravel::Result<xitekit_core::LoadRequest
     Ok(load)
 }
 
+/// The body of a live validation, `POST {endpoint}/validate` (D70,
+/// `form.schema.json#/$defs/validateRequest`): `400` without `X-Xitekit: 1` (D24), `400`
+/// `{message}` for a body that is not a validate request, `404` for a `key` that breaks the key
+/// rule (the same answer as an unknown record, never a `422`). A form that cannot edit a record
+/// reads its body with [`validate_create_request`] instead.
+///
+/// Then, with a `key`, load the record through the actor's scope
+/// (`404`) and check the form's ability (`403`) before any rule runs. Answer
+/// [`ValidateResponse::valid`](xitekit_core::ValidateResponse::valid) when
+/// [`target`](xitekit_core::ValidateRequest::target) is `None`, else run the field's rules on
+/// [`values_for_rules`](xitekit_core::ValidateRequest::values_for_rules) and answer
+/// [`ValidateResponse::for_field`](xitekit_core::ValidateResponse::for_field) as JSON:
+///
+/// ```no_run
+/// use laravel::prelude::*;
+/// use serde_json::Map;
+/// use xitekit_core::{Form, ValidateResponse, ValidationError};
+///
+/// async fn validate(mut request: Request) -> laravel::Result<Json<ValidateResponse>> {
+///     let live = xitekit_laravel_rust::validate_request(&mut request).await?;
+///     let form = Form::new("product", "/products"); // as built for this actor
+///     // With live.key: load the record through the actor's scope (404), check the ability
+///     // (403), and take its stored values; without: the form's defaults.
+///     let stored = Map::new();
+///     let Some(field) = live.target(&form) else {
+///         return Ok(Json(ValidateResponse::valid()));
+///     };
+///     let values = live.values_for_rules(&form, &stored);
+///     let errors = ValidationError::new(); // run `field`'s rules on `values`
+///     # let _ = (field, values);
+///     Ok(Json(ValidateResponse::for_field(&live.field, &errors)))
+/// }
+/// ```
+///
+/// The body is read from the bytes as sent, so input transforms never change a key.
+///
+/// # Errors
+///
+/// `400` without the header or for a malformed body, `404` for a key that breaks the key rule;
+/// the framework's `413` for an oversized body.
+pub async fn validate_request(
+    request: &mut Request,
+) -> laravel::Result<xitekit_core::ValidateRequest> {
+    read_validate(request, xitekit_core::ValidateRequest::read).await
+}
+
+/// [`validate_request`] for a form that cannot edit a record (a create-only form, the `auth.*`
+/// and profile presets): `key` is ignored whatever it holds and nothing is loaded (D70 item 4),
+/// so the answer never depends on it.
+///
+/// # Errors
+///
+/// `400` without the header or for a malformed body; the framework's `413` for an oversized
+/// body.
+pub async fn validate_create_request(
+    request: &mut Request,
+) -> laravel::Result<xitekit_core::ValidateRequest> {
+    read_validate(request, xitekit_core::ValidateRequest::read_ignoring_key).await
+}
+
+async fn read_validate(
+    request: &mut Request,
+    read: fn(&[u8]) -> Result<xitekit_core::ValidateRequest, xitekit_core::ValidateRefusal>,
+) -> laravel::Result<xitekit_core::ValidateRequest> {
+    if request.header(XITEKIT_HEADER).map(str::trim) != Some("1") {
+        return Err(laravel::abort_with(400, "Bad Request"));
+    }
+    let invalid = || laravel::abort_with(400, "The validation request is invalid.");
+    request.load_input().await.map_err(|error| {
+        if error.status() == StatusCode::PAYLOAD_TOO_LARGE {
+            error
+        } else {
+            invalid()
+        }
+    })?;
+    let body = request
+        .content()
+        .map(|bytes| bytes.as_ref())
+        .unwrap_or_default();
+    match read(body) {
+        Ok(live) => Ok(live),
+        Err(xitekit_core::ValidateRefusal::UnknownRecord) => Err(not_found()),
+        Err(_) => Err(invalid()),
+    }
+}
+
 /// The body of `POST {endpoint}/reorder` of a table with `sortableRows` (D34,
 /// `table.schema.json#/$defs/reorderRequest`), read in the order of D52:
 ///

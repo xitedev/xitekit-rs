@@ -5,8 +5,8 @@ Rust backend for xitekit: table and form builder for Laravel for Rust and Inerti
 Status: pre-alpha. The crates are not stable and are not published (`publish = false`); use them
 as git dependencies pinned to a commit.
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.6.0-alpha.1`, pinned in
-  [`spec.lock`](spec.lock) to commit `4e3a079` on the spec's `main` (decisions D35–D69).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.6.0-alpha.2`, pinned in
+  [`spec.lock`](spec.lock) to commit `eb4d02b` on the spec's `main` (decisions D35–D71).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -808,16 +808,31 @@ registrar's `before` callback is not applied by `load`: use `PermissionSet::allo
 your own super-admin check, or `load_checked(&registrar, subject, codes)`, which asks spatie's
 `User::can` per code (so list only the codes the page gates on). See [`docs/spatie-packages.md`](docs/spatie-packages.md).
 
-A translatable field (`Field::text("title").translatable(["en", "uk"])`) takes `{locale: text}`
-values and reports errors under `title.en`. `xitekit_core::sent_translations(&field, &values)`
-reads a saved value (`Untouched` when the field was absent, not translatable, readonly,
-disabled or hidden; a locale sent as `null` or empty text is a removal). It checks shape only:
-`required`, trimming and length limits stay the application's rules. With
+A translatable field (`Field::text("title").translatable(["en", "uk"])`, D71) holds
+`{locale: value}`, each locale a value of the field type: text for `text`, `textarea`,
+`rich_text` and `markdown`, a string list for `tags` and `text_list`, an object for
+`key_value`, option values for `select`, `radio` and `checkbox` (`xitekit_core::translates`;
+`Field::problem` refuses other types). `xitekit_core::translations_value(&field, &stored)`
+builds the sent value with every listed locale (the type's empty value where none is stored).
+`sent_translations(&field, &values)` reads a saved value: `Untouched` when the field was
+absent, readonly, disabled, masked or hidden; a non-object is a `422` under `title`; locales
+the field does not list are ignored; each locale is checked for its type (D60 cleaning for
+lists, items under `title.en.0`), and an empty value (`""`, `[]`, `{}`, `null`) is a removal.
+`required` per locale stays the application's rule. With
 [spatie-laravel-translatable](https://github.com/spatie/laravel-translatable-rust), enable the
 adapter feature `spatie-translatable`: `spatie::translatable::translation_value` builds the
 field's value from the stored translations (no fallback locale, so an untranslated locale shows
 empty), and `apply_translations` sets and forgets locales through spatie's `Translations`
 before the model is saved.
+
+Live validation (`POST {endpoint}/validate`, D70) reads its body with
+`xitekit_laravel_rust::validate_request` (`400` without the header or for a malformed body,
+`404` for a `key` that is not a key). With a `key`, load the record through the actor's scope
+(`404`) and check the ability (`403`) before any rule runs; then
+`ValidateRequest::target(&form)` is the field to validate (`None` for a field the save would
+not write: answer `ValidateResponse::valid()`), `values_for_rules(&form, &stored)` replaces the
+values of fields the actor cannot change with the stored ones, and
+`ValidateResponse::for_field` keeps only the field's errors.
 
 A `tags` field over [spatie-laravel-tags](https://github.com/spatie/laravel-tags-rust) (adapter
 feature `spatie-tags`) goes through `spatie::tags::TagsField`, one namespace in one locale:

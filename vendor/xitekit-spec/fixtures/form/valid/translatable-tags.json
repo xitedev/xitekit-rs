@@ -1,0 +1,43 @@
+{
+  "$v": 1,
+  "endpoint": "/_xk/form/admin.items",
+  "fields": [
+    {
+      "label": "Keywords",
+      "name": "keywords",
+      "translatable": [
+        "en",
+        "uk"
+      ],
+      "type": "tags"
+    },
+    {
+      "label": "Title",
+      "name": "title",
+      "translatable": [
+        "en",
+        "uk"
+      ],
+      "type": "text"
+    }
+  ],
+  "id": "admin.items.edit",
+  "kind": "form",
+  "mode": "page",
+  "model": {
+    "key": 12,
+    "updatedAt": "2026-12-05T10:00:00Z"
+  },
+  "values": {
+    "keywords": {
+      "en": [
+        "a"
+      ],
+      "uk": []
+    },
+    "title": {
+      "en": "Alpha",
+      "uk": ""
+    }
+  }
+}
