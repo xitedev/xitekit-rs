@@ -747,17 +747,26 @@ impl SavedModel {
 /// Longest `common.schema.json#/$defs/plainText`, in characters.
 const MAX_PLAIN_TEXT: usize = 4000;
 
-/// Whether `value` is a `common.schema.json#/$defs/instant`: `YYYY-MM-DDTHH:MM:SSZ`.
+/// Whether `value` is a `common.schema.json#/$defs/instant`: `YYYY-MM-DDTHH:MM:SSZ`, with the
+/// parts in range (`format: date-time`; a leap second `:60` and days past the month's end are
+/// left to the client's date parser).
 fn is_instant(value: &str) -> bool {
     let bytes = value.as_bytes();
-    bytes.len() == 20
+    let shaped = bytes.len() == 20
         && bytes.iter().enumerate().all(|(at, byte)| match at {
             4 | 7 => *byte == b'-',
             10 => *byte == b'T',
             13 | 16 => *byte == b':',
             19 => *byte == b'Z',
             _ => byte.is_ascii_digit(),
-        })
+        });
+    let part = |from: usize| u32::from(bytes[from] - b'0') * 10 + u32::from(bytes[from + 1] - b'0');
+    shaped
+        && (1..=12).contains(&part(5))
+        && (1..=31).contains(&part(8))
+        && part(11) <= 23
+        && part(14) <= 59
+        && part(17) <= 60
 }
 
 /// Answer of a successful save to a JSON client (`form.schema.json#/$defs/saveResponse`).

@@ -146,3 +146,42 @@ fn table_pages_carry_their_back_link_in_xk_page() {
         .unwrap();
     assert!(props.get("xk").is_none());
 }
+
+#[test]
+fn save_responses_check_their_instant_and_lengths() {
+    use xitekit_core::{SaveResponse, SaveStatus, SavedModel};
+    let saved = |instant: &str| {
+        SaveResponse::new(SaveStatus::Updated).model(SavedModel::new(1, "One").updated_at(instant))
+    };
+    let ok = serde_json::to_value(saved("2026-01-31T23:59:59Z")).unwrap();
+    assert_valid("form", Some("saveResponse"), &ok);
+    for bad in [
+        "2026-99-99T99:99:99Z",
+        "2026-00-10T10:00:00Z",
+        "2026-01-31T24:00:00Z",
+        "2026-01-31 12:00:00Z",
+        "2026-01-31T12:00:00+00:00",
+        "2026-01-31T12:00:00.5Z",
+        "",
+    ] {
+        assert!(serde_json::to_value(saved(bad)).is_err(), "{bad}");
+        assert!(
+            serde_json::from_value::<SaveResponse>(json!({"status": "updated",
+                "model": {"key": 1, "label": "One", "updatedAt": bad}}))
+            .is_err(),
+            "{bad}"
+        );
+    }
+    let long = "x".repeat(4001);
+    assert!(serde_json::to_value(SaveResponse::new(SaveStatus::Created).message(&long)).is_err());
+    assert!(
+        serde_json::to_value(
+            SaveResponse::new(SaveStatus::Created).model(SavedModel::new(1, long.as_str()))
+        )
+        .is_err()
+    );
+    assert!(
+        serde_json::to_value(SaveResponse::new(SaveStatus::Created).message("x".repeat(4000)))
+            .is_ok()
+    );
+}
