@@ -456,9 +456,16 @@ fn partial_reload_of_data_carries_errors_d33() {
     let without: PartialProps =
         serde_json::from_value(fixture("page/valid/partial-data.json")["props"].clone()).unwrap();
     assert!(without.errors().is_none());
-    // Nothing to reload, or `data` of a page without rows: refused.
+    // Nothing to reload, or only `data` of a page without rows: refused.
     assert!(page.partial(&[]).is_err());
     assert!(Page::form(auth::login()).partial(&["data"]).is_err());
+    // Next to `errors`, `data` of a page without rows is left out, as before D33.
+    let login = Page::form(auth::login()).errors([("email".to_owned(), "Bad.".to_owned())].into());
+    for only in [&["data", "errors"][..], &["errors", "data"]] {
+        let partial = to_json(&login.partial(only).unwrap());
+        assert_eq!(partial, json!({"errors": {"email": "Bad."}}), "{only:?}");
+        assert_valid("page", Some("partialProps"), &partial);
+    }
 }
 
 /// D34: the reorder request, read and written; every `reorderRequest` fixture as the spec says.

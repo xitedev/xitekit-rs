@@ -380,8 +380,8 @@
   `scripts/sync-spec.sh`, `xitekit_core::SPEC_VERSION` is `0.3.0-alpha.1`. D32 (boolean filter
   `1` / `0`) is now in the pinned spec; the docs no longer call it pending.
 - `xitekit-core`: `Page::partial` sends `errors` (`{}` without errors) whatever `only` names
-  (D33), so `partial(&["data"])` gives `data` and `errors`; an empty `only`, or `data` on a page
-  without rows, is still refused.
+  (D33), so `partial(&["data"])` gives `data` and `errors`; an empty `only`, or only `data` on a
+  page without rows, is still refused (next to `errors`, `data` there is still left out).
 - `xitekit-laravel-rust`: `render` sends a bag set with `Page::errors` as an always-prop
   (`ERRORS_PROP`), so a partial reload with `only: ["data"]` keeps it (D33;
   `docs/laravel-rust-gaps.md`, gap 18). Pages without their own bag keep the middleware's

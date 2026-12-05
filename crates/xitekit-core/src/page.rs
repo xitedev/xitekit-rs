@@ -297,8 +297,8 @@ impl Page {
     /// # Errors
     ///
     /// [`InvalidPage`] when `only` names another prop (`schema` and `xk` are never reloaded
-    /// partially), when `only` is empty or names `data` on a page without rows, or when the page
-    /// or its rows break a rule.
+    /// partially), when `only` is empty or names only `data` on a page without rows (next to
+    /// `errors`, `data` is left out there), or when the page or its rows break a rule.
     pub fn partial(&self, only: &[&str]) -> Result<PartialProps, InvalidPage> {
         if let Some(problem) = self.problem() {
             return Err(InvalidPage(problem));
@@ -323,7 +323,9 @@ impl Page {
                     .visible_data(data)
                     .map_err(|error| InvalidPage(error.0))?,
             ),
-            _ if only.contains(&"data") => {
+            // Nothing but `data` to reload, and no rows: refused, as before D33. Next to
+            // `errors` it is left out, as it always was.
+            _ if only.contains(&"data") && !only.contains(&"errors") => {
                 return Err(InvalidPage("only a table page has `data` to reload".into()));
             }
             _ => None,
