@@ -684,6 +684,7 @@ patch, or its build fails with `E0308` (gap 16, [`docs/consumer-setup.md`](docs/
 Notes:
 
 - [`docs/laravel-rust-gaps.md`](docs/laravel-rust-gaps.md): where laravel-rust 0.2 and the contract differ.
+- [`docs/backlog.md`](docs/backlog.md): planned work, as self-sufficient briefs for the next tasks.
 
 Related repositories:
 

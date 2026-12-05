@@ -4,6 +4,7 @@
 
 ### Added
 
+- `docs/backlog.md`: planned work after the 0.3.0-alpha.1 pin, as self-sufficient briefs (launch helpers, D35+ repin, deferred protocol helpers).
 - Spec pin: `spec.lock` (xitekit-spec 0.3.0-alpha.1 at `2e3f09e` on the spec's `main`; first pinned
   at 0.2.0-alpha.0, then 0.3.0-alpha.0 at `0ed35ec`), `vendor/xitekit-spec/` (schema, fixtures, `SPEC_VERSION`),
   `scripts/sync-spec.sh` and `scripts/check-spec.sh`.
