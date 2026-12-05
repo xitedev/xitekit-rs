@@ -843,6 +843,15 @@ fn hostile_queries_never_panic_and_stay_bounded() {
     ] {
         assert_eq!(keys(&parse(raw).unwrap_err()), [key], "{raw}");
     }
+    // A hidden filter (`cost`, of a hidden column) with one is still dropped like a missing
+    // one, never a 422 that would tell it exists.
+    let hidden = parse("filter[cost]=%00").unwrap();
+    let missing = parse("filter[nope]=%00").unwrap();
+    assert!(hidden.filters.is_empty());
+    assert_eq!(
+        (hidden.ignored.len(), hidden.ignored[0].reason),
+        (1, missing.ignored[0].reason)
+    );
     let query = parse("search=%00&search[name]=a%00b").unwrap();
     assert_eq!(query.search.term, "");
     assert_eq!(query.search.fields["name"], "a b");
