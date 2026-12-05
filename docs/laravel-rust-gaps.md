@@ -455,7 +455,7 @@ line up, and what this repository does about each. Evidence paths are inside the
   when no bag was flashed. But the page props replace shared props of the same name, so a page
   that sends its own `errors` (as `render(page.errors(bag))` did) turned it into a plain prop,
   and a partial reload with `only: ["data"]` left it out: the client kept the old bag.
-- **Evidence.** `inertia-laravel-rust-0.1.1/src/response.rs:216-223` (`errors` is
+- **Evidence.** `inertia-laravel-rust-0.1.1/src/response.rs:213-219` (`errors` is
   `props::always(..)`, then the application's `share` results extend the shared props, so a
   shared `errors` replaces it too), `src/errors.rs:122-140` (`to_prop`: the default bag, `{}`
   without one; scoped under the client's `X-Inertia-Error-Bag` when it names one),

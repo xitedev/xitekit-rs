@@ -115,7 +115,7 @@ pub const SHARED_PROP: &str = "xk";
 ///
 /// `errors` is in every response, partial reloads included, `{}` when there are none (D33).
 /// The Inertia middleware shares the session's error bag as an always-prop
-/// (`inertia-laravel-rust-0.1.1/src/response.rs:217-220`), so a partial reload with
+/// (`inertia-laravel-rust-0.1.1/src/response.rs:213-219`), so a partial reload with
 /// `only: ["data"]` gets it too. A page prop of the same name replaces the shared one
 /// (`src/props/resolver.rs:72-73`) and would be left out of such a reload, so a bag set with
 /// [`Page::errors`] is sent as an always-prop as well. Do not share a prop named `errors`
