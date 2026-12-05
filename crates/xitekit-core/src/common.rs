@@ -1336,6 +1336,20 @@ pub struct Media {
     pub size: Option<u64>,
 }
 
+impl Media {
+    /// Stored media `id` served at `url` (checked when serialized).
+    pub fn new(id: impl Into<Key>, url: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            url: Href::new(url),
+            thumbnail: None,
+            name: None,
+            mime: None,
+            size: None,
+        }
+    }
+}
+
 wire_enum! {
     /// Link target.
     pub enum Target {
@@ -1361,4 +1375,14 @@ crate::serde_util::checked_with! {
             format!("form fill key `{}` is not a field name", key.escape_debug())
         })
     }, via crate::number::checked;
+}
+
+/// `$defs/plainText` `maxLength`.
+pub(crate) const MAX_PLAIN_TEXT: usize = 4000;
+
+/// `$defs/componentName`: `^[A-Z][A-Za-z0-9]*$`, at most 128 characters.
+pub(crate) fn is_component_name(name: &str) -> bool {
+    name.len() <= 128
+        && name.bytes().next().is_some_and(|b| b.is_ascii_uppercase())
+        && name.bytes().all(|b| b.is_ascii_alphanumeric())
 }

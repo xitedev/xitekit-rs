@@ -237,23 +237,8 @@ fn covering_type(fixture: &UnitFixture) -> Option<Roundtrip> {
 
 /// Valid fixtures of covered schemas that the types do not cover yet, with the reason.
 const DEFERRED: &[(&str, &str)] = &[
-    ("column/valid/component.json", "column type `component`"),
-    ("column/valid/media.json", "column type `media`"),
-    ("column/valid/relation-many.json", "column type `relation`"),
-    ("column/valid/relation-one.json", "column type `relation`"),
-    ("column/valid/stack.json", "column type `stack`"),
-    ("field/valid/component.json", "field type `component`"),
-    ("field/valid/file.json", "field type `file`"),
-    ("field/valid/key-value.json", "field type `key_value`"),
-    ("field/valid/markdown.json", "field type `markdown`"),
-    (
-        "field/valid/media-gallery.json",
-        "field type `media_gallery`",
-    ),
-    ("field/valid/rich-text.json", "field type `rich_text`"),
     ("field/valid/tags.json", "field type `tags`"),
     ("field/valid/text-list.json", "field type `text_list`"),
-    ("table/valid/full.json", "column types `media`, `relation`"),
 ];
 
 /// Fixtures that must round-trip here: the spec's `REQUIRED_FIXTURES`

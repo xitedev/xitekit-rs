@@ -75,8 +75,8 @@ mod table_data;
 
 pub use access::{Permissions, UnresolvedPermission};
 pub use column::{
-    Column, ColumnType, Decoration, DecorationPosition, LinkAppearance, TextFormat,
-    TextFormatOptions,
+    Column, ColumnCount, ColumnType, Decoration, DecorationPosition, LinkAppearance, MediaDisplay,
+    TextFormat, TextFormatOptions,
 };
 pub use command::{
     ButtonCall, ButtonRefusal, Command, CommandKind, CommandRequest, CommandResponse, CommandScope,
@@ -100,7 +100,9 @@ pub use envelope::Envelope;
 pub use error::{
     ErrorBody, ValidationError, forbidden, join_messages, not_found, validation_error,
 };
-pub use field::{BooleanVariant, Bound, DateMode, Field, FieldType, InputType};
+pub use field::{
+    BooleanVariant, Bound, DateMode, Field, FieldType, InputType, MarkdownEditType, MarkdownPreview,
+};
 pub use filter::{
     Filter, FilterEnum, FilterShape, FilterState, FilterStrategy, FilterType, OptionsSource,
 };

@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Added (RS-8, part 2)
+
+- Column types `relation`, `media`, `stack` and `component` (`Column::relation`,
+  `relation_many`, `media`, `stack`, `component`), `MediaDisplay` and `ColumnCount`. Stack
+  children are gated one by one; their cells are keyed by child name.
+- Field types `rich_text`, `markdown`, `key_value`, `file`, `media_gallery` and `component`
+  (`Field::rich_text`, `markdown`, `key_value`, `file`, `media_gallery`, `component`),
+  `MarkdownEditType`, `MarkdownPreview`, and `Media::new`.
+- The spec fixtures `table/valid/full.json` and the new column and field fixtures round-trip.
+
 ### Added (RS-8)
 
 - Field types `async_select`, `datetime`, `time`, `money` and `phone` (`Field::async_select`,

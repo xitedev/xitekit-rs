@@ -14,7 +14,9 @@ Related repositories: [xitekit-spec](https://github.com/xitedev/xitekit-spec), [
 Done: RS-1..RS-5 (XIT-079), RS-7 (XIT-084), RS-6 (XIT-086: the repin onto D35–D53), the
 repin onto 0.5.0-alpha.0 with detail pages and typed and lazy stats (XIT-095, D54–D57; see
 `CHANGELOG.md`), RS-8 field types `async_select`, `datetime`, `time`, `money`, `phone`
-(XIT-089). Next: the rest of RS-8 (column types, the other field types). Re-read `origin/main` and the pinned vendor before starting.
+(XIT-089), RS-8 column types `relation`, `media`, `stack`, `component` and field types
+`rich_text`, `markdown`, `key_value`, `file`, `media_gallery`, `component` (XIT-092). Next:
+`tags` / `text_list` once spec Q18 settles, and the spec 0.5.0-alpha.2 repin (D58, D59). Re-read `origin/main` and the pinned vendor before starting.
 
 ## How to run a task
 
