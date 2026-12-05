@@ -776,7 +776,7 @@ const MAX_PLAIN_TEXT: usize = 4000;
 /// real UTC time (`format: date-time`, RFC 3339 as format validators check it): a day that
 /// exists in its month (leap years included, years 1 to 9999), hours to 23, minutes to 59, and
 /// a leap second `:60` only at `23:59`.
-fn is_instant(value: &str) -> bool {
+pub(crate) fn is_instant(value: &str) -> bool {
     let bytes = value.as_bytes();
     let shaped = bytes.len() == 20
         && bytes.iter().enumerate().all(|(at, byte)| match at {

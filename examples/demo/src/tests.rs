@@ -1485,3 +1485,174 @@ async fn the_items_table_sends_its_back_link() {
     assert_eq!(chrome["breadcrumbs"][1], json!({"title": "Items"}));
     support::assert_valid("layout", Some("page"), chrome);
 }
+
+/// RS-7: the items table's selection, bulk run and reveal. The viewer gets 403 everywhere
+/// (table-level ability first); the admin's selection lives in their session; a run takes the
+/// stored selection only; a reveal is audited, and a refused one returns no value.
+#[laravel::test]
+async fn selection_bulk_run_and_reveal_follow_the_protocol() {
+    const BASE: &str = "/_xk/table/admin.items";
+    let app = demo();
+    let admin = user(&app, 1).await;
+    let viewer = user(&app, 2).await;
+    let post = |url: String, actor: &User, body: Value| {
+        app.post(&url)
+            .acting_as(actor)
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .json(body)
+    };
+
+    // The table declares the targets.
+    let page = app
+        .get(crate::pages::ITEMS_PAGE)
+        .acting_as(&admin)
+        .header("Accept", "application/json")
+        .header("X-Inertia", "true")
+        .header("X-Inertia-Version", ASSET_VERSION)
+        .await
+        .json();
+    support::assert_valid("page", None, &page);
+    let schema = &page["props"]["schema"];
+    assert_eq!(schema["selectable"], json!(true));
+    assert_eq!(schema["actions"][0]["key"], "publish");
+    let row = &page["props"]["data"]["rows"][0]["cells"]["supplier"];
+    assert_eq!(row["masked"], json!(true));
+    assert!(!page.to_string().contains("+1202555010"));
+
+    // 403 for the viewer, before the target and the body.
+    for (url, body) in [
+        (format!("{BASE}/selection"), json!({"op": "all"})),
+        (format!("{BASE}/actions/publish"), json!({"fields": {}})),
+        (format!("{BASE}/actions/nope"), json!([])),
+        (
+            format!("{BASE}/reveal"),
+            json!({"key": 1, "column": "supplier"}),
+        ),
+    ] {
+        let response = post(url, &viewer, body).await;
+        response.assert_status(403);
+        assert!(!response.text().contains("+1202555010"));
+    }
+    // 400 without the header (`RequireXitekitHeader`, before routing).
+    app.post(format!("{BASE}/reveal"))
+        .acting_as(&admin)
+        .header("Accept", "application/json")
+        .json(json!({"key": 1, "column": "supplier"}))
+        .await
+        .assert_status(400);
+
+    // Selection: unknown keys are dropped, the state is kept in the admin's session.
+    let added = post(
+        format!("{BASE}/selection"),
+        &admin,
+        json!({"op": "add", "keys": [1, 3, 999]}),
+    )
+    .await;
+    added
+        .assert_ok()
+        .assert_exact_json(json!({"count": 2, "showSelected": false}));
+    support::assert_valid("selection", None, &added.json());
+    let removed = post(
+        format!("{BASE}/selection"),
+        &admin,
+        json!({"op": "remove", "keys": [3]}),
+    )
+    .with_cookies_from(&added)
+    .await;
+    removed.assert_exact_json(json!({"count": 1, "showSelected": false}));
+    post(format!("{BASE}/selection"), &admin, json!({"op": "add"}))
+        .await
+        .assert_status(400);
+
+    // The run takes the stored selection (item 1), never keys from the body.
+    let run = post(
+        format!("{BASE}/actions/publish"),
+        &admin,
+        json!({"fields": {"note": "x"}, "keys": [2, 3, 4], "background": false}),
+    )
+    .with_cookies_from(&removed)
+    .await;
+    run.assert_ok();
+    support::assert_valid("command", Some("runStarted"), &run.json());
+    assert_eq!(
+        run.json(),
+        json!({"runId": crate::protocol::RUN,
+               "progress": {"done": 1, "total": 1, "failed": 0, "finished": true}})
+    );
+    app.get(format!("{BASE}/actions/runs/{}", crate::protocol::RUN))
+        .acting_as(&admin)
+        .header("Accept", "application/json")
+        .header("X-Xitekit", "1")
+        .with_cookies_from(&run)
+        .await
+        .assert_ok()
+        .assert_exact_json(json!({"done": 1, "total": 1, "failed": 0, "finished": true}));
+    for url in ["/actions/runs/other", "/actions/runs/a.b"] {
+        app.get(format!("{BASE}{url}"))
+            .acting_as(&admin)
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .with_cookies_from(&run)
+            .await
+            .assert_status(404);
+    }
+    post(
+        format!("{BASE}/actions/unknown"),
+        &admin,
+        json!({"fields": {}}),
+    )
+    .await
+    .assert_status(404);
+    let long = "n".repeat(201);
+    let invalid = post(
+        format!("{BASE}/actions/publish"),
+        &admin,
+        json!({"fields": {"note": long}}),
+    )
+    .await;
+    invalid.assert_status(422);
+    assert_eq!(
+        invalid.json()["errors"]["note"].as_array().map(Vec::len),
+        Some(1)
+    );
+    post(
+        format!("{BASE}/actions/publish"),
+        &admin,
+        json!({"fields": []}),
+    )
+    .await
+    .assert_status(400);
+
+    // Reveal: audited, schema-valid; unknown row and plain column 404, bad body 400.
+    let before = crate::protocol::AUDIT_LOG.lock().unwrap().len();
+    let revealed = post(
+        format!("{BASE}/reveal"),
+        &admin,
+        json!({"key": 2, "column": "supplier"}),
+    )
+    .await;
+    revealed
+        .assert_ok()
+        .assert_exact_json(json!({"value": {"number": "+12025550102", "country": "US"}}));
+    support::assert_valid("reveal", None, &revealed.json());
+    let log = crate::protocol::AUDIT_LOG.lock().unwrap().clone();
+    assert_eq!(log.len(), before + 1);
+    let entry = serde_json::to_value(log.last().unwrap()).unwrap();
+    support::assert_valid("common", Some("auditEntry"), &entry);
+    assert_eq!(entry["actor"], json!(1));
+    assert_eq!(entry["key"], json!(2));
+    assert_eq!(entry["column"], "supplier");
+    for (body, status) in [
+        (json!({"key": 999, "column": "supplier"}), 404),
+        (json!({"key": 2, "column": "name"}), 404),
+        (json!({"key": 2, "column": "price"}), 404),
+        (json!({"key": 2}), 400),
+        (json!({"key": "../2", "column": "supplier"}), 400),
+    ] {
+        let response = post(format!("{BASE}/reveal"), &admin, body.clone()).await;
+        response.assert_status(status);
+        assert!(!response.text().contains("+1202555010"), "{body}");
+    }
+    assert_eq!(crate::protocol::AUDIT_LOG.lock().unwrap().len(), before + 1);
+}

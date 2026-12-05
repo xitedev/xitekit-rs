@@ -207,6 +207,13 @@ fn covering_type(fixture: &UnitFixture) -> Option<Roundtrip> {
         ("search", None) => roundtrip::<xk::SearchSpec>,
         ("search", Some("state")) => roundtrip::<xk::SearchState>,
         ("selection", None) => roundtrip::<xk::Selection>,
+        ("selection", Some("request")) => roundtrip::<xk::SelectionRequest>,
+        ("command", Some("runRequest")) => roundtrip::<xk::RunRequest>,
+        ("command", Some("runStarted")) => roundtrip::<xk::RunStarted>,
+        ("command", Some("runProgress")) => roundtrip::<xk::RunProgress>,
+        ("reveal", None) => roundtrip::<xk::RevealResponse>,
+        ("reveal", Some("request")) => roundtrip::<xk::RevealRequest>,
+        ("common", Some("auditEntry")) => roundtrip::<xk::AuditEntry>,
         ("table", Some("reorderRequest")) => roundtrip::<xk::ReorderRequest>,
         _ => return None,
     })

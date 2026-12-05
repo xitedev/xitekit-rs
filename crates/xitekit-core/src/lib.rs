@@ -63,7 +63,10 @@ mod options;
 mod page;
 mod query;
 mod reorder;
+mod reveal;
+mod run;
 mod search;
+mod selection;
 mod serde_util;
 mod shared;
 mod table;
@@ -119,7 +122,10 @@ pub use query::{
     WidgetQueryError,
 };
 pub use reorder::{MAX_REORDER_KEYS, ReorderRequest};
+pub use reveal::{AuditAction, AuditEntry, RevealRequest, RevealResponse, RevealValue};
+pub use run::{RunId, RunProgress, RunRequest, RunStarted};
 pub use search::{SearchMode, SearchNormalizer, SearchRelation, SearchSpec, SearchStrategy};
+pub use selection::{MAX_SELECTION_KEYS, SelectedRows, SelectionRequest};
 pub use shared::{
     LocaleOption, NotificationSettings, SharedProps, SharedUser, Toast, ToastType, i18n_problem,
     is_i18n_key, is_i18n_value,

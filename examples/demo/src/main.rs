@@ -9,6 +9,7 @@
 //! ```
 
 mod pages;
+mod protocol;
 #[cfg(test)]
 mod tests;
 mod users;
@@ -190,6 +191,14 @@ fn web(route: &mut Router) {
             "/_xk/table/admin.items/buttons/archive",
             pages::archive_item,
         );
+        // Selection, bulk runs and reveal; the library checks targets and bodies.
+        route.post("/_xk/table/admin.items/selection", protocol::selection);
+        route.post("/_xk/table/admin.items/actions/{key}", protocol::run_action);
+        route.get(
+            "/_xk/table/admin.items/actions/runs/{run}",
+            protocol::run_progress,
+        );
+        route.post("/_xk/table/admin.items/reveal", protocol::reveal);
     });
 
     route.fallback(async || -> laravel::Result<()> { Err(xitekit_laravel_rust::not_found()) });

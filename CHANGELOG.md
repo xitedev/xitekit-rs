@@ -4,6 +4,14 @@
 
 ### Added
 
+- Selection, bulk runs and reveal (RS-7): `SelectionRequest`, `SelectedRows` (the stored
+  selection per table and actor), `RunRequest` (`from_body` drops forged keys), `RunStarted`,
+  `RunProgress`, `RunId`, `RevealRequest`, `RevealResponse`, `RevealValue`, `AuditEntry`, all
+  checked both ways; `Table::selectable`, `has_selection`, `bulk_action`, `revealable_column`.
+  Adapter: `selection_request`, `run_request`, `run_id`, `reveal_request` and `Reveal::answer`,
+  which writes the audit entry through an application hook before the value goes out (a hook
+  error is a `500` without the value). The demo serves all three on its items table; the
+  adapter tests replay `access/locked-selection` and `access/reveal-audit`.
 - `xitekit-core` re-exports `rust_decimal` and `Decimal` (`use xitekit_core::Decimal`), so an
   application names the decimal of money, figures, stat values and number filters without its
   own `rust_decimal` dependency. The demo uses the re-export.

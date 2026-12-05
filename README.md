@@ -530,6 +530,49 @@ ability (even when the page shows drag handles only to actors who may reorder): 
 the ability must reach the handler's `403`, as the spec's `access/reorder-policy` expects for its
 `readonly` actor, not the helper's `404`.
 
+### Selection, bulk actions and reveal
+
+The table declares the targets (`Table::selectable()`, a `CommandScope::Bulk` action, a masked
+column with `.revealable()`); the library reads the requests and checks what it can, in the
+spec's order, and leaves scope, ability and the work to the handler. Pass each helper the table
+**as declared for the resource** (the action and `revealable` whatever the actor may do), so an
+actor without the ability reaches the handler's `403`, as the spec's `access/locked-selection`
+and `access/reveal-audit` expect for their `readonly` actor, not the helper's `404`.
+
+- **Selection** (`POST {endpoint}/selection`). `selection_request(&mut request, &table).await?`
+  answers `400` without `X-Xitekit: 1`, `404` for a table without a selection target
+  (`Table::has_selection`: `selectable` or a bulk action), `400` `{message}` for a body that is
+  not a `SelectionRequest` (`add` / `remove` with 1 to 1000 keys, `all`, `clear`,
+  `toggleShowSelected`). The handler keeps the keys in the actor's scope
+  (`request.retain(..)`: the others are dropped, not an error), applies the request to the
+  `SelectedRows` it stores per table id and actor (session, cache; never by `Referer`) and
+  answers `rows.selection(total)` (`{count, showSelected}`; after `all`, `total` minus the rows
+  taken out). Keys compare as the client writes them in a URL, so `1` and `"1"` are one row.
+- **Bulk runs** (`POST {endpoint}/actions/{key}`, `GET {endpoint}/actions/runs/{runId}`).
+  `run_request(&mut request, &table, &key).await?` answers `400` without the header, `404` for a
+  key that is not a bulk action the actor is sent (`Table::bulk_action`), `400` for a body that
+  is not a `RunRequest`, and returns the action and the request. Other keys of the body (a forged
+  `keys` list, a `filter`) are dropped (`RunRequest::from_body`), so the run can only take the
+  stored selection. The handler checks the ability (`403`), validates `fields` (`422`), runs
+  row by row through scope and policy (`failed` counts refusals) and answers `RunStarted`
+  (`runId`, and `progress` for a foreground run). `run_id(&request, &table, &id)?` reads the
+  progress URL (`400`, `404` for a table without bulk actions or an id outside
+  `^[A-Za-z0-9_-]{1,64}$`); the handler answers `RunProgress` for this actor's run, `404` for
+  anyone else's.
+- **Reveal** (`POST {endpoint}/reveal`). `reveal_request(&mut request, &table).await?` answers
+  `400` without the header or for a body that is not `{key, column}`, `404` for a column that is
+  not a revealable masked column the actor is sent (`Table::revealable_column`), and returns a
+  `Reveal`. The handler loads the row through the actor's scope (`404`), checks the reveal right
+  (`403`), and answers with `reveal.answer(actor, resource, at, value, audit).await`: the value
+  (`RevealValue`: null, boolean, safe integer, text, `Money`, `Phone`) is checked, the
+  `AuditEntry` (`{action: "reveal", actor, resource, key, column, at}`) is handed to the
+  application's async `audit` hook, and only when the hook succeeds does `{value}` go out. A hook
+  error or an entry that breaks the schema is a `500` without the value. There is no other way to
+  build the answer from a `Reveal`, so a reveal handler cannot forget the audit.
+
+The demo serves all three on its items table (a fictional supplier phone is the revealable
+column), and the adapter tests replay both spec cases for their three actors.
+
 ### Back links and breadcrumbs
 
 `Back::new(href)` (checked when serialized) or `Back::parse(href)` (checked now) builds the back
@@ -670,10 +713,10 @@ and money amounts allow longer strings (up to 40 characters), so a longer one, s
 
 ### Not covered yet
 
-- The protocol helpers of selection, bulk actions and reveal (the table declares and checks
-  their targets, but there is no request type or adapter helper yet), and the spec's
-  `table/valid/full.json` fixture (it uses the column types below). Reorder has its request
-  type and parser ([D34, above](#reorder-d34)), not an endpoint: moving rows is the application's.
+- The spec's `table/valid/full.json` fixture (it uses the column types below). Reorder,
+  selection, bulk runs and reveal have request types and parsers ([D34](#reorder-d34),
+  [above](#selection-bulk-actions-and-reveal)), not endpoints: moving, selecting, running and
+  auditing stay the application's. A selection does not remember the filters `all` ran under.
 - Column types `relation`, `media`, `stack`, `component`; field types `async_select`,
   `datetime`, `time`, `money`, `phone`, `rich_text`, `markdown`, `key_value`, `file`,
   `media_gallery`, `tags`, `text_list`, `component`. Reading them fails instead of dropping keys.

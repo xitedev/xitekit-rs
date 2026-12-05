@@ -27,6 +27,9 @@
 //!   429 with `Retry-After` and `{message}` (D26, D27).
 //! - [`reorder_request`] reads the body of `POST {endpoint}/reorder` (D34) after the `X-Xitekit`
 //!   and `sortableRows` checks; scope, ability and the move stay the application's.
+//! - [`selection_request`], [`run_request`], [`run_id`] and [`reveal_request`] read the
+//!   selection, bulk run and reveal requests (§8.3.1, §8.16) after the `X-Xitekit` and target
+//!   checks; [`Reveal::answer`] writes the audit entry before the value goes out.
 //! - [`RequireXitekitHeader`] answers `400` before routing to a plain request under `/_xk/`
 //!   without `X-Xitekit: 1` (spec D24); Inertia visits pass.
 //!
@@ -76,8 +79,10 @@ use std::sync::Arc;
 use serde_json::Value;
 
 mod answer;
+mod protocol;
 mod remember;
 pub use answer::{Answer, command_answer, save_answer};
+pub use protocol::{Reveal, reveal_request, run_id, run_request, selection_request};
 pub use remember::WithoutRememberTokens;
 
 #[cfg(feature = "testing")]
