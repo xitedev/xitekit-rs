@@ -309,7 +309,11 @@ fn preset_email_and_password_inputs_need_autocomplete() {
                 .autocomplete("new-password"),
             json!(""),
         )]),
-        auth::login().field(Field::email("recovery").autocomplete("email")),
+        auth::login().field(
+            Field::email("recovery")
+                .label("Recovery email")
+                .autocomplete("email"),
+        ),
     ];
     for form in &with {
         let json = to_json(form);

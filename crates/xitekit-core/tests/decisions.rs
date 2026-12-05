@@ -7,7 +7,7 @@ mod support;
 use serde_json::{Value, json};
 use support::{assert_valid, read_json, spec_dir};
 use xitekit_core::{
-    ErrorBody, Filter, Layout, Page, PageErrors, SharedProps, Table, TableQuery, auth,
+    ErrorBody, Field, Filter, Form, Layout, Page, PageErrors, SharedProps, Table, TableQuery, auth,
 };
 
 fn fixture(rel: &str) -> Value {
@@ -86,6 +86,183 @@ fn too_many_attempts_body_is_the_spec_fixture() {
     // Anything else in the body is refused.
     let extra = json!({"message": "Too Many Attempts.", "retryAfter": 42});
     assert!(serde_json::from_value::<ErrorBody>(extra).is_err());
+}
+
+/// D28 with the spec's own example (`docs/decisions.md`): `password` with `confirmation: true`
+/// owns `password_confirmation`, so a field of that name is refused, written and read; so are
+/// two `email` fields (an application field on `profile.edit`) and the register preset with an
+/// application field `password_confirmation`.
+#[test]
+fn input_names_are_unique_d28() {
+    let example = json!({
+        "$v": 1, "kind": "form", "id": "signup", "mode": "page", "endpoint": "/_xk/form/signup",
+        "values": {},
+        "fields": [
+            { "type": "text", "name": "email", "inputType": "email", "autocomplete": "username" },
+            { "type": "text", "name": "password", "inputType": "password",
+              "autocomplete": "new-password", "confirmation": true },
+            { "type": "text", "name": "password_confirmation", "inputType": "password",
+              "autocomplete": "new-password" }
+        ]
+    });
+    // JSON Schema cannot see it (open question 15); the type does.
+    assert_valid("form", None, &example);
+    let error = serde_json::from_value::<Form>(example)
+        .unwrap_err()
+        .to_string();
+    assert!(
+        error.contains("`password_confirmation`") && error.contains("D28"),
+        "{error}"
+    );
+    let built = Form::new("signup", "/_xk/form/signup")
+        .field(Field::email("email").autocomplete("username"))
+        .field(
+            Field::password("password")
+                .autocomplete("new-password")
+                .confirmation(),
+        )
+        .field(Field::password("password_confirmation").autocomplete("new-password"));
+    assert!(serde_json::to_value(&built).is_err());
+
+    // The register preset already owns `password_confirmation`.
+    let register = auth::register_with([(
+        Field::password("password_confirmation")
+            .label("Again")
+            .autocomplete("new-password"),
+        json!(""),
+    )]);
+    let error = serde_json::to_value(&register).unwrap_err().to_string();
+    assert!(error.contains("`password_confirmation`"), "{error}");
+    // Two `email` inputs on `profile.edit`.
+    let twice = auth::profile_edit_with(
+        [(
+            Field::email("email").label("Email").autocomplete("email"),
+            json!("b@example.test"),
+        )],
+        "a@example.test",
+    );
+    assert!(serde_json::to_value(&twice).is_err());
+
+    // Not a clash: the confirmation of a field without `confirmation`, or of a non-text field.
+    let fine = Form::new("f", "/_xk/form/f")
+        .field(Field::password("password").autocomplete("new-password"))
+        .field(Field::password("password_confirmation").autocomplete("new-password"));
+    assert!(serde_json::to_value(&fine).is_ok());
+}
+
+/// D29: on a preset form, a rendered field no dictionary row labels carries `label`, written
+/// and read; the dictionary rows (`auth.field.<name>`, `ui.password.*`) need none.
+#[test]
+fn application_fields_of_preset_forms_carry_a_label_d29() {
+    // The spec fixture, built.
+    let built = to_json(&auth::profile_edit_with(
+        [
+            (
+                Field::text("first_name")
+                    .label("First name")
+                    .autocomplete("given-name")
+                    .required(),
+                json!("Example"),
+            ),
+            (
+                Field::text("name").autocomplete("name").required(),
+                json!("Example User"),
+            ),
+        ],
+        "user@example.test",
+    ));
+    assert_eq!(
+        built,
+        fixture("auth/valid/profile-edit-application-field.json")
+    );
+    assert_valid("auth", None, &built);
+
+    // Without the label: refused both ways (the schema still accepts it).
+    let mut unlabelled = built.clone();
+    unlabelled["fields"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("label");
+    assert_valid("auth", None, &unlabelled);
+    let error = serde_json::from_value::<Form>(unlabelled)
+        .unwrap_err()
+        .to_string();
+    assert!(
+        error.contains("`first_name`") && error.contains("D29"),
+        "{error}"
+    );
+    for label in ["", "   "] {
+        let mut blank = built.clone();
+        blank["fields"][0]["label"] = json!(label);
+        assert!(serde_json::from_value::<Form>(blank).is_err(), "{label:?}");
+    }
+    let without = auth::profile_edit_with(
+        [(
+            Field::text("first_name").autocomplete("given-name"),
+            json!("Example"),
+        )],
+        "user@example.test",
+    );
+    let error = serde_json::to_value(&without).unwrap_err().to_string();
+    assert!(error.contains("D29"), "{error}");
+    let register = auth::register_with([(Field::text("company"), json!(""))]);
+    assert!(serde_json::to_value(&register).is_err());
+    assert!(
+        serde_json::to_value(auth::register_with([(
+            Field::text("company").label("Company"),
+            json!("")
+        )]))
+        .is_ok()
+    );
+    assert!(serde_json::to_value(auth::login().field(Field::checkbox("terms"))).is_err());
+
+    // Labelled by the dictionaries: `auth.field.<name>`, `ui.password.new`, `ui.password.current`.
+    for field in [
+        Field::text("code").autocomplete("one-time-code"),
+        Field::text("name"),
+        Field::checkbox("remember"),
+        Field::password("pin").autocomplete("new-password"),
+        Field::password("currentPassword").autocomplete("current-password"),
+        Field::password("current_password").autocomplete("current-password"),
+    ] {
+        assert!(auth::dictionary_labels(&field), "{}", field.name);
+        let form = auth::forgot().field(field);
+        assert!(serde_json::to_value(&form).is_ok());
+    }
+    // Not labelled: a current password under another name, or a password without the token.
+    for field in [
+        Field::password("old_pin").autocomplete("current-password"),
+        Field::password("pin").autocomplete("one-time-code"),
+        Field::text("token"),
+    ] {
+        assert!(!auth::dictionary_labels(&field), "{}", field.name);
+        assert!(serde_json::to_value(auth::forgot().field(field)).is_err());
+    }
+    // Not rendered, so no label needed: a hidden input, a field with `visible: false`, a field
+    // that is not sent (gated off).
+    let mut invisible = Field::text("nickname");
+    invisible.visible = Some(false);
+    for field in [
+        Field::hidden("token"),
+        invisible,
+        Field::text("nickname").visible_if(false),
+    ] {
+        assert!(serde_json::to_value(auth::forgot().field(field)).is_ok());
+    }
+    // Forms without a preset are not affected.
+    let plain = Form::new("contact", "/_xk/form/contact").field(Field::text("first_name"));
+    assert!(serde_json::to_value(&plain).is_ok());
+    // Every preset fixture of the spec still reads.
+    for rel in [
+        "auth/valid/login.json",
+        "auth/valid/reset.json",
+        "auth/valid/twofactor.json",
+        "auth/valid/verify.json",
+        "auth/valid/register.json",
+        "auth/valid/profile-password.json",
+    ] {
+        serde_json::from_value::<Form>(fixture(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"));
+    }
 }
 
 /// D31: `auth.login` without remember-me is the spec fixture; the other login variants are
