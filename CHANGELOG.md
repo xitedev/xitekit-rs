@@ -275,3 +275,6 @@
   (`form.schema.json#/$defs/presetRules`); before, `profile_edit_with`, `register_with` and
   `Form::field` on a preset could emit a form the schema rejects. The three "preset
   autocomplete" fixtures leave `SCHEMA_ONLY`.
+- Tests: an empty remember token (`Some("")`) counts as none for `WithoutRememberTokens`
+  (logout through the adaptor never stores a token), and a throttled submit's `Retry-After`
+  and message round the wait up to whole seconds, in step with `X-RateLimit-Reset` (review N2).

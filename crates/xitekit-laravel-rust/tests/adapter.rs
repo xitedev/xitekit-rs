@@ -481,6 +481,52 @@ async fn throttled_page_form_submits_answer_per_client() {
     framework.assert_status(429);
 }
 
+/// R2b review N2: `Retry-After` (and the Inertia message) count whole seconds rounded up, as the
+/// framework's `X-RateLimit-Reset` does. With the clock stopped half a second into the window,
+/// 59.5 seconds are left: 60, never 59.
+#[laravel::test]
+async fn throttled_retry_after_rounds_up() {
+    let app = inertia_app(throttle_routes);
+    let started = 1_900_000_000;
+    app.travel_to(laravel::time::Timestamp::from_second(started).unwrap());
+    let body = json!({"values": {"email": "round@example.test", "password": SUBMITTED}});
+    let json_client = || {
+        app.post(auth::LOGIN)
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .json(body.clone())
+    };
+    json_client().await.assert_ok();
+    app.travel(std::time::Duration::from_millis(500));
+    let limited = json_client().await;
+    limited.assert_status(429);
+    assert_eq!(limited.header("retry-after"), Some("60"));
+    let reset: i64 = limited
+        .header("x-ratelimit-reset")
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert_eq!(reset - started, 60, "the framework's own reset agrees");
+
+    let visit = app
+        .post(auth::LOGIN)
+        .header("X-Inertia", "true")
+        .header("X-Requested-With", "XMLHttpRequest")
+        .json(body.clone())
+        .await;
+    visit.assert_status(303);
+    let page = app
+        .get("/login")
+        .header("X-Inertia", "true")
+        .with_cookies_from(&visit)
+        .await
+        .json();
+    assert_eq!(
+        page["props"]["errors"]["email"],
+        xitekit_laravel_rust::throttle_message(60)
+    );
+}
+
 #[test]
 #[should_panic(expected = "is not a field path")]
 fn on_throttle_rejects_a_non_field_key() {
