@@ -88,8 +88,13 @@ pub struct RunRequest {
     /// Run in the background (answer with the run id only).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub background: Option<bool>,
-    /// Locked state handle, returned unchanged.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// Locked state handle, returned unchanged. Read with [`LockedState::read`]: a malformed
+    /// one does not fail the body, it fails to resolve (D66 item 8).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::common::read_locked"
+    )]
     pub state: Option<LockedState>,
 }
 

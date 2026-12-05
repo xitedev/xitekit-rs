@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.5.0-alpha.7/schema/common.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.5.0-alpha.10/schema/common.schema.json",
   "title": "Common",
   "description": "Container for shared definitions referenced by the other schemas. Validate against a `$defs` entry, not the root.",
   "$defs": {
@@ -458,7 +458,7 @@
     },
     "lockedState": {
       "title": "LockedState",
-      "description": "Opaque, server-signed handle for state the client must not change (§8.3.1): the selection, the action being run and its parameters, or locked form values. The client returns the token unchanged. The server reads the locked values from its own storage, scoped to table id and actor, never from the request body or the Referer.",
+      "description": "Opaque handle for state the client must not change (§8.3.1): table state (the selection and the run on it) or locked form values. The server reads that state from its own storage, never from the request body or the Referer. Issued only by the backend that owns the table or form, as at least 128 CSPRNG bits or a server-MACed reference with nothing readable in clear, bound to actor, login session, target, use and (for a form) record; the client returns the latest one unchanged and never persists it outside the Inertia page object. `expiresAt` is a hint; the server is authoritative. Without a token the server uses its stored state; a token it cannot resolve is refused (a run: 422 under the command key; a form: a failed save, never a 409), never answered by trusting the body (D66).",
       "type": "object",
       "required": [
         "token"

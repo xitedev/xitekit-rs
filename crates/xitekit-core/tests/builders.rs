@@ -4042,3 +4042,75 @@ fn delta_labels_follow_d64() {
     assert!(lazy("vs last week"));
     assert!(!lazy(" "));
 }
+
+/// D67: an opaque `version` is the lock when the model has one; checked on every object.
+#[test]
+fn lock_versions_follow_d67() {
+    use xitekit_core::{
+        ConflictResponse, FormModel, SaveRequest, SaveResponse, SaveStatus, SavedModel,
+        is_lock_version,
+    };
+
+    let saved = SaveResponse::new(SaveStatus::Updated).model(
+        SavedModel::new(12, "Alpha Widget")
+            .updated_at("2026-12-04T10:00:00Z")
+            .version("r43.0b1d2e"),
+    );
+    let json = to_json(&saved);
+    assert_eq!(
+        json,
+        fixture("form/defs/saveResponse/valid/updated-with-version.json")
+    );
+    assert_valid("form", Some("saveResponse"), &json);
+    let conflict = ConflictResponse::new()
+        .updated_at("2026-12-04T10:00:00Z")
+        .version("r43.0b1d2e");
+    let json = to_json(&conflict);
+    assert_eq!(
+        json,
+        fixture("form/defs/conflictResponse/valid/with-version.json")
+    );
+    assert_valid("form", Some("conflictResponse"), &json);
+    assert!(serde_json::from_value::<ConflictResponse>(json!({"conflict": false})).is_err());
+
+    let form = Form::new("items", "/admin/items")
+        .field(Field::text("name"))
+        .model(
+            FormModel::new(12)
+                .label("Alpha Widget")
+                .updated_at("2026-11-02T08:11:00Z")
+                .version("r42.7f3a9c"),
+        );
+    assert_valid("form", None, &to_json(&form));
+
+    for bad in [String::new(), "a b".into(), "é".into(), "x".repeat(129)] {
+        assert!(!is_lock_version(&bad), "{bad:?}");
+        assert!(serde_json::to_value(SavedModel::new(1, "x").version(bad.clone())).is_ok());
+        let saved = SaveResponse::new(SaveStatus::Updated)
+            .model(SavedModel::new(1, "x").version(bad.clone()));
+        assert!(serde_json::to_value(&saved).is_err(), "{bad:?}");
+        assert!(serde_json::to_value(ConflictResponse::new().version(bad.clone())).is_err());
+        let form = Form::new("items", "/admin/items").model(FormModel::new(1).version(bad.clone()));
+        assert!(serde_json::to_value(&form).is_err(), "{bad:?}");
+    }
+    assert!(is_lock_version(&"A-z0.9_~".repeat(16)));
+
+    let save: SaveRequest =
+        serde_json::from_value(fixture("form/defs/saveRequest/valid/with-version.json")).unwrap();
+    let stored = FormModel::new(12).updated_at("2026-12-04T10:00:00Z");
+    // With a stored version, only the version counts.
+    assert!(!save.conflicts(&stored.clone().version("r42.7f3a9c")));
+    assert!(save.conflicts(&stored.clone().version("r43.0b1d2e")));
+    let unlocked = SaveRequest::new(serde_json::Map::new());
+    assert!(unlocked.conflicts(&FormModel::new(12).version("r42.7f3a9c")));
+    // Without one, `updatedAt` is the lock, and a missing one conflicts too.
+    assert!(!save.conflicts(&stored));
+    assert!(save.conflicts(&FormModel::new(12).updated_at("2026-12-04T10:00:01Z")));
+    assert!(unlocked.conflicts(&stored));
+    assert!(!unlocked.conflicts(&FormModel::new(12)));
+    assert!(serde_json::from_value::<SaveRequest>(json!({"values": {}, "version": 7})).is_err());
+    // A malformed handle does not fail the body (D66 item 8): it never resolves instead.
+    let save: SaveRequest =
+        serde_json::from_value(json!({"values": {}, "locked": {"token": "short"}})).unwrap();
+    assert!(save.locked.unwrap().problem().is_some());
+}

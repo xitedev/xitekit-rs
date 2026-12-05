@@ -1,5 +1,5 @@
 //! Serde types and fluent builders for the [xitekit](https://github.com/xitedev/xitekit-spec)
-//! JSON contract, pinned to spec `0.5.0-alpha.7` at commit `5ef95eb` on the spec's `main`
+//! JSON contract, pinned to spec `0.5.0-alpha.10` at commit `1345302` on the spec's `main`
 //! (see `spec.lock`).
 //!
 //! The crate has no web-framework dependency. It covers what a backend needs first:
@@ -109,8 +109,8 @@ pub use filter::{
     Filter, FilterEnum, FilterShape, FilterState, FilterStrategy, FilterType, OptionsSource,
 };
 pub use form::{
-    Form, FormKind, FormMode, FormModel, FormPage, FormPreset, SaveResponse, SaveStatus,
-    SavedModel, Submit, SubmitMethod,
+    ConflictResponse, Form, FormKind, FormMode, FormModel, FormPage, FormPreset, SaveRequest,
+    SaveResponse, SaveStatus, SavedModel, Submit, SubmitMethod, is_lock_version,
 };
 pub use layout::{Brand, Layout, LayoutKind, PageChrome, TopbarItem};
 pub use load::{FillValue, LoadRequest};
@@ -165,4 +165,4 @@ pub use table_data::{
 pub use rust_decimal::{self, Decimal};
 
 /// Spec version these types implement (`spec.lock`).
-pub const SPEC_VERSION: &str = "0.5.0-alpha.7";
+pub const SPEC_VERSION: &str = "0.5.0-alpha.10";

@@ -1324,16 +1324,110 @@ pub enum ClientAction {
     Event(String),
 }
 
-/// Opaque server-signed handle for locked state.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+/// Opaque handle for locked state (`common.schema.json#/$defs/lockedState`, D66): table state
+/// (the selection and the run on it) or locked form values. The token names server storage and
+/// never carries the state. Checked both ways: the token has 16 to 1024 characters of
+/// `[A-Za-z0-9._~-]` and `expiresAt` is a UTC instant. `Debug` leaves the token out, so it
+/// never reaches a log through a `{:?}`.
+///
+/// The adapter's `issue_locked_state` and `check_locked_state` issue and resolve tokens bound
+/// to actor, login session, target, use and record.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(remote = "Self", rename_all = "camelCase", deny_unknown_fields)]
 #[non_exhaustive]
 pub struct LockedState {
     /// Token.
     pub token: String,
-    /// Expiry instant.
+    /// Expiry instant, a hint: the server is authoritative.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expires_at: Option<String>,
+}
+
+impl LockedState {
+    /// The handle `token`, without an expiry hint (checked when serialized).
+    pub fn new(token: impl Into<String>) -> Self {
+        Self {
+            token: token.into(),
+            expires_at: None,
+        }
+    }
+
+    /// The instant after which the server no longer resolves the token.
+    #[must_use]
+    pub fn expires_at(mut self, instant: impl Into<String>) -> Self {
+        self.expires_at = Some(instant.into());
+        self
+    }
+
+    /// The handle a request sent, read without failing (D66 item 8): a malformed one (not an
+    /// object, a token of the wrong type, length or characters, a bad `expiresAt`) becomes a
+    /// handle that never resolves, so it gets the same refusal as an unknown token instead of
+    /// an earlier `400`. `expiresAt` is a hint from the server and is not read back.
+    #[must_use]
+    pub fn read(value: &serde_json::Value) -> Self {
+        let token = value
+            .get("token")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default();
+        Self::new(token)
+    }
+
+    /// Why this handle breaks `lockedState`, if it does. The message never quotes the token.
+    #[must_use]
+    pub fn problem(&self) -> Option<String> {
+        let token_ok = (16..=1024).contains(&self.token.len())
+            && self.token.bytes().all(|byte| {
+                byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'~' | b'-')
+            });
+        if !token_ok {
+            return Some(
+                "a locked state token has 16 to 1024 characters of [A-Za-z0-9._~-]".to_owned(),
+            );
+        }
+        match &self.expires_at {
+            Some(instant) if !crate::form::is_instant(instant) => Some(format!(
+                "locked state `expiresAt` `{}` is not a UTC instant (YYYY-MM-DDTHH:MM:SSZ)",
+                instant.escape_debug()
+            )),
+            _ => None,
+        }
+    }
+}
+
+impl std::fmt::Debug for LockedState {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LockedState")
+            .field("token", &"<redacted>")
+            .field("expires_at", &self.expires_at)
+            .finish()
+    }
+}
+
+impl Serialize for LockedState {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if let Some(problem) = self.problem() {
+            return Err(serde::ser::Error::custom(problem));
+        }
+        LockedState::serialize(self, serializer)
+    }
+}
+
+/// `deserialize_with` for a handle in a request body: [`LockedState::read`], never an error.
+pub(crate) fn read_locked<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<LockedState>, D::Error> {
+    let value = Option::<serde_json::Value>::deserialize(deserializer)?;
+    Ok(value.map(|value| LockedState::read(&value)))
+}
+
+impl<'de> Deserialize<'de> for LockedState {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let state = LockedState::deserialize(deserializer)?;
+        match state.problem() {
+            Some(problem) => Err(serde::de::Error::custom(problem)),
+            None => Ok(state),
+        }
+    }
 }
 
 /// Stored file or image.

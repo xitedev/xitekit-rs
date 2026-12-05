@@ -181,6 +181,8 @@ fn covering_type(fixture: &UnitFixture) -> Option<Roundtrip> {
         ("auth", Some("response")) => roundtrip::<xk::auth::AuthResponse>,
         ("form", Some("saveResponse")) => roundtrip::<xk::SaveResponse>,
         ("form", Some("loadRequest")) => roundtrip::<xk::LoadRequest>,
+        ("form", Some("saveRequest")) => roundtrip::<xk::SaveRequest>,
+        ("form", Some("conflictResponse")) => roundtrip::<xk::ConflictResponse>,
         ("common", Some("formRef")) => roundtrip::<xk::FormRef>,
         ("command", Some("buttonResponse")) => roundtrip::<xk::CommandResponse>,
         ("command", Some("buttonRequest")) => roundtrip::<xk::CommandRequest>,
@@ -299,6 +301,13 @@ const REQUIRED_ROUNDTRIP: &[&str] = &[
     "filter/valid/multi-select-nullable.json",
     "filter/valid/date-range-nullable.json",
     "dashboard/valid/default-span.json",
+    // Spec 0.5.0-alpha.8 (D65) and 0.5.0-alpha.10 (D67).
+    "shared-props/valid/user-without-layout.json",
+    "form/valid/model-version.json",
+    "form/valid/model-version-only.json",
+    "form/defs/saveRequest/valid/with-version.json",
+    "form/defs/conflictResponse/valid/with-version.json",
+    "form/defs/saveResponse/valid/updated-with-version.json",
     // Spec 0.5.0-alpha.7 (D64).
     "dashboard/defs/stat/valid/delta-label.json",
     "dashboard/defs/stat/valid/delta-label-max.json",
@@ -615,10 +624,6 @@ const SCHEMA_ONLY: &[(&str, &str)] = &[
     (
         "command/invalid/row-with-fields.json",
         "fields only on bulk",
-    ),
-    (
-        "common/defs/lockedState/invalid/short-token.json",
-        "token length",
     ),
     (
         "common/defs/option/invalid/object-value.json",

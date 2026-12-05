@@ -2,6 +2,30 @@
 
 ## [Unreleased]
 
+### Added (spec 0.5.0-alpha.8 to 0.5.0-alpha.10, D65–D67)
+
+- Pinned to spec `0.5.0-alpha.10` (`1345302`).
+- D67: `FormModel::version` and `SavedModel::version` (with `FormModel::updated_at`), the
+  `SaveRequest` body with `SaveRequest::conflicts` (a stored `version` is the lock, a missing
+  one conflicts; else `updatedAt`), `ConflictResponse` (`{conflict: true, message?, updatedAt?,
+  version?}`) and `is_lock_version`. The adapter's `save_conflict` answers `409` to a JSON client
+  and the D20 `303` to an Inertia visit; `save_lock` reads the lock of a save, and
+  `FormValues` keeps it aside under `_xk_lock` so a field of the same name cannot replace it.
+- `RunRequest::state` and `SaveRequest::locked` read the handle with `LockedState::read`: a
+  malformed one no longer fails the body (`400`) but fails to resolve, like an unknown one.
+- D66: the adapter issues and checks `lockedState` tokens (`issue_locked_state`,
+  `check_locked_state`, `revoke_locked_states`, `refuse_locked_state`, `LockScope`): random
+  handles kept in the session, bound to actor, login session, table or form, use and record,
+  with rotation grace, per-scope caps and expiry.
+- D65 (layout without `shared.xk.layout` is `guest`) is renderer-side; `SharedProps::new` says
+  so.
+
+### Changed (spec 0.5.0-alpha.9)
+
+- `LockedState` is checked both ways (a token of 16 to 1024 characters of `[A-Za-z0-9._~-]`,
+  `expiresAt` a UTC instant), gains `LockedState::new` / `expires_at`, and its `Debug` no longer
+  prints the token.
+
 ### Added (spec 0.5.0-alpha.7, D63–D64)
 
 - Pinned to spec `0.5.0-alpha.7` (`5ef95eb`).
