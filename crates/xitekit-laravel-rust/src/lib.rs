@@ -400,16 +400,17 @@ pub fn filter_options<'t>(
 }
 
 /// The body of `POST {endpoint}/reorder` of a table with `sortableRows` (D34,
-/// `table.schema.json#/$defs/reorderRequest`), read in the spec's order:
+/// `table.schema.json#/$defs/reorderRequest`), read in the order of D52:
 ///
 /// 1. without `X-Xitekit: 1` it is `400` (D24; [`RequireXitekitHeader`] usually answers first);
-/// 2. a `table` without `sortableRows: true` has no reorder target, so it is `404`;
-/// 3. a body that is not a [`ReorderRequest`](xitekit_core::ReorderRequest) (another shape, a
-///    key that is not a `common.schema.json#/$defs/key`, an `order` with fewer than two, more
-///    than [`MAX_REORDER_KEYS`](xitekit_core::MAX_REORDER_KEYS) or repeated keys) is `400`
-///    `{message}`.
+/// 2. a body that is not a [`ReorderRequest`](xitekit_core::ReorderRequest) (not JSON, another
+///    shape, an unknown `op`, `key` with `keys`, a key that is not a
+///    `common.schema.json#/$defs/key`, an `order` with fewer than two, more than
+///    [`MAX_REORDER_KEYS`](xitekit_core::MAX_REORDER_KEYS) or repeated keys, `1` and `"1"`
+///    included) is `400` `{message}`, a message that never quotes the input;
+/// 3. a `table` without `sortableRows: true` has no reorder target, so it is `404`.
 ///
-/// Nothing is moved here. The handler then does what S9 asks, in this order: load every key of
+/// Nothing is moved here. The handler then goes on in the same order: load every key of
 /// [`ReorderRequest::keys`](xitekit_core::ReorderRequest::keys) through the actor scope (any
 /// key outside it: `404` for the whole call, nothing changes), check the reorder ability
 /// (`403`), move the rows, and answer `204` without a body.
@@ -417,8 +418,7 @@ pub fn filter_options<'t>(
 /// **Pass the table as declared for the resource.** Its `sortableRows` must not depend on the
 /// actor's reorder ability, even when the page shows drag handles only to actors who may
 /// reorder: an actor without the ability must get the handler's `403` (the `readonly` actor of
-/// the spec's `access/reorder-policy`), not this helper's `404`, which would break S9's order
-/// (scope `404`, then ability `403`).
+/// the spec's `access/reorder-policy`), not this helper's `404` (D52).
 ///
 /// ```no_run
 /// use laravel::http::StatusCode;
@@ -437,9 +437,9 @@ pub fn filter_options<'t>(
 /// }
 /// ```
 ///
-/// String keys are read after the input transforms of the route (the framework's
-/// `TrimStrings` trims them); a key with leading or trailing whitespace is then a different
-/// key, which the scope check answers like any other.
+/// The body is read from the bytes as sent, not from the request input, so input transforms
+/// (the framework's `TrimStrings`) never change a string key: keys are compared exactly as sent
+/// (D52).
 ///
 /// # Errors
 ///
@@ -452,22 +452,24 @@ pub async fn reorder_request(
     if request.header(XITEKIT_HEADER).map(str::trim) != Some("1") {
         return Err(laravel::abort_with(400, "Bad Request"));
     }
+    let invalid = || laravel::abort_with(400, "The reorder request is invalid.");
+    // The framework's 413 (oversized) stays; a body it cannot read as its content type is a
+    // body that is not a reorder request.
+    request.load_input().await.map_err(|error| {
+        if error.status() == StatusCode::PAYLOAD_TOO_LARGE {
+            error
+        } else {
+            invalid()
+        }
+    })?;
+    let reorder: xitekit_core::ReorderRequest = request
+        .content()
+        .and_then(|bytes| serde_json::from_slice(bytes).ok())
+        .ok_or_else(invalid)?;
     if table.sortable_rows != Some(true) {
         return Err(not_found());
     }
-    let invalid = || laravel::abort_with(400, "The reorder request is invalid.");
-    request.load_input().await?;
-    // `json` answers 422 (the framework's validation body) when its input layer cannot hold a
-    // value, such as the number `1e400`; that is a body that is not a reorder request, too.
-    // Its 400 (not JSON) and 413 (oversized) stay as they are.
-    let body: Value = request.json().map_err(|error| {
-        if error.status() == StatusCode::UNPROCESSABLE_ENTITY {
-            invalid()
-        } else {
-            error
-        }
-    })?;
-    serde_json::from_value(body).map_err(|_| invalid())
+    Ok(reorder)
 }
 
 /// Register the rendering of [`InvalidTableQuery`]: `422` with the validation-error body (spec

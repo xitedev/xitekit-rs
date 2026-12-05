@@ -337,7 +337,8 @@ fn reorder_routes(route: &mut Router) {
     );
 }
 
-/// The spec's `access/reorder-policy` case as an application would serve it: the table is the
+/// The spec's `access/reorder-policy` and `access/reorder-invalid` cases (the `X-Test-Case`
+/// header) as an application would serve them: the table is the
 /// one declared for the resource (`sortableRows` whatever the actor may do), the actor comes
 /// from the test's `X-Test-Actor` header, the scope and the ability from the case's
 /// `input.json` and `actor.json`, the rows' teams from its `seed.sql`.
@@ -345,7 +346,11 @@ fn reorder_policy_routes(route: &mut Router) {
     route.post(
         "/_xk/table/items/reorder",
         async |mut request: Request| -> laravel::Result<StatusCode> {
-            let case = |name: &str| fixture(&format!("access/reorder-policy/{name}"));
+            let dir = request
+                .header("X-Test-Case")
+                .unwrap_or("access/reorder-policy")
+                .to_owned();
+            let case = |name: &str| fixture(&format!("{dir}/{name}"));
             let (input, actors) = (case("input.json"), case("actor.json"));
             let actor = &actors[request.header("X-Test-Actor").unwrap_or_default()];
             let abilities: Vec<&str> = actor["abilities"]
@@ -363,7 +368,7 @@ fn reorder_policy_routes(route: &mut Router) {
             let bypass = input["scope"]["bypass"].as_str().expect("bypass");
             let team = actor["attributes"]["team_id"].as_i64().expect("team_id");
             let seed = std::fs::read_to_string(
-                support::spec_dir().join("fixtures/access/reorder-policy/seed.sql"),
+                support::spec_dir().join(format!("fixtures/{dir}/seed.sql")),
             )
             .expect("seed.sql");
             let team_of = |id: i64| {
@@ -431,7 +436,7 @@ async fn reorder_requests_are_read_in_the_spec_order_d34() {
             request.await.assert_status(400);
         }
     }
-    // A table without `sortableRows` has no reorder target.
+    // A table without `sortableRows` has no reorder target, checked after the body (D52).
     post(
         "/api/_xk/table/fixed/reorder",
         json!({"op": "up", "key": 1}),
@@ -439,6 +444,13 @@ async fn reorder_requests_are_read_in_the_spec_order_d34() {
     .await
     .assert_status(404)
     .assert_exact_json(json!({"message": "Not Found"}));
+    post(
+        "/api/_xk/table/fixed/reorder",
+        json!({"op": "sideways", "key": 1}),
+    )
+    .await
+    .assert_status(400)
+    .assert_exact_json(json!({"message": "The reorder request is invalid."}));
 
     // The spec's own requests (`access/reorder-policy`), and the S9 order behind them.
     post(url, json!({"op": "down", "key": 1}))
@@ -519,40 +531,55 @@ async fn reorder_requests_are_read_in_the_spec_order_d34() {
         .assert_status(400);
 }
 
-/// D34 with the spec's `access/reorder-policy`: every actor's steps answer the statuses of its
+/// D34 and D52 with the spec's `access/reorder-policy` and `access/reorder-invalid`: every
+/// actor's steps answer the statuses (and the `{message}` shape of a 400) of its
 /// `expected.<actor>.protocol.json`. The `readonly` actor (no reorder ability) gets 403 on
 /// in-scope keys, so `reorder_request` must not answer 404 for a table that is sortable for the
-/// resource, and a forged key outside the scope is still 404 before the ability.
+/// resource; a forged key outside the scope is still 404 before the ability; a broken body is
+/// 400 before both.
 #[laravel::test]
-async fn reorder_policy_statuses_follow_the_spec_case_d34() {
+async fn reorder_statuses_follow_the_spec_cases_d34_d52() {
     let app = api_app(reorder_policy_routes);
-    let steps = fixture("access/reorder-policy/request.json")["steps"].clone();
-    let case = fixture("access/reorder-policy/case.json");
-    let actors = case["actors"].as_array().expect("actors");
-    assert_eq!(actors.len(), 3);
-    for actor in actors {
-        let actor = actor.as_str().expect("actor");
-        let expected = fixture(&format!(
-            "access/reorder-policy/expected.{actor}.protocol.json"
-        ))["steps"]
-            .clone();
-        for (step, expected) in steps
-            .as_array()
-            .unwrap()
-            .iter()
-            .zip(expected.as_array().unwrap())
-        {
-            assert_eq!(step["id"], expected["id"]);
-            assert_eq!(step["method"], "POST");
-            let status = u16::try_from(expected["status"].as_u64().unwrap()).unwrap();
-            let response = app
-                .post(format!("/api{}", step["url"].as_str().unwrap()))
-                .header("Accept", "application/json")
-                .header("X-Xitekit", "1")
-                .header("X-Test-Actor", actor)
-                .json(step["body"].clone())
-                .await;
-            assert_eq!(response.status().as_u16(), status, "{actor} {}", step["id"]);
+    for dir in ["access/reorder-policy", "access/reorder-invalid"] {
+        let steps = fixture(&format!("{dir}/request.json"))["steps"].clone();
+        let case = fixture(&format!("{dir}/case.json"));
+        let actors = case["actors"].as_array().expect("actors");
+        assert_eq!(actors.len(), 3);
+        for actor in actors {
+            let actor = actor.as_str().expect("actor");
+            let expected =
+                fixture(&format!("{dir}/expected.{actor}.protocol.json"))["steps"].clone();
+            for (step, expected) in steps
+                .as_array()
+                .unwrap()
+                .iter()
+                .zip(expected.as_array().unwrap())
+            {
+                assert_eq!(step["id"], expected["id"]);
+                assert_eq!(step["method"], "POST");
+                let status = u16::try_from(expected["status"].as_u64().unwrap()).unwrap();
+                let mut request = app
+                    .post(format!("/api{}", step["url"].as_str().unwrap()))
+                    .header("Accept", "application/json")
+                    .header("X-Test-Actor", actor)
+                    .header("X-Test-Case", dir);
+                // A step that lists its own headers sends only those (`no-header`).
+                if step.get("headers").is_none() {
+                    request = request.header("X-Xitekit", "1");
+                }
+                let response = request.json(step["body"].clone()).await;
+                let id = &step["id"];
+                assert_eq!(response.status().as_u16(), status, "{dir} {actor} {id}");
+                if status == 400 && expected.get("body").is_some() {
+                    let body = response.json();
+                    assert_eq!(
+                        body.as_object().map(|body| body.keys().collect::<Vec<_>>()),
+                        Some(vec![&"message".to_owned()]),
+                        "{dir} {actor} {id}"
+                    );
+                    assert!(!body.to_string().contains(".."), "{body}");
+                }
+            }
         }
     }
 }
