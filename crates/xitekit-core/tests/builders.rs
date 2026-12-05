@@ -2906,12 +2906,15 @@ fn attributes_and_classes_cannot_inject_markup() {
         assert!(serde_json::to_value(&password).is_err(), "{key}");
         let form = auth::login();
         let mut fields = form.fields.clone();
-        fields[1] = Field::password("password").attr(key, "x");
+        fields[1] = Field::password("password")
+            .autocomplete("current-password")
+            .attr(key, "x");
         let mut form = form;
         form.fields = fields;
         assert!(serde_json::to_value(&form).is_err());
-        // The same form without the attribute serializes.
-        form.fields[1] = Field::password("password");
+        // The same form without the attribute serializes (a preset's password input declares
+        // `autocomplete`, `presetRules`).
+        form.fields[1] = Field::password("password").autocomplete("current-password");
         assert!(serde_json::to_value(&form).is_ok());
     }
     assert!(serde_json::to_value(Field::text("t").attr("value", "x")).is_ok());
