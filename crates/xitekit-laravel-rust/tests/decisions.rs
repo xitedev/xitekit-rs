@@ -737,6 +737,14 @@ async fn throttled_json_calls_answer_429_with_a_message_d50() {
 /// of fields the actor cannot change.
 fn validate_routes(route: &mut Router) {
     route.post(
+        "/_xk/form/signup/validate",
+        async |mut request: Request| -> laravel::Result<Json<xitekit_core::ValidateResponse>> {
+            let live = xitekit_laravel_rust::validate_create_request(&mut request).await?;
+            assert!(live.key.is_none());
+            Ok(Json(xitekit_core::ValidateResponse::valid()))
+        },
+    );
+    route.post(
         "/_xk/form/products/validate",
         async |mut request: Request| -> laravel::Result<Json<xitekit_core::ValidateResponse>> {
             use xitekit_core::{Field, Form, ValidateResponse, ValidationError};
@@ -816,6 +824,16 @@ async fn live_validation_resolves_its_record_d70() {
         .await
         .assert_status(200)
         .assert_exact_json(json!({"errors": {"sku": ["The SKU is taken."]}}));
+    // A create-only form ignores any key, a broken one included (D70 item 4).
+    for key in [json!(".."), json!(12)] {
+        app.post("/api/_xk/form/signup/validate")
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .json(json!({"values": {}, "field": "email", "key": key}))
+            .await
+            .assert_status(200)
+            .assert_exact_json(json!({"errors": {}}));
+    }
     // A read-only field runs no rule, whatever is sent for it.
     post(json!({"values": {"owner": "x"}, "field": "owner", "key": 1}))
         .await

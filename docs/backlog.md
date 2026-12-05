@@ -23,7 +23,7 @@ renderer-side), and the repin onto 0.5.0-alpha.10 (XIT-116: D66 `lockedState` to
 and checked by the adapter, D67 `model.version` lock with `SaveRequest` and `ConflictResponse`;
 D65 is renderer-side), and the breaking repin onto 0.6.0-alpha.0 (XIT-117, D68: in-app
 links, menu `external`, decimal field bounds, `errors` on every partial reload), and RS-9
-uploads on spec 0.6.0-alpha.1 (XIT-124, D69). RS-8 is complete. Re-read `origin/main` and the pinned vendor before starting.
+uploads on spec 0.6.0-alpha.1 (XIT-124, D69), the spatie bridges RS-10..RS-12 (XIT-130, XIT-131, XIT-133, XIT-134), and the repin onto 0.6.0-alpha.2 (XIT-141, D70 live validation with `key`, D71 translatable values per type). RS-8 is complete. Re-read `origin/main` and the pinned vendor before starting.
 
 ## How to run a task
 
@@ -446,3 +446,11 @@ under `<name>`, type from the content, `accept`, `maxSize`, pending cap, random 
   `apply_translations`, core `sent_translations`) and `spatie-tags` (`TagsField`: value,
   suggestions, D60-cleaned save per namespace). Sluggable needs no bridge, so XIT-135 is not
   used.
+
+## RS-13 — Repin 0.6.0-alpha.2 (D70, D71)
+
+- **Priority:** P1. **Dependencies:** spec 0.6.0-alpha.2 (XIT-138). **Status:** Done (XIT-141).
+- D70: `ValidateRequest` / `ValidateResponse` in core (`read`, `read_ignoring_key`, `target`,
+  `values_for_rules`, `for_field`); adapter `validate_request` and `validate_create_request`.
+- D71: translatable values per field type (`translates`, `translations_value`,
+  `sent_translations` per locale with D60 for lists); the spatie-translatable bridge follows.

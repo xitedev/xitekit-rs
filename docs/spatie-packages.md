@@ -203,7 +203,8 @@ A refused file is a `422` under its item and loses no upload. The field's `accep
   keep theirs. Removals run before sets: spatie's
   `forget_translation` replays the remaining locales (with events, as in PHP), so setting last
   gives each set's event the true old value. The application saves the model afterwards and
-  applies `required`, trimming and length rules itself.
+  applies `required` per locale itself, plus trimming and length limits for text (lists are
+  cleaned by D60 in core).
 
 ### XIT-134: tags bridge
 

@@ -477,9 +477,10 @@ pub fn form_load(request: &Request) -> laravel::Result<xitekit_core::LoadRequest
 /// The body of a live validation, `POST {endpoint}/validate` (D70,
 /// `form.schema.json#/$defs/validateRequest`): `400` without `X-Xitekit: 1` (D24), `400`
 /// `{message}` for a body that is not a validate request, `404` for a `key` that breaks the key
-/// rule (the same answer as an unknown record, never a `422`).
+/// rule (the same answer as an unknown record, never a `422`). A form that cannot edit a record
+/// reads its body with [`validate_create_request`] instead.
 ///
-/// Then, with a `key` and a form that edits records, load the record through the actor's scope
+/// Then, with a `key`, load the record through the actor's scope
 /// (`404`) and check the form's ability (`403`) before any rule runs. Answer
 /// [`ValidateResponse::valid`](xitekit_core::ValidateResponse::valid) when
 /// [`target`](xitekit_core::ValidateRequest::target) is `None`, else run the field's rules on
@@ -516,6 +517,27 @@ pub fn form_load(request: &Request) -> laravel::Result<xitekit_core::LoadRequest
 pub async fn validate_request(
     request: &mut Request,
 ) -> laravel::Result<xitekit_core::ValidateRequest> {
+    read_validate(request, xitekit_core::ValidateRequest::read).await
+}
+
+/// [`validate_request`] for a form that cannot edit a record (a create-only form, the `auth.*`
+/// and profile presets): `key` is ignored whatever it holds and nothing is loaded (D70 item 4),
+/// so the answer never depends on it.
+///
+/// # Errors
+///
+/// `400` without the header or for a malformed body; the framework's `413` for an oversized
+/// body.
+pub async fn validate_create_request(
+    request: &mut Request,
+) -> laravel::Result<xitekit_core::ValidateRequest> {
+    read_validate(request, xitekit_core::ValidateRequest::read_ignoring_key).await
+}
+
+async fn read_validate(
+    request: &mut Request,
+    read: fn(&[u8]) -> Result<xitekit_core::ValidateRequest, xitekit_core::ValidateRefusal>,
+) -> laravel::Result<xitekit_core::ValidateRequest> {
     if request.header(XITEKIT_HEADER).map(str::trim) != Some("1") {
         return Err(laravel::abort_with(400, "Bad Request"));
     }
@@ -531,7 +553,7 @@ pub async fn validate_request(
         .content()
         .map(|bytes| bytes.as_ref())
         .unwrap_or_default();
-    match xitekit_core::ValidateRequest::read(body) {
+    match read(body) {
         Ok(live) => Ok(live),
         Err(xitekit_core::ValidateRefusal::UnknownRecord) => Err(not_found()),
         Err(_) => Err(invalid()),

@@ -95,9 +95,27 @@ impl ValidateRequest {
         Ok(request)
     }
 
+    /// Reads a body for a form that cannot edit a record (a create-only form, the `auth.*` and
+    /// profile presets): `key` is ignored whatever it holds, so it is never a `404` (D70 item 4).
+    ///
+    /// # Errors
+    ///
+    /// [`ValidateRefusal::Malformed`] for a body that is not a `validateRequest`.
+    pub fn read_ignoring_key(body: &[u8]) -> Result<Self, ValidateRefusal> {
+        let Ok(Value::Object(mut object)) = serde_json::from_slice::<Value>(body) else {
+            return Err(ValidateRefusal::Malformed);
+        };
+        object.remove("key");
+        serde_json::from_value(Value::Object(object)).map_err(|_| ValidateRefusal::Malformed)
+    }
+
     /// The field to validate, when the save of the record by this actor would write it: a field
-    /// of `form` that is sent, not `visible: false`, not `readonly`, `disabled` or `masked`.
-    /// `None` means answer [`ValidateResponse::valid`] and run no rule (D70).
+    /// of `form` that is sent, not `visible: false`, not `readonly`, `disabled` or `masked`
+    /// (a disabled field is not saved either, §6a.6). `None` means answer
+    /// [`ValidateResponse::valid`] and run no rule (D70).
+    ///
+    /// `form` is the form as built for this actor and the loaded record (authorized, with its
+    /// `visible_if` conditions resolved as the save resolves them).
     #[must_use]
     pub fn target<'f>(&self, form: &'f Form) -> Option<&'f Field> {
         form.fields
@@ -106,18 +124,39 @@ impl ValidateRequest {
             .filter(|field| writes(field))
     }
 
-    /// The values the rules see: the sent value of each field the save writes, and the
-    /// `stored` value (the record's, or the form's defaults without a record) of every other
-    /// field of `form`, so validation is never an oracle for a value the actor cannot see
-    /// (§6a.6). Names that are no field of `form` are dropped, except the `_confirmation`
-    /// input of a written field with `confirmation`.
+    /// The values the rules see, as the save would write them: the sent value of each field
+    /// the save writes (the stored one when it is not sent), and the `stored` value of every
+    /// other field of `form`, so validation is never an oracle for a value the actor cannot
+    /// see (§6a.6). A translatable field merges per locale (D71): its listed locales as sent,
+    /// the others as stored. Names that are no field of `form` are dropped, except the
+    /// `_confirmation` input of a written field with `confirmation`.
+    ///
+    /// `stored` holds the record's raw values (not mask strings), or the form's defaults
+    /// without a record. Locked values (D66) that are no field of `form` are not kept: add them
+    /// from the stored locked state.
     #[must_use]
     pub fn values_for_rules(&self, form: &Form, stored: &Map<String, Value>) -> Map<String, Value> {
         let mut values = Map::new();
         for field in &form.fields {
-            let source = if writes(field) { &self.values } else { stored };
-            if let Some(value) = source.get(&field.name) {
-                values.insert(field.name.clone(), value.clone());
+            let sent = self.values.get(&field.name).filter(|_| writes(field));
+            let value = match (sent, stored.get(&field.name), &field.translatable) {
+                (Some(Value::Object(sent)), stored, Some(Some(locales))) => {
+                    let mut merged = match stored {
+                        Some(Value::Object(stored)) => stored.clone(),
+                        _ => Map::new(),
+                    };
+                    for (locale, value) in
+                        sent.iter().filter(|(locale, _)| locales.contains(locale))
+                    {
+                        merged.insert(locale.clone(), value.clone());
+                    }
+                    Some(Value::Object(merged))
+                }
+                (Some(sent), _, _) => Some(sent.clone()),
+                (None, stored, _) => stored.cloned(),
+            };
+            if let Some(value) = value {
+                values.insert(field.name.clone(), value);
             }
             let confirmation = format!("{}_confirmation", field.name);
             if writes(field)
@@ -267,6 +306,11 @@ mod tests {
         let form = form();
         let request = |field: &str| ValidateRequest::new(Map::new(), field);
         assert!(request("sku").target(&form).is_some());
+        let gated = Form::new("product", "/products")
+            .field(Field::text("a").disabled_unless(false))
+            .field(Field::text("b").can("products.price"));
+        assert!(request("a").target(&gated).is_none());
+        assert!(request("b").target(&gated).is_none());
         assert!(request("secret").target(&form).is_some());
         for skipped in ["price", "cost", "phone", "unknown"] {
             assert!(request(skipped).target(&form).is_none(), "{skipped}");
@@ -284,6 +328,34 @@ mod tests {
         assert_eq!(
             Value::Object(request.values_for_rules(&form(), stored.as_object().unwrap())),
             json!({"sku": "A-2", "price": "9", "phone": "+1555", "secret": "x", "secret_confirmation": "x"})
+        );
+        let unsent = ValidateRequest::new(Map::new(), "sku");
+        assert_eq!(
+            unsent.values_for_rules(&form(), stored.as_object().unwrap())["sku"],
+            json!("A-1")
+        );
+    }
+
+    #[test]
+    fn translatable_values_merge_per_locale() {
+        let form =
+            Form::new("post", "/posts").field(Field::text("title").translatable(["en", "uk"]));
+        let sent = json!({"title": {"en": "New", "de": "Neu"}});
+        let stored = json!({"title": {"en": "Old", "uk": "Старе", "fr": "Vieux"}});
+        let request = ValidateRequest::new(sent.as_object().unwrap().clone(), "title");
+        assert_eq!(
+            request.values_for_rules(&form, stored.as_object().unwrap())["title"],
+            json!({"en": "New", "uk": "Старе", "fr": "Vieux"})
+        );
+    }
+
+    #[test]
+    fn create_only_forms_ignore_any_key() {
+        let body = br#"{"values": {}, "field": "sku", "key": ".."}"#;
+        assert_eq!(ValidateRequest::read_ignoring_key(body).unwrap().key, None);
+        assert_eq!(
+            ValidateRequest::read_ignoring_key(br#"{"field": "sku"}"#),
+            Err(ValidateRefusal::Malformed)
         );
     }
 

@@ -8,21 +8,26 @@
 - D70: `ValidateRequest` (`values`, `field`, optional `key`; `read` tells a malformed body from
   a key that breaks the key rule, `ValidateRefusal`), `target` (only a field the save would
   write), `values_for_rules` (stored values for fields the actor cannot change, so validation
-  is no oracle), `ValidateResponse` (`valid`, `for_field`). Adapter: `validate_request`
-  (`400` / `404` in D70's order).
+  is no oracle; translatable values merge per locale), `ValidateResponse` (`valid`,
+  `for_field`), `read_ignoring_key`. Adapter: `validate_request` (`400` / `404` in D70's
+  order) and `validate_create_request` (forms that cannot edit a record ignore any `key`).
 - D71: translatable values of every listed type. `translates`, `translations_value` (every
-  listed locale, the type's empty value where none is stored), `is_empty_translation`;
-  `Field::problem` refuses `translatable` on other types.
+  listed locale; a stored value of the type's shape is shown as stored, else the type's empty
+  value), `is_empty_translation`.
 
 ### Changed (D71)
 
 - `sent_translations` reads each locale as a value of the field type (`SentTranslations::Locales`
   now holds JSON values): text, D60-cleaned lists (items under `name.locale.index`),
   `key_value` objects, option values. Locales the field does not list are ignored (no longer a
-  `422`), and a `null` value is now a `422` like any non-object. `TRANSLATIONS_LOCALE_MESSAGE`
-  is gone; `TRANSLATION_PAIRS_MESSAGE` and `TRANSLATION_OPTION_MESSAGE` are new.
-- `spatie::translatable::translation_value` takes the field and answers every listed locale;
-  `apply_translations` stores any type's value.
+  `422`), and a `null` value is now a `422` like any non-object. A text locale sent as `null`
+  reads as `""`. `masked` fields and types D71 does not translate are `Untouched` (they were read
+  as text). The `422` summary is the first error's message. `TRANSLATIONS_LOCALE_MESSAGE` is
+  gone; `TRANSLATION_PAIRS_MESSAGE` and `TRANSLATION_OPTION_MESSAGE` are new.
+- `Field::problem` refuses `translatable` on a type D71 does not translate (`translates`), so
+  such a field no longer serializes or deserializes (D71 says servers SHOULD NOT send it).
+- `spatie::translatable::translation_value` takes the field instead of a locale list and
+  answers every listed locale; `apply_translations` stores any type's value.
 
 ### Added (spatie bridges)
 

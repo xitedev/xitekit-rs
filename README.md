@@ -6,7 +6,7 @@ Status: pre-alpha. The crates are not stable and are not published (`publish = f
 as git dependencies pinned to a commit.
 
 - Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.6.0-alpha.2`, pinned in
-  [`spec.lock`](spec.lock) to commit `4e3a079` on the spec's `main` (decisions D35–D69).
+  [`spec.lock`](spec.lock) to commit `eb4d02b` on the spec's `main` (decisions D35–D71).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 

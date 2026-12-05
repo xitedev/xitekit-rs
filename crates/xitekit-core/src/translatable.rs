@@ -149,9 +149,13 @@ pub fn sent_translations(
 }
 
 /// The value to send for the translatable `field` (D71): every listed locale, with its
-/// `stored` translation when that is a valid value of the field type, else the type's empty
-/// value (`""`, `[]`, `{}`, `null`). Locales `stored` has that the field does not list are
-/// left out. Not for a `masked` field, which carries its mask string.
+/// `stored` translation when it has the field type's shape (text; a list, keeping its text
+/// items; an object, keeping its text pairs; an option value, or a list of them), else the
+/// type's empty value (`""`, `[]`, `{}`, `null`). Only the shape is checked, not the save's
+/// rules, so a stored value a rule would now refuse (a removed option, a label outside
+/// `suggestions`) is shown as stored instead of blanked and lost on the next save. Locales
+/// `stored` has that the field does not list are left out. Not for a `masked` field, which
+/// carries its mask string (`Form::problem` refuses an object there).
 ///
 /// ```
 /// use serde_json::json;
@@ -176,12 +180,58 @@ pub fn translations_value(field: &Field, stored: &Map<String, Value>) -> Value {
             .map(|locale| {
                 let value = stored
                     .get(locale)
-                    .and_then(|value| translation(field, locale, value).ok())
+                    .and_then(|value| shown(field, value))
                     .unwrap_or_else(|| field.empty_value());
                 (locale.clone(), value)
             })
             .collect(),
     )
+}
+
+/// A stored locale value in the field type's shape, for showing.
+fn shown(field: &Field, value: &Value) -> Option<Value> {
+    let texts = |items: &[Value]| {
+        Value::Array(
+            items
+                .iter()
+                .filter(|item| item.is_string())
+                .cloned()
+                .collect(),
+        )
+    };
+    match (field.field_type, value) {
+        (FieldType::Tags | FieldType::TextList, Value::Array(items)) => Some(texts(items)),
+        (FieldType::KeyValue, Value::Object(pairs)) => Some(Value::Object(
+            pairs
+                .iter()
+                .filter(|(_, text)| text.is_string())
+                .map(|(key, text)| (key.clone(), text.clone()))
+                .collect(),
+        )),
+        (FieldType::Select | FieldType::Radio | FieldType::Checkbox, _) => {
+            let list = field.empty_value().is_array();
+            match value {
+                Value::Array(items) if list => Some(Value::Array(
+                    items
+                        .iter()
+                        .filter(|item| is_scalar(item))
+                        .cloned()
+                        .collect(),
+                )),
+                item if !list && is_scalar(item) => Some(item.clone()),
+                _ => None,
+            }
+        }
+        (
+            FieldType::Text | FieldType::Textarea | FieldType::RichText | FieldType::Markdown,
+            Value::String(_),
+        ) => Some(value.clone()),
+        _ => None,
+    }
+}
+
+fn is_scalar(value: &Value) -> bool {
+    matches!(value, Value::String(_) | Value::Number(_) | Value::Bool(_))
 }
 
 /// One locale's value, cleaned for the field type.
@@ -208,7 +258,7 @@ fn translation(field: &Field, locale: &str, value: &Value) -> Result<Value, Vali
             _ => refuse(TRANSLATION_PAIRS_MESSAGE),
         },
         FieldType::Select | FieldType::Radio | FieldType::Checkbox => {
-            let list = field.field_type == FieldType::Checkbox || field.multiple == Some(true);
+            let list = field.empty_value().is_array();
             let offered = |item: &Value| {
                 field
                     .options
@@ -359,6 +409,9 @@ mod tests {
             Field::text("title"),
             Field::boolean("title").translatable(["en"]),
             Field::password("title").translatable(["en"]),
+            Field::text("title")
+                .masked(crate::Mask::phone(4))
+                .translatable(["en"]),
         ] {
             assert_eq!(
                 read(&gated, json!({"en": "x"})).unwrap(),
@@ -369,11 +422,33 @@ mod tests {
 
     #[test]
     fn the_shown_value_has_every_listed_locale() {
-        let field = Field::tags("keywords").translatable(["en", "uk", "de"]);
-        let stored = json!({"en": ["a"], "uk": "not a list", "fr": ["x"]});
+        let field = Field::tags("keywords")
+            .suggestions(["a"])
+            .only_suggestions()
+            .translatable(["en", "uk", "de"]);
+        let stored = json!({"en": ["a", "legacy", 5], "uk": "not a list", "fr": ["x"]});
         assert_eq!(
             translations_value(&field, stored.as_object().unwrap()),
-            json!({"en": ["a"], "uk": [], "de": []})
+            json!({"en": ["a", "legacy"], "uk": [], "de": []})
+        );
+        let select = Field::select("colour", [SelectOption::new("red", "Red")])
+            .translatable(["en", "uk", "de"]);
+        let stored = json!({"en": "removed", "uk": ["red"]});
+        assert_eq!(
+            translations_value(&select, stored.as_object().unwrap()),
+            json!({"en": "removed", "uk": null, "de": null})
+        );
+        let pairs = Field::key_value("specs").translatable(["en", "uk"]);
+        let stored = json!({"en": {"a": "1", "b": 2}, "uk": "x"});
+        assert_eq!(
+            translations_value(&pairs, stored.as_object().unwrap()),
+            json!({"en": {"a": "1"}, "uk": {}})
+        );
+        let text = Field::text("title").translatable(["en"]);
+        let stored = json!({"en": "a\u{1}b"});
+        assert_eq!(
+            translations_value(&text, stored.as_object().unwrap()),
+            json!({"en": "a\u{1}b"})
         );
     }
 }
