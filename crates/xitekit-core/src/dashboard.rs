@@ -256,7 +256,7 @@ impl<'de> Deserialize<'de> for StatValue {
 /// assert_eq!(serde_json::to_value(&delta).unwrap()["value"], "12.5");
 /// assert_eq!(serde_json::to_value(StatDelta::up(Decimal::TWO)).unwrap()["value"], 2);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct StatDelta {
     /// Magnitude, never negative.
@@ -267,6 +267,10 @@ pub struct StatDelta {
     pub tone: Option<Tone>,
     /// Unit; `None` is the unit of the stat value.
     pub unit: Option<DeltaUnit>,
+    /// Comparison period (D64), such as "vs last month": server-localized plain text on one
+    /// line, 1 to 60 code points, not blank, naming the period only (no figures). The delta
+    /// object is closed, so send it only to renderers on spec 0.5.0-alpha.7 or later.
+    pub label: Option<String>,
 }
 
 impl StatDelta {
@@ -278,6 +282,7 @@ impl StatDelta {
             direction,
             tone: None,
             unit: None,
+            label: None,
         }
     }
 
@@ -326,6 +331,13 @@ impl StatDelta {
         self
     }
 
+    /// The comparison period (D64), such as "vs last month"; checked when serialized.
+    #[must_use]
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        self.label = Some(label.into());
+        self
+    }
+
     fn check(&self) -> Result<(), InvalidDashboard> {
         if self.value.is_sign_negative() && !self.value.is_zero() {
             return Err(invalid(format!(
@@ -338,6 +350,9 @@ impl StatDelta {
                 "a `{}` delta needs a non-zero magnitude",
                 self.direction
             )));
+        }
+        if let Some(label) = &self.label {
+            check_delta_label(label)?;
         }
         Ok(())
     }
@@ -373,6 +388,8 @@ struct DeltaOut {
     tone: Option<Tone>,
     #[serde(skip_serializing_if = "Option::is_none")]
     unit: Option<DeltaUnit>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    label: Option<String>,
 }
 
 impl StatDelta {
@@ -382,8 +399,26 @@ impl StatDelta {
             direction: self.direction,
             tone: self.tone,
             unit: self.unit,
+            label: self.label.clone(),
         })
     }
+}
+
+/// `$defs/delta` `label` (D64): 1 to 60 code points, not blank, no control character and no
+/// line or paragraph separator.
+fn check_delta_label(label: &str) -> Result<(), InvalidDashboard> {
+    let count = label.chars().count();
+    // JavaScript `\s` (the schema's blank test) also covers U+FEFF.
+    let blank = label.chars().all(|c| c.is_whitespace() || c == '\u{feff}');
+    let breaks = label
+        .chars()
+        .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'));
+    if !(1..=60).contains(&count) || blank || breaks {
+        return Err(invalid(
+            "a delta `label` is one line of 1 to 60 characters, not blank",
+        ));
+    }
+    Ok(())
 }
 
 /// A delta on its own, outside a stat: the number rule applies.
@@ -404,6 +439,8 @@ struct DeltaIn {
     tone: Option<Tone>,
     #[serde(default)]
     unit: Option<DeltaUnit>,
+    #[serde(default)]
+    label: Option<String>,
 }
 
 /// What a delta's magnitude must look like.
@@ -460,6 +497,7 @@ impl DeltaIn {
             direction: self.direction,
             tone: self.tone,
             unit: self.unit,
+            label: self.label,
         };
         delta.check()?;
         Ok(delta)

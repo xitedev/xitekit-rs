@@ -1,6 +1,6 @@
 # laravel-rust gaps
 
-Where laravel-rust 0.2.0 and the xitekit contract (spec 0.5.0-alpha.5 at commit a60d884, renderer `xitekit-vue`) don't
+Where laravel-rust 0.2.0 and the xitekit contract (spec 0.5.0-alpha.7 at commit 5ef95eb, renderer `xitekit-vue`) don't
 line up, and what this repository does about each. Evidence paths are inside the published crates
 (`~/.cargo/registry/src/index.crates.io-*/<crate>-0.2.0/src/...`), as `file:line`.
 

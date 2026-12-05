@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.5.0-alpha.5/schema/dashboard.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.5.0-alpha.7/schema/dashboard.schema.json",
   "title": "Dashboard",
   "description": "Dashboard page (`kind: \"dashboard\"`, docs/dashboard.md): a page payload like `table` and `form`, holding an ordered list of widgets. A widget the actor may not see is absent, never flagged; an empty `widgets` list is valid. There is no access key on the wire. Widget ids are unique within the page, and so are the `table.id` values of embedded tables; every `span` is <= `grid.cols` (12 without `grid`). `check:schema` checks these rules, which JSON Schema cannot express.",
   "type": "object",
@@ -539,7 +539,7 @@
     },
     "delta": {
       "title": "StatDelta",
-      "description": "Change against a comparison period chosen by the server. `value` is the magnitude, never negative; the sign is `direction`. It follows the value rule of the stat (D19): a non-negative safe integer or non-negative canonical decimal string, or, for a money stat without `unit`, a non-negative money amount string at the canonical currency scale (`\"430.00\"` USD). With `unit: \"percent\"` the value is a percentage (`\"12.5\"` is 12.5 %); without `unit` it is in the unit of the stat value. `up` and `down` need a non-zero magnitude; `flat` may carry a small non-zero change the server considers negligible. `tone` says whether the change is good or bad and is independent of `direction` (rising costs are `up` and `danger`); without it the tone is `neutral`. Tone `danger` corresponds to notification `type: \"error\"`.",
+      "description": "Change against a comparison period chosen by the server. `value` is the magnitude, never negative; the sign is `direction`. It follows the value rule of the stat (D19): a non-negative safe integer or non-negative canonical decimal string, or, for a money stat without `unit`, a non-negative money amount string at the canonical currency scale (`\"430.00\"` USD). With `unit: \"percent\"` the value is a percentage (`\"12.5\"` is 12.5 %); without `unit` it is in the unit of the stat value. `up` and `down` need a non-zero magnitude; `flat` may carry a small non-zero change the server considers negligible. `tone` says whether the change is good or bad and is independent of `direction` (rising costs are `up` and `danger`); without it the tone is `neutral`. Tone `danger` corresponds to notification `type: \"error\"`. A server MAY name the comparison period in `label` (\"vs last month\"); when the period is not obvious it SHOULD name it there or in the stat `label` (D64).",
       "type": "object",
       "required": [
         "value",
@@ -562,6 +562,20 @@
         "unit": {
           "enum": [
             "percent"
+          ]
+        },
+        "label": {
+          "description": "Comparison period (D64): server-localized plain text on one line, 1 to 60 code points, not blank, no control characters, naming the period only (no figures; the client formats figures, D19). Rendered escaped as visible text after the change, read once, in the order direction, change, `label`; never only in a tooltip, wrapped rather than cut.",
+          "allOf": [
+            {
+              "$ref": "common.schema.json#/$defs/plainText"
+            },
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60,
+              "pattern": "^(?=[\\s\\S]*\\S)[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+$"
+            }
           ]
         }
       },

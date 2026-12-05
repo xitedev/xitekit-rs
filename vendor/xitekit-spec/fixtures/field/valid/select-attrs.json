@@ -1,0 +1,20 @@
+{
+  "attrs": {
+    "aria-description": "Only published posts are visible",
+    "data-test": "status",
+    "title": "Publication status"
+  },
+  "label": "Status",
+  "name": "status",
+  "options": [
+    {
+      "label": "Draft",
+      "value": "draft"
+    },
+    {
+      "label": "Published",
+      "value": "published"
+    }
+  ],
+  "type": "select"
+}

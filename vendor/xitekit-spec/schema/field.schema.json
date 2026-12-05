@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.5.0-alpha.5/schema/field.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.5.0-alpha.7/schema/field.schema.json",
   "title": "Field",
   "description": "Field primitive (FieldSpec, §4.1, §8.12, §8.15). `type` selects the registered client component. A field the actor may not see is absent from the form; a view-only field is `readonly: true`; a masked field carries the mask string in `values` and any value sent for it is ignored on save (§6a.6). `visible: false` (the result of displayIf) means the field is neither validated nor saved.",
   "oneOf": [
@@ -370,7 +370,7 @@
     },
     "select": {
       "title": "SelectField",
-      "description": "Select field. The value of a `multiple` select is always an array, `[]` when nothing is chosen (also when the field is not `nullable`; a server validates any minimum); a single select holds one option `value`, and a `nullable` one clears to `null` (a non-nullable single select has no clear control). A value that is not one of the `options` (exact JSON value: `\"1\"` is not `1`) SHOULD NOT be sent; a renderer shows the placeholder, keeps and sends back such a single value unchanged until the user picks one, and drops outside values from a list when the user changes the selection. `attrs` has no defined effect on a select in this version; a renderer MAY ignore it (open question 19). D45.",
+      "description": "Select field. The value of a `multiple` select is always an array, `[]` when nothing is chosen (also when the field is not `nullable`; a server validates any minimum); a single select holds one option `value`, and a `nullable` one clears to `null` (a non-nullable single select has no clear control). A value that is not one of the `options` (exact JSON value: `\"1\"` is not `1`) SHOULD NOT be sent; a renderer shows the placeholder, keeps and sends back such a single value unchanged until the user picks one, and drops outside values from a list when the user changes the selection. From `attrs` a renderer MAY bind, on the element that holds focus while the menu is closed, only plain `aria-*` names (not the combobox state, the accessible name or id references), `data-*` names other than the reserved `data-xk-*`, and `title`; every other name is ignored, and nothing is bound on a field with `masked: true` (D63). D45.",
       "type": "object",
       "required": [
         "options"
@@ -404,7 +404,7 @@
     },
     "asyncSelect": {
       "title": "AsyncSelectField",
-      "description": "Options loaded from `GET {endpoint}/options/{source.options}` (exactly `endpoint + \"/options/\" + encodeURIComponent(String(source.options))`; the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`; D25). `selected` carries labels for the current value.",
+      "description": "Options loaded from `GET {endpoint}/options/{source.options}` (exactly `endpoint + \"/options/\" + encodeURIComponent(String(source.options))`; the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`; D25). `selected` carries labels for the current value. `attrs` as on a `select` (D63).",
       "type": "object",
       "required": [
         "source"

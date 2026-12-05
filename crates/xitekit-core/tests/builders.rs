@@ -3987,3 +3987,47 @@ fn string_list_fields_follow_d60() {
     labelled.add_label = Some("Add".into());
     assert!(serde_json::to_value(&labelled).is_err());
 }
+
+/// D64: a stat delta may carry the comparison period as one line of 1 to 60 code points.
+#[test]
+fn delta_labels_follow_d64() {
+    use xitekit_core::{StatContent, StatWidgetResponse};
+
+    let delta = StatDelta::up(Decimal::new(5, 1))
+        .percent()
+        .label("vs last month");
+    let stat =
+        Widget::stat("conversion", "Conversion rate", Decimal::new(375, 2)).delta(delta.clone());
+    let json = to_json(&stat);
+    assert_eq!(json, fixture("dashboard/defs/stat/valid/delta-label.json"));
+    assert_valid("dashboard", Some("stat"), &json);
+    let lazy: StatWidgetResponse = StatContent::number(Decimal::new(375, 2)).delta(
+        StatDelta::down(Decimal::new(5, 1))
+            .percent()
+            .tone(Tone::Danger)
+            .label("vs same day last week"),
+    );
+    assert_eq!(
+        to_json(&lazy),
+        fixture("dashboard/defs/statWidgetResponse/valid/delta-label.json")
+    );
+    assert!(serde_json::to_value(StatDelta::flat(Decimal::ZERO).label("x".repeat(60))).is_ok());
+    for label in [
+        String::new(),
+        "   ".into(),
+        "\u{feff}".into(),
+        "x".repeat(61),
+        "vs last\nmonth".into(),
+        "vs last\u{2028}month".into(),
+    ] {
+        let delta = StatDelta::flat(Decimal::ZERO).label(label.clone());
+        assert!(serde_json::to_value(&delta).is_err(), "{label:?}");
+    }
+    let read = |label: &str| {
+        serde_json::from_value::<StatDelta>(json!({"value": 1, "direction": "up", "label": label}))
+            .is_ok()
+    };
+    assert!(read("vs last week"));
+    assert!(!read(""));
+    assert!(!read("a\tb"));
+}
