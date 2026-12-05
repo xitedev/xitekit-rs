@@ -641,6 +641,18 @@ pub fn new_item_form() -> Form {
     Form::new("admin.item", NEW_ITEM_ENDPOINT)
         .title("New item")
         .field(Field::text("name").label("Name").required())
+        .field(Field::async_select("brand_id", "brand").label("Brand"))
+        .field(
+            Field::money("price", Currency::UAH)
+                .label("Price")
+                .min(Money::new(Decimal::new(0, 2), Currency::UAH).expect("zero kopiykas")),
+        )
+        .field(Field::date("listed_on").label("Listed on"))
+        .field(
+            Field::phone("supplier_phone")
+                .label("Supplier phone")
+                .country("UA"),
+        )
         .page(
             FormPage::new()
                 .breadcrumbs([
@@ -655,6 +667,31 @@ pub fn new_item_form() -> Form {
 pub async fn new_item(Authenticated(user): Authenticated<User>) -> laravel::Result<inertia::Page> {
     user.authorize(ItemPolicy::manage, ()).await?;
     Ok(render(Page::form(new_item_form())))
+}
+
+/// Synthetic brands for the `brand_id` options.
+const BRANDS: &[(i64, &str)] = &[(1, "Acme"), (2, "Globex"), (3, "Initech")];
+
+/// `GET /_xk/form/admin.item/options/{name}`: the options of the new-item form's
+/// `async_select` fields. `field_options` answers 400 without `X-Xitekit: 1` and 404 for a name
+/// that is not a field's options; then the policy (403). Values of dependent fields would come
+/// as `values[name]=..` (`query.values`).
+pub async fn new_item_options(
+    Authenticated(user): Authenticated<User>,
+    Params(name): Params<String>,
+    request: Request,
+) -> laravel::Result<Json<xitekit_core::OptionsResponse>> {
+    let form = new_item_form();
+    let (_field, query) = xitekit_laravel_rust::field_options(&request, &form, &name)?;
+    user.authorize(ItemPolicy::manage, ()).await?;
+    let term = query.search.as_deref().unwrap_or_default().to_lowercase();
+    let limit = usize::try_from(query.limit()).unwrap_or(usize::MAX);
+    let brands = BRANDS
+        .iter()
+        .filter(|(_, label)| label.to_lowercase().contains(&term))
+        .take(limit)
+        .map(|(id, label)| xitekit_core::SelectOption::new(*id, *label));
+    Ok(Json(xitekit_core::OptionsResponse::last(brands)))
 }
 
 /// The new-item input; the policy runs before the input is validated (403 before 422).

@@ -100,7 +100,7 @@ pub use envelope::Envelope;
 pub use error::{
     ErrorBody, ValidationError, forbidden, join_messages, not_found, validation_error,
 };
-pub use field::{BooleanVariant, Field, FieldType, InputType};
+pub use field::{BooleanVariant, Bound, DateMode, Field, FieldType, InputType};
 pub use filter::{
     Filter, FilterEnum, FilterShape, FilterState, FilterStrategy, FilterType, OptionsSource,
 };

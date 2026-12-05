@@ -242,14 +242,7 @@ const DEFERRED: &[(&str, &str)] = &[
     ("column/valid/relation-many.json", "column type `relation`"),
     ("column/valid/relation-one.json", "column type `relation`"),
     ("column/valid/stack.json", "column type `stack`"),
-    (
-        "command/valid/bulk.json",
-        "field type `datetime` in bulk fields",
-    ),
-    ("field/valid/async-select.json", "field type `async_select`"),
     ("field/valid/component.json", "field type `component`"),
-    ("field/valid/datetime.json", "field type `datetime`"),
-    ("field/valid/dependent.json", "field type `async_select`"),
     ("field/valid/file.json", "field type `file`"),
     ("field/valid/key-value.json", "field type `key_value`"),
     ("field/valid/markdown.json", "field type `markdown`"),
@@ -257,27 +250,10 @@ const DEFERRED: &[(&str, &str)] = &[
         "field/valid/media-gallery.json",
         "field type `media_gallery`",
     ),
-    ("field/valid/money.json", "field type `money`"),
-    ("field/valid/phone-masked.json", "field type `phone`"),
-    ("field/valid/phone.json", "field type `phone`"),
     ("field/valid/rich-text.json", "field type `rich_text`"),
     ("field/valid/tags.json", "field type `tags`"),
     ("field/valid/text-list.json", "field type `text_list`"),
-    ("field/valid/time.json", "field type `time`"),
-    ("form/valid/drawer.json", "field type `async_select`"),
-    ("form/valid/with-model.json", "field type `async_select`"),
-    (
-        "form/valid/model-string-large-id.json",
-        "field types `async_select`, `money`, `phone`",
-    ),
-    (
-        "form/valid/create.json",
-        "field types `async_select`, `money`, `phone`",
-    ),
-    (
-        "table/valid/full.json",
-        "column types `media`, `relation`; field type `datetime`",
-    ),
+    ("table/valid/full.json", "column types `media`, `relation`"),
 ];
 
 /// Fixtures that must round-trip here: the spec's `REQUIRED_FIXTURES`

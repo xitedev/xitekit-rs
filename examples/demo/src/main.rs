@@ -183,6 +183,10 @@ fn web(route: &mut Router) {
         route.get(pages::ITEMS_PAGE, pages::admin_items);
         route.get(pages::NEW_ITEM_PAGE, pages::new_item);
         route.get("/admin/items/{id}", pages::show_item);
+        route.get(
+            "/_xk/form/admin.item/options/{name}",
+            pages::new_item_options,
+        );
         route.post("/_xk/items/{id}/buttons/{key}", pages::item_button);
         route.get("/_xk/items/{id}/widgets/views", pages::item_views);
         route.get("/profile", pages::show_profile);

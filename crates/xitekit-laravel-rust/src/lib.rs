@@ -401,6 +401,29 @@ pub fn filter_options<'t>(
     Ok((filter, query))
 }
 
+/// The request of an `async_select` field's options, `GET {endpoint}/options/{name}` of a form
+/// (D25), read as [`filter_options`] reads a filter's: `400` without `X-Xitekit: 1`, `404` for a
+/// `name` that is not the options of a field the actor is sent
+/// ([`xitekit_core::Form::options_field`]). The values of the fields it depends on (`dependsOn`)
+/// come as `values[name]=..` in [`xitekit_core::OptionsRequest::values`]; scope the options by
+/// them, and never trust them beyond that (re-check them on save).
+///
+/// # Errors
+///
+/// `400` without the header, `404` for an options name the actor is not sent.
+pub fn field_options<'f>(
+    request: &Request,
+    form: &'f xitekit_core::Form,
+    name: &str,
+) -> laravel::Result<(&'f xitekit_core::Field, xitekit_core::OptionsRequest)> {
+    if request.header(XITEKIT_HEADER).map(str::trim) != Some("1") {
+        return Err(laravel::abort_with(400, "Bad Request"));
+    }
+    let field = form.options_field(name).ok_or_else(not_found)?;
+    let query = xitekit_core::OptionsRequest::parse(request.uri().query().unwrap_or_default());
+    Ok((field, query))
+}
+
 /// The body of `POST {endpoint}/reorder` of a table with `sortableRows` (D34,
 /// `table.schema.json#/$defs/reorderRequest`), read in the order of D52:
 ///
