@@ -1,6 +1,6 @@
 # Backlog
 
-Self-sufficient briefs for work that has not started yet. Paste one task into Claude Code (or follow it yourself). Do not treat this file as permission to merge, tag, or publish.
+Self-sufficient briefs for xitekit work. Finished briefs stay for history and carry a **Status** line; open work is in the task index. Paste one task into Claude Code (or follow it yourself). Do not treat this file as permission to merge, tag, or publish.
 
 Related repositories: [xitekit-spec](https://github.com/xitedev/xitekit-spec), [xitekit-vue](https://github.com/xitedev/xitekit-vue). Framework gaps: [`laravel-rust-gaps.md`](laravel-rust-gaps.md). Consumer setup: [`consumer-setup.md`](consumer-setup.md).
 
@@ -17,11 +17,12 @@ repin onto 0.5.0-alpha.0 with detail pages and typed and lazy stats (XIT-095, D5
 (XIT-089), RS-8 column types `relation`, `media`, `stack`, `component` and field types
 `rich_text`, `markdown`, `key_value`, `file`, `media_gallery`, `component` (XIT-092), and the
 repin onto 0.5.0-alpha.2 with D58 options values and D59 modal load and save (XIT-098). Next:
-`tags` / `text_list` (XIT-111) once spec Q18 (XIT-099, D60) merges. Re-read `origin/main` and the pinned vendor before starting.
+`tags` / `text_list` (XIT-111): spec D60 merged (0.5.0-alpha.3, `2d2743e`), so it can start with a
+repin from 0.5.0-alpha.2 to 0.5.0-alpha.3. Re-read `origin/main` and the pinned vendor before starting.
 
 ## How to run a task
 
-1. Take **one** task from the index, or the RS-1..RS-5 cluster as a single PR if the owner wants one id for the launch helpers (they do not depend on each other). If `Can start` is not "now", wait.
+1. Take **one** open task from the index. If `Can start` is not "now", wait.
 2. Get a task id before you start. The coordinator issues the next free `XIT-NNN` and records it in the register in [xitedev/tasks](https://github.com/xitedev/tasks) (`REGISTER.md`). **Do not invent an `XIT-NNN`.**
 3. Branch from a fresh `origin/main`: `xit-NNN-short-slug`.
 4. Open a pull request titled `[XIT-NNN] …` (English body: What / Why / How verified / Deferred / Open questions). No private names, no AI trailers. Say "a downstream app", never a private application name.
@@ -73,15 +74,17 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-5 | Document `PageForm::on_throttle` against D27 (`email` on `auth.*`) | P1 | None | Done (XIT-079) |
 | RS-6 | Repin to D35+ and implement the library side | P0 | XIT-077 merged | Done (XIT-086) |
 | RS-7 | Protocol helpers for selection, bulk actions, and reveal | P2 | Spec already has the shapes. D35+ may refine statuses; follow the merged rule if it has landed. | Done (XIT-084) |
-| RS-8 | Remaining field and column types | P2 | Some field types wait on later spec work (`tags` / `text_list` = Q18) | Done except `tags` / `text_list` (XIT-089, XIT-092; `tags` / `text_list` = XIT-111) |
+| RS-8 | Remaining field and column types | P2 | `tags` / `text_list` need the repin to spec 0.5.0-alpha.3 (D60) | Done except `tags` / `text_list` (XIT-089, XIT-092; `tags` / `text_list` = XIT-111) |
 
-Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 now; RS-6 after the spec). **P1** is documentation. **P2** can wait.
+Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation. **P2** can wait.
 
-RS-1..RS-5 may be one PR if the owner issues a single id for "launch helpers".
+RS-1..RS-5 shipped as one PR (XIT-079).
 
 ---
 
 ## RS-1 — Re-export `rust_decimal` from `xitekit-core`
+
+> **Status:** Done (XIT-079, rs#6). The brief below is kept as written.
 
 - **Priority:** P0
 - **Dependencies:** None.
@@ -117,6 +120,8 @@ Follow the process and checklist at the top of this file.
 ---
 
 ## RS-2 — `PageForm` analogue of `saves` for a row command's JSON answer
+
+> **Status:** Done (XIT-079, rs#6). The brief below is kept as written.
 
 - **Priority:** P0
 - **Dependencies:** None to start. If XIT-077 has merged, follow its rule for a command's JSON body (proposed around D40 / D46). If not, keep `buttonResponse` as it is today (`redirect`, `notify`) and list any remainder as a question.
@@ -159,6 +164,8 @@ Follow the process and checklist at the top of this file.
 
 ## RS-3 — Select filter options from a Rust enum
 
+> **Status:** Done (XIT-079, rs#6). The brief below is kept as written.
+
 - **Priority:** P0
 - **Dependencies:** None.
 - **Can start:** Now.
@@ -199,6 +206,8 @@ Follow the process and checklist at the top of this file.
 
 ## RS-4 — Fixed-sort API for a lazy table widget
 
+> **Status:** Done (XIT-079, rs#6). The brief below is kept as written.
+
 - **Priority:** P0
 - **Dependencies:** None. The spec already defines this on the wire: `table.sort.default` plus `features.sort: false` (client `sort` is ignored as `disabled`). This task is a library API so an application does not mutate `query.sort` after `table_widget_query`.
 - **Can start:** Now.
@@ -237,6 +246,8 @@ Follow the process and checklist at the top of this file.
 
 ## RS-5 — Document `PageForm::on_throttle` against D27
 
+> **Status:** Done (XIT-079, rs#6). The brief below is kept as written.
+
 - **Priority:** P1
 - **Dependencies:** None.
 - **Can start:** Now.
@@ -271,6 +282,8 @@ Follow the process and checklist at the top of this file.
 ---
 
 ## RS-6 — Repin to D35+ and implement the library side
+
+> **Status:** Done (XIT-086, rs#8). The brief below is kept as written.
 
 - **Priority:** P0
 - **Dependencies:** XIT-077 merged on xitekit-spec `main`.
@@ -323,6 +336,8 @@ Follow the process and checklist at the top of this file.
 
 ## RS-7 — Protocol helpers for selection, bulk actions, and reveal
 
+> **Status:** Done (XIT-084, rs#7). The brief below is kept as written.
+
 - **Priority:** P2
 - **Dependencies:** Spec already defines the request and response types. If D35+ has merged, follow any new status / header rules.
 - **Can start:** Now (or after RS-6 if you want one pin).
@@ -360,6 +375,8 @@ Follow the process and checklist at the top of this file. Item 3 of the checklis
 ---
 
 ## RS-8 — Remaining field and column types
+
+> **Status:** Partly done (XIT-089 rs#11, XIT-092 rs#12); open: `tags` / `text_list` (XIT-111). The brief below is kept as written.
 
 - **Priority:** P2
 - **Dependencies:** `tags` / `text_list` wait on spec Q18. Reading an unknown type today fails instead of dropping keys — keep that fail-closed rule while adding support.
