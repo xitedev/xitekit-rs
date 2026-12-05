@@ -515,8 +515,16 @@ impl Filter {
                 return Some(format!("filter `{name}`: {problem}"));
             }
         }
-        if let Some(problem) = self.default.as_ref().and_then(FilterValue::problem) {
-            return Some(format!("filter `{name}`: `default`: {problem}"));
+        if let Some(default) = &self.default {
+            if let Some(problem) = default.problem() {
+                return Some(format!("filter `{name}`: `default`: {problem}"));
+            }
+            // D36: a value the query string could carry for this filter, type included.
+            if crate::query::value_input(self, default).is_none() {
+                return Some(format!(
+                    "filter `{name}`: `default` is not a valid value of this filter (D36)"
+                ));
+            }
         }
         None
     }

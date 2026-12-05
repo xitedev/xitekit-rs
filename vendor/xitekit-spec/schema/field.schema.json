@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.3.0-alpha.1/schema/field.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.3.0-alpha.2/schema/field.schema.json",
   "title": "Field",
   "description": "Field primitive (FieldSpec, §4.1, §8.12, §8.15). `type` selects the registered client component. A field the actor may not see is absent from the form; a view-only field is `readonly: true`; a masked field carries the mask string in `values` and any value sent for it is ignored on save (§6a.6). `visible: false` (the result of displayIf) means the field is neither validated nor saved.",
   "oneOf": [
@@ -210,7 +210,7 @@
           ]
         },
         "autocomplete": {
-          "description": "Explicit HTML autocomplete token (§8.6), e.g. `username`, `current-password`, `new-password`, `one-time-code`, `off`.",
+          "description": "Optional explicit HTML autocomplete token (§8.6), e.g. `username`, `current-password`, `new-password`, `one-time-code`, `off`. The server is not required to send it. A renderer SHOULD set `autocomplete=\"current-password\"` itself on the password input named `current_password` when the field has no `autocomplete`. If the field named `current_password` does send `autocomplete`, it MUST be `current-password` (D51). Label rows match the value on the wire, not a value the renderer fills in.",
           "type": "string",
           "pattern": "^[a-z0-9 -]+$"
         }
@@ -370,6 +370,7 @@
     },
     "select": {
       "title": "SelectField",
+      "description": "Select field. The value of a `multiple` select is always an array, `[]` when nothing is chosen (also when the field is not `nullable`; a server validates any minimum); a single select holds one option `value`, and a `nullable` one clears to `null` (a non-nullable single select has no clear control). A value that is not one of the `options` (exact JSON value: `\"1\"` is not `1`) SHOULD NOT be sent; a renderer shows the placeholder, keeps and sends back such a single value unchanged until the user picks one, and drops outside values from a list when the user changes the selection. `attrs` has no defined effect on a select in this version; a renderer MAY ignore it (open question 19). D45.",
       "type": "object",
       "required": [
         "options"

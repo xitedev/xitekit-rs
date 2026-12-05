@@ -762,9 +762,31 @@ async fn the_items_table_applies_its_query_and_reports_the_rest() {
         "&perPage=%2B25&perPage=0"
     ))
     .await;
-    // The table offers page sizes, so a size it does not offer is the default (not reported).
+    // A size the table does not offer is the default, reported as `not_allowed` with its value
+    // (D42).
     assert_eq!(sizes["meta"]["perPage"], 25);
-    assert_eq!(sizes["meta"]["ignored"], json!([]));
+    let ignored: Vec<(&str, &str)> = sizes["meta"]["ignored"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| {
+            assert_eq!(entry["param"], "perPage");
+            (
+                entry["value"].as_str().unwrap(),
+                entry["reason"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        ignored,
+        [
+            ("9007199254740992", "not_allowed"),
+            ("18446744073709551615", "not_allowed"),
+            ("18446744073709551616", "not_allowed"),
+            ("+25", "not_allowed"),
+            ("0", "not_allowed"),
+        ]
+    );
     let ten = data("perPage=10").await;
     assert_eq!(
         (
@@ -1304,23 +1326,47 @@ async fn the_items_table_filters_and_answers_invalid_values_with_422() {
             "Item: invalid value.",
         ),
     ] {
-        let body = json!({"errors": {key: [message]}});
-        // A partial reload of the table (Inertia) and a JSON client get the same 422.
+        // D48: a partial reload of the table (Inertia) gets the page: the bad filter dropped,
+        // its message in `props.errors`, one string, and no 422.
         let inertia = inertia_headers(app.get(uri(query)))
             .acting_as(&admin)
             .header("X-Inertia-Partial-Component", "Xitekit")
             .header("X-Inertia-Partial-Data", "data")
             .await;
-        inertia.assert_status(422).assert_exact_json(body.clone());
-        assert!(inertia.headers().get("x-inertia").is_none());
+        inertia.assert_ok();
+        let partial = inertia.json();
+        assert_eq!(partial["props"]["errors"], json!({key: message}), "{query}");
+        assert!(
+            partial["props"]["data"]["meta"]["filters"]
+                .as_object()
+                .unwrap()
+                .is_empty()
+        );
+        support::assert_valid("page", Some("partialProps"), &partial["props"]);
+        // A full visit too.
+        let full = inertia_headers(app.get(uri(query))).acting_as(&admin).await;
+        full.assert_ok();
+        let page = full.json();
+        support::assert_valid("page", None, &page);
+        assert_eq!(page["props"]["errors"], json!({key: message}), "{query}");
+        // A plain-JSON client (`X-Xitekit: 1`) keeps the 422 of S9.
         let json_client = app
             .get(uri(query))
             .acting_as(&admin)
             .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
             .await;
-        json_client.assert_status(422).assert_exact_json(body);
+        json_client
+            .assert_status(422)
+            .assert_exact_json(json!({"errors": {key: [message]}}));
         support::assert_valid("validation-error", None, &json_client.json());
     }
+    // The next visit without a bad value has no errors (stateless, nothing flashed).
+    let clean = inertia_headers(app.get(uri("sort=name")))
+        .acting_as(&admin)
+        .await;
+    clean.assert_ok();
+    assert_eq!(clean.json()["props"]["errors"], json!({}));
     // A search term loses its control characters: `%00beta` searches `beta`.
     let cleaned = inertia_headers(app.get(uri("search=%00beta%00")))
         .acting_as(&admin)
@@ -1334,6 +1380,7 @@ async fn the_items_table_filters_and_answers_invalid_values_with_422() {
     app.get(uri("filter%5Bprice%5D%5Bfrom%5D=abc"))
         .acting_as(&viewer)
         .header("Accept", "application/json")
+        .header("X-Xitekit", "1")
         .await
         .assert_status(403);
 }

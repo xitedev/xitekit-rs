@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.3.0-alpha.1/schema/selection.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.3.0-alpha.2/schema/selection.schema.json",
   "title": "Selection",
   "description": "Server-side selection state (§3, §8.3.1), scoped by table id and actor, never by Referer. Response of `POST {endpoint}/selection` (exactly `endpoint + \"/selection\"`, D25) and `meta.selection`. Keys outside the actor scope are dropped; `all` selects within the scope and the current filters.",
   "type": "object",

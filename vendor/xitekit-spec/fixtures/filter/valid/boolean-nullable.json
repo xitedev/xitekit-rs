@@ -1,0 +1,8 @@
+{
+  "name": "verified",
+  "nullable": true,
+  "state": "scalar",
+  "strategy": "exact",
+  "title": "Verified",
+  "type": "boolean"
+}

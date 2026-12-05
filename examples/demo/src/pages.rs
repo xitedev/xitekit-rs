@@ -313,8 +313,10 @@ pub async fn top_items(
 /// `GET /admin/items`: the items table page, behind the `manage` policy (403 for the viewer).
 /// It applies the table query (`?page=2&perPage=10&sort=name&search=beta&search[name]=..&
 /// filter[status][]=draft&filter[price][from]=10`) with the library's [`TableQuery`], lists what
-/// it drops in `meta.ignored`, and answers an invalid filter value with 422 (`filter.price.from`;
-/// `table_query_errors` renders it).
+/// it drops in `meta.ignored`, and answers an invalid filter value by client (D48): an Inertia
+/// visit or a document request gets the page with the bad filter dropped and its message in
+/// `props.errors` (`filter.price.from`), a plain-JSON client (`X-Xitekit: 1`) a 422
+/// (`table_query_errors` renders it).
 pub async fn admin_items(
     Authenticated(user): Authenticated<User>,
     request: Request,
@@ -332,7 +334,11 @@ pub async fn admin_items(
             Breadcrumb::new("Items"),
         ])
         .back(Back::new("/dashboard"));
-    Ok(render(Page::table(table, data).chrome(chrome)))
+    Ok(render(
+        Page::table(table, data)
+            .filter_errors(&query)
+            .chrome(chrome),
+    ))
 }
 
 /// A demo item (synthetic).

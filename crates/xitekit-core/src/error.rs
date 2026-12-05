@@ -210,7 +210,16 @@ pub(crate) fn is_error_key(key: &str) -> bool {
                 || (region.len() == 2 && region.bytes().all(|b| b.is_ascii_uppercase())))
             && (part.contains('-') == !region.is_empty())
     };
+    // The first segment may carry `-`, so a command key such as `mark-paid` can (D40).
+    let first = |part: &str| {
+        part.bytes()
+            .next()
+            .is_some_and(|b| b.is_ascii_alphabetic() || b == b'_')
+            && part
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    };
     let mut parts = key.split('.');
-    parts.next().is_some_and(identifier)
+    parts.next().is_some_and(first)
         && parts.all(|part| identifier(part) || index(part) || locale(part))
 }

@@ -312,6 +312,15 @@ const REQUIRED_ROUNDTRIP: &[&str] = &[
     "common/defs/errorBody/valid/too-many-attempts.json",
     "table/defs/reorderRequest/valid/order.json",
     "table/defs/reorderRequest/valid/up.json",
+    // Spec 0.3.0-alpha.2 (D35–D53).
+    "filter/valid/boolean-default.json",
+    "filter/valid/boolean-nullable.json",
+    "table-data/valid/typed-filters.json",
+    "validation-error/valid/command-key.json",
+    "validation-error/valid/row-key.json",
+    "page/valid/table-command-error.json",
+    "page/valid/partial-data-with-filter-errors.json",
+    "command/valid/global-action.json",
 ];
 
 #[test]

@@ -2,6 +2,59 @@
 
 ## [Unreleased]
 
+### Behaviour to adopt (spec 0.3.0-alpha.2, D35–D53)
+
+- **Repin** to xitekit-spec `0.3.0-alpha.2` at `9603f1f` (`spec.lock`, `vendor/xitekit-spec/`,
+  `SPEC_VERSION`). The new fixtures round-trip (`filter/valid/boolean-{default,nullable}.json`,
+  `table-data/valid/typed-filters.json`, `validation-error/valid/{command-key,row-key}.json`,
+  `page/valid/{table-command-error,partial-data-with-filter-errors}.json`,
+  `command/valid/global-action.json`), and the required access cases
+  `access/table-query-rules`, `access/reorder-invalid` and `access/rate-limited-submit` run in
+  the tests.
+- **D36, filter defaults are applied.** A filter's `default` applies when the query has no
+  `filter[x]` parameter of any shape (page tables, and widget tables with `features.filters`
+  on) and shows in `meta.filters`; a blank `filter[x]=` clears it. A `default` that is not a
+  valid value of its filter (type included: `"3"` for an option `3`, a scalar on a `multiple`
+  filter, an untrimmed text) now fails `Filter::problem`, so the schema never serializes.
+- **D37, blank values of any shape.** A blank parameter is no value whatever its shape, also a
+  shape the filter does not take (`filter[flag][]=` on a boolean filter is no longer a 422).
+- **D42, `perPage`.** A size the table does not offer falls back to `perPage` and is listed in
+  `meta.ignored` as `{param: "perPage", value, reason: "not_allowed"}` (it was silent). On a
+  table without `perPageOptions` every `perPage`, the table's own size included, is
+  `disabled`. **Options request:** `limit` above 100 is 100 (it was the default 20).
+- **D48, table queries by client.** `table_query` reads the client class
+  (`ClientClass::of`: `X-Inertia: true`, else `X-Xitekit: 1`, else a document request). An
+  Inertia visit (full or partial) or a document request with an invalid filter value now gets
+  the page: the filter dropped, listed in `TableQuery::invalid`, sent with
+  `Page::filter_errors(&query)` as `props.errors` (one string per Q7 key, this response only).
+  Only a plain-JSON client still gets the 422 (before, every client did). Handlers add
+  `.filter_errors(&query)` to their table page.
+- **D52, reorder.** `reorder_request` reads the body before the table's `sortableRows`: a broken
+  body is `400 {message}` first, then a table without `sortableRows` is `404`.
+
+### Added (spec 0.3.0-alpha.2)
+
+- `TableQuery::parse_visit`, `TableQuery::invalid`, `InvalidFilters::page_errors` /
+  `page_errors_with`, `Page::filter_errors` (D48).
+- D39 / D40 action calls: `ButtonRequest` (`from_body`: `rowKey`, `return`, other keys
+  ignored, a `return` that is not a `localHref` dropped; `location(page)`: the 303 target),
+  `Table::button_target` (`ButtonTarget::{Row, Global}`, `ButtonRouteError::{NotFound,
+  RowKeyRequired}`). Adapter: `button_request` (400 for a document request, 422 `rowKey`,
+  404), `command_refusal` with `Refusal::{Invalid, Conflict, TooManyAttempts, Forbidden,
+  NotFound}` (an Inertia visit gets 303 back with the message under the command key; 403 and
+  404 are plain JSON for every client), `CommandRefused`, `command_errors`. `command_answer`
+  now lands an Inertia visit on the body's `return` when it is the table page with its query,
+  else on the page's bare path (never the `Referer`).
+- D39: command keys must be unique within `buttons.global`, `buttons.row` and `actions` each
+  (`Table::problem`); one key may be used in two scopes.
+- D40: error keys (`ValidationError`, page `errors`) may carry `-` in the first segment
+  (`mark-paid`).
+- D50: `json_call_errors` renders laravel-rust's `TooManyAttempts` on a plain-JSON call as
+  `429` with `Retry-After` and `{message}` whatever its `Accept`.
+- D51: `IgnoreErrorBag`, global middleware that drops `X-Inertia-Error-Bag`, so `errors` stays
+  flat. The demo installs it and registers `command_errors` and `json_call_errors`.
+- `ClientClass` (D48 client classes).
+
 ### Added
 
 - Selection, bulk runs and reveal (RS-7): `SelectionRequest`, `SelectedRows` (the stored

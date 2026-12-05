@@ -744,6 +744,24 @@ impl Table {
         if let Some(problem) = self.filters_problem(sent) {
             return Some(format!("table `{id}`: {problem}"));
         }
+        // D39: command keys are unique within `buttons.global`, `buttons.row` and `actions`
+        // each; one key may appear in more than one of them.
+        let buttons = self.buttons.as_ref();
+        for (what, list) in [
+            ("`buttons.global`", buttons.and_then(|b| b.global.as_ref())),
+            ("`buttons.row`", buttons.and_then(|b| b.row.as_ref())),
+            ("`actions`", self.actions.as_ref()),
+        ] {
+            let keys: Vec<String> = list
+                .into_iter()
+                .flatten()
+                .filter(|command| command.is_visible())
+                .map(|command| command.key.clone())
+                .collect();
+            if let Some(problem) = crate::serde_util::duplicate(what, &keys) {
+                return Some(format!("table `{id}`: command keys of {problem}"));
+            }
+        }
         let bad_sort = sort.and_then(|sort| {
             sort.allowed
                 .iter()

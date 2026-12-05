@@ -1,0 +1,34 @@
+{
+  "meta": {
+    "filters": {
+      "active": true,
+      "brand": 3,
+      "createdAt": {
+        "from": "2026-01-01",
+        "to": "2026-01-31"
+      },
+      "name": "Alpha",
+      "owner": "12",
+      "qty": {
+        "from": 5,
+        "to": 10
+      },
+      "reviewers": [
+        "12",
+        "15"
+      ]
+    },
+    "ignored": [],
+    "lastPage": 1,
+    "page": 1,
+    "perPage": 25,
+    "search": {
+      "fields": {},
+      "strict": false,
+      "term": ""
+    },
+    "sort": "",
+    "total": 0
+  },
+  "rows": []
+}

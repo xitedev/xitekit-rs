@@ -1,0 +1,27 @@
+{
+  "$v": 1,
+  "actors": [
+    "member"
+  ],
+  "clock": "2026-12-04T12:00:00Z",
+  "contract": [
+    "5",
+    "8.6"
+  ],
+  "description": "profile.password accepts one submit per member within 60 seconds (input.json form.throttle, D47). The first Inertia submit fails validation: 303 to /profile/password, the next visit carries the error. The second Inertia submit is over the limit: 303 to the same page with no Retry-After header, and the next visit carries the throttle message under current_password, the key this form's backend chooses (D26, D27; the text is server text and not compared). A JSON client (X-Xitekit: 1) posting next is over the limit too: 429 with Retry-After: 60 (whole seconds against the frozen clock) and exactly {message}. No submitted password comes back in any answer.",
+  "id": "access/rate-limited-submit",
+  "kind": "scenario",
+  "leaks": [
+    {
+      "actors": [
+        "member"
+      ],
+      "reason": "D20, D26: password values are never echoed back, neither in a throttled answer nor in a message",
+      "values": [
+        "Synthetic-Old-4821"
+      ]
+    }
+  ],
+  "subject": "form",
+  "title": "A rate-limited submit answers 303 without Retry-After to an Inertia visit and 429 with Retry-After to a JSON client"
+}

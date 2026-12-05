@@ -1,4 +1,4 @@
-//! Spec 0.3.0-alpha.1 (decisions D26–D34): the fixtures added since 0.3.0-alpha.0, built with
+//! Spec 0.3.0-alpha.1 (decisions D26–D34; D35–D53 are in `alpha2.rs`): the fixtures added since 0.3.0-alpha.0, built with
 //! the typed builders and compared with the vendored fixture as JSON values (canonical JSON:
 //! key order and whitespace do not count), plus the rules the decisions add.
 

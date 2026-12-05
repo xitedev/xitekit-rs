@@ -227,9 +227,13 @@ fn app_with(options: Option<DemoOptions>) -> laravel::foundation::ApplicationBui
         .with_errors(|errors, _| {
             // Failed submits of page forms: 303 back to the page, no input flashed (D20).
             xitekit_laravel_rust::page_form_errors(errors);
-            // Invalid filter values of a table query: 422 with the validation-error body, for
-            // Inertia visits too (S9).
+            // Invalid filter values of a table query for a plain-JSON client: 422 with the
+            // validation-error body (S9; Inertia visits get the page with `props.errors`, D48).
             xitekit_laravel_rust::table_query_errors(errors);
+            // Refused row and global commands, per client (D40).
+            xitekit_laravel_rust::command_errors(errors);
+            // A rate limit on a plain-JSON call: 429, `Retry-After`, `{message}` (D50).
+            xitekit_laravel_rust::json_call_errors(errors);
         })
         .with_middleware(|middleware, _| {
             // Keep passwords posted as `{values: {password}}` untrimmed (the default global
@@ -239,6 +243,8 @@ fn app_with(options: Option<DemoOptions>) -> laravel::foundation::ApplicationBui
             // so a URL that does not exist gets the same 400 as one that does. Inertia visits
             // (the preset forms' submits) pass.
             middleware.append(RequireXitekitHeader::under(pages::XK_PREFIX));
+            // `errors` stays flat whatever error bag a client names (D51).
+            middleware.append(xitekit_laravel_rust::IgnoreErrorBag);
             middleware.web(|web| {
                 // laravel-rust shares its document head as the prop `head`, which
                 // `page.schema.json` does not allow; this keeps it off xitekit pages. It goes in

@@ -7,9 +7,9 @@ use serde_json::{Value, json};
 use support::{assert_valid, read_json, spec_dir};
 use xitekit_core::Decimal;
 use xitekit_core::{
-    Cell, Column, Date, Filter, FilterInput, FilterValue, IgnoreReason, InvalidFilters,
-    MAX_IGNORED, MAX_LIST_ITEMS, MAX_QUERY_PAIRS, Mask, Page, Pagination, Row, Scalar, SearchSpec,
-    SelectOption, Table, TableData, TableFeatures, TableMeta, TableQuery,
+    Cell, Column, Date, Filter, FilterInput, FilterValue, IgnoreReason, IgnoredParam,
+    InvalidFilters, MAX_IGNORED, MAX_LIST_ITEMS, MAX_QUERY_PAIRS, Mask, Page, Pagination, Row,
+    Scalar, SearchSpec, SelectOption, Table, TableData, TableFeatures, TableMeta, TableQuery,
 };
 
 fn to_json<T: serde::Serialize>(value: &T) -> Value {
@@ -762,26 +762,35 @@ fn hostile_queries_never_panic_and_stay_bounded() {
     );
     assert!(to_json(&parse("page=9007199254740991&perPage=100").unwrap().meta(0)).is_object());
 
-    // perPage: only the table's sizes; another size is the default.
-    for (value, size) in [
-        ("10", 10),
-        ("100", 100),
-        ("50", 25),
-        ("501", 25),
-        ("0", 25),
-        ("x", 25),
+    // perPage: only the table's sizes; another size is the default, reported as `not_allowed`
+    // with its value (D42).
+    for (value, size, ignored) in [
+        ("10", 10, false),
+        ("100", 100, false),
+        ("50", 25, true),
+        ("501", 25, true),
+        ("0", 25, true),
+        ("x", 25, true),
     ] {
         let query = parse(&format!("perPage={value}")).unwrap();
         assert_eq!(query.per_page, size, "{value}");
-        assert!(query.ignored.is_empty());
+        if ignored {
+            assert_eq!(
+                query.ignored,
+                [IgnoredParam::new("perPage", IgnoreReason::NotAllowed).value(value)],
+                "{value}"
+            );
+        } else {
+            assert!(query.ignored.is_empty(), "{value}");
+        }
     }
-    // Without page-size choices, `perPage` is `disabled` unless it is the table's size.
+    // Without page-size choices, any `perPage` is `disabled`, the table's own size included
+    // (D42).
     let plain = Table::new("t").column(Column::text("n")).per_page(25);
-    assert!(
-        TableQuery::parse(&plain, "perPage=25")
-            .unwrap()
-            .ignored
-            .is_empty()
+    let query = TableQuery::parse(&plain, "perPage=25").unwrap();
+    assert_eq!(
+        (query.per_page, query.ignored[0].reason),
+        (25, IgnoreReason::Disabled)
     );
     let query = TableQuery::parse(&plain, "perPage=500").unwrap();
     assert_eq!(
@@ -1069,11 +1078,11 @@ fn options_requests_are_bounded_and_names_resolve_to_sent_filters() {
     assert_valid("options", Some("request"), &to_json(&request));
     for (query, limit) in [
         ("limit=0", 20),
-        ("limit=101", 20),
+        ("limit=101", 100),
         ("limit=-1", 20),
         ("limit=1e2", 20),
         ("limit=100", 100),
-        ("limit=99999999999", 20),
+        ("limit=99999999999", 100),
     ] {
         assert_eq!(OptionsRequest::parse(query).limit(), limit, "{query}");
     }

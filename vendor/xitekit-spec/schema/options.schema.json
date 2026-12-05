@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.3.0-alpha.1/schema/options.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.3.0-alpha.2/schema/options.schema.json",
   "title": "OptionsResponse",
   "description": "Response of `GET {endpoint}/options/{name}` (exactly `endpoint + \"/options/\" + encodeURIComponent(String(name))`; the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`; D25) for async filters and fields. Items are already scoped and authorized for the actor.",
   "type": "object",
@@ -31,7 +31,7 @@
   "$defs": {
     "request": {
       "title": "OptionsRequest",
-      "description": "Query parameters of the options endpoint (§8.14): `GET {endpoint}/options/{name}?search=&limit=&cursor=`. `search` runs the field's SearchSpec, `limit` caps the page, `cursor` is the opaque value from the previous response. The §3/§5 spelling `q=` and `page=` is not part of the contract.",
+      "description": "Query parameters of the options endpoint (§8.14): `GET {endpoint}/options/{name}?search=&limit=&cursor=`. `search` runs the field's SearchSpec, `limit` caps the page, `cursor` is the opaque value from the previous response. The §3/§5 spelling `q=` and `page=` is not part of the contract. The server is lenient and bounded and never answers 422 for these parameters (D42): a `limit` that is not an integer or is below 1 is 20, and one above 100 is 100; a `cursor` longer than 512 characters, malformed or containing a control character is the first page; `search` has each control character replaced with a space, is trimmed and is cut at 255 characters (D41).",
       "type": "object",
       "properties": {
         "search": {

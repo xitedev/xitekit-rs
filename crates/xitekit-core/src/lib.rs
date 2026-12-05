@@ -1,5 +1,5 @@
 //! Serde types and fluent builders for the [xitekit](https://github.com/xitedev/xitekit-spec)
-//! JSON contract, pinned to spec `0.3.0-alpha.1` at commit `2e3f09e` on the spec's `main`
+//! JSON contract, pinned to spec `0.3.0-alpha.2` at commit `9603f1f` on the spec's `main`
 //! (see `spec.lock`).
 //!
 //! The crate has no web-framework dependency. It covers what a backend needs first:
@@ -46,6 +46,7 @@
 
 mod access;
 pub mod auth;
+mod button;
 mod column;
 mod command;
 mod common;
@@ -73,6 +74,7 @@ mod table;
 mod table_data;
 
 pub use access::{Permissions, UnresolvedPermission};
+pub use button::{ButtonRequest, ButtonRouteError, ButtonTarget, InvalidButtonRequest};
 pub use column::{
     Column, ColumnType, Decoration, DecorationPosition, LinkAppearance, TextFormat,
     TextFormatOptions,
@@ -155,4 +157,4 @@ pub use table_data::{
 pub use rust_decimal::{self, Decimal};
 
 /// Spec version these types implement (`spec.lock`).
-pub const SPEC_VERSION: &str = "0.3.0-alpha.1";
+pub const SPEC_VERSION: &str = "0.3.0-alpha.2";

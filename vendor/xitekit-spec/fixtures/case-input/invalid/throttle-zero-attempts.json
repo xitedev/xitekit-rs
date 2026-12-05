@@ -1,0 +1,25 @@
+{
+  "$v": 1,
+  "form": {
+    "endpoint": "/_xk/profile/password",
+    "fields": [
+      {
+        "inputType": "password",
+        "name": "current_password",
+        "type": "text"
+      }
+    ],
+    "id": "profile.password",
+    "mode": "page",
+    "throttle": {
+      "decaySeconds": 60,
+      "maxAttempts": 0
+    },
+    "url": "/profile/password"
+  },
+  "resource": {
+    "key": "id",
+    "name": "users",
+    "table": "users"
+  }
+}

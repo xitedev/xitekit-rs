@@ -1,6 +1,6 @@
 # laravel-rust gaps
 
-Where laravel-rust 0.2.0 and the xitekit contract (spec 0.3.0-alpha.1 at commit 2e3f09e, renderer `xitekit-vue`) don't
+Where laravel-rust 0.2.0 and the xitekit contract (spec 0.3.0-alpha.2 at commit 9603f1f, renderer `xitekit-vue`) don't
 line up, and what this repository does about each. Evidence paths are inside the published crates
 (`~/.cargo/registry/src/index.crates.io-*/<crate>-0.2.0/src/...`), as `file:line`.
 
@@ -361,7 +361,9 @@ line up, and what this repository does about each. Evidence paths are inside the
   mismatch the server answers `409` with `X-Inertia-Location` and the client does a full page
   load; backends document how they compute the version (this section and "Recommended
   configuration" below); tests that act as Inertia clients send it. This 409 is not the save
-  conflict of a form (Q22).
+  conflict of a form (Q22). D53 (0.3.0-alpha.2) adds what laravel-rust already does: a backend
+  without a versioned build treats an absent `X-Inertia-Version` as a match (it counts as `""`),
+  and a versioned one answers 409 to a visit whose header is absent or differs.
 - **What clients must do.** Send the page's `version` as `X-Inertia-Version` on every Inertia
   visit, and answer a `409` with `X-Inertia-Location` by loading that URL in full. A hand-made
   client (a test, `curl`, a `fetch` with `X-Inertia: true`) that leaves the header out gets the
@@ -442,11 +444,21 @@ line up, and what this repository does about each. Evidence paths are inside the
   (`src/validation/invalid_input.rs:198-210`). Neither reaches the renderer as a 422 body.
 - **Why not fixed here.** The rendering is the framework's error handler; an application decides
   per error type with `Errors::render` (`src/errors/mod.rs:215`).
-- **What applications do.** `table_query` raises its own error type, `InvalidTableQuery`, and
-  `xitekit_laravel_rust::table_query_errors(errors)` registers its rendering: `422` with the
-  validation-error body for every client, Inertia visits included. The demo registers it, and
-  `the_items_table_filters_and_answers_invalid_values_with_422` checks the 422 body of an
-  Inertia partial reload and of a JSON call.
+- **The spec.** D48 (0.3.0-alpha.2) settles it the other way: an Inertia visit (full or
+  partial) or a document request of a table page is never answered 422; the page is rendered
+  with the invalid filter dropped and its message in `props.errors`. Only a plain-JSON client
+  (`X-Xitekit: 1`) gets the 422.
+- **What applications do.** `table_query` reads the client class: for a plain-JSON client it
+  raises its own error type, `InvalidTableQuery`, which
+  `xitekit_laravel_rust::table_query_errors(errors)` renders as `422` with the validation-error
+  body whatever the `Accept`; for any other request it returns the query with the invalid
+  filters in `query.invalid`, and the handler sends them with `Page::filter_errors(&query)`.
+  The framework's rendering is no longer reached for these errors. The demo registers it, and
+  `the_items_table_filters_and_answers_invalid_values_with_422` checks the page of a partial
+  reload and of a full visit, and the 422 of a plain-JSON call. The same holds for refused row
+  and global actions (D40): `command_refusal` raises `CommandRefused`, which `command_errors`
+  renders as a 303 back with `props.errors` for an Inertia visit and as plain JSON otherwise
+  (403 and 404 included, never the HTML error page of gap 2).
 
 ## 18. A page prop `errors` replaces the always-prop, so a partial reload leaves it out
 
@@ -469,8 +481,10 @@ line up, and what this repository does about each. Evidence paths are inside the
   one keeps the middleware's always-prop (the flashed bag, or `{}`), so a real bag is never
   overridden. `share` never adds `errors`; an application must not share one either.
   `xitekit_core::Page::partial`, for adapters that build the partial answer themselves, also
-  always includes `errors`. A client that sends `X-Inertia-Error-Bag` gets the bag nested under
-  that name, which `page.schema.json` does not describe; the Vue renderer does not send it.
+  always includes `errors`. A client that sends `X-Inertia-Error-Bag` would get the bag nested
+  under that name, which `page.schema.json` does not describe; D51 (0.3.0-alpha.2) says a server
+  MUST ignore the header on xitekit pages, so the global `IgnoreErrorBag` middleware drops it
+  before the Inertia middleware reads it (`tests/alpha2.rs`, `button_calls_answer_inertia_visits_d40`).
   Tests: `every_inertia_answer_carries_errors_d33` (`tests/decisions.rs`: `{}`, the page's bag
   and a flashed bag on `only: ["data"]`, each validated against
   `page.schema.json#/$defs/partialProps`; with the fix removed the page's bag is missing),

@@ -212,6 +212,19 @@ impl Page {
         self
     }
 
+    /// The filters a page visit dropped for an invalid value ([`TableQuery::invalid`], D48),
+    /// under their Q7 keys with the English message; nothing when there are none. A bag set
+    /// here replaces the one the framework shares for this response.
+    ///
+    /// [`TableQuery::invalid`]: crate::TableQuery::invalid
+    #[must_use]
+    pub fn filter_errors(self, query: &crate::TableQuery) -> Self {
+        match &query.invalid {
+            Some(invalid) => self.errors(invalid.page_errors()),
+            None => self,
+        }
+    }
+
     /// The preset of a form page.
     #[must_use]
     pub fn preset(&self) -> Option<FormPreset> {
@@ -545,10 +558,28 @@ mod tests {
 
     #[test]
     fn error_keys() {
-        for good in ["email", "name.uk", "items.0.qty", "title.pt-BR", "_x.y_1"] {
+        for good in [
+            "email",
+            "name.uk",
+            "items.0.qty",
+            "title.pt-BR",
+            "_x.y_1",
+            "mark-paid",
+            "a-b.c",
+        ] {
             assert!(is_error_key(good), "{good}");
         }
-        for bad in ["", "items[0]", "0.name", "a..b", "a.", "name.pt-br", "a-b"] {
+        for bad in [
+            "",
+            "items[0]",
+            "0.name",
+            "a..b",
+            "a.",
+            "name.pt-br",
+            "-a",
+            "a.b-c",
+            "a.-b",
+        ] {
             assert!(!is_error_key(bad), "{bad}");
         }
     }

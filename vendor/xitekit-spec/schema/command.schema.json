@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.3.0-alpha.1/schema/command.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.3.0-alpha.2/schema/command.schema.json",
   "title": "Command",
-  "description": "Single model for buttons and actions (§2.3). `scope` says where it appears: `global` (toolbar), `row` (per row, visibility in `rows[].buttons`), `bulk` (runs on the server-side selection). `kind` says what it does: `link` navigates, `modal` opens a form, `action` posts to the server. `can.*` and visibility are UI hints; the server re-checks policy and scope for every row on every call (§6a.7, §8.3.2).",
+  "description": "Single model for buttons and actions (§2.3). `scope` says where it appears: `global` (toolbar), `row` (per row, visibility in `rows[].buttons`), `bulk` (runs on the server-side selection). `kind` says what it does: `link` navigates, `modal` opens a form, `action` posts to the server. `can.*` and visibility are UI hints; the server re-checks policy and scope for every row on every call (§6a.7, §8.3.2). A renderer MUST NOT show or run a command that does not validate against this schema for its scope; the whole command is dropped (D43). A command's `key` MUST be unique within its scope (`buttons.global`, `buttons.row` or `actions` separately); the same `key` MAY appear in more than one scope (D39; not machine-checked).",
   "type": "object",
   "required": [
     "key",
@@ -46,7 +46,7 @@
       "$ref": "common.schema.json#/$defs/cssClass"
     },
     "href": {
-      "description": "`kind: link` with a fixed same-origin URL (`localHref`). Row links that depend on the row come in `rows[].links[key]`.",
+      "description": "`kind: link` with a fixed same-origin URL (`localHref`). Row links that depend on the row come in `rows[].links[key]`, which win over `href`; a row link that is not a `localHref` drops the command for that row (D43). A `link` with `confirm` navigates only after the dialog: an Inertia visit of `href` in the same tab, `target: \"_blank\"` with `noopener,noreferrer`, never as a plain anchor (D43).",
       "$ref": "common.schema.json#/$defs/localHref"
     },
     "target": {
@@ -149,7 +149,7 @@
   "$defs": {
     "buttonRequest": {
       "title": "RowCommandRequest",
-      "description": "`POST {endpoint}/buttons/{key}` (exactly `endpoint + \"/buttons/\" + encodeURIComponent(String(key))`; the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`; D25) for a row `action` command. The row is re-loaded through scope and the policy is checked for it.",
+      "description": "`POST {endpoint}/buttons/{key}` (exactly `endpoint + \"/buttons/\" + encodeURIComponent(String(key))`; the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`; D25) for a row or global `action` command (D39). A body with `rowKey` runs the row command of that key if the table has one; otherwise it ignores `rowKey` and runs the global command if the table has one; otherwise 404. A body without `rowKey` runs the global command if the table has one; otherwise, if the table has a row command of that key, 422 with the key `rowKey`; otherwise 404. An optional `return` is the table page URL the 303 lands on (D40). When the request runs a row command, the row is re-loaded through scope and the policy is checked for it. The answers are D40's (`#/$defs/buttonResponse`).",
       "type": "object",
       "required": [
         "rowKey"
@@ -157,6 +157,22 @@
       "properties": {
         "rowKey": {
           "$ref": "common.schema.json#/$defs/key"
+        },
+        "return": {
+          "description": "Optional. The table page URL the client is on, including its query (`filter`, `sort`, `page`, `search`, `perPage`), so a 303 can land back there (D40). MUST be a `localHref` whose path is the table page's path (same origin is implied by `localHref`); a value that is not, or whose path differs, is ignored, as is an absent `return`. A server MUST NOT read the `Referer` (or a previous-URL session value) to build `Location`. JSON clients and widget actions do not use it (they never answer 303).",
+          "$ref": "common.schema.json#/$defs/localHref"
+        }
+      },
+      "additionalProperties": false
+    },
+    "globalButtonRequest": {
+      "title": "GlobalCommandRequest",
+      "description": "`POST {endpoint}/buttons/{key}` (the target rule of `#/$defs/buttonRequest`, D25) with no `rowKey`, for the case that resolves to a `scope: \"global\"`, `kind: \"action\"` command (D39). An optional `return` is the table page URL the 303 lands on (D40). A server MUST ignore any key in the body other than `return`. How a body with `rowKey` is routed is defined on `#/$defs/buttonRequest` and in D39. A key that resolves to no command is 404. Answers: D40 (`#/$defs/buttonResponse` for a JSON client).",
+      "type": "object",
+      "properties": {
+        "return": {
+          "description": "Optional. The table page URL the client is on, including its query (`filter`, `sort`, `page`, `search`, `perPage`), so a 303 can land back there (D40). MUST be a `localHref` whose path is the table page's path (same origin is implied by `localHref`); a value that is not, or whose path differs, is ignored, as is an absent `return`. A server MUST NOT read the `Referer` (or a previous-URL session value) to build `Location`. JSON clients and widget actions do not use it (they never answer 303).",
+          "$ref": "common.schema.json#/$defs/localHref"
         }
       },
       "additionalProperties": false
@@ -175,7 +191,8 @@
           }
         }
       },
-      "additionalProperties": false
+      "additionalProperties": false,
+      "description": "Answer to a JSON client (`X-Xitekit: 1`, D24) of a row or global `action` command, including every row or global action of a dashboard widget table: `200` with `{redirect?, notify?}`, or `204` without a body, which a renderer reads as `{}` (D40). Bulk `actions/{key}` calls answer `runStarted` instead. The renderer applies `notify`, follows `redirect` when present, and otherwise reloads the table's rows (an embedded widget table by a full Inertia visit of the dashboard page). An Inertia visit gets `303 See Other` instead, with the toasts flashed into `xk.notify` of the next visit. Failures: 422 `validation-error.schema.json` (key `rowKey` or the command key), 403/404/409 `common.schema.json#/$defs/errorBody`, 429 with `Retry-After` and `errorBody` (D26)."
     },
     "runRequest": {
       "title": "BulkRunRequest",

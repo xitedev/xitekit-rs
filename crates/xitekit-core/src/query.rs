@@ -15,18 +15,29 @@
 //! column), `not_allowed` (a visible column that is not sortable, filterable or searchable),
 //! `disabled` (a switched-off feature: `strict` without `strictToggle`, search without a
 //! SearchSpec, `perPage` on a table without page-size choices, and every control a dashboard
-//! widget does not enable). The legacy `filter=a:1;b:2` string is `unknown` with its value (S9).
+//! widget does not enable), and `not_allowed` for a `perPage` the table does not offer. The legacy `filter=a:1;b:2` string is `unknown` with its value (S9).
 //!
 //! An invalid VALUE of a declared filter is not dropped: [`TableQuery::parse`] fails with
 //! [`InvalidFilters`], answered `422` with the keys `filter.x`, `filter.x.from`, `filter.x.to`
-//! (Q7, S9): a bad date or number, a value that is not one of the options, `true` for a boolean
-//! filter, a list for a one-value filter, a range whose `from` is after its `to`, a text or
-//! async value with a control character.
+//! (Q7, S9) to a plain-JSON client: a bad date or number, a value that is not one of the
+//! options, `true` for a boolean filter, a list for a one-value filter, a range whose `from` is
+//! after its `to`, a text or async value with a control character. An Inertia visit or a
+//! document request gets the page instead (D48): [`TableQuery::parse_visit`] drops the invalid
+//! filter and lists it in [`TableQuery::invalid`].
 //!
-//! An empty value, or one of only whitespace, is no value: `filter[x]=`, `filter[x][from]=`,
-//! `filter[x][]=` apply nothing and report nothing (the renderer sends them for cleared
-//! controls). Text values (a `text` filter, the bounds of a text range) are trimmed; other
+//! A blank value (empty, or only Unicode White_Space) is no value, whatever the shape of its
+//! parameter (D37): `filter[x]=`, `filter[x][from]=`, `filter[x][]=`, also `filter[x][]=` on a
+//! filter that takes one value, apply nothing and report nothing (the renderer sends them for
+//! cleared controls). The blank test runs on the value as sent; then text values (a `text`
+//! filter, the bounds of a text range) are trimmed; then the control-character test runs. Other
 //! values are read as sent (`filter[qty]=%205` is a 422).
+//!
+//! A filter's `default` applies when the query has no `filter[x]` parameter of any shape
+//! (D36), where filters are read at all; a blank parameter clears it.
+//!
+//! A `perPage` the table does not offer falls back to its `perPage` and is reported
+//! `not_allowed` with its value; on a table without `perPageOptions` any `perPage` is
+//! `disabled` (D42).
 //!
 //! Values are handed to the application typed ([`FilterInput`]); the library never builds SQL.
 //!
@@ -204,9 +215,8 @@ pub enum FilterInput {
 
 impl FilterInput {
     /// The state reported in `meta.filters` (`filter.schema.json#/$defs/value`): numbers in
-    /// their one encoding (D19), dates as `YYYY-MM-DD`, a boolean as `true` / `false` (the
-    /// pinned spec does not say whether `true` or `"1"`; both validate and the Vue renderer
-    /// reads both).
+    /// their one encoding (D19), dates as `YYYY-MM-DD`, a boolean as `true` / `false`, an
+    /// option's value with its type, an async value as the string sent (D38).
     #[must_use]
     pub fn to_value(&self) -> FilterValue {
         fn json(scalar: Scalar) -> serde_json::Value {
@@ -311,6 +321,28 @@ impl InvalidFilters {
     }
 }
 
+impl InvalidFilters {
+    /// The errors for the page's `props.errors` (D48, D23: one string per key), with the
+    /// English message of `table.filter.invalid`.
+    #[must_use]
+    pub fn page_errors(&self) -> crate::PageErrors {
+        self.page_errors_with(|error| format!("{}: invalid value.", error.label))
+    }
+
+    /// [`page_errors`](Self::page_errors) with messages from `message`. Never put the
+    /// submitted value in a message.
+    #[must_use]
+    pub fn page_errors_with(
+        &self,
+        message: impl Fn(&InvalidFilter) -> String,
+    ) -> crate::PageErrors {
+        self.errors
+            .iter()
+            .map(|error| (error.key.clone(), message(error)))
+            .collect()
+    }
+}
+
 impl fmt::Display for InvalidFilters {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("invalid filter values:")?;
@@ -363,6 +395,10 @@ pub struct TableQuery {
     pub filters: BTreeMap<String, FilterInput>,
     /// Dropped parameters, in query-string order.
     pub ignored: Vec<IgnoredParam>,
+    /// Filters dropped for an invalid value on a page visit (D48, [`TableQuery::parse_visit`]);
+    /// `None` from the other parsers, which fail instead. Send them with the page
+    /// ([`Page::filter_errors`](crate::Page::filter_errors)).
+    pub invalid: Option<InvalidFilters>,
 }
 
 /// The raw parts of one `filter[x]..` parameter family.
@@ -405,6 +441,7 @@ impl TableQuery {
             search: SearchState::default(),
             filters: BTreeMap::new(),
             ignored: Vec::new(),
+            invalid: None,
         }
     }
 
@@ -432,7 +469,37 @@ impl TableQuery {
             filters: true,
             search: true,
         };
-        Self::read(table, pairs, all)
+        strict(Self::read(table, pairs, all))
+    }
+
+    /// Reads the query string of a table page requested by an Inertia visit (full or partial)
+    /// or a document request (D48): never a 422. Each filter with an invalid value is dropped as
+    /// if it had been blank (its `default` does not come back), and listed in
+    /// [`TableQuery::invalid`] for the page's `props.errors`. Plain-JSON clients
+    /// (`X-Xitekit: 1`) keep the 422 of [`parse`](Self::parse).
+    ///
+    /// ```
+    /// use xitekit_core::{Column, Filter, Table, TableQuery};
+    ///
+    /// let table = Table::new("items")
+    ///     .column(Column::text("updatedAt").title("Updated"))
+    ///     .filter(Filter::date_range("updatedAt"));
+    /// let query = TableQuery::parse_visit(&table, "filter[updatedAt][from]=2026-13-45");
+    /// assert!(query.filters.is_empty());
+    /// let errors = query.invalid.unwrap().page_errors();
+    /// assert_eq!(errors["filter.updatedAt.from"], "Updated: invalid value.");
+    /// ```
+    #[must_use]
+    pub fn parse_visit(table: &Table, query: &str) -> Self {
+        let all = Features {
+            pagination: true,
+            sort: true,
+            filters: true,
+            search: true,
+        };
+        let (mut read, invalid) = Self::read(table, split_query(query), all);
+        read.invalid = invalid;
+        read
     }
 
     /// Reads the query of a lazy dashboard table widget: controls its `features` do not enable
@@ -461,7 +528,7 @@ impl TableQuery {
                 search: on(f.search),
             },
         );
-        Self::read(table, split_query(query), features)
+        strict(Self::read(table, split_query(query), features))
     }
 
     /// [`parse_widget`](Self::parse_widget) for a widget with a fixed sort: the applied sort
@@ -517,7 +584,7 @@ impl TableQuery {
         table: &Table,
         pairs: impl IntoIterator<Item = (K, V)>,
         features: Features,
-    ) -> Result<Self, InvalidFilters> {
+    ) -> (Self, Option<InvalidFilters>) {
         let scope = table.query_scope();
         let mut read = Self::defaults(table, &scope);
         let mut raw: BTreeMap<&str, RawFilter> = BTreeMap::new();
@@ -562,16 +629,19 @@ impl TableQuery {
                     let size = page_number(value).and_then(|n| u32::try_from(n).ok());
                     let default = pagination.map_or(DEFAULT_PER_PAGE, |p| p.per_page);
                     match size {
-                        Some(size) if pagination.is_some_and(|p| p.offers(size)) => {
-                            read.per_page = u64::from(size);
-                        }
-                        Some(size) if size == default => read.per_page = u64::from(size),
-                        // Without page-size choices, picking one is switched off.
+                        // Without page-size choices, picking one is switched off, the table's
+                        // own size included (D42).
                         _ if !offers_choices => {
                             ignore(ignored, name, Some(value), IgnoreReason::Disabled);
                         }
-                        // A size the table does not offer: the default (see the questions file).
-                        _ => read.per_page = u64::from(default),
+                        Some(size) if pagination.is_some_and(|p| p.offers(size)) => {
+                            read.per_page = u64::from(size);
+                        }
+                        // A size the table does not offer: its own size, reported (D42).
+                        _ => {
+                            read.per_page = u64::from(default);
+                            ignore(ignored, name, Some(value), IgnoreReason::NotAllowed);
+                        }
                     }
                 }
                 "sort" if !features.sort => {
@@ -648,6 +718,11 @@ impl TableQuery {
                                 continue;
                             };
                             let entry = raw.entry(filter.name.as_str()).or_default();
+                            // D37: the blank test runs first, on the value as sent, whatever
+                            // the shape; the parameter still counts as sent (no `default`).
+                            if blank(value) {
+                                continue;
+                            }
                             match rest {
                                 "" => entry.scalar = Some(value.to_owned()),
                                 "[]" if entry.items.len() < MAX_LIST_ITEMS => {
@@ -680,6 +755,12 @@ impl TableQuery {
         let mut errors = Vec::new();
         for filter in &scope.filters {
             let Some(raw) = raw.remove(filter.name.as_str()) else {
+                // D36: no parameter of any shape applies the filter's `default`, where filters
+                // are read at all.
+                let default = filter.default.as_ref().filter(|_| features.filters);
+                if let Some(input) = default.and_then(|value| value_input(filter, value)) {
+                    read.filters.insert(filter.name.clone(), input);
+                }
                 continue;
             };
             match apply(filter, raw) {
@@ -697,11 +778,10 @@ impl TableQuery {
                 }
             }
         }
-        if errors.is_empty() {
-            Ok(read)
-        } else {
-            Err(InvalidFilters { errors })
-        }
+        (
+            read,
+            (!errors.is_empty()).then_some(InvalidFilters { errors }),
+        )
     }
 
     /// The sort as an expression (`-createdAt,name`); empty when unsorted.
@@ -852,6 +932,43 @@ fn variant<E: FilterEnum>(name: &str, value: &Scalar) -> Result<E, UnknownChoice
         .ok_or_else(|| UnknownChoice {
             filter: name.to_owned(),
         })
+}
+
+fn strict(
+    (read, invalid): (TableQuery, Option<InvalidFilters>),
+) -> Result<TableQuery, InvalidFilters> {
+    invalid.map_or(Ok(read), Err)
+}
+
+/// A filter value (a `default`) read as if it had been sent in the query string: the typed
+/// input when it is a valid value for `filter`, the same JSON value reported back, type
+/// included (D36). `None` when it is not.
+pub(crate) fn value_input(filter: &Filter, value: &FilterValue) -> Option<FilterInput> {
+    let bound = |bound: &Option<serde_json::Value>| match bound {
+        None => None,
+        Some(serde_json::Value::String(text)) => Some(text.clone()),
+        Some(other) => Some(other.to_string()),
+    };
+    let raw = match value {
+        FilterValue::Scalar(scalar) => RawFilter {
+            scalar: Some(scalar.to_query()),
+            ..RawFilter::default()
+        },
+        FilterValue::List(items) => RawFilter {
+            items: items.iter().map(Scalar::to_query).collect(),
+            too_many: items.len() > MAX_LIST_ITEMS,
+            ..RawFilter::default()
+        },
+        FilterValue::Range(range) => RawFilter {
+            from: bound(&range.from),
+            to: bound(&range.to),
+            ..RawFilter::default()
+        },
+    };
+    apply(filter, raw)
+        .ok()
+        .flatten()
+        .filter(|input| input.to_value() == *value)
 }
 
 fn parse_sort(expression: &str) -> Vec<SortKey> {
