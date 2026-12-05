@@ -174,6 +174,7 @@ pub fn invalid(error: &ValidationError) -> laravel::Error {
 /// The invalid filter values of a table query, rendered `422` with the validation-error body
 /// for every client by [`table_query_errors`] (S9, Q7).
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct InvalidTableQuery(pub ValidationError);
 
 impl std::fmt::Display for InvalidTableQuery {
