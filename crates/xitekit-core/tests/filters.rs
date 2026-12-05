@@ -3,9 +3,9 @@
 
 mod support;
 
-use rust_decimal::Decimal;
 use serde_json::{Value, json};
 use support::{assert_valid, read_json, spec_dir};
+use xitekit_core::Decimal;
 use xitekit_core::{
     Cell, Column, Date, Filter, FilterInput, FilterValue, IgnoreReason, InvalidFilters,
     MAX_IGNORED, MAX_LIST_ITEMS, MAX_QUERY_PAIRS, Mask, Page, Pagination, Row, Scalar, SearchSpec,
@@ -1235,4 +1235,248 @@ fn boolean_filters_are_scalar_and_offsets_saturate() {
     assert_eq!(query.offset(), 0);
     query.page = u64::MAX;
     assert_eq!(query.offset(), u64::MAX);
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Status {
+    Active,
+    Draft,
+    Archived,
+}
+
+impl xitekit_core::FilterEnum for Status {
+    const VARIANTS: &'static [Self] = &[Self::Active, Self::Draft, Self::Archived];
+
+    fn value(&self) -> Scalar {
+        match self {
+            Self::Active => "active",
+            Self::Draft => "draft",
+            Self::Archived => "archived",
+        }
+        .into()
+    }
+
+    fn label(&self) -> String {
+        match self {
+            Self::Active => "Active",
+            Self::Draft => "Draft",
+            Self::Archived => "Archived",
+        }
+        .to_owned()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Priority {
+    Low,
+    High,
+}
+
+impl xitekit_core::FilterEnum for Priority {
+    const VARIANTS: &'static [Self] = &[Self::Low, Self::High];
+
+    fn value(&self) -> Scalar {
+        match self {
+            Self::Low => Scalar::from(1),
+            Self::High => Scalar::from(2),
+        }
+    }
+
+    fn label(&self) -> String {
+        format!("{self:?}")
+    }
+
+    fn option(&self) -> SelectOption {
+        let mut option = SelectOption::new(self.value(), self.label());
+        if *self == Self::High {
+            option.description = Some("Needs attention".to_owned());
+        }
+        option
+    }
+}
+
+fn enum_table() -> Table {
+    Table::new("t")
+        .endpoint("/_xk/table/t")
+        .column(Column::badge("status").title("Status").filterable())
+        .column(Column::badge("priority").filterable())
+        .column(Column::badge("secret").filterable().can("secret"))
+        .filter(Filter::select_enum::<Status>("status"))
+        .filter(Filter::select_enum::<Priority>("priority").multiple())
+        .filter(Filter::select_enum::<Status>("secret"))
+}
+
+/// RS-3: a select filter built from an enum is the hand-written one, and the applied value
+/// maps back to a variant.
+#[test]
+fn select_filter_options_come_from_an_enum() {
+    let by_hand = Filter::select("status")
+        .option("active", "Active")
+        .option("draft", "Draft")
+        .option("archived", "Archived");
+    assert_eq!(Filter::select_enum::<Status>("status"), by_hand);
+    assert_eq!(
+        to_json(&Filter::select_enum::<Status>("status")),
+        to_json(&by_hand)
+    );
+    let priority = to_json(&Filter::select_enum::<Priority>("priority"));
+    assert_valid("filter", None, &priority);
+    assert_eq!(
+        priority["options"],
+        json!([
+            {"value": 1, "label": "Low"},
+            {"value": 2, "label": "High", "description": "Needs attention"}
+        ])
+    );
+
+    let table = enum_table().authorize(&["secret"][..]);
+    assert_valid("table", None, &to_json(&table));
+    let query = TableQuery::parse(
+        &table,
+        "filter[status]=draft&filter[priority][]=2&filter[priority][]=1",
+    )
+    .unwrap();
+    assert_eq!(query.choice::<Status>("status"), Ok(Some(Status::Draft)));
+    assert_eq!(
+        query.choices::<Priority>("priority"),
+        Ok(vec![Priority::High, Priority::Low])
+    );
+    assert_eq!(query.choice::<Status>("secret"), Ok(None));
+    assert_eq!(query.choices::<Priority>("absent"), Ok(Vec::new()));
+    assert_eq!(
+        query.meta(0).filters["status"],
+        FilterValue::Scalar("draft".into())
+    );
+
+    // A value that is not a variant is a 422 under the filter's key, as for any select.
+    let error = TableQuery::parse(&table, "filter[status]=deleted&filter[priority]=3").unwrap_err();
+    assert_eq!(keys(&error), ["filter.status", "filter.priority"]);
+
+    // Read as the wrong enum, or a list read as one value: an error, never "no filter".
+    assert!(query.choice::<Priority>("status").is_err());
+    assert!(query.choice::<Priority>("priority").is_err());
+    let error = query.choices::<Status>("priority").unwrap_err();
+    assert!(!error.to_string().contains('2'), "{error}");
+
+    // A gated filter stays absent and is ignored like any hidden one.
+    let gated = enum_table().authorize(&["nothing"][..]);
+    let json = to_json(&gated);
+    assert_valid("table", None, &json);
+    let names: Vec<_> = json["filters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|filter| filter["name"].clone())
+        .collect();
+    assert_eq!(names, [json!("status"), json!("priority")]);
+    let query = TableQuery::parse(&gated, "filter[secret]=draft").unwrap();
+    assert_eq!(query.choice::<Status>("secret"), Ok(None));
+    assert_eq!(query.ignored.len(), 1);
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Clash {
+    Yes,
+    One,
+}
+
+impl xitekit_core::FilterEnum for Clash {
+    const VARIANTS: &'static [Self] = &[Self::Yes, Self::One];
+
+    fn value(&self) -> Scalar {
+        match self {
+            Self::Yes => Scalar::from(true),
+            Self::One => Scalar::from("1"),
+        }
+    }
+
+    fn label(&self) -> String {
+        format!("{self:?}")
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Never {}
+
+impl xitekit_core::FilterEnum for Never {
+    const VARIANTS: &'static [Self] = &[];
+
+    fn value(&self) -> Scalar {
+        match *self {}
+    }
+
+    fn label(&self) -> String {
+        match *self {}
+    }
+}
+
+/// RS-3: an enum the URL cannot tell apart, or without variants, fails at the declaration.
+#[test]
+fn select_enum_fails_closed_on_an_unrepresentable_enum() {
+    let clash = std::panic::catch_unwind(|| Filter::select_enum::<Clash>("clash")).unwrap_err();
+    let message = clash.downcast_ref::<String>().unwrap();
+    assert!(
+        message.contains("two variants with the value `1`"),
+        "{message}"
+    );
+    assert!(std::panic::catch_unwind(|| Filter::select_enum::<Never>("never")).is_err());
+}
+
+fn widget_table() -> Table {
+    Table::new("w")
+        .endpoint("/_xk/dashboard/d/widgets/w")
+        .column(Column::text("name").sortable())
+        .column(Column::text("qty"))
+        .column(Column::text("phone").masked(Mask::phone(4)))
+        .column(Column::text("cost").can("cost"))
+        .filter(Filter::select_enum::<Status>("name"))
+        .sort("name", ["name"])
+}
+
+/// RS-4: a lazy widget's fixed sort is applied whatever the table's default, a client `sort`
+/// is ignored as `disabled`, and an illegal pin fails closed.
+#[test]
+fn widget_query_pins_its_sort() {
+    let table = widget_table().authorize(&["nothing"][..]);
+    let all = TableFeatures::new().pagination().sort().filters().search();
+    for features in [None, Some(&all)] {
+        let query =
+            TableQuery::parse_widget_sorted(&table, features, "-qty,name", "sort=-name&page=1")
+                .unwrap();
+        assert_eq!(query.sort_expression(), "-qty,name");
+        assert_eq!(query.meta(0).sort, "-qty,name");
+        let sort: Vec<_> = query
+            .ignored
+            .iter()
+            .filter(|ignored| ignored.param == "sort")
+            .map(|ignored| ignored.reason)
+            .collect();
+        assert_eq!(sort, [IgnoreReason::Disabled]);
+    }
+    // Everything else reads as without the pin.
+    let pinned =
+        TableQuery::parse_widget_sorted(&table, Some(&all), "-qty", "filter[name]=draft&page=2")
+            .unwrap();
+    let plain = TableQuery::parse_widget(&table, Some(&all), "filter[name]=draft&page=2").unwrap();
+    assert_eq!(pinned.page, plain.page);
+    assert_eq!(pinned.filters, plain.filters);
+    assert_eq!(pinned.ignored, plain.ignored);
+
+    // Invalid filter values are still a 422.
+    let error =
+        TableQuery::parse_widget_sorted(&table, Some(&all), "-qty", "filter[name]=x").unwrap_err();
+    assert!(matches!(error, xitekit_core::WidgetQueryError::Filters(_)));
+
+    // A masked column, a column the actor cannot see, or no sort expression: refused.
+    for sort in ["-phone", "cost", "qty,-cost", "", "-", "name;drop", "a b"] {
+        let error = TableQuery::parse_widget_sorted(&table, None, sort, "").unwrap_err();
+        assert!(
+            matches!(error, xitekit_core::WidgetQueryError::Sort(_)),
+            "{sort}: {error}"
+        );
+    }
+    // The same `cost` pin is fine for an actor who sees the column.
+    let admin = widget_table().authorize(&["cost"][..]);
+    let query = TableQuery::parse_widget_sorted(&admin, None, "-cost", "").unwrap();
+    assert_eq!(query.sort_expression(), "-cost");
 }

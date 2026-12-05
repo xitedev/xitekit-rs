@@ -216,6 +216,14 @@ A submit over a rate limit answers per client, as a failed submit does (D26). Wi
   up, at least 1) and exactly `{"message": "Too Many Attempts."}`
   (`common.schema.json#/$defs/errorBody`); the framework's `X-RateLimit-*` headers stay.
 
+Which key to give `on_throttle` (D27): keep the default `email` on `auth.*` presets. On
+`profile.*` presets and other forms the server chooses a field path, and the default is only
+right when the form shows an `email` field: `profile.password` has none, so name one it shows
+(such as `current_password`). A key no rendered field shows is not lost, the renderer lists it in
+the form's error alert (there is no reserved form-level key). The message closure only gets the
+seconds to wait; never build it from the submitted input. The key does not change the answers
+above (D26).
+
 No password is echoed in either answer, and no input is flashed, so the next visit shows the
 form without the submitted email (the spec's `page/valid/auth-login-throttled.json` keeps it; the
 builders reproduce that page when the application sets the value). See
@@ -450,6 +458,48 @@ value or one of only whitespace (`filter[x]=`, `filter[x][from]=%20`, `filter[x]
 value: nothing is applied or reported. Text values are trimmed; others are read as sent. A filter's `default` is not applied by the parser (the
 renderer does not send it either).
 
+**Select options from an enum.** Implement `FilterEnum` for a fieldless enum (`VARIANTS`,
+`value` as a `Scalar`, `label`; override `option` for a description, icon or color) and build
+the filter with `Filter::select_enum::<Status>("status")`: the options are the variants, in
+order, exactly as `Filter::select(..).option(..)` would write them. Read the applied value back
+with `query.choice::<Status>("status")` (`Ok(None)` without a value) or, for a `multiple`
+filter, `query.choices::<Status>("status")`. A value that is not a variant is a `422` like any
+select value; an applied value that does not map back (the filter was built from another enum)
+is an `UnknownChoice` error, never "no filter". An enum without variants, or with two variants
+that share a URL value (`"1"`, `1` and `true` are all `filter[x]=1`), panics when the filter is
+declared.
+
+```rust
+#[derive(Clone, Copy, PartialEq)]
+enum Status { Active, Draft }
+
+impl FilterEnum for Status {
+    const VARIANTS: &'static [Self] = &[Self::Active, Self::Draft];
+    fn value(&self) -> Scalar {
+        match self { Self::Active => "active", Self::Draft => "draft" }.into()
+    }
+    fn label(&self) -> String {
+        match self { Self::Active => "Active", Self::Draft => "Draft" }.to_owned()
+    }
+}
+
+let table = Table::new("items").filter(Filter::select_enum::<Status>("status").multiple());
+let query = TableQuery::parse(&table, "filter[status][]=draft")?;
+assert_eq!(query.choices::<Status>("status")?, [Status::Draft]);
+```
+
+**Lazy widgets with a fixed sort.** A lazy table widget reads its query with
+`table_widget_query(&request, &table, features)` (`TableQuery::parse_widget`): controls its
+`features` do not switch on are ignored as `disabled`, and the sort is the table's default.
+When the widget needs another order than the table page (the list by `-updatedAt`, a "top
+items" widget by `-qty`), use `table_widget_query_sorted(&request, &table, features, "-qty")`
+(`TableQuery::parse_widget_sorted`) instead of assigning `query.sort` after the parse: the
+applied sort and `meta.sort` are the pinned expression, and a client `sort` is ignored as
+`disabled` even when `features.sort` is on. The pinned keys follow the rule of a table's default
+sort: in `sort.allowed`, or a key the application sorts by that is not a hidden or masked
+column's key. Any other pin (a masked column, a column the actor cannot see, not a sort
+expression) is an `InvalidSort`, a `500` from the adapter, so nothing is sorted by it.
+
 ### Async filter options
 
 `GET {endpoint}/options/{name}?search=&limit=&cursor=` (`options.schema.json`, Q6) answers the
@@ -502,6 +552,13 @@ answer has no `redirect`. Both return an `Answer`; `.flash(key, value)` flashes 
 next page of an Inertia visit. A target that is not a same-origin `localHref` is a `500` for both
 clients. `SaveResponse` is checked both ways (plain text up to 4000 characters, `updatedAt` a
 UTC instant).
+
+A command route whose handler only redirects (`Redirect::to(..)`) can sit behind
+`PageForm::command(back)` instead: a JSON client gets `buttonResponse` `{"redirect": target}`,
+an Inertia visit gets the `303`, and an off-site target is a `500` for both. Use `command_answer`
+in the handler when the answer carries `notify` (toasts), or when the handler builds the answer
+anyway; use `PageForm::command` when it only redirects. Data flashed on a redirect behind
+`PageForm` stays in the session for a JSON client, so toasts belong in `command_answer`.
 
 ### Menu activation
 
@@ -603,7 +660,11 @@ minor-unit table is embedded (`ISO_4217_EDITION`, same data as the spec's vector
 fails when the result cannot be written at the currency scale), and `Money::with_precision` sets
 the scale a column or field declares with `precision`, from the minor unit up to 8.
 
-Decimals are `rust_decimal::Decimal`, which holds 28 significant digits. `common#/$defs/decimal`
+Decimals are `rust_decimal::Decimal`, re-exported as `xitekit_core::Decimal` (and the crate as
+`xitekit_core::rust_decimal`), so an application names the same type the contract types use
+without its own `rust_decimal` dependency: `use xitekit_core::Decimal;` in a number filter, a
+stat value or a money amount. An application that already depends on `rust_decimal` directly
+keeps working as long as it resolves to the same `1.x` release. A `Decimal` holds 28 significant digits. `common#/$defs/decimal`
 and money amounts allow longer strings (up to 40 characters), so a longer one, such as
 `"11111111111111111111111111111111111.5"`, fails to read instead of being rounded.
 

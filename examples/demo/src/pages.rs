@@ -9,13 +9,13 @@ use laravel::inertia::{self, Inertia};
 use laravel::prelude::*;
 use laravel::rate_limit::{self, Limit};
 use laravel::validation::ValidRequest;
-use rust_decimal::Decimal;
+use xitekit_core::Decimal;
 use xitekit_core::{
     Back, Breadcrumb, Cell, Column, Command, CommandResponse, Currency, Dashboard, Field, Filter,
-    FilterInput, Form, FormPage, FormRef, Menu, MenuGroup, MenuItem, MenuMethod, Money, Page,
-    PageChrome, Row, SaveResponse, SaveStatus, SavedModel, Scalar, SearchSpec, SortKey, StatDelta,
-    Table, TableData, TableQuery, TableWidgetResponse, TextFormat, Toast, ToastType, Tone,
-    ValidationError, Widget, auth,
+    FilterEnum, FilterInput, Form, FormPage, FormRef, Menu, MenuGroup, MenuItem, MenuMethod, Money,
+    Page, PageChrome, Row, SaveResponse, SaveStatus, SavedModel, Scalar, SearchSpec, SortKey,
+    StatDelta, Table, TableData, TableQuery, TableWidgetResponse, TextFormat, Toast, ToastType,
+    Tone, ValidationError, Widget, auth,
 };
 use xitekit_laravel_rust::{Answer, command_answer, render, save_answer};
 
@@ -226,7 +226,10 @@ pub async fn dashboard(Authenticated(user): Authenticated<User>) -> laravel::Res
         .iter()
         .map(|item| Decimal::new(item.cents, 2))
         .sum::<Decimal>();
-    let active = ITEMS.iter().filter(|item| item.status == "active").count();
+    let active = ITEMS
+        .iter()
+        .filter(|item| item.status == ItemStatus::Active)
+        .count();
 
     let dashboard = Dashboard::new(DASHBOARD)
         .title("Dashboard")
@@ -299,8 +302,7 @@ pub async fn top_items(
         })
         .collect();
     // No `features`: every table parameter is `disabled` (the legacy `filter` string `unknown`).
-    let mut query = xitekit_laravel_rust::table_widget_query(&request, &table, None)?;
-    query.sort = vec![SortKey::new("price", true)];
+    let query = xitekit_laravel_rust::table_widget_query_sorted(&request, &table, None, "-price")?;
     let meta = query.meta(3);
     Ok(Json(TableWidgetResponse::new(
         table,
@@ -337,33 +339,67 @@ pub async fn admin_items(
 pub struct Item {
     id: i64,
     name: &'static str,
-    status: &'static str,
+    status: ItemStatus,
     cents: i64,
+}
+
+/// An item's status: the options of the `status` filter and the value it is read back as.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ItemStatus {
+    /// On sale.
+    Active,
+    /// Not published yet.
+    Draft,
+}
+
+impl FilterEnum for ItemStatus {
+    const VARIANTS: &'static [Self] = &[Self::Active, Self::Draft];
+
+    fn value(&self) -> Scalar {
+        Scalar::from(self.key())
+    }
+
+    fn label(&self) -> String {
+        match self {
+            Self::Active => "Active",
+            Self::Draft => "Draft",
+        }
+        .to_owned()
+    }
+}
+
+impl ItemStatus {
+    fn key(self) -> &'static str {
+        match self {
+            Self::Active => "active",
+            Self::Draft => "draft",
+        }
+    }
 }
 
 const ITEMS: &[Item] = &[
     Item {
         id: 4,
         name: "Delta Widget",
-        status: "active",
+        status: ItemStatus::Active,
         cents: 4_200,
     },
     Item {
         id: 3,
         name: "Gamma Widget",
-        status: "draft",
+        status: ItemStatus::Draft,
         cents: 990,
     },
     Item {
         id: 2,
         name: "Beta Widget",
-        status: "active",
+        status: ItemStatus::Active,
         cents: 2_500,
     },
     Item {
         id: 1,
         name: "Alpha Widget",
-        status: "active",
+        status: ItemStatus::Active,
         cents: 1_250,
     },
 ];
@@ -407,10 +443,8 @@ fn items_table() -> Table {
         )
         .column(Column::actions("actions"))
         .filter(
-            Filter::select("status")
+            Filter::select_enum::<ItemStatus>("status")
                 .title("Status")
-                .option("active", "Active")
-                .option("draft", "Draft")
                 .multiple(),
         )
         .filter(Filter::number_range("price").title("Price"))
@@ -467,15 +501,19 @@ fn items_data(table: &Table, query: &TableQuery) -> TableData {
         .skip(skip)
         .take(per_page)
         .map(|item| {
-            let (text, color) = if item.status == "active" {
-                ("Active", "success")
-            } else {
-                ("Draft", "gray")
+            let color = match item.status {
+                ItemStatus::Active => "success",
+                ItemStatus::Draft => "gray",
             };
             let row = Row::new(item.id)
                 .cell("id", Cell::new(item.id))
                 .cell("name", Cell::new(item.name))
-                .cell("status", Cell::new(item.status).text(text).color(color))
+                .cell(
+                    "status",
+                    Cell::new(item.status.key())
+                        .text(item.status.label())
+                        .color(color),
+                )
                 .cell("price", price_cell(item.cents));
             if buttons.is_empty() {
                 row
@@ -496,12 +534,10 @@ fn matches(query: &TableQuery, item: &Item) -> bool {
         .chain(query.search.fields.values())
         .flat_map(|term| term.split_whitespace())
         .all(|word| name.contains(&word.to_lowercase()));
-    let status = match query.filter("status") {
-        Some(FilterInput::Choices(choices)) => {
-            choices.contains(&Scalar::String(item.status.to_owned()))
-        }
-        _ => true,
-    };
+    // A value that does not map back to a variant matches nothing, never everything.
+    let status = query
+        .choices::<ItemStatus>("status")
+        .is_ok_and(|chosen| chosen.is_empty() || chosen.contains(&item.status));
     let price = Decimal::new(item.cents, 2);
     let in_range = match query.filter("price") {
         Some(FilterInput::NumberRange { from, to }) => {

@@ -4034,7 +4034,6 @@ version = "0.0.0"
 dependencies = [
  "jsonschema",
  "laravel-rust",
- "rust_decimal",
  "serde_json",
  "tokio",
  "xitekit-core",
