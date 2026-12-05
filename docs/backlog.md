@@ -1,0 +1,376 @@
+# Backlog
+
+Self-sufficient briefs for work that has not started yet. Paste one task into Claude Code (or follow it yourself). Do not treat this file as permission to merge, tag, or publish.
+
+Related repositories: [xitekit-spec](https://github.com/xitedev/xitekit-spec), [xitekit-vue](https://github.com/xitedev/xitekit-vue). Framework gaps: [`laravel-rust-gaps.md`](laravel-rust-gaps.md). Consumer setup: [`consumer-setup.md`](consumer-setup.md).
+
+## Current state (as of 2026-12-05)
+
+| Pin | Value |
+| --- | --- |
+| This repo `main` | `5a54c0b9020c01c6d2342875bc6452b1b084abfd` — `[XIT-076]` |
+| Pinned spec | `0.3.0-alpha.1` at `2e3f09eeb1d0d494ef2ff3e7d6f77cbb9a05afd4` (`spec.lock`) |
+| xitekit-vue `main` | `603ebf198078f83edad08ca32aa5628ba402cd74` — `[XIT-075]` |
+| Toolchain | Edition 2024, MSRV 1.99, laravel-rust 0.2 |
+
+Already on `main`: auth presets and `PageForm` (D20, D22, D23, D26, D27, D31), dashboards, `Table` filters, `TableQuery` / `table_query` / `table_widget_query`, async filter options, row commands via `command_answer`, `PageForm::saves` for non-preset forms, reorder request types (D34). A downstream app can run the auth flow and a dashboard against this pin.
+
+**Known gaps those apps still hit** (the first four are P0 and do not wait on the spec): `rust_decimal` is used in `TableQuery` number filters but not re-exported from `xitekit-core`; a row command that goes through `PageForm` and only redirects answers a JSON client with a bare `{"redirect"}` (`command_answer` exists, `PageForm` has no analogue of `saves`); select-filter options cannot be filled from a Rust enum; a lazy widget with a fixed sort has to overwrite `query.sort` after `table_widget_query`. Pending D35+: a `perPage` that is not in the table's options falls back silently and is omitted from `meta.ignored`; a 422 on a bad filter during a full Inertia or document request is raw JSON, not a page.
+
+**In flight on the spec:** XIT-077 (`xit-077-spec-d35`) is writing D35+. Do not implement those questions as if they were already on the pinned spec. Do not edit the spec repository from this work.
+
+Re-read `origin/main` and the pinned vendor (then the merged D35+ commit once it exists) before starting.
+
+## How to run a task
+
+1. Take **one** task from the index, or the RS-1..RS-5 cluster as a single PR if the owner wants one id for the launch helpers (they do not depend on each other). If `Can start` is not "now", wait.
+2. Request a new task id from the register in [xitedev/tasks](https://github.com/xitedev/tasks) if you do not already have one. Ids are issued only into that register. **Do not invent an `XIT-NNN`. Do not edit `REGISTER.md` yourself.**
+3. Branch from a fresh `origin/main`: `xit-NNN-short-slug`.
+4. Open a pull request titled `[XIT-NNN] …` (English body: What / Why / How verified / Deferred / Open questions). No private names, no AI trailers. Say "a downstream app", never a private application name.
+5. Review loop: fix, then re-review, until the review is **clean (0 blocker, 0 should)** before asking to merge.
+6. Merge only on the owner's explicit word for that specific merge. Squash unless the owner says otherwise. No tags, no crates.io publish, no reserved package name, without a separate word.
+7. Git identity **only in this repository** (never `git config --global`): `user.name=xitedev-cyber`, `user.email=364788883+xitedev-cyber@users.noreply.github.com`.
+8. Commits: small conventional commits. No `Co-Authored-By`, `Made-with`, `Generated-with`, or similar trailers.
+9. Never print environment secrets or access tokens. Toolchain: `export PATH="$HOME/.cargo/bin:$PATH"` when needed. MIT-compatible crates only; commit `Cargo.lock` when it changes.
+
+## Security and contract checklist
+
+Walk the whole `git diff origin/main...HEAD` against this list before every hand-off and before every push.
+
+1. **Contract.** Follow the pinned spec (`spec.lock` / `vendor/xitekit-spec`) exactly. After a D35+ repin, follow that new pin. No silent divergence: choices go in the PR body's Open questions. Do not decide spec questions yourself and do not edit the spec repository.
+2. **URLs and keys.** `localHref` / `endpoint` / D25 (`encodeURIComponent`) stay enforced. A target that is not same-origin is a failure (today `command_answer` / `save_answer` answer 500), never an open redirect. Row keys stay `common.schema.json#/$defs/key`.
+3. **Secrets.** No password or secret echo in answers, logs, flash, throttle messages, or tests. Password paths are not trimmed (`PASSWORD_VALUES`). Fixture and demo data is synthetic (`example.test`) only.
+4. **Injection.** Typed filter and search values are never interpolated into SQL by the library; the application receives typed values and binds them. Control characters must not reach the application as accepted text values (today: 422 for filter text, cleaned terms for search). Do not weaken that.
+5. **Fail closed.** Serialization and parse of illegal schemas keep failing. Hidden / gated entries stay absent. Do not start answering 200 for a case that is 422 or 4xx unless a merged D35+ rule says so (see RS-6 / INT-b).
+6. **Names.** No private application, company, host, or person names in this public repository or the PR body.
+7. **Checks.** See [Checks](#checks-every-task). Gitleaks on history and tree; `scripts/check-scrub.sh` green.
+
+## Checks (every task)
+
+CI jobs: `fmt`, `clippy`, `test`, `msrv (1.99)`, `cargo-deny`, `check-spec`, `scrub`, `license-check`, `gitleaks`. The `canary (laravel-rust 0.x)` job is informational (`continue-on-error`); do not "fix" it by changing `Cargo.lock`.
+
+```sh
+export PATH="$HOME/.cargo/bin:$PATH"
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+cargo test --workspace --locked
+cargo test --workspace --all-features --locked
+cargo +1.99 check --workspace --all-targets --all-features --locked   # if that toolchain is installed
+bash scripts/check-spec.sh
+bash scripts/check-scrub.sh
+cargo deny check licenses
+```
+
+Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`dir` / `--no-git`).
+
+## Task index
+
+| Id | Title | Priority | Dependencies | Can start |
+| --- | --- | --- | --- | --- |
+| RS-1 | Re-export `rust_decimal` from `xitekit-core` | P0 | None | Now |
+| RS-2 | `PageForm` analogue of `saves` for a row command's JSON answer | P0 | None (D22-style; D35+ may refine action answers — design so a later change is small) | Now |
+| RS-3 | Select filter options from a Rust enum | P0 | None | Now |
+| RS-4 | Fixed-sort API for a lazy table widget | P0 | None (no spec change: `table.sort.default` + `features.sort: false` already define the wire) | Now |
+| RS-5 | Document `PageForm::on_throttle` against D27 (`email` on `auth.*`) | P1 | None | Now |
+| RS-6 | Repin to D35+ and implement the library side | P0 | XIT-077 merged (includes `perPage` → `meta.ignored` and 422-on-full-visit, both pending D35+) | After XIT-077 |
+| RS-7 | Protocol helpers for selection, bulk actions, and reveal | P2 | Spec already has the shapes. D35+ may refine statuses; follow the merged rule if it has landed. | Now (or after RS-6) |
+| RS-8 | Remaining field and column types | P2 | Some field types wait on later spec work (`tags` / `text_list` = Q18) | Later |
+
+Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 now; RS-6 after the spec). **P1** is documentation. **P2** can wait.
+
+RS-1..RS-5 may be one PR if the owner issues a single id for "launch helpers".
+
+---
+
+## RS-1 — Re-export `rust_decimal` from `xitekit-core`
+
+- **Priority:** P0
+- **Dependencies:** None.
+- **Can start:** Now.
+
+### Context and motivation
+
+`xitekit-core` uses `rust_decimal::Decimal` in public types: money, dashboard stat values, table cells, and **number filters on `TableQuery`** (`crates/xitekit-core/src/query.rs`, `filter.rs`, `number.rs`, `money.rs`, `dashboard.rs`, `table_data.rs`). The crate does not re-export the type. A downstream app that only depends on `xitekit-core` / `xitekit-laravel-rust` cannot name `Decimal` in its own filter or stat code without adding a direct `rust_decimal` dependency and hoping the versions match the workspace pin (`rust_decimal` version `1`, `default-features = false`, `features = ["std"]` in the workspace `Cargo.toml`).
+
+### Scope
+
+- Re-export the crate (or at least `Decimal`) from `xitekit-core` so an application can write `use xitekit_core::Decimal` or `use xitekit_core::rust_decimal::Decimal`. Prefer a `pub use rust_decimal::{self, Decimal}` (or the equivalent that stays stable) from `crates/xitekit-core/src/lib.rs`.
+- Do not change the workspace pin or turn on extra features (`serde-float`, arbitrary precision, and the like) without a documented need. Do not re-export from `xitekit-laravel-rust` only — the types live in core, and `TableQuery` is used without the adapter.
+- Document it in the README section "Numbers and money" and in rustdoc on the re-export. Mention it in CHANGELOG.
+- A small test (or a doc-test) that a consumer crate can name `Decimal` through `xitekit_core` only. The demo may switch its `use rust_decimal::Decimal` to the re-export so the path stays the supported one; do not require applications to drop a direct dependency if they already have one, but the versions must stay compatible (same workspace pin).
+
+### Acceptance criteria
+
+- `use xitekit_core::Decimal` (or the documented path) compiles in a test or the demo without a direct `rust_decimal` import.
+- The checks in [Checks](#checks-every-task) are green, including MSRV 1.99 and `cargo deny`.
+- Review is 0 blocker, 0 should.
+
+### Files and modules to start from
+
+- `crates/xitekit-core/src/lib.rs`, `crates/xitekit-core/Cargo.toml`, workspace `Cargo.toml`
+- `README.md` ("Numbers and money"), `CHANGELOG.md`
+- Call sites that already `use rust_decimal::Decimal` (update rustdoc examples so they show the public path)
+
+### Process and checklist
+
+Follow the process and checklist at the top of this file.
+
+---
+
+## RS-2 — `PageForm` analogue of `saves` for a row command's JSON answer
+
+- **Priority:** P0
+- **Dependencies:** None to start. If XIT-077 has merged, follow its rule for a command's JSON body (proposed around D40 / D46). If not, keep `buttonResponse` as it is today (`redirect`, `notify`) and list any remainder as a question.
+- **Can start:** Now.
+
+### Context and motivation
+
+`command_answer(&request, CommandResponse, back)` already answers a row or global command: a JSON client gets `buttonResponse`, an Inertia visit gets 303 to `redirect` or `back`, with `.flash` for a toast (`crates/xitekit-laravel-rust/src/answer.rs`, README "Saves and commands"). The demo's archive handler calls it explicitly.
+
+`PageForm::saves(SaveStatus)` does the same job for a **form** handler that only redirects: a JSON client gets `{"status", "redirect"}` instead of a bare `{"redirect"}` (auth presets keep `{"redirect"}`). There is no analogue for a command. A downstream app that puts `PageForm` in front of a row-command route (or returns a framework redirect from the handler) currently answers a JSON client with a bare `{"redirect"}`, which is not a `buttonResponse`.
+
+### Scope
+
+- Add a `PageForm` builder (name it clearly, for example `PageForm::commands(back)` or `PageForm::command_answer(back)`) — or a sibling middleware if `PageForm` cannot stay honest — that, when the handler redirects, answers a JSON client with a checked `CommandResponse` (`buttonResponse`) and an Inertia visit with 303 + optional flash, the same as `command_answer`.
+- A target that is not a `localHref` must not be forwarded (same 500-or-fail-closed rule as `command_answer`). Never use a raw `Location` from the framework for a JSON client (D22: JSON clients do not get a redirect).
+- Document when to use `command_answer` in the handler vs the middleware (handler when you have `notify` / a structured body; middleware when the handler only redirects).
+- Tests in `crates/xitekit-laravel-rust/tests/` (and the demo if a route can illustrate it): Inertia 303, JSON 200 with a valid `buttonResponse`, refused off-site target, no password or input echo. Mutation-check the JSON body so a bare `{"redirect"}` is no longer what a command route under this helper emits.
+- README "Saves and commands" and CHANGELOG. Do not change auth preset `{"redirect"}` behaviour.
+
+### Acceptance criteria
+
+- A command route that only redirects, wrapped in the new helper, answers a JSON client with a schema-valid `buttonResponse` and an Inertia visit with 303 to a `localHref`.
+- The checks in [Checks](#checks-every-task) are green.
+- Review is 0 blocker, 0 should.
+
+### Files and modules to start from
+
+- `crates/xitekit-laravel-rust/src/lib.rs` (`PageForm`, `saves`, rustdoc)
+- `crates/xitekit-laravel-rust/src/answer.rs` (`command_answer`, `save_answer`, `Answer`)
+- `crates/xitekit-core/src/command.rs` (`CommandResponse`)
+- `crates/xitekit-laravel-rust/tests/adapter.rs` (`saves_and_commands_answer_json_clients_with_the_spec_bodies`)
+- `examples/demo/src/pages.rs` (`archive_item`), `examples/demo/src/main.rs` (route groups)
+- `README.md` ("Saves and commands")
+
+### Process and checklist
+
+Follow the process and checklist at the top of this file.
+
+---
+
+## RS-3 — Select filter options from a Rust enum
+
+- **Priority:** P0
+- **Dependencies:** None.
+- **Can start:** Now.
+
+### Context and motivation
+
+`Filter::select("status").option("active", "Active").option("draft", "Draft")` is manual. A downstream app that already has a domain enum writes the options and the query mapping twice, and they drift. There is no derive or helper that builds the filter's `options` (and, ideally, parses `FilterInput` back into the enum) from one definition.
+
+### Scope
+
+- Add a documented way to build a `select` filter's options from a Rust enum (and the reverse mapping from an applied filter value). Acceptable shapes, in order of preference if they stay small and MIT-only:
+  1. A helper in `xitekit-core` such as `Filter::select_enum::<Status>("status")` plus a focused trait (`SelectFilter` / `FilterEnum`) implemented by the application or by a tiny derive in a separate optional crate / feature, **or**
+  2. A derive macro in a new crate under `crates/` if a trait alone is too awkward — only if the macro is small, documented, and does not pull a large extra dependency.
+- Option **values** must be the wire values the spec allows (strings, safe integers, or booleans — see the current `Filter::option` checks). Labels are plain text. `multiple` remains a separate builder flag.
+- The helper must fail closed on an enum that cannot be represented (non-unit variants, values that are not valid option values).
+- Tests: options serialize like a hand-written `Filter::select`, `TableQuery` applies a value and rejects a value that is not a variant (422 `filter.x`), hidden / authorized tables still drop a gated filter. Demo may use it for the items `status` filter if that stays synthetic.
+- README "Table filters and the table query" and CHANGELOG. No new crate published to crates.io (the workspace crate can exist; publishing needs a separate word).
+
+### Acceptance criteria
+
+- An application enum can populate a select filter and map an applied `TableQuery` value without a hand-maintained parallel list.
+- The checks in [Checks](#checks-every-task) are green, including MSRV 1.99.
+- Review is 0 blocker, 0 should.
+
+### Files and modules to start from
+
+- `crates/xitekit-core/src/filter.rs` (`Filter::select`, `option`, `options`)
+- `crates/xitekit-core/src/common.rs` (`SelectOption`)
+- `crates/xitekit-core/src/query.rs` (`FilterInput`)
+- `crates/xitekit-core/tests/filters.rs`
+- `examples/demo/src/pages.rs` (status filter)
+
+### Process and checklist
+
+Follow the process and checklist at the top of this file.
+
+---
+
+## RS-4 — Fixed-sort API for a lazy table widget
+
+- **Priority:** P0
+- **Dependencies:** None. The spec already defines this on the wire: `table.sort.default` plus `features.sort: false` (client `sort` is ignored as `disabled`). This task is a library API so an application does not mutate `query.sort` after `table_widget_query`.
+- **Can start:** Now.
+
+### Context and motivation
+
+`table_widget_query(&request, &table, features)` (`parse_widget`) ignores `sort` when the widget's `features.sort` is not on, and the parser's defaults come from the **table**. A dashboard widget often needs a sort that is not the table page's default (for example the list is `-updatedAt`, the "top items" widget is `-qty`). Downstream apps parse, then overwrite `query.sort`. That is easy to get wrong (it can also overwrite `ignored`, or apply a client `sort` that should have been dropped).
+
+### Scope
+
+- Add a first-class API to pin the sort when parsing a widget query, for example `TableQuery::parse_widget_with_sort(...)` and `table_widget_query_sorted(&request, &table, features, sort)`, or a builder on the result that is the only supported way to set it (`query.pin_sort(...)`) and that refuses a sort key the table would not allow.
+- When the sort is pinned: the client `sort` is still ignored as `disabled` if `features.sort` is off; the applied `query.sort` and `meta.sort` are the pinned expression; keys must be in the table's sortable allowlist (or a documented, fail-closed alternative for application-only keys that are not columns — if you allow that, tests and README must say so, and it must not accept a masked or hidden column).
+- Do not change the wire contract. Do not require applications to change the shared `Table::sort` default just to feed one widget.
+- Tests in `crates/xitekit-core/tests/` and an adapter test if a new helper is public from `xitekit-laravel-rust`. The demo's lazy widget should use the API instead of assigning `query.sort` after parse, if it currently does that (`examples/demo/src/pages.rs`).
+- README (table query / widgets) and CHANGELOG.
+
+### Acceptance criteria
+
+- A widget can be given a fixed sort without assigning `query.sort` after `table_widget_query`. A hostile client `sort` is ignored, not applied. An illegal pin fails closed.
+- The checks in [Checks](#checks-every-task) are green.
+- Review is 0 blocker, 0 should.
+
+### Files and modules to start from
+
+- `crates/xitekit-core/src/query.rs` (`parse_widget`, `defaults`, the `"sort"` arm)
+- `crates/xitekit-laravel-rust/src/lib.rs` (`table_widget_query`)
+- `crates/xitekit-core/src/dashboard.rs` (`TableFeatures`)
+- `examples/demo/src/pages.rs` (lazy widget around `table_widget_query`)
+- `README.md`
+
+### Process and checklist
+
+Follow the process and checklist at the top of this file.
+
+---
+
+## RS-5 — Document `PageForm::on_throttle` against D27
+
+- **Priority:** P1
+- **Dependencies:** None.
+- **Can start:** Now.
+
+### Context and motivation
+
+D27: the throttle message key is `email` on `auth.*` presets; on other forms it is a field path the server chooses; a key that no rendered field shows goes to the form-level alert, never dropped. `PageForm::on_throttle` already defaults to `email` (`THROTTLE_FIELD`) and panics when the key is not a field path (`is_path`). A review nit asked for the rustdoc (and the README throttle section) to state the D27 rule explicitly, including that `profile.*` and non-preset forms should not blindly reuse `email` if that field is absent (`profile.password` has no `email`).
+
+This is documentation (and, if a rustdoc example is wrong, a doc-test). Do not change the default key of auth login.
+
+### Scope
+
+- Extend `PageForm::on_throttle`, `THROTTLE_FIELD`, and the README (submits / throttle) so an application author sees: use `email` on `auth.*`; pick a real field path (or accept the alert) on `profile.*` and other forms; never put submitted input in the message; Inertia 303 vs JSON 429 (D26) is unchanged.
+- If `docs/laravel-rust-gaps.md` mentions throttle keys, keep it consistent.
+- CHANGELOG under Fixed or Changed (docs). No behaviour change unless you find a rustdoc example that compiles to the wrong key — then fix the example only.
+
+### Acceptance criteria
+
+- rustdoc and README state the D27 rule. The checks in [Checks](#checks-every-task) are green (doc-tests included).
+- Review is 0 blocker, 0 should.
+
+### Files and modules to start from
+
+- `crates/xitekit-laravel-rust/src/lib.rs` (`PageForm::on_throttle`, `THROTTLE_FIELD`, module rustdoc)
+- `README.md`, `docs/laravel-rust-gaps.md` if it speaks of D27
+- `examples/demo/src/main.rs` (login `.on_throttle("email", …)`)
+
+### Process and checklist
+
+Follow the process and checklist at the top of this file.
+
+---
+
+## RS-6 — Repin to D35+ and implement the library side
+
+- **Priority:** P0
+- **Dependencies:** XIT-077 merged on xitekit-spec `main`.
+- **Can start:** After that merge only.
+
+### Context and motivation
+
+The crates are pinned to 0.3.0-alpha.1. XIT-077 will answer the open questions. Two of them already hurt downstream dashboards:
+
+- **INT-a / RS3:** a `perPage` that is not in `perPageOptions` falls back to the default **silently** (nothing in `meta.ignored`). The in-flight proposal (not yet on `main`) is: keep the fallback and list it in `meta.ignored` (not 422). Implement whatever actually merges.
+- **INT-b:** an invalid filter value is `InvalidFilters` → 422 with Q7 keys. `table_query_errors` renders that 422 as JSON. A partial Inertia reload can show it; a **full** Inertia visit or a plain document request currently gets raw JSON, not a page. The in-flight proposal is: for those visits, render the page at 200 with `props.errors`, drop the bad filter; keep 422 for plain-JSON clients. Implement the merged rule. This is P0 for a usable table on a typed URL.
+
+Until the spec merges, both are **pending D35+**. Do not ship a guess.
+
+### Scope
+
+1. **Repin.** `scripts/sync-spec.sh` so `spec.lock` and `vendor/xitekit-spec` match the new spec `main`. No hand-edited vendored files. Update pin mentions (README, CHANGELOG, rustdoc `SPEC_VERSION`, tests).
+2. **Implement every merged D35+ rule that constrains these crates.** Expected areas (drop a bullet if the merged decision differs):
+   - Nullable boolean filters (U1); who applies `default` (U2 / D36); empty `filter[x]=` (U3) — today empty is "no value"; boolean `meta.filters` (question 16); unique filter names (already enforced both ways); `async_select` value typing; options-request leniency; `filter[k]` vs `filterable_by`; control characters.
+   - `perPage` not in options → follow the merged ignored / fallback / 422 rule (`query.rs` `"perPage"` arm, tests `query_applies_what_the_table_offers` / `query_drops_what_the_table_does_not_offer`).
+   - 422 vs page on a full Inertia or document request (`table_query`, `table_query_errors`, `page_form_errors` if that is the right hook, demo items table, adapter + demo tests). Inertia partial reloads and plain-JSON clients must keep the behaviour the decision describes. No password echo. `errors` remains one string per key (D23, D33).
+   - `page.back.href`; JSON answer to a non-preset redirect (may interact with RS-2 if that has merged).
+   - Reorder: invalid body status and order of checks; table without `sortableRows`; `maxItems`; `1` vs `"1"`; key trimming (RR3–RR6, RR12).
+   - D29 on read vs write, dictionary list, `ui.password.current`, whether `xk.i18n` counts (RR1–RR2) — already stricter than the schema on write; change only as the decision says, and keep the Breaking note accurate.
+   - D26 / D27: keeping email after a throttled Inertia submit (gap 5, RR7); throttle keys on non-preset forms (RR8); `X-Inertia-Error-Bag` (RR11 / gap 18).
+3. **Demo and README** ("Table filters", "Not covered yet", throttle, reorder) follow the new rules. CHANGELOG lists Breaking behaviour (for example a newly populated `meta.ignored`, or a 200 page where a 422 JSON body used to appear).
+
+Out of scope: RS-7 / RS-8 unless a D35+ rule forces a type you were going to add anyway. Editing the spec repo.
+
+### Acceptance criteria
+
+- `scripts/check-spec.sh` green against the new pin. The checks in [Checks](#checks-every-task) are green, including MSRV and fixture sweeps.
+- Tests pin: `perPage` not in options; a full Inertia visit with a bad filter (page vs JSON, no raw document for the Inertia case if the spec forbids it); empty and boolean filters; any new 4xx order for reorder.
+- Review is 0 blocker, 0 should.
+
+### Files and modules to start from
+
+- `spec.lock`, `scripts/sync-spec.sh`, `scripts/check-spec.sh`, `vendor/xitekit-spec/`
+- `crates/xitekit-core/src/{query.rs,filter.rs,form.rs,auth.rs,reorder.rs,options.rs,table.rs}`
+- `crates/xitekit-laravel-rust/src/{lib.rs,answer.rs}`
+- `crates/xitekit-core/tests/{filters.rs,decisions.rs,fixtures.rs}`, `crates/xitekit-laravel-rust/tests/{adapter.rs,decisions.rs}`
+- `examples/demo/src/{pages.rs,tests.rs,main.rs}`
+- `README.md`, `docs/laravel-rust-gaps.md`, `CHANGELOG.md`
+
+### Process and checklist
+
+Follow the process and checklist at the top of this file.
+
+---
+
+## RS-7 — Protocol helpers for selection, bulk actions, and reveal
+
+- **Priority:** P2
+- **Dependencies:** Spec already defines the request and response types. If D35+ has merged, follow any new status / header rules.
+- **Can start:** Now (or after RS-6 if you want one pin).
+
+### Context and motivation
+
+README "Not covered yet": the table already declares and checks selection, bulk, and reveal targets, but there is no request type or adapter helper. Reorder already has `ReorderRequest` and `reorder_request`. A downstream app has to hand-parse those bodies. The Vue renderer (see its VUE-2) will need compatible endpoints.
+
+### Scope
+
+In `xitekit-core`, request/response types checked both ways against the schemas; in `xitekit-laravel-rust`, helpers that enforce the documented order of checks (`X-Xitekit` 400, then scope 404, then ability 403, then the success body), with an application-supplied store or hook:
+
+- `POST {endpoint}/selection` → `{count, showSelected}`, state keyed by table id + actor.
+- `POST {endpoint}/actions/{key}` → `runStarted`, `GET {endpoint}/actions/runs/{runId}` → `runProgress`.
+- `POST {endpoint}/reveal` → `{value}`, only for `revealable` masked columns; the API must take an audit hook (the spec requires an audit trail; the library should make "no hook" hard). Never return a masked value when the reveal is refused.
+
+Demo: one synthetic implementation each, with tests for 200/204, 400, 403, 404, 422. README and CHANGELOG. "Not covered yet" updated.
+
+### Acceptance criteria
+
+- The checks in [Checks](#checks-every-task) are green. Hostile bodies and missing `X-Xitekit` do not panic and do not leak values.
+- Review is 0 blocker, 0 should.
+
+### Files and modules to start from
+
+- `crates/xitekit-core/src/{table.rs,command.rs}` and new modules as needed
+- `crates/xitekit-laravel-rust/src/lib.rs` (mirror `reorder_request`, `filter_options`)
+- Vendored `selection.schema.json`, `reveal.schema.json`, `command.schema.json`
+- `examples/demo/`, `README.md` ("Not covered yet")
+
+### Process and checklist
+
+Follow the process and checklist at the top of this file. Item 3 of the checklist (no secret / masked leak on a refused reveal) is mandatory.
+
+---
+
+## RS-8 — Remaining field and column types
+
+- **Priority:** P2
+- **Dependencies:** `tags` / `text_list` wait on spec Q18. Reading an unknown type today fails instead of dropping keys — keep that fail-closed rule while adding support.
+- **Can start:** Later, one type or a tight group at a time.
+
+### Context
+
+README "Not covered yet": column types `relation`, `media`, `stack`, `component`; field types `async_select`, `datetime`, `time`, `money`, `phone`, `rich_text`, `markdown`, `key_value`, `file`, `media_gallery`, `tags`, `text_list`, `component`. (Money *values* already exist; a money *field* is what is missing.) Also `table/valid/full.json` is skipped because it uses some of these columns.
+
+### How to take one
+
+Add builders and serde both ways, golden tests against the spec fixtures, README / CHANGELOG, follow the process and checklist. Prefer `money` / `phone` / `datetime` / `async_select` first (they unblock downstream forms). Do not silently accept keys the schema rejects.
