@@ -64,13 +64,16 @@ async fn protected_endpoints_check_the_policy_on_every_call() {
         .header("X-Xitekit", "1")
         .await
         .assert_status(403);
-    app.post(ARCHIVE)
-        .acting_as(&viewer)
-        .header("Accept", "application/json")
-        .header("X-Xitekit", "1")
-        .json(json!({"rowKey": 1}))
-        .await
-        .assert_status(403);
+    // The policy comes before the body (422) and the row (404).
+    for body in [json!({"rowKey": 1}), json!({}), json!({"rowKey": 999_999})] {
+        app.post(ARCHIVE)
+            .acting_as(&viewer)
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .json(body)
+            .await
+            .assert_status(403);
+    }
 
     app.get("/admin/items")
         .acting_as(&admin)

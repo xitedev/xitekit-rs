@@ -611,9 +611,10 @@ pub async fn store_item(body: ValidRequest<StoreItem>) -> Answer {
     save_answer(body.request(), answer).flash(TOAST, toast(ToastType::Info, &message))
 }
 
-/// The row command request `{rowKey}` (`command.schema.json#/$defs/buttonRequest`).
+/// The row command request `{rowKey}` (`command.schema.json#/$defs/buttonRequest`). The policy
+/// runs before the body is read, so a user who may not manage items gets 403 whatever they post.
 #[laravel::input]
-#[validate(authenticated)]
+#[validate(authorize(ItemPolicy::manage))]
 #[serde(rename_all = "camelCase")]
 pub struct ArchiveRequest {
     #[validate(required)]
@@ -621,17 +622,15 @@ pub struct ArchiveRequest {
 }
 
 /// `POST {endpoint}/buttons/archive` with `{rowKey}`: the policy is checked on every call (403
-/// for the viewer), then the row is looked up (404 for a key that is not a row). An Inertia
-/// visit is sent back to the table with a toast (`303`, so the browser follows with a `GET`);
-/// any other client, which sends `X-Xitekit: 1`, gets the spec's `CommandResponse`
-/// (`buttonResponse`), both through `command_answer`.
-pub async fn archive_item(
-    Authenticated(user): Authenticated<User>,
-    body: ValidRequest<ArchiveRequest>,
-) -> laravel::Result<Answer> {
+/// for the viewer, before the body is validated), then the body (422), then the row is looked
+/// up (404 for a key that is not a row). The viewer may not open the items table at all, so
+/// the table-level ability comes before the row scope; a row-level policy would look the row up
+/// first (404, then 403). An Inertia visit is sent back to the table with a toast (`303`, so the
+/// browser follows with a `GET`); any other client, which sends `X-Xitekit: 1`, gets the spec's
+/// `CommandResponse` (`buttonResponse`), both through `command_answer`.
+pub async fn archive_item(body: ValidRequest<ArchiveRequest>) -> laravel::Result<Answer> {
     // A denial is laravel-rust's 403 `{"message": "This action is unauthorized."}`, which is
     // the spec's 403 body.
-    user.authorize(ItemPolicy::manage, ()).await?;
     let Some(item) = ITEMS.iter().find(|item| item.id == body.row_key) else {
         return Err(xitekit_laravel_rust::not_found());
     };
