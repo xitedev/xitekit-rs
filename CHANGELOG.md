@@ -379,3 +379,42 @@
   `spec.lock` (version, commit, `schemaSha256`), `vendor/xitekit-spec/` re-synced with
   `scripts/sync-spec.sh`, `xitekit_core::SPEC_VERSION` is `0.3.0-alpha.1`. D32 (boolean filter
   `1` / `0`) is now in the pinned spec; the docs no longer call it pending.
+- `xitekit-core`: `Page::partial` sends `errors` (`{}` without errors) whatever `only` names
+  (D33), so `partial(&["data"])` gives `data` and `errors`; an empty `only`, or `data` on a page
+  without rows, is still refused.
+- `xitekit-laravel-rust`: `render` sends a bag set with `Page::errors` as an always-prop
+  (`ERRORS_PROP`), so a partial reload with `only: ["data"]` keeps it (D33;
+  `docs/laravel-rust-gaps.md`, gap 18). Pages without their own bag keep the middleware's
+  always-prop `errors` (the flashed bag, or `{}`).
+- Docs: D26/D27 (throttled submits), D30 (asset version) and D33 in the README and
+  `docs/laravel-rust-gaps.md` (gaps 5, 15, 18; gap 17 states when `expects_json` is false);
+  the D32 boolean filter values with and without `options`.
+- Tests: the adapter's Inertia `GET`s send `X-Inertia-Version` (D30), as the demo's already did.
+
+### Added (XIT-076: spec 0.3.0-alpha.1)
+
+- `xitekit-core`: `ReorderRequest` (`table.schema.json#/$defs/reorderRequest`, D34) with
+  `keys()` and `op()`, checked both ways: common keys, `order` with 2 to `MAX_REORDER_KEYS`
+  (500) keys, none twice (`1` and `"1"` count as one). `Table::sortable_rows()`.
+- `xitekit-laravel-rust`: `reorder_request(&mut request, &table)`: `400` without
+  `X-Xitekit: 1`, `404` for a table without `sortableRows`, `400` `{message}` for a body that is
+  not a reorder request; the scope (404), ability (403) and `204` stay the application's (S9).
+- `xitekit-core`: `auth::dictionary_labels` and `auth::DICTIONARY_FIELD_NAMES` (D29).
+- Tests: every fixture added in 0.3.0-alpha.1 round-trips (or, for the case-protocol one, is
+  refused by its schema); builder tests reproduce `auth/valid/login-without-remember.json`,
+  `auth/valid/profile-edit-application-field.json`, `page/valid/auth-login-throttled.json`,
+  `page/valid/partial-data-with-errors.json`, `filter/valid/{boolean,boolean-options}.json` and
+  `common/defs/errorBody/valid/too-many-attempts.json`; adapter tests for D26, D33 and D34
+  (`crates/*/tests/decisions.rs`).
+
+### Breaking (XIT-076: spec 0.3.0-alpha.1)
+
+- D29: a preset form (`auth.*`, `profile.*`) with a rendered field that the dictionaries do not
+  label and that has no non-empty `label` (such as `Field::text("first_name")` added to
+  `profile.edit`, or `Field::checkbox("terms")` on `auth.login`) now fails to serialize and to
+  deserialize. Give such fields a `label`; `auth::dictionary_labels` tells which need none.
+- D28: repeated input names (a field and another's `<name>_confirmation` included) were already
+  refused since R2b; the error now cites D28. No newly refused form.
+- D33: `Page::partial(&["data"])` now also carries `errors` (an output change; both shapes are
+  valid `partialProps`).
+

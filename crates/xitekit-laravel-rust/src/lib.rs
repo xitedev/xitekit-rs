@@ -8,7 +8,8 @@
 //!
 //! - [`render`] turns a [`xitekit_core::Page`] (form, table or dashboard) into an Inertia page
 //!   for the `Xitekit` component, props `schema` (+ `data` rows for table pages), and sets
-//!   `xk.layout.kind` to `auth` for `auth.*` preset forms (`app` for `profile.*`).
+//!   `xk.layout.kind` to `auth` for `auth.*` preset forms (`app` for `profile.*`). `errors` goes
+//!   with every answer, partial reloads included (D33).
 //! - [`share`] builds the `xk` shared prop for `HandleInertiaRequests::share`.
 //! - [`forbidden`], [`not_found`] and [`invalid`] return `laravel::Error`s that the framework's
 //!   error handler renders. For JSON requests these are the spec bodies: 403 / 404 `{message}`
@@ -21,7 +22,10 @@
 //!   their whitespace.
 //! - [`PageForm`] answers the submits of page forms as spec D20, D22 and D23 require: 303 for
 //!   Inertia visits (errors in the next visit, one message per key), 422 or `{redirect}` JSON
-//!   for JSON clients, and only same-origin targets.
+//!   for JSON clients, and only same-origin targets; a throttled submit gets the same 303, or
+//!   429 with `Retry-After` and `{message}` (D26, D27).
+//! - [`reorder_request`] reads the body of `POST {endpoint}/reorder` (D34) after the `X-Xitekit`
+//!   and `sortableRows` checks; scope, ability and the move stay the application's.
 //! - [`RequireXitekitHeader`] answers `400` before routing to a plain request under `/_xk/`
 //!   without `X-Xitekit: 1` (spec D24); Inertia visits pass.
 //!
@@ -788,12 +792,12 @@ fn answer_page_form(
 /// `PageForm`) is a failed submit too (`docs/laravel-rust-gaps.md`, gap 5):
 ///
 /// - an Inertia visit gets `303 See Other` to the form's page, and the next visit carries the
-///   message in `props.errors` under [`THROTTLE_FIELD`] (`email`; see
-///   [`PageForm::on_throttle`]), like any other failed submit (D20, D23), without
+///   message in `props.errors`, one string under one key (D26, D27): [`THROTTLE_FIELD`]
+///   (`email`; see [`PageForm::on_throttle`]), like any other failed submit (D20, D23), without
 ///   `Retry-After` (which would delay following the redirect);
 /// - any other request gets `429 Too Many Requests` with `Retry-After` (seconds) and the
 ///   framework's `X-RateLimit-*` headers, and the body `{"message": "Too Many Attempts."}`
-///   (`common.schema.json#/$defs/errorBody`; the spec has no 429 body of its own).
+///   (`common.schema.json#/$defs/errorBody`, D26).
 ///
 /// Nothing of the input is echoed or flashed.
 pub fn page_form_errors(errors: &mut Errors) -> &mut Errors {
