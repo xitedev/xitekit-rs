@@ -372,13 +372,15 @@ the table **as the actor sees it** (call it after `authorize`), with `table_quer
 - `filter[x]=v`, `filter[x][]=a&filter[x][]=b` (a `multiple` filter), `filter[x][from]=` /
   `filter[x][to]=` (ranges), a boolean filter's `1` / `0` (D32; always one value, as the
   renderer sends it), typed per filter
-  (`FilterInput`: text, a decimal number, a `Date`, the matching option value, lists, ranges);
+  (`FilterInput`: text, a decimal number (an integral one must be a safe integer, |n| <=
+  2^53 − 1, D19), a `Date`, the matching option value, lists, ranges);
 - everything it does not apply goes to `ignored` (`meta.ignored`) with the spec's reason
   (Q13): `unknown` (no such column or filter, a hidden one, the legacy `filter=a:1;b:2`; a
   hidden filter named by a key of a visible column, its name or its `filterable_by` key, gets
   that key's `not_allowed`, as without the filter),
   `masked`, `not_allowed` (a visible column that is not sortable / searchable / filterable),
-  `disabled` (a control the table does not offer);
+  `disabled` (a control the table does not offer; it does not depend on the key, so a hidden
+  key keeps it too);
 - an **invalid filter value** is a `422` (`InvalidFilters`, spec S9) with the Q7 keys
   `filter.x`, `filter.x.from`, `filter.x.to` (and `filter.x` for an inverted range), never a
   silent drop. Register `table_query_errors(errors)` so the `422` goes out as the
@@ -434,7 +436,9 @@ UTC instant).
 marks the item of the section: an item matches when its path is a prefix of `path` on a segment
 boundary (`/admins` matches `/admins/12/edit`, not `/adminsx`), the longest match wins, query and
 fragment are ignored, a root `/` item only matches `/`, and hidden items and off-site hrefs never
-match. The groups and parents of the active item are active too.
+match. The groups and parents of the active item are active too. With both methods, a hidden
+item or group is never active and its children are not looked at, so an entry the actor cannot
+see never makes a visible group active.
 
 ### Permissions
 

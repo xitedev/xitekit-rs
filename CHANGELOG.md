@@ -353,3 +353,17 @@
   `updatedAt` must name a real UTC time: a day that exists in its month (no `02-31`, leap
   years counted), hours to 23, minutes to 59, a leap second `:60` only at `23:59`.
 - Demo: the row command checks the policy before it validates the body (403 before 422).
+
+### Fixed (R2c review round 1)
+
+- `xitekit-core`: `Table::visible_data` keeps an ignored parameter's `disabled` reason when it
+  names a hidden column or filter (it was rewritten to `unknown`, which told a hidden key from
+  a missing one on widgets and tables without search).
+- `xitekit-core`: `Menu::activate` and `activate_prefix` never mark a hidden item or group
+  active and do not look at its children (a visible child of a hidden item made the enclosing
+  group active).
+- `xitekit-core`: a `number` / `number_range` filter value that is integral but not a safe
+  integer is a 422 (`filter.x`, `filter.x.from`, `filter.x.to`) instead of being echoed as a
+  string (D19).
+- `xitekit-laravel-rust`: `InvalidTableQuery` is `#[non_exhaustive]` (new in R2c; `.0` stays
+  readable).
