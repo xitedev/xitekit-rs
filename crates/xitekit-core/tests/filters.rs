@@ -292,6 +292,38 @@ fn hidden_and_masked_columns_have_no_filter() {
         .unwrap();
     assert_eq!(data.meta.ignored, plain.ignored);
 
+    // The same for a hidden filter named by a visible column's `filterable_by` key: the
+    // actor cannot tell the gated filter from no filter at all (review S1).
+    let gated = Table::new("t")
+        .column(Column::text("brand").filterable_by("brand_id"))
+        .filter(
+            Filter::select("brand_id")
+                .option(1, "A")
+                .can("brands.filter"),
+        )
+        .authorize(&["nothing"][..]);
+    let ungated = Table::new("t").column(Column::text("brand").filterable_by("brand_id"));
+    assert_eq!(to_json(&gated), to_json(&ungated));
+    let query = "filter[brand_id]=1&filter[brand]=x&filter[other]=y";
+    let answers = [&gated, &ungated].map(|table| {
+        let parsed = TableQuery::parse(table, query).unwrap();
+        table
+            .visible_data(&TableData::new(Vec::new(), parsed.meta(0)))
+            .unwrap()
+            .meta
+            .ignored
+    });
+    assert_eq!(answers[0], answers[1]);
+    let reasons: Vec<_> = answers[0].iter().map(|i| i.reason).collect();
+    assert_eq!(
+        reasons,
+        [
+            IgnoreReason::NotAllowed,
+            IgnoreReason::NotAllowed,
+            IgnoreReason::Unknown
+        ]
+    );
+
     // A table whose filters are all hidden sends no `filters` key (not `[]`).
     let none = Table::new("t")
         .column(Column::text("name"))

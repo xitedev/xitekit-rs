@@ -456,6 +456,8 @@ impl From<UnresolvedPermission> for InvalidTableData {
 struct Sent {
     columns: BTreeSet<String>,
     masked: BTreeSet<String>,
+    /// Every query key of a visible column (name, sort key, filter name).
+    visible_keys: BTreeSet<String>,
     hidden_keys: BTreeSet<String>,
     row_commands: BTreeSet<String>,
     row_links: BTreeSet<String>,
@@ -576,6 +578,7 @@ impl Table {
         Ok(Sent {
             columns,
             masked,
+            visible_keys,
             hidden_keys,
             row_commands,
             row_links,
@@ -656,10 +659,11 @@ impl Table {
         // A dropped parameter that names a hidden column or filter is reported like one that
         // does not exist (spec Q13), whatever reason the server gave.
         for ignored in &mut meta.ignored {
-            // A hidden filter named like a visible column keeps the reason of that column
-            // (`not_allowed`), as if the filter did not exist.
+            // A hidden filter named by a key of a visible column (its name or its
+            // `filterable_by` key) keeps the reason of that key (`not_allowed`), as if the
+            // filter did not exist.
             let hidden_filter = filter_key(ignored).is_some_and(|name| {
-                sent.hidden_filters.contains(name) && !sent.columns.contains(name)
+                sent.hidden_filters.contains(name) && !sent.visible_keys.contains(name)
             });
             if hidden_filter || ignored_keys(ignored).any(|key| sent.hides(key)) {
                 ignored.reason = IgnoreReason::Unknown;
