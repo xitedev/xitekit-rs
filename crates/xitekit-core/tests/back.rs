@@ -153,9 +153,30 @@ fn save_responses_check_their_instant_and_lengths() {
     let saved = |instant: &str| {
         SaveResponse::new(SaveStatus::Updated).model(SavedModel::new(1, "One").updated_at(instant))
     };
-    let ok = serde_json::to_value(saved("2026-01-31T23:59:59Z")).unwrap();
-    assert_valid("form", Some("saveResponse"), &ok);
+    for good in [
+        "2026-01-31T23:59:59Z",
+        "2024-02-29T00:00:00Z",
+        "2000-02-29T12:00:00Z",
+        "2026-12-31T23:59:60Z",
+        "0001-01-01T00:00:00Z",
+        "9999-12-31T23:59:59Z",
+    ] {
+        let ok = serde_json::to_value(saved(good)).unwrap();
+        assert_valid("form", Some("saveResponse"), &ok);
+        assert!(serde_json::from_value::<SaveResponse>(ok).is_ok(), "{good}");
+    }
     for bad in [
+        // Days that do not exist (review N2), year 0, and a leap second not at 23:59.
+        "2026-02-31T00:00:00Z",
+        "2026-04-31T23:59:59Z",
+        "2026-02-29T00:00:00Z",
+        "1900-02-29T00:00:00Z",
+        "2026-04-31T23:59:60Z",
+        "2026-01-00T00:00:00Z",
+        "0000-01-01T00:00:00Z",
+        "2026-01-31T12:00:60Z",
+        "2026-01-31T23:58:60Z",
+        "2026-01-31T23:59:61Z",
         "2026-99-99T99:99:99Z",
         "2026-00-10T10:00:00Z",
         "2026-01-31T24:00:00Z",

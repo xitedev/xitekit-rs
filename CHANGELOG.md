@@ -343,11 +343,13 @@
 - `xitekit-core`: in strict mode a relation search key (`search[brand.name]`) is dropped as
   `disabled` instead of applied (spec S5, `search/strict-relation-key`), wherever `strict=1`
   stands in the query.
-- `xitekit-core`: an ignored parameter of a hidden filter named like a visible column keeps the
-  column's `not_allowed` (rewriting it to `unknown` told that the hidden filter exists); a
+- `xitekit-core`: an ignored parameter of a hidden filter named by a key of a visible column
+  (its name or its `filterable_by` key) keeps that key's `not_allowed` (rewriting it to
+  `unknown` told that the hidden filter exists); a
   table whose filters are all hidden sends no `filters` key instead of `[]`.
 - `xitekit-core`: a boolean filter is always one value (`multiple` no longer makes it a list),
   as the renderer reads it; an empty `filter[x]=` on a range filter is no filter (it was a
   422); `TableQuery::offset` saturates for a `page` set to 0 by hand; a `SaveResponse`
-  `updatedAt` needs its month, day and time parts in range.
+  `updatedAt` must name a real UTC time: a day that exists in its month (no `02-31`, leap
+  years counted), hours to 23, minutes to 59, a leap second `:60` only at `23:59`.
 - Demo: the row command checks the policy before it validates the body (403 before 422).

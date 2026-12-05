@@ -747,9 +747,10 @@ impl SavedModel {
 /// Longest `common.schema.json#/$defs/plainText`, in characters.
 const MAX_PLAIN_TEXT: usize = 4000;
 
-/// Whether `value` is a `common.schema.json#/$defs/instant`: `YYYY-MM-DDTHH:MM:SSZ`, with the
-/// parts in range (`format: date-time`; a leap second `:60` and days past the month's end are
-/// left to the client's date parser).
+/// Whether `value` is a `common.schema.json#/$defs/instant`: `YYYY-MM-DDTHH:MM:SSZ` naming a
+/// real UTC time (`format: date-time`, RFC 3339 as format validators check it): a day that
+/// exists in its month (leap years included, years 1 to 9999), hours to 23, minutes to 59, and
+/// a leap second `:60` only at `23:59`.
 fn is_instant(value: &str) -> bool {
     let bytes = value.as_bytes();
     let shaped = bytes.len() == 20
@@ -760,13 +761,16 @@ fn is_instant(value: &str) -> bool {
             19 => *byte == b'Z',
             _ => byte.is_ascii_digit(),
         });
-    let part = |from: usize| u32::from(bytes[from] - b'0') * 10 + u32::from(bytes[from + 1] - b'0');
-    shaped
-        && (1..=12).contains(&part(5))
-        && (1..=31).contains(&part(8))
-        && part(11) <= 23
-        && part(14) <= 59
-        && part(17) <= 60
+    if !shaped {
+        return false;
+    }
+    let part = |from: usize| u8::from(bytes[from] - b'0') * 10 + u8::from(bytes[from + 1] - b'0');
+    let year = u16::from(part(0)) * 100 + u16::from(part(2));
+    let (hour, minute, second) = (part(11), part(14), part(17));
+    crate::query::Date::new(year, part(5), part(8)).is_some()
+        && hour <= 23
+        && minute <= 59
+        && (second <= 59 || (second == 60 && hour == 23 && minute == 59))
 }
 
 /// Answer of a successful save to a JSON client (`form.schema.json#/$defs/saveResponse`).
