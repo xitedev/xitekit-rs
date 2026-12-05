@@ -83,7 +83,7 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-9 | D69 uploads: `UploadResponse`, value reading, token store, single-use consume | P1 | Spec 0.6.0-alpha.1 (XIT-121) | Done (XIT-124) |
 | RS-10 | Adapter feature `spatie-permission`: `PermissionSet` for `spatie-laravel-permission` (teams, wildcards); the design doc is part of XIT-130 | P1 | Design in [`spatie-packages.md`](spatie-packages.md) | Done (XIT-130) |
 | RS-11 | Adapter feature `spatie-media`: `file` / `media_gallery` values and D69 uploads into `spatie-laravel-medialibrary` | P1 | RS-10 | Done (XIT-131) |
-| RS-12 | Adapter features `spatie-translatable` and `spatie-tags` | P2 | RS-10 | Now (XIT-133 translatable, XIT-134 tags; XIT-135 sluggable if a bridge makes sense) |
+| RS-12 | Adapter features `spatie-translatable` and `spatie-tags` | P2 | RS-10 | Now (XIT-133 translatable done; XIT-134 tags; XIT-135 sluggable if a bridge makes sense) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.
 

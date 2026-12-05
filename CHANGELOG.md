@@ -18,6 +18,14 @@
   uploads against the collection's rules before `Uploads::consume`, and `save`, which attaches
   consumed uploads under the client's cleaned file name, detaches unlisted media
   (owner-checked) and stores the user's order.
+- Core: `Field::translatable(locales)` and `sent_translations`, which reads a translatable
+  field's saved `{locale: text}` value (`SentTranslations::{Untouched, Locales}`; `422` under
+  `name` or `name.locale`; control characters get `TRANSLATION_CONTROL_MESSAGE`). Shape only:
+  `required`, trimming and length stay the application's rules.
+- Adapter feature `spatie-translatable`: `spatie::translatable::translation_value` (stored
+  translations in the field's locales, no fallback) and `apply_translations` (set, forget, or
+  leave each locale through spatie-laravel-translatable's `Translations`; removals before sets,
+  so set events carry the true old value).
 
 ### Added (spec 0.6.0-alpha.1, D69)
 

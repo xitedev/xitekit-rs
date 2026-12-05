@@ -808,6 +808,17 @@ registrar's `before` callback is not applied by `load`: use `PermissionSet::allo
 your own super-admin check, or `load_checked(&registrar, subject, codes)`, which asks spatie's
 `User::can` per code (so list only the codes the page gates on). See [`docs/spatie-packages.md`](docs/spatie-packages.md).
 
+A translatable field (`Field::text("title").translatable(["en", "uk"])`) takes `{locale: text}`
+values and reports errors under `title.en`. `xitekit_core::sent_translations(&field, &values)`
+reads a saved value (`Untouched` when the field was absent, not translatable, readonly,
+disabled or hidden; a locale sent as `null` or empty text is a removal). It checks shape only:
+`required`, trimming and length limits stay the application's rules. With
+[spatie-laravel-translatable](https://github.com/spatie/laravel-translatable-rust), enable the
+adapter feature `spatie-translatable`: `spatie::translatable::translation_value` builds the
+field's value from the stored translations (no fallback locale, so an untranslated locale shows
+empty), and `apply_translations` sets and forgets locales through spatie's `Translations`
+before the model is saved.
+
 ### Masked values
 
 A masked column (`Column::masked(Mask::phone(4))`) is never sortable, filterable or

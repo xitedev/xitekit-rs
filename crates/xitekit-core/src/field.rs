@@ -1366,6 +1366,14 @@ impl Field {
         self
     }
 
+    /// A translatable value in `locales` (`{locale: text}`, errors under `name.locale`); read
+    /// the saved value with [`sent_translations`](crate::sent_translations).
+    #[must_use]
+    pub fn translatable(mut self, locales: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.translatable = Some(Some(locales.into_iter().map(Into::into).collect()));
+        self
+    }
+
     /// The value in `values` is already masked with `mask` for this actor (§6a.6): the field
     /// is read-only, and the form's value for it must be the mask string.
     #[must_use]

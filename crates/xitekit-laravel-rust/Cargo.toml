@@ -18,6 +18,7 @@ sha2 = "0.11"
 # Bridges to spatie's Rust packages (`docs/spatie-packages.md`): 0.1.x, read the changelog before a bump.
 spatie-laravel-permission = { version = "0.1.3", optional = true }
 spatie-laravel-medialibrary = { version = "0.1.6", optional = true }
+spatie-laravel-translatable = { version = "0.1.4", optional = true }
 # The type detector spatie-laravel-medialibrary uses, so `MediaField::check` sees the same type.
 file-format = { version = "0.29", features = ["reader-txt", "reader-xml"], optional = true }
 
@@ -29,6 +30,8 @@ testing = []
 spatie-permission = ["dep:spatie-laravel-permission"]
 # `spatie::media`: `MediaField` for spatie-laravel-medialibrary (same driver note).
 spatie-media = ["dep:spatie-laravel-medialibrary", "dep:file-format"]
+# `spatie::translatable`: translatable field values for spatie-laravel-translatable (same driver note).
+spatie-translatable = ["dep:spatie-laravel-translatable"]
 
 [dev-dependencies]
 laravel-rust = { workspace = true, features = ["database-sqlite"] }
@@ -47,3 +50,7 @@ required-features = ["spatie-permission"]
 [[test]]
 name = "spatie_media"
 required-features = ["spatie-media"]
+
+[[test]]
+name = "spatie_translatable"
+required-features = ["spatie-translatable"]

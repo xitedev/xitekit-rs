@@ -185,10 +185,24 @@ A refused file is a `422` under its item and loses no upload. The field's `accep
 - signed URLs and their expiry;
 - thumbnails.
 
+### XIT-133: translatable bridge
+
+- Feature `spatie-translatable`, module `spatie::translatable`.
+- Core reads the saved value: `sent_translations(&field, &values)` gives `Untouched` (field
+  absent, not translatable, readonly, disabled or hidden) or `Locales` (each named locale with
+  text or `None`). Errors go under `name` (not an object, unknown locale) or `name.locale` (not
+  text, control characters).
+- `translation_value(&translations, key, locales)`: the stored translations of the field's
+  locales, without spatie's fallback, so an untranslated locale shows empty instead of the
+  fallback text, and saving the form does not copy the fallback into it.
+- `apply_translations(&mut translations, key, &sent)`: text sets the locale; `null` or empty
+  text forgets it; locales the value leaves out keep theirs. Removals run before sets: spatie's
+  `forget_translation` replays the remaining locales (with events, as in PHP), so setting last
+  gives each set's event the true old value. The application saves the model afterwards and
+  applies `required`, trimming and length rules itself.
+
 ### Later
 
-- `spatie-translatable`: map spatie translations to xitekit's translatable field values, which
-  are per locale, and back.
 - `spatie-tags`: map spatie tags to the `tags` field, with D60 cleaning and suggestions taken
   from existing tags.
 - Sluggable needs no bridge.
