@@ -810,8 +810,9 @@ your own super-admin check, or `load_checked(&registrar, subject, codes)`, which
 
 A translatable field (`Field::text("title").translatable(["en", "uk"])`) takes `{locale: text}`
 values and reports errors under `title.en`. `xitekit_core::sent_translations(&field, &values)`
-reads a saved value (`Untouched` when the field was absent, readonly, disabled or hidden; a
-locale sent as `null` or empty text is a removal). With
+reads a saved value (`Untouched` when the field was absent, not translatable, readonly,
+disabled or hidden; a locale sent as `null` or empty text is a removal). It checks shape only:
+`required`, trimming and length limits stay the application's rules. With
 [spatie-laravel-translatable](https://github.com/spatie/laravel-translatable-rust), enable the
 adapter feature `spatie-translatable`: `spatie::translatable::translation_value` builds the
 field's value from the stored translations (no fallback locale, so an untranslated locale shows

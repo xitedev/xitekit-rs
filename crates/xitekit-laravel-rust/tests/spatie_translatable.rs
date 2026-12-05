@@ -2,10 +2,13 @@
 
 use laravel::Application;
 use laravel::db::Json;
+use laravel::event;
 use laravel::model::model;
 use laravel::testing::MakesConsoleRequests;
 use serde_json::{Value, json};
-use spatie_translatable::{Error, HasTranslations, Translatable, Translations};
+use spatie_translatable::{
+    Error, HasTranslations, Translatable, TranslationHasBeenSetEvent, Translations,
+};
 use tempfile::TempDir;
 use xitekit_core::{Field, SentTranslations, sent_translations};
 use xitekit_laravel_rust::spatie::translatable::{apply_translations, translation_value};
@@ -137,6 +140,47 @@ async fn null_clears_every_locale_of_the_field() {
         )
         .await?;
         assert_eq!(item.name.0, json!({"de": "Hallo"}));
+        Ok(())
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn removals_run_first_so_events_carry_the_true_old_value() {
+    run(async || {
+        let mut item = NewsItem::create()
+            .name(Json(json!({"en": "Hello", "uk": "Привіт"})))
+            .await?;
+        let events = event::fake().only::<TranslationHasBeenSetEvent>();
+        let settings = Translatable::default();
+        apply_translations(
+            &mut Translations::new(&mut item, &settings),
+            "name",
+            &sent(json!({"en": "Hi", "uk": null})),
+        )
+        .await?;
+        assert_eq!(item.name.0, json!({"en": "Hi"}));
+        events
+            .assert_dispatched_where::<TranslationHasBeenSetEvent>(|event| {
+                event.locale == "en"
+                    && event.old_value == json!("Hello")
+                    && event.new_value == json!("Hi")
+            })
+            .assert_not_dispatched_where::<TranslationHasBeenSetEvent>(|event| {
+                event.new_value == json!("Hi") && event.old_value != json!("Hello")
+            });
+        Ok(())
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn an_attribute_that_is_not_translatable_is_an_error() {
+    run(async || {
+        let mut item = NewsItem::create().name(Json(json!({}))).await?;
+        let settings = Translatable::default();
+        let translations = Translations::new(&mut item, &settings);
+        assert!(translation_value(&translations, "body", &["en"]).is_err());
         Ok(())
     })
     .await;

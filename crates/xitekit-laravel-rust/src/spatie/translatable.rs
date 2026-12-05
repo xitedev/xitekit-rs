@@ -33,7 +33,8 @@ use xitekit_core::SentTranslations;
 
 /// The stored translations of `key` in `locales`, as a translatable field's value
 /// (`{locale: text}`), without fallbacks: a locale without a translation is left out, so the
-/// form shows it empty. Non-text entries are left out too.
+/// form shows it empty. Non-text entries are left out too, so a save that sends that locale
+/// empty removes them.
 ///
 /// # Errors
 ///
@@ -52,10 +53,14 @@ pub fn translation_value<M: HasTranslations>(
     ))
 }
 
-/// Write a read value into the model: each locale with text gets it (`set_translation`), each
-/// locale sent as `null` or empty text loses its translation (`forget_translation`), and locales
-/// the value leaves out keep theirs. [`SentTranslations::Untouched`] writes nothing. Save the
-/// model afterwards.
+/// Write a read value into the model: each locale sent as `null` or empty text loses its
+/// translation (`forget_translation`, only when one is stored), then each locale with text gets
+/// it (`set_translation`); locales the value leaves out keep theirs.
+/// [`SentTranslations::Untouched`] writes nothing. Save the model afterwards.
+///
+/// Empty text is a removal even when spatie's `allow_empty_string_for_translation` is on.
+/// Removals run first because spatie's `forget_translation` rewrites the remaining locales
+/// (with their events, as in PHP); setting afterwards gives each set's event the true old value.
 ///
 /// # Errors
 ///
@@ -68,17 +73,22 @@ pub async fn apply_translations<M: HasTranslations>(
     let SentTranslations::Locales(locales) = sent else {
         return Ok(());
     };
+    for (locale, _) in locales
+        .iter()
+        .filter(|(_, text)| is_removal(text.as_deref()))
+    {
+        if translations.has_translation(key, Some(locale))? {
+            translations.forget_translation(key, locale).await?;
+        }
+    }
     for (locale, text) in locales {
-        match text.as_deref() {
-            Some(text) if !text.is_empty() => {
-                translations.set_translation(key, locale, text).await?;
-            }
-            _ => {
-                if translations.has_translation(key, Some(locale))? {
-                    translations.forget_translation(key, locale).await?;
-                }
-            }
+        if let Some(text) = text.as_deref().filter(|text| !text.is_empty()) {
+            translations.set_translation(key, locale, text).await?;
         }
     }
     Ok(())
+}
+
+fn is_removal(text: Option<&str>) -> bool {
+    text.is_none_or(str::is_empty)
 }

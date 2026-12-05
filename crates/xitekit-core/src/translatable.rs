@@ -9,14 +9,19 @@ use crate::{Field, ValidationError};
 pub const TRANSLATIONS_VALUE_MESSAGE: &str = "The value must be an object of translations.";
 /// The value names a locale the field does not list.
 pub const TRANSLATIONS_LOCALE_MESSAGE: &str = "The value names a locale this field does not have.";
-/// A translation is not text, or holds control characters.
+/// A translation is not text.
 pub const TRANSLATION_TEXT_MESSAGE: &str = "The translation must be text.";
+/// A translation holds control characters other than tab and line breaks.
+pub const TRANSLATION_CONTROL_MESSAGE: &str = "Must not hold control characters.";
 
 /// What a translatable field's saved value asks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SentTranslations {
     /// Leave the stored translations as they are: the field is absent from the values, not
     /// translatable, or `readonly`, `disabled` or not sent to the actor.
+    ///
+    /// The reader checks shape only: `required`, trimming and length limits are the
+    /// application's rules, applied to the text before it is stored.
     Untouched,
     /// The locales the value names, each with its text; `None` (a `null`) or an empty text
     /// removes that locale's translation. Locales the value leaves out keep theirs; `null` for
@@ -83,7 +88,10 @@ pub fn sent_translations(
             serde_json::Value::Null => {
                 sent.insert(locale.clone(), None);
             }
-            serde_json::Value::String(text) if !has_control(text) => {
+            serde_json::Value::String(text) if has_control(text) => {
+                error = error.error(format!("{name}.{locale}"), TRANSLATION_CONTROL_MESSAGE);
+            }
+            serde_json::Value::String(text) => {
                 sent.insert(locale.clone(), Some(text.clone()));
             }
             _ => error = error.error(format!("{name}.{locale}"), TRANSLATION_TEXT_MESSAGE),
@@ -144,7 +152,7 @@ mod tests {
         );
         assert_eq!(
             errors(read(&field, json!({"en": 5, "uk": "a\u{0}b"})).unwrap_err()),
-            json!({"title.en": [TRANSLATION_TEXT_MESSAGE], "title.uk": [TRANSLATION_TEXT_MESSAGE]})
+            json!({"title.en": [TRANSLATION_TEXT_MESSAGE], "title.uk": [TRANSLATION_CONTROL_MESSAGE]})
         );
         assert!(matches!(
             read(&field, json!({"en": "line\nbreak\tand tab"})),
@@ -167,6 +175,38 @@ mod tests {
         assert_eq!(
             read(&Field::text("title"), json!({"en": "x"})).unwrap(),
             SentTranslations::Untouched
+        );
+    }
+
+    #[test]
+    fn untouched_when_disabled_hidden_or_not_allowed() {
+        let field = Field::text("title").translatable(["en"]);
+        let sent = json!({"en": "x"});
+        let mut invisible = field.clone();
+        invisible.visible = Some(false);
+        for gated in [
+            field.clone().disabled_unless(false),
+            field.clone().visible_if(false),
+            field.clone().can("posts.translate"),
+            invisible,
+        ] {
+            assert_eq!(
+                read(&gated, sent.clone()).unwrap(),
+                SentTranslations::Untouched
+            );
+        }
+    }
+
+    #[test]
+    fn keeps_empty_text_and_reads_an_empty_object() {
+        let field = Field::text("title").translatable(["en", "uk"]);
+        let SentTranslations::Locales(sent) = read(&field, json!({"en": ""})).unwrap() else {
+            panic!("locales")
+        };
+        assert_eq!(sent["en"].as_deref(), Some(""));
+        assert_eq!(
+            read(&field, json!({})).unwrap(),
+            SentTranslations::Locales(BTreeMap::new())
         );
     }
 }
