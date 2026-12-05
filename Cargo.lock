@@ -4214,6 +4214,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "spatie-laravel-translatable"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a7cf7f82f204cbba62506541a81707ba16b45de59d07127ec9eac05424369be3"
+dependencies = [
+ "laravel-rust",
+ "serde",
+ "serde_json",
+ "spatie-laravel-package-tools",
+ "thiserror",
+]
+
+[[package]]
 name = "spin"
 version = "0.9.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5437,6 +5450,7 @@ dependencies = [
  "sha2",
  "spatie-laravel-medialibrary",
  "spatie-laravel-permission",
+ "spatie-laravel-translatable",
  "tempfile",
  "tokio",
  "xitekit-core",

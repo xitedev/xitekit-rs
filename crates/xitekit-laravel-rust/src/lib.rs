@@ -42,7 +42,8 @@
 //!   (`docs/laravel-rust-gaps.md`, gap 14).
 //! - `spatie` (features `spatie-*`): bridges to spatie's Rust packages, such as
 //!   `spatie::permission::PermissionSet` (feature `spatie-permission`) and
-//!   `spatie::media::MediaField` (feature `spatie-media`).
+//!   `spatie::media::MediaField` (feature `spatie-media`) and `spatie::translatable`
+//!   (feature `spatie-translatable`).
 //! - `testing` (feature `testing`): `assert_xitekit()` for laravel-rust's test responses, without
 //!   a `Xitekit` page file, and `inertia_visit`.
 //!
@@ -86,7 +87,11 @@ mod button;
 mod locked;
 mod protocol;
 mod remember;
-#[cfg(any(feature = "spatie-permission", feature = "spatie-media"))]
+#[cfg(any(
+    feature = "spatie-permission",
+    feature = "spatie-media",
+    feature = "spatie-translatable"
+))]
 pub mod spatie;
 mod upload;
 pub use answer::{

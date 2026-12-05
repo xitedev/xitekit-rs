@@ -5,3 +5,6 @@ pub mod permission;
 
 #[cfg(feature = "spatie-media")]
 pub mod media;
+
+#[cfg(feature = "spatie-translatable")]
+pub mod translatable;

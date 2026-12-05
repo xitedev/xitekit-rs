@@ -73,6 +73,7 @@ mod serde_util;
 mod shared;
 mod table;
 mod table_data;
+mod translatable;
 mod upload;
 
 pub use access::{Permissions, UnresolvedPermission};
@@ -164,6 +165,10 @@ pub use rust_decimal::{self, Decimal};
 /// let value = FilterInput::Number(min);
 /// assert!(matches!(value, FilterInput::Number(n) if n.to_string() == "12.50"));
 /// ```
+pub use translatable::{
+    SentTranslations, TRANSLATION_TEXT_MESSAGE, TRANSLATIONS_LOCALE_MESSAGE,
+    TRANSLATIONS_VALUE_MESSAGE, sent_translations,
+};
 pub use upload::{
     FILE_ITEM_MESSAGE, FILE_REQUIRED_MESSAGE, FILE_VALUE_MESSAGE, FileItem, FileValue, KeptMedia,
     MAX_FILE_ITEMS, NewUpload, REPEATED_FILE_MESSAGE, SentFile, SentFiles, SentItem,
