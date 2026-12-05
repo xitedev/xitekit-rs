@@ -15,14 +15,25 @@ serde.workspace = true
 serde_json.workspace = true
 # SHA-256 of upload secrets kept in the cache (already in the tree through laravel-rust).
 sha2 = "0.11"
+# Bridges to spatie's Rust packages (`docs/spatie-packages.md`): 0.1.x, read the changelog before a bump.
+spatie-laravel-permission = { version = "0.1.3", optional = true }
 
 [features]
 # Test helpers (`xitekit_laravel_rust::testing`): enable in `[dev-dependencies]`.
 testing = []
+# `spatie::permission`: `PermissionSet` for spatie-laravel-permission. The application enables a
+# laravel-rust database driver (`database-sqlite` / `-postgres` / `-mysql`); none is chosen here.
+spatie-permission = ["dep:spatie-laravel-permission"]
 
 [dev-dependencies]
+laravel-rust = { workspace = true, features = ["database-sqlite"] }
+tempfile = "3"
 jsonschema = { version = "0.64", default-features = false }
 tokio = { version = "1", features = ["macros"] }
 
 [lints]
 workspace = true
+
+[[test]]
+name = "spatie_permission"
+required-features = ["spatie-permission"]

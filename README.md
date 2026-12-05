@@ -797,6 +797,17 @@ hidden column is reported in `meta.ignored` as `unknown`, like a column that doe
 and a hidden column's relation path (`brand.name`) leaves the SearchSpec's `relations`.
 This only shapes the UI: endpoints must still check policies.
 
+With [spatie-laravel-permission](https://github.com/spatie/laravel-permission-rust) (roles,
+guards, teams, wildcards; the PHP package's tables), enable the adapter feature
+`spatie-permission` and pass a `xitekit_laravel_rust::spatie::permission::PermissionSet`:
+`PermissionSet::load(&registrar, subject).await?` loads the subject's direct and role permissions
+in its guard and team with one spatie call; build it once per request. The application enables a
+laravel-rust database driver feature, as for any database code. Build the `Subject` from the signed-in model and a
+tenant whose membership you have checked; the bridge trusts the team it is given. The
+registrar's `before` callback is not applied by `load`: use `PermissionSet::allow_all()` after
+your own super-admin check, or `load_checked(&registrar, subject, codes)`, which asks spatie's
+`User::can` per code (so list only the codes the page gates on). See [`docs/spatie-packages.md`](docs/spatie-packages.md).
+
 ### Masked values
 
 A masked column (`Column::masked(Mask::phone(4))`) is never sortable, filterable or
