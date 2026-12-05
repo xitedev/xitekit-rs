@@ -1,0 +1,11 @@
+{
+  "delta": {
+    "direction": "up",
+    "value": 1
+  },
+  "id": "s",
+  "label": "Label",
+  "type": "stat",
+  "value": "Business",
+  "valueType": "text"
+}

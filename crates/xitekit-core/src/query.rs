@@ -333,7 +333,7 @@ impl fmt::Display for InvalidFilters {
 impl std::error::Error for InvalidFilters {}
 
 /// What a table applies from its query string: page, page size, sort, search and filters, and
-/// what it dropped (see the [module docs](self)).
+/// what it dropped (see the module docs).
 ///
 /// ```
 /// use xitekit_core::{Column, Filter, FilterInput, IgnoreReason, Scalar, SearchSpec, Table, TableQuery};

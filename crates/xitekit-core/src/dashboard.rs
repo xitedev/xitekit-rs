@@ -47,9 +47,10 @@ use serde::ser::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::access::{Gate, Gated, Permissions, gate_builders};
-use crate::common::{Href, SchemaVersion, is_endpoint};
+use crate::common::{Badge, Href, LocalHref, SchemaVersion, is_endpoint};
 use crate::money::{Currency, Money, parse_amount};
 use crate::number::{Figure, SafeInt, figure, int_or_string, parse_canonical_decimal};
+use crate::query::Date;
 use crate::serde_util::{present, wire_enum};
 use crate::table::Table;
 use crate::table_data::TableData;
@@ -473,37 +474,399 @@ impl<'de> Deserialize<'de> for StatDelta {
     }
 }
 
-/// `stat` widget: one figure. Stats are hidden, never masked; there is no `formatted`.
+wire_enum! {
+    /// Kind of a stat value that is not a number (D55). Without one, a stat is a number or
+    /// money ([`StatValue`]), the only kind that may carry a [`StatDelta`].
+    pub enum StatValueType {
+        /// Short plain text, 1 to 120 characters.
+        Text = "text",
+        /// A calendar date `YYYY-MM-DD`.
+        Date = "date",
+        /// A UTC instant `YYYY-MM-DDTHH:MM:SSZ`, shown in the display time zone.
+        Datetime = "datetime",
+        /// A label with a color token.
+        Badge = "badge",
+        /// A label that links into the app.
+        Link = "link",
+    }
+}
+
+/// Value of a `link` stat (`$defs/statLink`): a label and a same-origin target.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct StatLink {
+    /// Label (plain text, not empty).
+    pub label: String,
+    /// Same-origin target.
+    pub href: LocalHref,
+}
+
+impl StatLink {
+    /// A link labelled `label` to `href`.
+    pub fn new(label: impl Into<String>, href: impl Into<LocalHref>) -> Self {
+        Self {
+            label: label.into(),
+            href: href.into(),
+        }
+    }
+}
+
+/// Longest text of a `text` stat, in characters.
+const MAX_STAT_TEXT: usize = 120;
+/// Longest `common.schema.json#/$defs/plainText`, in characters.
+const MAX_PLAIN_TEXT: usize = 4000;
+
+/// What a stat shows (D55): a number or money with an optional change, or a typed value.
+/// A typed value may be `None`, "no value yet" (`value: null`; the card shows
+/// `ui.dashboard.no_value`).
+///
+/// It is also the body of `GET {url}` for a lazy stat ([`StatWidgetResponse`], D56):
+/// `{valueType?, value, delta?}`.
+///
+/// ```
+/// use xitekit_core::{Date, StatContent, StatLink};
+///
+/// let json = |content: StatContent| serde_json::to_value(content).unwrap();
+/// assert_eq!(json(StatContent::number(42))["value"], 42);
+/// assert_eq!(json(StatContent::date(Date::parse("2026-12-01")))["value"], "2026-12-01");
+/// let link = json(StatContent::link(StatLink::new("INV-0042", "/admin/invoices/42")));
+/// assert_eq!(link["valueType"], "link");
+/// assert_eq!(json(StatContent::text(None))["value"], serde_json::Value::Null);
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum StatContent {
+    /// A number or money (D14, D19), with an optional change.
+    Number {
+        /// The figure.
+        value: StatValue,
+        /// Change against a comparison period.
+        delta: Option<StatDelta>,
+    },
+    /// `text`: plain text, 1 to 120 characters.
+    Text(Option<String>),
+    /// `date`: a calendar date.
+    Date(Option<Date>),
+    /// `datetime`: a UTC instant `YYYY-MM-DDTHH:MM:SSZ` (checked when sent and read).
+    Datetime(Option<String>),
+    /// `badge`: `{text, color?}` with a color token.
+    Badge(Option<Badge>),
+    /// `link`: `{label, href}`.
+    Link(Option<StatLink>),
+}
+
+/// Body of `GET {url}` for a lazy stat (`$defs/statWidgetResponse`, D56): the value part of the
+/// stat, under the rules of an embedded one. Its `valueType` is the widget's own.
+///
+/// The transport is the lazy widget transport (plain JSON, `X-Xitekit: 1`); answer 400 without
+/// the header, 403/404 with `{message}`, 429 with `Retry-After` (D50).
+pub type StatWidgetResponse = StatContent;
+
+impl StatContent {
+    /// A number or money without a change.
+    pub fn number(value: impl Into<StatValue>) -> Self {
+        Self::Number {
+            value: value.into(),
+            delta: None,
+        }
+    }
+
+    /// A `text` value.
+    pub fn text(text: impl Into<Option<String>>) -> Self {
+        Self::Text(text.into())
+    }
+
+    /// A `date` value.
+    #[must_use]
+    pub fn date(date: Option<Date>) -> Self {
+        Self::Date(date)
+    }
+
+    /// A `datetime` value, a UTC instant `YYYY-MM-DDTHH:MM:SSZ`.
+    pub fn datetime(instant: impl Into<Option<String>>) -> Self {
+        Self::Datetime(instant.into())
+    }
+
+    /// A `badge` value.
+    pub fn badge(badge: impl Into<Option<Badge>>) -> Self {
+        Self::Badge(badge.into())
+    }
+
+    /// A `link` value.
+    pub fn link(link: impl Into<Option<StatLink>>) -> Self {
+        Self::Link(link.into())
+    }
+
+    /// No value yet, of `value_type`.
+    #[must_use]
+    pub fn none(value_type: StatValueType) -> Self {
+        match value_type {
+            StatValueType::Text => Self::Text(None),
+            StatValueType::Date => Self::Date(None),
+            StatValueType::Datetime => Self::Datetime(None),
+            StatValueType::Badge => Self::Badge(None),
+            StatValueType::Link => Self::Link(None),
+        }
+    }
+
+    /// The change of a number; `None` on typed values, which have none.
+    #[must_use]
+    pub fn delta(mut self, change: StatDelta) -> Self {
+        match &mut self {
+            Self::Number { delta, .. } => *delta = Some(change),
+            _ => debug_assert!(false, "only a number stat has a `delta`"),
+        }
+        self
+    }
+
+    /// `valueType`; `None` for a number.
+    #[must_use]
+    pub fn value_type(&self) -> Option<StatValueType> {
+        Some(match self {
+            Self::Number { .. } => return None,
+            Self::Text(_) => StatValueType::Text,
+            Self::Date(_) => StatValueType::Date,
+            Self::Datetime(_) => StatValueType::Datetime,
+            Self::Badge(_) => StatValueType::Badge,
+            Self::Link(_) => StatValueType::Link,
+        })
+    }
+
+    fn currency(&self) -> Option<Currency> {
+        match self {
+            Self::Number {
+                value: StatValue::Money(money),
+                ..
+            } => Some(money.currency()),
+            _ => None,
+        }
+    }
+
+    /// Why this value breaks `$defs/statValueRules`, if it does.
+    fn check(&self) -> Result<(), InvalidDashboard> {
+        match self {
+            Self::Number { .. } | Self::Date(_) | Self::Text(None) => Ok(()),
+            Self::Text(Some(text)) => {
+                let chars = text.chars().count();
+                if (1..=MAX_STAT_TEXT).contains(&chars) {
+                    Ok(())
+                } else {
+                    Err(invalid(format!(
+                        "a text stat has 1 to {MAX_STAT_TEXT} characters, not {chars}"
+                    )))
+                }
+            }
+            Self::Datetime(Some(instant)) if !crate::form::is_instant(instant) => {
+                Err(invalid(format!(
+                    "datetime stat `{}` is not a UTC instant `YYYY-MM-DDTHH:MM:SSZ`",
+                    instant.escape_debug()
+                )))
+            }
+            Self::Badge(Some(badge)) => match &badge.color {
+                Some(color) if !is_color_token(color) => Err(invalid(format!(
+                    "badge color `{}` is not a color token",
+                    color.escape_debug()
+                ))),
+                _ => Ok(()),
+            },
+            Self::Link(Some(link)) => {
+                if link.label.is_empty() || link.label.chars().count() > MAX_PLAIN_TEXT {
+                    Err(invalid("a link stat label is plain text, not empty"))
+                } else {
+                    Ok(())
+                }
+            }
+            Self::Datetime(_) | Self::Badge(None) | Self::Link(None) => Ok(()),
+        }
+    }
+
+    /// The wire value and delta.
+    fn out(&self) -> Result<StatContentOut<'_>, InvalidDashboard> {
+        self.check()?;
+        let value = match self {
+            Self::Number { value, .. } => StatValueOut::Number(value),
+            Self::Text(text) => StatValueOut::Text(text.as_deref()),
+            Self::Date(date) => StatValueOut::Date(date.map(|date| date.to_string())),
+            Self::Datetime(instant) => StatValueOut::Text(instant.as_deref()),
+            Self::Badge(badge) => StatValueOut::Badge(badge.as_ref()),
+            Self::Link(link) => StatValueOut::Link(link.as_ref()),
+        };
+        let delta = match self {
+            Self::Number {
+                delta: Some(delta), ..
+            } => Some(delta.out(self.currency())?),
+            _ => None,
+        };
+        Ok(StatContentOut {
+            value_type: self.value_type(),
+            value,
+            delta,
+        })
+    }
+
+    /// Reads `valueType`, `value` and `delta` out of `map`.
+    fn take(map: &mut serde_json::Map<String, serde_json::Value>) -> Result<Self, String> {
+        let value_type: Option<StatValueType> = map
+            .remove("valueType")
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(|error| format!("valueType: {error}"))?;
+        let value = map.remove("value").ok_or("a stat value needs `value`")?;
+        let delta = map.remove("delta");
+        let typed = |value: serde_json::Value| -> Result<Option<serde_json::Value>, String> {
+            if delta.is_some() {
+                return Err("a stat with `valueType` has no `delta`".into());
+            }
+            Ok((!value.is_null()).then_some(value))
+        };
+        fn parse<T: serde::de::DeserializeOwned>(value: serde_json::Value) -> Result<T, String> {
+            serde_json::from_value(value).map_err(|error| error.to_string())
+        }
+        let content = match value_type {
+            None => {
+                if value.is_null() {
+                    return Err("a number stat has a value; `null` needs a `valueType`".into());
+                }
+                let value: StatValue = parse(value)?;
+                let delta = delta
+                    .map(|delta| {
+                        let delta: DeltaIn = parse(delta)?;
+                        let rule = match (&value, delta.unit) {
+                            (StatValue::Money(money), None) => DeltaRule::Money(money.currency()),
+                            _ => DeltaRule::Number,
+                        };
+                        delta.into_delta(rule).map_err(|error| error.to_string())
+                    })
+                    .transpose()?;
+                Self::Number { value, delta }
+            }
+            Some(StatValueType::Text) => Self::Text(typed(value)?.map(parse).transpose()?),
+            Some(StatValueType::Date) => Self::Date(
+                typed(value)?
+                    .map(|value| {
+                        let text: String = parse(value)?;
+                        Date::parse(&text).ok_or(format!("`{text}` is not a date `YYYY-MM-DD`"))
+                    })
+                    .transpose()?,
+            ),
+            Some(StatValueType::Datetime) => Self::Datetime(typed(value)?.map(parse).transpose()?),
+            Some(StatValueType::Badge) => Self::Badge(typed(value)?.map(parse).transpose()?),
+            Some(StatValueType::Link) => Self::Link(typed(value)?.map(parse).transpose()?),
+        };
+        content.check().map_err(|error| error.to_string())?;
+        Ok(content)
+    }
+}
+
+/// `common.schema.json#/$defs/color`: a semantic token, never a raw CSS color.
+fn is_color_token(color: &str) -> bool {
+    color.len() <= 32
+        && color.bytes().next().is_some_and(|b| b.is_ascii_lowercase())
+        && color
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+#[derive(Serialize)]
+#[serde(untagged)]
+enum StatValueOut<'a> {
+    Number(&'a StatValue),
+    Text(Option<&'a str>),
+    Date(Option<String>),
+    Badge(Option<&'a Badge>),
+    Link(Option<&'a StatLink>),
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct StatContentOut<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    value_type: Option<StatValueType>,
+    value: StatValueOut<'a>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    delta: Option<DeltaOut>,
+}
+
+impl Serialize for StatContent {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.out().map_err(S::Error::custom)?.serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for StatContent {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let mut map = serde_json::Map::deserialize(deserializer)?;
+        let content = Self::take(&mut map).map_err(D::Error::custom)?;
+        if let Some(key) = map.keys().next() {
+            return Err(D::Error::custom(format!(
+                "unknown field `{key}` in a stat answer"
+            )));
+        }
+        Ok(content)
+    }
+}
+
+/// Where a stat's value comes from (D56).
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum StatSource {
+    /// In the page.
+    Embedded(StatContent),
+    /// `GET {url}` after the page renders, answering [`StatWidgetResponse`] with this
+    /// `valueType`.
+    Lazy {
+        /// Path under `/_xk/`, without query or fragment.
+        url: String,
+        /// The `valueType` of the answer; `None` for a number.
+        value_type: Option<StatValueType>,
+    },
+}
+
+/// `stat` widget: one value. Stats are hidden, never masked; there is no `formatted`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct StatWidget {
     /// Label (server-localized plain text, not empty).
     pub label: String,
-    /// Value.
-    pub value: StatValue,
-    /// Change.
-    pub delta: Option<StatDelta>,
+    /// The value, or where to load it.
+    pub source: StatSource,
     /// Icon token.
     pub icon: Option<String>,
-    /// Link of the card.
+    /// Link of the card; never on a `link` stat.
     pub href: Option<Href>,
 }
 
 impl StatWidget {
-    fn currency(&self) -> Option<Currency> {
-        match &self.value {
-            StatValue::Money(money) => Some(money.currency()),
-            _ => None,
+    fn value_type(&self) -> Option<StatValueType> {
+        match &self.source {
+            StatSource::Embedded(content) => content.value_type(),
+            StatSource::Lazy { value_type, .. } => *value_type,
+        }
+    }
+
+    fn check(&self) -> Result<(), InvalidDashboard> {
+        check_text("stat label", Some(&self.label))?;
+        if self.href.is_some() && self.value_type() == Some(StatValueType::Link) {
+            return Err(invalid("a link stat has no card `href`"));
+        }
+        match &self.source {
+            StatSource::Embedded(content) => content.check(),
+            StatSource::Lazy { url, .. } => check_widget_url(url),
         }
     }
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct StatOut<'a> {
     label: &'a str,
-    value: &'a StatValue,
+    #[serde(flatten)]
+    content: Option<StatContentOut<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    delta: Option<DeltaOut>,
+    value_type: Option<StatValueType>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    url: Option<&'a String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     icon: Option<&'a String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -512,57 +875,76 @@ struct StatOut<'a> {
 
 impl Serialize for StatWidget {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        check_text("stat label", Some(&self.label)).map_err(S::Error::custom)?;
-        let delta = self
-            .delta
-            .as_ref()
-            .map(|delta| delta.out(self.currency()))
-            .transpose()
-            .map_err(S::Error::custom)?;
-        StatOut {
+        self.check().map_err(S::Error::custom)?;
+        let mut out = StatOut {
             label: &self.label,
-            value: &self.value,
-            delta,
+            content: None,
+            value_type: None,
+            url: None,
             icon: self.icon.as_ref(),
             href: self.href.as_ref(),
+        };
+        match &self.source {
+            StatSource::Embedded(content) => {
+                out.content = Some(content.out().map_err(S::Error::custom)?);
+            }
+            StatSource::Lazy { url, value_type } => {
+                out.url = Some(url);
+                out.value_type = *value_type;
+            }
         }
-        .serialize(serializer)
+        out.serialize(serializer)
     }
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct StatIn {
-    label: String,
-    value: StatValue,
-    #[serde(default)]
-    delta: Option<DeltaIn>,
-    #[serde(default)]
-    icon: Option<String>,
-    #[serde(default)]
-    href: Option<Href>,
 }
 
 impl<'de> Deserialize<'de> for StatWidget {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let wire = StatIn::deserialize(deserializer)?;
-        check_text("stat label", Some(&wire.label)).map_err(D::Error::custom)?;
-        let rule = match (&wire.value, wire.delta.as_ref().and_then(|d| d.unit)) {
-            (StatValue::Money(money), None) => DeltaRule::Money(money.currency()),
-            _ => DeltaRule::Number,
+        fn take<T: serde::de::DeserializeOwned, E: serde::de::Error>(
+            map: &mut serde_json::Map<String, serde_json::Value>,
+            key: &str,
+        ) -> Result<Option<T>, E> {
+            map.remove(key)
+                .map(|value| serde_json::from_value(value).map_err(E::custom))
+                .transpose()
+        }
+
+        let mut map = serde_json::Map::deserialize(deserializer)?;
+        let label: String =
+            take(&mut map, "label")?.ok_or_else(|| D::Error::missing_field("label"))?;
+        let icon: Option<String> = take(&mut map, "icon")?;
+        let href: Option<Href> = take(&mut map, "href")?;
+        let url: Option<String> = take(&mut map, "url")?;
+        let source = match (url, map.contains_key("value")) {
+            (Some(_), true) => {
+                return Err(D::Error::custom("a stat has `value` or `url`, not both"));
+            }
+            (None, false) => {
+                return Err(D::Error::custom("a stat needs `value` or `url`"));
+            }
+            (Some(url), false) => {
+                if map.contains_key("delta") {
+                    return Err(D::Error::custom(
+                        "a lazy stat has no `delta`; the answer carries it",
+                    ));
+                }
+                let value_type = take(&mut map, "valueType")?;
+                StatSource::Lazy { url, value_type }
+            }
+            (None, true) => {
+                StatSource::Embedded(StatContent::take(&mut map).map_err(D::Error::custom)?)
+            }
         };
-        let delta = wire
-            .delta
-            .map(|delta| delta.into_delta(rule))
-            .transpose()
-            .map_err(D::Error::custom)?;
-        Ok(Self {
-            label: wire.label,
-            value: wire.value,
-            delta,
-            icon: wire.icon,
-            href: wire.href,
-        })
+        if let Some(key) = map.keys().next() {
+            return Err(D::Error::custom(format!("unknown field `{key}` in a stat")));
+        }
+        let stat = Self {
+            label,
+            source,
+            icon,
+            href,
+        };
+        stat.check().map_err(D::Error::custom)?;
+        Ok(stat)
     }
 }
 
@@ -735,18 +1117,48 @@ impl Widget {
         }
     }
 
-    /// A `stat` widget.
+    /// A number or money `stat` widget (D14, D19).
     pub fn stat(
         id: impl Into<String>,
         label: impl Into<String>,
         value: impl Into<StatValue>,
     ) -> Self {
+        Self::stat_content(id, label, StatContent::number(value))
+    }
+
+    /// A `stat` widget with any value (D55): a number, a text, a date, an instant, a badge or
+    /// a link.
+    pub fn stat_content(
+        id: impl Into<String>,
+        label: impl Into<String>,
+        content: StatContent,
+    ) -> Self {
         Self::new(
             id,
             WidgetKind::Stat(StatWidget {
                 label: label.into(),
-                value: value.into(),
-                delta: None,
+                source: StatSource::Embedded(content),
+                icon: None,
+                href: None,
+            }),
+        )
+    }
+
+    /// A `stat` widget whose value the client loads from `url` (a path under `/_xk/`, D56),
+    /// answered with [`StatWidgetResponse`]. A number without [`value_type`](Self::value_type).
+    pub fn lazy_stat(
+        id: impl Into<String>,
+        label: impl Into<String>,
+        url: impl Into<String>,
+    ) -> Self {
+        Self::new(
+            id,
+            WidgetKind::Stat(StatWidget {
+                label: label.into(),
+                source: StatSource::Lazy {
+                    url: url.into(),
+                    value_type: None,
+                },
                 icon: None,
                 href: None,
             }),
@@ -820,11 +1232,30 @@ impl Widget {
         }
     }
 
-    /// Change of a stat.
+    /// Change of a number stat in the page (a lazy stat's answer carries its own).
     #[must_use]
     pub fn delta(mut self, delta: StatDelta) -> Self {
         if let Some(stat) = self.stat_mut("delta") {
-            stat.delta = Some(delta);
+            match &mut stat.source {
+                StatSource::Embedded(content @ StatContent::Number { .. }) => {
+                    *content = content.clone().delta(delta);
+                }
+                _ => debug_assert!(false, "`delta` is for number stats in the page"),
+            }
+        }
+        self
+    }
+
+    /// The `valueType` of a lazy stat's answer (D55, D56).
+    #[must_use]
+    pub fn value_type(mut self, value_type: StatValueType) -> Self {
+        if let Some(stat) = self.stat_mut("value_type") {
+            match &mut stat.source {
+                StatSource::Lazy { value_type: t, .. } => *t = Some(value_type),
+                StatSource::Embedded(_) => {
+                    debug_assert!(false, "`value_type` is for lazy stats");
+                }
+            }
         }
         self
     }
@@ -973,8 +1404,12 @@ impl<'de> Deserialize<'de> for Widget {
         }
 
         let mut map = serde_json::Map::deserialize(deserializer)?;
-        // No widget key is nullable: `null` is not "absent" (`features: null` is invalid).
-        if let Some((key, _)) = map.iter().find(|(_, value)| value.is_null()) {
+        // No widget key is nullable but a typed stat's `value` (D55): `null` is not "absent"
+        // (`features: null` is invalid).
+        if let Some((key, _)) = map
+            .iter()
+            .find(|(key, value)| value.is_null() && key.as_str() != "value")
+        {
             return Err(D::Error::custom(format!(
                 "widget key `{key}` may not be null"
             )));
@@ -1153,12 +1588,7 @@ struct DashboardOut<'a> {
 
 impl Serialize for Dashboard {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let mut sent = Vec::new();
-        for widget in &self.widgets {
-            if widget.gate().check().map_err(S::Error::custom)? {
-                sent.push(widget);
-            }
-        }
+        let sent = sent_widgets(&self.widgets).map_err(S::Error::custom)?;
         self.check(sent.iter().copied()).map_err(S::Error::custom)?;
         DashboardOut {
             v: self.v,
@@ -1221,18 +1651,7 @@ impl Dashboard {
         self.widgets = self
             .widgets
             .into_iter()
-            .map(|mut widget| {
-                widget.gate.authorize(permissions);
-                if let WidgetKind::Table {
-                    source: TableSource::Embedded { table, .. },
-                    ..
-                } = &mut widget.kind
-                {
-                    let owned = std::mem::replace(table.as_mut(), Table::new("authorizing"));
-                    **table = owned.authorize(permissions);
-                }
-                widget
-            })
+            .map(|widget| authorize_widget(widget, permissions))
             .collect();
         self
     }
@@ -1241,33 +1660,72 @@ impl Dashboard {
     fn check<'a>(&self, widgets: impl Iterator<Item = &'a Widget>) -> Result<(), InvalidDashboard> {
         check_identifier("dashboard id", &self.id)?;
         check_text("dashboard title", self.title.as_ref())?;
-        let cols = match self.grid {
-            Some(grid) => {
-                check_size("grid cols", grid.cols)?;
-                grid.cols
-            }
-            None => DEFAULT_GRID_COLS,
-        };
-        let mut ids = BTreeSet::new();
-        let mut tables = BTreeSet::new();
-        for widget in widgets {
-            if !ids.insert(widget.id.as_str()) {
-                return Err(invalid(format!("duplicate widget id `{}`", widget.id)));
-            }
-            if let Some(span) = widget.span
-                && span > cols
-            {
-                return Err(invalid(format!(
-                    "widget `{}` span {span} exceeds grid cols {cols}",
-                    widget.id
-                )));
-            }
-            if let Some(table) = widget.embedded_table_id()
-                && !tables.insert(table)
-            {
-                return Err(invalid(format!("duplicate embedded table id `{table}`")));
-            }
-        }
-        Ok(())
+        check_widgets(self.grid, widgets)
     }
+}
+
+/// The widget rules of a page (a dashboard, or a detail page's `widgets`): unique widget ids
+/// and embedded `table.id`s, every `span` within `grid.cols` (12 without a grid).
+pub(crate) fn check_widgets<'a>(
+    grid: Option<Grid>,
+    widgets: impl Iterator<Item = &'a Widget>,
+) -> Result<(), InvalidDashboard> {
+    let cols = match grid {
+        Some(grid) => {
+            check_size("grid cols", grid.cols)?;
+            grid.cols
+        }
+        None => DEFAULT_GRID_COLS,
+    };
+    let mut ids = BTreeSet::new();
+    let mut tables = BTreeSet::new();
+    for widget in widgets {
+        if !ids.insert(widget.id.as_str()) {
+            return Err(invalid(format!("duplicate widget id `{}`", widget.id)));
+        }
+        if let Some(span) = widget.span
+            && span > cols
+        {
+            return Err(invalid(format!(
+                "widget `{}` span {span} exceeds grid cols {cols}",
+                widget.id
+            )));
+        }
+        if let Some(table) = widget.embedded_table_id()
+            && !tables.insert(table)
+        {
+            return Err(invalid(format!("duplicate embedded table id `{table}`")));
+        }
+    }
+    Ok(())
+}
+
+/// The widgets the actor may see; an unresolved `.can(..)` is an error.
+pub(crate) fn sent_widgets(
+    widgets: &[Widget],
+) -> Result<Vec<&Widget>, crate::access::UnresolvedPermission> {
+    let mut sent = Vec::new();
+    for widget in widgets {
+        if widget.gate().check()? {
+            sent.push(widget);
+        }
+    }
+    Ok(sent)
+}
+
+/// Resolve `.can(..)` on a widget and inside its embedded table (columns, commands).
+pub(crate) fn authorize_widget<P: Permissions + ?Sized>(
+    mut widget: Widget,
+    permissions: &P,
+) -> Widget {
+    widget.gate.authorize(permissions);
+    if let WidgetKind::Table {
+        source: TableSource::Embedded { table, .. },
+        ..
+    } = &mut widget.kind
+    {
+        let owned = std::mem::replace(table.as_mut(), Table::new("authorizing"));
+        **table = owned.authorize(permissions);
+    }
+    widget
 }

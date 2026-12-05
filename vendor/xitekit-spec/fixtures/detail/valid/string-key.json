@@ -1,0 +1,24 @@
+{
+  "$v": 1,
+  "endpoint": "/_xk/items/item-7f3a",
+  "id": "admin.items.show",
+  "kind": "detail",
+  "model": {
+    "key": "item-7f3a"
+  },
+  "sections": [
+    {
+      "id": "main",
+      "items": [
+        {
+          "label": "Name",
+          "name": "name",
+          "value": {
+            "v": "Beta Gadget"
+          }
+        }
+      ]
+    }
+  ],
+  "title": "Beta Gadget"
+}

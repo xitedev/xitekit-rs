@@ -1,0 +1,7 @@
+{
+  "id": "plan",
+  "label": "Plan",
+  "type": "stat",
+  "value": "Business annual",
+  "valueType": "text"
+}

@@ -1,0 +1,7 @@
+{
+  "id": "last-refund",
+  "label": "Last refund",
+  "type": "stat",
+  "value": null,
+  "valueType": "date"
+}

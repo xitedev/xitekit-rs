@@ -1,0 +1,7 @@
+{
+  "id": "last-sign-in",
+  "label": "Last sign-in",
+  "type": "stat",
+  "url": "/_xk/dashboard/admin.dashboard/widgets/last-sign-in",
+  "valueType": "datetime"
+}

@@ -5,8 +5,8 @@ Rust backend for xitekit: table and form builder for Laravel for Rust and Inerti
 Status: pre-alpha. The crates are not stable and are not published (`publish = false`); use them
 as git dependencies pinned to a commit.
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.3.0-alpha.2`, pinned in
-  [`spec.lock`](spec.lock) to commit `9603f1f` on the spec's `main` (decisions D35–D53).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.5.0-alpha.0`, pinned in
+  [`spec.lock`](spec.lock) to commit `0ba3a22` on the spec's `main` (decisions D35–D57).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -14,9 +14,9 @@ as git dependencies pinned to a commit.
 
 | Crate | What |
 |-------|------|
-| [`xitekit-core`](crates/xitekit-core) | Wire types and builders for the spec: forms, auth presets, tables and table data, the table query and reorder requests, dashboards, menu, layout, shared props, errors, money. serde only, no web framework. |
+| [`xitekit-core`](crates/xitekit-core) | Wire types and builders for the spec: forms, auth presets, tables and table data, the table query and reorder requests, dashboards, detail pages, menu, layout, shared props, errors, money. serde only, no web framework. |
 | [`xitekit-laravel-rust`](crates/xitekit-laravel-rust) | Glue for [laravel-rust](https://github.com/laravel/rust-framework) 0.2: render through its Inertia middleware (`auth` layout kind for auth pages), the `xk` shared prop, 403/404/422 mapping, the `FormValues` middleware for the `{values}` save body, `PageForm` for the page-form answers (D20, D22, D23), `RequireXitekitHeader` for `X-Xitekit` under `/_xk/` (D24), `local_page_urls` and `CheckPageUrl` for a `localHref` page `url`, a password-safe `TrimStrings`, throttled submits (303 or 429, D26) and plain-JSON calls (`json_call_errors`, D50), `errors` on every Inertia answer (D33), `reorder_request` (D34, D52), `table_query` per client class (D48), `button_request` for row and global actions (D39, D40), `IgnoreErrorBag` (D51), `WithoutRememberTokens` for users without remember tokens, and test helpers (feature `testing`). |
-| [`examples/demo`](examples/demo) | Demo app: login, logout, forgot/reset, profile, a protected dashboard (stat cards, table widgets) and a table page. |
+| [`examples/demo`](examples/demo) | Demo app: login, logout, forgot/reset, profile, a protected dashboard (stat cards, table widgets), a table page and an item's detail page. |
 
 ## Usage
 
@@ -658,6 +658,30 @@ an Inertia visit gets the `303`, and an off-site target is a `500` for both. Use
 in the handler when the answer carries `notify` (toasts), or when the handler builds the answer
 anyway; use `PageForm::command` when it only redirects. Data flashed on a redirect behind
 `PageForm` stays in the session for a JSON client, so toasts belong in `command_answer`.
+
+### Detail pages and stats (D54–D56)
+
+`Detail::new(id, title, endpoint, key)` builds a `kind: "detail"` page for one record:
+`DetailSection`s of `DetailItem`s whose values are table `Cell`s (masked cells included,
+revealed through `{endpoint}/reveal` with `{key, column: item name}`), the record's commands
+(`global` links, modals and actions), and dashboard widgets. Gate items, commands and widgets
+with `.can(..)` and resolve them with `Detail::authorize`; a section left without a visible item
+is left out. Serializing (and reading) checks what the schema cannot: section ids and item names
+unique, an item `span` within its section's `columns`, every command `global` with a unique
+key, and the dashboard widget rules. Render it with `Page::detail(..)`; it has no `data`.
+
+An action posts `{}` or `{return}` to `{endpoint}/buttons/{key}`:
+`detail_button_request(&mut request, &detail, &key, page).await?` returns the same `Button` as
+a table action (D40 answers per client, with the detail page in place of the table page; a
+`return` is kept only when its path is `page`), and `404` for a key that names no visible
+action. Load the record through the actor scope before building the page: outside it, `404`.
+
+Stats take a `valueType` (D55): `Widget::stat_content(id, label, StatContent::..)` with
+`text` (1–120 characters), `date` (`Date`), `datetime` (a UTC instant), `badge` (a color token,
+never a raw CSS color) or `link` (`StatLink`, a `localHref`; no card `href` then), or
+`StatContent::none(value_type)` for "no value yet". Only a number has a `delta`.
+`Widget::lazy_stat(id, label, url)` (with `.value_type(..)`) sends `url` instead of the value
+(D56); its endpoint answers `Json(StatWidgetResponse)`, which is a `StatContent`.
 
 ### Menu activation
 

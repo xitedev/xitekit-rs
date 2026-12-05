@@ -1,0 +1,7 @@
+{
+  "id": "revenue-year",
+  "label": "Revenue this year",
+  "span": 3,
+  "type": "stat",
+  "url": "/_xk/dashboard/admin.dashboard/widgets/revenue-year"
+}

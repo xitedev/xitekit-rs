@@ -1,0 +1,10 @@
+{
+  "id": "s",
+  "label": "Label",
+  "type": "stat",
+  "value": {
+    "href": "//evil.example/x",
+    "label": "Docs"
+  },
+  "valueType": "link"
+}

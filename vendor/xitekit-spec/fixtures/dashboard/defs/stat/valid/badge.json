@@ -1,0 +1,10 @@
+{
+  "id": "sync-status",
+  "label": "Sync status",
+  "type": "stat",
+  "value": {
+    "color": "success",
+    "text": "Healthy"
+  },
+  "valueType": "badge"
+}

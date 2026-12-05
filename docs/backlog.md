@@ -8,12 +8,12 @@ Related repositories: [xitekit-spec](https://github.com/xitedev/xitekit-spec), [
 
 | Pin | Value |
 | --- | --- |
-| Pinned spec | `0.3.0-alpha.2` at `9603f1fd2be6018cc1ae62990020295a9f9da64f` (`spec.lock`, D35–D53) |
+| Pinned spec | `0.5.0-alpha.0` at `0ba3a22584de5f13d3c6bd1398c1e50eabbfe4e2` (`spec.lock`, D35–D57) |
 | Toolchain | Edition 2024, MSRV 1.99, laravel-rust 0.2 |
 
-Done: RS-1..RS-5 (XIT-079), RS-7 (XIT-084), RS-6 (XIT-086: the repin onto D35–D53, see
-`CHANGELOG.md`). Next: RS-8. Re-read `origin/main` and the pinned vendor before starting; a
-later spec release (0.4.0-alpha.0) is repinned the same way.
+Done: RS-1..RS-5 (XIT-079), RS-7 (XIT-084), RS-6 (XIT-086: the repin onto D35–D53), the
+repin onto 0.5.0-alpha.0 with detail pages and typed and lazy stats (XIT-095, D54–D57; see
+`CHANGELOG.md`). Next: RS-8. Re-read `origin/main` and the pinned vendor before starting.
 
 ## How to run a task
 

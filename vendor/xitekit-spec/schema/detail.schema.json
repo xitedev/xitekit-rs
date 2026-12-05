@@ -1,0 +1,211 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.5.0-alpha.0/schema/detail.schema.json",
+  "title": "Detail",
+  "description": "Detail page (`kind: \"detail\"`, docs/detail.md, D54): one record, read-only. Labelled values in sections (each value in the cell shape of `table-data.schema.json`), the record's commands, and optional dashboard widgets for related lists and figures. Carried by the `Xitekit` Inertia page like every other kind (D16), with no `data` prop. Editing is a form (a `link` or `modal` command), never inline. A value the actor may not see is absent; a masked value is a masked cell (B1, Q3) and is revealed through `POST {endpoint}/reveal` with `{key: model.key, column: item name}`. Section ids are unique, item names are unique across the page, and widget ids, embedded table ids and spans follow the dashboard rules; `check:schema` checks these rules, which JSON Schema cannot express.",
+  "type": "object",
+  "required": [
+    "$v",
+    "kind",
+    "id",
+    "title",
+    "endpoint",
+    "model",
+    "sections"
+  ],
+  "properties": {
+    "$v": {
+      "$ref": "common.schema.json#/$defs/schemaVersion"
+    },
+    "kind": {
+      "const": "detail"
+    },
+    "id": {
+      "description": "Stable key of the detail page (the page, not the record), e.g. `admin.items.show`.",
+      "$ref": "common.schema.json#/$defs/identifier"
+    },
+    "title": {
+      "description": "Server-localized title of the record (usually its label), not empty.",
+      "allOf": [
+        {
+          "$ref": "common.schema.json#/$defs/plainText"
+        },
+        {
+          "type": "string",
+          "minLength": 1
+        }
+      ]
+    },
+    "description": {
+      "$ref": "common.schema.json#/$defs/plainText"
+    },
+    "endpoint": {
+      "description": "Protocol endpoint of this record (e.g. `/_xk/items/12`). Commands post to `endpoint + \"/buttons/\" + encodeURIComponent(key)` with `command.schema.json#/$defs/globalButtonRequest` (D39, D54), reveal posts to `endpoint + \"/reveal\"` (D25). The server resolves the record from the endpoint and re-checks scope and abilities on every call.",
+      "$ref": "common.schema.json#/$defs/endpoint"
+    },
+    "model": {
+      "$ref": "#/$defs/model"
+    },
+    "back": {
+      "description": "Back link of the page, a display link (`href`, D46), as on a form page.",
+      "type": "object",
+      "required": [
+        "href"
+      ],
+      "properties": {
+        "href": {
+          "$ref": "common.schema.json#/$defs/href"
+        }
+      },
+      "additionalProperties": false
+    },
+    "breadcrumbs": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/breadcrumb"
+      }
+    },
+    "sections": {
+      "description": "Sections in display order, already filtered for the actor. A section of which the actor may see no value is absent. May be empty.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/section"
+      }
+    },
+    "buttons": {
+      "description": "Commands of the record in display order, already filtered for the actor. Every command has `scope: \"global\"`; `kind` is `link`, `modal` or `action` (D54). Keys are unique in this list (D39, not machine-checked).",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "allOf": [
+          {
+            "$ref": "command.schema.json"
+          }
+        ],
+        "properties": {
+          "scope": {
+            "const": "global"
+          },
+          "kind": {
+            "enum": [
+              "link",
+              "modal",
+              "action"
+            ]
+          }
+        }
+      }
+    },
+    "grid": {
+      "$ref": "dashboard.schema.json#/$defs/grid"
+    },
+    "widgets": {
+      "description": "Related lists and figures below the sections, as dashboard widgets (D14, D17, D55, D56): table widgets for relations, stats. Same rules as on a dashboard: ids unique, each widget table with an id of its own, `span` within `grid.cols`, a widget the actor may not see absent.",
+      "type": "array",
+      "items": {
+        "$ref": "dashboard.schema.json#/$defs/widget"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "model": {
+      "title": "DetailModel",
+      "description": "The record shown. `key` is the record key used for reveal (`{key, column}`) and by any form opened from the page. `updatedAt` is the record's version when the page was built (`common.schema.json#/$defs/instant`); a form opened from the page carries its own `model.updatedAt` as the lock token (Q22).",
+      "type": "object",
+      "required": [
+        "key"
+      ],
+      "properties": {
+        "key": {
+          "$ref": "common.schema.json#/$defs/key"
+        },
+        "updatedAt": {
+          "$ref": "common.schema.json#/$defs/instant"
+        }
+      },
+      "additionalProperties": false
+    },
+    "section": {
+      "title": "DetailSection",
+      "description": "A titled group of values. Sections do not nest.",
+      "type": "object",
+      "required": [
+        "id",
+        "items"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "common.schema.json#/$defs/identifier"
+        },
+        "title": {
+          "description": "Server-localized section title, not empty. Without it the section has no heading.",
+          "allOf": [
+            {
+              "$ref": "common.schema.json#/$defs/plainText"
+            },
+            {
+              "type": "string",
+              "minLength": 1
+            }
+          ]
+        },
+        "description": {
+          "$ref": "common.schema.json#/$defs/plainText"
+        },
+        "columns": {
+          "description": "Number of label/value columns on wide screens, 1–4; the renderer picks without it.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4
+        },
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/item"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "item": {
+      "title": "DetailItem",
+      "description": "One labelled value. `name` is unique across the page and is the `column` of a reveal request for a masked value.",
+      "type": "object",
+      "required": [
+        "name",
+        "label",
+        "value"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "common.schema.json#/$defs/name"
+        },
+        "label": {
+          "description": "Server-localized label, not empty.",
+          "allOf": [
+            {
+              "$ref": "common.schema.json#/$defs/plainText"
+            },
+            {
+              "type": "string",
+              "minLength": 1
+            }
+          ]
+        },
+        "value": {
+          "description": "The value in the cell shape of a table cell (`table-data.schema.json#/$defs/cell`), formatted by the same renderer component: `v`, `text`, `format`, `formatted`, `href`, `color`, `icon`, `items`, … A masked value is a masked cell (`{v: mask, masked: true}` plus at most `class`, `color`, `icon`). An empty value is `{v: null}`.",
+          "$ref": "table-data.schema.json#/$defs/cell"
+        },
+        "span": {
+          "description": "How many of the section's `columns` the item covers; at most `columns` (`check:schema`).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "href": "/admin/orders?sort=-created_at",
+  "icon": "i-heroicons-calendar",
+  "id": "last-order",
+  "label": "Last order",
+  "type": "stat",
+  "value": "2026-12-01",
+  "valueType": "date"
+}

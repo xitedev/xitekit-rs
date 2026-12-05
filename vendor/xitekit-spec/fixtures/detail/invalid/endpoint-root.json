@@ -1,0 +1,154 @@
+{
+  "$v": 1,
+  "back": {
+    "href": "/items"
+  },
+  "breadcrumbs": [
+    {
+      "href": "/items",
+      "title": "Items"
+    },
+    {
+      "title": "Alpha Widget"
+    }
+  ],
+  "buttons": [
+    {
+      "href": "/items/12/edit",
+      "icon": "i-heroicons-pencil",
+      "key": "edit",
+      "kind": "link",
+      "scope": "global",
+      "title": "Edit"
+    },
+    {
+      "color": "danger",
+      "confirm": {
+        "danger": true,
+        "message": "Archive this item?"
+      },
+      "key": "archive",
+      "kind": "action",
+      "scope": "global",
+      "title": "Archive"
+    }
+  ],
+  "endpoint": "/",
+  "grid": {
+    "cols": 12
+  },
+  "id": "admin.items.show",
+  "kind": "detail",
+  "model": {
+    "key": 12,
+    "updatedAt": "2026-12-01T09:00:00Z"
+  },
+  "sections": [
+    {
+      "columns": 2,
+      "id": "main",
+      "items": [
+        {
+          "label": "Name",
+          "name": "name",
+          "value": {
+            "v": "Alpha Widget"
+          }
+        },
+        {
+          "label": "Status",
+          "name": "status",
+          "value": {
+            "color": "gray",
+            "text": "Draft",
+            "v": "draft"
+          }
+        },
+        {
+          "label": "Cost",
+          "name": "cost",
+          "value": {
+            "format": "money",
+            "formatted": "$19.90",
+            "v": {
+              "amount": "19.90",
+              "currency": "USD"
+            }
+          }
+        },
+        {
+          "label": "Created",
+          "name": "created_at",
+          "value": {
+            "format": "datetime",
+            "v": "2026-11-20T10:15:00Z"
+          }
+        },
+        {
+          "label": "Notes",
+          "name": "notes",
+          "span": 2,
+          "value": {
+            "v": null
+          }
+        }
+      ],
+      "title": "Item"
+    },
+    {
+      "id": "contact",
+      "items": [
+        {
+          "label": "Phone",
+          "name": "phone",
+          "value": {
+            "masked": true,
+            "v": "•••• •• 4567"
+          }
+        },
+        {
+          "label": "Team",
+          "name": "team",
+          "value": {
+            "href": "/teams/3",
+            "id": 3,
+            "v": "Blue"
+          }
+        }
+      ],
+      "title": "Contact"
+    }
+  ],
+  "title": "Alpha Widget",
+  "widgets": [
+    {
+      "id": "orders-total",
+      "label": "Orders",
+      "span": 4,
+      "type": "stat",
+      "value": 7
+    },
+    {
+      "id": "last-order",
+      "label": "Last order",
+      "span": 4,
+      "type": "stat",
+      "value": "2026-12-01",
+      "valueType": "date"
+    },
+    {
+      "id": "revenue",
+      "label": "Revenue",
+      "span": 4,
+      "type": "stat",
+      "url": "/_xk/items/12/widgets/revenue"
+    },
+    {
+      "id": "orders",
+      "span": 12,
+      "title": "Orders",
+      "type": "table",
+      "url": "/_xk/items/12/widgets/orders"
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "id": "s",
+  "label": "Label",
+  "type": "stat",
+  "value": {
+    "href": "/admin/invoices/42",
+    "label": ""
+  },
+  "valueType": "link"
+}

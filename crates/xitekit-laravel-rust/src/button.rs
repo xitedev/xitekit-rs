@@ -5,7 +5,9 @@ use laravel::http::{Json, Redirect, Request, StatusCode};
 use laravel::rate_limit::TooManyAttempts;
 use laravel::validation::InvalidInput;
 use serde_json::Value;
-use xitekit_core::{ButtonCall, ButtonRefusal, Command, CommandResponse, Key, LocalHref, Table};
+use xitekit_core::{
+    ButtonCall, ButtonRefusal, Command, CommandResponse, Detail, Key, LocalHref, Table,
+};
 
 use crate::{Answer, Client};
 
@@ -163,35 +165,7 @@ pub async fn button_request<'t>(
     key: &str,
     page: &str,
 ) -> Result<Button<'t>, Answer> {
-    let client = Client::of(request);
-    let bad = |message: &str| {
-        Answer::response(
-            StatusCode::BAD_REQUEST,
-            Json(xitekit_core::ErrorBody::new(message)),
-        )
-    };
-    if client == Client::Document {
-        return Err(bad("Bad Request"));
-    }
-    let Ok(page) = LocalHref::parse(page) else {
-        return Err(Answer::failed());
-    };
-    let invalid = "The command request is invalid.";
-    if let Err(error) = request.load_input().await {
-        if error.status() == StatusCode::PAYLOAD_TOO_LARGE {
-            return Err(Answer::from_error(error));
-        }
-        return Err(bad(invalid));
-    }
-    let body = match request.content() {
-        Some(bytes) if !bytes.is_empty() => serde_json::from_slice::<Value>(bytes).ok(),
-        _ => Some(Value::Object(serde_json::Map::new())),
-    };
-    let Some(Value::Object(body)) = body else {
-        return Err(bad(invalid));
-    };
-    let return_to = body.get("return").and_then(Value::as_str);
-    let location = xitekit_core::landing(&page, return_to);
+    let (client, body, location) = read_call(request, page).await?;
     let row_key = body.get("rowKey").map(|value| {
         serde_json::from_value::<Key>(value.clone())
             .ok()
@@ -233,4 +207,70 @@ pub async fn button_request<'t>(
         }
         Err(_) => Err(not_found()),
     }
+}
+
+/// The call `POST {endpoint}/buttons/{key}` of a detail page's `action` command (D54): a
+/// `globalButtonRequest`, `{}` or `{return}`, read in the order of [`button_request`]. A key
+/// that names no visible `action` of the page is `404`; a `rowKey` is ignored. `page` is the
+/// detail page's path (`/items/12`): `return` is kept only when its path is that one.
+///
+/// Resolve the record from the route through the actor scope before building `detail` (a
+/// record outside it is `404`), then answer with the [`Button`].
+///
+/// # Errors
+///
+/// The [`Answer`] to send instead: `400` or `404`.
+pub async fn detail_button_request<'t>(
+    request: &mut Request,
+    detail: &'t Detail,
+    key: &str,
+    page: &str,
+) -> Result<Button<'t>, Answer> {
+    let (client, _, location) = read_call(request, page).await?;
+    let command = detail
+        .button_call(key)
+        .ok_or_else(|| error_body(StatusCode::NOT_FOUND, xitekit_core::not_found()))?;
+    Ok(Button {
+        command,
+        row_key: None,
+        location,
+        client,
+    })
+}
+
+/// Steps 1 and 2 of [`button_request`]: the client class, the body object and the landing of
+/// an Inertia visit.
+async fn read_call(
+    request: &mut Request,
+    page: &str,
+) -> Result<(Client, serde_json::Map<String, Value>, LocalHref), Answer> {
+    let client = Client::of(request);
+    let bad = |message: &str| {
+        Answer::response(
+            StatusCode::BAD_REQUEST,
+            Json(xitekit_core::ErrorBody::new(message)),
+        )
+    };
+    if client == Client::Document {
+        return Err(bad("Bad Request"));
+    }
+    let Ok(page) = LocalHref::parse(page) else {
+        return Err(Answer::failed());
+    };
+    let invalid = "The command request is invalid.";
+    if let Err(error) = request.load_input().await {
+        if error.status() == StatusCode::PAYLOAD_TOO_LARGE {
+            return Err(Answer::from_error(error));
+        }
+        return Err(bad(invalid));
+    }
+    let body = match request.content() {
+        Some(bytes) if !bytes.is_empty() => serde_json::from_slice::<Value>(bytes).ok(),
+        _ => Some(Value::Object(serde_json::Map::new())),
+    };
+    let Some(Value::Object(body)) = body else {
+        return Err(bad(invalid));
+    };
+    let location = xitekit_core::landing(&page, body.get("return").and_then(Value::as_str));
+    Ok((client, body, location))
 }
