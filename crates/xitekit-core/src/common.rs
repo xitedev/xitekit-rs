@@ -1359,6 +1359,19 @@ impl LockedState {
         self
     }
 
+    /// The handle a request sent, read without failing (D66 item 8): a malformed one (not an
+    /// object, a token of the wrong type, length or characters, a bad `expiresAt`) becomes a
+    /// handle that never resolves, so it gets the same refusal as an unknown token instead of
+    /// an earlier `400`. `expiresAt` is a hint from the server and is not read back.
+    #[must_use]
+    pub fn read(value: &serde_json::Value) -> Self {
+        let token = value
+            .get("token")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default();
+        Self::new(token)
+    }
+
     /// Why this handle breaks `lockedState`, if it does. The message never quotes the token.
     #[must_use]
     pub fn problem(&self) -> Option<String> {
@@ -1397,6 +1410,14 @@ impl Serialize for LockedState {
         }
         LockedState::serialize(self, serializer)
     }
+}
+
+/// `deserialize_with` for a handle in a request body: [`LockedState::read`], never an error.
+pub(crate) fn read_locked<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<LockedState>, D::Error> {
+    let value = Option::<serde_json::Value>::deserialize(deserializer)?;
+    Ok(value.map(|value| LockedState::read(&value)))
 }
 
 impl<'de> Deserialize<'de> for LockedState {

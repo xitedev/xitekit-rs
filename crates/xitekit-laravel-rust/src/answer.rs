@@ -158,8 +158,14 @@ pub fn save_answer(request: &Request, answer: SaveResponse) -> Answer {
 ///
 /// A body that breaks the schema is a `500`.
 pub fn save_conflict(request: &Request, conflict: ConflictResponse, key: &str) -> Answer {
+    if conflict.problem().is_some() || key.is_empty() {
+        return Answer::failed();
+    }
     if is_inertia(request) {
-        let message = conflict.message.clone().unwrap_or_default();
+        let message = conflict
+            .message
+            .filter(|message| !message.trim().is_empty())
+            .unwrap_or_else(|| CONFLICT_MESSAGE.to_owned());
         return Answer::from_error(crate::invalid(&xitekit_core::validation_error(
             key, message,
         )));
@@ -168,6 +174,42 @@ pub fn save_conflict(request: &Request, conflict: ConflictResponse, key: &str) -
         Ok(body) => Answer::response(StatusCode::CONFLICT, Json(body)),
         Err(_) => Answer::failed(),
     }
+}
+
+/// The message of [`save_conflict`] on an Inertia visit when the conflict has none.
+pub const CONFLICT_MESSAGE: &str =
+    "Someone else changed this record. Reload the page to see the current version.";
+
+/// The lock a save sent (`updatedAt`, `version`, `locked`; D66, D67), read for
+/// [`SaveRequest::conflicts`](xitekit_core::SaveRequest::conflicts) and
+/// [`check_locked_state`](crate::check_locked_state), behind [`crate::FormValues`] or not:
+/// `FormValues` keeps the lock aside before it moves the values up, so a field of the same
+/// name cannot replace it. Nothing fails here: a malformed `locked` does not resolve, a
+/// malformed `updatedAt` or `version` does not match, and the save is refused for that. The
+/// returned `values` are the body's `values` object when there is one, else empty.
+///
+/// # Errors
+///
+/// The framework's error for a body it cannot read (not JSON, oversized).
+pub async fn save_lock(request: &mut Request) -> laravel::Result<xitekit_core::SaveRequest> {
+    request.load_input().await?;
+    let body = request.json().unwrap_or(serde_json::Value::Null);
+    let lock = body.get(crate::SAVE_LOCK_KEY).unwrap_or(&body);
+    let text = |key: &str| {
+        lock.get(key)
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned)
+    };
+    let mut save = xitekit_core::SaveRequest::new(
+        body.get("values")
+            .and_then(serde_json::Value::as_object)
+            .cloned()
+            .unwrap_or_default(),
+    );
+    save.updated_at = text("updatedAt");
+    save.version = text("version");
+    save.locked = lock.get("locked").map(xitekit_core::LockedState::read);
+    Ok(save)
 }
 
 /// The answer of a row or global command (`POST {endpoint}/buttons/{name}`, §6a).

@@ -669,7 +669,10 @@ handles issued by the backend that owns the table or form. `issue_locked_state(&
 for a create) returns a `LockedState` with 40 random letters and digits and an `expiresAt` 12
 hours out. Tokens live in the session, under the actor: a request from another actor (sign-in,
 sign-out, impersonation) replaces them all, a session-id regeneration keeps them, and
-`revoke_locked_states(&request)?` ends them for a password change or "log out other sessions".
+`revoke_locked_states(&request)?` ends them: call it right after every sign-in (the session data
+survives `auth.login`) and impersonation change, and after a password change. Use a
+server-side session driver (`database`, `redis`): with the `cookie` driver an older cookie
+brings revoked tokens back.
 Issuing again for the same scope keeps the older tokens for five minutes at most (and four per
 scope). After session, ability and scope, and before validating `fields` or `values`,
 `check_locked_state(&request, &scope, sent)?` says `Absent` (use the stored state), `Resolved`
@@ -698,16 +701,15 @@ Inertia visit.
 **Optimistic lock (Q22, D67).** `FormModel::new(key).updated_at(..).version(..)` sends the lock
 with the form; `version` (1 to 128 characters of `[A-Za-z0-9._~-]`, a per-write counter or a
 random value, a keyed MAC if derived from content with hidden or masked inputs) is the lock
-when present. Read the save body as a `SaveRequest` and refuse with
-`save.conflicts(&stored)`, where `stored` is the record's current `FormModel`: a different or
+when present. Read the lock with `save_lock(&mut request).await?` (a `SaveRequest`; behind
+`FormValues` too) and refuse with `save.conflicts(&stored)`, where `stored` is the record's current `FormModel`: a different or
 missing `version` conflicts when the record has one, else a different or missing `updatedAt`.
 `save_conflict(&request, ConflictResponse::new().message(..).version(..), key)` answers `409`
 with the current lock (never the values) to a JSON client and the `303` of D20 with the message
 under `key` to an Inertia visit. Return the new lock in `SavedModel::version`. The objects are
-closed: send `version` only to clients on spec 0.5.0-alpha.10 or later. Behind `FormValues`
-the body is flattened, so `updatedAt`, `version` and `locked` stay at the top level next to
-the values; a field named after one of them would replace it, so don't name fields that way on
-a form that locks.
+closed: send `version` only to clients on spec 0.5.0-alpha.10 or later. `FormValues` keeps
+the lock aside (`_xk_lock`) before it moves the values up, so a field named `version` cannot
+replace it.
 
 **Row and global actions (D39, D40).** One route serves every `action` command of a table,
 `POST {endpoint}/buttons/{key}`. `button_request(&mut request, &table, &key, page).await?`

@@ -9,7 +9,10 @@
   `SaveRequest` body with `SaveRequest::conflicts` (a stored `version` is the lock, a missing
   one conflicts; else `updatedAt`), `ConflictResponse` (`{conflict: true, message?, updatedAt?,
   version?}`) and `is_lock_version`. The adapter's `save_conflict` answers `409` to a JSON client
-  and the D20 `303` to an Inertia visit.
+  and the D20 `303` to an Inertia visit; `save_lock` reads the lock of a save, and
+  `FormValues` keeps it aside under `_xk_lock` so a field of the same name cannot replace it.
+- `RunRequest::state` and `SaveRequest::locked` read the handle with `LockedState::read`: a
+  malformed one no longer fails the body (`400`) but fails to resolve, like an unknown one.
 - D66: the adapter issues and checks `lockedState` tokens (`issue_locked_state`,
   `check_locked_state`, `revoke_locked_states`, `refuse_locked_state`, `LockScope`): random
   handles kept in the session, bound to actor, login session, table or form, use and record,

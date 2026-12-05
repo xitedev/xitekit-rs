@@ -83,7 +83,9 @@ mod button;
 mod locked;
 mod protocol;
 mod remember;
-pub use answer::{Answer, command_answer, form_answer, save_answer, save_conflict};
+pub use answer::{
+    Answer, CONFLICT_MESSAGE, command_answer, form_answer, save_answer, save_conflict, save_lock,
+};
 pub use button::{Button, button_request, detail_button_request};
 pub use locked::{
     LOCKED_STATE_GRACE, LOCKED_STATE_MESSAGE, LOCKED_STATE_TTL, LockScope, LockedStateCheck,
@@ -1655,7 +1657,9 @@ fn push_html_safe(out: &mut String, json: &str) {
 /// moves the keys of `values` to the top level before the handler and its extractors read the
 /// input, so `Valid<Login>` sees `email` and `password` and its errors use the field names the
 /// form declared (spec 422 keys, §5, Q7). A key in `values` replaces a
-/// top-level key with the same name. Bodies without a `values` object pass through unchanged.
+/// top-level key with the same name. The lock of the save (`updatedAt`, `version`, `locked`)
+/// is kept aside under [`SAVE_LOCK_KEY`] first, where [`save_lock`] reads it, so a field of the
+/// same name cannot replace it. Bodies without a `values` object pass through unchanged.
 ///
 /// Input transforms run in the order their middleware ran, so the global `TrimStrings` has
 /// already trimmed `values.*` by the time this one moves the keys: install [`trim_strings`]
@@ -1670,10 +1674,19 @@ impl Middleware for FormValues {
     }
 }
 
+/// Where [`FormValues`] keeps the lock of a save (`updatedAt`, `version`, `locked`) before it
+/// moves the values up, for [`save_lock`].
+pub const SAVE_LOCK_KEY: &str = "_xk_lock";
+
 fn flatten_values(input: &mut serde_json::Map<String, Value>) {
     if !matches!(input.get("values"), Some(Value::Object(_))) {
         return;
     }
+    let lock: serde_json::Map<String, Value> = ["updatedAt", "version", "locked"]
+        .into_iter()
+        .filter_map(|key| input.get(key).map(|value| (key.to_owned(), value.clone())))
+        .collect();
+    input.insert(SAVE_LOCK_KEY.to_owned(), Value::Object(lock));
     if let Some(Value::Object(values)) = input.remove("values") {
         input.extend(values);
     }
@@ -1691,7 +1704,15 @@ mod tests {
         flatten_values(input.as_object_mut().unwrap());
         assert_eq!(
             input,
-            json!({"email": "a@example.test", "remember": true, "locked": {"token": "x"}})
+            json!({"email": "a@example.test", "remember": true, "locked": {"token": "x"},
+                   SAVE_LOCK_KEY: {"locked": {"token": "x"}}})
+        );
+
+        let mut shadowed = json!({"values": {"version": "mine"}, "version": "r1"});
+        flatten_values(shadowed.as_object_mut().unwrap());
+        assert_eq!(
+            shadowed,
+            json!({"version": "mine", SAVE_LOCK_KEY: {"version": "r1"}})
         );
 
         let mut plain = json!({"email": "a@example.test", "values": "x"});

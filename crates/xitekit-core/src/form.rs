@@ -959,8 +959,8 @@ impl SaveResponse {
     }
 
     /// Why this answer breaks `saveResponse`, if it does: a `message` or model `label` longer
-    /// than 4000 characters, an `updatedAt` that is not a UTC instant, a `version` that is not a lock version, an
-    /// invalid model key.
+    /// than 4000 characters, an `updatedAt` that is not a UTC instant, a `version` that is not
+    /// a lock version, an invalid model key.
     /// (`redirect` is checked as a [`LocalHref`](crate::LocalHref) when serialized.)
     #[must_use]
     pub fn problem(&self) -> Option<String> {
@@ -1008,9 +1008,11 @@ impl<'de> Deserialize<'de> for SaveResponse {
 }
 
 /// The body of a save (`form.schema.json#/$defs/saveRequest`): `POST {endpoint}` creates,
-/// `PUT {endpoint}/{key}` updates. Checked when read: `updatedAt` is a UTC instant, `version` a
-/// lock version and `locked` a [`LockedState`]. Resolve `locked` (the adapter's
-/// `check_locked_state`) before validating `values` and before [`SaveRequest::conflicts`].
+/// `PUT {endpoint}/{key}` updates. Checked when read: `updatedAt` is a UTC instant and
+/// `version` a lock version; `locked` is read with [`LockedState::read`], so a malformed handle
+/// is refused like an unknown one. Resolve `locked` (the adapter's `check_locked_state`) before
+/// validating `values` and before [`SaveRequest::conflicts`]. Behind the adapter's
+/// `FormValues` the body is flattened: read the lock with the adapter's `save_lock`.
 ///
 /// ```
 /// use xitekit_core::{FormModel, SaveRequest};
@@ -1028,12 +1030,18 @@ impl<'de> Deserialize<'de> for SaveResponse {
 #[non_exhaustive]
 pub struct SaveRequest {
     /// Submitted values by field name.
+    #[serde(serialize_with = "checked")]
     pub values: serde_json::Map<String, serde_json::Value>,
     /// The `updatedAt` of the loaded model, returned unchanged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub updated_at: Option<String>,
-    /// The locked state handle of the form, returned unchanged.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// The locked state handle of the form, returned unchanged. Read with
+    /// [`LockedState::read`]: a malformed one does not fail the body, it fails to resolve.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::common::read_locked"
+    )]
     pub locked: Option<LockedState>,
     /// The `version` of the loaded model, returned unchanged (D67).
     #[serde(default, skip_serializing_if = "Option::is_none")]

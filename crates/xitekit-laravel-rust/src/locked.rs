@@ -8,11 +8,19 @@
 //! token still resolves.
 //!
 //! The login session is the set of tokens kept under one actor in the session: it survives a
-//! session-id regeneration and is replaced as soon as a request comes from another actor
-//! (sign-in, sign-out, impersonation), so a token issued to a guest never resolves after
-//! sign-in. Call [`revoke_locked_states`] where the actor stays the same but the login must
-//! end, such as a password change or "log out other sessions". Signing out invalidates the
-//! session, and its tokens with it.
+//! session-id regeneration and is replaced as soon as an issue or check comes from another
+//! actor, so a token issued to a guest never resolves after sign-in. Signing out invalidates
+//! the session, and its tokens with it. **Call [`revoke_locked_states`] right after every
+//! sign-in** (`auth.login(..)` keeps the session data) and every impersonation start or stop,
+//! so a sign-in as the same actor, or A → B → A without a xitekit call in between, starts a
+//! new login session too; and after a password change in the session that made it. Name the
+//! actor with its guard when there are several (`"admin:7"`).
+//!
+//! Tokens live in the session, so use a server-side session driver (`database`, `redis`): with
+//! the `cookie` driver a replayed older cookie brings revoked and rotated tokens back, and 64
+//! tokens do not fit a cookie. The session is read, changed and written per request without a
+//! lock, so two requests that issue tokens at the same moment can lose one of them; the
+//! client then gets a refusal and reloads.
 //!
 //! Order (D66 item 6): session, CSRF, ability and scope first, then the token, then
 //! validation of `fields` or `values`, the lock comparison and any side effect. A token that
@@ -37,7 +45,8 @@ pub const LOCKED_STATE_GRACE: i64 = 5 * 60;
 /// Live tokens kept per target, use and record; the oldest is dropped first.
 pub const MAX_LOCKED_STATES_PER_SCOPE: usize = 4;
 
-/// Live tokens kept per login session; the one that expires first is dropped first.
+/// Live tokens kept per login session; the one that expires first is dropped first, so with
+/// more scopes open than this, the oldest are refused and reload.
 pub const MAX_LOCKED_STATES: usize = 64;
 
 /// The message of a refused token (D66 item 8).
@@ -63,7 +72,7 @@ impl LockScope {
     pub fn table(actor: impl Into<String>, table: &str) -> Self {
         Self {
             actor: actor.into(),
-            scope: format!("table\u{0}{table}"),
+            scope: format!("table:{}:{table}", table.len()),
         }
     }
 
@@ -71,12 +80,12 @@ impl LockScope {
     pub fn form(actor: impl Into<String>, form: &str, record: Option<&Key>) -> Self {
         let record = match record {
             Some(Key::Int(int)) => format!("i{int}"),
-            Some(Key::Str(key)) => format!("s{key}"),
+            Some(Key::Str(key)) => format!("s{}:{key}", key.len()),
             None => "create".to_owned(),
         };
         Self {
             actor: actor.into(),
-            scope: format!("form\u{0}{form}\u{0}{record}"),
+            scope: format!("form:{}:{form}:{record}", form.len()),
         }
     }
 }
@@ -248,8 +257,10 @@ pub fn check_locked_state(
     })
 }
 
-/// End the login session's tokens for the actor of this session, for a change that keeps the
-/// actor: a password change, "log out other sessions".
+/// End the tokens of this session's login session. Call it right after a sign-in or an
+/// impersonation start or stop, and after a password change in the session that made it.
+/// It reaches this session only: other sessions of the actor lose their tokens when they are
+/// signed out.
 ///
 /// # Errors
 ///

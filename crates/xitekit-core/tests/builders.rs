@@ -4109,8 +4109,8 @@ fn lock_versions_follow_d67() {
     assert!(unlocked.conflicts(&stored));
     assert!(!unlocked.conflicts(&FormModel::new(12)));
     assert!(serde_json::from_value::<SaveRequest>(json!({"values": {}, "version": 7})).is_err());
-    assert!(
-        serde_json::from_value::<SaveRequest>(json!({"values": {}, "locked": {"token": "short"}}))
-            .is_err()
-    );
+    // A malformed handle does not fail the body (D66 item 8): it never resolves instead.
+    let save: SaveRequest =
+        serde_json::from_value(json!({"values": {}, "locked": {"token": "short"}})).unwrap();
+    assert!(save.locked.unwrap().problem().is_some());
 }

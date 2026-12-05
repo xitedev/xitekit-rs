@@ -53,6 +53,39 @@ fn routes(route: &mut Router) {
         },
     );
     route.post(
+        "/_xk/table/items/actions/{key}",
+        async |laravel::routing::Params(key): laravel::routing::Params<String>,
+               mut request: Request|
+               -> laravel::Result<Json<Value>> {
+            let table = xitekit_core::Table::new("items").command(xitekit_core::Command::new(
+                "archive",
+                xitekit_core::CommandScope::Bulk,
+                xitekit_core::CommandKind::Action,
+            ));
+            let (action, run) =
+                xitekit_laravel_rust::run_request(&mut request, &table, &key).await?;
+            match check_locked_state(&request, &scope(&request), run.state.as_ref())? {
+                LockedStateCheck::Refused => Err(refuse_locked_state(action.key.clone())),
+                check => Ok(Json(json!({ "check": format!("{check:?}") }))),
+            }
+        },
+    );
+    route
+        .middleware(xitekit_laravel_rust::FormValues)
+        .group(|route| {
+            route.post(
+                "/lock",
+                async |mut request: Request| -> laravel::Result<Json<Value>> {
+                    let save = xitekit_laravel_rust::save_lock(&mut request).await?;
+                    Ok(Json(json!({
+                        "version": save.version,
+                        "updatedAt": save.updated_at,
+                        "locked": save.locked.map(|locked| locked.token),
+                    })))
+                },
+            );
+        });
+    route.post(
         "/revoke",
         async |request: Request| -> laravel::Result<Json<Value>> {
             revoke_locked_states(&request)?;
@@ -69,9 +102,11 @@ fn routes(route: &mut Router) {
     route.put(
         "/items/{key}",
         async |request: Request| -> xitekit_laravel_rust::Answer {
-            let conflict = ConflictResponse::new()
-                .message("Someone else saved this item.")
-                .version("8");
+            let conflict = ConflictResponse::new().version("8");
+            let conflict = match request.header("X-Message") {
+                Some(message) => conflict.message(message.to_owned()),
+                None => conflict,
+            };
             save_conflict(&request, conflict, "name")
         },
     );
@@ -266,6 +301,7 @@ async fn a_save_conflict_carries_the_lock_not_the_values() {
     let app = app();
     app.put("/items/12")
         .header("X-Xitekit", "1")
+        .header("X-Message", "Someone else saved this item.")
         .header("Accept", "application/json")
         .json(json!({"values": {"name": "x"}, "version": "7"}))
         .await
@@ -275,4 +311,97 @@ async fn a_save_conflict_carries_the_lock_not_the_values() {
             "message": "Someone else saved this item.",
             "version": "8",
         }));
+}
+
+#[laravel::test]
+async fn a_conflict_without_a_message_still_answers_an_inertia_visit() {
+    let app = app();
+    let answer = app
+        .put("/items/12")
+        .header("X-Inertia", "true")
+        .json(json!({"values": {"name": "x"}, "version": "7"}))
+        .await;
+    // No `PageForm` here: the framework answers the failed save itself, with the default
+    // message under the key, and nothing panics on the missing message.
+    answer
+        .assert_status(422)
+        .assert_json_path("errors.name.0", xitekit_laravel_rust::CONFLICT_MESSAGE);
+    let long = "x".repeat(4001);
+    app.put("/items/12")
+        .header("X-Xitekit", "1")
+        .header("X-Message", long.as_str())
+        .header("Accept", "application/json")
+        .await
+        .assert_status(500);
+}
+
+/// D66 item 8: a malformed token in a run body gets the same refusal as an unknown one.
+#[laravel::test]
+async fn a_malformed_token_in_the_body_is_refused_like_an_unknown_one() {
+    let app = app();
+    let issued = issue(&app, "7", "table:items", None).await;
+    let good = token_of(&issued);
+    let run = |state: Value| {
+        app.post("/_xk/table/items/actions/archive")
+            .header("X-Xitekit", "1")
+            .header("Accept", "application/json")
+            .header("X-Actor", "7")
+            .with_cookies_from(&issued)
+            .json(json!({"fields": {}, "state": state}))
+    };
+    resolved(&run(json!({"token": good})).await);
+    // `expiresAt` is the server's hint and is not read back.
+    resolved(&run(json!({"token": good, "expiresAt": "tomorrow"})).await);
+    for state in [
+        json!({"token": "short"}),
+        json!({"token": "x".repeat(2000)}),
+        json!({"token": 12}),
+        json!("x"),
+        json!({"token": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}),
+    ] {
+        refused(&run(state.clone()).await);
+    }
+}
+
+#[laravel::test]
+async fn a_field_named_like_the_lock_cannot_replace_it() {
+    let app = app();
+    app.post("/lock")
+        .header("Accept", "application/json")
+        .json(json!({
+            "values": {"version": "mine", "updatedAt": "x", "locked": "y"},
+            "version": "r1",
+            "updatedAt": "2026-12-04T10:00:00Z",
+            "locked": {"token": "a-token-of-sixteen"},
+        }))
+        .await
+        .assert_ok()
+        .assert_exact_json(json!({
+            "version": "r1",
+            "updatedAt": "2026-12-04T10:00:00Z",
+            "locked": "a-token-of-sixteen",
+        }));
+}
+
+#[laravel::test]
+async fn a_b_a_starts_a_new_login_session() {
+    let app = app();
+    let issued = issue(&app, "7", "table:items", None).await;
+    let token = token_of(&issued);
+    let other = run(&app, "8", "table:items", Some(&token), &issued).await;
+    refused(&other);
+    refused(&run(&app, "7", "table:items", Some(&token), &other).await);
+}
+
+#[laravel::test]
+async fn the_login_session_keeps_a_bounded_number_of_tokens() {
+    let app = app();
+    let mut last = issue(&app, "7", "form:items:0", None).await;
+    let first = token_of(&last);
+    for record in 1..xitekit_laravel_rust::MAX_LOCKED_STATES {
+        last = issue(&app, "7", &format!("form:items:{record}"), Some(&last)).await;
+    }
+    resolved(&run(&app, "7", "form:items:0", Some(&first), &last).await);
+    last = issue(&app, "7", "table:items", Some(&last)).await;
+    refused(&run(&app, "7", "form:items:0", Some(&first), &last).await);
 }
