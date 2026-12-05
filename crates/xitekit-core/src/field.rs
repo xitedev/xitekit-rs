@@ -722,6 +722,11 @@ impl Field {
         if !tags && (self.suggestions.is_some() || self.allow_create.is_some()) {
             return Some("`suggestions` and `allowCreate` belong to a `tags` field".into());
         }
+        if self.add_label.is_some()
+            && !matches!(self.field_type, FieldType::KeyValue | FieldType::TextList)
+        {
+            return Some("`addLabel` belongs to a `key_value` or `text_list` field".into());
+        }
         if self.max_items.is_some() && !tags && self.field_type != FieldType::TextList {
             return Some("`maxItems` belongs to a `tags` or `text_list` field".into());
         }
@@ -1126,7 +1131,9 @@ impl Field {
     /// `<name>`: a value that is not an array, more than [`MAX_STRING_LIST_ITEMS`] items as sent,
     /// more than `maxItems` after cleaning. Under `<name>.<index>` (the index as sent): an item
     /// that is not a string, holds a control character, is longer than 255 code points after
-    /// the trim, or is not a suggestion of a `tags` field with `allowCreate: false`.
+    /// the trim, or is not a suggestion of a `tags` field with `allowCreate: false` (compared
+    /// exactly and case-sensitively with the trimmed item). Meant for `tags` and `text_list`
+    /// fields: on another type it cleans as `text_list` does.
     ///
     /// ```
     /// use serde_json::json;
@@ -1169,7 +1176,7 @@ impl Field {
             self.suggestions
                 .iter()
                 .flatten()
-                .any(|suggestion| suggestion.trim() == item)
+                .any(|suggestion| suggestion == item)
         };
         let mut errors = crate::ValidationError::new();
         let mut cleaned: Vec<String> = Vec::with_capacity(items.len());
@@ -1195,7 +1202,8 @@ impl Field {
         if let Some(max) = self.max_items
             && cleaned.len() > usize::try_from(max).unwrap_or(usize::MAX)
         {
-            errors = errors.error(name.clone(), format!("At most {max} items."));
+            let noun = if max == 1 { "item" } else { "items" };
+            errors = errors.error(name.clone(), format!("At most {max} {noun}."));
         }
         if errors.is_empty() {
             Ok(cleaned)

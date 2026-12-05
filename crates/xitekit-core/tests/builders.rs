@@ -3964,4 +3964,26 @@ fn string_list_fields_follow_d60() {
     );
     let none = Field::tags("t").only_suggestions();
     assert_eq!(keys(clean(&none, json!(["a"]))), ["t.0"]);
+
+    // Review (cross-model): a suggestion is compared as written, only the item is trimmed.
+    let spaced = Field::tags("t").suggestions([" vip "]).only_suggestions();
+    assert_eq!(keys(clean(&spaced, json!(["vip"]))), ["t.0"]);
+    // White_Space (D37) is trimmed, U+FEFF is not; a whitespace-only item (a lone tab) is
+    // dropped, a control character inside an item is a 422 (D41).
+    let list = Field::text_list("l");
+    assert_eq!(
+        clean(&list, json!(["\u{a0}a\u{3000}", "\t", "\u{feff}b"])).unwrap(),
+        ["a", "\u{feff}b"]
+    );
+    assert_eq!(
+        keys(clean(&list, json!(["a\tb", "d\u{85}e"]))),
+        ["l.0", "l.1"]
+    );
+    // `text_list` keeps duplicates, so they count towards `maxItems`.
+    let one = Field::text_list("l").max_items(1);
+    let errors = clean(&one, json!(["a", "a"])).unwrap_err();
+    assert_eq!(errors.errors["l"], ["At most 1 item."]);
+    let mut labelled = Field::tags("t");
+    labelled.add_label = Some("Add".into());
+    assert!(serde_json::to_value(&labelled).is_err());
 }
