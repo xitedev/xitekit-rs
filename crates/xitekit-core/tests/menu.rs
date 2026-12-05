@@ -13,7 +13,6 @@ fn active(menu: &Menu) -> Vec<(String, bool)> {
             if let Some(children) = entry.get("children") {
                 walk(children, out);
             }
-            }
         }
     }
     let json = serde_json::to_value(menu).unwrap();
