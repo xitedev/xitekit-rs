@@ -22,7 +22,8 @@ wire_enum! {
         Text = "text",
         /// A number (`filter[x]=12.5`).
         Number = "number",
-        /// Yes / no: `filter[x]=1` or `filter[x]=0` without `options` (D32).
+        /// Yes / no: `filter[x]=1` or `filter[x]=0` without `options` (D32, pending on
+        /// the spec branch, not in the pinned spec `0ed35ec`).
         Boolean = "boolean",
         /// One of the declared `options` (or several with `multiple`).
         Select = "select",
@@ -204,8 +205,8 @@ impl Filter {
         Self::new(FilterType::Number, name)
     }
 
-    /// `boolean` filter: `filter[x]=1` / `filter[x]=0` (D32), or one of its `options` if it
-    /// declares any.
+    /// `boolean` filter: `filter[x]=1` / `filter[x]=0` (D32, pending on the spec branch, not in
+    /// the pinned spec `0ed35ec`), or one of its `options` if it declares any.
     pub fn boolean(name: impl Into<String>) -> Self {
         Self::new(FilterType::Boolean, name)
     }

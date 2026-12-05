@@ -295,16 +295,22 @@
   `page/valid/table.json`, every `filter/` fixture and `table/valid/minimal.json` round-trip.
 - `xitekit-core`: `TableQuery`, the framework-free table query parser (the renderer's
   Spatie-style query: `page`, `perPage`, `sort`, `search`, `search[field]`, `strict`,
-  `filter[x]`, `filter[x][]`, `filter[x][from|to]`, boolean `1` / `0` per D32) against the
+  `filter[x]`, `filter[x][]`, `filter[x][from|to]`, boolean `1` / `0` per D32, pending on the spec branch and
+  not in the pinned spec `0ed35ec`) against the
   table as the actor sees it: typed values (`FilterInput`, `Date`, `SortKey`), dropped
   parameters in `ignored` with the Q13 reasons, invalid filter values as `InvalidFilters`
   (422, Q7 keys `filter.x`, `filter.x.from`, `filter.x.to`; spec S9), `meta(total)` for
   `TableMeta`; bounded (`MAX_QUERY_PAIRS`, `MAX_VALUE_CHARS`, `MAX_LIST_ITEMS`, `MAX_IGNORED`)
-  and panic-free on hostile input. `TableQuery::parse_widget` for lazy widgets.
+  and panic-free on hostile input. `TableQuery::parse_widget` for lazy widgets. No value it
+  hands to the application holds a control character (U+0000 to U+001F, U+007F to U+009F): one
+  in a text, async-select or text-range filter value is a 422, and a `search` / `search[key]`
+  term has it replaced by a space. An empty or whitespace-only value is no value in every
+  filter shape; text values (text filters, text-range bounds) are trimmed.
 - `xitekit-core`: `Table::per_page_options`, `Table::pagination`, `Pagination::new` with
   `options` and `mode`.
 - `xitekit-core`: async filter options (`options.schema.json`, Q6): `OptionsRequest::parse`
-  (bounded `search`, `limit` 1 to 100, `cursor`, `values[name]`), `OptionsResponse::page` /
+  (bounded `search`, `limit` 1 to 100, `cursor`, `values[name]`; control characters become
+  spaces in `search` and `values[name]`, a cursor with one is dropped), `OptionsResponse::page` /
   `last`, `Table::options_filter`.
 - `xitekit-core`: `Menu::activate_prefix`: the item of the current section (whole path
   segments, longest match, query and fragment ignored, root only exact); `activate` is

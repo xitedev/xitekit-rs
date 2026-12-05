@@ -370,8 +370,8 @@ the table **as the actor sees it** (call it after `authorize`), with `table_quer
   root fields only, so a relation key such as `search[brand.name]` is then dropped as
   `disabled`, spec S5);
 - `filter[x]=v`, `filter[x][]=a&filter[x][]=b` (a `multiple` filter), `filter[x][from]=` /
-  `filter[x][to]=` (ranges), a boolean filter's `1` / `0` (D32; always one value, as the
-  renderer sends it), typed per filter
+  `filter[x][to]=` (ranges), a boolean filter's `1` / `0` (D32, pending on the spec branch, not in the
+  pinned spec `0ed35ec`; always one value, as the renderer sends it), typed per filter
   (`FilterInput`: text, a decimal number (an integral one must be a safe integer, |n| <=
   2^53 − 1, D19), a `Date`, the matching option value, lists, ranges);
 - everything it does not apply goes to `ignored` (`meta.ignored`) with the spec's reason
@@ -394,7 +394,13 @@ search, applied filters, ignored). Limits, so no request can blow up memory or a
 characters), while a longer text or async-select filter value is a `422` (`filter.x`; `filter.x.from` /
 `filter.x.to` for a bound of a text range); a list filter takes at most `MAX_LIST_ITEMS` (100) values (more is a `422`);
 `ignored` keeps at most `MAX_IGNORED` (50) entries, each echoed value cut at 255 characters;
-numbers have at most 40 characters; no input panics. A filter's `default` is not applied by the parser (the
+numbers have at most 40 characters; no input panics. No value handed to the application holds a
+control character (U+0000 to U+001F, U+007F to U+009F; PostgreSQL rejects U+0000 in a bound
+text parameter): one in a text, async-select or text-range filter value is a `422`, and in a
+`search` / `search[key]` term (and the options request's `search` and `values[name]`) it becomes
+a space before the term is trimmed and cut; an options `cursor` with one is dropped. An empty
+value or one of only whitespace (`filter[x]=`, `filter[x][from]=%20`, `filter[x][]=`) is no
+value: nothing is applied or reported. Text values are trimmed; others are read as sent. A filter's `default` is not applied by the parser (the
 renderer does not send it either).
 
 ### Async filter options
@@ -403,7 +409,7 @@ renderer does not send it either).
 options of an `async_select` filter. `filter_options(&request, &table, &name)?` checks
 `X-Xitekit: 1` (400, D24) and that `name` is the options of a filter the actor is sent (404 for
 an unknown or hidden one), and returns the filter with the bounded `OptionsRequest` (`search`
-up to 255 characters, `limit` 1 to 100, default 20, `cursor` up to 512, `values[name]`). Check
+up to 255 characters, `limit` 1 to 100, default 20, `cursor` up to 512, `values[name]`; no control characters, see above). Check
 the ability next (403), then answer `OptionsResponse::page(items, next_cursor)` or
 `OptionsResponse::last(items)` with items scoped to the actor.
 
@@ -578,7 +584,7 @@ lazy table widget (`/_xk/dashboard/dashboard/widgets/top-items`). The viewer lac
 `admin.items.manage`: those widgets and the admin menu are absent, and `/admin/items`, the lazy
 widget URL, the row action and the new-item form (`/admin/items/new`) answer 403. The items
 table has filters (status, a price range, an async item filter at
-`/_xk/table/admin.items/options/item`) and page sizes; an invalid filter value answers 422. The demo has no frontend build: its root view
+`/_xk/table/admin.items/options/items`) and page sizes; an invalid filter value answers 422. The demo has no frontend build: its root view
 (`resources/views/app.html`) asks Vite for `resources/js/app.ts` and gets nothing, so a first
 visit is the HTML document with the page object and no script.
 
