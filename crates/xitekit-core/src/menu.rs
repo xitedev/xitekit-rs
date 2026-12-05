@@ -318,10 +318,20 @@ fn some_visible<S: Serializer>(
 }
 
 /// Sets `active` on every item (`hit`, or an active child) and group (an active entry);
-/// whether any was active.
+/// whether any was active. A hidden item or group (`.visible_if(false)`, or `.can(..)`
+/// resolved and not held) is never active and its children are not looked at, so an entry
+/// the actor cannot see never makes a visible group active.
 fn mark(entries: &mut [MenuEntry], hit: &dyn Fn(&MenuItem) -> bool) -> bool {
     let mut any = false;
     for entry in entries {
+        if entry.gate().check().is_ok_and(|sent| !sent) {
+            match entry {
+                MenuEntry::Item(item) => item.active = Some(false),
+                MenuEntry::Group(group) => group.active = Some(false),
+                MenuEntry::Divider(_) => {}
+            }
+            continue;
+        }
         match entry {
             MenuEntry::Item(item) => {
                 let child = item

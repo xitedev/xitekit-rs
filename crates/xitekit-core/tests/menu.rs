@@ -118,3 +118,41 @@ fn exact_activation_is_unchanged() {
     let json = serde_json::to_value(menu().activate("/x")).unwrap();
     assert_eq!(json[0]["active"], json!(false));
 }
+
+/// An item the actor cannot see never makes a visible group active, even when one of its own
+/// children matches; with or without the hidden item, the visible menu is the same.
+#[test]
+fn hidden_items_never_activate_their_groups() {
+    fn build(with_hidden: bool) -> Menu {
+        let mut hidden = MenuItem::new("p", "Secret", "/secret").can("secret");
+        hidden.children = Some(vec![MenuItem::new("c", "Admins", "/admins").into()]);
+        let mut group = MenuGroup::new("g1", "Group");
+        if with_hidden {
+            group = group.entry(hidden);
+        }
+        let hidden_group = MenuGroup::new("g2", "Hidden group")
+            .entry(MenuItem::new("d", "Admins", "/admins"))
+            .visible_if(false);
+        Menu::new()
+            .group(group.entry(MenuItem::new("other", "Other", "/other")))
+            .group(hidden_group)
+            .item(MenuItem::new("v", "Admins", "/admins"))
+            .authorize(&["nothing"][..])
+    }
+    for (with, without) in [
+        (
+            build(true).activate_prefix("/admins/1"),
+            build(false).activate_prefix("/admins/1"),
+        ),
+        (
+            build(true).activate("/admins"),
+            build(false).activate("/admins"),
+        ),
+    ] {
+        assert_eq!(
+            serde_json::to_value(&with).unwrap(),
+            serde_json::to_value(&without).unwrap()
+        );
+        assert_eq!(on(&with), ["v"]);
+    }
+}
