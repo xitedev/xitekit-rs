@@ -425,6 +425,32 @@ async fn reorder_requests_are_read_in_the_spec_order_d34() {
         support::assert_valid("common", Some("errorBody"), &body);
         assert!(!body.to_string().contains(".."), "{hostile}: {body}");
     }
+    // Numbers a JSON builder cannot write, sent as raw bodies: the same 400 `{message}`, never
+    // the framework's 422 validation body (`1e400` does not fit its input layer).
+    for raw in [
+        r#"{"op":"up","key":1e400}"#,
+        r#"{"op":"up","key":-1e400}"#,
+        r#"{"op":"order","keys":[1,1e400]}"#,
+        r#"{"op":"up","key":1.0}"#,
+        r#"{"op":"up","key":1.5}"#,
+        r#"{"op":"up","key":18446744073709551616}"#,
+    ] {
+        let response = app
+            .post(url)
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .header("Content-Type", "application/json")
+            .body(raw)
+            .await;
+        response.assert_status(400);
+        let body = response.json();
+        assert_eq!(
+            body,
+            json!({"message": "The reorder request is invalid."}),
+            "{raw}"
+        );
+        support::assert_valid("common", Some("errorBody"), &body);
+    }
     // A body that is not JSON.
     app.post(url)
         .header("Accept", "application/json")

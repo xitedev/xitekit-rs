@@ -363,10 +363,19 @@ pub async fn reorder_request(
     if table.sortable_rows != Some(true) {
         return Err(not_found());
     }
+    let invalid = || laravel::abort_with(400, "The reorder request is invalid.");
     request.load_input().await?;
-    let body: Value = request.json()?;
-    serde_json::from_value(body)
-        .map_err(|_| laravel::abort_with(400, "The reorder request is invalid."))
+    // `json` answers 422 (the framework's validation body) when its input layer cannot hold a
+    // value, such as the number `1e400`; that is a body that is not a reorder request, too.
+    // Its 400 (not JSON) and 413 (oversized) stay as they are.
+    let body: Value = request.json().map_err(|error| {
+        if error.status() == StatusCode::UNPROCESSABLE_ENTITY {
+            invalid()
+        } else {
+            error
+        }
+    })?;
+    serde_json::from_value(body).map_err(|_| invalid())
 }
 
 /// Register the rendering of [`InvalidTableQuery`]: `422` with the validation-error body for

@@ -398,7 +398,8 @@
   (500) keys, none twice (`1` and `"1"` count as one). `Table::sortable_rows()`.
 - `xitekit-laravel-rust`: `reorder_request(&mut request, &table)`: `400` without
   `X-Xitekit: 1`, `404` for a table without `sortableRows`, `400` `{message}` for a body that is
-  not a reorder request; the scope (404), ability (403) and `204` stay the application's (S9).
+  not a reorder request (a number the framework's input cannot hold, such as `1e400`,
+  included); the scope (404), ability (403) and `204` stay the application's (S9).
 - `xitekit-core`: `auth::dictionary_labels` and `auth::DICTIONARY_FIELD_NAMES` (D29).
 - Tests: every fixture added in 0.3.0-alpha.1 round-trips (or, for the case-protocol one, is
   refused by its schema); builder tests reproduce `auth/valid/login-without-remember.json`,
