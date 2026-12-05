@@ -1,0 +1,31 @@
+{
+  "brand": {
+    "href": "https://other.example",
+    "logo": "/brand/logo.svg",
+    "title": "Example Admin"
+  },
+  "collapsibleSidebar": false,
+  "kind": "app",
+  "showLocaleSwitcher": true,
+  "showNotifications": true,
+  "showThemeToggle": true,
+  "topbar": [
+    {
+      "action": {
+        "url": "/admin/inbox"
+      },
+      "badge": {
+        "text": "2"
+      },
+      "icon": "i-heroicons-inbox",
+      "id": "inbox"
+    },
+    {
+      "action": {
+        "event": "palette.open"
+      },
+      "icon": "i-heroicons-command-line",
+      "id": "palette"
+    }
+  ]
+}

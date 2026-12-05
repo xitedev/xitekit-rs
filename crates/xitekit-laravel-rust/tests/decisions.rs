@@ -255,7 +255,7 @@ async fn every_inertia_answer_carries_errors_d33() {
     support::assert_valid("page", Some("partialProps"), &reload["props"]);
     let props: xitekit_core::PartialProps =
         serde_json::from_value(reload["props"].clone()).unwrap();
-    assert_eq!(props.errors().map(|errors| errors.len()), Some(0));
+    assert!(props.errors().is_empty());
 
     // `only: ["errors"]`: the bag alone.
     let reload = partial(app.get("/items"), "errors").await.json();

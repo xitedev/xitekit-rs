@@ -5,8 +5,8 @@ Rust backend for xitekit: table and form builder for Laravel for Rust and Inerti
 Status: pre-alpha. The crates are not stable and are not published (`publish = false`); use them
 as git dependencies pinned to a commit.
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.5.0-alpha.10`, pinned in
-  [`spec.lock`](spec.lock) to commit `1345302` on the spec's `main` (decisions D35–D67).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.6.0-alpha.0`, pinned in
+  [`spec.lock`](spec.lock) to commit `3114223` on the spec's `main` (decisions D35–D68).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -115,8 +115,8 @@ preset form (the application's too, such as `Field::email("backup_email")`) decl
 `autocomplete` (`presetRules`), and a password input never carries a value (D20): a form that
 breaks one of these fails to serialize and to read.
 
-Since spec 0.3.0-alpha.1 two more rules are checked the same way (both are documented in the
-spec but not machine-checked there; for D28 see the spec's open question 15):
+Since spec 0.3.0-alpha.1 two more rules are checked the same way (the spec's `check:schema`
+checks them too since D68):
 
 - **Unique input names (D28).** The input names of a form are every field's `name` plus
   `<name>_confirmation` for a `text` field with `confirmation: true`, and none repeats. So an
@@ -356,7 +356,8 @@ gap 15).
 ### Errors on partial reloads (D33)
 
 `errors` is in every Inertia answer of a xitekit page, `{}` without errors, partial reloads
-with `only: ["data"]` included (`page/valid/partial-data-with-errors.json`): the Inertia
+with `only: ["data"]` included (`page/valid/partial-data-with-errors.json`; required on a
+partial reload since D68, so `PartialProps::errors` is no longer optional): the Inertia
 middleware shares the session's error bag as an always-prop, and `render` sends a bag set with
 `Page::errors` as an always-prop too (a plain page prop would be left out of the reload). Do
 not share a prop named `errors` yourself. `Page::partial`, for adapters that build the partial
@@ -683,8 +684,8 @@ run or a key of your choice on a form (the `303` of D20 behind `PageForm`), neve
 ### Back links and breadcrumbs
 
 `Back::new(href)` (checked when serialized) or `Back::parse(href)` (checked now) builds the back
-link of §8.5; its `href` follows the display-link rule (`common.schema.json#/$defs/href`, as
-`page.schema.json` and `layout.schema.json` type it). A form page sets it with
+link of §8.5; its `href`, like a breadcrumb's, is a same-origin `LocalHref` (D68): no external
+URL, `mailto:`, query- or fragment-only link or `#` placeholder. A form page sets it with
 `Form::back(..)` / `Form::no_back()` (an explicit `null`) or
 `FormPage::new().breadcrumbs([..]).back(..)`. Any page, a table or dashboard included, sets
 breadcrumbs and back link with `Page::chrome(PageChrome::new().breadcrumbs([..]).back(..))`:
@@ -824,11 +825,15 @@ Two rules, both checked when serialized and deserialized:
   `http:`, other scheme, `//host`, userinfo (`https://app.example@evil.example`), backslash,
   whitespace or control character (`check_nav_href`). They are links only, never submit or
   redirect targets.
-- **Display links** that may leave the app (menu, breadcrumbs, back, cells, stats, brand,
-  avatar, media) are `xitekit_core::Href` (`common.schema.json#/$defs/href`): a path (`/x`,
-  not `//x` or `/\x`), `?query`, `#fragment`, `http(s)://`, `mailto:` or `tel:`, with no
-  whitespace or control characters (`check_href`). (Notification `url`s are `localHref` since
-  D21; this crate has no notification type yet.)
+- **In-app links** (D68): breadcrumbs, back links, the layout brand `href` and the stat card
+  `href` are `LocalHref`. A menu item's `href` is a `LocalHref` unless the item is
+  `MenuItem::external()`, and an external item is followed with `get` (checked when
+  serialized and read).
+- **Display links** that may leave the app (external menu items, cells, avatar, media) are
+  `xitekit_core::Href` (`common.schema.json#/$defs/href`): a path (`/x`, not `//x` or `/\x`),
+  `?query`, `#fragment`, `http(s)://`, `mailto:` or `tel:`, with no whitespace or control
+  characters (`check_href`). (Notification `url`s are `localHref` since D21; this crate has no
+  notification type yet.)
 
 Form and table endpoints and lazy widget URLs follow `common.schema.json#/$defs/endpoint`
 (`is_endpoint`; never `/` and never ending in `/`). Every URL the client computes from an
@@ -858,11 +863,9 @@ JSON numbers are safe integers only (|n| ≤ 2^53 − 1), and every figure has o
 `rust_decimal::Decimal` into that form; cell values, stat values and deltas use it. There are no
 conversions from `f64`. Free-form JSON (form `values`, `attrs`, `fill`, ...) and counters are
 checked when serialized: a fraction or unsafe integer fails serialization instead of reaching
-the client. Text field `min`, `max` and `step` are integers for now: the pinned
-`field.schema.json` types them `number` while D19 sends fractions as decimal strings, so a
-fractional bound has no encoding that is valid on both sides yet (spec open question 10). It
-fails to serialize and to read instead of sending a page a validating renderer rejects; a
-money input with `step 0.01` has to wait for the spec, or leave `step` out.
+the client. Since D68 every number the schemas type follows this rule: text field `min`, `max`
+and `step` take a safe integer or a decimal string (`Field::number("price").step(Decimal::new(1,
+2))` sends `"0.01"`); a step is positive.
 
 `Money` serializes as `{"amount": "<decimal string>", "currency": "UAH"}` with the amount at the
 currency's ISO 4217 minor unit (`"12.50"` UAH, `"1250"` JPY, `"1.250"` IQD; spec S4). The

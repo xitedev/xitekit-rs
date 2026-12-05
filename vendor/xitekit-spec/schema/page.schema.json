@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.5.0-alpha.10/schema/page.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.0/schema/page.schema.json",
   "title": "XitekitPage",
-  "description": "Inertia page object of every xitekit page (docs/decisions.md, D16): the generic envelope (`envelope.schema.json`) with `component: \"Xitekit\"` for every kind (form, table, dashboard, detail; auth and profile pages are forms with a `preset`). The page payload is always the prop `schema`; `xk` carries the shared props (`shared-props.schema.json`), `errors` the Inertia error bag, and a table page its first page of rows in `data`. Other props are not part of a xitekit page. A partial reload (`only: [\"data\"]`) answers the same envelope with `props` reduced to `data` and/or `errors` (`$defs/partialProps`). Lazy widget loads and modal form loads are plain JSON requests, never this envelope.",
+  "description": "Inertia page object of every xitekit page (docs/decisions.md, D16): the generic envelope (`envelope.schema.json`) with `component: \"Xitekit\"` for every kind (form, table, dashboard, detail; auth and profile pages are forms with a `preset`). The page payload is always the prop `schema`; `xk` carries the shared props (`shared-props.schema.json`), `errors` the Inertia error bag, and a table page its first page of rows in `data`. Other props are not part of a xitekit page. A partial reload (`only: [\"data\"]`) answers the same envelope with `props` reduced to `errors` and, when asked for, `data` (`errors` required since D68) (`$defs/partialProps`). Lazy widget loads and modal form loads are plain JSON requests, never this envelope.",
   "type": "object",
   "required": [
     "component",
@@ -139,9 +139,11 @@
     },
     "partialProps": {
       "title": "XitekitPartialProps",
-      "description": "Props of a partial reload (Inertia `only: [...]`, D16): the server sends only the requested props (and `errors`, D33), so `schema` and `xk` are absent. A partial response carries `data` (a table page re-queried with `only: [\"data\"]`) and/or `errors`, nothing else, and at least one of them. A server SHOULD send `errors` (`{}` when there are none) in every response, partial reloads included; a renderer MUST NOT treat an absent `errors` on a partial reload as \"no change\" for the table's own error area, where it counts as `{}` (docs/decisions.md, D33). A full visit is validated against `#/$defs/props`.",
+      "description": "Props of a partial reload (Inertia `only: [...]`, D16): the server sends only the requested props and always `errors` (`{}` when there are none; required since D68), so `schema` and `xk` are absent. A partial response carries `errors` and, when asked for, `data` (a table page re-queried with `only: [\"data\"]`), nothing else. A full visit is validated against `#/$defs/props`.",
       "type": "object",
-      "minProperties": 1,
+      "required": [
+        "errors"
+      ],
       "properties": {
         "data": {
           "$ref": "table-data.schema.json"

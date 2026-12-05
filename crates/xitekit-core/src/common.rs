@@ -906,7 +906,7 @@ pub(crate) fn de_css_class<'de, D: Deserializer<'de>>(
 /// `can`: UI hints computed by server policies, only booleans.
 pub type Can = BTreeMap<String, bool>;
 
-/// Breadcrumb `{title, href?}`.
+/// Breadcrumb `{title, href?}`; `href` is a same-origin [`LocalHref`] (D68).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[non_exhaustive]
@@ -915,7 +915,7 @@ pub struct Breadcrumb {
     pub title: String,
     /// Link; the last crumb usually has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub href: Option<Href>,
+    pub href: Option<LocalHref>,
 }
 
 impl Breadcrumb {
@@ -928,7 +928,7 @@ impl Breadcrumb {
     }
 
     /// A crumb with a link.
-    pub fn link(title: impl Into<String>, href: impl Into<Href>) -> Self {
+    pub fn link(title: impl Into<String>, href: impl Into<LocalHref>) -> Self {
         Self {
             title: title.into(),
             href: Some(href.into()),
@@ -937,16 +937,16 @@ impl Breadcrumb {
 }
 
 /// Explicit back link `{href}` (§8.5); pages use `Option<Back>` where `None` is `null`, "no
-/// back link" (there is no automatic back). The `href` follows the display-link rule
-/// (`common.schema.json#/$defs/href`, as `page.schema.json` and `layout.schema.json` give it):
-/// checked when serialized and read, so `javascript:`, `//host`, `/\host`, whitespace and
-/// control characters never reach the client.
+/// back link" (there is no automatic back). The `href` is a same-origin [`LocalHref`] (D68):
+/// checked when serialized and read, so external URLs, `mailto:`, `javascript:`, `//host`,
+/// query- or fragment-only links and dot segments never reach the client.
 ///
 /// ```
 /// use xitekit_core::Back;
 ///
 /// assert!(Back::parse("/admin/items").is_ok());
 /// assert!(Back::parse("javascript:alert(1)").is_err());
+/// assert!(Back::parse("https://example.com/").is_err());
 /// assert!(serde_json::to_value(Back::new("//evil.example")).is_err());
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -954,12 +954,12 @@ impl Breadcrumb {
 #[non_exhaustive]
 pub struct Back {
     /// Target.
-    pub href: Href,
+    pub href: LocalHref,
 }
 
 impl Back {
     /// A back link to `href`, checked when serialized ([`Back::parse`] checks it now).
-    pub fn new(href: impl Into<Href>) -> Self {
+    pub fn new(href: impl Into<LocalHref>) -> Self {
         Self { href: href.into() }
     }
 
@@ -967,9 +967,9 @@ impl Back {
     ///
     /// # Errors
     ///
-    /// [`InvalidHref`] when `href` breaks the href rule ([`check_href`]).
-    pub fn parse(href: impl Into<String>) -> Result<Self, InvalidHref> {
-        Href::parse(href).map(|href| Self { href })
+    /// [`InvalidLocalHref`] when `href` is not a same-origin target ([`check_local_href`]).
+    pub fn parse(href: impl Into<String>) -> Result<Self, InvalidLocalHref> {
+        LocalHref::parse(href).map(|href| Self { href })
     }
 }
 

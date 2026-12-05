@@ -466,10 +466,9 @@ fn partial_reload_of_data_carries_errors_d33() {
     assert_eq!(partial["errors"], json!({"filter.status": "Bad."}));
     let errors = to_json(&page.partial(&["errors"]).unwrap());
     assert_eq!(errors, json!({"errors": {"filter.status": "Bad."}}));
-    // `partial-data.json` (no `errors`) is still read.
-    let without: PartialProps =
-        serde_json::from_value(fixture("page/valid/partial-data.json")["props"].clone()).unwrap();
-    assert!(without.errors().is_none());
+    // D68: `errors` is required, so a partial reload without it is refused.
+    let without = fixture("page/invalid/partial-data-without-errors.json");
+    assert!(serde_json::from_value::<PartialProps>(without["props"].clone()).is_err());
     // Nothing to reload, or only `data` of a page without rows: refused.
     assert!(page.partial(&[]).is_err());
     assert!(Page::form(auth::login()).partial(&["data"]).is_err());

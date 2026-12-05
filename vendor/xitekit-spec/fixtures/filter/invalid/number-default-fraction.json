@@ -1,0 +1,7 @@
+{
+  "default": "1.50",
+  "name": "weight",
+  "state": "scalar",
+  "title": "Weight",
+  "type": "number"
+}

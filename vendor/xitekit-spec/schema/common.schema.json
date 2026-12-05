@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.5.0-alpha.10/schema/common.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.0/schema/common.schema.json",
   "title": "Common",
   "description": "Container for shared definitions referenced by the other schemas. Validate against a `$defs` entry, not the root.",
   "$defs": {
@@ -69,7 +69,7 @@
     },
     "localHref": {
       "title": "LocalHref",
-      "description": "Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\\host`, `\\\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\\` (`%2e`, `%2f`, `%5c`), so neither a single percent-decoding nor URL-parser normalization can leave the app (a doubly encoded `%252f` stays valid; consumers decode once). Display links that may point elsewhere (menu, cells, breadcrumbs, stat cards, notifications, media) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.",
+      "description": "Same-origin navigation target of an action: a redirect after a save, an auth step or a row command, a command `href`, a client action `url`, a row link, the Inertia page `url`. An app-relative path that starts with a single `/`, then an optional query and fragment; never a scheme (`https:`, `javascript:`, `data:`, `mailto:`), an absolute or protocol-relative URL (`//host`, `/\\host`, `\\\\host`), a backslash, whitespace or a control character anywhere. Path segments are `pchar` (RFC 3986) and are never empty, `.` or `..`; a percent-escape in the path may not encode `.`, `/` or `\\` (`%2e`, `%2f`, `%5c`), so neither a single percent-decoding nor URL-parser normalization can leave the app (a doubly encoded `%252f` stays valid; consumers decode once). Since D68 also breadcrumbs, back links, the layout brand `href`, stat card `href` and menu items without `external: true`. Display links that show data (cells, media, avatars, the brand logo, external menu items) keep `#/$defs/href`; protocol calls use `#/$defs/endpoint`.",
       "type": "string",
       "minLength": 1,
       "maxLength": 2048,
@@ -158,16 +158,22 @@
     },
     "scalar": {
       "title": "Scalar",
-      "type": [
-        "string",
-        "integer",
-        "number",
-        "boolean"
+      "description": "A string, a boolean or a safe integer (D68); a fractional value is a decimal string.",
+      "anyOf": [
+        {
+          "type": [
+            "string",
+            "boolean"
+          ]
+        },
+        {
+          "$ref": "#/$defs/safeInteger"
+        }
       ]
     },
     "safeInteger": {
       "title": "SafeInteger",
-      "description": "A JSON number on the wire is an integer within the IEEE 754 double safe range, |n| <= 2^53-1 = 9007199254740991 (docs/decisions.md, D19). Any value with a fractional part travels as a decimal string (`#/$defs/decimal`), money as `money.schema.json`. Used by dashboard stats; older number-typed keys are listed in open question 10.",
+      "description": "A JSON number on the wire is an integer within the IEEE 754 double safe range, |n| <= 2^53-1 = 9007199254740991 (docs/decisions.md, D19). Any value with a fractional part travels as a decimal string (`#/$defs/decimal`), money as `money.schema.json`. Since D68 this bounds every figure the schemas type: scalars, option values, attrs, fill, cells, filter values, field limits, reveal and diff values. Untyped value maps (form `values`, component `props`, run `fields`) follow the same rule by D68 without a schema check.",
       "type": "integer",
       "minimum": -9007199254740991,
       "maximum": 9007199254740991
@@ -189,10 +195,17 @@
       ],
       "properties": {
         "value": {
-          "type": [
-            "string",
-            "integer",
-            "boolean"
+          "description": "A string, a boolean or a safe integer (D68).",
+          "anyOf": [
+            {
+              "type": [
+                "string",
+                "boolean"
+              ]
+            },
+            {
+              "$ref": "#/$defs/safeInteger"
+            }
           ]
         },
         "label": {
@@ -237,11 +250,16 @@
         "pattern": "^(?![oO][nN])(?![sS][tT][yY][lL][eE]$)[A-Za-z][A-Za-z0-9_:-]*$"
       },
       "additionalProperties": {
-        "type": [
-          "string",
-          "integer",
-          "number",
-          "boolean"
+        "anyOf": [
+          {
+            "type": [
+              "string",
+              "boolean"
+            ]
+          },
+          {
+            "$ref": "#/$defs/safeInteger"
+          }
         ]
       }
     },
@@ -379,12 +397,17 @@
             "$ref": "#/$defs/name"
           },
           "additionalProperties": {
-            "type": [
-              "string",
-              "integer",
-              "number",
-              "boolean",
-              "null"
+            "anyOf": [
+              {
+                "type": [
+                  "string",
+                  "boolean",
+                  "null"
+                ]
+              },
+              {
+                "$ref": "#/$defs/safeInteger"
+              }
             ]
           }
         }
@@ -402,7 +425,8 @@
           "$ref": "#/$defs/plainText"
         },
         "href": {
-          "$ref": "#/$defs/href"
+          "description": "Same-origin link (`localHref`, D68).",
+          "$ref": "#/$defs/localHref"
         }
       },
       "additionalProperties": false

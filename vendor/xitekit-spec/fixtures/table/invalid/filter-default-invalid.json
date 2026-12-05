@@ -1,0 +1,225 @@
+{
+  "$v": 1,
+  "actions": [
+    {
+      "backgroundOnly": false,
+      "confirm": "Publish selected items?",
+      "description": "Publish selected items.",
+      "fields": [
+        {
+          "name": "publish_at",
+          "time": true,
+          "type": "datetime"
+        }
+      ],
+      "key": "publish",
+      "kind": "action",
+      "realtime": true,
+      "scope": "bulk",
+      "size": 6,
+      "title": "Publish"
+    }
+  ],
+  "buttons": {
+    "global": [
+      {
+        "href": "/admin/items/create",
+        "key": "create",
+        "kind": "link",
+        "scope": "global",
+        "target": "_self",
+        "title": "Create"
+      }
+    ],
+    "row": [
+      {
+        "icon": "heroicon-o-pencil",
+        "key": "edit",
+        "kind": "modal",
+        "modal": {
+          "form": "admin.items.edit-form",
+          "mode": "modal"
+        },
+        "scope": "row",
+        "title": "Edit"
+      },
+      {
+        "confirm": {
+          "danger": true,
+          "message": "It will be hidden from lists.",
+          "title": "Archive item?"
+        },
+        "key": "archive",
+        "kind": "action",
+        "scope": "row",
+        "title": "Archive"
+      }
+    ]
+  },
+  "can": {
+    "create": true,
+    "delete": false,
+    "restore": false,
+    "update": true
+  },
+  "columns": [
+    {
+      "name": "select",
+      "type": "checkbox"
+    },
+    {
+      "format": "id",
+      "name": "id",
+      "sortable": true,
+      "title": "ID",
+      "type": "text",
+      "width": 1
+    },
+    {
+      "display": "image",
+      "name": "logo",
+      "thumbnail": "thumb",
+      "type": "media"
+    },
+    {
+      "class": "font-bold",
+      "name": "name",
+      "sortable": "name",
+      "title": "Name",
+      "type": "text"
+    },
+    {
+      "filterable": "brand_id",
+      "modal": {
+        "form": "admin.brands.modal-form"
+      },
+      "name": "brand",
+      "sortable": "brand_id",
+      "title": "Brand",
+      "type": "relation"
+    },
+    {
+      "limit": 5,
+      "many": true,
+      "name": "models",
+      "sortable": "models_count",
+      "title": "Models",
+      "type": "relation"
+    },
+    {
+      "decorations": [
+        {
+          "kind": "copy"
+        },
+        {
+          "icon": "heroicon-o-banknotes",
+          "kind": "icon",
+          "position": "start"
+        }
+      ],
+      "format": "money",
+      "formatOptions": {
+        "hideZero": true,
+        "showSign": false
+      },
+      "name": "price",
+      "sortable": "price_amount",
+      "title": "Price",
+      "type": "text"
+    },
+    {
+      "filterable": false,
+      "format": "phone",
+      "mask": {
+        "keep": 4,
+        "kind": "phone"
+      },
+      "masked": true,
+      "name": "phone",
+      "revealable": true,
+      "searchable": false,
+      "sortable": false,
+      "title": "Phone",
+      "type": "text"
+    },
+    {
+      "format": "datetime",
+      "formatOptions": {
+        "pattern": "dd.MM.yyyy HH:mm"
+      },
+      "name": "createdAt",
+      "sortable": true,
+      "title": "Created",
+      "type": "text"
+    },
+    {
+      "name": "actions",
+      "type": "actions"
+    }
+  ],
+  "createForm": {
+    "form": "admin.items.create-form",
+    "mode": "modal"
+  },
+  "editForm": {
+    "form": "admin.items.edit-form",
+    "mode": "slideover"
+  },
+  "endpoint": "/_xk/table/admin.items",
+  "filters": [
+    {
+      "default": "   ",
+      "fillOnCreate": true,
+      "name": "brand_id",
+      "placeholder": "Brands",
+      "resetOnChange": [],
+      "searchable": true,
+      "size": 2,
+      "source": {
+        "options": "brand_id"
+      },
+      "strategy": "exact",
+      "type": "async_select"
+    }
+  ],
+  "i18n": "xitekit",
+  "id": "admin.items",
+  "kind": "table",
+  "pagination": {
+    "mode": "numbered",
+    "perPage": 25,
+    "perPageOptions": [
+      25,
+      50,
+      100
+    ]
+  },
+  "search": {
+    "allowlist": [
+      "name"
+    ],
+    "enabled": true,
+    "exact": [],
+    "fields": [
+      "name"
+    ],
+    "mode": "hybrid",
+    "placeholder": "Search",
+    "relations": [],
+    "strictToggle": true
+  },
+  "selectable": true,
+  "sort": {
+    "allowed": [
+      "id",
+      "name",
+      "brand_id",
+      "models_count",
+      "price_amount",
+      "createdAt"
+    ],
+    "default": "-id"
+  },
+  "sortableRows": false,
+  "title": "Items"
+}

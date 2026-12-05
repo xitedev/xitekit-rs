@@ -1,0 +1,12 @@
+{
+  "delta": {
+    "direction": "up",
+    "unit": "percent",
+    "value": "0.5"
+  },
+  "href": "https://analytics.example.com/conversion",
+  "id": "conversion",
+  "label": "Conversion rate",
+  "type": "stat",
+  "value": "3.75"
+}

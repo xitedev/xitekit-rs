@@ -16,9 +16,21 @@ wire_enum! {
     }
 }
 
-/// A link.
+/// A link. Its `href` is a same-origin [`LocalHref`](crate::LocalHref) unless the item is
+/// [`external`](MenuItem::external), and an external item is followed with `get` (D68): checked
+/// when serialized and read.
+///
+/// ```
+/// use xitekit_core::{MenuItem, MenuMethod};
+///
+/// assert!(serde_json::to_value(MenuItem::new("orders", "Orders", "/admin/orders")).is_ok());
+/// assert!(serde_json::to_value(MenuItem::new("docs", "Docs", "https://docs.example.com")).is_err());
+/// let docs = MenuItem::new("docs", "Docs", "https://docs.example.com").external();
+/// assert!(serde_json::to_value(&docs).is_ok());
+/// assert!(serde_json::to_value(docs.method(MenuMethod::Post)).is_err());
+/// ```
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(remote = "Self", rename_all = "camelCase", deny_unknown_fields)]
 #[non_exhaustive]
 pub struct MenuItem {
     /// Identifier ([`is_identifier`](crate::is_identifier); checked when serialized and read).
@@ -32,9 +44,9 @@ pub struct MenuItem {
     /// Icon token.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
-    /// URL.
+    /// URL: a same-origin target, or any display link on an external item.
     pub href: Href,
-    /// External link.
+    /// External link (D68: the only kind of item whose `href` may leave the app).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub external: Option<bool>,
     /// Method.
@@ -111,6 +123,54 @@ impl MenuItem {
     pub fn badge(mut self, badge: Badge) -> Self {
         self.badge = Some(badge);
         self
+    }
+
+    /// Mark the link external: its `href` may leave the app, and it is followed with `get`.
+    #[must_use]
+    pub fn external(mut self) -> Self {
+        self.external = Some(true);
+        self
+    }
+
+    /// Why this item breaks D68, if it does: an `href` that is not a same-origin target on an
+    /// item that is not external, or an external item followed with another method than `get`.
+    #[must_use]
+    pub fn problem(&self) -> Option<String> {
+        if self.external == Some(true) {
+            return matches!(self.method, Some(MenuMethod::Post)).then(|| {
+                format!(
+                    "menu item `{}`: an external item is followed with `get`",
+                    self.id
+                )
+            });
+        }
+        crate::check_local_href(self.href.as_str()).err().map(|_| {
+            format!(
+                "menu item `{}`: `href` `{}` is not a same-origin target; mark the item \
+                     `external` to link out",
+                self.id,
+                self.href.as_str().escape_debug()
+            )
+        })
+    }
+}
+
+impl Serialize for MenuItem {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if let Some(problem) = self.problem() {
+            return Err(serde::ser::Error::custom(problem));
+        }
+        MenuItem::serialize(self, serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for MenuItem {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let item = MenuItem::deserialize(deserializer)?;
+        match item.problem() {
+            Some(problem) => Err(serde::de::Error::custom(problem)),
+            None => Ok(item),
+        }
     }
 }
 

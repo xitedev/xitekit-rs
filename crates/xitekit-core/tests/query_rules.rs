@@ -297,7 +297,7 @@ fn invalid_filters_give_the_query_without_them() {
     assert_eq!(errors["filter.status"], "Status: invalid value.");
     let page = Page::table(table, TableData::new(Vec::new(), query.meta(0))).query_errors(&query);
     let partial = page.partial(&["data"]).unwrap();
-    assert_eq!(partial.errors().unwrap(), &errors);
+    assert_eq!(partial.errors(), &errors);
     let json = serde_json::to_value(&partial).unwrap();
     assert_valid("page", Some("partialProps"), &json);
     // A query without invalid values adds nothing.
