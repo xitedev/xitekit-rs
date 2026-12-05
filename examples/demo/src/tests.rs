@@ -439,6 +439,21 @@ async fn the_table_actions_follow_the_command_protocol() {
     let page = next.json();
     support::assert_valid("page", None, &page);
     assert!(page["props"]["errors"]["archive"].is_string(), "{page}");
+    // D51: a client's `X-Inertia-Error-Bag` never nests the bag; D53: an unversioned build
+    // takes a visit without `X-Inertia-Version` as a match.
+    let refused = visit(json!({"rowKey": 3})).await;
+    let next = app
+        .get(crate::pages::ITEMS_PAGE)
+        .acting_as(&admin)
+        .header("X-Inertia", "true")
+        .header("X-Inertia-Error-Bag", "items")
+        .with_cookies_from(&refused)
+        .await;
+    next.assert_ok();
+    let page = next.json();
+    support::assert_valid("page", None, &page);
+    assert!(page["props"]["errors"]["archive"].is_string(), "{page}");
+    assert!(page["props"]["errors"].get("items").is_none(), "{page}");
     // The row action without a row as a visit: 303 back, the message under the command key.
     let missing = visit(json!({})).await;
     missing.assert_status(303);

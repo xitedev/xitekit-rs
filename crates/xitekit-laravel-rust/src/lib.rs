@@ -1185,6 +1185,24 @@ impl Middleware for RequireXitekitHeader {
     }
 }
 
+/// Drops the `X-Inertia-Error-Bag` request header (D51): a xitekit page never uses a named
+/// error bag, and the Inertia middleware would otherwise nest `errors` under the name a client
+/// asks for, which `page.schema.json#/$defs/errors` does not allow. Append it in front of the
+/// Inertia middleware in the web group.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct IgnoreErrorBag;
+
+impl Middleware for IgnoreErrorBag {
+    async fn handle(&self, request: Request, next: Next) -> laravel::Result<Response> {
+        if request.header("x-inertia-error-bag").is_none() {
+            return Ok(next.run(request).await);
+        }
+        let mut request = request.into_http();
+        request.headers_mut().remove("x-inertia-error-bag");
+        Ok(next.run(Request::from_http(request)).await)
+    }
+}
+
 /// laravel-rust's name for the Inertia prop that carries the document head
 /// (`HeadConfig::inertia_prop`, `"head"` unless renamed).
 pub const FRAMEWORK_HEAD_PROP: &str = "head";
