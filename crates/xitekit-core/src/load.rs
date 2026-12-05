@@ -6,10 +6,11 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::common::{Key, is_name};
-use crate::field::InputType;
+use crate::field::{FieldType, InputType};
 use crate::form::Form;
 use crate::number::SafeInt;
 use crate::options::MAX_OPTIONS_VALUES;
+use crate::query::MAX_LIST_ITEMS;
 
 /// Longest fill value kept, in characters (`plainText`).
 const MAX_FILL_VALUE: usize = 4000;
@@ -42,7 +43,11 @@ pub enum FillValue {
 #[non_exhaustive]
 pub struct LoadRequest {
     /// The record to edit; `None` for a form that creates.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "some_key"
+    )]
     pub key: Option<Key>,
     /// Prefill values by field name, before the fill allowlist ([`LoadRequest::fill_for`]).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -54,8 +59,9 @@ impl LoadRequest {
     /// decimal (`12`), else a string key; a key that breaks `common.schema.json#/$defs/key`
     /// (`..`, a `/`) is dropped, so the caller answers it as an unknown record (404), never
     /// as a form that creates: check [`LoadRequest::sent_key`]. `fill[name]` and
-    /// `fill[name][]` keep plain names only, at most [`MAX_OPTIONS_VALUES`], with control
-    /// characters made spaces. Every other parameter (`parent` of the draft) is not read, and
+    /// `fill[name][]` keep plain names only, at most [`MAX_OPTIONS_VALUES`] names and
+    /// [`MAX_LIST_ITEMS`] items a list, with control characters other than line breaks and
+    /// tabs dropped. Mixing `fill[x]=` and `fill[x][]=` keeps the last form sent. Every other parameter (`parent` of the draft) is not read, and
     /// no input panics.
     #[must_use]
     pub fn parse(query: &str) -> Self {
@@ -77,14 +83,15 @@ impl LoadRequest {
             {
                 continue;
             }
-            let value = crate::query::clean_term(&value, MAX_FILL_VALUE);
+            let value = fill_text(&value);
             if list {
                 let entry = request
                     .fill
                     .entry(field.to_owned())
                     .or_insert_with(|| FillValue::Many(vec![]));
                 match entry {
-                    FillValue::Many(items) => items.push(value),
+                    FillValue::Many(items) if items.len() < MAX_LIST_ITEMS => items.push(value),
+                    FillValue::Many(_) => {}
                     one => *one = FillValue::Many(vec![value]),
                 }
             } else {
@@ -98,14 +105,16 @@ impl LoadRequest {
     /// [`LoadRequest::parse`] dropped is an unknown record (404), not a create.
     #[must_use]
     pub fn sent_key(query: &str) -> bool {
-        crate::query::split_query(query)
-            .take(crate::query::MAX_QUERY_PAIRS)
-            .any(|(name, _)| name == "key")
+        // Every pair, not only the ones `parse` reads: a key past the cap is still a key.
+        crate::query::split_query(query).any(|(name, _)| name == "key")
     }
 
     /// The fill values `form` accepts (§6a.6): fields it has that are sent, editable
-    /// (not read-only or disabled), not masked and not password inputs. Unknown names are
-    /// ignored.
+    /// (not read-only or disabled), not masked and not password inputs, of a type whose value
+    /// a query string can carry (D58 sends no objects: not `money`, `phone`, `key_value`,
+    /// `file`, `media_gallery`, `component` or a translatable field). Unknown names are
+    /// ignored. The values are strings (`1` / `0` for a boolean): convert them to the field's
+    /// type before putting them in `values`.
     #[must_use]
     pub fn fill_for<'r>(&'r self, form: &Form) -> BTreeMap<&'r str, &'r FillValue> {
         self.fill
@@ -118,6 +127,16 @@ impl LoadRequest {
                         && field.disabled != Some(true)
                         && field.masked != Some(true)
                         && field.input_type != Some(InputType::Password)
+                        && field.translatable.is_none()
+                        && !matches!(
+                            field.field_type,
+                            FieldType::Money
+                                | FieldType::Phone
+                                | FieldType::KeyValue
+                                | FieldType::File
+                                | FieldType::MediaGallery
+                                | FieldType::Component
+                        )
                 })
             })
             .map(|(name, value)| (name.as_str(), value))
@@ -155,11 +174,32 @@ impl LoadRequest {
     }
 }
 
+/// `key` is a `common.schema.json#/$defs/key` when present, never `null`.
+fn some_key<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<Key>, D::Error> {
+    Key::deserialize(deserializer).map(Some)
+}
+
+/// A fill value as sent (D59: strings as is): line breaks and tabs stay, other control
+/// characters are dropped (a database may refuse them), nothing is trimmed, and the value is
+/// cut to [`MAX_FILL_VALUE`] characters.
+fn fill_text(value: &str) -> String {
+    value
+        .chars()
+        .filter(|c| !c.is_control() || matches!(c, '\n' | '\r' | '\t'))
+        .take(MAX_FILL_VALUE)
+        .collect()
+}
+
 fn parse_key(value: &str) -> Option<Key> {
+    if value.chars().any(char::is_control) {
+        return None;
+    }
     let digits = value.strip_prefix('-').unwrap_or(value);
+    // `String(-0)` is `"0"`, so `-0` is no integer a client sends.
     let decimal = !digits.is_empty()
         && digits.bytes().all(|b| b.is_ascii_digit())
-        && (digits == "0" || !digits.starts_with('0'));
+        && (digits == "0" || !digits.starts_with('0'))
+        && value != "-0";
     let key = match value.parse::<i64>().ok().and_then(SafeInt::new) {
         Some(int) if decimal => Key::Int(int),
         _ => Key::Str(value.to_owned()),

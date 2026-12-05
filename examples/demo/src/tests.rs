@@ -1920,13 +1920,18 @@ async fn the_new_item_form_loads_and_saves_as_a_modal_d59() {
             .header("Accept", "application/json")
             .header("X-Xitekit", "1")
     };
-    let loaded = load("/_xk/form/admin.item?fill[name]=Preset&fill[nope]=x&fill[a.b]=y").await;
+    let loaded =
+        load("/_xk/form/admin.item?fill[name]=Preset&fill[nope]=x&fill[a.b]=y&fill[price]=3").await;
     loaded.assert_ok();
     let form = loaded.json();
     support::assert_valid("form", None, &form);
     assert_eq!(form["id"], "admin.item");
     assert_eq!(form["values"]["name"], "Preset");
     assert!(form["values"].get("nope").is_none());
+    assert_ne!(
+        form["values"]["price"], "3",
+        "a money value is an object, never a fill string"
+    );
     assert!(form.get("component").is_none(), "a bare form, not a page");
     load("/_xk/form/admin.item?key=12").await.assert_status(404);
     load("/_xk/form/admin.item?key=..").await.assert_status(404);

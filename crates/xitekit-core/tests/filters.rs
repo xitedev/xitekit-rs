@@ -1115,7 +1115,9 @@ fn options_requests_are_bounded_and_names_resolve_to_sent_filters() {
         OptionsRequest::parse("search=%00ac%0Ame%7F&cursor=ab%00c&values[brand]=1%002&limit=5");
     assert_eq!(request.search.as_deref(), Some("ac me"));
     assert!(request.cursor.is_none());
-    assert_eq!(request.values.as_ref().unwrap()["brand"], json!("1 2"));
+    // D58: a dependency value with a control character is invalid (empty items), not mended.
+    assert!(!request.values.as_ref().unwrap().contains_key("brand"));
+    assert!(request.has_invalid_values());
     assert_eq!(request.limit(), 5);
     assert!(OptionsRequest::parse("search=%00%09").search.is_none());
     assert_eq!(
@@ -1534,6 +1536,18 @@ fn options_dependency_values_follow_d58() {
     assert_eq!(request.flag("shut"), Some(false));
     assert_eq!(request.flag("odd"), None);
     assert_eq!(request.flag("missing"), None);
+    assert!(!request.has_invalid_values());
+
+    let long = "x".repeat(256);
+    let invalid = OptionsRequest::parse(&format!("values[a]={long}&values[b]=ok"));
+    assert!(invalid.has_invalid_values());
+    assert_eq!(invalid.value("a"), None);
+    assert_eq!(invalid.value("b"), Some("ok"));
+    let many: String = (0..101).map(|i| format!("values[t][]={i}&")).collect();
+    let invalid = OptionsRequest::parse(&many);
+    assert!(invalid.has_invalid_values());
+    assert!(invalid.list("t").is_empty());
+    assert!(OptionsRequest::parse("values[t][]=").list("t").is_empty());
 }
 
 /// D59: the modal load query, the fill allowlist and the load path of a `formRef`.
@@ -1569,6 +1583,23 @@ fn modal_form_loads_follow_d59() {
         assert!(LoadRequest::sent_key(broken), "{broken}");
     }
     assert!(!LoadRequest::sent_key("fill[name]=x"));
+    // Review (cross-model): a control character is no key, `-0` is a string key, and a key
+    // past the pair cap is still sent, so the load is a 404 rather than a create.
+    assert!(LoadRequest::parse("key=a%00b").key.is_none());
+    assert_eq!(LoadRequest::parse("key=-0").key, Some(Key::from("-0")));
+    assert_eq!(LoadRequest::parse("key=-5").key, Some(Key::from(-5)));
+    let padded = format!("{}key=12", "x=1&".repeat(1000));
+    assert!(LoadRequest::parse(&padded).key.is_none());
+    assert!(LoadRequest::sent_key(&padded));
+    assert!(serde_json::from_value::<LoadRequest>(json!({"key": null})).is_err());
+    // Fill values keep line breaks and tabs and are not trimmed.
+    let text = LoadRequest::parse("fill[note]=%20l1%0Al2%09t%00");
+    assert_eq!(text.fill["note"], FillValue::One(" l1\nl2\tt".into()));
+    let structured = Form::new("f", "/_xk/form/f")
+        .field(Field::money("price", xitekit_core::Currency::UAH))
+        .field(Field::phone("phone"));
+    let request = LoadRequest::parse("fill[price]=3&fill[phone]=4");
+    assert!(request.fill_for(&structured).is_empty());
     assert!(LoadRequest::parse("").fill.is_empty());
 
     assert_eq!(

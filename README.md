@@ -548,8 +548,9 @@ the field and the `OptionsRequest`. A dependent field's renderer sends the value
 `dependsOn` fields with the encoding of D58: `values[name]=..` for one value,
 `values[name][]=..` per item of a list, booleans as `1` / `0`, and `null`, an absent value and
 an empty list sent empty. Read them with `query.value(name)`, `query.list(name)` and
-`query.flag(name)`; scope the options by them, answer an invalid value with empty items (never
-a 422), and check them again on save.
+`query.flag(name)`; scope the options by them, answer empty items (never a 422) when
+`query.has_invalid_values()` or a value is invalid for its field, and check them again on
+save.
 
 ### Modal forms (D59)
 

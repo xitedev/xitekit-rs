@@ -1,7 +1,7 @@
 //! Async options of filters (`options.schema.json`, §8.14, Q6, D25):
 //! `GET {endpoint}/options/{name}?search=&limit=&cursor=`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -9,6 +9,7 @@ use crate::common::{SelectOption, is_name};
 use crate::field::{Field, FieldType};
 use crate::filter::Filter;
 use crate::form::Form;
+use crate::query::MAX_LIST_ITEMS;
 use crate::serde_util::{chars_between, present};
 use crate::table::Table;
 
@@ -44,14 +45,19 @@ pub struct OptionsRequest {
     /// and [`OptionsRequest::flag`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub values: Option<BTreeMap<String, serde_json::Value>>,
+    /// Dependency names whose value was invalid (D58: answer empty items).
+    #[serde(skip)]
+    invalid: BTreeSet<String>,
 }
 
 impl OptionsRequest {
     /// Reads a raw query string (without `?`): `search` (control characters become spaces,
     /// then trimmed and cut to 255 characters), `limit` (D42: not an integer or below 1 is
     /// [`DEFAULT_OPTIONS_LIMIT`], above 100 is 100), `cursor` (one longer than 512 characters or with a control
-    /// character is dropped: the first page), and `values[name]` (plain names only, at most
-    /// [`MAX_OPTIONS_VALUES`], each cleaned and cut as `search` is). Every other parameter, the
+    /// character is dropped: the first page), and `values[name]` and `values[name][]` (D58; plain names only, at most
+    /// [`MAX_OPTIONS_VALUES`]; an invalid value is left out and reported by
+    /// [`OptionsRequest::has_invalid_values`]). Mixing `values[x]=` and `values[x][]=` keeps
+    /// the last form sent. Every other parameter, the
     /// `q=` and `page=` of the old spelling included (Q6), is not read. No input panics, and no
     /// value read holds a control character (U+0000 to U+001F, U+007F to U+009F), which a
     /// database may refuse as a parameter.
@@ -72,6 +78,7 @@ impl OptionsRequest {
             limit: None,
             cursor: None,
             values: None,
+            invalid: BTreeSet::new(),
         };
         for (name, value) in crate::query::split_query(query).take(crate::query::MAX_QUERY_PAIRS) {
             match name.as_str() {
@@ -114,7 +121,24 @@ impl OptionsRequest {
                     if values.len() >= MAX_OPTIONS_VALUES && !values.contains_key(key) {
                         continue;
                     }
-                    let value = crate::query::clean_term(&value, MAX_OPTIONS_SEARCH);
+                    // D58 validates a dependency value as the field's own value (D41): one with
+                    // a control character, longer than 255 characters, or a list longer than
+                    // `MAX_LIST_ITEMS` is invalid, so the caller answers empty items.
+                    let too_long = matches!(
+                        values.get(key),
+                        Some(serde_json::Value::Array(items)) if list && items.len() >= MAX_LIST_ITEMS
+                    );
+                    if too_long
+                        || value.chars().any(char::is_control)
+                        || value.chars().count() > MAX_OPTIONS_SEARCH
+                    {
+                        values.remove(key);
+                        request.invalid.insert(key.to_owned());
+                        continue;
+                    }
+                    if request.invalid.contains(key) {
+                        continue;
+                    }
                     if list {
                         let entry = values
                             .entry(key.to_owned())
@@ -130,6 +154,14 @@ impl OptionsRequest {
             }
         }
         request
+    }
+
+    /// Whether a dependency value was invalid (a control character, more than 255 characters,
+    /// a list of more than [`MAX_LIST_ITEMS`] items). D58: answer empty items, never a 422. An
+    /// invalid value is not in `values`, so check this first: a missing value reads as empty.
+    #[must_use]
+    pub fn has_invalid_values(&self) -> bool {
+        !self.invalid.is_empty()
     }
 
     /// The single dependency value `name` (D58): `None` when it was not sent or is empty
@@ -148,9 +180,11 @@ impl OptionsRequest {
     #[must_use]
     pub fn list(&self, name: &str) -> Vec<&str> {
         match self.values.as_ref().and_then(|values| values.get(name)) {
-            Some(serde_json::Value::Array(items)) => {
-                items.iter().filter_map(serde_json::Value::as_str).collect()
-            }
+            Some(serde_json::Value::Array(items)) => items
+                .iter()
+                .filter_map(serde_json::Value::as_str)
+                .filter(|item| !item.is_empty())
+                .collect(),
             Some(serde_json::Value::String(value)) if !value.is_empty() => vec![value.as_str()],
             _ => vec![],
         }

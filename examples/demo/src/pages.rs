@@ -707,9 +707,17 @@ pub async fn load_new_item(
         return Err(xitekit_laravel_rust::not_found());
     }
     let mut form = new_item_form();
+    // Only the text field takes a fill here: other types would need their value converted.
+    let text_fields: Vec<String> = form
+        .fields
+        .iter()
+        .filter(|field| field.field_type == xitekit_core::FieldType::Text)
+        .map(|field| field.name.clone())
+        .collect();
     let fill: Vec<(String, String)> = load
         .fill_for(&form)
         .into_iter()
+        .filter(|(name, _)| text_fields.iter().any(|text| text == name))
         .filter_map(|(name, value)| match value {
             xitekit_core::FillValue::One(text) => Some((name.to_owned(), text.clone())),
             _ => None,
