@@ -70,7 +70,7 @@ pub fn menu(path: &str) -> Menu {
                 .method(MenuMethod::Post)
                 .icon("i-heroicons-arrow-right-on-rectangle"),
         )
-        .activate(path)
+        .activate_prefix(path)
 }
 
 /// The message of a throttled login, under `email` (`PageForm::on_throttle`).
