@@ -11,11 +11,11 @@ use laravel::rate_limit::{self, Limit};
 use laravel::validation::ValidRequest;
 use xitekit_core::Decimal;
 use xitekit_core::{
-    Back, Breadcrumb, Cell, Column, Command, CommandResponse, Currency, Dashboard, Field, Filter,
-    FilterEnum, FilterInput, Form, FormPage, FormRef, Menu, MenuGroup, MenuItem, MenuMethod, Money,
-    Page, PageChrome, Row, SaveResponse, SaveStatus, SavedModel, Scalar, SearchSpec, SortKey,
-    StatDelta, Table, TableData, TableQuery, TableWidgetResponse, TextFormat, Toast, ToastType,
-    Tone, ValidationError, Widget, auth,
+    Back, Breadcrumb, Cell, Column, Command, CommandKind, CommandResponse, CommandScope, Currency,
+    Dashboard, Field, Filter, FilterEnum, FilterInput, Form, FormPage, FormRef, Mask, Menu,
+    MenuGroup, MenuItem, MenuMethod, Money, Page, PageChrome, Row, SaveResponse, SaveStatus,
+    SavedModel, Scalar, SearchSpec, SortKey, StatDelta, Table, TableData, TableQuery,
+    TableWidgetResponse, TextFormat, Toast, ToastType, Tone, ValidationError, Widget, auth,
 };
 use xitekit_laravel_rust::{Answer, command_answer, render, save_answer};
 
@@ -337,10 +337,12 @@ pub async fn admin_items(
 
 /// A demo item (synthetic).
 pub struct Item {
-    id: i64,
-    name: &'static str,
+    pub(crate) id: i64,
+    pub(crate) name: &'static str,
     status: ItemStatus,
     cents: i64,
+    /// Supplier phone (fictional 555-01xx numbers), masked in the table, revealable.
+    pub(crate) supplier: &'static str,
 }
 
 /// An item's status: the options of the `status` filter and the value it is read back as.
@@ -377,32 +379,42 @@ impl ItemStatus {
     }
 }
 
-const ITEMS: &[Item] = &[
+pub(crate) const ITEMS: &[Item] = &[
     Item {
         id: 4,
         name: "Delta Widget",
         status: ItemStatus::Active,
         cents: 4_200,
+        supplier: "+12025550104",
     },
     Item {
         id: 3,
         name: "Gamma Widget",
         status: ItemStatus::Draft,
         cents: 990,
+        supplier: "+12025550103",
     },
     Item {
         id: 2,
         name: "Beta Widget",
         status: ItemStatus::Active,
         cents: 2_500,
+        supplier: "+12025550102",
     },
     Item {
         id: 1,
         name: "Alpha Widget",
         status: ItemStatus::Active,
         cents: 1_250,
+        supplier: "+12025550101",
     },
 ];
+
+/// The masked supplier phone: only its last four digits.
+fn supplier_cell(phone: &str) -> Cell {
+    let tail = &phone[phone.len().saturating_sub(4)..];
+    Cell::masked(format!("•••• {tail}"))
+}
 
 fn price_cell(cents: i64) -> Cell {
     // Whole kopiykas: already at the minor unit, nothing to round.
@@ -421,7 +433,7 @@ fn recent_items_table() -> Table {
         .per_page(5)
 }
 
-fn items_table() -> Table {
+pub(crate) fn items_table() -> Table {
     Table::new("admin.items")
         .title("Items")
         .breadcrumbs([
@@ -440,6 +452,12 @@ fn items_table() -> Table {
             Column::formatted("price", TextFormat::Money)
                 .title("Price")
                 .filterable(),
+        )
+        .column(
+            Column::text("supplier")
+                .title("Supplier phone")
+                .masked(Mask::phone(4))
+                .revealable(),
         )
         .column(Column::actions("actions"))
         .filter(
@@ -470,6 +488,12 @@ fn items_table() -> Table {
             Command::row_action("archive", "Archive")
                 .confirm("Archive this item?")
                 .can(MANAGE_ITEMS),
+        )
+        .selectable()
+        .command(
+            Command::new("publish", CommandScope::Bulk, CommandKind::Action)
+                .title("Publish")
+                .fields([Field::textarea("note").label("Note")]),
         )
 }
 
@@ -514,7 +538,8 @@ fn items_data(table: &Table, query: &TableQuery) -> TableData {
                         .text(item.status.label())
                         .color(color),
                 )
-                .cell("price", price_cell(item.cents));
+                .cell("price", price_cell(item.cents))
+                .cell("supplier", supplier_cell(item.supplier));
             if buttons.is_empty() {
                 row
             } else {

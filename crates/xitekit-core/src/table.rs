@@ -375,6 +375,15 @@ impl Table {
         self
     }
 
+    /// Rows can be selected (`selectable: true`): the table has a selection target
+    /// (`{endpoint}/selection`, see the adapter's `selection_request`), as it has with any bulk
+    /// action.
+    #[must_use]
+    pub fn selectable(mut self) -> Self {
+        self.selectable = Some(true);
+        self
+    }
+
     /// Add a command to `buttons.global`, `buttons.row` or `actions` by its scope.
     #[must_use]
     pub fn command(mut self, command: Command) -> Self {
