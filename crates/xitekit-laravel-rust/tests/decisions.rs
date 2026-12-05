@@ -1,0 +1,276 @@
+//! Spec 0.3.0-alpha.1 (D26, D30, D33) against laravel-rust 0.2 itself: requests go
+//! through the framework's middleware, routing and error handling, and the tests act as
+//! Inertia clients (`X-Inertia-Version` on every Inertia `GET`, D30; this app has no build, so
+//! its version is `""`).
+
+#[path = "../../xitekit-core/tests/support/mod.rs"]
+mod support;
+
+use laravel::Application;
+use laravel::http::{Json, Request};
+use laravel::inertia::{self, Props, RootPage};
+use laravel::routing::Router;
+use laravel::testing::{MakesHttpRequests, TestRequest};
+use laravel::validation::Valid;
+use laravel::view::Html;
+use serde_json::{Value, json};
+use xitekit_core::{
+    Column, Layout, Page, Row, SharedProps, Table, TableData, TableMeta, ValidationError, auth,
+};
+use xitekit_laravel_rust::{FormValues, PageForm};
+
+/// The asset version of this app, which has no build (D30).
+const ASSET_VERSION: &str = "";
+
+/// A synthetic password that must never come back.
+const SUBMITTED: &str = "Synthetic-Pass-7302";
+
+fn fixture(rel: &str) -> Value {
+    support::read_json(&support::spec_dir().join("fixtures").join(rel))
+}
+
+/// Guest shared props in the shape of the spec's auth page fixtures.
+struct Shares;
+
+impl inertia::Middleware for Shares {
+    async fn share(&self, _request: &Request) -> laravel::Result<Props> {
+        let mut shared = SharedProps::guest("en");
+        shared.layout = Some(Layout::guest().show_locale_switcher(true));
+        Ok(xitekit_laravel_rust::share(&shared))
+    }
+
+    fn root_view(&self, page: &RootPage<'_>) -> laravel::Result<Html> {
+        Ok(Html::raw(page.body().into_string()))
+    }
+}
+
+fn app(routes: fn(&mut Router)) -> Application {
+    Application::configure()
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_errors(|errors, _| {
+            xitekit_laravel_rust::page_form_errors(errors);
+        })
+        .with_middleware(|middleware, _| {
+            middleware.replace(xitekit_laravel_rust::trim_strings());
+            middleware.web(|web| {
+                web.append(xitekit_laravel_rust::DropHeadProp::default());
+                web.append(inertia::middleware(Shares));
+            });
+        })
+        .with_routing(move |routing, _| {
+            routing.web(routes);
+        })
+        .create()
+}
+
+/// An Inertia `GET` (or any visit) as the client sends it (D30).
+fn inertia(request: TestRequest) -> TestRequest {
+    request
+        .header("X-Inertia", "true")
+        .header("X-Inertia-Version", ASSET_VERSION)
+        .header("X-Requested-With", "XMLHttpRequest")
+}
+
+/// A partial reload of `props` (`only: [...]`).
+fn partial(request: TestRequest, props: &str) -> TestRequest {
+    inertia(request)
+        .header("X-Inertia-Partial-Component", "Xitekit")
+        .header("X-Inertia-Partial-Data", props)
+}
+
+fn items() -> Table {
+    let none: &[&str] = &[];
+    Table::new("items")
+        .endpoint("/_xk/table/items")
+        .column(Column::text("name").title("Name"))
+        .column(Column::text("cost").can("items.cost"))
+        .authorize(none)
+}
+
+fn rows() -> TableData {
+    TableData::new(
+        vec![
+            Row::new(1)
+                .cell("name", xitekit_core::Cell::new("Alpha"))
+                .cell("cost", xitekit_core::Cell::new("SECRET")),
+        ],
+        TableMeta::paginate(1, 25, 1),
+    )
+}
+
+#[laravel::input]
+#[validate(anyone)]
+struct Login {
+    #[validate(required, email)]
+    email: String,
+    #[validate(required)]
+    password: String,
+}
+
+/// One submit a minute per email (synthetic key): the second answers `TooManyAttempts`.
+async fn submit_throttled(Valid(login): Valid<Login>) -> laravel::Result<laravel::http::Redirect> {
+    use laravel::rate_limit::{self, Limit};
+    let _ = login.password;
+    rate_limit::attempt(&format!("d26-login:{}", login.email), Limit::per_minute(1)).await??;
+    Ok(laravel::http::Redirect::to("/dashboard"))
+}
+
+async fn submit_invalid() -> laravel::Result<Json<Value>> {
+    Err(xitekit_laravel_rust::invalid(
+        &ValidationError::new().error("name", "The name is wrong."),
+    ))
+}
+
+fn routes(route: &mut Router) {
+    route.get("/login", async || {
+        let links = auth::AuthLinks::new()
+            .forgot("/forgot-password")
+            .register("/register");
+        xitekit_laravel_rust::render(Page::form(auth::login().links(links)))
+    });
+    route.get("/items", async || {
+        xitekit_laravel_rust::render(Page::table(items(), rows()))
+    });
+    route.get("/flagged", async || {
+        let page = Page::table(items(), rows())
+            .errors([("filter.status".to_owned(), "Pick a status.".to_owned())].into());
+        xitekit_laravel_rust::render(page)
+    });
+    route
+        .middleware(FormValues)
+        .middleware(PageForm::new("/login"))
+        .group(|route| {
+            route.post(auth::LOGIN, submit_throttled);
+        });
+    route
+        .middleware(FormValues)
+        .middleware(PageForm::new("/items"))
+        .group(|route| {
+            route.post("/_xk/form/items", submit_invalid);
+        });
+}
+
+/// D26, D27: the visit after a throttled Inertia login has the shape of
+/// `page/valid/auth-login-throttled.json`: one message under `email`, the password empty, no
+/// password anywhere; only the message text, the version and the kept email (this adapter
+/// flashes no input) differ. The 303 carries no `Retry-After`; a JSON client gets 429 with it.
+#[laravel::test]
+async fn throttled_login_answers_follow_d26() {
+    let app = app(routes);
+    let body = json!({"values": {"email": "user@example.test", "password": SUBMITTED}});
+    let submit = || inertia(app.post(auth::LOGIN)).json(body.clone());
+    submit().await.assert_status(303);
+    let throttled = submit().await;
+    throttled.assert_status(303);
+    assert_eq!(throttled.header("location"), Some("/login"));
+    assert!(throttled.header("retry-after").is_none());
+    assert!(!throttled.text().contains(SUBMITTED));
+
+    let shown = inertia(app.get("/login"))
+        .with_cookies_from(&throttled)
+        .await;
+    shown.assert_ok();
+    assert!(!shown.text().contains(SUBMITTED));
+    let mut page = shown.json();
+    support::assert_valid("page", None, &page);
+    let errors = page["props"]["errors"].as_object().unwrap();
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert_eq!(
+        errors["email"],
+        xitekit_laravel_rust::throttle_message(60),
+        "the default message"
+    );
+    let mut expected = fixture("page/valid/auth-login-throttled.json");
+    expected["props"]["errors"]["email"] = errors["email"].clone();
+    expected["props"]["schema"]["values"]["email"] = json!("");
+    expected["version"] = json!(ASSET_VERSION);
+    // laravel-rust lists the shared prop names in the envelope (a protocol key the page schema
+    // allows); the props themselves are compared whole.
+    page.as_object_mut().unwrap().remove("sharedProps");
+    assert_eq!(page, expected);
+
+    // A JSON client: 429, `Retry-After` whole seconds, exactly `{message}`.
+    let json_client = || {
+        app.post(auth::LOGIN)
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .json(json!({"values": {"email": "json@example.test", "password": SUBMITTED}}))
+    };
+    json_client().await.assert_ok();
+    let limited = json_client().await;
+    limited.assert_status(429);
+    let retry: u64 = limited.header("retry-after").unwrap().parse().unwrap();
+    assert!((1..=60).contains(&retry), "{retry}");
+    let body = limited.json();
+    assert_eq!(body.as_object().unwrap().len(), 1, "{body}");
+    support::assert_valid("common", Some("errorBody"), &body);
+    assert!(!limited.text().contains(SUBMITTED));
+}
+
+/// D33: every Inertia answer of a xitekit page carries `errors`, partial reloads included:
+/// `{}` without errors, the page's own bag, or the bag of a failed submit, never left out and
+/// never replaced by `{}`. The partial answer has the shape of
+/// `page/valid/partial-data-with-errors.json`.
+#[laravel::test]
+async fn every_inertia_answer_carries_errors_d33() {
+    let app = app(routes);
+    let keys = |page: &Value| -> std::collections::BTreeSet<String> {
+        page["props"].as_object().unwrap().keys().cloned().collect()
+    };
+    let set = |names: &[&str]| -> std::collections::BTreeSet<String> {
+        names.iter().map(|name| (*name).to_owned()).collect()
+    };
+
+    let full = inertia(app.get("/items")).await;
+    full.assert_ok();
+    let full = full.json();
+    support::assert_valid("page", None, &full);
+    assert_eq!(full["props"]["errors"], json!({}));
+
+    // `only: ["data"]`: `data` and `errors`, `{}`.
+    let reload = partial(app.get("/items"), "data").await;
+    reload.assert_ok();
+    let reload = reload.json();
+    let expected = fixture("page/valid/partial-data-with-errors.json");
+    assert_eq!(keys(&reload), keys(&expected));
+    assert_eq!(reload["props"]["errors"], json!({}));
+    assert!(!reload.to_string().contains("SECRET"));
+    support::assert_valid("page", None, &reload);
+    support::assert_valid("page", Some("partialProps"), &reload["props"]);
+    let props: xitekit_core::PartialProps =
+        serde_json::from_value(reload["props"].clone()).unwrap();
+    assert_eq!(props.errors().map(|errors| errors.len()), Some(0));
+
+    // `only: ["errors"]`: the bag alone.
+    let reload = partial(app.get("/items"), "errors").await.json();
+    assert_eq!(keys(&reload), set(&["errors"]));
+
+    // A page with its own bag keeps it on a partial reload of `data` (an always-prop too).
+    let full = inertia(app.get("/flagged")).await.json();
+    assert_eq!(
+        full["props"]["errors"],
+        json!({"filter.status": "Pick a status."})
+    );
+    let reload = partial(app.get("/flagged"), "data").await.json();
+    assert_eq!(keys(&reload), set(&["data", "errors"]));
+    assert_eq!(
+        reload["props"]["errors"],
+        json!({"filter.status": "Pick a status."})
+    );
+    support::assert_valid("page", None, &reload);
+
+    // The bag of a failed submit (303, D20) arrives in the next visit, a partial reload too.
+    let failed = inertia(app.post("/_xk/form/items"))
+        .json(json!({"values": {"name": "x"}}))
+        .await;
+    failed.assert_status(303);
+    let reload = partial(app.get("/items"), "data")
+        .with_cookies_from(&failed)
+        .await
+        .json();
+    assert_eq!(
+        reload["props"]["errors"],
+        json!({"name": "The name is wrong."})
+    );
+    support::assert_valid("page", None, &reload);
+}

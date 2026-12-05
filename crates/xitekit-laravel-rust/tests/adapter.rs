@@ -1101,6 +1101,8 @@ async fn partial_reloads_carry_only_data_and_errors() {
         .map(String::as_str)
         .collect();
     assert_eq!(keys, ["data", "errors"].into());
+    // D33: `errors` is sent, `{}` without errors.
+    assert_eq!(page["props"]["errors"], json!({}));
     assert!(!page.to_string().contains("SECRET"));
     support::assert_valid("page", None, &page);
     let props: xitekit_core::PartialProps = serde_json::from_value(page["props"].clone()).unwrap();

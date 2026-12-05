@@ -108,11 +108,33 @@ pub const SHARED_PROP: &str = "xk";
 ///
 /// A page's own breadcrumbs and back link ([`Page::chrome`]) are sent the same way, as the page
 /// prop `xk.page`, replacing the shared `xk.page` when the page has no `xk` of its own.
+///
+/// `errors` is in every response, partial reloads included, `{}` when there are none (D33).
+/// The Inertia middleware shares the session's error bag as an always-prop
+/// (`inertia-laravel-rust-0.1.1/src/response.rs:217-220`), so a partial reload with
+/// `only: ["data"]` gets it too. A page prop of the same name replaces the shared one
+/// (`src/props/resolver.rs:72-73`) and would be left out of such a reload, so a bag set with
+/// [`Page::errors`] is sent as an always-prop as well. Do not share a prop named `errors`
+/// yourself: it replaces the middleware's.
 #[track_caller]
 pub fn render(page: Page) -> inertia::Page {
     let kind = page.layout_kind().filter(|_| page.xk.is_none());
     let chrome = page.chrome.clone().filter(|_| page.xk.is_none());
+    // The bag as sent (without the keys of hidden fields); a page that breaks a rule keeps its
+    // bag, so serializing it fails the render as before.
+    let errors = page
+        .errors
+        .as_ref()
+        .and_then(|_| page.partial(&["errors"]).ok())
+        .and_then(|partial| partial.errors().cloned());
+    let mut page = page;
+    if errors.is_some() {
+        page.errors = None;
+    }
     let mut rendered = inertia::render(page.component(), page);
+    if let Some(errors) = errors {
+        rendered = rendered.with(ERRORS_PROP, inertia::always(errors));
+    }
     if let Some(kind) = kind {
         rendered = rendered.with(LAYOUT_KIND_PROP, kind);
     }
@@ -121,6 +143,10 @@ pub fn render(page: Page) -> inertia::Page {
     }
     rendered
 }
+
+/// The Inertia error bag of a xitekit page, `{}` when there are no errors, in every response
+/// (D23, D33).
+pub const ERRORS_PROP: &str = "errors";
 
 /// The page prop that sets the kind of the shared layout: `xk.layout.kind`.
 pub const LAYOUT_KIND_PROP: &str = "xk.layout.kind";
