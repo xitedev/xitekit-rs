@@ -81,6 +81,9 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-7 | Protocol helpers for selection, bulk actions, and reveal | P2 | Spec already has the shapes. D35+ may refine statuses; follow the merged rule if it has landed. | Done (XIT-084) |
 | RS-8 | Remaining field and column types | P2 | None | Done (XIT-089, XIT-092, XIT-111) |
 | RS-9 | D69 uploads: `UploadResponse`, value reading, token store, single-use consume | P1 | Spec 0.6.0-alpha.1 (XIT-121) | Done (XIT-124) |
+| RS-10 | `xitekit-spatie` permission bridge: `PermissionSet` for `spatie-laravel-permission` (teams, wildcards) | P1 | Design in [`spatie-packages.md`](spatie-packages.md) | Now (XIT-130) |
+| RS-11 | `xitekit-spatie` media bridge: `file` / `media_gallery` values and D69 uploads into `spatie-laravel-medialibrary` | P1 | RS-10 (crate exists) | After RS-10 (XIT-131) |
+| RS-12 | `xitekit-spatie` translatable and tags bridges | P2 | RS-10; numbers from the coordinator | Later |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation. **P2** can wait.
 
@@ -420,3 +423,22 @@ under `<name>`, type from the content, `accept`, `maxSize`, pending cap, random 
 
 - The spec has no access case for uploads yet (no multipart in the case DSL).
 - Moving a consumed file into a media library and detaching media stay the application's job.
+
+---
+
+## RS-10..RS-12 — Bridges to spatie's Rust packages
+
+- **Priority:** P1 (RS-10, RS-11), P2 (RS-12)
+- **Design:** [`spatie-packages.md`](spatie-packages.md). xitekit adopts spatie's official Rust
+  ports (`spatie-laravel-permission`, `-medialibrary`, `-translatable`, `-tags`,
+  `-sluggable`) instead of writing its own roles and media crates, and adds one crate,
+  `crates/xitekit-spatie`, with one Cargo feature per bridged package.
+- **RS-10 (XIT-130):** feature `permission`: `PermissionSet` implementing
+  `xitekit_core::Permissions` from a spatie subject in its guard and team, wildcard-aware; tests
+  on SQLite for direct, role, wildcard, team isolation and global roles.
+- **RS-11 (XIT-131):** feature `media`: `file` / `media_gallery` field values from a model's
+  collection, and attaching D69 consumed uploads to a collection on save (keep, remove,
+  reorder); tests on SQLite with a fake disk.
+- **RS-12:** features `translatable` (translatable field values per locale) and `tags` (`tags`
+  field, suggestions).
+
