@@ -299,6 +299,7 @@ const REQUIRED_ROUNDTRIP: &[&str] = &[
     "filter/valid/multi-select-nullable.json",
     "filter/valid/date-range-nullable.json",
     "dashboard/valid/default-span.json",
+    // Spec 0.5.0-alpha.7 (D64).
     "dashboard/defs/stat/valid/delta-label.json",
     "dashboard/defs/stat/valid/delta-label-max.json",
     "dashboard/defs/statWidgetResponse/valid/delta-label.json",

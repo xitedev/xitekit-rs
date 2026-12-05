@@ -4019,6 +4019,8 @@ fn delta_labels_follow_d64() {
         "x".repeat(61),
         "vs last\nmonth".into(),
         "vs last\u{2028}month".into(),
+        "vs\u{85}month".into(),
+        "\u{a0}\u{3000}".into(),
     ] {
         let delta = StatDelta::flat(Decimal::ZERO).label(label.clone());
         assert!(serde_json::to_value(&delta).is_err(), "{label:?}");
@@ -4030,4 +4032,13 @@ fn delta_labels_follow_d64() {
     assert!(read("vs last week"));
     assert!(!read(""));
     assert!(!read("a\tb"));
+    let lazy = |label: &str| {
+        serde_json::from_value::<StatWidgetResponse>(json!({
+            "value": 1,
+            "delta": {"value": 1, "direction": "up", "label": label}
+        }))
+        .is_ok()
+    };
+    assert!(lazy("vs last week"));
+    assert!(!lazy(" "));
 }
