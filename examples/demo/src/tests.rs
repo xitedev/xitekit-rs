@@ -1859,3 +1859,49 @@ async fn the_item_detail_page_follows_d54() {
         .await
         .assert_status(403);
 }
+
+/// RS-8: the new-item form sends its `async_select`, `money`, `datetime` and `phone` fields as
+/// the field schema says, and the `brand_id` options answer per the options protocol: 400
+/// without `X-Xitekit: 1`, 404 for a name that is not a field's options, 403 for the viewer.
+#[laravel::test]
+async fn the_new_item_form_serves_its_field_options() {
+    let app = demo();
+    let admin = user(&app, 1).await;
+    let viewer = user(&app, 2).await;
+    let page = inertia_headers(app.get(crate::pages::NEW_ITEM_PAGE))
+        .acting_as(&admin)
+        .await
+        .json();
+    support::assert_valid("page", None, &page);
+    let fields = page["props"]["schema"]["fields"].as_array().unwrap();
+    let types: Vec<&str> = fields.iter().map(|f| f["type"].as_str().unwrap()).collect();
+    assert_eq!(
+        types,
+        ["text", "async_select", "money", "datetime", "phone"]
+    );
+    assert_eq!(fields[2]["min"], "0.00");
+
+    let options = |url: &'static str| {
+        app.get(url)
+            .acting_as(&admin)
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+    };
+    let found = options("/_xk/form/admin.item/options/brand?search=glo&values[name]=x").await;
+    found.assert_ok();
+    let body = found.json();
+    support::assert_valid("options", None, &body);
+    assert_eq!(body["items"][0]["label"], "Globex");
+    options("/_xk/form/admin.item/options/brand_id")
+        .await
+        .assert_status(404);
+    app.get("/_xk/form/admin.item/options/brand")
+        .acting_as(&admin)
+        .await
+        .assert_status(400);
+    app.get("/_xk/form/admin.item/options/brand")
+        .acting_as(&viewer)
+        .header("X-Xitekit", "1")
+        .await
+        .assert_status(403);
+}

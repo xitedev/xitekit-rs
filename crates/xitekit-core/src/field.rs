@@ -1,7 +1,7 @@
 //! Form fields (`field.schema.json`).
 //!
 //! Covered field types: `text` (all input types), `textarea`, `boolean`, `select`, `checkbox`,
-//! `radio`. Other types (`async_select`, `datetime`, `time`, `money`, `phone`, `rich_text`,
+//! `radio`, `async_select`, `datetime`, `time`, `money` and `phone`. Other types (`rich_text`,
 //! `markdown`, `key_value`, `file`, `media_gallery`, `tags`, `text_list`, `component`) are
 //! deferred: deserializing them fails instead of dropping keys.
 
@@ -10,8 +10,13 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::access::{Gate, gate_builders};
+use crate::common::FormRef;
 use crate::common::{Can, Mask, SelectOption};
-use crate::number::{Figure, checked, positive_figure};
+use crate::filter::OptionsSource;
+use crate::money::{Currency, Money, parse_amount};
+use crate::number::{Figure, checked};
+use crate::query::Date;
+use crate::search::SearchSpec;
 use crate::serde_util::{present, wire_enum};
 
 wire_enum! {
@@ -29,6 +34,89 @@ wire_enum! {
         Checkbox = "checkbox",
         /// Radio group.
         Radio = "radio",
+        /// Select whose options load from `GET {endpoint}/options/{source.options}`.
+        AsyncSelect = "async_select",
+        /// Date or date-time picker.
+        Datetime = "datetime",
+        /// Time of day.
+        Time = "time",
+        /// Money `{amount, currency}`.
+        Money = "money",
+        /// Phone `{number, country}`.
+        Phone = "phone",
+    }
+}
+
+wire_enum! {
+    /// `mode` of a `datetime` field.
+    pub enum DateMode {
+        /// One date (or instant).
+        Single = "single",
+        /// `{from, to}`.
+        Range = "range",
+    }
+}
+
+/// A `min`, `max` or `step` of a field, in the encoding of its type: an integer for a `text`
+/// number input, a money amount string (`"0.00"`) for `money`, a date (`"2026-01-31"`) for
+/// `datetime`. [`Field::problem`] checks the encoding against the field's type.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Bound {
+    /// A number (`text`).
+    Number(Figure),
+    /// A money amount or a date, as a string.
+    Text(String),
+}
+
+impl Serialize for Bound {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Number(figure) => figure.serialize(serializer),
+            Self::Text(text) => serializer.serialize_str(text),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for Bound {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        match serde_json::Value::deserialize(deserializer)? {
+            serde_json::Value::String(text) => Ok(Self::Text(text)),
+            number => serde_json::from_value(number)
+                .map(Self::Number)
+                .map_err(serde::de::Error::custom),
+        }
+    }
+}
+
+macro_rules! bound_from_int {
+    ($($t:ty),*) => {$(
+        impl From<$t> for Bound {
+            fn from(value: $t) -> Self {
+                Self::Number(Figure::from(value))
+            }
+        }
+    )*};
+}
+bound_from_int!(i8, i16, i32, u8, u16, u32);
+
+impl From<Figure> for Bound {
+    fn from(value: Figure) -> Self {
+        Self::Number(value)
+    }
+}
+
+/// A money bound: its amount string (`"0.00"`); the currency is the field's.
+impl From<Money> for Bound {
+    fn from(value: Money) -> Self {
+        Self::Text(value.amount_string())
+    }
+}
+
+/// A `datetime` bound.
+impl From<Date> for Bound {
+    fn from(value: Date) -> Self {
+        Self::Text(value.to_string())
     }
 }
 
@@ -183,22 +271,16 @@ pub struct Field {
     /// `text`: input type.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input_type: Option<InputType>,
-    /// `text`: number minimum, an integer (a JSON number). A fraction ([`Figure::Decimal`])
-    /// fails to serialize and to read for now: the owner chose canonical decimal strings, but
-    /// `field.schema.json` at the pinned spec still types the bounds `number` (spec open
-    /// question 10), so neither encoding of a fraction is valid on both sides yet.
+    /// `text`: number minimum, an integer (a JSON number; a fraction fails until the spec
+    /// takes decimal bounds, open question 10); `money`: an amount string; `datetime`: a date.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub min: Option<Figure>,
-    /// `text`: number maximum; encoded like [`min`](Self::min).
+    pub min: Option<Bound>,
+    /// Maximum; encoded like [`min`](Self::min).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub max: Option<Figure>,
-    /// `text`: number step, greater than zero; encoded like [`min`](Self::min).
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        serialize_with = "positive_figure"
-    )]
-    pub step: Option<Figure>,
+    pub max: Option<Bound>,
+    /// `text`, `money`: step, greater than zero; encoded like [`min`](Self::min).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step: Option<Bound>,
     /// `text`: minimum length.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub min_length: Option<u32>,
@@ -226,7 +308,7 @@ pub struct Field {
     /// `select`, `checkbox`, `radio`: options.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub options: Option<Vec<SelectOption>>,
-    /// `select`, `checkbox`: several values.
+    /// `select`, `checkbox`, `async_select`: several values.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub multiple: Option<bool>,
     /// `select`: searchable.
@@ -238,6 +320,75 @@ pub struct Field {
     /// `radio`: inline layout.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inline: Option<bool>,
+
+    /// `async_select`: where the options come from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<OptionsSource>,
+    /// `async_select`: options form a tree (`depth`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tree: Option<bool>,
+    /// `async_select`: characters typed before options load.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_input_length: Option<u32>,
+    /// `async_select`: options per page, 1 to 100.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u32>,
+    /// `async_select`: labels of the current value.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub selected: Option<Vec<SelectOption>>,
+    /// `async_select`: how the options endpoint searches.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub search: Option<SearchSpec>,
+    /// `async_select`: form that creates an option; `Some(None)` is `null`.
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub create: Option<Option<FormRef>>,
+    /// `async_select`: form that edits the chosen option; `Some(None)` is `null`.
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub edit: Option<Option<FormRef>>,
+    /// `datetime`: values are UTC instants, not dates.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time: Option<bool>,
+    /// `datetime`: display pattern (CLDR), at most 64 characters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format: Option<String>,
+    /// `datetime`: time display pattern, at most 64 characters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time_format: Option<String>,
+    /// `datetime`: one value or `{from, to}`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<DateMode>,
+    /// `datetime`, `time`: a clear control.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allow_clear: Option<bool>,
+    /// `time`: with seconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seconds: Option<bool>,
+    /// `money`: the currency (fixed unless `currencies` is set).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub currency: Option<Currency>,
+    /// `money`: currencies the user may pick.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub currencies: Option<Vec<Currency>>,
+    /// `money`: scale above the currency exponent, 0 to 8.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub precision: Option<u8>,
+    /// `money`: update the value on blur, not on every keystroke.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lazy: Option<bool>,
+    /// `phone`: default region for national input (ISO 3166-1 alpha-2), not the value's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub country: Option<String>,
+    /// `phone`: regions offered in the picker.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub countries: Option<Vec<String>>,
 
     #[serde(skip)]
     gate: Gate,
@@ -328,19 +479,8 @@ impl Field {
                 self.name
             ));
         }
-        // The pinned `field.schema.json` types the bounds `number`, and D19 sends fractions as
-        // decimal strings only for dashboard stats (spec open question 10): until the schema
-        // takes a decimal here, a fractional bound has no valid encoding, so it fails closed.
-        let bounds = [("min", &self.min), ("max", &self.max), ("step", &self.step)];
-        if let Some((key, _)) = bounds
-            .iter()
-            .find(|(_, bound)| matches!(bound, Some(Figure::Decimal(_))))
-        {
-            return Some(format!(
-                "field {:?}: a fractional `{key}` is not in the pinned spec yet (open question \
-                 10); use an integer bound",
-                self.name
-            ));
+        if let Some(problem) = self.type_problem() {
+            return Some(format!("field {:?}: {problem}", self.name));
         }
         for (key, value) in self.attrs.iter().flatten() {
             if !crate::common::is_attr_name(key) {
@@ -363,6 +503,94 @@ impl Field {
                     self.name
                 ));
             }
+        }
+        None
+    }
+}
+
+impl Field {
+    /// The rules of the field's own type: the encoding of `min`, `max` and `step`, the
+    /// `async_select` source and limit, money currencies and precision, phone regions.
+    fn type_problem(&self) -> Option<String> {
+        let bounds = [("min", &self.min), ("max", &self.max), ("step", &self.step)];
+        for (key, bound) in bounds {
+            let Some(bound) = bound else { continue };
+            let problem = match (self.field_type, bound) {
+                (FieldType::Money, Bound::Text(amount)) => match parse_amount(amount) {
+                    Err(error) => Some(format!("`{key}` `{amount}` is not an amount: {error}")),
+                    Ok(value) if key == "step" && value <= rust_decimal::Decimal::ZERO => {
+                        Some("a `step` must be greater than zero".to_owned())
+                    }
+                    Ok(_) => None,
+                },
+                (FieldType::Money, Bound::Number(_)) => {
+                    Some(format!("a money `{key}` is an amount string (\"0.00\")"))
+                }
+                (FieldType::Datetime, Bound::Text(date)) if key != "step" => Date::parse(date)
+                    .is_none()
+                    .then(|| format!("`{key}` `{date}` is not a date `YYYY-MM-DD`")),
+                (FieldType::Datetime, _) => Some(format!("a datetime `{key}` is a date string")),
+                (_, Bound::Number(Figure::Int(int))) => (key == "step" && i64::from(*int) <= 0)
+                    .then(|| "a `step` must be greater than zero".to_owned()),
+                // The pinned `field.schema.json` types number bounds `number`, and D19 sends
+                // fractions as decimal strings only for stats (open question 10): a fractional
+                // bound has no valid encoding yet, so it fails closed.
+                (_, _) => Some(format!(
+                    "a fractional or string `{key}` is not in the pinned spec yet (open question \
+                     10); use an integer bound"
+                )),
+            };
+            if problem.is_some() {
+                return problem;
+            }
+        }
+        if self.field_type == FieldType::AsyncSelect {
+            match &self.source {
+                None => return Some("an `async_select` needs a `source`".into()),
+                Some(source) if !crate::is_name(&source.options) => {
+                    return Some(format!(
+                        "options name `{}` is not a plain name",
+                        source.options.escape_debug()
+                    ));
+                }
+                Some(_) => {}
+            }
+        }
+        if let Some(limit) = self.limit.filter(|limit| !(1..=100).contains(limit)) {
+            return Some(format!("`limit` {limit} is outside 1..=100"));
+        }
+        if let Some(precision) = self.precision.filter(|precision| *precision > 8) {
+            return Some(format!("`precision` {precision} is outside 0..=8"));
+        }
+        if let Some(currencies) = &self.currencies {
+            if currencies.is_empty() {
+                return Some("`currencies` lists no currency".into());
+            }
+            let codes: Vec<String> = currencies.iter().map(ToString::to_string).collect();
+            if let Some(problem) = crate::serde_util::duplicate("`currencies`", &codes) {
+                return Some(problem);
+            }
+        }
+        let region =
+            |code: &String| code.len() == 2 && code.bytes().all(|b| b.is_ascii_uppercase());
+        if let Some(country) = self.country.as_ref().filter(|code| !region(code)) {
+            return Some(format!(
+                "`country` `{}` is not a region code",
+                country.escape_debug()
+            ));
+        }
+        if let Some(countries) = &self.countries {
+            if countries.is_empty() || !countries.iter().all(region) {
+                return Some("`countries` lists region codes (`UA`), at least one".into());
+            }
+            if let Some(problem) = crate::serde_util::duplicate("`countries`", countries) {
+                return Some(problem);
+            }
+        }
+        let long =
+            |text: &Option<String>| text.as_ref().is_some_and(|text| text.chars().count() > 64);
+        if long(&self.format) || long(&self.time_format) {
+            return Some("a display pattern has at most 64 characters".into());
         }
         None
     }
@@ -432,6 +660,26 @@ impl Field {
             searchable: None,
             nullable: None,
             inline: None,
+            source: None,
+            tree: None,
+            min_input_length: None,
+            limit: None,
+            selected: None,
+            search: None,
+            create: None,
+            edit: None,
+            time: None,
+            format: None,
+            time_format: None,
+            mode: None,
+            allow_clear: None,
+            seconds: None,
+            currency: None,
+            currencies: None,
+            precision: None,
+            lazy: None,
+            country: None,
+            countries: None,
             gate: Gate::default(),
         }
     }
@@ -515,6 +763,10 @@ impl Field {
         input_type: input_type = InputType,
         /// `boolean`: variant.
         variant: variant = BooleanVariant,
+        /// `datetime`: display pattern (CLDR).
+        format: format = String,
+        /// `datetime`: time display pattern.
+        time_format: time_format = String,
     }
 
     num_setters! {
@@ -528,27 +780,134 @@ impl Field {
         rows: u32,
         /// `text`, `textarea`: trim the value (never `true` for passwords).
         trim: bool,
+        /// `async_select`: characters typed before options load.
+        min_input_length: u32,
+        /// `async_select`: options per page, 1 to 100.
+        limit: u32,
+        /// `async_select`: options form a tree.
+        tree: bool,
+        /// `datetime`, `time`: a clear control.
+        allow_clear: bool,
+        /// `time`: with seconds.
+        seconds: bool,
+        /// `money`: scale above the currency exponent, 0 to 8.
+        precision: u8,
+        /// `money`: update the value on blur.
+        lazy: bool,
     }
 
-    /// `text`: number minimum, an integer. A fractional [`Figure`] fails to serialize until
-    /// the spec takes decimal bounds (spec open question 10).
+    /// Minimum: an integer for a `text` number input, a [`Money`] for `money` (its amount),
+    /// a [`Date`] for `datetime`.
     #[must_use]
-    pub fn min(mut self, min: impl Into<Figure>) -> Self {
+    pub fn min(mut self, min: impl Into<Bound>) -> Self {
         self.min = Some(min.into());
         self
     }
 
-    /// `text`: number maximum.
+    /// Maximum, as [`min`](Self::min).
     #[must_use]
-    pub fn max(mut self, max: impl Into<Figure>) -> Self {
+    pub fn max(mut self, max: impl Into<Bound>) -> Self {
         self.max = Some(max.into());
         self
     }
 
-    /// `text`: number step, greater than zero; see [`min`](Self::min).
+    /// Step, greater than zero, as [`min`](Self::min) (`text` and `money`).
     #[must_use]
-    pub fn step(mut self, step: impl Into<Figure>) -> Self {
+    pub fn step(mut self, step: impl Into<Bound>) -> Self {
         self.step = Some(step.into());
+        self
+    }
+
+    /// `async_select` field whose options come from `GET {endpoint}/options/{options}`.
+    pub fn async_select(name: impl Into<String>, options: impl Into<String>) -> Self {
+        let mut field = Self::new(FieldType::AsyncSelect, name);
+        field.source = Some(OptionsSource::new(options));
+        field
+    }
+
+    /// `datetime` field holding a date (`YYYY-MM-DD`); [`with_time`](Self::with_time) makes it
+    /// hold UTC instants.
+    pub fn date(name: impl Into<String>) -> Self {
+        Self::new(FieldType::Datetime, name)
+    }
+
+    /// `time` field.
+    pub fn time(name: impl Into<String>) -> Self {
+        Self::new(FieldType::Time, name)
+    }
+
+    /// `money` field in `currency`.
+    pub fn money(name: impl Into<String>, currency: Currency) -> Self {
+        let mut field = Self::new(FieldType::Money, name);
+        field.currency = Some(currency);
+        field
+    }
+
+    /// `phone` field.
+    pub fn phone(name: impl Into<String>) -> Self {
+        Self::new(FieldType::Phone, name)
+    }
+
+    /// `async_select`: labels of the current value.
+    #[must_use]
+    pub fn selected(mut self, selected: impl IntoIterator<Item = SelectOption>) -> Self {
+        self.selected = Some(selected.into_iter().collect());
+        self
+    }
+
+    /// `async_select`: the form that creates an option.
+    #[must_use]
+    pub fn create(mut self, form: FormRef) -> Self {
+        self.create = Some(Some(form));
+        self
+    }
+
+    /// `async_select`: the form that edits the chosen option.
+    #[must_use]
+    pub fn edit(mut self, form: FormRef) -> Self {
+        self.edit = Some(Some(form));
+        self
+    }
+
+    /// `async_select`: how the options endpoint searches.
+    #[must_use]
+    pub fn search(mut self, search: SearchSpec) -> Self {
+        self.search = Some(search);
+        self
+    }
+
+    /// `datetime`: hold UTC instants (`time: true`).
+    #[must_use]
+    pub fn with_time(mut self) -> Self {
+        self.time = Some(true);
+        self
+    }
+
+    /// `datetime`: `{from, to}` values.
+    #[must_use]
+    pub fn range(mut self) -> Self {
+        self.mode = Some(DateMode::Range);
+        self
+    }
+
+    /// `money`: currencies the user may pick.
+    #[must_use]
+    pub fn currencies(mut self, currencies: impl IntoIterator<Item = Currency>) -> Self {
+        self.currencies = Some(currencies.into_iter().collect());
+        self
+    }
+
+    /// `phone`: default region for national input.
+    #[must_use]
+    pub fn country(mut self, country: impl Into<String>) -> Self {
+        self.country = Some(country.into());
+        self
+    }
+
+    /// `phone`: regions offered in the picker.
+    #[must_use]
+    pub fn countries(mut self, countries: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.countries = Some(countries.into_iter().map(Into::into).collect());
         self
     }
 
@@ -655,7 +1014,16 @@ impl Field {
                 serde_json::Value::Array(vec![])
             }
             FieldType::Checkbox => serde_json::Value::Array(vec![]),
-            FieldType::Select | FieldType::Radio => serde_json::Value::Null,
+            FieldType::AsyncSelect if self.multiple == Some(true) => {
+                serde_json::Value::Array(vec![])
+            }
+            FieldType::Select
+            | FieldType::Radio
+            | FieldType::AsyncSelect
+            | FieldType::Datetime
+            | FieldType::Time
+            | FieldType::Money
+            | FieldType::Phone => serde_json::Value::Null,
             FieldType::Text | FieldType::Textarea => serde_json::Value::String(String::new()),
         }
     }

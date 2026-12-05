@@ -162,19 +162,6 @@ impl Serialize for Figure {
     }
 }
 
-/// `serialize_with` for a figure that must be greater than zero, such as a `step`.
-pub(crate) fn positive_figure<S: Serializer>(
-    value: &Option<Figure>,
-    serializer: S,
-) -> Result<S::Ok, S::Error> {
-    match value {
-        Some(figure) if figure.to_decimal() <= Decimal::ZERO => Err(S::Error::custom(format!(
-            "a step must be greater than zero, got {figure:?}"
-        ))),
-        _ => value.serialize(serializer),
-    }
-}
-
 impl Figure {
     /// The decimal value.
     #[must_use]

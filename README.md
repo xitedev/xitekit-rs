@@ -541,6 +541,23 @@ no control characters, see above). Check
 the ability next (403), then answer `OptionsResponse::page(items, next_cursor)` or
 `OptionsResponse::last(items)` with items scoped to the actor.
 
+The `async_select` fields of a form (`Field::async_select(name, options)`) load the same way
+from the form's endpoint: `field_options(&request, &form, &name)?` answers 400 without the
+header and 404 for a name that is not the options of a field the actor is sent, and returns
+the field and the `OptionsRequest`. A dependent field's renderer sends the values of its
+`dependsOn` fields as `values[name]=..` (`query.values`); scope the options by them and check
+them again on save.
+
+### Field types
+
+Besides `text`, `textarea`, `boolean`, `select`, `checkbox` and `radio`: `Field::async_select`
+(with `selected`, `search`, `create`, `edit`, `limit` 1–100), `Field::date` (`with_time` for
+instants, `range`, `format`, `min` / `max` as `Date`), `Field::time`, `Field::money(name,
+currency)` (`currencies`, `precision` 0–8, `min` / `max` / `step` as `Money`, sent as amount
+strings) and `Field::phone` (`country`, `countries` as region codes). A bound in the wrong
+encoding for its field type (a number on a money field, a non-date on a datetime field) fails
+to serialize and to read.
+
 ### Reorder (D34, D52)
 
 A table with `Table::sortable_rows()` lets the client post `table.schema.json#/$defs/reorderRequest`
@@ -797,10 +814,10 @@ and money amounts allow longer strings (up to 40 characters), so a longer one, s
   selection, bulk runs and reveal have request types and parsers ([D34](#reorder-d34),
   [above](#selection-bulk-actions-and-reveal)), not endpoints: moving, selecting, running and
   auditing stay the application's. A selection does not remember the filters `all` ran under.
-- Column types `relation`, `media`, `stack`, `component`; field types `async_select`,
-  `datetime`, `time`, `money`, `phone`, `rich_text`, `markdown`, `key_value`, `file`,
-  `media_gallery`, `tags`, `text_list`, `component`. Reading them fails instead of dropping keys.
-- Fractional field bounds (see above).
+- Column types `relation`, `media`, `stack`, `component`; field types `rich_text`, `markdown`,
+  `key_value`, `file`, `media_gallery`, `tags`, `text_list`, `component`. Reading them fails
+  instead of dropping keys.
+- Fractional bounds of `text` number inputs (see above).
 - String patterns and lengths the types leave to the schema: color and icon tokens, field
   `rules` items, `autocomplete`, `lockedState.token`, `media.mime`, `clientAction.event`,
   `locale`, the form and table `i18n` namespace token, `can` keys, the notification `channel`,

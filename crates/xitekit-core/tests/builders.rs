@@ -1596,7 +1596,10 @@ fn number_bounds_follow_d19() {
         json!({"name": "p", "type": "text", "inputType": "number", "step": 5, "min": -1, "max": 10}),
     )
     .unwrap();
-    assert_eq!(read.step, Some(Figure::Int(5.into())));
+    assert_eq!(
+        read.step,
+        Some(xitekit_core::Bound::Number(Figure::Int(5.into())))
+    );
 
     // Steps are positive.
     assert!(serde_json::to_value(Field::number("n").step(0)).is_err());
@@ -3712,4 +3715,73 @@ fn paginate_keeps_every_counter_in_the_safe_range() {
     assert_eq!(sent["meta"]["lastPage"], 1);
     assert_eq!(data(TableMeta::paginate(0, 25, 51))["meta"]["page"], 1);
     assert_eq!(data(TableMeta::paginate(0, 25, 51))["meta"]["lastPage"], 3);
+}
+
+/// RS-8: the `async_select`, `datetime`, `time`, `money` and `phone` builders match the spec's
+/// field fixtures, and a bound in the wrong encoding for its type fails closed.
+#[test]
+fn rs8_field_types_follow_the_field_schema() {
+    use xitekit_core::{Currency, Date, Field, FormRef, Money, SearchSpec, SelectOption};
+
+    let brand = Field::async_select("brand_id", "brand_id")
+        .label("Brand")
+        .required()
+        .selected([SelectOption::new(3, "Acme")])
+        .search(SearchSpec::fields(["name"]))
+        .create(FormRef::new("admin.brands.modal-form"))
+        .limit(20);
+    assert_valid("field", None, &to_json(&brand));
+    let money = Field::money("price", Currency::UAH)
+        .min(Money::new(Decimal::new(0, 2), Currency::UAH).unwrap())
+        .step(Money::new(Decimal::new(1, 2), Currency::UAH).unwrap())
+        .precision(2)
+        .lazy(true);
+    let json = to_json(&money);
+    assert_valid("field", None, &json);
+    assert_eq!(
+        json,
+        fixture("field/valid/money.json"),
+        "the builders give the spec's money field"
+    );
+    let date = Field::date("published_at")
+        .with_time()
+        .format("dd.MM.yyyy HH:mm")
+        .allow_clear(true)
+        .min(Date::parse("2026-01-01").unwrap());
+    assert_valid("field", None, &to_json(&date));
+    assert_valid(
+        "field",
+        None,
+        &to_json(&Field::time("opens_at").seconds(true)),
+    );
+    let phone = Field::phone("phone").country("UA").countries(["UA", "US"]);
+    assert_valid("field", None, &to_json(&phone));
+
+    let refused = [
+        Field::money("price", Currency::UAH).min(0),
+        Field::money("price", Currency::UAH)
+            .step(Money::new(Decimal::ZERO, Currency::UAH).unwrap()),
+        Field::money("price", Currency::UAH).precision(9),
+        Field::money("price", Currency::UAH).currencies([]),
+        Field::date("on").min(5),
+        Field::number("qty").min(Date::parse("2026-01-01").unwrap()),
+        Field::number("qty").step(0),
+        Field::async_select("brand_id", "a-b"),
+        Field::async_select("brand_id", "brand").limit(101),
+        Field::phone("phone").country("ua"),
+        Field::phone("phone").countries(["UA", "UA"]),
+        Field::date("on").format("x".repeat(65)),
+    ];
+    for field in refused {
+        assert!(serde_json::to_value(&field).is_err(), "{field:?}");
+    }
+    // A string bound read for a money field must be an amount, a date for a datetime field.
+    let read = |value: Value| serde_json::from_value::<Field>(value).is_ok();
+    assert!(!read(json!({"type": "money", "name": "p", "min": "0.5.0"})));
+    assert!(!read(
+        json!({"type": "datetime", "name": "d", "max": "2026-02-30"})
+    ));
+    assert!(read(
+        json!({"type": "datetime", "name": "d", "max": "2026-02-28"})
+    ));
 }

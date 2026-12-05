@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Added (RS-8)
+
+- Field types `async_select`, `datetime`, `time`, `money` and `phone` (`Field::async_select`,
+  `Field::date`, `Field::time`, `Field::money`, `Field::phone` and their keys), `DateMode`,
+  and `Bound` for `min` / `max` / `step` in the encoding of each type.
+- `Form::options_field` and the adapter's `field_options` for a form's
+  `GET {endpoint}/options/{name}`; dependency values come as `values[name]=..`.
+- A form's model `updatedAt` must be a UTC instant (checked both ways).
+
+### Changed (RS-8)
+
+- `Field::min`, `max` and `step` hold a `Bound` (was `Figure`); integer arguments work as
+  before.
+
 ### Changed (spec 0.5.0-alpha.0, D54–D57)
 
 - Pinned to spec `0.5.0-alpha.0` (`0ba3a22`). D57 (integer keys within the safe range) needed

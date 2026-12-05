@@ -6,7 +6,9 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::common::{SelectOption, is_name};
+use crate::field::{Field, FieldType};
 use crate::filter::Filter;
+use crate::form::Form;
 use crate::serde_util::{chars_between, present};
 use crate::table::Table;
 
@@ -269,5 +271,26 @@ impl Table {
             .filters
             .into_iter()
             .find(|filter| filter.options_name() == Some(name))
+    }
+}
+
+impl Form {
+    /// The `async_select` field whose options are named `name` (`source.options`), if the
+    /// actor is sent it: not hidden, not masked. A form's options endpoint
+    /// (`GET {endpoint}/options/{name}`) answers 404 for any other name, before it checks the
+    /// actor's ability. The values of the fields it depends on come as `values[name]=..`
+    /// ([`OptionsRequest::values`]).
+    #[must_use]
+    pub fn options_field(&self, name: &str) -> Option<&Field> {
+        self.fields.iter().find(|field| {
+            field.field_type == FieldType::AsyncSelect
+                && field
+                    .source
+                    .as_ref()
+                    .is_some_and(|source| source.options == name)
+                && field.is_visible()
+                && field.visible != Some(false)
+                && field.masked != Some(true)
+        })
     }
 }

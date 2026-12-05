@@ -558,6 +558,18 @@ impl Form {
                 self.endpoint.escape_debug()
             ));
         }
+        if let Some(instant) = self
+            .model
+            .as_ref()
+            .and_then(|model| model.updated_at.as_ref())
+            .filter(|instant| !is_instant(instant))
+        {
+            return Some(format!(
+                "form `{}`: model `updatedAt` `{}` is not a UTC instant (YYYY-MM-DDTHH:MM:SSZ)",
+                self.id,
+                instant.escape_debug()
+            ));
+        }
         // D25: the targets the client computes from the endpoint are same-origin targets: the
         // update target `endpoint + "/" + encodeURIComponent(String(model.key))`, `validate`
         // (live validation needs no flag) and `resolve` when a field has dependents.
