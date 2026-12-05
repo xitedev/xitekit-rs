@@ -1,0 +1,717 @@
+//! Table filters (`filter.schema.json`) and the table query (`TableQuery`, §8.1, S9, Q7, Q13,
+//! D32).
+
+mod support;
+
+use rust_decimal::Decimal;
+use serde_json::{Value, json};
+use support::{assert_valid, read_json, spec_dir};
+use xitekit_core::{
+    Cell, Column, Date, Filter, FilterInput, FilterValue, IgnoreReason, InvalidFilters,
+    MAX_IGNORED, MAX_LIST_ITEMS, MAX_QUERY_PAIRS, Mask, Page, Pagination, Row, Scalar, SearchSpec,
+    SelectOption, Table, TableData, TableFeatures, TableMeta, TableQuery,
+};
+
+fn to_json<T: serde::Serialize>(value: &T) -> Value {
+    serde_json::to_value(value).expect("serializes")
+}
+
+/// The items table of the spec's `access/filter-invalid-422` case (admin's schema).
+fn items() -> Table {
+    Table::new("items")
+        .title("Items")
+        .endpoint("/_xk/table/items")
+        .column(
+            Column::formatted("id", xitekit_core::TextFormat::Id)
+                .title("ID")
+                .sortable(),
+        )
+        .column(Column::text("name").title("Name").sortable())
+        .column(
+            Column::badge("status")
+                .title("Status")
+                .sortable()
+                .filterable(),
+        )
+        .column(Column::text("phone").title("Phone").masked(Mask::phone(4)))
+        .column(
+            Column::text("cost")
+                .title("Cost")
+                .can("items.cost")
+                .sortable(),
+        )
+        .filter(
+            Filter::select("status")
+                .title("Status")
+                .strategy(xitekit_core::FilterStrategy::Exact)
+                .options([
+                    SelectOption::new("draft", "Draft"),
+                    SelectOption::new("published", "Published"),
+                    SelectOption::new("archived", "Archived"),
+                ]),
+        )
+        .filter(Filter::date_range("updatedAt").title("Updated"))
+        .filter(Filter::boolean("active"))
+        .filter(Filter::number_range("price"))
+        .filter(
+            Filter::select("tag")
+                .option(1, "One")
+                .option(2, "Two")
+                .multiple(),
+        )
+        .filter(Filter::text("sku"))
+        .filter(Filter::async_select("brand_id", "brand_id"))
+        .filter(Filter::select("cost").option("x", "X"))
+        .sort("id", ["id", "name", "status", "cost"])
+        .search(SearchSpec::fields(["name"]).allowlist(["name"]))
+        .per_page(25)
+        .per_page_options([10, 25, 100])
+        .authorize(&["nothing"][..])
+}
+
+fn parse(query: &str) -> Result<TableQuery, InvalidFilters> {
+    TableQuery::parse(&items(), query)
+}
+
+fn keys(error: &InvalidFilters) -> Vec<&str> {
+    error.errors.iter().map(|e| e.key.as_str()).collect()
+}
+
+#[test]
+fn filters_serialize_per_the_schema() {
+    let json = to_json(&items());
+    assert_valid("table", None, &json);
+    let names: Vec<&str> = json["filters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["name"].as_str().unwrap())
+        .collect();
+    // `cost` belongs to the hidden column `cost`: absent like the column.
+    assert_eq!(
+        names,
+        [
+            "status",
+            "updatedAt",
+            "active",
+            "price",
+            "tag",
+            "sku",
+            "brand_id"
+        ]
+    );
+    for filter in json["filters"].as_array().unwrap() {
+        assert_valid("filter", None, filter);
+    }
+    // The builders give the spec's fixtures.
+    let fixture = |rel: &str| read_json(&spec_dir().join("fixtures/filter/valid").join(rel));
+    assert_eq!(
+        to_json(
+            &Filter::async_select("brand_id", "brand_id")
+                .title("Brand")
+                .placeholder("Brands")
+                .state(xitekit_core::FilterState::Scalar)
+                .strategy(xitekit_core::FilterStrategy::Exact)
+                .size(2)
+                .searchable()
+                .fill_on_create()
+                .reset_on_change(Vec::<String>::new())
+        ),
+        fixture("async-select.json")
+    );
+    assert_eq!(
+        to_json(&Filter::date_range("createdAt")),
+        fixture("date-range.json")
+    );
+    assert_eq!(
+        to_json(
+            &Filter::select("status")
+                .option("draft", "Draft")
+                .option("published", "Published")
+                .multiple()
+        ),
+        fixture("multi-select.json")
+    );
+}
+
+#[test]
+fn filter_rules_fail_closed_both_ways() {
+    let mut range = Filter::date_range("createdAt");
+    range.multiple = Some(true);
+    let mut async_select = Filter::async_select("brand", "brand");
+    async_select.source = None;
+    let mut object_option = Filter::select("status");
+    object_option.options = Some(vec![SelectOption::new(json!({"a": 1}), "A")]);
+    let bad = [
+        Filter::text("a:1;b:2"),
+        Filter::text("x").size(13),
+        Filter::text("x").size(0),
+        Filter::async_select("brand", "../x"),
+        Filter::text("x").reset_on_change(["a", "a"]),
+        Filter::text("x").reset_on_change(["a b"]),
+        Filter::text("x").default_value(FilterValue::List(vec![])),
+        Filter::date_range("x").state(xitekit_core::FilterState::List),
+        Filter::select("n").option(json!(9_007_199_254_740_992_u64), "big"),
+        Filter::select("n").option(json!(1.5), "fraction"),
+        range,
+        async_select,
+        object_option,
+    ];
+    for filter in bad {
+        assert!(filter.problem().is_some(), "{filter:?}");
+        assert!(serde_json::to_value(&filter).is_err(), "{filter:?}");
+        // The same JSON is refused when read (built without the check).
+        let table = Table::new("t").column(Column::text("x")).filter(filter);
+        assert!(serde_json::to_value(&table).is_err());
+    }
+    for value in [
+        json!([]),
+        json!({}),
+        json!({"a": 1}),
+        json!({"from": true}),
+        json!({"from": 1.5}),
+    ] {
+        assert!(
+            serde_json::from_value::<FilterValue>(value.clone()).is_err(),
+            "{value}"
+        );
+    }
+    for value in [
+        json!("a"),
+        json!([1, 2]),
+        json!({"from": 10}),
+        json!({"to": "2026-01-31"}),
+    ] {
+        let read: FilterValue = serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(to_json(&read), value);
+    }
+}
+
+#[test]
+fn hidden_and_masked_columns_have_no_filter() {
+    // A masked column cannot carry a filter, built or read.
+    let masked = Table::new("t")
+        .column(Column::text("name"))
+        .column(Column::text("phone").masked(Mask::phone(4)))
+        .filter(Filter::text("phone"));
+    let error = serde_json::to_value(&masked).unwrap_err().to_string();
+    assert!(
+        error.contains("masked column `phone` cannot have a filter"),
+        "{error}"
+    );
+    let json = json!({
+        "$v": 1, "kind": "table", "id": "t", "endpoint": "/_xk/table/t",
+        "columns": [{"type": "text", "name": "phone", "masked": true, "mask": {"kind": "phone", "keep": 4}}],
+        "filters": [{"type": "text", "name": "phone"}]
+    });
+    assert!(serde_json::from_value::<Table>(json).is_err());
+
+    // Filters are unique by name.
+    let twice = Table::new("t")
+        .column(Column::text("name"))
+        .filter(Filter::text("name"))
+        .filter(Filter::text("name"));
+    assert!(serde_json::to_value(&twice).is_err());
+
+    // A filter gated on its own or of a hidden column (`filterable_by`) is absent; the
+    // visible column that named it loses `filterable`, and `resetOnChange` forgets it.
+    let table = Table::new("t")
+        .column(
+            Column::text("brand")
+                .filterable_by("brand_id")
+                .can("brands"),
+        )
+        .column(Column::text("status").filterable())
+        .column(Column::text("name").filterable())
+        .filter(Filter::select("brand_id").option(1, "Acme"))
+        .filter(
+            Filter::select("status")
+                .option("a", "A")
+                .can("status.filter"),
+        )
+        .filter(Filter::text("name").reset_on_change(["status", "brand_id", "name2"]))
+        .filter(Filter::text("name2").visible_if(false))
+        .authorize(&["nothing"][..]);
+    let json = to_json(&table);
+    assert_valid("table", None, &json);
+    assert_eq!(
+        json["filters"],
+        json!([{"type": "text", "name": "name", "resetOnChange": []}])
+    );
+    assert_eq!(
+        json["columns"][0],
+        json!({"type": "text", "name": "status"})
+    );
+    assert_eq!(json["columns"][1]["filterable"], json!(true));
+
+    // Unresolved `.can` fails instead of leaking.
+    let unresolved = Table::new("t")
+        .column(Column::text("name"))
+        .filter(Filter::text("name").can("x"));
+    assert!(serde_json::to_value(&unresolved).is_err());
+
+    // `meta` never reports a hidden filter; an ignored one is `unknown`.
+    let mut meta = TableMeta::paginate(1, 25, 0);
+    meta.filters
+        .insert("status".into(), FilterValue::Scalar(Scalar::from("a")));
+    meta.filters
+        .insert("brand_id".into(), FilterValue::Scalar(Scalar::from(1)));
+    meta.ignored.push(xitekit_core::IgnoredParam::new(
+        "filter[status]",
+        IgnoreReason::NotAllowed,
+    ));
+    let data = table
+        .visible_data(&TableData::new(Vec::new(), meta))
+        .unwrap();
+    assert!(data.meta.filters.is_empty());
+    assert_eq!(data.meta.ignored[0].reason, IgnoreReason::Unknown);
+}
+
+#[test]
+fn async_options_target_is_checked() {
+    // D25: `endpoint + "/options/" + name` must be a localHref, length included.
+    let long = format!("/{}", "a".repeat(2030));
+    let table = Table::new("t")
+        .endpoint(long)
+        .column(Column::text("name"))
+        .filter(Filter::async_select("brand", "brand_options"));
+    assert!(serde_json::to_value(&table).is_err());
+}
+
+#[test]
+fn per_page_options_builder() {
+    let table = Table::new("t")
+        .column(Column::text("n"))
+        .per_page_options([10, 50]);
+    assert_eq!(
+        to_json(&table)["pagination"],
+        json!({"perPage": 10, "perPageOptions": [10, 50]})
+    );
+    let table = Table::new("t").column(Column::text("n")).pagination(
+        Pagination::new(20)
+            .options([20, 40])
+            .mode(xitekit_core::PaginationMode::Simple),
+    );
+    assert_valid("table", None, &to_json(&table));
+    for bad in [vec![0], vec![501], vec![], vec![10, 10]] {
+        let table = Table::new("t")
+            .column(Column::text("n"))
+            .per_page(10)
+            .per_page_options(bad.clone());
+        assert!(serde_json::to_value(&table).is_err(), "{bad:?}");
+    }
+}
+
+#[test]
+fn query_applies_what_the_table_offers() {
+    let query = parse(
+        "page=3&perPage=100&sort=-name,id,-name&search=%20acme%20&search[name]=x&\
+         filter[status]=draft&filter[updatedAt][from]=2026-01-01&filter[updatedAt][to]=2026-01-31&\
+         filter[active]=0&filter[price][from]=10.50&filter[tag][]=2&filter[tag][]=1&filter[tag][]=2&\
+         filter[sku]=%20AB-12%20&filter[brand_id]=7&other=1",
+    )
+    .unwrap();
+    assert_eq!((query.page, query.per_page, query.offset()), (3, 100, 200));
+    assert_eq!(query.sort_expression(), "-name,id");
+    assert_eq!(query.search.term, "acme");
+    assert_eq!(query.search.fields["name"], "x");
+    assert!(query.ignored.is_empty(), "{:?}", query.ignored);
+    let f = &query.filters;
+    assert_eq!(f["status"], FilterInput::Choice(Scalar::from("draft")));
+    assert_eq!(
+        f["updatedAt"],
+        FilterInput::DateRange {
+            from: Date::new(2026, 1, 1),
+            to: Date::new(2026, 1, 31)
+        }
+    );
+    assert_eq!(f["active"], FilterInput::Bool(false));
+    assert_eq!(
+        f["price"],
+        FilterInput::NumberRange {
+            from: Some(Decimal::new(1050, 2)),
+            to: None
+        }
+    );
+    assert_eq!(
+        f["tag"],
+        FilterInput::Choices(vec![Scalar::from(2), Scalar::from(1)])
+    );
+    assert_eq!(f["sku"], FilterInput::Text("AB-12".into()));
+    assert_eq!(f["brand_id"], FilterInput::Choice(Scalar::from("7")));
+
+    let meta = query.meta(1234);
+    assert_eq!(meta.last_page, 13);
+    let data = TableData::new(Vec::new(), meta);
+    let json = to_json(&data);
+    assert_valid("table-data", None, &json);
+    assert_eq!(json["meta"]["filters"]["price"], json!({"from": "10.5"}));
+    assert_eq!(json["meta"]["filters"]["active"], json!(false));
+    assert_eq!(json["meta"]["filters"]["tag"], json!([2, 1]));
+    assert_eq!(
+        json["meta"]["filters"]["updatedAt"],
+        json!({"from": "2026-01-01", "to": "2026-01-31"})
+    );
+
+    // Defaults: no query.
+    let query = parse("").unwrap();
+    assert_eq!(
+        (query.page, query.per_page, query.sort_expression()),
+        (1, 25, "id".to_owned())
+    );
+    assert!(query.filters.is_empty());
+}
+
+#[test]
+fn query_drops_what_the_table_does_not_offer() {
+    let query = parse(
+        "sort=phone,-cost,nope,status&search[phone]=1&search[cost]=1&search[nope]=1&\
+         filter[phone]=1&filter[cost]=x&filter[name]=x&filter[nope]=1&filter=status:draft;team_id:20&\
+         strict=1&page[x]=1&search[name][x]=1",
+    )
+    .unwrap();
+    assert_eq!(query.sort_expression(), "status");
+    let ignored: Vec<(String, Option<String>, IgnoreReason)> = query
+        .ignored
+        .iter()
+        .map(|i| (i.param.clone(), i.value.clone(), i.reason))
+        .collect();
+    let s = |t: &str| t.to_owned();
+    assert_eq!(
+        ignored,
+        [
+            (s("sort"), Some(s("phone")), IgnoreReason::Masked),
+            // A hidden column is reported like a missing one (Q13).
+            (s("sort"), Some(s("-cost")), IgnoreReason::Unknown),
+            (s("sort"), Some(s("nope")), IgnoreReason::Unknown),
+            (s("search[phone]"), None, IgnoreReason::Masked),
+            (s("search[cost]"), None, IgnoreReason::Unknown),
+            (s("search[nope]"), None, IgnoreReason::Unknown),
+            (s("filter[phone]"), None, IgnoreReason::Masked),
+            (s("filter[cost]"), None, IgnoreReason::Unknown),
+            (s("filter[name]"), None, IgnoreReason::NotAllowed),
+            (s("filter[nope]"), None, IgnoreReason::Unknown),
+            (
+                s("filter"),
+                Some(s("status:draft;team_id:20")),
+                IgnoreReason::Unknown
+            ),
+            (s("strict"), Some(s("1")), IgnoreReason::Disabled),
+            (s("page[x]"), None, IgnoreReason::Unknown),
+            (s("search[name][x]"), None, IgnoreReason::Unknown),
+        ]
+    );
+    assert!(query.filters.is_empty());
+    assert!(query.search.fields.is_empty());
+
+    // The data carrying them is valid and names no hidden column.
+    let json = to_json(
+        &items()
+            .visible_data(&TableData::new(Vec::new(), query.meta(0)))
+            .unwrap(),
+    );
+    assert_valid("table-data", None, &json);
+    assert!(!json.to_string().contains("\"cost\""));
+}
+
+#[test]
+fn invalid_filter_values_are_422_with_dotted_keys() {
+    // The spec's `access/filter-invalid-422` steps.
+    for (query, expected) in [
+        (
+            "filter[updatedAt][from]=2026-13-45",
+            vec!["filter.updatedAt.from"],
+        ),
+        (
+            "filter[updatedAt][from]=2026-12-31&filter[updatedAt][to]=2026-01-01",
+            vec!["filter.updatedAt"],
+        ),
+        ("filter[status]=bogus", vec!["filter.status"]),
+    ] {
+        let error = parse(query).unwrap_err();
+        assert_eq!(keys(&error), expected, "{query}");
+        assert_valid(
+            "validation-error",
+            None,
+            &to_json(&error.validation_error()),
+        );
+    }
+    let error = parse("filter[status]=bogus")
+        .unwrap_err()
+        .validation_error();
+    assert_eq!(
+        to_json(&error),
+        json!({"errors": {"filter.status": ["Status: invalid value."]}})
+    );
+    // The label falls back to the column title, then the name.
+    let error = parse("filter[active]=yes").unwrap_err();
+    assert_eq!(error.errors[0].label, "active");
+
+    // D32: a boolean filter without options takes `1` / `0` only.
+    for bad in ["true", "false", "yes", "2", "01", " 1"] {
+        let error = parse(&format!("filter[active]={bad}")).unwrap_err();
+        assert_eq!(keys(&error), ["filter.active"], "{bad}");
+    }
+    for (query, key) in [
+        ("filter[active][]=1", "filter.active"),
+        ("filter[active][from]=1", "filter.active"),
+        ("filter[status][]=draft", "filter.status"),
+        ("filter[status][x]=draft", "filter.status"),
+        ("filter[updatedAt]=2026-01-01", "filter.updatedAt"),
+        ("filter[updatedAt][]=2026-01-01", "filter.updatedAt"),
+        ("filter[updatedAt][to]=yesterday", "filter.updatedAt.to"),
+        ("filter[price][from]=1e3", "filter.price.from"),
+        ("filter[price][from]=5&filter[price][to]=4", "filter.price"),
+        ("filter[price][to]=0x10", "filter.price.to"),
+        ("filter[tag][]=3", "filter.tag"),
+        ("filter[tag][from]=1", "filter.tag"),
+        ("filter[sku][]=a", "filter.sku"),
+    ] {
+        let error = parse(query).unwrap_err();
+        assert_eq!(keys(&error), [key], "{query}");
+    }
+    // Both bounds, several filters: every key, in filter order, once.
+    let error = parse(
+        "filter[tag][]=9&filter[updatedAt][from]=x&filter[updatedAt][to]=y&filter[status]=no",
+    )
+    .unwrap_err();
+    assert_eq!(
+        keys(&error),
+        [
+            "filter.status",
+            "filter.updatedAt.from",
+            "filter.updatedAt.to",
+            "filter.tag"
+        ]
+    );
+    // Messages can be translated; the value is never in them.
+    let body = error.validation_error_with(|e| format!("{} – ungültig", e.label));
+    assert!(!to_json(&body).to_string().contains("no\""));
+}
+
+#[test]
+fn empty_values_apply_nothing() {
+    let query = parse(
+        "filter[status]=&filter[updatedAt][from]=&filter[tag][]=&filter[sku]=%20%20&search[name]=",
+    )
+    .unwrap();
+    assert!(query.filters.is_empty(), "{:?}", query.filters);
+    assert!(query.search.fields.is_empty());
+}
+
+#[test]
+fn hostile_queries_never_panic_and_stay_bounded() {
+    let many_items = "filter[tag][]=1&".repeat(MAX_LIST_ITEMS + 1);
+    assert_eq!(keys(&parse(&many_items).unwrap_err()), ["filter.tag"]);
+    let ok_items = "filter[tag][]=1&".repeat(MAX_LIST_ITEMS);
+    assert!(parse(&ok_items).is_ok());
+
+    let many_unknown = "x[a]=1&filter[nope]=1&".repeat(MAX_QUERY_PAIRS);
+    let query = parse(&many_unknown).unwrap();
+    assert_eq!(query.ignored.len(), MAX_IGNORED);
+
+    let long = "a".repeat(10_000);
+    let query = parse(&format!("search={long}&sort={long}")).unwrap();
+    assert_eq!(query.search.term.chars().count(), 255);
+    assert_eq!(
+        query.ignored[0].value.as_ref().unwrap().chars().count(),
+        255
+    );
+    assert_eq!(
+        keys(&parse(&format!("filter[sku]={long}")).unwrap_err()),
+        ["filter.sku"]
+    );
+    assert_eq!(
+        keys(&parse(&format!("filter[brand_id]={long}")).unwrap_err()),
+        ["filter.brand_id"]
+    );
+
+    // Repeated keys: the last one-value filter, page, sort and search win.
+    let query = parse("page=2&page=5&filter[status]=bogus&filter[status]=draft&sort=name&sort=-id")
+        .unwrap();
+    assert_eq!(query.page, 5);
+    assert_eq!(
+        query.filters["status"],
+        FilterInput::Choice(Scalar::from("draft"))
+    );
+    assert_eq!(query.sort_expression(), "-id");
+
+    for page in [
+        "0",
+        "-1",
+        "+2",
+        "1e3",
+        "9007199254740992",
+        "99999999999999999999999",
+        "٣",
+        "",
+    ] {
+        assert_eq!(parse(&format!("page={page}")).unwrap().page, 1, "{page}");
+    }
+    assert_eq!(
+        parse("page=9007199254740991").unwrap().page,
+        9_007_199_254_740_991
+    );
+    assert!(to_json(&parse("page=9007199254740991&perPage=100").unwrap().meta(0)).is_object());
+
+    // perPage: only the table's sizes; another size is the default.
+    for (value, size) in [
+        ("10", 10),
+        ("100", 100),
+        ("50", 25),
+        ("501", 25),
+        ("0", 25),
+        ("x", 25),
+    ] {
+        let query = parse(&format!("perPage={value}")).unwrap();
+        assert_eq!(query.per_page, size, "{value}");
+        assert!(query.ignored.is_empty());
+    }
+    // Without page-size choices, `perPage` is `disabled` unless it is the table's size.
+    let plain = Table::new("t").column(Column::text("n")).per_page(25);
+    assert!(
+        TableQuery::parse(&plain, "perPage=25")
+            .unwrap()
+            .ignored
+            .is_empty()
+    );
+    let query = TableQuery::parse(&plain, "perPage=500").unwrap();
+    assert_eq!(
+        (query.per_page, query.ignored[0].reason),
+        (25, IgnoreReason::Disabled)
+    );
+
+    // Percent-encoding: names and values, `+`, broken escapes and invalid UTF-8.
+    let query = parse("filter%5Bstatus%5D=dra%66t&search=a+b%2Bc&search%5Bname%5D=%FF%FE").unwrap();
+    assert_eq!(
+        query.filters["status"],
+        FilterInput::Choice(Scalar::from("draft"))
+    );
+    assert_eq!(query.search.term, "a b+c");
+    assert_eq!(query.search.fields["name"], "\u{FFFD}\u{FFFD}");
+    for raw in [
+        "%",
+        "%%",
+        "%zz",
+        "%e2%82",
+        "&&&",
+        "=",
+        "==",
+        "filter[",
+        "filter[]",
+        "filter[]=1",
+        "filter[[status]]=1",
+        "filter]status[=1",
+        "sort=,,,",
+        "sort=-",
+        "sort=--id",
+        "search[]=1",
+        "filter[status]=%00",
+        "?page=2",
+        "filter[updatedAt][from]=2026-02-30",
+        "filter[price][from]=99999999999999999999999999999999999999",
+        "filter[price][from]=-0.0",
+        "filter[tag][]=%E2%80%AE",
+    ] {
+        let _ = parse(raw);
+        let _ = TableQuery::parse_widget(&items(), None, raw);
+    }
+    assert_eq!(parse("?page=2").unwrap().page, 2);
+    assert_eq!(
+        keys(&parse("filter[updatedAt][from]=2026-02-30").unwrap_err()),
+        ["filter.updatedAt.from"]
+    );
+    assert_eq!(
+        keys(&parse("filter[price][from]=99999999999999999999999999999999999999").unwrap_err()),
+        ["filter.price.from"]
+    );
+}
+
+#[test]
+fn widget_queries_honour_features() {
+    let table = items();
+    let query = TableQuery::parse_widget(
+        &table,
+        None,
+        "page=2&perPage=10&sort=name&search=x&search[name]=y&strict=1&filter[status]=draft&filter=a:1",
+    )
+    .unwrap();
+    let reasons: Vec<(&str, IgnoreReason)> = query
+        .ignored
+        .iter()
+        .map(|i| (i.param.as_str(), i.reason))
+        .collect();
+    assert_eq!(
+        reasons,
+        [
+            ("page", IgnoreReason::Disabled),
+            ("perPage", IgnoreReason::Disabled),
+            ("sort", IgnoreReason::Disabled),
+            ("search", IgnoreReason::Disabled),
+            ("search[name]", IgnoreReason::Disabled),
+            ("strict", IgnoreReason::Disabled),
+            ("filter[status]", IgnoreReason::Disabled),
+            ("filter", IgnoreReason::Unknown),
+        ]
+    );
+    let features = TableFeatures::new().filters().pagination();
+    let query = TableQuery::parse_widget(
+        &table,
+        Some(&features),
+        "page=2&filter[status]=draft&sort=name",
+    )
+    .unwrap();
+    assert_eq!(query.page, 2);
+    assert!(query.filters.contains_key("status"));
+    assert_eq!(query.ignored[0].reason, IgnoreReason::Disabled);
+}
+
+/// The spec's `access/masked-sort-blocked` case for the manager, who sees `phone` masked.
+#[test]
+fn masked_columns_are_never_applied() {
+    let table = Table::new("items")
+        .column(Column::text("id").sortable())
+        .column(Column::text("name").sortable())
+        .column(Column::text("phone").masked(Mask::phone(4)).revealable())
+        .sort("id", ["id", "name"])
+        .search(SearchSpec::fields(["name"]).allowlist(["name"]));
+    let query = TableQuery::parse(&table, "sort=-phone&search[phone]=555").unwrap();
+    assert_eq!(query.sort_expression(), "id");
+    let query2 = TableQuery::parse(&table, "filter[phone]=%2B12025550143").unwrap();
+    let data = TableData::new(
+        vec![
+            Row::new(1)
+                .cell("id", Cell::new(1))
+                .cell("name", Cell::new("Alpha"))
+                .cell("phone", Cell::masked("•••• •• 4567")),
+        ],
+        query2.meta(1),
+    );
+    let json = to_json(&table.visible_data(&data).unwrap());
+    assert_eq!(
+        json["meta"]["ignored"],
+        json!([{"param": "filter[phone]", "reason": "masked"}])
+    );
+    assert_eq!(json["meta"]["filters"], json!({}));
+    let sent = to_json(&query.meta(3));
+    assert_eq!(
+        sent["ignored"],
+        json!([
+            {"param": "sort", "value": "-phone", "reason": "masked"},
+            {"param": "search[phone]", "reason": "masked"}
+        ])
+    );
+    // A table page with these rows serializes.
+    assert!(Page::table(table, data).to_props().is_ok());
+}
+
+#[test]
+fn dates() {
+    assert_eq!(Date::parse("2024-02-29").unwrap().to_string(), "2024-02-29");
+    assert!(Date::parse("2023-02-29").is_none());
+    assert!(Date::parse("1900-02-29").is_none());
+    assert!(Date::parse("2000-02-29").is_some());
+    assert!(Date::parse("0000-01-01").is_none());
+    assert!(Date::parse("2026-04-31").is_none());
+    assert!(Date::parse("2026-01-01") < Date::parse("2026-01-02"));
+}

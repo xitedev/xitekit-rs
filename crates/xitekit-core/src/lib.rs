@@ -53,12 +53,14 @@ mod dashboard;
 mod envelope;
 mod error;
 mod field;
+mod filter;
 mod form;
 mod layout;
 mod menu;
 mod money;
 pub mod number;
 mod page;
+mod query;
 mod search;
 mod serde_util;
 mod shared;
@@ -89,6 +91,7 @@ pub use error::{
     ErrorBody, ValidationError, forbidden, join_messages, not_found, validation_error,
 };
 pub use field::{BooleanVariant, Field, FieldType, InputType};
+pub use filter::{Filter, FilterShape, FilterState, FilterStrategy, FilterType, OptionsSource};
 pub use form::{
     Form, FormKind, FormMode, FormModel, FormPage, FormPreset, SaveResponse, SaveStatus,
     SavedModel, Submit, SubmitMethod,
@@ -101,6 +104,10 @@ pub use money::{
 pub use page::{
     InvalidPage, Page, PageErrors, PageSchema, PartialProps, XITEKIT_COMPONENT,
     XITEKIT_ERROR_COMPONENT,
+};
+pub use query::{
+    DEFAULT_PER_PAGE, Date, FilterInput, InvalidFilter, InvalidFilters, MAX_IGNORED,
+    MAX_LIST_ITEMS, MAX_QUERY_PAIRS, MAX_VALUE_CHARS, SortKey, TableQuery,
 };
 pub use search::{SearchMode, SearchNormalizer, SearchRelation, SearchSpec, SearchStrategy};
 pub use shared::{

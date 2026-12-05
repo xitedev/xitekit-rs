@@ -475,9 +475,20 @@ pub struct Range {
     pub to: Option<serde_json::Value>,
 }
 
-/// Typed filter state: scalar, list or range.
+impl Range {
+    /// A range from `from` to `to`; give at least one bound.
+    #[must_use]
+    pub fn new(from: Option<serde_json::Value>, to: Option<serde_json::Value>) -> Self {
+        Self { from, to }
+    }
+}
+
+/// Typed filter state (`filter.schema.json#/$defs/value`): scalar, non-empty list of
+/// scalars, or a range with at least one bound that is a string or a safe integer. Checked when
+/// serialized and read ([`FilterValue::problem`]).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(untagged)]
+// `remote = "Self"`: the derives become inherent functions wrapped by the checked impls below.
+#[serde(remote = "Self", untagged)]
 #[non_exhaustive]
 pub enum FilterValue {
     /// Scalar.
@@ -486,6 +497,64 @@ pub enum FilterValue {
     List(Vec<Scalar>),
     /// Range.
     Range(Range),
+}
+
+impl FilterValue {
+    /// Why this value breaks `filter.schema.json#/$defs/value`, if it does: an empty list, a
+    /// range without a bound, or a bound that is not a string or a safe integer.
+    #[must_use]
+    pub fn problem(&self) -> Option<String> {
+        match self {
+            Self::Scalar(_) => None,
+            Self::List(items) if items.is_empty() => {
+                Some("a filter value list needs at least one item".into())
+            }
+            Self::List(_) => None,
+            Self::Range(range) => {
+                if range.from.is_none() && range.to.is_none() {
+                    return Some("a filter range needs `from` or `to`".into());
+                }
+                [&range.from, &range.to]
+                    .into_iter()
+                    .flatten()
+                    .find(|bound| match bound {
+                        serde_json::Value::String(_) => false,
+                        serde_json::Value::Number(number) => !number
+                            .as_i64()
+                            .is_some_and(|int| SafeInt::new(int).is_some()),
+                        _ => true,
+                    })
+                    .map(|bound| {
+                        format!("filter range bound `{bound}` is not a string or safe integer")
+                    })
+            }
+        }
+    }
+}
+
+impl Serialize for FilterValue {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if let Some(problem) = self.problem() {
+            return Err(serde::ser::Error::custom(problem));
+        }
+        FilterValue::serialize(self, serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for FilterValue {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = FilterValue::deserialize(deserializer)?;
+        match value.problem() {
+            Some(problem) => Err(serde::de::Error::custom(problem)),
+            None => Ok(value),
+        }
+    }
+}
+
+impl From<Scalar> for FilterValue {
+    fn from(value: Scalar) -> Self {
+        Self::Scalar(value)
+    }
 }
 
 /// Effective search state; all keys always present.
