@@ -1,0 +1,87 @@
+{
+  "steps": [
+    {
+      "id": "default",
+      "method": "GET",
+      "url": "/items?sort=id"
+    },
+    {
+      "id": "cleared",
+      "method": "GET",
+      "url": "/items?sort=id&filter[status]="
+    },
+    {
+      "id": "explicit",
+      "method": "GET",
+      "url": "/items?sort=id&filter[status]=archived"
+    },
+    {
+      "id": "blank-range",
+      "method": "GET",
+      "url": "/items?sort=id&filter[updatedAt][from]=&filter[updatedAt][to]="
+    },
+    {
+      "id": "not-allowed",
+      "method": "GET",
+      "url": "/items?sort=id&filter[id]=1&filter[nope]=1"
+    },
+    {
+      "id": "text-trimmed",
+      "method": "GET",
+      "url": "/items?sort=id&filter[name]=%20Alpha%20"
+    },
+    {
+      "id": "control-char",
+      "method": "GET",
+      "url": "/items?sort=id&filter[name]=%00"
+    },
+    {
+      "id": "tab-blank",
+      "method": "GET",
+      "url": "/items?sort=id&filter[name]=%09"
+    },
+    {
+      "id": "tab-trimmed",
+      "method": "GET",
+      "url": "/items?sort=id&filter[name]=%09Alpha%0A"
+    },
+    {
+      "id": "nbsp-trimmed",
+      "method": "GET",
+      "url": "/items?sort=id&filter[name]=%C2%A0Alpha%E3%80%80"
+    },
+    {
+      "id": "control-inside",
+      "method": "GET",
+      "url": "/items?sort=id&filter[name]=Al%09pha"
+    },
+    {
+      "id": "per-page",
+      "method": "GET",
+      "url": "/items?sort=id&perPage=50"
+    },
+    {
+      "id": "per-page-not-offered",
+      "method": "GET",
+      "url": "/items?sort=id&perPage=7"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "bad-filter-visit",
+      "method": "GET",
+      "url": "/items?sort=id&filter[updatedAt][from]=2026-13-45"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true",
+        "X-Inertia-Partial-Component": "Xitekit",
+        "X-Inertia-Partial-Data": "data"
+      },
+      "id": "bad-filter-partial",
+      "method": "GET",
+      "url": "/items?sort=id&filter[updatedAt][from]=2026-13-45"
+    }
+  ]
+}

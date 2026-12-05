@@ -193,8 +193,17 @@ pub fn validation_error(key: impl Into<String>, message: impl Into<String>) -> V
 }
 
 /// An error bag key: the dotted paths of `validation-error.schema.json` (`email`, `name.uk`,
-/// `items.0.qty`), never brackets.
+/// `items.0.qty`), never brackets. The first segment may also hold `-` after its first
+/// character, so a command key such as `mark-paid` can carry a message (D40).
 pub(crate) fn is_error_key(key: &str) -> bool {
+    let first = |part: &str| {
+        part.bytes()
+            .next()
+            .is_some_and(|b| b.is_ascii_alphabetic() || b == b'_')
+            && part
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    };
     let identifier = |part: &str| {
         part.bytes()
             .next()
@@ -211,6 +220,6 @@ pub(crate) fn is_error_key(key: &str) -> bool {
             && (part.contains('-') == !region.is_empty())
     };
     let mut parts = key.split('.');
-    parts.next().is_some_and(identifier)
+    parts.next().is_some_and(first)
         && parts.all(|part| identifier(part) || index(part) || locale(part))
 }

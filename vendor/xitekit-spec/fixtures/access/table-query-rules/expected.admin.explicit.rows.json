@@ -1,0 +1,68 @@
+{
+  "meta": {
+    "filters": {
+      "status": "archived"
+    },
+    "ignored": [],
+    "lastPage": 1,
+    "page": 1,
+    "perPage": 25,
+    "search": {
+      "fields": {},
+      "strict": false,
+      "term": ""
+    },
+    "sort": "id",
+    "total": 2
+  },
+  "rows": [
+    {
+      "cells": {
+        "cost": {
+          "format": "money",
+          "formatted": "$0.99",
+          "v": {
+            "amount": "0.99",
+            "currency": "USD"
+          }
+        },
+        "id": {
+          "v": 4
+        },
+        "name": {
+          "v": "Delta Part"
+        },
+        "status": {
+          "color": "warning",
+          "text": "Archived",
+          "v": "archived"
+        }
+      },
+      "key": 4
+    },
+    {
+      "cells": {
+        "cost": {
+          "format": "money",
+          "formatted": "¥1,200",
+          "v": {
+            "amount": "1200",
+            "currency": "JPY"
+          }
+        },
+        "id": {
+          "v": 5
+        },
+        "name": {
+          "v": "Epsilon Kit"
+        },
+        "status": {
+          "color": "warning",
+          "text": "Archived",
+          "v": "archived"
+        }
+      },
+      "key": 5
+    }
+  ]
+}

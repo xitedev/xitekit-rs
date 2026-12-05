@@ -155,4 +155,4 @@ pub use table_data::{
 pub use rust_decimal::{self, Decimal};
 
 /// Spec version these types implement (`spec.lock`).
-pub const SPEC_VERSION: &str = "0.3.0-alpha.1";
+pub const SPEC_VERSION: &str = "0.3.0-alpha.2";

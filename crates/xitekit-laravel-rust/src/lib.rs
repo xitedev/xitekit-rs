@@ -207,8 +207,8 @@ pub fn invalid(error: &ValidationError) -> laravel::Error {
     input.into()
 }
 
-/// The invalid filter values of a table query, rendered `422` with the validation-error body
-/// for every client by [`table_query_errors`] (S9, Q7).
+/// The invalid filter values of a table query of a plain-JSON client, rendered `422` with the
+/// validation-error body by [`table_query_errors`] (S9, Q7, D48).
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub struct InvalidTableQuery(pub ValidationError);
@@ -229,15 +229,46 @@ impl From<xitekit_core::InvalidFilters> for InvalidTableQuery {
     }
 }
 
+/// The client class of a request (D48), read from its headers only, in this order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Client {
+    /// `X-Inertia: true`: a full Inertia visit or a partial reload.
+    Inertia,
+    /// Otherwise `X-Xitekit: 1` (D24): lazy widgets, actions and every other JSON call.
+    Json,
+    /// Otherwise: a browser navigation, a bookmark, a link opened in a new tab.
+    Document,
+}
+
+impl Client {
+    /// The class of `request`. "A JSON client" in D20, D22, D26 and D40 is [`Client::Json`].
+    #[must_use]
+    pub fn of(request: &Request) -> Self {
+        if request.header("x-inertia").map(str::trim) == Some("true") {
+            Self::Inertia
+        } else if request.header(XITEKIT_HEADER).map(str::trim) == Some("1") {
+            Self::Json
+        } else {
+            Self::Document
+        }
+    }
+}
+
 /// The table query of `request` (its raw query string), read against `table` as the actor
 /// sees it ([`xitekit_core::TableQuery::parse`]): page, page size, sort, search and typed
-/// filter values, with what was dropped in `ignored`.
+/// filter values (a filter's `default` applied when its parameter is missing, D36), with what
+/// was dropped in `ignored`.
 ///
-/// Invalid filter values fail with a `422` error ([`InvalidTableQuery`]). Register
-/// [`table_query_errors`] so it is answered with the validation-error body (`{errors:
-/// {"filter.status": [..]}}`) to Inertia visits and JSON clients alike: the renderer shows a
-/// 422 of a table visit above the rows, and laravel-rust's default for an Inertia visit is an
-/// HTML error page (`docs/laravel-rust-gaps.md`, gap 17).
+/// Invalid filter values are answered by client class (D48):
+///
+/// - a plain-JSON client ([`Client::Json`]) gets a `422` error ([`InvalidTableQuery`]);
+///   register [`table_query_errors`] so it is rendered as the validation-error body
+///   (`{errors: {"filter.status": [..]}}`);
+/// - an Inertia visit (full or partial) or a document request gets the query with each invalid
+///   filter dropped and [`TableQuery::invalid`](xitekit_core::TableQuery::invalid) set: render
+///   the page as usual and add [`Page::query_errors`](xitekit_core::Page::query_errors), so the
+///   messages go to `props.errors` of this response only (stateless, nothing is flashed).
 ///
 /// ```no_run
 /// use laravel::prelude::*;
@@ -247,19 +278,23 @@ impl From<xitekit_core::InvalidFilters> for InvalidTableQuery {
 ///     let table = Table::new("items");
 ///     let query = xitekit_laravel_rust::table_query(&request, &table)?;
 ///     let rows = Vec::new(); // load query.offset(), query.per_page, query.sort, query.filters
-///     Ok(xitekit_laravel_rust::render(Page::table(table, TableData::new(rows, query.meta(0)))))
+///     let page = Page::table(table, TableData::new(rows, query.meta(0))).query_errors(&query);
+///     Ok(xitekit_laravel_rust::render(page))
 /// }
 /// ```
 ///
 /// # Errors
 ///
-/// `422` ([`InvalidTableQuery`]) for invalid filter values.
+/// `422` ([`InvalidTableQuery`]) for invalid filter values of a plain-JSON client.
 pub fn table_query(
     request: &Request,
     table: &xitekit_core::Table,
 ) -> laravel::Result<xitekit_core::TableQuery> {
-    xitekit_core::TableQuery::parse(table, request.uri().query().unwrap_or_default())
-        .map_err(|error| laravel::Error::new(422, InvalidTableQuery::from(error)))
+    match xitekit_core::TableQuery::parse(table, request.uri().query().unwrap_or_default()) {
+        Ok(query) => Ok(query),
+        Err(error) if Client::of(request) != Client::Json => Ok(*error.query),
+        Err(error) => Err(laravel::Error::new(422, InvalidTableQuery::from(error))),
+    }
 }
 
 /// [`table_query`] for a lazy dashboard table widget: controls its `features` do not switch on
@@ -435,8 +470,9 @@ pub async fn reorder_request(
     serde_json::from_value(body).map_err(|_| invalid())
 }
 
-/// Register the rendering of [`InvalidTableQuery`]: `422` with the validation-error body for
-/// every request, Inertia visits included (spec S9, Q7).
+/// Register the rendering of [`InvalidTableQuery`]: `422` with the validation-error body (spec
+/// S9, Q7). [`table_query`] raises it for plain-JSON clients only (D48); the widget queries
+/// raise it for every client, since a lazy widget is always a plain-JSON call.
 pub fn table_query_errors(errors: &mut Errors) -> &mut Errors {
     errors.render(|error: &InvalidTableQuery, _request, _status| {
         Some((StatusCode::UNPROCESSABLE_ENTITY, Json(error.0.clone())).into_response())

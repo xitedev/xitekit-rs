@@ -1,0 +1,414 @@
+{
+  "steps": [
+    {
+      "bodyFile": "expected.admin.default.rows.json",
+      "id": "default",
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.admin.cleared.rows.json",
+      "id": "cleared",
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.admin.explicit.rows.json",
+      "id": "explicit",
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.admin.blank-range.rows.json",
+      "id": "blank-range",
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.admin.not-allowed.rows.json",
+      "id": "not-allowed",
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.admin.text-trimmed.rows.json",
+      "id": "text-trimmed",
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "errors": {
+          "filter.name": [
+            "Name: invalid value."
+          ]
+        }
+      },
+      "id": "control-char",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "bodyFile": "expected.admin.default.rows.json",
+      "id": "tab-blank",
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.admin.text-trimmed.rows.json",
+      "id": "tab-trimmed",
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.admin.text-trimmed.rows.json",
+      "id": "nbsp-trimmed",
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "errors": {
+          "filter.name": [
+            "Name: invalid value."
+          ]
+        }
+      },
+      "id": "control-inside",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "bodyFile": "expected.admin.per-page.rows.json",
+      "id": "per-page",
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.admin.per-page-not-offered.rows.json",
+      "id": "per-page-not-offered",
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "component": "Xitekit",
+        "props": {
+          "data": {
+            "meta": {
+              "filters": {
+                "status": "draft"
+              },
+              "ignored": [],
+              "lastPage": 1,
+              "page": 1,
+              "perPage": 25,
+              "search": {
+                "fields": {},
+                "strict": false,
+                "term": ""
+              },
+              "sort": "id",
+              "total": 3
+            },
+            "rows": [
+              {
+                "cells": {
+                  "cost": {
+                    "format": "money",
+                    "formatted": "$12.50",
+                    "v": {
+                      "amount": "12.50",
+                      "currency": "USD"
+                    }
+                  },
+                  "id": {
+                    "v": 1
+                  },
+                  "name": {
+                    "v": "Alpha Widget"
+                  },
+                  "status": {
+                    "color": "gray",
+                    "text": "Draft",
+                    "v": "draft"
+                  }
+                },
+                "key": 1
+              },
+              {
+                "cells": {
+                  "cost": {
+                    "format": "money",
+                    "formatted": "$5.25",
+                    "v": {
+                      "amount": "5.25",
+                      "currency": "USD"
+                    }
+                  },
+                  "id": {
+                    "v": 3
+                  },
+                  "name": {
+                    "v": "Gamma Tool"
+                  },
+                  "status": {
+                    "color": "gray",
+                    "text": "Draft",
+                    "v": "draft"
+                  }
+                },
+                "key": 3
+              },
+              {
+                "cells": {
+                  "cost": {
+                    "format": "money",
+                    "formatted": "€40.00",
+                    "v": {
+                      "amount": "40.00",
+                      "currency": "EUR"
+                    }
+                  },
+                  "id": {
+                    "v": 6
+                  },
+                  "name": {
+                    "v": "Zeta Set"
+                  },
+                  "status": {
+                    "color": "gray",
+                    "text": "Draft",
+                    "v": "draft"
+                  }
+                },
+                "key": 6
+              }
+            ]
+          },
+          "errors": {
+            "filter.updatedAt.from": "Updated: invalid value."
+          },
+          "schema": {
+            "$v": 1,
+            "actions": [],
+            "buttons": {
+              "global": [],
+              "row": []
+            },
+            "columns": [
+              {
+                "format": "id",
+                "name": "id",
+                "sortable": true,
+                "title": "ID",
+                "type": "text"
+              },
+              {
+                "filterable": true,
+                "name": "name",
+                "sortable": true,
+                "title": "Name",
+                "type": "text"
+              },
+              {
+                "filterable": true,
+                "name": "status",
+                "sortable": true,
+                "title": "Status",
+                "type": "badge"
+              },
+              {
+                "format": "money",
+                "name": "cost",
+                "sortable": true,
+                "title": "Cost",
+                "type": "text"
+              }
+            ],
+            "endpoint": "/_xk/table/items",
+            "filters": [
+              {
+                "default": "draft",
+                "name": "status",
+                "options": [
+                  {
+                    "label": "Draft",
+                    "value": "draft"
+                  },
+                  {
+                    "label": "Published",
+                    "value": "published"
+                  },
+                  {
+                    "label": "Archived",
+                    "value": "archived"
+                  }
+                ],
+                "strategy": "exact",
+                "title": "Status",
+                "type": "select"
+              },
+              {
+                "name": "name",
+                "strategy": "prefix",
+                "title": "Name",
+                "type": "text"
+              },
+              {
+                "name": "updatedAt",
+                "state": "range",
+                "strategy": "range",
+                "title": "Updated",
+                "type": "date_range"
+              }
+            ],
+            "id": "items",
+            "kind": "table",
+            "pagination": {
+              "perPage": 25,
+              "perPageOptions": [
+                25,
+                50
+              ]
+            },
+            "selectable": false,
+            "sort": {
+              "allowed": [
+                "id",
+                "name",
+                "status",
+                "cost"
+              ],
+              "default": "id"
+            },
+            "title": "Items"
+          },
+          "xk": {
+            "i18n": {},
+            "layout": {
+              "kind": "app"
+            },
+            "locale": "en",
+            "user": {
+              "id": 1,
+              "name": "Admin User"
+            }
+          }
+        },
+        "url": "/items?sort=id&filter[updatedAt][from]=2026-13-45",
+        "version": ""
+      },
+      "id": "bad-filter-visit",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "component": "Xitekit",
+        "props": {
+          "data": {
+            "meta": {
+              "filters": {
+                "status": "draft"
+              },
+              "ignored": [],
+              "lastPage": 1,
+              "page": 1,
+              "perPage": 25,
+              "search": {
+                "fields": {},
+                "strict": false,
+                "term": ""
+              },
+              "sort": "id",
+              "total": 3
+            },
+            "rows": [
+              {
+                "cells": {
+                  "cost": {
+                    "format": "money",
+                    "formatted": "$12.50",
+                    "v": {
+                      "amount": "12.50",
+                      "currency": "USD"
+                    }
+                  },
+                  "id": {
+                    "v": 1
+                  },
+                  "name": {
+                    "v": "Alpha Widget"
+                  },
+                  "status": {
+                    "color": "gray",
+                    "text": "Draft",
+                    "v": "draft"
+                  }
+                },
+                "key": 1
+              },
+              {
+                "cells": {
+                  "cost": {
+                    "format": "money",
+                    "formatted": "$5.25",
+                    "v": {
+                      "amount": "5.25",
+                      "currency": "USD"
+                    }
+                  },
+                  "id": {
+                    "v": 3
+                  },
+                  "name": {
+                    "v": "Gamma Tool"
+                  },
+                  "status": {
+                    "color": "gray",
+                    "text": "Draft",
+                    "v": "draft"
+                  }
+                },
+                "key": 3
+              },
+              {
+                "cells": {
+                  "cost": {
+                    "format": "money",
+                    "formatted": "€40.00",
+                    "v": {
+                      "amount": "40.00",
+                      "currency": "EUR"
+                    }
+                  },
+                  "id": {
+                    "v": 6
+                  },
+                  "name": {
+                    "v": "Zeta Set"
+                  },
+                  "status": {
+                    "color": "gray",
+                    "text": "Draft",
+                    "v": "draft"
+                  }
+                },
+                "key": 6
+              }
+            ]
+          },
+          "errors": {
+            "filter.updatedAt.from": "Updated: invalid value."
+          }
+        },
+        "url": "/items?sort=id&filter[updatedAt][from]=2026-13-45",
+        "version": ""
+      },
+      "id": "bad-filter-partial",
+      "schema": "page.schema.json",
+      "status": 200
+    }
+  ]
+}

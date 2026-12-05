@@ -1,0 +1,27 @@
+{
+  "$v": 1,
+  "resource": {
+    "key": "id",
+    "name": "items",
+    "table": "items"
+  },
+  "table": {
+    "columns": [
+      {
+        "name": "status",
+        "type": "badge"
+      }
+    ],
+    "endpoint": "/_xk/table/items",
+    "filters": [
+      {
+        "column": "status",
+        "default": [],
+        "name": "status",
+        "strategy": "exact",
+        "type": "select"
+      }
+    ],
+    "id": "items"
+  }
+}

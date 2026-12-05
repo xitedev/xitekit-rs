@@ -1,0 +1,88 @@
+{
+  "steps": [
+    {
+      "body": {
+        "key": 1,
+        "op": "up"
+      },
+      "headers": {
+        "Accept": "application/json"
+      },
+      "id": "no-header",
+      "method": "POST",
+      "url": "/_xk/table/items/reorder"
+    },
+    {
+      "body": {
+        "key": 1,
+        "op": "sideways"
+      },
+      "id": "unknown-op",
+      "method": "POST",
+      "url": "/_xk/table/items/reorder"
+    },
+    {
+      "body": {
+        "key": 1,
+        "keys": [
+          1,
+          2
+        ],
+        "op": "order"
+      },
+      "id": "key-and-keys",
+      "method": "POST",
+      "url": "/_xk/table/items/reorder"
+    },
+    {
+      "body": {
+        "keys": [
+          1
+        ],
+        "op": "order"
+      },
+      "id": "one-key",
+      "method": "POST",
+      "url": "/_xk/table/items/reorder"
+    },
+    {
+      "body": {
+        "keys": [
+          1,
+          "1"
+        ],
+        "op": "order"
+      },
+      "id": "same-row-twice",
+      "method": "POST",
+      "url": "/_xk/table/items/reorder"
+    },
+    {
+      "body": {
+        "key": "..",
+        "op": "up"
+      },
+      "id": "path-key",
+      "method": "POST",
+      "url": "/_xk/table/items/reorder"
+    },
+    {
+      "body": {
+        "key": 3,
+        "op": "sideways"
+      },
+      "id": "foreign-unknown-op",
+      "method": "POST",
+      "url": "/_xk/table/items/reorder"
+    },
+    {
+      "body": {
+        "key": 1,
+        "op": "up"
+      },
+      "id": "up-at-edge",
+      "method": "POST",
+      "url": "/_xk/table/items/reorder"
+    }
+  ]
+}

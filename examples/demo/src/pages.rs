@@ -332,7 +332,9 @@ pub async fn admin_items(
             Breadcrumb::new("Items"),
         ])
         .back(Back::new("/dashboard"));
-    Ok(render(Page::table(table, data).chrome(chrome)))
+    Ok(render(
+        Page::table(table, data).chrome(chrome).query_errors(&query),
+    ))
 }
 
 /// A demo item (synthetic).

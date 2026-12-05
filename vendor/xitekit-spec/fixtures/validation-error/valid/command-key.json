@@ -1,0 +1,7 @@
+{
+  "errors": {
+    "mark-paid": [
+      "Only open invoices can be marked as paid."
+    ]
+  }
+}

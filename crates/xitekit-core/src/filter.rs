@@ -411,7 +411,12 @@ impl Filter {
         self
     }
 
-    /// Default value shown by the client (not applied by [`crate::TableQuery`]).
+    /// Default value (D36): applied by [`crate::TableQuery`] when the query has no
+    /// `filter[name]` parameter of any shape, and reported in `meta.filters`; a blank
+    /// `filter[name]=` clears it. It must be a valid value of the filter, exactly as typed (one
+    /// of the option values, `true` / `false` for a boolean without options, a non-empty list
+    /// for a list filter, a range with a bound for a range): a table with an invalid default
+    /// fails to serialize.
     #[must_use]
     pub fn default_value(mut self, value: FilterValue) -> Self {
         self.default = Some(value);
@@ -526,6 +531,15 @@ impl Serialize for Filter {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         if let Some(problem) = self.problem() {
             return Err(serde::ser::Error::custom(problem));
+        }
+        // D36: a `default` the filter could not read from the query string is a server
+        // error, checked where the schema is built. A reader does not check it (a renderer
+        // may ignore such a default), so deserializing accepts it.
+        if self.default.is_some() && crate::query::default_input(self).is_none() {
+            return Err(serde::ser::Error::custom(format!(
+                "filter `{}`: `default` is not a valid value of this filter (D36)",
+                self.name
+            )));
         }
         Filter::serialize(self, serializer)
     }

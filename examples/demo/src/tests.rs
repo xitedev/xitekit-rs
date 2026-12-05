@@ -762,9 +762,19 @@ async fn the_items_table_applies_its_query_and_reports_the_rest() {
         "&perPage=%2B25&perPage=0"
     ))
     .await;
-    // The table offers page sizes, so a size it does not offer is the default (not reported).
+    // The table offers page sizes, so a size it does not offer is the table's size, and each
+    // one is reported as `not_allowed` with its value (D42).
     assert_eq!(sizes["meta"]["perPage"], 25);
-    assert_eq!(sizes["meta"]["ignored"], json!([]));
+    assert_eq!(
+        sizes["meta"]["ignored"],
+        json!([
+            {"param": "perPage", "value": "9007199254740992", "reason": "not_allowed"},
+            {"param": "perPage", "value": "18446744073709551615", "reason": "not_allowed"},
+            {"param": "perPage", "value": "18446744073709551616", "reason": "not_allowed"},
+            {"param": "perPage", "value": "+25", "reason": "not_allowed"},
+            {"param": "perPage", "value": "0", "reason": "not_allowed"},
+        ])
+    );
     let ten = data("perPage=10").await;
     assert_eq!(
         (
@@ -1240,11 +1250,11 @@ fn demo_switches_and_throttle_texts() {
     );
 }
 
-/// Gaps 1, 7, 8: the items table's filters apply typed values (200), an invalid filter value is
-/// 422 with the Q7 key for Inertia visits and JSON clients alike (S9), and the viewer still
-/// gets 403 first.
+/// Gaps 1, 7, 8: the items table's filters apply typed values (200); an invalid filter value is
+/// 422 with the Q7 key for a plain-JSON client (S9) and the page with the message in
+/// `props.errors` for an Inertia visit (D48); the viewer still gets 403 first.
 #[laravel::test]
-async fn the_items_table_filters_and_answers_invalid_values_with_422() {
+async fn the_items_table_filters_and_answers_invalid_values() {
     let app = demo();
     let admin = user(&app, 1).await;
     let viewer = user(&app, 2).await;
@@ -1305,18 +1315,39 @@ async fn the_items_table_filters_and_answers_invalid_values_with_422() {
         ),
     ] {
         let body = json!({"errors": {key: [message]}});
-        // A partial reload of the table (Inertia) and a JSON client get the same 422.
+        // D48: a partial reload of the table (Inertia) gets the page, the invalid filter
+        // dropped and its message in `props.errors`, never a 422.
         let inertia = inertia_headers(app.get(uri(query)))
             .acting_as(&admin)
             .header("X-Inertia-Partial-Component", "Xitekit")
             .header("X-Inertia-Partial-Data", "data")
             .await;
-        inertia.assert_status(422).assert_exact_json(body.clone());
-        assert!(inertia.headers().get("x-inertia").is_none());
+        inertia.assert_ok();
+        let page = inertia.json();
+        support::assert_valid("page", None, &page);
+        assert_eq!(page["props"]["errors"], json!({key: message}), "{query}");
+        assert_eq!(
+            page["props"]["data"]["meta"]["filters"],
+            json!({}),
+            "{query}"
+        );
+        // A full visit too.
+        let full = inertia_headers(app.get(uri(query))).acting_as(&admin).await;
+        full.assert_ok();
+        let page = full.json();
+        support::assert_valid("page", None, &page);
+        assert_eq!(page["props"]["errors"], json!({key: message}), "{query}");
+        // The next visit without the bad value has no errors (stateless).
+        let clean = inertia_headers(app.get(crate::pages::ITEMS_PAGE))
+            .acting_as(&admin)
+            .await;
+        assert_eq!(clean.json()["props"]["errors"], json!({}));
+        // A plain-JSON client (`X-Xitekit: 1`) keeps the 422 of S9.
         let json_client = app
             .get(uri(query))
             .acting_as(&admin)
             .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
             .await;
         json_client.assert_status(422).assert_exact_json(body);
         support::assert_valid("validation-error", None, &json_client.json());
