@@ -15,7 +15,7 @@ use laravel::validation::Valid;
 use laravel::view::Html;
 use serde_json::{Value, json};
 use xitekit_core::{
-    Column, Layout, Page, ReorderRequest, Row, SharedProps, Table, TableData, TableMeta,
+    Column, Field, Layout, Page, ReorderRequest, Row, SharedProps, Table, TableData, TableMeta,
     ValidationError, auth,
 };
 use xitekit_laravel_rust::{FormValues, PageForm};
@@ -135,6 +135,20 @@ fn routes(route: &mut Router) {
     route.get("/flagged", async || {
         let page = Page::table(items(), rows())
             .errors([("filter.status".to_owned(), "Pick a status.".to_owned())].into());
+        xitekit_laravel_rust::render(page)
+    });
+    route.get("/contact", async || {
+        // An error under a field that is not sent (gated off) never reaches the client.
+        let form = xitekit_core::Form::new("contact", "/_xk/form/contact")
+            .field(Field::text("name").label("Name"))
+            .field(Field::text("secret").label("Secret").visible_if(false));
+        let page = Page::form(form).errors(
+            [
+                ("name".to_owned(), "The name is wrong.".to_owned()),
+                ("secret".to_owned(), "SECRET".to_owned()),
+            ]
+            .into(),
+        );
         xitekit_laravel_rust::render(page)
     });
     route
@@ -259,6 +273,19 @@ async fn every_inertia_answer_carries_errors_d33() {
         json!({"filter.status": "Pick a status."})
     );
     support::assert_valid("page", None, &reload);
+
+    // Hidden = absent: the bag as sent leaves out the keys of fields that are not sent, on a
+    // full visit and on a partial reload of the bag.
+    for answer in [
+        inertia(app.get("/contact")).await.json(),
+        partial(app.get("/contact"), "errors").await.json(),
+    ] {
+        assert_eq!(
+            answer["props"]["errors"],
+            json!({"name": "The name is wrong."})
+        );
+        assert!(!answer.to_string().contains("SECRET"), "{answer}");
+    }
 
     // The bag of a failed submit (303, D20) arrives in the next visit, a partial reload too.
     let failed = inertia(app.post("/_xk/form/items"))
