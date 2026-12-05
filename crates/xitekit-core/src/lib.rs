@@ -1,5 +1,5 @@
 //! Serde types and fluent builders for the [xitekit](https://github.com/xitedev/xitekit-spec)
-//! JSON contract, pinned to spec `0.5.0-alpha.2` at commit `11b4324` on the spec's `main`
+//! JSON contract, pinned to spec `0.5.0-alpha.3` at commit `2d2743e` on the spec's `main`
 //! (see `spec.lock`).
 //!
 //! The crate has no web-framework dependency. It covers what a backend needs first:
@@ -102,7 +102,8 @@ pub use error::{
     ErrorBody, ValidationError, forbidden, join_messages, not_found, validation_error,
 };
 pub use field::{
-    BooleanVariant, Bound, DateMode, Field, FieldType, InputType, MarkdownEditType, MarkdownPreview,
+    BooleanVariant, Bound, DateMode, Field, FieldType, InputType, MAX_STRING_LIST_ITEM,
+    MAX_STRING_LIST_ITEMS, MarkdownEditType, MarkdownPreview,
 };
 pub use filter::{
     Filter, FilterEnum, FilterShape, FilterState, FilterStrategy, FilterType, OptionsSource,
@@ -164,4 +165,4 @@ pub use table_data::{
 pub use rust_decimal::{self, Decimal};
 
 /// Spec version these types implement (`spec.lock`).
-pub const SPEC_VERSION: &str = "0.5.0-alpha.2";
+pub const SPEC_VERSION: &str = "0.5.0-alpha.3";

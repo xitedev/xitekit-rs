@@ -5,7 +5,7 @@ Rust backend for xitekit: table and form builder for Laravel for Rust and Inerti
 Status: pre-alpha. The crates are not stable and are not published (`publish = false`); use them
 as git dependencies pinned to a commit.
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.5.0-alpha.2`, pinned in
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.5.0-alpha.3`, pinned in
   [`spec.lock`](spec.lock) to commit `0ba3a22` on the spec's `main` (decisions D35–D57).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
@@ -577,6 +577,13 @@ Editors, uploads and components: `Field::rich_text`, `Field::markdown`, `Field::
 `Field::file(name, accept)` (`existing` media, `maxSize`), `Field::media_gallery(name,
 collection)` and `Field::component(name, "ColorPicker")` with JSON `props`.
 
+Lists of texts (D60): `Field::tags(name)` (`suggestions`, `only_suggestions()` for
+`allowCreate: false`, `max_items`) and `Field::text_list(name)`. Their value is an array of
+strings: clean a submitted one with `field.string_list(values.get(name))?`, which trims each
+item, drops empty ones and `tags` duplicates, reads `null` as `[]`, and gives the 422 errors
+under `<name>` (not a list, more than 1000 items, more than `maxItems`) and `<name>.<index>`
+(not a string, a control character, more than 255 characters, not a suggestion).
+
 ### Column types
 
 Besides `text`, `badge`, `link`, `actions`, `checkbox` and `drag_handle`: `Column::relation`
@@ -843,8 +850,7 @@ and money amounts allow longer strings (up to 40 characters), so a longer one, s
   selection, bulk runs and reveal have request types and parsers ([D34](#reorder-d34),
   [above](#selection-bulk-actions-and-reveal)), not endpoints: moving, selecting, running and
   auditing stay the application's. A selection does not remember the filters `all` ran under.
-- Field types `tags` and `text_list` (provisional in the spec, Q18). Reading them fails
-  instead of dropping keys. The `file` upload endpoint (`POST {endpoint}/upload/{name}`) has no
+- The `file` upload endpoint (`POST {endpoint}/upload/{name}`) has no
   helper yet: the application answers it.
 - Fractional bounds of `text` number inputs (see above).
 - String patterns and lengths the types leave to the schema: color and icon tokens, field

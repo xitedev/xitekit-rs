@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.5.0-alpha.2/schema/field.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.5.0-alpha.3/schema/field.schema.json",
   "title": "Field",
   "description": "Field primitive (FieldSpec, §4.1, §8.12, §8.15). `type` selects the registered client component. A field the actor may not see is absent from the form; a view-only field is `readonly: true`; a masked field carries the mask string in `values` and any value sent for it is ignored on save (§6a.6). `visible: false` (the result of displayIf) means the field is neither validated nor saved.",
   "oneOf": [
@@ -838,7 +838,7 @@
     },
     "tags": {
       "title": "TagsField",
-      "description": "Provisional (marked ⚠ in §4.1). Value is an array of strings.",
+      "description": "Free-form labels (D60). The value is a JSON array of strings (`#/$defs/stringListValue`), never a joined string; `[]` when empty, never `null`. The server trims each item (Unicode White_Space, as D37), drops empty items and exact duplicates (the first occurrence wins) and keeps the order sent. With `allowCreate: false` every item MUST be one of `suggestions` (compared after the trim, exactly); without it, or with `true`, any item is accepted and `suggestions` are only offered. More than `maxItems` items after cleaning is 422 under `<name>`; an invalid item is 422 under `<name>.<index>`, the index as sent.",
       "type": "object",
       "allOf": [
         {
@@ -853,10 +853,12 @@
           "type": "array",
           "items": {
             "type": "string"
-          }
+          },
+          "description": "Labels offered while typing, in display order. A server SHOULD send them unique, not empty and at most 255 characters each (not machine-checked: it would reject fields that validated before)."
         },
         "allowCreate": {
-          "type": "boolean"
+          "type": "boolean",
+          "description": "`false`: only labels in `suggestions` are accepted. Absent or `true`: any label is accepted."
         },
         "maxItems": {
           "type": "integer",
@@ -867,7 +869,7 @@
     },
     "textList": {
       "title": "TextListField",
-      "description": "Provisional (marked ⚠ in §4.1). Value is an ordered array of strings.",
+      "description": "An ordered list of short texts (D60), e.g. aliases. The value is a JSON array of strings (`#/$defs/stringListValue`); `[]` when empty, never `null`. The server trims each item (as D37) and drops empty items; duplicates are kept and the order is significant. More than `maxItems` items after cleaning is 422 under `<name>`; an invalid item is 422 under `<name>.<index>`, the index as sent.",
       "type": "object",
       "allOf": [
         {
@@ -912,6 +914,16 @@
         }
       },
       "unevaluatedProperties": false
+    },
+    "stringListValue": {
+      "title": "StringListValue",
+      "description": "Cleaned form value of a `tags` or `text_list` field (D60): an array of strings, each at most 255 code points after the trim; at most 1000 items per value (more is 422 under `<name>`; a field's `maxItems` is the user-facing limit). Not wired into `form.schema.json` `values`. A joined string (`\"a,b\"`) and `null` are invalid here; a server reads a client's `null` as `[]`.",
+      "type": "array",
+      "maxItems": 1000,
+      "items": {
+        "type": "string",
+        "maxLength": 255
+      }
     }
   }
 }

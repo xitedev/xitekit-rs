@@ -3903,3 +3903,65 @@ fn stack_children_follow_their_own_gates() {
     assert_eq!(props["schema"]["columns"].as_array().unwrap().len(), 1);
     assert!(props["data"]["rows"][0]["cells"].get("cost").is_none());
 }
+
+/// D60: `tags` and `text_list` fields and the cleaning of their values.
+#[test]
+fn string_list_fields_follow_d60() {
+    use xitekit_core::MAX_STRING_LIST_ITEMS;
+
+    let closed = Field::tags("status_labels")
+        .suggestions(["urgent", "vip"])
+        .only_suggestions()
+        .max_items(3);
+    assert_eq!(to_json(&closed), fixture("field/valid/tags-closed.json"));
+    assert_valid("field", None, &to_json(&Field::text_list("aliases")));
+    assert_eq!(Field::tags("t").empty_value(), json!([]));
+    for refused in [
+        Field::text_list("aliases").suggestions(["a"]),
+        Field::text("t").max_items(2),
+        Field::tags("t").max_items(0),
+    ] {
+        assert!(serde_json::to_value(&refused).is_err(), "{refused:?}");
+    }
+
+    let tags = Field::tags("labels");
+    let clean = |field: &Field, value: Value| field.string_list(Some(&value));
+    let cleaned = clean(&tags, json!([" new ", "", "  ", "sale", "new", "New"])).unwrap();
+    assert_eq!(cleaned, ["new", "sale", "New"]);
+    assert_valid("field", Some("stringListValue"), &json!(cleaned));
+    assert_eq!(
+        clean(&Field::text_list("aliases"), json!(["a", "a", " b"])).unwrap(),
+        ["a", "a", "b"]
+    );
+    assert!(tags.string_list(None).unwrap().is_empty());
+    assert!(clean(&tags, Value::Null).unwrap().is_empty());
+
+    let keys = |result: Result<Vec<String>, xitekit_core::ValidationError>| -> Vec<String> {
+        result.unwrap_err().errors.into_keys().collect()
+    };
+    assert_eq!(keys(clean(&tags, json!("a,b"))), ["labels"]);
+    let long = "x".repeat(256);
+    assert_eq!(
+        keys(clean(&tags, json!(["ok", 5, "a\u{0}b", long, {"v": 1}]))),
+        ["labels.1", "labels.2", "labels.3", "labels.4"]
+    );
+    assert!(clean(&tags, json!([format!("  {}  ", "x".repeat(255))])).is_ok());
+    let too_many: Vec<&str> = vec!["a"; MAX_STRING_LIST_ITEMS + 1];
+    assert_eq!(keys(clean(&tags, json!(too_many))), ["labels"]);
+    // `maxItems` counts after cleaning.
+    let capped = Field::tags("labels").max_items(2);
+    assert!(clean(&capped, json!(["a", "a", "b", ""])).is_ok());
+    assert_eq!(keys(clean(&capped, json!(["a", "b", "c"]))), ["labels"]);
+    // `allowCreate: false` takes suggestions only, compared after the trim; none offered
+    // rejects every item.
+    assert_eq!(
+        clean(&closed, json!([" vip ", "urgent"])).unwrap(),
+        ["vip", "urgent"]
+    );
+    assert_eq!(
+        keys(clean(&closed, json!(["vip", "VIP"]))),
+        ["status_labels.1"]
+    );
+    let none = Field::tags("t").only_suggestions();
+    assert_eq!(keys(clean(&none, json!(["a"]))), ["t.0"]);
+}

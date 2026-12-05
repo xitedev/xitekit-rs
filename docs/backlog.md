@@ -8,16 +8,16 @@ Related repositories: [xitekit-spec](https://github.com/xitedev/xitekit-spec), [
 
 | Pin | Value |
 | --- | --- |
-| Pinned spec | `0.5.0-alpha.2` at `11b4324abf7e911f11029902e3265580a1a8decd` (`spec.lock`, D35–D59) |
+| Pinned spec | `0.5.0-alpha.3` at `2d2743e8103ca8798517c119cd9e9ffb8d6b6ffc` (`spec.lock`, D35–D60) |
 | Toolchain | Edition 2024, MSRV 1.99, laravel-rust 0.2 |
 
 Done: RS-1..RS-5 (XIT-079), RS-7 (XIT-084), RS-6 (XIT-086: the repin onto D35–D53), the
 repin onto 0.5.0-alpha.0 with detail pages and typed and lazy stats (XIT-095, D54–D57; see
 `CHANGELOG.md`), RS-8 field types `async_select`, `datetime`, `time`, `money`, `phone`
 (XIT-089), RS-8 column types `relation`, `media`, `stack`, `component` and field types
-`rich_text`, `markdown`, `key_value`, `file`, `media_gallery`, `component` (XIT-092). the repin
-onto 0.5.0-alpha.2 with D58 options values and D59 modal load and save (XIT-098). Next:
-`tags` / `text_list` once spec Q18 settles. Re-read `origin/main` and the pinned vendor before starting.
+`rich_text`, `markdown`, `key_value`, `file`, `media_gallery`, `component` (XIT-092), the repin
+onto 0.5.0-alpha.2 with D58 options values and D59 modal load and save (XIT-098), RS-8
+`tags` / `text_list` on spec 0.5.0-alpha.3 (XIT-111, D60). RS-8 is complete. Re-read `origin/main` and the pinned vendor before starting.
 
 ## How to run a task
 
@@ -73,7 +73,7 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-5 | Document `PageForm::on_throttle` against D27 (`email` on `auth.*`) | P1 | None | Now |
 | RS-6 | Repin to D35+ and implement the library side | P0 | XIT-077 merged | Done (XIT-086) |
 | RS-7 | Protocol helpers for selection, bulk actions, and reveal | P2 | Spec already has the shapes. D35+ may refine statuses; follow the merged rule if it has landed. | Now (or after RS-6) |
-| RS-8 | Remaining field and column types | P2 | Some field types wait on later spec work (`tags` / `text_list` = Q18) | Now |
+| RS-8 | Remaining field and column types | P2 | Done (XIT-089, XIT-092, XIT-111) | Done |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 now; RS-6 after the spec). **P1** is documentation. **P2** can wait.
 
