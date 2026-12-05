@@ -3513,8 +3513,8 @@ fn auth_pages_need_the_auth_layout() {
     assert!(profile.to_props().is_ok());
 }
 
-/// Partial reloads carry `data` and/or `errors`, nothing else, and the rows still leave out
-/// hidden columns.
+/// Partial reloads carry `data` and/or `errors`, nothing else, `errors` always (D33), and the
+/// rows still leave out hidden columns.
 #[test]
 fn partial_reloads_carry_data_and_errors_only() {
     use xitekit_core::PartialProps;
@@ -3541,7 +3541,9 @@ fn partial_reloads_carry_data_and_errors_only() {
         .errors([("name".to_owned(), "Bad.".to_owned())].into());
     let partial = to_json(&page.partial(&["data"]).unwrap());
     assert!(!partial.to_string().contains("SECRET"), "{partial}");
-    assert_eq!(partial.as_object().unwrap().len(), 1);
+    // D33: the error bag goes with every partial reload, whatever `only` names.
+    assert_eq!(partial.as_object().unwrap().len(), 2);
+    assert_eq!(partial["errors"], json!({"name": "Bad."}));
     let envelope = json!({"component": "Xitekit", "props": partial, "url": "/admin/items",
                           "version": "1"});
     assert_valid("page", None, &envelope);

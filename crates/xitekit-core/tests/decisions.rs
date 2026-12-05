@@ -4,10 +4,12 @@
 
 mod support;
 
+use rust_decimal::Decimal;
 use serde_json::{Value, json};
 use support::{assert_valid, read_json, spec_dir};
 use xitekit_core::{
-    ErrorBody, Field, Filter, Form, Layout, Page, PageErrors, SharedProps, Table, TableQuery, auth,
+    Cell, Currency, ErrorBody, Field, Filter, Form, Layout, Money, Page, PageErrors, PartialProps,
+    Row, SharedProps, Table, TableData, TableQuery, auth,
 };
 
 fn fixture(rel: &str) -> Value {
@@ -363,4 +365,95 @@ fn boolean_filters_follow_d32() {
         assert_valid("validation-error", None, &body);
         assert!(body["errors"][key].is_array(), "{query}: {body}");
     }
+}
+
+/// D33: a partial reload with `only: ["data"]` carries `errors` too, `{}` without errors: the
+/// table page of the spec reloaded is `page/valid/partial-data-with-errors.json`.
+#[test]
+fn partial_reload_of_data_carries_errors_d33() {
+    let expected = fixture("page/valid/partial-data-with-errors.json");
+    let table: Table =
+        serde_json::from_value(fixture("page/valid/table.json")["props"]["schema"].clone())
+            .unwrap();
+    let usd = Currency::new("USD").unwrap();
+    let money = |amount: &str, currency: Currency| {
+        Money::new(amount.parse::<Decimal>().unwrap(), currency).unwrap()
+    };
+    let status = |value: &str, text: &str, color: &str| Cell::new(value).text(text).color(color);
+    let row = |key: i64, name: &str, status: Cell, cost: Money, formatted: &str| {
+        Row::new(key)
+            .cell("cost", Cell::money(cost, formatted))
+            .cell("id", Cell::new(key))
+            .cell("name", Cell::new(name))
+            .cell("status", status)
+    };
+    let rows = vec![
+        row(
+            1,
+            "Alpha Widget",
+            status("draft", "Draft", "gray"),
+            money("12.50", usd.clone()),
+            "$12.50",
+        ),
+        row(
+            2,
+            "Beta Gadget",
+            status("published", "Published", "success"),
+            money("99.00", usd.clone()),
+            "$99.00",
+        ),
+        row(
+            3,
+            "Gamma Tool",
+            status("draft", "Draft", "gray"),
+            money("5.25", usd.clone()),
+            "$5.25",
+        ),
+        row(
+            4,
+            "Delta Part",
+            status("archived", "Archived", "warning"),
+            money("0.99", usd),
+            "$0.99",
+        ),
+        row(
+            5,
+            "Epsilon Kit",
+            status("archived", "Archived", "warning"),
+            money("1200", Currency::new("JPY").unwrap()),
+            "¥1,200",
+        ),
+        row(
+            6,
+            "Zeta Set",
+            status("draft", "Draft", "gray"),
+            money("40.00", Currency::new("EUR").unwrap()),
+            "€40.00",
+        ),
+    ];
+    let query = TableQuery::parse(&table, "filter[team_id]=3").unwrap();
+    let page = Page::table(table, TableData::new(rows, query.meta(6)));
+    let partial = page.partial(&["data"]).unwrap();
+    let props = match to_json(&partial) {
+        Value::Object(props) => props,
+        other => panic!("{other}"),
+    };
+    let built = envelope(&page, props, "/items");
+    assert_eq!(built, expected);
+    assert_valid("page", None, &built);
+    assert_valid("page", Some("partialProps"), &built["props"]);
+
+    // A real bag is sent as it is; asking for `errors` alone gives the bag alone.
+    let page = page.errors([("filter.status".to_owned(), "Bad.".to_owned())].into());
+    let partial = to_json(&page.partial(&["data"]).unwrap());
+    assert_eq!(partial["errors"], json!({"filter.status": "Bad."}));
+    let errors = to_json(&page.partial(&["errors"]).unwrap());
+    assert_eq!(errors, json!({"errors": {"filter.status": "Bad."}}));
+    // `partial-data.json` (no `errors`) is still read.
+    let without: PartialProps =
+        serde_json::from_value(fixture("page/valid/partial-data.json")["props"].clone()).unwrap();
+    assert!(without.errors().is_none());
+    // Nothing to reload, or `data` of a page without rows: refused.
+    assert!(page.partial(&[]).is_err());
+    assert!(Page::form(auth::login()).partial(&["data"]).is_err());
 }
