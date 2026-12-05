@@ -56,6 +56,10 @@ wire_enum! {
         MediaGallery = "media_gallery",
         /// A registered client component with JSON props.
         Component = "component",
+        /// Labels: an array of unique strings (D60).
+        Tags = "tags",
+        /// Ordered short texts: an array of strings (D60).
+        TextList = "text_list",
     }
 }
 
@@ -478,6 +482,15 @@ pub struct Field {
     /// `component`: JSON props.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub props: Option<serde_json::Map<String, serde_json::Value>>,
+    /// `tags`: labels offered; with `allowCreate: false` the only ones accepted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suggestions: Option<Vec<String>>,
+    /// `tags`: whether labels outside `suggestions` are accepted (default `true`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allow_create: Option<bool>,
+    /// `tags`, `text_list`: most items, at least 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_items: Option<u32>,
 
     #[serde(skip)]
     gate: Gate,
@@ -705,8 +718,20 @@ impl Field {
                 accept.escape_debug()
             ));
         }
-        if self.max_size == Some(0) || self.max_files == Some(0) {
-            return Some("`maxSize` and `maxFiles` are at least 1".into());
+        let tags = self.field_type == FieldType::Tags;
+        if !tags && (self.suggestions.is_some() || self.allow_create.is_some()) {
+            return Some("`suggestions` and `allowCreate` belong to a `tags` field".into());
+        }
+        if self.add_label.is_some()
+            && !matches!(self.field_type, FieldType::KeyValue | FieldType::TextList)
+        {
+            return Some("`addLabel` belongs to a `key_value` or `text_list` field".into());
+        }
+        if self.max_items.is_some() && !tags && self.field_type != FieldType::TextList {
+            return Some("`maxItems` belongs to a `tags` or `text_list` field".into());
+        }
+        if self.max_size == Some(0) || self.max_files == Some(0) || self.max_items == Some(0) {
+            return Some("`maxSize`, `maxFiles` and `maxItems` are at least 1".into());
         }
         if let Some(collection) = self
             .collection
@@ -846,6 +871,9 @@ impl Field {
             max_files: None,
             component: None,
             props: None,
+            suggestions: None,
+            allow_create: None,
+            max_items: None,
             gate: Gate::default(),
         }
     }
@@ -1062,6 +1090,128 @@ impl Field {
         self
     }
 
+    /// `tags` field; any label is accepted unless [`Field::only_suggestions`].
+    pub fn tags(name: impl Into<String>) -> Self {
+        Self::new(FieldType::Tags, name)
+    }
+
+    /// `text_list` field.
+    pub fn text_list(name: impl Into<String>) -> Self {
+        Self::new(FieldType::TextList, name)
+    }
+
+    /// `tags`: labels offered.
+    #[must_use]
+    pub fn suggestions<I, S>(mut self, suggestions: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.suggestions = Some(suggestions.into_iter().map(Into::into).collect());
+        self
+    }
+
+    /// `tags`: accept only labels in `suggestions` (`allowCreate: false`).
+    #[must_use]
+    pub fn only_suggestions(mut self) -> Self {
+        self.allow_create = Some(false);
+        self
+    }
+
+    /// `tags`, `text_list`: most items.
+    #[must_use]
+    pub fn max_items(mut self, max_items: u32) -> Self {
+        self.max_items = Some(max_items);
+        self
+    }
+
+    /// Cleans the submitted value of a `tags` or `text_list` field as D60 says, or gives the
+    /// 422 errors: `null` or absent is `[]`; each item is trimmed of Unicode White_Space,
+    /// empty items are dropped, and `tags` drops exact duplicates (the first wins). Under
+    /// `<name>`: a value that is not an array, more than [`MAX_STRING_LIST_ITEMS`] items as sent,
+    /// more than `maxItems` after cleaning. Under `<name>.<index>` (the index as sent): an item
+    /// that is not a string, holds a control character, is longer than 255 code points after
+    /// the trim, or is not a suggestion of a `tags` field with `allowCreate: false` (compared
+    /// exactly and case-sensitively with the trimmed item). Meant for `tags` and `text_list`
+    /// fields: on another type it cleans as `text_list` does.
+    ///
+    /// ```
+    /// use serde_json::json;
+    /// use xitekit_core::Field;
+    ///
+    /// let tags = Field::tags("labels");
+    /// let value = json!([" new ", "", "sale", "new"]);
+    /// assert_eq!(tags.string_list(Some(&value)).unwrap(), ["new", "sale"]);
+    /// let closed = Field::tags("labels").suggestions(["vip"]).only_suggestions();
+    /// let errors = closed.string_list(Some(&json!(["vip", "x"]))).unwrap_err();
+    /// assert!(errors.errors.contains_key("labels.1"));
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// The [`ValidationError`](crate::ValidationError) to answer as a 422.
+    pub fn string_list(
+        &self,
+        value: Option<&serde_json::Value>,
+    ) -> Result<Vec<String>, crate::ValidationError> {
+        let name = &self.name;
+        let items = match value {
+            None | Some(serde_json::Value::Null) => return Ok(vec![]),
+            Some(serde_json::Value::Array(items)) => items,
+            Some(_) => {
+                return Err(crate::validation_error(
+                    name.clone(),
+                    "Must be a list of texts.",
+                ));
+            }
+        };
+        if items.len() > MAX_STRING_LIST_ITEMS {
+            return Err(crate::validation_error(
+                name.clone(),
+                format!("At most {MAX_STRING_LIST_ITEMS} items."),
+            ));
+        }
+        let closed = self.field_type == FieldType::Tags && self.allow_create == Some(false);
+        let suggested = |item: &str| {
+            self.suggestions
+                .iter()
+                .flatten()
+                .any(|suggestion| suggestion == item)
+        };
+        let mut errors = crate::ValidationError::new();
+        let mut cleaned: Vec<String> = Vec::with_capacity(items.len());
+        for (index, item) in items.iter().enumerate() {
+            let key = format!("{name}.{index}");
+            let Some(text) = item.as_str() else {
+                errors = errors.error(key, "Must be a text.");
+                continue;
+            };
+            let text = text.trim();
+            if text.chars().any(char::is_control) {
+                errors = errors.error(key, "Must not hold control characters.");
+            } else if text.chars().count() > MAX_STRING_LIST_ITEM {
+                errors = errors.error(key, format!("At most {MAX_STRING_LIST_ITEM} characters."));
+            } else if text.is_empty() {
+            } else if closed && !suggested(text) {
+                errors = errors.error(key, "Is not one of the offered labels.");
+            } else if self.field_type != FieldType::Tags || !cleaned.iter().any(|seen| seen == text)
+            {
+                cleaned.push(text.to_owned());
+            }
+        }
+        if let Some(max) = self.max_items
+            && cleaned.len() > usize::try_from(max).unwrap_or(usize::MAX)
+        {
+            let noun = if max == 1 { "item" } else { "items" };
+            errors = errors.error(name.clone(), format!("At most {max} {noun}."));
+        }
+        if errors.is_empty() {
+            Ok(cleaned)
+        } else {
+            Err(errors)
+        }
+    }
+
     /// `component`: JSON props.
     #[must_use]
     pub fn props(mut self, props: serde_json::Map<String, serde_json::Value>) -> Self {
@@ -1238,7 +1388,9 @@ impl Field {
             FieldType::AsyncSelect | FieldType::File if self.multiple == Some(true) => {
                 serde_json::Value::Array(vec![])
             }
-            FieldType::MediaGallery => serde_json::Value::Array(vec![]),
+            FieldType::MediaGallery | FieldType::Tags | FieldType::TextList => {
+                serde_json::Value::Array(vec![])
+            }
             FieldType::KeyValue => serde_json::Value::Object(serde_json::Map::new()),
             FieldType::Select
             | FieldType::Radio
@@ -1304,6 +1456,12 @@ impl<'a> HiddenFields<'a> {
         field
     }
 }
+
+/// Most items a `tags` or `text_list` value may have as sent (D60).
+pub const MAX_STRING_LIST_ITEMS: usize = 1000;
+
+/// Most code points of one `tags` or `text_list` item after the trim (D60).
+pub const MAX_STRING_LIST_ITEM: usize = 255;
 
 /// `^[a-z][a-zA-Z0-9_-]*$`.
 fn is_toolbar_item(item: &str) -> bool {

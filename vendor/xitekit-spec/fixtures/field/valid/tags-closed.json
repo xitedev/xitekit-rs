@@ -1,0 +1,10 @@
+{
+  "allowCreate": false,
+  "maxItems": 3,
+  "name": "status_labels",
+  "suggestions": [
+    "urgent",
+    "vip"
+  ],
+  "type": "tags"
+}

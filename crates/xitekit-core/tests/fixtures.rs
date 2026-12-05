@@ -238,10 +238,7 @@ fn covering_type(fixture: &UnitFixture) -> Option<Roundtrip> {
 }
 
 /// Valid fixtures of covered schemas that the types do not cover yet, with the reason.
-const DEFERRED: &[(&str, &str)] = &[
-    ("field/valid/tags.json", "field type `tags`"),
-    ("field/valid/text-list.json", "field type `text_list`"),
-];
+const DEFERRED: &[(&str, &str)] = &[];
 
 /// Fixtures that must round-trip here: the spec's `REQUIRED_FIXTURES`
 /// (`scripts/validate.mjs`), plus fixtures of our own choosing (the stat def, auth variants,

@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Added (spec 0.5.0-alpha.3, D60)
+
+- Pinned to spec `0.5.0-alpha.3` (`2d2743e`).
+- Field types `tags` and `text_list` (`Field::tags`, `Field::text_list`, `suggestions`,
+  `only_suggestions`, `max_items`); `suggestions` and `allowCreate` are refused on other
+  types, `maxItems` outside these two.
+- `Field::string_list(value)` cleans a submitted value as D60 says (trim, drop empty items,
+  `tags` dedupe, `null` as `[]`) or gives the 422 errors under `<name>` and `<name>.<index>`;
+  `MAX_STRING_LIST_ITEMS`, `MAX_STRING_LIST_ITEM`.
+
 ### Changed (spec 0.5.0-alpha.2, D58–D59)
 
 - Pinned to spec `0.5.0-alpha.2` (`11b4324`).
