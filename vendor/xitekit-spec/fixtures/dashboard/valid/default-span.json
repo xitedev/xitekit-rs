@@ -1,0 +1,33 @@
+{
+  "$v": 1,
+  "id": "admin.dashboard",
+  "kind": "dashboard",
+  "title": "Dashboard",
+  "widgets": [
+    {
+      "id": "orders",
+      "label": "Orders",
+      "type": "stat",
+      "value": 12
+    },
+    {
+      "id": "last-order",
+      "label": "Last order",
+      "type": "stat",
+      "value": "2026-12-01",
+      "valueType": "date"
+    },
+    {
+      "id": "revenue",
+      "label": "Revenue",
+      "type": "stat",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/revenue"
+    },
+    {
+      "id": "recent-orders",
+      "title": "Recent orders",
+      "type": "table",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/recent-orders"
+    }
+  ]
+}

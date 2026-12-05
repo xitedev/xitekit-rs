@@ -1,0 +1,23 @@
+{
+  "default": "none",
+  "name": "category",
+  "nullable": true,
+  "options": [
+    {
+      "label": "Hardware",
+      "value": "hardware"
+    },
+    {
+      "label": "Software",
+      "value": "software"
+    },
+    {
+      "label": "Not set",
+      "value": "none"
+    }
+  ],
+  "state": "scalar",
+  "strategy": "custom",
+  "title": "Category",
+  "type": "select"
+}

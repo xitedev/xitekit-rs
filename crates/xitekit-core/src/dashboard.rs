@@ -1098,7 +1098,8 @@ pub enum WidgetKind {
 pub struct Widget {
     /// Identifier, unique within the page.
     pub id: String,
-    /// Grid columns spanned, `1 <= span <= grid.cols`.
+    /// Grid columns spanned, `1 <= span <= grid.cols`. Without it the renderer uses the D62
+    /// default: `ceil(cols / 4)` for a stat, the full row for a table.
     pub span: Option<u8>,
     /// What it shows.
     pub kind: WidgetKind,
@@ -1195,7 +1196,8 @@ impl Widget {
         )
     }
 
-    /// Grid columns spanned, `1 <= span <= grid.cols` (12 without a grid).
+    /// Grid columns spanned, `1 <= span <= grid.cols` (12 without a grid). Without it the
+    /// renderer uses the D62 default: `ceil(cols / 4)` for a stat, the full row for a table.
     #[must_use]
     pub fn span(mut self, span: u8) -> Self {
         self.span = Some(span);
