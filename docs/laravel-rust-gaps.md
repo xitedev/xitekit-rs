@@ -1,6 +1,6 @@
 # laravel-rust gaps
 
-Where laravel-rust 0.2.0 and the xitekit contract (spec 0.3.0-alpha.1 at commit 2e3f09e, renderer `xitekit-vue`) don't
+Where laravel-rust 0.2.0 and the xitekit contract (spec 0.3.0-alpha.2 at commit 9603f1f, renderer `xitekit-vue`) don't
 line up, and what this repository does about each. Evidence paths are inside the published crates
 (`~/.cargo/registry/src/index.crates.io-*/<crate>-0.2.0/src/...`), as `file:line`.
 
@@ -22,7 +22,7 @@ line up, and what this repository does about each. Evidence paths are inside the
 | 14 | `Auth::logout` always stores a new remember token, so a provider without one fails | `WithoutRememberTokens` |
 | 15 | An Inertia `GET` without `X-Inertia-Version` answers 409 once `public/build` exists | None needed: protocol behaviour (D30); documented, `testing::inertia_visit` |
 | 16 | An application on laravel-rust from git builds two `laravel` crates: `E0308` | Documented: `[patch.crates-io]` in the application; `canary (laravel-rust 0.x)` CI job |
-| 17 | A 422 of an Inertia `GET` is an HTML page or a redirect back, not JSON | `table_query_errors` |
+| 17 | A 422 of an Inertia `GET` is an HTML page or a redirect back, not JSON | D48: the page with `props.errors` (`table_query`, `Page::query_errors`); `table_query_errors` for plain JSON |
 | 18 | A page prop `errors` replaces the always-prop, so a partial reload leaves it out | `render` sends a page's bag as an always-prop (D33) |
 
 ## 1. Inertia error page props don't match `XitekitError`
@@ -442,11 +442,14 @@ line up, and what this repository does about each. Evidence paths are inside the
   (`src/validation/invalid_input.rs:198-210`). Neither reaches the renderer as a 422 body.
 - **Why not fixed here.** The rendering is the framework's error handler; an application decides
   per error type with `Errors::render` (`src/errors/mod.rs:215`).
-- **What applications do.** `table_query` raises its own error type, `InvalidTableQuery`, and
-  `xitekit_laravel_rust::table_query_errors(errors)` registers its rendering: `422` with the
-  validation-error body for every client, Inertia visits included. The demo registers it, and
-  `the_items_table_filters_and_answers_invalid_values_with_422` checks the 422 body of an
-  Inertia partial reload and of a JSON call.
+- **What applications do.** Since spec 0.3.0-alpha.2 (D48) an Inertia visit and a document
+  request never get the 422: `table_query` returns the query with the invalid filter dropped,
+  and the handler adds `Page::query_errors(&query)`, so the page (200) carries the messages in
+  `props.errors`. Only a plain-JSON client (`X-Xitekit: 1`) gets `InvalidTableQuery`, and
+  `xitekit_laravel_rust::table_query_errors(errors)` renders it as `422` with the
+  validation-error body. The demo registers it, and
+  `the_items_table_filters_and_answers_invalid_values` checks the page of a full and a partial
+  Inertia visit and the 422 body of a plain-JSON call.
 
 ## 18. A page prop `errors` replaces the always-prop, so a partial reload leaves it out
 

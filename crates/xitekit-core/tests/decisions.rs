@@ -246,7 +246,9 @@ fn application_fields_of_preset_forms_carry_a_label_d29() {
     }
     // D51: `current_password` sends `current-password` or no `autocomplete`; another token is a
     // server error, even with a label.
-    assert!(auth::dictionary_labels(&Field::password("current_password")));
+    assert!(auth::dictionary_labels(&Field::password(
+        "current_password"
+    )));
     let wrong = Field::password("current_password")
         .autocomplete("new-password")
         .label("Current");
