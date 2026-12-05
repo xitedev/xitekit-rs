@@ -819,6 +819,14 @@ field's value from the stored translations (no fallback locale, so an untranslat
 empty), and `apply_translations` sets and forgets locales through spatie's `Translations`
 before the model is saved.
 
+A `tags` field over [spatie-laravel-tags](https://github.com/spatie/laravel-tags-rust) (adapter
+feature `spatie-tags`) goes through `spatie::tags::TagsField`, one namespace in one locale:
+`value(&taggable)` and `suggestions(limit)` build the field, and `save(&field, &values,
+&taggable)` cleans the value as D60 says and replaces the model's tags of that namespace in one
+transaction. Unknown names become tags; other namespaces and tags whose name in the locale is
+not a valid label (so the form did not show them) stay attached, and resaving the shown value
+changes nothing. `required` stays the application's rule.
+
 ### Masked values
 
 A masked column (`Column::masked(Mask::phone(4))`) is never sortable, filterable or

@@ -19,6 +19,7 @@ sha2 = "0.11"
 spatie-laravel-permission = { version = "0.1.3", optional = true }
 spatie-laravel-medialibrary = { version = "0.1.6", optional = true }
 spatie-laravel-translatable = { version = "0.1.4", optional = true }
+spatie-laravel-tags = { version = "0.1.2", optional = true }
 # The type detector spatie-laravel-medialibrary uses, so `MediaField::check` sees the same type.
 file-format = { version = "0.29", features = ["reader-txt", "reader-xml"], optional = true }
 
@@ -32,6 +33,8 @@ spatie-permission = ["dep:spatie-laravel-permission"]
 spatie-media = ["dep:spatie-laravel-medialibrary", "dep:file-format"]
 # `spatie::translatable`: translatable field values for spatie-laravel-translatable (same driver note).
 spatie-translatable = ["dep:spatie-laravel-translatable"]
+# `spatie::tags`: `TagsField` for spatie-laravel-tags (same driver note).
+spatie-tags = ["dep:spatie-laravel-tags"]
 
 [dev-dependencies]
 laravel-rust = { workspace = true, features = ["database-sqlite"] }
@@ -54,3 +57,7 @@ required-features = ["spatie-media"]
 [[test]]
 name = "spatie_translatable"
 required-features = ["spatie-translatable"]
+
+[[test]]
+name = "spatie_tags"
+required-features = ["spatie-tags"]

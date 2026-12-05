@@ -8,3 +8,6 @@ pub mod media;
 
 #[cfg(feature = "spatie-translatable")]
 pub mod translatable;
+
+#[cfg(feature = "spatie-tags")]
+pub mod tags;
