@@ -1,95 +1,187 @@
 # Spatie packages for Rust: adopt, then bridge to xitekit
 
-Applications moving from PHP Laravel use spatie's packages for roles (laravel-permission, with
+Applications that move from PHP Laravel use spatie's packages for roles (laravel-permission, with
 teams as tenants), files (laravel-medialibrary), translations, tags and slugs. They want the same
 tables and behaviour in Rust, as pluggable packages that other projects can use too.
 
 Spatie has published official Rust ports of these packages for laravel-rust. This document
-evaluates them (as of 2026-12-05) and decides what xitekit builds: **we adopt the spatie crates
-and do not write our own**. xitekit only adds thin bridges so xitekit pages use them.
+evaluates them (as of 2026-12-05) and decides what xitekit builds. **Decision: we adopt the
+spatie crates and do not write our own.** They exist in PHP and in Rust with the same structure,
+as xitekit does, so an application can move between the two stacks. xitekit adds only thin
+bridges so that xitekit pages use them.
 
-Tasks: XIT-130 (permission bridge), XIT-131 (media bridge). Translatable, tags and sluggable get
-numbers when their bridge work starts.
+Tasks: XIT-130 covers this document and the permission bridge; XIT-131 covers the media bridge.
+The translatable and tags bridges get numbers when their work starts.
 
 ## Evaluation
 
-| Crate (crates.io) | Version, first release | License | laravel-rust | PHP compatibility |
-| --- | --- | --- | --- | --- |
-| `spatie-laravel-permission` ([repo](https://github.com/spatie/laravel-permission-rust)) | 0.1.3, 2026-12-01 | MIT | `>=0.1, <1.0`, lockfile 0.2.0 | Same tables and keys, teams, PHP cache format (`PhpPermissionCache`), PHP interop and PHP schema tests |
-| `spatie-laravel-medialibrary` ([repo](https://github.com/spatie/laravel-medialibrary-rust)) | 0.1.6, 2026-12-01 | MIT | same | `use_php_media_model::<PhpMediaRecord>()` shares a PHP v11 `media` table and its files (ID paths, conversion flags, responsive images, custom properties); PHP tests |
-| `spatie-laravel-translatable` ([repo](https://github.com/spatie/laravel-translatable-rust)) | 0.1.4, 2026-12-01 | MIT | same | JSON column per attribute, as in PHP |
-| `spatie-laravel-tags` ([repo](https://github.com/spatie/laravel-tags-rust)) | 0.1.2, 2026-12-01 | MIT | same | Same `tags` / `taggables` tables; translatable names through the crate above |
-| `spatie-laravel-sluggable` ([repo](https://github.com/spatie/laravel-sluggable-rust)) | 0.1.1, 2026-12-01 | MIT | same | Model hooks, per-locale slugs, self-healing route keys |
+| Crate (crates.io) | Version checked | License | PHP compatibility |
+| --- | --- | --- | --- |
+| `spatie-laravel-permission` ([repo](https://github.com/spatie/laravel-permission-rust)) | 0.1.3 | MIT | Same tables and keys, teams included; PHP interop and PHP schema tests; can invalidate PHP's permission cache after changes (`PhpPermissionCache`) |
+| `spatie-laravel-medialibrary` ([repo](https://github.com/spatie/laravel-medialibrary-rust)) | 0.1.6 | MIT | `use_php_media_model::<PhpMediaRecord>()` shares a PHP v11 `media` table and its files: ID paths, conversion flags, responsive images, custom properties; PHP tests |
+| `spatie-laravel-translatable` ([repo](https://github.com/spatie/laravel-translatable-rust)) | 0.1.4 | MIT | A JSON column per attribute, as in PHP |
+| `spatie-laravel-tags` ([repo](https://github.com/spatie/laravel-tags-rust)) | 0.1.2 | MIT | Same `tags` / `taggables` tables; translatable names through the crate above |
+| `spatie-laravel-sluggable` ([repo](https://github.com/spatie/laravel-sluggable-rust)) | 0.1.1 | MIT | Model hooks, per-locale slugs, self-healing route keys |
 
-All five depend on `laravel-rust` with the `database` feature and on
-`spatie-laravel-package-tools`, register through a service provider, ship migrations, and
-require Rust 1.99, the same as this workspace.
+All five crates have these in common:
 
-What they cover, against what we planned to write ourselves:
+- They depend on `laravel-rust` `>=0.1, <1.0` with the `database` feature. Their lockfiles use
+  0.2.0, as this workspace does.
+- They depend on `spatie-laravel-package-tools`.
+- They register through a service provider.
+- They require Rust 1.99, the same as this workspace.
 
-- **Permission.** Roles, permissions, guards, direct and role permissions, `has_role`,
-  `has_any_role`, `has_all_roles`, `has_exact_roles`, `has_permission_to`,
-  `check_permission_to`, `sync_*`, wildcard permissions (`WildcardPermission`), the registrar
-  cache, events, middleware (`PermissionMiddleware`, role / permission / role-or-permission),
-  policies (`permission_to`), query scopes (users with a role), commands, custom models.
-  **Teams:** `PermissionConfig { teams: true }`, `Registrar<TeamRole>`,
-  `Subject::new(morph, id, guard).for_team(17)`, global roles with `team_id` NULL, team-specific
-  roles preferred over global ones of the same name, assignments scoped to the current team.
-  This is exactly how the PHP tenants worked. The application must check team membership
-  before it builds the team context (spatie says so too).
-- **Media.** Collections (single file, mime rules), named disks on laravel-rust storage (local,
-  S3), image conversions in jobs (`spatie-image`, the `image` crate), optimizers, responsive
-  images, temporary URLs, ordering, custom properties, downloads and zip archives, events,
-  maintenance commands, temporary uploads with its own form components.
-- **Translatable**, **tags**, **sluggable**: the PHP features, see each repository's docs.
+Permission, medialibrary and tags ship migrations. Translatable and sluggable work on the
+application's own columns. The permission test suite passes locally on SQLite with Rust 1.100.
 
-Maturity: the crates are a few days old (0.1.x), with few downloads, but they come from the PHP
-packages' authors, carry their test suites, and test against PHP. Their risk is lower than a new
-crate of ours, and they follow laravel-rust upgrades. We pin minor versions and read each
-changelog before bumping.
+### What they cover
 
-The earlier plan (our own `xitekit-permission` and `xitekit-media` crates) is dropped: it would
-duplicate these crates feature for feature.
+The crates cover everything we had planned to write ourselves.
+
+**Permission** covers:
+
+- roles, permissions and guards, with direct and role permissions;
+- `has_role`, `has_any_role`, `has_all_roles`, `has_exact_roles`, `has_permission_to`,
+  `check_permission_to`, `get_all_permissions` and the `sync_*` methods;
+- wildcard permissions (`WildcardPermission`);
+- a `before` callback (super admin, like `Gate::before`), events and middleware
+  (`PermissionMiddleware`: role, permission, role-or-permission);
+- policies (`permission_to`), query scopes, commands and custom models.
+
+**Teams in permission** use the same data model and lookup rules as the PHP tenants:
+
+- Turn teams on with `PermissionConfig { teams: true }`, then use `Registrar<TeamRole>` and
+  `Subject::new(morph, id, guard).for_team(17)`.
+- Global roles have a NULL `team_id`. A team role wins over a global role of the same name.
+- Role assignments and direct permissions are scoped to the current team. Assigning anything
+  needs a non-empty team, even for a global role.
+- With teams on and no team selected, only assignments with a NULL team match.
+- PHP keeps the team in global state (`setPermissionsTeamId`); Rust passes it explicitly on each
+  subject.
+- `Subject::for_team` is trusted: the application must check team membership before it builds
+  the subject. Spatie's docs say so as well.
+
+**Media** covers:
+
+- collections (single file, mime rules);
+- named disks on laravel-rust storage (local, S3);
+- image conversions in jobs (`spatie-image`, on the `image` crate), optimizers and responsive
+  images;
+- URLs and temporary URLs, ordering and custom properties;
+- downloads and zip archives, events and maintenance commands;
+- session-bound temporary uploads, with their own `temporary_uploads` table and browser
+  components. A PHP media table does not have that table. The bridge uses xitekit's D69 uploads
+  instead.
+
+**Translatable**, **tags** and **sluggable** port the PHP features; see each repository's docs.
+
+### Maturity
+
+The crates are young: version 0.1.x, released in the first days of December 2026, with few
+downloads. Two things make them a lower risk than a new crate of ours:
+
+- They come from the authors of the PHP packages, carry their test suites, and test against PHP.
+- They follow laravel-rust upgrades.
+
+We pin minor versions and read each changelog before a bump. The earlier plan, our own
+`xitekit-permission` and `xitekit-media` crates, is dropped because it would duplicate these
+crates feature for feature.
 
 ## What xitekit builds
 
-One new crate, `crates/xitekit-spatie`, depending on `xitekit-core` and, behind one Cargo
-feature each, on the spatie crate it bridges. An application enables only what it uses. The
-adapter (`xitekit-laravel-rust`) does not depend on any spatie crate.
+The bridges live in the adapter, `xitekit-laravel-rust`, as optional Cargo features:
 
-### XIT-130: `permission` feature
+- `spatie-permission` adds module `spatie::permission`;
+- `spatie-media` adds module `spatie::media`;
+- later, `spatie-translatable` and `spatie-tags`.
 
-- `PermissionSet`: every permission name a subject holds in its current guard and team (direct
-  and through roles), loaded once per request with `get_permission_names`, with wildcard
-  matching when the registrar has wildcards on. It implements `xitekit_core::Permissions`, so
-  `.can("admin.items.manage")` on menus, columns, commands and fields works with
-  `authorize(&set)`.
-- Role names for the shared page props, if a page needs them.
-- Docs: install the spatie provider with teams, build the subject from the signed-in user and the
-  current tenant after the membership check, then build the set.
-- Tests with SQLite: direct, via role, wildcard, team isolation (a role in team A does not show
-  in team B), global role.
+An application enables only what it uses. Without these features the adapter does not depend on
+any spatie crate.
 
-### XIT-131: `media` feature
+### XIT-130: permission bridge
 
-- Field values: map a model's collection to the value of a `file` field (one item) or a
-  `media_gallery` field (ordered list): id, name, mime type, size, URL (temporary URL for a
-  private disk), and a thumbnail conversion URL when one is named.
-- Save: after D69 `Uploads::consume`, attach each consumed upload to the collection
-  (`add_media` from the upload's disk and path, collection rules apply), keep the ids the form
-  kept, delete the ones it removed, and apply the order of a gallery. This uses xitekit's
-  uploads (bound to the form and field), not spatie's `temporary_uploads` table and components.
-- Tests with SQLite and a fake disk.
+`PermissionSet` holds the permission names a subject holds in its guard and team, direct and
+through roles. It implements `xitekit_core::Permissions`, so `.can("admin.items.manage")` on
+menus, columns, commands and fields works with `authorize(&set)`. How it works:
 
-### Later, numbers from the coordinator
+- **Loading.** `PermissionSet::load(&user)` takes a spatie `User` that the application has
+  already built. The application builds the subject from the signed-in model and the tenant,
+  after its membership check; the bridge never reads a team id from the request. Loading runs
+  `get_all_permissions` once (two queries) and keeps each `grant_name()`.
+- **Wildcards.** When the registrar has `enable_wildcard_permission` on, the set also keeps the
+  registrar's wildcard matcher. `allows` asks `implies(held, requested)` for each held name. A
+  malformed name is an error in spatie; here it denies, because `allows` returns a `bool`.
+- **Without wildcards.** `allows` is an exact name match. An unknown name denies, as
+  `check_permission_to` does.
+- **`before`.** The registrar's `before` callback runs only inside `User::can`, the middleware
+  and `permission_to`; the crate does not expose it on its own. So `load` does not apply it. An
+  application with a super-admin rule uses `PermissionSet::allow_all()` when its own check
+  passes, or `PermissionSet::load_checked(&user, codes)`. That variant asks `User::can` for each
+  listed code, which applies `before`, at two queries per code.
+- **Tests on SQLite:**
+  - a direct permission, and one through a role;
+  - a wildcard;
+  - team isolation: a role in team A does not show in team B;
+  - a global role;
+  - no team selected while teams are on;
+  - `allow_all` and `load_checked` with `before`.
 
-- `translatable`: map spatie translations to xitekit's translatable fields (values per locale)
-  and back.
-- `tags`: map spatie tags to the `tags` field (D60 cleaning, suggestions from existing tags).
+### XIT-131: media bridge
+
+**Field values.** The bridge maps a model's collection to a field value:
+
+- A `file` field gets one item and a `media_gallery` field gets an ordered list.
+- Each item has the id, name, mime type and size, a URL, and a thumbnail URL. The thumbnail uses
+  `get_available_url`, because conversions run in jobs and may not exist yet.
+- The application states per field whether the disk is public or private. For a private disk the
+  URL is a temporary URL (`get_temporary_url`) with a short lifetime, default 5 minutes, because
+  the URL lands in page props and browser history.
+- The bridge builds URLs only for the owner and collection the application passes, after its own
+  view check.
+- The URL must fit the spec's `href` (`https`, at most 2048 characters). An item whose URL does
+  not fit is an error, not a broken link.
+
+**Save.** After D69 `Uploads::consume`, the bridge does three things:
+
+1. **Attach new files.** Each consumed upload is added with
+   `add_media_from_disk(owner, disk, path)`:
+   - The adapter's default disk resolves to its name.
+   - `using_name` and `using_file_name` come from the upload's cleaned client name, not the
+     temporary name.
+   - The source file goes away after commit, which is what we want.
+   - Collection rules (mime, size, single file) are checked against the pending upload before
+     `consume`. A refused file is then a `422` on the field and loses no upload. The field's
+     `accept` and `maxSize` should mirror the collection's rules.
+2. **Keep and remove.** Kept ids pass through `clear_media_collection_except(owner, collection,
+   kept)`, which is owner-checked, never a bare `delete_media(id)`. Media ids are integers; a
+   string key is refused. The field's `existing` list must come from the same owner and
+   collection, because `sent_files` checks kept ids only against it.
+3. **Order.** A gallery's order goes through `set_new_order(owner, ids, 1)`.
+
+The owner's save and the attach run in one database transaction.
+
+**Tests** run on SQLite with a fake disk.
+
+### Later
+
+- `spatie-translatable`: map spatie translations to xitekit's translatable field values, which
+  are per locale, and back.
+- `spatie-tags`: map spatie tags to the `tags` field, with D60 cleaning and suggestions taken
+  from existing tags.
 - Sluggable needs no bridge.
 
-## Moving a downstream app
+## Moving a downstream app off PHP
 
-A downstream app moving from PHP keeps its database: permission with `teams: true` and the PHP
-table names, media with `use_php_media_model`. Moving such an app onto these crates is a
-separate task in that app, after the bridges land.
+A downstream app keeps its database. Checklist:
+
+- [ ] **Permission.** Turn on `teams: true` with the PHP table and column names. Use `TeamRole`,
+  `Registrar<TeamRole>` and `PermissionMiddleware<_, TeamRole>` throughout. Use the exact PHP
+  morph alias or class name for `model_type`; it is not inferred from a Rust type name. If PHP
+  still runs on the same database, add `with_php_cache`.
+- [ ] **Media.** Call `use_php_media_model::<PhpMediaRecord>()`, or `PhpStringMediaRecord` for
+  uuid owners. Use the same morph names and the same disk names, and the same conversion
+  definitions as the PHP app. Run the provider without its migrations, and add the queue
+  tables, plus `temporary_uploads` if spatie's own uploads are used. If PHP workers still run,
+  give the Rust workers separate queues.
+
+Moving such an app onto these crates is a separate task in that app, after the bridges land.
