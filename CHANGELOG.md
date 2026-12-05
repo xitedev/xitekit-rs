@@ -8,7 +8,8 @@
   translatable, tags, sluggable) and bridges them through optional adapter features.
 - Adapter feature `spatie-permission`: `spatie::permission::PermissionSet` implements
   `xitekit_core::Permissions` for a spatie-laravel-permission subject (guard, team, direct and
-  role permissions, wildcards when the registrar has them on; a malformed code denies).
+  role permissions, wildcards when the registrar has them on; a malformed code denies, in
+  `load` and `load_checked`). `is_allow_all` tells a super-admin set apart.
   `load_checked` applies the registrar's `before`; `allow_all` and `none` for super admins and
   guests.
 

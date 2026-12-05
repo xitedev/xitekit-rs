@@ -79,7 +79,14 @@ async fn holds_direct_and_role_permissions_of_the_current_team_only() {
         assert!(!team_one.allows("tenants.manage"));
         assert!(!team_one.allows("unknown.code"));
 
+        registrar
+            .user(user(7).for_team(2))?
+            .give_permission_to("tenants.manage")
+            .await?;
+        let team_one = PermissionSet::load(&registrar, user(7).for_team(1)).await?;
+        assert!(!team_one.allows("tenants.manage"));
         let team_two = PermissionSet::load(&registrar, user(7).for_team(2)).await?;
+        assert!(team_two.allows("tenants.manage"));
         assert!(!team_two.allows("items.view"));
         assert!(!team_two.allows("items.manage"));
 
@@ -191,6 +198,8 @@ async fn load_checked_applies_the_registrars_before_callback() {
 #[test]
 fn allow_all_and_none() {
     assert!(PermissionSet::allow_all().allows("anything.at.all"));
+    assert!(PermissionSet::allow_all().is_allow_all());
+    assert!(!PermissionSet::none().is_allow_all());
     assert!(!PermissionSet::none().allows("items.view"));
     assert_eq!(PermissionSet::none().names().count(), 0);
 }
@@ -212,5 +221,92 @@ async fn a_team_while_teams_are_off_is_refused() {
             Ok(())
         },
     )
+    .await;
+}
+
+#[laravel::test]
+async fn permissions_of_another_guard_do_not_count() {
+    run(config(false), async |registrar| {
+        registrar.create_permission("items.manage", "api").await?;
+        registrar.create_permission("items.manage", GUARD).await?;
+        registrar
+            .user(Subject::new(USER, 9, "api").for_team(1))?
+            .give_permission_to("items.manage")
+            .await?;
+
+        assert!(
+            PermissionSet::load(&registrar, Subject::new(USER, 9, "api").for_team(1))
+                .await?
+                .allows("items.manage")
+        );
+        assert!(
+            !PermissionSet::load(&registrar, user(9).for_team(1))
+                .await?
+                .allows("items.manage")
+        );
+        Ok(())
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn a_wildcard_held_through_a_role_covers_its_codes() {
+    run(config(true), async |registrar| {
+        registrar.create_permission("items.*", GUARD).await?;
+        let editor = registrar.create_role("editor", GUARD, Some("1")).await?;
+        registrar
+            .role(&editor)
+            .await?
+            .give_permission_to("items.*")
+            .await?;
+        registrar
+            .user(user(5).for_team(1))?
+            .assign_role(&editor)
+            .await?;
+
+        let set = PermissionSet::load(&registrar, user(5).for_team(1)).await?;
+        assert!(set.allows("items.view"));
+        assert!(!set.allows("orders.view"));
+        Ok(())
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn without_wildcards_a_star_name_is_an_ordinary_name() {
+    run(config(false), async |registrar| {
+        registrar.create_permission("items.*", GUARD).await?;
+        registrar
+            .user(user(6).for_team(1))?
+            .give_permission_to("items.*")
+            .await?;
+
+        let set = PermissionSet::load(&registrar, user(6).for_team(1)).await?;
+        assert!(set.allows("items.*"));
+        assert!(!set.allows("items.view"));
+        Ok(())
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn load_checked_denies_a_malformed_code_with_wildcards_on() {
+    run(config(true), async |registrar| {
+        registrar.create_permission("items.*", GUARD).await?;
+        registrar
+            .user(user(2).for_team(1))?
+            .give_permission_to("items.*")
+            .await?;
+
+        let set = PermissionSet::load_checked(
+            &registrar,
+            user(2).for_team(1),
+            ["items..view", "items.view"],
+        )
+        .await?;
+        assert!(!set.allows("items..view"));
+        assert!(set.allows("items.view"));
+        Ok(())
+    })
     .await;
 }
