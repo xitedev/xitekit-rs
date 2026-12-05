@@ -10,10 +10,9 @@ fn active(menu: &Menu) -> Vec<(String, bool)> {
                 entry["id"].as_str().unwrap().to_owned(),
                 entry["active"].as_bool().unwrap_or(false),
             ));
-            for key in ["children"] {
-                if entry.get(key).is_some() {
-                    walk(&entry[key], out);
-                }
+            if let Some(children) = entry.get("children") {
+                walk(children, out);
+            }
             }
         }
     }
