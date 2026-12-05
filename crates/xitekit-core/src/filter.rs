@@ -13,7 +13,30 @@ use serde::{Deserialize, Serialize};
 use crate::access::{Gate, gate_builders};
 use crate::common::{SelectOption, is_name};
 use crate::serde_util::wire_enum;
-use crate::table_data::FilterValue;
+use crate::table_data::{FilterValue, Scalar};
+
+/// A Rust enum whose variants are the options of a `select` filter
+/// ([`Filter::select_enum`]), read back from the applied value with
+/// [`crate::TableQuery::choice`] / [`crate::TableQuery::choices`]. One definition feeds both, so
+/// the options and the query mapping cannot drift.
+///
+/// Implement it for a fieldless (`Copy`) enum. Values are [`Scalar`]s, so they are always option values
+/// the spec allows (a string, a safe integer or a boolean); labels are plain text.
+pub trait FilterEnum: Copy + 'static {
+    /// Every variant, in the order the options are shown.
+    const VARIANTS: &'static [Self];
+
+    /// The option's `value`: what `filter[name]=..` carries and `meta.filters` echoes.
+    fn value(&self) -> Scalar;
+
+    /// The option's `label`.
+    fn label(&self) -> String;
+
+    /// The option; override it to add a description, an icon or a color.
+    fn option(&self) -> SelectOption {
+        SelectOption::new(self.value(), self.label())
+    }
+}
 
 wire_enum! {
     /// Filter `type`.
@@ -213,6 +236,58 @@ impl Filter {
     /// `select` filter; give it [`options`](Self::options).
     pub fn select(name: impl Into<String>) -> Self {
         Self::new(FilterType::Select, name)
+    }
+
+    /// `select` filter whose options are the variants of `E`, in [`FilterEnum::VARIANTS`] order.
+    /// Read the applied value back with [`crate::TableQuery::choice`] (or
+    /// [`crate::TableQuery::choices`] with [`multiple`](Self::multiple)).
+    ///
+    /// ```
+    /// use xitekit_core::{Filter, FilterEnum, Scalar};
+    ///
+    /// #[derive(Clone, Copy, PartialEq, Debug)]
+    /// enum Status { Active, Draft }
+    ///
+    /// impl FilterEnum for Status {
+    ///     const VARIANTS: &'static [Self] = &[Self::Active, Self::Draft];
+    ///     fn value(&self) -> Scalar {
+    ///         match self { Self::Active => "active", Self::Draft => "draft" }.into()
+    ///     }
+    ///     fn label(&self) -> String {
+    ///         match self { Self::Active => "Active", Self::Draft => "Draft" }.to_owned()
+    ///     }
+    /// }
+    ///
+    /// let by_enum = Filter::select_enum::<Status>("status");
+    /// let by_hand = Filter::select("status").option("active", "Active").option("draft", "Draft");
+    /// assert_eq!(by_enum, by_hand);
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// When `E` has no variants, or two variants share a value in the URL (`"1"`, `1` and
+    /// `true` are the same `filter[x]=1`): the filter could not tell them apart. This is a
+    /// programming error in the enum, so it fails at the declaration instead of reaching a
+    /// client.
+    #[track_caller]
+    pub fn select_enum<E: FilterEnum>(name: impl Into<String>) -> Self {
+        let name = name.into();
+        assert!(
+            !E::VARIANTS.is_empty(),
+            "Filter::select_enum: `{}` has no variants",
+            name.escape_debug()
+        );
+        let mut seen = std::collections::BTreeSet::new();
+        for variant in E::VARIANTS {
+            let wire = variant.value().to_query();
+            assert!(
+                seen.insert(wire.clone()),
+                "Filter::select_enum: `{}` has two variants with the value `{}`",
+                name.escape_debug(),
+                wire.escape_debug()
+            );
+        }
+        Self::select(name).options(E::VARIANTS.iter().map(FilterEnum::option))
     }
 
     /// `async_select` filter whose options come from `GET {endpoint}/options/{options}`.

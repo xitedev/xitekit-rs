@@ -117,7 +117,9 @@ line up, and what this repository does about each. Evidence paths are inside the
   - Routes without `PageForm` keep the framework's answer (a 429 for an Inertia visit too).
   The key given to `on_throttle` must be a dotted path of names (`xitekit_core::is_path`), a
   subset of the error-key pattern of `validation-error.schema.json` (D27); anything else panics
-  when the route is built. The demo's login uses it (5 failed attempts a minute per email and
+  when the route is built. Keep `email` on `auth.*` presets; on `profile.*` and other forms name
+  a field the form shows (`profile.password` has no `email`), since a key no field shows lands
+  in the form-level alert. The demo's login uses it (5 failed attempts a minute per email and
   IP; the message is "Too many login attempts. Please try again in N seconds."). Tests:
   `throttled_page_form_submits_answer_per_client`, `throttled_retry_after_rounds_up`
   (`tests/adapter.rs`), `throttled_login_answers_follow_d26` (`tests/decisions.rs`: the next

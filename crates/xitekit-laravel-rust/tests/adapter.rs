@@ -471,6 +471,65 @@ async fn command_off_site(request: Request) -> xitekit_laravel_rust::Answer {
     xitekit_laravel_rust::command_answer(&request, CommandResponse::new(), "https://evil.example")
 }
 
+async fn command_redirect() -> laravel::http::Redirect {
+    laravel::http::Redirect::to("/things?archived=1")
+}
+
+async fn command_redirect_away() -> laravel::http::Redirect {
+    laravel::http::Redirect::to("https://evil.example/things")
+}
+
+fn command_routes(route: &mut Router) {
+    route
+        .middleware(FormValues)
+        .middleware(xitekit_laravel_rust::PageForm::command("/things"))
+        .group(|route| {
+            route.post("/_xk/table/things/buttons/archive", command_redirect);
+            route.post("/_xk/table/things/buttons/away", command_redirect_away);
+        });
+}
+
+/// RS-2: a command route that only redirects, behind `PageForm::command`, answers a JSON client
+/// with `buttonResponse` and an Inertia visit with a `303`; an off-site target is a `500`.
+#[laravel::test]
+async fn page_form_command_answers_json_clients_with_a_button_response() {
+    let app = inertia_app(command_routes);
+    let secret = "hunter2-not-echoed";
+    let json_client = |uri: &'static str| {
+        app.post(uri)
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .json(json!({"values": {"keys": [1], "note": secret}}))
+    };
+    let visit = |uri: &'static str| {
+        app.post(uri)
+            .header("X-Inertia", "true")
+            .header("X-Requested-With", "XMLHttpRequest")
+            .from("/elsewhere")
+            .json(json!({"values": {"keys": [1], "note": secret}}))
+    };
+
+    let archived = json_client("/_xk/table/things/buttons/archive").await;
+    archived.assert_ok();
+    assert!(archived.header("location").is_none());
+    assert_eq!(archived.json(), json!({"redirect": "/things?archived=1"}));
+    support::assert_valid("command", Some("buttonResponse"), &archived.json());
+    assert!(!archived.text().contains(secret));
+    let archived = visit("/_xk/table/things/buttons/archive").await;
+    archived.assert_status(303);
+    assert_eq!(archived.header("location"), Some("/things?archived=1"));
+
+    for away in [
+        json_client("/_xk/table/things/buttons/away").await,
+        visit("/_xk/table/things/buttons/away").await,
+    ] {
+        away.assert_status(500);
+        assert!(away.header("location").is_none());
+        assert!(!away.text().contains("evil"));
+        assert!(!away.text().contains(secret));
+    }
+}
+
 fn answer_routes(route: &mut Router) {
     route
         .middleware(FormValues)

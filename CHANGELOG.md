@@ -4,6 +4,23 @@
 
 ### Added
 
+- `xitekit-core` re-exports `rust_decimal` and `Decimal` (`use xitekit_core::Decimal`), so an
+  application names the decimal of money, figures, stat values and number filters without its
+  own `rust_decimal` dependency. The demo uses the re-export.
+- `PageForm::command(back)`: a row or global command route whose handler only redirects
+  answers a JSON client with `buttonResponse` (`{"redirect"}`), an Inertia visit with `303`; an
+  off-site target is a `500`.
+- `FilterEnum`, `Filter::select_enum::<E>(name)`, `TableQuery::choice` / `choices` and
+  `UnknownChoice`: a select filter's options from a Rust enum, and the applied value read back
+  as a variant. An enum without variants or with two variants that share a URL value panics
+  when the filter is declared. `Scalar::to_query`, `From<Scalar> for serde_json::Value`. The
+  demo's items `status` filter uses it.
+- `TableQuery::parse_widget_sorted` and `table_widget_query_sorted`: a lazy widget with a fixed
+  sort, client `sort` ignored as `disabled`, an illegal pin refused (`InvalidSort`,
+  `WidgetQueryError`; `500` from the adapter). The demo's top-items widget uses it.
+- Docs: `PageForm::on_throttle`, `THROTTLE_FIELD`, the README and `docs/laravel-rust-gaps.md`
+  state the D27 key rule (`email` on `auth.*`, a field the form shows elsewhere, the form-level
+  alert for a key no field shows).
 - `docs/backlog.md`: planned work after the 0.3.0-alpha.1 pin, as self-sufficient briefs (launch helpers, D35+ repin, deferred protocol helpers).
 - Spec pin: `spec.lock` (xitekit-spec 0.3.0-alpha.1 at `2e3f09e` on the spec's `main`; first pinned
   at 0.2.0-alpha.0, then 0.3.0-alpha.0 at `0ed35ec`), `vendor/xitekit-spec/` (schema, fixtures, `SPEC_VERSION`),

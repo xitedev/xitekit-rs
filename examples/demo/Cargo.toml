@@ -13,7 +13,6 @@ xitekit-core.workspace = true
 xitekit-laravel-rust.workspace = true
 # `minijinja`: the root view is the template `resources/views/app.html`.
 laravel-rust = { workspace = true, features = ["minijinja"] }
-rust_decimal.workspace = true
 tokio = { version = "1", features = ["sync"] }
 
 [dev-dependencies]

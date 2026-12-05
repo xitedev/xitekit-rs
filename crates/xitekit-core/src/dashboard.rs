@@ -16,7 +16,7 @@
 //! unit, and a money delta without `unit` is a money amount string.
 //!
 //! ```
-//! use rust_decimal::Decimal;
+//! use xitekit_core::Decimal;
 //! use xitekit_core::{Currency, Dashboard, Money, StatDelta, Tone, Widget};
 //!
 //! let revenue = Money::new(Decimal::new(1_025_000, 2), Currency::USD).unwrap();
@@ -247,7 +247,7 @@ impl<'de> Deserialize<'de> for StatValue {
 /// at the currency's minor unit (`"430.00"` USD). `up` and `down` need a non-zero magnitude.
 ///
 /// ```
-/// use rust_decimal::Decimal;
+/// use xitekit_core::Decimal;
 /// use xitekit_core::{Direction, StatDelta};
 ///
 /// let delta = StatDelta::change(Decimal::new(-1250, 2)).percent();

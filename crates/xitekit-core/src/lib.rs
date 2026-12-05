@@ -93,7 +93,9 @@ pub use error::{
     ErrorBody, ValidationError, forbidden, join_messages, not_found, validation_error,
 };
 pub use field::{BooleanVariant, Field, FieldType, InputType};
-pub use filter::{Filter, FilterShape, FilterState, FilterStrategy, FilterType, OptionsSource};
+pub use filter::{
+    Filter, FilterEnum, FilterShape, FilterState, FilterStrategy, FilterType, OptionsSource,
+};
 pub use form::{
     Form, FormKind, FormMode, FormModel, FormPage, FormPreset, SaveResponse, SaveStatus,
     SavedModel, Submit, SubmitMethod,
@@ -112,8 +114,9 @@ pub use page::{
     XITEKIT_ERROR_COMPONENT,
 };
 pub use query::{
-    DEFAULT_PER_PAGE, Date, FilterInput, InvalidFilter, InvalidFilters, MAX_IGNORED,
-    MAX_LIST_ITEMS, MAX_QUERY_PAIRS, MAX_VALUE_CHARS, SortKey, TableQuery,
+    DEFAULT_PER_PAGE, Date, FilterInput, InvalidFilter, InvalidFilters, InvalidSort, MAX_IGNORED,
+    MAX_LIST_ITEMS, MAX_QUERY_PAIRS, MAX_VALUE_CHARS, SortKey, TableQuery, UnknownChoice,
+    WidgetQueryError,
 };
 pub use reorder::{MAX_REORDER_KEYS, ReorderRequest};
 pub use search::{SearchMode, SearchNormalizer, SearchRelation, SearchSpec, SearchStrategy};
@@ -128,6 +131,22 @@ pub use table_data::{
     Cell, CellFilter, CellItem, CellValue, FilterValue, IgnoreReason, IgnoredParam, Popover, Range,
     Row, Scalar, SearchState, Selection, TableData, TableMeta,
 };
+
+/// The decimal type behind money, figures, stat values and number filters.
+///
+/// Re-exported so an application names it through this crate (`xitekit_core::Decimal`) and
+/// always gets the version the types were built with. The crate itself is re-exported too
+/// (`xitekit_core::rust_decimal`) for its macros and traits; it is built with
+/// `default-features = false, features = ["std"]`.
+///
+/// ```
+/// use xitekit_core::{Decimal, FilterInput};
+///
+/// let min = Decimal::new(1250, 2);
+/// let value = FilterInput::Number(min);
+/// assert!(matches!(value, FilterInput::Number(n) if n.to_string() == "12.50"));
+/// ```
+pub use rust_decimal::{self, Decimal};
 
 /// Spec version these types implement (`spec.lock`).
 pub const SPEC_VERSION: &str = "0.3.0-alpha.1";

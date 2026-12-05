@@ -58,7 +58,7 @@ use rust_decimal::Decimal;
 
 use crate::dashboard::TableFeatures;
 use crate::error::ValidationError;
-use crate::filter::{Filter, FilterShape, FilterType};
+use crate::filter::{Filter, FilterEnum, FilterShape, FilterType};
 use crate::table::{QueryScope, Table};
 use crate::table_data::{
     FilterValue, IgnoreReason, IgnoredParam, Range, Scalar, SearchState, TableMeta,
@@ -464,6 +464,54 @@ impl TableQuery {
         Self::read(table, split_query(query), features)
     }
 
+    /// [`parse_widget`](Self::parse_widget) for a widget with a fixed sort: the applied sort
+    /// (and `meta.sort`) is `sort`, a sort expression such as `-qty,name`, whatever the
+    /// table's own default. The client cannot sort a pinned widget: a `sort` parameter is ignored
+    /// as `disabled` even if `features.sort` is on.
+    ///
+    /// The keys of `sort` follow the rule of the table's default sort: each one is in the
+    /// table's `sort.allowed`, or a key the application sorts by that is not the key of a hidden
+    /// or masked column (a hidden column's key fails the same way for an actor who cannot see
+    /// it).
+    ///
+    /// ```
+    /// use xitekit_core::{Column, Table, TableQuery};
+    ///
+    /// let table = Table::new("top-items")
+    ///     .column(Column::text("name"))
+    ///     .column(Column::text("qty"))
+    ///     .sort("name", ["name"]);
+    /// let query = TableQuery::parse_widget_sorted(&table, None, "-qty", "sort=name").unwrap();
+    /// assert_eq!(query.sort_expression(), "-qty");
+    /// assert_eq!(query.ignored[0].reason, xitekit_core::IgnoreReason::Disabled);
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// [`WidgetQueryError::Sort`] when `sort` is not a sort expression or names a key that may
+    /// not be sorted by (a server error: nothing is sorted by it), else as
+    /// [`parse`](Self::parse) ([`WidgetQueryError::Filters`]).
+    pub fn parse_widget_sorted(
+        table: &Table,
+        features: Option<&TableFeatures>,
+        sort: &str,
+        query: &str,
+    ) -> Result<Self, WidgetQueryError> {
+        if !table.query_scope().sort_usable(sort) {
+            return Err(WidgetQueryError::Sort(InvalidSort {
+                sort: sort.to_owned(),
+            }));
+        }
+        let fixed = features.map(|features| TableFeatures {
+            sort: Some(false),
+            ..*features
+        });
+        let mut query =
+            Self::parse_widget(table, fixed.as_ref(), query).map_err(WidgetQueryError::Filters)?;
+        query.sort = parse_sort(sort);
+        Ok(query)
+    }
+
     #[allow(clippy::too_many_lines)]
     fn read<K: AsRef<str>, V: AsRef<str>>(
         table: &Table,
@@ -678,6 +726,43 @@ impl TableQuery {
         self.filters.get(name)
     }
 
+    /// The applied value of a filter built with [`Filter::select_enum`], as a variant of `E`;
+    /// `Ok(None)` when the filter has no value.
+    ///
+    /// # Errors
+    ///
+    /// When the applied value is not a single value of a variant of `E` (the filter was not
+    /// built from `E`, or is `multiple`): a server-side mismatch, never a reason to drop the
+    /// filter and return more rows.
+    pub fn choice<E: FilterEnum>(&self, name: &str) -> Result<Option<E>, UnknownChoice> {
+        match self.filter(name) {
+            None => Ok(None),
+            Some(FilterInput::Choice(value)) => variant(name, value).map(Some),
+            Some(_) => Err(UnknownChoice {
+                filter: name.to_owned(),
+            }),
+        }
+    }
+
+    /// The applied values of a `multiple` filter built with [`Filter::select_enum`], in order;
+    /// empty when the filter has no value. A single value is a one-item list.
+    ///
+    /// # Errors
+    ///
+    /// As [`TableQuery::choice`]: when a value is not a variant of `E`.
+    pub fn choices<E: FilterEnum>(&self, name: &str) -> Result<Vec<E>, UnknownChoice> {
+        match self.filter(name) {
+            None => Ok(Vec::new()),
+            Some(FilterInput::Choice(value)) => Ok(vec![variant(name, value)?]),
+            Some(FilterInput::Choices(values)) => {
+                values.iter().map(|value| variant(name, value)).collect()
+            }
+            Some(_) => Err(UnknownChoice {
+                filter: name.to_owned(),
+            }),
+        }
+    }
+
     /// `meta` for `total` rows in the actor's scope: page, page size, last page, sort, search,
     /// applied filters and `ignored` (see [`TableMeta::paginate`]).
     #[must_use]
@@ -693,6 +778,80 @@ impl TableQuery {
         meta.ignored = self.ignored.clone();
         meta
     }
+}
+
+/// A widget's fixed sort ([`TableQuery::parse_widget_sorted`]) that the table may not be
+/// sorted by.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct InvalidSort {
+    /// The sort expression.
+    pub sort: String,
+}
+
+impl fmt::Display for InvalidSort {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "sort `{}` is not a sort the table allows",
+            self.sort.escape_debug()
+        )
+    }
+}
+
+impl std::error::Error for InvalidSort {}
+
+/// Why [`TableQuery::parse_widget_sorted`] failed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum WidgetQueryError {
+    /// Invalid filter values: answer `422` ([`InvalidFilters::validation_error`]).
+    Filters(InvalidFilters),
+    /// The fixed sort is not allowed: a server error.
+    Sort(InvalidSort),
+}
+
+impl fmt::Display for WidgetQueryError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Filters(error) => write!(f, "{} invalid filter values", error.errors.len()),
+            Self::Sort(error) => error.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for WidgetQueryError {}
+
+/// An applied filter value that is not a variant of the enum it is read as
+/// ([`TableQuery::choice`]): the table's options and the enum are out of sync. Answer a server
+/// error; the value is not shown.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct UnknownChoice {
+    /// Filter name.
+    pub filter: String,
+}
+
+impl fmt::Display for UnknownChoice {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "filter `{}`: the applied value is not a variant of its enum",
+            self.filter.escape_debug()
+        )
+    }
+}
+
+impl std::error::Error for UnknownChoice {}
+
+fn variant<E: FilterEnum>(name: &str, value: &Scalar) -> Result<E, UnknownChoice> {
+    E::VARIANTS
+        .iter()
+        .find(|variant| variant.value() == *value)
+        .copied()
+        .ok_or_else(|| UnknownChoice {
+            filter: name.to_owned(),
+        })
 }
 
 fn parse_sort(expression: &str) -> Vec<SortKey> {
@@ -873,12 +1032,7 @@ fn choice(filter: &Filter, value: &str) -> Option<Scalar> {
                 }
                 _ => return None,
             };
-            let wire = match &scalar {
-                Scalar::String(text) => text.clone(),
-                Scalar::Bool(flag) => if *flag { "1" } else { "0" }.to_owned(),
-                Scalar::Int(int) => int.get().to_string(),
-            };
-            (wire == value).then_some(scalar)
+            (scalar.to_query() == value).then_some(scalar)
         });
     }
     (filter.source.is_some() && text_value(value)).then(|| Scalar::String(value.to_owned()))

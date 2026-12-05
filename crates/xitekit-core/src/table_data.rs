@@ -551,6 +551,29 @@ impl<'de> Deserialize<'de> for FilterValue {
     }
 }
 
+impl From<Scalar> for serde_json::Value {
+    fn from(value: Scalar) -> Self {
+        match value {
+            Scalar::Bool(flag) => Self::Bool(flag),
+            Scalar::Int(int) => Self::from(int.get()),
+            Scalar::String(text) => Self::String(text),
+        }
+    }
+}
+
+impl Scalar {
+    /// The value as it appears in a query string (`filter[x]=..`): booleans are `1` / `0`
+    /// (D32), integers in decimal.
+    #[must_use]
+    pub fn to_query(&self) -> String {
+        match self {
+            Self::String(text) => text.clone(),
+            Self::Bool(flag) => if *flag { "1" } else { "0" }.to_owned(),
+            Self::Int(int) => int.get().to_string(),
+        }
+    }
+}
+
 impl From<Scalar> for FilterValue {
     fn from(value: Scalar) -> Self {
         Self::Scalar(value)

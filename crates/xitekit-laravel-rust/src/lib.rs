@@ -22,6 +22,7 @@
 //!   their whitespace.
 //! - [`PageForm`] answers the submits of page forms as spec D20, D22 and D23 require: 303 for
 //!   Inertia visits (errors in the next visit, one message per key), 422 or `{redirect}` JSON
+//!   (`saveResponse` with [`PageForm::saves`], `buttonResponse` with [`PageForm::command`])
 //!   for JSON clients, and only same-origin targets; a throttled submit gets the same 303, or
 //!   429 with `Retry-After` and `{message}` (D26, D27).
 //! - [`reorder_request`] reads the body of `POST {endpoint}/reorder` (D34) after the `X-Xitekit`
@@ -275,6 +276,51 @@ pub fn table_widget_query(
     .map_err(|error| laravel::Error::new(422, InvalidTableQuery::from(error)))
 }
 
+/// [`table_widget_query`] for a lazy widget with a fixed sort `sort`, such as `-qty`
+/// ([`xitekit_core::TableQuery::parse_widget_sorted`]): `query.sort` and `meta.sort` are `sort`
+/// whatever the table's default, and a client `sort` is ignored as `disabled`. Do not assign
+/// `query.sort` after [`table_widget_query`] instead: that bypasses the key checks and leaves
+/// `meta.ignored` out of step.
+///
+/// ```no_run
+/// use laravel::http::Json;
+/// use laravel::prelude::*;
+/// use xitekit_core::{Column, Table, TableData, TableWidgetResponse};
+///
+/// async fn top_items(request: Request) -> laravel::Result<Json<TableWidgetResponse>> {
+///     let table = Table::new("top-items").column(Column::text("name")).column(Column::text("qty"));
+///     let query = xitekit_laravel_rust::table_widget_query_sorted(&request, &table, None, "-qty")?;
+///     let rows = Vec::new(); // load query.per_page rows in query.sort
+///     Ok(Json(TableWidgetResponse::new(table, TableData::new(rows, query.meta(0)))))
+/// }
+/// ```
+///
+/// # Errors
+///
+/// As [`table_query`] for invalid filter values; a `500` when `sort` names a key the table may
+/// not be sorted by ([`xitekit_core::InvalidSort`]), a mistake in the handler.
+pub fn table_widget_query_sorted(
+    request: &Request,
+    table: &xitekit_core::Table,
+    features: Option<&xitekit_core::TableFeatures>,
+    sort: &str,
+) -> laravel::Result<xitekit_core::TableQuery> {
+    use xitekit_core::WidgetQueryError;
+    xitekit_core::TableQuery::parse_widget_sorted(
+        table,
+        features,
+        sort,
+        request.uri().query().unwrap_or_default(),
+    )
+    .map_err(|error| match error {
+        WidgetQueryError::Filters(error) => {
+            laravel::Error::new(422, InvalidTableQuery::from(error))
+        }
+        WidgetQueryError::Sort(error) => laravel::Error::new(500, error),
+        other => laravel::Error::new(500, other),
+    })
+}
+
 /// The request of an async filter's options, `GET {endpoint}/options/{name}` (§8.14, D25), in
 /// the spec's order: without `X-Xitekit: 1` it is `400` (D24; [`RequireXitekitHeader`] usually
 /// answers first), and a `name` that is not the options of a filter the actor is sent (unknown,
@@ -506,7 +552,10 @@ where
 /// A page form without a preset answers with `form.schema.json#/$defs/saveResponse`, not
 /// `{"redirect"}`: name its save status with [`PageForm::saves`], so a redirect from the
 /// handler becomes `{"status": .., "redirect": target}` for a JSON client, or return
-/// [`save_answer`] (the whole `saveResponse`, with `message` and `model`). Leave Inertia's
+/// [`save_answer`] (the whole `saveResponse`, with `message` and `model`). A row or global
+/// command route whose handler only redirects is built with [`PageForm::command`], so a JSON
+/// client gets `buttonResponse` instead; a command that sends toasts returns [`command_answer`].
+/// Leave Inertia's
 /// `all_errors` off, so `props.errors` keeps one string per key.
 ///
 /// It needs [`page_form_errors`] registered with the error handler, which does the rendering:
@@ -538,7 +587,18 @@ pub struct PageForm {
     page: LocalHref,
     resolve: Option<Resolve>,
     throttle: Throttle,
-    saves: Option<xitekit_core::SaveStatus>,
+    json: JsonAnswer,
+}
+
+/// The body a JSON client gets when the handler behind [`PageForm`] redirects.
+#[derive(Clone, Copy, Debug)]
+enum JsonAnswer {
+    /// `auth.schema.json#/$defs/response`, `{"redirect"}` (auth and profile presets).
+    Auth,
+    /// `form.schema.json#/$defs/saveResponse`, `{"status", "redirect"}` ([`PageForm::saves`]).
+    Save(xitekit_core::SaveStatus),
+    /// `command.schema.json#/$defs/buttonResponse`, `{"redirect"}` ([`PageForm::command`]).
+    Command,
 }
 
 type Resolve = Arc<dyn Fn(&Request) -> Option<String> + Send + Sync>;
@@ -562,7 +622,9 @@ impl Default for Throttle {
 
 /// The error key of a throttled Inertia submit unless [`PageForm::on_throttle`] names another:
 /// `email`, the field the auth presets log in with (laravel-rust's `Auth::attempt` reports a
-/// failed login there too).
+/// failed login there too). D27 fixes it for `auth.*` presets only; on `profile.*` and other
+/// forms the server picks the key, and a form without an `email` field (such as
+/// `profile.password`) should name one of its own fields with [`PageForm::on_throttle`].
 pub const THROTTLE_FIELD: &str = "email";
 
 /// The body of a `429` to a JSON client (`common.schema.json#/$defs/errorBody`), laravel-rust's
@@ -582,7 +644,7 @@ impl std::fmt::Debug for PageForm {
             .field("page", &self.page)
             .field("resolve", &self.resolve.is_some())
             .field("throttle_field", &self.throttle.field)
-            .field("saves", &self.saves)
+            .field("json", &self.json)
             .finish()
     }
 }
@@ -604,7 +666,7 @@ impl PageForm {
             page: LocalHref::new(page),
             resolve: None,
             throttle: Throttle::default(),
-            saves: None,
+            json: JsonAnswer::Auth,
         }
     }
 
@@ -620,16 +682,75 @@ impl PageForm {
     /// let form = PageForm::new("/admin/items/new").saves(SaveStatus::Created);
     /// assert_eq!(form.page(), "/admin/items/new");
     /// ```
+    ///
+    /// It replaces [`PageForm::command`]'s answer when both are set.
     #[must_use]
     pub fn saves(mut self, status: xitekit_core::SaveStatus) -> Self {
-        self.saves = Some(status);
+        self.json = JsonAnswer::Save(status);
         self
+    }
+
+    /// The route is a row or global command (`POST {endpoint}/buttons/{name}`, §6a) whose
+    /// handler only redirects: a JSON client gets `buttonResponse` `{"redirect": target}`
+    /// (`command.schema.json#/$defs/buttonResponse`, the body [`command_answer`] sends) instead
+    /// of the `{"redirect"}` of the auth presets, and an Inertia visit gets the `303`. `back` is
+    /// the page that shows the table; a failed command (a `422`) goes back there like any page
+    /// form, and a redirect to the command endpoint itself is refused unless it is `back`.
+    ///
+    /// The target follows the same rules as every redirect behind `PageForm`: a same-origin
+    /// `localHref` (or this origin followed by one), anything else is a `500` for both clients,
+    /// never forwarded. Data flashed with the redirect (`Redirect::with`) stays in the session
+    /// for a JSON client too, so a handler that sends a toast returns [`command_answer`]
+    /// (`notify` in the body, [`Answer::flash`] for a visit) instead.
+    ///
+    /// ```
+    /// use xitekit_laravel_rust::PageForm;
+    ///
+    /// let archive = PageForm::command("/admin/items");
+    /// assert_eq!(archive.page(), "/admin/items");
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// When `back` is not a same-origin target.
+    #[track_caller]
+    pub fn command(back: impl Into<String>) -> Self {
+        Self {
+            json: JsonAnswer::Command,
+            ..Self::new(back)
+        }
     }
 
     /// Where a throttled Inertia submit shows its message (see [`page_form_errors`]): under
     /// `field` (default [`THROTTLE_FIELD`], `email`), with the text `message` builds from the
-    /// seconds to wait (default [`throttle_message`]). The renderer lists a key no field
-    /// shows in the form's error alert. Never put the submitted input in the message.
+    /// seconds to wait (default [`throttle_message`]).
+    ///
+    /// The key follows spec D27:
+    ///
+    /// - on `auth.*` presets it is `email`, the default; keep it;
+    /// - on `profile.*` presets and every other form the server chooses a field path. The
+    ///   default `email` is only right when the form shows an `email` field: `profile.password`
+    ///   has none, so name a field it does show (`current_password`), or accept that the message
+    ///   goes to the form-level alert;
+    /// - a key that no rendered field shows (no field of that name, its `<name>_confirmation`
+    ///   input or a path below it) is listed in the form's error alert, never dropped. There is
+    ///   no reserved form-level key.
+    ///
+    /// Never put the submitted input in the message: it receives only the seconds to wait. The
+    /// answers do not change with the key: `303` back for an Inertia visit, `429` with
+    /// `Retry-After` and `{message}` for any other client (D26).
+    ///
+    /// ```
+    /// use xitekit_laravel_rust::PageForm;
+    ///
+    /// // `auth.login`: the default key, `email`, with the application's own text.
+    /// let login = PageForm::new("/login")
+    ///     .on_throttle("email", |seconds| format!("Too many attempts. Try again in {seconds} s."));
+    /// // `profile.password` has no `email` field: show the message under one it has.
+    /// let password = PageForm::new("/profile/password")
+    ///     .on_throttle("current_password", xitekit_laravel_rust::throttle_message);
+    /// # let _ = (login, password);
+    /// ```
     ///
     /// # Panics
     ///
@@ -717,7 +838,7 @@ impl Middleware for PageForm {
             origin: request.origin(),
             endpoint: request.path().to_owned(),
             page,
-            saves: self.saves,
+            json: self.json,
         };
         let response = next.run(request).await;
         Ok(submit.answer(response))
@@ -730,7 +851,7 @@ struct Submit {
     origin: String,
     endpoint: String,
     page: LocalHref,
-    saves: Option<xitekit_core::SaveStatus>,
+    json: JsonAnswer,
 }
 
 impl Submit {
@@ -756,7 +877,7 @@ impl Submit {
                 let path_end = target.find(['?', '#']).unwrap_or(target.len());
                 target[..path_end] != self.endpoint || *target == self.page
             });
-        answer_page_form(response, self.inertia, target, self.saves)
+        answer_page_form(response, self.inertia, target, self.json)
     }
 }
 
@@ -764,7 +885,7 @@ fn answer_page_form(
     response: Response,
     inertia: bool,
     target: Option<LocalHref>,
-    saves: Option<xitekit_core::SaveStatus>,
+    json: JsonAnswer,
 ) -> Response {
     use laravel::http::header::{CONTENT_LENGTH, CONTENT_TYPE, LOCATION};
 
@@ -785,11 +906,16 @@ fn answer_page_form(
             .remove(laravel::http::header::RETRY_AFTER);
         return response;
     }
-    let mut answer = match saves {
-        Some(status) => {
+    let mut answer = match json {
+        JsonAnswer::Save(status) => {
             Json(xitekit_core::SaveResponse::new(status).redirect(target)).into_response()
         }
-        None => Json(xitekit_core::auth::AuthResponse::redirect(target)).into_response(),
+        JsonAnswer::Command => {
+            Json(xitekit_core::CommandResponse::new().redirect(target)).into_response()
+        }
+        JsonAnswer::Auth => {
+            Json(xitekit_core::auth::AuthResponse::redirect(target)).into_response()
+        }
     };
     for (name, value) in response.headers() {
         if name != LOCATION && name != CONTENT_TYPE && name != CONTENT_LENGTH {

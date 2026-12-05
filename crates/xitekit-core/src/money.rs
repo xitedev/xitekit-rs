@@ -376,7 +376,7 @@ pub const MAX_PRECISION: u32 = 8;
 /// as zero.
 ///
 /// ```
-/// use rust_decimal::Decimal;
+/// use xitekit_core::Decimal;
 /// use xitekit_core::{Currency, Money};
 ///
 /// let price = Money::new(Decimal::new(125, 1), Currency::UAH).unwrap();

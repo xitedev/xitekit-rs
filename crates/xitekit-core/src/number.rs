@@ -246,7 +246,7 @@ impl<'de> Deserialize<'de> for Figure {
 /// fraction a canonical decimal string. `128.00` is `128`, `3.750` is `"3.75"`, `-0.0` is `0`.
 ///
 /// ```
-/// use rust_decimal::Decimal;
+/// use xitekit_core::Decimal;
 /// use xitekit_core::number::{Figure, figure};
 ///
 /// assert_eq!(figure(Decimal::new(12800, 2)).unwrap(), Figure::Int(128.into()));

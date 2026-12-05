@@ -1076,6 +1076,8 @@ pub(crate) struct QueryScope<'a> {
     pub(crate) columns: BTreeMap<&'a str, Option<&'a str>>,
     /// Every key of a visible column (name, sort key, filter name).
     pub(crate) column_keys: BTreeSet<String>,
+    /// Keys of hidden or masked columns: never a filter, sort or search key.
+    unusable: BTreeSet<String>,
     /// Names and keys of visible masked columns.
     pub(crate) masked: BTreeSet<String>,
     /// Filters that may be applied, in table order, each name once.
@@ -1088,6 +1090,23 @@ pub(crate) struct QueryScope<'a> {
     pub(crate) search: Option<Vec<&'a str>>,
     /// `strict=1` is offered.
     pub(crate) strict_toggle: bool,
+}
+
+impl QueryScope<'_> {
+    /// Whether the server may sort by `expression` (the table's default, or a widget's pinned
+    /// sort): a sort expression whose keys are allowed, or are not the key of a hidden or masked
+    /// column.
+    pub(crate) fn sort_usable(&self, expression: &str) -> bool {
+        sort_usable(expression, &self.sort_allowed, &self.unusable)
+    }
+}
+
+fn sort_usable(expression: &str, allowed: &[&str], unusable: &BTreeSet<String>) -> bool {
+    crate::common::is_sort_expression(expression)
+        && expression.split(',').all(|part| {
+            let key = part.strip_prefix('-').unwrap_or(part);
+            allowed.contains(&key) || !unusable.contains(key)
+        })
 }
 
 impl Table {
@@ -1126,17 +1145,12 @@ impl Table {
             .map(String::as_str)
             .filter(|key| usable(key) && crate::common::is_path(key))
             .collect::<Vec<_>>();
+        let unusable: BTreeSet<String> = hidden.union(&masked).cloned().collect();
         let sort_default = self
             .sort
             .as_ref()
             .and_then(|sort| sort.default.as_deref())
-            .filter(|default| {
-                crate::common::is_sort_expression(default)
-                    && default.split(',').all(|part| {
-                        let key = part.strip_prefix('-').unwrap_or(part);
-                        sort_allowed.contains(&key) || usable(key)
-                    })
-            });
+            .filter(|default| sort_usable(default, &sort_allowed, &unusable));
         let enabled = self.search.as_ref().filter(|search| search.enabled);
         let search = enabled.map(|search| {
             search
@@ -1150,6 +1164,7 @@ impl Table {
         QueryScope {
             columns,
             column_keys: column_keys_visible,
+            unusable,
             masked,
             filters,
             sort_allowed,
