@@ -83,6 +83,7 @@ mod button;
 mod locked;
 mod protocol;
 mod remember;
+mod upload;
 pub use answer::{
     Answer, CONFLICT_MESSAGE, command_answer, form_answer, save_answer, save_conflict, save_lock,
 };
@@ -94,6 +95,11 @@ pub use locked::{
 };
 pub use protocol::{Reveal, reveal_request, run_id, run_request, selection_request};
 pub use remember::WithoutRememberTokens;
+pub use upload::{
+    MAX_PENDING_UPLOADS, PendingUpload, ResolvedFile, UPLOAD_DIRECTORY, UPLOAD_PARTS_MESSAGE,
+    UPLOAD_PENDING_MESSAGE, UPLOAD_REFUSED_MESSAGE, UPLOAD_SIZE_MESSAGE, UPLOAD_TTL,
+    UPLOAD_TYPE_MESSAGE, Uploads, prune_uploads,
+};
 
 #[cfg(feature = "testing")]
 pub mod testing;

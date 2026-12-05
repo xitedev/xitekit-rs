@@ -8,7 +8,7 @@ Related repositories: [xitekit-spec](https://github.com/xitedev/xitekit-spec), [
 
 | Pin | Value |
 | --- | --- |
-| Pinned spec | `0.6.0-alpha.0` at `3114223110f043348ca4a882e736623709784a7f` (`spec.lock`, D35–D68) |
+| Pinned spec | `0.6.0-alpha.1` at `4e3a079dd30cda33385ab7f7956b1747688e2b0a` (`spec.lock`, D35–D69) |
 | Toolchain | Edition 2024, MSRV 1.99, laravel-rust 0.2 |
 
 Done: RS-1..RS-5 (XIT-079), RS-7 (XIT-084), RS-6 (XIT-086: the repin onto D35–D53), the
@@ -22,8 +22,8 @@ onto 0.5.0-alpha.2 with D58 options values and D59 modal load and save (XIT-098)
 renderer-side), and the repin onto 0.5.0-alpha.10 (XIT-116: D66 `lockedState` tokens issued
 and checked by the adapter, D67 `model.version` lock with `SaveRequest` and `ConflictResponse`;
 D65 is renderer-side), and the breaking repin onto 0.6.0-alpha.0 (XIT-117, D68: in-app
-links, menu `external`, decimal field bounds, `errors` on every partial reload). RS-8 is
-complete. Re-read `origin/main` and the pinned vendor before starting.
+links, menu `external`, decimal field bounds, `errors` on every partial reload), and RS-9
+uploads on spec 0.6.0-alpha.1 (XIT-124, D69). RS-8 is complete. Re-read `origin/main` and the pinned vendor before starting.
 
 ## How to run a task
 
@@ -80,6 +80,7 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-6 | Repin to D35+ and implement the library side | P0 | XIT-077 merged | Done (XIT-086) |
 | RS-7 | Protocol helpers for selection, bulk actions, and reveal | P2 | Spec already has the shapes. D35+ may refine statuses; follow the merged rule if it has landed. | Done (XIT-084) |
 | RS-8 | Remaining field and column types | P2 | None | Done (XIT-089, XIT-092, XIT-111) |
+| RS-9 | D69 uploads: `UploadResponse`, value reading, token store, single-use consume | P1 | Spec 0.6.0-alpha.1 (XIT-121) | Done (XIT-124) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation. **P2** can wait.
 
@@ -394,3 +395,28 @@ README "Not covered yet": column types `relation`, `media`, `stack`, `component`
 ### How to take one
 
 Add builders and serde both ways, golden tests against the spec fixtures, README / CHANGELOG, follow the process and checklist. Prefer `money` / `phone` / `datetime` / `async_select` first (they unblock downstream forms). Do not silently accept keys the schema rejects.
+
+---
+
+## RS-9 — D69 uploads (server side)
+
+> **Status:** Done (XIT-124). Kept as written for history.
+
+- **Priority:** P1
+- **Dependencies:** spec 0.6.0-alpha.1 (D69, XIT-121); the renderer side is xitekit-vue.
+
+### Scope
+
+Repin to 0.6.0-alpha.1. Core: `UploadResponse`, `UploadToken`, `FileItem` / `FileValue`,
+`sent_files` (the D69 value rules: shape, `maxFiles`, repeats by resolved key, ids outside
+`existing`, readonly and disabled untouched), field rules (`maxFiles` only on upload fields, no
+mask on them, one `existing` on a single file). Adapter: `Uploads::receive` (404 / 403 / 422
+under `<name>`, type from the content, `accept`, `maxSize`, pending cap, random storage name),
+`Uploads::sent` (uniform refusal of every unresolvable token, no early exit),
+`Uploads::consume` (atomic per token through `cache::forget`, all or nothing), `prune_uploads`,
+`revoke_locked_states` ending upload tokens too. Demo: the new-item form's `manual` field.
+
+### Open
+
+- The spec has no access case for uploads yet (no multipart in the case DSL).
+- Moving a consumed file into a media library and detaching media stay the application's job.

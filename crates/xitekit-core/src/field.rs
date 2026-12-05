@@ -484,7 +484,8 @@ pub struct Field {
     /// `media_gallery`: items can be reordered.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sortable: Option<bool>,
-    /// `media_gallery`: most files, at least 1.
+    /// `file` with `multiple`, `media_gallery`: most items, kept and new together, at least 1
+    /// (D69).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_files: Option<u32>,
     /// `component`: registered component name (`^[A-Z][A-Za-z0-9]*$`).
@@ -750,6 +751,24 @@ impl Field {
         }
         if self.max_items.is_some() && !tags && self.field_type != FieldType::TextList {
             return Some("`maxItems` belongs to a `tags` or `text_list` field".into());
+        }
+        let upload = matches!(self.field_type, FieldType::File | FieldType::MediaGallery);
+        if self.max_files.is_some() && !upload {
+            return Some("`maxFiles` belongs to a `file` or `media_gallery` field".into());
+        }
+        // D69 item 10: an upload field has no masked value.
+        if upload && (self.masked.is_some() || self.mask.is_some()) {
+            return Some("`masked` and `mask` are not defined for upload fields (D69)".into());
+        }
+        // D69 item 7: a single file keeps at most one stored media.
+        if self.field_type == FieldType::File
+            && self.multiple != Some(true)
+            && self
+                .existing
+                .as_ref()
+                .is_some_and(|existing| existing.len() > 1)
+        {
+            return Some("a `file` without `multiple` has at most one `existing` media".into());
         }
         if self.max_size == Some(0) || self.max_files == Some(0) || self.max_items == Some(0) {
             return Some("`maxSize`, `maxFiles` and `maxItems` are at least 1".into());
@@ -1111,6 +1130,27 @@ impl Field {
         self
     }
 
+    /// `file` with `multiple`, `media_gallery`: most items, kept and new together (D69).
+    #[must_use]
+    pub fn max_files(mut self, max_files: u32) -> Self {
+        self.max_files = Some(max_files);
+        self
+    }
+
+    /// `file`: largest upload in bytes.
+    #[must_use]
+    pub fn max_size(mut self, bytes: u64) -> Self {
+        self.max_size = Some(bytes);
+        self
+    }
+
+    /// `media_gallery`: the user can reorder the items; the list order is stored (D69).
+    #[must_use]
+    pub fn sortable(mut self) -> Self {
+        self.sortable = Some(true);
+        self
+    }
+
     /// `tags` field; any label is accepted unless [`Field::only_suggestions`].
     pub fn tags(name: impl Into<String>) -> Self {
         Self::new(FieldType::Tags, name)
@@ -1369,7 +1409,7 @@ impl Field {
         self
     }
 
-    /// `select`, `checkbox`: allow several values.
+    /// `select`, `checkbox`, `async_select`, `file`: allow several values.
     #[must_use]
     pub fn multiple(mut self) -> Self {
         self.multiple = Some(true);

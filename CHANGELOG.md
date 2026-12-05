@@ -2,6 +2,36 @@
 
 ## [Unreleased]
 
+### Added (spec 0.6.0-alpha.1, D69)
+
+- Pinned to spec `0.6.0-alpha.1` (`4e3a079`). Additive.
+- Core: `UploadResponse` (the `201` of `POST {endpoint}/upload/{name}`, checked both ways, token
+  left out of `Debug`), `UploadToken`, `FileItem` (`{id}` / `{token}`), `FileValue` (with
+  `FileValue::existing`, the value a client starts from), `upload_file_name`,
+  `is_upload_token`, `is_upload_file_name`, `is_upload_mime`.
+- Core: `sent_files` reads a saved `file` / `media_gallery` value: `Untouched` when the field is
+  absent from the values or readonly / disabled; `422` under `name.index` for a malformed item
+  or an id outside `existing`, under `name` for `null` or one item on a list, a list on a single
+  file, too many items (`maxFiles`, at most 1000), a repeated item (`{"id": 7}` and
+  `{"id": "7"}` are the same) or a `required` field without a file. Tokens stay unresolved.
+- Field: `max_files`, `max_size`, `sortable` builders; `maxFiles` on a `file` (with
+  `multiple`) as well as a `media_gallery`. Refused: `maxFiles` on other types, `masked` /
+  `mask` on upload fields, more than one `existing` on a single `file`.
+- Adapter: `Uploads` (`receive`, `sent`, `consume`), `ResolvedFile`, `PendingUpload`,
+  `prune_uploads` and the `UPLOAD_*` constants. An upload is stored under a random name in
+  `xitekit-uploads/` and answered with a token `{id}.{secret}` bound to actor, login session,
+  form and field, kept in the cache; every unresolvable token gets one refusal; consume takes
+  each token once (`cache::forget`) and puts back what it took when one is gone.
+  `revoke_locked_states` now ends upload tokens too.
+- `Form::upload_field`: the upload field the actor is sent (hidden, gated and `visible: false`
+  fields answer 404 on upload and are untouched on save). A `Form` whose `values` name an id
+  outside a field's `existing`, a command with an upload field among its parameter `fields`,
+  and a `FileValue` with a repeated item fail to serialize (D69 items 7, 12).
+- Upload secrets are kept in the cache as SHA-256 digests; concurrent first uploads of a
+  session agree on one login session through `cache::add`; `consume` takes the files of every
+  upload field of a save in one call and puts back what it took on any failure.
+- Demo: the new-item form has a `manual` upload field (`POST /_xk/form/admin.item/upload/{name}`).
+
 ### Breaking (spec 0.6.0-alpha.0, D68)
 
 - Pinned to spec `0.6.0-alpha.0` (`3114223`).

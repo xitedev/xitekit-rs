@@ -1877,7 +1877,7 @@ async fn the_new_item_form_serves_its_field_options() {
     let types: Vec<&str> = fields.iter().map(|f| f["type"].as_str().unwrap()).collect();
     assert_eq!(
         types,
-        ["text", "async_select", "money", "datetime", "phone"]
+        ["text", "async_select", "money", "datetime", "phone", "file"]
     );
     assert_eq!(fields[2]["min"], "0.00");
 
@@ -1954,4 +1954,68 @@ async fn the_new_item_form_loads_and_saves_as_a_modal_d59() {
         .await;
     saved.assert_ok();
     support::assert_valid("form", Some("saveResponse"), &saved.json());
+}
+
+/// D69: the new-item form's `manual` field uploads one file per call and the save consumes
+/// the token once. The policy answers first (403), then the field (404) and the file (422).
+#[laravel::test(app = demo)]
+async fn the_new_item_form_uploads_a_manual_d69(app: Application) {
+    use laravel::http::client::Attachment;
+
+    let disk = laravel::storage::fake("local").expect("a fake disk");
+    let admin = user(&app, 1).await;
+    let viewer = user(&app, 2).await;
+    let upload = |acting: &User, name: &str, file: Attachment| {
+        app.post(format!("/_xk/form/admin.item/upload/{name}"))
+            .acting_as(acting)
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .attach("file", file)
+    };
+    let csv = || Attachment::from_data(b"sku,qty\nA-1,2\n".to_vec(), "stock.csv");
+
+    upload(&viewer, "manual", csv()).await.assert_status(403);
+    upload(&admin, "name", csv()).await.assert_status(404);
+    upload(&admin, "manual", Attachment::fake_image("photo.png", 4, 4))
+        .await
+        .assert_status(422)
+        .assert_exact_json(json!({
+            "message": xitekit_laravel_rust::UPLOAD_TYPE_MESSAGE,
+            "errors": {"manual": [xitekit_laravel_rust::UPLOAD_TYPE_MESSAGE]},
+        }));
+
+    let uploaded = upload(&admin, "manual", csv()).await;
+    uploaded.assert_status(201);
+    let body = uploaded.json();
+    support::assert_valid("upload", None, &body);
+    assert_eq!(body["name"], "stock.csv");
+    let token = body["token"].as_str().expect("a token").to_owned();
+
+    let save = |value: Value| {
+        app.post(crate::pages::NEW_ITEM_ENDPOINT)
+            .acting_as(&admin)
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .with_cookies_from(&uploaded)
+            .json(json!({"values": {"name": "Widget", "manual": value}}))
+    };
+    let saved = save(json!({"token": token})).await;
+    saved.assert_ok();
+    assert!(saved.json()["message"].as_str().unwrap().contains("manual"));
+    let left: Vec<String> = {
+        use laravel::stream::TryStreamExt;
+        disk.files(xitekit_laravel_rust::UPLOAD_DIRECTORY)
+            .try_collect()
+            .await
+            .expect("listed")
+    };
+    assert!(left.is_empty(), "the demo deletes a consumed upload");
+    save(json!({"token": token}))
+        .await
+        .assert_status(422)
+        .assert_exact_json(json!({
+            "message": xitekit_laravel_rust::UPLOAD_REFUSED_MESSAGE,
+            "errors": {"manual": [xitekit_laravel_rust::UPLOAD_REFUSED_MESSAGE]},
+        }));
+    save(Value::Null).await.assert_ok();
 }

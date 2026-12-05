@@ -1,0 +1,11 @@
+{
+  "accept": [
+    "image/*",
+    ".pdf"
+  ],
+  "maxFiles": 5,
+  "maxSize": 5242880,
+  "multiple": true,
+  "name": "attachments",
+  "type": "file"
+}

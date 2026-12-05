@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.1/schema/upload.schema.json",
+  "title": "UploadResponse",
+  "description": "Answer (201) of `POST {endpoint}/upload/{name}` (exactly `endpoint + \"/upload/\" + encodeURIComponent(String(name))`, D25) for a `file` or `media_gallery` field (D69). The request is `multipart/form-data` with exactly one part, `file`, holding one file, and carries `X-Xitekit: 1` (D24). The server stores the file as a temporary upload bound to the actor's session, the form and the field, and answers its `token`; a later save turns the tokens it names into stored media. A refused file is a 422 (`validation-error.schema.json`, messages under the field `name`), a throttled call a 429 (D50).",
+  "type": "object",
+  "required": [
+    "token"
+  ],
+  "properties": {
+    "token": {
+      "$ref": "#/$defs/token"
+    },
+    "name": {
+      "description": "File name as the server keeps it, for display: a base name (no `/`, `\\\\`, control character or leading dot), never trusted from the client's part and never a storage path.",
+      "$ref": "#/$defs/fileName"
+    },
+    "mime": {
+      "description": "The type the server detected from the content, not the part's `Content-Type`.",
+      "type": "string",
+      "pattern": "^[a-z]+/[a-z0-9.+-]+$",
+      "maxLength": 255
+    },
+    "size": {
+      "description": "Bytes.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "token": {
+      "title": "UploadToken",
+      "description": "Opaque handle of a temporary upload (D69): a handle as in D66 item 1 (at least 128 bits from a CSPRNG, or a reference with a MAC of at least 128 bits under a server-only key covering its bindings), bound to the actor and login session, the form id and the field name (D66 item 2 terms), single-use and short-lived. The client sends it back unchanged in the field value only and never parses it, puts it in a URL, persists it beyond the Inertia page object, or logs it.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._~-]{22,256}$"
+    },
+    "keptMedia": {
+      "title": "KeptMedia",
+      "description": "A stored media item that stays attached: the `id` of one of the field's `existing` media.",
+      "type": "object",
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "common.schema.json#/$defs/key"
+        }
+      },
+      "additionalProperties": false
+    },
+    "newUpload": {
+      "title": "NewUpload",
+      "description": "A temporary upload to attach on save, by the `token` of its upload answer.",
+      "type": "object",
+      "required": [
+        "token"
+      ],
+      "properties": {
+        "token": {
+          "$ref": "#/$defs/token"
+        }
+      },
+      "additionalProperties": false
+    },
+    "item": {
+      "title": "FileValueItem",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/keptMedia"
+        },
+        {
+          "$ref": "#/$defs/newUpload"
+        }
+      ]
+    },
+    "value": {
+      "title": "FileValue",
+      "description": "Value of a `file` or `media_gallery` field (D69). A `file` without `multiple` is `null` or one item; a `file` with `multiple: true` and a `media_gallery` are a list of items (`[]` when empty; `null` is refused), in the user's order. Items are unique by the key the server resolves; at most `maxFiles` when the field has it, and never more than 1000.",
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/item"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/item"
+          },
+          "maxItems": 1000,
+          "uniqueItems": true
+        }
+      ]
+    },
+    "fileName": {
+      "title": "UploadFileName",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255,
+      "pattern": "^(?![.])[^/\\\\\\u0000-\\u001f\\u007f]+$"
+    }
+  }
+}

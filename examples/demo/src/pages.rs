@@ -18,7 +18,9 @@ use xitekit_core::{
     StatWidgetResponse, Table, TableData, TableQuery, TableWidgetResponse, TextFormat, Toast,
     ToastType, Tone, ValidationError, Widget, auth,
 };
-use xitekit_laravel_rust::{Answer, button_request, detail_button_request, render, save_answer};
+use xitekit_laravel_rust::{
+    Answer, ResolvedFile, Uploads, button_request, detail_button_request, render, save_answer,
+};
 
 use crate::users::User;
 
@@ -653,6 +655,11 @@ pub fn new_item_form() -> Form {
                 .label("Supplier phone")
                 .country("UA"),
         )
+        .field(
+            Field::file("manual", ["application/pdf", ".csv"])
+                .label("Manual or stock list")
+                .max_size(MANUAL_MAX_BYTES),
+        )
         .page(
             FormPage::new()
                 .breadcrumbs([
@@ -661,6 +668,29 @@ pub fn new_item_form() -> Form {
                 ])
                 .back(Back::new(ITEMS_PAGE)),
         )
+}
+
+/// Largest manual upload of the new-item form.
+pub const MANUAL_MAX_BYTES: u64 = 2 * 1024 * 1024;
+
+/// The uploads of `user`: the actor is the user id, the files go to the default disk.
+fn uploads(user: &User) -> Uploads {
+    Uploads::new(user.id.to_string())
+}
+
+/// `POST /_xk/form/admin.item/upload/{name}`: one file for an upload field of the new-item
+/// form (D69). The policy first (403), then the library: 404 for a name that is not an upload
+/// field, 422 under the name for a body that is not one file, a type outside `accept` or a
+/// file over `maxSize`; `201` with the token otherwise.
+pub async fn upload_item_file(
+    Authenticated(user): Authenticated<User>,
+    Params(name): Params<String>,
+    request: Request,
+) -> laravel::Result<laravel::http::Created<xitekit_core::UploadResponse>> {
+    user.authorize(ItemPolicy::manage, ()).await?;
+    uploads(&user)
+        .receive(&request, &new_item_form(), &name)
+        .await
 }
 
 /// `GET /admin/items/new`: managers only (403 for the viewer).
@@ -735,14 +765,57 @@ pub async fn load_new_item(
 pub struct StoreItem {
     #[validate(required, max_length(255))]
     name: String,
+    /// The `manual` file value (D69). Typed input cannot tell `null` (detach) from an absent
+    /// key (untouched), so [`store_item`] reads it from the raw values.
+    manual: Option<serde_json::Value>,
 }
 
 /// `POST /_xk/form/admin.item`: the policy first (403), then the input (422, or 303 back for an
 /// Inertia visit). A JSON client gets the whole `saveResponse` (`status`, `message`, `model`,
 /// `redirect`); an Inertia visit gets `303` to the table with a toast. Demo only: nothing is
 /// stored.
-pub async fn store_item(body: ValidRequest<StoreItem>) -> Answer {
-    let message = format!("Demo only: “{}” was not stored.", body.name.trim());
+///
+/// A `manual` token is resolved with the other checks (422 under `manual` when it does not
+/// resolve) and consumed right before the write; the demo then deletes the temporary file
+/// instead of moving it to a media library.
+pub async fn store_item(
+    Authenticated(user): Authenticated<User>,
+    body: ValidRequest<StoreItem>,
+) -> laravel::Result<Answer> {
+    let request = body.request();
+    let raw: serde_json::Value = request.json()?;
+    let values = raw
+        .get("values")
+        .and_then(serde_json::Value::as_object)
+        .or_else(|| raw.as_object())
+        .cloned()
+        .unwrap_or_default();
+    let uploads = uploads(&user);
+    let files = uploads
+        .sent(request, &new_item_form(), "manual", &values)
+        .await
+        .map_err(|error| xitekit_laravel_rust::invalid(&error))?;
+    let mut attached = 0;
+    if let Some(files) = &files {
+        uploads.consume(request, files).await?;
+        for file in files {
+            if let ResolvedFile::New(upload) = file {
+                let disk = match upload.disk() {
+                    Some(name) => laravel::storage::disk(name)?,
+                    None => laravel::storage::default_disk()?,
+                };
+                disk.delete(upload.path()).await?;
+                attached += 1;
+            }
+        }
+    }
+    let message = match attached {
+        0 => format!("Demo only: “{}” was not stored.", body.name.trim()),
+        _ => format!(
+            "Demo only: “{}” and its manual were not stored.",
+            body.name.trim()
+        ),
+    };
     let next = u32::try_from(ITEMS.len())
         .unwrap_or(u32::MAX)
         .saturating_add(1);
@@ -750,7 +823,7 @@ pub async fn store_item(body: ValidRequest<StoreItem>) -> Answer {
         .message(message.clone())
         .model(SavedModel::new(next, body.name.trim()))
         .redirect(ITEMS_PAGE);
-    save_answer(body.request(), answer).flash(TOAST, toast(ToastType::Info, &message))
+    Ok(save_answer(request, answer).flash(TOAST, toast(ToastType::Info, &message)))
 }
 
 /// `POST {endpoint}/buttons/{key}`, the row and global actions of the items table (D39, D40).

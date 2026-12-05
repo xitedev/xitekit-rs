@@ -361,6 +361,19 @@ impl Table {
 }
 
 impl Form {
+    /// The `file` or `media_gallery` field `name`, if the actor is sent it (not hidden, not
+    /// `visible: false`). Its upload endpoint (`POST {endpoint}/upload/{name}`) answers 404 for
+    /// any other name, and a save leaves the media of any other name untouched (D69).
+    #[must_use]
+    pub fn upload_field(&self, name: &str) -> Option<&Field> {
+        self.fields.iter().find(|field| {
+            field.name == name
+                && matches!(field.field_type, FieldType::File | FieldType::MediaGallery)
+                && field.is_visible()
+                && field.visible != Some(false)
+        })
+    }
+
     /// The `async_select` field whose options are named `name` (`source.options`), if the
     /// actor is sent it: not hidden, not masked. A form's options endpoint
     /// (`GET {endpoint}/options/{name}`) answers 404 for any other name, before it checks the
