@@ -12,12 +12,13 @@ use laravel::validation::ValidRequest;
 use xitekit_core::Decimal;
 use xitekit_core::{
     Back, Breadcrumb, Cell, Column, Command, CommandKind, CommandResponse, CommandScope, Currency,
-    Dashboard, Field, Filter, FilterEnum, FilterInput, Form, FormPage, FormRef, Key, Mask, Menu,
-    MenuGroup, MenuItem, MenuMethod, Money, Page, PageChrome, Row, SaveResponse, SaveStatus,
-    SavedModel, Scalar, SearchSpec, SortKey, StatDelta, Table, TableData, TableQuery,
-    TableWidgetResponse, TextFormat, Toast, ToastType, Tone, ValidationError, Widget, auth,
+    Dashboard, Detail, DetailItem, DetailSection, Field, Filter, FilterEnum, FilterInput, Form,
+    FormPage, FormRef, Key, Mask, Menu, MenuGroup, MenuItem, MenuMethod, Money, Page, PageChrome,
+    Row, SaveResponse, SaveStatus, SavedModel, Scalar, SearchSpec, SortKey, StatContent, StatDelta,
+    StatWidgetResponse, Table, TableData, TableQuery, TableWidgetResponse, TextFormat, Toast,
+    ToastType, Tone, ValidationError, Widget, auth,
 };
-use xitekit_laravel_rust::{Answer, button_request, render, save_answer};
+use xitekit_laravel_rust::{Answer, button_request, detail_button_request, render, save_answer};
 
 use crate::users::User;
 
@@ -718,6 +719,127 @@ pub async fn table_button(
     let toast = toast(ToastType::Info, &message);
     let answer = CommandResponse::new().toast(toast.clone());
     Ok(button.answer(answer).flash(TOAST, toast))
+}
+
+/// The detail page path of an item (`/admin/items/{id}`).
+#[must_use]
+pub fn item_page(id: i64) -> String {
+    format!("{ITEMS_PAGE}/{id}")
+}
+
+/// The protocol endpoint of an item's detail page (`/_xk/items/{id}`).
+#[must_use]
+pub fn item_endpoint(id: i64) -> String {
+    format!("/_xk/items/{id}")
+}
+
+fn find_item(id: i64) -> laravel::Result<&'static Item> {
+    ITEMS
+        .iter()
+        .find(|item| item.id == id)
+        .ok_or_else(xitekit_laravel_rust::not_found)
+}
+
+/// One item's detail page (D54): its values, the `archive` action and two stats, one of them
+/// loaded lazily (D56). Built per request, so the action handler sees the same commands.
+fn item_detail(item: &Item, user: &User) -> Detail {
+    let color = match item.status {
+        ItemStatus::Active => "success",
+        ItemStatus::Draft => "gray",
+    };
+    Detail::new(
+        "admin.items.show",
+        item.name,
+        item_endpoint(item.id),
+        item.id,
+    )
+    .back(Back::new(ITEMS_PAGE))
+    .section(
+        DetailSection::new("main")
+            .title("Item")
+            .columns(2)
+            .item(DetailItem::new("name", "Name", Cell::new(item.name)))
+            .item(DetailItem::new(
+                "status",
+                "Status",
+                Cell::new(item.status.key())
+                    .text(item.status.label())
+                    .color(color),
+            ))
+            .item(DetailItem::new("price", "Price", price_cell(item.cents)))
+            .item(DetailItem::new(
+                "supplier",
+                "Supplier phone",
+                supplier_cell(item.supplier),
+            )),
+    )
+    .button(Command::new("archive", CommandScope::Global, CommandKind::Action).title("Archive"))
+    .grid(12)
+    .widget(
+        Widget::stat_content(
+            "listed",
+            "Listed on",
+            StatContent::date(xitekit_core::Date::parse("2026-11-02")),
+        )
+        .span(6),
+    )
+    .widget(
+        Widget::lazy_stat(
+            "views",
+            "Views (7 days)",
+            format!("{}/widgets/views", item_endpoint(item.id)),
+        )
+        .span(6),
+    )
+    .authorize(user)
+}
+
+/// `GET /admin/items/{id}`: an item's detail page, behind the `manage` policy. An item that
+/// does not exist is a 404 (an item outside the actor's scope would be one too).
+pub async fn show_item(
+    Authenticated(user): Authenticated<User>,
+    Params(id): Params<i64>,
+) -> laravel::Result<inertia::Page> {
+    user.authorize(ItemPolicy::manage, ()).await?;
+    let item = find_item(id)?;
+    Ok(render(Page::detail(item_detail(item, &user))))
+}
+
+/// `POST /_xk/items/{id}/buttons/{key}`: the detail page's actions (D54), answered as the
+/// table's (D40) with the detail page in place of the table page. Archiving a draft is
+/// refused. Demo only: nothing changes.
+pub async fn item_button(
+    Authenticated(user): Authenticated<User>,
+    Params((id, key)): Params<(i64, String)>,
+    mut request: Request,
+) -> Result<Answer, Answer> {
+    user.authorize(ItemPolicy::manage, ()).await?;
+    let item = find_item(id)?;
+    let detail = item_detail(item, &user);
+    let button = detail_button_request(&mut request, &detail, &key, &item_page(id)).await?;
+    if item.status == ItemStatus::Draft {
+        return Err(button.refuse(format!("“{}” is a draft: publish it first.", item.name)));
+    }
+    let toast = toast(
+        ToastType::Info,
+        &format!("Demo only: “{}” was not archived.", item.name),
+    );
+    let answer = CommandResponse::new().toast(toast.clone());
+    Ok(button.answer(answer).flash(TOAST, toast))
+}
+
+/// `GET /_xk/items/{id}/widgets/views`: the lazy stat's value (D56), a number. The policy is
+/// checked again: a URL on the wire is not a grant.
+pub async fn item_views(
+    Authenticated(user): Authenticated<User>,
+    Params(id): Params<i64>,
+) -> laravel::Result<Json<StatWidgetResponse>> {
+    user.authorize(ItemPolicy::manage, ()).await?;
+    let item = find_item(id)?;
+    let views = item.cents / 10;
+    Ok(Json(
+        StatContent::number(views).delta(StatDelta::change(Decimal::new(item.id, 0))),
+    ))
 }
 
 pub async fn show_profile(Authenticated(user): Authenticated<User>) -> inertia::Page {

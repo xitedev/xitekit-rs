@@ -1,5 +1,5 @@
 //! Serde types and fluent builders for the [xitekit](https://github.com/xitedev/xitekit-spec)
-//! JSON contract, pinned to spec `0.3.0-alpha.2` at commit `9603f1f` on the spec's `main`
+//! JSON contract, pinned to spec `0.5.0-alpha.0` at commit `0ba3a22` on the spec's `main`
 //! (see `spec.lock`).
 //!
 //! The crate has no web-framework dependency. It covers what a backend needs first:
@@ -50,6 +50,7 @@ mod column;
 mod command;
 mod common;
 mod dashboard;
+mod detail;
 mod envelope;
 mod error;
 mod field;
@@ -91,9 +92,10 @@ pub use common::{
 };
 pub use dashboard::{
     DEFAULT_GRID_COLS, Dashboard, DashboardKind, DeltaUnit, Direction, Grid, InvalidDashboard,
-    StatDelta, StatValue, StatWidget, TableFeatures, TableSource, TableWidgetResponse, Tone,
-    Widget, WidgetKind,
+    StatContent, StatDelta, StatLink, StatSource, StatValue, StatValueType, StatWidget,
+    StatWidgetResponse, TableFeatures, TableSource, TableWidgetResponse, Tone, Widget, WidgetKind,
 };
+pub use detail::{Detail, DetailItem, DetailKind, DetailModel, DetailSection, InvalidDetail};
 pub use envelope::Envelope;
 pub use error::{
     ErrorBody, ValidationError, forbidden, join_messages, not_found, validation_error,
@@ -158,4 +160,4 @@ pub use table_data::{
 pub use rust_decimal::{self, Decimal};
 
 /// Spec version these types implement (`spec.lock`).
-pub const SPEC_VERSION: &str = "0.3.0-alpha.2";
+pub const SPEC_VERSION: &str = "0.5.0-alpha.0";

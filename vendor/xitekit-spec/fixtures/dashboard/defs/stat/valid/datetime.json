@@ -1,0 +1,7 @@
+{
+  "id": "last-import",
+  "label": "Last import",
+  "type": "stat",
+  "value": "2026-12-04T08:30:00Z",
+  "valueType": "datetime"
+}

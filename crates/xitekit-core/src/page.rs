@@ -2,7 +2,8 @@
 //!
 //! Every xitekit page, whatever its kind, is the Inertia component `Xitekit` with the props:
 //!
-//! - `schema`: the page payload, a form (auth and profile presets included), table or dashboard,
+//! - `schema`: the page payload, a form (auth and profile presets included), table, dashboard or
+//!   detail page (D54),
 //!   told apart by `kind`;
 //! - `data`: on table pages only, the first page of rows (`table-data.schema.json`); a partial
 //!   reload asks for `only: ["data"]`. Dashboards carry their widget data inside `schema`;
@@ -27,6 +28,7 @@ use serde::ser::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::dashboard::Dashboard;
+use crate::detail::Detail;
 use crate::error::is_error_key;
 use crate::field::HiddenFields;
 use crate::form::{Form, FormPreset};
@@ -51,6 +53,8 @@ pub enum PageSchema {
     Table(Table),
     /// `kind: dashboard`.
     Dashboard(Dashboard),
+    /// `kind: detail` (D54).
+    Detail(Detail),
 }
 
 impl<'de> Deserialize<'de> for PageSchema {
@@ -65,6 +69,7 @@ impl<'de> Deserialize<'de> for PageSchema {
             "form" => serde_json::from_value(value).map(Self::Form),
             "table" => serde_json::from_value(value).map(Self::Table),
             "dashboard" => serde_json::from_value(value).map(Self::Dashboard),
+            "detail" => serde_json::from_value(value).map(Self::Detail),
             other => return Err(D::Error::custom(format!("unknown page kind `{other}`"))),
         };
         parsed.map_err(D::Error::custom)
@@ -162,6 +167,12 @@ impl Page {
     #[must_use]
     pub fn dashboard(dashboard: Dashboard) -> Self {
         Self::new(PageSchema::Dashboard(dashboard), None)
+    }
+
+    /// A detail page (D54): one record, read-only.
+    #[must_use]
+    pub fn detail(detail: Detail) -> Self {
+        Self::new(PageSchema::Detail(detail), None)
     }
 
     /// Table data (table pages only).

@@ -83,7 +83,7 @@ mod button;
 mod protocol;
 mod remember;
 pub use answer::{Answer, command_answer, save_answer};
-pub use button::{Button, button_request};
+pub use button::{Button, button_request, detail_button_request};
 pub use protocol::{Reveal, reveal_request, run_id, run_request, selection_request};
 pub use remember::WithoutRememberTokens;
 

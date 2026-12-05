@@ -1,0 +1,10 @@
+{
+  "id": "s",
+  "label": "Label",
+  "type": "stat",
+  "value": {
+    "color": "#00ff00",
+    "text": "Healthy"
+  },
+  "valueType": "badge"
+}

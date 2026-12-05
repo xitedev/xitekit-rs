@@ -1,0 +1,34 @@
+{
+  "$v": 1,
+  "grid": {
+    "cols": 12
+  },
+  "id": "admin.dashboard",
+  "kind": "dashboard",
+  "title": "Dashboard",
+  "widgets": [
+    {
+      "icon": "i-heroicons-banknotes",
+      "id": "revenue-year",
+      "label": "Revenue this year",
+      "span": 4,
+      "type": "stat",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/revenue-year"
+    },
+    {
+      "id": "last-sign-in",
+      "label": "Last sign-in",
+      "span": 4,
+      "type": "stat",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/last-sign-in",
+      "valueType": "datetime"
+    },
+    {
+      "id": "recent-orders",
+      "span": 4,
+      "title": "Recent orders",
+      "type": "table",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/recent-orders"
+    }
+  ]
+}

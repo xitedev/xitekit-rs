@@ -1,0 +1,18 @@
+{
+  "$v": 1,
+  "grid": {
+    "cols": 12
+  },
+  "id": "admin.dashboard",
+  "kind": "dashboard",
+  "title": "Dashboard",
+  "widgets": [
+    {
+      "id": "x",
+      "label": "X",
+      "type": "stat",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/x",
+      "value": 1
+    }
+  ]
+}

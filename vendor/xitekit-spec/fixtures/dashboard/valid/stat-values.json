@@ -1,0 +1,73 @@
+{
+  "$v": 1,
+  "grid": {
+    "cols": 12
+  },
+  "id": "admin.dashboard",
+  "kind": "dashboard",
+  "title": "Dashboard",
+  "widgets": [
+    {
+      "id": "orders-today",
+      "label": "Orders today",
+      "span": 3,
+      "type": "stat",
+      "value": 128
+    },
+    {
+      "href": "/admin/orders?sort=-created_at",
+      "id": "last-order",
+      "label": "Last order",
+      "span": 3,
+      "type": "stat",
+      "value": "2026-12-01",
+      "valueType": "date"
+    },
+    {
+      "id": "last-import",
+      "label": "Last import",
+      "span": 3,
+      "type": "stat",
+      "value": "2026-12-04T08:30:00Z",
+      "valueType": "datetime"
+    },
+    {
+      "id": "last-refund",
+      "label": "Last refund",
+      "span": 3,
+      "type": "stat",
+      "value": null,
+      "valueType": "date"
+    },
+    {
+      "id": "plan",
+      "label": "Plan",
+      "span": 4,
+      "type": "stat",
+      "value": "Business annual",
+      "valueType": "text"
+    },
+    {
+      "id": "sync-status",
+      "label": "Sync status",
+      "span": 4,
+      "type": "stat",
+      "value": {
+        "color": "success",
+        "text": "Healthy"
+      },
+      "valueType": "badge"
+    },
+    {
+      "id": "latest-invoice",
+      "label": "Latest invoice",
+      "span": 4,
+      "type": "stat",
+      "value": {
+        "href": "/admin/invoices/42",
+        "label": "INV-0042"
+      },
+      "valueType": "link"
+    }
+  ]
+}

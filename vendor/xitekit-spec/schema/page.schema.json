@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.3.0-alpha.2/schema/page.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.5.0-alpha.0/schema/page.schema.json",
   "title": "XitekitPage",
-  "description": "Inertia page object of every xitekit page (docs/decisions.md, D16): the generic envelope (`envelope.schema.json`) with `component: \"Xitekit\"` for every kind (form, table, dashboard; auth and profile pages are forms with a `preset`). The page payload is always the prop `schema`; `xk` carries the shared props (`shared-props.schema.json`), `errors` the Inertia error bag, and a table page its first page of rows in `data`. Other props are not part of a xitekit page. A partial reload (`only: [\"data\"]`) answers the same envelope with `props` reduced to `data` and/or `errors` (`$defs/partialProps`). Lazy widget loads and modal form loads are plain JSON requests, never this envelope.",
+  "description": "Inertia page object of every xitekit page (docs/decisions.md, D16): the generic envelope (`envelope.schema.json`) with `component: \"Xitekit\"` for every kind (form, table, dashboard, detail; auth and profile pages are forms with a `preset`). The page payload is always the prop `schema`; `xk` carries the shared props (`shared-props.schema.json`), `errors` the Inertia error bag, and a table page its first page of rows in `data`. Other props are not part of a xitekit page. A partial reload (`only: [\"data\"]`) answers the same envelope with `props` reduced to `data` and/or `errors` (`$defs/partialProps`). Lazy widget loads and modal form loads are plain JSON requests, never this envelope.",
   "type": "object",
   "required": [
     "component",
@@ -164,6 +164,9 @@
         },
         {
           "$ref": "dashboard.schema.json"
+        },
+        {
+          "$ref": "detail.schema.json"
         }
       ]
     },

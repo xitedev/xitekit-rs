@@ -1771,3 +1771,91 @@ async fn selection_bulk_run_and_reveal_follow_the_protocol() {
     }
     assert_eq!(crate::protocol::AUDIT_LOG.lock().unwrap().len(), before + 1);
 }
+
+/// D54–D56: an item's detail page, its `archive` action and its lazy stat. The page validates
+/// as sent; the action answers per client as a table action does, with the detail page as the
+/// page; the lazy stat answers `statWidgetResponse`; the policy is checked on every call.
+#[laravel::test]
+async fn the_item_detail_page_follows_d54() {
+    let app = demo();
+    let admin = user(&app, 1).await;
+    let viewer = user(&app, 2).await;
+
+    let shown = inertia_headers(app.get("/admin/items/1"))
+        .acting_as(&admin)
+        .await;
+    shown.assert_ok();
+    let page = shown.json();
+    support::assert_valid("page", None, &page);
+    let schema = &page["props"]["schema"];
+    assert_eq!(schema["kind"], "detail");
+    assert_eq!(schema["endpoint"], "/_xk/items/1");
+    assert_eq!(schema["sections"][0]["items"][3]["value"]["masked"], true);
+    assert_eq!(schema["widgets"][1]["url"], "/_xk/items/1/widgets/views");
+    assert!(page["props"].get("data").is_none());
+    inertia_headers(app.get("/admin/items/1"))
+        .acting_as(&viewer)
+        .await
+        .assert_status(403);
+    inertia_headers(app.get("/admin/items/999"))
+        .acting_as(&admin)
+        .await
+        .assert_status(404);
+
+    let json_call = |url: &'static str| {
+        app.post(url)
+            .acting_as(&admin)
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+    };
+    let done = json_call("/_xk/items/1/buttons/archive")
+        .json(json!({}))
+        .await;
+    done.assert_ok();
+    support::assert_valid("command", Some("buttonResponse"), &done.json());
+    json_call("/_xk/items/1/buttons/delete")
+        .json(json!({}))
+        .await
+        .assert_status(404);
+    let refused = json_call("/_xk/items/3/buttons/archive")
+        .json(json!({}))
+        .await;
+    refused.assert_status(422);
+    assert!(refused.json()["errors"]["archive"].is_array());
+    // A document request is 400; an Inertia visit lands on the detail page, whatever `return`
+    // names elsewhere, with the refusal under the command key.
+    app.post("/_xk/items/1/buttons/archive")
+        .acting_as(&admin)
+        .json(json!({}))
+        .await
+        .assert_status(400);
+    let visit = inertia_headers(app.post("/_xk/items/3/buttons/archive"))
+        .acting_as(&admin)
+        .json(json!({"return": "/admin/items?sort=name"}))
+        .await;
+    visit.assert_status(303);
+    assert_eq!(visit.header("location"), Some("/admin/items/3"));
+    let next = inertia_headers(app.get("/admin/items/3"))
+        .acting_as(&admin)
+        .with_cookies_from(&visit)
+        .await;
+    let page = next.json();
+    support::assert_valid("page", None, &page);
+    assert!(page["props"]["errors"]["archive"].is_string(), "{page}");
+
+    let views = app
+        .get("/_xk/items/1/widgets/views")
+        .acting_as(&admin)
+        .header("Accept", "application/json")
+        .header("X-Xitekit", "1")
+        .await;
+    views.assert_ok();
+    let body = views.json();
+    support::assert_valid("dashboard", Some("statWidgetResponse"), &body);
+    assert_eq!(body["value"], 125);
+    app.get("/_xk/items/1/widgets/views")
+        .acting_as(&viewer)
+        .header("X-Xitekit", "1")
+        .await
+        .assert_status(403);
+}

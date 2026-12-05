@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.3.0-alpha.2/schema/common.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.5.0-alpha.0/schema/common.schema.json",
   "title": "Common",
   "description": "Container for shared definitions referenced by the other schemas. Validate against a `$defs` entry, not the root.",
   "$defs": {
@@ -12,10 +12,10 @@
     },
     "key": {
       "title": "Key",
-      "description": "Primary key of a row or model as the server exposes it. A string key is never `.` or `..` and never contains `/` or `\\`: the client appends keys to endpoints as one percent-encoded path segment and puts them into row links and page URLs, `encodeURIComponent` leaves dot segments unchanged, and `localHref` rejects the `%2F` and `%5C` a slash or backslash would become. Path-like identifiers (file paths, nested slugs) need another key. The update target of a model form is exactly `endpoint + \"/\" + encodeURIComponent(String(key))` (D25): `endpoint` never ends with `/` and is never `/`, the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `#/$defs/localHref`. An integer key travels as a JSON number, so one above 2^53-1 can reach a JavaScript client as a different id; large ids are string keys (open question 10).",
+      "description": "Primary key of a row or model as the server exposes it. A string key is never `.` or `..` and never contains `/` or `\\`: the client appends keys to endpoints as one percent-encoded path segment and puts them into row links and page URLs, `encodeURIComponent` leaves dot segments unchanged, and `localHref` rejects the `%2F` and `%5C` a slash or backslash would become. Path-like identifiers (file paths, nested slugs) need another key. The update target of a model form is exactly `endpoint + \"/\" + encodeURIComponent(String(key))` (D25): `endpoint` never ends with `/` and is never `/`, the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `#/$defs/localHref`. An integer key is a JSON number within the IEEE 754 safe range, |n| <= 2^53-1 (`#/$defs/safeInteger`, D57): a larger number reaches a JavaScript client as a different id, so `PUT {endpoint}/{key}` could target another record. An id that can exceed 2^53-1 is sent as a string key of its decimal digits (`\"9007199254740993\"`), never as a number. A client sends a key back with the JSON type it received.",
       "anyOf": [
         {
-          "type": "integer"
+          "$ref": "#/$defs/safeInteger"
         },
         {
           "type": "string",

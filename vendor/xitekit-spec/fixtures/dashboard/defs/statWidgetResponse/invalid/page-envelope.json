@@ -1,0 +1,6 @@
+{
+  "component": "Xitekit",
+  "props": {
+    "value": 42
+  }
+}

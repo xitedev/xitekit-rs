@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.3.0-alpha.2/schema/dashboard.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.5.0-alpha.0/schema/dashboard.schema.json",
   "title": "Dashboard",
   "description": "Dashboard page (`kind: \"dashboard\"`, docs/dashboard.md): a page payload like `table` and `form`, holding an ordered list of widgets. A widget the actor may not see is absent, never flagged; an empty `widgets` list is valid. There is no access key on the wire. Widget ids are unique within the page, and so are the `table.id` values of embedded tables; every `span` is <= `grid.cols` (12 without `grid`). `check:schema` checks these rules, which JSON Schema cannot express.",
   "type": "object",
@@ -80,13 +80,12 @@
     },
     "stat": {
       "title": "StatWidget",
-      "description": "A single figure with an optional change indicator. The client formats `value` (and `delta.value`) with the display locale; there is no `formatted` key. A stat the actor may not see, or whose figure derives from a value the actor would only see masked, is absent: stats are hidden, never masked.",
+      "description": "A single figure or value with an optional change indicator. Without `valueType` the value is a number or money (D14, D19); with `valueType` it is a text, a date, an instant, a badge or a link (D55). The client formats `value` (and `delta.value`) with the display locale; there is no `formatted` key. A stat carries either `value` (embedded) or `url` (lazy, D56), never both and never neither. A stat the actor may not see, or whose value derives from a value the actor would only see masked, is absent: stats are hidden, never masked.",
       "type": "object",
       "required": [
         "type",
         "id",
-        "label",
-        "value"
+        "label"
       ],
       "properties": {
         "type": {
@@ -108,7 +107,15 @@
           ]
         },
         "value": {
-          "$ref": "#/$defs/statValue"
+          "description": "The value, embedded in the page. Its encoding depends on `valueType` (`#/$defs/statValueRules`). Exactly one of `value` and `url`.",
+          "$ref": "#/$defs/anyStatValue"
+        },
+        "valueType": {
+          "$ref": "#/$defs/statValueType"
+        },
+        "url": {
+          "description": "Lazy stat (D56): the value is loaded with a plain JSON `GET {url}` after the page renders and answered with `#/$defs/statWidgetResponse`. Exactly one of `value` and `url`; a lazy stat carries no `delta` (it comes in the answer).",
+          "$ref": "#/$defs/widgetUrl"
         },
         "delta": {
           "$ref": "#/$defs/delta"
@@ -117,7 +124,7 @@
           "$ref": "common.schema.json#/$defs/icon"
         },
         "href": {
-          "description": "Where the card links to, e.g. the filtered table behind the figure.",
+          "description": "Where the card links to, e.g. the filtered table behind the figure. Not allowed with `valueType: \"link\"`, whose value is the link (no link inside a link).",
           "$ref": "common.schema.json#/$defs/href"
         },
         "span": {
@@ -127,8 +134,268 @@
       },
       "allOf": [
         {
+          "description": "Exactly one source: an embedded `value` or a lazy `url` (D56).",
+          "oneOf": [
+            {
+              "type": "object",
+              "required": [
+                "value"
+              ],
+              "not": {
+                "type": "object",
+                "required": [
+                  "url"
+                ]
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "url"
+              ],
+              "not": {
+                "type": "object",
+                "required": [
+                  "value"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "description": "A lazy stat carries no `delta`; the answer does.",
+          "if": {
+            "type": "object",
+            "required": [
+              "url"
+            ]
+          },
+          "then": {
+            "not": {
+              "type": "object",
+              "required": [
+                "delta"
+              ]
+            }
+          }
+        },
+        {
+          "description": "A link stat has no card `href` (D55).",
+          "if": {
+            "type": "object",
+            "required": [
+              "valueType"
+            ],
+            "properties": {
+              "valueType": {
+                "const": "link"
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "type": "object",
+              "required": [
+                "href"
+              ]
+            }
+          }
+        },
+        {
+          "$ref": "#/$defs/statValueRules"
+        }
+      ],
+      "additionalProperties": false
+    },
+    "statValueRules": {
+      "title": "StatValueRules",
+      "description": "Rules shared by an embedded stat and the answer of a lazy stat (`#/$defs/statWidgetResponse`) over `valueType`, `value` and `delta`. Without `valueType` the value follows the number rule (D19) and `delta` may be present; with `valueType` there is no `delta`, and the value is the variant's encoding or `null` (no value yet, D55).",
+      "allOf": [
+        {
+          "description": "Without `valueType` the value is a number or money (D19).",
+          "if": {
+            "not": {
+              "type": "object",
+              "required": [
+                "valueType"
+              ]
+            }
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "value": {
+                "$ref": "#/$defs/statValue"
+              }
+            }
+          }
+        },
+        {
+          "description": "With `valueType` there is no `delta`.",
+          "if": {
+            "type": "object",
+            "required": [
+              "valueType"
+            ]
+          },
+          "then": {
+            "not": {
+              "type": "object",
+              "required": [
+                "delta"
+              ]
+            }
+          }
+        },
+        {
+          "description": "`text`: plain text, not empty.",
+          "if": {
+            "type": "object",
+            "required": [
+              "valueType"
+            ],
+            "properties": {
+              "valueType": {
+                "const": "text"
+              }
+            }
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "value": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/statText"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "description": "`date`: `YYYY-MM-DD`.",
+          "if": {
+            "type": "object",
+            "required": [
+              "valueType"
+            ],
+            "properties": {
+              "valueType": {
+                "const": "date"
+              }
+            }
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "value": {
+                "anyOf": [
+                  {
+                    "$ref": "common.schema.json#/$defs/date"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "description": "`datetime`: a UTC instant `YYYY-MM-DDTHH:MM:SSZ` (Q5).",
+          "if": {
+            "type": "object",
+            "required": [
+              "valueType"
+            ],
+            "properties": {
+              "valueType": {
+                "const": "datetime"
+              }
+            }
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "value": {
+                "anyOf": [
+                  {
+                    "$ref": "common.schema.json#/$defs/instant"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "description": "`badge`: `{text, color?}`.",
+          "if": {
+            "type": "object",
+            "required": [
+              "valueType"
+            ],
+            "properties": {
+              "valueType": {
+                "const": "badge"
+              }
+            }
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "value": {
+                "anyOf": [
+                  {
+                    "$ref": "common.schema.json#/$defs/badge"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "description": "`link`: `{label, href}` with a same-origin `href`.",
+          "if": {
+            "type": "object",
+            "required": [
+              "valueType"
+            ],
+            "properties": {
+              "valueType": {
+                "const": "link"
+              }
+            }
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "value": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/statLink"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
           "description": "A delta without `unit` on a money stat is an amount in the stat's currency, a non-negative `money.schema.json#/$defs/amount` string at the canonical currency scale. Every other delta value follows the number rule: a non-negative safe integer or a non-negative canonical `decimal`.",
           "if": {
+            "type": "object",
             "required": [
               "value",
               "delta"
@@ -140,6 +407,7 @@
               "delta": {
                 "type": "object",
                 "not": {
+                  "type": "object",
                   "required": [
                     "unit"
                   ]
@@ -148,6 +416,7 @@
             }
           },
           "then": {
+            "type": "object",
             "properties": {
               "delta": {
                 "type": "object",
@@ -160,6 +429,7 @@
             }
           },
           "else": {
+            "type": "object",
             "properties": {
               "delta": {
                 "type": "object",
@@ -172,7 +442,84 @@
             }
           }
         }
+      ]
+    },
+    "statValueType": {
+      "title": "StatValueType",
+      "description": "Kind of a stat value that is not a number (D55). Absent: a number or money (D19), the only kind that may carry a `delta`. `text`: short plain text. `date`: a calendar date. `datetime`: an instant, shown in the display time zone. `badge`: a label with a color token. `link`: a label that links into the app. The client formats dates and instants with the display locale; the server sends no display text for them.",
+      "enum": [
+        "text",
+        "date",
+        "datetime",
+        "badge",
+        "link"
+      ]
+    },
+    "anyStatValue": {
+      "title": "AnyStatValue",
+      "description": "Every encoding a stat value may have; `#/$defs/statValueRules` narrows it by `valueType`. `null` only with `valueType` (no value yet).",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/statValue"
+        },
+        {
+          "$ref": "#/$defs/statText"
+        },
+        {
+          "$ref": "common.schema.json#/$defs/date"
+        },
+        {
+          "$ref": "common.schema.json#/$defs/instant"
+        },
+        {
+          "$ref": "common.schema.json#/$defs/badge"
+        },
+        {
+          "$ref": "#/$defs/statLink"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "statText": {
+      "title": "StatText",
+      "description": "Value of a `text` stat: server-localized plain text, not empty, at most 120 characters. Rendered escaped, never as HTML.",
+      "allOf": [
+        {
+          "$ref": "common.schema.json#/$defs/plainText"
+        },
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        }
+      ]
+    },
+    "statLink": {
+      "title": "StatLink",
+      "description": "Value of a `link` stat: a label and a same-origin target (`localHref`, as notification links, D21).",
+      "type": "object",
+      "required": [
+        "label",
+        "href"
       ],
+      "properties": {
+        "label": {
+          "allOf": [
+            {
+              "$ref": "common.schema.json#/$defs/plainText"
+            },
+            {
+              "type": "string",
+              "minLength": 1
+            }
+          ]
+        },
+        "href": {
+          "$ref": "common.schema.json#/$defs/localHref"
+        }
+      },
       "additionalProperties": false
     },
     "statValue": {
@@ -464,7 +811,7 @@
     },
     "widgetUrl": {
       "title": "WidgetUrl",
-      "description": "Same-origin absolute path under `/_xk/` for a lazily loaded widget, without query or fragment. Segment-wise (`common.schema.json#/$defs/endpoint`): no `.` or `..` segment, no empty segment (`//`), no `%` at all (so no `%2e`, `%2f` or `%5c`), no `\\`, no whitespace or control characters; the first segment is exactly `_xk` and the next one starts with `a-z` or `0-9`. A URL parser therefore cannot resolve it outside `/_xk/`. Transport: docs/dashboard.md, lazy widget transport. `GET` answers 200 with `#/$defs/tableWidgetResponse`, or 403/404 with an empty body or `common.schema.json#/$defs/errorBody`.",
+      "description": "Same-origin absolute path under `/_xk/` for a lazily loaded widget, without query or fragment. Segment-wise (`common.schema.json#/$defs/endpoint`): no `.` or `..` segment, no empty segment (`//`), no `%` at all (so no `%2e`, `%2f` or `%5c`), no `\\`, no whitespace or control characters; the first segment is exactly `_xk` and the next one starts with `a-z` or `0-9`. A URL parser therefore cannot resolve it outside `/_xk/`. Transport: docs/dashboard.md, lazy widget transport. `GET` answers 200 with `#/$defs/tableWidgetResponse` (table widget) or `#/$defs/statWidgetResponse` (lazy stat, D56), or 403/404 with an empty body or `common.schema.json#/$defs/errorBody`.",
       "allOf": [
         {
           "$ref": "common.schema.json#/$defs/endpoint"
@@ -491,6 +838,31 @@
           "$ref": "table-data.schema.json"
         }
       },
+      "additionalProperties": false
+    },
+    "statWidgetResponse": {
+      "title": "StatWidgetResponse",
+      "description": "Body of `GET {url}` for a lazy stat (D56): exactly the value part of the stat, `{valueType?, value, delta?}`, under the same rules as an embedded stat (`#/$defs/statValueRules`). `valueType` is the widget's own `valueType`, present exactly when the widget has one; a client that receives another `valueType` (or none when the widget has one) shows the widget's error state. The structure (`id`, `label`, `icon`, `href`, `span`) stays in the page payload.",
+      "type": "object",
+      "required": [
+        "value"
+      ],
+      "properties": {
+        "valueType": {
+          "$ref": "#/$defs/statValueType"
+        },
+        "value": {
+          "$ref": "#/$defs/anyStatValue"
+        },
+        "delta": {
+          "$ref": "#/$defs/delta"
+        }
+      },
+      "allOf": [
+        {
+          "$ref": "#/$defs/statValueRules"
+        }
+      ],
       "additionalProperties": false
     }
   }

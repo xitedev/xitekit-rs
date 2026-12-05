@@ -47,6 +47,18 @@ const SCHEMA_CANNOT_REJECT: &[&str] = &[
     "page/invalid/dashboard-span-exceeds-cols.json",
     "page/invalid/form-model-target-too-long.json",
     "page/invalid/table-search-allowlist-undeclared.json",
+    // Spec 0.4.0-alpha.0: money scale of stat values and lazy answers (D55, D56), and the
+    // detail page rules (D54): unique section ids and item names, spans, widget rules.
+    "dashboard/defs/stat/invalid/money-scale.json",
+    "dashboard/defs/statWidgetResponse/invalid/money-delta-scale.json",
+    "dashboard/defs/statWidgetResponse/invalid/money-scale.json",
+    "dashboard/invalid/stat-text-money-scale.json",
+    "detail/invalid/duplicate-item-name.json",
+    "detail/invalid/duplicate-section-id.json",
+    "detail/invalid/duplicate-widget-id.json",
+    "detail/invalid/item-span-exceeds-columns.json",
+    "detail/invalid/widget-span-exceeds-cols.json",
+    "page/invalid/detail-duplicate-item-name.json",
 ];
 
 #[test]
@@ -180,8 +192,10 @@ fn covering_type(fixture: &UnitFixture) -> Option<Roundtrip> {
         ("envelope", None) => roundtrip::<xk::Envelope>,
         ("page", None) => page_roundtrip,
         ("dashboard", None) => roundtrip::<xk::Dashboard>,
+        ("detail", None) => roundtrip::<xk::Detail>,
         ("dashboard", Some("stat")) => roundtrip::<xk::Widget>,
         ("dashboard", Some("tableWidgetResponse")) => roundtrip::<xk::TableWidgetResponse>,
+        ("dashboard", Some("statWidgetResponse")) => roundtrip::<xk::StatWidgetResponse>,
         ("field", None) => roundtrip::<xk::Field>,
         ("column", None) => roundtrip::<xk::Column>,
         ("command", None) => roundtrip::<xk::Command>,
@@ -252,6 +266,10 @@ const DEFERRED: &[(&str, &str)] = &[
     ("field/valid/time.json", "field type `time`"),
     ("form/valid/drawer.json", "field type `async_select`"),
     ("form/valid/with-model.json", "field type `async_select`"),
+    (
+        "form/valid/model-string-large-id.json",
+        "field types `async_select`, `money`, `phone`",
+    ),
     (
         "form/valid/create.json",
         "field types `async_select`, `money`, `phone`",
@@ -326,6 +344,23 @@ const REQUIRED_ROUNDTRIP: &[&str] = &[
     "page/valid/partial-data-with-filter-errors.json",
     "validation-error/valid/command-key.json",
     "validation-error/valid/row-key.json",
+    // Spec 0.4.0-alpha.0 (D54–D56) and 0.5.0-alpha.0 (D57).
+    "detail/valid/item.json",
+    "detail/valid/minimal.json",
+    "detail/valid/string-key.json",
+    "page/valid/detail.json",
+    "page/valid/detail-command-error.json",
+    "dashboard/valid/stat-values.json",
+    "dashboard/valid/lazy-stat.json",
+    "dashboard/defs/stat/valid/lazy.json",
+    "dashboard/defs/stat/valid/date-null.json",
+    "dashboard/defs/stat/valid/link.json",
+    "dashboard/defs/statWidgetResponse/valid/badge.json",
+    "dashboard/defs/statWidgetResponse/valid/money.json",
+    "common/defs/key/valid/integer-max-safe.json",
+    "common/defs/key/valid/string-large-id.json",
+    "table-data/valid/row-string-large-id.json",
+    "reveal/defs/request/valid/string-large-id.json",
 ];
 
 #[test]
@@ -536,6 +571,11 @@ fn types_reject_invalid_fixtures_they_can_see() {
         "table-data/invalid/masked-",
         "column/invalid/masked-",
         "column/invalid/revealable-unmasked",
+        // Detail pages (D54) and keys within the safe range (D57).
+        "detail/",
+        "table-data/invalid/row-key-above-safe",
+        "reveal/defs/request/invalid/key-above-safe",
+        "command/defs/buttonRequest/invalid/row-key-above-safe",
         // Event-handler and style attributes, markup in class lists (round 2 S3).
         "common/defs/attrs/",
         "common/defs/cssClass/",

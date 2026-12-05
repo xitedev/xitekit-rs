@@ -1,0 +1,9 @@
+{
+  "id": "s",
+  "label": "Label",
+  "type": "stat",
+  "value": {
+    "amount": "10.5",
+    "currency": "USD"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "id": "s",
+  "label": "Label",
+  "type": "stat",
+  "value": {
+    "href": "javascript:alert(1)",
+    "label": "Docs"
+  },
+  "valueType": "link"
+}

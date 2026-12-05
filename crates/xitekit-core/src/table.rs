@@ -1209,10 +1209,10 @@ impl Table {
     /// not there):
     ///
     /// 1. with a `rowKey`: the row `action` of `key`; otherwise the global one (the `rowKey` is
-    ///    ignored); otherwise [`ButtonRefusal::NotFound`];
+    ///    ignored); otherwise [`ButtonRefusal::NotFound`](crate::ButtonRefusal::NotFound);
     /// 2. without one: the global `action` of `key`; otherwise
-    ///    [`ButtonRefusal::RowKeyMissing`] when a row `action` of `key` exists; otherwise
-    ///    [`ButtonRefusal::NotFound`].
+    ///    [`ButtonRefusal::RowKeyMissing`](crate::ButtonRefusal::RowKeyMissing) when a row `action` of `key` exists; otherwise
+    ///    [`ButtonRefusal::NotFound`](crate::ButtonRefusal::NotFound).
     ///
     /// Bulk commands (`actions/{key}`) are never run here.
     ///
@@ -1230,7 +1230,7 @@ impl Table {
     ///
     /// # Errors
     ///
-    /// [`ButtonRefusal`] when no command of `key` runs for this body.
+    /// [`ButtonRefusal`](crate::ButtonRefusal) when no command of `key` runs for this body.
     pub fn button_call<'t>(
         &'t self,
         key: &str,

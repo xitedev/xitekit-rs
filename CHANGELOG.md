@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+### Changed (spec 0.5.0-alpha.0, D54–D57)
+
+- Pinned to spec `0.5.0-alpha.0` (`0ba3a22`). D57 (integer keys within the safe range) needed
+  no change: `Key` already sends an integer beyond ±(2^53 − 1) as a string key and refuses such
+  a number when read; tests cover it.
+- `StatWidget` holds a `source` (`StatSource::Embedded(StatContent)` or `StatSource::Lazy`)
+  instead of `value` and `delta`. `Widget::stat(..)` and `.delta(..)` build number stats as
+  before.
+
+### Added (spec 0.4.0-alpha.0)
+
+- Detail pages (D54): `Detail`, `DetailSection`, `DetailItem`, `DetailModel`,
+  `Page::detail`, `Detail::button_call`; adapter `detail_button_request`. The demo serves
+  `/admin/items/{id}` with an `archive` action and a lazy stat.
+- Stat value types (D55): `StatContent` (number with delta, text, date, datetime, badge,
+  link, or none), `StatLink`, `StatValueType`, `Widget::stat_content`.
+- Lazy stats (D56): `Widget::lazy_stat` with `.value_type(..)`, `StatWidgetResponse`.
+
 ### Changed (spec 0.3.0-alpha.2, D35–D53)
 
 - Spec pin: `spec.lock` and `vendor/xitekit-spec/` now xitekit-spec `0.3.0-alpha.2` at
