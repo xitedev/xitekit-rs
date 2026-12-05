@@ -1,11 +1,12 @@
-//! The table query string (§8.1, §8.14, S9, Q7, Q13, D32), read against a [`Table`].
+//! The table query string (§8.1, §8.14, S9, Q7, Q13), read against a [`Table`].
 //!
 //! [`TableQuery::parse`] reads `page`, `perPage`, `sort`, `search`, `search[key]`, `strict` and
 //! `filter[...]` in the Spatie style the Vue renderer sends:
 //!
 //! - `filter[x]=v` (one value), `filter[x][]=a&filter[x][]=b` (a list),
 //!   `filter[x][from]=..&filter[x][to]=..` (a range);
-//! - a `boolean` filter without options takes `1` (true) or `0` (false) (D32);
+//! - a `boolean` filter without options takes `1` (true) or `0` (false) (D32, pending on
+//!   the spec branch, not in the pinned spec `0ed35ec`);
 //! - `sort=-a,b`, `page=2`, `perPage=50`, `search=term`, `search[field]=term`, `strict=1`.
 //!
 //! What it applies is limited to what the actor is sent: sort keys in `sort.allowed`, the
@@ -20,7 +21,13 @@
 //! An invalid VALUE of a declared filter is not dropped: [`TableQuery::parse`] fails with
 //! [`InvalidFilters`], answered `422` with the keys `filter.x`, `filter.x.from`, `filter.x.to`
 //! (Q7, S9): a bad date or number, a value that is not one of the options, `true` for a boolean
-//! filter, a list for a one-value filter, a range whose `from` is after its `to`.
+//! filter, a list for a one-value filter, a range whose `from` is after its `to`, a text or
+//! async value with a control character.
+//!
+//! An empty value, or one of only whitespace, is no value: `filter[x]=`, `filter[x][from]=`,
+//! `filter[x][]=` apply nothing and report nothing (the renderer sends them for cleared
+//! controls). Text values (a `text` filter, the bounds of a text range) are trimmed; other
+//! values are read as sent (`filter[qty]=%205` is a 422).
 //!
 //! Values are handed to the application typed ([`FilterInput`]); the library never builds SQL.
 //!
@@ -31,6 +38,10 @@
 //! - at most [`MAX_QUERY_PAIRS`] `name=value` pairs are read; later ones are not looked at;
 //! - search terms and text filter values are at most [`MAX_VALUE_CHARS`] characters (a longer
 //!   search term is cut; a longer filter value is a 422);
+//! - no value handed to the application holds a control character (`char::is_control`:
+//!   U+0000 to U+001F, U+007F to U+009F; PostgreSQL rejects U+0000 in a text parameter): in a
+//!   text, async-select or text-range filter value it is a 422; in a `search` or `search[key]`
+//!   term it becomes a space before the term is trimmed and cut;
 //! - a list filter takes at most [`MAX_LIST_ITEMS`] values (more is a 422);
 //! - `ignored` keeps at most [`MAX_IGNORED`] entries, and an echoed value at most
 //!   [`MAX_VALUE_CHARS`] characters;
@@ -151,8 +162,9 @@ impl fmt::Display for Date {
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum FilterInput {
-    /// `text`: the trimmed value, 1 to [`MAX_VALUE_CHARS`] characters. Compare it with
-    /// bound parameters only (and escape `%`, `_` for a `prefix` strategy).
+    /// `text`: the trimmed value, 1 to [`MAX_VALUE_CHARS`] characters, without control
+    /// characters. Compare it with bound parameters only (and escape `%`, `_` for a `prefix`
+    /// strategy).
     Text(String),
     /// `number`.
     Number(Decimal),
@@ -162,7 +174,8 @@ pub enum FilterInput {
     Date(Date),
     /// One value of a `select`, `async_select` or `boolean` with options. With static options
     /// it is the option's own typed `value`; with async options (`source`) it is the string as
-    /// sent, which the application must look up within the actor's scope.
+    /// sent (at most [`MAX_VALUE_CHARS`] characters, without control characters), which the
+    /// application must look up within the actor's scope.
     Choice(Scalar),
     /// Several values (`multiple`), each as for [`FilterInput::Choice`], in order, each once.
     Choices(Vec<Scalar>),
@@ -180,7 +193,8 @@ pub enum FilterInput {
         /// Last day, inclusive.
         to: Option<Date>,
     },
-    /// A range on another filter type (`state: range`): the bounds as sent.
+    /// A range on another filter type (`state: range`): the bounds trimmed, each at most
+    /// [`MAX_VALUE_CHARS`] characters, without control characters.
     TextRange {
         /// Lower bound.
         from: Option<String>,
@@ -191,8 +205,9 @@ pub enum FilterInput {
 
 impl FilterInput {
     /// The state reported in `meta.filters` (`filter.schema.json#/$defs/value`): numbers in
-    /// their one encoding (D19), dates as `YYYY-MM-DD`, a boolean as `true` / `false` (spec
-    /// open question 16 leaves `true` or `"1"` open; the Vue renderer reads both).
+    /// their one encoding (D19), dates as `YYYY-MM-DD`, a boolean as `true` / `false` (the
+    /// pinned spec does not say whether `true` or `"1"`; both validate and the Vue renderer
+    /// reads both).
     #[must_use]
     pub fn to_value(&self) -> FilterValue {
         fn json(scalar: Scalar) -> serde_json::Value {
@@ -536,7 +551,7 @@ impl TableQuery {
                     };
                 }
                 "search" => match &scope.search {
-                    Some(_) if features.search => read.search.term = cut(value.trim()),
+                    Some(_) if features.search => read.search.term = search_term(value),
                     _ => ignore(ignored, name, Some(value), IgnoreReason::Disabled),
                 },
                 "strict" => {
@@ -563,7 +578,7 @@ impl TableQuery {
                             }
                             None => ignore(ignored, name, None, IgnoreReason::Disabled),
                             Some(allowlist) if rest.is_empty() && allowlist.contains(&key) => {
-                                let term = cut(value.trim());
+                                let term = search_term(value);
                                 if term.is_empty() {
                                     read.search.fields.remove(key);
                                 } else {
@@ -716,11 +731,11 @@ fn apply(filter: &Filter, raw: RawFilter) -> Result<Option<FilterInput>, Vec<&'s
     match filter.shape() {
         FilterShape::Range => {
             // An empty `filter[x]=` is no filter, as for the other shapes; a value is a 422.
-            let scalar = raw.scalar.as_deref().is_some_and(|v| !v.trim().is_empty());
+            let scalar = raw.scalar.as_deref().is_some_and(|v| !blank(v));
             if scalar || !raw.items.is_empty() || raw.too_many || raw.bad_shape {
                 return whole();
             }
-            let bound = |text: Option<String>| text.filter(|text| !text.is_empty());
+            let bound = |text: Option<String>| text.filter(|text| !blank(text));
             let (from, to) = (bound(raw.from), bound(raw.to));
             if from.is_none() && to.is_none() {
                 return Ok(None);
@@ -747,7 +762,12 @@ fn apply(filter: &Filter, raw: RawFilter) -> Result<Option<FilterInput>, Vec<&'s
                     })
                 }
                 _ => {
-                    let short = |t: &Option<String>| t.as_ref().is_none_or(|t| fits(t));
+                    // Text bounds are trimmed, as a text filter's value is.
+                    let (from, to) = (
+                        from.map(|t| t.trim().to_owned()),
+                        to.map(|t| t.trim().to_owned()),
+                    );
+                    let short = |t: &Option<String>| t.as_deref().is_none_or(text_value);
                     let (a, b) = (short(&from), short(&to));
                     let mut suffixes = Vec::new();
                     if !a {
@@ -770,7 +790,7 @@ fn apply(filter: &Filter, raw: RawFilter) -> Result<Option<FilterInput>, Vec<&'s
             }
             let mut choices: Vec<Scalar> = Vec::new();
             for value in raw.scalar.into_iter().chain(raw.items) {
-                if value.is_empty() {
+                if blank(&value) {
                     continue;
                 }
                 let Some(choice) = choice(filter, &value) else {
@@ -791,16 +811,13 @@ fn apply(filter: &Filter, raw: RawFilter) -> Result<Option<FilterInput>, Vec<&'s
             {
                 return whole();
             }
-            let Some(value) = raw.scalar.filter(|value| !value.is_empty()) else {
+            let Some(value) = raw.scalar.filter(|value| !blank(value)) else {
                 return Ok(None);
             };
             let input = match filter.filter_type {
                 FilterType::Text => {
                     let text = value.trim();
-                    if text.is_empty() {
-                        return Ok(None);
-                    }
-                    fits(text).then(|| FilterInput::Text(text.to_owned()))
+                    text_value(text).then(|| FilterInput::Text(text.to_owned()))
                 }
                 FilterType::Number => number(&value).map(FilterInput::Number),
                 FilterType::Date => Date::parse(&value).map(FilterInput::Date),
@@ -865,7 +882,7 @@ fn choice(filter: &Filter, value: &str) -> Option<Scalar> {
             (wire == value).then_some(scalar)
         });
     }
-    (filter.source.is_some() && fits(value)).then(|| Scalar::String(value.to_owned()))
+    (filter.source.is_some() && text_value(value)).then(|| Scalar::String(value.to_owned()))
 }
 
 /// A decimal number: `-?digits(.digits)?`, at most 40 characters and 28 significant digits.
@@ -883,17 +900,37 @@ fn number(text: &str) -> Option<Decimal> {
     })
 }
 
-fn fits(text: &str) -> bool {
-    text.chars().count() <= MAX_VALUE_CHARS
+/// Empty, or only whitespace: no value (the renderer sends empty values for cleared controls).
+fn blank(text: &str) -> bool {
+    text.trim().is_empty()
+}
+
+/// A text or async filter value the application can bind as a parameter: at most
+/// [`MAX_VALUE_CHARS`] characters and no control character (`char::is_control`: U+0000 to
+/// U+001F, U+007F to U+009F). PostgreSQL, for one, rejects U+0000 in a text parameter, and an
+/// invalid filter value is a 422, never a 500 (`filter.schema.json`).
+fn text_value(text: &str) -> bool {
+    text.chars().count() <= MAX_VALUE_CHARS && !text.chars().any(char::is_control)
+}
+
+/// A search term as the application gets it: every control character (see [`text_value`])
+/// becomes a space, the term is trimmed and cut to `max` characters. Search has no 422, so a
+/// term is cleaned rather than refused.
+pub(crate) fn clean_term(value: &str, max: usize) -> String {
+    let spaced: String = value
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
+    spaced.trim().chars().take(max).collect()
+}
+
+fn search_term(value: &str) -> String {
+    clean_term(value, MAX_VALUE_CHARS)
 }
 
 /// At most [`MAX_VALUE_CHARS`] characters.
-fn cut(text: &str) -> String {
-    text.chars().take(MAX_VALUE_CHARS).collect()
-}
-
 fn truncate(text: &str) -> String {
-    cut(text)
+    text.chars().take(MAX_VALUE_CHARS).collect()
 }
 
 /// A page number or page size: decimal digits only, 1 to 2^53 − 1.

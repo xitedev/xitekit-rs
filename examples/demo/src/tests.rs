@@ -1283,6 +1283,18 @@ async fn the_items_table_filters_and_answers_invalid_values_with_422() {
             "filter.status",
             "Status: invalid value.",
         ),
+        // A control character in an async value is a 422 too, not a database error (review v2
+        // S1).
+        (
+            "filter%5Bitem%5D=1%002",
+            "filter.item",
+            "Item: invalid value.",
+        ),
+        (
+            "filter%5Bitem%5D=%00",
+            "filter.item",
+            "Item: invalid value.",
+        ),
     ] {
         let body = json!({"errors": {key: [message]}});
         // A partial reload of the table (Inertia) and a JSON client get the same 422.
@@ -1301,6 +1313,15 @@ async fn the_items_table_filters_and_answers_invalid_values_with_422() {
         json_client.assert_status(422).assert_exact_json(body);
         support::assert_valid("validation-error", None, &json_client.json());
     }
+    // A search term loses its control characters: `%00beta` searches `beta`.
+    let cleaned = inertia_headers(app.get(uri("search=%00beta%00")))
+        .acting_as(&admin)
+        .await;
+    cleaned.assert_ok();
+    let page = cleaned.json();
+    support::assert_valid("page", None, &page);
+    assert_eq!(page["props"]["data"]["meta"]["search"]["term"], "beta");
+    assert_eq!(page["props"]["data"]["meta"]["total"], 1);
     // The policy comes first: the viewer gets 403, whatever the filters.
     app.get(uri("filter%5Bprice%5D%5Bfrom%5D=abc"))
         .acting_as(&viewer)

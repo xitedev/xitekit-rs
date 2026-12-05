@@ -1,5 +1,5 @@
 //! Table filters (`filter.schema.json`) and the table query (`TableQuery`, §8.1, S9, Q7, Q13,
-//! D32).
+//! and D32, pending on the spec branch).
 
 mod support;
 
@@ -364,6 +364,13 @@ fn per_page_options_builder() {
             .per_page_options(bad.clone());
         assert!(serde_json::to_value(&table).is_err(), "{bad:?}");
     }
+    // `offers` keeps to 1..=500 even for a pagination built out of range.
+    assert!(!Pagination::new(600).offers(600));
+    assert!(!Pagination::new(0).offers(0));
+    assert!(!Pagination::new(10).options([501]).offers(501));
+    assert!(Pagination::new(500).offers(500));
+    assert!(Pagination::new(10).options([20]).offers(20));
+    assert!(!Pagination::new(10).options([20]).offers(30));
 }
 
 #[test]
@@ -510,8 +517,21 @@ fn invalid_filter_values_are_422_with_dotted_keys() {
     // The label falls back to the column title, then the name.
     let error = parse("filter[active]=yes").unwrap_err();
     assert_eq!(error.errors[0].label, "active");
+    // The filter's own title comes before its column's title (the renderer's order).
+    let titled = Table::new("t")
+        .column(Column::badge("status").title("Column status"))
+        .column(Column::badge("kind").title("Column kind"))
+        .filter(
+            Filter::select("status")
+                .title("Filter status")
+                .option("a", "A"),
+        )
+        .filter(Filter::select("kind").option("a", "A"));
+    let error = TableQuery::parse(&titled, "filter[status]=x&filter[kind]=x").unwrap_err();
+    let labels: Vec<&str> = error.errors.iter().map(|e| e.label.as_str()).collect();
+    assert_eq!(labels, ["Filter status", "Column kind"]);
 
-    // D32: a boolean filter without options takes `1` / `0` only.
+    // D32 (pending on the spec branch): a boolean filter without options takes `1` / `0` only.
     for bad in ["true", "false", "yes", "2", "01", " 1"] {
         let error = parse(&format!("filter[active]={bad}")).unwrap_err();
         assert_eq!(keys(&error), ["filter.active"], "{bad}");
@@ -561,6 +581,130 @@ fn empty_values_apply_nothing() {
     .unwrap();
     assert!(query.filters.is_empty(), "{:?}", query.filters);
     assert!(query.search.fields.is_empty());
+    // Only whitespace is no value in every shape: a range bound, a list item, a one value of
+    // any type, a search term.
+    let table = Table::new("t")
+        .column(Column::text("n"))
+        .column(Column::text("code"))
+        .filter(Filter::date_range("updatedAt"))
+        .filter(Filter::number("qty"))
+        .filter(Filter::date("day"))
+        .filter(Filter::boolean("active"))
+        .filter(Filter::select("tag").option(1, "One").multiple())
+        .filter(Filter::async_select("owner", "owners"))
+        .filter(Filter::text("code").state(xitekit_core::FilterState::Range))
+        .search(SearchSpec::fields(["n"]).allowlist(["n"]));
+    let query = TableQuery::parse(
+        &table,
+        "filter[updatedAt][from]=%20&filter[updatedAt][to]=%09&filter[tag][]=%20&filter[tag][]=+\
+         &filter[qty]=%20&filter[day]=%20%20&filter[active]=%20&filter[owner]=%0A\
+         &filter[code][from]=%20&search=%20%00&search[n]=%09",
+    )
+    .unwrap();
+    assert!(query.filters.is_empty(), "{:?}", query.filters);
+    assert_eq!(query.search.term, "");
+    assert!(query.search.fields.is_empty());
+    assert!(query.ignored.is_empty());
+    // Around a value, whitespace is trimmed from text only; another value must be exact.
+    let query = TableQuery::parse(
+        &table,
+        "filter[code][from]=%20a%20&filter[code][to]=b%20&filter[tag][]=%201",
+    );
+    assert_eq!(keys(&query.unwrap_err()), ["filter.tag"]);
+    let query = TableQuery::parse(&table, "filter[code][from]=%20a%20&filter[code][to]=b%20");
+    assert_eq!(
+        query.unwrap().filters["code"],
+        FilterInput::TextRange {
+            from: Some("a".into()),
+            to: Some("b".into())
+        }
+    );
+    for bad in ["filter[qty]=%205", "filter[day]=2026-01-01%20"] {
+        assert!(TableQuery::parse(&table, bad).is_err(), "{bad}");
+    }
+}
+
+/// Review v2 S1: a control character (U+0000 included) is never handed to the application,
+/// which binds the value as a parameter (PostgreSQL rejects U+0000 in text): a text, async or
+/// text-range filter value with one is a 422; a search term has it replaced by a space.
+#[test]
+fn control_characters_never_reach_the_application() {
+    let table = Table::new("t")
+        .column(Column::text("name"))
+        .column(Column::text("code"))
+        .column(Column::text("status"))
+        .filter(Filter::text("sku"))
+        .filter(Filter::async_select("owner", "owners"))
+        .filter(Filter::async_select("owners", "owners").multiple())
+        .filter(Filter::text("code").state(xitekit_core::FilterState::Range))
+        .search(SearchSpec::fields(["name", "status"]).allowlist(["name", "status"]));
+    for (raw, expected) in [
+        ("filter[sku]=%00", vec!["filter.sku"]),
+        ("filter[sku]=a%00b", vec!["filter.sku"]),
+        ("filter[sku]=a%0Ab", vec!["filter.sku"]),
+        ("filter[sku]=a%7Fb", vec!["filter.sku"]),
+        ("filter[sku]=a%C2%85b", vec!["filter.sku"]),
+        ("filter[sku]=a%1Bb", vec!["filter.sku"]),
+        ("filter[owner]=%00", vec!["filter.owner"]),
+        ("filter[owner]=1%0A2", vec!["filter.owner"]),
+        ("filter[owner]=1%092", vec!["filter.owner"]),
+        (
+            "filter[owners][]=1&filter[owners][]=%00",
+            vec!["filter.owners"],
+        ),
+        ("filter[code][from]=a%00", vec!["filter.code.from"]),
+        ("filter[code][to]=b%0D%0Ac", vec!["filter.code.to"]),
+        (
+            "filter[code][from]=%00x&filter[code][to]=%00y",
+            vec!["filter.code.from", "filter.code.to"],
+        ),
+    ] {
+        let error = TableQuery::parse(&table, raw).unwrap_err();
+        assert_eq!(keys(&error), expected, "{raw}");
+        assert_valid(
+            "validation-error",
+            None,
+            &to_json(&error.validation_error()),
+        );
+        let _ = TableQuery::parse_widget(&table, None, raw);
+    }
+    // Control characters around a text value are trimmed whitespace (tab, newline) or a 422.
+    assert_eq!(
+        TableQuery::parse(&table, "filter[sku]=%09abc%0A")
+            .unwrap()
+            .filters["sku"],
+        FilterInput::Text("abc".into())
+    );
+    assert!(TableQuery::parse(&table, "filter[sku]=abc%00").is_err());
+    // Unicode that is not a control character stays.
+    assert_eq!(
+        TableQuery::parse(&table, "filter[sku]=%E2%80%AEa%C2%A0b")
+            .unwrap()
+            .filters["sku"],
+        FilterInput::Text("\u{202E}a\u{A0}b".into())
+    );
+
+    // Search has no 422: every control character becomes a space, then the term is trimmed.
+    let query = TableQuery::parse(
+        &table,
+        "search=%00a%00b%7F&search[status]=a%00b&search[name]=%00",
+    )
+    .unwrap();
+    assert_eq!(query.search.term, "a b");
+    assert_eq!(query.search.fields["status"], "a b");
+    assert!(!query.search.fields.contains_key("name"));
+    let meta = to_json(&query.meta(0));
+    assert_valid("table-data", Some("meta"), &meta);
+    assert!(!meta.to_string().contains("\\u0000"), "{meta}");
+    // The cut to 255 characters comes after the cleaning.
+    let long = format!("%00{}", "a".repeat(300));
+    assert_eq!(
+        TableQuery::parse(&table, &format!("search={long}"))
+            .unwrap()
+            .search
+            .term,
+        "a".repeat(255)
+    );
 }
 
 #[test]
@@ -676,11 +820,32 @@ fn hostile_queries_never_panic_and_stay_bounded() {
         "filter[price][from]=99999999999999999999999999999999999999",
         "filter[price][from]=-0.0",
         "filter[tag][]=%E2%80%AE",
+        "filter[sku]=%00",
+        "filter[brand_id]=%00",
+        "filter[brand_id]=1%0A2",
+        "search=%00",
+        "search[name]=a%00b",
+        "filter[updatedAt][from]=%00",
+        "filter[tag][]=%00",
     ] {
         let _ = parse(raw);
         let _ = TableQuery::parse_widget(&items(), None, raw);
     }
     assert_eq!(parse("?page=2").unwrap().page, 2);
+    // Control characters: a 422 for a filter value, a space in a search term (review v2 S1).
+    for (raw, key) in [
+        ("filter[sku]=%00", "filter.sku"),
+        ("filter[brand_id]=%00", "filter.brand_id"),
+        ("filter[brand_id]=1%0A2", "filter.brand_id"),
+        ("filter[updatedAt][from]=%00", "filter.updatedAt.from"),
+        ("filter[tag][]=%00", "filter.tag"),
+        ("filter[status]=%00", "filter.status"),
+    ] {
+        assert_eq!(keys(&parse(raw).unwrap_err()), [key], "{raw}");
+    }
+    let query = parse("search=%00&search[name]=a%00b").unwrap();
+    assert_eq!(query.search.term, "");
+    assert_eq!(query.search.fields["name"], "a b");
     assert_eq!(
         keys(&parse("filter[updatedAt][from]=2026-02-30").unwrap_err()),
         ["filter.updatedAt.from"]
@@ -915,6 +1080,21 @@ fn options_requests_are_bounded_and_names_resolve_to_sent_filters() {
     for raw in ["%", "values[]=1", "values[=1", "=&=", "search=%FF"] {
         let _ = OptionsRequest::parse(raw);
     }
+    // No control character reaches the application (review v2 S1): in `search` and
+    // `values[name]` it becomes a space; a cursor with one is dropped (the first page).
+    let request =
+        OptionsRequest::parse("search=%00ac%0Ame%7F&cursor=ab%00c&values[brand]=1%002&limit=5");
+    assert_eq!(request.search.as_deref(), Some("ac me"));
+    assert!(request.cursor.is_none());
+    assert_eq!(request.values.as_ref().unwrap()["brand"], json!("1 2"));
+    assert_eq!(request.limit(), 5);
+    assert!(OptionsRequest::parse("search=%00%09").search.is_none());
+    assert_eq!(
+        OptionsRequest::parse("cursor=eyJpZCI6Mn0%3D")
+            .cursor
+            .as_deref(),
+        Some("eyJpZCI6Mn0=")
+    );
 
     let long_cursor = OptionsResponse::page([], "c".repeat(513));
     assert!(serde_json::to_value(&long_cursor).is_err());
@@ -994,11 +1174,20 @@ fn strict_search_drops_relation_keys() {
             ("sort".to_owned(), IgnoreReason::Unknown),
         ]
     );
-    // Without strict (or `strict=0` last) the relation key applies.
+    // Without strict (or `strict=0` last) the relation key applies; only `1` turns strict on
+    // (`strict=true`, `strict=2`, `strict=` are off, as for the renderer, which sends `1`).
     for raw in [
         "search[brand.name]=a",
         "strict=1&search[brand.name]=a&strict=0",
+        "strict=true&search[brand.name]=a",
+        "strict=2&search[brand.name]=a",
+        "strict=&search[brand.name]=a",
+        "strict=1&strict=on&search[brand.name]=a",
     ] {
+        assert!(
+            !TableQuery::parse(&table, raw).unwrap().search.strict,
+            "{raw}"
+        );
         let query = TableQuery::parse(&table, raw).unwrap();
         assert_eq!(
             query.search.fields.get("brand.name").map(String::as_str),

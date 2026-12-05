@@ -43,11 +43,14 @@ pub struct OptionsRequest {
 }
 
 impl OptionsRequest {
-    /// Reads a raw query string (without `?`): `search` (trimmed, cut to 255 characters),
-    /// `limit` (a number outside 1..=100 or no number is [`DEFAULT_OPTIONS_LIMIT`]), `cursor`
-    /// (a longer one than 512 characters is dropped: the first page), and `values[name]` (plain
-    /// names only, at most [`MAX_OPTIONS_VALUES`]). Every other parameter, the `q=` and `page=`
-    /// of the old spelling included (Q6), is not read. No input panics.
+    /// Reads a raw query string (without `?`): `search` (control characters become spaces,
+    /// then trimmed and cut to 255 characters), `limit` (a number outside 1..=100 or no number
+    /// is [`DEFAULT_OPTIONS_LIMIT`]), `cursor` (one longer than 512 characters or with a control
+    /// character is dropped: the first page), and `values[name]` (plain names only, at most
+    /// [`MAX_OPTIONS_VALUES`], each cleaned and cut as `search` is). Every other parameter, the
+    /// `q=` and `page=` of the old spelling included (Q6), is not read. No input panics, and no
+    /// value read holds a control character (U+0000 to U+001F, U+007F to U+009F), which a
+    /// database may refuse as a parameter.
     ///
     /// ```
     /// use xitekit_core::OptionsRequest;
@@ -68,7 +71,7 @@ impl OptionsRequest {
         for (name, value) in crate::query::split_query(query).take(crate::query::MAX_QUERY_PAIRS) {
             match name.as_str() {
                 "search" => {
-                    let term: String = value.trim().chars().take(MAX_OPTIONS_SEARCH).collect();
+                    let term = crate::query::clean_term(&value, MAX_OPTIONS_SEARCH);
                     request.search = Some(term).filter(|term| !term.is_empty());
                 }
                 "limit" => {
@@ -78,8 +81,10 @@ impl OptionsRequest {
                         .filter(|limit| (1..=MAX_OPTIONS_LIMIT).contains(limit));
                 }
                 "cursor" => {
-                    request.cursor =
-                        Some(value).filter(|cursor| chars_between(cursor, 1, MAX_CURSOR));
+                    request.cursor = Some(value).filter(|cursor| {
+                        chars_between(cursor, 1, MAX_CURSOR)
+                            && !cursor.chars().any(char::is_control)
+                    });
                 }
                 _ => {
                     let Some(key) = name
@@ -91,7 +96,7 @@ impl OptionsRequest {
                     };
                     let values = request.values.get_or_insert_with(BTreeMap::new);
                     if values.len() < MAX_OPTIONS_VALUES || values.contains_key(key) {
-                        let value: String = value.chars().take(MAX_OPTIONS_SEARCH).collect();
+                        let value = crate::query::clean_term(&value, MAX_OPTIONS_SEARCH);
                         values.insert(key.to_owned(), value.into());
                     }
                 }
