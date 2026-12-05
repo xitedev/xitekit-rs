@@ -23,6 +23,13 @@
   form and field, kept in the cache; every unresolvable token gets one refusal; consume takes
   each token once (`cache::forget`) and puts back what it took when one is gone.
   `revoke_locked_states` now ends upload tokens too.
+- `Form::upload_field`: the upload field the actor is sent (hidden, gated and `visible: false`
+  fields answer 404 on upload and are untouched on save). A `Form` whose `values` name an id
+  outside a field's `existing`, a command with an upload field among its parameter `fields`,
+  and a `FileValue` with a repeated item fail to serialize (D69 items 7, 12).
+- Upload secrets are kept in the cache as SHA-256 digests; concurrent first uploads of a
+  session agree on one login session through `cache::add`; `consume` takes the files of every
+  upload field of a save in one call and puts back what it took on any failure.
 - Demo: the new-item form has a `manual` upload field (`POST /_xk/form/admin.item/upload/{name}`).
 
 ### Breaking (spec 0.6.0-alpha.0, D68)

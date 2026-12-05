@@ -524,6 +524,19 @@ impl Form {
                 names.push(name);
             }
         }
+        // D69 item 7: every `{id}` a server sends in an upload field's value is one of its
+        // `existing` media.
+        if let Some(field) = self
+            .fields
+            .iter()
+            .find(|field| !crate::upload::values_within_existing(field, &self.values))
+        {
+            return Some(format!(
+                "form `{}`: the value of upload field `{}` names an id outside `existing` (D69)",
+                self.id,
+                field.name.escape_debug()
+            ));
+        }
         // `presetRules`: on a preset form, every email or password text input that is sent
         // declares `autocomplete`, the preset's own inputs and the application's alike.
         if self.preset.is_some()

@@ -1,7 +1,10 @@
 //! D69: the upload field rules, the value a server sends, and display names.
 
 use serde_json::json;
-use xitekit_core::{Field, FileValue, Mask, Media, upload_file_name};
+use xitekit_core::{
+    Command, CommandKind, CommandScope, Field, FileItem, FileValue, Form, Mask, Media,
+    upload_file_name,
+};
 
 #[test]
 fn upload_fields_keep_to_d69() {
@@ -71,4 +74,23 @@ fn display_names_are_base_names() {
         upload_file_name(&"x".repeat(300)).map(|name| name.len()),
         Some(255)
     );
+}
+
+#[test]
+fn sent_values_fail_closed() {
+    let twice = FileValue::List(vec![FileItem::kept(7), FileItem::kept("7")]);
+    assert!(serde_json::to_value(&twice).is_err());
+
+    let gallery = Field::media_gallery("photos", "photos").existing([Media::new(7, "/m/7.png")]);
+    let form = Form::new("item", "/_xk/form/item").field(gallery);
+    let mut kept = form.clone();
+    kept.values.insert("photos".into(), json!([{"id": "7"}]));
+    assert!(serde_json::to_value(&kept).is_ok());
+    let mut stranger = form;
+    stranger.values.insert("photos".into(), json!([{"id": 9}]));
+    assert!(serde_json::to_value(&stranger).is_err());
+
+    let bulk = Command::new("import", CommandScope::Bulk, CommandKind::Action)
+        .fields([Field::file("sheet", [".csv"])]);
+    assert!(serde_json::to_value(&bulk).is_err());
 }

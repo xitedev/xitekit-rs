@@ -280,8 +280,7 @@ pub struct NewUpload {
 /// The value of a `file` or `media_gallery` field (`upload.schema.json#/$defs/value`) as a
 /// server sends it in `values[name]`: `null`, one item, or a list without repeats of at most
 /// [`MAX_FILE_ITEMS`]. To read a value a client sent, use [`sent_files`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(untagged)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FileValue {
     /// `null`: a single file without a file.
     Null,
@@ -324,6 +323,48 @@ impl FileValue {
             .any(|item| !seen.insert(item_identity(item)))
             .then(|| "a file value lists an item twice".into())
     }
+}
+
+impl Serialize for FileValue {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if let Some(problem) = self.problem() {
+            return Err(serde::ser::Error::custom(problem));
+        }
+        match self {
+            Self::Null => serializer.serialize_unit(),
+            Self::One(item) => item.serialize(serializer),
+            Self::List(items) => items.serialize(serializer),
+        }
+    }
+}
+
+/// Whether every `{id}` in `values[field.name]` of an upload field is one of its `existing`
+/// (D69 item 7); `true` for other fields and for a field without a value.
+pub(crate) fn values_within_existing(
+    field: &Field,
+    values: &serde_json::Map<String, serde_json::Value>,
+) -> bool {
+    if !matches!(field.field_type, FieldType::File | FieldType::MediaGallery) {
+        return true;
+    }
+    let Some(value) = values.get(&field.name) else {
+        return true;
+    };
+    let existing: BTreeSet<String> = field
+        .existing
+        .iter()
+        .flatten()
+        .map(|media| key_text(&media.id))
+        .collect();
+    let items: Vec<&serde_json::Value> = match value {
+        serde_json::Value::Array(items) => items.iter().collect(),
+        item => vec![item],
+    };
+    items.into_iter().all(|item| match item.get("id") {
+        Some(id) => serde_json::from_value::<Key>(id.clone())
+            .is_ok_and(|id| existing.contains(&key_text(&id))),
+        None => true,
+    })
 }
 
 impl<'de> Deserialize<'de> for FileValue {
@@ -370,7 +411,7 @@ fn is_list(field: &Field) -> bool {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SentFiles {
     /// Leave the stored media as they are: the field is absent from the sent values, or
-    /// `readonly` / `disabled` for the actor (D69 items 8, 10).
+    /// `readonly`, `disabled` or not sent to the actor (D69 items 8, 10).
     Untouched,
     /// The media the field holds after the save, in the user's order: kept ids, and tokens
     /// still to resolve. Every stored media whose id is not listed is detached.
@@ -412,7 +453,7 @@ impl std::fmt::Debug for SentItem {
 /// it is refused.
 ///
 /// - [`SentFiles::Untouched`] when `values` has no entry for the field, or the field is
-///   `readonly` or `disabled`;
+///   `readonly`, `disabled`, hidden from the actor or `visible: false`;
 /// - a `422` under `name.index` for a malformed item or an unknown id in a list, under `name`
 ///   for a single file, and under `name` for a list-level problem (`null` or one item for a
 ///   list, a list for a single file, more than `maxFiles` or [`MAX_FILE_ITEMS`] items, an item
@@ -447,7 +488,11 @@ pub fn sent_files(
     let Some(sent) = values.get(name) else {
         return Ok(SentFiles::Untouched);
     };
-    if field.readonly == Some(true) || field.disabled == Some(true) {
+    if field.readonly == Some(true)
+        || field.disabled == Some(true)
+        || !field.is_visible()
+        || field.visible == Some(false)
+    {
         return Ok(SentFiles::Untouched);
     }
     let refuse = |message: &str| Err(crate::validation_error(name, message));

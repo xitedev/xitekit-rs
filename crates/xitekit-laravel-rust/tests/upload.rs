@@ -27,6 +27,8 @@ fn form(request: &Request) -> Form {
                 .max_files(3),
         )
         .field(Field::file("locked", ["image/*"]).readonly_unless(false))
+        .field(Field::file("secret", ["image/*"]).can("admin.secret"))
+        .field(Field::file("scan", ["image/*"]).required())
 }
 
 fn uploads(request: &Request) -> Uploads {
@@ -79,6 +81,13 @@ fn routes(route: &mut Router) {
                 })
                 .collect();
             Ok(Json(json!({"items": items})))
+        },
+    );
+    route.post(
+        "/session",
+        async |request: Request| -> laravel::Result<Json<Value>> {
+            request.session()?.put("seen", true);
+            Ok(Json(json!({})))
         },
     );
     route.post(
@@ -502,4 +511,117 @@ async fn pruning_keeps_fresh_uploads(app: Application) {
             .expect("listed")
     };
     assert_eq!(left.len(), 1);
+}
+
+#[laravel::test(app = app)]
+async fn a_field_the_actor_is_not_sent_takes_no_upload_and_no_value(app: Application) {
+    laravel::storage::fake("local").expect("a fake disk");
+    let answer = upload(&app, "7", "secret", png("a.png"), None).await;
+    answer.assert_status(404);
+    save(&app, "7", "secret", json!({"token": "x"}), &answer)
+        .await
+        .assert_ok()
+        .assert_exact_json(json!({"untouched": true}));
+}
+
+#[laravel::test(app = app)]
+async fn concurrent_first_uploads_share_one_login_session(app: Application) {
+    laravel::storage::fake("local").expect("a fake disk");
+    let started = json_call(app.post("/session")).await;
+    started.assert_ok();
+    let (one, two) = tokio::join!(
+        upload(&app, "7", "photos", png("a.png"), Some(&started)),
+        upload(&app, "7", "photos", png("b.png"), Some(&started)),
+    );
+    let value = json!([{"token": token_of(&one)}, {"token": token_of(&two)}]);
+    save(&app, "7", "photos", value, &two).await.assert_ok();
+}
+
+#[laravel::test(app = app)]
+async fn concurrent_saves_attach_a_token_once(app: Application) {
+    laravel::storage::fake("local").expect("a fake disk");
+    let answer = upload(&app, "7", "photos", png("a.png"), None).await;
+    let value = json!([{"token": token_of(&answer)}]);
+    let (one, two) = tokio::join!(
+        save(&app, "7", "photos", value.clone(), &answer),
+        save(&app, "7", "photos", value, &answer),
+    );
+    let mut statuses = [one.status().as_u16(), two.status().as_u16()];
+    statuses.sort_unstable();
+    assert_eq!(statuses, [200, 422]);
+}
+
+#[laravel::test(app = app)]
+async fn expired_oversized_and_guest_tokens_get_the_same_refusal(app: Application) {
+    use laravel::time::ToSpan;
+
+    laravel::storage::fake("local").expect("a fake disk");
+    let answer = upload(&app, "7", "photos", png("a.png"), None).await;
+    for token in ["x".repeat(4096), "bad token/with.illegal chars!".to_owned()] {
+        refused(
+            &save(&app, "7", "photos", json!([{"token": token}]), &answer).await,
+            "photos.0",
+            UPLOAD_REFUSED_MESSAGE,
+        );
+    }
+
+    let guest = json_call(app.post("/_xk/form/item/upload/photos"))
+        .header("X-Guests", "1")
+        .attach("file", png("g.png"))
+        .with_cookies_from(&answer)
+        .await;
+    guest.assert_status(201);
+    refused(
+        &save(
+            &app,
+            "7",
+            "photos",
+            json!([{"token": token_of(&guest)}]),
+            &guest,
+        )
+        .await,
+        "photos.0",
+        UPLOAD_REFUSED_MESSAGE,
+    );
+
+    let fresh = upload(&app, "7", "photos", png("b.png"), None).await;
+    app.travel((xitekit_laravel_rust::UPLOAD_TTL + 60).seconds());
+    refused(
+        &save(
+            &app,
+            "7",
+            "photos",
+            json!([{"token": token_of(&fresh)}]),
+            &fresh,
+        )
+        .await,
+        "photos.0",
+        UPLOAD_REFUSED_MESSAGE,
+    );
+    assert!(
+        xitekit_laravel_rust::prune_uploads(None)
+            .await
+            .expect("pruned")
+            >= 1
+    );
+}
+
+#[laravel::test(app = app)]
+async fn a_required_upload_field_needs_a_file(app: Application) {
+    laravel::storage::fake("local").expect("a fake disk");
+    let answer = upload(&app, "7", "scan", png("a.png"), None).await;
+    refused(
+        &save(&app, "7", "scan", Value::Null, &answer).await,
+        "scan",
+        xitekit_core::FILE_REQUIRED_MESSAGE,
+    );
+    save(
+        &app,
+        "7",
+        "scan",
+        json!({"token": token_of(&answer)}),
+        &answer,
+    )
+    .await
+    .assert_ok();
 }

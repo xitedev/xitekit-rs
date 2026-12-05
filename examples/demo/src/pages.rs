@@ -765,7 +765,8 @@ pub async fn load_new_item(
 pub struct StoreItem {
     #[validate(required, max_length(255))]
     name: String,
-    /// The `manual` file value (D69), read by [`Uploads::sent`].
+    /// The `manual` file value (D69). Typed input cannot tell `null` (detach) from an absent
+    /// key (untouched), so [`store_item`] reads it from the raw values.
     manual: Option<serde_json::Value>,
 }
 
@@ -782,10 +783,13 @@ pub async fn store_item(
     body: ValidRequest<StoreItem>,
 ) -> laravel::Result<Answer> {
     let request = body.request();
-    let mut values = serde_json::Map::new();
-    if let Some(manual) = &body.manual {
-        values.insert("manual".to_owned(), manual.clone());
-    }
+    let raw: serde_json::Value = request.json()?;
+    let values = raw
+        .get("values")
+        .and_then(serde_json::Value::as_object)
+        .or_else(|| raw.as_object())
+        .cloned()
+        .unwrap_or_default();
     let uploads = uploads(&user);
     let files = uploads
         .sent(request, &new_item_form(), "manual", &values)

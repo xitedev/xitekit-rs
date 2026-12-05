@@ -208,6 +208,17 @@ fn some_visible<S: serde::Serializer>(
     serializer: S,
 ) -> Result<S::Ok, S::Error> {
     let fields = fields.as_deref().unwrap_or_default();
+    // D69 item 12: bulk parameters have no upload endpoint.
+    if fields.iter().any(|field| {
+        matches!(
+            field.field_type,
+            crate::FieldType::File | crate::FieldType::MediaGallery
+        )
+    }) {
+        return Err(serde::ser::Error::custom(
+            "a command's parameter `fields` have no upload field (D69)",
+        ));
+    }
     let hidden = HiddenFields::of(fields);
     let fields: Vec<Field> = fields.iter().map(|field| hidden.strip(field)).collect();
     visible(&fields, serializer)

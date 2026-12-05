@@ -5,19 +5,27 @@
 //!
 //! A token is `{id}.{secret}`: 22 and 43 characters from `laravel::str::random` (the operating
 //! system's CSPRNG), so the secret holds about 256 bits. The cache keeps the upload under
-//! `xk_upload:{id}` with the secret, compared in constant time, and its bindings: actor, login
-//! session, form id and field name. The login session is a random id kept in the session under
-//! one actor, replaced when another actor calls and ended by
+//! `xk_upload:{id}` with the SHA-256 of the secret, compared in constant time, and its bindings:
+//! actor, login session, form id and field name. The id half shows in cache keys and traces;
+//! the secret never does. The login session is a random id kept in the session under one actor,
+//! replaced when another actor calls and ended by
 //! [`revoke_locked_states`](crate::revoke_locked_states) (call it right after every sign-in,
-//! impersonation start or stop and password change, as for D66). A token carries no actor,
-//! session, record or path in clear, is never logged (`Debug` leaves it out) and never goes into
-//! a URL, `Location`, toast or message.
+//! impersonation start or stop and password change, as for D66). Concurrent first uploads of a
+//! session agree on one login id through `cache::add`. A token carries no actor, session,
+//! record or path in clear, is never logged (`Debug` leaves it out) and never goes into a URL,
+//! `Location`, toast or message.
+//!
+//! Use a server-side session driver (`database`, `redis`): the pending list does not fit a
+//! cookie, and a replayed cookie would bring an ended login session back. The cap of
+//! [`MAX_PENDING_UPLOADS`] is read and written with the session, without a lock, so parallel
+//! uploads can pass it by a few: it bounds abandoned uploads, it is not a quota.
 //!
 //! **Single use.** [`Uploads::consume`] removes each upload from the cache; the removal that
 //! finds it is the one that owns it (`cache::forget` says whether it removed a live value, in
 //! one step on every store), so two concurrent saves cannot both attach a token. When one token
 //! of a save is already gone, the uploads that save took are put back and it is refused: a
-//! failed save consumes nothing. Use a cache shared by every server process (`database`,
+//! failed save consumes nothing. Pass the files of **every** upload field of the save to one
+//! `consume` call, so the all-or-nothing rule covers the whole save. Use a cache shared by every server process (`database`,
 //! `redis`): the `memory` store is per process.
 //!
 //! **Files.** The upload is copied to [`UPLOAD_DIRECTORY`] on the disk you name (the default
@@ -34,9 +42,7 @@ use std::time::Duration;
 
 use laravel::http::{Created, Request, UploadedFile};
 use serde::{Deserialize, Serialize};
-use xitekit_core::{
-    FieldType, Form, Key, SentFile, SentFiles, SentItem, UploadResponse, ValidationError,
-};
+use xitekit_core::{Form, Key, SentFile, SentFiles, SentItem, UploadResponse, ValidationError};
 
 /// How long an upload resolves after it is received, in seconds.
 pub const UPLOAD_TTL: i64 = 12 * 60 * 60;
@@ -70,6 +76,10 @@ const CACHE_PREFIX: &str = "xk_upload:";
 const ID_LENGTH: usize = 22;
 const SECRET_LENGTH: usize = 43;
 const LOGIN_LENGTH: usize = 40;
+const LOGIN_PREFIX: &str = "xk_upload_login:";
+/// The actor of a login session ended by [`revoke_locked_states`](crate::revoke_locked_states):
+/// no caller has it, so the next call starts a new login session.
+const ENDED: &str = "\u{0}ended";
 
 /// Uploads for one actor: the authenticated user's id (`""` for a guest), named with its guard
 /// when there are several (`"admin:7"`), as for [`LockScope`](crate::LockScope).
@@ -142,10 +152,7 @@ impl Uploads {
         form: &Form,
         name: &str,
     ) -> laravel::Result<Created<UploadResponse>> {
-        let Some(field) = form.fields.iter().find(|field| {
-            field.name == name
-                && matches!(field.field_type, FieldType::File | FieldType::MediaGallery)
-        }) else {
+        let Some(field) = form.upload_field(name) else {
             return Err(crate::not_found());
         };
         if field.readonly == Some(true) || field.disabled == Some(true) {
@@ -171,7 +178,7 @@ impl Uploads {
         }
 
         let session = request.session()?;
-        let mut login = login(session, &self.actor);
+        let mut login = login(session, &self.actor).await;
         let now = now();
         let scope = scope(&form.id, name);
         login.pending.retain(|pending| pending.expires > now);
@@ -195,7 +202,7 @@ impl Uploads {
         let secret = laravel::str::random(SECRET_LENGTH);
         let expires = now + UPLOAD_TTL;
         let stored = Stored {
-            secret: secret.clone(),
+            secret: digest(&secret),
             actor: self.actor.clone(),
             login: login.id.clone(),
             form: form.id.clone(),
@@ -230,8 +237,8 @@ impl Uploads {
 
     /// Read what a save sent for the upload field `name` of `form` (the form built for this
     /// actor and record) out of `values`, and resolve its tokens without consuming them
-    /// (D69 item 8). `None` when the value leaves the media untouched: the field is absent
-    /// from `form` or from `values`, or `readonly` or `disabled`.
+    /// (D69 item 8). `None` when the value leaves the media untouched: the field is not an
+    /// upload field sent to the actor, is absent from `values`, or is `readonly` or `disabled`.
     ///
     /// The items come back in the sent order: [`ResolvedFile::Kept`] ids stay attached,
     /// [`ResolvedFile::New`] uploads are attached once [`consume`](Self::consume)d, and every
@@ -251,10 +258,7 @@ impl Uploads {
         name: &str,
         values: &serde_json::Map<String, serde_json::Value>,
     ) -> Result<Option<Vec<ResolvedFile>>, ValidationError> {
-        let Some(field) = form.fields.iter().find(|field| {
-            field.name == name
-                && matches!(field.field_type, FieldType::File | FieldType::MediaGallery)
-        }) else {
+        let Some(field) = form.upload_field(name) else {
             return Ok(None);
         };
         let SentFiles::Items(items) = xitekit_core::sent_files(field, values)? else {
@@ -282,7 +286,11 @@ impl Uploads {
             match item {
                 SentItem::Kept(id) => resolved.push(ResolvedFile::Kept(id)),
                 SentItem::New(token) => {
-                    let (id, secret) = token.split_once('.').unwrap_or(("-", ""));
+                    let (id, secret) = token
+                        .split_once('.')
+                        .filter(|_| xitekit_core::is_upload_token(&token))
+                        .unwrap_or(("-", ""));
+                    let secret = digest(secret);
                     let stored = laravel::cache::get::<Stored>(&cache_key(id))
                         .await
                         .ok()
@@ -315,16 +323,22 @@ impl Uploads {
     }
 
     /// Take the uploads of `files`, once (D69 item 5): right before the save writes, after
-    /// every check that can still refuse it. If one of them is already gone (another save
-    /// took it, or it expired since [`sent`](Self::sent)), the ones this call took are put
-    /// back and the save is refused under that item's key: a failed save consumes nothing.
+    /// every check that can still refuse it, with the files of every upload field of the save
+    /// in one call. If one of them is already gone (another save took it, or it expired since
+    /// [`sent`](Self::sent)), the ones this call took are put back and the save is refused
+    /// under that item's key: a failed save consumes nothing.
     ///
     /// # Errors
     ///
-    /// The `422` above, or a server error when the cache cannot be reached.
-    pub async fn consume(&self, request: &Request, files: &[ResolvedFile]) -> laravel::Result<()> {
+    /// The `422` above, or a server error when the cache cannot be reached (the uploads taken
+    /// so far are put back first, as far as the cache allows).
+    pub async fn consume<'f>(
+        &self,
+        request: &Request,
+        files: impl IntoIterator<Item = &'f ResolvedFile>,
+    ) -> laravel::Result<()> {
         let uploads: Vec<&PendingUpload> = files
-            .iter()
+            .into_iter()
             .filter_map(|file| match file {
                 ResolvedFile::New(upload) => Some(upload),
                 ResolvedFile::Kept(_) => None,
@@ -332,22 +346,30 @@ impl Uploads {
             .collect();
         let mut taken = Vec::with_capacity(uploads.len());
         let mut error = ValidationError::new();
+        let mut failure = None;
         for upload in &uploads {
-            if laravel::cache::forget(&cache_key(&upload.id)).await? {
-                taken.push(*upload);
-            } else {
-                error = error.error(upload.key.clone(), UPLOAD_REFUSED_MESSAGE);
+            match laravel::cache::forget(&cache_key(&upload.id)).await {
+                Ok(true) => taken.push(*upload),
+                Ok(false) => error = error.error(upload.key.clone(), UPLOAD_REFUSED_MESSAGE),
+                Err(cache) => {
+                    failure = Some(cache);
+                    break;
+                }
             }
         }
-        if !error.is_empty() {
+        if failure.is_some() || !error.is_empty() {
             let now = now();
             for upload in taken {
                 let left = upload.stored.expires - now;
                 if left > 0 {
-                    laravel::cache::put(&cache_key(&upload.id), &upload.stored, ttl(left)).await?;
+                    let key = cache_key(&upload.id);
+                    if let Err(cache) = laravel::cache::put(&key, &*upload.stored, ttl(left)).await
+                    {
+                        failure.get_or_insert(cache);
+                    }
                 }
             }
-            return Err(crate::invalid(&error));
+            return Err(failure.unwrap_or_else(|| crate::invalid(&error)));
         }
         if let Ok(session) = request.session()
             && let Some(mut login) = session.get::<Login>(SESSION_KEY)
@@ -378,17 +400,18 @@ pub async fn prune_uploads(disk: Option<&str>) -> laravel::Result<usize> {
     if !disk.directory_exists(UPLOAD_DIRECTORY).await? {
         return Ok(0);
     }
-    let horizon = std::time::SystemTime::now()
-        .checked_sub(Duration::from_secs(UPLOAD_TTL.unsigned_abs()))
-        .unwrap_or(std::time::UNIX_EPOCH);
+    // The application clock, so a test that travels in time prunes too.
+    let horizon = laravel::now().timestamp().as_second() - UPLOAD_TTL;
     let paths: Vec<String> = disk.files(UPLOAD_DIRECTORY).try_collect().await?;
     let mut deleted = 0;
     for path in paths {
-        if disk
-            .last_modified(&path)
-            .await?
-            .is_some_and(|modified| modified < horizon)
-        {
+        let modified = disk.last_modified(&path).await?.and_then(|modified| {
+            modified
+                .duration_since(std::time::UNIX_EPOCH)
+                .ok()
+                .and_then(|since| i64::try_from(since.as_secs()).ok())
+        });
+        if modified.is_some_and(|modified| modified < horizon) {
             disk.delete(&path).await?;
             deleted += 1;
         }
@@ -503,16 +526,54 @@ struct Pending {
 }
 
 /// The login session of `actor`: the stored one, or a new one when the session holds another
-/// actor's or none (which ends every upload of the old one).
-fn login(session: &laravel::session::Session, actor: &str) -> Login {
-    match session.get::<Login>(SESSION_KEY) {
-        Some(login) if login.actor == actor => login,
-        _ => Login {
-            actor: actor.to_owned(),
+/// actor's or none (which ends every upload of the old one). Requests of one session that
+/// start a login session at the same moment agree on its id through `cache::add`, keyed by the
+/// session, the actor and the login session they replace.
+async fn login(session: &laravel::session::Session, actor: &str) -> Login {
+    let previous = match session.get::<Login>(SESSION_KEY) {
+        Some(login) if login.actor == actor => return login,
+        Some(login) => login.id,
+        None => "-".to_owned(),
+    };
+    let fresh = laravel::str::random(LOGIN_LENGTH);
+    let key = format!(
+        "{LOGIN_PREFIX}{}",
+        digest(&format!("{}\n{actor}\n{previous}", session.id()))
+    );
+    let id = match laravel::cache::add(&key, &fresh, ttl(UPLOAD_TTL)).await {
+        Ok(true) => fresh,
+        _ => laravel::cache::get::<String>(&key)
+            .await
+            .ok()
+            .flatten()
+            .unwrap_or(fresh),
+    };
+    Login {
+        actor: actor.to_owned(),
+        id,
+        pending: Vec::new(),
+    }
+}
+
+/// End the login session of `session`'s uploads: the next call starts a new one.
+pub(crate) fn end_login(session: &laravel::session::Session) {
+    session.put(
+        SESSION_KEY,
+        Login {
+            actor: ENDED.to_owned(),
             id: laravel::str::random(LOGIN_LENGTH),
             pending: Vec::new(),
         },
-    }
+    );
+}
+
+/// Hex SHA-256 of `text`.
+fn digest(text: &str) -> String {
+    use sha2::Digest;
+    sha2::Sha256::digest(text.as_bytes())
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
 }
 
 fn scope(form: &str, field: &str) -> String {
