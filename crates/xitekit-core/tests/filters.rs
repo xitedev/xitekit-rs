@@ -1,5 +1,5 @@
 //! Table filters (`filter.schema.json`) and the table query (`TableQuery`, §8.1, S9, Q7, Q13,
-//! and D32, pending on the spec branch).
+//! and D32).
 
 mod support;
 
@@ -531,7 +531,7 @@ fn invalid_filter_values_are_422_with_dotted_keys() {
     let labels: Vec<&str> = error.errors.iter().map(|e| e.label.as_str()).collect();
     assert_eq!(labels, ["Filter status", "Column kind"]);
 
-    // D32 (pending on the spec branch): a boolean filter without options takes `1` / `0` only.
+    // D32: a boolean filter without options takes `1` / `0` only.
     for bad in ["true", "false", "yes", "2", "01", " 1"] {
         let error = parse(&format!("filter[active]={bad}")).unwrap_err();
         assert_eq!(keys(&error), ["filter.active"], "{bad}");
