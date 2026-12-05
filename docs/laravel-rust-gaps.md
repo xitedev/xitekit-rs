@@ -1,6 +1,6 @@
 # laravel-rust gaps
 
-Where laravel-rust 0.2.0 and the xitekit contract (spec 0.3.0-alpha.0 at commit 0ed35ec, renderer `xitekit-vue`) don't
+Where laravel-rust 0.2.0 and the xitekit contract (spec 0.3.0-alpha.1 at commit 2e3f09e, renderer `xitekit-vue`) don't
 line up, and what this repository does about each. Evidence paths are inside the published crates
 (`~/.cargo/registry/src/index.crates.io-*/<crate>-0.2.0/src/...`), as `file:line`.
 
@@ -10,7 +10,7 @@ line up, and what this repository does about each. Evidence paths are inside the
 | 2 | Without an Inertia error page, 403/404 on Inertia visits are HTML | None; spec JSON for JSON requests only |
 | 3 | 422 `message` can't be chosen | `ValidationError::message` is not sent |
 | 4 | Validation reads top-level input; xitekit posts `{values: {..}}` | `FormValues` middleware |
-| 5 | Rate limiter's error is a 429 with no form error, also for an Inertia visit | `page_form_errors`: 303 back with the message, or 429 + `Retry-After` |
+| 5 | Rate limiter's error is a 429 with no form error, also for an Inertia visit | `page_form_errors`: 303 back with the message, or 429 + `Retry-After` (D26, D27) |
 | 6 | No user provider without a database | Demo implements `UserProvider` in memory |
 | 7 | `#[auth::page]` only discovered in a crate named `app` | `auth.discover(env!("CARGO_CRATE_NAME"))` |
 | 8 | Extra `head` prop on every full visit; `page.schema.json` keeps props closed | `DropHeadProp` middleware |
@@ -20,8 +20,10 @@ line up, and what this repository does about each. Evidence paths are inside the
 | 12 | The Inertia page `url` is the request's path and query as sent, not a `localHref` | `local_page_urls` + `CheckPageUrl` |
 | 13 | `Redirect::intended` sends an absolute, unchecked URL | `intended_page` |
 | 14 | `Auth::logout` always stores a new remember token, so a provider without one fails | `WithoutRememberTokens` |
-| 15 | An Inertia `GET` without `X-Inertia-Version` answers 409 once `public/build` exists | None needed: protocol behaviour; documented, `testing::inertia_visit` |
+| 15 | An Inertia `GET` without `X-Inertia-Version` answers 409 once `public/build` exists | None needed: protocol behaviour (D30); documented, `testing::inertia_visit` |
 | 16 | An application on laravel-rust from git builds two `laravel` crates: `E0308` | Documented: `[patch.crates-io]` in the application; `canary (laravel-rust 0.x)` CI job |
+| 17 | A 422 of an Inertia `GET` is an HTML page or a redirect back, not JSON | `table_query_errors` |
+| 18 | A page prop `errors` replaces the always-prop, so a partial reload leaves it out | `render` sends a page's bag as an always-prop (D33) |
 
 ## 1. Inertia error page props don't match `XitekitError`
 
@@ -96,11 +98,14 @@ line up, and what this repository does about each. Evidence paths are inside the
   `check`); `laravel-rust-http-0.2.0/src/errors/mod.rs:131-135` (the responder that adds those
   headers to every answer to a `TooManyAttempts`), `:352-383` (responders run on the rendered
   response, renderers first), `:436-451` (the JSON body).
-- **The spec.** It names no 429 and no throttle answer (no `429`, `Retry-After` or throttle
-  text in `docs/` or `schema/`). D20 says a failed page-form submit by an Inertia visit answers
-  303 back to the form page with the errors in the next visit, and D22 that a JSON client of a
-  preset endpoint gets the JSON answers. So, as the least surprising reading (question 1 in the
-  R2b questions file):
+- **The spec.** Since 0.3.0-alpha.1, D26 and D27 (`docs/decisions.md`; `docs/dashboard.md`,
+  "Failed submits") fix the answer, which is what this adapter did since R2b (R2b questions 1
+  and 2): an Inertia visit gets `303 See Other` to the form page without `Retry-After`, and the
+  message arrives in `props.errors` of the next visit, one string under one key (`email` on
+  `auth.*` presets, a field path the server chooses on other forms, no form-level key); any
+  other client gets `429` with `Retry-After` in whole seconds (rounded up, at least 1) and the
+  body exactly `common.schema.json#/$defs/errorBody`. No password is echoed in either answer.
+  Fixtures: `page/valid/auth-login-throttled.json`, `common/defs/errorBody/valid/too-many-attempts.json`.
 - **Here.** `page_form_errors` also renders `TooManyAttempts` on routes behind `PageForm`
   (from the handler's `rate_limit::..??`, or a `Throttle` middleware inside `PageForm`):
   - an Inertia visit gets `303` to the form page, and the next visit's `props.errors` carries
@@ -110,10 +115,16 @@ line up, and what this repository does about each. Evidence paths are inside the
   - any other request gets `429` with `Retry-After` (and the framework's `X-RateLimit-*`) and
     `{"message": "Too Many Attempts."}`, which is `common.schema.json#/$defs/errorBody`.
   - Routes without `PageForm` keep the framework's answer (a 429 for an Inertia visit too).
-  The demo's login uses it (5 failed attempts a minute per email and IP; the message is
-  "Too many login attempts. Please try again in N seconds."). Tests:
-  `throttled_page_form_submits_answer_per_client` (adapter) and `throttled_logins_answer_303_or_429`
-  (demo).
+  The key given to `on_throttle` must be a dotted path of names (`xitekit_core::is_path`), a
+  subset of the error-key pattern of `validation-error.schema.json` (D27); anything else panics
+  when the route is built. The demo's login uses it (5 failed attempts a minute per email and
+  IP; the message is "Too many login attempts. Please try again in N seconds."). Tests:
+  `throttled_page_form_submits_answer_per_client`, `throttled_retry_after_rounds_up`
+  (`tests/adapter.rs`), `throttled_login_answers_follow_d26` (`tests/decisions.rs`: the next
+  visit has the shape of the spec fixture) and `throttled_logins_answer_303_or_429` (demo).
+- **Left open.** No input is flashed, so the visit after the 303 shows an empty email, where
+  the spec's fixture keeps it. D26 does not require it; an application that wants it sets the
+  value on the form it renders.
 
 ## 6. No user provider without a database
 
@@ -342,6 +353,13 @@ line up, and what this repository does about each. Evidence paths are inside the
   it after a deploy (or a rebuild while `APP_DEBUG` is on), and then reloads once. Requests
   without `X-Inertia` (first visits, the JSON calls under `/_xk/`) are never checked, and nor
   are submits (`POST` and the rest), so D20/D22 answers are unaffected.
+- **The spec.** D30 (0.3.0-alpha.1, `docs/decisions.md`; `docs/dashboard.md`, "Asset
+  version") states this protocol rule for xitekit pages: every Inertia `GET`, full visits and
+  partial reloads alike, sends `X-Inertia-Version` with the `version` of the last page; on a
+  mismatch the server answers `409` with `X-Inertia-Location` and the client does a full page
+  load; backends document how they compute the version (this section and "Recommended
+  configuration" below); tests that act as Inertia clients send it. This 409 is not the save
+  conflict of a form (Q22).
 - **What clients must do.** Send the page's `version` as `X-Inertia-Version` on every Inertia
   visit, and answer a `409` with `X-Inertia-Location` by loading that URL in full. A hand-made
   client (a test, `curl`, a `fetch` with `X-Inertia: true`) that leaves the header out gets the
@@ -356,7 +374,9 @@ line up, and what this repository does about each. Evidence paths are inside the
   `""` without a build or the `version` of a first visit's page; `assert_xitekit()` names a 409
   instead of failing on its body. Reproduced in `tests/testing.rs`
   (`inertia_visits_without_the_asset_version_conflict_once_built`) and in the demo
-  (`inertia_visits_need_the_asset_version_once_built`).
+  (`inertia_visits_need_the_asset_version_once_built`). Every Inertia `GET` of the demo's tests
+  and of `tests/adapter.rs` and `tests/decisions.rs` sends the version (`""`: no build), as D30
+  asks.
 
 ## 16. laravel-rust from git: two `laravel` crates, `E0308`
 
@@ -412,8 +432,9 @@ line up, and what this repository does about each. Evidence paths are inside the
 - **What.** An invalid filter value in a table query is a `422` with the validation-error body
   (spec S9, Q7), and the renderer shows that body above the rows when it comes back from the
   table's Inertia visit or partial reload. laravel-rust renders an error of an Inertia request as
-  for a browser: `Request::expects_json` is false whenever `X-Inertia` is set
-  (`laravel-rust-http-0.2.0/src/routing/request.rs:27-29`), so an `Error::new(422, ..)` becomes
+  for a browser: `Request::expects_json` is false for an Inertia visit (`X-Inertia` set, an
+  `Accept` that does not prefer JSON, a route outside the `api` group;
+  `laravel-rust-http-0.2.0/src/routing/request.rs:15-29`), so an `Error::new(422, ..)` becomes
   the HTML error page "Unprocessable Content" (`src/errors/mod.rs:436-472`), and an
   `InvalidInput` (what `invalid(..)` raises) a redirect back with the errors flashed
   (`src/validation/invalid_input.rs:198-210`). Neither reaches the renderer as a 422 body.
@@ -424,6 +445,35 @@ line up, and what this repository does about each. Evidence paths are inside the
   validation-error body for every client, Inertia visits included. The demo registers it, and
   `the_items_table_filters_and_answers_invalid_values_with_422` checks the 422 body of an
   Inertia partial reload and of a JSON call.
+
+## 18. A page prop `errors` replaces the always-prop, so a partial reload leaves it out
+
+- **What.** D33 (spec 0.3.0-alpha.1) says a server SHOULD send `errors` (`{}` when empty) in
+  every Inertia answer of a xitekit page, partial reloads included, whatever `only` asks for
+  (`page/valid/partial-data-with-errors.json`). inertia-laravel-rust does this for the session's
+  error bag: it shares `errors` as an always-prop before the application's shared props, `{}`
+  when no bag was flashed. But the page props replace shared props of the same name, so a page
+  that sends its own `errors` (as `render(page.errors(bag))` did) turned it into a plain prop,
+  and a partial reload with `only: ["data"]` left it out: the client kept the old bag.
+- **Evidence.** `inertia-laravel-rust-0.1.1/src/response.rs:213-219` (`errors` is
+  `props::always(..)`, then the application's `share` results extend the shared props, so a
+  shared `errors` replaces it too), `src/errors.rs:122-140` (`to_prop`: the default bag, `{}`
+  without one; scoped under the client's `X-Inertia-Error-Bag` when it names one),
+  `src/props/resolver.rs:72-73` (page props extend the shared props, replacing equal keys),
+  `:104,225-227` (a partial reload keeps an always-prop and drops other props it did not ask
+  for).
+- **Here.** `render` sends a bag set with `Page::errors` as an always-prop
+  (`xitekit_laravel_rust::ERRORS_PROP`, `inertia::always`), and only that bag; a page without
+  one keeps the middleware's always-prop (the flashed bag, or `{}`), so a real bag is never
+  overridden. `share` never adds `errors`; an application must not share one either.
+  `xitekit_core::Page::partial`, for adapters that build the partial answer themselves, also
+  always includes `errors`. A client that sends `X-Inertia-Error-Bag` gets the bag nested under
+  that name, which `page.schema.json` does not describe; the Vue renderer does not send it.
+  Tests: `every_inertia_answer_carries_errors_d33` (`tests/decisions.rs`: `{}`, the page's bag
+  and a flashed bag on `only: ["data"]`, each validated against
+  `page.schema.json#/$defs/partialProps`; with the fix removed the page's bag is missing),
+  `partial_reloads_carry_only_data_and_errors` (`tests/adapter.rs`) and the demo's
+  `the_items_table_applies_its_query_and_reports_the_rest`.
 
 ## Behaviour this repository relies on
 
@@ -452,7 +502,8 @@ break it.
   `the_widget_header_is_checked_before_routing` (`tests/adapter.rs`) and the demo's
   `plain_calls_under_xk_need_the_xitekit_header` check it.
 - **Partial reloads filter the props `render` gave.** inertia-laravel-rust answers
-  `X-Inertia-Partial-Data` with the requested props plus the always-prop `errors`, and leaves
+  `X-Inertia-Partial-Data` with the requested props plus the always-props (`errors`, gap 18),
+  and leaves
   out the rest, including `head` (which `DropHeadProp` removes when it is asked for)
   (`inertia-laravel-rust-0.1.1/src/props/resolver.rs:104,225-239`). Since
   `render` serializes the whole checked `Page`, the `data` of a partial reload is the same

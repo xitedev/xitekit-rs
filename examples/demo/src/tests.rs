@@ -820,6 +820,14 @@ async fn the_items_table_applies_its_query_and_reports_the_rest() {
     partial.assert_ok();
     let page = partial.json();
     support::assert_valid("page", None, &page);
+    // D33: the error bag comes with it, `{}` here, as `page/valid/partial-data-with-errors.json`.
+    support::assert_valid("page", Some("partialProps"), &page["props"]);
+    assert_eq!(page["props"]["errors"], json!({}));
+    assert_eq!(
+        page["props"].as_object().unwrap().len(),
+        2,
+        "`data` and `errors`"
+    );
     assert_eq!(page["props"]["data"]["meta"]["sort"], "name");
     assert_eq!(
         page["props"]["data"]["meta"]["ignored"],

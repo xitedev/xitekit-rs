@@ -450,8 +450,10 @@ impl Form {
     /// The form rules JSON Schema states across keys that the types check themselves: `links`
     /// only on `auth.*` presets and never empty, `autocomplete` on the email and password inputs
     /// of a preset form (`presetRules`), a plain endpoint path, the mask string as the value of
-    /// a masked field, and no password value (D20). Beyond the schema: field names
-    /// (with the `_confirmation` inputs) are unique.
+    /// a masked field, and no password value (D20). Rules the spec states but JSON Schema cannot
+    /// express: input names (the field names and the `_confirmation` inputs) are unique (D28),
+    /// and on a preset form every rendered field without a dictionary label carries `label`
+    /// (D29).
     fn problem(&self) -> Option<String> {
         if !crate::common::is_identifier(&self.id) {
             return Some(format!(
@@ -459,8 +461,9 @@ impl Form {
                 self.id.escape_debug()
             ));
         }
-        // Values, errors and old input are keyed by name, so two inputs of one name (two fields,
-        // or a field and the `_confirmation` input of another) would share them.
+        // D28: values, errors and old input are keyed by name, so two inputs of one name (two
+        // fields, or a field and the `_confirmation` input of another) would share them. Every
+        // field counts, sent or not: the names are the form's.
         let mut names: Vec<String> = Vec::new();
         for field in &self.fields {
             let confirmation = (field.field_type == crate::FieldType::Text
@@ -469,7 +472,7 @@ impl Form {
             for name in std::iter::once(field.name.clone()).chain(confirmation) {
                 if names.contains(&name) {
                     return Some(format!(
-                        "form `{}`: two inputs are named `{}` (field names are unique)",
+                        "form `{}`: two inputs are named `{}` (input names are unique, D28)",
                         self.id,
                         name.escape_debug()
                     ));
@@ -493,6 +496,28 @@ impl Form {
             return Some(format!(
                 "form `{}`: email or password input `{}` of a preset form needs `autocomplete` \
                  (presetRules)",
+                self.id,
+                field.name.escape_debug()
+            ));
+        }
+        // D29: on a preset form, a rendered field that no dictionary row labels (an application
+        // field such as `first_name`) carries a non-empty `label`. Not rendered: a field that is
+        // not sent, a hidden input and a field with `visible: false` (D27).
+        if self.preset.is_some()
+            && let Some(field) = self.fields.iter().find(|field| {
+                field.is_visible()
+                    && field.visible != Some(false)
+                    && field.input_type != Some(crate::InputType::Hidden)
+                    && !crate::auth::dictionary_labels(field)
+                    && field
+                        .label
+                        .as_deref()
+                        .is_none_or(|label| label.trim().is_empty())
+            })
+        {
+            return Some(format!(
+                "form `{}`: field `{}` of a preset form has no dictionary label and needs a \
+                 `label` (D29)",
                 self.id,
                 field.name.escape_debug()
             ));

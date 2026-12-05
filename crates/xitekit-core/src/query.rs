@@ -5,8 +5,7 @@
 //!
 //! - `filter[x]=v` (one value), `filter[x][]=a&filter[x][]=b` (a list),
 //!   `filter[x][from]=..&filter[x][to]=..` (a range);
-//! - a `boolean` filter without options takes `1` (true) or `0` (false) (D32, pending on
-//!   the spec branch, not in the pinned spec `0ed35ec`);
+//! - a `boolean` filter without options takes `1` (true) or `0` (false) (D32);
 //! - `sort=-a,b`, `page=2`, `perPage=50`, `search=term`, `search[field]=term`, `strict=1`.
 //!
 //! What it applies is limited to what the actor is sent: sort keys in `sort.allowed`, the

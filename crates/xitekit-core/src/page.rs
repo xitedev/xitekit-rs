@@ -278,8 +278,10 @@ impl Page {
     }
 
     /// The props of a partial reload of this page (Inertia `only: [...]`): `data` (table pages)
-    /// and/or `errors` (`{}` without errors), as named in `only`. The rows go through the same checks as a full
-    /// visit ([`Table::visible_data`]), so no hidden column reaches the wire.
+    /// when `only` names it, and `errors` (`{}` without errors) whatever `only` names (D33: a
+    /// server sends the error bag with every Inertia response, so an earlier bag never stays
+    /// in the page). The rows go through the same checks as a full visit
+    /// ([`Table::visible_data`]), so no hidden column reaches the wire.
     ///
     /// ```
     /// use xitekit_core::{Column, Page, Table, TableData, TableMeta};
@@ -288,13 +290,15 @@ impl Page {
     /// let page = Page::table(table, TableData::new(Vec::new(), TableMeta::paginate(1, 25, 0)));
     /// let partial = serde_json::to_value(page.partial(&["data"]).unwrap()).unwrap();
     /// assert!(partial.get("data").is_some() && partial.get("schema").is_none());
+    /// assert_eq!(partial["errors"], serde_json::json!({}));
     /// assert!(page.partial(&["schema"]).is_err());
     /// ```
     ///
     /// # Errors
     ///
     /// [`InvalidPage`] when `only` names another prop (`schema` and `xk` are never reloaded
-    /// partially), when nothing named is on the page, or when the page or its rows break a rule.
+    /// partially), when `only` is empty or names only `data` on a page without rows (next to
+    /// `errors`, `data` is left out there), or when the page or its rows break a rule.
     pub fn partial(&self, only: &[&str]) -> Result<PartialProps, InvalidPage> {
         if let Some(problem) = self.problem() {
             return Err(InvalidPage(problem));
@@ -308,18 +312,27 @@ impl Page {
                 other.escape_debug()
             )));
         }
+        if only.is_empty() {
+            return Err(InvalidPage(
+                "a partial reload names `data` and/or `errors`".into(),
+            ));
+        }
         let data = match (&self.schema, &self.data) {
             (PageSchema::Table(table), Some(data)) if only.contains(&"data") => Some(
                 table
                     .visible_data(data)
                     .map_err(|error| InvalidPage(error.0))?,
             ),
+            // Nothing but `data` to reload, and no rows: refused, as before D33. Next to
+            // `errors` it is left out, as it always was.
+            _ if only.contains(&"data") && !only.contains(&"errors") => {
+                return Err(InvalidPage("only a table page has `data` to reload".into()));
+            }
             _ => None,
         };
-        // Like Inertia's always-prop, a requested error bag is `{}` when there are no errors.
-        let errors = only
-            .contains(&"errors")
-            .then(|| self.sent_errors().unwrap_or_default());
+        // D33, like Inertia's always-prop: the error bag goes with every partial reload, `{}`
+        // when there are no errors.
+        let errors = Some(self.sent_errors().unwrap_or_default());
         let partial = PartialProps { data, errors };
         match partial.problem() {
             Some(problem) => Err(InvalidPage(problem)),

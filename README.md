@@ -5,8 +5,8 @@ Rust backend for xitekit: table and form builder for Laravel for Rust and Inerti
 Status: pre-alpha. The crates are not stable and are not published (`publish = false`); use them
 as git dependencies pinned to a commit.
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.3.0-alpha.0`, pinned in
-  [`spec.lock`](spec.lock) to commit `0ed35ec` on the spec's `main` (squash-merge of PR #3).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.3.0-alpha.1`, pinned in
+  [`spec.lock`](spec.lock) to commit `2e3f09e` on the spec's `main` (decisions D26–D34).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -14,8 +14,8 @@ as git dependencies pinned to a commit.
 
 | Crate | What |
 |-------|------|
-| [`xitekit-core`](crates/xitekit-core) | Wire types and builders for the spec: forms, auth presets, tables and table data, dashboards, menu, layout, shared props, errors, money. serde only, no web framework. |
-| [`xitekit-laravel-rust`](crates/xitekit-laravel-rust) | Glue for [laravel-rust](https://github.com/laravel/rust-framework) 0.2: render through its Inertia middleware (`auth` layout kind for auth pages), the `xk` shared prop, 403/404/422 mapping, the `FormValues` middleware for the `{values}` save body, `PageForm` for the page-form answers (D20, D22, D23), `RequireXitekitHeader` for `X-Xitekit` under `/_xk/` (D24), `local_page_urls` and `CheckPageUrl` for a `localHref` page `url`, a password-safe `TrimStrings`, throttled submits (303 or 429), `WithoutRememberTokens` for users without remember tokens, and test helpers (feature `testing`). |
+| [`xitekit-core`](crates/xitekit-core) | Wire types and builders for the spec: forms, auth presets, tables and table data, the table query and reorder requests, dashboards, menu, layout, shared props, errors, money. serde only, no web framework. |
+| [`xitekit-laravel-rust`](crates/xitekit-laravel-rust) | Glue for [laravel-rust](https://github.com/laravel/rust-framework) 0.2: render through its Inertia middleware (`auth` layout kind for auth pages), the `xk` shared prop, 403/404/422 mapping, the `FormValues` middleware for the `{values}` save body, `PageForm` for the page-form answers (D20, D22, D23), `RequireXitekitHeader` for `X-Xitekit` under `/_xk/` (D24), `local_page_urls` and `CheckPageUrl` for a `localHref` page `url`, a password-safe `TrimStrings`, throttled submits (303 or 429, D26), `errors` on every Inertia answer (D33), `reorder_request` (D34), `WithoutRememberTokens` for users without remember tokens, and test helpers (feature `testing`). |
 | [`examples/demo`](examples/demo) | Demo app: login, logout, forgot/reset, profile, a protected dashboard (stat cards, table widgets) and a table page. |
 
 ## Usage
@@ -115,6 +115,23 @@ preset form (the application's too, such as `Field::email("backup_email")`) decl
 `autocomplete` (`presetRules`), and a password input never carries a value (D20): a form that
 breaks one of these fails to serialize and to read.
 
+Since spec 0.3.0-alpha.1 two more rules are checked the same way (both are documented in the
+spec but not machine-checked there; for D28 see the spec's open question 15):
+
+- **Unique input names (D28).** The input names of a form are every field's `name` plus
+  `<name>_confirmation` for a `text` field with `confirmation: true`, and none repeats. So an
+  application field `password_confirmation` next to the register preset's `password`, or a
+  second `email` on `profile.edit`, fails.
+- **Labels of application fields (D29).** On a preset form, every rendered field the
+  dictionaries do not label carries a non-empty `label`. The dictionaries label a field named
+  `code`, `email`, `name`, `password` or `remember` (`auth.field.<name>`,
+  `auth::DICTIONARY_FIELD_NAMES`), a password input with `autocomplete: "new-password"`
+  (`ui.password.new`), and one with `autocomplete: "current-password"` named
+  `current_password` or `currentPassword` (`ui.password.current`); `auth::dictionary_labels`
+  tells. A hidden input, a field with `visible: false` and a field that is not sent need no
+  label. **Breaking:** an unlabelled application field such as `Field::text("first_name")` on
+  `profile.edit`, which serialized before, now fails.
+
 ### Users without remember tokens
 
 laravel-rust's `Auth::logout` always stores a new remember token, so a user provider that has
@@ -187,12 +204,22 @@ commands" below).
 not same-origin. A `Form` with a value for a password input fails to serialize, and its `Debug`
 output redacts such values.
 
-A submit over a rate limit is a failed submit too. With `rate_limit::check(&key,
-limit).await??` in the handler (or a `Throttle` middleware inside `PageForm`), an Inertia visit
-gets `303` back to the page with the message in `props.errors` (under `email` unless
-`PageForm::on_throttle(field, message)` says otherwise), and a JSON client gets `429` with
-`Retry-After` and `{"message": "Too Many Attempts."}` (`errorBody`; the spec has no 429 body of
-its own, see [`docs/laravel-rust-gaps.md`](docs/laravel-rust-gaps.md), gap 5).
+A submit over a rate limit answers per client, as a failed submit does (D26). With
+`rate_limit::check(&key, limit).await??` in the handler (or a `Throttle` middleware inside
+`PageForm`):
+
+- an Inertia visit gets `303 See Other` back to the form's page, without `Retry-After`, and the
+  next visit carries the message in `props.errors`, one string under one key (D27): `email`,
+  the login field of the `auth.*` presets, unless `PageForm::on_throttle(field, message)` names
+  another field path (a dotted path of names; anything else panics when the route is built);
+- any other client gets `429 Too Many Requests` with `Retry-After` in whole seconds (rounded
+  up, at least 1) and exactly `{"message": "Too Many Attempts."}`
+  (`common.schema.json#/$defs/errorBody`); the framework's `X-RateLimit-*` headers stay.
+
+No password is echoed in either answer, and no input is flashed, so the next visit shows the
+form without the submitted email (the spec's `page/valid/auth-login-throttled.json` keeps it; the
+builders reproduce that page when the application sets the value). See
+[`docs/laravel-rust-gaps.md`](docs/laravel-rust-gaps.md), gap 5.
 
 After a successful login, redirect to `xitekit_laravel_rust::intended_page(request,
 "/dashboard")` rather than `Redirect::intended`: the framework remembers the guest's page as an
@@ -298,14 +325,26 @@ skipped with a warning in the log, and with the Vite dev server it becomes a
 Pages of the application's own components can still come from `resources/js/pages`, loaded by
 `app.ts` (lazily, so they are chunks of the entry).
 
-### Asset version
+### Asset version (D30)
 
-Keep `inertia::Middleware::version` at its default, the hash of Vite's build manifest. An
-Inertia `GET` whose `X-Inertia-Version` differs from it (or leaves it out, once
-`public/build` exists) gets `409` with `X-Inertia-Location`, and Inertia's client reloads the
-page: that is how stale clients pick up a deploy. Hand-made Inertia requests, tests included,
-must send the page's `version` ([`docs/laravel-rust-gaps.md`](docs/laravel-rust-gaps.md),
+Keep `inertia::Middleware::version` at its default, the hash of Vite's build manifest (`""`
+without a build). Every Inertia `GET`, partial reloads included, sends `X-Inertia-Version`
+with the `version` of the last page it received (D30); one whose version differs from the
+server's (or leaves it out, once `public/build` exists) gets `409` with `X-Inertia-Location`,
+and Inertia's client does a full page load: that is how stale clients pick up a deploy. This
+409 is not the save conflict of a form. Hand-made Inertia requests, tests included, must send
+the backend's current version ([`docs/laravel-rust-gaps.md`](docs/laravel-rust-gaps.md),
 gap 15).
+
+### Errors on partial reloads (D33)
+
+`errors` is in every Inertia answer of a xitekit page, `{}` without errors, partial reloads
+with `only: ["data"]` included (`page/valid/partial-data-with-errors.json`): the Inertia
+middleware shares the session's error bag as an always-prop, and `render` sends a bag set with
+`Page::errors` as an always-prop too (a plain page prop would be left out of the reload). Do
+not share a prop named `errors` yourself. `Page::partial`, for adapters that build the partial
+answer themselves, does the same ([`docs/laravel-rust-gaps.md`](docs/laravel-rust-gaps.md),
+gap 18).
 
 ### Testing
 
@@ -327,6 +366,11 @@ inertia_visit(app.get("/login"), "")   // the asset version: "" without a build
 
 Failures name what differs and show the props; a `409` is reported as an asset-version
 conflict. `.inertia()` gives laravel-rust's `AssertablePage` for the other prop assertions.
+
+Tests that act as Inertia clients send `X-Inertia-Version` with the backend's current version
+on every Inertia `GET` (D30): `inertia_visit(request, version)` does, and so do the demo's and
+this repository's tests (the version is `""` there, as no build exists). Use the `version` of a
+first visit's page (`assert_xitekit().page().version`) when the application has a build.
 
 ### Table filters and the table query
 
@@ -370,8 +414,11 @@ the table **as the actor sees it** (call it after `authorize`), with `table_quer
   root fields only, so a relation key such as `search[brand.name]` is then dropped as
   `disabled`, spec S5);
 - `filter[x]=v`, `filter[x][]=a&filter[x][]=b` (a `multiple` filter), `filter[x][from]=` /
-  `filter[x][to]=` (ranges), a boolean filter's `1` / `0` (D32, pending on the spec branch, not in the
-  pinned spec `0ed35ec`; always one value, as the renderer sends it), typed per filter
+  `filter[x][to]=` (ranges), a boolean filter's value (D32: without `options` exactly `1` or
+  `0`, any other value such as `true`, `yes`, `2`, a list or a range a `422` on `filter.x`; with
+  `options`, one of their values, anything else the same `422`; always one value, as the
+  renderer sends it; the applied state in `meta.filters` is `true` / `false`, spec open
+  question 16), typed per filter
   (`FilterInput`: text, a decimal number (an integral one must be a safe integer, |n| <=
   2^53 − 1, D19), a `Date`, the matching option value, lists, ranges);
 - everything it does not apply goes to `ignored` (`meta.ignored`) with the spec's reason
@@ -412,6 +459,26 @@ an unknown or hidden one), and returns the filter with the bounded `OptionsReque
 up to 255 characters, `limit` 1 to 100, default 20, `cursor` up to 512, `values[name]`; no control characters, see above). Check
 the ability next (403), then answer `OptionsResponse::page(items, next_cursor)` or
 `OptionsResponse::last(items)` with items scoped to the actor.
+
+### Reorder (D34)
+
+A table with `Table::sortable_rows()` lets the client post `table.schema.json#/$defs/reorderRequest`
+to `{endpoint}/reorder`: `{op: "up" | "down", key}` (moveUp, moveDown) or `{op: "order", keys}`
+(drag and drop). `xitekit_core::ReorderRequest` reads and writes it, checked both ways: each key
+a `common.schema.json#/$defs/key` (a safe integer, or a string of 1 to 191 characters that is
+not `.` or `..` and has no `/` or `\`), an `order` with 2 to `MAX_REORDER_KEYS` (500) keys,
+none twice (`1` and `"1"` count as one row). In a handler,
+`reorder_request(&mut request, &table).await?` answers `400` without `X-Xitekit: 1` (D24), `404`
+for a table without `sortableRows`, `400` `{message}` for a body that is not a reorder request,
+and returns the request. Nothing is moved: the handler then follows S9, in this order: every key
+of `request.keys()` through the actor scope (any key outside it: `404` for the whole call,
+nothing changes), the reorder ability (`403`), the move (`up` / `down` swap with the neighbour
+among the rows the actor can see; `order` reassigns the order values the rows already hold,
+ascending, in the given order), and `204` without a body. The `table` passed to `reorder_request`
+carries `sortableRows` as declared for the resource, never derived from the actor's reorder
+ability (even when the page shows drag handles only to actors who may reorder): an actor without
+the ability must reach the handler's `403`, as the spec's `access/reorder-policy` expects for its
+`readonly` actor, not the helper's `404`.
 
 ### Back links and breadcrumbs
 
@@ -542,9 +609,10 @@ and money amounts allow longer strings (up to 40 characters), so a longer one, s
 
 ### Not covered yet
 
-- The protocol helpers of selection, bulk actions, reveal and reorder (the table declares and
-  checks their targets, but there is no request type or adapter helper yet), and the spec's
-  `table/valid/full.json` fixture (it uses the column types below).
+- The protocol helpers of selection, bulk actions and reveal (the table declares and checks
+  their targets, but there is no request type or adapter helper yet), and the spec's
+  `table/valid/full.json` fixture (it uses the column types below). Reorder has its request
+  type and parser ([D34, above](#reorder-d34)), not an endpoint: moving rows is the application's.
 - Column types `relation`, `media`, `stack`, `component`; field types `async_select`,
   `datetime`, `time`, `money`, `phone`, `rich_text`, `markdown`, `key_value`, `file`,
   `media_gallery`, `tags`, `text_list`, `component`. Reading them fails instead of dropping keys.
@@ -558,7 +626,10 @@ and money amounts allow longer strings (up to 40 characters), so a longer one, s
   carriers, `xk.i18n`, sizes, `pollMs`, `perPage` and `perPageOptions` (1 to 500 rows), toast
   ids, badge texts, and the lists the types model with `uniqueItems` or `minItems` (sort and
   search keys, `dependsOn`, `dependsOnSensitive`, `translatable`, `perPageOptions`, row
-  `buttons`, `FormRef.fill` keys), plus unique field names in a form.
+  `buttons`, `FormRef.fill` keys), plus unique input names in a form (D28) and labels of
+  application fields on preset forms (D29).
+- Keeping the submitted (non-password) input for the visit after a failed or throttled submit:
+  no input is flashed (gap 5).
 - Cross-key rules that the flat `Field`, `Column` and `Command` types leave to the schema (keys
   per type, command scope and kind, phone numbers): the list is pinned in
   `crates/xitekit-core/tests/fixtures.rs` (`SCHEMA_ONLY`), and the golden tests validate builder

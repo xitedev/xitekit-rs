@@ -1,0 +1,558 @@
+//! Spec 0.3.0-alpha.1 (D26, D30, D33, D34) against laravel-rust 0.2 itself: requests go
+//! through the framework's middleware, routing and error handling, and the tests act as
+//! Inertia clients (`X-Inertia-Version` on every Inertia `GET`, D30; this app has no build, so
+//! its version is `""`).
+
+#[path = "../../xitekit-core/tests/support/mod.rs"]
+mod support;
+
+use laravel::Application;
+use laravel::http::{Json, Request, StatusCode};
+use laravel::inertia::{self, Props, RootPage};
+use laravel::routing::Router;
+use laravel::testing::{MakesHttpRequests, TestRequest};
+use laravel::validation::Valid;
+use laravel::view::Html;
+use serde_json::{Value, json};
+use xitekit_core::{
+    Column, Field, Layout, Page, ReorderRequest, Row, SharedProps, Table, TableData, TableMeta,
+    ValidationError, auth,
+};
+use xitekit_laravel_rust::{FormValues, PageForm};
+
+/// The asset version of this app, which has no build (D30).
+const ASSET_VERSION: &str = "";
+
+/// A synthetic password that must never come back.
+const SUBMITTED: &str = "Synthetic-Pass-7302";
+
+fn fixture(rel: &str) -> Value {
+    support::read_json(&support::spec_dir().join("fixtures").join(rel))
+}
+
+/// Guest shared props in the shape of the spec's auth page fixtures.
+struct Shares;
+
+impl inertia::Middleware for Shares {
+    async fn share(&self, _request: &Request) -> laravel::Result<Props> {
+        let mut shared = SharedProps::guest("en");
+        shared.layout = Some(Layout::guest().show_locale_switcher(true));
+        Ok(xitekit_laravel_rust::share(&shared))
+    }
+
+    fn root_view(&self, page: &RootPage<'_>) -> laravel::Result<Html> {
+        Ok(Html::raw(page.body().into_string()))
+    }
+}
+
+fn app(routes: fn(&mut Router)) -> Application {
+    Application::configure()
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_errors(|errors, _| {
+            xitekit_laravel_rust::page_form_errors(errors);
+        })
+        .with_middleware(|middleware, _| {
+            middleware.replace(xitekit_laravel_rust::trim_strings());
+            middleware.web(|web| {
+                web.append(xitekit_laravel_rust::DropHeadProp::default());
+                web.append(inertia::middleware(Shares));
+            });
+        })
+        .with_routing(move |routing, _| {
+            routing.web(routes);
+        })
+        .create()
+}
+
+/// An Inertia `GET` (or any visit) as the client sends it (D30).
+fn inertia(request: TestRequest) -> TestRequest {
+    request
+        .header("X-Inertia", "true")
+        .header("X-Inertia-Version", ASSET_VERSION)
+        .header("X-Requested-With", "XMLHttpRequest")
+}
+
+/// A partial reload of `props` (`only: [...]`).
+fn partial(request: TestRequest, props: &str) -> TestRequest {
+    inertia(request)
+        .header("X-Inertia-Partial-Component", "Xitekit")
+        .header("X-Inertia-Partial-Data", props)
+}
+
+fn items() -> Table {
+    let none: &[&str] = &[];
+    Table::new("items")
+        .endpoint("/_xk/table/items")
+        .column(Column::text("name").title("Name"))
+        .column(Column::text("cost").can("items.cost"))
+        .authorize(none)
+}
+
+fn rows() -> TableData {
+    TableData::new(
+        vec![
+            Row::new(1)
+                .cell("name", xitekit_core::Cell::new("Alpha"))
+                .cell("cost", xitekit_core::Cell::new("SECRET")),
+        ],
+        TableMeta::paginate(1, 25, 1),
+    )
+}
+
+#[laravel::input]
+#[validate(anyone)]
+struct Login {
+    #[validate(required, email)]
+    email: String,
+    #[validate(required)]
+    password: String,
+}
+
+/// One submit a minute per email (synthetic key): the second answers `TooManyAttempts`.
+async fn submit_throttled(Valid(login): Valid<Login>) -> laravel::Result<laravel::http::Redirect> {
+    use laravel::rate_limit::{self, Limit};
+    let _ = login.password;
+    rate_limit::attempt(&format!("d26-login:{}", login.email), Limit::per_minute(1)).await??;
+    Ok(laravel::http::Redirect::to("/dashboard"))
+}
+
+async fn submit_invalid() -> laravel::Result<Json<Value>> {
+    Err(xitekit_laravel_rust::invalid(
+        &ValidationError::new().error("name", "The name is wrong."),
+    ))
+}
+
+fn routes(route: &mut Router) {
+    route.get("/login", async || {
+        let links = auth::AuthLinks::new()
+            .forgot("/forgot-password")
+            .register("/register");
+        xitekit_laravel_rust::render(Page::form(auth::login().links(links)))
+    });
+    route.get("/items", async || {
+        xitekit_laravel_rust::render(Page::table(items(), rows()))
+    });
+    route.get("/flagged", async || {
+        let page = Page::table(items(), rows())
+            .errors([("filter.status".to_owned(), "Pick a status.".to_owned())].into());
+        xitekit_laravel_rust::render(page)
+    });
+    route.get("/contact", async || {
+        // An error under a field that is not sent (gated off) never reaches the client.
+        let form = xitekit_core::Form::new("contact", "/_xk/form/contact")
+            .field(Field::text("name").label("Name"))
+            .field(Field::text("secret").label("Secret").visible_if(false));
+        let page = Page::form(form).errors(
+            [
+                ("name".to_owned(), "The name is wrong.".to_owned()),
+                ("secret".to_owned(), "SECRET".to_owned()),
+            ]
+            .into(),
+        );
+        xitekit_laravel_rust::render(page)
+    });
+    route
+        .middleware(FormValues)
+        .middleware(PageForm::new("/login"))
+        .group(|route| {
+            route.post(auth::LOGIN, submit_throttled);
+        });
+    route
+        .middleware(FormValues)
+        .middleware(PageForm::new("/items"))
+        .group(|route| {
+            route.post("/_xk/form/items", submit_invalid);
+        });
+}
+
+/// D26, D27: the visit after a throttled Inertia login has the shape of
+/// `page/valid/auth-login-throttled.json`: one message under `email`, the password empty, no
+/// password anywhere; only the message text, the version and the kept email (this adapter
+/// flashes no input) differ. The 303 carries no `Retry-After`; a JSON client gets 429 with it.
+#[laravel::test]
+async fn throttled_login_answers_follow_d26() {
+    let app = app(routes);
+    let body = json!({"values": {"email": "user@example.test", "password": SUBMITTED}});
+    let submit = || inertia(app.post(auth::LOGIN)).json(body.clone());
+    submit().await.assert_status(303);
+    let throttled = submit().await;
+    throttled.assert_status(303);
+    assert_eq!(throttled.header("location"), Some("/login"));
+    assert!(throttled.header("retry-after").is_none());
+    assert!(!throttled.text().contains(SUBMITTED));
+
+    let shown = inertia(app.get("/login"))
+        .with_cookies_from(&throttled)
+        .await;
+    shown.assert_ok();
+    assert!(!shown.text().contains(SUBMITTED));
+    let mut page = shown.json();
+    support::assert_valid("page", None, &page);
+    let errors = page["props"]["errors"].as_object().unwrap();
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert_eq!(
+        errors["email"],
+        xitekit_laravel_rust::throttle_message(60),
+        "the default message"
+    );
+    let mut expected = fixture("page/valid/auth-login-throttled.json");
+    expected["props"]["errors"]["email"] = errors["email"].clone();
+    expected["props"]["schema"]["values"]["email"] = json!("");
+    expected["version"] = json!(ASSET_VERSION);
+    // laravel-rust lists the shared prop names in the envelope (a protocol key the page schema
+    // allows); the props themselves are compared whole.
+    page.as_object_mut().unwrap().remove("sharedProps");
+    assert_eq!(page, expected);
+
+    // A JSON client: 429, `Retry-After` whole seconds, exactly `{message}`.
+    let json_client = || {
+        app.post(auth::LOGIN)
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .json(json!({"values": {"email": "json@example.test", "password": SUBMITTED}}))
+    };
+    json_client().await.assert_ok();
+    let limited = json_client().await;
+    limited.assert_status(429);
+    let retry: u64 = limited.header("retry-after").unwrap().parse().unwrap();
+    assert!((1..=60).contains(&retry), "{retry}");
+    let body = limited.json();
+    assert_eq!(body.as_object().unwrap().len(), 1, "{body}");
+    support::assert_valid("common", Some("errorBody"), &body);
+    assert!(!limited.text().contains(SUBMITTED));
+}
+
+/// D33: every Inertia answer of a xitekit page carries `errors`, partial reloads included:
+/// `{}` without errors, the page's own bag, or the bag of a failed submit, never left out and
+/// never replaced by `{}`. The partial answer has the shape of
+/// `page/valid/partial-data-with-errors.json`.
+#[laravel::test]
+async fn every_inertia_answer_carries_errors_d33() {
+    let app = app(routes);
+    let keys = |page: &Value| -> std::collections::BTreeSet<String> {
+        page["props"].as_object().unwrap().keys().cloned().collect()
+    };
+    let set = |names: &[&str]| -> std::collections::BTreeSet<String> {
+        names.iter().map(|name| (*name).to_owned()).collect()
+    };
+
+    let full = inertia(app.get("/items")).await;
+    full.assert_ok();
+    let full = full.json();
+    support::assert_valid("page", None, &full);
+    assert_eq!(full["props"]["errors"], json!({}));
+
+    // `only: ["data"]`: `data` and `errors`, `{}`.
+    let reload = partial(app.get("/items"), "data").await;
+    reload.assert_ok();
+    let reload = reload.json();
+    let expected = fixture("page/valid/partial-data-with-errors.json");
+    assert_eq!(keys(&reload), keys(&expected));
+    assert_eq!(reload["props"]["errors"], json!({}));
+    assert!(!reload.to_string().contains("SECRET"));
+    support::assert_valid("page", None, &reload);
+    support::assert_valid("page", Some("partialProps"), &reload["props"]);
+    let props: xitekit_core::PartialProps =
+        serde_json::from_value(reload["props"].clone()).unwrap();
+    assert_eq!(props.errors().map(|errors| errors.len()), Some(0));
+
+    // `only: ["errors"]`: the bag alone.
+    let reload = partial(app.get("/items"), "errors").await.json();
+    assert_eq!(keys(&reload), set(&["errors"]));
+
+    // A page with its own bag keeps it on a partial reload of `data` (an always-prop too).
+    let full = inertia(app.get("/flagged")).await.json();
+    assert_eq!(
+        full["props"]["errors"],
+        json!({"filter.status": "Pick a status."})
+    );
+    let reload = partial(app.get("/flagged"), "data").await.json();
+    assert_eq!(keys(&reload), set(&["data", "errors"]));
+    assert_eq!(
+        reload["props"]["errors"],
+        json!({"filter.status": "Pick a status."})
+    );
+    support::assert_valid("page", None, &reload);
+
+    // Hidden = absent: the bag as sent leaves out the keys of fields that are not sent, on a
+    // full visit and on a partial reload of the bag.
+    for answer in [
+        inertia(app.get("/contact")).await.json(),
+        partial(app.get("/contact"), "errors").await.json(),
+    ] {
+        assert_eq!(
+            answer["props"]["errors"],
+            json!({"name": "The name is wrong."})
+        );
+        assert!(!answer.to_string().contains("SECRET"), "{answer}");
+    }
+
+    // The bag of a failed submit (303, D20) arrives in the next visit, a partial reload too.
+    let failed = inertia(app.post("/_xk/form/items"))
+        .json(json!({"values": {"name": "x"}}))
+        .await;
+    failed.assert_status(303);
+    let reload = partial(app.get("/items"), "data")
+        .with_cookies_from(&failed)
+        .await
+        .json();
+    assert_eq!(
+        reload["props"]["errors"],
+        json!({"name": "The name is wrong."})
+    );
+    support::assert_valid("page", None, &reload);
+}
+
+fn reorder_routes(route: &mut Router) {
+    route.post(
+        "/_xk/table/items/reorder",
+        async |mut request: Request| -> laravel::Result<StatusCode> {
+            let table = Table::new("items")
+                .endpoint("/_xk/table/items")
+                .column(Column::text("name"))
+                .sortable_rows();
+            let reorder = xitekit_laravel_rust::reorder_request(&mut request, &table).await?;
+            // The application's part (S9): scope (404), then ability (403), then 204.
+            let in_scope = |key: &xitekit_core::Key| {
+                matches!(key, xitekit_core::Key::Int(int) if (1..=4).contains(&int.get()))
+            };
+            if !reorder.keys().iter().all(in_scope) {
+                return Err(xitekit_laravel_rust::not_found());
+            }
+            if matches!(reorder, ReorderRequest::Order(_)) && reorder.keys().contains(&4.into()) {
+                return Err(xitekit_laravel_rust::forbidden());
+            }
+            Ok(StatusCode::NO_CONTENT)
+        },
+    );
+    route.post(
+        "/_xk/table/fixed/reorder",
+        async |mut request: Request| -> laravel::Result<StatusCode> {
+            let table = Table::new("fixed")
+                .endpoint("/_xk/table/fixed")
+                .column(Column::text("name"));
+            xitekit_laravel_rust::reorder_request(&mut request, &table).await?;
+            Ok(StatusCode::NO_CONTENT)
+        },
+    );
+}
+
+/// The spec's `access/reorder-policy` case as an application would serve it: the table is the
+/// one declared for the resource (`sortableRows` whatever the actor may do), the actor comes
+/// from the test's `X-Test-Actor` header, the scope and the ability from the case's
+/// `input.json` and `actor.json`, the rows' teams from its `seed.sql`.
+fn reorder_policy_routes(route: &mut Router) {
+    route.post(
+        "/_xk/table/items/reorder",
+        async |mut request: Request| -> laravel::Result<StatusCode> {
+            let case = |name: &str| fixture(&format!("access/reorder-policy/{name}"));
+            let (input, actors) = (case("input.json"), case("actor.json"));
+            let actor = &actors[request.header("X-Test-Actor").unwrap_or_default()];
+            let abilities: Vec<&str> = actor["abilities"]
+                .as_array()
+                .expect("abilities")
+                .iter()
+                .filter_map(Value::as_str)
+                .collect();
+            let table = Table::new("items")
+                .endpoint("/_xk/table/items")
+                .column(Column::text("name"))
+                .sortable_rows();
+            let reorder = xitekit_laravel_rust::reorder_request(&mut request, &table).await?;
+            // 1. The actor scope (404 for the whole call).
+            let bypass = input["scope"]["bypass"].as_str().expect("bypass");
+            let team = actor["attributes"]["team_id"].as_i64().expect("team_id");
+            let seed = std::fs::read_to_string(
+                support::spec_dir().join("fixtures/access/reorder-policy/seed.sql"),
+            )
+            .expect("seed.sql");
+            let team_of = |id: i64| {
+                seed.lines()
+                    .filter_map(|line| line.strip_prefix("INSERT INTO items "))
+                    .filter_map(|line| line.split_once("VALUES ("))
+                    .map(|(_, values)| values.split(", ").collect::<Vec<_>>())
+                    .find(|values| values[0] == id.to_string())
+                    .map(|values| values[1].parse::<i64>().expect("team_id"))
+            };
+            let in_scope = |key: &xitekit_core::Key| match key {
+                xitekit_core::Key::Int(id) => team_of(id.get())
+                    .is_some_and(|row_team| abilities.contains(&bypass) || row_team == team),
+                _ => false,
+            };
+            if !reorder.keys().iter().all(in_scope) {
+                return Err(xitekit_laravel_rust::not_found());
+            }
+            // 2. The reorder ability (403).
+            let ability = input["table"]["reorder"]["ability"]
+                .as_str()
+                .expect("ability");
+            if !abilities.contains(&ability) {
+                return Err(xitekit_laravel_rust::forbidden());
+            }
+            // 3. Move the rows (not modelled here), 204.
+            Ok(StatusCode::NO_CONTENT)
+        },
+    );
+}
+
+fn api_app(routes: fn(&mut Router)) -> Application {
+    Application::configure()
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_routing(move |routing, _| {
+            routing.api(routes);
+        })
+        .create()
+}
+
+/// D34: `reorder_request` reads the body in the spec's order (header 400, no `sortableRows`
+/// 404, a body that is not a `reorderRequest` 400), and the handler then answers scope 404,
+/// ability 403, success 204. Hostile keys never reach the handler.
+#[laravel::test]
+async fn reorder_requests_are_read_in_the_spec_order_d34() {
+    let app = api_app(reorder_routes);
+    let post = |url: &str, body: Value| {
+        app.post(url)
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .json(body)
+    };
+    let url = "/api/_xk/table/items/reorder";
+
+    // D24: the header first, whatever the body and the table.
+    for url in [url, "/api/_xk/table/fixed/reorder"] {
+        for header in [None, Some("0"), Some("true"), Some("")] {
+            let mut request = app
+                .post(url)
+                .header("Accept", "application/json")
+                .json(json!({"op": "up", "key": 1}));
+            if let Some(header) = header {
+                request = request.header("X-Xitekit", header);
+            }
+            request.await.assert_status(400);
+        }
+    }
+    // A table without `sortableRows` has no reorder target.
+    post(
+        "/api/_xk/table/fixed/reorder",
+        json!({"op": "up", "key": 1}),
+    )
+    .await
+    .assert_status(404)
+    .assert_exact_json(json!({"message": "Not Found"}));
+
+    // The spec's own requests (`access/reorder-policy`), and the S9 order behind them.
+    post(url, json!({"op": "down", "key": 1}))
+        .await
+        .assert_status(204);
+    post(url, json!({"op": "up", "key": 2}))
+        .await
+        .assert_status(204);
+    post(url, json!({"op": "order", "keys": [3, 2, 1]}))
+        .await
+        .assert_status(204);
+    post(url, json!({"op": "order", "keys": [3, 9, 1]}))
+        .await
+        .assert_status(404);
+    post(url, json!({"op": "order", "keys": [3, 4, 1]}))
+        .await
+        .assert_status(403);
+
+    // Not a reorder request: 400 `{message}`, nothing reaches the handler.
+    let long = "k".repeat(192);
+    let many: Vec<Value> = (0..=xitekit_core::MAX_REORDER_KEYS)
+        .map(|i| json!(i))
+        .collect();
+    for hostile in [
+        json!({"op": "move", "key": 1, "after": 3}),
+        json!({"op": "order", "keys": [5]}),
+        json!({"op": "up", "key": 2, "keys": [1, 2]}),
+        json!({"op": "order", "keys": [1, 1]}),
+        json!({"op": "order", "keys": [1, "1"]}),
+        json!({"op": "order", "keys": many}),
+        json!({"op": "up", "key": "../1"}),
+        json!({"op": "up", "key": "a\\b"}),
+        json!({"op": "up", "key": ".."}),
+        json!({"op": "up", "key": long}),
+        json!({"op": "up", "key": 9_007_199_254_740_992_i64}),
+        json!({"op": "up", "key": null}),
+        json!([1, 2]),
+    ] {
+        let response = post(url, hostile.clone()).await;
+        response.assert_status(400);
+        let body = response.json();
+        support::assert_valid("common", Some("errorBody"), &body);
+        assert!(!body.to_string().contains(".."), "{hostile}: {body}");
+    }
+    // Numbers a JSON builder cannot write, sent as raw bodies: the same 400 `{message}`, never
+    // the framework's 422 validation body (`1e400` does not fit its input layer).
+    for raw in [
+        r#"{"op":"up","key":1e400}"#,
+        r#"{"op":"up","key":-1e400}"#,
+        r#"{"op":"order","keys":[1,1e400]}"#,
+        r#"{"op":"up","key":1.0}"#,
+        r#"{"op":"up","key":1.5}"#,
+        r#"{"op":"up","key":18446744073709551616}"#,
+    ] {
+        let response = app
+            .post(url)
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .header("Content-Type", "application/json")
+            .body(raw)
+            .await;
+        response.assert_status(400);
+        let body = response.json();
+        assert_eq!(
+            body,
+            json!({"message": "The reorder request is invalid."}),
+            "{raw}"
+        );
+        support::assert_valid("common", Some("errorBody"), &body);
+    }
+    // A body that is not JSON.
+    app.post(url)
+        .header("Accept", "application/json")
+        .header("X-Xitekit", "1")
+        .header("Content-Type", "application/json")
+        .body("{\"op\": ")
+        .await
+        .assert_status(400);
+}
+
+/// D34 with the spec's `access/reorder-policy`: every actor's steps answer the statuses of its
+/// `expected.<actor>.protocol.json`. The `readonly` actor (no reorder ability) gets 403 on
+/// in-scope keys, so `reorder_request` must not answer 404 for a table that is sortable for the
+/// resource, and a forged key outside the scope is still 404 before the ability.
+#[laravel::test]
+async fn reorder_policy_statuses_follow_the_spec_case_d34() {
+    let app = api_app(reorder_policy_routes);
+    let steps = fixture("access/reorder-policy/request.json")["steps"].clone();
+    let case = fixture("access/reorder-policy/case.json");
+    let actors = case["actors"].as_array().expect("actors");
+    assert_eq!(actors.len(), 3);
+    for actor in actors {
+        let actor = actor.as_str().expect("actor");
+        let expected = fixture(&format!(
+            "access/reorder-policy/expected.{actor}.protocol.json"
+        ))["steps"]
+            .clone();
+        for (step, expected) in steps
+            .as_array()
+            .unwrap()
+            .iter()
+            .zip(expected.as_array().unwrap())
+        {
+            assert_eq!(step["id"], expected["id"]);
+            assert_eq!(step["method"], "POST");
+            let status = u16::try_from(expected["status"].as_u64().unwrap()).unwrap();
+            let response = app
+                .post(format!("/api{}", step["url"].as_str().unwrap()))
+                .header("Accept", "application/json")
+                .header("X-Xitekit", "1")
+                .header("X-Test-Actor", actor)
+                .json(step["body"].clone())
+                .await;
+            assert_eq!(response.status().as_u16(), status, "{actor} {}", step["id"]);
+        }
+    }
+}

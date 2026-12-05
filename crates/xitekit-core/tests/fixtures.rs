@@ -207,6 +207,7 @@ fn covering_type(fixture: &UnitFixture) -> Option<Roundtrip> {
         ("search", None) => roundtrip::<xk::SearchSpec>,
         ("search", Some("state")) => roundtrip::<xk::SearchState>,
         ("selection", None) => roundtrip::<xk::Selection>,
+        ("table", Some("reorderRequest")) => roundtrip::<xk::ReorderRequest>,
         _ => return None,
     })
 }
@@ -294,6 +295,16 @@ const REQUIRED_ROUNDTRIP: &[&str] = &[
     "options/defs/request/valid/search.json",
     "auth/valid/login-external-register.json",
     "dashboard/valid/stat-money-jpy.json",
+    // Spec 0.3.0-alpha.1 (D26–D34).
+    "auth/valid/login-without-remember.json",
+    "auth/valid/profile-edit-application-field.json",
+    "page/valid/auth-login-throttled.json",
+    "page/valid/partial-data-with-errors.json",
+    "filter/valid/boolean.json",
+    "filter/valid/boolean-options.json",
+    "common/defs/errorBody/valid/too-many-attempts.json",
+    "table/defs/reorderRequest/valid/order.json",
+    "table/defs/reorderRequest/valid/up.json",
 ];
 
 #[test]
@@ -345,6 +356,52 @@ fn covered_fixtures_roundtrip() {
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
     assert!(covered >= 60, "only {covered} fixtures round-tripped");
+}
+
+/// The fixtures added in spec 0.3.0-alpha.1 are vendored with the verdict their path gives:
+/// the valid ones pass the schemas (and round-trip, `REQUIRED_ROUNDTRIP`), and the one invalid
+/// case-protocol fixture (a 429 is not a redirect, D26) fails `case-protocol.schema.json`. No
+/// Rust type covers case files, so the schema check is the one that refuses it.
+#[test]
+fn fixtures_of_spec_0_3_0_alpha_1_have_their_verdicts() {
+    let fixtures = unit_fixtures();
+    let find = |rel: &str| {
+        fixtures
+            .iter()
+            .find(|f| f.rel == rel)
+            .unwrap_or_else(|| panic!("no fixture {rel}"))
+    };
+    for rel in [
+        "auth/valid/login-without-remember.json",
+        "auth/valid/profile-edit-application-field.json",
+        "page/valid/auth-login-throttled.json",
+        "page/valid/partial-data-with-errors.json",
+        "filter/valid/boolean.json",
+        "filter/valid/boolean-options.json",
+        "common/defs/errorBody/valid/too-many-attempts.json",
+    ] {
+        let fixture = find(rel);
+        assert!(fixture.valid, "{rel}");
+        let found = errors(
+            &fixture.schema,
+            fixture.def.as_deref(),
+            &read_json(&fixture.path),
+        );
+        assert!(found.is_empty(), "{rel}: {found:?}");
+        assert!(REQUIRED_ROUNDTRIP.contains(&rel), "{rel}");
+    }
+    let rel = "case-protocol/invalid/too-many-requests-with-location.json";
+    let fixture = find(rel);
+    assert!(!fixture.valid && covering_type(fixture).is_none());
+    let found = errors("case-protocol", None, &read_json(&fixture.path));
+    assert!(!found.is_empty(), "{rel} passes the schema");
+    // Without `location`, the same 429 step is valid.
+    let mut allowed = read_json(&fixture.path);
+    allowed["steps"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("location");
+    assert!(errors("case-protocol", None, &allowed).is_empty());
 }
 
 /// Invalid fixtures that the Rust types reject on their own: unknown keys, wrong enums and
@@ -452,6 +509,8 @@ fn types_reject_invalid_fixtures_they_can_see() {
         "table/invalid/missing-columns",
         "table/invalid/scope-leak",
         "table/invalid/form-kind",
+        // The reorder request (D34).
+        "table/defs/reorderRequest/",
         // Masked cells and columns (§6a.3, review round 2 B1).
         "table-data/invalid/masked-",
         "column/invalid/masked-",

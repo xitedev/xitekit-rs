@@ -19,8 +19,10 @@
 //! - [`Form::without_remember`] drops the remember-me checkbox of [`login`];
 //! - [`Form::field`] adds fields to any preset, and [`Form::without_field`] removes one.
 //!
-//! Field names are unique within a form, and a password input never carries a value (D20), so
-//! a form that breaks either fails to serialize.
+//! Input names are unique within a form, a field's `<name>_confirmation` input included (D28);
+//! on a preset form every rendered field that the dictionaries do not label
+//! ([`dictionary_labels`]) carries a `label` (D29); and a password input never carries a value
+//! (D20). A form that breaks any of them fails to serialize and to deserialize.
 //!
 //! Each builder matches its spec fixture (`fixtures/auth/valid/*.json`). `login` and
 //! `profile_password` carry English texts; `forgot`, `reset` and `profile_edit` carry no title or
@@ -54,6 +56,44 @@ pub const REGISTER: &str = "/_xk/auth/register";
 
 /// Name of the remember-me checkbox of [`login`].
 pub const REMEMBER: &str = "remember";
+
+/// Field names the shared dictionaries label on a preset form (`auth.field.<name>`; the table
+/// "Field labels" in the spec's `docs/dashboard.md`, D29). Pinned to the spec's dictionaries at
+/// `spec.lock`; any other field the application adds needs a `label`.
+pub const DICTIONARY_FIELD_NAMES: &[&str] = &["code", "email", "name", "password", "remember"];
+
+/// Whether the shared dictionaries label `field` on a preset form, so it may go without
+/// `label` (D29; "Field labels" in the spec's `docs/dashboard.md`):
+///
+/// - a password input with `autocomplete: "new-password"` (`ui.password.new`);
+/// - a password input with `autocomplete: "current-password"` named `current_password` or
+///   `currentPassword` (`ui.password.current`);
+/// - any field named in [`DICTIONARY_FIELD_NAMES`] (`auth.field.<name>`).
+///
+/// The `<name>_confirmation` input of a field with `confirmation: true` is labelled by
+/// `ui.password.confirm`; it is not a field of its own. A field this returns `false` for needs a
+/// `label` when it is rendered, or the form fails to serialize and to deserialize:
+///
+/// ```
+/// use xitekit_core::{Field, auth};
+///
+/// assert!(auth::dictionary_labels(&Field::email("email")));
+/// assert!(auth::dictionary_labels(&Field::password("pin").autocomplete("new-password")));
+/// assert!(!auth::dictionary_labels(&Field::text("first_name")));
+/// ```
+#[must_use]
+pub fn dictionary_labels(field: &Field) -> bool {
+    use crate::field::{FieldType, InputType};
+
+    let password =
+        field.field_type == FieldType::Text && field.input_type == Some(InputType::Password);
+    let autocomplete = field.autocomplete.as_deref();
+    (password && autocomplete == Some("new-password"))
+        || (password
+            && autocomplete == Some("current-password")
+            && matches!(field.name.as_str(), "current_password" | "currentPassword"))
+        || DICTIONARY_FIELD_NAMES.contains(&field.name.as_str())
+}
 
 /// Successful auth step: where to go next (`auth.schema.json#/$defs/response`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -275,10 +315,12 @@ pub fn profile_edit(name: impl Into<String>, email: impl Into<String>) -> Form {
 /// assert_eq!(json["fields"][2]["autocomplete"], "email");
 /// ```
 ///
-/// Give the fields a `label`: the dictionaries only label the spec's names (`auth.field.name`,
-/// `auth.field.email`, ...). A field named `email` would be listed twice, and a form whose field
-/// names repeat fails to serialize; so does a password input with a value (D20), and an email or
-/// password input without `autocomplete` (`presetRules` covers the application's inputs too).
+/// Give every field a `label` unless the dictionaries label it (D29, [`dictionary_labels`]: the
+/// names in [`DICTIONARY_FIELD_NAMES`] and the `ui.password.*` inputs); a rendered field without
+/// one fails to serialize. A field named `email` would be listed twice, and a form whose input
+/// names repeat fails to serialize (D28); so does a password input with a value (D20), and an
+/// email or password input without `autocomplete` (`presetRules` covers the application's inputs
+/// too).
 #[must_use]
 pub fn profile_edit_with<I>(fields: I, email: impl Into<String>) -> Form
 where
@@ -302,8 +344,10 @@ pub fn register() -> Form {
 /// `auth.register` with the application's own fields, each with its initial value, in place of
 /// `name`, followed by the preset's `email` and `password` inputs (as in [`register`]). The rest
 /// is the preset's: endpoint [`REGISTER`], page mode, no model, `POST`, dictionary texts. As
-/// for [`profile_edit_with`], label the fields, keep their names unique, give password inputs
-/// no value and email or password inputs an `autocomplete`.
+/// for [`profile_edit_with`], label the fields the dictionaries do not (D29), keep the input
+/// names unique (D28: the preset's `password` owns `password_confirmation`, so an application
+/// field of that name fails), give password inputs no value and email or password inputs an
+/// `autocomplete`.
 #[must_use]
 pub fn register_with<I>(fields: I) -> Form
 where

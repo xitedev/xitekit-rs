@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.3.0-alpha.0/schema/common.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.3.0-alpha.1/schema/common.schema.json",
   "title": "Common",
   "description": "Container for shared definitions referenced by the other schemas. Validate against a `$defs` entry, not the root.",
   "$defs": {
@@ -541,7 +541,7 @@
     },
     "errorBody": {
       "title": "ErrorBody",
-      "description": "Body of a 403 or 404 response when the server sends one: a single human-readable `message` and nothing else. The message text is not part of the contract (conformance steps do not compare it), but it must never carry data the actor may not see.",
+      "description": "Body of a 403 or 404 response when the server sends one, and of every 429 (a rate-limited submit by a JSON client, with `Retry-After` in whole seconds, at least 1; docs/decisions.md D26): a single human-readable `message` and nothing else. The message text is not part of the contract (conformance steps do not compare it), but it must never carry data the actor may not see.",
       "type": "object",
       "required": [
         "message"

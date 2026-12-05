@@ -1,5 +1,5 @@
 //! Serde types and fluent builders for the [xitekit](https://github.com/xitedev/xitekit-spec)
-//! JSON contract, pinned to spec `0.3.0-alpha.0` at commit `0ed35ec` on the spec's `main`
+//! JSON contract, pinned to spec `0.3.0-alpha.1` at commit `2e3f09e` on the spec's `main`
 //! (see `spec.lock`).
 //!
 //! The crate has no web-framework dependency. It covers what a backend needs first:
@@ -62,6 +62,7 @@ pub mod number;
 mod options;
 mod page;
 mod query;
+mod reorder;
 mod search;
 mod serde_util;
 mod shared;
@@ -114,6 +115,7 @@ pub use query::{
     DEFAULT_PER_PAGE, Date, FilterInput, InvalidFilter, InvalidFilters, MAX_IGNORED,
     MAX_LIST_ITEMS, MAX_QUERY_PAIRS, MAX_VALUE_CHARS, SortKey, TableQuery,
 };
+pub use reorder::{MAX_REORDER_KEYS, ReorderRequest};
 pub use search::{SearchMode, SearchNormalizer, SearchRelation, SearchSpec, SearchStrategy};
 pub use shared::{
     LocaleOption, NotificationSettings, SharedProps, SharedUser, Toast, ToastType, i18n_problem,
@@ -128,4 +130,4 @@ pub use table_data::{
 };
 
 /// Spec version these types implement (`spec.lock`).
-pub const SPEC_VERSION: &str = "0.3.0-alpha.0";
+pub const SPEC_VERSION: &str = "0.3.0-alpha.1";

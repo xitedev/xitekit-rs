@@ -19,6 +19,9 @@ use xitekit_core::{
 };
 use xitekit_laravel_rust::FormValues;
 
+/// The asset version of the test apps, which have no build: every Inertia `GET` sends it (D30).
+const ASSET_VERSION: &str = "";
+
 #[laravel::input]
 #[validate(anyone)]
 struct Credentials {
@@ -130,7 +133,11 @@ fn inertia_app_with(drop_head: bool, routes: fn(&mut Router)) -> Application {
 
 /// The props of an Inertia visit to `uri`.
 async fn visit(app: &Application, uri: &str) -> Value {
-    let response = app.get(uri).header("X-Inertia", "true").await;
+    let response = app
+        .get(uri)
+        .header("X-Inertia", "true")
+        .header("X-Inertia-Version", ASSET_VERSION)
+        .await;
     response.assert_ok();
     let page = response.json();
     assert_eq!(page["component"], "Xitekit");
@@ -227,7 +234,11 @@ async fn a_table_page_sends_its_back_link_as_xk_page() {
         json!({"breadcrumbs": [], "back": null})
     );
 
-    let evil = app.get("/evil").header("X-Inertia", "true").await;
+    let evil = app
+        .get("/evil")
+        .header("X-Inertia", "true")
+        .header("X-Inertia-Version", ASSET_VERSION)
+        .await;
     // A server error (the debug page of the test app names the problem), no Inertia page.
     assert_eq!(evil.status(), 500);
     assert!(serde_json::from_str::<Value>(&evil.text()).is_err());
@@ -354,6 +365,7 @@ async fn page_form_errors_redirect_with_303_and_never_echo_passwords() {
         let shown = app
             .get("/login")
             .header("X-Inertia", "true")
+            .header("X-Inertia-Version", ASSET_VERSION)
             .with_cookies_from(&failed)
             .await;
         shown.assert_ok();
@@ -378,6 +390,7 @@ async fn page_form_errors_redirect_with_303_and_never_echo_passwords() {
         let again = app
             .get("/login")
             .header("X-Inertia", "true")
+            .header("X-Inertia-Version", ASSET_VERSION)
             .with_cookies_from(&shown)
             .await;
         assert_eq!(again.json()["props"]["errors"], json!({}));
@@ -620,6 +633,7 @@ async fn throttled_page_form_submits_answer_per_client() {
     let shown = app
         .get("/login")
         .header("X-Inertia", "true")
+        .header("X-Inertia-Version", ASSET_VERSION)
         .with_cookies_from(&throttled)
         .await;
     shown.assert_ok();
@@ -641,6 +655,7 @@ async fn throttled_page_form_submits_answer_per_client() {
     let page = app
         .get("/login")
         .header("X-Inertia", "true")
+        .header("X-Inertia-Version", ASSET_VERSION)
         .with_cookies_from(&custom)
         .await
         .json();
@@ -711,6 +726,7 @@ async fn throttled_retry_after_rounds_up() {
     let page = app
         .get("/login")
         .header("X-Inertia", "true")
+        .header("X-Inertia-Version", ASSET_VERSION)
         .with_cookies_from(&visit)
         .await
         .json();
@@ -1002,6 +1018,7 @@ async fn page_errors_join_the_messages_of_a_key() {
     let shown = app
         .get("/login")
         .header("X-Inertia", "true")
+        .header("X-Inertia-Version", ASSET_VERSION)
         .with_cookies_from(&failed)
         .await;
     let page = shown.json();
@@ -1080,7 +1097,11 @@ async fn partial_reloads_carry_only_data_and_errors() {
             xitekit_laravel_rust::render(Page::table(table, data))
         });
     });
-    let full = app.get("/items").header("X-Inertia", "true").await;
+    let full = app
+        .get("/items")
+        .header("X-Inertia", "true")
+        .header("X-Inertia-Version", ASSET_VERSION)
+        .await;
     let full = full.json();
     support::assert_valid("page", None, &full);
     let version = full["version"].as_str().unwrap_or_default().to_owned();
@@ -1101,6 +1122,8 @@ async fn partial_reloads_carry_only_data_and_errors() {
         .map(String::as_str)
         .collect();
     assert_eq!(keys, ["data", "errors"].into());
+    // D33: `errors` is sent, `{}` without errors.
+    assert_eq!(page["props"]["errors"], json!({}));
     assert!(!page.to_string().contains("SECRET"));
     support::assert_valid("page", None, &page);
     let props: xitekit_core::PartialProps = serde_json::from_value(page["props"].clone()).unwrap();
@@ -1144,7 +1167,11 @@ fn page_data(html: &str) -> Value {
 async fn xitekit_pages_leave_out_the_framework_head() {
     let app = inertia_app(head_routes);
     for uri in ["/login", "/items"] {
-        let visit = app.get(uri).header("X-Inertia", "true").await;
+        let visit = app
+            .get(uri)
+            .header("X-Inertia", "true")
+            .header("X-Inertia-Version", ASSET_VERSION)
+            .await;
         visit.assert_ok();
         let page = visit.json();
         assert!(page["props"].get("head").is_none(), "{uri}: {page}");
@@ -1193,7 +1220,12 @@ async fn xitekit_pages_leave_out_the_framework_head() {
     );
 
     // Other components keep the framework's head, in JSON and in the document.
-    let other = app.get("/other").header("X-Inertia", "true").await.json();
+    let other = app
+        .get("/other")
+        .header("X-Inertia", "true")
+        .header("X-Inertia-Version", ASSET_VERSION)
+        .await
+        .json();
     assert!(other["props"]["head"].is_array(), "{other}");
     let html = app.get("/other").header("Accept", "text/html").await.text();
     assert!(page_data(&html)["props"]["head"].is_array());
@@ -1204,7 +1236,12 @@ async fn xitekit_pages_leave_out_the_framework_head() {
 #[laravel::test]
 async fn without_drop_head_prop_the_framework_head_breaks_the_page_schema() {
     let app = inertia_app_with(false, head_routes);
-    let page = app.get("/login").header("X-Inertia", "true").await.json();
+    let page = app
+        .get("/login")
+        .header("X-Inertia", "true")
+        .header("X-Inertia-Version", ASSET_VERSION)
+        .await
+        .json();
     assert!(page["props"]["head"].is_array(), "{page}");
     assert!(!support::errors("page", None, &page).is_empty());
     assert!(

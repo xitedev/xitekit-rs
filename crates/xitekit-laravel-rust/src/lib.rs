@@ -8,7 +8,8 @@
 //!
 //! - [`render`] turns a [`xitekit_core::Page`] (form, table or dashboard) into an Inertia page
 //!   for the `Xitekit` component, props `schema` (+ `data` rows for table pages), and sets
-//!   `xk.layout.kind` to `auth` for `auth.*` preset forms (`app` for `profile.*`).
+//!   `xk.layout.kind` to `auth` for `auth.*` preset forms (`app` for `profile.*`). `errors` goes
+//!   with every answer, partial reloads included (D33).
 //! - [`share`] builds the `xk` shared prop for `HandleInertiaRequests::share`.
 //! - [`forbidden`], [`not_found`] and [`invalid`] return `laravel::Error`s that the framework's
 //!   error handler renders. For JSON requests these are the spec bodies: 403 / 404 `{message}`
@@ -21,7 +22,10 @@
 //!   their whitespace.
 //! - [`PageForm`] answers the submits of page forms as spec D20, D22 and D23 require: 303 for
 //!   Inertia visits (errors in the next visit, one message per key), 422 or `{redirect}` JSON
-//!   for JSON clients, and only same-origin targets.
+//!   for JSON clients, and only same-origin targets; a throttled submit gets the same 303, or
+//!   429 with `Retry-After` and `{message}` (D26, D27).
+//! - [`reorder_request`] reads the body of `POST {endpoint}/reorder` (D34) after the `X-Xitekit`
+//!   and `sortableRows` checks; scope, ability and the move stay the application's.
 //! - [`RequireXitekitHeader`] answers `400` before routing to a plain request under `/_xk/`
 //!   without `X-Xitekit: 1` (spec D24); Inertia visits pass.
 //!
@@ -108,11 +112,33 @@ pub const SHARED_PROP: &str = "xk";
 ///
 /// A page's own breadcrumbs and back link ([`Page::chrome`]) are sent the same way, as the page
 /// prop `xk.page`, replacing the shared `xk.page` when the page has no `xk` of its own.
+///
+/// `errors` is in every response, partial reloads included, `{}` when there are none (D33).
+/// The Inertia middleware shares the session's error bag as an always-prop
+/// (`inertia-laravel-rust-0.1.1/src/response.rs:213-219`), so a partial reload with
+/// `only: ["data"]` gets it too. A page prop of the same name replaces the shared one
+/// (`src/props/resolver.rs:72-73`) and would be left out of such a reload, so a bag set with
+/// [`Page::errors`] is sent as an always-prop as well. Do not share a prop named `errors`
+/// yourself: it replaces the middleware's.
 #[track_caller]
 pub fn render(page: Page) -> inertia::Page {
     let kind = page.layout_kind().filter(|_| page.xk.is_none());
     let chrome = page.chrome.clone().filter(|_| page.xk.is_none());
+    // The bag as sent (without the keys of hidden fields); a page that breaks a rule keeps its
+    // bag, so serializing it fails the render as before.
+    let errors = page
+        .errors
+        .as_ref()
+        .and_then(|_| page.partial(&["errors"]).ok())
+        .and_then(|partial| partial.errors().cloned());
+    let mut page = page;
+    if errors.is_some() {
+        page.errors = None;
+    }
     let mut rendered = inertia::render(page.component(), page);
+    if let Some(errors) = errors {
+        rendered = rendered.with(ERRORS_PROP, inertia::always(errors));
+    }
     if let Some(kind) = kind {
         rendered = rendered.with(LAYOUT_KIND_PROP, kind);
     }
@@ -121,6 +147,10 @@ pub fn render(page: Page) -> inertia::Page {
     }
     rendered
 }
+
+/// The Inertia error bag of a xitekit page, `{}` when there are no errors, in every response
+/// (D23, D33).
+pub const ERRORS_PROP: &str = "errors";
 
 /// The page prop that sets the kind of the shared layout: `xk.layout.kind`.
 pub const LAYOUT_KIND_PROP: &str = "xk.layout.kind";
@@ -281,6 +311,77 @@ pub fn filter_options<'t>(
     let filter = table.options_filter(name).ok_or_else(not_found)?;
     let query = xitekit_core::OptionsRequest::parse(request.uri().query().unwrap_or_default());
     Ok((filter, query))
+}
+
+/// The body of `POST {endpoint}/reorder` of a table with `sortableRows` (D34,
+/// `table.schema.json#/$defs/reorderRequest`), read in the spec's order:
+///
+/// 1. without `X-Xitekit: 1` it is `400` (D24; [`RequireXitekitHeader`] usually answers first);
+/// 2. a `table` without `sortableRows: true` has no reorder target, so it is `404`;
+/// 3. a body that is not a [`ReorderRequest`](xitekit_core::ReorderRequest) (another shape, a
+///    key that is not a `common.schema.json#/$defs/key`, an `order` with fewer than two, more
+///    than [`MAX_REORDER_KEYS`](xitekit_core::MAX_REORDER_KEYS) or repeated keys) is `400`
+///    `{message}`.
+///
+/// Nothing is moved here. The handler then does what S9 asks, in this order: load every key of
+/// [`ReorderRequest::keys`](xitekit_core::ReorderRequest::keys) through the actor scope (any
+/// key outside it: `404` for the whole call, nothing changes), check the reorder ability
+/// (`403`), move the rows, and answer `204` without a body.
+///
+/// **Pass the table as declared for the resource.** Its `sortableRows` must not depend on the
+/// actor's reorder ability, even when the page shows drag handles only to actors who may
+/// reorder: an actor without the ability must get the handler's `403` (the `readonly` actor of
+/// the spec's `access/reorder-policy`), not this helper's `404`, which would break S9's order
+/// (scope `404`, then ability `403`).
+///
+/// ```no_run
+/// use laravel::http::StatusCode;
+/// use laravel::prelude::*;
+/// use xitekit_core::{ReorderRequest, Table};
+///
+/// async fn reorder(mut request: Request) -> laravel::Result<StatusCode> {
+///     // As declared for the resource: `sortable_rows()` whatever the actor may do.
+///     let table = Table::new("items").sortable_rows();
+///     let reorder = xitekit_laravel_rust::reorder_request(&mut request, &table).await?;
+///     // 1. every key in reorder.keys() through the actor scope, else 404;
+///     // 2. the reorder ability, else 403;
+///     // 3. move the rows (`up` / `down`: swap with the neighbour; `order`: reassign the order
+///     //    values the rows already hold, ascending, in the given order).
+///     Ok(StatusCode::NO_CONTENT)
+/// }
+/// ```
+///
+/// String keys are read after the input transforms of the route (the framework's
+/// `TrimStrings` trims them); a key with leading or trailing whitespace is then a different
+/// key, which the scope check answers like any other.
+///
+/// # Errors
+///
+/// `400` without the header or for a body that is not a reorder request, `404` for a table
+/// without `sortableRows`, and the framework's `413` for an oversized body.
+pub async fn reorder_request(
+    request: &mut Request,
+    table: &xitekit_core::Table,
+) -> laravel::Result<xitekit_core::ReorderRequest> {
+    if request.header(XITEKIT_HEADER).map(str::trim) != Some("1") {
+        return Err(laravel::abort_with(400, "Bad Request"));
+    }
+    if table.sortable_rows != Some(true) {
+        return Err(not_found());
+    }
+    let invalid = || laravel::abort_with(400, "The reorder request is invalid.");
+    request.load_input().await?;
+    // `json` answers 422 (the framework's validation body) when its input layer cannot hold a
+    // value, such as the number `1e400`; that is a body that is not a reorder request, too.
+    // Its 400 (not JSON) and 413 (oversized) stay as they are.
+    let body: Value = request.json().map_err(|error| {
+        if error.status() == StatusCode::UNPROCESSABLE_ENTITY {
+            invalid()
+        } else {
+            error
+        }
+    })?;
+    serde_json::from_value(body).map_err(|_| invalid())
 }
 
 /// Register the rendering of [`InvalidTableQuery`]: `422` with the validation-error body for
@@ -706,12 +807,12 @@ fn answer_page_form(
 /// `PageForm`) is a failed submit too (`docs/laravel-rust-gaps.md`, gap 5):
 ///
 /// - an Inertia visit gets `303 See Other` to the form's page, and the next visit carries the
-///   message in `props.errors` under [`THROTTLE_FIELD`] (`email`; see
-///   [`PageForm::on_throttle`]), like any other failed submit (D20, D23), without
+///   message in `props.errors`, one string under one key (D26, D27): [`THROTTLE_FIELD`]
+///   (`email`; see [`PageForm::on_throttle`]), like any other failed submit (D20, D23), without
 ///   `Retry-After` (which would delay following the redirect);
 /// - any other request gets `429 Too Many Requests` with `Retry-After` (seconds) and the
 ///   framework's `X-RateLimit-*` headers, and the body `{"message": "Too Many Attempts."}`
-///   (`common.schema.json#/$defs/errorBody`; the spec has no 429 body of its own).
+///   (`common.schema.json#/$defs/errorBody`, D26).
 ///
 /// Nothing of the input is echoed or flashed.
 pub fn page_form_errors(errors: &mut Errors) -> &mut Errors {

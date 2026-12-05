@@ -1,0 +1,38 @@
+{
+  "$v": 1,
+  "endpoint": "/_xk/profile",
+  "fields": [
+    {
+      "autocomplete": "given-name",
+      "label": "First name",
+      "name": "first_name",
+      "required": true,
+      "type": "text"
+    },
+    {
+      "autocomplete": "name",
+      "name": "name",
+      "required": true,
+      "type": "text"
+    },
+    {
+      "autocomplete": "email",
+      "inputType": "email",
+      "name": "email",
+      "required": true,
+      "type": "text"
+    }
+  ],
+  "id": "profile.edit",
+  "kind": "form",
+  "mode": "page",
+  "preset": "profile.edit",
+  "submit": {
+    "method": "post"
+  },
+  "values": {
+    "email": "user@example.test",
+    "first_name": "Example",
+    "name": "Example User"
+  }
+}
