@@ -375,7 +375,8 @@ the table **as the actor sees it** (call it after `authorize`), with `table_quer
   (`FilterInput`: text, a decimal number, a `Date`, the matching option value, lists, ranges);
 - everything it does not apply goes to `ignored` (`meta.ignored`) with the spec's reason
   (Q13): `unknown` (no such column or filter, a hidden one, the legacy `filter=a:1;b:2`; a
-  hidden filter named like a visible column gets that column's `not_allowed`),
+  hidden filter named by a key of a visible column, its name or its `filterable_by` key, gets
+  that key's `not_allowed`, as without the filter),
   `masked`, `not_allowed` (a visible column that is not sortable / searchable / filterable),
   `disabled` (a control the table does not offer);
 - an **invalid filter value** is a `422` (`InvalidFilters`, spec S9) with the Q7 keys
@@ -387,9 +388,11 @@ Values are never interpolated into SQL by the library: the application gets type
 (`query.filter("status")`, `query.sort`, `query.search`, `query.offset()`, `query.per_page`)
 and builds its query with bindings. `query.meta(total)` fills `TableMeta` (pagination, sort,
 search, applied filters, ignored). Limits, so no request can blow up memory or a query: at most
-`MAX_QUERY_PAIRS` (1000) parameters are read, values are cut at `MAX_VALUE_CHARS` (255
-characters), lists at `MAX_LIST_ITEMS` (100) and `ignored` at `MAX_IGNORED` (50); numbers have at
-most 40 characters; no input panics. A filter's `default` is not applied by the parser (the
+`MAX_QUERY_PAIRS` (1000) parameters are read; search terms are cut at `MAX_VALUE_CHARS` (255
+characters), while a longer text or async-select filter value is a `422` (`filter.x`; `filter.x.from` /
+`filter.x.to` for a bound of a text range); a list filter takes at most `MAX_LIST_ITEMS` (100) values (more is a `422`);
+`ignored` keeps at most `MAX_IGNORED` (50) entries, each echoed value cut at 255 characters;
+numbers have at most 40 characters; no input panics. A filter's `default` is not applied by the parser (the
 renderer does not send it either).
 
 ### Async filter options
