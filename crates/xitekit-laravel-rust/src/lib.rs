@@ -41,7 +41,8 @@
 //! - [`WithoutRememberTokens`] lets users without a remember token log out
 //!   (`docs/laravel-rust-gaps.md`, gap 14).
 //! - `spatie` (features `spatie-*`): bridges to spatie's Rust packages, such as
-//!   `spatie::permission::PermissionSet` (feature `spatie-permission`).
+//!   `spatie::permission::PermissionSet` (feature `spatie-permission`) and
+//!   `spatie::media::MediaField` (feature `spatie-media`).
 //! - `testing` (feature `testing`): `assert_xitekit()` for laravel-rust's test responses, without
 //!   a `Xitekit` page file, and `inertia_visit`.
 //!
@@ -85,7 +86,7 @@ mod button;
 mod locked;
 mod protocol;
 mod remember;
-#[cfg(feature = "spatie-permission")]
+#[cfg(any(feature = "spatie-permission", feature = "spatie-media"))]
 pub mod spatie;
 mod upload;
 pub use answer::{

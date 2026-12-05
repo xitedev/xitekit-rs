@@ -902,7 +902,8 @@ and money amounts allow longer strings (up to 40 characters), so a longer one, s
   auditing stay the application's. A selection does not remember the filters `all` ran under.
 - Uploads (D69): `Uploads` receives, resolves and consumes them; moving a consumed file into
   the application's media storage and detaching the media a save leaves out stay the
-  application's.
+  application's, unless it uses spatie-laravel-medialibrary with the `spatie-media` feature
+  (`spatie::media::MediaField`, see [`docs/spatie-packages.md`](docs/spatie-packages.md)).
 - Fractional bounds of `text` number inputs (see above).
 - String patterns and lengths the types leave to the schema: color and icon tokens, field
   `rules` items, `autocomplete`, `lockedState.token`, `media.mime`, `clientAction.event`,

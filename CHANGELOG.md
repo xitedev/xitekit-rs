@@ -12,6 +12,12 @@
   `load` and `load_checked`). `is_allow_all` tells a super-admin set apart.
   `load_checked` applies the registrar's `before`; `allow_all` and `none` for super admins and
   guests.
+- Adapter feature `spatie-media`: `spatie::media::MediaField` backs a `file` / `media_gallery`
+  field with a spatie-laravel-medialibrary collection: `existing` items (URL or signed temporary
+  URL with `TEMPORARY_URL_TTL`, generated thumbnail conversion, name, mime, size), `check` of new
+  uploads against the collection's rules before `Uploads::consume`, and `save`, which attaches
+  consumed uploads under the client's cleaned file name, detaches unlisted media
+  (owner-checked) and stores the user's order.
 
 ### Added (spec 0.6.0-alpha.1, D69)
 

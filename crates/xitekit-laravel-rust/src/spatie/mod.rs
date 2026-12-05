@@ -2,3 +2,6 @@
 
 #[cfg(feature = "spatie-permission")]
 pub mod permission;
+
+#[cfg(feature = "spatie-media")]
+pub mod media;
