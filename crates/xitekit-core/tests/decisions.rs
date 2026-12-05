@@ -8,8 +8,8 @@ use rust_decimal::Decimal;
 use serde_json::{Value, json};
 use support::{assert_valid, read_json, spec_dir};
 use xitekit_core::{
-    Cell, Currency, ErrorBody, Field, Filter, Form, Layout, Money, Page, PageErrors, PartialProps,
-    Row, SharedProps, Table, TableData, TableQuery, auth,
+    Cell, Currency, ErrorBody, Field, Filter, Form, Key, Layout, MAX_REORDER_KEYS, Money, Page,
+    PageErrors, PartialProps, ReorderRequest, Row, SharedProps, Table, TableData, TableQuery, auth,
 };
 
 fn fixture(rel: &str) -> Value {
@@ -456,4 +456,75 @@ fn partial_reload_of_data_carries_errors_d33() {
     // Nothing to reload, or `data` of a page without rows: refused.
     assert!(page.partial(&[]).is_err());
     assert!(Page::form(auth::login()).partial(&["data"]).is_err());
+}
+
+/// D34: the reorder request, read and written; every `reorderRequest` fixture as the spec says.
+#[test]
+fn reorder_requests_follow_d34() {
+    for rel in ["valid/up.json", "valid/order.json"] {
+        let value = fixture(&format!("table/defs/reorderRequest/{rel}"));
+        let read: ReorderRequest = serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(to_json(&read), value, "{rel}");
+    }
+    let up: ReorderRequest = serde_json::from_value(json!({"op": "up", "key": 2})).unwrap();
+    assert_eq!(up, ReorderRequest::Up(Key::from(2)));
+    assert_eq!(up.keys(), [Key::from(2)]);
+    assert_eq!(up.op(), "up");
+    let down: ReorderRequest =
+        serde_json::from_value(json!({"op": "down", "key": "item-7"})).unwrap();
+    assert_eq!(down, ReorderRequest::Down(Key::Str("item-7".into())));
+    let order: ReorderRequest =
+        serde_json::from_value(json!({"op": "order", "keys": [5, "a", 1]})).unwrap();
+    assert_eq!(order.op(), "order");
+    assert_eq!(order.keys().len(), 3);
+    for request in [&up, &down, &order] {
+        assert_valid("table", Some("reorderRequest"), &to_json(request));
+    }
+
+    let long = "k".repeat(192);
+    let many: Vec<Value> = (0..=MAX_REORDER_KEYS).map(|i| json!(i)).collect();
+    let most: Vec<Value> = (0..MAX_REORDER_KEYS).map(|i| json!(i)).collect();
+    assert!(serde_json::from_value::<ReorderRequest>(json!({"op": "order", "keys": most})).is_ok());
+    for hostile in [
+        json!({"op": "move", "key": 1, "after": 3}),
+        json!({"op": "order", "keys": [5]}),
+        json!({"op": "order", "keys": []}),
+        json!({"op": "up", "key": 2, "keys": [1, 2]}),
+        json!({"op": "up"}),
+        json!({"op": "order", "key": 1}),
+        json!({"op": "order", "keys": [1, 1]}),
+        json!({"op": "order", "keys": [1, "1"]}),
+        json!({"op": "order", "keys": many}),
+        json!({"op": "UP", "key": 1}),
+        json!({"op": "up", "key": 1, "extra": true}),
+        json!({"op": "up", "key": "/"}),
+        json!({"op": "up", "key": "a/b"}),
+        json!({"op": "up", "key": "a\\b"}),
+        json!({"op": "up", "key": "."}),
+        json!({"op": "up", "key": ".."}),
+        json!({"op": "up", "key": ""}),
+        json!({"op": "up", "key": long}),
+        json!({"op": "up", "key": 9_007_199_254_740_992_i64}),
+        json!({"op": "up", "key": 1.5}),
+        json!({"op": "up", "key": null}),
+        json!({"op": "up", "key": [1]}),
+        json!({"op": "order", "keys": [1, {"id": 2}]}),
+        json!({"op": "order", "keys": "1,2"}),
+        json!({"key": 1}),
+        json!([]),
+        json!("up"),
+    ] {
+        assert!(
+            serde_json::from_value::<ReorderRequest>(hostile.clone()).is_err(),
+            "{hostile}"
+        );
+    }
+    // Written: the same rules.
+    for bad in [
+        ReorderRequest::Order(vec![Key::from(1)]),
+        ReorderRequest::Order(vec![Key::from(1), Key::Str("1".into())]),
+        ReorderRequest::Up(Key::Str("..".into())),
+    ] {
+        assert!(serde_json::to_value(&bad).is_err(), "{bad:?}");
+    }
 }

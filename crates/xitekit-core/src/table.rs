@@ -364,6 +364,15 @@ impl Table {
         self
     }
 
+    /// Rows can be reordered (`sortableRows: true`): the client posts a
+    /// [`ReorderRequest`](crate::ReorderRequest) to `{endpoint}/reorder` (D34), so the table
+    /// needs an endpoint whose reorder target is a `localHref` (D25).
+    #[must_use]
+    pub fn sortable_rows(mut self) -> Self {
+        self.sortable_rows = Some(true);
+        self
+    }
+
     /// Add a command to `buttons.global`, `buttons.row` or `actions` by its scope.
     #[must_use]
     pub fn command(mut self, command: Command) -> Self {

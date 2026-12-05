@@ -207,6 +207,7 @@ fn covering_type(fixture: &UnitFixture) -> Option<Roundtrip> {
         ("search", None) => roundtrip::<xk::SearchSpec>,
         ("search", Some("state")) => roundtrip::<xk::SearchState>,
         ("selection", None) => roundtrip::<xk::Selection>,
+        ("table", Some("reorderRequest")) => roundtrip::<xk::ReorderRequest>,
         _ => return None,
     })
 }
@@ -302,6 +303,8 @@ const REQUIRED_ROUNDTRIP: &[&str] = &[
     "filter/valid/boolean.json",
     "filter/valid/boolean-options.json",
     "common/defs/errorBody/valid/too-many-attempts.json",
+    "table/defs/reorderRequest/valid/order.json",
+    "table/defs/reorderRequest/valid/up.json",
 ];
 
 #[test]
@@ -506,6 +509,8 @@ fn types_reject_invalid_fixtures_they_can_see() {
         "table/invalid/missing-columns",
         "table/invalid/scope-leak",
         "table/invalid/form-kind",
+        // The reorder request (D34).
+        "table/defs/reorderRequest/",
         // Masked cells and columns (§6a.3, review round 2 B1).
         "table-data/invalid/masked-",
         "column/invalid/masked-",

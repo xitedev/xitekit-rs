@@ -62,6 +62,7 @@ pub mod number;
 mod options;
 mod page;
 mod query;
+mod reorder;
 mod search;
 mod serde_util;
 mod shared;
@@ -114,6 +115,7 @@ pub use query::{
     DEFAULT_PER_PAGE, Date, FilterInput, InvalidFilter, InvalidFilters, MAX_IGNORED,
     MAX_LIST_ITEMS, MAX_QUERY_PAIRS, MAX_VALUE_CHARS, SortKey, TableQuery,
 };
+pub use reorder::{MAX_REORDER_KEYS, ReorderRequest};
 pub use search::{SearchMode, SearchNormalizer, SearchRelation, SearchSpec, SearchStrategy};
 pub use shared::{
     LocaleOption, NotificationSettings, SharedProps, SharedUser, Toast, ToastType, i18n_problem,
