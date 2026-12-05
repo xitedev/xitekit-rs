@@ -530,6 +530,13 @@ impl Table {
                 if column.is_masked() {
                     masked.insert(column.name.clone());
                 }
+                // A stack's cells are keyed by its children's names.
+                for child in column.cell_columns() {
+                    columns.insert(child.name.clone());
+                    if child.is_masked() {
+                        masked.insert(child.name.clone());
+                    }
+                }
                 visible_keys.extend(column_keys(column));
             } else {
                 hidden_keys.extend(column_keys(column));

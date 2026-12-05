@@ -70,7 +70,7 @@ fn invalid(message: impl Into<String>) -> InvalidDetail {
 }
 
 /// Longest `common.schema.json#/$defs/plainText`, in characters.
-const MAX_PLAIN_TEXT: usize = 4000;
+use crate::common::MAX_PLAIN_TEXT;
 
 fn check_label(what: &str, text: &str) -> Result<(), InvalidDetail> {
     if text.is_empty() || text.chars().count() > MAX_PLAIN_TEXT {

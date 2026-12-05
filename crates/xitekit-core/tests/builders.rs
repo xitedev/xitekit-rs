@@ -3785,3 +3785,121 @@ fn rs8_field_types_follow_the_field_schema() {
         json!({"type": "datetime", "name": "d", "max": "2026-02-28"})
     ));
 }
+
+#[test]
+fn rs8_column_and_editor_types_follow_the_schema() {
+    use xitekit_core::{FieldType, Media, MediaDisplay};
+
+    let props = |value: Value| value.as_object().unwrap().clone();
+    let columns = [
+        Column::relation("brand"),
+        Column::relation_many("tags", 3),
+        Column::media("photos", MediaDisplay::Gallery).thumbnail("thumb"),
+        Column::stack("who", [Column::text("name"), Column::relation("brand")]),
+        Column::component("color", "ColorSwatch").props(props(json!({"size": "sm"}))),
+    ];
+    for column in &columns {
+        assert_valid("column", None, &to_json(column));
+    }
+    let fields = [
+        Field::rich_text("body"),
+        Field::markdown("readme"),
+        Field::key_value("meta"),
+        Field::file("attachment", ["application/pdf", ".csv"])
+            .existing([Media::new(7, "/media/7/report.pdf")]),
+        Field::media_gallery("photos", "photos"),
+        Field::component("color", "ColorPicker").props(props(json!({"swatches": ["red"]}))),
+    ];
+    for field in &fields {
+        assert_valid("field", None, &to_json(field));
+    }
+    assert_eq!(fields[2].empty_value(), json!({}));
+    assert_eq!(fields[4].empty_value(), json!([]));
+    assert_eq!(
+        Field::new(FieldType::Markdown, "m").empty_value(),
+        json!("")
+    );
+
+    let refused_columns = [
+        Column::component("c", "colorSwatch"),
+        Column::relation_many("tags", 0),
+        Column::media("m", MediaDisplay::Image).thumbnail("a b"),
+        Column::stack("s", []),
+    ];
+    for column in refused_columns {
+        assert!(serde_json::to_value(&column).is_err(), "{column:?}");
+    }
+    let refused_fields = [
+        Field::component("c", "Color-Picker"),
+        Field::file("f", ["PDF"]),
+        Field::media_gallery("g", "a/b"),
+    ];
+    for field in refused_fields {
+        assert!(serde_json::to_value(&field).is_err(), "{field:?}");
+    }
+    let read = |value: Value| serde_json::from_value::<Column>(value).is_ok();
+    assert!(!read(json!({"type": "relation", "name": "r", "count": 2})));
+    assert!(!read(json!({"type": "media", "name": "m", "count": true})));
+    assert!(read(json!({"type": "media", "name": "m", "count": 2})));
+}
+
+/// A stack's child cells are keyed by child name: a hidden child's cell is dropped, and a
+/// stack the actor sees no child of is hidden whole (§6a.2).
+#[test]
+fn stack_children_follow_their_own_gates() {
+    let table = || {
+        Table::new("admin.items")
+            .column(Column::text("sku"))
+            .column(Column::stack(
+                "who",
+                [
+                    Column::text("name"),
+                    Column::text("cost").can("admin.items.cost"),
+                ],
+            ))
+    };
+    let data = || {
+        TableData::new(
+            vec![
+                Row::new(1)
+                    .cell("sku", Cell::new("A-1"))
+                    .cell("name", Cell::new("Alpha"))
+                    .cell("cost", Cell::new("SECRET")),
+            ],
+            TableMeta::paginate(1, 25, 1),
+        )
+    };
+    assert!(Page::table(table(), data()).to_props().is_err());
+
+    let none: &[&str] = &[];
+    let props = Value::Object(
+        Page::table(table().authorize(none), data())
+            .to_props()
+            .unwrap(),
+    );
+    assert!(!props.to_string().contains("SECRET"), "{props}");
+    assert_eq!(
+        props["schema"]["columns"][1]["columns"],
+        json!([{"type": "text", "name": "name"}])
+    );
+    assert_eq!(
+        props["data"]["rows"][0]["cells"],
+        json!({"sku": {"v": "A-1"}, "name": {"v": "Alpha"}})
+    );
+    assert_valid("table", None, &props["schema"]);
+
+    let allowed = table().authorize(&["admin.items.cost"][..]);
+    let props = Value::Object(Page::table(allowed, data()).to_props().unwrap());
+    assert_eq!(
+        props["data"]["rows"][0]["cells"]["cost"],
+        json!({"v": "SECRET"})
+    );
+
+    let only_gated = Table::new("t")
+        .column(Column::text("sku"))
+        .column(Column::stack("s", [Column::text("cost").can("x")]))
+        .authorize(none);
+    let props = Value::Object(Page::table(only_gated, data()).to_props().unwrap());
+    assert_eq!(props["schema"]["columns"].as_array().unwrap().len(), 1);
+    assert!(props["data"]["rows"][0]["cells"].get("cost").is_none());
+}

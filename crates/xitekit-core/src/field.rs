@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::access::{Gate, gate_builders};
 use crate::common::FormRef;
-use crate::common::{Can, Mask, SelectOption};
+use crate::common::{Can, Mask, Media, SelectOption};
 use crate::filter::OptionsSource;
 use crate::money::{Currency, Money, parse_amount};
 use crate::number::{Figure, checked};
@@ -44,6 +44,38 @@ wire_enum! {
         Money = "money",
         /// Phone `{number, country}`.
         Phone = "phone",
+        /// Rich text; the server sanitizes the stored value.
+        RichText = "rich_text",
+        /// Markdown editor.
+        Markdown = "markdown",
+        /// Object of string keys to string values.
+        KeyValue = "key_value",
+        /// Upload via `POST {endpoint}/upload/{name}`; the value holds tokens and kept media ids.
+        File = "file",
+        /// Sortable image gallery.
+        MediaGallery = "media_gallery",
+        /// A registered client component with JSON props.
+        Component = "component",
+    }
+}
+
+wire_enum! {
+    /// `initialEditType` of a `markdown` field.
+    pub enum MarkdownEditType {
+        /// Markdown source.
+        Markdown = "markdown",
+        /// WYSIWYG.
+        Wysiwyg = "wysiwyg",
+    }
+}
+
+wire_enum! {
+    /// `previewStyle` of a `markdown` field.
+    pub enum MarkdownPreview {
+        /// Preview in a tab.
+        Tab = "tab",
+        /// Preview side by side.
+        Vertical = "vertical",
     }
 }
 
@@ -389,6 +421,63 @@ pub struct Field {
     /// `phone`: regions offered in the picker.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub countries: Option<Vec<String>>,
+    /// `rich_text`: toolbar item names.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub toolbar: Option<Vec<String>>,
+    /// `rich_text`: minimum height in pixels.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_height: Option<u32>,
+    /// `markdown`: initial editor mode.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub initial_edit_type: Option<MarkdownEditType>,
+    /// `markdown`: where the preview shows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview_style: Option<MarkdownPreview>,
+    /// `markdown`: height in pixels.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<u32>,
+    /// `markdown`: toolbar groups of item names.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub toolbar_items: Option<Vec<Vec<String>>>,
+    /// `key_value`: key column label.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_label: Option<String>,
+    /// `key_value`: value column label.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value_label: Option<String>,
+    /// `key_value`: key placeholder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_placeholder: Option<String>,
+    /// `key_value`: value placeholder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value_placeholder: Option<String>,
+    /// `key_value`: add-row button label.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub add_label: Option<String>,
+    /// `file`: accepted MIME types (`image/*`) and extensions (`.csv`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accept: Option<Vec<String>>,
+    /// `file`: largest upload in bytes, at least 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_size: Option<u64>,
+    /// `file`, `media_gallery`: stored media already attached.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub existing: Option<Vec<Media>>,
+    /// `media_gallery`: collection name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collection: Option<String>,
+    /// `media_gallery`: items can be reordered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sortable: Option<bool>,
+    /// `media_gallery`: most files, at least 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_files: Option<u32>,
+    /// `component`: registered component name (`^[A-Z][A-Za-z0-9]*$`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub component: Option<String>,
+    /// `component`: JSON props.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub props: Option<serde_json::Map<String, serde_json::Value>>,
 
     #[serde(skip)]
     gate: Gate,
@@ -592,7 +681,65 @@ impl Field {
         if long(&self.format) || long(&self.time_format) {
             return Some("a display pattern has at most 64 characters".into());
         }
-        None
+        self.editor_problem()
+    }
+
+    /// Rules of the editor, upload and component types.
+    fn editor_problem(&self) -> Option<String> {
+        let items = self.toolbar.iter().flatten();
+        let groups = self.toolbar_items.iter().flatten().flatten();
+        if let Some(item) = items.chain(groups).find(|item| !is_toolbar_item(item)) {
+            return Some(format!(
+                "toolbar item `{}` is not `^[a-z][a-zA-Z0-9_-]*$`",
+                item.escape_debug()
+            ));
+        }
+        if let Some(accept) = self
+            .accept
+            .iter()
+            .flatten()
+            .find(|accept| !is_accept(accept))
+        {
+            return Some(format!(
+                "`accept` `{}` is not a MIME type or an extension",
+                accept.escape_debug()
+            ));
+        }
+        if self.max_size == Some(0) || self.max_files == Some(0) {
+            return Some("`maxSize` and `maxFiles` are at least 1".into());
+        }
+        if let Some(collection) = self
+            .collection
+            .as_ref()
+            .filter(|name| !crate::is_name(name))
+        {
+            return Some(format!(
+                "collection `{}` is not a name",
+                collection.escape_debug()
+            ));
+        }
+        let labels = [
+            &self.key_label,
+            &self.value_label,
+            &self.key_placeholder,
+            &self.value_placeholder,
+            &self.add_label,
+        ];
+        if labels
+            .into_iter()
+            .flatten()
+            .any(|text| text.chars().count() > crate::common::MAX_PLAIN_TEXT)
+        {
+            return Some("a `key_value` label is longer than 4000 characters".into());
+        }
+        match (&self.component, self.field_type) {
+            (None, FieldType::Component) => Some("a component field needs `component`".into()),
+            (Some(name), _) if !crate::common::is_component_name(name) => Some(format!(
+                "`{}` is not a component name (`^[A-Z][A-Za-z0-9]*$`)",
+                name.escape_debug()
+            )),
+            _ => None,
+        }
     }
 }
 
@@ -680,6 +827,25 @@ impl Field {
             lazy: None,
             country: None,
             countries: None,
+            toolbar: None,
+            min_height: None,
+            initial_edit_type: None,
+            preview_style: None,
+            height: None,
+            toolbar_items: None,
+            key_label: None,
+            value_label: None,
+            key_placeholder: None,
+            value_placeholder: None,
+            add_label: None,
+            accept: None,
+            max_size: None,
+            existing: None,
+            collection: None,
+            sortable: None,
+            max_files: None,
+            component: None,
+            props: None,
             gate: Gate::default(),
         }
     }
@@ -848,6 +1014,61 @@ impl Field {
         Self::new(FieldType::Phone, name)
     }
 
+    /// `rich_text` field.
+    pub fn rich_text(name: impl Into<String>) -> Self {
+        Self::new(FieldType::RichText, name)
+    }
+
+    /// `markdown` field.
+    pub fn markdown(name: impl Into<String>) -> Self {
+        Self::new(FieldType::Markdown, name)
+    }
+
+    /// `key_value` field.
+    pub fn key_value(name: impl Into<String>) -> Self {
+        Self::new(FieldType::KeyValue, name)
+    }
+
+    /// `file` field accepting `accept` (MIME types such as `image/*`, or `.csv` extensions).
+    pub fn file<I, S>(name: impl Into<String>, accept: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        let mut field = Self::new(FieldType::File, name);
+        let accept: Vec<String> = accept.into_iter().map(Into::into).collect();
+        field.accept = (!accept.is_empty()).then_some(accept);
+        field
+    }
+
+    /// `media_gallery` field of the `collection`.
+    pub fn media_gallery(name: impl Into<String>, collection: impl Into<String>) -> Self {
+        let mut field = Self::new(FieldType::MediaGallery, name);
+        field.collection = Some(collection.into());
+        field
+    }
+
+    /// `component` field rendering the registered client component `component`.
+    pub fn component(name: impl Into<String>, component: impl Into<String>) -> Self {
+        let mut field = Self::new(FieldType::Component, name);
+        field.component = Some(component.into());
+        field
+    }
+
+    /// `file`, `media_gallery`: stored media already attached.
+    #[must_use]
+    pub fn existing(mut self, existing: impl IntoIterator<Item = Media>) -> Self {
+        self.existing = Some(existing.into_iter().collect());
+        self
+    }
+
+    /// `component`: JSON props.
+    #[must_use]
+    pub fn props(mut self, props: serde_json::Map<String, serde_json::Value>) -> Self {
+        self.props = Some(props);
+        self
+    }
+
     /// `async_select`: labels of the current value.
     #[must_use]
     pub fn selected(mut self, selected: impl IntoIterator<Item = SelectOption>) -> Self {
@@ -1014,17 +1235,23 @@ impl Field {
                 serde_json::Value::Array(vec![])
             }
             FieldType::Checkbox => serde_json::Value::Array(vec![]),
-            FieldType::AsyncSelect if self.multiple == Some(true) => {
+            FieldType::AsyncSelect | FieldType::File if self.multiple == Some(true) => {
                 serde_json::Value::Array(vec![])
             }
+            FieldType::MediaGallery => serde_json::Value::Array(vec![]),
+            FieldType::KeyValue => serde_json::Value::Object(serde_json::Map::new()),
             FieldType::Select
             | FieldType::Radio
             | FieldType::AsyncSelect
             | FieldType::Datetime
             | FieldType::Time
             | FieldType::Money
-            | FieldType::Phone => serde_json::Value::Null,
-            FieldType::Text | FieldType::Textarea => serde_json::Value::String(String::new()),
+            | FieldType::Phone
+            | FieldType::File
+            | FieldType::Component => serde_json::Value::Null,
+            FieldType::Text | FieldType::Textarea | FieldType::RichText | FieldType::Markdown => {
+                serde_json::Value::String(String::new())
+            }
         }
     }
 
@@ -1075,5 +1302,31 @@ impl<'a> HiddenFields<'a> {
             rules.retain(|rule| self.sends_rule(rule));
         }
         field
+    }
+}
+
+/// `^[a-z][a-zA-Z0-9_-]*$`.
+fn is_toolbar_item(item: &str) -> bool {
+    item.bytes().next().is_some_and(|b| b.is_ascii_lowercase())
+        && item
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
+/// `^([a-z]+/[a-z0-9.+*-]+|\.[a-z0-9]+)$`.
+fn is_accept(accept: &str) -> bool {
+    let lower_digit = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit();
+    match accept.split_once('/') {
+        Some((kind, subtype)) => {
+            !kind.is_empty()
+                && kind.bytes().all(|b| b.is_ascii_lowercase())
+                && !subtype.is_empty()
+                && subtype
+                    .bytes()
+                    .all(|b| lower_digit(b) || b"._+*-".contains(&b))
+        }
+        None => accept
+            .strip_prefix('.')
+            .is_some_and(|ext| !ext.is_empty() && ext.bytes().all(lower_digit)),
     }
 }

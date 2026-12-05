@@ -515,7 +515,7 @@ impl StatLink {
 /// Longest text of a `text` stat, in characters.
 const MAX_STAT_TEXT: usize = 120;
 /// Longest `common.schema.json#/$defs/plainText`, in characters.
-const MAX_PLAIN_TEXT: usize = 4000;
+use crate::common::MAX_PLAIN_TEXT;
 
 /// What a stat shows (D55): a number or money with an optional change, or a typed value.
 /// A typed value may be `None`, "no value yet" (`value: null`; the card shows

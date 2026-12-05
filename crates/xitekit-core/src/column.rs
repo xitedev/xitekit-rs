@@ -24,7 +24,39 @@ wire_enum! {
         Checkbox = "checkbox",
         /// Drag-sort handle.
         DragHandle = "drag_handle",
+        /// Related record(s): `cell.v` + `cell.href`, or `cell.items` when `many`.
+        Relation = "relation",
+        /// Image, gallery or file: `cell.media`.
+        Media = "media",
+        /// Several child columns in one cell; child cells are keyed by child name.
+        Stack = "stack",
+        /// A registered client component with JSON props (`cell.props`).
+        Component = "component",
     }
+}
+
+wire_enum! {
+    /// `display` of a `media` column.
+    pub enum MediaDisplay {
+        /// One image.
+        Image = "image",
+        /// Several images.
+        Gallery = "gallery",
+        /// A downloadable file.
+        File = "file",
+    }
+}
+
+/// `count` of a column: a flag on a `relation` column (show only the number), the number of
+/// items shown on a `media` column.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+#[non_exhaustive]
+pub enum ColumnCount {
+    /// `relation`: show only the number of related records.
+    Only(bool),
+    /// `media`: items shown, at least 1.
+    Items(u32),
 }
 
 wire_enum! {
@@ -237,15 +269,68 @@ pub struct Column {
     /// `link`: outline button.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outline: Option<bool>,
-    /// `link`: open a form.
+    /// `link`, `relation`: open a form.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub modal: Option<FormRef>,
+    /// `relation`: several related records.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub many: Option<bool>,
+    /// `relation`: most related records shown, at least 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u32>,
+    /// `relation`: only the number (a flag); `media`: items shown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub count: Option<ColumnCount>,
+    /// `relation`: icon token.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+    /// `media`: image, gallery or file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display: Option<MediaDisplay>,
+    /// `media`: collection name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collection: Option<String>,
+    /// `media`: thumbnail conversion name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thumbnail: Option<String>,
+    /// `media`: CSS classes of each item.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::common::ser_css_class",
+        deserialize_with = "crate::common::de_css_class"
+    )]
+    pub inner_class: Option<String>,
+    /// `stack`: the child columns; hidden ones are left out.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "visible_children"
+    )]
+    pub columns: Option<Vec<Column>>,
+    /// `stack`: children side by side.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub as_row: Option<bool>,
+    /// `component`: registered component name (`^[A-Z][A-Za-z0-9]*$`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub component: Option<String>,
+    /// `component`: props shared by every row.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub props: Option<serde_json::Map<String, serde_json::Value>>,
 
     #[serde(skip)]
     gate: Gate,
 }
 
 gate_builders!(Column);
+
+#[allow(clippy::ref_option)]
+fn visible_children<S: serde::Serializer>(
+    columns: &Option<Vec<Column>>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    crate::access::visible(columns.as_deref().unwrap_or_default(), serializer)
+}
 
 /// `sortable` / `filterable` set to anything but `false`.
 #[allow(clippy::ref_option)]
@@ -287,6 +372,9 @@ impl Column {
             return Some(format!(
                 "column `{name}`: `formatOptions.precision` {precision} is above 8"
             ));
+        }
+        if let Some(problem) = self.type_problem() {
+            return Some(format!("column `{}`: {problem}", name.escape_debug()));
         }
         if self.revealable == Some(true) && !self.is_masked() {
             return Some(format!("column `{name}` is revealable but not masked"));
@@ -349,6 +437,55 @@ impl Column {
     pub fn is_masked(&self) -> bool {
         self.masked == Some(true)
     }
+
+    /// The rules of the column's own type: `count` per type, a `relation` `limit` of at least
+    /// 1, plain `media` names, a `stack` with children, a `component` name.
+    fn type_problem(&self) -> Option<String> {
+        match (self.column_type, self.count) {
+            (ColumnType::Relation, Some(ColumnCount::Items(_))) => {
+                return Some("a relation `count` is a flag".into());
+            }
+            (ColumnType::Media, Some(ColumnCount::Only(_))) => {
+                return Some("a media `count` is a number of items".into());
+            }
+            (_, Some(ColumnCount::Items(0))) => return Some("`count` is at least 1".into()),
+            _ => {}
+        }
+        if self.limit == Some(0) {
+            return Some("`limit` is at least 1".into());
+        }
+        if let Some(bad) = [&self.collection, &self.thumbnail]
+            .into_iter()
+            .flatten()
+            .find(|name| !crate::is_name(name))
+        {
+            return Some(format!("`{}` is not a name", bad.escape_debug()));
+        }
+        if self.column_type == ColumnType::Stack && self.columns.as_ref().is_none_or(Vec::is_empty)
+        {
+            return Some("a stack needs child `columns`".into());
+        }
+        match (&self.component, self.column_type) {
+            (None, ColumnType::Component) => Some("a component column needs `component`".into()),
+            (Some(name), _) if !crate::common::is_component_name(name) => Some(format!(
+                "`{}` is not a component name (`^[A-Z][A-Za-z0-9]*$`)",
+                name.escape_debug()
+            )),
+            _ => None,
+        }
+    }
+
+    /// The child columns of a `stack` the actor is sent, with this column for any other type.
+    pub(crate) fn cell_columns(&self) -> Vec<&Column> {
+        match &self.columns {
+            Some(children) => children
+                .iter()
+                .filter(|child| child.gate.is_visible())
+                .flat_map(Column::cell_columns)
+                .collect(),
+            None => vec![self],
+        }
+    }
 }
 
 impl Serialize for Column {
@@ -401,6 +538,18 @@ impl Column {
             color: None,
             outline: None,
             modal: None,
+            many: None,
+            limit: None,
+            count: None,
+            icon: None,
+            display: None,
+            collection: None,
+            thumbnail: None,
+            inner_class: None,
+            columns: None,
+            as_row: None,
+            component: None,
+            props: None,
             gate: Gate::default(),
         }
     }
@@ -546,5 +695,63 @@ impl Column {
 
     pub(crate) fn authorize<P: crate::Permissions + ?Sized>(&mut self, permissions: &P) {
         self.gate.authorize(permissions);
+        for child in self.columns.iter_mut().flatten() {
+            child.authorize(permissions);
+        }
+        // `columns` has `minItems: 1`: a stack the actor sees no child of is hidden whole.
+        if let Some(children) = &self.columns
+            && !children.is_empty()
+            && !children.iter().any(|child| child.gate.is_visible())
+        {
+            self.gate.visible_if(false);
+        }
+    }
+
+    /// `relation` column: one related record (`cell.v`, `cell.href`).
+    pub fn relation(name: impl Into<String>) -> Self {
+        Self::new(ColumnType::Relation, name)
+    }
+
+    /// `relation` column with several related records (`cell.items`), at most `limit` shown.
+    pub fn relation_many(name: impl Into<String>, limit: u32) -> Self {
+        let mut column = Self::relation(name);
+        column.many = Some(true);
+        column.limit = Some(limit);
+        column
+    }
+
+    /// `media` column.
+    pub fn media(name: impl Into<String>, display: MediaDisplay) -> Self {
+        let mut column = Self::new(ColumnType::Media, name);
+        column.display = Some(display);
+        column
+    }
+
+    /// `stack` column of `columns`, whose cells are keyed by child name.
+    pub fn stack(name: impl Into<String>, columns: impl IntoIterator<Item = Column>) -> Self {
+        let mut column = Self::new(ColumnType::Stack, name);
+        column.columns = Some(columns.into_iter().collect());
+        column
+    }
+
+    /// `component` column rendering the registered client component `component`.
+    pub fn component(name: impl Into<String>, component: impl Into<String>) -> Self {
+        let mut column = Self::new(ColumnType::Component, name);
+        column.component = Some(component.into());
+        column
+    }
+
+    /// `media`: thumbnail conversion name.
+    #[must_use]
+    pub fn thumbnail(mut self, thumbnail: impl Into<String>) -> Self {
+        self.thumbnail = Some(thumbnail.into());
+        self
+    }
+
+    /// `component`: props shared by every row.
+    #[must_use]
+    pub fn props(mut self, props: serde_json::Map<String, serde_json::Value>) -> Self {
+        self.props = Some(props);
+        self
     }
 }

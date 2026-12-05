@@ -558,6 +558,20 @@ strings) and `Field::phone` (`country`, `countries` as region codes). A bound in
 encoding for its field type (a number on a money field, a non-date on a datetime field) fails
 to serialize and to read.
 
+Editors, uploads and components: `Field::rich_text`, `Field::markdown`, `Field::key_value`,
+`Field::file(name, accept)` (`existing` media, `maxSize`), `Field::media_gallery(name,
+collection)` and `Field::component(name, "ColorPicker")` with JSON `props`.
+
+### Column types
+
+Besides `text`, `badge`, `link`, `actions`, `checkbox` and `drag_handle`: `Column::relation`
+(`cell.v` + `cell.href`), `Column::relation_many(name, limit)` (`cell.items`, `count` as a
+flag), `Column::media(name, MediaDisplay)` (`count` as a number of items, `thumbnail`,
+`collection`), `Column::component(name, "ColorSwatch")` with `props`, and
+`Column::stack(name, children)`. A stack's child cells are keyed by child name in the row;
+each child has its own gate, a hidden child's cell is dropped, and a stack the actor sees no
+child of is hidden whole (`columns` has `minItems: 1`).
+
 ### Reorder (D34, D52)
 
 A table with `Table::sortable_rows()` lets the client post `table.schema.json#/$defs/reorderRequest`
@@ -810,13 +824,13 @@ and money amounts allow longer strings (up to 40 characters), so a longer one, s
 
 ### Not covered yet
 
-- The spec's `table/valid/full.json` fixture (it uses the column types below). Reorder,
+- Reorder,
   selection, bulk runs and reveal have request types and parsers ([D34](#reorder-d34),
   [above](#selection-bulk-actions-and-reveal)), not endpoints: moving, selecting, running and
   auditing stay the application's. A selection does not remember the filters `all` ran under.
-- Column types `relation`, `media`, `stack`, `component`; field types `rich_text`, `markdown`,
-  `key_value`, `file`, `media_gallery`, `tags`, `text_list`, `component`. Reading them fails
-  instead of dropping keys.
+- Field types `tags` and `text_list` (provisional in the spec, Q18). Reading them fails
+  instead of dropping keys. The `file` upload endpoint (`POST {endpoint}/upload/{name}`) has no
+  helper yet: the application answers it.
 - Fractional bounds of `text` number inputs (see above).
 - String patterns and lengths the types leave to the schema: color and icon tokens, field
   `rules` items, `autocomplete`, `lockedState.token`, `media.mime`, `clientAction.event`,
