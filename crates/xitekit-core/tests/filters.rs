@@ -253,21 +253,50 @@ fn hidden_and_masked_columns_have_no_filter() {
         .filter(Filter::text("name").can("x"));
     assert!(serde_json::to_value(&unresolved).is_err());
 
-    // `meta` never reports a hidden filter; an ignored one is `unknown`.
+    // `meta` never reports a hidden filter. An ignored hidden filter is reported as if it did
+    // not exist: `unknown` without a visible column of its name, the column's `not_allowed`
+    // with one (`status`), whatever reason the server gave.
     let mut meta = TableMeta::paginate(1, 25, 0);
     meta.filters
         .insert("status".into(), FilterValue::Scalar(Scalar::from("a")));
     meta.filters
         .insert("brand_id".into(), FilterValue::Scalar(Scalar::from(1)));
-    meta.ignored.push(xitekit_core::IgnoredParam::new(
-        "filter[status]",
-        IgnoreReason::NotAllowed,
-    ));
+    for param in ["filter[status]", "filter[name2]", "filter[brand_id]"] {
+        meta.ignored.push(xitekit_core::IgnoredParam::new(
+            param,
+            IgnoreReason::NotAllowed,
+        ));
+    }
     let data = table
         .visible_data(&TableData::new(Vec::new(), meta))
         .unwrap();
     assert!(data.meta.filters.is_empty());
-    assert_eq!(data.meta.ignored[0].reason, IgnoreReason::Unknown);
+    let reasons: Vec<_> = data.meta.ignored.iter().map(|i| i.reason).collect();
+    assert_eq!(
+        reasons,
+        [
+            IgnoreReason::NotAllowed,
+            IgnoreReason::Unknown,
+            IgnoreReason::Unknown
+        ]
+    );
+    // The query gives the same reasons as for a table without the hidden filters.
+    let query = TableQuery::parse(&table, "filter[status]=a&filter[name2]=x").unwrap();
+    let without = Table::new("t")
+        .column(Column::text("status"))
+        .column(Column::text("name"));
+    let plain = TableQuery::parse(&without, "filter[status]=a&filter[name2]=x").unwrap();
+    assert_eq!(query.ignored, plain.ignored);
+    let data = table
+        .visible_data(&TableData::new(Vec::new(), query.meta(0)))
+        .unwrap();
+    assert_eq!(data.meta.ignored, plain.ignored);
+
+    // A table whose filters are all hidden sends no `filters` key (not `[]`).
+    let none = Table::new("t")
+        .column(Column::text("name"))
+        .filter(Filter::text("name").visible_if(false));
+    assert!(to_json(&none).get("filters").is_none());
 }
 
 #[test]
@@ -495,7 +524,7 @@ fn invalid_filter_values_are_422_with_dotted_keys() {
 #[test]
 fn empty_values_apply_nothing() {
     let query = parse(
-        "filter[status]=&filter[updatedAt][from]=&filter[tag][]=&filter[sku]=%20%20&search[name]=",
+        "filter[status]=&filter[updatedAt][from]=&filter[tag][]=&filter[sku]=%20%20&search[name]=&filter[price]=&filter[updatedAt]=%20",
     )
     .unwrap();
     assert!(query.filters.is_empty(), "{:?}", query.filters);
@@ -775,4 +804,104 @@ fn options_requests_are_bounded_and_names_resolve_to_sent_filters() {
     assert!(table.options_filter("owners").is_none());
     assert!(table.options_filter("nope").is_none());
     assert_eq!(table.options_filter("makers").unwrap().name, "maker");
+}
+
+/// S5 (`search/strict-relation-key`): strict searches root fields only. A relation key in the
+/// allowlist is dropped as `disabled` in strict mode, wherever `strict=1` stands in the query,
+/// and its entry keeps its place in query-string order.
+#[test]
+fn strict_search_drops_relation_keys() {
+    let mut spec = SearchSpec::fields(["name", "sku"])
+        .relation(xitekit_core::SearchRelation::new("brand", ["name"]))
+        .allowlist(["name", "sku", "brand.name"]);
+    spec.strict_toggle = Some(true);
+    let table = Table::new("products")
+        .column(Column::text("name"))
+        .column(Column::text("sku"))
+        .column(Column::text("brand"))
+        .search(spec);
+    let dropped = |query: &TableQuery| -> Vec<(String, IgnoreReason)> {
+        query
+            .ignored
+            .iter()
+            .map(|i| (i.param.clone(), i.reason))
+            .collect()
+    };
+
+    // The spec's case, and the same with `strict` first.
+    for raw in [
+        "search[brand.name]=glob%25&strict=1",
+        "strict=1&search[brand.name]=glob%25",
+    ] {
+        let query = TableQuery::parse(&table, raw).unwrap();
+        assert!(query.search.strict, "{raw}");
+        assert!(query.search.fields.is_empty(), "{raw}");
+        assert_eq!(
+            dropped(&query),
+            [("search[brand.name]".to_owned(), IgnoreReason::Disabled)],
+            "{raw}"
+        );
+    }
+    // A root key stays (a LIKE pattern on that key); entries keep query-string order.
+    let query = TableQuery::parse(
+        &table,
+        "search[nope]=1&search[brand.name]=a&search[name]=b%25&sort=zz&strict=1",
+    )
+    .unwrap();
+    assert_eq!(
+        query.search.fields.get("name").map(String::as_str),
+        Some("b%")
+    );
+    assert!(!query.search.fields.contains_key("brand.name"));
+    assert_eq!(
+        dropped(&query),
+        [
+            ("search[nope]".to_owned(), IgnoreReason::Unknown),
+            ("search[brand.name]".to_owned(), IgnoreReason::Disabled),
+            ("sort".to_owned(), IgnoreReason::Unknown),
+        ]
+    );
+    // Without strict (or `strict=0` last) the relation key applies.
+    for raw in [
+        "search[brand.name]=a",
+        "strict=1&search[brand.name]=a&strict=0",
+    ] {
+        let query = TableQuery::parse(&table, raw).unwrap();
+        assert_eq!(
+            query.search.fields.get("brand.name").map(String::as_str),
+            Some("a"),
+            "{raw}"
+        );
+        assert!(query.ignored.is_empty(), "{raw}");
+    }
+}
+
+/// A boolean filter is always one value, `multiple` or not (as the renderer reads it), and the
+/// offset of a page set by hand to 0 does not underflow.
+#[test]
+fn boolean_filters_are_scalar_and_offsets_saturate() {
+    let table = Table::new("t")
+        .column(Column::text("name"))
+        .filter(
+            Filter::boolean("active")
+                .option(true, "Yes")
+                .option(false, "No")
+                .multiple(),
+        )
+        .filter(Filter::boolean("plain").multiple());
+    for filter in table.filters.iter().flatten() {
+        assert_eq!(filter.shape(), xitekit_core::FilterShape::Scalar);
+    }
+    let query = TableQuery::parse(&table, "filter[active]=1&filter[plain]=0").unwrap();
+    assert_eq!(
+        to_json(&query.meta(0))["filters"],
+        json!({"active": true, "plain": false})
+    );
+    assert!(TableQuery::parse(&table, "filter[active][]=1").is_err());
+
+    let mut query = TableQuery::first_page(&table);
+    query.page = 0;
+    assert_eq!(query.offset(), 0);
+    query.page = u64::MAX;
+    assert_eq!(query.offset(), u64::MAX);
 }

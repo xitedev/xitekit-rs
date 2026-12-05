@@ -656,8 +656,11 @@ impl Table {
         // A dropped parameter that names a hidden column or filter is reported like one that
         // does not exist (spec Q13), whatever reason the server gave.
         for ignored in &mut meta.ignored {
-            let hidden_filter =
-                filter_key(ignored).is_some_and(|name| sent.hidden_filters.contains(name));
+            // A hidden filter named like a visible column keeps the reason of that column
+            // (`not_allowed`), as if the filter did not exist.
+            let hidden_filter = filter_key(ignored).is_some_and(|name| {
+                sent.hidden_filters.contains(name) && !sent.columns.contains(name)
+            });
             if hidden_filter || ignored_keys(ignored).any(|key| sent.hides(key)) {
                 ignored.reason = IgnoreReason::Unknown;
             }
@@ -1005,9 +1008,11 @@ impl Serialize for Table {
                 column
             })
             .collect();
-        // `resetOnChange` names only filters that are sent.
-        let filters = self.filters.as_ref().map(|_| {
-            self.sent_filters(&sent)
+        // `resetOnChange` names only filters that are sent. When every filter is hidden the key
+        // is left out, so an empty list does not tell that some exist.
+        let filters = self.filters.as_ref().and_then(|declared| {
+            let sent_filters: Vec<Filter> = self
+                .sent_filters(&sent)
                 .map(|filter| {
                     let mut filter = filter.clone();
                     if let Some(names) = &mut filter.reset_on_change {
@@ -1015,7 +1020,8 @@ impl Serialize for Table {
                     }
                     filter
                 })
-                .collect()
+                .collect();
+            (declared.is_empty() || !sent_filters.is_empty()).then_some(sent_filters)
         });
         TableWire {
             v: self.v,

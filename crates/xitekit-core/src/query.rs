@@ -478,6 +478,9 @@ impl TableQuery {
                 });
             }
         };
+        // Relation keys searched (`search[brand.name]`) and where their `ignored` entry goes
+        // if `strict` turns out on (S5); `strict` may come before or after them.
+        let mut relation_searches: Vec<(usize, String)> = Vec::new();
         for (name, value) in pairs.into_iter().take(MAX_QUERY_PAIRS) {
             let (name, value) = (name.as_ref(), value.as_ref());
             let ignored = &mut read.ignored;
@@ -564,6 +567,9 @@ impl TableQuery {
                                 if term.is_empty() {
                                     read.search.fields.remove(key);
                                 } else {
+                                    if key.contains('.') {
+                                        relation_searches.push((ignored.len(), truncate(name)));
+                                    }
                                     read.search.fields.insert(key.to_owned(), term);
                                 }
                             }
@@ -593,6 +599,18 @@ impl TableQuery {
                         }
                         _ => ignore(ignored, name, None, IgnoreReason::Unknown),
                     }
+                }
+            }
+        }
+
+        // S5: strict searches root fields only; a relation key is dropped as `disabled` (it is
+        // in the allowlist, so not `unknown`), in its place in query-string order.
+        if read.search.strict {
+            read.search.fields.retain(|key, _| !key.contains('.'));
+            for (at, param) in relation_searches.into_iter().rev() {
+                if read.ignored.len() < MAX_IGNORED {
+                    let entry = IgnoredParam::new(param, IgnoreReason::Disabled);
+                    read.ignored.insert(at, entry);
                 }
             }
         }
@@ -637,7 +655,7 @@ impl TableQuery {
     /// Rows to skip: `(page − 1) × per_page`, saturating.
     #[must_use]
     pub fn offset(&self) -> u64 {
-        (self.page - 1).saturating_mul(self.per_page)
+        self.page.saturating_sub(1).saturating_mul(self.per_page)
     }
 
     /// The applied value of filter `name`, if any.
@@ -697,7 +715,9 @@ fn apply(filter: &Filter, raw: RawFilter) -> Result<Option<FilterInput>, Vec<&'s
     let whole = || Err(vec![""]);
     match filter.shape() {
         FilterShape::Range => {
-            if raw.scalar.is_some() || !raw.items.is_empty() || raw.too_many || raw.bad_shape {
+            // An empty `filter[x]=` is no filter, as for the other shapes; a value is a 422.
+            let scalar = raw.scalar.as_deref().is_some_and(|v| !v.trim().is_empty());
+            if scalar || !raw.items.is_empty() || raw.too_many || raw.bad_shape {
                 return whole();
             }
             let bound = |text: Option<String>| text.filter(|text| !text.is_empty());

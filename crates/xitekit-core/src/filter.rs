@@ -344,9 +344,9 @@ impl Filter {
     }
 
     /// The shape of this filter's value: a range for `date_range`, `number_range` and
-    /// `state: range`; a list for `state: list` or `multiple: true` on a `select`,
-    /// `async_select` or a `boolean` with options; one value otherwise (the same reading as the
-    /// Vue renderer).
+    /// `state: range`; a list for `state: list` or `multiple: true` on a `select` or
+    /// `async_select`; one value otherwise, a `boolean` always (the same reading as the Vue
+    /// renderer, which never lists a boolean, text, date or number control).
     #[must_use]
     pub fn shape(&self) -> FilterShape {
         let range = matches!(
@@ -360,7 +360,7 @@ impl Filter {
         let can_list = matches!(
             self.filter_type,
             FilterType::Select | FilterType::AsyncSelect
-        ) || (self.filter_type == FilterType::Boolean && self.has_options());
+        );
         if list && can_list {
             FilterShape::List
         } else {
