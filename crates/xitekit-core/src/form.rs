@@ -764,7 +764,7 @@ fn is_instant(value: &str) -> bool {
     if !shaped {
         return false;
     }
-    let part = |from: usize| u8::from(bytes[from] - b'0') * 10 + u8::from(bytes[from + 1] - b'0');
+    let part = |from: usize| (bytes[from] - b'0') * 10 + (bytes[from + 1] - b'0');
     let year = u16::from(part(0)) * 100 + u16::from(part(2));
     let (hour, minute, second) = (part(11), part(14), part(17));
     crate::query::Date::new(year, part(5), part(8)).is_some()
