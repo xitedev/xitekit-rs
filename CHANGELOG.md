@@ -280,3 +280,60 @@
   and message round the wait up to whole seconds, in step with `X-RateLimit-Reset` (review N2).
 - CI: the canary's "Cargo.lock is unchanged" step runs also when the canary fails
   (`if: always()`, review N3).
+
+### Added (R2c, gaps reported by a downstream app)
+
+- `xitekit-core`: table filters (`filter.schema.json`): `Filter` with a constructor per type
+  (`text`, `number`, `boolean`, `select`, `async_select`, `date`, `date_range`,
+  `number_range`) and builders (`options` / `option`, `multiple`, `state`, `strategy`, `size`,
+  `searchable`, `nullable`, `fill_on_create`, `source`, `reset_on_change`, `default_value`),
+  `FilterType`, `FilterState`, `FilterStrategy`, `FilterShape`, `OptionsSource`;
+  `Table::filter`, `Column::filterable` / `filterable_by` / `searchable`. Checked both ways
+  like columns: a hidden filter (gated, or of a hidden column) is absent everywhere, a masked
+  column cannot carry one, names are unique, range types are ranges, async filters name their
+  source and add `{endpoint}/options/{name}` to the D25 target checks. The spec's
+  `page/valid/table.json`, every `filter/` fixture and `table/valid/minimal.json` round-trip.
+- `xitekit-core`: `TableQuery`, the framework-free table query parser (the renderer's
+  Spatie-style query: `page`, `perPage`, `sort`, `search`, `search[field]`, `strict`,
+  `filter[x]`, `filter[x][]`, `filter[x][from|to]`, boolean `1` / `0` per D32) against the
+  table as the actor sees it: typed values (`FilterInput`, `Date`, `SortKey`), dropped
+  parameters in `ignored` with the Q13 reasons, invalid filter values as `InvalidFilters`
+  (422, Q7 keys `filter.x`, `filter.x.from`, `filter.x.to`; spec S9), `meta(total)` for
+  `TableMeta`; bounded (`MAX_QUERY_PAIRS`, `MAX_VALUE_CHARS`, `MAX_LIST_ITEMS`, `MAX_IGNORED`)
+  and panic-free on hostile input. `TableQuery::parse_widget` for lazy widgets.
+- `xitekit-core`: `Table::per_page_options`, `Table::pagination`, `Pagination::new` with
+  `options` and `mode`.
+- `xitekit-core`: async filter options (`options.schema.json`, Q6): `OptionsRequest::parse`
+  (bounded `search`, `limit` 1 to 100, `cursor`, `values[name]`), `OptionsResponse::page` /
+  `last`, `Table::options_filter`.
+- `xitekit-core`: `Menu::activate_prefix`: the item of the current section (whole path
+  segments, longest match, query and fragment ignored, root only exact); `activate` is
+  unchanged.
+- `xitekit-core`: `Back::new` / `Back::parse`; builders for `PageChrome` and `FormPage`;
+  `Form::back` / `Form::no_back`; `Page::chrome` sets breadcrumbs and back link (`xk.page`) on
+  any page, tables and dashboards included; `SavedModel::updated_at`.
+- `xitekit-laravel-rust`: `table_query`, `table_widget_query`, `table_query_errors` (the 422
+  body for Inertia visits too), `InvalidTableQuery`, `filter_options` (400 without
+  `X-Xitekit`, 404 for an unknown or hidden options name); `render` sends a page's chrome as
+  `xk.page` (`PAGE_CHROME_PROP`).
+- `xitekit-laravel-rust`: `save_answer` and `command_answer` (`Answer`, with `flash`): a JSON
+  client gets the whole `saveResponse` / `buttonResponse`, an Inertia visit a `303`;
+  `PageForm::saves(status)` answers a handler's redirect with `{"status", "redirect"}` instead
+  of the auth presets' `{"redirect"}` (gap 11).
+- Demo: the items table has filters (status, price range, an async item filter with its options
+  endpoint) and page sizes and uses `TableQuery` (its private parser is gone); a new-item form
+  without a preset (`/admin/items/new`, `saveResponse`), the row command through
+  `command_answer`, a back link on the items page, section menu activation.
+- Docs: `docs/consumer-setup.md`: the order of steps for laravel-rust from git (the patch before
+  `cargo add`) and the "failed to select a version for `inertia-laravel-rust`" symptom; the
+  renderer's install now points to its README. Gap 17 in `docs/laravel-rust-gaps.md`.
+
+### Changed (R2c)
+
+- `xitekit-core`: `FilterValue` is checked both ways: an empty list, an empty range or a range
+  bound that is not a string or safe integer fails to serialize and to read (the schema rejects
+  them).
+- `xitekit-core`: `SaveResponse` is checked both ways: `message` and the model `label` at most
+  4000 characters, `updatedAt` a UTC instant, a valid model key.
+- `xitekit-core`: `Table::per_page` keeps the page-size choices and mode set before (it
+  replaced the whole `pagination`).

@@ -34,13 +34,15 @@ details):
 
 - cargo cannot fetch the git dependencies (proxy, SSH-only setup, `insteadOf` rules): set
   `CARGO_NET_GIT_FETCH_WITH_CLI=true` (or `[net] git-fetch-with-cli = true`).
-- The renderer from npm: `"@xitedev/xitekit": "git+https://github.com/xitedev/xitekit-vue.git#<commit-sha>"`,
-  over `https`, not SSH.
+- The renderer (`@xitedev/xitekit`, not on npm): follow the renderer's README, section
+  "Install from git".
 - `i-heroicons-*` icons sent by the server: `npm install -D @iconify-json/heroicons` and list
   them in `ui({ icon: { clientBundle: { icons: [...] } } })`; otherwise the browser fetches
   them from the Iconify API.
 - laravel-rust from git (such as its `0.x` branch): add the same git source under
-  `[patch.crates-io]`, or the build has two `laravel` crates and fails with `E0308`.
+  `[patch.crates-io]` **before** `cargo add`-ing these crates, or the build has two `laravel`
+  crates and fails with `E0308`, or (with an older `Cargo.lock`) stops at "failed to select a
+  version for `inertia-laravel-rust`".
 
 ```rust
 use laravel::inertia::{self, Props};
@@ -174,8 +176,12 @@ never gets a redirect: wrap it in `PageForm::new("/login")` too.
 A successful submit is the handler's redirect. `PageForm` sends it to an Inertia visit as
 `303` (never `302`), and to a JSON client as `200` with `{"redirect": "/dashboard"}`
 (`auth#/$defs/response`, D22), keeping the session cookies. A target that is not same-origin,
-or the endpoint itself, becomes a `500` instead. For a page form without a preset, answer JSON
-clients yourself with a `SaveResponse`.
+or the endpoint itself, becomes a `500` instead. A page form without a preset answers a JSON
+client with `form.schema.json#/$defs/saveResponse`, not `{redirect}`: name its status with
+`PageForm::new(page).saves(SaveStatus::Created)` (a redirect from the handler is then
+`{"status": "created", "redirect": target}`), or return `save_answer(&request,
+SaveResponse::new(..).message(..).model(..).redirect(..))` for the whole answer (see "Saves and
+commands" below).
 `PageForm::resolve(fallback, |request| ..)` builds the page from the input (such as
 `/reset-password/{token}` with `xitekit_core::path_segment`), and falls back when the result is
 not same-origin. A `Form` with a value for a password input fails to serialize, and its `Debug`
@@ -322,6 +328,107 @@ inertia_visit(app.get("/login"), "")   // the asset version: "" without a build
 Failures name what differs and show the props; a `409` is reported as an asset-version
 conflict. `.inertia()` gives laravel-rust's `AssertablePage` for the other prop assertions.
 
+### Table filters and the table query
+
+A table declares its filters (`filter.schema.json`) with `Table::filter`, and a column that a
+filter applies to says so with `.filterable()` (the filter has the column's name) or
+`.filterable_by("name")`:
+
+```rust
+let table = Table::new("items")
+    .endpoint("/_xk/table/items")
+    .column(Column::badge("status").title("Status").filterable())
+    .column(Column::text("price").title("Price").filterable())
+    .filter(Filter::select("status").option("active", "Active").option("draft", "Draft").multiple())
+    .filter(Filter::number_range("price"))
+    .filter(Filter::date_range("updatedAt"))
+    .filter(Filter::boolean("archived"))
+    .filter(Filter::async_select("owner", "owners").searchable())
+    .per_page_options([10, 25, 50]);
+```
+
+Every filter type of the spec has a constructor (`text`, `number`, `boolean`, `select`,
+`async_select`, `date`, `date_range`, `number_range`), with `title`, `placeholder`, `options` /
+`option`, `multiple` (state `list`, strategy `in`), `state`, `strategy`, `size`, `searchable`,
+`nullable`, `fill_on_create`, `source`, `reset_on_change` and `default_value`. Filters are
+checked both ways like columns: a range type is state `range` and never `multiple`, an
+`async_select` names its options source, option values are strings, safe integers or booleans,
+names are unique, and a masked column cannot carry a filter. A filter gated off with
+`.can(..)` / `.visible_if(..)`, or named after a hidden column, is absent from the schema, from
+`meta.filters`, from every column's `filterable` and from the other filters' `resetOnChange`.
+An `async_select` filter adds its options target (`{endpoint}/options/{name}`) to the D25 checks.
+`per_page_options` (or `Table::pagination(Pagination::new(25).options([..]))`) sets
+`perPageOptions`.
+
+`TableQuery::parse(&table, raw_query)` reads the renderer's query string (Spatie style) against
+the table **as the actor sees it** (call it after `authorize`), with `table_query(&request,
+&table)?` as the laravel-rust helper:
+
+- `page` (1 or more), `perPage` (only a size the table offers, 1 to 500), `sort=-a,b` (sortable
+  visible columns only, else the table's default sort), `search=`, `search[field]=` (the
+  table's search allowlist), `strict=1` (when the table offers the toggle);
+- `filter[x]=v`, `filter[x][]=a&filter[x][]=b` (a `multiple` filter), `filter[x][from]=` /
+  `filter[x][to]=` (ranges), a boolean filter's `1` / `0` (D32), typed per filter
+  (`FilterInput`: text, a decimal number, a `Date`, the matching option value, lists, ranges);
+- everything it does not apply goes to `ignored` (`meta.ignored`) with the spec's reason
+  (Q13): `unknown` (no such column or filter, a hidden one, the legacy `filter=a:1;b:2`),
+  `masked`, `not_allowed` (a visible column that is not sortable / searchable / filterable),
+  `disabled` (a control the table does not offer);
+- an **invalid filter value** is a `422` (`InvalidFilters`, spec S9) with the Q7 keys
+  `filter.x`, `filter.x.from`, `filter.x.to` (and `filter.x` for an inverted range), never a
+  silent drop. Register `table_query_errors(errors)` so the `422` goes out as the
+  validation-error body to Inertia visits too (the renderer shows it above the rows).
+
+Values are never interpolated into SQL by the library: the application gets typed values
+(`query.filter("status")`, `query.sort`, `query.search`, `query.offset()`, `query.per_page`)
+and builds its query with bindings. `query.meta(total)` fills `TableMeta` (pagination, sort,
+search, applied filters, ignored). Limits, so no request can blow up memory or a query: at most
+`MAX_QUERY_PAIRS` (1000) parameters are read, values are cut at `MAX_VALUE_CHARS` (255
+characters), lists at `MAX_LIST_ITEMS` (100) and `ignored` at `MAX_IGNORED` (50); numbers have at
+most 40 characters; no input panics. A filter's `default` is not applied by the parser (the
+renderer does not send it either).
+
+### Async filter options
+
+`GET {endpoint}/options/{name}?search=&limit=&cursor=` (`options.schema.json`, Q6) answers the
+options of an `async_select` filter. `filter_options(&request, &table, &name)?` checks
+`X-Xitekit: 1` (400, D24) and that `name` is the options of a filter the actor is sent (404 for
+an unknown or hidden one), and returns the filter with the bounded `OptionsRequest` (`search`
+up to 255 characters, `limit` 1 to 100, default 20, `cursor` up to 512, `values[name]`). Check
+the ability next (403), then answer `OptionsResponse::page(items, next_cursor)` or
+`OptionsResponse::last(items)` with items scoped to the actor.
+
+### Back links and breadcrumbs
+
+`Back::new(href)` (checked when serialized) or `Back::parse(href)` (checked now) builds the back
+link of §8.5; its `href` follows the display-link rule (`common.schema.json#/$defs/href`, as
+`page.schema.json` and `layout.schema.json` type it). A form page sets it with
+`Form::back(..)` / `Form::no_back()` (an explicit `null`) or
+`FormPage::new().breadcrumbs([..]).back(..)`. Any page, a table or dashboard included, sets
+breadcrumbs and back link with `Page::chrome(PageChrome::new().breadcrumbs([..]).back(..))`:
+`render` sends it as the page prop `xk.page`, which Inertia merges into the shared `xk`
+(replacing a shared `xk.page`), and a page with its own `xk` (`Page::shared`) carries it there.
+
+### Saves and commands
+
+`save_answer(&request, SaveResponse)` answers a successful save of a page form without a
+preset: `200` with the whole `saveResponse` (`status`, `message`, `model` with `updatedAt`,
+`redirect`) for a JSON client, `303` to `redirect` (or the form's page, from `PageForm`) for an
+Inertia visit. `command_answer(&request, CommandResponse, back)` does the same for a row or
+global command (`buttonResponse`: `redirect`, `notify`), with `back` (the table's page) when the
+answer has no `redirect`. Both return an `Answer`; `.flash(key, value)` flashes a toast for the
+next page of an Inertia visit. A target that is not a same-origin `localHref` is a `500` for both
+clients. `SaveResponse` is checked both ways (plain text up to 4000 characters, `updatedAt` a
+UTC instant).
+
+### Menu activation
+
+`Menu::activate(path)` marks the item whose `href` is exactly `path`. `Menu::activate_prefix(path)`
+marks the item of the section: an item matches when its path is a prefix of `path` on a segment
+boundary (`/admins` matches `/admins/12/edit`, not `/adminsx`), the longest match wins, query and
+fragment are ignored, a root `/` item only matches `/`, and hidden items and off-site hrefs never
+match. The groups and parents of the active item are active too.
+
 ### Permissions
 
 Entries take `.can("admin.items.manage")`, `.visible_if(bool)` (and fields also
@@ -418,9 +525,9 @@ and money amounts allow longer strings (up to 40 characters), so a longer one, s
 
 ### Not covered yet
 
-- **Table filters.** `Table` has no `filters`, so the spec's `page/valid/table.json` (a table page
-  with filters, one of its required fixtures) can be neither read nor emitted. A table that
-  needs filters has to wait for them.
+- The protocol helpers of selection, bulk actions, reveal and reorder (the table declares and
+  checks their targets, but there is no request type or adapter helper yet), and the spec's
+  `table/valid/full.json` fixture (it uses the column types below).
 - Column types `relation`, `media`, `stack`, `component`; field types `async_select`,
   `datetime`, `time`, `money`, `phone`, `rich_text`, `markdown`, `key_value`, `file`,
   `media_gallery`, `tags`, `text_list`, `component`. Reading them fails instead of dropping keys.
@@ -428,7 +535,8 @@ and money amounts allow longer strings (up to 40 characters), so a longer one, s
 - String patterns and lengths the types leave to the schema: color and icon tokens, field
   `rules` items, `autocomplete`, `lockedState.token`, `media.mime`, `clientAction.event`,
   `locale`, the form and table `i18n` namespace token, `can` keys, the notification `channel`,
-  and the 4000-character limit of plain text (titles, labels, messages). The golden tests
+  and the 4000-character limit of plain text (titles, labels, messages; a `SaveResponse`
+  checks its own). The golden tests
   validate builder output against them. Checked both ways: URL, markup and identifier
   carriers, `xk.i18n`, sizes, `pollMs`, `perPage` and `perPageOptions` (1 to 500 rows), toast
   ids, badge texts, and the lists the types model with `uniqueItems` or `minItems` (sort and
@@ -457,7 +565,9 @@ local use only.
 `/dashboard` shows stat cards, an embedded table widget and, for the admin, a revenue stat and a
 lazy table widget (`/_xk/dashboard/dashboard/widgets/top-items`). The viewer lacks
 `admin.items.manage`: those widgets and the admin menu are absent, and `/admin/items`, the lazy
-widget URL and the row action answer 403. The demo has no frontend build: its root view
+widget URL, the row action and the new-item form (`/admin/items/new`) answer 403. The items
+table has filters (status, a price range, an async item filter at
+`/_xk/table/admin.items/options/item`) and page sizes; an invalid filter value answers 422. The demo has no frontend build: its root view
 (`resources/views/app.html`) asks Vite for `resources/js/app.ts` and gets nothing, so a first
 visit is the HTML document with the page object and no script.
 

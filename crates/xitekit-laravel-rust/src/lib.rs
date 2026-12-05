@@ -199,8 +199,8 @@ impl From<xitekit_core::InvalidFilters> for InvalidTableQuery {
 /// Invalid filter values fail with a `422` error ([`InvalidTableQuery`]). Register
 /// [`table_query_errors`] so it is answered with the validation-error body (`{errors:
 /// {"filter.status": [..]}}`) to Inertia visits and JSON clients alike: the renderer shows a
-/// 422 of a table visit above the rows, and laravel-rust's default for an Inertia visit would
-/// redirect back instead.
+/// 422 of a table visit above the rows, and laravel-rust's default for an Inertia visit is an
+/// HTML error page (`docs/laravel-rust-gaps.md`, gap 17).
 ///
 /// ```no_run
 /// use laravel::prelude::*;
