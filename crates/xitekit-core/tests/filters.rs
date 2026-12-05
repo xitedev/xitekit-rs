@@ -730,6 +730,107 @@ fn widget_queries_honour_features() {
     assert_eq!(query.ignored[0].reason, IgnoreReason::Disabled);
 }
 
+/// `disabled` does not depend on the key, so it is never rewritten: a hidden column or filter
+/// and a missing one get the same reasons (review round 1, blocker).
+#[test]
+fn disabled_reasons_do_not_tell_hidden_keys_apart() {
+    let gated = Table::new("t")
+        .column(Column::text("name"))
+        .column(
+            Column::text("cost")
+                .sortable()
+                .filterable()
+                .can("items.cost"),
+        )
+        .filter(Filter::text("cost"))
+        .filter(Filter::text("secret").can("items.secret"))
+        .sort("name", ["name", "cost"])
+        .authorize(&["nothing"][..]);
+    let plain = Table::new("t")
+        .column(Column::text("name"))
+        .sort("name", ["name"]);
+    assert_eq!(to_json(&gated), to_json(&plain));
+    let query = "page=2&sort=cost&search=x&search[cost]=x&filter[cost]=1&filter[secret]=1";
+    let answer = |table: &Table, features: Option<&TableFeatures>, widget: bool| {
+        let parsed = if widget {
+            TableQuery::parse_widget(table, features, query)
+        } else {
+            TableQuery::parse(table, query)
+        }
+        .unwrap();
+        table
+            .visible_data(&TableData::new(Vec::new(), parsed.meta(0)))
+            .unwrap()
+            .meta
+            .ignored
+    };
+    let flags = [
+        None,
+        Some(TableFeatures::new()),
+        Some(TableFeatures::new().filters()),
+        Some(TableFeatures::new().sort()),
+        Some(TableFeatures::new().search()),
+        Some(TableFeatures::new().pagination().sort().filters().search()),
+    ];
+    for features in &flags {
+        let (a, b) = (
+            answer(&gated, features.as_ref(), true),
+            answer(&plain, features.as_ref(), true),
+        );
+        assert_eq!(a, b, "{features:?}");
+    }
+    // Every control off: every entry is `disabled`.
+    let all_off = answer(&gated, None, true);
+    assert!(
+        all_off.iter().all(|i| i.reason == IgnoreReason::Disabled),
+        "{all_off:?}"
+    );
+    // A full table page without a SearchSpec: `search[cost]` is `disabled` either way.
+    let (a, b) = (answer(&gated, None, false), answer(&plain, None, false));
+    assert_eq!(a, b);
+    assert!(
+        a.iter()
+            .any(|i| i.param == "search[cost]" && i.reason == IgnoreReason::Disabled),
+        "{a:?}"
+    );
+}
+
+/// D19: an integral filter number is a safe integer (echoed as a JSON number); a larger one
+/// has no encoding and is a 422. Fractions stay canonical decimal strings.
+#[test]
+fn number_filters_take_safe_integers_only() {
+    let table = Table::new("t")
+        .column(Column::text("name"))
+        .filter(Filter::number("n"))
+        .filter(Filter::number_range("r"));
+    let meta = |query: &str| {
+        let parsed = TableQuery::parse(&table, query).unwrap();
+        let data = TableData::new(Vec::new(), parsed.meta(0));
+        let json = to_json(&data);
+        assert_valid("table-data", None, &json);
+        json["meta"]["filters"].clone()
+    };
+    assert_eq!(
+        meta("filter[n]=9007199254740991&filter[r][from]=-9007199254740991"),
+        json!({"n": 9_007_199_254_740_991_i64, "r": {"from": -9_007_199_254_740_991_i64}})
+    );
+    assert_eq!(
+        meta("filter[n]=9007199254740993.5&filter[r][to]=1.50"),
+        json!({"n": "9007199254740993.5", "r": {"to": "1.5"}})
+    );
+    for (query, key) in [
+        ("filter[n]=9007199254740992", "filter.n"),
+        ("filter[n]=-9007199254740992", "filter.n"),
+        ("filter[n]=9007199254740992.0", "filter.n"),
+        ("filter[n]=99999999999999999999", "filter.n"),
+        ("filter[r][from]=99999999999999999999", "filter.r.from"),
+        ("filter[r][to]=-9007199254740993", "filter.r.to"),
+    ] {
+        let error = TableQuery::parse(&table, query).unwrap_err();
+        assert_eq!(keys(&error), [key], "{query}");
+    }
+}
+
 /// The spec's `access/masked-sort-blocked` case for the manager, who sees `phone` masked.
 #[test]
 fn masked_columns_are_never_applied() {

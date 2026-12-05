@@ -869,6 +869,8 @@ fn choice(filter: &Filter, value: &str) -> Option<Scalar> {
 }
 
 /// A decimal number: `-?digits(.digits)?`, at most 40 characters and 28 significant digits.
+/// An integral value must be a safe integer, |n| <= 2^53 − 1: it is echoed as a JSON number,
+/// and D19 has no other encoding for an integer (`"9007199254740993"` would be one).
 fn number(text: &str) -> Option<Decimal> {
     let body = text.strip_prefix('-').unwrap_or(text);
     let (int, fraction) = body.split_once('.').unwrap_or((body, "1"));
@@ -876,7 +878,9 @@ fn number(text: &str) -> Option<Decimal> {
     if text.len() > 40 || !digits(int) || !digits(fraction) {
         return None;
     }
-    Decimal::from_str_exact(text).ok()
+    Decimal::from_str_exact(text).ok().filter(|value| {
+        !value.fract().is_zero() || value.abs() <= Decimal::from(crate::number::MAX_SAFE_INTEGER)
+    })
 }
 
 fn fits(text: &str) -> bool {
