@@ -1,0 +1,23 @@
+{
+  "attrs": {
+    "aria-describedby": "status-help",
+    "aria-expanded": true,
+    "data-xk-field": "status",
+    "inputmode": "text",
+    "role": "listbox",
+    "tabindex": 3
+  },
+  "label": "Status",
+  "name": "status",
+  "options": [
+    {
+      "label": "Draft",
+      "value": "draft"
+    },
+    {
+      "label": "Published",
+      "value": "published"
+    }
+  ],
+  "type": "select"
+}

@@ -1,0 +1,10 @@
+{
+  "delta": {
+    "direction": "down",
+    "label": "vs same day last week",
+    "tone": "danger",
+    "unit": "percent",
+    "value": "0.5"
+  },
+  "value": "3.75"
+}

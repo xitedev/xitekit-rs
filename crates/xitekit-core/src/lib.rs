@@ -1,5 +1,5 @@
 //! Serde types and fluent builders for the [xitekit](https://github.com/xitedev/xitekit-spec)
-//! JSON contract, pinned to spec `0.5.0-alpha.5` at commit `a60d884` on the spec's `main`
+//! JSON contract, pinned to spec `0.5.0-alpha.7` at commit `5ef95eb` on the spec's `main`
 //! (see `spec.lock`).
 //!
 //! The crate has no web-framework dependency. It covers what a backend needs first:
@@ -165,4 +165,4 @@ pub use table_data::{
 pub use rust_decimal::{self, Decimal};
 
 /// Spec version these types implement (`spec.lock`).
-pub const SPEC_VERSION: &str = "0.5.0-alpha.5";
+pub const SPEC_VERSION: &str = "0.5.0-alpha.7";

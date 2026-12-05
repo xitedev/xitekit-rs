@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.5.0-alpha.5/schema/notifications.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.5.0-alpha.7/schema/notifications.schema.json",
   "title": "NotificationsPage",
   "description": "`GET /_xk/notifications?page=` (§8.9). `POST /_xk/notifications/{id}/read` and `POST /_xk/notifications/read-all` answer 204. Updates arrive by polling every `pollMs` or over Reverb.",
   "type": "object",

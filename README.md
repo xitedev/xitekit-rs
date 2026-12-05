@@ -5,8 +5,8 @@ Rust backend for xitekit: table and form builder for Laravel for Rust and Inerti
 Status: pre-alpha. The crates are not stable and are not published (`publish = false`); use them
 as git dependencies pinned to a commit.
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.5.0-alpha.5`, pinned in
-  [`spec.lock`](spec.lock) to commit `a60d884` on the spec's `main` (decisions D35–D62).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.5.0-alpha.7`, pinned in
+  [`spec.lock`](spec.lock) to commit `5ef95eb` on the spec's `main` (decisions D35–D64).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -735,7 +735,10 @@ action. Load the record through the actor scope before building the page: outsid
 Stats take a `valueType` (D55): `Widget::stat_content(id, label, StatContent::..)` with
 `text` (1–120 characters), `date` (`Date`), `datetime` (a UTC instant), `badge` (a color token,
 never a raw CSS color) or `link` (`StatLink`, a `localHref`; no card `href` then), or
-`StatContent::none(value_type)` for "no value yet". Only a number has a `delta`.
+`StatContent::none(value_type)` for "no value yet". Only a number has a `delta`; its
+`StatDelta::label("vs last month")` names the comparison period (D64: one line, 1 to 60
+characters, no figures). The delta object is closed, so send a label only to renderers on spec
+0.5.0-alpha.7 or later.
 `Widget::lazy_stat(id, label, url)` (with `.value_type(..)`) sends `url` instead of the value
 (D56); its endpoint answers `Json(StatWidgetResponse)`, which is a `StatContent`.
 

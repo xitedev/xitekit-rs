@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Added (spec 0.5.0-alpha.7, D63–D64)
+
+- Pinned to spec `0.5.0-alpha.7` (`5ef95eb`).
+- D64: `StatDelta::label` (and the `label` field) for the comparison period, checked both
+  ways (1 to 60 code points, not blank, no control character or line separator). Send it only
+  to renderers on 0.5.0-alpha.7 or later: the delta object is closed.
+- D63 (`attrs` on `select` / `async_select`) is renderer-side; nothing changes here.
+
+### Changed (spec 0.5.0-alpha.7)
+
+- `StatDelta` is no longer `Copy` (it now holds a `String`); clone it instead.
+
 ### Changed (spec 0.5.0-alpha.5, D61–D62)
 
 - Pinned to spec `0.5.0-alpha.5` (`a60d884`).
