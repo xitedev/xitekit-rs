@@ -528,6 +528,7 @@ fn reorder_requests_follow_d34() {
         ReorderRequest::Order(vec![Key::from(1), Key::Str("1".into())]),
         ReorderRequest::Up(Key::Str("..".into())),
     ] {
+        assert!(bad.problem().is_some(), "{bad:?}");
         assert!(serde_json::to_value(&bad).is_err(), "{bad:?}");
     }
 }

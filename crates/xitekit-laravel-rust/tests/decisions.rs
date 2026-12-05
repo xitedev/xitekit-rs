@@ -333,16 +333,18 @@ async fn reorder_requests_are_read_in_the_spec_order_d34() {
     };
     let url = "/api/_xk/table/items/reorder";
 
-    // D24: the header first, whatever the body.
-    for header in [None, Some("0"), Some("true"), Some("")] {
-        let mut request = app
-            .post(url)
-            .header("Accept", "application/json")
-            .json(json!({"op": "up", "key": 1}));
-        if let Some(header) = header {
-            request = request.header("X-Xitekit", header);
+    // D24: the header first, whatever the body and the table.
+    for url in [url, "/api/_xk/table/fixed/reorder"] {
+        for header in [None, Some("0"), Some("true"), Some("")] {
+            let mut request = app
+                .post(url)
+                .header("Accept", "application/json")
+                .json(json!({"op": "up", "key": 1}));
+            if let Some(header) = header {
+                request = request.header("X-Xitekit", header);
+            }
+            request.await.assert_status(400);
         }
-        request.await.assert_status(400);
     }
     // A table without `sortableRows` has no reorder target.
     post(
