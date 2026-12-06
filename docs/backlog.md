@@ -772,12 +772,18 @@ What exists and must be reused, not duplicated:
      A null or empty label falls back to the value as text; a label or description is cut at
      255 characters.
    - **Search follows the spec's SearchSpec** (`search.schema.json`, `hybrid` mode subset),
-     built from the field's `Field::search` when it has one, else from `search(..)` on the
-     builder: the term is tokenized on White_Space, every token must match (AND), columns are
+     given explicitly: `search_spec(&SearchSpec)` (the handler passes the `search` of the field
+     that `field_options` returned; the test helper asserts the source's spec equals the
+     field's), else `search(..)` on the builder (filters have no SearchSpec). Pipeline:
+     control characters to spaces and trim (already done by `OptionsRequest::parse`), then
+     `min_search`, then `minLength` in code points, then tokenize. `enabled: false` ignores the
+     term (no constraint). Rules: the term is tokenized on White_Space, every token must match (AND), columns are
      OR-ed; `fields` use the per-field strategy `like` (default) or `prefix`, `exact` columns
      compare with `=` (for an `Int` column a token that does not parse matches nothing);
-     `LIKE ? ESCAPE '\'` with `%`, `_` and `\` literal; case-insensitive with `LOWER` on both
-     sides as `docs/decisions.md` requires per driver (record what the sqlite tests can show).
+     `LOWER(column) LIKE ? ESCAPE '\'` through `db::raw!` on validated identifiers, the token
+     escaped (`%`, `_`, `\` literal) and lowercased in Rust (Unicode); the per-driver rule for
+     Unicode `LOWER` is in xitekit-spec `docs/decisions.md` at the pinned tag (on sqlite record
+     what the tests can show). `strategy: full_text` falls back to `like` for now.
      A term shorter than `minLength` adds no constraint (spec). `strict`, `exact` mode,
      `relations`, `splitByComma`, `keyExact`, normalizers and `search[key]=` are a follow-up;
      listed under Spec check. The term comes only from `OptionsRequest::search`. Optional
@@ -792,9 +798,13 @@ What exists and must be reused, not duplicated:
      rejected and the answer is empty items (D58). A missing or empty value also answers empty
      items unless the dependency is marked `.optional()` (then no condition). Names the field
      does not depend on are ignored. The dependency value is a client key, so it must be
-     scoped too: `depends_on_scoped(name, column, parent_scope)` is the default form, with
-     the condition `column IN (parent_scope().filter(value = ?).select(value))`, so a foreign
-     parent id gives empty items even on an `unscoped` or wider child table. The free-form
+     scoped too: `depends_on_scoped(name, column, &parent)` takes the parent `ModelOptions`
+     (its scope, value column and `ValueType`) and adds
+     `column IN (parent.scoped().filter(parent.value = ?).select(parent.value))`. The value is
+     typed before binding (wrong type: empty items); a list value (`values[name][]`) binds as
+     `IN (..)` after the same typing; missing, empty and `.optional()` behave as for
+     `depends_on`. A foreign parent id gives empty items even on an `unscoped` or wider child
+     table. The free-form
      closure is for values that are not keys (a flag, an enum) and is documented as such.
    - `exclude(values)`: values never offered (the record being edited, so it cannot pick
      itself). The values come from the server (a `Reached` record), never from the options
@@ -913,7 +923,8 @@ options and `disabled`. Gaps to raise with the spec owner, not to fix here:
 - **No SQL from the request.** The search term, the cursor and the `dependsOn` values are bound
   values only, typed before binding. Column names come from the application at build time and
   are validated as plain identifiers; `db::raw!` only with bound values, `AssertSqlSafe` only
-  on those validated identifiers. `LIKE` input goes through `contains` / `starts_with`.
+  on those validated identifiers. Every `LIKE` is `LOWER(column) LIKE ? ESCAPE '\'` with the
+  token escaped in Rust.
 - **Bounded work.** `limit` ≤ 100 (the core cut stays), `limit + 1` rows per query, offset ≤
   `MAX_OPTIONS_OFFSET`, `search` ≤ 255 characters, `min_search`, `MAX_TREE_DEPTH`, labels ≤
   `MAX_SELECTED`, cursor ≤ 512 and short by construction. Document the indexes and that the
