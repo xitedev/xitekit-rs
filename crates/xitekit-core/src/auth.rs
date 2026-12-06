@@ -6,8 +6,9 @@
 //! (`validation-error.schema.json`) or a redirect ([`AuthResponse`]).
 //!
 //! Covered: [`login`], [`register`], [`forgot`], [`reset`], [`profile_edit`],
-//! [`profile_password`] and the [`LOGOUT`] endpoint (logout is an action, not a form). Verify and
-//! two-factor builders are deferred; their [`FormPreset`] values exist.
+//! [`profile_password`], the two-factor challenge [`two_factor`] and settings
+//! [`profile_two_factor`] (D76), and the [`LOGOUT`] endpoint (logout is an action, not a form).
+//! The verify builder is deferred; its [`FormPreset`] value exists.
 //!
 //! The fields are the application's to choose (§8.6: "the server may supplement or replace
 //! fields"; `form.schema.json#/$defs/presetRules` only asks for `mode: page`, no model, the
@@ -53,6 +54,11 @@ pub const PROFILE: &str = "/_xk/profile";
 pub const PROFILE_PASSWORD: &str = "/_xk/profile/password";
 /// Registration endpoint.
 pub const REGISTER: &str = "/_xk/auth/register";
+/// Two-factor challenge endpoint (D76).
+pub const TWO_FACTOR: &str = "/_xk/auth/two-factor";
+/// Two-factor settings endpoint (D76): the actions post to `{endpoint}/enable`, `/confirm`,
+/// `/recovery-codes` and `/disable`.
+pub const PROFILE_TWO_FACTOR: &str = "/_xk/profile/two-factor";
 
 /// Name of the remember-me checkbox of [`login`].
 pub const REMEMBER: &str = "remember";
@@ -60,7 +66,15 @@ pub const REMEMBER: &str = "remember";
 /// Field names the shared dictionaries label on a preset form (`auth.field.<name>`; the table
 /// "Field labels" in the spec's `docs/dashboard.md`, D29). Pinned to the spec's dictionaries at
 /// `spec.lock`; any other field the application adds needs a `label`.
-pub const DICTIONARY_FIELD_NAMES: &[&str] = &["code", "email", "name", "password", "remember"];
+pub const DICTIONARY_FIELD_NAMES: &[&str] = &[
+    "code",
+    "email",
+    "name",
+    "password",
+    "recovery_code",
+    "remember",
+    "remember_device",
+];
 
 /// Whether the shared dictionaries label `field` on a preset form, so it may go without
 /// `label` (D29; "Field labels" in the spec's `docs/dashboard.md`):
@@ -400,4 +414,98 @@ pub fn profile_password() -> Form {
 // The profile-password fixture leaves `trim` out, so this input does too.
 fn password_input(name: &str, autocomplete: &str) -> Field {
     Field::input(crate::field::InputType::Password, name).autocomplete(autocomplete)
+}
+
+pub use crate::two_factor::{
+    MAX_RECOVERY_CODES, MIN_RECOVERY_CODES, TwoFactorAction, TwoFactorResponse, TwoFactorSetup,
+    TwoFactorState, TwoFactorStatus, normalize_recovery_code, recovery_codes_problem,
+};
+
+/// Name of the remember-device checkbox of [`two_factor`] (D76 item 5).
+pub const REMEMBER_DEVICE: &str = "remember_device";
+
+/// `auth.twofactor`: the sign-in challenge after a correct password (D76 item 2), with a TOTP
+/// `code` (`autocomplete: one-time-code`) and a `recovery_code` (`autocomplete: off`); the
+/// renderer shows one at a time with a toggle. Drop the recovery input with
+/// `.without_field("recovery_code")` for an actor without recovery codes, and add the
+/// remember-device checkbox with [`Form::remember_device`] only when the application offers it.
+/// Matches `fixtures/auth/valid/twofactor-recovery-remember.json` with the checkbox.
+///
+/// The page shows nothing about the account (no name, email or avatar), so give it no title
+/// that names the actor.
+///
+/// ```
+/// use xitekit_core::auth;
+///
+/// let json = serde_json::to_value(auth::two_factor()).unwrap();
+/// assert_eq!(json["preset"], "auth.twofactor");
+/// assert_eq!(json["values"], serde_json::json!({"code": "", "recovery_code": ""}));
+/// ```
+#[must_use]
+pub fn two_factor() -> Form {
+    Form::preset(FormPreset::Twofactor, "auth.twofactor", TWO_FACTOR)
+        .field(
+            Field::input(crate::field::InputType::Text, "code")
+                .autocomplete("one-time-code")
+                .max_length(16),
+        )
+        .field(
+            Field::input(crate::field::InputType::Text, "recovery_code")
+                .autocomplete("off")
+                .max_length(64)
+                .trim(true),
+        )
+        .value("code", "")
+        .value("recovery_code", "")
+}
+
+impl Form {
+    /// The remember-device checkbox ([`REMEMBER_DEVICE`]) of the [`two_factor`] challenge,
+    /// unchecked. Add it only when the application offers remember-device (D76 item 5): the
+    /// server ignores it otherwise, and on a recovery-code submit.
+    #[must_use]
+    pub fn remember_device(self) -> Self {
+        self.field(Field::checkbox(REMEMBER_DEVICE))
+            .value(REMEMBER_DEVICE, false)
+    }
+}
+
+/// `profile.twofactor`: the two-factor settings of the signed-in actor (D76 item 3), with the
+/// `current_password` re-authentication input and the actor's `state`. There is no submit:
+/// the renderer shows one button per `state.actions` entry, each a plain-JSON call to
+/// `{endpoint}/enable|confirm|recovery-codes|disable`. Matches
+/// `fixtures/auth/valid/profile-twofactor-disabled.json` with [`TwoFactorState::disabled`].
+///
+/// Send it only to renderers on spec 0.6.0-alpha.7 or later.
+#[must_use]
+pub fn profile_two_factor(state: TwoFactorState) -> Form {
+    two_factor_settings(state)
+        .field(password_input("current_password", "current-password").current_password())
+        .value("current_password", "")
+}
+
+/// `profile.twofactor` for an actor without a password: re-authentication with a `code` (a
+/// TOTP or recovery code) on `disable` and `recovery-codes`. Only while enabled: a disabled
+/// form needs a current-password input (no code exists before enrollment), so this one fails
+/// to serialize with [`TwoFactorState::disabled`]. Matches
+/// `fixtures/auth/valid/profile-twofactor-code-reauth.json`.
+#[must_use]
+pub fn profile_two_factor_with_code(state: TwoFactorState) -> Form {
+    two_factor_settings(state)
+        .field(
+            Field::input(crate::field::InputType::Text, "code")
+                .autocomplete("one-time-code")
+                .max_length(16),
+        )
+        .value("code", "")
+}
+
+fn two_factor_settings(state: TwoFactorState) -> Form {
+    let mut form = Form::preset(
+        FormPreset::ProfileTwoFactor,
+        "profile.twofactor",
+        PROFILE_TWO_FACTOR,
+    );
+    form.two_factor = Some(state);
+    form
 }

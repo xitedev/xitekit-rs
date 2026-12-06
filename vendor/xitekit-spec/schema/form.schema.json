@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.6/schema/form.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.7/schema/form.schema.json",
   "title": "Form",
   "description": "Form schema (§4, §8.6, §8.15). `model` is optional: without it the form creates or submits a standalone payload (auth, profile, filters). Auth and profile pages are ordinary `kind: \"form\"` forms with an optional `preset` (`auth.*`, `profile.*`); there is no separate auth kind. Values for fields the schema does not contain are ignored on fill and save (allowlist, §6a.6).",
   "type": "object",
@@ -36,6 +36,111 @@
           }
         }
       }
+    },
+    {
+      "description": "D76: `twoFactor` only on, and always on, a `profile.twofactor` preset form, whose endpoint is under `/_xk/profile/` and which re-authenticates with a current-password input or a `code` field; a current-password input while two-factor is disabled (no code exists yet).",
+      "if": {
+        "required": [
+          "preset"
+        ],
+        "properties": {
+          "preset": {
+            "const": "profile.twofactor"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "twoFactor"
+        ],
+        "properties": {
+          "endpoint": {
+            "type": "string",
+            "pattern": "^/_xk/profile/[a-z0-9-]+(/[a-z0-9-]+)*$"
+          },
+          "fields": {
+            "type": "array",
+            "contains": {
+              "type": "object",
+              "anyOf": [
+                {
+                  "required": [
+                    "inputType",
+                    "autocomplete"
+                  ],
+                  "properties": {
+                    "inputType": {
+                      "const": "password"
+                    },
+                    "autocomplete": {
+                      "const": "current-password"
+                    }
+                  },
+                  "type": "object"
+                },
+                {
+                  "required": [
+                    "name"
+                  ],
+                  "properties": {
+                    "name": {
+                      "const": "code"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          }
+        },
+        "if": {
+          "required": [
+            "twoFactor"
+          ],
+          "properties": {
+            "twoFactor": {
+              "type": "object",
+              "required": [
+                "status"
+              ],
+              "properties": {
+                "status": {
+                  "const": "disabled"
+                }
+              }
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "fields": {
+              "type": "array",
+              "contains": {
+                "type": "object",
+                "required": [
+                  "inputType",
+                  "autocomplete"
+                ],
+                "properties": {
+                  "inputType": {
+                    "const": "password"
+                  },
+                  "autocomplete": {
+                    "const": "current-password"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "not": {
+          "required": [
+            "twoFactor"
+          ]
+        }
+      }
     }
   ],
   "properties": {
@@ -47,6 +152,9 @@
     },
     "links": {
       "$ref": "#/$defs/authLinks"
+    },
+    "twoFactor": {
+      "$ref": "#/$defs/twoFactorState"
     }
   },
   "unevaluatedProperties": false,
@@ -143,7 +251,7 @@
     },
     "preset": {
       "title": "FormPreset",
-      "description": "Server-side preset for auth and profile pages (§8.6). It only names the default fields, titles and buttons the server started from; the server may add or replace fields. The wire stays `kind: \"form\"`.",
+      "description": "Server-side preset for auth and profile pages (§8.6). It only names the default fields, titles and buttons the server started from; the server may add or replace fields. The wire stays `kind: \"form\"`. `auth.twofactor` is the sign-in challenge and `profile.twofactor` the two-factor settings of the signed-in actor (D76).",
       "enum": [
         "auth.login",
         "auth.register",
@@ -152,12 +260,13 @@
         "auth.verify",
         "auth.twofactor",
         "profile.edit",
-        "profile.password"
+        "profile.password",
+        "profile.twofactor"
       ]
     },
     "presetRules": {
       "title": "FormPresetRules",
-      "description": "Rules for a form with a `preset`: a page without a model, posting to `/_xk/auth/*` or `/_xk/profile/*`. A failed submit by an Inertia visit answers 303 See Other back to the form page, and the next visit carries the errors in `props.errors` (D20); a JSON client gets 422 (`validation-error.schema.json`). Success is a redirect (`auth.schema.json#/$defs/response`). Every `password` or `email` text input declares `autocomplete`. No field is required by any preset: an `auth.login` without the `remember` checkbox conforms (D31). A rate-limited submit answers like a failed one: 303 with the message under `email` on `auth.*` presets for an Inertia visit, 429 with `Retry-After` and `{message}` for a JSON client (D26, D27). A field the server adds that no dictionary row labels (docs/dashboard.md, \"Field labels\") MUST carry `label` (D29).",
+      "description": "Rules for a form with a `preset`: a page without a model, posting to `/_xk/auth/*` or `/_xk/profile/*`. A failed submit by an Inertia visit answers 303 See Other back to the form page, and the next visit carries the errors in `props.errors` (D20); a JSON client gets 422 (`validation-error.schema.json`). Success is a redirect (`auth.schema.json#/$defs/response`), except on `profile.twofactor`, whose actions are plain-JSON calls answered by `auth.schema.json#/$defs/twoFactorResponse` (D76). Every `password` or `email` text input declares `autocomplete`. No field is required by any preset except the re-authentication field of `profile.twofactor` (D76): an `auth.login` without the `remember` checkbox conforms (D31). A rate-limited submit answers like a failed one: 303 with the message under `email` on `auth.*` presets for an Inertia visit, 429 with `Retry-After` and `{message}` for a JSON client (D26, D27). A field the server adds that no dictionary row labels (docs/dashboard.md, \"Field labels\") MUST carry `label` (D29).",
       "type": "object",
       "properties": {
         "mode": {
@@ -528,6 +637,78 @@
       "minLength": 1,
       "maxLength": 128,
       "pattern": "^[A-Za-z0-9._~-]+$"
+    },
+    "twoFactorState": {
+      "title": "TwoFactorState",
+      "description": "D76: the actor's two-factor state on a `profile.twofactor` form, and the actions the server offers now (absent, not hidden: an action the policy forbids, such as `disable` for an actor who must use two-factor, is not listed). `disabled` offers only `enable`; `enabled` offers `disable` and `regenerate`, either or both or neither. Each action is a plain-JSON `POST {endpoint}/enable|disable|recovery-codes` with the form's `{values}` (re-authentication); `enable` is followed by `POST {endpoint}/confirm` with `{values: {code}}`. Answers: `auth.schema.json#/$defs/twoFactorResponse`, always `Cache-Control: no-store`. The TOTP secret, a pending setup and recovery codes are never part of this state.",
+      "type": "object",
+      "required": [
+        "status",
+        "actions"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "disabled",
+            "enabled"
+          ]
+        },
+        "actions": {
+          "type": "array",
+          "uniqueItems": true,
+          "maxItems": 2,
+          "items": {
+            "enum": [
+              "enable",
+              "disable",
+              "regenerate"
+            ]
+          }
+        },
+        "recoveryCodesLeft": {
+          "description": "Unused recovery codes, only when `enabled`. A renderer MAY warn when it is low (`auth.profile.twofactor.recovery_low` at 3 or fewer).",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16
+        }
+      },
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "status": {
+            "const": "disabled"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "actions": {
+            "type": "array",
+            "maxItems": 1,
+            "items": {
+              "const": "enable"
+            }
+          }
+        },
+        "not": {
+          "required": [
+            "recoveryCodesLeft"
+          ]
+        }
+      },
+      "else": {
+        "properties": {
+          "actions": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "disable",
+                "regenerate"
+              ]
+            }
+          }
+        }
+      }
     }
   }
 }

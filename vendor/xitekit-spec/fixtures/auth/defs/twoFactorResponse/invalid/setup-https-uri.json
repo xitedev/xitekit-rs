@@ -1,0 +1,6 @@
+{
+  "setup": {
+    "otpauthUri": "https://qr.example.test/?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP",
+    "secret": "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
+  }
+}

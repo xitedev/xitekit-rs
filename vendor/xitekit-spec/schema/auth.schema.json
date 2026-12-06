@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.6/schema/auth.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.7/schema/auth.schema.json",
   "title": "AuthForm",
   "description": "Auth and profile pages (§8.6): an ordinary `kind: \"form\"` page form with a `preset` (`auth.*` or `profile.*`). This schema is the form schema plus a required `preset`; the preset rules (page mode, no model, `/_xk/auth|profile/*` endpoint, `autocomplete` on password and email inputs) live in form.schema.json and apply to every form that carries a preset.",
   "type": "object",
@@ -26,6 +26,80 @@
         },
         "message": {
           "$ref": "common.schema.json#/$defs/plainText"
+        }
+      },
+      "additionalProperties": false
+    },
+    "twoFactorResponse": {
+      "title": "TwoFactorResponse",
+      "description": "D76: JSON answer of a `profile.twofactor` action, always with `Cache-Control: no-store`, never in Inertia props, a flash, `xk.notify`, a toast, a log or an error body. `setup` answers `enable`: the TOTP secret and its `otpauth://` URI, shown once (the renderer draws the QR code locally from `otpauthUri`, never through a remote service, keeps both in memory only and drops them when the step closes; a later `enable` issues a new secret). `recoveryCodes` answers `confirm` and `recovery-codes`: every code of the new set (8 to 16 codes, each with at least 10 letters or digits, unique after normalization; `check:schema` checks it), shown once like `saveResponse.secret` (D74); the server keeps only hashes. `status: \"disabled\"` answers `disable`. After `recoveryCodes` or `status` the renderer reloads the current page (a full Inertia visit) to show the new state.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "setup"
+          ],
+          "properties": {
+            "setup": {
+              "$ref": "#/$defs/twoFactorSetup"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "recoveryCodes"
+          ],
+          "properties": {
+            "recoveryCodes": {
+              "type": "array",
+              "minItems": 8,
+              "maxItems": 16,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 10,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9]{4,}(-[A-Za-z0-9]{4,})*$"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "status"
+          ],
+          "properties": {
+            "status": {
+              "const": "disabled"
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "twoFactorSetup": {
+      "title": "TwoFactorSetup",
+      "description": "D76: a pending TOTP enrollment. `secret` is the RFC 4648 base32 key without padding (at least 160 bits: 32 characters; 52 for a 32-byte SHA256 key, 103 for a 64-byte SHA512 key; a length modulo 8 of 1, 3 or 6 is never whole base32), shown for manual entry; `otpauthUri` is the key URI for authenticator apps (`otpauth://totp/{issuer}:{account}?secret=…&issuer=…`). Its parameters, percent-decoded and compared case-insensitively, are only `secret` (exactly once, equal to `secret`), `issuer`, `algorithm` (`SHA1`, the default, `SHA256` or `SHA512`), `digits` (6, the default, or 8) and `period` (30), each at most once; no `image`, `counter` or other parameter. `check:schema` checks it. A renderer that finds otherwise shows an error and no QR code.",
+      "type": "object",
+      "required": [
+        "secret",
+        "otpauthUri"
+      ],
+      "properties": {
+        "secret": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 128,
+          "pattern": "^[A-Z2-7]+$"
+        },
+        "otpauthUri": {
+          "type": "string",
+          "maxLength": 2048,
+          "pattern": "^otpauth://totp/[^\\s?#/]+\\?[^\\s#]*$"
         }
       },
       "additionalProperties": false
