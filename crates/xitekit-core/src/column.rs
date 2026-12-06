@@ -322,7 +322,7 @@ pub struct Column {
     gate: Gate,
     /// Set by `.not_secret()`: the name only looks like a secret (XIT-154).
     #[serde(skip)]
-    not_secret: bool,
+    pub(crate) not_secret: bool,
 }
 
 gate_builders!(Column);

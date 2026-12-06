@@ -2050,6 +2050,9 @@ async fn every_response_carries_the_security_headers() {
         app.get("/login").header("Accept", "text/html"),
         inertia_headers(app.get("/login")),
         app.get("/no-such-page").header("Accept", "text/html"),
+        // Refused before routing (D24): no route group runs.
+        app.get("/_xk/table/items")
+            .header("Accept", "application/json"),
     ] {
         let response = request.await;
         let csp = response
@@ -2073,5 +2076,5 @@ async fn every_response_carries_the_security_headers() {
         );
     }
     nonces.dedup();
-    assert_eq!(nonces.len(), 3, "a new nonce per request");
+    assert_eq!(nonces.len(), 4, "a new nonce per request");
 }

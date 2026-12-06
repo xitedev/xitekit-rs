@@ -38,6 +38,8 @@
 //! - [`local_page_urls`] (with [`page_url`]) encodes the page `url` into a same-origin
 //!   `localHref` where it can, and [`CheckPageUrl`] answers `404` instead of a xitekit page
 //!   whose `url` still is not one (`docs/laravel-rust-gaps.md`, gap 12).
+//! - [`SecurityHeaders`] (CSP nonce, `no-store`, framing, HSTS) and [`signed_out`] (clear
+//!   history after sign-out); [`render`] encrypts pages in the history (XIT-154).
 //! - [`WithoutRememberTokens`] lets users without a remember token log out
 //!   (`docs/laravel-rust-gaps.md`, gap 14).
 //! - `spatie` (features `spatie-*`): bridges to spatie's Rust packages, such as

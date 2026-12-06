@@ -10,11 +10,13 @@ use xitekit_core::LocalHref;
 /// Scripts run only with the nonce (`'strict-dynamic'` lets them load their own chunks), so an
 /// injected `<script>` or inline handler does not run. Styles allow `'unsafe-inline'`: Inertia's
 /// progress bar and the component library inject `<style>` elements without a nonce, and a style
-/// cannot run code. No plugins, no `<base>`, no framing, forms post only to this origin.
+/// cannot run code. Images may come from any HTTPS origin (media on object storage or a CDN,
+/// avatars); an image cannot run code either. No plugins, no `<base>`, no framing, forms post
+/// only to this origin. Add sources with [`SecurityHeaders::allow`].
 pub const DEFAULT_CSP: &str = "default-src 'self'; \
 script-src 'self' 'nonce-{nonce}' 'strict-dynamic'; \
 style-src 'self' 'unsafe-inline'; \
-img-src 'self' data: blob:; \
+img-src 'self' data: blob: https:; \
 font-src 'self' data:; \
 connect-src 'self'; \
 object-src 'none'; \
@@ -23,6 +25,9 @@ form-action 'self'; \
 frame-ancestors 'none'";
 
 /// The default `Strict-Transport-Security`: two years, subdomains included, no preload.
+/// `includeSubDomains` makes browsers use HTTPS for every subdomain of the app's host too; use
+/// [`SecurityHeaders::hsts`] with `max-age=63072000` alone when a sibling subdomain still
+/// serves plain HTTP.
 pub const DEFAULT_HSTS: &str = "max-age=63072000; includeSubDomains";
 
 /// The default `Permissions-Policy`: no camera, microphone, location, payment or USB.
@@ -53,23 +58,27 @@ const NONCE_LENGTH: usize = 32;
 /// download with its own `Cache-Control`, a page meant to be framed). Each rule can be changed
 /// or switched off for the whole application with the builder methods.
 ///
-/// Add it to the `web` group; the root view must print `{{ vite(..) }}` (which carries the
-/// nonce) and give `{{ csp_nonce() }}` to any inline script of its own:
+/// Add it as a **global** middleware, so answers that never reach a route group (a `400` from
+/// `RequireXitekitHeader`, a `404`) carry the headers too. The root view prints
+/// `{{ vite(..) }}` (which carries the nonce), gives `{{ csp_nonce() }}` to any inline script
+/// of its own, and has `<meta property="csp-nonce" nonce="{{ csp_nonce() }}">` in its head:
+/// Vite's preload helper takes the nonce for the chunks it loads later from that tag.
 ///
 /// ```no_run
 /// # use laravel::prelude::*;
 /// use xitekit_laravel_rust::SecurityHeaders;
 ///
 /// Application::configure().with_middleware(|middleware, _| {
-///     middleware.web(|web| {
-///         web.append(SecurityHeaders::new());
-///     });
+///     middleware.append(SecurityHeaders::new());
 /// });
 /// ```
 ///
-/// With the Vite dev server (`npm run dev`), allow its origin for scripts and its WebSocket:
-/// `SecurityHeaders::new().csp("default-src 'self'; script-src 'nonce-{nonce}' 'strict-dynamic'; \
-/// connect-src 'self' ws://localhost:5173; ...")` in development only.
+/// With the Vite dev server (`npm run dev`), in development only, allow its WebSocket:
+/// `SecurityHeaders::new().allow("connect-src", "ws://localhost:5173")`. Its scripts carry the
+/// nonce already.
+///
+/// Every value is checked when it is set: an invalid header value panics at start-up, not on
+/// a request.
 #[derive(Debug, Clone)]
 pub struct SecurityHeaders {
     csp: Option<String>,
@@ -103,8 +112,9 @@ impl SecurityHeaders {
     /// Another Content Security Policy; every `{nonce}` in it is replaced by the request's
     /// nonce.
     #[must_use]
+    #[track_caller]
     pub fn csp(mut self, policy: impl Into<String>) -> Self {
-        self.csp = Some(policy.into());
+        self.csp = Some(checked(policy.into()));
         self
     }
 
@@ -117,8 +127,9 @@ impl SecurityHeaders {
 
     /// Another `Strict-Transport-Security` value.
     #[must_use]
+    #[track_caller]
     pub fn hsts(mut self, value: impl Into<String>) -> Self {
-        self.hsts = Some(value.into());
+        self.hsts = Some(checked(value.into()));
         self
     }
 
@@ -131,29 +142,65 @@ impl SecurityHeaders {
 
     /// Another `Cache-Control` for responses that set none.
     #[must_use]
+    #[track_caller]
     pub fn cache_control(mut self, value: impl Into<String>) -> Self {
-        self.cache_control = Some(value.into());
+        self.cache_control = Some(checked(value.into()));
         self
     }
 
     /// Another `X-Frame-Options` (`SAMEORIGIN`); change `frame-ancestors` in the CSP too.
     #[must_use]
+    #[track_caller]
     pub fn frame_options(mut self, value: impl Into<String>) -> Self {
-        self.frame_options = Some(value.into());
+        self.frame_options = Some(checked(value.into()));
         self
     }
 
     /// Another `Referrer-Policy` (`same-origin`, `no-referrer`).
     #[must_use]
+    #[track_caller]
     pub fn referrer_policy(mut self, value: impl Into<String>) -> Self {
-        self.referrer_policy = Some(value.into());
+        self.referrer_policy = Some(checked(value.into()));
         self
     }
 
     /// Another `Permissions-Policy`.
     #[must_use]
+    #[track_caller]
     pub fn permissions_policy(mut self, value: impl Into<String>) -> Self {
-        self.permissions_policy = Some(value.into());
+        self.permissions_policy = Some(checked(value.into()));
+        self
+    }
+
+    /// Add `source` to the CSP directive `directive` (`img-src`, `connect-src`, ...), adding
+    /// the directive when the policy has none.
+    ///
+    /// # Panics
+    ///
+    /// When there is no CSP ([`without_csp`](Self::without_csp)) or the result is not a valid
+    /// header value.
+    #[must_use]
+    #[track_caller]
+    pub fn allow(mut self, directive: &str, source: &str) -> Self {
+        let policy = self.csp.take().expect("SecurityHeaders::allow needs a CSP");
+        let mut found = false;
+        let mut parts: Vec<String> = policy
+            .split(';')
+            .map(str::trim)
+            .filter(|part| !part.is_empty())
+            .map(|part| {
+                if part.split_whitespace().next() == Some(directive) {
+                    found = true;
+                    format!("{part} {source}")
+                } else {
+                    part.to_owned()
+                }
+            })
+            .collect();
+        if !found {
+            parts.push(format!("{directive} {source}"));
+        }
+        self.csp = Some(checked(parts.join("; ")));
         self
     }
 
@@ -177,6 +224,16 @@ impl SecurityHeaders {
         .filter_map(|(name, value)| value.map(|value| (name, value)))
         .collect()
     }
+}
+
+/// `value`, after checking it is a valid header value (`{nonce}` stands for letters and digits).
+#[track_caller]
+fn checked(value: String) -> String {
+    assert!(
+        HeaderValue::from_str(&value.replace("{nonce}", "n")).is_ok(),
+        "SecurityHeaders: `{value}` is not a valid header value"
+    );
+    value
 }
 
 impl Middleware for SecurityHeaders {
@@ -241,4 +298,86 @@ pub fn signed_out(to: impl Into<LocalHref>) -> laravel::Result<Redirect> {
     })?;
     laravel::inertia::clear_history()?;
     Ok(Redirect::to(to.as_str()).status(StatusCode::SEE_OTHER))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn header<'a>(headers: &'a [(&'static str, String)], name: &str) -> Option<&'a str> {
+        headers
+            .iter()
+            .find(|(key, _)| *key == name)
+            .map(|(_, value)| value.as_str())
+    }
+
+    #[test]
+    fn the_nonce_goes_into_the_policy() {
+        let headers = SecurityHeaders::new().headers(Some("abc123"));
+        let csp = header(&headers, "content-security-policy").unwrap();
+        assert!(
+            csp.contains("script-src 'self' 'nonce-abc123' 'strict-dynamic'"),
+            "{csp}"
+        );
+        assert!(!csp.contains("{nonce}"), "{csp}");
+        assert_eq!(header(&headers, "x-frame-options"), Some("DENY"));
+    }
+
+    #[test]
+    fn without_csp_or_hsts_the_headers_are_left_out() {
+        let headers = SecurityHeaders::new()
+            .without_csp()
+            .without_hsts()
+            .headers(None);
+        assert_eq!(header(&headers, "content-security-policy"), None);
+        assert_eq!(header(&headers, "strict-transport-security"), None);
+        assert_eq!(header(&headers, "cache-control"), Some("no-store, private"));
+    }
+
+    #[test]
+    fn allow_adds_a_source_or_a_directive() {
+        let headers = SecurityHeaders::new()
+            .allow("connect-src", "ws://localhost:5173")
+            .allow("media-src", "https://media.example.test")
+            .headers(Some("n"));
+        let csp = header(&headers, "content-security-policy").unwrap();
+        assert!(
+            csp.contains("connect-src 'self' ws://localhost:5173;"),
+            "{csp}"
+        );
+        assert!(
+            csp.ends_with("; media-src https://media.example.test"),
+            "{csp}"
+        );
+        let custom = SecurityHeaders::new()
+            .csp("default-src 'none'; script-src 'nonce-{nonce}'")
+            .headers(Some("x9"));
+        assert_eq!(
+            header(&custom, "content-security-policy"),
+            Some("default-src 'none'; script-src 'nonce-x9'")
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "is not a valid header value")]
+    fn an_invalid_value_panics_when_set() {
+        let _ = SecurityHeaders::new().referrer_policy("no-referrer\nx-injected: 1");
+    }
+
+    #[test]
+    fn signed_out_refuses_other_origins() {
+        for target in [
+            "//evil.example.test",
+            "https://evil.example.test",
+            "/\\evil.example.test",
+            "javascript:alert(1)",
+            "/a/../b",
+        ] {
+            let error = signed_out(target).unwrap_err();
+            assert!(
+                error.to_string().contains("not a localHref"),
+                "{target}: {error}"
+            );
+        }
+    }
 }

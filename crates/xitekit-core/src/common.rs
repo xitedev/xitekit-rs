@@ -1264,7 +1264,12 @@ pub struct FormRef {
     pub mode: Option<FormRefMode>,
     /// Prefill map; `$q` is the current search text. Keys are field names ([`is_name`];
     /// checked when serialized and read).
-    #[serde(default, skip_serializing_if = "Option::is_none", with = "fill_keys")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "ser_fill",
+        deserialize_with = "fill_keys::deserialize"
+    )]
     pub fill: Option<BTreeMap<String, serde_json::Value>>,
     /// Endpoint the client loads the form from (D59); without it the client loads
     /// `/_xk/form/{form}`. A plain path ([`is_endpoint`]; checked when serialized and read).
@@ -1496,6 +1501,26 @@ crate::serde_util::checked_with! {
             format!("form fill key `{}` is not a field name", key.escape_debug())
         })
     }, via crate::number::checked;
+}
+
+/// XIT-154: `fill` values travel in the modal load's GET query (`fill[name]=`), so no key
+/// may look like a secret. Checked when serialized only.
+#[allow(clippy::ref_option)]
+fn ser_fill<S: Serializer>(
+    fill: &Option<BTreeMap<String, serde_json::Value>>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    if let Some(key) = fill
+        .iter()
+        .flat_map(BTreeMap::keys)
+        .find(|key| crate::looks_secret(key))
+    {
+        return Err(serde::ser::Error::custom(crate::secret::refused(
+            "form fill key",
+            key,
+        )));
+    }
+    fill_keys::serialize(fill, serializer)
 }
 
 /// `$defs/plainText` `maxLength`.

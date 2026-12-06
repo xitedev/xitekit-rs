@@ -856,29 +856,44 @@ when serialized and when read.
 ### Secure defaults (XIT-154)
 
 xitekit pages may serve untrusted users (a client cabinet). Inertia keeps page props in the
-browser history, filter and search values travel in GET queries, and `dependsOn` values go to
-`/resolve` and options URLs. So the builders refuse to send secrets, without any setup:
+browser history, filter, sort, search and modal `fill` values travel in GET queries, and
+`dependsOn` values go to `/resolve` and options URLs. So the builders refuse to send secrets,
+without any setup:
 
 - `xitekit_core::Secret<T>` never serializes (a page, a cell or a form value holding one fails
   the render) and prints `[redacted]` in `Debug` / `Display`. `expose()` gives the value to
-  server-side code. Keep API keys, tokens and hashes in it.
-- A name that looks like a secret (`xitekit_core::looks_secret`: words such as `password`,
-  `secret`, `token`, `otp`, `credentials` or pairs such as `api_key`, `privateKey`,
-  `recovery_codes`, split at `_`, `.`, `-`, brackets and camelCase humps) fails the render as an
-  unmasked column, a detail item with an unmasked value, a filter, a search key, or a form
-  value that is not empty and not masked. Mask it, leave it out, or mark the entry
-  `.not_secret()` when the name only looks like a secret (`token_count`). The hidden `token`
-  of an `auth.*` preset (the reset link's token) passes.
+  server-side code. Keep API keys, tokens and hashes in it. It does not zero its memory on drop,
+  and its `PartialEq` is not constant-time: compare secrets with a constant-time check.
+- `xitekit_core::looks_secret(name)` splits a name into words (at `_`, `.`, `-`, brackets,
+  digits and camelCase humps, so `APIToken` is `api` + `token`) and flags secret words
+  (`password`, `pass`, `pin`, `secret`, `token`, `jwt`, `otp`, `salt`, `ssn`, ...), words
+  containing a secret stem (`accesstoken`, `SECRETKEY`; not `tokenizer`, `secretary`), pairs
+  (`api_key`, `private_key`, `session_id`, `recovery_codes`, `verification_code`,
+  `card_number`, ...) and a final `key` after anything but an ordinary word (`stripe_key`;
+  not `sort_key`, `public_key`, `idempotency_key`).
+- Such a name fails the render as an unmasked column (stack children included), a detail item
+  whose cell is neither masked nor empty, a filter, a search or sort key, a modal `fill` key,
+  or a form value that is not empty and whose field is not masked. Object and list form values
+  (`key_value`) are walked: a nested secret-looking key with a value fails too. The hidden
+  `token` of an `auth.*` preset (the reset link's token) passes.
 - A password input, a masked or `sensitive` field, or a field whose name looks like a secret is
-  never another field's `dependsOn` target.
+  never another field's `dependsOn` target, in forms and in command parameter fields.
+- Flag-style names are refused as well until marked: `has_password`, `otp_enabled`,
+  `token_type`, `password_changed_at`, `api_key_prefix`. Mark such an entry `.not_secret()`
+  (columns, filters, fields, detail items); the opt-out is per entry, never global. A masked
+  field's value is trusted to be the mask string, as a masked cell's is.
 - `render` sets Inertia's `encryptHistory` on every xitekit page; `render(page)
   .encrypt_history(false)` opts one out. `signed_out("/login")` (after `auth.logout()`) clears
-  the history and answers `303` to a checked `LocalHref`.
-- `SecurityHeaders` (web group) sends a CSP with a per-request nonce (handed to `vite(..)` and
-  `{{ csp_nonce() }}`), `Cache-Control: no-store, private`, `X-Frame-Options: DENY`,
-  `nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Cross-Origin-Opener-Policy`,
-  `Permissions-Policy` and HSTS. A header the handler set is kept; each one can be changed
-  for the application (`.csp(..)`, `.without_hsts()`, ...).
+  the history and answers `303` to a checked `LocalHref`, never another origin.
+- `SecurityHeaders` (a global middleware, first) sends a CSP with a per-request nonce (handed to
+  `vite(..)` and `{{ csp_nonce() }}`; add `<meta property="csp-nonce" nonce="{{ csp_nonce() }}">`
+  to the root view for Vite's later chunks), `Cache-Control: no-store, private`,
+  `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`,
+  `Cross-Origin-Opener-Policy`, `Permissions-Policy` and HSTS (`includeSubDomains`). Scripts
+  need the nonce; styles allow inline (`<style>` from the progress bar and components); images
+  any HTTPS origin. A header the handler set is kept; `.allow("connect-src", ..)` adds a source,
+  `.csp(..)`, `.hsts(..)`, `.without_hsts()` and the other setters change a rule for the
+  application, and invalid values panic at start-up.
 
 These checks run when a page is serialized, not when one is read. What stays the
 application's: authorization on every endpoint, a server-side session driver,

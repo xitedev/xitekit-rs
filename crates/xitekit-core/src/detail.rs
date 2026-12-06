@@ -257,13 +257,10 @@ impl DetailSection {
                 .check()
                 .map_err(|error| invalid(error.to_string()))?
             {
-                // XIT-154: a value under a secret-looking name goes out masked or not at all.
+                // XIT-154: a value under a secret-looking name goes out masked or empty, with
+                // no other cell key (copy, tooltip, href, ...) that could carry it.
                 let value = &item.value;
-                let shows_value = !value.is_masked()
-                    && (!matches!(value.v, None | Some(crate::CellValue::Null))
-                        || value.text.is_some()
-                        || value.formatted.is_some());
-                if item.is_secret_name() && shows_value {
+                if item.is_secret_name() && !value.is_masked() && *value != crate::Cell::null() {
                     return Err(invalid(crate::secret::refused("detail item", &item.name)));
                 }
                 sent.push(item);

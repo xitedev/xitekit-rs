@@ -8,6 +8,8 @@
         `resources/js/pages/Xitekit.vue` to preload, so the framework's example
         `vite("resources/js/app.ts", "resources/js/pages/" ~ page.component ~ ".vue")` must not
         be used here. #}
+    {#- Vite's preload helper reads the CSP nonce for later chunks from this tag (XIT-154). #}
+    <meta property="csp-nonce" nonce="{{ csp_nonce() }}">
     {{ vite("resources/js/app.ts") }}
     {{ inertia_head }}
 </head>

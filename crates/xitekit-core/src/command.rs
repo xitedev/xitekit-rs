@@ -220,6 +220,11 @@ fn some_visible<S: serde::Serializer>(
         ));
     }
     let hidden = HiddenFields::of(fields);
+    if let Some(problem) = crate::secret::secret_dependency(fields, |name| hidden.sends(name)) {
+        return Err(serde::ser::Error::custom(format!(
+            "a command's parameter {problem}"
+        )));
+    }
     let fields: Vec<Field> = fields.iter().map(|field| hidden.strip(field)).collect();
     visible(&fields, serializer)
 }

@@ -8,22 +8,24 @@
 
 - `Secret<T>`: never serializes, `Debug` / `Display` print `[redacted]`, `expose()` /
   `into_inner()`; reading it is transparent.
-- `looks_secret(name)` and `.not_secret()` / `is_secret_name()` on `Column`, `Filter`, `Field`
-  and `DetailItem`.
+- `looks_secret(name)` (words, stems, pairs, final `*_key`; splits acronyms and digits) and
+  `.not_secret()` / `is_secret_name()` on `Column`, `Filter`, `Field` and `DetailItem`.
 - Adapter: `SecurityHeaders` middleware (CSP with a per-request nonce for the views,
   `no-store`, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, COOP,
-  `Permissions-Policy`, HSTS; handler headers win) and `signed_out(to)` (clear history + `303`
-  to a checked `LocalHref`).
+  `Permissions-Policy`, HSTS; handler headers win; `.allow(directive, source)`; values checked
+  when set) and `signed_out(to)` (clear history + `303` to a checked `LocalHref`).
 
 #### Changed
 
-- Serializing refuses, as a server error: an unmasked column, a detail item with an unmasked
-  value, a filter or a search key whose name looks like a secret; a form value under such a name
-  that is neither empty nor masked (the `auth.*` reset `token` passes); a sent field whose
-  `dependsOn` names a password input, a masked or `sensitive` field or a secret-looking field.
-  Reading payloads is unchanged.
+- Serializing refuses, as a server error: an unmasked column (stack children too), a detail
+  item whose cell is neither masked nor empty, a filter, a search or sort key, or a modal
+  `fill` key whose name looks like a secret; a form value under such a name, or holding such a
+  nested object key, that is neither empty nor masked (the `auth.*` reset `token` passes); a
+  sent form or command field whose `dependsOn` names a password input, a masked or `sensitive`
+  field or a secret-looking field. Reading payloads is unchanged.
 - `render` sets `encryptHistory: true` on every xitekit page.
-- Demo: `SecurityHeaders` in the web group, logout through `signed_out`.
+- Demo: `SecurityHeaders` as the first global middleware, `csp-nonce` meta tag in the root
+  view, logout through `signed_out`.
 
 ### Added (spec 0.6.0-alpha.2, D70, D71)
 

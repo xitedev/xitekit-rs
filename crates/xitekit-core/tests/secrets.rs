@@ -4,8 +4,8 @@
 
 use serde_json::{Value, json};
 use xitekit_core::{
-    Cell, Column, Detail, DetailItem, DetailSection, Field, Filter, Form, Mask, Page, SearchSpec,
-    Secret, Table, auth,
+    Cell, Column, Command, CommandKind, CommandScope, Detail, DetailItem, DetailSection, Field,
+    Filter, Form, FormRef, Mask, Page, SearchSpec, Secret, Table, auth,
 };
 
 fn sent<T: serde::Serialize>(value: &T) -> Result<Value, String> {
@@ -165,7 +165,7 @@ fn a_secret_field_is_never_a_dependency() {
 }
 
 #[test]
-fn a_secret_inside_a_page_fails_the_render() {
+fn a_secret_inside_any_serialized_value_fails() {
     #[derive(serde::Serialize)]
     struct Row {
         name: &'static str,
@@ -178,4 +178,74 @@ fn a_secret_inside_a_page_fails_the_render() {
     let error = sent(&row).unwrap_err();
     assert!(error.contains("`Secret` is never serialized"), "{error}");
     assert_eq!(sent(&json!({"name": row.name})).unwrap()["name"], "gateway");
+}
+
+#[test]
+fn a_secret_stack_child_or_sort_key_is_refused() {
+    let stack = Column::stack("owner", [Column::text("name"), Column::text("api_token")]);
+    let error = sent(&Table::new("keys").endpoint("/_xk/table/keys").column(stack)).unwrap_err();
+    assert!(error.contains("column `api_token`"), "{error}");
+
+    let error = sent(&table().column(Column::text("owner").sortable_by("api_key"))).unwrap_err();
+    assert!(error.contains("sort key `api_key`"), "{error}");
+    let error = sent(&table().sort("-stripe_key", ["name"])).unwrap_err();
+    assert!(error.contains("sort key `stripe_key`"), "{error}");
+    sent(
+        &table()
+            .column(Column::text("token_count").not_secret().sortable())
+            .sort("-token_count", ["token_count"]),
+    )
+    .unwrap();
+}
+
+#[test]
+fn a_detail_item_with_a_secret_name_carries_nothing_but_a_mask() {
+    let detail = |cell: Cell| {
+        Detail::new("admin.keys.show", "Key", "/_xk/keys/1", 1)
+            .section(DetailSection::new("main").item(DetailItem::new("api_key", "Key", cell)))
+    };
+    let error = sent(&detail(Cell::null().href("/keys/sk_example"))).unwrap_err();
+    assert!(error.contains("detail item `api_key`"), "{error}");
+}
+
+#[test]
+fn nested_form_values_are_checked_too() {
+    let settings = json!({"region": "eu", "gateway": {"api_key": "sk_example"}});
+    let error = sent(
+        &form()
+            .field(Field::key_value("settings"))
+            .value("settings", settings),
+    )
+    .unwrap_err();
+    assert!(
+        error.contains("value `settings.gateway.api_key`"),
+        "{error}"
+    );
+    sent(
+        &form()
+            .field(Field::key_value("settings"))
+            .value("settings", json!({"region": "eu", "api_key": ""})),
+    )
+    .unwrap();
+}
+
+#[test]
+fn command_fields_never_depend_on_a_secret() {
+    let mut region = Field::async_select("region", "regions");
+    region.depends_on = Some(vec!["password".into()]);
+    let command = Command::new("rotate", CommandScope::Global, CommandKind::Action)
+        .title("Rotate")
+        .fields([Field::password("password"), region]);
+    let error = sent(&command).unwrap_err();
+    assert!(error.contains("depends on `password`"), "{error}");
+}
+
+#[test]
+fn a_secret_fill_key_is_refused() {
+    let mut reference = FormRef::new("keys.create");
+    reference.fill = Some([("api_key".to_owned(), json!("sk_example"))].into());
+    let error = sent(&reference).unwrap_err();
+    assert!(error.contains("form fill key `api_key`"), "{error}");
+    reference.fill = Some([("name".to_owned(), json!("$q"))].into());
+    sent(&reference).unwrap();
 }

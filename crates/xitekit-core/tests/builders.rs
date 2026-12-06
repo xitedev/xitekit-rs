@@ -1194,7 +1194,7 @@ fn command_fields_are_gated() {
         .title("Reprice")
         .fields([
             Field::text("note").label("Note"),
-            Field::text("secret")
+            Field::text("internal")
                 .label("Secret")
                 .can("admin.items.cost"),
             Field::text("never").visible_if(false),
@@ -1206,15 +1206,15 @@ fn command_fields_are_gated() {
             Field::text("note").label("Note").rules([
                 "required",
                 "max:120",
-                "same:secret",
+                "same:internal",
                 "required_with:note,never",
             ]),
             {
                 let mut field = Field::text("other");
-                field.depends_on = Some(vec!["note".into(), "secret".into(), "never".into()]);
+                field.depends_on = Some(vec!["note".into(), "internal".into(), "never".into()]);
                 field
             },
-            Field::text("secret").can("admin.items.cost"),
+            Field::text("internal").can("admin.items.cost"),
             Field::text("never").visible_if(false),
         ])
     };
@@ -1246,10 +1246,10 @@ fn command_fields_are_gated() {
         .iter()
         .map(|f| f["name"].as_str().unwrap())
         .collect();
-    assert_eq!(names, ["note", "secret"]);
+    assert_eq!(names, ["note", "internal"]);
 
     let denied = to_json(&naming().authorize(none));
-    assert!(!denied.to_string().contains("secret"), "{denied}");
+    assert!(!denied.to_string().contains("internal"), "{denied}");
     assert!(!denied.to_string().contains("never"), "{denied}");
     assert_eq!(denied["fields"][0]["rules"], json!(["required", "max:120"]));
     assert_eq!(denied["fields"][1]["dependsOn"], json!(["note"]));
@@ -1257,9 +1257,12 @@ fn command_fields_are_gated() {
     let allowed = to_json(&naming().authorize(&["admin.items.cost"][..]));
     assert_eq!(
         allowed["fields"][0]["rules"],
-        json!(["required", "max:120", "same:secret"])
+        json!(["required", "max:120", "same:internal"])
     );
-    assert_eq!(allowed["fields"][1]["dependsOn"], json!(["note", "secret"]));
+    assert_eq!(
+        allowed["fields"][1]["dependsOn"],
+        json!(["note", "internal"])
+    );
 
     // The same for a form: rule parameters and `rulesClient` rules (round 2 S2).
     let mut form = Form::new("f", "/_xk/form/f")

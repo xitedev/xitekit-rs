@@ -689,57 +689,35 @@ impl Form {
     ///   options URLs.
     fn secret_problem(&self, hidden: &HiddenFields) -> Option<String> {
         let field = |name: &str| self.fields.iter().find(|field| field.name == name);
-        let passwords: Vec<String> = self.password_inputs().collect();
         for (name, value) in &self.values {
-            if !hidden.sends(name)
-                || matches!(value, serde_json::Value::Null)
-                || value.as_str() == Some("")
-            {
+            if !hidden.sends(name) || crate::secret::is_empty(value) {
                 continue;
             }
             let owner = field(name);
-            let secret = owner.map_or_else(|| crate::looks_secret(name), Field::is_secret_name);
-            let masked = owner.is_some_and(|field| field.masked == Some(true));
+            let cleared = owner.is_some_and(|field| field.masked == Some(true) || field.not_secret);
+            if cleared {
+                continue;
+            }
             let reset_token = self.is_auth_preset()
                 && name == "token"
                 && owner.is_some_and(|field| field.input_type == Some(crate::InputType::Hidden));
-            if secret && !masked && !reset_token {
+            if crate::looks_secret(name) && !reset_token {
                 return Some(format!(
                     "form `{}`: {}",
                     self.id,
                     crate::secret::refused("value", name)
                 ));
             }
-        }
-        for dependent in self.fields.iter().filter(|field| field.is_visible()) {
-            for target in dependent
-                .depends_on
-                .iter()
-                .flatten()
-                .filter(|target| hidden.sends(target))
-            {
-                let refused = passwords.contains(target)
-                    || field(target).map_or_else(
-                        || crate::looks_secret(target),
-                        |target| {
-                            target.masked == Some(true)
-                                || target.sensitive == Some(true)
-                                || target.is_secret_name()
-                        },
-                    );
-                if refused {
-                    return Some(format!(
-                        "form `{}`: field `{}` depends on `{}`, a password, masked, sensitive or \
-                         secret field; its value would travel to `/resolve` and options URLs \
-                         (XIT-154)",
-                        self.id,
-                        dependent.name.escape_debug(),
-                        target.escape_debug()
-                    ));
-                }
+            if let Some(path) = crate::secret::nested_secret(value) {
+                return Some(format!(
+                    "form `{}`: {}",
+                    self.id,
+                    crate::secret::refused("value", &format!("{name}.{path}"))
+                ));
             }
         }
-        None
+        crate::secret::secret_dependency(&self.fields, |name| hidden.sends(name))
+            .map(|problem| format!("form `{}`: {problem}", self.id))
     }
 
     /// Names of the password inputs: every `text` field with `inputType: password`, and the

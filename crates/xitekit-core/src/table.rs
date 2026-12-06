@@ -1002,15 +1002,47 @@ fn without_hidden(list: &mut Option<Vec<String>>, sent: &Sent) {
 }
 
 impl Table {
+    /// Whether `key` is the name of a column whose name is no secret, or the name or sort key of
+    /// a column marked `.not_secret()`.
+    fn cleared_key(&self, key: &str) -> bool {
+        self.columns
+            .iter()
+            .flat_map(|column| std::iter::once(column).chain(column.cell_columns()))
+            .any(|column| {
+                (column.name == key && !column.is_secret_name())
+                    || (column.not_secret
+                        && column.sortable.as_ref().and_then(serde_json::Value::as_str)
+                            == Some(key))
+            })
+    }
+
+    /// A sort key whose name looks like a secret (XIT-154): sorting by a secret is an ordering
+    /// oracle, and the key travels in GET queries. Checked over the visible columns' sort keys
+    /// and `sort.allowed` / `sort.default` as sent.
+    fn secret_sort_key(&self, sent: &Sent, sort: Option<&TableSort>) -> Option<String> {
+        let column_sorts = self
+            .columns
+            .iter()
+            .filter(|column| sent.columns.contains(&column.name))
+            .filter_map(|column| column.sortable.as_ref().and_then(serde_json::Value::as_str))
+            .map(str::to_owned);
+        let declared = sort.into_iter().flat_map(|sort| {
+            sort.allowed.iter().cloned().chain(
+                sort.default
+                    .iter()
+                    .flat_map(|default| default.split(','))
+                    .map(|part| part.trim().trim_start_matches('-').to_owned()),
+            )
+        });
+        column_sorts
+            .chain(declared)
+            .find(|key| crate::looks_secret(key) && !self.cleared_key(key))
+    }
+
     /// A search key whose name looks like a secret (XIT-154): search terms travel in GET
     /// queries. A key of a column marked `.not_secret()` passes.
     fn secret_search_key(&self, search: &SearchSpec) -> Option<String> {
-        let cleared = |key: &str| {
-            self.columns
-                .iter()
-                .flat_map(|column| std::iter::once(column).chain(column.cell_columns()))
-                .any(|column| column.name == key && !column.is_secret_name())
-        };
+        let cleared = |key: &str| self.cleared_key(key);
         let relations = search.relations.iter().flatten().flat_map(|relation| {
             std::iter::once(relation.path.clone()).chain(
                 relation
@@ -1075,6 +1107,9 @@ impl Serialize for Table {
             .and_then(|search| self.secret_search_key(search))
         {
             return Err(S::Error::custom(crate::secret::refused("search key", &key)));
+        }
+        if let Some(key) = self.secret_sort_key(&sent, sort.as_ref()) {
+            return Err(S::Error::custom(crate::secret::refused("sort key", &key)));
         }
         // A visible column never names a hidden one in `dependsOnSensitive` (§6a.2), and is
         // `filterable` only while its filter is sent.
