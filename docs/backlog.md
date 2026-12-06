@@ -91,6 +91,7 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-17 | Server-side data scoping: audit and core guards for what reaches the JSON | P0 | None | Done (XIT-158) |
 | RS-18 | `ModelOptions`: a customisable, scoped options source over a model (search, multiple, nested-set trees, labels; `parent_id` trees a follow-up) | P1 | RS-17 | Done (XIT-162, rs#34, rs#35) |
 | RS-19 | Two-factor authentication, library side of D76 (repin 0.6.0-alpha.7): challenge, `profile.twofactor` endpoints, TOTP and recovery-code primitives, remember-device, per-actor throttle, enrollment guard; storage and policy behind an application trait | P1 | Spec 0.6.0-alpha.7 (XIT-164) | Done (XIT-171, rs#37, rs#38) |
+| RS-20 | Escalating two-factor lockout: grow the lock window after repeated failed-code windows (D76 SHOULD; RS-19 keeps a fixed 15 min window from the first failure) | P2 | RS-19 | Ready (XIT-173) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.
 
