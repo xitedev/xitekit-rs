@@ -98,6 +98,42 @@ fn routes(route: &mut Router) {
             search.answer(PaletteResponse::empty().module(module))
         },
     );
+    // A handler that ignores `wants`: `answer` keeps only the asked module on a next page.
+    route.get(
+        "/_xk/palette-greedy",
+        async |request: Request| -> laravel::Result<laravel::http::Response> {
+            let Some(search) = palette_request(&request, "a", &PaletteSettings::search())? else {
+                return palette_answer(&PaletteResponse::empty());
+            };
+            let module = |id: &str| {
+                PaletteModule::new(id, "M", [PaletteResult::link("r1", "Result", "/r/1")])
+            };
+            let orders = search.next_page(module("orders"), "2")?;
+            search.answer(
+                PaletteResponse::empty()
+                    .module(orders)
+                    .module(module("pages")),
+            )
+        },
+    );
+    route.get(
+        "/_xk/palette-bad",
+        async |request: Request| -> laravel::Result<laravel::http::Response> {
+            let module =
+                PaletteModule::new("orders", "M", [PaletteResult::link("r1", "R", "/r/1")]);
+            if request
+                .uri()
+                .query()
+                .is_some_and(|query| query.contains("mode=empty"))
+            {
+                let search = palette_request(&request, "a", &PaletteSettings::search())?
+                    .ok_or_else(|| laravel::Error::msg("no search"))?;
+                let module = search.next_page(module, "")?;
+                return search.answer(PaletteResponse::empty().module(module));
+            }
+            palette_answer(&PaletteResponse::empty().module(module.cursor("abc")))
+        },
+    );
     route.get(
         "/_xk/palette-off",
         async |request: Request| -> laravel::Result<laravel::http::Response> {
@@ -286,4 +322,45 @@ async fn a_raw_cursor_never_leaves_and_search_off_answers_nothing() {
             .await,
     )
     .await;
+}
+
+#[laravel::test]
+async fn a_next_page_answer_keeps_only_the_asked_module() {
+    let app = app();
+    let session = signed_in(&app).await;
+    let get = |query: String| {
+        app.get(format!("/_xk/palette-greedy?{query}"))
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .with_cookies_from(&session)
+    };
+    let first = get("q=alpha".into()).await.json();
+    assert_eq!(first["modules"].as_array().unwrap().len(), 2);
+    let sealed = cursor(&first);
+    let next = get(format!("q=alpha&module=orders&cursor={sealed}"))
+        .await
+        .json();
+    let modules: Vec<_> = next["modules"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["id"].clone())
+        .collect();
+    assert_eq!(modules, [json!("orders")]);
+}
+
+#[laravel::test]
+async fn unsealed_and_empty_cursors_are_server_errors() {
+    let app = app();
+    let session = signed_in(&app).await;
+    let call = |query: &str| {
+        app.get(format!("/_xk/palette-bad?{query}"))
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .with_cookies_from(&session)
+    };
+    let raw = call("raw").await;
+    raw.assert_status(500);
+    assert_no_leak(&raw, &["abc"]);
+    call("q=alpha&mode=empty").await.assert_status(500);
 }

@@ -1426,7 +1426,7 @@ Since spec 0.6.0-alpha.10 to 0.6.0-alpha.12 (XIT-186):
   `url`, `integer`, `numeric`) is sent; other rules are left out (`is_client_rule`). `in`,
   `not_in`, `regex`, `not_regex`, `unique` and `exists` (any case) fail the form, and so do
   vocabulary rules with malformed parameters.
-- **D80.** `Table::create_form` / `edit_form` are `#[deprecated]`: renderers ignore them;
+- **D80.** the `Table::create_form` / `edit_form` fields are `#[deprecated]`: renderers ignore them;
   send a `global` / `row` modal command. `Filter::fill_on_create` is not deprecated: it now
   fills the table's `global` modal commands (`fill[name]`); a filter of a masked column or with
   a secret-looking name already fails the table.

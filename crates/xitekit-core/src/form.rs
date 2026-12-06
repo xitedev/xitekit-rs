@@ -1043,8 +1043,9 @@ impl Serialize for Form {
                     let rules = rules
                         .iter()
                         .filter(|rule| crate::is_client_rule(rule) && hidden.sends_rule(rule));
-                    (name.clone(), rules.cloned().collect())
+                    (name.clone(), rules.cloned().collect::<Vec<String>>())
                 })
+                .filter(|(_, rules)| !rules.is_empty())
                 .collect::<std::collections::BTreeMap<_, Vec<String>>>()
         });
         let mut fields: Vec<Field> = self

@@ -186,3 +186,96 @@ fn relation_cells() {
                          {"label": "Blue", "href": "/tags/2"}], "more": 3})
     );
 }
+
+#[test]
+fn a_hidden_filter_is_never_named_by_a_decoration() {
+    let table = Table::new("customers")
+        .endpoint("/_xk/table/customers")
+        .column(Column::badge("segment").decoration(quick("secret_segment")))
+        .column(Column::badge("status").decoration(quick("status")))
+        .filter(Filter::select("secret_segment").option("a", "A").can("x"))
+        .filter(Filter::select("status").option("open", "Open"))
+        .authorize(&|_: &str| false);
+    let json = serde_json::to_value(&table).unwrap().to_string();
+    assert!(!json.contains("secret_segment"), "{json}");
+    assert!(json.contains(r#""filter":"status""#), "{json}");
+}
+
+#[test]
+fn cell_names_are_unique_across_stack_children() {
+    let table = Table::new("items")
+        .endpoint("/_xk/table/items")
+        .column(Column::text("cost").can("items.cost"))
+        .column(Column::stack(
+            "who",
+            [Column::text("name"), Column::text("cost")],
+        ))
+        .authorize(&|_: &str| false);
+    assert!(serde_json::to_value(&table).is_err());
+    for child in [
+        Column::checkbox("pick"),
+        Column::stack("inner", [Column::text("x")]),
+    ] {
+        let stack = Column::stack("who", [Column::text("name"), child]);
+        assert!(serde_json::to_value(&stack).is_err());
+    }
+}
+
+#[test]
+fn related_links_need_a_plain_page_path_and_never_name_hidden_filters() {
+    let table = orders()
+        .filter(
+            Filter::select("region")
+                .option("eu", "EU")
+                .default_value(FilterValue::Scalar("eu".into()))
+                .can("orders.region"),
+        )
+        .authorize(&|_: &str| false);
+    let link = |page: &str| {
+        table
+            .related_href(&LocalHref::new(page), "customer", 7)
+            .unwrap()
+            .map(|href| href.as_str().to_owned())
+    };
+    let plain = link("/orders").unwrap();
+    assert!(!plain.contains("region"), "{plain}");
+    for bad in [
+        "/orders?tab=open",
+        "/orders#x",
+        "https://evil.example/orders",
+    ] {
+        assert_eq!(link(bad), None, "{bad}");
+    }
+}
+
+#[test]
+fn a_quick_filter_value_the_filter_refuses_is_dropped() {
+    let table = Table::new("customers")
+        .endpoint("/_xk/table/customers")
+        .column(Column::badge("status").decoration(quick("status")))
+        .filter(Filter::select("status").option("open", "Open"));
+    let sent = |cell: Cell| {
+        table
+            .visible_data(&data(vec![("status", cell)]))
+            .unwrap()
+            .rows[0]
+            .cells["status"]
+            .filter
+            .is_some()
+    };
+    assert!(sent(Cell::new("Open").quick_filter("status", "open")));
+    assert!(!sent(Cell::new("Closed").quick_filter("status", "closed")));
+}
+
+#[test]
+fn a_palette_request_debug_shows_no_term() {
+    let request =
+        xitekit_core::PaletteRequest::parse("q=ada%40example.com&module=people&cursor=abc", 2)
+            .unwrap();
+    let text = format!("{request:?}");
+    assert!(text.contains("people"), "{text}");
+    assert!(
+        !text.contains("ada@example.com") && !text.contains("abc"),
+        "{text}"
+    );
+}

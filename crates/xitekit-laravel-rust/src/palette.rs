@@ -134,7 +134,10 @@ fn associated_data(module: &str, q: &str) -> Vec<u8> {
 ///    so is any call while `settings` turns search off.
 ///
 /// Authorize the palette first (`403` when the actor may not use it) and throttle per actor.
-/// `actor` is the authenticated user's id (`"admin:7"` with several guards). Then search only
+/// `actor` is the authenticated user's id (`"admin:7"` with several guards). Paging needs the
+/// per-login secret, minted at sign-in by [`crate::signed_in`] or
+/// [`crate::revoke_locked_states`]: route every sign-in (remember-me and two-factor
+/// completions included) through one of them, or modules answer their first page only. Then search only
 /// modules the actor may open, inside the actor's scope, matching only values the actor sees
 /// unmasked, and answer with [`PaletteSearch::answer`]. `X-Inertia` is refused because the
 /// call is plain JSON and an Inertia visit cannot take a bare JSON answer.

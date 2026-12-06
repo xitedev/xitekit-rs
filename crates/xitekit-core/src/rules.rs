@@ -86,6 +86,18 @@ pub fn is_client_rule(rule: &str) -> bool {
     ) && client_rule_problem(rule).is_none()
 }
 
+/// `skip_serializing_if` for a field's `rules`: nothing would be sent and nothing must fail.
+#[allow(clippy::ref_option)]
+pub(crate) fn sends_no_rule(rules: &Option<Vec<String>>) -> bool {
+    // An empty list stays as written; a list whose every rule is left out is omitted.
+    rules.as_ref().is_none_or(|rules| {
+        !rules.is_empty()
+            && rules
+                .iter()
+                .all(|rule| !is_client_rule(rule) && client_rule_problem(rule).is_none())
+    })
+}
+
 /// `serialize_with` for a field's `rules`.
 #[allow(clippy::ref_option)]
 pub(crate) fn checked_rules<S: serde::Serializer>(

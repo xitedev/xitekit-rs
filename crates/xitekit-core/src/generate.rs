@@ -6,7 +6,7 @@ use serde_json::{Map, Value};
 
 use crate::common::Key;
 use crate::validate::{ValidateRefusal, values_as_saved, writes};
-use crate::{Field, FieldType, Form, FormPreset, InputType};
+use crate::{Field, FieldType, Form, InputType};
 
 /// Most characters of a generated value (`generateResponse.value`).
 pub const MAX_GENERATED_VALUE: usize = 10_000;
@@ -75,17 +75,7 @@ impl GenerateRequest {
     /// `visible_if` conditions resolved as the save resolves them).
     #[must_use]
     pub fn target<'f>(&self, form: &'f Form, name: &str) -> Option<&'f Field> {
-        let guest_form = form.preset.is_some_and(|preset| {
-            matches!(
-                preset,
-                FormPreset::Login
-                    | FormPreset::Register
-                    | FormPreset::Forgot
-                    | FormPreset::Reset
-                    | FormPreset::Verify
-                    | FormPreset::Twofactor
-            )
-        });
+        let guest_form = form.is_auth_preset();
         if guest_form {
             return None;
         }

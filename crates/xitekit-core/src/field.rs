@@ -270,7 +270,7 @@ pub struct Field {
     /// see [`client_rule_problem`](crate::client_rule_problem)).
     #[serde(
         default,
-        skip_serializing_if = "Option::is_none",
+        skip_serializing_if = "crate::rules::sends_no_rule",
         serialize_with = "crate::rules::checked_rules"
     )]
     pub rules: Option<Vec<String>>,

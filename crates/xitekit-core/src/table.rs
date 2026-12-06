@@ -644,6 +644,7 @@ impl Table {
             for (name, cell) in &mut row.cells {
                 if cell.filter.as_ref().is_some_and(|filter| {
                     !quick_filters.contains(&(name.clone(), filter.name.clone()))
+                        || !self.filter_accepts(&filter.name, &filter.value)
                 }) {
                     cell.filter = None;
                 }
@@ -722,6 +723,50 @@ impl Table {
 }
 
 impl Table {
+    /// Whether the declared filter `name` takes `value` (a `cell.filter` value, D90 item 5).
+    fn filter_accepts(&self, name: &str, value: &serde_json::Value) -> bool {
+        let key = match value {
+            serde_json::Value::String(text) => Key::Str(text.clone()),
+            serde_json::Value::Number(number) => match number.as_i64() {
+                Some(int) => Key::from(int),
+                None => return false,
+            },
+            _ => return false,
+        };
+        self.filters
+            .iter()
+            .flatten()
+            .find(|declared| declared.name == name)
+            .is_some_and(|declared| declared.accepts(&key))
+    }
+}
+
+/// Drops the `quick_filter` decorations of an unmasked column (and of its stack children)
+/// that do not name a filter the cells may apply (D90): a decoration never names a filter the
+/// actor is not sent. A masked column keeps its decoration and fails as before.
+fn strip_quick_filters(column: &mut Column, allowed: &BTreeSet<(String, String)>) {
+    if let Some(children) = &mut column.columns {
+        for child in children {
+            strip_quick_filters(child, allowed);
+        }
+    }
+    if column.is_masked() {
+        return;
+    }
+    if let Some(decorations) = &mut column.decorations {
+        decorations.retain(|decoration| match decoration {
+            Decoration::QuickFilter { filter } => {
+                allowed.contains(&(column.name.clone(), filter.clone()))
+            }
+            _ => true,
+        });
+        if decorations.is_empty() {
+            column.decorations = None;
+        }
+    }
+}
+
+impl Table {
     /// `(cell name, filter name)` pairs a cell may carry as `cell.filter` (D90 item 5): the
     /// column (or stack child) is visible, not masked, has a `quick_filter` decoration naming
     /// the filter, and the table sends that filter, which is neither a range nor a `boolean`.
@@ -765,7 +810,8 @@ impl Table {
     /// table as built and authorized for the actor, and only when the actor may open that
     /// page; the link never depends on whether related rows exist.
     ///
-    /// `None` when the table does not send `filter` to this actor, the filter is a range or
+    /// `page` is the related page's path, without a query or fragment (`None` otherwise).
+    /// `None` also when the table does not send `filter` to this actor, the filter is a range or
     /// `boolean` filter, or `key` is not a valid value of it (a select without that option, a
     /// number filter with a string key).
     ///
@@ -798,7 +844,12 @@ impl Table {
         filter: &str,
         key: impl Into<Key>,
     ) -> Result<Option<LocalHref>, UnresolvedPermission> {
+        let plain_page = crate::common::check_local_href(page.as_str()).is_ok()
+            && !page.as_str().contains(['?', '#']);
         let sent = self.sent()?;
+        if !plain_page {
+            return Ok(None);
+        }
         let key = key.into();
         let Some(target) = self
             .filters
@@ -870,6 +921,20 @@ impl Table {
             return Some(format!(
                 "table `{id}` has no visible column; `columns` needs at least one"
             ));
+        }
+        // D90 item 2: a cell name names one column, visible or not, stack children included,
+        // so a hidden column's cell cannot ride on a visible stack child of the same name.
+        let mut names = BTreeSet::new();
+        let mut pending: Vec<&Column> = self.columns.iter().collect();
+        while let Some(column) = pending.pop() {
+            if !names.insert(column.name.as_str()) {
+                return Some(format!(
+                    "table `{id}`: column name `{}` is used twice (cell names are unique, \
+                     stack children included)",
+                    column.name
+                ));
+            }
+            pending.extend(column.columns.iter().flatten());
         }
         if !is_endpoint(&self.endpoint) {
             return Some(format!(
@@ -1252,6 +1317,7 @@ impl Serialize for Table {
         if let Some(key) = self.secret_sort_key(&sent, sort.as_ref()) {
             return Err(S::Error::custom(crate::secret::refused("sort key", &key)));
         }
+        let quick_filters = self.quick_filters(&sent).map_err(S::Error::custom)?;
         // A visible column never names a hidden one in `dependsOnSensitive` (§6a.2), and is
         // `filterable` only while its filter is sent.
         let columns: Vec<Column> = self
@@ -1274,6 +1340,7 @@ impl Serialize for Table {
                 {
                     column.filterable = None;
                 }
+                strip_quick_filters(&mut column, &quick_filters);
                 column
             })
             .collect();

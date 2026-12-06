@@ -24,7 +24,7 @@
   `NotificationsChanged`.
 - D84 only vocabulary client rules are sent (`is_client_rule`); revealing rules fail, malformed
   vocabulary parameters fail.
-- D80 `Table::create_form` / `edit_form` are `#[deprecated]` (use modal commands).
+- D80 the `Table::create_form` / `edit_form` fields are `#[deprecated]` (use modal commands).
 - `SharedProps` leaves out `user_menu`, `palette` and `brand.version` unless signed in on an
   `app` layout; `NotificationSettings.channel` is checked.
 - Field `generator` checked (name pattern, `text` only).

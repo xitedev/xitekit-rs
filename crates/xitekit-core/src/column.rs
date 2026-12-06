@@ -538,6 +538,21 @@ impl Column {
         {
             return Some("a stack needs child `columns`".into());
         }
+        // D90 item 2: a stack draws text, badge, relation, media, link and component children.
+        if let Some(child) = self.columns.iter().flatten().find(|child| {
+            matches!(
+                child.column_type,
+                ColumnType::Actions
+                    | ColumnType::Checkbox
+                    | ColumnType::DragHandle
+                    | ColumnType::Stack
+            )
+        }) {
+            return Some(format!(
+                "a stack child cannot be a {} column (D90)",
+                child.column_type.as_str()
+            ));
+        }
         match (&self.component, self.column_type) {
             (None, ColumnType::Component) => Some("a component column needs `component`".into()),
             (Some(name), _) if !crate::common::is_component_name(name) => Some(format!(

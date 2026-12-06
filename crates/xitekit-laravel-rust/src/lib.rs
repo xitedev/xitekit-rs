@@ -813,7 +813,8 @@ where
 }
 
 /// A generate call whose record the actor's scope reached ([`generate_request`]). Its `Debug`
-/// shows the request without values (bodies are never logged, D81).
+/// shows the request without values (bodies are never logged, D81), and the record's own
+/// `Debug`: do not log it when the record holds secrets.
 #[derive(Debug, Clone)]
 #[must_use]
 pub struct Generation<R> {

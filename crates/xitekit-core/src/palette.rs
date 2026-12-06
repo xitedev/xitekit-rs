@@ -112,8 +112,9 @@ pub fn is_palette_cursor(cursor: &str) -> bool {
 }
 
 /// The decoded query of `GET /_xk/palette` (`paletteRequest`, D79): the trimmed term and, for
-/// the next page of one module, the module and its cursor (both or neither).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// the next page of one module, the module and its cursor (both or neither). Its `Debug`
+/// shows neither the term nor the cursor (`q` may hold personal data).
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
     rename_all = "camelCase",
     deny_unknown_fields,
@@ -449,5 +450,15 @@ impl Serialize for PaletteResponse {
             modules: Vec<&'a PaletteModule>,
         }
         Wire { modules: sent }.serialize(serializer)
+    }
+}
+
+impl std::fmt::Debug for PaletteRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PaletteRequest")
+            .field("q", &"<redacted>")
+            .field("module", &self.module)
+            .field("cursor", &self.cursor.as_ref().map(|_| "<redacted>"))
+            .finish()
     }
 }

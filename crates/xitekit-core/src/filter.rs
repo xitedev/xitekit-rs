@@ -563,17 +563,13 @@ impl Filter {
     /// filters a D90 quick filter or related-table link may set.
     #[must_use]
     pub fn takes_one_value(&self) -> bool {
-        self.state != Some(FilterState::Range)
-            && !matches!(
-                self.filter_type,
-                FilterType::Boolean | FilterType::DateRange | FilterType::NumberRange
-            )
+        self.shape() != FilterShape::Range && self.filter_type != FilterType::Boolean
     }
 
     /// Whether the filter takes a list (`filter[name][]=`).
     #[must_use]
     pub fn takes_list(&self) -> bool {
-        self.multiple == Some(true) || self.state == Some(FilterState::List)
+        self.shape() == FilterShape::List
     }
 
     /// Whether `key` is a valid value of this filter as the query string would carry it.
