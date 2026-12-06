@@ -125,8 +125,9 @@ pub use scope::{
     options_answer, reach, reach_all, reach_param, reach_present, reach_selected, selected,
 };
 pub use security::{
-    DEFAULT_CSP, DEFAULT_HSTS, DEFAULT_PERMISSIONS_POLICY, SecurityHeaders, UNTRUSTED_FILE_CSP,
-    signed_in, signed_out, untrusted_file,
+    DEFAULT_CSP, DEFAULT_HSTS, DEFAULT_PERMISSIONS_POLICY, DEFAULT_STATIC_CACHE_CONTROL,
+    DEFAULT_STATIC_PATHS, SecurityHeaders, UNTRUSTED_FILE_CSP, signed_in, signed_out,
+    untrusted_file,
 };
 pub use upload::{
     MAX_PENDING_UPLOADS, PendingUpload, ResolvedFile, UPLOAD_DIRECTORY, UPLOAD_PARTS_MESSAGE,

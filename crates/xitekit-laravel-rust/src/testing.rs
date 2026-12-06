@@ -394,7 +394,8 @@ const VOLATILE_HEADERS: &[&str] = &["date", "x-request-id", "x-trace-id"];
 
 /// Assert that two responses are the same answer: status, body byte for byte, and every header
 /// (names and values) except the clock and request ids; `set-cookie` is compared by cookie
-/// names only, since session ids differ per request. Use it to show that a key outside the
+/// names only, since session ids differ per request. The per-response CSP nonce of
+/// [`SecurityHeaders`](crate::SecurityHeaders) is masked in the headers and the body first. Use it to show that a key outside the
 /// actor's scope is answered exactly as a key that does not exist (XIT-158).
 ///
 /// # Panics
@@ -407,19 +408,35 @@ pub fn assert_same_answer(denied: &TestResponse, unknown: &TestResponse) {
         unknown.status(),
         "out of scope and unknown answer different statuses"
     );
+    let (denied_nonce, unknown_nonce) = (csp_nonce(denied), csp_nonce(unknown));
     assert_eq!(
-        denied.text(),
-        unknown.text(),
+        masked(&denied.text(), denied_nonce.as_deref()),
+        masked(&unknown.text(), unknown_nonce.as_deref()),
         "out of scope and unknown answer different bodies"
     );
     assert_eq!(
-        comparable_headers(denied),
-        comparable_headers(unknown),
+        comparable_headers(denied, denied_nonce.as_deref()),
+        comparable_headers(unknown, unknown_nonce.as_deref()),
         "out of scope and unknown answer different headers"
     );
 }
 
-fn comparable_headers(response: &TestResponse) -> Vec<(String, String)> {
+/// The nonce of the response's `Content-Security-Policy` (`'nonce-<value>'`).
+fn csp_nonce(response: &TestResponse) -> Option<String> {
+    let policy = response.header("content-security-policy")?;
+    let (_, rest) = policy.split_once("'nonce-")?;
+    let (nonce, _) = rest.split_once('\'')?;
+    (!nonce.is_empty()).then(|| nonce.to_owned())
+}
+
+fn masked(text: &str, nonce: Option<&str>) -> String {
+    match nonce {
+        Some(nonce) => text.replace(nonce, "{nonce}"),
+        None => text.to_owned(),
+    }
+}
+
+fn comparable_headers(response: &TestResponse, nonce: Option<&str>) -> Vec<(String, String)> {
     let mut headers: Vec<(String, String)> = response
         .headers()
         .iter()
@@ -429,7 +446,7 @@ fn comparable_headers(response: &TestResponse) -> Vec<(String, String)> {
             let value = if name == "set-cookie" {
                 value.split('=').next().unwrap_or_default().to_owned()
             } else {
-                value
+                masked(&value, nonce)
             };
             (name.as_str().to_owned(), value)
         })
