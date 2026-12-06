@@ -48,6 +48,7 @@ use crate::access::{Gate, Gated, Permissions, gate_builders};
 use crate::common::{LocalHref, Media, is_color_token, is_component_name, is_identifier};
 use crate::dashboard::{Widget, WidgetKind, authorize_widget};
 use crate::detail::{DetailItem, DetailSection, InvalidDetail, check_label, check_plain, invalid};
+use crate::upload::is_upload_mime;
 
 /// Most entries an activity block sends; later visible entries are dropped (link the full
 /// history with [`ActivityBlock::href`]).
@@ -183,6 +184,7 @@ impl DetailBlock {
                 (!items.is_empty()).then_some(SentBlock::Fields(block, items))
             }
             Self::Widget(widget) => {
+                widget.check().map_err(|error| invalid(error.0))?;
                 let empty_chart = matches!(
                     &widget.kind,
                     WidgetKind::Chart(chart) if matches!(
@@ -196,17 +198,16 @@ impl DetailBlock {
             Self::Activity(block) => {
                 let mut entries = Vec::new();
                 for entry in &block.items {
-                    if entries.len() == MAX_ACTIVITY_ENTRIES {
-                        break;
-                    }
                     if entry
                         .gate
                         .check()
                         .map_err(|error| invalid(error.to_string()))?
                     {
+                        entry.check(&block.id)?;
                         entries.push(entry);
                     }
                 }
+                entries.truncate(MAX_ACTIVITY_ENTRIES);
                 (!entries.is_empty()).then_some(SentBlock::Activity(block, entries))
             }
             Self::Component(block) => Some(SentBlock::Component(block)),
@@ -342,6 +343,16 @@ fn check_head(
         check_label(&format!("{what} `{id}` title"), title)?;
     }
     check_plain(&format!("{what} `{id}` description"), description)
+}
+
+/// A prop key that looks like a secret ([`crate::looks_secret`]) or names a handle, a cookie
+/// or a signature, which [`crate::looks_secret`] leaves to other checks.
+fn is_secret_prop(key: &str) -> bool {
+    let lower = key.to_ascii_lowercase();
+    crate::looks_secret(key)
+        || ["handle", "cookie", "signature"]
+            .iter()
+            .any(|word| lower.contains(word))
 }
 
 /// `common.schema.json#/$defs/icon`: `^[a-z0-9]+([:-][a-z0-9]+)*$`, at most 128 characters.
@@ -511,6 +522,17 @@ impl MediaBlock {
         }
         let mut ids = BTreeSet::new();
         for media in &self.items {
+            check_plain(
+                &format!("media block `{}` file name", self.id),
+                media.name.as_ref(),
+            )?;
+            if let Some(mime) = media.mime.as_deref().filter(|mime| !is_upload_mime(mime)) {
+                return Err(invalid(format!(
+                    "media block `{}`: `{}` is not a MIME type",
+                    self.id,
+                    mime.escape_debug()
+                )));
+            }
             if !ids.insert(&media.id) {
                 return Err(invalid(format!(
                     "media block `{}`: duplicate media id {}",
@@ -779,38 +801,49 @@ impl ComponentBlock {
         self
     }
 
-    /// The prop key `key` only looks like a secret (such as `token_count`): send it.
+    /// The prop at `path` only looks like a secret (such as `token_count`, or
+    /// `usage.token_count` inside an object; array items are not part of the path): send it.
+    /// Only that path is cleared, never the same key elsewhere in the props.
     #[must_use]
-    pub fn not_secret(mut self, key: impl Into<String>) -> Self {
-        self.not_secret.insert(key.into());
+    pub fn not_secret(mut self, path: impl Into<String>) -> Self {
+        self.not_secret.insert(path.into());
         self
     }
 
-    /// A prop key, at any depth, that looks like a secret and is not cleared (XIT-154).
-    pub(crate) fn secret_key(&self) -> Option<&str> {
-        fn find<'a>(value: &'a serde_json::Value, cleared: &BTreeSet<String>) -> Option<&'a str> {
+    /// The path of a prop key that looks like a secret or a handle and is not cleared
+    /// (XIT-154; D77: props carry no secret, handle or token).
+    pub(crate) fn secret_key(&self) -> Option<String> {
+        fn find(
+            map: &serde_json::Map<String, serde_json::Value>,
+            prefix: &str,
+            cleared: &BTreeSet<String>,
+        ) -> Option<String> {
+            map.iter().find_map(|(key, value)| {
+                let path = if prefix.is_empty() {
+                    key.clone()
+                } else {
+                    format!("{prefix}.{key}")
+                };
+                if is_secret_prop(key) && !cleared.contains(&path) {
+                    return Some(path);
+                }
+                walk(value, &path, cleared)
+            })
+        }
+        fn walk(
+            value: &serde_json::Value,
+            path: &str,
+            cleared: &BTreeSet<String>,
+        ) -> Option<String> {
             match value {
-                serde_json::Value::Object(map) => map.iter().find_map(|(key, value)| {
-                    if crate::looks_secret(key) && !cleared.contains(key) {
-                        Some(key.as_str())
-                    } else {
-                        find(value, cleared)
-                    }
-                }),
+                serde_json::Value::Object(map) => find(map, path, cleared),
                 serde_json::Value::Array(items) => {
-                    items.iter().find_map(|item| find(item, cleared))
+                    items.iter().find_map(|item| walk(item, path, cleared))
                 }
                 _ => None,
             }
         }
-        let props = self.props.as_ref()?;
-        props.iter().find_map(|(key, value)| {
-            if crate::looks_secret(key) && !self.not_secret.contains(key) {
-                Some(key.as_str())
-            } else {
-                find(value, &self.not_secret)
-            }
-        })
+        find(self.props.as_ref()?, "", &self.not_secret)
     }
 
     fn check(&self) -> Result<(), InvalidDetail> {
@@ -828,7 +861,9 @@ impl ComponentBlock {
             )));
         }
         if let Some(props) = &self.props {
-            crate::number::check_json(&serde_json::Value::Object(props.clone()))
+            props
+                .values()
+                .try_for_each(crate::number::check_json)
                 .map_err(|error| invalid(format!("component block `{}`: {error}", self.id)))?;
         }
         Ok(())
@@ -897,10 +932,8 @@ struct ComponentOut<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     span: Option<u8>,
     component: &'a str,
-    #[serde(
-        skip_serializing_if = "Option::is_none",
-        serialize_with = "crate::number::checked"
-    )]
+    // Checked by `ComponentBlock::check` before it goes out.
+    #[serde(skip_serializing_if = "Option::is_none")]
     props: Option<&'a serde_json::Map<String, serde_json::Value>>,
 }
 
@@ -971,6 +1004,25 @@ impl<'de> Deserialize<'de> for DetailBlock {
         }
 
         let mut map = serde_json::Map::deserialize(deserializer)?;
+        // No block key is nullable but a typed stat's `value` (checked by `Widget`).
+        if let Some((key, _)) = map
+            .iter()
+            .find(|(key, value)| value.is_null() && key.as_str() != "value")
+        {
+            return Err(D::Error::custom(format!(
+                "block key `{key}` may not be null"
+            )));
+        }
+        if let Some(serde_json::Value::Array(items)) = map.get("items")
+            && map.get("type").and_then(serde_json::Value::as_str) == Some("activity")
+            && items.iter().any(|entry| {
+                entry
+                    .as_object()
+                    .is_some_and(|entry| entry.values().any(serde_json::Value::is_null))
+            })
+        {
+            return Err(D::Error::custom("an activity entry key may not be null"));
+        }
         let block_type = match map.get("type") {
             Some(serde_json::Value::String(block_type)) => block_type.clone(),
             Some(_) => return Err(D::Error::custom("block `type` is not a string")),

@@ -39,6 +39,17 @@ fn ids(json: &Value) -> Vec<&str> {
         .collect()
 }
 
+fn orders_table() -> Table {
+    Table::new("orders").column(Column::text("number"))
+}
+
+fn orders_data() -> TableData {
+    TableData::new(
+        vec![Row::new(1).cell("number", Cell::new("A-1"))],
+        TableMeta::paginate(1, 25, 1),
+    )
+}
+
 fn props(value: Value) -> Map<String, Value> {
     value.as_object().unwrap().clone()
 }
@@ -235,10 +246,30 @@ fn component_props_carry_no_secret_and_only_safe_numbers() {
     valid(
         detail().block(
             ComponentBlock::new("widget", "TokenUsage")
-                .props(props(json!({"token_count": 12})))
-                .not_secret("token_count"),
+                .props(props(
+                    json!({"token_count": 12, "usage": {"token_count": 3}}),
+                ))
+                .not_secret("token_count")
+                .not_secret("usage.token_count"),
         ),
     );
+    // A clearance covers its path only, never the same key elsewhere.
+    assert!(
+        sent(
+            detail().block(
+                ComponentBlock::new("widget", "TokenUsage")
+                    .props(props(json!({"token": "a", "nested": [{"token": "b"}]})))
+                    .not_secret("token"),
+            )
+        )
+        .is_err()
+    );
+    // No handle, cookie or signature in props (D77 item 6).
+    for key in ["uploadHandle", "session_cookie", "signature"] {
+        let mut map = Map::new();
+        map.insert(key.to_owned(), json!("x"));
+        assert!(sent(block(Value::Object(map))).is_err(), "{key}");
+    }
     assert!(sent(detail().block(ComponentBlock::new("widget", "priceSparkline"))).is_err());
 }
 
@@ -257,6 +288,9 @@ fn the_block_rules_are_checked_when_sent() {
         detail()
             .block(FieldsBlock::new("a").item(item("x")))
             .block(Widget::stat("a", "A", 1)),
+        detail()
+            .block(Widget::table("one", orders_table(), orders_data()))
+            .block(Widget::table("two", orders_table(), orders_data())),
         detail()
             .block(MediaBlock::new("a").item(media(1)))
             .block(ActivityBlock::new("a").entry(ActivityEntry::new("2026-12-01T09:00:00Z", "x"))),
@@ -286,6 +320,16 @@ fn the_block_rules_are_checked_when_sent() {
         // Media ids unique within a block, URLs checked.
         detail().block(MediaBlock::new("a").item(media(1)).item(media(1))),
         detail().block(MediaBlock::new("a").item(Media::new(1, "javascript:alert(1)"))),
+        detail().block(MediaBlock::new("a").item({
+            let mut file = media(1);
+            file.mime = Some("IMAGE/PNG <x>".to_owned());
+            file
+        })),
+        detail().block(MediaBlock::new("a").item({
+            let mut file = media(1);
+            file.name = Some("x".repeat(4001));
+            file
+        })),
         // Activity entries.
         detail().block(
             ActivityBlock::new("a").entry(ActivityEntry::new("2026-12-01T09:00:00+02:00", "x")),
@@ -331,6 +375,39 @@ fn an_activity_block_sends_at_most_a_hundred_visible_entries() {
     let items = json["blocks"][0]["items"].as_array().unwrap();
     assert_eq!(items.len(), MAX_ACTIVITY_ENTRIES);
     assert_eq!(items[0]["text"], "Entry 1", "hidden entries do not count");
+
+    // Entries past the cap are still checked: an unresolved `.can` fails the render.
+    let late = (0..120).fold(ActivityBlock::new("history"), |block, n| {
+        let entry = entry(n);
+        block.entry(if n == 110 { entry.can("x") } else { entry })
+    });
+    assert!(sent(detail().block(late)).is_err());
+}
+
+#[test]
+fn a_status_the_actor_may_not_see_is_absent() {
+    let page = || {
+        detail()
+            .status(Badge::new("Blocked").color("danger"))
+            .status_can("items.risk")
+            .block(FieldsBlock::new("a").item(item("x")))
+    };
+    assert!(
+        sent(page()).is_err(),
+        "an unresolved status permission is refused"
+    );
+    let json = valid(page().authorize(NONE));
+    assert!(json.get("status").is_none());
+    assert!(!json.to_string().contains("Blocked"));
+    let json = valid(page().authorize(&["items.risk"][..]));
+    assert_eq!(json["status"]["text"], "Blocked");
+    let hidden = valid(
+        detail()
+            .status(Badge::new("Draft"))
+            .status_visible_if(false)
+            .block(FieldsBlock::new("a").item(item("x"))),
+    );
+    assert!(hidden.get("status").is_none());
 }
 
 #[test]
@@ -389,7 +466,64 @@ fn a_blocks_page_reads_back_as_sent() {
     let mut unknown = json.clone();
     unknown["blocks"][0]["type"] = json!("list");
     assert!(serde_json::from_value::<Detail>(unknown).is_err());
-    let mut both = json;
+    let mut both = json.clone();
     both["sections"] = json!([]);
     assert!(serde_json::from_value::<Detail>(both).is_err());
+
+    // No key is nullable, so `null` never stands in for an absent key or picks a layout.
+    for (path, value) in [
+        ("/sections", json!(null)),
+        ("/meta", json!(null)),
+        ("/status", json!(null)),
+        ("/blocks/0/span", json!(null)),
+        ("/blocks/0/title", json!(null)),
+    ] {
+        let mut read = json.clone();
+        let (parent, key) = path.rsplit_once('/').unwrap();
+        read.pointer_mut(if parent.is_empty() { "" } else { parent })
+            .unwrap()
+            .as_object_mut()
+            .unwrap()
+            .insert(key.to_owned(), value);
+        assert!(serde_json::from_value::<Detail>(read).is_err(), "{path}");
+    }
+    let mut actor = json.clone();
+    let history = actor["blocks"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|block| block["type"] == "activity")
+        .unwrap();
+    history["items"][0]["actor"] = json!(null);
+    assert!(serde_json::from_value::<Detail>(actor).is_err());
+
+    let mut long = json.clone();
+    let history = long["blocks"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|block| block["type"] == "activity")
+        .unwrap();
+    let entry = history["items"][0].clone();
+    history["items"] = Value::Array(vec![entry; 101]);
+    assert!(
+        serde_json::from_value::<Detail>(long).is_err(),
+        "101 entries"
+    );
+
+    let mut many = json;
+    let block = json!({"type": "stat", "id": "s0", "label": "S", "value": 1});
+    many["blocks"] = Value::Array(
+        (0..101)
+            .map(|n| {
+                let mut block = block.clone();
+                block["id"] = json!(format!("s{n}"));
+                block
+            })
+            .collect(),
+    );
+    assert!(
+        serde_json::from_value::<Detail>(many).is_err(),
+        "101 blocks"
+    );
 }

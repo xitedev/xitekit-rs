@@ -341,8 +341,10 @@ pub struct Detail {
     pub back: Option<Back>,
     /// Breadcrumbs.
     pub breadcrumbs: Option<Vec<Breadcrumb>>,
-    /// The record's status under the title (D77). Set it only when the actor may see it.
+    /// The record's status under the title (D77); gate it with
+    /// [`status_can`](Self::status_can) or [`status_visible_if`](Self::status_visible_if).
     pub status: Option<Badge>,
+    status_gate: Gate,
     /// Key facts under the title (D77): at most six visible, without `span`; left out when the
     /// actor may see none.
     pub meta: Vec<DetailItem>,
@@ -380,6 +382,7 @@ impl Detail {
             back: None,
             breadcrumbs: None,
             status: None,
+            status_gate: Gate::default(),
             meta: Vec::new(),
             sections: Vec::new(),
             blocks: None,
@@ -417,11 +420,25 @@ impl Detail {
         self
     }
 
-    /// The record's status as a badge under the title (D77). A status the actor may not see is
-    /// not set.
+    /// The record's status as a badge under the title (D77).
     #[must_use]
     pub fn status(mut self, status: Badge) -> Self {
         self.status = Some(status);
+        self
+    }
+
+    /// Send the status only when the actor holds `permission` (resolved by
+    /// [`authorize`](Self::authorize)); otherwise it is absent.
+    #[must_use]
+    pub fn status_can(mut self, permission: impl Into<String>) -> Self {
+        self.status_gate.require(permission);
+        self
+    }
+
+    /// Send the status only when `visible` is true; otherwise it is absent.
+    #[must_use]
+    pub fn status_visible_if(mut self, visible: bool) -> Self {
+        self.status_gate.visible_if(visible);
         self
     }
 
@@ -518,6 +535,7 @@ impl Detail {
     /// tables).
     #[must_use]
     pub fn authorize<P: Permissions + ?Sized>(mut self, permissions: &P) -> Self {
+        self.status_gate.authorize(permissions);
         for item in self.meta.iter_mut().chain(
             self.sections
                 .iter_mut()
@@ -762,10 +780,14 @@ impl Serialize for Detail {
             {
                 return Err(S::Error::custom(crate::secret::refused(
                     "component block prop",
-                    key,
+                    &key,
                 )));
             }
         }
+        let status = match &self.status {
+            Some(status) if self.status_gate.check().map_err(S::Error::custom)? => Some(status),
+            _ => None,
+        };
         let mut buttons = None;
         if let Some(all) = &self.buttons {
             let mut sent = Vec::new();
@@ -813,7 +835,7 @@ impl Serialize for Detail {
             model: &self.model,
             back: self.back.as_ref(),
             breadcrumbs: self.breadcrumbs.as_ref(),
-            status: self.status.as_ref(),
+            status,
             meta: sent.meta.as_deref(),
             sections,
             blocks: sent.blocks.as_deref(),
@@ -859,7 +881,15 @@ struct DetailWire {
 
 impl<'de> Deserialize<'de> for Detail {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let wire = DetailWire::deserialize(deserializer)?;
+        // No detail key is nullable: the layout is decided by which keys are present.
+        let map = serde_json::Map::deserialize(deserializer)?;
+        if let Some((key, _)) = map.iter().find(|(_, value)| value.is_null()) {
+            return Err(D::Error::custom(format!(
+                "detail key `{key}` may not be null"
+            )));
+        }
+        let wire =
+            DetailWire::deserialize(serde_json::Value::Object(map)).map_err(D::Error::custom)?;
         let sections = match (&wire.blocks, wire.sections) {
             (Some(_), Some(_)) => {
                 return Err(D::Error::custom(
@@ -886,6 +916,7 @@ impl<'de> Deserialize<'de> for Detail {
             back: wire.back,
             breadcrumbs: wire.breadcrumbs,
             status: wire.status,
+            status_gate: Gate::default(),
             meta: wire.meta.unwrap_or_default(),
             sections,
             blocks: wire.blocks,

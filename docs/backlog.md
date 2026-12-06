@@ -1185,9 +1185,10 @@ as `widgets` below the sections.
    data) left out; meta left out when none is visible; at most 100 visible entries sent.
 3. Rules of `check:schema` (`detailProblems`) checked on send and read; reading rejects every
    vendored invalid D77 fixture and round-trips the valid ones.
-4. Secure defaults: secret-looking component prop keys refused at any depth (`not_secret`
-   clears one); safe numbers in props; `revealable_item` limits reveal targets to sent masked
-   items.
+4. Secure defaults: secret-, handle-, cookie- or signature-looking component prop keys
+   refused at any depth (`not_secret(path)` clears one path); safe numbers in props; media
+   `mime` and `name` checked; `status_can` / `status_visible_if` gate the status;
+   `revealable_item` limits reveal targets to sent masked items; no `null` keys on read.
 5. Demo item page on blocks; tests for absence (every block type), nested table columns, props,
    page rules, entry cap, reveal targets, round-trip.
 
@@ -1196,5 +1197,4 @@ as `widgets` below the sections.
 - Activity paging inside the block (spec open question 28).
 - Machine checks that activity text names no hidden value: the builder cannot know; it is an
   application duty, stated in the docs (spec `docs/security.md`, D77 item 6).
-- `status` has no gate of its own: set it only when the actor may see it.
 

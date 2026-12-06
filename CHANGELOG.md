@@ -9,8 +9,8 @@
   as a block with a `span`), a dashboard `Widget` (stat, table, chart; unchanged), a
   `MediaBlock`, an `ActivityBlock` of `ActivityEntry`s (`href` to the full history) or a
   `ComponentBlock` (registered renderer component, JSON props).
-- Header: `Detail::status(Badge)` and `Detail::meta(DetailItem)` (1 to 6 visible items, no
-  `span`), in both layouts.
+- Header: `Detail::status(Badge)` (gated with `status_can` / `status_visible_if`) and
+  `Detail::meta(DetailItem)` (1 to 6 visible items, no `span`), in both layouts.
 - Access: every block and activity entry gates with `.can(..)` / `.visible_if(..)` and is
   resolved by `Detail::authorize`; a hidden block is absent, and a block with nothing visible
   left (fields without an item, media without a file, activity without an entry, an embedded
@@ -19,9 +19,11 @@
   and table ids, item names unique across meta, sections and fields blocks, spans within
   `grid.cols` and a block's `columns`, unique media ids per block, at most 100 blocks, activity
   instants, icon and color tokens, `localHref` history links.
-- Secure defaults (XIT-154): a component prop key that looks like a secret, at any depth, fails
-  the render unless cleared with `ComponentBlock::not_secret(key)`; props carry safe integers
-  and decimal strings only; secret-looking meta and fields item names are refused unless masked.
+- Secure defaults (XIT-154): a component prop key that looks like a secret or names a handle,
+  cookie or signature, at any depth, fails the render unless its path is cleared with
+  `ComponentBlock::not_secret("usage.token_count")`; props carry safe integers and decimal
+  strings only; media `mime` and `name` are checked; secret-looking meta and fields item names
+  are refused unless masked. Reading refuses `null` for any detail, block or entry key.
 - `Detail::revealable_item(name)`: the masked item a reveal may target, only in `meta`, a
   section or a visible fields block.
 - The vendored D77 fixtures now round-trip (no `DEFERRED` entries left).

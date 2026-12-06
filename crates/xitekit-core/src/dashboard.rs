@@ -1557,7 +1557,7 @@ impl Widget {
         }
     }
 
-    fn check(&self) -> Result<(), InvalidDashboard> {
+    pub(crate) fn check(&self) -> Result<(), InvalidDashboard> {
         check_identifier("widget id", &self.id)?;
         if let Some(misuse) = &self.misuse {
             return Err(invalid(format!("widget `{}`: {misuse}", self.id)));
