@@ -1621,6 +1621,25 @@ async fn the_items_table_sends_its_back_link() {
     support::assert_valid("layout", Some("page"), chrome);
 }
 
+/// XIT-155: the item detail page takes its breadcrumbs from the registry, its own crumb
+/// unlinked.
+#[laravel::test]
+async fn the_item_page_takes_its_breadcrumbs_from_the_registry() {
+    let app = demo();
+    let admin = user(&app, 1).await;
+    let page = inertia_headers(app.get(crate::pages::item_page(1)).acting_as(&admin)).await;
+    page.assert_ok();
+    let schema = &page.json()["props"]["schema"];
+    assert_eq!(
+        schema["breadcrumbs"],
+        json!([
+            {"title": "Dashboard", "href": "/dashboard"},
+            {"title": "Items", "href": crate::pages::ITEMS_PAGE},
+            {"title": schema["title"]}
+        ])
+    );
+}
+
 /// RS-7: the items table's selection, bulk run and reveal. The viewer gets 403 everywhere
 /// (table-level ability first); the admin's selection lives in their session; a run takes the
 /// stored selection only; a reveal is audited, and a refused one returns no value.

@@ -1423,3 +1423,35 @@ async fn filter_options_checks_the_header_and_the_name_itself() {
         .assert_ok()
         .assert_exact_json(json!({"filter": "brand", "search": null, "limit": 5, "cursor": null}));
 }
+
+async fn tag_crumbs(request: Request) -> laravel::Result<Json<Value>> {
+    let mut breadcrumbs = xitekit_core::Breadcrumbs::new();
+    breadcrumbs.define("tag", |trail, params: &xitekit_core::RouteParams| {
+        let tag = params.get("tag").unwrap_or_default();
+        trail
+            .push("Tags", "/tags")
+            .push(tag, format!("/tags/{tag}"));
+    });
+    let params = xitekit_laravel_rust::route_params(&request);
+    Ok(Json(serde_json::to_value(
+        breadcrumbs.trail("tag", &params)?,
+    )?))
+}
+
+/// XIT-155: route-bound breadcrumbs read the matched route's parameters by name.
+#[laravel::test]
+async fn breadcrumbs_read_route_parameters() {
+    let app = test_app(
+        |_| {},
+        |route| {
+            route.get("/tags/{tag}", tag_crumbs);
+        },
+    );
+    app.get("/api/tags/rust")
+        .await
+        .assert_ok()
+        .assert_exact_json(json!([
+            {"title": "Tags", "href": "/tags"},
+            {"title": "rust"}
+        ]));
+}

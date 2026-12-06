@@ -38,6 +38,7 @@
 //! - [`local_page_urls`] (with [`page_url`]) encodes the page `url` into a same-origin
 //!   `localHref` where it can, and [`CheckPageUrl`] answers `404` instead of a xitekit page
 //!   whose `url` still is not one (`docs/laravel-rust-gaps.md`, gap 12).
+//! - [`route_params`] feeds route-bound `xitekit_core::Breadcrumbs` definitions (XIT-155).
 //! - [`SecurityHeaders`] (CSP nonce, `no-store`, framing, HSTS) and [`signed_out`] (clear
 //!   history after sign-out); [`render`] encrypts pages in the history (XIT-154).
 //! - [`WithoutRememberTokens`] lets users without a remember token log out
@@ -123,6 +124,18 @@ pub mod testing;
 
 pub use xitekit_core;
 use xitekit_core::{LocalHref, Page, SharedProps, ValidationError, check_local_href};
+
+/// The matched route's parameters by name, for breadcrumb definitions bound to routes
+/// (`xitekit_core::Breadcrumbs`, XIT-155), as PHP's `tabuna/breadcrumbs` resolves them. Empty
+/// before routing. The values are as the router matched them: untrusted input, which a
+/// definition parses and checks like any other.
+#[must_use]
+pub fn route_params(request: &Request) -> xitekit_core::RouteParams {
+    request
+        .current_route()
+        .map(|route| route.params().iter().cloned().collect())
+        .unwrap_or_default()
+}
 
 /// Name of the shared prop that carries [`SharedProps`].
 pub const SHARED_PROP: &str = "xk";

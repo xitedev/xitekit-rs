@@ -11,12 +11,12 @@ use laravel::rate_limit::{self, Limit};
 use laravel::validation::ValidRequest;
 use xitekit_core::Decimal;
 use xitekit_core::{
-    Back, Breadcrumb, Cell, Column, Command, CommandKind, CommandResponse, CommandScope, Currency,
-    Dashboard, Detail, DetailItem, DetailSection, Field, Filter, FilterEnum, FilterInput, Form,
-    FormPage, FormRef, Key, Mask, Menu, MenuGroup, MenuItem, MenuMethod, Money, Page, PageChrome,
-    Row, SaveResponse, SaveStatus, SavedModel, Scalar, SearchSpec, SortKey, StatContent, StatDelta,
-    StatWidgetResponse, Table, TableData, TableQuery, TableWidgetResponse, TextFormat, Toast,
-    ToastType, Tone, ValidationError, Widget, auth,
+    Back, Breadcrumb, Breadcrumbs, Cell, Column, Command, CommandKind, CommandResponse,
+    CommandScope, Currency, Dashboard, Detail, DetailItem, DetailSection, Field, Filter,
+    FilterEnum, FilterInput, Form, FormPage, FormRef, Key, Mask, Menu, MenuGroup, MenuItem,
+    MenuMethod, Money, Page, Row, SaveResponse, SaveStatus, SavedModel, Scalar, SearchSpec,
+    SortKey, StatContent, StatDelta, StatWidgetResponse, Table, TableData, TableQuery,
+    TableWidgetResponse, TextFormat, Toast, ToastType, Tone, ValidationError, Widget, auth,
 };
 use xitekit_laravel_rust::{
     Answer, ResolvedFile, Uploads, button_request, detail_button_request, render, save_answer,
@@ -327,12 +327,11 @@ pub async fn admin_items(
     let table = items_table().authorize(&user);
     let query = xitekit_laravel_rust::table_query(&request, &table)?;
     let data = items_data(&table, &query);
-    // Breadcrumbs and a back link for a table page go to `xk.page` (`Page::chrome`).
-    let chrome = PageChrome::new()
-        .breadcrumbs([
-            Breadcrumb::link("Dashboard", "/dashboard"),
-            Breadcrumb::new("Items"),
-        ])
+    // Breadcrumbs (from the registry, XIT-155) and a back link for a table page go to
+    // `xk.page` (`Page::chrome`).
+    let crumbs = laravel::container::resolve::<Breadcrumbs>().await?;
+    let chrome = crumbs
+        .chrome("admin.items", &())?
         .back(Back::new("/dashboard"));
     Ok(render(
         Page::table(table, data).chrome(chrome).query_errors(&query),
@@ -871,6 +870,27 @@ pub fn item_page(id: i64) -> String {
     format!("{ITEMS_PAGE}/{id}")
 }
 
+/// The demo's breadcrumbs (XIT-155), registered once in the container (`main.rs`), like
+/// `tabuna/breadcrumbs` definitions in a service provider. Each definition pushes a linked
+/// crumb so it can be a parent; `trail` / `chrome` unlink the current page.
+#[must_use]
+pub fn breadcrumbs() -> Breadcrumbs {
+    let mut crumbs = Breadcrumbs::new();
+    crumbs
+        .define("dashboard", |trail, _: &()| {
+            trail.push("Dashboard", "/dashboard");
+        })
+        .define("admin.items", |trail, _: &()| {
+            trail.parent("dashboard", &()).push("Items", ITEMS_PAGE);
+        })
+        .define("admin.items.show", |trail, item: &Item| {
+            trail
+                .parent("admin.items", &())
+                .push(item.name, item_page(item.id));
+        });
+    crumbs
+}
+
 /// The protocol endpoint of an item's detail page (`/_xk/items/{id}`).
 #[must_use]
 pub fn item_endpoint(id: i64) -> String {
@@ -946,7 +966,9 @@ pub async fn show_item(
 ) -> laravel::Result<inertia::Page> {
     user.authorize(ItemPolicy::manage, ()).await?;
     let item = find_item(id)?;
-    Ok(render(Page::detail(item_detail(item, &user))))
+    let crumbs = laravel::container::resolve::<Breadcrumbs>().await?;
+    let detail = item_detail(item, &user).breadcrumbs(crumbs.trail("admin.items.show", item)?);
+    Ok(render(Page::detail(detail)))
 }
 
 /// `POST /_xk/items/{id}/buttons/{key}`: the detail page's actions (D54), answered as the

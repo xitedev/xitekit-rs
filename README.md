@@ -692,6 +692,28 @@ breadcrumbs and back link with `Page::chrome(PageChrome::new().breadcrumbs([..])
 `render` sends it as the page prop `xk.page`, which Inertia merges into the shared `xk`
 (replacing a shared `xk.page`), and a page with its own `xk` (`Page::shared`) carries it there.
 
+#### Breadcrumbs registry (XIT-155)
+
+`xitekit_core::Breadcrumbs` mirrors PHP's `tabuna/breadcrumbs`: define named trails once
+(keep the registry in the container), each pushing its crumbs after its parent's, then build a
+page's trail in the handler.
+
+| `tabuna/breadcrumbs` | xitekit-rs |
+| --- | --- |
+| `Breadcrumbs::for('post', fn (Trail $trail, Post $post) => ...)` | `breadcrumbs.define("post", \|trail, post: &Post\| { .. })` |
+| `$trail->parent('blog')->push('Post', route(..))` | `trail.parent("blog", &()).push("Post", href)` |
+| `$trail->push('Edit')` | `trail.push_title("Edit")` |
+| `Breadcrumbs::has('post')` / `generate('post', $post)` | `has("post")` / `generate("post", &post)` |
+| route parameters by name | `\|trail, params: &RouteParams\|` with `xitekit_laravel_rust::route_params(&request)` |
+
+`trail(name, &params)` (and `chrome(..)`, a `PageChrome`) unlinks the last crumb, the current
+page. Parameters are typed: a call with another type, an undefined name, a chain deeper than
+`MAX_BREADCRUMB_DEPTH` (32; loops stop there, a definition may be its own parent for nested
+categories), an empty title or an `href` that is not a same-origin `localHref` is a
+`BreadcrumbError` (`?` turns it into a server error). Defining a name twice panics. There is
+no `current()` by route name: laravel-rust routes have no names, so the handler names the
+definition.
+
 ### Saves and commands
 
 `save_answer(&request, SaveResponse)` answers a successful save of a page form without a

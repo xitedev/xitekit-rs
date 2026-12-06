@@ -46,6 +46,7 @@
 
 mod access;
 pub mod auth;
+mod breadcrumbs;
 mod column;
 mod command;
 mod common;
@@ -79,6 +80,7 @@ mod upload;
 mod validate;
 
 pub use access::{Permissions, UnresolvedPermission};
+pub use breadcrumbs::{BreadcrumbError, Breadcrumbs, MAX_BREADCRUMB_DEPTH, RouteParams, Trail};
 pub use column::{
     Column, ColumnCount, ColumnType, Decoration, DecorationPosition, LinkAppearance, MediaDisplay,
     TextFormat, TextFormatOptions,
