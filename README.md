@@ -934,7 +934,7 @@ in the handler when the answer carries `notify` (toasts), or when the handler bu
 anyway; use `PageForm::command` when it only redirects. Data flashed on a redirect behind
 `PageForm` stays in the session for a JSON client, so toasts belong in `command_answer`.
 
-### Detail pages and stats (D54–D56)
+### Detail pages, blocks and stats (D54–D56, D77)
 
 `Detail::new(id, title, endpoint, key)` builds a `kind: "detail"` page for one record:
 `DetailSection`s of `DetailItem`s whose values are table `Cell`s (masked cells included,
@@ -951,6 +951,22 @@ a table action (D40 answers per client, with the detail page in place of the tab
 `return` is kept only when its path is `page`), and `404` for a key that names no visible
 action. Reach the record with `reach_param(&request, "id", &scope).await?` before building the
 page: outside the scope, `404`.
+
+Since D77 a record page can be built from typed blocks instead of sections plus widgets
+(never both): `Detail::block(..)` takes a `FieldsBlock` (a section as a block, with a `span`),
+any dashboard `Widget` (stat, table with its own filters, chart), a `MediaBlock` (files and
+images; serve their URLs through a session- and scope-checked endpoint or sign them), an
+`ActivityBlock` of `ActivityEntry`s (newest first, at most 100 visible go out, `href` to the
+full history) or a `ComponentBlock` (a renderer `registerBlock` component with JSON props).
+`Detail::status(Badge)` and `Detail::meta(DetailItem)` (up to six key facts) show under the
+title in both layouts. Every block and every activity entry gates with `.can(..)`; a block the
+actor may not see is absent, and one with nothing visible left (no item, no file, no entry, an
+embedded chart without data) is left out. Activity `text` and `actor` must not carry a value
+hidden from or masked for the actor (name the field only); component prop keys that look like
+secrets, handles, cookies or signatures fail the render unless their path is cleared with
+`.not_secret("usage.token_count")`. Gate the status with `status_can(..)`. `Detail::revealable_item(name)`
+finds the masked item a reveal request may target (meta, sections, visible fields blocks).
+Send blocks, `status` and `meta` only to renderers on spec 0.6.0-alpha.8 or later.
 
 Stats take a `valueType` (D55): `Widget::stat_content(id, label, StatContent::..)` with
 `text` (1–120 characters), `date` (`Date`), `datetime` (a UTC instant), `badge` (a color token,

@@ -53,6 +53,7 @@ mod command;
 mod common;
 mod dashboard;
 mod detail;
+mod detail_block;
 mod envelope;
 mod error;
 mod field;
@@ -117,7 +118,13 @@ pub use dashboard::{
     StatContent, StatDelta, StatLink, StatSource, StatValue, StatValueType, StatWidget,
     StatWidgetResponse, TableFeatures, TableSource, TableWidgetResponse, Tone, Widget, WidgetKind,
 };
-pub use detail::{Detail, DetailItem, DetailKind, DetailModel, DetailSection, InvalidDetail};
+pub use detail::{
+    Detail, DetailItem, DetailKind, DetailModel, DetailSection, InvalidDetail, MAX_META_ITEMS,
+};
+pub use detail_block::{
+    ActivityBlock, ActivityEntry, ComponentBlock, DetailBlock, FieldsBlock, MAX_ACTIVITY_ENTRIES,
+    MAX_DETAIL_BLOCKS, MAX_MEDIA_ITEMS, MediaBlock,
+};
 pub use envelope::Envelope;
 pub use error::{
     ErrorBody, ValidationError, forbidden, join_messages, not_found, validation_error,

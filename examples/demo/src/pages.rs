@@ -11,13 +11,13 @@ use laravel::rate_limit::{self, Limit};
 use laravel::validation::ValidRequest;
 use xitekit_core::Decimal;
 use xitekit_core::{
-    Back, Breadcrumb, Breadcrumbs, Cell, ChartData, ChartKind, ChartWidgetResponse, Column,
-    Command, CommandKind, CommandResponse, CommandScope, Currency, Dashboard, Detail, DetailItem,
-    DetailSection, Field, Filter, FilterEnum, FilterInput, Form, FormPage, FormRef, Key, Mask,
-    Menu, MenuGroup, MenuItem, MenuMethod, Money, Page, Row, SaveResponse, SaveStatus, SavedModel,
-    Scalar, SearchSpec, SortKey, StatContent, StatDelta, StatWidgetResponse, Table, TableData,
-    TableQuery, TableWidgetResponse, TextFormat, TimeAxis, Toast, ToastType, Tone, ValidationError,
-    Widget, XType, XUnit, auth,
+    ActivityBlock, ActivityEntry, Back, Badge, Breadcrumb, Breadcrumbs, Cell, ChartData, ChartKind,
+    ChartWidgetResponse, Column, Command, CommandKind, CommandResponse, CommandScope, Currency,
+    Dashboard, Detail, DetailItem, Field, FieldsBlock, Filter, FilterEnum, FilterInput, Form,
+    FormPage, FormRef, Key, Mask, Menu, MenuGroup, MenuItem, MenuMethod, Money, Page, Row,
+    SaveResponse, SaveStatus, SavedModel, Scalar, SearchSpec, SortKey, StatContent, StatDelta,
+    StatWidgetResponse, Table, TableData, TableQuery, TableWidgetResponse, TextFormat, TimeAxis,
+    Toast, ToastType, Tone, ValidationError, ValueFormat, Widget, XType, XUnit, auth,
 };
 use xitekit_laravel_rust::two_factor::TwoFactorStore as _;
 use xitekit_laravel_rust::{
@@ -999,13 +999,17 @@ impl xitekit_core::Scope for Items {
     }
 }
 
-/// One item's detail page (D54): its values, the `archive` action and two stats, one of them
-/// loaded lazily (D56). Built per request, so the action handler sees the same commands.
+/// One item's detail page, built from blocks (D77): a status badge and key facts in the
+/// header, the values, two stats (one loaded lazily, D56), a price chart (D78) and the history.
+/// The cost history is behind a permission the demo grants nobody, so it is absent. Built per
+/// request, so the action handler sees the same commands.
 fn item_detail(item: &Item, user: &User) -> Detail {
     let color = match item.status {
         ItemStatus::Active => "success",
         ItemStatus::Draft => "gray",
     };
+    let prices =
+        [item.cents * 9 / 10, item.cents * 19 / 20, item.cents].map(|cents| Decimal::new(cents, 2));
     Detail::new(
         "admin.items.show",
         item.name,
@@ -1013,10 +1017,16 @@ fn item_detail(item: &Item, user: &User) -> Detail {
         item.id,
     )
     .back(Back::new(ITEMS_PAGE))
-    .section(
-        DetailSection::new("main")
+    .status(Badge::new(item.status.label()).color(color))
+    .meta(DetailItem::new("id", "ID", Cell::new(item.id)))
+    .meta(DetailItem::new("price", "Price", price_cell(item.cents)))
+    .button(Command::new("archive", CommandScope::Global, CommandKind::Action).title("Archive"))
+    .grid(12)
+    .block(
+        FieldsBlock::new("main")
             .title("Item")
             .columns(2)
+            .span(8)
             .item(DetailItem::new("name", "Name", Cell::new(item.name)))
             .item(DetailItem::new(
                 "status",
@@ -1025,30 +1035,52 @@ fn item_detail(item: &Item, user: &User) -> Detail {
                     .text(item.status.label())
                     .color(color),
             ))
-            .item(DetailItem::new("price", "Price", price_cell(item.cents)))
             .item(DetailItem::new(
                 "supplier",
                 "Supplier phone",
                 supplier_cell(item.supplier),
             )),
     )
-    .button(Command::new("archive", CommandScope::Global, CommandKind::Action).title("Archive"))
-    .grid(12)
-    .widget(
+    .block(
         Widget::stat_content(
             "listed",
             "Listed on",
             StatContent::date(xitekit_core::Date::parse("2026-11-02")),
         )
-        .span(6),
+        .span(4),
     )
-    .widget(
+    .block(
         Widget::lazy_stat(
             "views",
             "Views (7 days)",
             format!("{}/widgets/views", item_endpoint(item.id)),
         )
-        .span(6),
+        .span(4),
+    )
+    .block(
+        Widget::line(
+            "price-history",
+            "Price history",
+            ChartData::categories(["September", "October", "November"])
+                .values("price", "Price", prices),
+        )
+        .value_format(ValueFormat::money(Currency::UAH))
+        .span(8),
+    )
+    .block(
+        ActivityBlock::new("history")
+            .title("History")
+            .entry(
+                ActivityEntry::new("2026-11-20T10:15:00Z", "Changed the cost")
+                    .icon("i-heroicons-banknotes")
+                    .can("admin.items.cost"),
+            )
+            .entry(
+                ActivityEntry::new("2026-11-02T09:00:00Z", "Listed")
+                    .actor("Admin")
+                    .icon("i-heroicons-pencil")
+                    .color("primary"),
+            ),
     )
     .authorize(user)
 }
