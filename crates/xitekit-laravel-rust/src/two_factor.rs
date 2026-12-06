@@ -73,6 +73,43 @@ pub const LOCKOUT_MAX_SECONDS: i64 = 4 * 60 * 60;
 /// How long an actor's failed codes count toward the escalation after the last failure; then
 /// it starts over, so no lock is permanent. An accepted code does not give them back.
 pub const LOCKOUT_MEMORY_SECONDS: i64 = 24 * 60 * 60;
+/// The flow limits of [`TwoFactor`]: by default the loosest D76 allows ([`CHALLENGE_SECONDS`],
+/// [`CHALLENGE_ATTEMPTS`], [`ACTOR_ATTEMPTS`] per [`ACTOR_WINDOW_SECONDS`]). An application may
+/// tighten them ([`TwoFactor::limits`]); the D91 cases set them from `input.json` `auth`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TwoFactorLimits {
+    /// How long a challenge or a pending setup lives, at most [`CHALLENGE_SECONDS`].
+    pub lifetime_seconds: i64,
+    /// Failed codes a challenge or a pending setup allows, at most [`CHALLENGE_ATTEMPTS`].
+    pub max_attempts: i64,
+    /// Failed codes per actor per window that lock its checks, at most [`ACTOR_ATTEMPTS`].
+    pub max_failures: i64,
+    /// The window of `max_failures` and the first lock, at least [`ACTOR_WINDOW_SECONDS`].
+    pub window_seconds: i64,
+}
+
+impl Default for TwoFactorLimits {
+    fn default() -> Self {
+        Self {
+            lifetime_seconds: CHALLENGE_SECONDS,
+            max_attempts: CHALLENGE_ATTEMPTS,
+            max_failures: ACTOR_ATTEMPTS,
+            window_seconds: ACTOR_WINDOW_SECONDS,
+        }
+    }
+}
+
+impl TwoFactorLimits {
+    /// Whether every limit is at least as strict as D76 allows (and none is zero).
+    #[must_use]
+    pub fn within_d76(&self) -> bool {
+        (1..=CHALLENGE_SECONDS).contains(&self.lifetime_seconds)
+            && (1..=CHALLENGE_ATTEMPTS).contains(&self.max_attempts)
+            && (1..=ACTOR_ATTEMPTS).contains(&self.max_failures)
+            && (ACTOR_WINDOW_SECONDS..=LOCKOUT_MAX_SECONDS).contains(&self.window_seconds)
+    }
+}
+
 /// Recovery codes in a fresh set (D76: 8 to 16, 10 recommended).
 pub const RECOVERY_CODES: usize = 10;
 /// Wrong current passwords per actor per minute on the settings actions (D50).
@@ -532,6 +569,43 @@ pub struct NewEnrollment {
     pub recovery_codes: Vec<RecoveryHash>,
 }
 
+impl NewEnrollment {
+    /// An enrollment that exists elsewhere, for [`TwoFactorStore::enable`]: moving accounts
+    /// from another system, or the actors of the spec's sign-in cases (D91,
+    /// [`crate::testing::cases`]). `secret` is base32, `recovery_codes` are in clear (stored as
+    /// their hashes for `user`), `last_step` the last accepted TOTP step (0 for none).
+    ///
+    /// # Errors
+    ///
+    /// A secret that is not base32 of at least 160 bits, recovery codes D76 refuses (8 to 16,
+    /// unique, 10 or more characters of letters and digits), or a missing application key.
+    pub fn existing<U: Authenticatable>(
+        user: &U,
+        secret: &str,
+        recovery_codes: &[String],
+        last_step: u64,
+    ) -> laravel::Result<Self> {
+        let secret = TotpSecret::from_base32(secret)
+            .filter(|secret| secret.bytes().len() >= 20)
+            .ok_or_else(|| {
+                laravel::Error::msg("two-factor secret: not base32 of 160 bits or more")
+            })?;
+        if let Some(problem) = auth::recovery_codes_problem(recovery_codes) {
+            return Err(laravel::Error::msg(format!("recovery codes: {problem}")));
+        }
+        let key = app_key()?;
+        let actor = actor_key(user)?;
+        Ok(Self {
+            secret,
+            accepted_step: last_step,
+            recovery_codes: recovery_codes
+                .iter()
+                .map(|code| recovery_hash(&key, &actor, code))
+                .collect(),
+        })
+    }
+}
+
 /// Something the application may audit or notify the actor about (D76: enabled, disabled,
 /// recovery code used, codes regenerated, lockout).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -683,6 +757,7 @@ pub struct TwoFactor<U, S> {
     settings_page: LocalHref,
     settings_endpoint: String,
     allowed: Vec<String>,
+    limits: TwoFactorLimits,
     user: PhantomData<fn() -> U>,
 }
 
@@ -740,6 +815,7 @@ where
             settings_page: page(settings_page),
             settings_endpoint: auth::PROFILE_TWO_FACTOR.to_owned(),
             allowed: Vec::new(),
+            limits: TwoFactorLimits::default(),
             user: PhantomData,
         }
     }
@@ -760,6 +836,23 @@ where
         P: Into<String>,
     {
         self.allowed.extend(paths.into_iter().map(Into::into));
+        self
+    }
+
+    /// Stricter flow limits than the defaults (D76 item 9, D91 item 4).
+    ///
+    /// # Panics
+    ///
+    /// When a limit is looser than D76 allows ([`TwoFactorLimits::within_d76`]): it is
+    /// configuration.
+    #[must_use]
+    #[track_caller]
+    pub fn limits(mut self, limits: TwoFactorLimits) -> Self {
+        assert!(
+            limits.within_d76(),
+            "TwoFactor::limits: {limits:?} is looser than D76 allows"
+        );
+        self.limits = limits;
         self
     }
 
@@ -884,7 +977,12 @@ where
             version: self.credentials(user, Some(&enrollment))?,
             target: target.as_str().to_owned(),
         };
-        cache::put(&challenge_key(&id), &challenge, CHALLENGE_SECONDS.seconds()).await?;
+        cache::put(
+            &challenge_key(&id),
+            &challenge,
+            self.limits.lifetime_seconds.seconds(),
+        )
+        .await?;
         session.forget(SESSION_DEAD_CHALLENGE);
         session.put(SESSION_CHALLENGE, &id);
         let response = no_store(
@@ -1081,10 +1179,13 @@ where
         let Some((id, challenge, user, enrollment)) = self.live_challenge(request).await? else {
             return self.expired(request);
         };
-        let tries =
-            cache::increment_or_add(&challenge_tries_key(&id), 1, CHALLENGE_SECONDS.seconds())
-                .await?;
-        if tries > CHALLENGE_ATTEMPTS {
+        let tries = cache::increment_or_add(
+            &challenge_tries_key(&id),
+            1,
+            self.limits.lifetime_seconds.seconds(),
+        )
+        .await?;
+        if tries > self.limits.max_attempts {
             self.discard(request, &id).await?;
             return self.expired(request);
         }
@@ -1155,7 +1256,7 @@ where
     }
 
     async fn after_failure(&self, request: &Request, id: &str, tries: i64) -> laravel::Result<()> {
-        if tries >= CHALLENGE_ATTEMPTS {
+        if tries >= self.limits.max_attempts {
             self.discard(request, id).await?;
         }
         Ok(())
@@ -1194,7 +1295,7 @@ where
         code_or_recovery: bool,
     ) -> laravel::Result<Result<Accepted, Refusal>> {
         let actor = actor_key(user)?;
-        if let Some(seconds) = reserve_attempt(&actor).await? {
+        if let Some(seconds) = reserve_attempt(&self.limits, &actor).await? {
             return Ok(Err(locked(request, seconds)));
         }
         let digits = input
@@ -1221,7 +1322,7 @@ where
                 Ok(Ok(accepted))
             }
             None => {
-                if lock_out(&actor).await? {
+                if lock_out(&self.limits, &actor).await? {
                     self.notify(user, TwoFactorEvent::LockedOut).await;
                 }
                 Ok(Err(Refusal::invalid(field, CODE_INVALID)))
@@ -1424,7 +1525,12 @@ where
             user: serde_json::to_value(user.auth_id())?,
             secret: laravel::crypt::encrypt_string(&secret.to_base32())?,
         };
-        cache::put(&setup_key(&id), &pending, CHALLENGE_SECONDS.seconds()).await?;
+        cache::put(
+            &setup_key(&id),
+            &pending,
+            self.limits.lifetime_seconds.seconds(),
+        )
+        .await?;
         session.put(SESSION_SETUP, &id);
         Ok(json_answer(&TwoFactorResponse::Setup(setup)))
     }
@@ -1451,28 +1557,32 @@ where
             session.forget(SESSION_SETUP);
             return Ok(conflict());
         };
-        let tries =
-            cache::increment_or_add(&setup_tries_key(&id), 1, CHALLENGE_SECONDS.seconds()).await?;
+        let tries = cache::increment_or_add(
+            &setup_tries_key(&id),
+            1,
+            self.limits.lifetime_seconds.seconds(),
+        )
+        .await?;
         let drop_setup = || async {
             cache::forget(&setup_key(&id)).await?;
             cache::forget(&setup_tries_key(&id)).await?;
             session.forget(SESSION_SETUP);
             Ok::<_, laravel::Error>(())
         };
-        if tries > CHALLENGE_ATTEMPTS {
+        if tries > self.limits.max_attempts {
             drop_setup().await?;
             return Ok(conflict());
         }
         let actor = actor_key(user)?;
-        if let Some(seconds) = reserve_attempt(&actor).await? {
+        if let Some(seconds) = reserve_attempt(&self.limits, &actor).await? {
             return Ok(crate::too_many_attempts(seconds));
         }
         let code = text(values, "code");
         let Some(step) = self.totp.verify(&secret, &code, now_seconds()) else {
-            if tries >= CHALLENGE_ATTEMPTS {
+            if tries >= self.limits.max_attempts {
                 drop_setup().await?;
             }
-            if lock_out(&actor).await? {
+            if lock_out(&self.limits, &actor).await? {
                 self.notify(user, TwoFactorEvent::LockedOut).await;
             }
             return Ok(
@@ -1486,7 +1596,7 @@ where
         let claimed = cache::add(
             &format!("{}:claim", setup_key(&id)),
             true,
-            CHALLENGE_SECONDS.seconds(),
+            self.limits.lifetime_seconds.seconds(),
         )
         .await?;
         drop_setup().await?;
@@ -1704,9 +1814,10 @@ fn actor_strikes_key(actor: &str) -> String {
 
 /// How long the lockout of `level` (1 and up) lasts from the failure that caused it: the
 /// window, doubled per level beyond the first, capped at [`LOCKOUT_MAX_SECONDS`].
-fn lockout_seconds(level: i64) -> i64 {
+fn lockout_seconds(limits: &TwoFactorLimits, level: i64) -> i64 {
     let doublings = u32::try_from(level.saturating_sub(1).clamp(0, 16)).unwrap_or(16);
-    ACTOR_WINDOW_SECONDS
+    limits
+        .window_seconds
         .saturating_mul(1_i64 << doublings)
         .min(LOCKOUT_MAX_SECONDS)
 }
@@ -1714,7 +1825,7 @@ fn lockout_seconds(level: i64) -> i64 {
 /// Count one second-factor attempt of `actor` before it is evaluated, so parallel requests
 /// never get more than [`ACTOR_ATTEMPTS`] evaluations a window. `Some(seconds)` when the actor
 /// is locked: the attempt is neither evaluated nor counted.
-async fn reserve_attempt(actor: &str) -> laravel::Result<Option<u64>> {
+async fn reserve_attempt(limits: &TwoFactorLimits, actor: &str) -> laravel::Result<Option<u64>> {
     let now = now_seconds();
     let lock = cache::get::<i64>(&actor_lock_key(actor))
         .await?
@@ -1722,15 +1833,15 @@ async fn reserve_attempt(actor: &str) -> laravel::Result<Option<u64>> {
     if let Some(until) = lock {
         return Ok(Some(seconds_until(until, now)));
     }
-    let window = ACTOR_WINDOW_SECONDS.seconds();
+    let window = limits.window_seconds.seconds();
     let count = cache::increment_or_add(&actor_fails_key(actor), 1, window).await?;
-    let until = now + ACTOR_WINDOW_SECONDS;
+    let until = now + limits.window_seconds;
     if count == 1 {
         cache::put(&actor_until_key(actor), until, window).await?;
     } else {
         cache::add(&actor_until_key(actor), until, window).await?;
     }
-    if count > ACTOR_ATTEMPTS {
+    if count > limits.max_failures {
         cache::increment(&actor_fails_key(actor), -1).await?;
         let until = cache::get::<i64>(&actor_until_key(actor))
             .await?
@@ -1748,14 +1859,14 @@ fn seconds_until(until: i64, now: i64) -> u64 {
 /// within [`LOCKOUT_MEMORY_SECONDS`] of the previous one locks the actor's checks for
 /// [`lockout_seconds`] of the next level. `true` for the one failure that caused a lockout
 /// (the increment is atomic, so parallel failures cannot both see it).
-async fn lock_out(actor: &str) -> laravel::Result<bool> {
+async fn lock_out(limits: &TwoFactorLimits, actor: &str) -> laravel::Result<bool> {
     let memory = LOCKOUT_MEMORY_SECONDS.seconds();
     let strikes = cache::increment_or_add(&actor_strikes_key(actor), 1, memory).await?;
     cache::touch(&actor_strikes_key(actor), memory).await?;
-    if strikes % ACTOR_ATTEMPTS != 0 {
+    if strikes % limits.max_failures != 0 {
         return Ok(false);
     }
-    let seconds = lockout_seconds(strikes / ACTOR_ATTEMPTS);
+    let seconds = lockout_seconds(limits, strikes / limits.max_failures);
     let until = now_seconds() + seconds;
     cache::put(&actor_lock_key(actor), until, seconds.seconds()).await?;
     Ok(true)
@@ -1932,12 +2043,15 @@ mod tests {
 
     #[test]
     fn lockouts_double_up_to_the_cap() {
-        let minutes = |level| lockout_seconds(level) / 60;
+        let minutes = |level| lockout_seconds(&TwoFactorLimits::default(), level) / 60;
         assert_eq!(
             [2, 3, 4, 5, 6, 40, i64::MAX].map(minutes),
             [30, 60, 120, 240, 240, 240, 240]
         );
-        assert_eq!(lockout_seconds(1), ACTOR_WINDOW_SECONDS);
+        assert_eq!(
+            lockout_seconds(&TwoFactorLimits::default(), 1),
+            ACTOR_WINDOW_SECONDS
+        );
     }
 
     #[test]

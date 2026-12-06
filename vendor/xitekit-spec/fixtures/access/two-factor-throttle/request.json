@@ -1,0 +1,294 @@
+{
+  "steps": [
+    {
+      "at": 0,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-4821",
+          "remember": false
+        }
+      },
+      "id": "login",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "at": 0,
+      "body": {
+        "values": {
+          "code": "000000",
+          "recovery_code": ""
+        }
+      },
+      "factor": {
+        "type": "wrong"
+      },
+      "id": "wrong-first-1",
+      "method": "POST",
+      "url": "/_xk/auth/two-factor"
+    },
+    {
+      "at": 0,
+      "body": {
+        "values": {
+          "code": "111111",
+          "recovery_code": ""
+        }
+      },
+      "factor": {
+        "type": "wrong"
+      },
+      "id": "wrong-first-2",
+      "method": "POST",
+      "url": "/_xk/auth/two-factor"
+    },
+    {
+      "at": 0,
+      "body": {
+        "values": {
+          "code": "222222",
+          "recovery_code": ""
+        }
+      },
+      "factor": {
+        "type": "wrong"
+      },
+      "id": "wrong-first-3",
+      "method": "POST",
+      "url": "/_xk/auth/two-factor"
+    },
+    {
+      "at": 0,
+      "body": {
+        "values": {
+          "code": "333333",
+          "recovery_code": ""
+        }
+      },
+      "factor": {
+        "type": "wrong"
+      },
+      "id": "wrong-first-4",
+      "method": "POST",
+      "url": "/_xk/auth/two-factor"
+    },
+    {
+      "at": 0,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-4821",
+          "remember": false
+        }
+      },
+      "id": "login-second",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "at": 0,
+      "body": {
+        "values": {
+          "code": "444444",
+          "recovery_code": ""
+        }
+      },
+      "factor": {
+        "type": "wrong"
+      },
+      "id": "wrong-second-1",
+      "method": "POST",
+      "url": "/_xk/auth/two-factor"
+    },
+    {
+      "at": 0,
+      "body": {
+        "values": {
+          "code": "555555",
+          "recovery_code": ""
+        }
+      },
+      "factor": {
+        "type": "wrong"
+      },
+      "id": "wrong-second-2",
+      "method": "POST",
+      "url": "/_xk/auth/two-factor"
+    },
+    {
+      "at": 0,
+      "body": {
+        "values": {
+          "code": "666666",
+          "recovery_code": ""
+        }
+      },
+      "factor": {
+        "type": "wrong"
+      },
+      "id": "wrong-second-3",
+      "method": "POST",
+      "url": "/_xk/auth/two-factor"
+    },
+    {
+      "at": 0,
+      "body": {
+        "values": {
+          "code": "777777",
+          "recovery_code": ""
+        }
+      },
+      "factor": {
+        "type": "wrong"
+      },
+      "id": "wrong-second-4",
+      "method": "POST",
+      "url": "/_xk/auth/two-factor"
+    },
+    {
+      "at": 0,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-4821",
+          "remember": false
+        }
+      },
+      "id": "login-third",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "at": 0,
+      "body": {
+        "values": {
+          "code": "888888",
+          "recovery_code": ""
+        }
+      },
+      "factor": {
+        "type": "wrong"
+      },
+      "id": "wrong-third-1",
+      "method": "POST",
+      "url": "/_xk/auth/two-factor"
+    },
+    {
+      "at": 0,
+      "body": {
+        "values": {
+          "code": "999999",
+          "recovery_code": ""
+        }
+      },
+      "factor": {
+        "type": "wrong"
+      },
+      "id": "wrong-third-2",
+      "method": "POST",
+      "url": "/_xk/auth/two-factor"
+    },
+    {
+      "at": 10,
+      "body": {
+        "values": {
+          "code": "568115",
+          "recovery_code": ""
+        }
+      },
+      "factor": {
+        "offset": 0,
+        "type": "totp"
+      },
+      "id": "valid-throttled",
+      "method": "POST",
+      "url": "/_xk/auth/two-factor"
+    },
+    {
+      "at": 20,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-4821",
+          "remember": false
+        }
+      },
+      "id": "login-while-locked",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "at": 20,
+      "body": {
+        "values": {
+          "code": "568115",
+          "recovery_code": ""
+        }
+      },
+      "factor": {
+        "offset": 0,
+        "type": "totp"
+      },
+      "id": "valid-throttled-again",
+      "method": "POST",
+      "url": "/_xk/auth/two-factor"
+    },
+    {
+      "at": 20,
+      "body": {
+        "values": {
+          "code": "568115",
+          "recovery_code": ""
+        }
+      },
+      "factor": {
+        "offset": 0,
+        "type": "totp"
+      },
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "inertia-throttled",
+      "method": "POST",
+      "url": "/_xk/auth/two-factor"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "challenge-page-throttled",
+      "method": "GET",
+      "url": "/two-factor-challenge"
+    },
+    {
+      "at": 901,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-4821",
+          "remember": false
+        }
+      },
+      "id": "login-after-window",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "at": 901,
+      "body": {
+        "values": {
+          "code": "333097",
+          "recovery_code": ""
+        }
+      },
+      "factor": {
+        "offset": 0,
+        "type": "totp"
+      },
+      "id": "valid-after-window",
+      "method": "POST",
+      "url": "/_xk/auth/two-factor"
+    }
+  ]
+}

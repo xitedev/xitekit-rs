@@ -18,7 +18,7 @@ use xitekit_laravel_rust::two_factor::{
 use crate::users::{DemoUsers, User};
 
 /// The challenge page.
-pub const CHALLENGE_PAGE: &str = "/two-factor";
+pub const CHALLENGE_PAGE: &str = "/two-factor-challenge";
 /// The settings page.
 pub const SETTINGS_PAGE: &str = "/profile/two-factor";
 
@@ -40,6 +40,8 @@ pub struct DemoTwoFactor {
     pub(crate) entries: RwLock<HashMap<i64, Entry>>,
     /// Users the policy requires to use two-factor.
     pub required: Vec<i64>,
+    /// Users provisioned later with the policy flag (the spec's sign-in cases).
+    pub(crate) also_required: RwLock<Vec<i64>>,
     /// Remember devices for this long, or not at all.
     pub remember_device: Option<std::time::Duration>,
     /// Events, for the tests.
@@ -53,6 +55,17 @@ impl DemoTwoFactor {
 
     fn write(&self) -> std::sync::RwLockWriteGuard<'_, HashMap<i64, Entry>> {
         self.entries.write().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl DemoTwoFactor {
+    /// Require two-factor of `user` from now on.
+    #[cfg(test)]
+    pub fn require(&self, user: i64) {
+        self.also_required
+            .write()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(user);
     }
 }
 
@@ -145,7 +158,12 @@ impl TwoFactorStore<User> for DemoTwoFactor {
     }
 
     async fn required(&self, user: &User) -> laravel::Result<bool> {
-        Ok(self.required.contains(&user.id))
+        Ok(self.required.contains(&user.id)
+            || self
+                .also_required
+                .read()
+                .unwrap_or_else(PoisonError::into_inner)
+                .contains(&user.id))
     }
 
     fn remember_device_for(&self) -> Option<std::time::Duration> {

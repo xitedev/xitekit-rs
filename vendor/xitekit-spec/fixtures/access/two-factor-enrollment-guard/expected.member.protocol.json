@@ -1,0 +1,87 @@
+{
+  "steps": [
+    {
+      "id": "home-confined",
+      "location": "/profile/two-factor",
+      "status": 302
+    },
+    {
+      "id": "notifications-confined",
+      "status": 403
+    },
+    {
+      "id": "settings-page",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "id": "disable-while-off",
+      "status": 403
+    },
+    {
+      "id": "codes-while-off",
+      "status": 403
+    },
+    {
+      "body": {
+        "message": "Start the setup again."
+      },
+      "id": "confirm-without-setup",
+      "ignore": [
+        "/message"
+      ],
+      "schema": "common.schema.json#/$defs/errorBody",
+      "status": 409
+    },
+    {
+      "body": {
+        "errors": {
+          "current_password": [
+            "The password is incorrect."
+          ]
+        }
+      },
+      "id": "enable-wrong-password",
+      "ignore": [
+        "/errors/current_password/0"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "setup": {
+          "otpauthUri": "otpauth://totp/Example%20App:member%40example.com?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP&issuer=Example%20App",
+          "secret": "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
+        }
+      },
+      "id": "enable",
+      "ignore": [
+        "/setup/otpauthUri",
+        "/setup/secret"
+      ],
+      "schema": "auth.schema.json#/$defs/twoFactorResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "errors": {
+          "code": [
+            "The code is not valid."
+          ]
+        }
+      },
+      "id": "confirm-wrong-code",
+      "ignore": [
+        "/errors/code/0"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "id": "home-still-confined",
+      "location": "/profile/two-factor",
+      "status": 302
+    }
+  ]
+}

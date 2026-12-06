@@ -1,0 +1,99 @@
+{
+  "steps": [
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-confined",
+      "method": "GET",
+      "url": "/dashboard"
+    },
+    {
+      "id": "notifications-confined",
+      "method": "GET",
+      "url": "/_xk/notifications"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "settings-page",
+      "method": "GET",
+      "url": "/profile/two-factor"
+    },
+    {
+      "body": {
+        "values": {
+          "current_password": "Synthetic-Pass-4821"
+        }
+      },
+      "id": "disable-while-off",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/disable"
+    },
+    {
+      "body": {
+        "values": {
+          "current_password": "Synthetic-Pass-4821"
+        }
+      },
+      "id": "codes-while-off",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/recovery-codes"
+    },
+    {
+      "body": {
+        "values": {
+          "code": "000000"
+        }
+      },
+      "factor": {
+        "type": "wrong"
+      },
+      "id": "confirm-without-setup",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/confirm"
+    },
+    {
+      "body": {
+        "values": {
+          "current_password": "Synthetic-Wrong-1111"
+        }
+      },
+      "id": "enable-wrong-password",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/enable"
+    },
+    {
+      "body": {
+        "values": {
+          "current_password": "Synthetic-Pass-4821"
+        }
+      },
+      "id": "enable",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/enable"
+    },
+    {
+      "body": {
+        "values": {
+          "code": "000000"
+        }
+      },
+      "factor": {
+        "type": "wrong"
+      },
+      "id": "confirm-wrong-code",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/confirm"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-still-confined",
+      "method": "GET",
+      "url": "/dashboard"
+    }
+  ]
+}

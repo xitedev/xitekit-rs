@@ -1,0 +1,89 @@
+{
+  "steps": [
+    {
+      "body": {
+        "redirect": "/two-factor-challenge"
+      },
+      "id": "login-remember",
+      "schema": "auth.schema.json#/$defs/response",
+      "status": 200
+    },
+    {
+      "id": "home-after-restart",
+      "location": "/login",
+      "status": 302
+    },
+    {
+      "body": {
+        "redirect": "/two-factor-challenge"
+      },
+      "id": "login-again",
+      "schema": "auth.schema.json#/$defs/response",
+      "status": 200
+    },
+    {
+      "body": {
+        "redirect": "/login"
+      },
+      "id": "reset-password",
+      "schema": "auth.schema.json#/$defs/response",
+      "status": 200
+    },
+    {
+      "id": "home-after-reset",
+      "location": "/login",
+      "status": 302
+    },
+    {
+      "body": {
+        "errors": {
+          "code": [
+            "The code is not valid."
+          ]
+        }
+      },
+      "id": "code-on-old-challenge",
+      "ignore": [
+        "/errors/code/0"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "email": [
+            "These credentials do not match our records."
+          ]
+        }
+      },
+      "id": "login-old-password",
+      "ignore": [
+        "/errors/email/0"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "redirect": "/two-factor-challenge"
+      },
+      "id": "login-new-password",
+      "schema": "auth.schema.json#/$defs/response",
+      "status": 200
+    },
+    {
+      "body": {
+        "redirect": "/dashboard"
+      },
+      "id": "code-accepted",
+      "schema": "auth.schema.json#/$defs/response",
+      "status": 200
+    },
+    {
+      "id": "home-after-second-restart",
+      "schema": "page.schema.json",
+      "status": 200
+    }
+  ]
+}

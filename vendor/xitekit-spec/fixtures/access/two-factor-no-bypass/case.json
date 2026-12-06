@@ -1,0 +1,39 @@
+{
+  "$v": 1,
+  "actors": [
+    "member"
+  ],
+  "clock": "2026-12-06T12:00:00Z",
+  "contract": [
+    "8.6"
+  ],
+  "description": "A login with remember checked opens the challenge and issues no remember-me cookie: after the browser session ends (restart), /dashboard redirects to /login. A second challenge is open when the member resets the password with a valid token: the reset answers the redirect to /login, signs nothing in, and invalidates the open challenge (the credentials changed), so its valid code is refused like an expired challenge; the old password no longer works. A login with the new password and remember checked, then a valid code, sign in, and only now is the remember-me cookie issued: after another restart /dashboard answers 200 (D76 items 2, 5).",
+  "id": "access/two-factor-no-bypass",
+  "kind": "scenario",
+  "leaks": [
+    {
+      "actors": [
+        "member"
+      ],
+      "reason": "D76 item 2: the challenge and the answers before sign-in show nothing about the account",
+      "steps": [
+        "login-remember",
+        "home-after-restart",
+        "login-again",
+        "reset-password",
+        "home-after-reset",
+        "code-on-old-challenge",
+        "login-old-password",
+        "login-new-password",
+        "code-accepted"
+      ],
+      "values": [
+        "Member User",
+        "member@example.com"
+      ]
+    }
+  ],
+  "session": "guest",
+  "subject": "auth",
+  "title": "Neither a remember-me cookie nor a password reset signs in an actor who has not passed the challenge"
+}

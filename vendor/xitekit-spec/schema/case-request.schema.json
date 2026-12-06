@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.12/schema/case-request.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.13/schema/case-request.schema.json",
   "title": "CaseRequest",
   "description": "`request.json` of a scenario case: HTTP steps run in order, in one session, for each actor. Bodies are client input and may be deliberately malformed or forged; they are not validated against the protocol schemas.",
   "type": "object",
@@ -56,7 +56,71 @@
             "pattern": "^[\\x20-\\x7E]*$"
           }
         },
-        "body": {}
+        "body": {},
+        "at": {
+          "description": "Seconds after the case `clock` at which the step runs; the server clock stands still in between. Never smaller than the previous step's `at`; absent means the previous step's time (0 on the first step).",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 604800
+        },
+        "restart": {
+          "description": "Before this step the runner ends the browser session: it drops every cookie without `Expires` or `Max-Age` and keeps the persistent ones (a remember-me or remember-device cookie). Tests that no persistent cookie signs an actor in who never passed the second factor (D76 item 2).",
+          "const": true
+        },
+        "factor": {
+          "title": "CaseFactor",
+          "description": "What the second-factor value of the step body is (`values.code`, or `values.recovery_code`), so `check:cases` can verify it against the actor's `twoFactor` and the step time: `totp` with `offset` is the RFC 6238 code (HMAC-SHA1, 6 digits, 30-second steps) of the step `floor(time / 30) + offset`; `recovery` is the actor's recovery code at `index`; `wrong` is a code that is none of these. Runners send the body as written and ignore this key.",
+          "oneOf": [
+            {
+              "type": "object",
+              "required": [
+                "type",
+                "offset"
+              ],
+              "properties": {
+                "type": {
+                  "const": "totp"
+                },
+                "offset": {
+                  "type": "integer",
+                  "minimum": -10,
+                  "maximum": 10
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": [
+                "type",
+                "index"
+              ],
+              "properties": {
+                "type": {
+                  "const": "recovery"
+                },
+                "index": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 15
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": [
+                "type"
+              ],
+              "properties": {
+                "type": {
+                  "const": "wrong"
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        }
       },
       "additionalProperties": false
     }

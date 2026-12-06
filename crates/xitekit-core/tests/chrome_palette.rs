@@ -98,7 +98,7 @@ fn profile_menu() -> UserMenu {
 fn signed_in_only_props_reach_only_a_signed_in_app_page() {
     let user = || SharedUser::new(7, "Ada");
     let app = SharedProps::app("en", user(), Menu::new())
-        .layout(Layout::app().brand("PriceCore", "/").brand_version("1.2.3"))
+        .layout(Layout::app().brand("Acme", "/").brand_version("1.2.3"))
         .user_menu(profile_menu())
         .palette(PaletteSettings::search());
     let json = serde_json::to_value(&app).unwrap();
@@ -108,11 +108,11 @@ fn signed_in_only_props_reach_only_a_signed_in_app_page() {
 
     // A guest, even on an app layout, and a signed-in actor on another layout get none of them.
     let guest = SharedProps::guest("en")
-        .layout(Layout::app().brand("PriceCore", "/").brand_version("1.2.3"))
+        .layout(Layout::app().brand("Acme", "/").brand_version("1.2.3"))
         .user_menu(profile_menu())
         .palette(PaletteSettings::search());
     let auth_page = SharedProps::app("en", user(), Menu::new())
-        .layout(Layout::guest().brand("PriceCore", "/"))
+        .layout(Layout::guest().brand("Acme", "/"))
         .user_menu(profile_menu())
         .palette(PaletteSettings::search());
     for props in [guest, auth_page] {
@@ -145,7 +145,7 @@ fn notification_channels_are_private_names() {
 #[test]
 fn the_brand_version_is_only_on_app_layouts() {
     let app = Layout::app()
-        .brand("PriceCore", "/")
+        .brand("Acme", "/")
         .brand_version("0.2.0+81a1f5a");
     assert_eq!(
         serde_json::to_value(&app).unwrap()["brand"]["version"],
@@ -157,12 +157,10 @@ fn the_brand_version_is_only_on_app_layouts() {
     let guest =
         serde_json::to_value(app.clone().with_kind(xitekit_core::LayoutKind::Guest)).unwrap();
     assert!(guest["brand"].get("version").is_none());
-    let mut forced = Layout::guest().brand("PriceCore", "/");
+    let mut forced = Layout::guest().brand("Acme", "/");
     forced.brand.as_mut().unwrap().version = Some("1.0".into());
     assert!(serde_json::to_value(&forced).is_err());
-    let markup = Layout::app()
-        .brand("PriceCore", "/")
-        .brand_version("<b>1</b>");
+    let markup = Layout::app().brand("Acme", "/").brand_version("<b>1</b>");
     assert!(serde_json::to_value(&markup).is_err());
     assert!(
         serde_json::from_value::<Layout>(json!({

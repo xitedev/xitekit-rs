@@ -1,0 +1,42 @@
+{
+  "$v": 1,
+  "actors": [
+    "member"
+  ],
+  "clock": "2026-12-06T12:00:00Z",
+  "contract": [
+    "8.6"
+  ],
+  "description": "The member has two-factor (actor.json twoFactor). A correct password answers the redirect to the challenge and signs nothing in: /dashboard still redirects to /login. A TOTP code two steps old is refused (422 under code); the code of the next step signs in (200, redirect /dashboard). After the browser session ends (restart) and a new login, the same code is refused (the last accepted step is stored, across sessions), and so is the code of the current step, which lies before it. Recovery code 2 signs in once; after another restart and login it is refused under recovery_code, and the member stays signed out. No answer names the account, and no code, password or secret comes back (D76 items 2, 4, 6).",
+  "id": "access/two-factor-challenge",
+  "kind": "scenario",
+  "leaks": [
+    {
+      "actors": [
+        "member"
+      ],
+      "reason": "D76 item 2: the challenge and the answers before sign-in show nothing about the account",
+      "steps": [
+        "login",
+        "home-pending",
+        "challenge-page",
+        "code-outside-window",
+        "code-accepted",
+        "login-again",
+        "code-replayed",
+        "code-before-last-step",
+        "recovery-accepted",
+        "login-third",
+        "recovery-reused",
+        "home-after-reuse"
+      ],
+      "values": [
+        "Member User",
+        "member@example.com"
+      ]
+    }
+  ],
+  "session": "guest",
+  "subject": "auth",
+  "title": "A correct password opens only the challenge; a code is accepted within one step either side, once, and a recovery code once"
+}

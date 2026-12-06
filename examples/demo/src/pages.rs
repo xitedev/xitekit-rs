@@ -208,11 +208,25 @@ pub struct Reset {
     password: Password,
 }
 
-/// Demo only: there are no reset tokens, so every valid request is rejected with a 422 on
-/// `email`.
-pub async fn reset(Valid(_form): Valid<Reset>) -> laravel::Result<Redirect> {
-    Err(xitekit_laravel_rust::invalid(
-        &ValidationError::new().error("email", "This password reset token is invalid."),
+/// Demo only: the demo users have no reset tokens, so their requests are rejected with a 422
+/// on `email`; users the sign-in cases provision have one (D91). A reset ends at the login
+/// page: the new hash ends every pending challenge (D76 item 2), and remembered devices and a
+/// lockout go with the old password.
+pub async fn reset(Valid(form): Valid<Reset>) -> laravel::Result<Redirect> {
+    let users = laravel::container::resolve::<crate::users::DemoUsers>().await?;
+    let Some(user) = users.take_reset_token(&form.email, &form.token).await? else {
+        return Err(xitekit_laravel_rust::invalid(
+            &ValidationError::new().error("email", "This password reset token is invalid."),
+        ));
+    };
+    let hash = laravel::hash::make(form.password.as_str()).await?;
+    laravel::auth::UserProvider::update_password(&*users, &user, &hash).await?;
+    let flows = laravel::container::resolve::<crate::two_factor::Flows>().await?;
+    flows.store().forget_devices(&user).await?;
+    flows.reset_lockout(&user).await?;
+    Ok(Redirect::to("/login").with(
+        TOAST,
+        toast(ToastType::Success, "Your password has been reset."),
     ))
 }
 

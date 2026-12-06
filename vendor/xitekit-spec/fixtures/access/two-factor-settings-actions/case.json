@@ -1,0 +1,16 @@
+{
+  "$v": 1,
+  "actors": [
+    "member"
+  ],
+  "clock": "2026-12-06T12:00:00Z",
+  "contract": [
+    "8.6"
+  ],
+  "description": "The member is signed in with two-factor on, and the application's policy requires two-factor for them (actor.json twoFactorRequired), so the settings offer regenerate only. enable (already on) and disable (required) are refused with 403 even with the right password. recovery-codes sent as an Inertia visit, or without X-Xitekit: 1, is refused with 400. With a wrong current_password it answers 422 under current_password; with the right one 200 with a new set of recovery codes (their values are server-generated and only need to exist). The settings page and /dashboard answer 200: an enrolled actor is not confined. After the browser session ends and a new login, a recovery code of the old set is refused under recovery_code: regenerating replaced every old code (D76 items 3, 4, 7).",
+  "id": "access/two-factor-settings-actions",
+  "kind": "scenario",
+  "session": "actor",
+  "subject": "auth",
+  "title": "Two-factor settings actions are plain JSON, re-authenticated, and refused with 403 when not offered now"
+}

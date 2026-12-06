@@ -1,0 +1,38 @@
+{
+  "$v": 1,
+  "actors": [
+    "member"
+  ],
+  "clock": "2026-12-06T12:00:00Z",
+  "contract": [
+    "8.6"
+  ],
+  "description": "input.json auth.lifetimeSeconds is 300. A valid code 301 seconds after the login is refused like an expired challenge (422 under code to a JSON client), the challenge page then redirects to /login, and /dashboard stays signed out. After a new login, an Inertia submit of a valid code 301 seconds later is answered 303 to /login. A third challenge accepts a valid code 299 seconds after its login (D76 item 2).",
+  "id": "access/two-factor-expiry",
+  "kind": "scenario",
+  "leaks": [
+    {
+      "actors": [
+        "member"
+      ],
+      "reason": "D76 item 2: the challenge and the answers before sign-in show nothing about the account",
+      "steps": [
+        "login",
+        "code-late",
+        "challenge-page-late",
+        "home-after-expiry",
+        "login-again",
+        "inertia-late",
+        "login-third",
+        "code-in-time"
+      ],
+      "values": [
+        "Member User",
+        "member@example.com"
+      ]
+    }
+  ],
+  "session": "guest",
+  "subject": "auth",
+  "title": "A challenge expires after its lifetime: a valid code is refused, the page and an Inertia submit go back to /login"
+}

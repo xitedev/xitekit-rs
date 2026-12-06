@@ -1,0 +1,41 @@
+{
+  "$v": 1,
+  "actors": [
+    "member"
+  ],
+  "clock": "2026-12-06T12:00:00Z",
+  "contract": [
+    "8.6"
+  ],
+  "description": "input.json auth.maxAttempts is 5. Five wrong codes are each answered 422 under code; the fifth discards the challenge, so the valid code that follows is refused like an expired challenge, the challenge page redirects to /login and /dashboard stays signed out. A new login opens a fresh challenge whose valid code signs in (5 failures are below the per-actor throttle of 10) (D76 item 2).",
+  "id": "access/two-factor-attempt-cap",
+  "kind": "scenario",
+  "leaks": [
+    {
+      "actors": [
+        "member"
+      ],
+      "reason": "D76 item 2: the challenge and the answers before sign-in show nothing about the account",
+      "steps": [
+        "login",
+        "wrong-1",
+        "wrong-2",
+        "wrong-3",
+        "wrong-4",
+        "wrong-5",
+        "valid-after-cap",
+        "challenge-page-after-cap",
+        "home-after-cap",
+        "login-again",
+        "valid-new-challenge"
+      ],
+      "values": [
+        "Member User",
+        "member@example.com"
+      ]
+    }
+  ],
+  "session": "guest",
+  "subject": "auth",
+  "title": "The fifth failed code discards the challenge: a valid code is refused after it and the page goes back to /login"
+}

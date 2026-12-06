@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Added: spec 0.6.0-alpha.13, D91 sign-in case runner (XIT-190, RS-26)
+
+- Repinned to spec `0.6.0-alpha.13` (`4bc859d`); `SPEC_VERSION` follows.
+- `two_factor::TwoFactorLimits` and `TwoFactor::limits` (lifetime, tries, per-actor throttle;
+  never looser than D76).
+- `two_factor::NewEnrollment::existing` (import a secret, recovery codes and last step).
+- `testing::cases`: `AuthCase`, `AuthFlow`, `CaseActor`, `CaseBackend` (the backend test
+  adapter) and `run_auth_case`; the demo passes the seven `access/two-factor-*` cases.
+- Demo: the challenge page is `/two-factor-challenge`; password reset works for provisioned
+  users (token, new hash ends pending challenges, devices and lockout cleared).
+
 ### Added: D82 realtime helpers (XIT-188, RS-25)
 
 - `broadcast_run_progress`, `broadcast_notifications_changed` (payload `{}`),
