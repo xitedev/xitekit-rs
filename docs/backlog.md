@@ -4,11 +4,11 @@ Self-sufficient briefs for xitekit work. Finished briefs stay for history and ca
 
 Related repositories: [xitekit-spec](https://github.com/xitedev/xitekit-spec), [xitekit-vue](https://github.com/xitedev/xitekit-vue). Framework gaps: [`laravel-rust-gaps.md`](laravel-rust-gaps.md). Consumer setup: [`consumer-setup.md`](consumer-setup.md).
 
-## Current state (as of 2026-12-05)
+## Current state (as of 2026-12-06)
 
 | Pin | Value |
 | --- | --- |
-| Pinned spec | `0.6.0-alpha.2` at `eb4d02be992be9da863049bd33a549ac46b852fa` (`spec.lock`, D35–D71) |
+| Pinned spec | `0.6.0-alpha.6` at `5339fc0` (`spec.lock`, D35–D75) |
 | Toolchain | Edition 2024, MSRV 1.99, laravel-rust 0.2 |
 
 Done: RS-1..RS-5 (XIT-079), RS-7 (XIT-084), RS-6 (XIT-086: the repin onto D35–D53), the
@@ -88,6 +88,7 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-14 | Secure builder defaults: secrets never in props, history encryption, security headers | P0 | None (renderer side done in vue XIT-150) | Done (XIT-154) |
 | RS-15 | Breadcrumbs registry in the style of PHP `tabuna/breadcrumbs` | P1 | None | Done (XIT-155) |
 | RS-16 | Catch-up repin to spec 0.6.0-alpha.6: D72 history widgets, D73 child forms, D74 security rules, D75 menu badges | P1 | Spec D72–D75 | Done (XIT-156) |
+| RS-17 | Server-side data scoping: audit and core guards for what reaches the JSON | P0 | None | Now (XIT-158) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.
 
@@ -586,3 +587,90 @@ them in D72–D75; one catch-up repin brings all four (batch policy).
   `=`, `#`, `%` and `+`, so no name or value injects a parameter. Options and load queries read
   literal and percent-encoded brackets as the same key.
 
+## RS-17 — Server-side data scoping (XIT-158)
+
+- **Priority:** P0. **Dependencies:** none (builds on RS-14 and RS-16).
+- **Status:** Open (XIT-158).
+
+### Context
+
+Owner, 2026-12-06: be careful with the data that reaches the JSON, because it can hold data
+the user has no access to; filter it well on the server. xitekit UI goes into a client cabinet
+for ordinary, untrusted users, and the protection must live in the core so other projects
+migrate with less effort.
+
+What the core already guarantees:
+- gated columns, fields, filters, commands, widgets and menu entries are absent;
+- table cells are an allowlist of the columns that are sent;
+- masked cells and secret-looking names are refused when serialized;
+- form `values` are an allowlist of the fields that are sent (XIT-156);
+- menu badges are limited to the actor's menu as sent.
+
+What it cannot know today is which **records** and which **option items** the actor may see.
+Every handler that answers with data chooses that itself, so one missed scope leaks a row.
+
+### Scope
+
+1. **Audit.** List every adapter entry point that answers with application data and say who
+   chooses the scope today, with a doc link. That covers:
+   - page tables and lazy table widgets;
+   - detail pages and detail items;
+   - `field_options` and `filter_options` items;
+   - `async_select` resolve (labels of given keys);
+   - `form_load` with `key` and `fill`;
+   - `resolve_parent` reach;
+   - notifications and their content;
+   - stats;
+   - command and bulk runs over selected keys;
+   - reveal.
+   Record the result in `docs/security.md` (new) as a table: entry point, data returned, scope
+   owner, guard.
+2. **Core guards** where the library can enforce the rule without knowing the domain:
+   - A scoped options and resolve helper. The application gives one scope function, and the
+     helper uses it for both the options list and the resolve of given keys. A resolve can then
+     never return a label the options list would not show. Keys missing from the scope resolve
+     to nothing, never to a 403 that confirms they exist.
+   - A record-scope hook for `form_load`, detail and row commands. The application gives a
+     `reach(actor, key)`, and every key that comes from the client runs through it before the
+     handler sees it. Out of scope answers `404`, never `403`.
+   - Selection runs (`SelectedRows`): every key is re-checked through the same scope, and keys
+     out of scope are dropped or the whole run refused (choose one and document it).
+   - Detail items get the same masked / secret / gate checks as columns (verify; add what is
+     missing).
+   - Notification answers: a `Notification` carries only fields the spec allows; any link
+     must be a same-origin `LocalHref`.
+3. **Denial tests per actor.** Two actors with disjoint data. For each entry point in the
+   audit, actor A asks for B's key, B's option or B's notification. The answer must be `404`
+   or an empty list, B's data must appear nowhere in the body, and the cases must answer
+   alike. Put a reusable helper in the test support, for example
+   `assert_no_leak(body, &needles)`.
+4. **Docs.** A README "Data scoping" section with the guarantee split ("the core filters /
+   you scope"), and a migration note for downstream apps.
+
+### Security
+
+- Fail closed: a missing scope hook is a compile error or a `500` at boot, never "everything
+  visible".
+- Out of scope is indistinguishable from not found: same status, same body, no timing branch
+  on existence where avoidable.
+- Keys from the client (query, body, selection, fill, parent) are never used before the
+  scope check.
+- No new data in errors: validation messages and 422 bodies never echo a record the actor
+  cannot see.
+- Fable security review on the diff, with the brief, before merge.
+
+### Acceptance
+
+- `docs/security.md` audit table covers every entry point above.
+- Scoped options/resolve and record-reach helpers exist, are used in the demo, and have
+  denial tests.
+- Two-actor denial tests pass for every entry point; `assert_no_leak` finds no foreign data.
+- README "Data scoping" section; CHANGELOG entry; breaking changes listed.
+
+### Separately in downstream apps (not this repository)
+
+A downstream app adopting this must still:
+- move its options, resolve, detail, form load and row-command handlers onto the new helpers;
+- scope each table query by tenant or owner, because the library cannot write those queries;
+- add the same two-actor denial tests to its own feature tests for every resource;
+- check notification content and any custom page props, which the core does not see.
