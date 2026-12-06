@@ -1086,10 +1086,12 @@ without any setup:
   need the nonce; styles allow inline (`<style>` from the progress bar and components); images
   any HTTPS origin. A header the handler set is kept; `.strengthen()` instead replaces a weaker
   one (`Cache-Control` without `no-store` unless `private` with `max-age`, a looser framing,
-  referrer, opener or HSTS rule, another `Permissions-Policy`), sends its CSP next to one
+  referrer, opener or HSTS rule, a `Permissions-Policy` missing one of its directives), sends its CSP next to one
   already set (the browser enforces both) and always sends `nosniff`. Static files
-  (`/build/` and `/vendor/` by default, `.static_paths([..])`) are not `no-store`: a successful
-  `GET`/`HEAD` there keeps its own `Cache-Control` or gets `public, max-age=31536000, immutable`
+  (`/build/assets/` and `/vendor/` by default, `.static_paths([..])`) are not `no-store`: a
+  successful or `304` `GET`/`HEAD` there that looks like a file (`Last-Modified` or `ETag`, no
+  cookie, not HTML or JSON) keeps its own `Cache-Control` or gets
+  `public, max-age=31536000, immutable`
   (`.static_cache_control(..)`); a path with `..`, `//`, `\` or `%` is never static.
   `.allow("connect-src", ..)` adds a source, `.csp(..)`, `.hsts(..)`, `.without_hsts()` and the
   other setters change a rule for the application, and invalid values panic at start-up.

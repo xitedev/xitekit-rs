@@ -36,9 +36,10 @@ pub const DEFAULT_HSTS: &str = "max-age=63072000; includeSubDomains";
 pub const DEFAULT_PERMISSIONS_POLICY: &str =
     "camera=(), microphone=(), geolocation=(), payment=(), usb=()";
 
-/// The default static paths of [`SecurityHeaders::static_paths`]: Vite's build output and the
-/// framework's packaged assets.
-pub const DEFAULT_STATIC_PATHS: &[&str] = &["/build/", "/vendor/"];
+/// The default static paths of [`SecurityHeaders::static_paths`]: Vite's hashed build files
+/// (not `manifest.json`) and the framework's packaged assets (which set their own
+/// `Cache-Control`).
+pub const DEFAULT_STATIC_PATHS: &[&str] = &["/build/assets/", "/vendor/"];
 
 /// The default `Cache-Control` of a successful answer on a static path that sets none: Vite
 /// names its build files by content hash, so they never change under one name.
@@ -71,7 +72,8 @@ const NONCE_LENGTH: usize = 32;
 /// for the whole application with the builder methods.
 ///
 /// Static files ([`DEFAULT_STATIC_PATHS`], changed with [`static_paths`](Self::static_paths))
-/// are not `no-store`: a successful `GET` or `HEAD` there keeps the `Cache-Control` it set, or
+/// are not `no-store`: a successful (or `304`) `GET` or `HEAD` there that looks like a file (a
+/// `Last-Modified` or `ETag`, no cookie, not HTML or JSON) keeps the `Cache-Control` it set, or
 /// gets [`DEFAULT_STATIC_CACHE_CONTROL`] ([`static_cache_control`](Self::static_cache_control)).
 /// Every other header applies to them as usual. Two rules hold whatever
 /// the handler set (D73, D74): the answer to a call that carries `X-Xitekit-Parent` (a child
@@ -142,10 +144,12 @@ impl SecurityHeaders {
     /// Replace a weaker header the handler or an inner layer already set, instead of keeping
     /// it: `Cache-Control` without `no-store` (unless it is `private` with `max-age`, the D56
     /// lazy-stat cache), a looser `X-Frame-Options`, `Referrer-Policy` or
-    /// `Cross-Origin-Opener-Policy`, a shorter HSTS or one without `includeSubDomains`, and any
-    /// other `Permissions-Policy`. A `Content-Security-Policy` already set is kept and this
+    /// `Cross-Origin-Opener-Policy`, a shorter HSTS or one without `includeSubDomains`, and a
+    /// `Permissions-Policy` that lacks one of this policy's directives (one that has them all,
+    /// and more, is kept). A `Content-Security-Policy` already set is kept and this
     /// policy is sent next to it: the browser enforces both, so the result is never looser
-    /// than either. `X-Content-Type-Options` is always `nosniff`.
+    /// than either. `X-Content-Type-Options` is always `nosniff`. A static file keeps its own
+    /// `Cache-Control` in this mode too.
     #[must_use]
     pub fn strengthen(mut self) -> Self {
         self.strengthen = true;
@@ -159,7 +163,7 @@ impl SecurityHeaders {
     ///
     /// # Panics
     ///
-    /// When a prefix does not start with `/` or contains `..`, `//`, `\\` or `%`.
+    /// When a prefix is `/`, does not start with `/`, or contains `..`, `//`, `\\` or `%`.
     #[must_use]
     #[track_caller]
     pub fn static_paths<I, S>(mut self, prefixes: I) -> Self
@@ -172,8 +176,8 @@ impl SecurityHeaders {
             .map(|prefix| {
                 let prefix = prefix.into();
                 assert!(
-                    prefix.starts_with('/') && plain_path(&prefix),
-                    "SecurityHeaders: static path `{prefix}` must start with `/` and contain no `..`, `//`, `\\` or `%`"
+                    prefix.starts_with('/') && prefix != "/" && plain_path(&prefix),
+                    "SecurityHeaders: static path `{prefix}` must start with `/`, not be `/`, and contain no `..`, `//`, `\\` or `%`"
                 );
                 prefix
             })
@@ -198,7 +202,7 @@ impl SecurityHeaders {
     }
 
     /// Whether `request` asks for a static file: `GET` or `HEAD` on a plain path under one of
-    /// the static prefixes. A path with `..`, `//`, `\` or a percent escape is never static, so
+    /// the static prefixes (the answer must still look like a file, see `looks_like_a_file`). A path with `..`, `//`, `\` or a percent escape is never static, so
     /// an odd spelling of a page address cannot shed `no-store`.
     fn is_static(&self, request: &Request) -> bool {
         let method = request.method();
@@ -346,6 +350,23 @@ impl SecurityHeaders {
     }
 }
 
+/// Whether an answer on a static path is a file, not a page or a call answered by a route or
+/// fallback there: no cookie, not HTML or JSON, and a validator (`Last-Modified` or `ETag`, as
+/// the file server and the framework's asset route send).
+fn looks_like_a_file(response: &Response) -> bool {
+    let headers = response.headers();
+    let content_type = headers
+        .get(laravel::http::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    !headers.contains_key(laravel::http::header::SET_COOKIE)
+        && !content_type.starts_with("text/html")
+        && !content_type.contains("json")
+        && (headers.contains_key(laravel::http::header::LAST_MODIFIED)
+            || headers.contains_key(laravel::http::header::ETAG))
+}
+
 fn plain_path(path: &str) -> bool {
     !path.contains("..") && !path.contains("//") && !path.contains('\\') && !path.contains('%')
 }
@@ -358,9 +379,10 @@ enum Strengthen {
     Add,
 }
 
-fn directives(value: &str) -> Vec<String> {
+/// The directives of a header value, lowercased, split on `separator`.
+fn directives(value: &str, separator: char) -> Vec<String> {
     value
-        .split([',', ';'])
+        .split(separator)
         .map(|directive| directive.trim().to_ascii_lowercase())
         .filter(|directive| !directive.is_empty())
         .collect()
@@ -382,18 +404,40 @@ fn max_age(directives: &[String]) -> u64 {
         .unwrap_or(0)
 }
 
-/// Rank of a value in a list from the strongest down; anything unknown is the weakest.
+/// Rank of a value in a list from the strongest down; anything unknown is the weakest. A
+/// comma-separated fallback list counts by its last known token, as browsers read it, and
+/// parameters after `;` are ignored.
 fn rank(value: &str, strongest_first: &[&str]) -> usize {
-    let value = value.trim().to_ascii_lowercase();
-    strongest_first
-        .iter()
-        .position(|known| *known == value)
+    value
+        .split(',')
+        .rev()
+        .find_map(|token| {
+            let token = token.split(';').next().unwrap_or_default();
+            let token = token.trim().to_ascii_lowercase();
+            strongest_first.iter().position(|known| *known == token)
+        })
         .unwrap_or(strongest_first.len())
 }
 
-fn strengthen(name: &str, existing: &str, ours: &str) -> Strengthen {
-    let stronger = |better: bool| {
-        if better {
+/// `name=allowlist` pairs of a `Permissions-Policy`, whitespace removed.
+fn permissions(value: &str) -> Vec<String> {
+    value
+        .split(',')
+        .map(|pair| {
+            pair.split_whitespace()
+                .collect::<String>()
+                .to_ascii_lowercase()
+        })
+        .filter(|pair| !pair.is_empty())
+        .collect()
+}
+
+/// What strengthen mode does with `existing`, the values already set for `name` (in order),
+/// given this middleware's value `ours`.
+fn strengthen(name: &str, existing: &[String], ours: &str) -> Strengthen {
+    let joined = existing.join(", ");
+    let replace_if = |weaker: bool| {
+        if weaker {
             Strengthen::Replace
         } else {
             Strengthen::Keep
@@ -401,15 +445,15 @@ fn strengthen(name: &str, existing: &str, ours: &str) -> Strengthen {
     };
     match name {
         "content-security-policy" => {
-            if existing.split(", ").any(|policy| policy == ours) {
+            if existing.iter().any(|policy| policy == ours) {
                 Strengthen::Keep
             } else {
                 Strengthen::Add
             }
         }
         "cache-control" => {
-            let set = directives(existing);
-            stronger(
+            let set = directives(&joined, ',');
+            replace_if(
                 !has_directive(&set, "no-store")
                     && !(has_directive(&set, "private")
                         && has_directive(&set, "max-age")
@@ -418,7 +462,7 @@ fn strengthen(name: &str, existing: &str, ours: &str) -> Strengthen {
         }
         "x-frame-options" => {
             let order = ["deny", "sameorigin"];
-            stronger(rank(ours, &order) < rank(existing, &order))
+            replace_if(existing.len() > 1 || rank(ours, &order) < rank(&joined, &order))
         }
         "referrer-policy" => {
             let order = [
@@ -427,21 +471,27 @@ fn strengthen(name: &str, existing: &str, ours: &str) -> Strengthen {
                 "strict-origin",
                 "strict-origin-when-cross-origin",
             ];
-            stronger(rank(ours, &order) < rank(existing, &order))
+            replace_if(rank(ours, &order) < rank(&joined, &order))
         }
         "cross-origin-opener-policy" => {
             let order = ["same-origin", "same-origin-allow-popups"];
-            stronger(rank(ours, &order) < rank(existing, &order))
+            replace_if(existing.len() > 1 || rank(ours, &order) < rank(&joined, &order))
         }
         "strict-transport-security" => {
-            let (set, wanted) = (directives(existing), directives(ours));
-            stronger(
-                max_age(&set) < max_age(&wanted)
+            // A browser honours only the first HSTS header.
+            let (set, wanted) = (directives(&existing[0], ';'), directives(ours, ';'));
+            replace_if(
+                existing.len() > 1
+                    || max_age(&set) < max_age(&wanted)
                     || (has_directive(&wanted, "includesubdomains")
                         && !has_directive(&set, "includesubdomains")),
             )
         }
-        _ => stronger(!existing.trim().eq_ignore_ascii_case(ours.trim())),
+        "permissions-policy" => {
+            let set = permissions(&joined);
+            replace_if(!permissions(ours).iter().all(|pair| set.contains(pair)))
+        }
+        _ => Strengthen::Replace,
     }
 }
 
@@ -467,7 +517,9 @@ impl Middleware for SecurityHeaders {
         let child_call = request.headers().contains_key(crate::PARENT_HEADER);
         let is_static = self.is_static(&request);
         let mut response = next.run(request).await;
-        let succeeded = response.status().is_success();
+        let is_static = is_static && looks_like_a_file(&response);
+        let succeeded = response.status().is_success()
+            || response.status() == laravel::http::StatusCode::NOT_MODIFIED;
         let headers = response.headers_mut();
         for (name, value) in self.headers(nonce.as_deref()) {
             let static_cache = is_static && name == "cache-control";
@@ -506,7 +558,7 @@ impl Middleware for SecurityHeaders {
                 headers.insert(header, value);
                 continue;
             }
-            let action = strengthen(name, &existing.join(", "), ours);
+            let action = strengthen(name, &existing, ours);
             match action {
                 Strengthen::Keep => {}
                 Strengthen::Replace => {

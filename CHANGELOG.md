@@ -6,7 +6,7 @@
 
 - `SecurityHeaders::strengthen()`: replace a weaker header already set instead of keeping it;
   a CSP already set gets this policy next to it; `nosniff` always.
-- `SecurityHeaders::static_paths([..])` (default `DEFAULT_STATIC_PATHS`: `/build/`,
+- `SecurityHeaders::static_paths([..])` (default `DEFAULT_STATIC_PATHS`: `/build/assets/`,
   `/vendor/`), `static_cache_control(..)` (default `DEFAULT_STATIC_CACHE_CONTROL`) and
   `without_static_cache_control()`: static files are no longer `no-store`.
 - README "Scope and non-goals": what belongs in xitekit and what in a product.

@@ -58,7 +58,31 @@ fn routes(route: &mut Router) {
             ],
         )
     });
-    route.get("/build/route.js", async || "a route under a static prefix");
+    route.get(
+        "/build/assets/route.js",
+        async || "a route under a static prefix",
+    );
+    route.get("/stricter", async || {
+        with(
+            laravel::http::IntoResponse::into_response("stricter"),
+            &[
+                (
+                    "permissions-policy",
+                    "camera=(), microphone=(), geolocation=(), payment=(), usb=(), clipboard-read=()",
+                ),
+                ("referrer-policy", "unsafe-url, no-referrer"),
+            ],
+        )
+    });
+    route.get("/framed-page", async || {
+        let nonce = laravel::view::csp_nonce().unwrap_or_default();
+        with(
+            laravel::http::IntoResponse::into_response(format!(
+                "<script nonce=\"{nonce}\"></script>"
+            )),
+            &[("content-security-policy", "frame-ancestors 'self'")],
+        )
+    });
 }
 
 fn app(base: &std::path::Path, headers: SecurityHeaders) -> Application {
@@ -127,6 +151,7 @@ async fn static_files_are_cacheable_and_pages_are_not() {
 
     for path in [
         "/build/assets/missing.js",
+        "/build/assets/route.js",
         "/robots.txt",
         "/page",
         "/build/assets/%61pp-4f2a.js",
@@ -140,9 +165,21 @@ async fn static_files_are_cacheable_and_pages_are_not() {
             answer.status()
         );
     }
-    let post = app.post("/build/route.js").await;
-    assert_ne!(
-        post.header("cache-control"),
+    // A route under a static prefix (no `Last-Modified` or `ETag`) is not a file.
+    assert_eq!(
+        app.post("/build/assets/route.js")
+            .await
+            .header("cache-control"),
+        Some("no-store, private")
+    );
+    let modified = file.header("last-modified").unwrap().to_owned();
+    let not_modified = app
+        .get("/build/assets/app-4f2a.js")
+        .header("If-Modified-Since", &modified)
+        .await;
+    not_modified.assert_status(304);
+    assert_eq!(
+        not_modified.header("cache-control"),
         Some(xitekit_laravel_rust::DEFAULT_STATIC_CACHE_CONTROL)
     );
 
@@ -218,6 +255,35 @@ async fn strengthen_replaces_weaker_headers() {
         strong.header("strict-transport-security"),
         Some("max-age=126144000; includeSubDomains; preload")
     );
+}
+
+#[laravel::test]
+async fn strengthen_keeps_stricter_headers_and_the_nonce_is_still_masked() {
+    let base = public();
+    let app = app(base.path(), SecurityHeaders::new().strengthen());
+    let stricter = app.get("/stricter").await;
+    assert!(
+        stricter
+            .header("permissions-policy")
+            .unwrap()
+            .contains("clipboard-read=()")
+    );
+    assert_eq!(
+        stricter.header("referrer-policy"),
+        Some("unsafe-url, no-referrer")
+    );
+    let weaker_list = app.get("/weak").await;
+    assert_eq!(weaker_list.header("referrer-policy"), Some("same-origin"));
+
+    let (first, second) = (app.get("/framed-page").await, app.get("/framed-page").await);
+    assert_eq!(all(&first, "content-security-policy").len(), 2);
+    assert_same_answer(&first, &second);
+}
+
+#[test]
+#[should_panic(expected = "must start with `/`")]
+fn the_root_is_never_a_static_path() {
+    let _ = SecurityHeaders::new().static_paths(["/"]);
 }
 
 #[test]
