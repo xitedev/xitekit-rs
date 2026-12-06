@@ -250,8 +250,8 @@ pub struct ModelOptions {
 impl ModelOptions {
     /// Options from the actor's base query, built by `base` from the actor alone (tenant,
     /// owner, soft-deleted rows out, ability-specific filters). `base` takes no request: the
-    /// options and the labels always share one scope. Select from the table itself (no
-    /// alias); the source replaces `select` and drops any `order_by`. Do not set a `limit` or
+    /// options and the labels always share one scope. Select from the table itself (no alias;
+    /// a join needs qualified columns); the source replaces `select` and drops any `order_by`. Do not set a `limit` or
     /// `offset`, and keep joins one row per value (a repeated value is a server error).
     pub fn scoped(base: impl Fn() -> Builder + Send + Sync + 'static) -> Self {
         Self::new(Base::Scoped(Arc::new(base)))
@@ -531,8 +531,9 @@ impl ModelOptions {
     /// bigger tree. A search answers the rows that match or have a matching in-scope
     /// descendant, each once, ancestors before their descendants, and `limit` counts them all.
     /// [`order`](Self::order) is not allowed with a tree. The scoped base must select from
-    /// `set`'s table itself (no alias, no join), since the tree's subqueries compare its rows
-    /// with aliased copies of that table.
+    /// `set`'s table itself (no alias; a join needs qualified columns), since the tree's
+    /// subqueries compare its rows with aliased copies of that table, limited to the scope by
+    /// [`NestedSet::key`].
     pub fn tree(mut self, set: NestedSet) -> Self {
         for (what, name) in std::iter::once(("tree table", &set.table))
             .chain([
@@ -722,10 +723,43 @@ impl ModelOptions {
         let Some(set) = &self.tree else {
             return Ok(Some("the source is not a tree".into()));
         };
-        if let Err(error) = self.options(&OptionsRequest::parse("")).await {
+        let table = set.table.as_str();
+        // The tree queries on the base alone (dependencies would answer empty before any
+        // query), so an aliased base or a column of another table fails here.
+        let names = self.read_columns();
+        let probe = self
+            .tree_select(self.base.query(), &names)
+            .limit(1)
+            .into_query()
+            .select()
+            .await
+            .and_then(|rows| self.page_keys(&rows, names.len() + 1));
+        let probe = match probe {
+            Ok(keys) => self.paths_of(&keys, &names).await.map(|_| ()),
+            Err(error) => Err(error),
+        };
+        if let Err(error) = probe {
             return Ok(Some(format!("the first page fails: {error}")));
         }
-        let table = set.table.as_str();
+        let blank = col(set.column(table, &set.key)).is_null() | col(self.value.as_str()).is_null();
+        if self.base.query().filter(blank).exists().await? {
+            return Ok(Some(format!(
+                "the tree key `{}` or the value `{}` is NULL in a scoped row",
+                set.key, self.value
+            )));
+        }
+        let repeated_value = self
+            .base
+            .query()
+            .select([col(self.value.as_str())])
+            .group_by([col(self.value.as_str())])
+            .having(col("*").count().gt(1));
+        if repeated_value.exists().await? {
+            return Ok(Some(format!(
+                "the value `{}` is not unique within the scope",
+                self.value
+            )));
+        }
         if !set.scope.is_empty() {
             let nulls = db::any(
                 set.scope
@@ -1249,20 +1283,34 @@ impl ModelOptions {
         query
     }
 
-    /// The row keys of `rows` (column `index`), typed.
-    fn page_keys(&self, rows: &[AnyRow], index: usize) -> laravel::Result<Typed> {
-        Ok(match self.set().key_type {
-            ValueType::Int => Typed::Int(
-                rows.iter()
-                    .map(|row| row.try_get::<i64>(index))
-                    .collect::<laravel::Result<_>>()?,
-            ),
-            ValueType::Str => Typed::Str(
-                rows.iter()
-                    .map(|row| row.try_get::<String>(index))
-                    .collect::<laravel::Result<_>>()?,
-            ),
-        })
+    /// The row keys of `rows` (column `index`), typed, each with the JSON text of its row's
+    /// value. Rows without a key or a sendable value are left out.
+    fn page_keys(&self, rows: &[AnyRow], index: usize) -> laravel::Result<PageKeys> {
+        let mut keys = PageKeys {
+            typed: match self.set().key_type {
+                ValueType::Int => Typed::Int(Vec::new()),
+                ValueType::Str => Typed::Str(Vec::new()),
+            },
+            values: Vec::new(),
+        };
+        for row in rows {
+            let Some(value) = self.value_key(row)? else {
+                continue;
+            };
+            let key = match &mut keys.typed {
+                Typed::Int(ints) => row.try_get::<Option<i64>>(index)?.map(|int| {
+                    ints.push(int);
+                    int.to_string()
+                }),
+                Typed::Str(texts) => row.try_get::<Option<String>>(index)?.inspect(|text| {
+                    texts.push(text.clone());
+                }),
+            };
+            if let Some(key) = key {
+                keys.values.push((key, value));
+            }
+        }
+        Ok(keys)
     }
 
     /// The JSON text of the value of a selected row (index 0), if it can be sent.
@@ -1321,39 +1369,39 @@ impl ModelOptions {
             .filter(col(set.column("xk_a", &set.key)).is_in(self.scope_keys()))
     }
 
-    /// The JSON text of the value at `index` of a row.
-    fn value_text(&self, row: &AnyRow, index: usize) -> laravel::Result<String> {
-        Ok(match self.value_type {
-            ValueType::Int => Value::from(row.try_get::<i64>(index)?).to_string(),
-            ValueType::Str => Value::from(row.try_get::<String>(index)?).to_string(),
-        })
-    }
-
-    /// The in-scope depth of each page row (by its value's JSON text): one grouped count.
-    async fn depths_of(&self, keys: &Typed) -> laravel::Result<Vec<(String, u32)>> {
-        if keys.is_empty() {
+    /// The in-scope depth of each page row (by its value's JSON text): one count grouped by
+    /// the row key.
+    async fn depths_of(&self, keys: &PageKeys) -> laravel::Result<Vec<(String, u32)>> {
+        if keys.typed.is_empty() {
             return Ok(Vec::new());
         }
         let set = self.set();
-        let page_value = col(set.column("xk_p", &self.value));
+        let page_key = col(set.column("xk_p", &set.key));
         let rows = self
-            .with_ancestors(keys)
+            .with_ancestors(&keys.typed)
             .select((
-                page_value.clone().alias("xk_page"),
+                page_key.clone().alias("xk_page"),
                 col("*").count().alias("xk_count"),
             ))
-            .group_by([page_value])
+            .group_by([page_key])
             .into_query()
             .select()
             .await?;
-        rows.iter()
-            .map(|row| {
-                Ok((
-                    self.value_text(row, 0)?,
-                    clamp_depth(row.try_get::<i64>(1)?),
-                ))
-            })
-            .collect()
+        let mut depths = Vec::with_capacity(rows.len());
+        for row in &rows {
+            if let Some(value) = keys.value_of(&self.key_text(row, 0)?) {
+                depths.push((value.to_owned(), clamp_depth(row.try_get::<i64>(1)?)));
+            }
+        }
+        Ok(depths)
+    }
+
+    /// The text of the row key at `index` of a row.
+    fn key_text(&self, row: &AnyRow, index: usize) -> laravel::Result<String> {
+        Ok(match self.set().key_type {
+            ValueType::Int => row.try_get::<i64>(index)?.to_string(),
+            ValueType::Str => row.try_get::<String>(index)?,
+        })
     }
 
     /// The in-scope ancestor labels of each page row (by its value's JSON text), nearest root
@@ -1361,10 +1409,10 @@ impl ModelOptions {
     /// page times the tree's height); only the last [`MAX_TREE_DEPTH`] go into a path.
     async fn paths_of(
         &self,
-        keys: &Typed,
+        keys: &PageKeys,
         names: &[String],
     ) -> laravel::Result<Vec<(String, String)>> {
-        if keys.is_empty() {
+        if keys.typed.is_empty() {
             return Ok(Vec::new());
         }
         let set = self.set();
@@ -1375,9 +1423,9 @@ impl ModelOptions {
                 .enumerate()
                 .map(|(index, name)| col(set.column("xk_a", name)).alias(format!("xk_{index}"))),
         );
-        selections.push(col(set.column("xk_p", &self.value)).alias("xk_page"));
+        selections.push(col(set.column("xk_p", &set.key)).alias("xk_page"));
         let rows = self
-            .with_ancestors(keys)
+            .with_ancestors(&keys.typed)
             .select(selections)
             .order_by(col(set.column("xk_a", &set.lft)).asc())
             .into_query()
@@ -1385,8 +1433,9 @@ impl ModelOptions {
             .await?;
         let mut paths = Vec::with_capacity(rows.len());
         for row in &rows {
-            let page = self.value_text(row, names.len() + 1)?;
-            paths.push((page, self.label_of(row, names)?));
+            if let Some(page) = keys.value_of(&self.key_text(row, names.len() + 1)?) {
+                paths.push((page.to_owned(), self.label_of(row, names)?));
+            }
         }
         Ok(paths)
     }
@@ -1426,6 +1475,21 @@ impl ModelOptions {
             let path = &path[path.len().saturating_sub(keep)..];
             option.description = (!path.is_empty()).then(|| cut(&path.join(separator)));
         }
+    }
+}
+
+/// The row keys of a page (or a label set), and the value of each key's row.
+struct PageKeys {
+    typed: Typed,
+    values: Vec<(String, String)>,
+}
+
+impl PageKeys {
+    fn value_of(&self, key: &str) -> Option<&str> {
+        self.values
+            .iter()
+            .find(|(of, _)| of == key)
+            .map(|(_, value)| value.as_str())
     }
 }
 

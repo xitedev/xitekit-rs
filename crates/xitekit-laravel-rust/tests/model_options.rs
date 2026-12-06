@@ -1293,7 +1293,10 @@ async fn the_tree_helper_refuses_an_aliased_base() {
         let source =
             ModelOptions::scoped(|| db::table("categories as c").filter(col("c.team_id").eq(1)))
                 .label("name")
-                .tree(set());
+                .tree(set())
+                // A required dependency answers empty items before any query: the helper still runs
+                // the tree queries on the base.
+                .depends_on("kind", |query, _| Some(query));
         xitekit_laravel_rust::testing::assert_tree_source(&source).await;
         Ok(())
     })

@@ -537,9 +537,10 @@ pub fn assert_filter_source(filter: &xitekit_core::Filter, source: &crate::optio
 }
 
 /// Assert that the tree source `source` answers correctly on the current data (feature
-/// `model-options`; run inside the application, after seeding): no tree scope column is `NULL`
-/// in a scoped row, the tree key is unique in the whole table, and a first page runs (an aliased
-/// or joined base, or a column of another table, fails here instead of in production).
+/// `model-options`; run inside the application, after seeding): the tree queries run on the
+/// base (an aliased base, an unqualified join or a column of another table fails here instead
+/// of in production), no tree scope column, key or value is `NULL` in a scoped row, the value
+/// is unique within the scope, and the tree key is unique in the whole table.
 ///
 /// # Panics
 ///

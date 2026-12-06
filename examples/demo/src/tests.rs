@@ -2221,6 +2221,10 @@ async fn the_category_form_picks_a_parent_from_the_tree() {
         &field,
         &crate::catalog::categories().exclude_subtree([2]),
     );
+    app.scope(async || {
+        xitekit_laravel_rust::testing::assert_tree_source(&crate::catalog::categories()).await;
+    })
+    .await;
     let page = inertia_headers(app.get("/admin/categories/3/edit"))
         .acting_as(&admin)
         .await
