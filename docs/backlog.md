@@ -8,7 +8,7 @@ Related repositories: [xitekit-spec](https://github.com/xitedev/xitekit-spec), [
 
 | Pin | Value |
 | --- | --- |
-| Pinned spec | `0.6.0-alpha.6` at `5339fc0` (`spec.lock`, D35–D75) |
+| Pinned spec | `0.6.0-alpha.7` at `fcccae4` (`spec.lock`, D35–D76) |
 | Toolchain | Edition 2024, MSRV 1.99, laravel-rust 0.2 |
 
 Done: RS-1..RS-5 (XIT-079), RS-7 (XIT-084), RS-6 (XIT-086: the repin onto D35–D53), the
@@ -90,6 +90,7 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-16 | Catch-up repin to spec 0.6.0-alpha.6: D72 history widgets, D73 child forms, D74 security rules, D75 menu badges | P1 | Spec D72–D75 | Done (XIT-156) |
 | RS-17 | Server-side data scoping: audit and core guards for what reaches the JSON | P0 | None | Done (XIT-158) |
 | RS-18 | `ModelOptions`: a customisable, scoped options source over a model (search, multiple, nested-set trees, labels; `parent_id` trees a follow-up) | P1 | RS-17 | Done (XIT-162, rs#34, rs#35) |
+| RS-19 | Two-factor authentication, library side of D76 (repin 0.6.0-alpha.7): challenge, `profile.twofactor` endpoints, TOTP and recovery-code primitives, remember-device, per-actor throttle, enrollment guard; storage and policy behind an application trait | P1 | Spec 0.6.0-alpha.7 (XIT-164) | Now (XIT-171) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.
 
@@ -984,3 +985,110 @@ options and `disabled`. Gaps to raise with the spec owner, not to fix here:
 - Move hand-written option sources onto `ModelOptions` where it fits, keeping the scope per
   resource.
 - Add the two-actor denial tests for each source.
+
+## RS-19 — Two-factor authentication, library side of D76 (XIT-171)
+
+- **Priority:** P1 (owner: 2FA for every xitekit app, security first, in the core).
+  **Dependencies:** spec `0.6.0-alpha.7` (XIT-164, D76, `fcccae4`). **Breaking:** no
+  (additive; the preset enum gains `profile.twofactor`).
+- **Status:** In progress (XIT-171).
+
+### Context
+
+D76 fixes the two-factor flow once for every backend and renderer: a TOTP (RFC 6238) challenge
+after a correct password, recovery codes, a `profile.twofactor` settings preset with plain-JSON
+actions, optional remember-device, a per-actor throttle and an enrollment guard. The renderer
+side is xitekit-vue's task. This task ships the Rust library side. **Boundary (owner rule):**
+xitekit ships the contract types, the flows, the primitives and the guard; the application owns
+storage (encrypted secret, code hashes, last accepted step, device-token hashes), policy (who
+must use 2FA, remember-device lifetime, issuer), audit, notifications and an administrator's
+reset. Nothing product-specific goes into this repository.
+
+### Scope
+
+1. **Repin** `spec.lock` and `vendor/` to `0.6.0-alpha.7`. Core: `FormPreset::ProfileTwoFactor`,
+   `Form::two_factor(TwoFactorState)` (`twoFactor`, required on `profile.twofactor`, refused on
+   every other form), `TwoFactorState {status, actions, recoveryCodesLeft?}`,
+   `TwoFactorResponse` (`setup {secret, otpauthUri}` | `recoveryCodes` | `status: disabled`)
+   with the `check:schema` rules (whole unpadded base32 secret, URI parameters decoded and
+   limited, `secret` equal; 8–16 recovery codes, ≥ 10 letters or digits with both kinds, not one
+   repeated character, unique after normalization); a two-factor preset form never carries a
+   value for `code`, `recovery_code` or a `one-time-code` input; `profile.twofactor` needs a
+   current-password input or a `code` field, a disabled one a current-password input, and an
+   endpoint under `/_xk/profile/`. Builders `auth::two_factor()` (challenge: `code`,
+   `recovery_code`, optional `remember_device`) and `auth::profile_two_factor(state)`.
+   Dictionary names `recovery_code`, `remember_device`.
+2. **Primitives** (adapter, module `two_factor`): TOTP secret generation (160 bits, CSPRNG),
+   base32, `otpauth://` URI, verification (SHA1/6/30 s default, steps `t-1..t+1`, digits only
+   after removing spaces, constant time) returning the accepted step; recovery codes (10 per set,
+   ≥ 50 bits, `xxxxx-xxxxx`), HMAC-SHA-256 hashes under the application key (previous keys
+   accepted), normalized input; remember-device tokens (128 bits, stored as SHA-256).
+3. **Application trait** `TwoFactorStore<U>`: find the enrollment, enable, disable, accept a
+   step atomically (`last_step < step`), consume one recovery code atomically, replace codes,
+   load a user by id (inactive users are `None`), and policy hooks with safe defaults: `required`
+   (false), `issuer`, account name, `remember_device_for` (None = not offered), device-token
+   store, `on_event` (audit and notifications), `on_lockout`.
+4. **Flows** (adapter):
+   - `sign_in`: called after the password check in the app's login handler. Without 2FA (or with
+     a valid remember-device token) it signs in as today; otherwise it regenerates the session
+     id, stores a pending challenge server-side in the cache under an opaque id (actor, the
+     login form's `remember`, issue time, a credentials version), keeps only the id in the
+     session, and redirects to the challenge page. The login step answers the same whether the
+     actor is locked or not.
+   - Challenge page and submit: live challenge only (else back to login), one 422 message for
+     every wrong / reused / malformed code under the submitted field, both-or-neither is a 422
+     under `code`, 15 minutes and 5 failures per challenge (the fifth discards it), success
+     re-checks the actor and the credentials version, records the step, signs in (new session
+     id, `remember` applied now, `clearHistory`, full load to the intended page), and issues the
+     remember-device cookie only after a TOTP code.
+   - Per-actor throttle: one cache counter per actor, 10 failures per 15 minutes, shared by the
+     challenge, `confirm` and `code` re-authentication; checked before any code is evaluated;
+     `on_lockout` hook; Inertia message under `email`, JSON `429` with `Retry-After`.
+   - `profile.twofactor` endpoints `enable`, `confirm`, `recovery-codes`, `disable`: plain JSON
+     only (`400` with `X-Inertia` or without `X-Xitekit`), `Cache-Control: no-store`,
+     `actions` recomputed and enforced (`403`), re-authentication with `current_password`
+     (throttled per actor) or `code` for an actor without a password, pending setup bound to the
+     actor and the login session (15 minutes, 5 failed confirms, encrypted in the cache, `409`
+     when missing), confirm turns 2FA on, issues codes, revokes device tokens and ends the
+     actor's other sessions; regenerate and disable revoke device tokens.
+   - **Session binding and guard** `TwoFactorGuard`: each session carries the two-factor
+     version it was signed in under; a session of an enrolled actor without a matching version
+     (another device after `confirm`, a remember-me cookie issued before enrollment, a session
+     the app opened with a bare `auth.login`) is signed out. A remember-me sign-in keeps working
+     through an encrypted companion cookie issued with it. When `required` and not enrolled, the
+     session is confined to the settings page, its endpoints, sign-out and allow-listed paths
+     (pages redirect, other calls `403` with `errorBody`).
+5. Demo wiring with an in-memory store, README section, `docs/security.md` rows, CHANGELOG.
+
+### Security
+
+- Secrets (TOTP secret, URI, recovery codes, device tokens) only in the `setup` /
+  `recoveryCodes` answers, once, `no-store`; never in props, flashes, logs, `Debug`, errors or
+  cache entries in plain text (pending setup encrypted with the app key).
+- Attempt counters live only server-side (cache), never in a client-side session; parallel
+  challenges and new logins share the per-actor counter.
+- No path signs a two-factor actor in without the second factor: the guard closes the bare
+  `auth.login`, pre-enrollment sessions and remember-me cookies; password reset, verification,
+  invitation and registration flows of the app must call `sign_in` or end at the login page
+  (documented duty).
+- Fail closed: a missing store answer, a broken secret or an undecryptable setup refuses.
+- Independent security review (Fable) before merge; two-actor and denial tests.
+
+### Acceptance
+
+- Unit: RFC 6238 vectors (SHA1/SHA256/SHA512), window edges, replay refused, base32 round
+  trip, URI matches the spec check, recovery codes pass the spec check and verify once.
+- Core: every new fixture under `auth/` and `auth/defs/twoFactorResponse/` parses or is refused
+  as the spec says; builders serialize to valid schema.
+- Feature tests (demo): login without 2FA unchanged; with 2FA the login opens a challenge and
+  is not signed in; wrong code, reused code, recovery code once, 5 failures discard, expired
+  challenge, per-actor throttle across two challenges, remember-me applied only after the
+  challenge, remember-device skip and revocation; settings: `400` with `X-Inertia`, `403` for
+  unlisted actions, wrong password `422`, expired setup `409`, confirm ends a second session,
+  disable and regenerate; guard confinement; no secret or code in any page or log body; a
+  second actor cannot use the first actor's challenge or setup.
+
+### Follow-ups (not this task)
+
+- WebAuthn / passkeys, passwordless enrollment (spec open question 27).
+- SEC-1 cases in the spec once the case DSL supports these endpoints.
