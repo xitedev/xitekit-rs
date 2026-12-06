@@ -220,3 +220,87 @@ fn dictionary_labels_cover_the_challenge_fields() {
         assert!(auth::dictionary_labels(&Field::text(name)), "{name}");
     }
 }
+
+#[test]
+fn review_denials_secrets_stay_out_of_errors_debug_and_lone_types() {
+    let secret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
+    // A broken URI may carry the secret anywhere: errors never quote names or values.
+    for uri in [
+        format!("otpauth://totp/A:b?{secret}"),
+        format!("otpauth://totp/A:b?secret={secret}&digits={secret}"),
+        format!("otpauth://totp/A:b?secret={secret}&{secret}=1"),
+    ] {
+        let error = serde_json::to_value(TwoFactorSetup::new(secret, &uri))
+            .unwrap_err()
+            .to_string();
+        assert!(
+            !error.to_lowercase().contains(&secret.to_lowercase()),
+            "{error}"
+        );
+    }
+    // Lone types check their rules too.
+    assert!(serde_json::to_value(TwoFactorSetup::new("x", "https://evil.test")).is_err());
+    assert!(
+        serde_json::from_value::<TwoFactorSetup>(json!({"secret": "x", "otpauthUri": "y"}))
+            .is_err()
+    );
+    let broken = state(TwoFactorStatus::Disabled, &[TwoFactorAction::Disable], None);
+    assert!(serde_json::to_value(&broken).is_err());
+    assert!(
+        serde_json::from_value::<TwoFactorState>(json!({
+            "status": "disabled", "actions": ["disable", "enable"], "recoveryCodesLeft": 200
+        }))
+        .is_err()
+    );
+    // An explicit `null` beside the real key is not absent.
+    assert!(
+        serde_json::from_value::<TwoFactorResponse>(json!({"setup": null, "status": "disabled"}))
+            .is_err()
+    );
+    assert!(
+        serde_json::from_value::<TwoFactorState>(json!({
+            "status": "enabled", "actions": [], "recoveryCodesLeft": null
+        }))
+        .is_err()
+    );
+    // Percent-encoding as `decodeURIComponent`: no signs, no truncation; U+FEFF is blank.
+    for uri in [
+        format!("otpauth://totp/A:b?secret={secret}&issuer=%+1"),
+        format!("otpauth://totp/A:b?secret={secret}&issuer=%7"),
+        format!("otpauth://totp/A\u{feff}:b?secret={secret}"),
+    ] {
+        assert!(
+            TwoFactorSetup::new(secret, &uri).problem().is_some(),
+            "{uri}"
+        );
+    }
+    assert!(!format!("{:?}", TwoFactorSetup::new(secret, "x")).contains("JBSW"));
+
+    // Debug of a two-factor form redacts one-time values; clearing drops them.
+    let typed = auth::two_factor()
+        .field(
+            Field::text("otp_extra")
+                .label("Code")
+                .autocomplete("one-time-code"),
+        )
+        .value("recovery_code", "k7m2q-x9p4t")
+        .value("code", "123456")
+        .value("otp_extra", "654321");
+    let debug = format!("{typed:?}");
+    for value in ["k7m2q", "123456", "654321"] {
+        assert!(!debug.contains(value), "{debug}");
+    }
+    let cleared = typed.without_password_values();
+    assert!(serde_json::to_value(&cleared).is_ok());
+    // A number is a value too.
+    assert!(serde_json::to_value(auth::two_factor().value("code", 123_456)).is_err());
+
+    // `twoFactor` belongs only on `profile.twofactor`.
+    let mut challenge = auth::two_factor();
+    challenge.two_factor = Some(TwoFactorState::disabled());
+    assert!(serde_json::to_value(&challenge).is_err());
+    let plain = Form::new("x", "/_xk/form/x")
+        .field(Field::text("name").label("Name"))
+        .two_factor(TwoFactorState::disabled());
+    assert!(serde_json::to_value(&plain).is_err());
+}

@@ -753,23 +753,10 @@ impl Form {
             }
             (None, false) => {}
         }
-        if !matches!(
-            self.preset,
-            Some(FormPreset::Twofactor | FormPreset::ProfileTwoFactor)
-        ) {
-            return None;
-        }
-        let one_time = |name: &str| {
-            name == "code"
-                || name == "recovery_code"
-                || self.fields.iter().any(|field| {
-                    field.name == name && field.autocomplete.as_deref() == Some("one-time-code")
-                })
-        };
         self.values
             .iter()
             .find(|(name, value)| {
-                one_time(name)
+                self.is_one_time_input(name)
                     && !matches!(value, serde_json::Value::Null)
                     && value.as_str() != Some("")
             })
@@ -905,14 +892,44 @@ impl Form {
             })
     }
 
-    /// Clear the values of every password input ([`password_inputs`](Self::password_inputs)),
-    /// for a form built from submitted input. Serializing a form with a password value fails.
+    /// Clear the values of every password input ([`password_inputs`](Self::password_inputs))
+    /// and, on a two-factor preset, of every one-time input (`code`, `recovery_code`, any
+    /// `one-time-code` input), for a form built from submitted input. Serializing a form with
+    /// such a value fails.
     #[must_use]
     pub fn without_password_values(mut self) -> Self {
-        let names: Vec<String> = self.password_inputs().collect();
+        let mut names: Vec<String> = self.password_inputs().collect();
+        names.extend(
+            self.values
+                .keys()
+                .filter(|name| self.is_one_time_input(name))
+                .cloned(),
+        );
         for name in names {
             self.values.remove(&name);
         }
+        self
+    }
+
+    /// Whether `name` is a one-time input of a two-factor preset form (`auth.twofactor`,
+    /// `profile.twofactor`): `code`, `recovery_code` or a `one-time-code` input. Such inputs
+    /// never carry a value (D76).
+    #[must_use]
+    pub fn is_one_time_input(&self, name: &str) -> bool {
+        matches!(
+            self.preset,
+            Some(FormPreset::Twofactor | FormPreset::ProfileTwoFactor)
+        ) && (name == "code"
+            || name == "recovery_code"
+            || self.fields.iter().any(|field| {
+                field.name == name && field.autocomplete.as_deref() == Some("one-time-code")
+            }))
+    }
+
+    /// The two-factor state of a `profile.twofactor` form.
+    #[must_use]
+    pub fn two_factor(mut self, state: crate::auth::TwoFactorState) -> Self {
+        self.two_factor = Some(state);
         self
     }
 
@@ -938,10 +955,16 @@ impl<'de> Deserialize<'de> for Form {
     }
 }
 
-/// Debug with password values redacted.
+/// Debug with password and one-time values redacted.
 impl std::fmt::Debug for Form {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let passwords: Vec<String> = self.password_inputs().collect();
+        let mut passwords: Vec<String> = self.password_inputs().collect();
+        passwords.extend(
+            self.values
+                .keys()
+                .filter(|name| self.is_one_time_input(name))
+                .cloned(),
+        );
         let values: serde_json::Map<String, serde_json::Value> = self
             .values
             .iter()

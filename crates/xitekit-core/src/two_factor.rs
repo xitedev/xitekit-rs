@@ -43,8 +43,8 @@ pub const MIN_RECOVERY_CODES: usize = 8;
 /// `disabled` offers at most `enable`; `enabled` offers `disable` and `regenerate`, either,
 /// both or neither. An action the policy forbids is absent, and the server refuses it when it
 /// is posted anyway (`403`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+/// Serializing and reading check [`problem`](Self::problem).
+#[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct TwoFactorState {
     /// Whether two-factor is on.
@@ -52,7 +52,6 @@ pub struct TwoFactorState {
     /// What the actor may do now.
     pub actions: Vec<TwoFactorAction>,
     /// Unused recovery codes, only when enabled.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recovery_codes_left: Option<u8>,
 }
 
@@ -134,11 +133,74 @@ impl TwoFactorState {
     }
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TwoFactorStateOut<'a> {
+    status: TwoFactorStatus,
+    actions: &'a [TwoFactorAction],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    recovery_codes_left: Option<u8>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct TwoFactorStateIn {
+    status: TwoFactorStatus,
+    actions: Vec<TwoFactorAction>,
+    #[serde(default, deserialize_with = "present")]
+    recovery_codes_left: Option<Option<u8>>,
+}
+
+impl Serialize for TwoFactorState {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if let Some(problem) = self.problem() {
+            return Err(serde::ser::Error::custom(problem));
+        }
+        TwoFactorStateOut {
+            status: self.status,
+            actions: &self.actions,
+            recovery_codes_left: self.recovery_codes_left,
+        }
+        .serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for TwoFactorState {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        use serde::de::Error;
+
+        let wire = TwoFactorStateIn::deserialize(deserializer)?;
+        let state = Self {
+            status: wire.status,
+            actions: wire.actions,
+            recovery_codes_left: not_null(wire.recovery_codes_left).map_err(D::Error::custom)?,
+        };
+        match state.problem() {
+            Some(problem) => Err(D::Error::custom(problem)),
+            None => Ok(state),
+        }
+    }
+}
+
+/// A field that, when present, holds a value: `Some(None)` marks an explicit `null`.
+fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
+    deserializer: D,
+) -> Result<Option<Option<T>>, D::Error> {
+    Option::<T>::deserialize(deserializer).map(Some)
+}
+
+fn not_null<T>(field: Option<Option<T>>) -> Result<Option<T>, &'static str> {
+    match field {
+        Some(None) => Err("a two-factor field is `null` instead of absent (D76)"),
+        Some(value) => Ok(value),
+        None => Ok(None),
+    }
+}
+
 /// The setup of a pending enrollment (`auth.schema.json#/$defs/twoFactorSetup`): the base32
 /// secret for manual entry and its `otpauth://` key URI, from which the renderer draws the QR
-/// code locally.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+/// code locally. Serializing and reading check [`problem`](Self::problem).
+#[derive(Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct TwoFactorSetup {
     /// RFC 4648 base32 key without padding, uppercase.
@@ -187,7 +249,8 @@ impl TwoFactorSetup {
         let Some((label, query)) = rest.split_once('?') else {
             return Some("`setup.otpauthUri` has no parameters (D76)".into());
         };
-        let blank = |c: char| c.is_whitespace();
+        // ECMAScript `\s` also counts U+FEFF.
+        let blank = |c: char| c.is_whitespace() || c == '\u{feff}';
         if uri.len() > 2048
             || label.is_empty()
             || label.contains(|c: char| blank(c) || matches!(c, '?' | '#' | '/'))
@@ -207,17 +270,16 @@ impl TwoFactorSetup {
                 "algorithm" => matches!(value.as_str(), "SHA1" | "SHA256" | "SHA512"),
                 "digits" => matches!(value.as_str(), "6" | "8"),
                 "period" => value == "30",
+                // Never quote a name or value: a broken URI may carry the secret anywhere.
                 _ => {
-                    return Some(format!(
-                        "`setup.otpauthUri` parameter `{}` is not allowed (D76)",
-                        name.escape_debug()
-                    ));
+                    return Some(
+                        "`setup.otpauthUri` has a parameter that is not allowed (D76)".into(),
+                    );
                 }
             };
             if !allowed {
                 return Some(format!(
-                    "`setup.otpauthUri` {name}={} is not allowed (D76)",
-                    value.escape_debug()
+                    "`setup.otpauthUri` has a `{name}` value that is not allowed (D76)"
                 ));
             }
             if seen.iter().any(|(seen, _)| *seen == name) {
@@ -238,6 +300,46 @@ impl TwoFactorSetup {
     }
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TwoFactorSetupOut<'a> {
+    secret: &'a str,
+    otpauth_uri: &'a str,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct TwoFactorSetupIn {
+    secret: String,
+    otpauth_uri: String,
+}
+
+impl Serialize for TwoFactorSetup {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if let Some(problem) = self.problem() {
+            return Err(serde::ser::Error::custom(problem));
+        }
+        TwoFactorSetupOut {
+            secret: &self.secret,
+            otpauth_uri: &self.otpauth_uri,
+        }
+        .serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for TwoFactorSetup {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        use serde::de::Error;
+
+        let wire = TwoFactorSetupIn::deserialize(deserializer)?;
+        let setup = Self::new(wire.secret, wire.otpauth_uri);
+        match setup.problem() {
+            Some(problem) => Err(D::Error::custom(problem)),
+            None => Ok(setup),
+        }
+    }
+}
+
 /// `decodeURIComponent`: `%XX` sequences to bytes, which must be UTF-8; `None` for a broken
 /// sequence.
 fn percent_decode(text: &str) -> Option<String> {
@@ -247,6 +349,9 @@ fn percent_decode(text: &str) -> Option<String> {
     while at < bytes.len() {
         if bytes[at] == b'%' {
             let hex = text.get(at + 1..at + 3)?;
+            if !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+                return None;
+            }
             out.push(u8::from_str_radix(hex, 16).ok()?);
             at += 3;
         } else {
@@ -350,15 +455,26 @@ impl TwoFactorResponse {
     }
 }
 
-#[derive(Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct TwoFactorResponseWire {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    setup: Option<TwoFactorSetup>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    recovery_codes: Option<Vec<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TwoFactorResponseOut<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    setup: Option<&'a TwoFactorSetup>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    recovery_codes: Option<&'a [String]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     status: Option<TwoFactorStatus>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct TwoFactorResponseIn {
+    #[serde(default, deserialize_with = "present")]
+    setup: Option<Option<TwoFactorSetup>>,
+    #[serde(default, deserialize_with = "present")]
+    recovery_codes: Option<Option<Vec<String>>>,
+    #[serde(default, deserialize_with = "present")]
+    status: Option<Option<TwoFactorStatus>>,
 }
 
 impl Serialize for TwoFactorResponse {
@@ -367,17 +483,17 @@ impl Serialize for TwoFactorResponse {
             return Err(serde::ser::Error::custom(problem));
         }
         let wire = match self {
-            Self::Setup(setup) => TwoFactorResponseWire {
-                setup: Some(setup.clone()),
+            Self::Setup(setup) => TwoFactorResponseOut {
+                setup: Some(setup),
                 recovery_codes: None,
                 status: None,
             },
-            Self::RecoveryCodes(codes) => TwoFactorResponseWire {
+            Self::RecoveryCodes(codes) => TwoFactorResponseOut {
                 setup: None,
-                recovery_codes: Some(codes.clone()),
+                recovery_codes: Some(codes),
                 status: None,
             },
-            Self::Disabled => TwoFactorResponseWire {
+            Self::Disabled => TwoFactorResponseOut {
                 setup: None,
                 recovery_codes: None,
                 status: Some(TwoFactorStatus::Disabled),
@@ -391,8 +507,11 @@ impl<'de> Deserialize<'de> for TwoFactorResponse {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         use serde::de::Error;
 
-        let wire = TwoFactorResponseWire::deserialize(deserializer)?;
-        let answer = match (wire.setup, wire.recovery_codes, wire.status) {
+        let wire = TwoFactorResponseIn::deserialize(deserializer)?;
+        let setup = not_null(wire.setup).map_err(D::Error::custom)?;
+        let codes = not_null(wire.recovery_codes).map_err(D::Error::custom)?;
+        let status = not_null(wire.status).map_err(D::Error::custom)?;
+        let answer = match (setup, codes, status) {
             (Some(setup), None, None) => Self::Setup(setup),
             (None, Some(codes), None) => Self::RecoveryCodes(codes),
             (None, None, Some(TwoFactorStatus::Disabled)) => Self::Disabled,
