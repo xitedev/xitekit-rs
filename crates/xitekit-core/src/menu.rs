@@ -324,7 +324,7 @@ impl MenuEntry {
 impl MenuEntry {
     /// Whether the entry is sent: its gate passes and, for a group, at least one entry other
     /// than a divider is sent, with or without `authorize` (an unresolved permission fails).
-    fn is_sent(&self) -> Result<bool, UnresolvedPermission> {
+    pub(crate) fn is_sent(&self) -> Result<bool, UnresolvedPermission> {
         if !self.gate().check()? {
             return Ok(false);
         }

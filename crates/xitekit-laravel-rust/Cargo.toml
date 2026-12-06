@@ -15,6 +15,11 @@ serde.workspace = true
 serde_json.workspace = true
 # SHA-256 of upload secrets kept in the cache (already in the tree through laravel-rust).
 sha2 = "0.11"
+# Sealed parent handles of child forms (D73); the same versions laravel-rust's encrypter uses.
+aes-gcm = "0.11"
+base64 = "0.23"
+getrandom = "0.4"
+hmac = "0.13"
 # Bridges to spatie's Rust packages (`docs/spatie-packages.md`): 0.1.x, read the changelog before a bump.
 spatie-laravel-permission = { version = "0.1.3", optional = true }
 spatie-laravel-medialibrary = { version = "0.1.6", optional = true }

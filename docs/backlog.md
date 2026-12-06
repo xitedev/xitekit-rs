@@ -87,6 +87,7 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-13 | Repin 0.6.0-alpha.2: D70 live validation with `key`, D71 translatable values per type | P1 | Spec 0.6.0-alpha.2 (XIT-138) | Done (XIT-141) |
 | RS-14 | Secure builder defaults: secrets never in props, history encryption, security headers | P0 | None (renderer side done in vue XIT-150) | Done (XIT-154) |
 | RS-15 | Breadcrumbs registry in the style of PHP `tabuna/breadcrumbs` | P1 | None | Done (XIT-155) |
+| RS-16 | Catch-up repin to spec 0.6.0-alpha.6: D72 history widgets, D73 child forms, D74 security rules, D75 menu badges | P1 | Spec D72–D75 | Done (XIT-156) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.
 
@@ -538,3 +539,50 @@ translating definitions line by line.
 laravel-rust 0.2 routes have no names, so the adapter's `current_breadcrumbs(&breadcrumbs,
 &request)` takes the definition named after the matched route's URI pattern and passes
 `route_params`. Handlers may still name the definition themselves.
+
+---
+
+## RS-16 — Catch-up repin to spec 0.6.0-alpha.6 (XIT-156)
+
+- **Priority:** P1. **Dependencies:** spec D72 (0.6.0-alpha.3) to D75 (0.6.0-alpha.6).
+- **Status:** Done (XIT-156).
+
+### Context
+
+Owner, 2026-12-06: several tables on one page, child forms with values passed from the
+parent and back, an unsaved-changes guard, and a client cabinet for untrusted users where
+key-leak protection and access checks are rock-solid and live in the core. The spec settled
+them in D72–D75; one catch-up repin brings all four (batch policy).
+
+### Scope
+
+1. Repin `spec.lock` and the vendored spec; `SPEC_VERSION`.
+2. D72: `TableFeatures::history`, `widget_query` (read, write, serialize) against the spec's
+   vectors; page `url` and `landing` keep the page query as sent.
+3. D73: `FormRef.fillFrom` / `parent`, `FormPage.confirmDirtyLeave`, sealed parent handles in
+   the adapter with the D73 order of checks and one refusal per call type.
+4. D74: `saveResponse.secret`, `Clear-Site-Data` on sign-out, history cleared on sign-in,
+   `Referrer-Policy: same-origin`, `Vary: Cookie` on private cached answers, upload headers,
+   no secret as a `fillFrom` source.
+5. D75: the notifications answer with `menuBadges`, limited to the actor's menu.
+
+### Security
+
+- The parent handle is AES-256-GCM over its whole binding under a key derived from `APP_KEY`,
+  the actor and a per-login secret: no identifier in clear, any change fails, another actor or
+  login session cannot use it, and it ends with the login session (`signed_in`,
+  `revoke_locked_states`, sign-out). Malformed handles still run one decryption, so format and
+  MAC failures answer alike; every refusal is one `404` (load, options, resolve, validate,
+  upload) or one `422` (save), never a `409`. The parent is re-checked through the
+  application's `reach` closure on every call.
+- Answers to calls with `X-Xitekit-Parent` are `no-store` whatever the handler set.
+- `fillFrom` sources are key-like, visible, unmasked, not `sensitive` and not secret-looking;
+  a gated source is dropped, never sent. `fillFrom` and `parent` cannot appear on commands,
+  columns or table forms.
+- A created secret travels only as `saveResponse.secret`, is checked, and never appears in
+  `Debug`.
+- Menu badges name only entries of the actor's own menu after its gates.
+- Widget history is opt-in; its keys are flat strings and the serializer percent-encodes `&`,
+  `=`, `#`, `%` and `+`, so no name or value injects a parameter. Options and load queries read
+  literal and percent-encoded brackets as the same key.
+

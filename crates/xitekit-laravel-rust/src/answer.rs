@@ -120,6 +120,10 @@ fn is_inertia(request: &Request) -> bool {
 ///
 /// A `redirect` that is not a same-origin `localHref` is a `500` for both.
 ///
+/// A [`SaveResponse::secret`](xitekit_core::SaveResponse::secret) goes only to a JSON client
+/// (a modal or drawer form); on an Inertia visit the answer is a server error, never a key the
+/// user cannot see.
+///
 /// ```no_run
 /// use laravel::http::Request;
 /// use xitekit_core::{SaveResponse, SaveStatus, SavedModel};
@@ -138,6 +142,11 @@ fn is_inertia(request: &Request) -> bool {
 /// ```
 pub fn save_answer(request: &Request, answer: SaveResponse) -> Answer {
     if is_inertia(request) {
+        if answer.secret.is_some() {
+            // D74: a created secret is shown only from a JSON answer; on a visit it would be
+            // lost, so the save fails instead of creating a key nobody sees.
+            return Answer::failed();
+        }
         let page = request
             .extension::<crate::PageFormPage>()
             .map(|page_form| &page_form.page);

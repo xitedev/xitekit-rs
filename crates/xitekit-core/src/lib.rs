@@ -1,5 +1,5 @@
 //! Serde types and fluent builders for the [xitekit](https://github.com/xitedev/xitekit-spec)
-//! JSON contract, pinned to spec `0.6.0-alpha.2` at commit `eb4d02b` on the spec's `main`
+//! JSON contract, pinned to spec `0.6.0-alpha.6` at commit `5339fc0` on the spec's `main`
 //! (see `spec.lock`).
 //!
 //! The crate has no web-framework dependency. It covers what a backend needs first:
@@ -61,6 +61,7 @@ mod layout;
 mod load;
 mod menu;
 mod money;
+mod notifications;
 pub mod number;
 mod options;
 mod page;
@@ -78,6 +79,7 @@ mod table_data;
 mod translatable;
 mod upload;
 mod validate;
+pub mod widget_query;
 
 pub use access::{Permissions, UnresolvedPermission};
 pub use breadcrumbs::{
@@ -95,10 +97,11 @@ pub use command::{
 pub use common::{
     Back, Badge, Breadcrumb, Can, ClientAction, Confirm, ConfirmDialog, FormRef, FormRefMode, Href,
     InvalidHref, InvalidLocalHref, InvalidNavHref, Key, LocalHref, LockedState, Mask, MaskKind,
-    Media, ModalMode, ModalOptions, ModalSide, ModalWidth, NavHref, SchemaVersion, SelectOption,
-    Target, check_href, check_local_href, check_nav_href, computed_target, encode_local_href,
-    encode_uri_component, is_attr_name, is_command_key, is_css_class, is_endpoint, is_identifier,
-    is_name, is_path, is_sort_expression, path_segment, target_problem,
+    Media, ModalMode, ModalOptions, ModalSide, ModalWidth, NavHref, ParentHandle, SchemaVersion,
+    SelectOption, Target, check_href, check_local_href, check_nav_href, computed_target,
+    encode_local_href, encode_uri_component, is_attr_name, is_command_key, is_css_class,
+    is_endpoint, is_identifier, is_name, is_parent_handle, is_path, is_sort_expression,
+    path_segment, target_problem,
 };
 pub use dashboard::{
     DEFAULT_GRID_COLS, Dashboard, DashboardKind, DeltaUnit, Direction, Grid, InvalidDashboard,
@@ -118,8 +121,8 @@ pub use filter::{
     Filter, FilterEnum, FilterShape, FilterState, FilterStrategy, FilterType, OptionsSource,
 };
 pub use form::{
-    ConflictResponse, Form, FormKind, FormMode, FormModel, FormPage, FormPreset, SaveRequest,
-    SaveResponse, SaveStatus, SavedModel, Submit, SubmitMethod, is_lock_version,
+    ConflictResponse, CreatedSecret, Form, FormKind, FormMode, FormModel, FormPage, FormPreset,
+    SaveRequest, SaveResponse, SaveStatus, SavedModel, Submit, SubmitMethod, is_lock_version,
 };
 pub use layout::{Brand, Layout, LayoutKind, PageChrome, TopbarItem};
 pub use load::{FillValue, LoadRequest};
@@ -127,6 +130,7 @@ pub use menu::{Menu, MenuDivider, MenuEntry, MenuGroup, MenuItem, MenuMethod};
 pub use money::{
     Currency, ISO_4217_EDITION, InvalidMoney, MAX_PRECISION, Money, MoneyErrorKind, Phone,
 };
+pub use notifications::{MAX_MENU_BADGES, Notification, NotificationsPage};
 pub use options::{
     DEFAULT_OPTIONS_LIMIT, MAX_CURSOR, MAX_OPTIONS_LIMIT, MAX_OPTIONS_SEARCH, MAX_OPTIONS_VALUES,
     OptionsRequest, OptionsResponse,
@@ -187,4 +191,4 @@ pub use upload::{
 pub use validate::{ValidateRefusal, ValidateRequest, ValidateResponse};
 
 /// Spec version these types implement (`spec.lock`).
-pub const SPEC_VERSION: &str = "0.6.0-alpha.2";
+pub const SPEC_VERSION: &str = "0.6.0-alpha.6";

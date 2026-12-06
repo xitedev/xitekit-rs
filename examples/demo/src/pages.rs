@@ -114,7 +114,10 @@ pub struct Login {
 /// (see [`login_throttle`]), a JSON client gets `429` with `Retry-After`. A wrong password is a
 /// 422 with the error on `email`; success redirects to the page the guest wanted, or
 /// `/dashboard`.
-pub async fn login(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Result<Redirect> {
+pub async fn login(
+    auth: Auth<User>,
+    login: ValidRequest<Login>,
+) -> laravel::Result<inertia::HttpResponse> {
     let limit = Limit::per_minute(5);
     let key = format!("login:{}|{}", login.email, login.request().ip());
     rate_limit::check(&key, limit).await??;
@@ -133,13 +136,19 @@ pub async fn login(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Res
     // Not `Redirect::intended`: that sends the absolute URL remembered from the guest's request,
     // and redirects after an auth step are same-origin `localHref`s.
     let target = xitekit_laravel_rust::intended_page(login.request(), "/dashboard");
-    Ok(Redirect::to(target.as_str()).with(TOAST, toast(ToastType::Success, "Signed in.")))
+    login
+        .request()
+        .session()?
+        .flash(TOAST, toast(ToastType::Success, "Signed in."));
+    // D74: a new login session (tokens and child-form handles of the old one end), a fresh
+    // browser history, and a full page load.
+    xitekit_laravel_rust::signed_in(login.request(), target)
 }
 
-/// `POST /_xk/auth/logout`: an action, not a preset form. Behind `PageForm` (see `web`), an
-/// Inertia visit gets `303 /login`, so the browser follows with a `GET`, and a JSON client gets
-/// `{"redirect": "/login"}` (D22).
-pub async fn logout(auth: Auth<User>) -> laravel::Result<Redirect> {
+/// `POST /_xk/auth/logout`: an action, not a preset form. An Inertia visit gets `409` with
+/// `X-Inertia-Location: /login`, a full page load (D74); behind `PageForm` (see `web`) a JSON
+/// client gets `{"redirect": "/login"}` (D22). Both carry `Clear-Site-Data: "cache"`.
+pub async fn logout(auth: Auth<User>) -> laravel::Result<inertia::HttpResponse> {
     auth.logout().await?;
     xitekit_laravel_rust::signed_out("/login")
 }

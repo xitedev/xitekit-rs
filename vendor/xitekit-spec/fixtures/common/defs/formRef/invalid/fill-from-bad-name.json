@@ -1,0 +1,6 @@
+{
+  "fillFrom": {
+    "brand_id": "brand-id"
+  },
+  "form": "admin.models.modal-form"
+}

@@ -5466,7 +5466,11 @@ dependencies = [
 name = "xitekit-laravel-rust"
 version = "0.0.0"
 dependencies = [
+ "aes-gcm",
+ "base64 0.23.1",
  "file-format",
+ "getrandom 0.4.3",
+ "hmac",
  "image",
  "jsonschema",
  "laravel-rust",

@@ -326,9 +326,9 @@ async fn login_returns_to_the_intended_page_on_this_origin_only() {
     // laravel-rust's own guest redirect (absolute, to the login page).
     assert!(guest.header("location").unwrap().ends_with("/login"));
     let signed_in = login(&guest).await;
-    // D22: an Inertia submit is answered 303, never 302.
-    signed_in.assert_status(303);
-    assert_eq!(signed_in.header("location"), Some("/profile"));
+    // D74: sign-in ends in a full page load (Inertia `409` + `X-Inertia-Location`).
+    signed_in.assert_status(409);
+    assert_eq!(signed_in.header("x-inertia-location"), Some("/profile"));
 
     let forged = app
         .get("/profile")
@@ -339,7 +339,7 @@ async fn login_returns_to_the_intended_page_on_this_origin_only() {
     // The framework took the forged origin, so it remembered `http://evil.example/profile`.
     assert_eq!(forged.header("location"), Some("http://evil.example/login"));
     let signed_in = login(&forged).await;
-    let location = signed_in.header("location").unwrap();
+    let location = signed_in.header("x-inertia-location").unwrap();
     assert_eq!(location, "/dashboard");
 }
 
@@ -506,14 +506,21 @@ async fn preset_endpoints_answer_json_clients_with_a_body() {
         .await
         .assert_ok();
 
+    // D74: sign-in and sign-out end in a full page load (Inertia `409` + `X-Inertia-Location`).
     let visit = inertia_headers(app.post(xitekit_core::auth::LOGIN).json(&credentials)).await;
-    visit.assert_status(303);
-    assert_eq!(visit.header("location"), Some("/dashboard"));
+    visit.assert_status(409);
+    assert_eq!(visit.header("x-inertia-location"), Some("/dashboard"));
+    let dashboard = inertia_headers(app.get("/dashboard"))
+        .with_cookies_from(&visit)
+        .await;
+    dashboard.assert_ok();
+    assert_eq!(dashboard.json()["clearHistory"], json!(true));
     let logout = inertia_headers(app.post(xitekit_core::auth::LOGOUT))
         .with_cookies_from(&visit)
         .await;
-    logout.assert_status(303);
-    assert_eq!(logout.header("location"), Some("/login"));
+    logout.assert_status(409);
+    assert_eq!(logout.header("x-inertia-location"), Some("/login"));
+    assert_eq!(logout.header("clear-site-data"), Some("\"cache\""));
     // XIT-154: the sign-in page after it clears the encrypted history of the old session.
     let after = inertia_headers(app.get("/login"))
         .with_cookies_from(&logout)
@@ -649,9 +656,18 @@ async fn logout_answers_json_clients_with_a_body() {
         assert_eq!(answer.json(), json!({"redirect": "/login"}), "{endpoint}");
         support::assert_valid("auth", Some("response"), &answer.json());
 
+        assert_eq!(
+            answer.header("clear-site-data"),
+            Some("\"cache\""),
+            "{endpoint}"
+        );
         let visit = inertia_headers(app.post(endpoint).acting_as(&admin)).await;
-        visit.assert_status(303);
-        assert_eq!(visit.header("location"), Some("/login"), "{endpoint}");
+        visit.assert_status(409);
+        assert_eq!(
+            visit.header("x-inertia-location"),
+            Some("/login"),
+            "{endpoint}"
+        );
     }
 }
 
@@ -1103,7 +1119,7 @@ async fn remember_me_can_be_switched_off() {
     support::assert_valid("page", None, &page);
     assert_eq!(page["props"]["schema"]["values"]["remember"], false);
     let signed_in = login(&on).await;
-    signed_in.assert_status(303);
+    signed_in.assert_status(409);
     assert!(signed_in.cookie("remember_web").is_some());
 
     let off = demo_with(crate::DemoOptions { remember: false });
@@ -1120,8 +1136,8 @@ async fn remember_me_can_be_switched_off() {
     );
     // A client that posts `remember` anyway is not remembered.
     let signed_in = login(&off).await;
-    signed_in.assert_status(303);
-    assert_eq!(signed_in.header("location"), Some("/dashboard"));
+    signed_in.assert_status(409);
+    assert_eq!(signed_in.header("x-inertia-location"), Some("/dashboard"));
     assert!(signed_in.cookie("remember_web").is_none());
 }
 
@@ -2085,10 +2101,7 @@ async fn every_response_carries_the_security_headers() {
         assert_eq!(response.header("cache-control"), Some("no-store, private"));
         assert_eq!(response.header("x-frame-options"), Some("DENY"));
         assert_eq!(response.header("x-content-type-options"), Some("nosniff"));
-        assert_eq!(
-            response.header("referrer-policy"),
-            Some("strict-origin-when-cross-origin")
-        );
+        assert_eq!(response.header("referrer-policy"), Some("same-origin"));
         assert_eq!(
             response.header("strict-transport-security"),
             Some(xitekit_laravel_rust::DEFAULT_HSTS)

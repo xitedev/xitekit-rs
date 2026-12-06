@@ -1,8 +1,10 @@
-//! Secure defaults on the response side (XIT-154): [`SecurityHeaders`] and [`signed_out`].
-//! [`crate::render`] encrypts every xitekit page in the browser history.
+//! Secure defaults on the response side (XIT-154, D74): [`SecurityHeaders`], [`signed_in`],
+//! [`signed_out`] and [`untrusted_file`]. [`crate::render`] encrypts every xitekit page in
+//! the browser history.
 
 use laravel::http::header::{HeaderName, HeaderValue};
-use laravel::http::{Middleware, Next, Redirect, Request, Response, StatusCode};
+use laravel::http::{Middleware, Next, Request, Response};
+use laravel::inertia::HttpResponse;
 use xitekit_core::LocalHref;
 
 /// The default Content Security Policy; `{nonce}` is replaced by the request's nonce.
@@ -49,14 +51,18 @@ const NONCE_LENGTH: usize = 32;
 /// | `Cache-Control` | `no-store, private`: pages with page props, tokens and masked data are never kept by the browser cache or a proxy |
 /// | `X-Frame-Options` | `DENY` (with `frame-ancestors 'none'` in the CSP) |
 /// | `X-Content-Type-Options` | `nosniff` |
-/// | `Referrer-Policy` | `strict-origin-when-cross-origin` |
+/// | `Referrer-Policy` | `same-origin`: no address of the app, with its query, leaves for another origin (D74) |
 /// | `Cross-Origin-Opener-Policy` | `same-origin` |
 /// | `Permissions-Policy` | [`DEFAULT_PERMISSIONS_POLICY`] |
 /// | `Strict-Transport-Security` | [`DEFAULT_HSTS`]; browsers ignore it over plain HTTP |
 ///
 /// A header the handler already set is kept, so one response can loosen a rule (a file
 /// download with its own `Cache-Control`, a page meant to be framed). Each rule can be changed
-/// or switched off for the whole application with the builder methods.
+/// or switched off for the whole application with the builder methods. Two rules hold whatever
+/// the handler set (D73, D74): the answer to a call that carries `X-Xitekit-Parent` (a child
+/// form's call) is `no-store`, and an answer cached with `max-age` that is not `public` (a lazy
+/// stat, D56) also gets `Vary: Cookie`, so a shared browser cache never serves one actor's
+/// figures to the next.
 ///
 /// Add it as a **global** middleware, so answers that never reach a route group (a `400` from
 /// `RequireXitekitHeader`, a `404`) carry the headers too. The root view prints
@@ -104,7 +110,7 @@ impl SecurityHeaders {
             hsts: Some(DEFAULT_HSTS.into()),
             cache_control: Some("no-store, private".into()),
             frame_options: Some("DENY".into()),
-            referrer_policy: Some("strict-origin-when-cross-origin".into()),
+            referrer_policy: Some("same-origin".into()),
             permissions_policy: Some(DEFAULT_PERMISSIONS_POLICY.into()),
         }
     }
@@ -156,11 +162,24 @@ impl SecurityHeaders {
         self
     }
 
-    /// Another `Referrer-Policy` (`same-origin`, `no-referrer`).
+    /// Another `Referrer-Policy`: `no-referrer`, `same-origin`, `strict-origin` or
+    /// `strict-origin-when-cross-origin` (D74: never weaker).
+    ///
+    /// # Panics
+    ///
+    /// On any other value, at start-up.
     #[must_use]
     #[track_caller]
     pub fn referrer_policy(mut self, value: impl Into<String>) -> Self {
-        self.referrer_policy = Some(checked(value.into()));
+        let value = value.into();
+        assert!(
+            matches!(
+                value.as_str(),
+                "no-referrer" | "same-origin" | "strict-origin" | "strict-origin-when-cross-origin"
+            ),
+            "SecurityHeaders: Referrer-Policy `{value}` is weaker than strict-origin-when-cross-origin"
+        );
+        self.referrer_policy = Some(value);
         self
     }
 
@@ -245,6 +264,7 @@ impl Middleware for SecurityHeaders {
         if let Some(nonce) = &nonce {
             laravel::view::use_csp_nonce(nonce);
         }
+        let child_call = request.headers().contains_key(crate::PARENT_HEADER);
         let mut response = next.run(request).await;
         let headers = response.headers_mut();
         for (name, value) in self.headers(nonce.as_deref()) {
@@ -259,13 +279,51 @@ impl Middleware for SecurityHeaders {
             })?;
             headers.insert(name, value);
         }
+        if child_call {
+            headers.insert(
+                laravel::http::header::CACHE_CONTROL,
+                HeaderValue::from_static("no-store, private"),
+            );
+        }
+        // A browser cache may keep any answer with `max-age` that is not `no-store` or
+        // `public`; tie it to the session cookie.
+        let directives: Vec<String> = headers
+            .get_all(laravel::http::header::CACHE_CONTROL)
+            .iter()
+            .filter_map(|value| value.to_str().ok())
+            .flat_map(|value| value.split(','))
+            .map(|directive| directive.trim().to_ascii_lowercase())
+            .collect();
+        let has = |name: &str| {
+            directives
+                .iter()
+                .any(|directive| directive.split('=').next() == Some(name))
+        };
+        let cached_privately = has("max-age") && !has("no-store") && !has("public");
+        let varies_on_cookie = headers
+            .get_all(laravel::http::header::VARY)
+            .iter()
+            .filter_map(|value| value.to_str().ok())
+            .flat_map(|value| value.split(','))
+            .any(|name| {
+                let name = name.trim();
+                name == "*" || name.eq_ignore_ascii_case("cookie")
+            });
+        if cached_privately && !varies_on_cookie {
+            headers.append(
+                laravel::http::header::VARY,
+                HeaderValue::from_static("Cookie"),
+            );
+        }
         Ok(response)
     }
 }
 
-/// The answer after signing out: clears the browser history (Inertia `clearHistory`, so the
-/// encrypted pages of the old session cannot be restored with back) and redirects with `303`
-/// to `to`, a same-origin [`LocalHref`] such as `/login`.
+/// The answer after signing out (D74): a full page load of `to`, a same-origin
+/// [`LocalHref`] such as `/login`, that clears the browser history (Inertia `clearHistory`, so
+/// the encrypted pages of the old session cannot be restored with back) and sends
+/// `Clear-Site-Data: "cache"`, so the browser drops what it cached for the old actor. An
+/// Inertia visit gets `409` with `X-Inertia-Location`, a plain request a redirect.
 ///
 /// Call it after `auth.logout()`, which ends the session:
 ///
@@ -278,7 +336,7 @@ impl Middleware for SecurityHeaders {
 /// #     fn auth_password(&self) -> Option<&laravel::hash::PasswordHash> { None }
 /// #     fn remember_token(&self) -> Option<&str> { None }
 /// # }
-/// pub async fn logout(auth: Auth<User>) -> laravel::Result<laravel::http::Redirect> {
+/// pub async fn logout(auth: Auth<User>) -> laravel::Result<laravel::inertia::HttpResponse> {
 ///     auth.logout().await?;
 ///     xitekit_laravel_rust::signed_out("/login")
 /// }
@@ -289,15 +347,74 @@ impl Middleware for SecurityHeaders {
 /// Fails with a `500` on a route without Inertia's middleware, and when `to` is not a
 /// same-origin `localHref` (never an open redirect).
 #[track_caller]
-pub fn signed_out(to: impl Into<LocalHref>) -> laravel::Result<Redirect> {
-    let to = to.into();
+pub fn signed_out(to: impl Into<LocalHref>) -> laravel::Result<HttpResponse> {
+    let mut response = full_load(to.into(), "signed_out")?;
+    response.headers_mut().insert(
+        HeaderName::from_static("clear-site-data"),
+        HeaderValue::from_static("\"cache\""),
+    );
+    Ok(response)
+}
+
+/// The answer after signing in, or after an impersonation start or stop (D74): it ends the
+/// tokens and handles of the previous login session
+/// ([`revoke_locked_states`](crate::revoke_locked_states)), clears the browser history, so the
+/// first page after the actor change starts a fresh history, and sends the browser to `to`
+/// with a full page load, like [`signed_out`].
+///
+/// Call it right after `auth.login(..)`:
+///
+/// ```no_run
+/// use laravel::prelude::*;
+///
+/// async fn store(request: Request) -> laravel::Result<laravel::inertia::HttpResponse> {
+///     // check the credentials, then auth.login(&user) ...
+///     xitekit_laravel_rust::signed_in(&request, "/admin")
+/// }
+/// ```
+///
+/// # Errors
+///
+/// As [`signed_out`], and a server error on a route without the session.
+#[track_caller]
+pub fn signed_in(request: &Request, to: impl Into<LocalHref>) -> laravel::Result<HttpResponse> {
+    crate::revoke_locked_states(request)?;
+    full_load(to.into(), "signed_in")
+}
+
+#[track_caller]
+fn full_load(to: LocalHref, what: &str) -> laravel::Result<HttpResponse> {
     xitekit_core::check_local_href(&to).map_err(|error| {
-        laravel::Error::msg(format!(
-            "signed_out: the target is not a localHref: {error}"
-        ))
+        laravel::Error::msg(format!("{what}: the target is not a localHref: {error}"))
     })?;
     laravel::inertia::clear_history()?;
-    Ok(Redirect::to(to.as_str()).status(StatusCode::SEE_OTHER))
+    laravel::inertia::location(to.as_str())
+}
+
+/// The `Content-Security-Policy` of a served upload (D74): the browser runs nothing in it,
+/// even when it is HTML or SVG opened directly.
+pub const UNTRUSTED_FILE_CSP: &str = "sandbox; default-src 'none'";
+
+/// Mark the headers of a response that serves a file a user uploaded as untrusted (D74):
+/// `X-Content-Type-Options: nosniff` and [`UNTRUSTED_FILE_CSP`], replacing the page policy.
+/// Serve uploads from an endpoint that checks session and scope, show only raster images
+/// inline, and send SVG and everything else as an attachment.
+///
+/// ```
+/// let mut headers = laravel::http::header::HeaderMap::new();
+/// xitekit_laravel_rust::untrusted_file(&mut headers);
+/// assert_eq!(headers["content-security-policy"], "sandbox; default-src 'none'");
+/// assert_eq!(headers["x-content-type-options"], "nosniff");
+/// ```
+pub fn untrusted_file(headers: &mut laravel::http::header::HeaderMap) {
+    headers.insert(
+        HeaderName::from_static("x-content-type-options"),
+        HeaderValue::from_static("nosniff"),
+    );
+    headers.insert(
+        HeaderName::from_static("content-security-policy"),
+        HeaderValue::from_static(UNTRUSTED_FILE_CSP),
+    );
 }
 
 #[cfg(test)]
@@ -309,6 +426,12 @@ mod tests {
             .iter()
             .find(|(key, _)| *key == name)
             .map(|(_, value)| value.as_str())
+    }
+
+    #[test]
+    #[should_panic(expected = "weaker")]
+    fn a_weak_referrer_policy_is_refused() {
+        let _ = SecurityHeaders::new().referrer_policy("unsafe-url");
     }
 
     #[test]
@@ -361,7 +484,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "is not a valid header value")]
     fn an_invalid_value_panics_when_set() {
-        let _ = SecurityHeaders::new().referrer_policy("no-referrer\nx-injected: 1");
+        let _ = SecurityHeaders::new().permissions_policy("camera=()\nx-injected: 1");
     }
 
     #[test]

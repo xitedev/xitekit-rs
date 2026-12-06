@@ -76,6 +76,21 @@ const SCHEMA_CANNOT_REJECT: &[&str] = &[
     "table/invalid/duplicate-global-key.json",
     "table/invalid/duplicate-row-key.json",
     "table/invalid/filter-default-invalid.json",
+    // Spec 0.6.0-alpha.4 (D73): `fillFrom` sources and the placement of `fillFrom` and
+    // `parent` are checked by `check:schema`; `Form`, `Command` and the other types reject them.
+    "command/invalid/row-modal-parent.json",
+    "form/invalid/child-fill-from-component.json",
+    "form/invalid/child-fill-from-file.json",
+    "form/invalid/child-fill-from-hidden.json",
+    "form/invalid/child-fill-from-invisible.json",
+    "form/invalid/child-fill-from-masked.json",
+    "form/invalid/child-fill-from-media.json",
+    "form/invalid/child-fill-from-password.json",
+    "form/invalid/child-fill-from-sensitive.json",
+    "form/invalid/child-fill-from-text.json",
+    "form/invalid/child-fill-from-textarea.json",
+    "form/invalid/child-fill-from-unknown.json",
+    "page/invalid/form-child-fill-from-unknown.json",
 ];
 
 #[test]
@@ -203,6 +218,7 @@ fn covering_type(fixture: &UnitFixture) -> Option<Roundtrip> {
         ("form", Some("validateRequest")) => roundtrip::<xk::ValidateRequest>,
         ("form", Some("validateResponse")) => roundtrip::<xk::ValidateResponse>,
         ("common", Some("formRef")) => roundtrip::<xk::FormRef>,
+        ("common", Some("parentHandle")) => roundtrip::<xk::ParentHandle>,
         ("common", Some("breadcrumb")) => roundtrip::<xk::Breadcrumb>,
         ("command", Some("buttonResponse")) => roundtrip::<xk::CommandResponse>,
         ("command", Some("buttonRequest")) => roundtrip::<xk::CommandRequest>,
@@ -240,6 +256,7 @@ fn covering_type(fixture: &UnitFixture) -> Option<Roundtrip> {
         ("layout", None) => roundtrip::<xk::Layout>,
         ("layout", Some("page")) => roundtrip::<xk::PageChrome>,
         ("menu", None) => roundtrip::<xk::Menu>,
+        ("notifications", None) => roundtrip::<xk::NotificationsPage>,
         ("shared-props", None) => roundtrip::<xk::SharedProps>,
         ("i18n", None) => i18n_roundtrip,
         ("money", None) => roundtrip::<xk::Money>,
@@ -389,6 +406,16 @@ const REQUIRED_ROUNDTRIP: &[&str] = &[
     "common/defs/key/valid/string-large-id.json",
     "table-data/valid/row-string-large-id.json",
     "reveal/defs/request/valid/string-large-id.json",
+    // Spec 0.6.0-alpha.3 to alpha.6 (D72 to D75).
+    "dashboard/valid/two-tables-history.json",
+    "common/defs/formRef/valid/child-ref.json",
+    "form/valid/child-create-ref.json",
+    "form/valid/child-fill-from-number.json",
+    "form/valid/page-confirm-dirty-leave.json",
+    "form/defs/saveResponse/valid/created-secret.json",
+    "notifications/valid/page-menu-badges.json",
+    "notifications/valid/page-menu-badges-empty.json",
+    "page/valid/encrypted-history.json",
 ];
 
 #[test]
@@ -611,6 +638,13 @@ fn types_reject_invalid_fixtures_they_can_see() {
         // Uploads (D69): the answer, the token, the item and the value.
         "upload/",
         "field/invalid/file-max-files-zero.json",
+        // Child forms (D73), the created secret (D74) and menu badges (D75).
+        "common/defs/formRef/",
+        "common/defs/parentHandle/",
+        "command/invalid/row-modal-parent.json",
+        "form/invalid/child-",
+        "form/invalid/page-confirm-dirty-leave-",
+        "notifications/invalid/",
     ];
     let fixtures = unit_fixtures();
     let areas: Vec<&str> = fixtures

@@ -623,6 +623,13 @@ impl Field {
         if let Some(problem) = self.type_problem() {
             return Some(format!("field {:?}: {problem}", self.name));
         }
+        if self.field_type != FieldType::AsyncSelect && self.child_refs().next().is_some() {
+            return Some(format!(
+                "field {:?}: `fillFrom` and `parent` are only for the create / edit refs of an \
+                 async_select field (D73)",
+                self.name
+            ));
+        }
         for (key, value) in self.attrs.iter().flatten() {
             if !crate::common::is_attr_name(key) {
                 return Some(format!(
@@ -650,6 +657,15 @@ impl Field {
 }
 
 impl Field {
+    /// The `create` and `edit` refs that carry `fillFrom` or `parent` (D73), with `"create"` or
+    /// `"edit"`.
+    pub(crate) fn child_refs(&self) -> impl Iterator<Item = (&'static str, &FormRef)> {
+        [("create", &self.create), ("edit", &self.edit)]
+            .into_iter()
+            .filter_map(|(which, form_ref)| Some((which, form_ref.as_ref()?.as_ref()?)))
+            .filter(|(_, form_ref)| form_ref.is_child_ref())
+    }
+
     /// The rules of the field's own type: the encoding of `min`, `max` and `step`, the
     /// `async_select` source and limit, money currencies and precision, phone regions.
     fn type_problem(&self) -> Option<String> {
@@ -1553,7 +1569,25 @@ impl<'a> HiddenFields<'a> {
         if let Some(rules) = &mut field.rules {
             rules.retain(|rule| self.sends_rule(rule));
         }
+        // D73: a `fillFrom` source that is not sent is not named either.
+        drop_fill_sources(&mut field, |source| !self.sends(source));
         field
+    }
+}
+
+/// Remove the `fillFrom` entries of `field`'s `create` / `edit` refs whose source `drop` names,
+/// and a `fillFrom` left empty.
+pub(crate) fn drop_fill_sources(field: &mut Field, drop: impl Fn(&str) -> bool) {
+    for form_ref in [&mut field.create, &mut field.edit]
+        .into_iter()
+        .filter_map(|form_ref| form_ref.as_mut()?.as_mut())
+    {
+        if let Some(fill_from) = &mut form_ref.fill_from {
+            fill_from.retain(|_, source| !drop(source));
+            if fill_from.is_empty() {
+                form_ref.fill_from = None;
+            }
+        }
     }
 }
 

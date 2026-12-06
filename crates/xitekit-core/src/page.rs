@@ -46,6 +46,8 @@ pub const XITEKIT_ERROR_COMPONENT: &str = "XitekitError";
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
 #[non_exhaustive]
+// One schema per response; boxing the variants would only change the public API.
+#[allow(clippy::large_enum_variant)]
 pub enum PageSchema {
     /// `kind: form` (auth and profile presets included).
     Form(Form),

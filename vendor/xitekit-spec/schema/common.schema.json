@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.2/schema/common.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.6/schema/common.schema.json",
   "title": "Common",
   "description": "Container for shared definitions referenced by the other schemas. Validate against a `$defs` entry, not the root.",
   "$defs": {
@@ -362,14 +362,15 @@
           "type": "boolean"
         },
         "confirmDirtyClose": {
-          "type": "boolean"
+          "type": "boolean",
+          "description": "Ask before closing the form while it is dirty (D73: values differ from the loaded ones, or an upload of D69 is pending or unsaved). Applies to every form of a modal stack, children included."
         }
       },
       "additionalProperties": false
     },
     "formRef": {
       "title": "FormRef",
-      "description": "Reference to a form opened by a `modal` command (D59), with an optional presentation override. The client loads the form with a plain JSON `GET` of its endpoint: `endpoint` when present, otherwise `/_xk/form/` + `encodeURIComponent(form)` (D25, the path of every fixture). The query carries `key` (the row key of a row command, `model.key` of a detail page; none for a global command, which creates) and `fill[<name>]` for each entry of `fill` (`form.schema.json#/$defs/loadRequest`). The answer is a bare form (`form.schema.json`), never an Inertia page.",
+      "description": "Reference to a form opened by a `modal` command (D59), with an optional presentation override. The client loads the form with a plain JSON `GET` of its endpoint: `endpoint` when present, otherwise `/_xk/form/` + `encodeURIComponent(form)` (D25, the path of every fixture). The query carries `key` (the row key of a row command, `model.key` of a detail page; none for a global command, which creates) and `fill[<name>]` for each entry of `fill` (`form.schema.json#/$defs/loadRequest`). The answer is a bare form (`form.schema.json`), never an Inertia page. On the `create` and `edit` refs of a form field it may also carry `fillFrom` and the `parent` handle of a child form (D73).",
       "type": "object",
       "required": [
         "form"
@@ -410,6 +411,21 @@
               }
             ]
           }
+        },
+        "fillFrom": {
+          "description": "D73: prefill from the opening form's current values: child field name → field name of the opening form. The client sends each as `fill[<child name>]` with the D58 encoding of the parent field's current value (an object is not sent); on the same child name `fillFrom` wins over `fill`. Only on the `create` and `edit` refs of an `async_select` field (`check:schema`). The fill goes into the load query, so a source is key-like: `select`, `async_select`, `radio`, `checkbox`, `boolean`, `datetime`, `time` or a number `text`, never masked, `sensitive` or `visible: false` (`check:schema`). The values are untrusted fill: the server applies its fill allowlist (§6a.6).",
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/name"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/name"
+          },
+          "minProperties": 1
+        },
+        "parent": {
+          "description": "D73: handle for the child form opened from this ref, issued by the server that built the opening form (`#/$defs/parentHandle`). Only on the `create` and `edit` refs of an `async_select` field (`check:schema`). Sent in the `X-Xitekit-Parent` header on every call to the child form's endpoints; never in a query or body.",
+          "$ref": "#/$defs/parentHandle"
         }
       },
       "additionalProperties": false
@@ -581,6 +597,14 @@
         }
       },
       "additionalProperties": false
+    },
+    "parentHandle": {
+      "title": "ParentHandle",
+      "description": "D73: opaque server-issued handle that binds a child form to the form that opened it (actor, login session, parent form id, field, ref, child form id, parent record or parent load, depth). D66 hygiene: at least 128 bits from a CSPRNG or a reference with a 128-bit MAC, no identifier in clear; never rotated, alive as long as the login session and the parent record. The server re-checks the parent's ability and scope on every call. The client sends it only in the `X-Xitekit-Parent` request header on the child form's own calls, never in a URL or body, never persisted beyond the Inertia page object or the loaded form, never logged; servers and proxies do not log the header.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._~-]+$",
+      "minLength": 22,
+      "maxLength": 256
     }
   }
 }

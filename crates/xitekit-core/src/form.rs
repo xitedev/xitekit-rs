@@ -156,6 +156,10 @@ pub struct FormPage {
         skip_serializing_if = "Option::is_none"
     )]
     pub back: Option<Option<Back>>,
+    /// D73: ask before leaving the page while the form (or a modal stacked on it) is dirty.
+    /// The renderer defaults it to `true`; an `auth.*` preset is never guarded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confirm_dirty_leave: Option<bool>,
 }
 
 impl FormPage {
@@ -190,6 +194,13 @@ impl FormPage {
     #[must_use]
     pub fn no_back(mut self) -> Self {
         self.back = Some(None);
+        self
+    }
+    /// D73: whether to ask before leaving the page with unsaved changes (the renderer's
+    /// default is `true`).
+    #[must_use]
+    pub fn confirm_dirty_leave(mut self, confirm: bool) -> Self {
+        self.confirm_dirty_leave = Some(confirm);
         self
     }
 }
@@ -676,6 +687,53 @@ impl Form {
                 self.id
             ));
         }
+        self.child_ref_problem(false)
+            .map(|problem| format!("form `{}`: {problem}", self.id))
+    }
+
+    /// D73: every `fillFrom` source names a field of this form whose value is key-like (an
+    /// option, boolean, number, date or time), never masked or `sensitive`; with `invisible`,
+    /// also never `visible: false` (a form read back; a form being sent drops such entries
+    /// instead, since `visible` is the per-request displayIf result). The fill goes into the
+    /// load query, and so into access logs.
+    fn child_ref_problem(&self, invisible: bool) -> Option<String> {
+        use crate::FieldType;
+
+        let key_like = |field: &Field| {
+            field.masked != Some(true)
+                && field.sensitive != Some(true)
+                && !(invisible && field.visible == Some(false))
+                && match field.field_type {
+                    FieldType::Text => field.input_type == Some(crate::InputType::Number),
+                    FieldType::Select
+                    | FieldType::AsyncSelect
+                    | FieldType::Radio
+                    | FieldType::Checkbox
+                    | FieldType::Boolean
+                    | FieldType::Datetime
+                    | FieldType::Time => true,
+                    _ => false,
+                }
+        };
+        for field in &self.fields {
+            for (which, form_ref) in field.child_refs() {
+                for (child, source) in form_ref.fill_from.iter().flatten() {
+                    let at = format!("field `{}` {which}.fillFrom.{child}", field.name);
+                    match self.fields.iter().find(|field| &field.name == source) {
+                        None => {
+                            return Some(format!("{at}: `{source}` is not a field of this form"));
+                        }
+                        Some(source_field) if !key_like(source_field) => {
+                            return Some(format!(
+                                "{at}: `{source}` may not be sent as fill (D73: only key-like \
+                                 fields that are not masked, sensitive or invisible)"
+                            ));
+                        }
+                        Some(_) => {}
+                    }
+                }
+            }
+        }
         None
     }
 
@@ -714,6 +772,26 @@ impl Form {
                     self.id,
                     crate::secret::refused("value", &format!("{name}.{path}"))
                 ));
+            }
+        }
+        // D74: a secret is never a `fillFrom` source, masked or not.
+        for field in &self.fields {
+            for (which, form_ref) in field.child_refs() {
+                let secret = form_ref.fill_from.iter().flatten().find(|(_, source)| {
+                    crate::looks_secret(source)
+                        && !self
+                            .fields
+                            .iter()
+                            .any(|field| &&field.name == source && field.not_secret)
+                });
+                if let Some((child, source)) = secret {
+                    return Some(format!(
+                        "form `{}`: field `{}` {which}.fillFrom.{child}: {}",
+                        self.id,
+                        field.name,
+                        crate::secret::refused("`fillFrom` source", source)
+                    ));
+                }
             }
         }
         crate::secret::secret_dependency(&self.fields, |name| hidden.sends(name))
@@ -759,7 +837,11 @@ impl Form {
 impl<'de> Deserialize<'de> for Form {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let form = Form::deserialize(deserializer)?;
-        match form.problem() {
+        let problem = form.problem().or_else(|| {
+            form.child_ref_problem(true)
+                .map(|problem| format!("form `{}`: {problem}", form.id))
+        });
+        match problem {
             Some(problem) => Err(serde::de::Error::custom(problem)),
             None => Ok(form),
         }
@@ -816,10 +898,19 @@ impl Serialize for Form {
         if let Some(problem) = self.secret_problem(&hidden) {
             return Err(serde::ser::Error::custom(problem));
         }
+        // Allowlist: only values of fields this form sends. A value under a name no field has
+        // (a model serialized whole into `values`) never reaches the client.
+        let has_field = |name: &str| {
+            self.fields.iter().any(|field| {
+                field.name == name
+                    || (field.confirmation == Some(true)
+                        && name.strip_suffix("_confirmation") == Some(field.name.as_str()))
+            })
+        };
         let values = self
             .values
             .iter()
-            .filter(|(name, _)| hidden.sends(name))
+            .filter(|(name, _)| hidden.sends(name) && has_field(name))
             .map(|(name, value)| (name.clone(), value.clone()))
             .collect();
         let rules_client = self.rules_client.as_ref().map(|rules| {
@@ -832,11 +923,24 @@ impl Serialize for Form {
                 })
                 .collect::<std::collections::BTreeMap<_, Vec<String>>>()
         });
-        let fields: Vec<Field> = self
+        let mut fields: Vec<Field> = self
             .fields
             .iter()
             .map(|field| hidden.strip(field))
             .collect();
+        // D73: a `fillFrom` source hidden by displayIf right now is not sent as fill.
+        let invisible: Vec<String> = fields
+            .iter()
+            .filter(|field| field.visible == Some(false))
+            .map(|field| field.name.clone())
+            .collect();
+        if !invisible.is_empty() {
+            for field in &mut fields {
+                crate::field::drop_fill_sources(field, |source| {
+                    invisible.iter().any(|name| name == source)
+                });
+            }
+        }
         FormWire {
             v: self.v,
             kind: self.kind,
@@ -980,6 +1084,9 @@ pub struct SaveResponse {
     /// Same-origin target to visit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub redirect: Option<crate::LocalHref>,
+    /// D74: a secret this save created, shown once.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secret: Option<CreatedSecret>,
 }
 
 impl SaveResponse {
@@ -991,7 +1098,18 @@ impl SaveResponse {
             message: None,
             model: None,
             redirect: None,
+            secret: None,
         }
+    }
+
+    /// D74: a secret this save created (an API key, a signing secret), shown to the user once.
+    /// Send it only in the JSON answer of a modal or drawer save, with
+    /// `Cache-Control: no-store` (the adapter's `SecurityHeaders` default), and never again:
+    /// keep a hash (or the value encrypted at rest), never this answer.
+    #[must_use]
+    pub fn secret(mut self, secret: CreatedSecret) -> Self {
+        self.secret = Some(secret);
+        self
     }
 
     /// Toast message.
@@ -1028,6 +1146,9 @@ impl SaveResponse {
         {
             return Some("save `message` is longer than 4000 characters".into());
         }
+        if let Some(problem) = self.secret.as_ref().and_then(CreatedSecret::problem) {
+            return Some(problem);
+        }
         let model = self.model.as_ref()?;
         if let Some(problem) = model.key.problem() {
             return Some(problem);
@@ -1060,6 +1181,82 @@ impl<'de> Deserialize<'de> for SaveResponse {
         match response.problem() {
             Some(problem) => Err(serde::de::Error::custom(problem)),
             None => Ok(response),
+        }
+    }
+}
+
+/// D74: `saveResponse.secret`, a secret the save created and shown once: a plain-text
+/// `label` and a `value` of 1 to 4096 printable ASCII characters without spaces (checked both
+/// ways). `Debug` leaves the value out, so it never reaches a log through a `{:?}`; the value is
+/// only ever written by serializing the answer.
+///
+/// ```
+/// use xitekit_core::{CreatedSecret, SaveResponse, SaveStatus, SavedModel};
+///
+/// let saved = SaveResponse::new(SaveStatus::Created)
+///     .model(SavedModel::new(7, "CI key"))
+///     .secret(CreatedSecret::new("API key", "xk_live_4f9a2c"));
+/// assert_eq!(serde_json::to_value(&saved).unwrap()["secret"]["value"], "xk_live_4f9a2c");
+/// assert!(!format!("{saved:?}").contains("xk_live"));
+/// ```
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(remote = "Self", deny_unknown_fields)]
+#[non_exhaustive]
+pub struct CreatedSecret {
+    /// What the secret is, as plain text ("API key").
+    pub label: String,
+    /// The secret itself.
+    pub value: String,
+}
+
+impl CreatedSecret {
+    /// The secret `value`, labelled `label`.
+    pub fn new(label: impl Into<String>, value: impl Into<String>) -> Self {
+        Self {
+            label: label.into(),
+            value: value.into(),
+        }
+    }
+
+    /// Why this breaks `saveResponse.secret`, if it does. The message never quotes the value.
+    #[must_use]
+    pub fn problem(&self) -> Option<String> {
+        if self.label.chars().count() > MAX_PLAIN_TEXT {
+            return Some("secret `label` is longer than 4000 characters".into());
+        }
+        let value_ok = (1..=4096).contains(&self.value.len())
+            && self.value.bytes().all(|b| (0x21..=0x7e).contains(&b));
+        (!value_ok).then(|| {
+            "a created secret's `value` has 1 to 4096 printable ASCII characters without spaces"
+                .into()
+        })
+    }
+}
+
+impl std::fmt::Debug for CreatedSecret {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CreatedSecret")
+            .field("label", &self.label)
+            .field("value", &"<redacted>")
+            .finish()
+    }
+}
+
+impl Serialize for CreatedSecret {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if let Some(problem) = self.problem() {
+            return Err(serde::ser::Error::custom(problem));
+        }
+        CreatedSecret::serialize(self, serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for CreatedSecret {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let secret = CreatedSecret::deserialize(deserializer)?;
+        match secret.problem() {
+            Some(problem) => Err(serde::de::Error::custom(problem)),
+            None => Ok(secret),
         }
     }
 }

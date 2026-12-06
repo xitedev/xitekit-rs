@@ -88,6 +88,7 @@ use serde_json::Value;
 mod answer;
 mod button;
 mod locked;
+mod parent;
 mod protocol;
 mod remember;
 mod security;
@@ -108,10 +109,16 @@ pub use locked::{
     MAX_LOCKED_STATES, MAX_LOCKED_STATES_PER_SCOPE, check_locked_state, issue_locked_state,
     refuse_locked_state, revoke_locked_states,
 };
+pub use parent::{
+    ChildRef, MAX_CHILD_DEPTH, PARENT_HEADER, PARENT_REFUSED_MESSAGE, ParentCheck, ParentContext,
+    ParentOf, child_saved, issue_parent_handles, refuse_parent_load, refuse_parent_save,
+    resolve_parent,
+};
 pub use protocol::{Reveal, reveal_request, run_id, run_request, selection_request};
 pub use remember::WithoutRememberTokens;
 pub use security::{
-    DEFAULT_CSP, DEFAULT_HSTS, DEFAULT_PERMISSIONS_POLICY, SecurityHeaders, signed_out,
+    DEFAULT_CSP, DEFAULT_HSTS, DEFAULT_PERMISSIONS_POLICY, SecurityHeaders, UNTRUSTED_FILE_CSP,
+    signed_in, signed_out, untrusted_file,
 };
 pub use upload::{
     MAX_PENDING_UPLOADS, PendingUpload, ResolvedFile, UPLOAD_DIRECTORY, UPLOAD_PARTS_MESSAGE,
