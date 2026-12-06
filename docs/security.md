@@ -38,7 +38,15 @@ reach them itself:
 - the `ParentContext` of `resolve_parent`'s `reach` callback (the callback answers a `bool`);
 - `ResolvedFile::Kept` ids of an upload value (checked against the field's `existing`);
 - `LockScope::form(.., Some(&key))`, which binds a token to a key the handler gives;
-- options requests (`filter_options`, `field_options`) and `Field::selected` labels (part 2).
+- the `pub selected` field of `Field` (the builder `Field::selected` takes only a `Selected`
+  from an options scope), and handlers that answer options without `options_answer`.
+
+**Options and labels share one scope.** An `xitekit_core::OptionsScope` serves both the options
+endpoint (`options_answer`: empty items for invalid dependency values, cut to `limit`, checked
+against the schema) and the labels of a stored or filled value (`selected`): a label shows only
+for a value the scope lists, so another tenant's key labels like a key that names nothing. The
+spec's dependent-field `POST {endpoint}/resolve` has no helper yet; when it gets one, it uses the
+same scope.
 
 **The application writes the scope.** The library cannot write the query that says which rows
 an actor owns. Implement `Scope` once per resource, scoping by tenant or owner in the query
@@ -65,8 +73,8 @@ itself (`WHERE id = ? AND team_id = ?`), never by loading the record and compari
 
 | Entry point | Client input | Data returned | Scope owner | Guard |
 | --- | --- | --- | --- | --- |
-| `filter_options`, `field_options` | name, search, cursor, `values[name]` | option items | application | `404` for a name the actor is not sent; bounded `limit`, `search`, `cursor`; dependency values are untrusted (re-check on save). Part 2: one options scope for items and labels |
-| `Field::selected` | the stored value | labels of `async_select` values | application | Part 2: a label only for a key the options scope lists |
+| `filter_options`, `field_options` + `options_answer` | name, search, cursor, `values[name]` | option items | `OptionsScope::options` | `404` for a name the actor is not sent; bounded `limit`, `search`, `cursor`; empty items for invalid dependency values; items cut to `limit`; dependency values are untrusted (re-check on save) |
+| `Field::selected` via `selected` | the stored or filled value | labels of `async_select` values | `OptionsScope::labels` | a label only for a value the scope lists, each once, in value order; non-scalar values never reach the scope |
 
 ### Forms
 
@@ -82,6 +90,16 @@ itself (`WHERE id = ? AND team_id = ?`), never by loading the record and compari
 Validation oracles: a rule that looks at other records (a unique SKU, a unique e-mail) tells the
 actor that a value exists somewhere. Scope such a rule to the actor's tenant, or answer a
 message that does not say the value exists elsewhere. Never quote another record in a message.
+The adapter test `a_uniqueness_rule_scoped_to_the_team_is_no_oracle` shows the scoped form:
+another team's number answers exactly as a free one.
+
+Uploads: a token is bound to actor, login session, form and field, not to a record (the upload
+call comes before the save names one), so `Uploads::consume` takes no scope: this is a
+deliberate deviation from the RS-17 brief. Another actor's token gets the one refusal every
+unresolvable token gets (`tests/upload.rs`: `every_unresolvable_token_gets_the_same_refusal`
+and the bindings test). What keeps a save from touching another record's media is the owner:
+`MediaField` takes only a reached record, and kept ids come only from the field's `existing`,
+built for that owner; another owner's media id is a `422` (`tests/spatie_media.rs`).
 
 ### Commands and selections
 
@@ -100,8 +118,9 @@ message that does not say the value exists elsewhere. Never quote another record
 | --- | --- | --- | --- | --- |
 | `Uploads::receive` (D69) | one file | an upload token | token store | bound to actor, login session, form and field |
 | `Uploads::sent`, `consume` | tokens, kept ids | none | token store; kept ids from the field's `existing` | tokens of another actor, session, form or field do not resolve; kept ids only from `existing`, which the handler builds for the reached record |
-| `spatie::media::MediaField::existing`, `save` | none (owner from the handler) | media URLs | the handler's owner | Part 2: the owner is a `Reached` record |
-| `spatie::tags::TagsField::suggestions` | none | tag names of a type | application | Part 2: suggestions take a scope; the default is none |
+| `spatie::media::MediaField::existing`, `save` | none (owner from the handler) | media URLs | `MediaField::new` takes a `Reached<&ModelRef>` | the owner went through the actor's scope; `save` detaches only the owner's media |
+| `spatie::tags::TagsField::suggestions` | none | tag names of a type | `TagScope` | `TagScope::None` (default) offers nothing; `Namespace` only for a namespace the actor may read whole (one per tenant); `AttachedTo` the tags of reached records |
+| `spatie::tags::TagsField::value`, `save` | typed names (save) | the record's tag names | the handler's `Taggable`; the namespace | take the `Taggable` of a reached record; `save` matches a typed name or slug against the whole namespace, so a namespace several tenants write into is an oracle: one namespace per tenant is the only isolation |
 
 ### Other
 
@@ -113,6 +132,9 @@ message that does not say the value exists elsewhere. Never quote another record
 ## What a downstream app still does
 
 - Implement a `Scope` per resource, scoping by tenant or owner in the query.
+- Implement an `OptionsScope` per option source and answer options with `options_answer`;
+  build `Field::selected` from `selected`.
+- Pick a `TagScope` for tag suggestions, and pass a reached owner to `MediaField`.
 - Use the scoped helpers: `reach_param` for routes, and the scope argument of `form_load`,
   `validate_request`, `button_request`, `reveal_request`, `reorder_request` and
   `selection_request`; `reach_selected` for the rows of a run.

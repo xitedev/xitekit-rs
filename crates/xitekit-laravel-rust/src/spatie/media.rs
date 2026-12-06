@@ -20,12 +20,29 @@
 //! #     values: &serde_json::Map<String, serde_json::Value>,
 //! #     library: &spatie_medialibrary::MediaLibrary) -> laravel::Result<()> {
 //! use spatie_medialibrary::ModelRef;
+//! use xitekit_core::{Key, Scope};
 //! use xitekit_laravel_rust::Uploads;
 //! use xitekit_laravel_rust::spatie::media::MediaField;
 //!
-//! // The record the actor was authorized for.
-//! let article = ModelRef::new("App\\Models\\Article", 7);
-//! let photos = MediaField::new(library, &article, "photos").thumbnail("thumb");
+//! struct Article { id: i64 }
+//!
+//! /// The articles of the actor's team.
+//! struct TeamArticles { team: i64 }
+//!
+//! impl Scope for TeamArticles {
+//!     type Record = Article;
+//!     type Error = laravel::Error;
+//!     async fn reach(&self, key: &Key) -> laravel::Result<Option<Article>> {
+//!         // SELECT id FROM articles WHERE id = ? AND team_id = ?
+//!         # let _ = (key, self.team);
+//!         Ok(None)
+//!     }
+//! }
+//!
+//! // The record reached through the actor's scope, and its media owner derived from it.
+//! let article = xitekit_laravel_rust::reach_param(request, "id", &TeamArticles { team: 3 }).await?;
+//! let owner = article.map(|article| ModelRef::new("App\\Models\\Article", article.id));
+//! let photos = MediaField::new(library, owner.as_ref(), "photos").thumbnail("thumb");
 //! let uploads = Uploads::new("42");
 //! let files = uploads
 //!     .sent(request, form, "photos", values)
@@ -39,8 +56,9 @@
 //! # Ok(()) }
 //! ```
 //!
-//! The owner ([`ModelRef`]) is the record the actor was authorized for, never one named by the
-//! request. Should the library still refuse a file after
+//! The owner is a [`Reached`] record: reached through the actor's scope (XIT-158), never one
+//! named by the request and looked up directly. Derive the [`ModelRef`] from the reached record
+//! with [`Reached::map`], and pass it borrowed ([`Reached::as_ref`]). Should the library still refuse a file after
 //! [`consume`](crate::Uploads::consume) (a custom file namer, a rule changed in between), the
 //! save fails with a `422` under that item and rolls back; the save's tokens are spent, so the
 //! user uploads again, and originals already written for earlier items of that save stay on
@@ -56,7 +74,7 @@
 use std::time::Duration;
 
 use spatie_medialibrary::{Error as MediaError, FileInfo, MediaLibrary, ModelRef};
-use xitekit_core::{Href, Key, Media, ValidationError};
+use xitekit_core::{Href, Key, Media, Reached, ValidationError};
 
 use crate::{PendingUpload, ResolvedFile, UPLOAD_SIZE_MESSAGE, UPLOAD_TYPE_MESSAGE};
 
@@ -89,12 +107,17 @@ impl std::fmt::Debug for MediaField<'_> {
 }
 
 impl<'a> MediaField<'a> {
-    /// The `collection` of `owner` in `library`. URLs are the library's public URLs; call
-    /// [`temporary_urls`](Self::temporary_urls) for a private disk.
-    pub fn new(library: &'a MediaLibrary, owner: &'a ModelRef, collection: &'a str) -> Self {
+    /// The `collection` of `owner`, a record reached through the actor's scope, in `library`.
+    /// URLs are the library's public URLs; call [`temporary_urls`](Self::temporary_urls) for a
+    /// private disk.
+    pub fn new(
+        library: &'a MediaLibrary,
+        owner: Reached<&'a ModelRef>,
+        collection: &'a str,
+    ) -> Self {
         Self {
             library,
-            owner,
+            owner: owner.into_record(),
             collection,
             thumbnail: None,
             temporary: None,

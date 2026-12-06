@@ -6,7 +6,7 @@ use serde_json::{Map, Value, json};
 use spatie_tags::{Tag, Taggable, Tags};
 use tempfile::TempDir;
 use xitekit_core::Field;
-use xitekit_laravel_rust::spatie::tags::TagsField;
+use xitekit_laravel_rust::spatie::tags::{TagScope, TagsField};
 
 laravel::db::migrations!(fn migrations = "tests/spatie_tags_migrations");
 
@@ -60,8 +60,12 @@ async fn shows_the_namespace_names_in_the_locale_and_suggests_existing_tags() {
 
         let topics = TagsField::new(&en).of_type("topics");
         assert_eq!(topics.value(&post).await?, json!(["Rust", "Web"]));
-        assert_eq!(topics.suggestions(10).await?, ["Rust", "Web", "Unused"]);
-        assert_eq!(topics.suggestions(1).await?, ["Rust"]);
+        assert!(topics.suggestions(TagScope::None, 10).await?.is_empty());
+        assert_eq!(
+            topics.suggestions(TagScope::Namespace, 10).await?,
+            ["Rust", "Web", "Unused"]
+        );
+        assert_eq!(topics.suggestions(TagScope::Namespace, 1).await?, ["Rust"]);
         assert_eq!(TagsField::new(&en).value(&post).await?, json!(["Sale"]));
 
         let uk = Tags::new("uk")?;
@@ -216,7 +220,7 @@ async fn a_closed_field_accepts_attached_names_beyond_the_suggestions() {
         post.attach(&[web.id]).await?;
         let topics = TagsField::new(&en).of_type("topics");
 
-        let suggestions = topics.suggestions(1).await?;
+        let suggestions = topics.suggestions(TagScope::Namespace, 1).await?;
         assert_eq!(suggestions, ["Rust"]);
         let closed = Field::tags("topics")
             .suggestions(suggestions)
@@ -257,6 +261,55 @@ async fn the_untyped_namespace_leaves_typed_tags_alone() {
         assert_eq!(names(&post, Some("topics")).await?, [json!({"en": "Rust"})]);
         assert_eq!(names(&post, None).await?, [json!({"en": "Rust"})]);
         assert_ne!(en.find("Rust", None).await?.unwrap().id, typed.id);
+        Ok(())
+    })
+    .await;
+}
+
+/// The posts of one team: post 1 is team 1's, post 2 team 2's.
+struct TeamPosts {
+    team: i64,
+}
+
+impl xitekit_core::Scope for TeamPosts {
+    type Record = Taggable<'static>;
+    type Error = laravel::Error;
+
+    async fn reach(&self, key: &xitekit_core::Key) -> laravel::Result<Option<Taggable<'static>>> {
+        Ok(match key {
+            xitekit_core::Key::Int(id) if id.get() == self.team => {
+                Some(Taggable::new(POST, id.get()))
+            }
+            _ => None,
+        })
+    }
+}
+
+#[laravel::test]
+async fn suggestions_offer_only_what_the_scope_lets_the_actor_see() {
+    run(async || {
+        let en = Tags::new("en")?;
+        let rust = en.create(json!({"en": "Rust"}), Some("topics")).await?;
+        let secret = en
+            .create(json!({"en": "Bravo secret client"}), Some("topics"))
+            .await?;
+        Taggable::new(POST, 1).attach(&[rust.id]).await?;
+        Taggable::new(POST, 2).attach(&[secret.id]).await?;
+        let topics = TagsField::new(&en).of_type("topics");
+
+        // Team 1 asks for its own post and for team 2's: only its own is reached.
+        let scope = TeamPosts { team: 1 };
+        let keys = [xitekit_core::Key::from(1), xitekit_core::Key::from(2)];
+        let mine = xitekit_laravel_rust::reach_present(&scope, &keys).await?;
+        assert_eq!(mine.len(), 1);
+        let offered = topics.suggestions(TagScope::AttachedTo(&mine), 10).await?;
+        assert_eq!(offered, ["Rust"]);
+        assert!(
+            topics
+                .suggestions(TagScope::default(), 10)
+                .await?
+                .is_empty()
+        );
         Ok(())
     })
     .await;

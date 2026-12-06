@@ -721,14 +721,41 @@ pub async fn new_item_options(
     let form = new_item_form();
     let (_field, query) = xitekit_laravel_rust::field_options(&request, &form, &name)?;
     user.authorize(ItemPolicy::manage, ()).await?;
-    let term = query.search.as_deref().unwrap_or_default().to_lowercase();
-    let limit = usize::try_from(query.limit()).unwrap_or(usize::MAX);
-    let brands = BRANDS
-        .iter()
-        .filter(|(_, label)| label.to_lowercase().contains(&term))
-        .take(limit)
-        .map(|(id, label)| xitekit_core::SelectOption::new(*id, *label));
-    Ok(Json(xitekit_core::OptionsResponse::last(brands)))
+    xitekit_laravel_rust::options_answer(&Brands, &query).await
+}
+
+/// The brands an actor may pick (XIT-158): one scope for the options endpoint and for the
+/// labels of a stored value (`xitekit_laravel_rust::selected`). The demo's brands are shared;
+/// an application filters by tenant in both queries.
+pub struct Brands;
+
+impl xitekit_core::OptionsScope for Brands {
+    type Error = laravel::Error;
+
+    async fn options(
+        &self,
+        query: &xitekit_core::OptionsRequest,
+    ) -> laravel::Result<xitekit_core::OptionsResponse> {
+        let term = query.search.as_deref().unwrap_or_default().to_lowercase();
+        let limit = usize::try_from(query.limit()).unwrap_or(usize::MAX);
+        let brands = BRANDS
+            .iter()
+            .filter(|(_, label)| label.to_lowercase().contains(&term))
+            .take(limit)
+            .map(|(id, label)| xitekit_core::SelectOption::new(*id, *label));
+        Ok(xitekit_core::OptionsResponse::last(brands))
+    }
+
+    async fn labels(
+        &self,
+        values: &[serde_json::Value],
+    ) -> laravel::Result<Vec<xitekit_core::SelectOption>> {
+        Ok(BRANDS
+            .iter()
+            .filter(|(id, _)| values.contains(&serde_json::Value::from(*id)))
+            .map(|(id, label)| xitekit_core::SelectOption::new(*id, *label))
+            .collect())
+    }
 }
 
 /// `GET /_xk/form/admin.item`: the modal load of the new-item form (D59). `form_load` answers
@@ -760,6 +787,21 @@ pub async fn load_new_item(
         .collect();
     for (name, text) in fill {
         form.values.insert(name, text.into());
+    }
+    // A filled brand id is client input: its label comes only through the brands scope, so an
+    // id outside it shows no label (XIT-158).
+    let brand = match load.fill_for(&form).get("brand_id") {
+        Some(xitekit_core::FillValue::One(id)) => id.parse::<i64>().ok(),
+        _ => None,
+    };
+    if let Some(brand) = brand {
+        let labels = xitekit_laravel_rust::selected(&Brands, &brand.into()).await?;
+        form.values.insert("brand_id".into(), brand.into());
+        for field in &mut form.fields {
+            if field.name == "brand_id" {
+                *field = field.clone().selected(labels.clone());
+            }
+        }
     }
     Ok(xitekit_laravel_rust::form_answer(&form))
 }

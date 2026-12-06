@@ -2,7 +2,8 @@
 //! read and written through spatie's [`Tags`] and [`Taggable`].
 //!
 //! A [`TagsField`] is one namespace (`type`) in one locale. Show the field with
-//! [`TagsField::value`] and [`TagsField::suggestions`]; save it with [`TagsField::save`], which
+//! [`TagsField::value`] and [`TagsField::suggestions`] (which take a [`TagScope`]: suggestions
+//! list existing tag names, which can be other tenants' data, so the default is none); save it with [`TagsField::save`], which
 //! cleans the value as D60 says (one `422` with the field's errors) and replaces the model's
 //! tags in that namespace:
 //!
@@ -14,13 +15,14 @@
 //! # ) -> laravel::Result<()> {
 //! use spatie_tags::{Taggable, Tags};
 //! use xitekit_core::Field;
-//! use xitekit_laravel_rust::spatie::tags::TagsField;
+//! use xitekit_laravel_rust::spatie::tags::{TagScope, TagsField};
 //!
 //! let tags = Tags::new("en")?;
-//! let topics = TagsField::new(&tags).of_type("topics");
+//! // One namespace per tenant, so every tag in it is the actor's tenant's.
+//! let topics = TagsField::new(&tags).of_type("tenant-7:topics");
 //! let post = Taggable::new("App\\Models\\Post", post_id);
 //!
-//! let field = Field::tags("topics").suggestions(topics.suggestions(200).await?);
+//! let field = Field::tags("topics").suggestions(topics.suggestions(TagScope::Namespace, 200).await?);
 //! let form = form
 //!     .field_without_value(field.clone())
 //!     .value("topics", topics.value(&post).await?);
@@ -37,7 +39,36 @@ use std::collections::BTreeSet;
 use laravel::db;
 use serde_json::{Map, Value};
 use spatie_tags::{Tag, TagModel, Taggable, Tags};
-use xitekit_core::{Field, MAX_STRING_LIST_ITEM};
+use xitekit_core::{Field, MAX_STRING_LIST_ITEM, Reached};
+
+/// Which existing tags [`TagsField::suggestions`] may offer an actor (XIT-158).
+///
+/// Suggestions are only one way a tag namespace shows its contents: [`TagsField::save`] matches
+/// a typed name or slug against every tag of the namespace, and [`TagsField::value`] then shows
+/// the stored spelling. A namespace several tenants write into is therefore an oracle even
+/// without suggestions: give each tenant its own namespace (`of_type("tenant-7:topics")`).
+#[derive(Debug, Default)]
+#[non_exhaustive]
+pub enum TagScope<'s, T: TagModel = Tag> {
+    /// No suggestions: the default.
+    #[default]
+    None,
+    /// Every tag of the namespace: only for a namespace the actor may read whole, such as a
+    /// vocabulary the application curates for everyone, or one namespace per tenant
+    /// (`of_type("tenant-7:topics")`).
+    Namespace,
+    /// The namespace's tags attached to these records, each reached through the actor's scope.
+    /// One query per record: pass a bounded list.
+    AttachedTo(&'s [Reached<Taggable<'s, T>>]),
+}
+
+impl<T: TagModel> Clone for TagScope<'_, T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<T: TagModel> Copy for TagScope<'_, T> {}
 
 /// A `tags` field over one spatie tag namespace in one locale.
 #[derive(Debug, Clone, Copy)]
@@ -81,17 +112,33 @@ impl<'a, T: TagModel> TagsField<'a, T> {
         ))
     }
 
-    /// Up to `limit` names of existing tags in this namespace, in spatie's tag order, for
-    /// [`Field::suggestions`]: valid labels, each once. It reads the whole namespace, so keep
-    /// namespaces offered this way small. With [`Field::only_suggestions`], [`save`](Self::save)
-    /// also accepts the names already attached, so a limit below the namespace size never
-    /// refuses an unchanged value.
+    /// Up to `limit` names of existing tags in this namespace that `scope` lets the actor see,
+    /// for [`Field::suggestions`]: valid labels, each once. [`TagScope::None`] offers nothing
+    /// and reads nothing; [`TagScope::Namespace`] reads the whole namespace in spatie's tag
+    /// order, so keep such namespaces small; [`TagScope::AttachedTo`] reads the tags of the
+    /// reached records, in their order. With [`Field::only_suggestions`],
+    /// [`save`](Self::save) also accepts the names already attached, so a limit below the
+    /// namespace size never refuses an unchanged value.
     ///
     /// # Errors
     ///
     /// A database error.
-    pub async fn suggestions(&self, limit: usize) -> laravel::Result<Vec<String>> {
-        let existing = Tags::<T>::with_type(self.tag_type).get().await?;
+    pub async fn suggestions(
+        &self,
+        scope: TagScope<'_, T>,
+        limit: usize,
+    ) -> laravel::Result<Vec<String>> {
+        let existing = match scope {
+            TagScope::None => return Ok(vec![]),
+            TagScope::Namespace => Tags::<T>::with_type(self.tag_type).get().await?,
+            TagScope::AttachedTo(records) => {
+                let mut tags = Vec::new();
+                for record in records {
+                    tags.extend(record.tags_with_type(self.tag_type).get().await?);
+                }
+                tags
+            }
+        };
         Ok(self
             .labels(&existing)
             .into_iter()

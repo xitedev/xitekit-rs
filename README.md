@@ -540,14 +540,19 @@ expression) is an `InvalidSort`, a `500` from the adapter, so nothing is sorted 
 ### Async filter options
 
 `GET {endpoint}/options/{name}?search=&limit=&cursor=` (`options.schema.json`, Q6) answers the
-options of an `async_select` filter. `filter_options(&request, &table, &name)?` checks
+options of an `async_select` filter, through an `OptionsScope` (XIT-158).
+`filter_options(&request, &table, &name)?` checks
 `X-Xitekit: 1` (400, D24) and that `name` is the options of a filter the actor is sent (404 for
 an unknown or hidden one), and returns the filter with the bounded `OptionsRequest` (`search`
 up to 255 characters; `limit` 1 to 100, default 20, leniently (D42: not an integer or below 1
 is 20, above 100 is 100, never a 422); `cursor` up to 512, else the first page; `values[name]`;
 no control characters, see above). Check
-the ability next (403), then answer `OptionsResponse::page(items, next_cursor)` or
-`OptionsResponse::last(items)` with items scoped to the actor.
+the ability next (403), then answer `options_answer(&scope, &query).await` with the option
+source's `OptionsScope`: its `options` gives the page (`OptionsResponse::page(items,
+next_cursor)` or `OptionsResponse::last(items)`) within the actor's scope, cut to `limit`, empty
+for invalid dependency values. The same scope's `labels` gives the labels of a stored value:
+`Field::async_select(..).selected(selected(&scope, &value).await?)`, so a value outside the
+scope shows no label.
 
 The `async_select` fields of a form (`Field::async_select(name, options)`) load the same way
 from the form's endpoint: `field_options(&request, &form, &name)?` answers 400 without the
@@ -585,6 +590,12 @@ to serialize and to read.
 Editors, uploads and components: `Field::rich_text`, `Field::markdown`, `Field::key_value`,
 `Field::file(name, accept)` (`existing` media, `maxSize`), `Field::media_gallery(name,
 collection)` and `Field::component(name, "ColorPicker")` with JSON `props`.
+
+With the `spatie-tags` feature, `TagsField::suggestions(TagScope::.., limit)` lists existing
+tags only within a `TagScope`: `None` (the default, nothing), `Namespace` (a namespace the
+actor may read whole, such as one per tenant) or `AttachedTo(&reached_records)`. With
+`spatie-media`, `MediaField::new(library, owner.as_ref(), collection)` takes the owner as a
+`Reached` record.
 
 Lists of texts (D60): `Field::tags(name)` (`suggestions`, `only_suggestions()` for
 `allowCreate: false`, `max_items`) and `Field::text_list(name)`. Their value is an array of
@@ -994,10 +1005,12 @@ body); selections drop it silently; runs leave it out, never count it `failed`. 
 the key rule never reach the scope. `NoRecords` is the scope of a form that only creates.
 This is a guard by convention: a scope that reaches everything still type-checks, so keep one
 scope per resource. `docs/security.md` lists what is not type-enforced yet (the framework's
-`Params`, breadcrumb definitions, parent callbacks, upload kept ids).
+`Params`, breadcrumb definitions, parent callbacks, upload kept ids, the `pub selected` field of
+`Field`, and handlers that answer options without `options_answer`).
 
-What stays the application's: the scope queries, option lists and selected labels, uniqueness
-rules (scope them to the tenant, or answer a message that does not say the value exists),
+Option lists and selected labels go through one `OptionsScope` (`options_answer`,
+`selected`); tag suggestions through a `TagScope`; media through a reached owner. What stays the
+application's: the scope queries, uniqueness rules (scope them to the tenant, or answer a message that does not say the value exists),
 notification content and custom page props. `docs/security.md` lists every entry point, its
 scope owner and its guard. Test each resource with two actors: `testing::assert_same_answer`
 (out of scope equals unknown, byte for byte) and `testing::assert_no_leak` (none of the other

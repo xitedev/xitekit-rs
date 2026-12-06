@@ -2,6 +2,32 @@
 
 ## [Unreleased]
 
+### Added: data scoping, part 2 (XIT-158)
+
+- `xitekit_core::OptionsScope` (`options`, `labels`), `options`, `selected`, `Selected`,
+  `MAX_SELECTED`; adapter `options_answer` and `selected`.
+- `spatie::tags::TagScope` (`None` by default, `Namespace`, `AttachedTo`).
+- Two-actor tests for options, selected labels, tag suggestions and a scoped uniqueness rule.
+
+### Changed (breaking, XIT-158 part 2)
+
+- `Field::selected` takes a `Selected` (from `selected(&options_scope, &value)`), not option
+  items.
+- `TagsField::suggestions(scope, limit)`: `TagScope::None` offers nothing; the old behaviour
+  (every tag of the namespace) is `TagScope::Namespace`.
+- `MediaField::new(library, owner, collection)` takes `Reached<&ModelRef>`.
+
+Migration: implement an `OptionsScope` per option source, answer options with
+`options_answer(&scope, &query)`, build labels with `selected(&scope, &value)`; choose a
+`TagScope` for each tag field (`TagScope` is `#[non_exhaustive]`), and give each tenant its own
+tag namespace; reach the media owner through the resource's `Scope` and pass `owner.as_ref()`.
+`selected` matches values exactly as JSON: convert a stored `"10"` to `10` when the option
+values are integers, or it shows no label.
+
+Not done as the brief wrote it: `Uploads::consume` takes no scope, because a token is bound to
+actor, login session, form and field before any record is named; the media owner is the
+record check (`docs/security.md`).
+
 ### Added: data scoping, part 1 (XIT-158)
 
 - `xitekit_core::Scope` (`reach`, `reach_many`), `Reached<R>`, `NoRecords`, `reach`,

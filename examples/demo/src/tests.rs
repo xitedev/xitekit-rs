@@ -1988,6 +1988,21 @@ async fn the_new_item_form_loads_and_saves_as_a_modal_d59() {
         "a money value is an object, never a fill string"
     );
     assert!(form.get("component").is_none(), "a bare form, not a page");
+    // A filled brand gets its label through the brands scope; an id it does not list, none.
+    let brand = |form: &serde_json::Value| {
+        form["fields"]
+            .as_array()
+            .and_then(|fields| fields.iter().find(|field| field["name"] == "brand_id"))
+            .cloned()
+            .unwrap_or_default()
+    };
+    let filled = load("/_xk/form/admin.item?fill[brand_id]=2").await.json();
+    assert_eq!(
+        brand(&filled)["selected"],
+        serde_json::json!([{"value": 2, "label": "Globex"}])
+    );
+    let unknown = load("/_xk/form/admin.item?fill[brand_id]=99").await.json();
+    assert_eq!(brand(&unknown)["selected"], serde_json::json!([]));
     load("/_xk/form/admin.item?key=12").await.assert_status(404);
     load("/_xk/form/admin.item?key=..").await.assert_status(404);
     app.get("/_xk/form/admin.item")
