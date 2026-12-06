@@ -506,9 +506,29 @@ pub struct Field {
 
     #[serde(skip)]
     gate: Gate,
+    /// Set by `.not_secret()`: the name only looks like a secret (XIT-154).
+    #[serde(skip)]
+    not_secret: bool,
 }
 
 gate_builders!(Field);
+
+impl Field {
+    /// The name only looks like a secret ([`crate::looks_secret`]), such as `token_count`:
+    /// send the entry as it is. Without this, an entry whose name looks like a secret fails
+    /// the render unless its value is masked (XIT-154).
+    #[must_use]
+    pub fn not_secret(mut self) -> Self {
+        self.not_secret = true;
+        self
+    }
+
+    /// Whether the name counts as a secret: it looks like one and `.not_secret()` was not set.
+    #[must_use]
+    pub fn is_secret_name(&self) -> bool {
+        !self.not_secret && crate::looks_secret(&self.name)
+    }
+}
 
 macro_rules! num_setters {
     ($( $(#[$meta:meta])* $name:ident: $ty:ty ),+ $(,)?) => {
@@ -922,6 +942,7 @@ impl Field {
             allow_create: None,
             max_items: None,
             gate: Gate::default(),
+            not_secret: false,
         }
     }
 

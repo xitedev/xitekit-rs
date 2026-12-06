@@ -514,6 +514,13 @@ async fn preset_endpoints_answer_json_clients_with_a_body() {
         .await;
     logout.assert_status(303);
     assert_eq!(logout.header("location"), Some("/login"));
+    // XIT-154: the sign-in page after it clears the encrypted history of the old session.
+    let after = inertia_headers(app.get("/login"))
+        .with_cookies_from(&logout)
+        .await;
+    after.assert_ok();
+    assert_eq!(after.json()["clearHistory"], json!(true));
+    assert_eq!(after.json()["encryptHistory"], json!(true));
 
     for (endpoint, body, target, acting) in [
         (
@@ -1241,13 +1248,26 @@ async fn the_root_view_loads_only_the_app_entry() {
         .await;
     html.assert_ok();
     html.assert_xitekit().kind("form").preset("auth.login");
+    // The tags carry the nonce of the request's CSP (XIT-154).
+    let csp = html.header("content-security-policy").unwrap().to_owned();
+    let nonce = csp
+        .split("'nonce-")
+        .nth(1)
+        .and_then(|rest| rest.split('\'').next())
+        .unwrap()
+        .to_owned();
+    assert_eq!(nonce.len(), 32, "{csp}");
     let html = html.text();
     assert!(
-        html.contains(r#"<script type="module" src="/build/assets/app-5e1c.js"></script>"#),
+        html.contains(&format!(
+            r#"<script type="module" src="/build/assets/app-5e1c.js" nonce="{nonce}"></script>"#
+        )),
         "{html}"
     );
     assert!(
-        html.contains(r#"<link rel="stylesheet" href="/build/assets/app-77b0.css">"#),
+        html.contains(&format!(
+            r#"<link rel="stylesheet" href="/build/assets/app-77b0.css" nonce="{nonce}">"#
+        )),
         "{html}"
     );
     assert!(html.contains("<html lang=\"en\">"), "{html}");
@@ -2018,4 +2038,40 @@ async fn the_new_item_form_uploads_a_manual_d69(app: Application) {
             "errors": {"manual": [xitekit_laravel_rust::UPLOAD_REFUSED_MESSAGE]},
         }));
     save(Value::Null).await.assert_ok();
+}
+
+/// XIT-154: every response carries the security headers, with a fresh CSP nonce per request;
+/// pages are never cached.
+#[laravel::test]
+async fn every_response_carries_the_security_headers() {
+    let app = demo();
+    let mut nonces = Vec::new();
+    for request in [
+        app.get("/login").header("Accept", "text/html"),
+        inertia_headers(app.get("/login")),
+        app.get("/no-such-page").header("Accept", "text/html"),
+    ] {
+        let response = request.await;
+        let csp = response
+            .header("content-security-policy")
+            .unwrap()
+            .to_owned();
+        assert!(csp.contains("'strict-dynamic'"), "{csp}");
+        assert!(csp.contains("frame-ancestors 'none'"), "{csp}");
+        assert!(csp.contains("object-src 'none'"), "{csp}");
+        nonces.push(csp);
+        assert_eq!(response.header("cache-control"), Some("no-store, private"));
+        assert_eq!(response.header("x-frame-options"), Some("DENY"));
+        assert_eq!(response.header("x-content-type-options"), Some("nosniff"));
+        assert_eq!(
+            response.header("referrer-policy"),
+            Some("strict-origin-when-cross-origin")
+        );
+        assert_eq!(
+            response.header("strict-transport-security"),
+            Some(xitekit_laravel_rust::DEFAULT_HSTS)
+        );
+    }
+    nonces.dedup();
+    assert_eq!(nonces.len(), 3, "a new nonce per request");
 }

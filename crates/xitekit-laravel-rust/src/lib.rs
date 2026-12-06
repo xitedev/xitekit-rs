@@ -87,6 +87,7 @@ mod button;
 mod locked;
 mod protocol;
 mod remember;
+mod security;
 #[cfg(any(
     feature = "spatie-permission",
     feature = "spatie-media",
@@ -106,6 +107,9 @@ pub use locked::{
 };
 pub use protocol::{Reveal, reveal_request, run_id, run_request, selection_request};
 pub use remember::WithoutRememberTokens;
+pub use security::{
+    DEFAULT_CSP, DEFAULT_HSTS, DEFAULT_PERMISSIONS_POLICY, SecurityHeaders, signed_out,
+};
 pub use upload::{
     MAX_PENDING_UPLOADS, PendingUpload, ResolvedFile, UPLOAD_DIRECTORY, UPLOAD_PARTS_MESSAGE,
     UPLOAD_PENDING_MESSAGE, UPLOAD_REFUSED_MESSAGE, UPLOAD_SIZE_MESSAGE, UPLOAD_TTL,
@@ -168,7 +172,9 @@ pub fn render(page: Page) -> inertia::Page {
     if errors.is_some() {
         page.errors = None;
     }
-    let mut rendered = inertia::render(page.component(), page);
+    // XIT-154: page props stay in the browser history; encrypt them there (Inertia
+    // `encryptHistory`). `.encrypt_history(false)` on the result opts a page out.
+    let mut rendered = inertia::render(page.component(), page).encrypt_history(true);
     if let Some(errors) = errors {
         rendered = rendered.with(ERRORS_PROP, inertia::always(errors));
     }

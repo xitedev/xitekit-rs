@@ -22,6 +22,7 @@ use laravel::prelude::*;
 use xitekit_core::{Layout, SaveStatus, SharedProps, Toast};
 use xitekit_laravel_rust::{
     CheckPageUrl, DropHeadProp, FormValues, IgnoreErrorBag, PageForm, RequireXitekitHeader,
+    SecurityHeaders,
 };
 
 use crate::users::{DemoUsers, User};
@@ -252,6 +253,8 @@ fn app_with(options: Option<DemoOptions>) -> laravel::foundation::ApplicationBui
             // (the preset forms' submits) pass.
             middleware.append(RequireXitekitHeader::under(pages::XK_PREFIX));
             middleware.web(|web| {
+                // CSP with a per-request nonce, no-store, no framing, HSTS (XIT-154).
+                web.append(SecurityHeaders::new());
                 // laravel-rust shares its document head as the prop `head`, which
                 // `page.schema.json` does not allow; this keeps it off xitekit pages. It goes in
                 // front of the Inertia middleware, so it sees the rendered page.

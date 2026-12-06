@@ -1001,6 +1001,38 @@ fn without_hidden(list: &mut Option<Vec<String>>, sent: &Sent) {
     }
 }
 
+impl Table {
+    /// A search key whose name looks like a secret (XIT-154): search terms travel in GET
+    /// queries. A key of a column marked `.not_secret()` passes.
+    fn secret_search_key(&self, search: &SearchSpec) -> Option<String> {
+        let cleared = |key: &str| {
+            self.columns
+                .iter()
+                .flat_map(|column| std::iter::once(column).chain(column.cell_columns()))
+                .any(|column| column.name == key && !column.is_secret_name())
+        };
+        let relations = search.relations.iter().flatten().flat_map(|relation| {
+            std::iter::once(relation.path.clone()).chain(
+                relation
+                    .fields
+                    .iter()
+                    .map(move |field| format!("{}.{field}", relation.path)),
+            )
+        });
+        search
+            .fields
+            .iter()
+            .chain(search.exact.iter())
+            .chain(search.allowlist.iter())
+            .flatten()
+            .cloned()
+            .chain(relations)
+            .chain(search.normalize.iter().flat_map(|map| map.keys().cloned()))
+            .chain(search.strategy.iter().flat_map(|map| map.keys().cloned()))
+            .find(|key| crate::looks_secret(key) && !cleared(key))
+    }
+}
+
 impl Serialize for Table {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let sent = self.sent().map_err(S::Error::custom)?;
@@ -1037,6 +1069,12 @@ impl Serialize for Table {
         });
         if let Some(problem) = self.problem(&sent, sort.as_ref(), search.as_ref()) {
             return Err(S::Error::custom(problem));
+        }
+        if let Some(key) = search
+            .as_ref()
+            .and_then(|search| self.secret_search_key(search))
+        {
+            return Err(S::Error::custom(crate::secret::refused("search key", &key)));
         }
         // A visible column never names a hidden one in `dependsOnSensitive` (§6a.2), and is
         // `filterable` only while its filter is sent.

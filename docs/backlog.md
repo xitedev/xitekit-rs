@@ -85,6 +85,7 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-11 | Adapter feature `spatie-media`: `file` / `media_gallery` values and D69 uploads into `spatie-laravel-medialibrary` | P1 | RS-10 | Done (XIT-131) |
 | RS-12 | Adapter features `spatie-translatable` and `spatie-tags` | P2 | RS-10 | Done (XIT-133, XIT-134; sluggable needs no bridge) |
 | RS-13 | Repin 0.6.0-alpha.2: D70 live validation with `key`, D71 translatable values per type | P1 | Spec 0.6.0-alpha.2 (XIT-138) | Done (XIT-141) |
+| RS-14 | Secure builder defaults: secrets never in props, history encryption, security headers | P0 | None (renderer side done in vue XIT-150) | In progress (XIT-154) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.
 
@@ -454,3 +455,42 @@ under `<name>`, type from the content, `accept`, `maxSize`, pending cap, random 
   `values_for_rules`, `for_field`); adapter `validate_request` and `validate_create_request`.
 - D71: translatable values per field type (`translates`, `translations_value`,
   `sent_translations` per locale with D60 for lists); the spatie-translatable bridge follows.
+
+## RS-14 — Secure builder defaults (XIT-154)
+
+- **Priority:** P0. **Dependencies:** none; the renderer audit is vue XIT-150 (its README
+  "Security model" lists the server duties this task makes the default).
+- **Status:** In progress (XIT-154).
+
+### Context
+
+Owner, 2026-12-06: xitekit UI goes into a client cabinet for ordinary users. Key-leak
+protection and access checks must be rock-solid and live in the core, so every application that
+migrates onto xitekit gets them without extra work.
+
+### Scope
+
+1. Core: `Secret<T>` (never serializes, redacted `Debug` / `Display`); `looks_secret(name)`;
+   `.not_secret()` on columns, filters, fields and detail items.
+2. Serializing refuses an unmasked secret-looking column or detail value, a secret-looking
+   filter or search key, a secret-looking form value that is neither empty nor masked (the
+   `auth.*` reset `token` passes), and a `dependsOn` on a password, masked, `sensitive` or
+   secret-looking field.
+3. Adapter: `render` sets `encryptHistory`; `signed_out(to)` clears history and answers `303`
+   to a checked `LocalHref`; `SecurityHeaders` middleware with a per-request CSP nonce, `no-store`,
+   `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, COOP, `Permissions-Policy`, HSTS.
+4. Demo, README "Secure defaults", CHANGELOG.
+
+### Security
+
+- Fail closed: a refused page is a server error, never a page with the secret.
+- Reading payloads stays as it was, so other servers' payloads and the spec fixtures still parse.
+- Name heuristics are a safety net; the explicit opt-out is per entry, never global.
+- Out of scope (application duties, documented): authorization on every endpoint, server-side
+  session driver, `SESSION_ENCRYPT`, cookie flags, masks for every value an actor may not see raw.
+
+### Acceptance
+
+- Tests: every refusal and its opt-out (`crates/xitekit-core/tests/secrets.rs`), headers and a
+  fresh nonce per request, `clearHistory` after sign-out, `encryptHistory` on pages (demo).
+- Fable security review fixed or answered in the PR.

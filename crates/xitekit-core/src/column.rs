@@ -320,9 +320,29 @@ pub struct Column {
 
     #[serde(skip)]
     gate: Gate,
+    /// Set by `.not_secret()`: the name only looks like a secret (XIT-154).
+    #[serde(skip)]
+    not_secret: bool,
 }
 
 gate_builders!(Column);
+
+impl Column {
+    /// The name only looks like a secret ([`crate::looks_secret`]), such as `token_count`:
+    /// send the entry as it is. Without this, an entry whose name looks like a secret fails
+    /// the render unless its value is masked (XIT-154).
+    #[must_use]
+    pub fn not_secret(mut self) -> Self {
+        self.not_secret = true;
+        self
+    }
+
+    /// Whether the name counts as a secret: it looks like one and `.not_secret()` was not set.
+    #[must_use]
+    pub fn is_secret_name(&self) -> bool {
+        !self.not_secret && crate::looks_secret(&self.name)
+    }
+}
 
 #[allow(clippy::ref_option)]
 fn visible_children<S: serde::Serializer>(
@@ -493,6 +513,12 @@ impl Serialize for Column {
         if let Some(problem) = self.problem() {
             return Err(serde::ser::Error::custom(problem));
         }
+        // XIT-154: cells under a secret-looking name go out masked, or the column stays out.
+        if self.is_secret_name() && !self.is_masked() {
+            return Err(serde::ser::Error::custom(crate::secret::refused(
+                "column", &self.name,
+            )));
+        }
         Column::serialize(self, serializer)
     }
 }
@@ -551,6 +577,7 @@ impl Column {
             component: None,
             props: None,
             gate: Gate::default(),
+            not_secret: false,
         }
     }
 
