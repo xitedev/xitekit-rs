@@ -499,6 +499,9 @@ impl TableQuery {
     /// assert_eq!(query.ignored[0].reason, xitekit_core::IgnoreReason::Disabled);
     /// ```
     ///
+    /// A pinned sort and D92 reorder are exclusive: the renderer offers reordering only on the
+    /// table's default order, so a widget answered here must not set `features.reorder`.
+    ///
     /// # Errors
     ///
     /// [`WidgetQueryError::Sort`] when `sort` is not a sort expression or names a key that may

@@ -6,8 +6,8 @@
 
 - Repinned to spec `0.6.0-alpha.14` (`8ec30ce`); `SPEC_VERSION` follows.
 - `TableFeatures::reorder` and `TableFeatures::reorder_for(&table, order_column)`: sent only when
-  the table has `sortableRows`, a drag handle, the order column (ascending) or no default sort,
-  and no filter default; `Table::reorder_problem` says why not.
+  the table has `sortableRows`, a visible drag handle, a declared default sort that is exactly
+  the order column and usable for the actor, and no filter default; `Table::reorder_problem` says why not.
 - `Column::drag_handle`.
 - An embedded table widget with `reorder` fails to serialize.
 

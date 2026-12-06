@@ -6,7 +6,8 @@ mod support;
 use serde_json::json;
 use support::{assert_valid, read_json, spec_dir};
 use xitekit_core::{
-    Column, Dashboard, Filter, FilterValue, Table, TableData, TableFeatures, TableMeta, Widget,
+    Column, Dashboard, Detail, Filter, FilterValue, Table, TableData, TableFeatures, TableMeta,
+    Widget,
 };
 
 fn menu() -> Table {
@@ -15,6 +16,7 @@ fn menu() -> Table {
         .column(Column::drag_handle("handle"))
         .column(Column::text("title").title("Title"))
         .sortable_rows()
+        .sort("position", ["position", "title"])
 }
 
 #[test]
@@ -99,8 +101,54 @@ fn the_spec_fixtures_read_and_write_unchanged() {
     }
     let invalid =
         read_json(&spec_dir().join("fixtures/dashboard/invalid/embedded-table-reorder.json"));
-    let refused = serde_json::from_value::<Dashboard>(invalid)
-        .map_err(|error| error.to_string())
-        .and_then(|dashboard| serde_json::to_value(dashboard).map_err(|error| error.to_string()));
-    assert!(refused.is_err());
+    let error = serde_json::from_value::<Dashboard>(invalid)
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("reorder"), "{error}");
+}
+
+#[test]
+fn reorder_fails_closed_on_unusable_defaults_and_keys() {
+    let off = |table: &Table, column: &str| TableFeatures::new().reorder_for(table, column).reorder;
+    let hidden = menu()
+        .column(Column::text("position").visible_if(false))
+        .sort("position", ["title"]);
+    assert_eq!(off(&hidden, "position"), None);
+    let reversed = menu().sort("-position", ["position"]);
+    assert_eq!(off(&reversed, "-position"), None);
+    assert_eq!(
+        off(
+            &menu().sort("position,title", ["position", "title"]),
+            "position,title"
+        ),
+        None
+    );
+    assert_eq!(off(&menu(), ""), None);
+    let undeclared = Table::new("admin.menu")
+        .column(Column::drag_handle("handle"))
+        .sortable_rows();
+    assert_eq!(off(&undeclared, "position"), None);
+    assert_eq!(off(&menu().sort("", ["position"]), "position"), None);
+    let hidden_handle = Table::new("admin.menu")
+        .column(Column::drag_handle("handle").visible_if(false))
+        .sortable_rows()
+        .sort("position", ["position"]);
+    assert_eq!(off(&hidden_handle, "position"), None);
+}
+
+#[test]
+fn an_embedded_widget_in_a_detail_block_cannot_reorder_but_may_say_false() {
+    let data = || TableData::new(Vec::new(), TableMeta::paginate(1, 10, 0));
+    let on = TableFeatures::new().reorder_for(&menu(), "position");
+    let detail = Detail::new("menu", "Menu", "/_xk/detail/menu", 1)
+        .block(Widget::table("items", menu(), data()).features(on));
+    let error = serde_json::to_value(&detail).unwrap_err().to_string();
+    assert!(error.contains("reorder"), "{error}");
+
+    let mut off = TableFeatures::new();
+    off.reorder = Some(false);
+    let dashboard =
+        Dashboard::new("home").widget(Widget::table("menu", menu(), data()).features(off));
+    let json = serde_json::to_value(&dashboard).unwrap();
+    assert_valid("dashboard", None, &json);
 }
