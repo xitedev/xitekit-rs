@@ -111,7 +111,7 @@ built for that owner; another owner's media id is a `422` (`tests/spatie_media.r
 | Entry point | Client input | Data returned | Scope owner | Guard |
 | --- | --- | --- | --- | --- |
 | `button_request`, `Button::row` | `rowKey`, `return` | `buttonResponse` | `Scope` | `404` outside the scope, the same body as a key that names no row |
-| `reorder_request` (D34, D52, D93) | keys | `204` | `Scope` (`reach_all`) | one key outside the scope is `404` for the whole call; nothing moves; a table without a single ascending default sort (`Table::order_column`) is `404` and sends no `sortableRows` |
+| `reorder_request` (D34, D52, D93) | keys | `204` | `Scope` (`reach_all`) | one key outside the scope is `404` for the whole call; nothing moves; a table whose default sort is not its named order column, one plain key ascending (`Table::order_column`), is `404` for every actor and sends no `sortableRows` |
 | Widget reorder (D92) | keys | `204` | application: the widget's scope (a detail page's record scope) | `reorder_for` sends `features.reorder` only for the order column's default order without filter defaults, never on embedded widgets; the application passes the widget rows' scope to `reorder_request` and keeps order values distinct |
 | `selection_request` | keys | `{count, showSelected}` | `Scope` (`reach_present`) | keys outside the scope are dropped silently |
 | `run_request`, `run_id` | fields, run id | progress | stored selection, `reach_selected` | runs never read keys from the request; `reach_selected` reaches the stored keys (or, after "select all", the application's candidate rows minus the ones taken out) again; a row no longer in scope is left out, never `failed` (a `failed` count would say it exists); a run id of another actor is `404` |

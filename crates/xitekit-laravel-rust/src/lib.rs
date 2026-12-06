@@ -26,7 +26,7 @@
 //!   for JSON clients, and only same-origin targets; a throttled submit gets the same 303, or
 //!   429 with `Retry-After` and `{message}` (D26, D27).
 //! - [`reorder_request`] reads the body of `POST {endpoint}/reorder` (D34) after the `X-Xitekit`
-//!   and `sortableRows` checks; scope, ability and the move stay the application's.
+//!   and `sortableRows` checks (D93: with the order column as the default sort); scope, ability and the move stay the application's.
 //! - [`selection_request`], [`run_request`], [`run_id`] and [`reveal_request`] read the
 //!   selection, bulk run and reveal requests (§8.3.1, §8.16) after the `X-Xitekit` and target
 //!   checks; [`Reveal::answer`] writes the audit entry before the value goes out.
@@ -902,7 +902,9 @@ async fn read_validate<T>(
 ///    `common.schema.json#/$defs/key`, an `order` with fewer than two, more than
 ///    [`MAX_REORDER_KEYS`](xitekit_core::MAX_REORDER_KEYS) or repeated keys, `1` and `"1"`
 ///    included) is `400` `{message}`, a message that never quotes the input;
-/// 3. a `table` without `sortableRows: true` has no reorder target, so it is `404`.
+/// 3. a `table` without `sortableRows: true`, or whose default sort is not its order column
+///    ([`Table::order_column`](xitekit_core::Table::order_column), D93), has no reorder target,
+///    so it is `404` for every actor.
 ///
 /// 4. every key of [`ReorderRequest::keys`](xitekit_core::ReorderRequest::keys) through the
 ///    actor's `scope`, in one [`Scope::reach_many`](xitekit_core::Scope::reach_many) call: any
@@ -922,8 +924,8 @@ async fn read_validate<T>(
 /// use xitekit_core::{NoRecords, Table};
 ///
 /// async fn reorder(mut request: Request) -> laravel::Result<StatusCode> {
-///     // As declared for the resource: `sortable_rows()` whatever the actor may do.
-///     let table = Table::new("items").sort("position", ["position"]).sortable_rows();
+///     // As declared for the resource: `sortable_rows_by(..)` whatever the actor may do.
+///     let table = Table::new("items").sort("position", ["position"]).sortable_rows_by("position");
 ///     let scope = NoRecords; // the actor's scope of the resource
 ///     let reorder = xitekit_laravel_rust::reorder_request(&mut request, &table, &scope).await?;
 ///     // 1. the reorder ability, else 403;
@@ -940,9 +942,8 @@ async fn read_validate<T>(
 /// # Errors
 ///
 /// `400` without the header or for a body that is not a reorder request, `404` for a table
-/// without `sortableRows` or without a single ascending default sort (D93, [`xitekit_core::Table::order_column`])
-/// or a key outside the scope, the framework's `413` for an oversized
-/// body, and the scope's own error.
+/// without an order column (D93) or a key outside the scope, the framework's `413` for an
+/// oversized body, and the scope's own error.
 pub async fn reorder_request<S>(
     request: &mut Request,
     table: &xitekit_core::Table,

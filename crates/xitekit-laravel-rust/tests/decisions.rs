@@ -326,7 +326,7 @@ fn reorder_routes(route: &mut Router) {
                 .endpoint("/_xk/table/items")
                 .column(Column::text("name"))
                 .sort("position", ["position"])
-                .sortable_rows();
+                .sortable_rows_by("position");
             // The application's part (S9): the scope (404 in the helper), then ability (403),
             // then 204.
             let scope = Within(|key: &xitekit_core::Key| {
@@ -380,11 +380,15 @@ fn reorder_policy_routes(route: &mut Router) {
                 .iter()
                 .filter_map(Value::as_str)
                 .collect();
+            // The case's table declares its order column as the default sort (D93).
+            let order = input["table"]["sort"]["default"]
+                .as_str()
+                .expect("sort.default");
             let table = Table::new("items")
                 .endpoint("/_xk/table/items")
                 .column(Column::text("name"))
-                .sort("position", ["position"])
-                .sortable_rows();
+                .sort(order, [order])
+                .sortable_rows_by("position");
             // 1. The actor scope (404 for the whole call, in the helper).
             let bypass = input["scope"]["bypass"].as_str().expect("bypass");
             let team = actor["attributes"]["team_id"].as_i64().expect("team_id");
