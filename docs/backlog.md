@@ -90,7 +90,7 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-16 | Catch-up repin to spec 0.6.0-alpha.6: D72 history widgets, D73 child forms, D74 security rules, D75 menu badges | P1 | Spec D72–D75 | Done (XIT-156) |
 | RS-17 | Server-side data scoping: audit and core guards for what reaches the JSON | P0 | None | Done (XIT-158) |
 | RS-18 | `ModelOptions`: a customisable, scoped options source over a model (search, multiple, nested-set trees, labels; `parent_id` trees a follow-up) | P1 | RS-17 | Done (XIT-162, rs#34, rs#35) |
-| RS-19 | Two-factor authentication, library side of D76 (repin 0.6.0-alpha.7): challenge, `profile.twofactor` endpoints, TOTP and recovery-code primitives, remember-device, per-actor throttle, enrollment guard; storage and policy behind an application trait | P1 | Spec 0.6.0-alpha.7 (XIT-164) | Now (XIT-171) |
+| RS-19 | Two-factor authentication, library side of D76 (repin 0.6.0-alpha.7): challenge, `profile.twofactor` endpoints, TOTP and recovery-code primitives, remember-device, per-actor throttle, enrollment guard; storage and policy behind an application trait | P1 | Spec 0.6.0-alpha.7 (XIT-164) | Done (XIT-171, rs#37, rs#38) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.
 

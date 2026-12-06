@@ -123,6 +123,17 @@ built for that owner; another owner's media id is a `422` (`tests/spatie_media.r
 | `spatie::tags::TagsField::suggestions` | none | tag names of a type | `TagScope` | `TagScope::None` (default) offers nothing; `Namespace` only for a namespace the actor may read whole (one per tenant); `AttachedTo` the tags of reached records |
 | `spatie::tags::TagsField::value`, `save` | typed names (save) | the record's tag names | the handler's `Taggable`; the namespace | take the `Taggable` of a reached record; `save` matches a typed name or slug against the whole namespace, so a namespace several tenants write into is an oracle: one namespace per tenant is the only isolation |
 
+### Two-factor (D76)
+
+| Entry point | Client input | Data returned | Scope owner | Guard |
+| --- | --- | --- | --- | --- |
+| `TwoFactor::sign_in` | none (after the password check) | a redirect | the store (`enrollment`, `device_remembered`) | no sign-in with two-factor on; the challenge id is opaque and server-side; the same answer whether or not the actor is locked |
+| `TwoFactor::challenge` | `code` or `recovery_code`, `remember_device` | a redirect or `422`/`429` | the challenge in the cache (actor id, credentials version) | 5 tries per challenge, 10 per actor per 15 min, attempts reserved before the check; a challenge older than an enable, confirm or disable is refused; step replay refused; recovery codes consumed once |
+| `TwoFactor::action` | `current_password` or `code`; `code` for confirm | `twoFactorResponse`, `no-store` | the signed-in actor | plain JSON only; `403` for actions the state does not offer; password re-auth 5/min; a setup is bound to the actor and the session, `409` otherwise; other sessions signed out on confirm |
+| `TwoFactor::guard` | the session, `xk_2fa_remember` | none | the store | a session not bound to the actor's current credentials is signed out (that session only); the remember-me companion is bound to the enrollment and the remember token; a required actor is confined to the settings page |
+
+The application's duties for two-factor: keep the secret encrypted and codes and device tokens hashed; make `accept_step` and `consume_recovery_code` atomic (one conditional update or delete); call `forget_devices` on a password change or reset and on "log out other sessions"; route every login through `TwoFactor::sign_in` (the guard signs out what skips it).
+
 ### Other
 
 | Entry point | Client input | Data returned | Scope owner | Guard |
