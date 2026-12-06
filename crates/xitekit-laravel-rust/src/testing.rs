@@ -226,6 +226,218 @@ fn excerpt(text: &str) -> String {
     }
 }
 
+/// Assert that none of `needles` (a unique marker per record the actor must not see: another
+/// tenant's name, number or e-mail) appears anywhere in the response: the body and every header
+/// name and value. Each text is searched as sent and decoded: JSON string escapes (`\u0042`,
+/// `\/`), HTML entities (an Inertia first load embeds the page in an attribute) and percent
+/// encoding (a `Location`). Use it in the denial tests of every resource (XIT-158,
+/// `docs/security.md`): actor A asks for B's key, option, tag, upload or notification, and
+/// nothing of B comes back.
+///
+/// A `303` can flash data (a toast naming the record) that only the next page shows: follow it
+/// and check that page too.
+///
+/// ```no_run
+/// use laravel::testing::MakesHttpRequests;
+/// use xitekit_laravel_rust::testing::assert_no_leak;
+///
+/// # async fn test(app: laravel::Application) {
+/// let response = app.get("/admin/items/99").header("X-Xitekit", "1").await;
+/// response.assert_status(404);
+/// assert_no_leak(&response, &["Other tenant's item", "B-0099"]);
+/// # }
+/// ```
+///
+/// # Panics
+///
+/// When a needle is found (naming the needle and where, not the whole body), or a needle is
+/// empty (it would match everything).
+#[track_caller]
+pub fn assert_no_leak(response: &TestResponse, needles: &[&str]) {
+    let mut texts = vec![("the body".to_owned(), response.text())];
+    for (name, value) in response.headers() {
+        let value = String::from_utf8_lossy(value.as_bytes()).into_owned();
+        texts.push((format!("the header `{name}`"), format!("{name}: {value}")));
+    }
+    let texts: Vec<(String, Vec<String>)> = texts
+        .into_iter()
+        .map(|(place, text)| (place, decoded(&text)))
+        .collect();
+    for needle in needles {
+        assert!(!needle.is_empty(), "an empty needle matches every response");
+        for (place, forms) in &texts {
+            assert!(
+                !forms.iter().any(|text| text.contains(needle)),
+                "{place} leaks `{needle}` (status {})",
+                response.status()
+            );
+        }
+    }
+}
+
+/// `text` as sent, and decoded as JSON strings, HTML entities and percent encoding, in every
+/// order that matters for a page embedded in HTML or a URL.
+fn decoded(text: &str) -> Vec<String> {
+    let mut forms = vec![text.to_owned()];
+    let html = html_unescape(text);
+    forms.push(percent_decode(text));
+    forms.push(percent_decode(&html));
+    for source in [text, html.as_str()] {
+        forms.extend(json_strings(source));
+    }
+    forms.push(html);
+    forms
+}
+
+/// Every string of `text` read as JSON (keys and values), or of each JSON value embedded in it
+/// (`data-page="{..}"`), joined.
+fn json_strings(text: &str) -> Option<String> {
+    fn walk(value: &Value, out: &mut String) {
+        match value {
+            Value::String(text) => {
+                out.push_str(text);
+                out.push('\n');
+            }
+            Value::Array(items) => items.iter().for_each(|item| walk(item, out)),
+            Value::Object(map) => {
+                for (key, item) in map {
+                    out.push_str(key);
+                    out.push('\n');
+                    walk(item, out);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut out = String::new();
+    let mut found = false;
+    for (start, _) in text.match_indices('{') {
+        let mut stream = serde_json::Deserializer::from_str(&text[start..]).into_iter::<Value>();
+        if let Some(Ok(value)) = stream.next() {
+            walk(&value, &mut out);
+            found = true;
+        }
+    }
+    found.then_some(out)
+}
+
+fn html_unescape(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find('&') {
+        out.push_str(&rest[..at]);
+        rest = &rest[at..];
+        let end = rest.find(';').filter(|end| *end <= 10);
+        let decoded = end.and_then(|end| {
+            let entity = &rest[1..end];
+            let char = match entity {
+                "quot" => Some('"'),
+                "amp" => Some('&'),
+                "apos" => Some('\''),
+                "lt" => Some('<'),
+                "gt" => Some('>'),
+                _ => entity
+                    .strip_prefix("#x")
+                    .or_else(|| entity.strip_prefix("#X"))
+                    .and_then(|hex| u32::from_str_radix(hex, 16).ok())
+                    .or_else(|| entity.strip_prefix('#').and_then(|dec| dec.parse().ok()))
+                    .and_then(char::from_u32),
+            };
+            char.map(|char| (char, end))
+        });
+        match decoded {
+            Some((char, end)) => {
+                out.push(char);
+                rest = &rest[end + 1..];
+            }
+            None => {
+                out.push('&');
+                rest = &rest[1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+fn percent_decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        let hex = |at: usize| {
+            bytes
+                .get(at)
+                .and_then(|byte| char::from(*byte).to_digit(16))
+                .and_then(|digit| u8::try_from(digit).ok())
+        };
+        match (bytes[index], hex(index + 1), hex(index + 2)) {
+            (b'%', Some(high), Some(low)) => {
+                out.push(high * 16 + low);
+                index += 3;
+            }
+            (b'+', _, _) => {
+                out.push(b' ');
+                index += 1;
+            }
+            (byte, _, _) => {
+                out.push(byte);
+                index += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Headers that differ between any two answers: the clock and per-request ids.
+const VOLATILE_HEADERS: &[&str] = &["date", "x-request-id", "x-trace-id"];
+
+/// Assert that two responses are the same answer: status, body byte for byte, and every header
+/// (names and values) except the clock and request ids; `set-cookie` is compared by cookie
+/// names only, since session ids differ per request. Use it to show that a key outside the
+/// actor's scope is answered exactly as a key that does not exist (XIT-158).
+///
+/// # Panics
+///
+/// When the status, the body or a header differ.
+#[track_caller]
+pub fn assert_same_answer(denied: &TestResponse, unknown: &TestResponse) {
+    assert_eq!(
+        denied.status(),
+        unknown.status(),
+        "out of scope and unknown answer different statuses"
+    );
+    assert_eq!(
+        denied.text(),
+        unknown.text(),
+        "out of scope and unknown answer different bodies"
+    );
+    assert_eq!(
+        comparable_headers(denied),
+        comparable_headers(unknown),
+        "out of scope and unknown answer different headers"
+    );
+}
+
+fn comparable_headers(response: &TestResponse) -> Vec<(String, String)> {
+    let mut headers: Vec<(String, String)> = response
+        .headers()
+        .iter()
+        .filter(|(name, _)| !VOLATILE_HEADERS.contains(&name.as_str()))
+        .map(|(name, value)| {
+            let value = String::from_utf8_lossy(value.as_bytes()).into_owned();
+            let value = if name == "set-cookie" {
+                value.split('=').next().unwrap_or_default().to_owned()
+            } else {
+                value
+            };
+            (name.as_str().to_owned(), value)
+        })
+        .collect();
+    headers.sort();
+    headers
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -320,5 +532,29 @@ mod tests {
         assert!(shortened.len() < 4100);
         assert!(shortened.ends_with("(6000 more bytes)"));
         assert_eq!(excerpt("short"), "short");
+    }
+
+    #[test]
+    fn leak_search_decodes_the_usual_encodings() {
+        let marker = "Bravo secret / B-0002";
+        for sent in [
+            r#"{"message":"Bravo secret \/ B-0002"}"#,
+            r#"{"message":"Bravo secret \u002F B\u002d0002"}"#,
+            r#"<div data-page="{&quot;t&quot;:&quot;Bravo secret &#x2F; B-0002&quot;}">"#,
+            "/next?name=Bravo%20secret%20%2F%20B-0002",
+            "/next?name=Bravo+secret+%2F+B-0002",
+        ] {
+            assert!(
+                super::decoded(sent)
+                    .iter()
+                    .any(|form| form.contains(marker)),
+                "{sent}"
+            );
+        }
+        assert!(
+            !super::decoded("{\"message\":\"Not Found\"}")
+                .iter()
+                .any(|form| form.contains(marker))
+        );
     }
 }

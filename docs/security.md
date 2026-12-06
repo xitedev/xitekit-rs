@@ -1,0 +1,123 @@
+# Data scoping: what reaches the JSON (XIT-158)
+
+xitekit pages may serve untrusted users, such as the customers of a client cabinet. Every page
+prop, JSON answer and header can hold data the actor has no right to see. This document lists
+every entry point of this library that takes input from the client or answers with application
+data, who chooses the scope of that data, and what guards it.
+
+## The split
+
+**The core filters what a page declares**, once it is built with `authorize` (an unresolved
+gate fails serialization):
+
+- gated columns, fields, filters, commands, widgets and menu entries are absent;
+- table cells are an allowlist of the columns that are sent;
+- masked cells and secret-looking names are refused when serialized (XIT-154);
+- detail items carry gate and secret-name checks;
+- form `values` are an allowlist of the fields that are sent (XIT-156);
+- `Notification` rejects unknown fields and links only as `LocalHref`;
+- menu badges are limited to the actor's menu through `NotificationsPage::for_menu`.
+
+**The core reaches records through a scope.** These adapter helpers take a key from the
+client only through the resource's `xitekit_core::Scope` and hand the handler a `Reached`
+record, never the raw key: `reach_param` (route parameters), `form_load`, `validate_request`,
+`button_request`, `reveal_request`, `reorder_request`, `selection_request`, and
+`reach_selected` for the stored rows of a bulk run. A key outside the scope gets the answer of a
+key that does not exist: `404` with the shared not-found body, byte for byte. Keys that break the
+key rule never reach the scope.
+
+This is a guard by convention, not a proof: a scope that reaches everything, or
+`Reached::map` to unrelated data, still type-checks. Keep one scope per resource and review it
+like the query it is.
+
+**Not yet type-enforced.** These still hand raw client values to application code, which must
+reach them itself:
+
+- the framework's `Params` extractor and `route_params` (use `reach_param` instead);
+- `current_breadcrumbs`, whose definitions get raw route values;
+- the `ParentContext` of `resolve_parent`'s `reach` callback (the callback answers a `bool`);
+- `ResolvedFile::Kept` ids of an upload value (checked against the field's `existing`);
+- `LockScope::form(.., Some(&key))`, which binds a token to a key the handler gives;
+- options requests (`filter_options`, `field_options`) and `Field::selected` labels (part 2).
+
+**The application writes the scope.** The library cannot write the query that says which rows
+an actor owns. Implement `Scope` once per resource, scoping by tenant or owner in the query
+itself (`WHERE id = ? AND team_id = ?`), never by loading the record and comparing afterwards.
+
+## Entry points
+
+"Scope owner" says who decides which records come back. "Guard" says what the library does.
+
+### Pages and widgets
+
+| Entry point | Client input | Data returned | Scope owner | Guard |
+| --- | --- | --- | --- | --- |
+| Page table, `table_query` | filters, sort, search, page | rows and cells | application (the row query) | only allowed filter, sort and search keys parse; cells are an allowlist of sent columns; masked and secret-looking cells refused |
+| Lazy table widget, `table_widget_query(_sorted)` | widget query | rows and cells | application | as page tables; pinned sort cannot be overridden by the client |
+| History widget (D72), `widget_query` | widget state in the page URL | rows | application | `widget_query::read` is injection-safe; ids never collide with page keys |
+| Stats, lazy stats (D56) | route of the widget URL | one value | application; `reach_param` for a record's stat | the URL is not a grant: check the ability again |
+| Detail page (D54) | route key | items, commands, widgets | `reach_param(&request, "id", &scope)` | `404` outside the scope; items gated, secret names refused |
+| Detail button, `detail_button_request` | route key, `return` | `buttonResponse` | `reach_param` before building the detail | `404` outside the scope; `return` kept only for the page's own path |
+| Breadcrumbs, `current_breadcrumbs` | route parameters | crumb titles | the definition | definitions get raw route values: build the trail from the reached record (`trail(name, &record)`), or reach it in the definition, never look a title up by the raw parameter |
+| Shared props, `share` | none | user, toasts | application | typed `SharedProps`; put only the actor's own data there |
+
+### Options and selected labels
+
+| Entry point | Client input | Data returned | Scope owner | Guard |
+| --- | --- | --- | --- | --- |
+| `filter_options`, `field_options` | name, search, cursor, `values[name]` | option items | application | `404` for a name the actor is not sent; bounded `limit`, `search`, `cursor`; dependency values are untrusted (re-check on save). Part 2: one options scope for items and labels |
+| `Field::selected` | the stored value | labels of `async_select` values | application | Part 2: a label only for a key the options scope lists |
+
+### Forms
+
+| Entry point | Client input | Data returned | Scope owner | Guard |
+| --- | --- | --- | --- | --- |
+| `form_load` (D59) | `key`, `fill[name]` | the bare form | `Scope` | `404` outside the scope or for a broken key; `NoRecords` for a form that only creates; `fill_for` allowlist; fills never carry secrets |
+| `validate_request` (D70) | `key`, values, field | the field's errors | `Scope` | `404` outside the scope; `validate_create_request` ignores `key` |
+| Save with a key (`PUT {endpoint}/{key}`) | route key, values, lock | `saveResponse` | `reach_param` | `404` outside the scope; values allowlist; `save_conflict` sends the lock, never the values |
+| `save_lock` | `updatedAt`, `version`, `locked` | none | none | reads no key |
+| `child_saved` (D73) | none | `model` key and label | application | the child record is the actor's own new record |
+| `resolve_parent` (D73) | `X-Xitekit-Parent` | the parent context | the `reach` callback | sealed, actor- and session-bound handle; the callback re-checks the parent record on every call |
+
+Validation oracles: a rule that looks at other records (a unique SKU, a unique e-mail) tells the
+actor that a value exists somewhere. Scope such a rule to the actor's tenant, or answer a
+message that does not say the value exists elsewhere. Never quote another record in a message.
+
+### Commands and selections
+
+| Entry point | Client input | Data returned | Scope owner | Guard |
+| --- | --- | --- | --- | --- |
+| `button_request`, `Button::row` | `rowKey`, `return` | `buttonResponse` | `Scope` | `404` outside the scope, the same body as a key that names no row |
+| `reorder_request` (D34, D52) | keys | `204` | `Scope` (`reach_all`) | one key outside the scope is `404` for the whole call; nothing moves |
+| `selection_request` | keys | `{count, showSelected}` | `Scope` (`reach_present`) | keys outside the scope are dropped silently |
+| `run_request`, `run_id` | fields, run id | progress | stored selection, `reach_selected` | runs never read keys from the request; `reach_selected` reaches the stored keys (or, after "select all", the application's candidate rows minus the ones taken out) again; a row no longer in scope is left out, never `failed` (a `failed` count would say it exists); a run id of another actor is `404` |
+| `reveal_request` (§8.16) | key, column | the raw value | `Scope` | `404` outside the scope; the audit entry is written before the value goes out |
+| Locked state (D66) | token | none | session | bound to actor, login session, table or form, and record |
+
+### Uploads and spatie bridges
+
+| Entry point | Client input | Data returned | Scope owner | Guard |
+| --- | --- | --- | --- | --- |
+| `Uploads::receive` (D69) | one file | an upload token | token store | bound to actor, login session, form and field |
+| `Uploads::sent`, `consume` | tokens, kept ids | none | token store; kept ids from the field's `existing` | tokens of another actor, session, form or field do not resolve; kept ids only from `existing`, which the handler builds for the reached record |
+| `spatie::media::MediaField::existing`, `save` | none (owner from the handler) | media URLs | the handler's owner | Part 2: the owner is a `Reached` record |
+| `spatie::tags::TagsField::suggestions` | none | tag names of a type | application | Part 2: suggestions take a scope; the default is none |
+
+### Other
+
+| Entry point | Client input | Data returned | Scope owner | Guard |
+| --- | --- | --- | --- | --- |
+| Notifications (D75) | none | title, message, href, badges | application | closed shape, `LocalHref` only, badges via `for_menu`; content is the application's: never another tenant's names in a title |
+| Custom page props | any | any | application | the core does not see them |
+
+## What a downstream app still does
+
+- Implement a `Scope` per resource, scoping by tenant or owner in the query.
+- Use the scoped helpers: `reach_param` for routes, and the scope argument of `form_load`,
+  `validate_request`, `button_request`, `reveal_request`, `reorder_request` and
+  `selection_request`; `reach_selected` for the rows of a run.
+- Scope uniqueness rules and notification content.
+- Check custom page props.
+- Add two-actor denial tests per resource: actor A asks for B's key, and the answer equals the
+  answer for an unknown key (`testing::assert_same_answer`) with none of B's data in the body
+  or headers (`testing::assert_no_leak`).

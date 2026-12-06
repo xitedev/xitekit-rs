@@ -69,6 +69,7 @@ mod query;
 mod reorder;
 mod reveal;
 mod run;
+mod scope;
 mod search;
 mod secret;
 mod selection;
@@ -147,6 +148,7 @@ pub use query::{
 pub use reorder::{MAX_REORDER_KEYS, ReorderRequest};
 pub use reveal::{AuditAction, AuditEntry, RevealRequest, RevealResponse, RevealValue};
 pub use run::{RunId, RunProgress, RunRequest, RunStarted};
+pub use scope::{NoRecords, Reached, Scope, reach, reach_each};
 pub use search::{SearchMode, SearchNormalizer, SearchRelation, SearchSpec, SearchStrategy};
 pub use secret::{Secret, looks_secret};
 pub use selection::{MAX_SELECTION_KEYS, SelectedRows, SelectionRequest};

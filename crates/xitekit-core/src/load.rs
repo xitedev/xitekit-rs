@@ -8,7 +8,6 @@ use serde::{Deserialize, Serialize};
 use crate::common::{Key, is_name};
 use crate::field::{FieldType, InputType};
 use crate::form::Form;
-use crate::number::SafeInt;
 use crate::options::MAX_OPTIONS_VALUES;
 use crate::query::MAX_LIST_ITEMS;
 
@@ -191,18 +190,5 @@ fn fill_text(value: &str) -> String {
 }
 
 fn parse_key(value: &str) -> Option<Key> {
-    if value.chars().any(char::is_control) {
-        return None;
-    }
-    let digits = value.strip_prefix('-').unwrap_or(value);
-    // `String(-0)` is `"0"`, so `-0` is no integer a client sends.
-    let decimal = !digits.is_empty()
-        && digits.bytes().all(|b| b.is_ascii_digit())
-        && (digits == "0" || !digits.starts_with('0'))
-        && value != "-0";
-    let key = match value.parse::<i64>().ok().and_then(SafeInt::new) {
-        Some(int) if decimal => Key::Int(int),
-        _ => Key::Str(value.to_owned()),
-    };
-    key.problem().is_none().then_some(key)
+    Key::from_url(value)
 }

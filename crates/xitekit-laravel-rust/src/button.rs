@@ -6,33 +6,40 @@ use laravel::rate_limit::TooManyAttempts;
 use laravel::validation::InvalidInput;
 use serde_json::Value;
 use xitekit_core::{
-    ButtonCall, ButtonRefusal, Command, CommandResponse, Detail, Key, LocalHref, Table,
+    ButtonCall, ButtonRefusal, Command, CommandResponse, Detail, Key, LocalHref, Reached, Scope,
+    Table,
 };
 
 use crate::{Answer, Client};
 
 /// A row or global `action` call that resolved to a command of the table (D39), with the
-/// answers D40 gives it. Build it with [`button_request`].
+/// answers D40 gives it, and the row of a row command reached through the actor's scope. Build
+/// it with [`button_request`] or [`detail_button_request`].
 #[derive(Debug)]
-pub struct Button<'t> {
+pub struct Button<'t, R = ()> {
     command: &'t Command,
-    row_key: Option<Key>,
+    row: Option<Reached<R>>,
     location: LocalHref,
     client: Client,
 }
 
-impl<'t> Button<'t> {
+impl<'t, R> Button<'t, R> {
     /// The command that runs.
     #[must_use]
     pub fn command(&self) -> &'t Command {
         self.command
     }
 
-    /// The row of a row command (load it through the actor scope, 404 outside it); `None` for
-    /// a global command.
+    /// The row of a row command, reached through the actor's scope; `None` for a global
+    /// command.
     #[must_use]
-    pub fn row_key(&self) -> Option<&Key> {
-        self.row_key.as_ref()
+    pub fn row(&self) -> Option<&Reached<R>> {
+        self.row.as_ref()
+    }
+
+    /// The row of a row command, owned (the answers stay available).
+    pub fn take_row(&mut self) -> Option<Reached<R>> {
+        self.row.take()
     }
 
     /// Where the `303` of an Inertia visit lands: the body's `return` when it is a `localHref`
@@ -132,7 +139,9 @@ fn error_body(status: StatusCode, body: xitekit_core::ErrorBody) -> Answer {
 /// 3. the command: [`Table::button_call`] (`404` for a key that has no row or global
 ///    `action` sent to the actor, `422` under `rowKey` when only a row command has the key and
 ///    the body names no row). A `rowKey` that is not a `common.schema.json#/$defs/key` names
-///    no row: `404` for a row command.
+///    no row: `404` for a row command;
+/// 4. the row of a row command through the actor's `scope`: a row it does not reach is the
+///    same `404` as a key that names no row. A global command never asks the scope.
 ///
 /// `page` is the table page (a `localHref`, such as `/admin/items`): with the body's `return`
 /// it gives the `Location` of an Inertia visit's `303` ([`xitekit_core::landing`]). Widget
@@ -144,27 +153,34 @@ fn error_body(status: StatusCode, body: xitekit_core::ErrorBody) -> Answer {
 ///
 /// ```no_run
 /// use laravel::prelude::*;
-/// use xitekit_core::{Command, CommandResponse, Table};
+/// use xitekit_core::{Command, CommandResponse, NoRecords, Table};
 /// use xitekit_laravel_rust::{Answer, button_request};
 ///
 /// async fn button(Params(key): Params<String>, mut request: Request) -> Result<Answer, Answer> {
 ///     let table = Table::new("items").command(Command::row_action("archive", "Archive"));
-///     let button = button_request(&mut request, &table, &key, "/admin/items").await?;
-///     // load button.row_key() through the actor scope (else `button.not_found()`), check the
-///     // ability (else `button.forbidden()`), refuse with `button.refuse(..)`, then:
+///     let scope = NoRecords; // the actor's scope of the resource
+///     let button = button_request(&mut request, &table, &key, "/admin/items", &scope).await?;
+///     // check the ability for button.row() (else `button.forbidden()`), refuse with
+///     // `button.refuse(..)`, then:
 ///     Ok(button.answer(CommandResponse::new()))
 /// }
 /// ```
 ///
 /// # Errors
 ///
-/// The [`Answer`] to send instead: `400`, `404` or the `rowKey` refusal.
-pub async fn button_request<'t>(
+/// The [`Answer`] to send instead: `400`, `404` or the `rowKey` refusal; a server error for
+/// the scope's own error.
+pub async fn button_request<'t, S>(
     request: &mut Request,
     table: &'t Table,
     key: &str,
     page: &str,
-) -> Result<Button<'t>, Answer> {
+    scope: &S,
+) -> Result<Button<'t, S::Record>, Answer>
+where
+    S: Scope,
+    S::Error: Into<laravel::Error>,
+{
     let (client, body, location) = read_call(request, page).await?;
     let row_key = body.get("rowKey").map(|value| {
         serde_json::from_value::<Key>(value.clone())
@@ -175,17 +191,21 @@ pub async fn button_request<'t>(
     // A `rowKey` that is not a key still says "a row": it is routed as one and names none.
     match table.button_call(key, row_key.is_some()) {
         Ok(ButtonCall::Row(command)) => match row_key.flatten() {
-            Some(row_key) => Ok(Button {
-                command,
-                row_key: Some(row_key),
-                location,
-                client,
-            }),
+            Some(row_key) => match xitekit_core::reach(scope, &row_key).await {
+                Ok(Some(row)) => Ok(Button {
+                    command,
+                    row: Some(row),
+                    location,
+                    client,
+                }),
+                Ok(None) => Err(not_found()),
+                Err(error) => Err(Answer::from(error.into())),
+            },
             None => Err(not_found()),
         },
         Ok(ButtonCall::Global(command)) => Ok(Button {
             command,
-            row_key: None,
+            row: None,
             location,
             client,
         }),
@@ -214,8 +234,9 @@ pub async fn button_request<'t>(
 /// that names no visible `action` of the page is `404`; a `rowKey` is ignored. `page` is the
 /// detail page's path (`/items/12`): `return` is kept only when its path is that one.
 ///
-/// Resolve the record from the route through the actor scope before building `detail` (a
-/// record outside it is `404`), then answer with the [`Button`].
+/// Reach the record from the route through the actor's scope before building `detail`
+/// ([`reach_param`](crate::reach_param): a record outside it is `404`), then answer with the
+/// [`Button`].
 ///
 /// # Errors
 ///
@@ -232,7 +253,7 @@ pub async fn detail_button_request<'t>(
         .ok_or_else(|| error_body(StatusCode::NOT_FOUND, xitekit_core::not_found()))?;
     Ok(Button {
         command,
-        row_key: None,
+        row: None,
         location,
         client,
     })

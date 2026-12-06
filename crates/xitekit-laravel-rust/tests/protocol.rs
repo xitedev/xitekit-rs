@@ -77,6 +77,15 @@ impl Actor {
     }
 }
 
+impl xitekit_core::Scope for Actor {
+    type Record = &'static Seeded;
+    type Error = laravel::Error;
+
+    async fn reach(&self, key: &Key) -> laravel::Result<Option<&'static Seeded>> {
+        Ok(self.sees(key))
+    }
+}
+
 /// Stored selections by (table id, actor), the run's archived rows, the audit log.
 static SELECTIONS: Mutex<BTreeMap<(String, i64), SelectedRows>> = Mutex::new(BTreeMap::new());
 static ARCHIVED: Mutex<Vec<(i64, i64)>> = Mutex::new(Vec::new());
@@ -102,9 +111,8 @@ fn routes(route: &mut Router) {
         "/_xk/table/items/selection",
         async |mut request: Request| -> laravel::Result<Json<Selection>> {
             let actor = Actor::of(&request, "locked-selection");
-            let mut select =
-                xitekit_laravel_rust::selection_request(&mut request, &items()).await?;
-            select.retain(|key| actor.sees(key).is_some());
+            let select =
+                xitekit_laravel_rust::selection_request(&mut request, &items(), &actor).await?;
             let mut store = SELECTIONS.lock().unwrap();
             let rows = store.entry(("items".into(), actor.id)).or_default();
             rows.apply(&select);
@@ -165,10 +173,9 @@ fn routes(route: &mut Router) {
         "/_xk/table/items/reveal",
         async |mut request: Request| -> laravel::Result<Json<RevealResponse>> {
             let actor = Actor::of(&request, "reveal-audit");
-            let reveal = xitekit_laravel_rust::reveal_request(&mut request, &items()).await?;
-            let row = actor
-                .sees(&reveal.request().key)
-                .ok_or_else(xitekit_laravel_rust::not_found)?;
+            let reveal =
+                xitekit_laravel_rust::reveal_request(&mut request, &items(), &actor).await?;
+            let row = *reveal.row().record();
             if !actor.can("items.phone.reveal") {
                 return Err(xitekit_laravel_rust::forbidden());
             }
@@ -207,7 +214,8 @@ fn routes(route: &mut Router) {
         "/_xk/table/plain/selection",
         async |mut request: Request| -> laravel::Result<Json<Selection>> {
             let table = Table::new("plain").column(Column::text("name"));
-            xitekit_laravel_rust::selection_request(&mut request, &table).await?;
+            xitekit_laravel_rust::selection_request(&mut request, &table, &xitekit_core::NoRecords)
+                .await?;
             Ok(Json(SelectedRows::default().selection(0)))
         },
     );
