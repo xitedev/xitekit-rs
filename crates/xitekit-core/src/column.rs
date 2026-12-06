@@ -270,7 +270,11 @@ pub struct Column {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outline: Option<bool>,
     /// `link`, `relation`: open a form.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "crate::common::plain_form_ref"
+    )]
     pub modal: Option<FormRef>,
     /// `relation`: several related records.
     #[serde(default, skip_serializing_if = "Option::is_none")]

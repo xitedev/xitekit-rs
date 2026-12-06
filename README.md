@@ -5,8 +5,8 @@ Rust backend for xitekit: table and form builder for Laravel for Rust and Inerti
 Status: pre-alpha. The crates are not stable and are not published (`publish = false`); use them
 as git dependencies pinned to a commit.
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.6.0-alpha.2`, pinned in
-  [`spec.lock`](spec.lock) to commit `eb4d02b` on the spec's `main` (decisions D35–D71).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.6.0-alpha.6`, pinned in
+  [`spec.lock`](spec.lock) to commit `5339fc0` on the spec's `main` (decisions D35–D75).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -909,22 +909,90 @@ without any setup:
   (columns, filters, fields, detail items); the opt-out is per entry, never global. A masked
   field's value is trusted to be the mask string, as a masked cell's is.
 - `render` sets Inertia's `encryptHistory` on every xitekit page; `render(page)
-  .encrypt_history(false)` opts one out. `signed_out("/login")` (after `auth.logout()`) clears
-  the history and answers `303` to a checked `LocalHref`, never another origin.
+  .encrypt_history(false)` opts one out. `signed_out("/login")` (after `auth.logout()`) and
+  `signed_in(&request, target)` (after `auth.login(..)` or an impersonation change) clear the
+  history and end in a full page load of a checked `LocalHref` (D74; an Inertia visit gets
+  `409` + `X-Inertia-Location`, other clients a redirect, `{"redirect"}` behind `PageForm`).
+  `signed_in` also ends the locked-state tokens, upload tokens and child-form handles of the
+  previous login session; `signed_out` sends `Clear-Site-Data: "cache"`.
 - `SecurityHeaders` (a global middleware, first) sends a CSP with a per-request nonce (handed to
   `vite(..)` and `{{ csp_nonce() }}`; add `<meta property="csp-nonce" nonce="{{ csp_nonce() }}">`
   to the root view for Vite's later chunks), `Cache-Control: no-store, private`,
-  `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`,
+  `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: same-origin`,
   `Cross-Origin-Opener-Policy`, `Permissions-Policy` and HSTS (`includeSubDomains`). Scripts
   need the nonce; styles allow inline (`<style>` from the progress bar and components); images
   any HTTPS origin. A header the handler set is kept; `.allow("connect-src", ..)` adds a source,
   `.csp(..)`, `.hsts(..)`, `.without_hsts()` and the other setters change a rule for the
   application, and invalid values panic at start-up.
 
+Since spec 0.6.0-alpha.6 (D72–D75, XIT-156):
+
+- `SecurityHeaders` forces `Cache-Control: no-store, private` on every answer to a call that
+  carries `X-Xitekit-Parent` (a child form), and adds `Vary: Cookie` to an answer the handler
+  cached `private` with `max-age` (a lazy stat, D56).
+- `untrusted_file(headers)` marks a served upload `nosniff` with
+  `Content-Security-Policy: sandbox; default-src 'none'` (`UNTRUSTED_FILE_CSP`).
+- `SaveResponse::secret(CreatedSecret::new(label, value))` sends a created secret once, in the
+  JSON answer of a modal or drawer save only; `CreatedSecret` checks the value (1 to 4096
+  printable ASCII characters, no spaces) and its `Debug` leaves the value out.
+- A `fillFrom` source is never a secret-looking field (D74), and a `fillFrom` child name never
+  looks like a secret.
+
 These checks run when a page is serialized, not when one is read. What stays the
 application's: authorization on every endpoint, a server-side session driver,
 `SESSION_ENCRYPT`, `Secure` / `HttpOnly` / `SameSite` cookies, and masks for every value an
 actor may not see raw (see the renderer's "Security model").
+
+### Child forms (D73)
+
+An `async_select` field's `create` / `edit` refs open a child form stacked over the form, and
+the saved record comes back into the field. `FormRef::fill_from(child, source)` prefills the
+child from the parent's current values; a source must be a key-like field of the same form
+(`select`, `async_select`, `radio`, `checkbox`, `boolean`, `datetime`, `time` or a number
+`text`), never masked, `sensitive`, invisible or secret-looking: the fill travels in the load
+query. A gated source is dropped from `fillFrom`. `fillFrom` and `parent` on any other ref
+(commands, columns, a table's create / edit form) fail serialization.
+`FormPage::confirm_dirty_leave(false)` switches off the unsaved-changes guard of a page form
+(on by default in the renderer).
+
+The adapter binds each child to its parent with a sealed handle:
+
+- `issue_parent_handles(&request, actor, &mut form, opened_by)` gives every `create` / `edit`
+  ref of the form a `parent` handle. The handle is AES-256-GCM over the binding (parent form,
+  field, ref, child form, parent record or this one load of a create form, depth) under a key
+  derived from `APP_KEY`, the actor and a per-login secret in the session; it holds no
+  identifier in clear and stores nothing per handle. A form at `MAX_CHILD_DEPTH` (3) loses its
+  refs instead.
+- `resolve_parent(&request, actor, child_form, has_key, reach)` reads `X-Xitekit-Parent` on
+  every call of the child form (load, options, resolve, validate, upload, save), after the
+  child form's own ability check: `Absent` (standalone), `Resolved(ParentContext)` or
+  `Refused`. It refuses a repeated header, another actor or login session, another child form,
+  a `create` handle on a call with `key` and an `edit` handle on one without, a depth over the
+  limit, and a parent `reach` says the actor can no longer see. Every refusal gets one answer:
+  `refuse_parent_load()` (404) for the load, options, resolve, validate and upload calls,
+  `refuse_parent_save(key)` (422, never 409) for the save.
+- A child save answers `saveResponse.model` with `key` and `label` (`child_saved(save)` checks
+  it). Handles end with the login session: `signed_in` and `revoke_locked_states` drop the
+  per-login secret. Never log the header.
+
+### Widgets in the page URL (D72)
+
+`TableFeatures::history()` keeps a lazy table widget's state in the page URL under `{id}[`
+(`orders[filter][status]=paid`), so a reload or a shared link restores it. Only lazy widgets
+take it, and the widget id may not be `filter`, `search`, `sort`, `page` or `strict`. Page
+handlers ignore the namespaced parameters; `page_url` and `landing` keep the page query as sent
+(a bracket may come back percent-encoded, which decodes to the same pair). It puts filter
+values and search terms in the address bar, history and access logs, so use it only where the
+page needs it. `xitekit_core::widget_query::{read, write, serialize}` implement the mapping
+(the spec's vectors, including `&`, `=`, `#`, `%` and `+` inside names and values) for links
+built on the server.
+
+### Menu badges (D75)
+
+`NotificationsPage` is the answer of `GET /_xk/notifications`. `menu_badge(id, Some(badge))`
+sets a live badge and `menu_badge(id, None)` removes one; `for_menu(&menu)` keeps only the ids
+of entries the actor's menu (after its gates) shows, so an answer never names an entry the
+actor may not see. At most 200 badges.
 
 ### Links
 

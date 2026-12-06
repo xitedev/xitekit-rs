@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.2/schema/case.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.6/schema/case.schema.json",
   "title": "ConformanceCase",
-  "description": "Manifest `case.json` of a conformance case (§7, docs/fixtures.md). `scenario` cases run requests per actor against `seed.sql` and `input.json`; `search` cases assert the set of matching ids; `money` and `phone` cases are codec vectors.",
+  "description": "Manifest `case.json` of a conformance case (§7, docs/fixtures.md). `scenario` cases run requests per actor against `seed.sql` and `input.json`; `search` cases assert the set of matching ids; `money` and `phone` cases are codec vectors; `widgetQuery` cases are the D72 mapping between the page URL and the query of a lazy table widget.",
   "oneOf": [
     {
       "$ref": "#/$defs/scenario"
@@ -15,6 +15,9 @@
     },
     {
       "$ref": "#/$defs/phone"
+    },
+    {
+      "$ref": "#/$defs/widgetQuery"
     }
   ],
   "$defs": {
@@ -42,7 +45,8 @@
             "scenario",
             "search",
             "money",
-            "phone"
+            "phone",
+            "widgetQuery"
           ]
         },
         "title": {
@@ -554,6 +558,168 @@
         }
       ],
       "additionalProperties": false
+    },
+    "queryPairs": {
+      "title": "QueryPairs",
+      "description": "A decoded query string (`application/x-www-form-urlencoded`, as `URLSearchParams` yields it) as ordered `[key, value]` pairs; keys are flat strings, never decoded into nested objects.",
+      "type": "array",
+      "items": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "string",
+            "minLength": 1
+          },
+          {
+            "type": "string"
+          }
+        ],
+        "minItems": 2,
+        "maxItems": 2,
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "widgetQuery": {
+      "title": "WidgetQueryCase",
+      "description": "D72 vectors. `read`: the page query and a lazy table widget (`id`, `features`) give the query the renderer sends on the widget's `url`. `write`: the page query and the widget's current state (bare pairs) give the new page query. `serialize`: the page query as the serialized query string (D74).",
+      "type": "object",
+      "required": [
+        "vectors"
+      ],
+      "allOf": [
+        {
+          "$ref": "#/$defs/head"
+        }
+      ],
+      "properties": {
+        "kind": {
+          "const": "widgetQuery"
+        },
+        "vectors": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/widgetQueryVector"
+          }
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "widgetQueryVector": {
+      "title": "WidgetQueryVector",
+      "type": "object",
+      "required": [
+        "op",
+        "input",
+        "expected"
+      ],
+      "properties": {
+        "op": {
+          "enum": [
+            "read",
+            "write",
+            "serialize"
+          ]
+        },
+        "note": {
+          "type": "string"
+        },
+        "input": {
+          "type": "object",
+          "required": [
+            "widget",
+            "features",
+            "page"
+          ],
+          "properties": {
+            "widget": {
+              "$ref": "common.schema.json#/$defs/identifier"
+            },
+            "features": {
+              "$ref": "dashboard.schema.json#/$defs/tableFeatures"
+            },
+            "page": {
+              "$ref": "#/$defs/queryPairs"
+            },
+            "state": {
+              "$ref": "#/$defs/queryPairs"
+            }
+          },
+          "additionalProperties": false
+        },
+        "expected": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/queryPairs"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "if": {
+        "type": "object",
+        "properties": {
+          "op": {
+            "const": "write"
+          }
+        }
+      },
+      "then": {
+        "type": "object",
+        "properties": {
+          "input": {
+            "type": "object",
+            "required": [
+              "state"
+            ]
+          }
+        }
+      },
+      "else": {
+        "type": "object",
+        "properties": {
+          "input": {
+            "type": "object",
+            "properties": {
+              "state": false
+            }
+          }
+        }
+      },
+      "description": "`read` and `write` expect pairs; `serialize` expects the query string (without `?`) that the WHATWG `application/x-www-form-urlencoded` serializer (`URLSearchParams.toString()`) writes for `input.page`, so a key or value holding `&`, `=`, `#`, `%`, `+` or a space never injects or splits a parameter (D74).",
+      "allOf": [
+        {
+          "if": {
+            "type": "object",
+            "properties": {
+              "op": {
+                "const": "serialize"
+              }
+            }
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "expected": {
+                "type": "string"
+              }
+            }
+          },
+          "else": {
+            "type": "object",
+            "properties": {
+              "expected": {
+                "type": "array"
+              }
+            }
+          }
+        }
+      ]
     }
   }
 }

@@ -797,14 +797,7 @@ impl StatContent {
     }
 }
 
-/// `common.schema.json#/$defs/color`: a semantic token, never a raw CSS color.
-fn is_color_token(color: &str) -> bool {
-    color.len() <= 32
-        && color.bytes().next().is_some_and(|b| b.is_ascii_lowercase())
-        && color
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-}
+use crate::common::is_color_token;
 
 #[derive(Serialize)]
 #[serde(untagged)]
@@ -1030,6 +1023,14 @@ pub struct TableFeatures {
         skip_serializing_if = "Option::is_none"
     )]
     pub selection: Option<bool>,
+    /// D72: keep the state of the enabled controls in the page URL under the namespace
+    /// `{id}[` (lazy widgets only), so a reload, back/forward or a shared link restores it.
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub history: Option<bool>,
 }
 
 impl TableFeatures {
@@ -1074,12 +1075,24 @@ impl TableFeatures {
         self
     }
 
+    /// D72: keep the widget's state in the page URL (lazy widgets only). The page handler
+    /// ignores the namespaced parameters and echoes the page query unchanged; the widget id
+    /// may not be `filter`, `search`, `sort`, `page` or `strict` (checked when serialized).
+    /// Filter values and search terms then reach the address bar, history and access logs:
+    /// switch it on only where the page needs it.
+    #[must_use]
+    pub fn history(mut self) -> Self {
+        self.history = Some(true);
+        self
+    }
+
     fn check_embedded(&self, id: &str) -> Result<(), InvalidDashboard> {
         let needs_url = [
             ("pagination", self.pagination),
             ("sort", self.sort),
             ("filters", self.filters),
             ("search", self.search),
+            ("history", self.history),
         ];
         match needs_url.iter().find(|(_, on)| *on == Some(true)) {
             Some((name, _)) => Err(invalid(format!(
@@ -1395,9 +1408,25 @@ struct WidgetWire<'a> {
     url: Option<&'a String>,
 }
 
+/// D72: the ids a history widget may not have, because `{id}[` would prefix a bare table key.
+const RESERVED_HISTORY_IDS: [&str; 5] = ["filter", "search", "sort", "page", "strict"];
+
 impl Serialize for Widget {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         self.check().map_err(S::Error::custom)?;
+        // A backend rule no schema states, so it is checked when serialized only.
+        if let WidgetKind::Table {
+            features: Some(features),
+            ..
+        } = &self.kind
+            && features.history == Some(true)
+            && RESERVED_HISTORY_IDS.contains(&self.id.as_str())
+        {
+            return Err(S::Error::custom(format!(
+                "history widget id `{}` is a bare table key; choose another id (D72)",
+                self.id
+            )));
+        }
         let mut wire = WidgetWire {
             widget_type: "stat",
             id: &self.id,

@@ -257,7 +257,8 @@ pub fn check_locked_state(
     })
 }
 
-/// End the tokens of this session's login session, the D69 upload tokens included. Call it
+/// End the tokens of this session's login session, the D69 upload tokens and the D73 parent
+/// handles included. Call it
 /// right after a sign-in or an impersonation start or stop, and after a password change in the
 /// session that made it.
 /// It reaches this session only: other sessions of the actor lose their tokens when they are
@@ -270,6 +271,7 @@ pub fn revoke_locked_states(request: &Request) -> laravel::Result<()> {
     let session = request.session()?;
     session.forget(SESSION_KEY);
     crate::upload::end_login(session);
+    crate::parent::end_login(session);
     Ok(())
 }
 

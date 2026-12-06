@@ -76,7 +76,11 @@ pub struct Command {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<Target>,
     /// `modal`: form to open.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "crate::common::plain_form_ref"
+    )]
     pub modal: Option<FormRef>,
     /// Confirmation.
     #[serde(default, skip_serializing_if = "Option::is_none")]

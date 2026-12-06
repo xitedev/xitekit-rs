@@ -2,6 +2,35 @@
 
 ## [Unreleased]
 
+### Added: spec 0.6.0-alpha.6, D72 to D75 (XIT-156)
+
+- Repinned to spec `0.6.0-alpha.6` (`5339fc0`); `SPEC_VERSION` follows.
+- D72: `TableFeatures::history` (lazy widgets only; a history widget's id is never `filter`,
+  `search`, `sort`, `page` or `strict`, checked when serialized) and
+  `xitekit_core::widget_query::{read, write, serialize}`, passing the spec's widget query
+  vectors.
+- D73: `FormRef::fill_from` / `parent` (`ParentHandle`), checked placement (only the
+  `create` / `edit` refs of `async_select` fields) and key-like sources; gated sources drop
+  out of `fillFrom`. `FormPage::confirm_dirty_leave`. Adapter: sealed parent handles
+  (`issue_parent_handles`, `resolve_parent`, `ParentCheck`, `ParentContext`, `ParentOf`,
+  `ChildRef`, `MAX_CHILD_DEPTH`, `PARENT_HEADER`, `refuse_parent_load`, `refuse_parent_save`,
+  `child_saved`).
+- D74: `SaveResponse::secret` with `CreatedSecret` (checked both ways, redacted `Debug`);
+  `untrusted_file` and `UNTRUSTED_FILE_CSP`; `signed_in`.
+- D75: `NotificationsPage` and `Notification`, with `menu_badge` and `for_menu`
+  (`MAX_MENU_BADGES`).
+- `Badge` colors are checked as color tokens both ways.
+
+### Changed (XIT-156)
+
+- `signed_out` returns a full page load (`409` + `X-Inertia-Location` for an Inertia visit, a
+  redirect otherwise) with `Clear-Site-Data: "cache"`, instead of a `303` `Redirect`.
+- `SecurityHeaders`: `Referrer-Policy: same-origin` by default; `no-store` on every answer to a
+  call with `X-Xitekit-Parent`; `Vary: Cookie` on answers cached `private` with `max-age`.
+- `revoke_locked_states` also ends the child-form handles of the login session.
+- Serializing refuses a `fillFrom` source or child name that looks like a secret.
+- Demo: sign-in through `signed_in`, sign-out with the new `signed_out`.
+
 ### Added: breadcrumbs registry (XIT-155)
 
 - `Breadcrumbs` (`define`, `has`, `generate`, `trail`, `chrome`), `Trail` (`parent`, `push`,

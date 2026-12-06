@@ -1,0 +1,12 @@
+{
+  "endpoint": "/_xk/form/admin.models.modal-form",
+  "fill": {
+    "name": "$q"
+  },
+  "fillFrom": {
+    "brand_id": "brand_id"
+  },
+  "form": "admin.models.modal-form",
+  "mode": "modal",
+  "parent": "parent.example.handle-0001"
+}

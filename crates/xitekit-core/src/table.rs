@@ -726,6 +726,17 @@ impl Table {
                 id.escape_debug()
             ));
         }
+        // D73: `fillFrom` and `parent` belong to the create / edit refs of form fields only.
+        if [&self.create_form, &self.edit_form]
+            .into_iter()
+            .flatten()
+            .any(FormRef::is_child_ref)
+        {
+            return Some(format!(
+                "table `{id}`: `fillFrom` and `parent` are only for the create / edit refs of an \
+                 async_select field (D73)"
+            ));
+        }
         if sent.columns.is_empty() {
             return Some(format!(
                 "table `{id}` has no visible column; `columns` needs at least one"

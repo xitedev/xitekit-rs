@@ -1,0 +1,829 @@
+{
+  "$v": 1,
+  "contract": [
+    "3",
+    "8.1"
+  ],
+  "description": "D72: the page URL keeps a lazy table widget's state under the flat prefix `{id}[`; keys are matched and rewritten as strings, never decoded into nested objects.",
+  "id": "widget-query/namespace",
+  "kind": "widgetQuery",
+  "title": "Namespaced widget state in the page URL",
+  "vectors": [
+    {
+      "expected": [
+        [
+          "filter[status]",
+          "paid"
+        ],
+        [
+          "sort",
+          "-createdAt"
+        ],
+        [
+          "page",
+          "2"
+        ],
+        [
+          "perPage",
+          "50"
+        ],
+        [
+          "search",
+          "alpha"
+        ],
+        [
+          "search[sku]",
+          "AB-12"
+        ],
+        [
+          "strict",
+          "1"
+        ]
+      ],
+      "input": {
+        "features": {
+          "filters": true,
+          "history": true,
+          "pagination": true,
+          "search": true,
+          "sort": true
+        },
+        "page": [
+          [
+            "tab",
+            "overview"
+          ],
+          [
+            "orders[filter][status]",
+            "paid"
+          ],
+          [
+            "refunds[page]",
+            "2"
+          ],
+          [
+            "orders[sort]",
+            "-createdAt"
+          ],
+          [
+            "orders[page]",
+            "2"
+          ],
+          [
+            "orders[perPage]",
+            "50"
+          ],
+          [
+            "orders[search]",
+            "alpha"
+          ],
+          [
+            "orders[search][sku]",
+            "AB-12"
+          ],
+          [
+            "orders[strict]",
+            "1"
+          ]
+        ],
+        "widget": "orders"
+      },
+      "note": "every enabled feature is read; other widgets' and the app's keys are not",
+      "op": "read"
+    },
+    {
+      "expected": [],
+      "input": {
+        "features": {
+          "filters": true,
+          "pagination": true,
+          "search": true,
+          "sort": true
+        },
+        "page": [
+          [
+            "orders[page]",
+            "2"
+          ],
+          [
+            "orders[filter][status]",
+            "paid"
+          ]
+        ],
+        "widget": "orders"
+      },
+      "note": "without history nothing is read from the page URL",
+      "op": "read"
+    },
+    {
+      "expected": [
+        [
+          "filter[status]",
+          "paid"
+        ]
+      ],
+      "input": {
+        "features": {
+          "filters": true,
+          "history": true
+        },
+        "page": [
+          [
+            "orders[page]",
+            "2"
+          ],
+          [
+            "orders[sort]",
+            "name"
+          ],
+          [
+            "orders[filter][status]",
+            "paid"
+          ],
+          [
+            "orders[search]",
+            "alpha"
+          ],
+          [
+            "orders[strict]",
+            "1"
+          ]
+        ],
+        "widget": "orders"
+      },
+      "note": "keys of a feature that is off are dropped",
+      "op": "read"
+    },
+    {
+      "expected": [
+        [
+          "page",
+          "2"
+        ]
+      ],
+      "input": {
+        "features": {
+          "filters": true,
+          "history": true,
+          "pagination": true,
+          "search": true,
+          "sort": true
+        },
+        "page": [
+          [
+            "recent[page]",
+            "4"
+          ],
+          [
+            "recent.orders-2[page]",
+            "2"
+          ],
+          [
+            "recent.orders-2x[page]",
+            "9"
+          ]
+        ],
+        "widget": "recent.orders-2"
+      },
+      "note": "ids with dots and hyphens match as flat strings; a shorter id is not a prefix match",
+      "op": "read"
+    },
+    {
+      "expected": [
+        [
+          "page",
+          "4"
+        ]
+      ],
+      "input": {
+        "features": {
+          "filters": true,
+          "history": true,
+          "pagination": true,
+          "search": true,
+          "sort": true
+        },
+        "page": [
+          [
+            "recent[page]",
+            "4"
+          ],
+          [
+            "recent.orders-2[page]",
+            "2"
+          ]
+        ],
+        "widget": "recent"
+      },
+      "note": "the shorter id reads only its own keys",
+      "op": "read"
+    },
+    {
+      "expected": [
+        [
+          "filter[status]",
+          ""
+        ],
+        [
+          "search",
+          ""
+        ]
+      ],
+      "input": {
+        "features": {
+          "filters": true,
+          "history": true,
+          "pagination": true,
+          "search": true,
+          "sort": true
+        },
+        "page": [
+          [
+            "orders[filter][status]",
+            ""
+          ],
+          [
+            "orders[search]",
+            ""
+          ]
+        ],
+        "widget": "orders"
+      },
+      "note": "a blank value that cleared a filter default is kept",
+      "op": "read"
+    },
+    {
+      "expected": [
+        [
+          "filter[tag][]",
+          "1"
+        ],
+        [
+          "filter[createdAt][from]",
+          "2026-01-01"
+        ],
+        [
+          "filter[tag][]",
+          "2"
+        ],
+        [
+          "filter[createdAt][to]",
+          "2026-01-31"
+        ]
+      ],
+      "input": {
+        "features": {
+          "filters": true,
+          "history": true,
+          "pagination": true,
+          "search": true,
+          "sort": true
+        },
+        "page": [
+          [
+            "orders[filter][tag][]",
+            "1"
+          ],
+          [
+            "orders[filter][createdAt][from]",
+            "2026-01-01"
+          ],
+          [
+            "orders[filter][tag][]",
+            "2"
+          ],
+          [
+            "orders[filter][createdAt][to]",
+            "2026-01-31"
+          ]
+        ],
+        "widget": "orders"
+      },
+      "note": "list and range filters keep their brackets and order",
+      "op": "read"
+    },
+    {
+      "expected": [
+        [
+          "page",
+          "3"
+        ]
+      ],
+      "input": {
+        "features": {
+          "filters": true,
+          "history": true,
+          "pagination": true,
+          "search": true,
+          "sort": true
+        },
+        "page": [
+          [
+            "orders[filter",
+            "x"
+          ],
+          [
+            "orders[]",
+            "x"
+          ],
+          [
+            "orders[search]x",
+            "x"
+          ],
+          [
+            "orders[filter]",
+            "x"
+          ],
+          [
+            "orders[foo]",
+            "x"
+          ],
+          [
+            "orders[search][a][b]",
+            "x"
+          ],
+          [
+            "orders[page]",
+            "3"
+          ]
+        ],
+        "widget": "orders"
+      },
+      "note": "malformed or unknown namespaced keys are dropped",
+      "op": "read"
+    },
+    {
+      "expected": [
+        [
+          "tab",
+          "overview"
+        ],
+        [
+          "refunds[page]",
+          "5"
+        ],
+        [
+          "orders[filter][status]",
+          "open"
+        ],
+        [
+          "orders[sort]",
+          "name"
+        ],
+        [
+          "orders[search][sku]",
+          "AB-12"
+        ]
+      ],
+      "input": {
+        "features": {
+          "filters": true,
+          "history": true,
+          "pagination": true,
+          "search": true,
+          "sort": true
+        },
+        "page": [
+          [
+            "tab",
+            "overview"
+          ],
+          [
+            "orders[page]",
+            "2"
+          ],
+          [
+            "refunds[page]",
+            "5"
+          ],
+          [
+            "orders[filter][status]",
+            "paid"
+          ]
+        ],
+        "state": [
+          [
+            "filter[status]",
+            "open"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "search[sku]",
+            "AB-12"
+          ]
+        ],
+        "widget": "orders"
+      },
+      "note": "own keys are replaced, other keys keep their order, the new state is appended",
+      "op": "write"
+    },
+    {
+      "expected": [
+        [
+          "orders[page]",
+          "2"
+        ]
+      ],
+      "input": {
+        "features": {
+          "history": true,
+          "pagination": true
+        },
+        "page": [],
+        "state": [
+          [
+            "page",
+            "2"
+          ],
+          [
+            "sort",
+            "name"
+          ],
+          [
+            "filter[status]",
+            "paid"
+          ]
+        ],
+        "widget": "orders"
+      },
+      "note": "state of a feature that is off is not written",
+      "op": "write"
+    },
+    {
+      "expected": [
+        [
+          "orders[page]",
+          "7"
+        ],
+        [
+          "tab",
+          "overview"
+        ]
+      ],
+      "input": {
+        "features": {
+          "pagination": true
+        },
+        "page": [
+          [
+            "orders[page]",
+            "7"
+          ],
+          [
+            "tab",
+            "overview"
+          ]
+        ],
+        "state": [
+          [
+            "page",
+            "2"
+          ]
+        ],
+        "widget": "orders"
+      },
+      "note": "without history the page URL is left as it is",
+      "op": "write"
+    },
+    {
+      "expected": [
+        [
+          "recent[page]",
+          "4"
+        ]
+      ],
+      "input": {
+        "features": {
+          "filters": true,
+          "history": true,
+          "pagination": true,
+          "search": true,
+          "sort": true
+        },
+        "page": [
+          [
+            "recent.orders-2[page]",
+            "2"
+          ],
+          [
+            "recent[page]",
+            "4"
+          ]
+        ],
+        "state": [],
+        "widget": "recent.orders-2"
+      },
+      "note": "an empty state removes the widget's keys",
+      "op": "write"
+    },
+    {
+      "expected": [
+        [
+          "orders[filter][status]",
+          ""
+        ],
+        [
+          "orders[filter][tag][]",
+          "1"
+        ]
+      ],
+      "input": {
+        "features": {
+          "filters": true,
+          "history": true,
+          "pagination": true,
+          "search": true,
+          "sort": true
+        },
+        "page": [],
+        "state": [
+          [
+            "filter[status]",
+            ""
+          ],
+          [
+            "filter[tag][]",
+            "1"
+          ]
+        ],
+        "widget": "orders"
+      },
+      "note": "a blank filter value is written, so a reload does not re-apply the default",
+      "op": "write"
+    },
+    {
+      "expected": [
+        [
+          "page",
+          "2"
+        ],
+        [
+          "page",
+          "3"
+        ]
+      ],
+      "input": {
+        "features": {
+          "filters": true,
+          "history": true,
+          "pagination": true,
+          "search": true,
+          "sort": true
+        },
+        "page": [
+          [
+            "orders[page]",
+            "2"
+          ],
+          [
+            "orders[page]",
+            "3"
+          ]
+        ],
+        "widget": "orders"
+      },
+      "note": "repeated keys are all forwarded in order; the widget endpoint decides",
+      "op": "read"
+    },
+    {
+      "expected": [
+        [
+          "filter[tag][0]",
+          "1"
+        ],
+        [
+          "filter[a][b][c]",
+          "x"
+        ]
+      ],
+      "input": {
+        "features": {
+          "filters": true,
+          "history": true,
+          "pagination": true,
+          "search": true,
+          "sort": true
+        },
+        "page": [
+          [
+            "orders[filter][tag][0]",
+            "1"
+          ],
+          [
+            "orders[filter][a][b][c]",
+            "x"
+          ],
+          [
+            "orders[filter][a[b]",
+            "x"
+          ],
+          [
+            "orders[search][a[b]]",
+            "x"
+          ]
+        ],
+        "widget": "orders"
+      },
+      "note": "bracket shapes the renderer does not judge are forwarded; nested brackets inside a name are dropped",
+      "op": "read"
+    },
+    {
+      "expected": [],
+      "input": {
+        "features": {
+          "history": true,
+          "selection": true
+        },
+        "page": [
+          [
+            "orders[page]",
+            "2"
+          ],
+          [
+            "orders[filter][status]",
+            "paid"
+          ]
+        ],
+        "widget": "orders"
+      },
+      "note": "history with only selection reads nothing",
+      "op": "read"
+    },
+    {
+      "expected": [
+        [
+          "tab",
+          "overview"
+        ],
+        [
+          "orders[page]",
+          "2"
+        ]
+      ],
+      "input": {
+        "features": {
+          "filters": true,
+          "history": true,
+          "pagination": true,
+          "search": true,
+          "sort": true
+        },
+        "page": [
+          [
+            "orders[foo]",
+            "x"
+          ],
+          [
+            "orders[filter",
+            "y"
+          ],
+          [
+            "tab",
+            "overview"
+          ]
+        ],
+        "state": [
+          [
+            "page",
+            "2"
+          ]
+        ],
+        "widget": "orders"
+      },
+      "note": "write removes every key with the prefix, malformed or foreign ones too",
+      "op": "write"
+    },
+    {
+      "expected": [
+        [
+          "tab",
+          "overview"
+        ]
+      ],
+      "input": {
+        "features": {
+          "history": true,
+          "selection": true
+        },
+        "page": [
+          [
+            "orders[page]",
+            "2"
+          ],
+          [
+            "tab",
+            "overview"
+          ]
+        ],
+        "state": [
+          [
+            "page",
+            "3"
+          ]
+        ],
+        "widget": "orders"
+      },
+      "note": "history with only selection writes nothing but still owns its prefix",
+      "op": "write"
+    },
+    {
+      "expected": [
+        [
+          "search",
+          "a&b=c #d %e+f"
+        ],
+        [
+          "filter[x&y]",
+          "1"
+        ],
+        [
+          "filter[status]",
+          "paid&orders[page]=9"
+        ]
+      ],
+      "input": {
+        "features": {
+          "filters": true,
+          "history": true,
+          "pagination": true,
+          "search": true,
+          "sort": true
+        },
+        "page": [
+          [
+            "orders[search]",
+            "a&b=c #d %e+f"
+          ],
+          [
+            "orders[filter][x&y]",
+            "1"
+          ],
+          [
+            "orders[filter][status]",
+            "paid&orders[page]=9"
+          ]
+        ],
+        "widget": "orders"
+      },
+      "note": "keys and values with & = # % + and spaces stay whole once decoded",
+      "op": "read"
+    },
+    {
+      "expected": "orders%5Bsearch%5D=a%26b%3Dc+%23d+%25e%2Bf&orders%5Bfilter%5D%5Bx%26y%5D=1&orders%5Bfilter%5D%5Bstatus%5D=paid%26orders%5Bpage%5D%3D9",
+      "input": {
+        "features": {
+          "filters": true,
+          "history": true,
+          "pagination": true,
+          "search": true,
+          "sort": true
+        },
+        "page": [
+          [
+            "orders[search]",
+            "a&b=c #d %e+f"
+          ],
+          [
+            "orders[filter][x&y]",
+            "1"
+          ],
+          [
+            "orders[filter][status]",
+            "paid&orders[page]=9"
+          ]
+        ],
+        "widget": "orders"
+      },
+      "note": "every key and value is percent-encoded, so nothing injects a parameter",
+      "op": "serialize"
+    },
+    {
+      "expected": "tab=%D0%BE%D0%B3%D0%BB%D1%8F%D0%B4&orders%5Bfilter%5D%5Btag%5D%5B%5D=1",
+      "input": {
+        "features": {
+          "filters": true,
+          "history": true,
+          "pagination": true,
+          "search": true,
+          "sort": true
+        },
+        "page": [
+          [
+            "tab",
+            "огляд"
+          ],
+          [
+            "orders[filter][tag][]",
+            "1"
+          ]
+        ],
+        "widget": "orders"
+      },
+      "note": "non-ASCII and brackets",
+      "op": "serialize"
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.2/schema/form.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.6/schema/form.schema.json",
   "title": "Form",
   "description": "Form schema (§4, §8.6, §8.15). `model` is optional: without it the form creates or submits a standalone payload (auth, profile, filters). Auth and profile pages are ordinary `kind: \"form\"` forms with an optional `preset` (`auth.*`, `profile.*`); there is no separate auth kind. Values for fields the schema does not contain are ignored on fill and save (allowlist, §6a.6).",
   "type": "object",
@@ -269,6 +269,10 @@
               "type": "null"
             }
           ]
+        },
+        "confirmDirtyLeave": {
+          "description": "D73: ask before leaving the page while the form (or a modal stacked on it) is dirty: an in-app visit with `ui.state.unsaved_changes`, an unload with the browser's own prompt. Default `true` for a page form (`profile.*` presets included); ignored on an `auth.*` preset, which is never guarded. `false` turns the guard off.",
+          "type": "boolean"
         }
       },
       "additionalProperties": false
@@ -357,6 +361,27 @@
         },
         "redirect": {
           "$ref": "common.schema.json#/$defs/localHref"
+        },
+        "secret": {
+          "title": "CreatedSecret",
+          "description": "D74: a secret created by this save and shown once (an API key, a signing secret). Only in the JSON answer of a modal, drawer or other plain-JSON save, with `Cache-Control: no-store`; never in Inertia props, `xk.notify`, a flash, a redirect, a toast or a log, and never sent again. The renderer shows it once in a dialog with a copy control and `ui.secret.notice`, keeps it only in memory and drops it when the dialog closes (docs/security.md §5).",
+          "type": "object",
+          "required": [
+            "label",
+            "value"
+          ],
+          "properties": {
+            "label": {
+              "$ref": "common.schema.json#/$defs/plainText"
+            },
+            "value": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096,
+              "pattern": "^[\\x21-\\x7e]+$"
+            }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false

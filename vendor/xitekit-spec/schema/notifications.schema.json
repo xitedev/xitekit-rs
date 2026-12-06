@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.2/schema/notifications.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.6/schema/notifications.schema.json",
   "title": "NotificationsPage",
-  "description": "`GET /_xk/notifications?page=` (§8.9). `POST /_xk/notifications/{id}/read` and `POST /_xk/notifications/read-all` answer 204. Updates arrive by polling every `pollMs` or over Reverb.",
+  "description": "`GET /_xk/notifications?page=` (§8.9). `POST /_xk/notifications/{id}/read` and `POST /_xk/notifications/read-all` answer 204. Updates arrive by polling every `pollMs` or over Reverb. The answer MAY carry `menuBadges` (D75), live badge counts for the menu.",
   "type": "object",
   "required": [
     "items",
@@ -21,6 +21,24 @@
     },
     "hasMore": {
       "type": "boolean"
+    },
+    "menuBadges": {
+      "description": "D75: live menu badges, carried by the notifications poll (no timer of its own). Keys are `id`s of `item` and `group` entries of the actor's current `xk.menu` at any depth (not dividers, not topbar entries); a value is the new badge (any short text, e.g. `12`, `99+`, `new`), or `null` to remove it; an absent id keeps the badge the page was built with. The renderer applies it to every entry with that id in the menu it shows until the next page visit brings a fresh `xk.menu`, ignores ids it does not have, and discards an answer whose request started before the last full visit or an actor change. Counts come only from the actor's scope; the server never names an entry the actor's menu lacks.",
+      "type": "object",
+      "propertyNames": {
+        "$ref": "common.schema.json#/$defs/identifier"
+      },
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "$ref": "common.schema.json#/$defs/badge"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "maxProperties": 200
     }
   },
   "additionalProperties": false,

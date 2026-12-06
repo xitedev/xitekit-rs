@@ -981,9 +981,28 @@ pub struct Badge {
     /// 1..=32 characters (checked when serialized and read).
     #[serde(with = "badge_text")]
     pub text: String,
-    /// Semantic color token.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// Semantic color token ([`is_color_token`]; checked when serialized and read).
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "badge_color")]
     pub color: Option<String>,
+}
+
+/// `common.schema.json#/$defs/color`: a semantic token (`primary`, `success`), never a raw CSS
+/// color.
+pub(crate) fn is_color_token(color: &str) -> bool {
+    color.len() <= 32
+        && color.bytes().next().is_some_and(|b| b.is_ascii_lowercase())
+        && color
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+crate::serde_util::checked_with! {
+    /// `common.schema.json#/$defs/badge/color`: a semantic color token.
+    mod badge_color: Option<String> = |color| {
+        color.as_deref().filter(|color| !is_color_token(color)).map(|color| {
+            format!("badge color `{}` is not a color token (`^[a-z][a-z0-9-]*$`)", color.escape_debug())
+        })
+    };
 }
 
 impl Badge {
@@ -1280,6 +1299,22 @@ pub struct FormRef {
         deserialize_with = "de_endpoint_opt"
     )]
     pub endpoint: Option<String>,
+    /// D73: prefill the child form from the opening form's current values: child field name
+    /// → field name of the opening form. Only on the `create` and `edit` refs of an
+    /// `async_select` field; the sources must be key-like fields of the same form (checked by
+    /// [`Form`](crate::Form)). Names are checked when serialized and read; a child name that
+    /// looks like a secret is refused when serialized (it travels in the load query).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "ser_fill_from",
+        deserialize_with = "fill_from_names::deserialize"
+    )]
+    pub fill_from: Option<BTreeMap<String, String>>,
+    /// D73: the handle of the child form opened from this ref. Only on the `create` and `edit`
+    /// refs of an `async_select` field. The adapter's `issue_parent_handle` makes one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<ParentHandle>,
 }
 
 impl FormRef {
@@ -1290,7 +1325,32 @@ impl FormRef {
             mode: None,
             fill: None,
             endpoint: None,
+            fill_from: None,
+            parent: None,
         }
+    }
+
+    /// D73: send the opening form's current value of field `source` as `fill[child]`.
+    #[must_use]
+    pub fn fill_from(mut self, child: impl Into<String>, source: impl Into<String>) -> Self {
+        self.fill_from
+            .get_or_insert_with(BTreeMap::new)
+            .insert(child.into(), source.into());
+        self
+    }
+
+    /// D73: the handle of the child form opened from this ref.
+    #[must_use]
+    pub fn parent(mut self, handle: ParentHandle) -> Self {
+        self.parent = Some(handle);
+        self
+    }
+
+    /// Whether this ref carries `fillFrom` or `parent`, which only the `create` and `edit`
+    /// refs of an `async_select` field may (D73).
+    #[must_use]
+    pub fn is_child_ref(&self) -> bool {
+        self.fill_from.is_some() || self.parent.is_some()
     }
 
     /// Load the form from `endpoint` (D59: servers should send it).
@@ -1502,6 +1562,134 @@ crate::serde_util::checked_with! {
         })
     }, via crate::number::checked;
 }
+
+crate::serde_util::checked_with! {
+    /// `common.schema.json#/$defs/formRef/fillFrom`: at least one entry, names on both sides.
+    mod fill_from_names: Option<BTreeMap<String, String>> = |fill_from| {
+        let map = fill_from.as_ref()?;
+        if map.is_empty() {
+            return Some("`fillFrom` names no field (minProperties 1; leave it out)".to_owned());
+        }
+        map.iter()
+            .flat_map(|(child, source)| [child, source])
+            .find(|name| !is_name(name))
+            .map(|name| format!("`fillFrom` entry `{}` is not a field name", name.escape_debug()))
+    };
+}
+
+/// D73 and D74: `fillFrom` child names travel in the load query as `fill[name]`, like `fill`
+/// keys, so none may look like a secret. Checked when serialized only.
+#[allow(clippy::ref_option)]
+fn ser_fill_from<S: Serializer>(
+    fill_from: &Option<BTreeMap<String, String>>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    if let Some(name) = fill_from
+        .iter()
+        .flat_map(BTreeMap::keys)
+        .find(|name| crate::looks_secret(name))
+    {
+        return Err(serde::ser::Error::custom(crate::secret::refused(
+            "`fillFrom` child name",
+            name,
+        )));
+    }
+    fill_from_names::serialize(fill_from, serializer)
+}
+
+/// A `formRef` outside the `create` and `edit` refs of an `async_select` field: no
+/// `fillFrom`, no `parent` (D73). For `serialize_with` / `deserialize_with` on
+/// `Option<FormRef>`.
+pub(crate) mod plain_form_ref {
+    use super::*;
+
+    fn problem(form_ref: Option<&FormRef>) -> Option<String> {
+        form_ref
+            .filter(|form_ref| form_ref.is_child_ref())
+            .map(|form_ref| {
+                format!(
+                    "form ref `{}`: `fillFrom` and `parent` are only for the create / edit refs of \
+                 an async_select field (D73)",
+                    form_ref.form
+                )
+            })
+    }
+
+    #[allow(clippy::ref_option)]
+    pub(crate) fn serialize<S: Serializer>(
+        form_ref: &Option<FormRef>,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        if let Some(problem) = problem(form_ref.as_ref()) {
+            return Err(serde::ser::Error::custom(problem));
+        }
+        form_ref.serialize(serializer)
+    }
+
+    pub(crate) fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Option<FormRef>, D::Error> {
+        let form_ref = Option::<FormRef>::deserialize(deserializer)?;
+        match problem(form_ref.as_ref()) {
+            Some(problem) => Err(D::Error::custom(problem)),
+            None => Ok(form_ref),
+        }
+    }
+}
+
+/// D73: the opaque handle that binds a child form to the form that opened it
+/// (`common.schema.json#/$defs/parentHandle`): 22 to 256 characters of `[A-Za-z0-9._~-]`,
+/// checked both ways. The client sends it back only in the `X-Xitekit-Parent` header.
+/// `Debug` leaves it out, so it never reaches a log through a `{:?}`.
+#[derive(Clone, PartialEq, Eq)]
+pub struct ParentHandle(String);
+
+impl ParentHandle {
+    /// The handle `handle`, if it has the shape of `parentHandle`.
+    #[must_use]
+    pub fn parse(handle: &str) -> Option<Self> {
+        is_parent_handle(handle).then(|| Self(handle.to_owned()))
+    }
+
+    /// The handle as sent.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// Whether `handle` has the shape of `common.schema.json#/$defs/parentHandle`.
+#[must_use]
+pub fn is_parent_handle(handle: &str) -> bool {
+    (22..=256).contains(&handle.len())
+        && handle
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'~' | b'-'))
+}
+
+impl fmt::Debug for ParentHandle {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("ParentHandle(<redacted>)")
+    }
+}
+
+impl Serialize for ParentHandle {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if !is_parent_handle(&self.0) {
+            return Err(serde::ser::Error::custom(PARENT_HANDLE_SHAPE));
+        }
+        serializer.serialize_str(&self.0)
+    }
+}
+
+impl<'de> Deserialize<'de> for ParentHandle {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let handle = String::deserialize(deserializer)?;
+        Self::parse(&handle).ok_or_else(|| D::Error::custom(PARENT_HANDLE_SHAPE))
+    }
+}
+
+const PARENT_HANDLE_SHAPE: &str = "a parent handle has 22 to 256 characters of [A-Za-z0-9._~-]";
 
 /// XIT-154: `fill` values travel in the modal load's GET query (`fill[name]=`), so no key
 /// may look like a secret. Checked when serialized only.

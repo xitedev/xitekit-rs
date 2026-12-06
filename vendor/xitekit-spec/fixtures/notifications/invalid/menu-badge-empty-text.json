@@ -1,0 +1,19 @@
+{
+  "hasMore": false,
+  "items": [
+    {
+      "createdAt": "2026-12-04T11:58:00Z",
+      "id": "9f1c",
+      "message": "Your export finished.",
+      "read": false,
+      "title": "Export ready",
+      "url": "/admin/exports/3"
+    }
+  ],
+  "menuBadges": {
+    "orders": {
+      "text": ""
+    }
+  },
+  "unreadCount": 1
+}
