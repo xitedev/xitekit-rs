@@ -91,7 +91,7 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-17 | Server-side data scoping: audit and core guards for what reaches the JSON | P0 | None | Done (XIT-158) |
 | RS-18 | `ModelOptions`: a customisable, scoped options source over a model (search, multiple, nested-set trees, labels; `parent_id` trees a follow-up) | P1 | RS-17 | Done (XIT-162, rs#34, rs#35) |
 | RS-19 | Two-factor authentication, library side of D76 (repin 0.6.0-alpha.7): challenge, `profile.twofactor` endpoints, TOTP and recovery-code primitives, remember-device, per-actor throttle, enrollment guard; storage and policy behind an application trait | P1 | Spec 0.6.0-alpha.7 (XIT-164) | Done (XIT-171, rs#37, rs#38) |
-| RS-20 | Escalating two-factor lockout: lengthen the lock after repeated lockouts (D76 SHOULD; RS-19 keeps a fixed 15 min window from the first failure) | P2 | RS-19 | Ready (XIT-173) |
+| RS-20 | Escalating two-factor lockout: lengthen the lock after repeated lockouts (D76 SHOULD; RS-19 keeps a fixed 15 min window from the first failure) | P2 | RS-19 | In progress (XIT-173) |
 | RS-21 | Chart widget (D78, repin 0.6.0-alpha.9): ten typed builders, `ChartData` data builder (time buckets, label alignment, exact figures), `ChartWidgetResponse`, `chart_answer` | P1 | Spec 0.6.0-alpha.9 (XIT-165) | Done (XIT-166) |
 | RS-22 | D77 detail blocks (`blocks`, header `status` and `meta`); a chart block reuses `ChartWidget` | P1 | Spec 0.6.0-alpha.8 (XIT-168) | Ready (XIT-169) |
 | RS-23 | D78 item 7 idle window: a `GET` to a refreshed chart's `url` must not extend the idle session; laravel-rust 0.2 rewrites the session on every request (gap 19) | P2 | RS-21 | Needs design |
@@ -1097,3 +1097,62 @@ reset. Nothing product-specific goes into this repository.
 - WebAuthn / passkeys, passwordless enrollment (spec open question 27).
 - SEC-1 cases in the spec once the case DSL supports these endpoints (XIT-174).
 - Escalating lockout: RS-20 (XIT-173).
+
+## RS-20 — Escalating two-factor lockout (XIT-173)
+
+- **Priority:** P2. **Dependencies:** RS-19 (rs#37, rs#38). **Breaking:** no (adapter
+  behaviour only; the wire is unchanged).
+- **Status:** In progress (XIT-173).
+
+### Context
+
+D76 item 2: one server-side counter per actor counts every failed second-factor code (the
+challenge, `confirm`, `code` re-authentication); at most 10 failures per 15 minutes, then every
+check is refused until the window passes, "and repeated lockouts SHOULD lengthen it". RS-19
+ships the fixed window only: an attacker who holds the password gets 10 guesses every 15
+minutes, forever. The lock must never confirm a password (the login step answers the same) and
+must not let anyone lock the actor out for good.
+
+### Scope
+
+1. **Levels.** Each lockout (the failure that brings the window to 10) raises the actor's
+   lockout level once (once per window, also under parallel submits). Level 1 keeps the D76
+   rule: refused until the 15-minute window passes. From level 2 the lock lasts
+   `15 min × 2^(level − 1)` from that failure, capped at 4 hours (30 min, 1 h, 2 h, 4 h, 4 h …).
+2. **Decay.** The level is forgotten 24 hours after the last lockout (cache TTL refreshed on
+   every lockout), so the escalation always ends: never a permanent lock. A successful code
+   does not reset the level (an attacker with the password must not regain the fast rate when
+   the real user signs in between bursts); the window counter keeps giving back the attempt of
+   an accepted code as today.
+3. **While locked** every second-factor check of the actor is refused before evaluation and is
+   not counted: `429` with `Retry-After` up to the end of the lock (JSON), the throttle message
+   under `email` (Inertia), as today. The login step is unchanged (a correct password still
+   opens a challenge).
+4. **Hook.** `TwoFactorEvent::LockedOut` fires once per lockout (not once per racing failure).
+5. **Reset.** `TwoFactor::reset_lockout(&user)` clears the window, the lock and the level, for
+   an administrator's reset of the actor's two-factor or a password change (app duty,
+   documented next to `forget_devices`).
+6. Constants `LOCKOUT_MAX_SECONDS` (4 h) and `LOCKOUT_MEMORY_SECONDS` (24 h); state stays in
+   the application's cache (as the RS-19 counters), never in the session cookie; nothing new in
+   `TwoFactorStore`.
+
+### Security
+
+- Attempt state server-side only; a new login, a new challenge or a new session buys no extra
+  guesses and no lower level.
+- Bounded: the longest lock is 4 hours and the level decays, so a stolen password cannot lock
+  the actor out permanently through the guard; the app is told (`LockedOut`) and should prompt
+  a password change.
+- No oracle: the login answer, the challenge page and the refusal shape do not depend on the
+  level; `Retry-After` reveals only the lock the caller already hit.
+- Fable cross-review before merge; denial tests below.
+
+### Acceptance
+
+- Demo feature tests: second lockout in a row is longer than the first (`Retry-After` > 15 min)
+  and refuses even the right code after the window passed; after the lock ends the right code
+  signs in; the level decays after 24 hours (back to a 15-minute window); `reset_lockout` lifts
+  a lock; `LockedOut` recorded once per lockout; the cap holds at 4 hours.
+- Unit: the lock duration per level and the cap.
+- `cargo fmt`, `cargo clippy --all-targets`, the two-factor tests (CI disabled; local checks).
+
