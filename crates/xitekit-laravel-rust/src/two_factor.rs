@@ -66,6 +66,13 @@ pub const CHALLENGE_ATTEMPTS: i64 = 5;
 pub const ACTOR_ATTEMPTS: i64 = 10;
 /// The window of [`ACTOR_ATTEMPTS`].
 pub const ACTOR_WINDOW_SECONDS: i64 = 15 * 60;
+/// The longest lock of an actor's second-factor checks after repeated lockouts (D76 SHOULD).
+/// Every [`ACTOR_ATTEMPTS`]th failed code of an actor locks for [`ACTOR_WINDOW_SECONDS`], each
+/// further lockout twice as long as the one before, up to this cap.
+pub const LOCKOUT_MAX_SECONDS: i64 = 4 * 60 * 60;
+/// How long an actor's failed codes count toward the escalation after the last failure; then
+/// it starts over, so no lock is permanent. An accepted code does not give them back.
+pub const LOCKOUT_MEMORY_SECONDS: i64 = 24 * 60 * 60;
 /// Recovery codes in a fresh set (D76: 8 to 16, 10 recommended).
 pub const RECOVERY_CODES: usize = 10;
 /// Wrong current passwords per actor per minute on the settings actions (D50).
@@ -538,7 +545,8 @@ pub enum TwoFactorEvent {
     RecoveryCodesRegenerated,
     /// A recovery code was used (on the challenge or to re-authenticate).
     RecoveryCodeUsed,
-    /// The per-actor throttle locked the actor's second-factor checks.
+    /// The per-actor throttle locked the actor's second-factor checks: once per lockout, each
+    /// one longer than the one before (up to [`LOCKOUT_MAX_SECONDS`]).
     LockedOut,
     /// A device was remembered after the challenge.
     DeviceRemembered,
@@ -643,7 +651,8 @@ pub trait TwoFactorStore<U: Authenticatable>: Send + Sync + 'static {
 
     /// Revoke every remembered device of `user` (on enable, disable, regenerate; call it too
     /// when the password changes or is reset, on "log out other sessions" and on an
-    /// administrator's reset).
+    /// administrator's reset; on a password change or reset and an administrator's reset
+    /// also call [`TwoFactor::reset_lockout`]).
     fn forget_devices(&self, user: &U) -> impl Future<Output = laravel::Result<()>> + Send {
         let _ = user;
         async { Ok(()) }
@@ -757,6 +766,29 @@ where
     /// The store.
     pub fn store(&self) -> &S {
         &self.store
+    }
+
+    /// Lift the per-actor throttle of `user`: the window, a running lock and the escalation.
+    /// For an administrator's reset of the actor's two-factor and after a password change or
+    /// reset (the lockout may have come from someone who knew the old password). Only after a
+    /// change that proved the actor: a password change that asks for the current password in
+    /// a session that passed the second factor, or a reset through the actor's own mailbox;
+    /// otherwise it hands whoever holds the session a fresh set of guesses.
+    ///
+    /// # Errors
+    ///
+    /// Cache failures.
+    pub async fn reset_lockout(&self, user: &U) -> laravel::Result<()> {
+        let actor = actor_key(user)?;
+        for key in [
+            actor_fails_key(&actor),
+            actor_until_key(&actor),
+            actor_lock_key(&actor),
+            actor_strikes_key(&actor),
+        ] {
+            cache::forget(&key).await?;
+        }
+        Ok(())
     }
 
     /// The version of the actor's enrollment the session is signed in under: a keyed hash of
@@ -1189,7 +1221,7 @@ where
                 Ok(Ok(accepted))
             }
             None => {
-                if attempts(&actor).await? >= ACTOR_ATTEMPTS {
+                if lock_out(&actor).await? {
                     self.notify(user, TwoFactorEvent::LockedOut).await;
                 }
                 Ok(Err(Refusal::invalid(field, CODE_INVALID)))
@@ -1440,7 +1472,7 @@ where
             if tries >= CHALLENGE_ATTEMPTS {
                 drop_setup().await?;
             }
-            if attempts(&actor).await? >= ACTOR_ATTEMPTS {
+            if lock_out(&actor).await? {
                 self.notify(user, TwoFactorEvent::LockedOut).await;
             }
             return Ok(
@@ -1662,34 +1694,77 @@ fn actor_until_key(actor: &str) -> String {
     format!("xk2fa:fails:{actor}:until")
 }
 
+fn actor_lock_key(actor: &str) -> String {
+    format!("xk2fa:fails:{actor}:lock")
+}
+
+fn actor_strikes_key(actor: &str) -> String {
+    format!("xk2fa:fails:{actor}:strikes")
+}
+
+/// How long the lockout of `level` (1 and up) lasts from the failure that caused it: the
+/// window, doubled per level beyond the first, capped at [`LOCKOUT_MAX_SECONDS`].
+fn lockout_seconds(level: i64) -> i64 {
+    let doublings = u32::try_from(level.saturating_sub(1).clamp(0, 16)).unwrap_or(16);
+    ACTOR_WINDOW_SECONDS
+        .saturating_mul(1_i64 << doublings)
+        .min(LOCKOUT_MAX_SECONDS)
+}
+
 /// Count one second-factor attempt of `actor` before it is evaluated, so parallel requests
 /// never get more than [`ACTOR_ATTEMPTS`] evaluations a window. `Some(seconds)` when the actor
-/// is locked: the attempt is not evaluated.
+/// is locked: the attempt is neither evaluated nor counted.
 async fn reserve_attempt(actor: &str) -> laravel::Result<Option<u64>> {
+    let now = now_seconds();
+    let lock = cache::get::<i64>(&actor_lock_key(actor))
+        .await?
+        .filter(|until| *until > now);
+    if let Some(until) = lock {
+        return Ok(Some(seconds_until(until, now)));
+    }
     let window = ACTOR_WINDOW_SECONDS.seconds();
     let count = cache::increment_or_add(&actor_fails_key(actor), 1, window).await?;
-    let until = now_seconds() + ACTOR_WINDOW_SECONDS;
-    cache::add(&actor_until_key(actor), until, window).await?;
+    let until = now + ACTOR_WINDOW_SECONDS;
+    if count == 1 {
+        cache::put(&actor_until_key(actor), until, window).await?;
+    } else {
+        cache::add(&actor_until_key(actor), until, window).await?;
+    }
     if count > ACTOR_ATTEMPTS {
+        cache::increment(&actor_fails_key(actor), -1).await?;
         let until = cache::get::<i64>(&actor_until_key(actor))
             .await?
             .unwrap_or(until);
-        let seconds = u64::try_from((until - now_seconds()).max(1)).unwrap_or(1);
-        return Ok(Some(seconds));
+        return Ok(Some(seconds_until(until, now)));
     }
     Ok(None)
+}
+
+fn seconds_until(until: i64, now: i64) -> u64 {
+    u64::try_from((until - now).max(1)).unwrap_or(1)
+}
+
+/// After a failed code: count it toward the escalation; every [`ACTOR_ATTEMPTS`]th failure
+/// within [`LOCKOUT_MEMORY_SECONDS`] of the previous one locks the actor's checks for
+/// [`lockout_seconds`] of the next level. `true` for the one failure that caused a lockout
+/// (the increment is atomic, so parallel failures cannot both see it).
+async fn lock_out(actor: &str) -> laravel::Result<bool> {
+    let memory = LOCKOUT_MEMORY_SECONDS.seconds();
+    let strikes = cache::increment_or_add(&actor_strikes_key(actor), 1, memory).await?;
+    cache::touch(&actor_strikes_key(actor), memory).await?;
+    if strikes % ACTOR_ATTEMPTS != 0 {
+        return Ok(false);
+    }
+    let seconds = lockout_seconds(strikes / ACTOR_ATTEMPTS);
+    let until = now_seconds() + seconds;
+    cache::put(&actor_lock_key(actor), until, seconds.seconds()).await?;
+    Ok(true)
 }
 
 /// Give back the attempt of a code that was accepted (only failures count).
 async fn release_attempt(actor: &str) -> laravel::Result<()> {
     cache::increment(&actor_fails_key(actor), -1).await?;
     Ok(())
-}
-
-async fn attempts(actor: &str) -> laravel::Result<i64> {
-    Ok(cache::get::<i64>(&actor_fails_key(actor))
-        .await?
-        .unwrap_or(0))
 }
 
 /// A refused second-factor check: a `422` (an error, so behind `PageForm` an Inertia visit
@@ -1853,6 +1928,16 @@ mod tests {
             TwoFactorSetup::new(secret.to_base32(), hostile).problem(),
             None
         );
+    }
+
+    #[test]
+    fn lockouts_double_up_to_the_cap() {
+        let minutes = |level| lockout_seconds(level) / 60;
+        assert_eq!(
+            [2, 3, 4, 5, 6, 40, i64::MAX].map(minutes),
+            [30, 60, 120, 240, 240, 240, 240]
+        );
+        assert_eq!(lockout_seconds(1), ACTOR_WINDOW_SECONDS);
     }
 
     #[test]
