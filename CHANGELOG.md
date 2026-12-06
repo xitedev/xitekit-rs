@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+### Added: two-factor wire types, repin onto spec 0.6.0-alpha.7 (XIT-171, part 1)
+
+- Pin `0.6.0-alpha.7` (`fcccae4`, D76 two-factor authentication).
+- `FormPreset::ProfileTwoFactor` (`profile.twofactor`) and `Form::two_factor`
+  (`twoFactor`): `TwoFactorState {status, actions, recoveryCodesLeft}` with
+  `TwoFactorState::disabled()` / `enabled(left, may_disable)`; only on, and always on, a
+  `profile.twofactor` form, whose endpoint is under `/_xk/profile/` and which needs a
+  current-password input (or a `code` field while enabled).
+- `TwoFactorResponse` (`Setup`, `RecoveryCodes`, `Disabled`) and `TwoFactorSetup` with the
+  `check:schema` rules (whole base32 secret, `otpauth://totp/` parameters percent-decoded and
+  limited, `secret` equal; 8 to 16 recovery codes with letters and digits, unique after
+  `normalize_recovery_code`). Both redact their `Debug` output.
+- Builders `auth::two_factor()` (challenge: `code`, `recovery_code`), `Form::remember_device()`,
+  `auth::profile_two_factor(state)` and `auth::profile_two_factor_with_code(state)`; endpoints
+  `auth::TWO_FACTOR`, `auth::PROFILE_TWO_FACTOR`; dictionary names `recovery_code`,
+  `remember_device`.
+- A two-factor preset form never carries a value for `code`, `recovery_code` or a
+  `one-time-code` input (serializing and reading fail, the value is not quoted).
+
 ### Added: secure headers for downstream apps (XIT-154, XIT-158 follow-up)
 
 - `SecurityHeaders::strengthen()`: replace a weaker header already set instead of keeping it;

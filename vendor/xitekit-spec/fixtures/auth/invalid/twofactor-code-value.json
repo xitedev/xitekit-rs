@@ -1,0 +1,35 @@
+{
+  "$v": 1,
+  "endpoint": "/_xk/auth/two-factor",
+  "fields": [
+    {
+      "autocomplete": "one-time-code",
+      "inputType": "text",
+      "maxLength": 16,
+      "name": "code",
+      "type": "text"
+    },
+    {
+      "autocomplete": "off",
+      "inputType": "text",
+      "maxLength": 64,
+      "name": "recovery_code",
+      "trim": true,
+      "type": "text"
+    },
+    {
+      "name": "remember_device",
+      "type": "boolean",
+      "variant": "checkbox"
+    }
+  ],
+  "id": "auth.twofactor",
+  "kind": "form",
+  "mode": "page",
+  "preset": "auth.twofactor",
+  "values": {
+    "code": "123456",
+    "recovery_code": "",
+    "remember_device": false
+  }
+}

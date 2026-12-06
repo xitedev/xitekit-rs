@@ -1,0 +1,6 @@
+{
+  "setup": {
+    "otpauthUri": "otpauth://totp/Example%20App:user%40example.test?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP&%61lgorithm=MD5&digit%73=4",
+    "secret": "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "$v": 1,
+  "endpoint": "/_xk/profile/two-factor",
+  "fields": [
+    {
+      "autocomplete": "current-password",
+      "currentPassword": true,
+      "inputType": "password",
+      "name": "current_password",
+      "type": "text"
+    }
+  ],
+  "id": "profile.twofactor",
+  "kind": "form",
+  "mode": "page",
+  "preset": "profile.twofactor",
+  "values": {
+    "current_password": ""
+  }
+}

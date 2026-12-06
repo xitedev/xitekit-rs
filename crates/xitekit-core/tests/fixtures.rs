@@ -91,6 +91,24 @@ const SCHEMA_CANNOT_REJECT: &[&str] = &[
     "form/invalid/child-fill-from-textarea.json",
     "form/invalid/child-fill-from-unknown.json",
     "page/invalid/form-child-fill-from-unknown.json",
+    // Spec 0.6.0-alpha.7 (D76): setup consistency, recovery-code entropy and normalization, and
+    // one-time inputs that carry a value are checked by `check:schema`; the types reject them.
+    "auth/defs/twoFactorResponse/invalid/recovery-code-low-entropy.json",
+    "auth/defs/twoFactorResponse/invalid/recovery-codes-normalized-duplicate.json",
+    "auth/defs/twoFactorResponse/invalid/setup-duplicate-secret.json",
+    "auth/defs/twoFactorResponse/invalid/setup-encoded-secret-name.json",
+    "auth/defs/twoFactorResponse/invalid/setup-encoded-weak-params.json",
+    "auth/defs/twoFactorResponse/invalid/setup-image-param.json",
+    "auth/defs/twoFactorResponse/invalid/setup-proto-param.json",
+    "auth/defs/twoFactorResponse/invalid/setup-secret-mismatch.json",
+    "auth/defs/twoFactorResponse/invalid/setup-secret-partial-group.json",
+    "auth/defs/twoFactorResponse/invalid/setup-uri-without-secret.json",
+    "auth/defs/twoFactorResponse/invalid/setup-weak-params.json",
+    "auth/invalid/profile-twofactor-code-value.json",
+    "auth/invalid/profile-twofactor-otp-value.json",
+    "auth/invalid/profile-twofactor-password-value.json",
+    "auth/invalid/twofactor-code-value.json",
+    "auth/invalid/twofactor-recovery-code-value.json",
 ];
 
 #[test]
@@ -211,6 +229,7 @@ fn covering_type(fixture: &UnitFixture) -> Option<Roundtrip> {
     Some(match (fixture.schema.as_str(), fixture.def.as_deref()) {
         ("auth", None) | ("form", None) => roundtrip::<xk::Form>,
         ("auth", Some("response")) => roundtrip::<xk::auth::AuthResponse>,
+        ("auth", Some("twoFactorResponse")) => roundtrip::<xk::auth::TwoFactorResponse>,
         ("form", Some("saveResponse")) => roundtrip::<xk::SaveResponse>,
         ("form", Some("loadRequest")) => roundtrip::<xk::LoadRequest>,
         ("form", Some("saveRequest")) => roundtrip::<xk::SaveRequest>,
@@ -288,6 +307,16 @@ const DEFERRED: &[(&str, &str)] = &[];
 /// shared props, filters).
 const REQUIRED_ROUNDTRIP: &[&str] = &[
     "auth/valid/twofactor.json",
+    "auth/valid/twofactor-recovery-remember.json",
+    "auth/valid/profile-twofactor-disabled.json",
+    "auth/valid/profile-twofactor-enabled.json",
+    "auth/valid/profile-twofactor-required.json",
+    "auth/valid/profile-twofactor-code-reauth.json",
+    "auth/defs/twoFactorResponse/valid/setup.json",
+    "auth/defs/twoFactorResponse/valid/setup-sha256.json",
+    "auth/defs/twoFactorResponse/valid/setup-sha512.json",
+    "auth/defs/twoFactorResponse/valid/recovery-codes.json",
+    "auth/defs/twoFactorResponse/valid/disabled.json",
     "auth/valid/login.json",
     "auth/valid/forgot.json",
     "auth/valid/reset.json",
@@ -645,6 +674,10 @@ fn types_reject_invalid_fixtures_they_can_see() {
         "form/invalid/child-",
         "form/invalid/page-confirm-dirty-leave-",
         "notifications/invalid/",
+        // Two-factor (D76): the settings preset, the challenge and the action answers.
+        "auth/defs/twoFactorResponse/",
+        "auth/invalid/profile-twofactor-",
+        "auth/invalid/twofactor-",
     ];
     let fixtures = unit_fixtures();
     let areas: Vec<&str> = fixtures

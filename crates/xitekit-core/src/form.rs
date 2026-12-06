@@ -41,12 +41,16 @@ wire_enum! {
         Reset = "auth.reset",
         /// Verify email (builder deferred).
         Verify = "auth.verify",
-        /// Two-factor challenge (builder deferred).
+        /// Two-factor sign-in challenge (D76, [`crate::auth::two_factor`]).
         Twofactor = "auth.twofactor",
         /// Edit profile.
         ProfileEdit = "profile.edit",
         /// Change password.
         ProfilePassword = "profile.password",
+        /// Two-factor settings of the signed-in actor (D76,
+        /// [`crate::auth::profile_two_factor`]). Send it only to renderers on 0.6.0-alpha.7 or
+        /// later.
+        ProfileTwoFactor = "profile.twofactor",
     }
 }
 
@@ -290,6 +294,9 @@ pub struct Form {
     /// empty. An absent link is not rendered.
     #[serde(default)]
     pub links: Option<crate::auth::AuthLinks>,
+    /// D76: the actor's two-factor state, only on (and always on) a `profile.twofactor` form.
+    #[serde(default)]
+    pub two_factor: Option<crate::auth::TwoFactorState>,
 }
 
 impl Form {
@@ -315,6 +322,7 @@ impl Form {
             locked: None,
             i18n: None,
             links: None,
+            two_factor: None,
         }
     }
 
@@ -499,6 +507,8 @@ struct FormWire<'a> {
     i18n: Option<&'a String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     links: Option<&'a crate::auth::AuthLinks>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    two_factor: Option<&'a crate::auth::TwoFactorState>,
 }
 
 impl Form {
@@ -687,8 +697,75 @@ impl Form {
                 self.id
             ));
         }
+        if let Some(problem) = self.two_factor_problem() {
+            return Some(format!("form `{}`: {problem}", self.id));
+        }
         self.child_ref_problem(false)
             .map(|problem| format!("form `{}`: {problem}", self.id))
+    }
+
+    /// D76: `twoFactor` only on, and always on, a `profile.twofactor` form, whose endpoint is
+    /// under `/_xk/profile/` and which re-authenticates with a current-password input or a
+    /// `code` field (a current-password input while two-factor is disabled); the one-time
+    /// inputs of a two-factor preset (`code`, `recovery_code`, every `one-time-code` input)
+    /// never carry a value.
+    fn two_factor_problem(&self) -> Option<String> {
+        let settings = self.preset == Some(FormPreset::ProfileTwoFactor);
+        match (&self.two_factor, settings) {
+            (Some(_), false) => {
+                return Some(
+                    "`twoFactor` is only allowed on a `profile.twofactor` form (D76)".into(),
+                );
+            }
+            (None, true) => {
+                return Some("a `profile.twofactor` form needs `twoFactor` (D76)".into());
+            }
+            (Some(state), true) => {
+                if let Some(problem) = state.problem() {
+                    return Some(problem);
+                }
+                if !is_profile_endpoint(&self.endpoint) {
+                    return Some(format!(
+                        "the endpoint `{}` of a `profile.twofactor` form is not under \
+                         `/_xk/profile/` (D76)",
+                        self.endpoint.escape_debug()
+                    ));
+                }
+                let sent = || self.fields.iter().filter(|field| field.is_visible());
+                let current_password = sent().any(|field| {
+                    field.input_type == Some(crate::InputType::Password)
+                        && field.autocomplete.as_deref() == Some("current-password")
+                });
+                let code = sent().any(|field| field.name == "code");
+                if !current_password && !code {
+                    return Some(
+                        "a `profile.twofactor` form needs a current-password input or a `code` \
+                         field (D76)"
+                            .into(),
+                    );
+                }
+                if state.status == crate::auth::TwoFactorStatus::Disabled && !current_password {
+                    return Some(
+                        "a disabled `profile.twofactor` form needs a current-password input (D76)"
+                            .into(),
+                    );
+                }
+            }
+            (None, false) => {}
+        }
+        self.values
+            .iter()
+            .find(|(name, value)| {
+                self.is_one_time_input(name)
+                    && !matches!(value, serde_json::Value::Null)
+                    && value.as_str() != Some("")
+            })
+            .map(|(name, _)| {
+                format!(
+                    "one-time input `{}` carries a value; two-factor codes are never echoed (D76)",
+                    name.escape_debug()
+                )
+            })
     }
 
     /// D73: every `fillFrom` source names a field of this form whose value is key-like (an
@@ -815,14 +892,44 @@ impl Form {
             })
     }
 
-    /// Clear the values of every password input ([`password_inputs`](Self::password_inputs)),
-    /// for a form built from submitted input. Serializing a form with a password value fails.
+    /// Clear the values of every password input ([`password_inputs`](Self::password_inputs))
+    /// and, on a two-factor preset, of every one-time input (`code`, `recovery_code`, any
+    /// `one-time-code` input), for a form built from submitted input. Serializing a form with
+    /// such a value fails.
     #[must_use]
     pub fn without_password_values(mut self) -> Self {
-        let names: Vec<String> = self.password_inputs().collect();
+        let mut names: Vec<String> = self.password_inputs().collect();
+        names.extend(
+            self.values
+                .keys()
+                .filter(|name| self.is_one_time_input(name))
+                .cloned(),
+        );
         for name in names {
             self.values.remove(&name);
         }
+        self
+    }
+
+    /// Whether `name` is a one-time input of a two-factor preset form (`auth.twofactor`,
+    /// `profile.twofactor`): `code`, `recovery_code` or a `one-time-code` input. Such inputs
+    /// never carry a value (D76).
+    #[must_use]
+    pub fn is_one_time_input(&self, name: &str) -> bool {
+        matches!(
+            self.preset,
+            Some(FormPreset::Twofactor | FormPreset::ProfileTwoFactor)
+        ) && (name == "code"
+            || name == "recovery_code"
+            || self.fields.iter().any(|field| {
+                field.name == name && field.autocomplete.as_deref() == Some("one-time-code")
+            }))
+    }
+
+    /// The two-factor state of a `profile.twofactor` form.
+    #[must_use]
+    pub fn two_factor(mut self, state: crate::auth::TwoFactorState) -> Self {
+        self.two_factor = Some(state);
         self
     }
 
@@ -848,10 +955,16 @@ impl<'de> Deserialize<'de> for Form {
     }
 }
 
-/// Debug with password values redacted.
+/// Debug with password and one-time values redacted.
 impl std::fmt::Debug for Form {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let passwords: Vec<String> = self.password_inputs().collect();
+        let mut passwords: Vec<String> = self.password_inputs().collect();
+        passwords.extend(
+            self.values
+                .keys()
+                .filter(|name| self.is_one_time_input(name))
+                .cloned(),
+        );
         let values: serde_json::Map<String, serde_json::Value> = self
             .values
             .iter()
@@ -883,6 +996,7 @@ impl std::fmt::Debug for Form {
             .field("can", &self.can)
             .field("locked", &self.locked)
             .field("links", &self.links)
+            .field("two_factor", &self.two_factor)
             .finish()
     }
 }
@@ -961,6 +1075,7 @@ impl Serialize for Form {
             locked: self.locked.as_ref(),
             i18n: self.i18n.as_ref(),
             links: self.links.as_ref(),
+            two_factor: self.two_factor.as_ref(),
         }
         .serialize(serializer)
     }
@@ -1499,4 +1614,17 @@ impl<'de> Deserialize<'de> for ConflictResponse {
             None => Ok(response),
         }
     }
+}
+
+/// D76: the endpoint of a `profile.twofactor` form
+/// (`^/_xk/profile/[a-z0-9-]+(/[a-z0-9-]+)*$`).
+fn is_profile_endpoint(endpoint: &str) -> bool {
+    endpoint.strip_prefix("/_xk/profile/").is_some_and(|rest| {
+        rest.split('/').all(|segment| {
+            !segment.is_empty()
+                && segment
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        })
+    })
 }

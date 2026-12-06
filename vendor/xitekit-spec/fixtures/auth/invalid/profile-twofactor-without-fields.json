@@ -1,0 +1,16 @@
+{
+  "$v": 1,
+  "endpoint": "/_xk/profile/two-factor",
+  "fields": [],
+  "id": "profile.twofactor",
+  "kind": "form",
+  "mode": "page",
+  "preset": "profile.twofactor",
+  "twoFactor": {
+    "actions": [
+      "enable"
+    ],
+    "status": "disabled"
+  },
+  "values": {}
+}

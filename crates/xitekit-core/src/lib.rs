@@ -1,5 +1,5 @@
 //! Serde types and fluent builders for the [xitekit](https://github.com/xitedev/xitekit-spec)
-//! JSON contract, pinned to spec `0.6.0-alpha.6` at commit `5339fc0` on the spec's `main`
+//! JSON contract, pinned to spec `0.6.0-alpha.7` at commit `fcccae4` on the spec's `main`
 //! (see `spec.lock`).
 //!
 //! The crate has no web-framework dependency. It covers what a backend needs first:
@@ -78,6 +78,7 @@ mod shared;
 mod table;
 mod table_data;
 mod translatable;
+mod two_factor;
 mod upload;
 mod validate;
 pub mod widget_query;
@@ -196,4 +197,4 @@ pub use upload::{
 pub use validate::{ValidateRefusal, ValidateRequest, ValidateResponse};
 
 /// Spec version these types implement (`spec.lock`).
-pub const SPEC_VERSION: &str = "0.6.0-alpha.6";
+pub const SPEC_VERSION: &str = "0.6.0-alpha.7";

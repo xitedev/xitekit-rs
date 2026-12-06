@@ -1,0 +1,25 @@
+{
+  "$v": 1,
+  "endpoint": "/_xk/profile/two-factor",
+  "fields": [
+    {
+      "label": "I understand",
+      "name": "agree",
+      "type": "boolean",
+      "variant": "checkbox"
+    }
+  ],
+  "id": "profile.twofactor",
+  "kind": "form",
+  "mode": "page",
+  "preset": "profile.twofactor",
+  "twoFactor": {
+    "actions": [
+      "enable"
+    ],
+    "status": "disabled"
+  },
+  "values": {
+    "agree": false
+  }
+}
