@@ -37,10 +37,20 @@ impl CaseBackend for Demo {
         assert_eq!(settings.url, SETTINGS_PAGE);
         assert_eq!(settings.endpoint, xitekit_core::auth::PROFILE_TWO_FACTOR);
         let reset = flow.reset.as_ref().expect("a reset");
+        assert_eq!(reset.url, "/reset-password");
         assert_eq!(reset.endpoint, xitekit_core::auth::RESET);
+        // The guard lets the demo's sign-out through; a case may not ask for more.
+        for path in &flow.exempt {
+            assert!(
+                ["/logout", xitekit_core::auth::LOGOUT].contains(&path.as_str()),
+                "exempt path {path} is not configured in the demo"
+            );
+        }
         assert_eq!(reset.ends_at, "login");
         assert_eq!(flow.home, "/dashboard");
         crate::app_with(Some(crate::DemoOptions {
+            // The cases never ask to remember a device; the challenge page then offers no
+            // checkbox, as D91's model assumes.
             remember_device: false,
             two_factor_limits: Some(flow.limits()),
             ..crate::DemoOptions::default()
@@ -81,6 +91,8 @@ impl CaseBackend for Demo {
         Ok(())
     }
 
+    /// Passes the challenge with the code of the clock's step, which becomes the actor's last
+    /// accepted step (no case that starts signed in submits a TOTP code later).
     async fn sign_in(&self, app: &Application, actor: &CaseActor) -> Vec<TestResponse> {
         let login = json_post(
             app,
@@ -106,6 +118,11 @@ impl CaseBackend for Demo {
         .await;
         passed.assert_ok();
         vec![login, passed]
+    }
+
+    /// laravel-rust's `Authenticate` redirects a guest to an absolute same-origin URL.
+    fn origin(&self) -> Option<&str> {
+        Some("http://localhost")
     }
 
     fn validate(&self, schema: &str, body: &Value) -> Result<(), String> {

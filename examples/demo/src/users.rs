@@ -97,6 +97,10 @@ impl DemoUsers {
         password: &str,
         reset_token: Option<&str>,
     ) -> laravel::Result<()> {
+        assert!(
+            RECORDS.iter().all(|record| record.id != id),
+            "a provisioned user would be shadowed by demo user {id}"
+        );
         let hash = hash::make(password).await?;
         let token = match reset_token {
             Some(token) => Some(hash::make(token).await?),
@@ -127,13 +131,15 @@ impl DemoUsers {
         Ok(())
     }
 
-    /// The user `token` resets the password of, for `email`; the token is spent.
+    /// The user `token` resets the password of, for `email`; the token is spent, once even
+    /// under concurrent requests. A miss costs one hash check as well.
     pub async fn take_reset_token(
         &self,
         email: &str,
         token: &str,
     ) -> laravel::Result<Option<User>> {
         let Some(user) = self.find_for_login(email).await? else {
+            let _ = hash::check(token, self.dummy_hash().await?).await;
             return Ok(None);
         };
         let stored = self
@@ -144,16 +150,25 @@ impl DemoUsers {
             .find(|(id, _)| *id == user.id)
             .map(|(_, hash)| hash.clone());
         let Some(stored) = stored else {
+            let _ = hash::check(token, self.dummy_hash().await?).await;
             return Ok(None);
         };
         if !hash::check(token, &stored).await {
             return Ok(None);
         }
-        self.reset_tokens
+        let mut tokens = self
+            .reset_tokens
             .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .retain(|(id, _)| *id != user.id);
-        Ok(Some(user))
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let before = tokens.len();
+        tokens.retain(|(id, hash)| !(*id == user.id && hash == &stored));
+        Ok((tokens.len() < before).then_some(user))
+    }
+
+    async fn dummy_hash(&self) -> laravel::Result<&PasswordHash> {
+        self.initial
+            .get_or_try_init(|| hash::make(DEMO_PASSWORD))
+            .await
     }
 
     fn provisioned(&self, matches: impl Fn(&User) -> bool) -> Option<User> {

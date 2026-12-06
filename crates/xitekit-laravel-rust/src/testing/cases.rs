@@ -30,6 +30,11 @@
 //!         // the login and challenge answers of a session that passed the second factor
 //! #       unimplemented!()
 //!     }
+//!
+//!     fn validate(&self, schema: &str, body: &serde_json::Value) -> Result<(), String> {
+//!         // the spec's JSON Schema at the pinned version
+//! #       Ok(())
+//!     }
 //! }
 //!
 //! # async fn test() {
@@ -44,7 +49,11 @@
 //! step with `headers` sends exactly those (plus `X-Inertia-Version` on an Inertia `GET`); a
 //! `GET` that expects `302` may get `303`; an `auth.schema.json#/$defs/response` answer compares
 //! only `redirect`; `ignore` pointers must exist and are left out of the comparison; `has`
-//! pointers must exist. Every credential of the actor, the TOTP secret, its recovery codes and
+//! pointers must exist; a step without `body` follows the empty-or-`{message}` rules by status.
+//! `Location` is compared exactly unless the backend names its own [`CaseBackend::origin`], and
+//! a `validation-error` body's top-level `message` (laravel-rust always adds it) is not compared
+//! when the case has none. Malformed cases (no steps, no actors, ids that differ between the
+//! request and the expected steps, a key the runner does not support) panic. Every credential of the actor, the TOTP secret, its recovery codes and
 //! every submitted secret value are leak values of every step; the case's `leaks` add their
 //! values on their `steps`.
 
@@ -61,6 +70,7 @@ use crate::two_factor::TwoFactorLimits;
 
 /// A page and the endpoint its form posts to.
 #[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub struct FlowPage {
     /// The page URL.
@@ -71,7 +81,7 @@ pub struct FlowPage {
 
 /// The reset flow: page, endpoint and where a successful reset ends (`login` or `challenge`).
 #[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[non_exhaustive]
 pub struct ResetFlow {
     /// The page URL.
@@ -89,7 +99,7 @@ fn login() -> String {
 
 /// The per-actor throttle of a case.
 #[derive(Debug, Clone, Copy, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[non_exhaustive]
 pub struct FlowThrottle {
     /// Failed codes per window that lock the actor's checks.
@@ -100,7 +110,7 @@ pub struct FlowThrottle {
 
 /// `input.json` `auth` (D91 item 4): the flow a backend is configured with.
 #[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[non_exhaustive]
 pub struct AuthFlow {
     /// The login page and endpoint.
@@ -145,7 +155,7 @@ impl AuthFlow {
 
 /// A confirmed second factor of a case actor.
 #[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[non_exhaustive]
 pub struct CaseTwoFactor {
     /// The TOTP secret in base32.
@@ -258,9 +268,22 @@ impl AuthCase {
         let steps = read(&dir.join("request.json"))["steps"]
             .as_array()
             .cloned()
-            .unwrap_or_default();
+            .unwrap_or_else(|| panic!("{}: request.json has no steps", dir.display()));
+        assert!(!steps.is_empty(), "{}: no steps", dir.display());
+        for step in &steps {
+            assert!(
+                step["id"].as_str().is_some_and(|id| !id.is_empty()),
+                "{}: a step without id",
+                dir.display()
+            );
+        }
+        let id = case["id"]
+            .as_str()
+            .filter(|id| !id.is_empty())
+            .unwrap_or_else(|| panic!("{}: case.json has no id", dir.display()))
+            .to_owned();
         Self {
-            id: case["id"].as_str().unwrap_or_default().to_owned(),
+            id,
             dir,
             case,
             actors,
@@ -291,10 +314,12 @@ impl AuthCase {
     /// The actors the case runs, in `case.json` order.
     #[must_use]
     pub fn case_actors(&self) -> Vec<&CaseActor> {
-        self.case["actors"]
+        let names = self.case["actors"]
             .as_array()
-            .into_iter()
-            .flatten()
+            .filter(|names| !names.is_empty())
+            .unwrap_or_else(|| panic!("{}: case.json names no actors", self.id));
+        names
+            .iter()
             .filter_map(Value::as_str)
             .map(|name| {
                 self.actors
@@ -326,11 +351,17 @@ pub trait CaseBackend {
     ) -> impl Future<Output = Vec<TestResponse>>;
 
     /// Validate `body` against `schema` (`page.schema.json`, `validation-error.schema.json`,
-    /// `auth.schema.json#/$defs/response` ...). The default checks nothing; a backend with the
-    /// spec's schemas at hand checks them here.
-    fn validate(&self, schema: &str, body: &Value) -> Result<(), String> {
-        let _ = (schema, body);
-        Ok(())
+    /// `auth.schema.json#/$defs/response` ...) with the spec's schemas at the pinned version.
+    ///
+    /// # Errors
+    ///
+    /// The schema errors, as text.
+    fn validate(&self, schema: &str, body: &Value) -> Result<(), String>;
+
+    /// The test server's own origin (`http://localhost`), when the application answers some
+    /// redirects with an absolute same-origin `Location`; `None` compares `Location` exactly.
+    fn origin(&self) -> Option<&str> {
+        None
     }
 }
 
@@ -467,13 +498,31 @@ fn build(app: &Application, step: &Value, jar: &Jar) -> TestRequest {
     request
 }
 
-/// `Location` without the test server's own origin (`http://localhost/login` is `/login`).
-fn same_origin_path(location: &str) -> &str {
-    ["http://localhost", "https://localhost"]
-        .iter()
-        .find_map(|origin| location.strip_prefix(origin))
+/// `Location` without the backend's own `origin` (`http://localhost/login` is `/login`).
+fn same_origin_path<'a>(origin: Option<&str>, location: &'a str) -> &'a str {
+    origin
+        .and_then(|origin| location.strip_prefix(origin))
         .filter(|path| path.starts_with('/'))
         .unwrap_or(location)
+}
+
+/// The body rules of a step without `body` (`docs/fixtures.md`): a redirect has none; a 400,
+/// 403 or 404 has none or exactly `{message}`; a 429 has exactly `{message}`.
+fn bare_body_problem(id: &str, status: u16, text: &str) -> Option<String> {
+    let message_only = || {
+        serde_json::from_str::<Value>(text).is_ok_and(|body| {
+            body.as_object().is_some_and(|map| {
+                map.len() == 1 && map.get("message").is_some_and(Value::is_string)
+            })
+        })
+    };
+    let fine = match status {
+        301..=303 | 307 | 308 | 204 => text.is_empty(),
+        400 | 403 | 404 => text.is_empty() || message_only(),
+        429 => message_only(),
+        _ => true,
+    };
+    (!fine).then(|| format!("{id}: a {status} answers {text}"))
 }
 
 /// Remove the value at `pointer`; `false` when there is none.
@@ -514,7 +563,10 @@ fn check_step(
         return problems;
     }
     if let Some(location) = expected.get("location").and_then(Value::as_str)
-        && response.header("location").map(same_origin_path) != Some(location)
+        && response
+            .header("location")
+            .map(|found| same_origin_path(backend.origin(), found))
+            != Some(location)
     {
         problems.push(format!(
             "{id}: location {:?}, expected {location}",
@@ -534,9 +586,24 @@ fn check_step(
             ));
         }
     }
+    for key in expected
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(key, _)| key)
+    {
+        assert!(
+            [
+                "id", "status", "location", "headers", "schema", "body", "ignore", "has"
+            ]
+            .contains(&key.as_str()),
+            "{id}: the runner does not support `{key}`"
+        );
+    }
     let schema = expected["schema"].as_str();
     let has = expected.get("has").and_then(Value::as_array);
     if schema.is_none() && expected.get("body").is_none() && has.is_none() {
+        problems.extend(bare_body_problem(id, status, &response.text()));
         return problems;
     }
     let Ok(actual) = serde_json::from_str::<Value>(&response.text()) else {
@@ -581,7 +648,7 @@ fn check_step(
             }
             // Laravel's 422 also carries `message` (the first error), which
             // `validation-error.schema.json` allows; it is not compared when the case has none.
-            if status == 422
+            if schema == Some("validation-error.schema.json")
                 && body.get("message").is_none()
                 && let Some(map) = actual.as_object_mut()
             {
@@ -619,6 +686,13 @@ async fn run_actor(backend: &impl CaseBackend, case: &AuthCase, actor: &CaseActo
         .as_array()
         .cloned()
         .unwrap_or_default();
+    let request_ids: Vec<&Value> = case.steps.iter().map(|step| &step["id"]).collect();
+    let expected_ids: Vec<&Value> = expected.iter().map(|step| &step["id"]).collect();
+    assert_eq!(
+        request_ids, expected_ids,
+        "{}: the request and expected steps differ",
+        case.id
+    );
     let app = backend.application(case);
     let clock = case.clock();
     app.travel_to(clock);
@@ -661,6 +735,7 @@ async fn run_actor(backend: &impl CaseBackend, case: &AuthCase, actor: &CaseActo
         })
         .collect();
     let mut problems = Vec::new();
+    let mut last_at = 0;
     for step in &case.steps {
         let id = step["id"].as_str().unwrap_or_default();
         let Some(expected) = expected.iter().find(|expected| expected["id"] == id) else {
@@ -668,6 +743,8 @@ async fn run_actor(backend: &impl CaseBackend, case: &AuthCase, actor: &CaseActo
             continue;
         };
         if let Some(at) = step["at"].as_i64() {
+            assert!(at >= last_at, "{}: {id} goes back in time", case.id);
+            last_at = at;
             let time = clock
                 .checked_add(laravel::time::SignedDuration::from_secs(at))
                 .expect("a step time");
@@ -740,16 +817,33 @@ mod tests {
 
     #[test]
     fn only_the_test_origin_is_dropped_from_a_location() {
-        assert_eq!(same_origin_path("http://localhost/login"), "/login");
-        assert_eq!(same_origin_path("/login"), "/login");
+        let origin = Some("http://localhost");
+        assert_eq!(same_origin_path(origin, "http://localhost/login"), "/login");
+        assert_eq!(same_origin_path(origin, "/login"), "/login");
         assert_eq!(
-            same_origin_path("https://evil.example/login"),
+            same_origin_path(None, "http://localhost/login"),
+            "http://localhost/login"
+        );
+        assert_eq!(
+            same_origin_path(origin, "https://evil.example/login"),
             "https://evil.example/login"
         );
         assert_eq!(
-            same_origin_path("http://localhost.evil/x"),
+            same_origin_path(origin, "http://localhost.evil/x"),
             "http://localhost.evil/x"
         );
+    }
+
+    #[test]
+    fn bare_answers_carry_no_payload() {
+        assert_eq!(bare_body_problem("a", 403, ""), None);
+        assert_eq!(bare_body_problem("a", 403, r#"{"message":"No."}"#), None);
+        assert!(bare_body_problem("a", 403, r#"{"setup":{"secret":"X"}}"#).is_some());
+        assert!(bare_body_problem("a", 403, r#"{"message":"No.","codes":[]}"#).is_some());
+        assert!(bare_body_problem("a", 429, "").is_some());
+        assert_eq!(bare_body_problem("a", 429, r#"{"message":"Wait."}"#), None);
+        assert!(bare_body_problem("a", 303, "x").is_some());
+        assert_eq!(bare_body_problem("a", 302, ""), None);
     }
 
     #[test]

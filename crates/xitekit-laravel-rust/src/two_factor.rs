@@ -77,6 +77,7 @@ pub const LOCKOUT_MEMORY_SECONDS: i64 = 24 * 60 * 60;
 /// [`CHALLENGE_ATTEMPTS`], [`ACTOR_ATTEMPTS`] per [`ACTOR_WINDOW_SECONDS`]). An application may
 /// tighten them ([`TwoFactor::limits`]); the D91 cases set them from `input.json` `auth`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct TwoFactorLimits {
     /// How long a challenge or a pending setup lives, at most [`CHALLENGE_SECONDS`].
     pub lifetime_seconds: i64,
@@ -1823,7 +1824,7 @@ fn lockout_seconds(limits: &TwoFactorLimits, level: i64) -> i64 {
 }
 
 /// Count one second-factor attempt of `actor` before it is evaluated, so parallel requests
-/// never get more than [`ACTOR_ATTEMPTS`] evaluations a window. `Some(seconds)` when the actor
+/// never get more than `limits.max_failures` evaluations a window. `Some(seconds)` when the actor
 /// is locked: the attempt is neither evaluated nor counted.
 async fn reserve_attempt(limits: &TwoFactorLimits, actor: &str) -> laravel::Result<Option<u64>> {
     let now = now_seconds();
@@ -1855,7 +1856,7 @@ fn seconds_until(until: i64, now: i64) -> u64 {
     u64::try_from((until - now).max(1)).unwrap_or(1)
 }
 
-/// After a failed code: count it toward the escalation; every [`ACTOR_ATTEMPTS`]th failure
+/// After a failed code: count it toward the escalation; every `limits.max_failures`th failure
 /// within [`LOCKOUT_MEMORY_SECONDS`] of the previous one locks the actor's checks for
 /// [`lockout_seconds`] of the next level. `true` for the one failure that caused a lockout
 /// (the increment is atomic, so parallel failures cannot both see it).

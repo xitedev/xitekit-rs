@@ -1380,9 +1380,11 @@ through `TwoFactorStore::enable`.
   The runner moves the application clock to each step's `at`, drops session cookies on
   `restart`, sends the D24/D48 headers, and checks status, `Location`, headers, bodies after
   `ignore`, `has` and the leak values (every credential, secret, recovery code and submitted
-  code). Two leniencies, both laravel-rust's answers: a same-origin absolute `Location`
-  (`http://localhost/login`) counts as its path, and a 422's top-level `message` is not
-  compared when the case has none. The demo passes all seven (`examples/demo/src/tests_cases.rs`).
+  code), and the empty-or-`{message}` rule of steps without a body; `validate` (the spec's
+  schemas) is required. Two leniencies, both laravel-rust's answers: with
+  `CaseBackend::origin`, a same-origin absolute `Location` (`http://localhost/login`) counts as
+  its path, and a `validation-error` body's top-level `message` is not compared when the case
+  has none. The demo passes all seven (`examples/demo/src/tests_cases.rs`).
 
 ### App chrome, palette search and generators (D79–D90)
 
