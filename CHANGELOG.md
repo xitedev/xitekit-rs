@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Added: spec 0.6.0-alpha.14, D92 widget reorder (XIT-192, RS-27)
+
+- Repinned to spec `0.6.0-alpha.14` (`8ec30ce`); `SPEC_VERSION` follows.
+- `TableFeatures::reorder` and `TableFeatures::reorder_for(&table, order_column)`: sent only when
+  the table has `sortableRows`, a drag handle, the order column (ascending) or no default sort,
+  and no filter default; `Table::reorder_problem` says why not.
+- `Column::drag_handle`.
+- An embedded table widget with `reorder` fails to serialize.
+
 ### Added: spec 0.6.0-alpha.13, D91 sign-in case runner (XIT-190, RS-26)
 
 - Repinned to spec `0.6.0-alpha.13` (`4bc859d`); `SPEC_VERSION` follows.

@@ -675,6 +675,11 @@ impl Column {
         Self::new(ColumnType::Actions, name)
     }
 
+    /// `drag_handle` column: the handle of row reordering (`sortableRows`, D34; widgets D92).
+    pub fn drag_handle(name: impl Into<String>) -> Self {
+        Self::new(ColumnType::DragHandle, name)
+    }
+
     /// `checkbox` column (row selection).
     pub fn checkbox(name: impl Into<String>) -> Self {
         Self::new(ColumnType::Checkbox, name)

@@ -381,6 +381,42 @@ impl Table {
         self
     }
 
+    /// D92 item 2, the part a table declares: why a lazy widget of this table may not offer
+    /// reordering by `order_column`, or `None` when it may. The table needs `sortableRows`, a
+    /// `drag_handle` column, a default order that is `order_column` ascending (or none, when the
+    /// query falls back to it), and no filter `default` (a default filter keeps reordering off on
+    /// load, D92 item 3).
+    #[must_use]
+    pub fn reorder_problem(&self, order_column: &str) -> Option<String> {
+        if self.sortable_rows != Some(true) {
+            return Some("the table has no sortableRows".into());
+        }
+        if !self
+            .columns
+            .iter()
+            .any(|column| column.column_type == crate::column::ColumnType::DragHandle)
+        {
+            return Some("the table has no drag_handle column".into());
+        }
+        if let Some(default) = self.sort.as_ref().and_then(|sort| sort.default.as_deref())
+            && !default.is_empty()
+            && default != order_column
+        {
+            return Some(format!(
+                "the default order `{default}` is not `{order_column}` ascending"
+            ));
+        }
+        if self
+            .filters
+            .iter()
+            .flatten()
+            .any(|filter| filter.default.is_some())
+        {
+            return Some("a filter has a default".into());
+        }
+        None
+    }
+
     /// Rows can be selected (`selectable: true`): the table has a selection target
     /// (`{endpoint}/selection`, see the adapter's `selection_request`), as it has with any bulk
     /// action.
