@@ -23,7 +23,7 @@ renderer-side), and the repin onto 0.5.0-alpha.10 (XIT-116: D66 `lockedState` to
 and checked by the adapter, D67 `model.version` lock with `SaveRequest` and `ConflictResponse`;
 D65 is renderer-side), and the breaking repin onto 0.6.0-alpha.0 (XIT-117, D68: in-app
 links, menu `external`, decimal field bounds, `errors` on every partial reload), and RS-9
-uploads on spec 0.6.0-alpha.1 (XIT-124, D69), the spatie bridges RS-10..RS-12 (XIT-130, XIT-131, XIT-133, XIT-134), and the repin onto 0.6.0-alpha.2 (XIT-141, D70 live validation with `key`, D71 translatable values per type). RS-8 is complete. Re-read `origin/main` and the pinned vendor before starting.
+uploads on spec 0.6.0-alpha.1 (XIT-124, D69), the spatie bridges RS-10..RS-12 (XIT-130, XIT-131, XIT-133, XIT-134), the repin onto 0.6.0-alpha.2 (XIT-141, D70 live validation with `key`, D71 translatable values per type), and server-side data scoping RS-17 (XIT-158: `Scope`, `Reached`, `OptionsScope`, `options_answer`, `selected`; see `docs/security.md`). RS-8 is complete. Re-read `origin/main` and the pinned vendor before starting.
 
 ## How to run a task
 
@@ -88,7 +88,8 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-14 | Secure builder defaults: secrets never in props, history encryption, security headers | P0 | None (renderer side done in vue XIT-150) | Done (XIT-154) |
 | RS-15 | Breadcrumbs registry in the style of PHP `tabuna/breadcrumbs` | P1 | None | Done (XIT-155) |
 | RS-16 | Catch-up repin to spec 0.6.0-alpha.6: D72 history widgets, D73 child forms, D74 security rules, D75 menu badges | P1 | Spec D72–D75 | Done (XIT-156) |
-| RS-17 | Server-side data scoping: audit and core guards for what reaches the JSON | P0 | None | Now (XIT-158) |
+| RS-17 | Server-side data scoping: audit and core guards for what reaches the JSON | P0 | None | Done (XIT-158) |
+| RS-18 | `ModelOptions`: a customisable, scoped options source over a model (search, multiple, nested-set and `parent_id` trees, labels) | P1 | RS-17 | Now (XIT-162) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.
 
@@ -591,7 +592,7 @@ them in D72–D75; one catch-up repin brings all four (batch policy).
 
 - **Priority:** P0. **Dependencies:** none (builds on RS-14 and RS-16). **Breaking:** yes,
   because adapter helpers return scoped types instead of raw client keys.
-- **Status:** Open (XIT-158).
+- **Status:** Done (XIT-158: #31, #32).
 
 ### Context
 
@@ -712,3 +713,274 @@ A downstream app adopting this must still:
 - scope uniqueness rules and notification content;
 - check custom page props, which the core does not see;
 - add the same two-actor denial tests to its own feature tests for every resource.
+
+---
+
+## RS-18 — `ModelOptions`: a customisable, scoped options source over a model (XIT-162)
+
+- **Priority:** P1. **Dependencies:** RS-17 (XIT-158, `main` 441bb36). **Breaking:** no
+  (additive; `OptionsScope` stays the contract, `ModelOptions` is one implementation of it).
+- **Status:** Open (XIT-162).
+
+### Context
+
+Owner, 2026-12-06: a model select with search, nested set, multiple and so on, and under all of
+it a customisable application API. The renderer side is done in xitekit-vue XIT-160 (chips for
+`multiple`, tree connectors drawn from `depth`, depth capped at 8 when drawn; pages are appended
+without deduping by value).
+
+Today every application writes each `async_select` source by hand: an `OptionsScope` with
+`options` (search, limit, cursor, `dependsOn` values) and `labels` (the stored value). RS-17
+made that contract safe, but each hand-written copy is a chance to forget the tenant filter,
+escape a `LIKE` wrongly, page without a stable order, or label a foreign key. This task adds
+one builder that writes the query once, with the actor's scope as a required input, and stays
+open to per-source customisation through closures.
+
+What exists and must be reused, not duplicated:
+- `xitekit_core::OptionsScope` (`options`, `labels`), `options()` (empty items for an invalid
+  dependency value, never a `422`; cut to `limit` ≤ 100), `selected()` (labels only for values
+  the scope lists, ≤ `MAX_SELECTED`, typed values only), `Selected` as the only way to fill
+  `Field::selected`;
+- `xitekit_laravel_rust::{field_options, filter_options, options_answer, selected}`;
+- `OptionsRequest` (bounded `search`, `limit`, `cursor` ≤ 512, `values[name]` per D58);
+- `SelectOption` with `description`, `disabled`, `depth`, `icon`, `color`; `Field` `tree`,
+  `multiple`, `limit`, `min_input_length`; the core's secret-looking-name check for columns;
+- laravel-rust 0.2 query builder (`docs/queries.md`, `docs/models.md` in the installed crate):
+  bound values, `contains` / `starts_with` with `%` and `_` escaped, subqueries, `db::raw!`
+  with bound values.
+
+### Scope
+
+1. **`ModelOptions`** in `xitekit-laravel-rust` (module `options`), implementing `OptionsScope`
+   so it plugs into `options_answer` and `selected` unchanged. Read the installed laravel-rust
+   docs first and choose the base type: a typed model query if the model API allows a generic
+   builder, else a `db::table` query. Record the choice in the PR. Names below are a proposal;
+   keep the semantics.
+   - **Constructors.** Only two: `ModelOptions::scoped(|| Query)` and
+     `ModelOptions::unscoped(table)`. The `scoped` closure is built from the actor alone (tenant,
+     owner, soft-deleted rows out, ability-specific filters) and takes **no request**, so the
+     options and the labels always share one scope (`OptionsScope::labels` has no request).
+     `unscoped` is the explicit, greppable opt-out for global reference data, documented as
+     "every actor sees every row".
+   - `value(column, ValueType::{Int, Str})`: the option value, default the primary key as
+     `Int`. The column must be unique and non-null within the scope (the primary key, or a
+     unique code). Values of the other JSON type are dropped before any query (`10` is not
+     `"10"`, as `selected()` already says), and `options` and `labels` emit the same type. An
+     integer outside the safe range skips the row (logged), never fails the page.
+   - `label(column)` or `label_with(|row| String)`; `description(column)` or
+     `description_with(..)`; optional `icon_with`, `color_with`, `disabled_when(|row| bool)`.
+     A null or empty label falls back to the value as text; a label or description is cut at
+     255 characters.
+   - **Search follows the spec's SearchSpec** (`search.schema.json`, `hybrid` mode subset),
+     given explicitly: `search_spec(&SearchSpec)` (the handler passes the `search` of the field
+     that `field_options` returned; the test helper asserts the source's spec equals the
+     field's), else `search(..)` on the builder (filters have no SearchSpec). Pipeline:
+     control characters to spaces and trim (already done by `OptionsRequest::parse`), then
+     `min_search`, then `minLength` in code points, then tokenize. `enabled: false` ignores the
+     term (no constraint). Rules: the term is tokenized on White_Space, every token must match (AND), columns are
+     OR-ed; `fields` use the per-field strategy `like` (default) or `prefix`, `exact` columns
+     compare with `=` (for an `Int` column a token that does not parse matches nothing);
+     `LOWER(column) LIKE ? ESCAPE '\'` through `db::raw!` on validated identifiers, the token
+     escaped (`%`, `_`, `\` literal) and lowercased in Rust (Unicode); the per-driver rule for
+     Unicode `LOWER` is in xitekit-spec `docs/decisions.md` at the pinned tag (on sqlite record
+     what the tests can show). `strategy: full_text` falls back to `like` for now.
+     A term shorter than `minLength` adds no constraint (spec). `strict`, `exact` mode,
+     `relations`, `splitByComma`, `keyExact`, normalizers and `search[key]=` are a follow-up;
+     listed under Spec check. The term comes only from `OptionsRequest::search`. Optional
+     `search_with(|query, term| query)` for a custom condition built from bound values.
+   - `min_search(n)`: a server guard distinct from `minLength`: a non-empty term shorter than
+     `n` answers empty items, whatever the client's `min_input_length`.
+   - `order(column, direction)`, repeatable; the default is the `label(column)` column, or the
+     value when only `label_with` is set. The value column is always appended as the
+     tie-breaker.
+   - `depends_on(name, |query, value| Option<Query>)`: maps one `dependsOn` value (read with
+     `OptionsRequest::value` / `list` / `flag`) to a condition; `None` means the value is
+     rejected and the answer is empty items (D58). A missing or empty value also answers empty
+     items unless the dependency is marked `.optional()` (then no condition). Names the field
+     does not depend on are ignored. The dependency value is a client key, so it must be
+     scoped too: `depends_on_scoped(name, column, &parent)` takes the parent `ModelOptions`
+     (its scope, value column and `ValueType`) and adds
+     `column IN (parent.scoped().filter(parent.value = ?).select(parent.value))`. The value is
+     typed before binding (wrong type: empty items); a list value (`values[name][]`) binds as
+     `IN (..)` after the same typing; missing, empty and `.optional()` behave as for
+     `depends_on`. A foreign parent id gives empty items even on an `unscoped` or wider child
+     table. The free-form
+     closure is for values that are not keys (a flag, an enum) and is documented as such.
+   - `exclude(values)`: values never offered (the record being edited, so it cannot pick
+     itself). The values come from the server (a `Reached` record), never from the options
+     request. `exclude` does not affect labels: a stored value that is excluded still gets its
+     label (the one stated exception to "a label only for a value the actor could pick").
+   - `tree(..)`: item 3.
+   - Column names are validated when the builder is built: plain identifiers only
+     (`^[a-z_][a-z0-9_]*$`, optionally `table.column`), and the core's secret-looking-name
+     check applies to label, description, search and order columns, with an explicit opt-out
+     as in the core.
+2. **Paging.** The cursor is an **offset** into the ordered sequence, written as a decimal
+   string matching `^(0|[1-9][0-9]{0,5})$` (short, carries no row data, no scope, no tenant
+   id). Anything else, or a value above `MAX_OPTIONS_OFFSET` (proposal 5000), is the first
+   page (D42). Every page reads at most `limit + 1` rows to decide `hasMore`; the next cursor
+   is `offset + rows read` (the limit, not the items emitted, since skipped rows still count).
+   If that next offset would pass `MAX_OPTIONS_OFFSET`, the answer is `hasMore: false,
+   cursor: null`, so the server never issues a cursor it would read as the first page. Rows
+   past the cap are reachable only by search; the docs say so. The
+   offset is applied inside the scoped query, so a forged or replayed cursor (another actor,
+   another search, other dependency values) only moves the position within the actor's own
+   rows. The offset strictly increases, so a changed table between pages can repeat or skip a
+   row but never loops. Keyset paging over the order values was rejected: laravel-rust's
+   `cursor_paginate` re-reads the raw request `cursor` when given `None`, puts the order values
+   in clear base64 (leaking columns that are not sent) and overflows 512 characters on long
+   labels.
+3. **Trees: nested set only in this task.** `tree(NestedSet { table, lft, rgt, scope:
+   [columns] })`; `table` names the table for the aliased copies (or the model type gives it).
+   Tree scope columns must be non-null (the test helper checks the schema or a sample), since
+   "same tree" compares with `=`.
+   An adjacency list (`parent_id`) needs a recursive CTE that laravel-rust 0.2 does not build,
+   or a bounded in-memory tree; it is a follow-up task (with cycle handling).
+   - The field must be built with `tree: true`; a test helper asserts that a tree source sits
+     on a tree field, and that the field's `dependsOn` names equal the source's `depends_on`
+     names.
+   - Order: the tree scope columns, then `lft`, then the value. `order(..)` is not allowed
+     with a tree.
+   - The scope reaches every copy of the table: correlated subqueries (the descendant
+     `EXISTS`, the depth count, the label path) use aliased copies and apply the scope as
+     `value IN (scoped().select(value))`, never by re-using the closure's unaliased columns.
+   - `depth` is the number of the row's **in-scope** ancestors (rows with `lft < row.lft` and
+     `rgt > row.rgt` in the same tree, inside the scope). So the nearest in-scope ancestor is
+     the visible parent, and the actor's visible roots are `0` even when the scope starts
+     inside a bigger tree or skips a level. `depth_column(col)` is an explicit opt-in to read a
+     stored depth instead, documented as wrong for scopes that start inside a tree. Depth is
+     clamped at `MAX_TREE_DEPTH` (proposal 32), never used to drop rows.
+   - **Match.** A row matches when it passes the search, every `depends_on` condition and
+     `exclude`. Without a search, every row passes the search. The match set is built once on
+     the plain table, `M = scoped + search + depends_on + exclude`, and every subquery uses
+     `d.value IN (M.select(value))`, never the closures against an aliased copy (a qualified
+     column in a closure would bind to the outer row). The same set gives each row's "is
+     itself a match" flag.
+   - **Search on a tree.** The answer is the pre-order sequence of in-scope rows that match
+     **or** have a matching in-scope descendant (an `EXISTS` on an aliased copy with
+     `lft BETWEEN row.lft AND row.rgt`). Paging is over that one sequence, so with an unchanged
+     tree an ancestor is sent exactly once, before its first matching descendant, never
+     repeated on a later page. `limit` counts every row, ancestors included.
+   - **Context ancestors** (shown only because a descendant matches): ordinary options by
+     default (a nested-set select usually lets you pick a parent); `ancestors(Context::Disabled)`
+     sends them as `disabled: true`. A context ancestor that fails `depends_on` or `exclude` is
+     always `disabled: true`. An out-of-scope ancestor is never sent.
+   - `exclude_subtree(value)`: drop a node and all its descendants, for a "parent" picker on the
+     node's own edit form (prevents a cycle). The value comes from a `Reached` record; the save
+     must check it again.
+   - `label_path(separator)`: optional, puts the in-scope ancestor path into `description`, in
+     the options and in the labels, so chips of a `multiple` field stay readable outside the
+     tree. One query for the whole page or label set; bounded by `MAX_TREE_DEPTH` and the
+     255-character cut.
+   - Index advice in the docs: (tree scope columns, `lft`) and (tree scope columns, `rgt`).
+4. **Labels.** `labels(values)` uses the scoped base query with `value IN (..)` (bound, typed per
+   item 1), at most the values `selected()` passes. It applies no `depends_on`, no search, no
+   `exclude`, and gets no request. It sends no `depth`; it does apply `disabled_when` and
+   `label_path`. A value outside the scope or that names nothing gets no label (RS-17;
+   `selected()` drops it).
+5. **Authorization.** The ability check stays in the handler, before `options_answer` and
+   before `selected` (as the RS-17 docs say: `field_options` / `filter_options` answer `404`
+   for a field or filter the actor is not sent, then the handler checks its ability, `403`).
+   `ModelOptions` adds no second ability system; the demo and tests show the order, with a
+   denial test.
+6. **Customisation beyond the builder.** `ModelOptions` stays a thin, readable struct. An
+   application that needs more (a join, a union of two sources, a label from another table)
+   passes closures (`scoped`, `search_with`, `depends_on`, `label_with`) or implements
+   `OptionsScope` itself, as today. Document both paths with one example each.
+7. **Filters.** A flat `ModelOptions` serves an async table filter through `filter_options` +
+   `options_answer`. A tree source on a filter is refused by the test helper (filters have no
+   `tree` in the spec); a filter that matches a node's descendants is a follow-up.
+8. **Demo and docs.** In `examples/demo`: a flat `multiple` source with search over two
+   columns and a `dependsOn` value, and a nested-set category tree with search, `label_path`
+   and `exclude_subtree` on the category's own edit form. README "Model options" section; a
+   `docs/security.md` row for `ModelOptions`; CHANGELOG entry.
+
+### Spec check (0.6.0-alpha.6)
+
+Nothing blocks this task; the wire already has `tree` on `async_select`, `depth` (≥ 0) on
+options and `disabled`. Gaps to raise with the spec owner, not to fix here:
+- The order of tree options is not stated. This task sends pre-order with `depth`, which is
+  what the renderer draws. Proposal: say so in the options contract.
+- Search: this task implements the `hybrid` subset of SearchSpec (tokens, `like` / `prefix`,
+  `exact` columns, `minLength`); `strict`, `exact` mode, `relations`, `splitByComma`,
+  `keyExact`, normalizers and `search[key]=` on options are a follow-up. A field whose
+  SearchSpec uses them is refused by the test helper until then.
+- There is no way to mark a context ancestor as "not a match" other than `disabled`. Proposal
+  (additive, optional): an option flag such as `context: true` that a renderer may style.
+- The contract does not say that a value is sent at most once across the pages of one search.
+  This task guarantees it for an unchanged table. Proposal: state it as a server rule, with
+  that limit.
+- `depth` has no maximum; the renderer caps drawing at 8. This task clamps at
+  `MAX_TREE_DEPTH`.
+- Filters (`filter.schema.json`) have no `tree`, so a tree filter source cannot be drawn as a
+  tree.
+
+### Security
+
+- **Fail closed on scope.** Only the two constructors exist (`scoped`, `unscoped`). Every query
+  `ModelOptions` runs (page, tree `EXISTS`, depth count, label path, labels) applies the scope,
+  subqueries included, through aliased copies. The scope closure never sees the request.
+- **No SQL from the request.** The search term, the cursor and the `dependsOn` values are bound
+  values only, typed before binding. Column names come from the application at build time and
+  are validated as plain identifiers; `db::raw!` only with bound values, `AssertSqlSafe` only
+  on those validated identifiers. Every `LIKE` is `LOWER(column) LIKE ? ESCAPE '\'` with the
+  token escaped in Rust.
+- **Bounded work.** `limit` ≤ 100 (the core cut stays), `limit + 1` rows per query, offset ≤
+  `MAX_OPTIONS_OFFSET`, `search` ≤ 255 characters, `min_search`, `MAX_TREE_DEPTH`, labels ≤
+  `MAX_SELECTED`, cursor ≤ 512 and short by construction. Document the indexes and that the
+  options route sits behind the application's throttle (D50 `429` shape).
+- **No oracle.** An out-of-scope value or dependency answers exactly as one that names nothing
+  (empty items; no label); key dependencies go through `depends_on_scoped`. The cursor holds no row data. Document that a searchable column the
+  actor cannot see (an email, a note) is a value oracle and must not be a search column for
+  such actors; secret-looking search and order columns are refused without the opt-out.
+- **Only declared data leaves.** The answer carries only value, label, description, disabled,
+  depth, icon and color from declared columns or closures; never a whole row.
+- **Writes still check.** Options are a hint. Document that the save reaches the chosen
+  value(s) through the same scope (`reach` / `reach_all`) and re-checks `exclude_subtree`.
+- Fable security review of the diff, with this brief, before merge.
+
+### Acceptance
+
+- `ModelOptions` implements `OptionsScope`; `options_answer` and `selected` work with it
+  unchanged.
+- Tests (sqlite in the adapter tests, as the spatie bridges do):
+  - builder: bad identifiers and secret-looking columns refused; `unscoped` path;
+  - flat search: tokens ANDed, `like` / `prefix` / `exact`, `%`, `_` and `\` literal,
+    case-insensitive (ASCII on sqlite; Cyrillic where the driver allows), `minLength` adds no
+    constraint, `min_search` answers empty, an `Int` `exact` search with a non-numeric token,
+    a SearchSpec from `Field::search`;
+  - value typing: wrong-type values dropped before the query, same JSON type in options and
+    labels; null or empty label; non-unique value column documented and caught by a debug
+    assertion or a test helper;
+  - paging: stable order with ties, last page of exactly `limit` rows has `hasMore: false`,
+    malformed / huge / replayed cursors (another actor, search or dependency) stay in scope
+    without error, a row deleted between pages causes no loop, the last page before
+    `MAX_OPTIONS_OFFSET` answers `hasMore: false, cursor: null`;
+  - `depends_on`: rejected, missing and empty values answer empty items; `.optional()`;
+    `depends_on_scoped` with a scoped parent and an `unscoped` child: a foreign parent id
+    answers empty items;
+  - labels: `multiple` in value order, duplicates once, foreign and missing values unlabelled,
+    `depends_on` / `exclude` / search not applied;
+  - nested set: pre-order, multi-tree table, in-scope depth with a scope hole, search with
+    ancestors sent once across pages, `limit` counts ancestors, a qualified search column and a
+    `search_with` closure on a tree, ancestors failing
+    `depends_on` disabled, `exclude_subtree`, `label_path`, `ancestors(Context::Disabled)`,
+    depth clamp;
+  - the test helper refuses a tree source on a non-tree field or a filter, and a `dependsOn`
+    mismatch;
+  - authorization order with a denial test;
+  - two-actor denial tests with `assert_no_leak` for every query shape above.
+- Demo sources, README section, `docs/security.md` row, CHANGELOG entry.
+
+### Follow-ups (not this task)
+
+- Adjacency-list trees (`parent_id`): bounded in-memory tree or raw recursive CTE, cycle
+  handling.
+- Full-text search strategy with PostgreSQL / MySQL tests; the rest of SearchSpec on options.
+- Tree filters matching descendants.
+
+### Separately in downstream apps (not this repository)
+
+- Move hand-written option sources onto `ModelOptions` where it fits, keeping the scope per
+  resource.
+- Add the two-actor denial tests for each source.
