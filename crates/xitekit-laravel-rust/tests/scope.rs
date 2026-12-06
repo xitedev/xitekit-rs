@@ -54,7 +54,7 @@ const INVOICES: &[Invoice] = &[
 ];
 
 /// Everything of B's record that must never reach actor A.
-const B_MARKERS: &[&str] = &["Bravo secret invoice", "B-0002", "+380502220002", "0002"];
+const B_MARKERS: &[&str] = &["Bravo secret invoice", "B-0002", "+380502220002"];
 
 /// The key of B's record, and a key that names no record.
 const B_KEY: i64 = 2;
@@ -86,12 +86,18 @@ impl xitekit_core::Scope for TeamInvoices {
             .find(|invoice| invoice.id == id.get() && invoice.team == self.team))
     }
 
-    async fn reach_many(&self, keys: &[Key]) -> laravel::Result<Vec<Option<&'static Invoice>>> {
-        let mut records = Vec::with_capacity(keys.len());
-        for key in keys {
-            records.push(self.reach(key).await?);
-        }
-        Ok(records)
+    /// One "query" in table order, as `WHERE id IN (..) AND team = ?` answers: not the order
+    /// of `keys`, misses left out.
+    async fn reach_many(&self, keys: &[Key]) -> laravel::Result<Vec<(Key, &'static Invoice)>> {
+        assert!(!keys.is_empty(), "never asked for nothing");
+        Ok(INVOICES
+            .iter()
+            .filter(|invoice| invoice.team == self.team)
+            .filter_map(|invoice| {
+                let key = Key::from(invoice.id);
+                keys.contains(&key).then_some((key, invoice))
+            })
+            .collect())
     }
 }
 
@@ -116,6 +122,33 @@ fn form() -> Form {
         .field(Field::text("number"))
 }
 
+/// A scope that reaches every record whatever the key, to show that keys breaking the key
+/// rule never get to a scope.
+struct Everything;
+
+impl xitekit_core::Scope for Everything {
+    type Record = &'static Invoice;
+    type Error = laravel::Error;
+
+    async fn reach(&self, _key: &Key) -> laravel::Result<Option<&'static Invoice>> {
+        Ok(INVOICES.first())
+    }
+}
+
+/// A scope whose database is down; its error text must not reach the client.
+struct Broken;
+
+const SCOPE_ERROR: &str = "connection to tenant-db-7 refused";
+
+impl xitekit_core::Scope for Broken {
+    type Record = ();
+    type Error = laravel::Error;
+
+    async fn reach(&self, _key: &Key) -> laravel::Result<Option<()>> {
+        Err(laravel::Error::msg(SCOPE_ERROR))
+    }
+}
+
 /// Stored selections by team, as the run reads them.
 static SELECTIONS: Mutex<BTreeMap<i64, SelectedRows>> = Mutex::new(BTreeMap::new());
 
@@ -129,6 +162,61 @@ fn routes(route: &mut Router) {
             Ok(Json(
                 json!({"name": invoice.name, "number": invoice.number}),
             ))
+        },
+    );
+    route.get(
+        "/everything/{id}",
+        async |request: Request| -> laravel::Result<Json<Value>> {
+            let invoice = xitekit_laravel_rust::reach_param(&request, "id", &Everything).await?;
+            Ok(Json(json!({"name": invoice.name})))
+        },
+    );
+    route.get(
+        "/broken/{id}",
+        async |request: Request| -> laravel::Result<Json<Value>> {
+            let _ = xitekit_laravel_rust::reach_param(&request, "id", &Broken).await?;
+            Ok(Json(json!({})))
+        },
+    );
+    route.post(
+        "/_xk/table/broken/buttons/{key}",
+        async |Params(key): Params<String>, mut request: Request| -> Result<Answer, Answer> {
+            let table = table();
+            let button = xitekit_laravel_rust::button_request(
+                &mut request,
+                &table,
+                &key,
+                "/invoices",
+                &Broken,
+            )
+            .await?;
+            Ok(button.answer(CommandResponse::new()))
+        },
+    );
+    route.post(
+        "/_xk/invoices/{id}/buttons/{key}",
+        async |Params((_, key)): Params<(String, String)>,
+               mut request: Request|
+               -> Result<Answer, Answer> {
+            let invoice =
+                xitekit_laravel_rust::reach_param(&request, "id", &TeamInvoices::of(&request))
+                    .await?;
+            let page = format!("/invoices/{}", invoice.id);
+            let detail =
+                xitekit_core::Detail::new("invoice", invoice.name, "/_xk/invoices", invoice.id)
+                    .button(
+                        Command::new("close", CommandScope::Global, CommandKind::Action)
+                            .title("Close"),
+                    );
+            let button =
+                xitekit_laravel_rust::detail_button_request(&mut request, &detail, &key, &page)
+                    .await?;
+            let toast = Toast::new(
+                "closed",
+                ToastType::Success,
+                format!("Closed {}.", invoice.name),
+            );
+            Ok(button.answer(CommandResponse::new().toast(toast)))
         },
     );
     route.put(
@@ -246,7 +334,11 @@ fn routes(route: &mut Router) {
                 .get(&scope.team)
                 .cloned()
                 .unwrap_or_default();
-            let rows = xitekit_laravel_rust::reach_present(&scope, &stored.keys).await?;
+            let every: Vec<Key> = INVOICES
+                .iter()
+                .map(|invoice| Key::from(invoice.id))
+                .collect();
+            let rows = xitekit_laravel_rust::reach_selected(&scope, &stored, &every).await?;
             let total = rows.len() as u64;
             Ok(Json(RunStarted::finished(
                 RunId::new("run-1").unwrap(),
@@ -259,6 +351,8 @@ fn routes(route: &mut Router) {
 fn app() -> Application {
     Application::configure()
         .for_testing(env!("CARGO_MANIFEST_DIR"))
+        // As in production: a debug build would show error text on purpose.
+        .with_envs([("APP_DEBUG", "false")])
         .with_routing(|routing, _| {
             routing.api(routes);
         })
@@ -300,12 +394,31 @@ async fn route_keys_reach_only_the_actors_records() {
         .await
         .assert_status(200)
         .assert_see("Bravo secret invoice");
-    // A key that breaks the key rule is the same 404 too.
-    let broken = app
-        .get("/api/invoices/%2E%2E")
+    // A string key naming B's row is not B's row either.
+    let string_key = app
+        .get("/api/invoices/2%20")
         .header("Accept", "application/json")
         .header("X-Actor", "a")
         .await;
+    assert_same_answer(&string_key, &unknown);
+    // Inertia visits and document loads get the same 404 for both.
+    for (name, value) in [("X-Inertia", "true"), ("Accept", "text/html")] {
+        let ask = |id: i64| {
+            app.get(format!("/api/invoices/{id}"))
+                .header(name, value)
+                .header("X-Actor", "a")
+        };
+        let (denied, unknown) = denied_and_unknown(ask).await;
+        assert_denied_as_unknown(&denied, &unknown, 404);
+    }
+    // A key that breaks the key rule never reaches a scope, even one that reaches everything.
+    let everything = |path: &str| {
+        app.get(format!("/api/everything/{path}"))
+            .header("Accept", "application/json")
+    };
+    everything("1").await.assert_status(200);
+    let broken = everything("%2E%2E").await;
+    broken.assert_status(404);
     assert_same_answer(&broken, &unknown);
 
     let put = |id: i64| {
@@ -316,6 +429,43 @@ async fn route_keys_reach_only_the_actors_records() {
     };
     put(1).await.assert_status(200);
     let (denied, unknown) = denied_and_unknown(put).await;
+    assert_denied_as_unknown(&denied, &unknown, 404);
+}
+
+#[laravel::test]
+async fn a_scope_error_is_a_server_error_without_its_text() {
+    let app = app();
+    let response = app
+        .get("/api/broken/1")
+        .header("Accept", "application/json")
+        .await;
+    response.assert_status(500);
+    assert_no_leak(&response, &[SCOPE_ERROR, "tenant-db-7"]);
+    let response = app
+        .post("/api/_xk/table/broken/buttons/archive")
+        .header("Accept", "application/json")
+        .header("X-Xitekit", "1")
+        .json(json!({"rowKey": 1}))
+        .await;
+    response.assert_status(500);
+    assert_no_leak(&response, &[SCOPE_ERROR, "tenant-db-7"]);
+}
+
+#[laravel::test]
+async fn detail_buttons_reach_only_the_actors_records() {
+    let app = app();
+    let button = |id: i64| {
+        app.post(format!("/api/_xk/invoices/{id}/buttons/close"))
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .header("X-Actor", "a")
+            .json(json!({}))
+    };
+    button(1)
+        .await
+        .assert_status(200)
+        .assert_see("Alpha invoice");
+    let (denied, unknown) = denied_and_unknown(button).await;
     assert_denied_as_unknown(&denied, &unknown, 404);
 }
 
@@ -421,6 +571,16 @@ async fn selections_drop_and_runs_skip_out_of_scope_rows() {
     assert_same_answer(&denied, &unknown);
     assert_no_leak(&denied, B_MARKERS);
 
+    // A selection by a string key that only looks like B's row adds nothing either.
+    let by_string = app
+        .post("/api/_xk/table/invoices/selection")
+        .header("Accept", "application/json")
+        .header("X-Xitekit", "1")
+        .header("X-Actor", "a")
+        .json(json!({"op": "add", "keys": [1, "2"]}))
+        .await;
+    assert_same_answer(&by_string, &unknown);
+
     // A stored selection that names a row the actor no longer reaches (moved to B's team, or
     // forged into the store): the run leaves it out, never counts it as failed.
     let run = async |stored: i64| {
@@ -451,4 +611,34 @@ async fn selections_drop_and_runs_skip_out_of_scope_rows() {
     );
     assert_same_answer(&denied, &unknown);
     assert_no_leak(&denied, B_MARKERS);
+}
+
+#[laravel::test]
+async fn a_select_all_run_takes_the_actors_rows_minus_the_ones_taken_out() {
+    let app = app();
+    let run = async |taken_out: Vec<Key>| {
+        let mut rows = SelectedRows::default();
+        rows.all = true;
+        rows.keys = taken_out;
+        SELECTIONS.lock().unwrap().insert(1, rows);
+        app.post("/api/_xk/table/invoices/actions/close")
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .header("X-Actor", "a")
+            .json(json!({"fields": {}}))
+            .await
+    };
+    let all = run(vec![]).await;
+    all.assert_status(200);
+    assert_eq!(all.json()["progress"]["total"], json!(2), "{}", all.text());
+    let one_out = run(vec![Key::from(3)]).await;
+    assert_eq!(
+        one_out.json()["progress"]["total"],
+        json!(1),
+        "{}",
+        one_out.text()
+    );
+    // Taking out B's row changes nothing: it was never in A's run.
+    let b_out = run(vec![Key::from(B_KEY)]).await;
+    assert_same_answer(&b_out, &all);
 }

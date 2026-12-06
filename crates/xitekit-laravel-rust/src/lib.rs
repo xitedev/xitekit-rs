@@ -117,7 +117,7 @@ pub use parent::{
 };
 pub use protocol::{Reveal, reveal_request, run_id, run_request, selection_request};
 pub use remember::WithoutRememberTokens;
-pub use scope::{reach, reach_all, reach_param, reach_present};
+pub use scope::{reach, reach_all, reach_param, reach_present, reach_selected};
 pub use security::{
     DEFAULT_CSP, DEFAULT_HSTS, DEFAULT_PERMISSIONS_POLICY, SecurityHeaders, UNTRUSTED_FILE_CSP,
     signed_in, signed_out, untrusted_file,

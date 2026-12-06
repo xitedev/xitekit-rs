@@ -738,9 +738,9 @@ pub async fn load_new_item(
     Authenticated(user): Authenticated<User>,
     request: Request,
 ) -> laravel::Result<Answer> {
+    user.authorize(ItemPolicy::manage, ()).await?;
     // The form only creates: no record is in its scope, so any `key` is 404.
     let load = xitekit_laravel_rust::form_load(&request, &xitekit_core::NoRecords).await?;
-    user.authorize(ItemPolicy::manage, ()).await?;
     let mut form = new_item_form();
     // Only the text field takes a fill here: other types would need their value converted.
     let text_fields: Vec<String> = form

@@ -199,7 +199,7 @@ where
                     client,
                 }),
                 Ok(None) => Err(not_found()),
-                Err(error) => Err(Answer::from_error(error.into())),
+                Err(error) => Err(Answer::from(error.into())),
             },
             None => Err(not_found()),
         },

@@ -73,17 +73,22 @@ pub trait Scope: Sync {
         key: &Key,
     ) -> impl Future<Output = Result<Option<Self::Record>, Self::Error>> + Send;
 
-    /// The records `keys` name, one entry per key in the same order (`None` outside the
-    /// scope). The default asks [`reach`](Self::reach) once per key; override it with one
-    /// query (`WHERE id IN (..) AND team_id = ?`) for selections and reorders.
+    /// The records of `keys` the actor may reach, each with the key it answers, in any order;
+    /// keys outside the scope are simply left out. The default asks [`reach`](Self::reach)
+    /// once per key; override it with one query (`WHERE id IN (..) AND team_id = ?`) for
+    /// selections and reorders, returning each row with its key. It is never called with an
+    /// empty slice. A returned key that was not asked for is ignored, and each returned record
+    /// answers one occurrence of its key.
     fn reach_many(
         &self,
         keys: &[Key],
-    ) -> impl Future<Output = Result<Vec<Option<Self::Record>>, Self::Error>> + Send {
+    ) -> impl Future<Output = Result<Vec<(Key, Self::Record)>, Self::Error>> + Send {
         async move {
             let mut records = Vec::with_capacity(keys.len());
             for key in keys {
-                records.push(self.reach(key).await?);
+                if let Some(record) = self.reach(key).await? {
+                    records.push((key.clone(), record));
+                }
             }
             Ok(records)
         }
@@ -107,7 +112,9 @@ impl Scope for NoRecords {
 /// A record the client named by key and the actor's [`Scope`] reached. Only [`reach`] and
 /// [`reach_each`] build one, so a handler holding a `Reached` holds a record that went through
 /// a scope; helpers that act on a record (a reveal's audit entry, a media collection) take one
-/// instead of a bare key.
+/// instead of a bare key. This is a guard by convention, not a proof: a scope that reaches
+/// everything, or a [`map`](Self::map) to unrelated data, still type-checks. Keep scopes in
+/// one place per resource, and review them like the queries they are.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[must_use]
 pub struct Reached<R> {
@@ -180,33 +187,41 @@ pub async fn reach<S: Scope>(scope: &S, key: &Key) -> Result<Option<Reached<S::R
 
 /// Ask `scope` for the records `keys` name, in one [`Scope::reach_many`] call: one entry per
 /// key, in order, `None` outside the scope (and for a key that breaks the key rule, which the
-/// scope never sees).
+/// scope never sees). Records are paired with keys by key, never by position, so a scope that
+/// answers in database order is fine. The scope is not called when no key is valid.
 ///
 /// # Errors
 ///
-/// The scope's error, and a server error when the scope answers a different number of entries
-/// than it was asked for (`Err(None)` then: the caller fails the call).
+/// The scope's error.
 pub async fn reach_each<S: Scope>(
     scope: &S,
     keys: &[Key],
-) -> Result<Vec<Option<Reached<S::Record>>>, Option<S::Error>> {
+) -> Result<Vec<Option<Reached<S::Record>>>, S::Error> {
     let valid: Vec<Key> = keys
         .iter()
         .filter(|key| key.problem().is_none())
         .cloned()
         .collect();
-    let mut records = scope.reach_many(&valid).await.map_err(Some)?;
-    if records.len() != valid.len() {
-        return Err(None);
-    }
-    let mut records = records.drain(..);
+    let mut found: Vec<Option<(Key, S::Record)>> = if valid.is_empty() {
+        Vec::new()
+    } else {
+        scope
+            .reach_many(&valid)
+            .await?
+            .into_iter()
+            .map(Some)
+            .collect()
+    };
     Ok(keys
         .iter()
         .map(|key| {
             if key.problem().is_some() {
                 return None;
             }
-            records.next().flatten().map(|record| Reached {
+            let slot = found
+                .iter_mut()
+                .find(|entry| entry.as_ref().is_some_and(|(found, _)| found == key))?;
+            slot.take().map(|(_, record)| Reached {
                 key: key.clone(),
                 record,
             })
@@ -232,18 +247,29 @@ mod tests {
         }
     }
 
-    struct Short;
+    /// A one-query scope that answers in reverse order, with a key nobody asked for.
+    struct Shuffled;
 
-    impl Scope for Short {
-        type Record = ();
+    impl Scope for Shuffled {
+        type Record = i64;
         type Error = ();
 
-        async fn reach(&self, _key: &Key) -> Result<Option<()>, ()> {
-            Ok(Some(()))
+        async fn reach(&self, _key: &Key) -> Result<Option<i64>, ()> {
+            unreachable!("reach_many only")
         }
 
-        async fn reach_many(&self, _keys: &[Key]) -> Result<Vec<Option<()>>, ()> {
-            Ok(vec![])
+        async fn reach_many(&self, keys: &[Key]) -> Result<Vec<(Key, i64)>, ()> {
+            assert!(!keys.is_empty(), "never asked for nothing");
+            let mut rows: Vec<(Key, i64)> = keys
+                .iter()
+                .filter_map(|key| match key {
+                    Key::Int(id) if id.get() % 2 == 0 => Some((key.clone(), id.get())),
+                    _ => None,
+                })
+                .collect();
+            rows.reverse();
+            rows.push((Key::from(100), 100));
+            Ok(rows)
         }
     }
 
@@ -299,7 +325,31 @@ mod tests {
             .map(|r| r.map(Reached::into_record))
             .collect();
         assert_eq!(records, [Some(2), None, None, Some(6)]);
-        assert!(matches!(block(reach_each(&Short, &keys)), Err(None)));
+        let shuffled = block(reach_each(&Shuffled, &keys)).unwrap();
+        let records: Vec<Option<(Key, i64)>> = shuffled
+            .into_iter()
+            .map(|r| r.map(Reached::into_parts))
+            .collect();
+        assert_eq!(
+            records,
+            [Some((Key::from(2), 2)), None, None, Some((Key::from(6), 6))]
+        );
+    }
+
+    #[test]
+    fn each_record_answers_one_key_and_nothing_asks_for_nothing() {
+        let keys = [Key::from(2), Key::from(2)];
+        let twice: Vec<bool> = block(reach_each(&Shuffled, &keys))
+            .unwrap()
+            .iter()
+            .map(Option::is_some)
+            .collect();
+        // `Shuffled` answers each occurrence; a SQL `IN` answers one row, so the second
+        // occurrence would reach nothing: never one record for two keys.
+        assert_eq!(twice, [true, true]);
+        assert!(block(reach_each(&Shuffled, &[])).unwrap().is_empty());
+        let broken = [Key::Str("..".into())];
+        assert_eq!(block(reach_each(&Shuffled, &broken)).unwrap(), [None]);
     }
 
     #[test]

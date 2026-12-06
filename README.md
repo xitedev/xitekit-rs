@@ -651,8 +651,9 @@ and `access/reveal-audit` expect for their `readonly` actor, not the helper's `4
   is not a `RunRequest`, and returns the action and the request. Other keys of the body (a forged
   `keys` list, a `filter`) are dropped (`RunRequest::from_body`), so the run can only take the
   stored selection. The handler checks the ability (`403`), validates `fields` (`422`), reaches
-  the stored keys again with `reach_present(&scope, &keys).await?` (a row no longer in scope is
-  left out, never `failed`), runs row by row through the policy (`failed` counts refusals) and answers `RunStarted`
+  the stored selection again with `reach_selected(&scope, &rows, &candidates).await?` (after
+  "select all", `candidates` are the keys under the current filters from your query, minus the
+  rows taken out; a row no longer in scope is left out, never `failed`), runs row by row through the policy (`failed` counts refusals) and answers `RunStarted`
   (`runId`, and `progress` for a foreground run). `run_id(&request, &table, &id)?` reads the
   progress URL (`400`, `404` for a table without bulk actions or an id outside
   `^[A-Za-z0-9_-]{1,64}$`); the handler answers `RunProgress` for this actor's run, `404` for
@@ -984,12 +985,16 @@ impl Scope for TeamInvoices {
 `reach_param(&request, "id", &scope)` reaches a route key (detail pages, updates, destroys,
 detail buttons, lazy stats of a record). `form_load`, `validate_request`, `button_request`,
 `reveal_request`, `reorder_request` and `selection_request` take the scope as their last
-argument. `reach_present` reaches the stored rows of a bulk run. Override `Scope::reach_many`
-with one query for selections and reorders.
+argument. `reach_selected` reaches the stored rows of a bulk run. Override `Scope::reach_many`
+with one query for selections and reorders: it returns `(key, record)` pairs in any order,
+misses left out, and is never called with no keys.
 
 A key outside the scope is answered exactly as a key that does not exist (`404`, the shared
 body); selections drop it silently; runs leave it out, never count it `failed`. Keys that break
 the key rule never reach the scope. `NoRecords` is the scope of a form that only creates.
+This is a guard by convention: a scope that reaches everything still type-checks, so keep one
+scope per resource. `docs/security.md` lists what is not type-enforced yet (the framework's
+`Params`, breadcrumb definitions, parent callbacks, upload kept ids).
 
 What stays the application's: the scope queries, option lists and selected labels, uniqueness
 rules (scope them to the tenant, or answer a message that does not say the value exists),

@@ -10,13 +10,6 @@ use xitekit_core::{Key, Reached, Scope};
 
 use crate::not_found;
 
-fn failed<E: Into<laravel::Error>>(error: Option<E>) -> laravel::Error {
-    error.map_or_else(
-        || laravel::Error::msg("a scope answered a different number of records than keys"),
-        Into::into,
-    )
-}
-
 /// The record `key` names, through `scope`; `404` outside it.
 ///
 /// # Errors
@@ -36,8 +29,8 @@ where
 /// The record a route parameter names (`/items/{id}`: `reach_param(&request, "id", &scope)`),
 /// through `scope`, for a detail page, an update, a destroy or a detail button. The value is
 /// read as [`Key::from_url`]: a safe integer in canonical decimal, else a string key. A value
-/// that breaks the key rule, a missing parameter, and a record outside the scope are all
-/// `404`.
+/// that breaks the key rule and a record outside the scope are both `404`. A route without a
+/// parameter `name` is a server error (a typo would otherwise be a silent `404`).
 ///
 /// ```no_run
 /// use laravel::prelude::*;
@@ -53,7 +46,8 @@ where
 ///
 /// # Errors
 ///
-/// `404` as above; the scope's own error.
+/// `404` as above; a server error when the route has no parameter `name`; the scope's own
+/// error.
 pub async fn reach_param<S>(
     request: &Request,
     name: &str,
@@ -63,7 +57,7 @@ where
     S: Scope,
     S::Error: Into<laravel::Error>,
 {
-    let key = request
+    let value = request
         .current_route()
         .and_then(|route| {
             route
@@ -72,8 +66,8 @@ where
                 .find(|(param, _)| param == name)
                 .map(|(_, value)| value.clone())
         })
-        .and_then(|value| Key::from_url(&value))
-        .ok_or_else(not_found)?;
+        .ok_or_else(|| laravel::Error::msg(format!("the route has no parameter `{name}`")))?;
+    let key = Key::from_url(&value).ok_or_else(not_found)?;
     reach(scope, &key).await
 }
 
@@ -90,7 +84,7 @@ where
 {
     xitekit_core::reach_each(scope, keys)
         .await
-        .map_err(failed)?
+        .map_err(Into::into)?
         .into_iter()
         .collect::<Option<Vec<_>>>()
         .ok_or_else(not_found)
@@ -111,8 +105,42 @@ where
 {
     Ok(xitekit_core::reach_each(scope, keys)
         .await
-        .map_err(failed)?
+        .map_err(Into::into)?
         .into_iter()
         .flatten()
         .collect())
+}
+
+/// The rows a bulk run acts on: the stored selection of this table id and actor, reached
+/// again through `scope` (a row the actor no longer reaches is left out, never `failed`).
+/// Never keys from the run request.
+///
+/// - Keys picked one by one ([`SelectedRows::all`](xitekit_core::SelectedRows::all) is
+///   `false`): the stored keys; `candidates` is not read.
+/// - "Select all": `candidates` are the keys of every row under the current filters, from the
+///   application's query (scoped or not: the scope checks them again); the rows the user took
+///   out of the selection are left out.
+///
+/// # Errors
+///
+/// The scope's own error.
+pub async fn reach_selected<S>(
+    scope: &S,
+    selection: &xitekit_core::SelectedRows,
+    candidates: &[Key],
+) -> laravel::Result<Vec<Reached<S::Record>>>
+where
+    S: Scope,
+    S::Error: Into<laravel::Error>,
+{
+    if selection.all {
+        let chosen: Vec<Key> = candidates
+            .iter()
+            .filter(|key| selection.is_selected(key))
+            .cloned()
+            .collect();
+        reach_present(scope, &chosen).await
+    } else {
+        reach_present(scope, &selection.keys).await
+    }
 }

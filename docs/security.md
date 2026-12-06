@@ -18,12 +18,27 @@ gate fails serialization):
 - `Notification` rejects unknown fields and links only as `LocalHref`;
 - menu badges are limited to the actor's menu through `NotificationsPage::for_menu`.
 
-**The core reaches records through a scope.** Every adapter helper that takes a key from the
-client (a route parameter, a modal load, a live validation, a row button, a reveal, a reorder, a
-selection) asks the resource's `xitekit_core::Scope` and hands the handler a `Reached` record,
-never the raw key. A key outside the scope gets the answer of a key that does not exist: `404`
-with the shared not-found body, byte for byte. Keys that break the key rule never reach the
-scope.
+**The core reaches records through a scope.** These adapter helpers take a key from the
+client only through the resource's `xitekit_core::Scope` and hand the handler a `Reached`
+record, never the raw key: `reach_param` (route parameters), `form_load`, `validate_request`,
+`button_request`, `reveal_request`, `reorder_request`, `selection_request`, and
+`reach_selected` for the stored rows of a bulk run. A key outside the scope gets the answer of a
+key that does not exist: `404` with the shared not-found body, byte for byte. Keys that break the
+key rule never reach the scope.
+
+This is a guard by convention, not a proof: a scope that reaches everything, or
+`Reached::map` to unrelated data, still type-checks. Keep one scope per resource and review it
+like the query it is.
+
+**Not yet type-enforced.** These still hand raw client values to application code, which must
+reach them itself:
+
+- the framework's `Params` extractor and `route_params` (use `reach_param` instead);
+- `current_breadcrumbs`, whose definitions get raw route values;
+- the `ParentContext` of `resolve_parent`'s `reach` callback (the callback answers a `bool`);
+- `ResolvedFile::Kept` ids of an upload value (checked against the field's `existing`);
+- `LockScope::form(.., Some(&key))`, which binds a token to a key the handler gives;
+- options requests (`filter_options`, `field_options`) and `Field::selected` labels (part 2).
 
 **The application writes the scope.** The library cannot write the query that says which rows
 an actor owns. Implement `Scope` once per resource, scoping by tenant or owner in the query
@@ -75,7 +90,7 @@ message that does not say the value exists elsewhere. Never quote another record
 | `button_request`, `Button::row` | `rowKey`, `return` | `buttonResponse` | `Scope` | `404` outside the scope, the same body as a key that names no row |
 | `reorder_request` (D34, D52) | keys | `204` | `Scope` (`reach_all`) | one key outside the scope is `404` for the whole call; nothing moves |
 | `selection_request` | keys | `{count, showSelected}` | `Scope` (`reach_present`) | keys outside the scope are dropped silently |
-| `run_request`, `run_id` | fields, run id | progress | stored selection, `reach_present` | runs never read keys from the request; a row no longer in scope is left out, never `failed` (a `failed` count would say it exists); a run id of another actor is `404` |
+| `run_request`, `run_id` | fields, run id | progress | stored selection, `reach_selected` | runs never read keys from the request; `reach_selected` reaches the stored keys (or, after "select all", the application's candidate rows minus the ones taken out) again; a row no longer in scope is left out, never `failed` (a `failed` count would say it exists); a run id of another actor is `404` |
 | `reveal_request` (§8.16) | key, column | the raw value | `Scope` | `404` outside the scope; the audit entry is written before the value goes out |
 | Locked state (D66) | token | none | session | bound to actor, login session, table or form, and record |
 
@@ -100,7 +115,7 @@ message that does not say the value exists elsewhere. Never quote another record
 - Implement a `Scope` per resource, scoping by tenant or owner in the query.
 - Use the scoped helpers: `reach_param` for routes, and the scope argument of `form_load`,
   `validate_request`, `button_request`, `reveal_request`, `reorder_request` and
-  `selection_request`; `reach_present` for the rows of a run.
+  `selection_request`; `reach_selected` for the rows of a run.
 - Scope uniqueness rules and notification content.
 - Check custom page props.
 - Add two-actor denial tests per resource: actor A asks for B's key, and the answer equals the

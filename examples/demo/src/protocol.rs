@@ -71,13 +71,9 @@ pub async fn run_action(
     let session = request.session()?;
     let rows: SelectedRows = session.get(SELECTION).unwrap_or_default();
     // The stored selection, reached through the scope again: a row the actor no longer reaches
-    // is gone, never `failed`.
-    let selected: Vec<Key> = ITEMS
-        .iter()
-        .map(|item| Key::from(item.id))
-        .filter(|key| rows.is_selected(key))
-        .collect();
-    let chosen = xitekit_laravel_rust::reach_present(&Items, &selected)
+    // is gone, never `failed`. "Select all" takes every item (the demo stores no filters).
+    let every: Vec<Key> = ITEMS.iter().map(|item| Key::from(item.id)).collect();
+    let chosen = xitekit_laravel_rust::reach_selected(&Items, &rows, &every)
         .await?
         .len() as u64;
     let progress = RunProgress::new(chosen, chosen, 0, true);

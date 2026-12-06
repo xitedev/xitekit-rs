@@ -90,7 +90,8 @@ where
     }
     let mut select: SelectionRequest = body(request, "The selection request is invalid.").await?;
     let reached = crate::reach_present(scope, select.keys()).await?;
-    select.retain(|key| reached.iter().any(|row| row.key() == key));
+    let reached: std::collections::HashSet<&Key> = reached.iter().map(Reached::key).collect();
+    select.retain(|key| reached.contains(key));
     Ok(select)
 }
 
@@ -104,9 +105,10 @@ where
 ///
 /// The handler then checks the action's ability (`403`), validates `fields` (`422`), and runs
 /// on the selection it stored for this table id and actor, never on keys from the request,
-/// reaching the stored keys again through the actor's scope with
-/// [`reach_present`](crate::reach_present) (a row it no longer reaches is gone: left out of
-/// the count, never `failed`, which would say the row exists) and checking the policy for every
+/// reaching the stored selection again through the actor's scope with
+/// [`reach_selected`](crate::reach_selected) (a row it no longer reaches is gone: left out of
+/// the count, never `failed`, which would say the row exists; "select all" takes the rows
+/// under the current filters minus the ones taken out) and checking the policy for every
 /// row (`failed` counts policy refusals). It answers `200` with [`xitekit_core::RunStarted`].
 ///
 /// **Pass the table as declared for the resource**, with the bulk action whatever the actor may

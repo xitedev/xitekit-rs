@@ -6,9 +6,12 @@
 
 - `xitekit_core::Scope` (`reach`, `reach_many`), `Reached<R>`, `NoRecords`, `reach`,
   `reach_each`, and `Key::from_url`.
-- Adapter: `reach`, `reach_param`, `reach_all`, `reach_present`; `FormLoad`, `LiveValidation`,
-  `Reorder`.
-- `testing::assert_no_leak` and `testing::assert_same_answer`, and two-actor denial tests for
+- Adapter: `reach`, `reach_param` (a server error when the route has no such parameter),
+  `reach_all`, `reach_present`, `reach_selected` (a bulk run's stored rows, "select all"
+  included); `FormLoad`, `LiveValidation`, `Reorder`. `Scope::reach_many` answers
+  `(key, record)` pairs in any order and is never called with no keys.
+- `testing::assert_no_leak` (searches decoded JSON, HTML and percent-encoded text too) and
+  `testing::assert_same_answer` (status, body and every non-volatile header), and two-actor denial tests for
   every helper that takes a client key.
 - `docs/security.md`: every entry point that takes client input or answers application data,
   its scope owner and its guard.
