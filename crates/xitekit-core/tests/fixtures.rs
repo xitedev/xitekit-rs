@@ -133,8 +133,8 @@ const SCHEMA_CANNOT_REJECT: &[&str] = &[
     "dashboard/defs/chartWidgetResponse/invalid/duplicate-series-key.json",
     "dashboard/defs/chartWidgetResponse/invalid/values-length-mismatch.json",
     "dashboard/invalid/chart-values-length-mismatch.json",
-    // Spec 0.6.0-alpha.8 (D77): detail block rules are `check:schema` rules. `Detail` has no
-    // `blocks` yet (XIT-169), so it rejects every page with blocks.
+    // Spec 0.6.0-alpha.8 (D77): detail block rules are `check:schema` rules; `Detail` enforces
+    // them (XIT-169).
     "detail/invalid/block-duplicate-id-with-chart.json",
     "detail/invalid/block-duplicate-id-with-stat.json",
     "detail/invalid/block-duplicate-id.json",
@@ -337,21 +337,7 @@ fn covering_type(fixture: &UnitFixture) -> Option<Roundtrip> {
 }
 
 /// Valid fixtures of covered schemas that the types do not cover yet, with the reason.
-const DEFERRED: &[(&str, &str)] = &[
-    (
-        "detail/valid/blocks-empty.json",
-        "D77 detail blocks: XIT-169",
-    ),
-    ("detail/valid/blocks.json", "D77 detail blocks: XIT-169"),
-    (
-        "detail/valid/sections-status-meta.json",
-        "D77 header status and meta: XIT-169",
-    ),
-    (
-        "page/valid/detail-blocks.json",
-        "D77 detail blocks: XIT-169",
-    ),
-];
+const DEFERRED: &[(&str, &str)] = &[];
 
 /// Fixtures that must round-trip here: the spec's `REQUIRED_FIXTURES`
 /// (`scripts/validate.mjs`), plus fixtures of our own choosing (the stat def, auth variants,

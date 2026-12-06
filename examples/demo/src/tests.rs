@@ -1830,7 +1830,7 @@ async fn selection_bulk_run_and_reveal_follow_the_protocol() {
     assert_eq!(crate::protocol::AUDIT_LOG.lock().unwrap().len(), before + 1);
 }
 
-/// D54–D56: an item's detail page, its `archive` action and its lazy stat. The page validates
+/// D54–D56, D77: an item's detail page (blocks), its `archive` action and its lazy stat. The page validates
 /// as sent; the action answers per client as a table action does, with the detail page as the
 /// page; the lazy stat answers `statWidgetResponse`; the policy is checked on every call.
 #[laravel::test]
@@ -1848,8 +1848,15 @@ async fn the_item_detail_page_follows_d54() {
     let schema = &page["props"]["schema"];
     assert_eq!(schema["kind"], "detail");
     assert_eq!(schema["endpoint"], "/_xk/items/1");
-    assert_eq!(schema["sections"][0]["items"][3]["value"]["masked"], true);
-    assert_eq!(schema["widgets"][1]["url"], "/_xk/items/1/widgets/views");
+    assert_eq!(schema["status"]["text"], "Active");
+    assert_eq!(schema["meta"][1]["name"], "price");
+    assert_eq!(schema["blocks"][0]["items"][2]["value"]["masked"], true);
+    assert_eq!(schema["blocks"][2]["url"], "/_xk/items/1/widgets/views");
+    assert_eq!(schema["blocks"][3]["type"], "chart");
+    // D77: the cost history entry is behind a permission nobody holds, so it is absent.
+    let history = schema["blocks"][4]["items"].as_array().unwrap();
+    assert_eq!(history.len(), 1);
+    assert!(!schema.to_string().contains("Changed the cost"));
     assert!(page["props"].get("data").is_none());
     inertia_headers(app.get("/admin/items/1"))
         .acting_as(&viewer)

@@ -8,7 +8,7 @@ Related repositories: [xitekit-spec](https://github.com/xitedev/xitekit-spec), [
 
 | Pin | Value |
 | --- | --- |
-| Pinned spec | `0.6.0-alpha.9` at `3f78b3c` (`spec.lock`, D35–D78; D77 detail blocks not built yet, RS-22) |
+| Pinned spec | `0.6.0-alpha.9` at `3f78b3c` (`spec.lock`, D35–D78) |
 | Toolchain | Edition 2024, MSRV 1.99, laravel-rust 0.2 |
 
 Done: RS-1..RS-5 (XIT-079), RS-7 (XIT-084), RS-6 (XIT-086: the repin onto D35–D53), the
@@ -93,7 +93,7 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-19 | Two-factor authentication, library side of D76 (repin 0.6.0-alpha.7): challenge, `profile.twofactor` endpoints, TOTP and recovery-code primitives, remember-device, per-actor throttle, enrollment guard; storage and policy behind an application trait | P1 | Spec 0.6.0-alpha.7 (XIT-164) | Done (XIT-171, rs#37, rs#38) |
 | RS-20 | Escalating two-factor lockout: lengthen the lock after repeated lockouts (D76 SHOULD; RS-19 keeps a fixed 15 min window from the first failure) | P2 | RS-19 | Done (XIT-173, rs#41) |
 | RS-21 | Chart widget (D78, repin 0.6.0-alpha.9): ten typed builders, `ChartData` data builder (time buckets, label alignment, exact figures), `ChartWidgetResponse`, `chart_answer` | P1 | Spec 0.6.0-alpha.9 (XIT-165) | Done (XIT-166) |
-| RS-22 | D77 detail blocks (`blocks`, header `status` and `meta`); a chart block reuses `ChartWidget` | P1 | Spec 0.6.0-alpha.8 (XIT-168) | Ready (XIT-169) |
+| RS-22 | D77 detail blocks (`blocks`, header `status` and `meta`); a chart block reuses `ChartWidget` | P1 | Spec 0.6.0-alpha.8 (XIT-168) | Done (XIT-169) |
 | RS-23 | D78 item 7 idle window: a `GET` to a refreshed chart's `url` must not extend the idle session; laravel-rust 0.2 rewrites the session on every request (gap 19) | P2 | RS-21 | Needs design |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.
@@ -1159,4 +1159,42 @@ must not let anyone lock the actor out for good.
   a lock; `LockedOut` recorded once per lockout; the cap holds at 4 hours.
 - Unit: the lock duration per level and the cap.
 - `cargo fmt`, `cargo clippy --all-targets`, the two-factor tests (CI disabled; local checks).
+
+## RS-22 — Detail page blocks (XIT-169)
+
+- **Priority:** P1. **Dependencies:** spec 0.6.0-alpha.8 (D77, XIT-168), RS-21 (charts).
+  **Breaking:** no (additive; `Detail` gains public fields, it is `#[non_exhaustive]`).
+- **Status:** Done (XIT-169).
+
+### Context
+
+D77: a record page is assembled from standard blocks (fields, stats, tables with their own
+filters, media, a timeline, application components, and D78 charts) on the dashboard grid,
+with a status badge and key facts under the title. The Vue renderer draws them already; the
+library rejected every page with `blocks`, so applications could only place charts and tables
+as `widgets` below the sections.
+
+### Scope
+
+1. `DetailBlock` (`Fields`, `Widget` for `stat`/`table`/`chart`, `Media`, `Activity`,
+   `Component`) with builders `FieldsBlock`, `MediaBlock`, `ActivityBlock` + `ActivityEntry`,
+   `ComponentBlock`; `Detail::block`, `blocks`, `status`, `meta`. Blocks and sections (or
+   widgets) never together.
+2. Access: block and entry gates; hidden blocks absent; empty blocks (fields without a visible
+   item, media without a file, activity without a visible entry, an embedded chart without
+   data) left out; meta left out when none is visible; at most 100 visible entries sent.
+3. Rules of `check:schema` (`detailProblems`) checked on send and read; reading rejects every
+   vendored invalid D77 fixture and round-trips the valid ones.
+4. Secure defaults: secret-looking component prop keys refused at any depth (`not_secret`
+   clears one); safe numbers in props; `revealable_item` limits reveal targets to sent masked
+   items.
+5. Demo item page on blocks; tests for absence (every block type), nested table columns, props,
+   page rules, entry cap, reveal targets, round-trip.
+
+### Not in scope
+
+- Activity paging inside the block (spec open question 28).
+- Machine checks that activity text names no hidden value: the builder cannot know; it is an
+  application duty, stated in the docs (spec `docs/security.md`, D77 item 6).
+- `status` has no gate of its own: set it only when the actor may see it.
 

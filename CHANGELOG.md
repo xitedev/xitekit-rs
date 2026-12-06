@@ -2,6 +2,32 @@
 
 ## [Unreleased]
 
+### Added: detail page blocks (XIT-169, D77)
+
+- `Detail::block(..)` / `blocks(..)`: the D77 layout, typed blocks in display order on the
+  grid, never together with sections or widgets. `DetailBlock` is a `FieldsBlock` (a section
+  as a block with a `span`), a dashboard `Widget` (stat, table, chart; unchanged), a
+  `MediaBlock`, an `ActivityBlock` of `ActivityEntry`s (`href` to the full history) or a
+  `ComponentBlock` (registered renderer component, JSON props).
+- Header: `Detail::status(Badge)` and `Detail::meta(DetailItem)` (1 to 6 visible items, no
+  `span`), in both layouts.
+- Access: every block and activity entry gates with `.can(..)` / `.visible_if(..)` and is
+  resolved by `Detail::authorize`; a hidden block is absent, and a block with nothing visible
+  left (fields without an item, media without a file, activity without an entry, an embedded
+  chart without data) is left out. At most 100 visible activity entries go out.
+- Rules checked when sent and read: unique block ids (stat, table and chart blocks included)
+  and table ids, item names unique across meta, sections and fields blocks, spans within
+  `grid.cols` and a block's `columns`, unique media ids per block, at most 100 blocks, activity
+  instants, icon and color tokens, `localHref` history links.
+- Secure defaults (XIT-154): a component prop key that looks like a secret, at any depth, fails
+  the render unless cleared with `ComponentBlock::not_secret(key)`; props carry safe integers
+  and decimal strings only; secret-looking meta and fields item names are refused unless masked.
+- `Detail::revealable_item(name)`: the masked item a reveal may target, only in `meta`, a
+  section or a visible fields block.
+- The vendored D77 fixtures now round-trip (no `DEFERRED` entries left).
+- Demo: the item page is built from blocks (status, meta, fields, stats, a price chart, a
+  history with an entry nobody may see).
+
 ### Added: escalating two-factor lockout (XIT-173)
 
 - Repeated lockouts of the per-actor two-factor throttle lengthen the lock (D76 SHOULD): on
@@ -18,8 +44,8 @@
 
 ### Added: chart widget and data builder, repin onto spec 0.6.0-alpha.9 (XIT-166)
 
-- Pin `0.6.0-alpha.9` (`3f78b3c`, D77 detail blocks and D78 chart widget). D77 is not built
-  yet (RS-22, XIT-169): the vendored block fixtures are deferred or rejected by `Detail`.
+- Pin `0.6.0-alpha.9` (`3f78b3c`, D77 detail blocks and D78 chart widget). D77 came later
+  (RS-22, XIT-169).
 - `Widget::chart(id, title, kind, data)` and typed shortcuts for the ten kinds: `line`,
   `area`, `bar`, `bar_horizontal`, `radar`, `pie`, `donut`, `funnel`, `scatter`, `gauge`;
   `Widget::lazy_chart(id, title, kind, url)` with `refresh_every(Duration)` (15 s to 1 h) and
