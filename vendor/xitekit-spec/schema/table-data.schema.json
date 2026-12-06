@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.11/schema/table-data.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.12/schema/table-data.schema.json",
   "title": "TableData",
   "description": "Table data props `table.rows` and `table.meta` (§2.1), reloaded with Inertia partial reloads. Cells are structured JSON; there is no raw HTML anywhere (§8.2).",
   "type": "object",
@@ -136,7 +136,8 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "D90: on a `relation` cell (and its `items[].href`) a link only when it is a `localHref`, otherwise plain text; on a single relation, the related record's page; on a `count` or many relation, the related table page filtered by this record (`?filter[<name>]=<key>`), sent only when that page declares the filter, the key is a valid value of it and the actor may open the page, whether or not related rows exist."
         },
         "class": {
           "$ref": "common.schema.json#/$defs/cssClass"
@@ -177,7 +178,7 @@
           "type": "string"
         },
         "filter": {
-          "description": "Quick filter applied from this cell: `filter[name]=value`.",
+          "description": "Quick filter applied from this cell (D90): `filter[name]=value` on the same table, shown only when the column has a `quick_filter` decoration naming `name` and the table declares that filter for the actor.",
           "type": "object",
           "required": [
             "name",

@@ -73,7 +73,38 @@ fn routes(route: &mut Router) {
                         }),
                 ));
             }
-            palette_answer(&answer)
+            search.answer(answer)
+        },
+    );
+    route.post(
+        "/signin",
+        async |request: Request| -> laravel::Result<&'static str> {
+            xitekit_laravel_rust::revoke_locked_states(&request)?;
+            Ok("ok")
+        },
+    );
+    route.get(
+        "/_xk/palette-raw",
+        async |request: Request| -> laravel::Result<laravel::http::Response> {
+            let Some(search) = palette_request(&request, "a", &PaletteSettings::search())? else {
+                return palette_answer(&PaletteResponse::empty());
+            };
+            let module = PaletteModule::new(
+                "orders",
+                "Orders",
+                [PaletteResult::link("o1", "Order 1", "/orders/1")],
+            )
+            .cursor("20");
+            search.answer(PaletteResponse::empty().module(module))
+        },
+    );
+    route.get(
+        "/_xk/palette-off",
+        async |request: Request| -> laravel::Result<laravel::http::Response> {
+            match palette_request(&request, "a", &PaletteSettings::off())? {
+                None => palette_answer(&PaletteResponse::empty()),
+                Some(_) => Err(laravel::Error::msg("search is off")),
+            }
         },
     );
 }
@@ -86,6 +117,13 @@ fn app() -> Application {
             routing.web(routes);
         })
         .create()
+}
+
+/// A signed-in session: sign-in mints the per-login secret cursors are bound to.
+async fn signed_in(app: &Application) -> TestResponse {
+    let response = app.post("/signin").await;
+    response.assert_ok();
+    response
 }
 
 fn search(app: &Application, query: &str) -> TestRequest {
@@ -112,18 +150,24 @@ fn cursor(answer: &Value) -> String {
 #[laravel::test]
 async fn a_search_pages_one_module_with_a_sealed_cursor() {
     let app = app();
-    let first = search(&app, "q=alpha").await;
+    let session = signed_in(&app).await;
+    let first = search(&app, "q=alpha").with_cookies_from(&session).await;
     first.assert_ok();
     assert_eq!(first.header("cache-control"), Some("no-store, private"));
     let answer = first.json();
     assert_eq!(ids(&answer, "orders"), ["o1", "o2"]);
     assert_eq!(ids(&answer, "pages"), ["alpha-settings"]);
     let sealed = cursor(&answer);
-    // Nonce, the sealed offset and the tag: never the offset itself.
-    assert!(sealed.len() >= 39, "{sealed}");
+    // Nonce, the sealed offset and the tag: the offset is not in it in clear.
+    use base64::Engine as _;
+    let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(&sealed)
+        .unwrap();
+    assert_eq!(bytes.len(), 12 + 1 + 16);
+    assert_ne!(bytes[12], b'2', "{sealed}");
 
     let next = search(&app, &format!("q=alpha&module=orders&cursor={sealed}"))
-        .with_cookies_from(&first)
+        .with_cookies_from(&session)
         .await;
     next.assert_ok();
     let next = next.json();
@@ -141,9 +185,10 @@ async fn empty(response: TestResponse) {
 #[laravel::test]
 async fn a_cursor_opens_only_for_its_actor_module_term_and_session() {
     let app = app();
-    let first = search(&app, "q=alpha").await;
+    let session = signed_in(&app).await;
+    let first = search(&app, "q=alpha").with_cookies_from(&session).await;
     let sealed = cursor(&first.json());
-    let page = |query: String| search(&app, &query).with_cookies_from(&first);
+    let page = |query: String| search(&app, &query).with_cookies_from(&session);
 
     // Another term, another module, another actor, another login session, a changed cursor.
     empty(page(format!("q=alph&module=orders&cursor={sealed}")).await).await;
@@ -154,6 +199,14 @@ async fn a_cursor_opens_only_for_its_actor_module_term_and_session() {
     assert_no_leak(&other_actor, &["bravo"]);
     empty(other_actor).await;
     empty(search(&app, &format!("q=alpha&module=orders&cursor={sealed}")).await).await;
+    // A new sign-in in the same session replaces the secret: old cursors die.
+    let again = app.post("/signin").with_cookies_from(&session).await;
+    empty(
+        search(&app, &format!("q=alpha&module=orders&cursor={sealed}"))
+            .with_cookies_from(&again)
+            .await,
+    )
+    .await;
     let mut forged = sealed.clone().into_bytes();
     forged[20] = if forged[20] == b'A' { b'B' } else { b'A' };
     let forged = String::from_utf8(forged).unwrap();
@@ -202,4 +255,35 @@ async fn results_stay_inside_the_actors_scope() {
     empty(a).await;
     let b = search(&app, "q=bravo").header("X-Actor", "b").await;
     assert_eq!(ids(&b.json(), "orders"), ["o4"]);
+}
+
+#[laravel::test]
+async fn a_session_without_the_login_secret_gets_no_cursor() {
+    let app = app();
+    let first = search(&app, "q=alpha").await;
+    first.assert_ok();
+    let answer = first.json();
+    assert_eq!(ids(&answer, "orders"), ["o1", "o2"]);
+    assert!(answer["modules"][0].get("cursor").is_none());
+}
+
+#[laravel::test]
+async fn a_raw_cursor_never_leaves_and_search_off_answers_nothing() {
+    let app = app();
+    let session = signed_in(&app).await;
+    let raw = app
+        .get("/_xk/palette-raw?q=alpha")
+        .header("Accept", "application/json")
+        .header("X-Xitekit", "1")
+        .with_cookies_from(&session)
+        .await;
+    raw.assert_status(500);
+    assert_no_leak(&raw, &["Order 1", "\"20\""]);
+    empty(
+        app.get("/_xk/palette-off?q=alpha")
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .await,
+    )
+    .await;
 }

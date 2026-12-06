@@ -5,8 +5,9 @@
 use serde_json::{Value, json};
 use xitekit_core::{
     Command, CommandKind, CommandScope, DatetimeSettings, Field, Form, GenerateRequest,
-    GenerateResponse, Layout, MenuDivider, PageChrome, PageTab, PaletteModule, PaletteRequest,
-    PaletteResponse, PaletteResult, RunId, SharedProps, UserMenu, UserMenuItem,
+    GenerateResponse, Layout, Menu, MenuDivider, NotificationSettings, PageChrome, PageTab,
+    PaletteModule, PaletteRequest, PaletteResponse, PaletteResult, PaletteSettings, RunId,
+    SharedProps, SharedUser, UserMenu, UserMenuItem,
 };
 
 struct Holds(&'static [&'static str]);
@@ -87,11 +88,57 @@ fn the_user_menu_drops_gated_entries_and_refuses_external_links() {
         menu.item(UserMenuItem::new(format!("i{i}"), "I", "/i"))
     });
     assert!(serde_json::to_value(&many).is_err());
-    let props = SharedProps::guest("en")
-        .user_menu(UserMenu::new().item(UserMenuItem::new("profile", "Profile", "/profile")));
-    assert_eq!(
-        serde_json::to_value(&props).unwrap()["userMenu"][0]["type"],
-        "item"
+}
+
+fn profile_menu() -> UserMenu {
+    UserMenu::new().item(UserMenuItem::new("profile", "Profile", "/profile"))
+}
+
+#[test]
+fn signed_in_only_props_reach_only_a_signed_in_app_page() {
+    let user = || SharedUser::new(7, "Ada");
+    let app = SharedProps::app("en", user(), Menu::new())
+        .layout(Layout::app().brand("PriceCore", "/").brand_version("1.2.3"))
+        .user_menu(profile_menu())
+        .palette(PaletteSettings::search());
+    let json = serde_json::to_value(&app).unwrap();
+    assert_eq!(json["userMenu"][0]["type"], "item");
+    assert_eq!(json["palette"]["search"], true);
+    assert_eq!(json["layout"]["brand"]["version"], "1.2.3");
+
+    // A guest, even on an app layout, and a signed-in actor on another layout get none of them.
+    let guest = SharedProps::guest("en")
+        .layout(Layout::app().brand("PriceCore", "/").brand_version("1.2.3"))
+        .user_menu(profile_menu())
+        .palette(PaletteSettings::search());
+    let auth_page = SharedProps::app("en", user(), Menu::new())
+        .layout(Layout::guest().brand("PriceCore", "/"))
+        .user_menu(profile_menu())
+        .palette(PaletteSettings::search());
+    for props in [guest, auth_page] {
+        let json = serde_json::to_value(&props).unwrap();
+        assert!(json.get("userMenu").is_none(), "{json}");
+        assert!(json.get("palette").is_none(), "{json}");
+        assert!(!json.to_string().contains("1.2.3"), "{json}");
+    }
+}
+
+#[test]
+fn notification_channels_are_private_names() {
+    let mut settings = NotificationSettings::default();
+    settings.channel = Some("private-xk.notifications.7".into());
+    assert!(serde_json::to_value(&settings).is_ok());
+    for bad in [
+        "presence-Bad Channel",
+        "xk.notifications.7",
+        "private-",
+        "private-A",
+    ] {
+        settings.channel = Some(bad.into());
+        assert!(serde_json::to_value(&settings).is_err(), "{bad}");
+    }
+    assert!(
+        serde_json::from_value::<NotificationSettings>(json!({"channel": "public-x"})).is_err()
     );
 }
 
@@ -168,6 +215,8 @@ fn palette_requests_outside_the_contract_read_as_none() {
             .unwrap()
             .is_next_page()
     );
+    // Tab and newline are White_Space, trimmed before the control check.
+    assert_eq!(read("q=%09alpha%0A").unwrap().q, "alpha");
     for refused in [
         "",
         "q=",
@@ -227,6 +276,8 @@ fn palette_answers_drop_empty_modules_and_refuse_duplicates() {
 fn generator_form() -> Form {
     let mut internal = Field::text("internal").generator("code");
     internal.sensitive = Some(true);
+    let mut gated = Field::text("gated").generator("code");
+    gated.visible = Some(false);
     [
         Field::text("title"),
         Field::text("slug").generator("slug").max_length(8),
@@ -236,7 +287,7 @@ fn generator_form() -> Form {
             .masked(xitekit_core::Mask::phone(2)),
         internal,
         Field::hidden("token").generator("code"),
-        Field::text("gated").generator("code").visible_if(false),
+        gated,
         Field::password("password").generator("password"),
     ]
     .into_iter()
@@ -249,15 +300,9 @@ fn generators_run_only_for_fields_the_save_would_write() {
     let request = GenerateRequest::read(br#"{"values": {"title": "Alpha"}}"#).unwrap();
     assert_eq!(request.target(&form, "slug").unwrap().name, "slug");
     assert_eq!(request.target(&form, "password").unwrap().name, "password");
-    for refused in [
-        "title",
-        "code",
-        "secret_code",
-        "internal",
-        "token",
-        "gated",
-        "nope",
-    ] {
+    // A sensitive field the actor may edit is a target: only its value stays out of `values`.
+    assert_eq!(request.target(&form, "internal").unwrap().name, "internal");
+    for refused in ["title", "code", "secret_code", "token", "gated", "nope"] {
         assert!(request.target(&form, refused).is_none(), "{refused}");
     }
     assert_eq!(
@@ -274,16 +319,31 @@ fn generators_run_only_for_fields_the_save_would_write() {
 fn generator_values_never_carry_what_the_save_would_not_write() {
     let form = generator_form();
     let request = GenerateRequest::read(
-        br#"{"values": {"title": "Alpha", "code": "forged", "secret_code": "guess", "extra": 1}}"#,
+        br#"{"values": {"title": "Alpha", "code": "forged", "secret_code": "guess",
+             "internal": "sent", "token": "t", "gated": "g", "password": "p", "extra": 1}}"#,
     )
     .unwrap();
-    let stored: serde_json::Map<String, Value> =
-        serde_json::from_value(json!({"code": "C-1", "secret_code": "S-1"})).unwrap();
+    let stored: serde_json::Map<String, Value> = serde_json::from_value(json!({
+        "code": "C-1", "secret_code": "S-1", "internal": "I-1", "token": "T-1", "gated": "G-1",
+        "password": "P-1"
+    }))
+    .unwrap();
     let values = request.values_for_generator(&form, &stored);
     assert_eq!(values["title"], "Alpha");
+    // Readonly but shown in clear: the stored value, never the sent one.
     assert_eq!(values["code"], "C-1");
-    assert_eq!(values["secret_code"], "S-1");
-    assert!(values.get("extra").is_none());
+    // Masked, sensitive, hidden, not visible and password values never reach a generator.
+    for absent in [
+        "secret_code",
+        "internal",
+        "token",
+        "gated",
+        "password",
+        "extra",
+    ] {
+        assert!(values.get(absent).is_none(), "{absent}");
+    }
+    assert!(!format!("{request:?}").contains("forged"));
 }
 
 #[test]
@@ -296,17 +356,58 @@ fn generated_values_fit_the_field() {
         .unwrap();
     assert!(GenerateResponse::for_field(slug, "alpha").is_ok());
     assert!(GenerateResponse::for_field(slug, "alpha-widget").is_err());
+    let password = GenerateResponse::for_field(slug, "Pw-1").unwrap();
+    assert!(!format!("{password:?}").contains("Pw-1"));
+}
+
+#[test]
+fn generators_are_names_on_text_fields_and_never_on_guest_forms() {
+    assert!(serde_json::to_value(Field::text("slug").generator("<script>")).is_err());
+    assert!(serde_json::to_value(Field::textarea("body").generator("slug")).is_err());
+    assert!(serde_json::to_value(Field::text("slug").generator("slug_2")).is_ok());
+    let register = Form::preset(xitekit_core::FormPreset::Register, "register", "/register")
+        .field(Field::text("username").generator("username"));
+    let request = GenerateRequest::read(br#"{"values": {}}"#).unwrap();
+    assert!(request.target(&register, "username").is_none());
 }
 
 #[test]
 fn revealing_client_rules_are_never_sent() {
     let field = Field::text("email").rules(["required", "unique:users,email"]);
     assert!(serde_json::to_value(&field).is_err());
+    for variant in ["IN:a,b", " in:a", "Regex:x", "EXISTS:users,id"] {
+        assert!(
+            serde_json::to_value(Field::text("x").rules([variant])).is_err(),
+            "{variant}"
+        );
+    }
+    // Rules outside the vocabulary are left out, whatever they say.
+    let field = Field::text("role").rules([
+        "required",
+        "required_if:role,admin",
+        "starts_with:secret",
+        "same:password",
+        "Required",
+        "max:120",
+    ]);
+    assert_eq!(
+        serde_json::to_value(&field).unwrap()["rules"],
+        json!(["required", "max:120"])
+    );
     let mut form = Form::new("items", "/_xk/form/items").field(Field::text("sku"));
     form.rules_client = Some([("sku".to_owned(), vec!["regex:/^A/".to_owned()])].into());
     assert!(serde_json::to_value(&form).is_err());
-    form.rules_client = Some([("sku".to_owned(), vec!["between:2,120".to_owned()])].into());
-    assert!(serde_json::to_value(&form).is_ok());
+    form.rules_client = Some(
+        [(
+            "sku".to_owned(),
+            vec!["between:2,120".to_owned(), "in_array:other".to_owned()],
+        )]
+        .into(),
+    );
+    assert_eq!(
+        serde_json::to_value(&form).unwrap()["rulesClient"],
+        json!({"sku": ["between:2,120"]})
+    );
 }
 
 #[test]
@@ -320,4 +421,13 @@ fn realtime_names() {
         xitekit_core::NOTIFICATIONS_CHANGED_EVENT,
         "xk.notifications.changed"
     );
+}
+
+#[test]
+fn fill_on_create_never_carries_a_secret_filter() {
+    let secret = xitekit_core::Table::new("keys")
+        .endpoint("/_xk/table/keys")
+        .column(xitekit_core::Column::text("name"))
+        .filter(xitekit_core::Filter::text("api_token").fill_on_create());
+    assert!(serde_json::to_value(&secret).is_err());
 }

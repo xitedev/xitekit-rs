@@ -574,6 +574,7 @@ impl Field {
     /// - a `size` outside 1 to 12, or a `dependsOn` entry that is not a name or is listed twice;
     /// - an empty `translatable` list, or one that lists a locale twice;
     /// - `translatable` on a type D71 does not translate ([`translates`](crate::translates)).
+    /// - a `generator` that is not a name, or on a type other than `text` (D81).
     #[must_use]
     pub fn problem(&self) -> Option<String> {
         let password = self.input_type == Some(InputType::Password);
@@ -608,6 +609,21 @@ impl Field {
             if !crate::translates(self) {
                 return Some(format!(
                     "field {:?}: this type has no translatable value (D71)",
+                    self.name
+                ));
+            }
+        }
+        if let Some(generator) = &self.generator {
+            let well_formed = generator
+                .bytes()
+                .next()
+                .is_some_and(|b| b.is_ascii_lowercase())
+                && generator
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
+            if !well_formed || self.field_type != FieldType::Text {
+                return Some(format!(
+                    "field {:?}: `generator` is a name (`^[a-z][a-z0-9_]*$`) on a text field (D81)",
                     self.name
                 ));
             }

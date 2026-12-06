@@ -150,9 +150,9 @@ pub(crate) fn sealing_key_for(
     secret: &str,
 ) -> laravel::Result<[u8; 32]> {
     let encrypter = laravel::crypt::Encrypter::from_config(&laravel::config().app)
-        .map_err(|error| laravel::Error::msg(format!("parent handles need APP_KEY: {error}")))?;
+        .map_err(|error| laravel::Error::msg(format!("sealed handles need APP_KEY: {error}")))?;
     let mut mac = <Hmac<Sha256> as KeyInit>::new_from_slice(encrypter.key())
-        .map_err(|_| laravel::Error::msg("parent handles: unusable APP_KEY"))?;
+        .map_err(|_| laravel::Error::msg("sealed handles: unusable APP_KEY"))?;
     for part in [domain, actor.as_bytes(), secret.as_bytes()] {
         mac.update(&u32::try_from(part.len()).unwrap_or(u32::MAX).to_be_bytes());
         mac.update(part);

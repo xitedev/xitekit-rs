@@ -6,7 +6,7 @@ use serde_json::{Map, Value};
 
 use crate::common::Key;
 use crate::validate::{ValidateRefusal, values_as_saved, writes};
-use crate::{Field, FieldType, Form, InputType};
+use crate::{Field, FieldType, Form, FormPreset, InputType};
 
 /// Most characters of a generated value (`generateResponse.value`).
 pub const MAX_GENERATED_VALUE: usize = 10_000;
@@ -32,7 +32,7 @@ pub const MAX_GENERATED_VALUE: usize = 10_000;
 /// assert_eq!(request.target(&form, "slug").unwrap().name, "slug");
 /// assert!(request.target(&form, "title").is_none());
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub struct GenerateRequest {
@@ -67,13 +67,28 @@ impl GenerateRequest {
 
     /// The field `name` names, when this actor's save of the record would write it and it has
     /// a generator: a sent `text` field with `generator`, not `visible: false`, `readonly`,
-    /// `disabled`, `masked`, `sensitive` or a hidden input. `None` is a `404`, like an unknown
-    /// generator (D81 item 4).
+    /// `disabled`, `masked` or a hidden input, on a form that is not an `auth.*` preset (guest
+    /// forms never generate, D81 item 1). `None` is a `404`, like an unknown generator (D81
+    /// item 4). A `sensitive` field may be a target: its value is only left out of `values`.
     ///
     /// `form` is the form as built for this actor and the loaded record (authorized, its
     /// `visible_if` conditions resolved as the save resolves them).
     #[must_use]
     pub fn target<'f>(&self, form: &'f Form, name: &str) -> Option<&'f Field> {
+        let guest_form = form.preset.is_some_and(|preset| {
+            matches!(
+                preset,
+                FormPreset::Login
+                    | FormPreset::Register
+                    | FormPreset::Forgot
+                    | FormPreset::Reset
+                    | FormPreset::Verify
+                    | FormPreset::Twofactor
+            )
+        });
+        if guest_form {
+            return None;
+        }
         form.fields
             .iter()
             .find(|field| field.name == name)
@@ -81,27 +96,47 @@ impl GenerateRequest {
                 writes(field)
                     && field.field_type == FieldType::Text
                     && field.generator.is_some()
-                    && field.sensitive != Some(true)
                     && field.input_type != Some(InputType::Hidden)
             })
     }
 
-    /// The values the generator sees, as the save would write them: sent values only for
-    /// fields the save writes, stored ones for the rest (none on a create form), so a generator
-    /// is never an oracle for a value the actor cannot see. Add locked values (D66) from the
-    /// stored state.
+    /// The values the generator sees: sent values for fields the save writes, stored values
+    /// for the fields the actor sees unmasked but cannot change (readonly, disabled), and
+    /// nothing for a masked, `sensitive`, password, hidden or not visible field, sent or
+    /// stored. Generated text goes back to the actor in clear, so it is built only from what
+    /// the actor already sees; a generator that needs a value left out answers `422` under
+    /// that input's key. Add locked values (D66) from the stored state.
     #[must_use]
     pub fn values_for_generator(
         &self,
         form: &Form,
         stored: &Map<String, Value>,
     ) -> Map<String, Value> {
-        values_as_saved(&self.values, form, stored)
+        let mut values = values_as_saved(&self.values, form, stored);
+        for field in &form.fields {
+            if !seen_in_clear(field) {
+                values.remove(&field.name);
+                values.remove(&format!("{}_confirmation", field.name));
+            }
+        }
+        values
     }
 }
 
+/// Whether the actor sees `field`'s value in clear on this form.
+fn seen_in_clear(field: &Field) -> bool {
+    field.is_visible()
+        && field.visible != Some(false)
+        && field.masked != Some(true)
+        && field.sensitive != Some(true)
+        && !matches!(
+            field.input_type,
+            Some(InputType::Hidden | InputType::Password)
+        )
+}
+
 /// The `200` answer of a generate call (D81): the generated value, plain text.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, try_from = "GenerateWire")]
 #[non_exhaustive]
 pub struct GenerateResponse {
@@ -147,5 +182,24 @@ impl GenerateResponse {
             ));
         }
         Ok(Self { value })
+    }
+}
+
+/// Bodies are never logged (D81): `Debug` names only the sent fields and the key.
+impl std::fmt::Debug for GenerateRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GenerateRequest")
+            .field("values", &self.values.keys().collect::<Vec<_>>())
+            .field("key", &self.key)
+            .finish()
+    }
+}
+
+/// A generated value may be a password: `Debug` never shows it.
+impl std::fmt::Debug for GenerateResponse {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GenerateResponse")
+            .field("value", &"<redacted>")
+            .finish()
     }
 }

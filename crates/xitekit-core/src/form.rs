@@ -1040,7 +1040,9 @@ impl Serialize for Form {
                 .iter()
                 .filter(|(name, _)| hidden.sends(name))
                 .map(|(name, rules)| {
-                    let rules = rules.iter().filter(|rule| hidden.sends_rule(rule));
+                    let rules = rules
+                        .iter()
+                        .filter(|rule| crate::is_client_rule(rule) && hidden.sends_rule(rule));
                     (name.clone(), rules.cloned().collect())
                 })
                 .collect::<std::collections::BTreeMap<_, Vec<String>>>()

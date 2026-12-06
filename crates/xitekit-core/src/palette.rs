@@ -188,10 +188,10 @@ impl PaletteRequest {
         cursor: Option<String>,
         min_length: usize,
     ) -> Option<Self> {
+        let q = q.trim().to_owned();
         if q.chars().any(char::is_control) {
             return None;
         }
-        let q = q.trim().to_owned();
         let length = q.chars().count();
         if length < min_length || length > MAX_PALETTE_TERM {
             return None;

@@ -100,8 +100,8 @@ pub use chart::{
     TimePoint, ValueFormat, XType, XUnit,
 };
 pub use column::{
-    Column, ColumnCount, ColumnType, Decoration, DecorationPosition, LinkAppearance, MediaDisplay,
-    TextFormat, TextFormatOptions,
+    BadgeVariant, Column, ColumnCount, ColumnType, Decoration, DecorationPosition, LinkAppearance,
+    MediaDisplay, TextFormat, TextFormatOptions,
 };
 pub use command::{
     ButtonCall, ButtonRefusal, Command, CommandKind, CommandRequest, CommandResponse, CommandScope,
@@ -178,7 +178,7 @@ pub use query::{
 };
 pub use reorder::{MAX_REORDER_KEYS, ReorderRequest};
 pub use reveal::{AuditAction, AuditEntry, RevealRequest, RevealResponse, RevealValue};
-pub use rules::{REVEALING_RULES, client_rule_problem};
+pub use rules::{REVEALING_RULES, client_rule_problem, is_client_rule};
 pub use run::{RUN_PROGRESS_EVENT, RunId, RunProgress, RunRequest, RunStarted};
 pub use scope::{
     MAX_SELECTED, NoRecords, OptionsScope, Reached, Scope, Selected, options, reach, reach_each,
@@ -229,4 +229,4 @@ pub use upload::{
 pub use validate::{ValidateRefusal, ValidateRequest, ValidateResponse};
 
 /// Spec version these types implement (`spec.lock`).
-pub const SPEC_VERSION: &str = "0.6.0-alpha.11";
+pub const SPEC_VERSION: &str = "0.6.0-alpha.12";

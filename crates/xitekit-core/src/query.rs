@@ -1049,6 +1049,18 @@ fn apply(filter: &Filter, raw: RawFilter) -> Result<Option<FilterInput>, Vec<&'s
 /// The value of `filter`'s `default` as if the client had sent it (D36): `None` without a
 /// default, or when the default is not a valid value for the filter ([`Filter`] refuses to
 /// serialize such a filter, so the table is never sent).
+/// Whether `value` in the query string (`filter[name]=value`, or one `filter[name][]=value`
+/// for a list filter) is a valid value of `filter` (D90 related-table links).
+pub(crate) fn accepts_value(filter: &Filter, value: &str, list: bool) -> bool {
+    let mut raw = RawFilter::default();
+    if list {
+        raw.items = vec![value.to_owned()];
+    } else {
+        raw.scalar = Some(value.to_owned());
+    }
+    matches!(apply(filter, raw), Ok(Some(_)))
+}
+
 pub(crate) fn default_input(filter: &Filter) -> Option<FilterInput> {
     let value = filter.default.as_ref()?;
     let mut raw = RawFilter::default();

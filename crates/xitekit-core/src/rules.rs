@@ -2,9 +2,10 @@
 //!
 //! Client rules ship to the browser, so a rule that reveals data is refused when serialized:
 //! value allowlists (`in:`, `not_in:`), patterns (`regex:`, `not_regex:`, also a ReDoS and
-//! dialect risk) and existence checks (`unique`, `exists`, an enumeration oracle). A
-//! vocabulary rule with a malformed parameter is refused too. Other names pass through: a
-//! renderer ignores a rule it does not know. Send only rules the server's own validation
+//! dialect risk) and existence checks (`unique`, `exists`, an enumeration oracle), whatever
+//! their case or surrounding space. A vocabulary rule with a malformed parameter is refused
+//! too. Every other rule (`same:`, `required_if:`, `starts_with:`, ...) is left out when sent:
+//! only the D84 vocabulary goes to the browser. Send only rules the server's own validation
 //! enforces for that input, never stricter.
 
 /// Rule names that reveal data and never go to the browser (D84).
@@ -22,13 +23,14 @@ pub const REVEALING_RULES: &[&str] = &["in", "not_in", "regex", "not_regex", "un
 /// assert!(client_rule_problem("regex:/^a/").is_some());
 /// assert!(client_rule_problem("between:5,2").is_some());
 /// assert!(client_rule_problem("max:ten").is_some());
+/// assert!(client_rule_problem(" IN:a,b").is_some());
 /// ```
 #[must_use]
 pub fn client_rule_problem(rule: &str) -> Option<String> {
     let (name, parameter) = rule
         .split_once(':')
         .map_or((rule, None), |(n, p)| (n, Some(p)));
-    if REVEALING_RULES.contains(&name) {
+    if REVEALING_RULES.contains(&name.trim().to_ascii_lowercase().as_str()) {
         return Some(format!(
             "client rule `{name}` reveals data and is never sent (D84)"
         ));
@@ -65,6 +67,25 @@ pub fn client_rule_problem(rule: &str) -> Option<String> {
     malformed.then(|| format!("client rule `{rule}` has a malformed parameter (D84)"))
 }
 
+/// Whether `rule` is a D84 vocabulary rule (`required`, `min`, `max`, `between`, `email`,
+/// `url`, `integer`, `numeric`) with a well-formed parameter: the only rules sent.
+///
+/// ```
+/// use xitekit_core::is_client_rule;
+///
+/// assert!(is_client_rule("max:120"));
+/// assert!(!is_client_rule("same:password"));
+/// assert!(!is_client_rule("Required"));
+/// ```
+#[must_use]
+pub fn is_client_rule(rule: &str) -> bool {
+    let name = rule.split_once(':').map_or(rule, |(name, _)| name);
+    matches!(
+        name,
+        "required" | "min" | "max" | "between" | "email" | "url" | "integer" | "numeric"
+    ) && client_rule_problem(rule).is_none()
+}
+
 /// `serialize_with` for a field's `rules`.
 #[allow(clippy::ref_option)]
 pub(crate) fn checked_rules<S: serde::Serializer>(
@@ -80,5 +101,13 @@ pub(crate) fn checked_rules<S: serde::Serializer>(
     {
         return Err(serde::ser::Error::custom(problem));
     }
-    rules.serialize(serializer)
+    rules
+        .as_ref()
+        .map(|rules| {
+            rules
+                .iter()
+                .filter(|rule| is_client_rule(rule))
+                .collect::<Vec<_>>()
+        })
+        .serialize(serializer)
 }

@@ -1,0 +1,6 @@
+{
+  "display": "table",
+  "many": true,
+  "name": "parts",
+  "type": "relation"
+}

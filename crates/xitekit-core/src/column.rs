@@ -36,7 +36,8 @@ wire_enum! {
 }
 
 wire_enum! {
-    /// `display` of a `media` column.
+    /// `display` of a `media` column (`image`, `gallery`, `file`) or of a many `relation`
+    /// column (`chips`, `text`; D90). Each type takes only its own values.
     pub enum MediaDisplay {
         /// One image.
         Image = "image",
@@ -44,6 +45,28 @@ wire_enum! {
         Gallery = "gallery",
         /// A downloadable file.
         File = "file",
+        /// Many relation: chips (the default).
+        Chips = "chips",
+        /// Many relation: comma-separated text.
+        Text = "text",
+    }
+}
+
+wire_enum! {
+    /// How a badge or a relation chip is drawn (`column.schema.json#/$defs/badgeVariant`,
+    /// D90). The color stays `cell.color` (or an item's `color`); the text is always there
+    /// unless `hideText`, so meaning never rests on color alone.
+    pub enum BadgeVariant {
+        /// Tinted background (the default).
+        Soft = "soft",
+        /// Filled.
+        Solid = "solid",
+        /// Outline.
+        Outline = "outline",
+        /// Text color only.
+        Subtle = "subtle",
+        /// A colored dot before plain text (a status).
+        Dot = "dot",
     }
 }
 
@@ -288,9 +311,12 @@ pub struct Column {
     /// `relation`: icon token.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
-    /// `media`: image, gallery or file.
+    /// `media`: image, gallery or file; many `relation`: chips or text (D90).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub display: Option<MediaDisplay>,
+    /// `badge`, `relation`: how the badge or the many-relation chips are drawn (D90).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub variant: Option<BadgeVariant>,
     /// `media`: collection name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub collection: Option<String>,
@@ -478,6 +504,29 @@ impl Column {
         if self.limit == Some(0) {
             return Some("`limit` is at least 1".into());
         }
+        match (self.column_type, self.display) {
+            (_, None)
+            | (
+                ColumnType::Media,
+                Some(MediaDisplay::Image | MediaDisplay::Gallery | MediaDisplay::File),
+            )
+            | (ColumnType::Relation, Some(MediaDisplay::Chips | MediaDisplay::Text)) => {}
+            (column_type, Some(display)) => {
+                return Some(format!(
+                    "`display: {}` does not fit a {} column",
+                    display.as_str(),
+                    column_type.as_str()
+                ));
+            }
+        }
+        if self.variant.is_some()
+            && !matches!(self.column_type, ColumnType::Badge | ColumnType::Relation)
+        {
+            return Some("`variant` is for badge and relation columns (D90)".into());
+        }
+        if self.as_row.is_some() && self.column_type != ColumnType::Stack {
+            return Some("`asRow` is for stack columns".into());
+        }
         if let Some(bad) = [&self.collection, &self.thumbnail]
             .into_iter()
             .flatten()
@@ -578,6 +627,7 @@ impl Column {
             inner_class: None,
             columns: None,
             as_row: None,
+            variant: None,
             component: None,
             props: None,
             gate: Gate::default(),
@@ -749,6 +799,37 @@ impl Column {
         column.many = Some(true);
         column.limit = Some(limit);
         column
+    }
+
+    /// `relation` counter (`count: true`, D90): `cell.v` is the number of related records the
+    /// actor may see, linked by `cell.href` to the related table filtered by this record
+    /// ([`Table::related_href`](crate::Table::related_href)). Count inside the actor's scope of
+    /// the related resource: a count over rows the actor cannot see reveals that they exist.
+    pub fn relation_count(name: impl Into<String>) -> Self {
+        let mut column = Self::relation(name);
+        column.count = Some(ColumnCount::Only(true));
+        column
+    }
+
+    /// `badge`, `relation`: how the badge or the many-relation chips are drawn (D90).
+    #[must_use]
+    pub fn variant(mut self, variant: BadgeVariant) -> Self {
+        self.variant = Some(variant);
+        self
+    }
+
+    /// Many `relation`: chips (default) or comma-separated text (D90).
+    #[must_use]
+    pub fn relation_display(mut self, display: MediaDisplay) -> Self {
+        self.display = Some(display);
+        self
+    }
+
+    /// `stack`: children side by side instead of top to bottom (D90).
+    #[must_use]
+    pub fn as_row(mut self) -> Self {
+        self.as_row = Some(true);
+        self
     }
 
     /// `media` column.

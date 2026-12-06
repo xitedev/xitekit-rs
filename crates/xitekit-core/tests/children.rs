@@ -104,6 +104,7 @@ fn a_hidden_source_is_dropped_from_fill_from() {
 }
 
 #[test]
+#[allow(deprecated)]
 fn child_refs_are_only_on_async_select_fields() {
     let child = FormRef::new("customers").parent(handle());
     assert!(serde_json::to_value(Command::row_modal("edit", "Edit", child.clone())).is_err());

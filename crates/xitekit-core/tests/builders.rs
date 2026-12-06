@@ -1255,9 +1255,10 @@ fn command_fields_are_gated() {
     assert_eq!(denied["fields"][1]["dependsOn"], json!(["note"]));
     assert_valid("command", None, &denied);
     let allowed = to_json(&naming().authorize(&["admin.items.cost"][..]));
+    // `same:` is outside the D84 vocabulary: never sent, allowed or not.
     assert_eq!(
         allowed["fields"][0]["rules"],
-        json!(["required", "max:120", "same:internal"])
+        json!(["required", "max:120"])
     );
     assert_eq!(
         allowed["fields"][1]["dependsOn"],
@@ -1284,10 +1285,8 @@ fn command_fields_are_gated() {
     assert_eq!(denied["rulesClient"], json!({"note": ["required"]}));
     assert_valid("form", None, &denied);
     let allowed = to_json(&form.authorize(&["admin.items.cost"][..]));
-    assert_eq!(
-        allowed["fields"][0]["rules"],
-        json!(["same:secret", "min:2"])
-    );
+    assert_eq!(allowed["fields"][0]["rules"], json!(["min:2"]));
+    assert_eq!(allowed["rulesClient"]["secret"], json!(["required"]));
 }
 
 /// S2: every link is checked against `common.schema.json#/$defs/href` when it is serialized.

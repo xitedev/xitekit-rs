@@ -776,10 +776,13 @@ pub async fn validate_create_request(
 /// 2. a `key` that breaks the key rule, or that the actor's `scope` does not reach, is `404`,
 ///    the same answer as an unknown record.
 ///
-/// Then the handler checks the form's save ability for the reached record (or, without a key,
-/// the form's create ability; a form that can only edit answers `404`), builds the form for
-/// this actor and record, and answers `404` when
-/// [`GenerateRequest::target`](xitekit_core::GenerateRequest::target) is `None`. It runs the
+/// In a child form (D73) resolve `X-Xitekit-Parent` with [`resolve_parent`] first (`404` when
+/// refused). Then the handler checks the form's save ability for the reached record (or,
+/// without a key, authorizes against the form as D70 item 4 says, never the create ability
+/// alone; a form that can only edit answers `404`), builds the form for this actor and record,
+/// and answers `404` when
+/// [`GenerateRequest::target`](xitekit_core::GenerateRequest::target) is `None` (`{name}` is
+/// the field's name). It runs the
 /// allowlisted generator over
 /// [`values_for_generator`](xitekit_core::GenerateRequest::values_for_generator) (a `422`
 /// keyed by the missing input when it lacks one) and answers [`generate_answer`]. Generated
@@ -809,7 +812,8 @@ where
     Ok(Generation { record, generate })
 }
 
-/// A generate call whose record the actor's scope reached ([`generate_request`]).
+/// A generate call whose record the actor's scope reached ([`generate_request`]). Its `Debug`
+/// shows the request without values (bodies are never logged, D81).
 #[derive(Debug, Clone)]
 #[must_use]
 pub struct Generation<R> {

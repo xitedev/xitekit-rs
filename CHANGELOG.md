@@ -2,9 +2,14 @@
 
 ## [Unreleased]
 
-### Added: spec 0.6.0-alpha.10 and 0.6.0-alpha.11 builders (XIT-186, RS-24, D79–D89)
+### Added: spec 0.6.0-alpha.10 to 0.6.0-alpha.12 builders (XIT-186, RS-24, D79–D90)
 
-- Repinned to spec `0.6.0-alpha.11` (`52c37af`); `SPEC_VERSION` follows.
+- Repinned to spec `0.6.0-alpha.12` (`1e2c542`); `SPEC_VERSION` follows.
+- D90 `BadgeVariant`, `Column::variant`, `relation_display` (`MediaDisplay::{Chips, Text}`),
+  `relation_count`, `as_row`; `Cell::{relation, relation_outside_scope, count, items,
+  quick_filter}`, `CellItem` builders, `CellFilter::new`; `Table::related_href`;
+  `Filter::{takes_one_value, takes_list, accepts}`; `cell.filter` dropped on send unless the
+  column's `quick_filter` names a sent, non-range, non-boolean filter.
 - D85 `PageChrome::tabs` with `PageTab` (gated, 2–12, unique ids, one active, `localHref`).
 - D86 `SharedProps::user_menu` with `UserMenu`, `UserMenuItem`, dividers (gated, ≤ 20).
 - D87 `Confirm::Off` / `Command::no_confirm()` (`confirm: false`; `true` refused).
@@ -17,8 +22,14 @@
   `GenerateResponse`; adapter `generate_request` (scoped key), `Generation`, `generate_answer`.
 - D82 `RunId::channel`, `RUN_PROGRESS_EVENT`, `NOTIFICATIONS_CHANGED_EVENT`,
   `NotificationsChanged`.
-- D84 client rules checked when sent: revealing rules refused, vocabulary parameters checked.
-- D80 deprecation notes on `create_form`, `edit_form`, `fill_on_create`.
+- D84 only vocabulary client rules are sent (`is_client_rule`); revealing rules fail, malformed
+  vocabulary parameters fail.
+- D80 `Table::create_form` / `edit_form` are `#[deprecated]` (use modal commands).
+- `SharedProps` leaves out `user_menu`, `palette` and `brand.version` unless signed in on an
+  `app` layout; `NotificationSettings.channel` is checked.
+- Field `generator` checked (name pattern, `text` only).
+- **Behaviour change:** non-vocabulary rules (`same:`, `required_with:`, ...) are no longer
+  sent in `rules` / `rulesClient`.
 
 ### Added: idle-session window (XIT-184, RS-23, D78 item 7)
 

@@ -122,8 +122,13 @@ pub struct NotificationSettings {
     /// Poll interval, at least 1000 ms (checked when serialized and read).
     #[serde(default, skip_serializing_if = "Option::is_none", with = "poll_ms")]
     pub poll_ms: Option<u64>,
-    /// Broadcast channel.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// Broadcast channel (D82), `private-` and `[a-z0-9_.-]+`; checked when serialized and
+    /// read. It carries no personal data beyond the actor's own key.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "channel_name"
+    )]
     pub channel: Option<String>,
 }
 
@@ -139,7 +144,11 @@ pub struct LocaleOption {
 }
 
 /// `props.xk`, already filtered for the current actor.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+///
+/// `user_menu`, `palette` and the layout's `brand.version` are for a signed-in actor on an
+/// `app` layout page only (D79, D86, D89): without a signed-in `user` or with another layout
+/// kind they are left out when serialized.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[non_exhaustive]
 pub struct SharedProps {
@@ -471,6 +480,14 @@ pub fn i18n_problem(dictionary: &BTreeMap<String, String>) -> Option<String> {
     })
 }
 
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn checked_i18n_ref<S: Serializer>(
+    dictionary: &&BTreeMap<String, String>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    checked_i18n(dictionary, serializer)
+}
+
 fn checked_i18n<S: Serializer>(
     dictionary: &BTreeMap<String, String>,
     serializer: S,
@@ -492,6 +509,26 @@ fn read_i18n<'de, D: Deserializer<'de>>(
 }
 
 crate::serde_util::checked_with! {
+    /// `notifications.schema.json#/$defs/settings/channel`: `^private-[a-z0-9_.-]+$`.
+    mod channel_name: Option<String> = |channel| {
+        channel
+            .as_deref()
+            .filter(|channel| !is_private_channel(channel))
+            .map(|channel| format!("`{}` is not a private channel name", channel.escape_debug()))
+    };
+}
+
+/// `^private-[a-z0-9_.-]+$` (D82).
+fn is_private_channel(channel: &str) -> bool {
+    channel.strip_prefix("private-").is_some_and(|rest| {
+        !rest.is_empty()
+            && rest.bytes().all(|b| {
+                b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'.' | b'-')
+            })
+    })
+}
+
+crate::serde_util::checked_with! {
     /// `notifications.schema.json#/$defs/settings/pollMs`: at least 1000 ms.
     mod poll_ms: Option<u64> = |ms| {
         ms.filter(|ms| *ms < 1000)
@@ -505,4 +542,73 @@ crate::serde_util::checked_with! {
         (!crate::serde_util::chars_between(id, 1, 64))
             .then(|| "a toast id has 1 to 64 characters".to_owned())
     };
+}
+
+/// [`SharedProps`] as sent: the signed-in-only keys dropped for guests and non-app layouts.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SharedPropsWire<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    menu: Option<&'a Menu>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    user_menu: Option<&'a UserMenu>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    layout: Option<std::borrow::Cow<'a, Layout>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    page: Option<&'a PageChrome>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    notify: Option<&'a Vec<Toast>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    notifications: Option<&'a NotificationSettings>,
+    #[serde(serialize_with = "checked_i18n_ref")]
+    i18n: &'a BTreeMap<String, String>,
+    locale: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    locales: Option<&'a Vec<LocaleOption>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    user: Option<&'a Option<SharedUser>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    palette: Option<&'a PaletteSettings>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    datetime: Option<&'a DatetimeSettings>,
+}
+
+impl Serialize for SharedProps {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let signed_in_app = matches!(self.user, Some(Some(_)))
+            && self
+                .layout
+                .as_ref()
+                .is_some_and(|layout| layout.kind == crate::LayoutKind::App);
+        let layout = self.layout.as_ref().map(|layout| {
+            let versioned = layout
+                .brand
+                .as_ref()
+                .is_some_and(|brand| brand.version.is_some());
+            if signed_in_app || !versioned {
+                std::borrow::Cow::Borrowed(layout)
+            } else {
+                let mut layout = layout.clone();
+                if let Some(brand) = layout.brand.as_mut() {
+                    brand.version = None;
+                }
+                std::borrow::Cow::Owned(layout)
+            }
+        });
+        SharedPropsWire {
+            menu: self.menu.as_ref(),
+            user_menu: self.user_menu.as_ref().filter(|_| signed_in_app),
+            layout,
+            page: self.page.as_ref(),
+            notify: self.notify.as_ref(),
+            notifications: self.notifications.as_ref(),
+            i18n: &self.i18n,
+            locale: &self.locale,
+            locales: self.locales.as_ref(),
+            user: self.user.as_ref(),
+            palette: self.palette.as_ref().filter(|_| signed_in_app),
+            datetime: self.datetime.as_ref(),
+        }
+        .serialize(serializer)
+    }
 }

@@ -345,7 +345,16 @@ fn routes(route: &mut Router) {
                -> laravel::Result<laravel::http::Response> {
             let scope = TeamInvoices::of(&request);
             let generation = xitekit_laravel_rust::generate_request(&mut request, &scope).await?;
-            let form = form().field(Field::text("slug").generator("slug").max_length(40));
+            let form = form()
+                .field(Field::text("slug").generator("slug").max_length(40))
+                .field(Field::password("pin").generator("pin"));
+            if name == "pin" {
+                let field = generation
+                    .request()
+                    .target(&form, &name)
+                    .ok_or_else(xitekit_laravel_rust::not_found)?;
+                return xitekit_laravel_rust::generate_answer(field, "Pin-4821");
+            }
             let Some(field) = generation.request().target(&form, &name) else {
                 return Err(xitekit_laravel_rust::not_found());
             };
@@ -862,4 +871,23 @@ async fn generate_calls_outside_the_contract_are_refused() {
         .json(json!({"values": {}}))
         .await
         .assert_status(400);
+}
+
+#[laravel::test]
+async fn generated_values_are_not_stored_and_must_fit() {
+    let app = app();
+    let call = |name: &str, body: Value| {
+        app.post(format!("/api/_xk/form/invoices/generate/{name}"))
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .header("X-Actor", "a")
+            .json(body)
+    };
+    let pin = call("pin", json!({"values": {}})).await;
+    pin.assert_status(200);
+    assert_eq!(pin.header("cache-control"), Some("no-store, private"));
+    // A slug over the field's maxLength (40) is the generator's bug: nothing is sent.
+    let long = call("slug", json!({"values": {"name": "x".repeat(41)}})).await;
+    long.assert_status(500);
+    assert_no_leak(&long, &["xxxxxxxxxx"]);
 }

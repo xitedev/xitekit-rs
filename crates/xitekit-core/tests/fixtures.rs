@@ -344,7 +344,6 @@ fn covering_type(fixture: &UnitFixture) -> Option<Roundtrip> {
         ("form", Some("generateRequest")) => roundtrip::<xk::GenerateRequest>,
         ("form", Some("generateResponse")) => roundtrip::<xk::GenerateResponse>,
         ("menu", Some("userMenu")) => roundtrip::<xk::UserMenu>,
-        ("layout", Some("pageTab")) => roundtrip::<xk::PageTab>,
         ("notifications", Some("changedEvent")) => roundtrip::<xk::NotificationsChanged>,
         ("shared-props", Some("paletteSettings")) => roundtrip::<xk::PaletteSettings>,
         ("shared-props", Some("paletteRequest")) => roundtrip::<xk::PaletteRequest>,
@@ -356,7 +355,11 @@ fn covering_type(fixture: &UnitFixture) -> Option<Roundtrip> {
 }
 
 /// Valid fixtures of covered schemas that the types do not cover yet, with the reason.
-const DEFERRED: &[(&str, &str)] = &[];
+const DEFERRED: &[(&str, &str)] = &[(
+    "shared-props/valid/guest-with-tabs-ignored.json",
+    "a renderer ignores `palette` and `userMenu` on a guest layout (D79, D86); SharedProps leaves \
+     them out when it serializes, so the fixture reads but does not round-trip",
+)];
 
 /// Fixtures that must round-trip here: the spec's `REQUIRED_FIXTURES`
 /// (`scripts/validate.mjs`), plus fixtures of our own choosing (the stat def, auth variants,
@@ -532,6 +535,8 @@ const REQUIRED_ROUNDTRIP: &[&str] = &[
     "layout/defs/page/valid/tabs.json",
     "layout/valid/app-brand-version.json",
     "table/valid/fill-on-create-modal.json",
+    "table/valid/column-variants.json",
+    "table-data/valid/column-variants.json",
     "table/valid/row-actions-confirm-default.json",
     "command/valid/row-action-no-confirm.json",
     "notifications/defs/changedEvent/valid/empty.json",

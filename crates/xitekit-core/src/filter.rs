@@ -559,6 +559,33 @@ impl Filter {
             .map(|problem| format!("filter `{name}`: `default` {problem} (D36, D68)"))
     }
 
+    /// Whether the filter takes one value or a list (not a range or `boolean` filter): the
+    /// filters a D90 quick filter or related-table link may set.
+    #[must_use]
+    pub fn takes_one_value(&self) -> bool {
+        self.state != Some(FilterState::Range)
+            && !matches!(
+                self.filter_type,
+                FilterType::Boolean | FilterType::DateRange | FilterType::NumberRange
+            )
+    }
+
+    /// Whether the filter takes a list (`filter[name][]=`).
+    #[must_use]
+    pub fn takes_list(&self) -> bool {
+        self.multiple == Some(true) || self.state == Some(FilterState::List)
+    }
+
+    /// Whether `key` is a valid value of this filter as the query string would carry it.
+    #[must_use]
+    pub fn accepts(&self, key: &crate::Key) -> bool {
+        let value = match key {
+            crate::Key::Int(int) => int.get().to_string(),
+            crate::Key::Str(text) => text.clone(),
+        };
+        crate::query::accepts_value(self, &value, self.takes_list())
+    }
+
     /// D36, machine-checked since D68: a `default` fits the filter. A present `options` list is
     /// authoritative whatever the type (outside ranges): the default is one of its values, or a
     /// non-empty list of them. Otherwise it must read back as the filter would read it from the
