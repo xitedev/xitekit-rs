@@ -381,6 +381,52 @@ impl Table {
         self
     }
 
+    /// D92 item 2, the part a table declares: why a lazy widget of this table may not offer
+    /// reordering by `order_column`, or `None` when it may. `order_column` is a plain sort key
+    /// (no `-`, no `,`); the table needs `sortableRows`, a visible `drag_handle` column, a
+    /// declared default sort that is exactly `order_column` (the key tiebreak belongs in the
+    /// query, not in `sort.default`) and usable for this actor (an allowed key whose column is
+    /// neither hidden nor masked), and no filter `default` (a default filter keeps reordering
+    /// off on load, D92 item 3).
+    #[must_use]
+    pub fn reorder_problem(&self, order_column: &str) -> Option<String> {
+        if !crate::common::is_path(order_column) {
+            return Some(format!("`{order_column}` is not a plain sort key"));
+        }
+        if self.sortable_rows != Some(true) {
+            return Some("the table has no sortableRows".into());
+        }
+        if !self.columns.iter().any(|column| {
+            column.column_type == crate::column::ColumnType::DragHandle && column.is_visible()
+        }) {
+            return Some("the table has no visible drag_handle column".into());
+        }
+        let declared = self.sort.as_ref().and_then(|sort| sort.default.as_deref());
+        match declared {
+            None | Some("") => return Some("the table declares no default sort".into()),
+            Some(default) if default != order_column => {
+                return Some(format!(
+                    "the default order `{default}` is not `{order_column}` ascending"
+                ));
+            }
+            Some(_) => {}
+        }
+        if self.query_scope().sort_default != Some(order_column) {
+            return Some(format!(
+                "the default order `{order_column}` is not usable for this actor (not allowed, hidden or masked)"
+            ));
+        }
+        if self
+            .filters
+            .iter()
+            .flatten()
+            .any(|filter| filter.default.is_some())
+        {
+            return Some("a filter has a default".into());
+        }
+        None
+    }
+
     /// Rows can be selected (`selectable: true`): the table has a selection target
     /// (`{endpoint}/selection`, see the adapter's `selection_request`), as it has with any bulk
     /// action.

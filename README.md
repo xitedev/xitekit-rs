@@ -5,8 +5,8 @@ Rust backend for xitekit: table and form builder for Laravel for Rust and Inerti
 Status: pre-alpha. The crates are not stable and are not published (`publish = false`); use them
 as git dependencies pinned to a commit.
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.6.0-alpha.13`, pinned in
-  [`spec.lock`](spec.lock) to commit `1e2c542` on the spec's `main` (decisions D35–D90).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.6.0-alpha.14`, pinned in
+  [`spec.lock`](spec.lock) to commit `8ec30ce` on the spec's `main` (decisions D35–D92).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -776,6 +776,22 @@ ability (even when the page shows drag handles only to actors who may reorder): 
 the ability must reach the handler's `403`, as the spec's `access/reorder-policy` expects for its
 `readonly` actor, not the helper's `404`. The tests replay `access/reorder-policy` and
 `access/reorder-invalid`.
+
+Lazy table widgets (D92): `TableFeatures::new().reorder_for(&table, "position")` sends
+`features.reorder` only when the widget's table can be reordered by that order column: the table
+has `sortableRows` and a visible `Column::drag_handle` column, its declared default sort is
+exactly the order column (ascending, usable for this actor: allowed, not hidden or masked), and no
+filter has a `default` (a filtered or reversed list would renumber the hidden rows). The key
+tiebreak belongs in the query, not in `sort.default`. A widget answered with a pinned sort
+(`table_widget_query_sorted`) cannot reorder, and setting `features.reorder` by hand skips
+these checks. `Table::reorder_problem` names what is missing. An embedded `Widget::table`
+with `reorder` fails to serialize (D92: lazy widgets only). Still the application's duty, since
+the core cannot see the data: the widget's rows come back ordered by the order column, then key;
+the order values are distinct within the rows the widget shows; and the widget table's reorder
+endpoint reaches rows through the same scope as the widget rows (on a detail page, the record's
+scope, never the whole table), so `reorder_request(&mut request, &table, &scope)` gets that
+scope; and `reorder` goes only to renderers on spec 0.6.0-alpha.14 or later (`tableFeatures`
+is closed, an older renderer refuses the page).
 
 ### Selection, bulk actions and reveal
 

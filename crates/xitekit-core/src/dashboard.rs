@@ -1034,6 +1034,18 @@ pub struct TableFeatures {
         skip_serializing_if = "Option::is_none"
     )]
     pub history: Option<bool>,
+    /// D92: row reordering through the table's drag handle (lazy widgets only; shown only when
+    /// the widget answer's table has `sortableRows`). Set it through
+    /// [`TableFeatures::reorder_for`]: setting the field directly skips every D92 item 2 check
+    /// (a lazy widget carries no table to check at serialize time). Send it only to renderers
+    /// on spec 0.6.0-alpha.14 or later: `tableFeatures` is closed, so an older renderer
+    /// refuses the page.
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub reorder: Option<bool>,
 }
 
 impl TableFeatures {
@@ -1089,6 +1101,22 @@ impl TableFeatures {
         self
     }
 
+    /// D92: switch row reordering on (lazy widgets only) when `table`, the table the widget's
+    /// `url` answers, can be reordered by `order_column` ([`Table::reorder_problem`]); otherwise
+    /// leave it off (fail closed). The application still owes item 2's data duties: the lazy
+    /// query without `sort` orders by `order_column` ascending, then key; the order values of
+    /// those rows are distinct; and the reorder endpoint is scoped exactly like the widget's
+    /// rows (on a detail page, to its record). A widget answered with a pinned sort
+    /// (`table_widget_query_sorted`) cannot reorder: do not combine the two.
+    #[must_use]
+    pub fn reorder_for(mut self, table: &Table, order_column: &str) -> Self {
+        self.reorder = table
+            .reorder_problem(order_column)
+            .is_none()
+            .then_some(true);
+        self
+    }
+
     fn check_embedded(&self, id: &str) -> Result<(), InvalidDashboard> {
         let needs_url = [
             ("pagination", self.pagination),
@@ -1096,6 +1124,7 @@ impl TableFeatures {
             ("filters", self.filters),
             ("search", self.search),
             ("history", self.history),
+            ("reorder", self.reorder),
         ];
         match needs_url.iter().find(|(_, on)| *on == Some(true)) {
             Some((name, _)) => Err(invalid(format!(

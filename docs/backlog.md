@@ -98,6 +98,7 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-24 | Repin 0.6.0-alpha.12: D90 column variants, related links and quick filters; D79 palette search, D80 deprecations, D81 generators, D82 realtime names, D84 `rulesClient`, D85 page tabs, D86 user menu, D87 `confirm: false`, D88 time zone, D89 brand version | P1 | Spec 0.6.0-alpha.10–.12 (XIT-178, XIT-181, XIT-183, XIT-182) | Done (XIT-186, rs#44) |
 | RS-25 | D82 adapter helpers: broadcast `xk.run.progress` and `xk.notifications.changed`, authorize `private-xk.run.{id}` and the notifications channel bound to actor and login session | P2 | RS-24 | Done (XIT-188, rs#45) |
 | RS-26 | Repin 0.6.0-alpha.13 and D91: sign-in case runner (`testing::cases`), backend test adapter (provisioning, flow limits), demo passes the seven `access/two-factor-*` cases | P1 | Spec 0.6.0-alpha.13 (XIT-174) | Done (XIT-190) |
+| RS-27 | Repin 0.6.0-alpha.14 and D92: `tableFeatures.reorder` on lazy table widgets only when the default order is the order column, refused on embedded widgets | P1 | Spec 0.6.0-alpha.14 | Done (XIT-192) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.
 

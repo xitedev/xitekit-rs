@@ -1,0 +1,85 @@
+{
+  "data": {
+    "meta": {
+      "filters": {},
+      "ignored": [],
+      "lastPage": 1,
+      "page": 1,
+      "perPage": 10,
+      "search": {
+        "fields": {},
+        "strict": false,
+        "term": ""
+      },
+      "sort": "position",
+      "total": 3
+    },
+    "rows": [
+      {
+        "cells": {
+          "position": {
+            "v": 1
+          },
+          "title": {
+            "v": "Home"
+          }
+        },
+        "key": 7
+      },
+      {
+        "cells": {
+          "position": {
+            "v": 2
+          },
+          "title": {
+            "v": "Catalog"
+          }
+        },
+        "key": 9
+      },
+      {
+        "cells": {
+          "position": {
+            "v": 3
+          },
+          "title": {
+            "v": "Contacts"
+          }
+        },
+        "key": 4
+      }
+    ]
+  },
+  "table": {
+    "$v": 1,
+    "columns": [
+      {
+        "name": "drag",
+        "type": "drag_handle"
+      },
+      {
+        "name": "title",
+        "title": "Title",
+        "type": "text"
+      },
+      {
+        "format": "number",
+        "name": "position",
+        "title": "Position",
+        "type": "text"
+      }
+    ],
+    "endpoint": "/_xk/table/admin.sales.menu-items",
+    "id": "admin.sales.menu-items",
+    "kind": "table",
+    "pagination": {
+      "perPage": 10
+    },
+    "sort": {
+      "allowed": [],
+      "default": "position"
+    },
+    "sortableRows": true,
+    "title": "Menu items"
+  }
+}

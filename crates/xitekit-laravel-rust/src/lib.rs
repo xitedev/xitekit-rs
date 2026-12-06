@@ -423,7 +423,8 @@ pub fn table_widget_query(
 /// ([`xitekit_core::TableQuery::parse_widget_sorted`]): `query.sort` and `meta.sort` are `sort`
 /// whatever the table's default, and a client `sort` is ignored as `disabled`. Do not assign
 /// `query.sort` after [`table_widget_query`] instead: that bypasses the key checks and leaves
-/// `meta.ignored` out of step.
+/// `meta.ignored` out of step. A widget answered here must not set `features.reorder` (D92:
+/// reordering needs the table's default order).
 ///
 /// ```no_run
 /// use laravel::http::Json;
