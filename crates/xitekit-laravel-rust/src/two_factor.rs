@@ -861,7 +861,7 @@ where
                 .into_response(),
         );
         Ok(if stale_device {
-            response.without_cookie(DEVICE_COOKIE)
+            response.without_cookie(Cookie::new(DEVICE_COOKIE, "").path("/"))
         } else {
             response
         })
@@ -900,8 +900,12 @@ where
             return Ok(response.without_cookie(REMEMBER_COOKIE));
         }
         // The login may have issued the actor's first remember token: read it back.
-        let fresh = self.store.user(&user.auth_id()).await?;
-        let companion = self.companion(fresh.as_ref().unwrap_or(user), &version)?;
+        let fresh = self
+            .store
+            .user(&user.auth_id())
+            .await?
+            .ok_or_else(|| laravel::Error::msg("the signed-in user is gone"))?;
+        let companion = self.companion(&fresh, &version)?;
         Ok(response.with_cookie(Cookie::new(REMEMBER_COOKIE, companion).forever()))
     }
 
@@ -960,7 +964,7 @@ where
             .pull::<bool>(SESSION_DEAD_CHALLENGE)
             .unwrap_or(false);
         let redirect = Redirect::to(self.login_page.as_str()).status(StatusCode::SEE_OTHER);
-        Ok(if expired {
+        Ok(no_store(if expired {
             redirect
                 .with_errors(
                     InvalidInput::new()
@@ -970,7 +974,7 @@ where
                 .into_response()
         } else {
             redirect.into_response()
-        })
+        }))
     }
 
     /// The `auth.twofactor` form of this session's live challenge, or the answer that sends
@@ -1019,6 +1023,24 @@ where
     ///
     /// The `422` answers above, and store, cache and session failures.
     pub async fn challenge(
+        &self,
+        request: &mut Request,
+        auth: &Auth<U>,
+    ) -> laravel::Result<Response> {
+        match self.check_challenge(request, auth).await {
+            // A plain-JSON client gets the `422` here, so it carries `no-store` too; an Inertia
+            // visit keeps the error for `PageForm` (its redirect relies on `SecurityHeaders`).
+            Err(error)
+                if error.status() == StatusCode::UNPROCESSABLE_ENTITY
+                    && Client::of(request) != Client::Inertia =>
+            {
+                Ok(no_store(error.into_response()))
+            }
+            answer => answer,
+        }
+    }
+
+    async fn check_challenge(
         &self,
         request: &mut Request,
         auth: &Auth<U>,
@@ -1429,9 +1451,12 @@ where
         release_attempt(&actor).await?;
         // Claim the setup before enabling: of two parallel confirms only one enables and
         // shows codes, the other gets `409` (no dead set of codes on screen).
-        let claimed = cache::pull::<PendingSetup>(&setup_key(&id))
-            .await?
-            .is_some();
+        let claimed = cache::add(
+            &format!("{}:claim", setup_key(&id)),
+            true,
+            CHALLENGE_SECONDS.seconds(),
+        )
+        .await?;
         drop_setup().await?;
         if !claimed {
             return Ok(conflict());
@@ -1695,7 +1720,7 @@ fn locked(request: &Request, seconds: u64) -> Refusal {
     if Client::of(request) == Client::Inertia {
         return Refusal::invalid(crate::THROTTLE_FIELD, &crate::throttle_message(seconds));
     }
-    Refusal::Answer(crate::too_many_attempts(seconds))
+    Refusal::Answer(no_store(crate::too_many_attempts(seconds)))
 }
 
 async fn read_values(request: &mut Request) -> laravel::Result<Map<String, Value>> {

@@ -731,7 +731,8 @@ fn plain_cookie(response: &TestResponse, name: &str) -> String {
 async fn remember_me_survives_enrollment_elsewhere_but_not_a_stale_session() {
     let app = demo();
     let mut stale = Browser::default();
-    log_in(&app, &mut stale, VIEWER, false).await;
+    log_in(&app, &mut stale, VIEWER, true).await;
+    let stale_remember = plain_cookie(stale.history.last().unwrap(), "remember_web");
     let (secret, _) = enroll(&app, &mut Browser::default(), VIEWER).await;
 
     let mut browser = Browser::default();
@@ -749,12 +750,20 @@ async fn remember_me_survives_enrollment_elsewhere_but_not_a_stale_session() {
 
     // The stale session (from before the enrollment) is signed out, and only it.
     let answer = stale.send(json_client(app.get("/profile"))).await;
-    answer.assert_status(401);
-    assert!(
-        answer
-            .cookie("remember_web")
-            .is_none_or(|value| value.is_empty())
-    );
+    answer
+        .assert_status(401)
+        .assert_cookie_expired("remember_web")
+        .assert_cookie_expired("xk_2fa_remember");
+    // Replaying the pre-enrollment remember cookie, alone or with a forged companion, fails.
+    json_client(app.get("/profile"))
+        .cookie("remember_web", &stale_remember)
+        .await
+        .assert_status(401);
+    json_client(app.get("/profile"))
+        .cookie("remember_web", &stale_remember)
+        .cookie("xk_2fa_remember", "0".repeat(64))
+        .await
+        .assert_status(401);
 
     // A browser that kept only the remember cookies still signs in (the session expired).
     let remembered = || {
@@ -778,7 +787,11 @@ async fn remember_me_survives_enrollment_elsewhere_but_not_a_stale_session() {
 
 #[laravel::test]
 async fn challenge_answers_are_never_cached() {
-    let app = demo();
+    // Without the global `SecurityHeaders`: these are the library's own headers.
+    let app = demo_with(crate::DemoOptions {
+        security_headers: false,
+        ..Default::default()
+    });
     let (secret, _) = enroll(&app, &mut Browser::default(), VIEWER).await;
     let mut browser = Browser::default();
     let opened = browser
@@ -788,16 +801,7 @@ async fn challenge_answers_are_never_cached() {
             })),
         )
         .await;
-    assert!(
-        opened
-            .header("cache-control")
-            .is_some_and(|value| value.contains("no-store"))
-    );
-    let page = browser.send(inertia(app.get(CHALLENGE_PAGE))).await;
-    assert!(
-        page.header("cache-control")
-            .is_some_and(|value| value.contains("no-store"))
-    );
+    assert_eq!(opened.header("cache-control"), Some("no-store"));
     let wrong = browser
         .send(
             json_client(app.post(xitekit_core::auth::TWO_FACTOR)).json(json!({
@@ -806,11 +810,12 @@ async fn challenge_answers_are_never_cached() {
         )
         .await;
     wrong.assert_status(422);
-    assert!(
-        wrong
-            .header("cache-control")
-            .is_some_and(|value| value.contains("no-store"))
-    );
+    assert_eq!(wrong.header("cache-control"), Some("no-store"));
+    let neither = browser
+        .send(json_client(app.post(xitekit_core::auth::TWO_FACTOR)).json(json!({"values": {}})))
+        .await;
+    neither.assert_status(422);
+    assert_eq!(neither.header("cache-control"), Some("no-store"));
     let right = browser
         .send(
             json_client(app.post(xitekit_core::auth::TWO_FACTOR)).json(json!({
@@ -819,11 +824,7 @@ async fn challenge_answers_are_never_cached() {
         )
         .await;
     right.assert_ok();
-    assert!(
-        right
-            .header("cache-control")
-            .is_some_and(|value| value.contains("no-store"))
-    );
+    assert_eq!(right.header("cache-control"), Some("no-store"));
 }
 
 #[laravel::test]
@@ -996,4 +997,42 @@ async fn codes_belong_to_their_actor_and_set() {
     assert_eq!(status, 422);
     let (status, _) = submit(&app, &mut viewer, json!({"recovery_code": new_code})).await;
     assert_eq!(status, 200);
+}
+
+#[laravel::test]
+async fn a_password_change_forgets_remembered_devices() {
+    let app = demo();
+    let mut setup = Browser::default();
+    let (secret, _) = enroll(&app, &mut setup, VIEWER).await;
+    let mut browser = Browser::default();
+    log_in(&app, &mut browser, VIEWER, false).await;
+    let passed = browser
+        .send(
+            json_client(app.post(xitekit_core::auth::TWO_FACTOR)).json(json!({
+                "values": {"code": code(&secret, 1), "remember_device": true}
+            })),
+        )
+        .await;
+    let device = plain_cookie(passed, "xk_2fa_device");
+    setup
+        .send(
+            json_client(app.post(xitekit_core::auth::PROFILE_PASSWORD)).json(json!({
+                "values": {
+                    "current_password": DEMO_PASSWORD,
+                    "password": DEMO_PASSWORD,
+                    "password_confirmation": DEMO_PASSWORD,
+                }
+            })),
+        )
+        .await
+        .assert_ok();
+    let answer = Browser::default()
+        .send(
+            json_client(app.post(xitekit_core::auth::LOGIN))
+                .cookie("xk_2fa_device", &device)
+                .json(json!({"values": {"email": VIEWER, "password": DEMO_PASSWORD}})),
+        )
+        .await
+        .json();
+    assert_eq!(answer, json!({"redirect": CHALLENGE_PAGE}));
 }

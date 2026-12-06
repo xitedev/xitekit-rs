@@ -45,6 +45,9 @@ pub struct DemoOptions {
     /// Offer "remember this device" for 30 days on the two-factor challenge
     /// (`DEMO_REMEMBER_DEVICE`, default `true`).
     pub remember_device: bool,
+    /// The global `SecurityHeaders` (always on; tests turn it off to see the headers the
+    /// library sets itself).
+    pub security_headers: bool,
 }
 
 impl Default for DemoOptions {
@@ -53,6 +56,7 @@ impl Default for DemoOptions {
             remember: true,
             require_two_factor: false,
             remember_device: true,
+            security_headers: true,
         }
     }
 }
@@ -65,6 +69,7 @@ impl DemoOptions {
             require_two_factor: std::env::var("DEMO_REQUIRE_2FA")
                 .is_ok_and(|value| Self::switch(Some(&value))),
             remember_device: Self::switch(std::env::var("DEMO_REMEMBER_DEVICE").ok().as_deref()),
+            security_headers: true,
         }
     }
 
@@ -269,6 +274,7 @@ fn app() -> laravel::foundation::ApplicationBuilder {
 
 /// The demo application with `options`, or the options in the environment.
 fn app_with(options: Option<DemoOptions>) -> laravel::foundation::ApplicationBuilder {
+    let security_headers = options.is_none_or(|options| options.security_headers);
     Application::configure()
         .with_services(move |app| {
             app.instance(DemoUsers::default());
@@ -299,10 +305,12 @@ fn app_with(options: Option<DemoOptions>) -> laravel::foundation::ApplicationBui
             xitekit_laravel_rust::table_query_errors(errors);
             xitekit_laravel_rust::json_call_errors(errors);
         })
-        .with_middleware(|middleware, _| {
+        .with_middleware(move |middleware, _| {
             // CSP with a per-request nonce, no-store, no framing, HSTS (XIT-154). Global and
             // first, so answers of the middleware after it (the D24 400) carry them too.
-            middleware.append(SecurityHeaders::new());
+            if security_headers {
+                middleware.append(SecurityHeaders::new());
+            }
             // Keep passwords posted as `{values: {password}}` untrimmed (the default global
             // `TrimStrings` only spares top-level password inputs).
             middleware.replace(xitekit_laravel_rust::trim_strings());
