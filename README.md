@@ -1298,6 +1298,14 @@ let flows = TwoFactor::new(MyTwoFactorStore::new(), "/login", "/two-factor", "/p
   enabling or disabling forget the devices. It skips the challenge, never the password. The
   application must also call `forget_devices` when the password changes or is reset and on
   "log out other sessions" (D76 item 5).
+- Throttle: 5 wrong codes discard a challenge or a setup; 10 per actor per 15 minutes lock
+  every second-factor check of the actor (challenge, `confirm`, `code` re-authentication)
+  until the window passes. Repeated lockouts lengthen the lock: 30 minutes, 1, 2, then 4 hours
+  at most, from the failure that caused it; the level is forgotten 24 hours after the last
+  lockout. While locked, checks answer `429` with `Retry-After` (the message under `email` on
+  an Inertia visit) and are not counted; the login step answers the same either way. Call
+  `flows.reset_lockout(&user)` after a password change or reset and on an administrator's
+  reset of the actor's two-factor. `TwoFactorEvent::LockedOut` fires once per lockout.
 - `TwoFactorStore::on_event` runs after the state changed; a failing hook is logged and never
   fails the flow.
 - Primitives for an application that needs them: `TotpSecret`, `Totp` (RFC 6238, also

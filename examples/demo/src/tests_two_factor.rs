@@ -6,7 +6,9 @@ use laravel::testing::{MakesHttpRequests, TestRequest, TestResponse};
 use laravel::time::ToSpan;
 use serde_json::{Value, json};
 use xitekit_laravel_rust::testing::inertia_visit;
-use xitekit_laravel_rust::two_factor::{CHALLENGE_EXPIRED, CODE_INVALID, Totp, TotpSecret};
+use xitekit_laravel_rust::two_factor::{
+    CHALLENGE_EXPIRED, CODE_INVALID, Totp, TotpSecret, TwoFactorEvent,
+};
 
 use crate::tests::support;
 use crate::two_factor::{CHALLENGE_PAGE, SETTINGS_PAGE};
@@ -1035,4 +1037,147 @@ async fn a_password_change_forgets_remembered_devices() {
         .await
         .json();
     assert_eq!(answer, json!({"redirect": CHALLENGE_PAGE}));
+}
+
+/// The code of the step `offset` steps from the application's clock (moved by `travel`).
+async fn code_now(app: &Application, secret: &TotpSecret, offset: i64) -> String {
+    let now = app
+        .scope(async || laravel::now().timestamp().as_second())
+        .await;
+    let step = Totp::step_at(now).checked_add_signed(offset).unwrap();
+    Totp::new().code(secret, step)
+}
+
+/// Ten wrong codes over two challenges: one lockout of the actor.
+async fn fail_ten(app: &Application, email: &str) {
+    for _ in 0..2 {
+        let mut browser = Browser::default();
+        log_in(app, &mut browser, email, false).await;
+        for _ in 0..5 {
+            let (status, _) = submit(app, &mut browser, json!({"code": "000000"})).await;
+            assert_eq!(status, 422);
+        }
+    }
+}
+
+/// A fresh challenge answered with the right code: `Ok(())` when signed in, else the
+/// `Retry-After` seconds of the `429`.
+async fn try_right_code(app: &Application, email: &str, secret: &TotpSecret) -> Result<(), u64> {
+    let mut browser = Browser::default();
+    assert_eq!(
+        log_in(app, &mut browser, email, false).await,
+        json!({"redirect": CHALLENGE_PAGE})
+    );
+    let answer = browser
+        .send(
+            json_client(app.post(xitekit_core::auth::TWO_FACTOR)).json(json!({
+                "values": {"code": code_now(app, secret, 1).await}
+            })),
+        )
+        .await;
+    if answer.status().as_u16() == 429 {
+        return Err(answer
+            .header("retry-after")
+            .expect("Retry-After on 429")
+            .parse()
+            .unwrap());
+    }
+    answer.assert_ok();
+    assert!(signed_in(app, &mut browser).await);
+    Ok(())
+}
+
+async fn lockouts(app: &Application, user_id: i64) -> usize {
+    app.scope(async || {
+        let flows = laravel::container::resolve::<crate::two_factor::Flows>()
+            .await
+            .unwrap();
+        flows
+            .store()
+            .events
+            .read()
+            .unwrap()
+            .iter()
+            .filter(|(id, event)| *id == user_id && *event == TwoFactorEvent::LockedOut)
+            .count()
+    })
+    .await
+}
+
+#[laravel::test]
+async fn repeated_lockouts_lengthen_the_lock() {
+    let app = demo();
+    let (secret, _) = enroll(&app, &mut Browser::default(), VIEWER).await;
+    let (admin_secret, _) = enroll(&app, &mut Browser::default(), ADMIN).await;
+    let viewer = 2;
+
+    fail_ten(&app, VIEWER).await;
+    let first = try_right_code(&app, VIEWER, &secret).await.unwrap_err();
+    assert!((1..=900).contains(&first), "{first}");
+    assert_eq!(lockouts(&app, viewer).await, 1);
+    // Another actor is not locked.
+    try_right_code(&app, ADMIN, &admin_secret).await.unwrap();
+
+    // The window passed: ten more guesses, then a lock twice as long, from the tenth failure.
+    app.travel(16.minutes());
+    try_right_code(&app, VIEWER, &secret).await.unwrap();
+    fail_ten(&app, VIEWER).await;
+    let second = try_right_code(&app, VIEWER, &secret).await.unwrap_err();
+    assert!((1700..=1800).contains(&second), "{second}");
+    assert_eq!(lockouts(&app, viewer).await, 2);
+
+    // Past the 15-minute window the lock still holds and costs no attempts.
+    app.travel(16.minutes());
+    let rest = try_right_code(&app, VIEWER, &secret).await.unwrap_err();
+    assert!((700..=840).contains(&rest), "{rest}");
+    assert_eq!(lockouts(&app, viewer).await, 2);
+
+    app.travel(15.minutes());
+    try_right_code(&app, VIEWER, &secret).await.unwrap();
+}
+
+#[laravel::test]
+async fn the_lock_is_capped_and_the_level_decays() {
+    let app = demo();
+    let (secret, _) = enroll(&app, &mut Browser::default(), VIEWER).await;
+    for expected in [900, 1800, 3600, 7200, 14_400, 14_400] {
+        fail_ten(&app, VIEWER).await;
+        let lock = try_right_code(&app, VIEWER, &secret).await.unwrap_err();
+        assert!(
+            (expected - 120..=expected).contains(&lock),
+            "{lock} for {expected}"
+        );
+        app.travel((i64::try_from(lock).unwrap() + 60).seconds());
+    }
+    // A day without a lockout: back to the first level.
+    app.travel(25.hours());
+    fail_ten(&app, VIEWER).await;
+    let lock = try_right_code(&app, VIEWER, &secret).await.unwrap_err();
+    assert!((1..=900).contains(&lock), "{lock}");
+}
+
+#[laravel::test]
+async fn a_password_change_lifts_the_lockout() {
+    let app = demo();
+    let mut owner = Browser::default();
+    let (secret, _) = enroll(&app, &mut owner, VIEWER).await;
+    fail_ten(&app, VIEWER).await;
+    app.travel(16.minutes());
+    fail_ten(&app, VIEWER).await;
+    try_right_code(&app, VIEWER, &secret).await.unwrap_err();
+
+    owner
+        .send(
+            json_client(app.post(xitekit_core::auth::PROFILE_PASSWORD)).json(json!({
+                "values": {
+                    "current_password": DEMO_PASSWORD,
+                    "password": DEMO_PASSWORD,
+                    "password_confirmation": DEMO_PASSWORD,
+                }
+            })),
+        )
+        .await
+        .assert_ok();
+    app.travel(1.minutes());
+    try_right_code(&app, VIEWER, &secret).await.unwrap();
 }
