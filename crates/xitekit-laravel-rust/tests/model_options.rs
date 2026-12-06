@@ -1134,3 +1134,168 @@ fn tree_sources_are_checked() {
         &categories(1)
     ))));
 }
+
+/// One shared tree for two teams, with string codes unique only per team: foreign rows sit
+/// inside team 1's tree and share codes with team 1's rows.
+async fn seed_shared_tree() -> laravel::Result<()> {
+    seed_tree().await?;
+    db::query!(
+        "
+INSERT INTO categories (id, team_id, menu_id, name, lft, rgt, depth) VALUES
+    (40, 1, 5, 'Root', 1, 10, 0),
+    (41, 2, 5, 'Foreign Secret', 2, 9, 1),
+    (42, 1, 5, 'Leaf', 3, 4, 2),
+    (43, 2, 5, 'Foreign Twin', 5, 6, 2),
+    (44, 1, 5, 'Other Leaf', 7, 8, 2);
+ALTER TABLE categories ADD COLUMN code TEXT;
+UPDATE categories SET code = 'c' || id;
+UPDATE categories SET code = 'c42' WHERE id = 41;
+UPDATE categories SET code = 'c44' WHERE id = 43;
+"
+    )
+    .unprepared()
+    .await?;
+    Ok(())
+}
+
+fn shared(team: i64) -> ModelOptions {
+    ModelOptions::scoped(move || {
+        db::table("categories").filter(col("team_id").eq(team) & col("menu_id").eq(5))
+    })
+    .value("code", ValueType::Str)
+    .label("name")
+    .search(["name"])
+    .tree(set())
+}
+
+const FOREIGN: &[&str] = &["Foreign Secret", "Foreign Twin"];
+
+#[track_caller]
+fn assert_clean(page: &OptionsResponse) {
+    let text = serde_json::to_string(page).unwrap();
+    for marker in FOREIGN {
+        assert!(!text.contains(marker), "{marker} leaked: {text}");
+    }
+}
+
+#[laravel::test]
+async fn foreign_rows_inside_the_tree_are_never_sent_counted_or_named() {
+    run(async || {
+        seed_shared_tree().await?;
+        xitekit_laravel_rust::testing::assert_tree_source(&shared(1)).await;
+        let source = shared(1).label_path(" / ");
+        let all = page(&source, "").await;
+        assert_clean(&all);
+        let got: Vec<(Value, u32, Option<String>)> = all
+            .items
+            .iter()
+            .map(|option| {
+                (
+                    option.value.clone(),
+                    option.depth.unwrap(),
+                    option.description.clone(),
+                )
+            })
+            .collect();
+        // The foreign middle row is a hole: Leaf's in-scope parent is Root.
+        assert_eq!(
+            got,
+            [
+                (json!("c40"), 0, None),
+                (json!("c42"), 1, Some("Root".into())),
+                (json!("c44"), 1, Some("Root".into())),
+            ]
+        );
+        // A foreign row's name matches nothing, even under an in-scope ancestor.
+        for query in ["search=foreign", "search=twin", "search=secret"] {
+            let found = page(&source, query).await;
+            assert!(found.items.is_empty(), "{query}");
+        }
+        // Labels: the path skips the foreign twin ancestor.
+        let labels = source.labels_of(&[json!("c42")]).await?;
+        assert_eq!(labels[0].description.as_deref(), Some("Root"));
+        // Every option shape stays clean: context rows, stored depth, subtree exclusion
+        // anchored on a code the foreign row shares, replayed cursors.
+        for variant in [
+            source.clone().ancestors(Context::Disabled),
+            shared(1).depth_column("depth"),
+            source.clone().exclude_subtree(["c42"]),
+        ] {
+            for query in ["", "search=leaf", "limit=1&cursor=1", "limit=1&cursor=2"] {
+                assert_clean(&page(&variant, query).await);
+            }
+        }
+        // `exclude_subtree(c42)` drops only team 1's Leaf, not what sits under the foreign
+        // row that shares its code.
+        assert_eq!(
+            values(&page(&shared(1).exclude_subtree(["c42"]), "").await),
+            [json!("c40"), json!("c44")]
+        );
+        // Team 2 sees its own rows, with team 1's rows as holes.
+        let theirs = page(&shared(2).label_path(" / "), "").await;
+        assert_eq!(values(&theirs), [json!("c42"), json!("c44")]);
+        assert_eq!(theirs.items[1].depth, Some(1));
+        assert_eq!(
+            theirs.items[1].description.as_deref(),
+            Some("Foreign Secret")
+        );
+        Ok(())
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn the_tree_helper_accepts_a_sound_tree() {
+    run(async || {
+        seed_tree().await?;
+        xitekit_laravel_rust::testing::assert_tree_source(&categories(1)).await;
+        Ok(())
+    })
+    .await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "is NULL in a scoped row")]
+async fn the_tree_helper_refuses_a_null_tree_scope_column() {
+    run(async || {
+        seed_tree().await?;
+        db::query!("ALTER TABLE categories ADD COLUMN grp INTEGER")
+            .statement()
+            .await?;
+        let source = ModelOptions::scoped(|| db::table("categories").filter(col("team_id").eq(1)))
+            .label("name")
+            .tree(NestedSet::new("categories", "lft", "rgt").scope(["grp"]));
+        xitekit_laravel_rust::testing::assert_tree_source(&source).await;
+        Ok(())
+    })
+    .await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "is not unique")]
+async fn the_tree_helper_refuses_a_key_that_is_not_unique() {
+    run(async || {
+        seed_tree().await?;
+        let source = ModelOptions::scoped(|| db::table("categories").filter(col("team_id").eq(1)))
+            .label("name")
+            .tree(set().key("menu_id", ValueType::Int));
+        xitekit_laravel_rust::testing::assert_tree_source(&source).await;
+        Ok(())
+    })
+    .await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "the first page fails")]
+async fn the_tree_helper_refuses_an_aliased_base() {
+    run(async || {
+        seed_tree().await?;
+        let source =
+            ModelOptions::scoped(|| db::table("categories as c").filter(col("c.team_id").eq(1)))
+                .label("name")
+                .tree(set());
+        xitekit_laravel_rust::testing::assert_tree_source(&source).await;
+        Ok(())
+    })
+    .await;
+}

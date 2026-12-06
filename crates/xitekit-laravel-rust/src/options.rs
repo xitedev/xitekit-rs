@@ -544,13 +544,17 @@ impl ModelOptions {
             let name = name.clone();
             self.identifier(what, &name);
         }
-        for name in std::iter::once(&set.lft)
+        let key = set.key.clone();
+        self.identifier("tree key column", &key);
+        for name in std::iter::once(&set.table)
+            .chain(std::iter::once(&set.lft))
             .chain(std::iter::once(&set.rgt))
+            .chain(std::iter::once(&set.key))
             .chain(set.scope.iter())
         {
             if name.contains('.') {
                 self.problems.push(format!(
-                    "model options: tree column `{name}` must be a bare column of the tree table"
+                    "model options: tree name `{name}` must be bare (a table name, or a column of the tree table)"
                 ));
             }
         }
@@ -680,6 +684,13 @@ impl ModelOptions {
         if !self.order.is_empty() {
             return Some("model options: `order` is not allowed with a tree (pre-order)".into());
         }
+        if self.label_path.is_some()
+            && (self.description.is_some() || self.description_with.is_some())
+        {
+            return Some(
+                "model options: `label_path` fills the description; drop `description` / `description_with`".into(),
+            );
+        }
         if let Base::Unscoped(table) = &self.base
             && table != &set.table
         {
@@ -702,6 +713,43 @@ impl ModelOptions {
                     set.table
                 )
             })
+    }
+
+    /// Why this tree source would answer wrongly on the current data, if it would: a tree
+    /// scope column that is `NULL` in a scoped row, a row key that is not unique in the whole
+    /// table, or a first page that fails (an aliased base, a column of another table).
+    pub(crate) async fn tree_integrity(&self) -> laravel::Result<Option<String>> {
+        let Some(set) = &self.tree else {
+            return Ok(Some("the source is not a tree".into()));
+        };
+        if let Err(error) = self.options(&OptionsRequest::parse("")).await {
+            return Ok(Some(format!("the first page fails: {error}")));
+        }
+        let table = set.table.as_str();
+        if !set.scope.is_empty() {
+            let nulls = db::any(
+                set.scope
+                    .iter()
+                    .map(|column| col(set.column(table, column)).is_null()),
+            );
+            if self.base.query().filter(nulls).exists().await? {
+                return Ok(Some(format!(
+                    "a tree scope column ({}) is NULL in a scoped row",
+                    set.scope.join(", ")
+                )));
+            }
+        }
+        let repeated = db::table(table)
+            .select([col(set.key.as_str())])
+            .group_by([col(set.key.as_str())])
+            .having(col("*").count().gt(1));
+        if repeated.exists().await? {
+            return Ok(Some(format!(
+                "the tree key `{}` is not unique in `{table}`",
+                set.key
+            )));
+        }
+        Ok(None)
     }
 
     /// Whether this source is a tree.
@@ -967,12 +1015,19 @@ impl OptionsScope for ModelOptions {
         }
         let names = self.read_columns();
         let query = self.base.query().filter(values.is_in(&self.value));
-        let rows = self.select(query, &names).into_query().select().await?;
-        let mut options = self.options_of(&rows, &names)?;
-        if self.label_path.is_some() {
-            let ancestors = self.ancestors_of(&options, &names).await?;
-            self.apply_paths(&mut options, &ancestors);
+        if self.label_path.is_none() {
+            let rows = self.select(query, &names).into_query().select().await?;
+            return self.options_of(&rows, &names);
         }
+        let rows = self
+            .tree_select(query, &names)
+            .into_query()
+            .select()
+            .await?;
+        let mut options = self.options_of(&rows, &names)?;
+        let keys = self.page_keys(&rows, names.len() + 1)?;
+        let paths = self.paths_of(&keys, &names).await?;
+        self.apply_paths(&mut options, &paths);
         Ok(options)
     }
 }
@@ -990,6 +1045,8 @@ pub struct NestedSet {
     lft: String,
     rgt: String,
     scope: Vec<String>,
+    key: String,
+    key_type: ValueType,
 }
 
 impl NestedSet {
@@ -1000,12 +1057,24 @@ impl NestedSet {
             lft: lft.into(),
             rgt: rgt.into(),
             scope: Vec::new(),
+            key: "id".into(),
+            key_type: ValueType::Int,
         }
     }
 
-    /// The tree scope columns (`["menu_id"]`): rows of one tree share them. They must be
-    /// non-null, since "same tree" compares them with `=`. Index (scope columns, `lft`) and
-    /// (scope columns, `rgt`).
+    /// The table's row key (default `id` as [`ValueType::Int`]): unique in the **whole**
+    /// table, not only within the scope. Every aliased copy of the table is limited to the
+    /// scope's rows by this key, so the option value may be a code unique per tenant.
+    pub fn key(mut self, column: impl Into<String>, key_type: ValueType) -> Self {
+        self.key = column.into();
+        self.key_type = key_type;
+        self
+    }
+
+    /// The tree scope columns (`["menu_id"]`, the trees' partition; not the actor's scope):
+    /// rows of one tree share them. They must be non-null, since "same tree" compares them with
+    /// `=` (`testing::assert_tree_source` checks it). Index (scope columns, `lft`) and (scope
+    /// columns, `rgt`).
     pub fn scope(mut self, columns: impl IntoIterator<Item = impl Into<String>>) -> Self {
         self.scope = columns.into_iter().map(Into::into).collect();
         self
@@ -1041,7 +1110,16 @@ impl ModelOptions {
         self.tree.as_ref().expect("a tree source")
     }
 
-    /// `NOT EXISTS` an excluded subtree root above or at the row of the plain tree table.
+    /// The scope's row keys: what limits every aliased copy of the tree table.
+    fn scope_keys(&self) -> Builder {
+        let set = self.set();
+        self.base
+            .query()
+            .select([col(set.column(&set.table, &set.key))])
+    }
+
+    /// `NOT EXISTS` an excluded subtree root (in scope) above or at the row of the plain tree
+    /// table.
     fn outside_excluded_subtrees(&self) -> Option<Condition> {
         let set = self.tree.as_ref()?;
         let roots = Typed::of(self.value_type, &self.exclude_subtree);
@@ -1051,6 +1129,7 @@ impl ModelOptions {
         let table = set.table.as_str();
         let root = db::table(format!("{table} as xk_x"))
             .filter(roots.is_in(&set.column("xk_x", &self.value)))
+            .filter(col(set.column("xk_x", &set.key)).is_in(self.scope_keys()))
             .filter(
                 col(set.column("xk_x", &set.lft)).le(col(set.column(table, &set.lft)))
                     & col(set.column("xk_x", &set.rgt)).ge(col(set.column(table, &set.rgt))),
@@ -1065,8 +1144,17 @@ impl ModelOptions {
         let Some(matches) = self.matching(request, true) else {
             return Ok(OptionsResponse::last([]));
         };
-        let Some(allowed) = self.matching(request, false) else {
-            return Ok(OptionsResponse::last([]));
+        let searching = request
+            .search
+            .as_deref()
+            .is_some_and(|term| !term.is_empty());
+        let allowed = if searching {
+            let Some(allowed) = self.matching(request, false) else {
+                return Ok(OptionsResponse::last([]));
+            };
+            Some(allowed)
+        } else {
+            None
         };
         // Rows that match, or have a matching in-scope descendant (the row itself included).
         let has_match = db::table(format!("{table} as xk_d"))
@@ -1076,8 +1164,8 @@ impl ModelOptions {
             ))
             .filter(set.same_tree("xk_d", table))
             .filter(
-                col(set.column("xk_d", &self.value))
-                    .is_in(matches.clone().select([col(self.value.as_str())])),
+                col(set.column("xk_d", &set.key))
+                    .is_in(matches.clone().select([col(set.column(table, &set.key))])),
             );
         let mut visible = self.base.query().filter(db::exists(has_match));
         if let Some(outside) = self.outside_excluded_subtrees() {
@@ -1093,11 +1181,8 @@ impl ModelOptions {
         let limit = u64::from(request.limit().min(xitekit_core::MAX_OPTIONS_LIMIT));
         let offset = offset(request.cursor.as_deref());
         let names = self.read_columns();
-        let mut selected = self.select(visible, &names);
-        if let Some(depth) = &self.depth_column {
-            selected = selected.add_select([col(depth.as_str()).alias("xk_depth")]);
-        }
-        let rows = selected
+        let rows = self
+            .tree_select(visible, &names)
             .offset(offset)
             .limit(limit + 1)
             .into_query()
@@ -1109,36 +1194,30 @@ impl ModelOptions {
 
         let values: Vec<Value> = items.iter().map(|option| option.value.clone()).collect();
         let matched = self.values_within(matches, &values).await?;
-        let passing = self.values_within(allowed, &values).await?;
-        let stored_depths: Vec<(String, u32)> = match &self.depth_column {
+        let passing = match allowed {
+            Some(allowed) => self.values_within(allowed, &values).await?,
+            None => matched.clone(),
+        };
+        let keys = self.page_keys(page, names.len() + 1)?;
+        let depths: Vec<(String, u32)> = match &self.depth_column {
             Some(_) => page
                 .iter()
                 .filter_map(|row| {
                     let value = self.value_key(row).ok().flatten()?;
-                    let depth = row.try_get::<Option<i64>>(names.len() + 1).ok().flatten()?;
+                    let depth = row.try_get::<Option<i64>>(names.len() + 2).ok().flatten()?;
                     Some((value, clamp_depth(depth)))
                 })
                 .collect(),
-            None => Vec::new(),
-        };
-        let ancestors = if self.depth_column.is_none() || self.label_path.is_some() {
-            self.ancestors_of(&items, &names).await?
-        } else {
-            Vec::new()
+            None => self.depths_of(&keys).await?,
         };
         for option in &mut items {
             let key = option.value.to_string();
-            let depth = match &self.depth_column {
-                Some(_) => stored_depths
+            option.depth = Some(
+                depths
                     .iter()
                     .find(|(value, _)| value == &key)
                     .map_or(0, |(_, depth)| *depth),
-                None => clamp_depth(
-                    i64::try_from(ancestors.iter().filter(|(of, _)| of == &key).count())
-                        .unwrap_or(i64::MAX),
-                ),
-            };
-            option.depth = Some(depth);
+            );
             if !matched.contains(&key)
                 && (!passing.contains(&key) || self.context == Context::Disabled)
             {
@@ -1146,13 +1225,43 @@ impl ModelOptions {
             }
         }
         if self.label_path.is_some() {
-            self.apply_paths(&mut items, &ancestors);
+            let paths = self.paths_of(&keys, &names).await?;
+            self.apply_paths(&mut items, &paths);
         }
         let next = offset + limit;
         Ok(if has_more && next <= MAX_OPTIONS_OFFSET {
             OptionsResponse::page(items, next.to_string())
         } else {
             OptionsResponse::last(items)
+        })
+    }
+
+    /// The value and declared columns, then the row key (`names.len() + 1`) and a stored depth
+    /// (`names.len() + 2`).
+    fn tree_select(&self, query: Builder, names: &[String]) -> Builder {
+        let set = self.set();
+        let mut query = self
+            .select(query, names)
+            .add_select([col(set.column(&set.table, &set.key)).alias("xk_key")]);
+        if let Some(depth) = &self.depth_column {
+            query = query.add_select([col(depth.as_str()).alias("xk_depth")]);
+        }
+        query
+    }
+
+    /// The row keys of `rows` (column `index`), typed.
+    fn page_keys(&self, rows: &[AnyRow], index: usize) -> laravel::Result<Typed> {
+        Ok(match self.set().key_type {
+            ValueType::Int => Typed::Int(
+                rows.iter()
+                    .map(|row| row.try_get::<i64>(index))
+                    .collect::<laravel::Result<_>>()?,
+            ),
+            ValueType::Str => Typed::Str(
+                rows.iter()
+                    .map(|row| row.try_get::<String>(index))
+                    .collect::<laravel::Result<_>>()?,
+            ),
         })
     }
 
@@ -1197,21 +1306,68 @@ impl ModelOptions {
         })
     }
 
-    /// The in-scope ancestors of each of `options`, as (option value JSON, ancestor label),
-    /// nearest root first: one query for the whole set.
-    async fn ancestors_of(
-        &self,
-        options: &[SelectOption],
-        names: &[String],
-    ) -> laravel::Result<Vec<(String, String)>> {
+    /// The page rows (`xk_p`, by row key) joined with their in-scope ancestors (`xk_a`).
+    fn with_ancestors(&self, keys: &Typed) -> Builder {
         let set = self.set();
         let table = set.table.as_str();
-        let values: Vec<Value> = options.iter().map(|option| option.value.clone()).collect();
-        let typed = Typed::of(self.value_type, &values);
-        if typed.is_empty() {
+        db::table(format!("{table} as xk_p"))
+            .join(
+                format!("{table} as xk_a"),
+                col(set.column("xk_a", &set.lft)).lt(col(set.column("xk_p", &set.lft)))
+                    & col(set.column("xk_a", &set.rgt)).gt(col(set.column("xk_p", &set.rgt)))
+                    & set.same_tree("xk_a", "xk_p"),
+            )
+            .filter(keys.is_in(&set.column("xk_p", &set.key)))
+            .filter(col(set.column("xk_a", &set.key)).is_in(self.scope_keys()))
+    }
+
+    /// The JSON text of the value at `index` of a row.
+    fn value_text(&self, row: &AnyRow, index: usize) -> laravel::Result<String> {
+        Ok(match self.value_type {
+            ValueType::Int => Value::from(row.try_get::<i64>(index)?).to_string(),
+            ValueType::Str => Value::from(row.try_get::<String>(index)?).to_string(),
+        })
+    }
+
+    /// The in-scope depth of each page row (by its value's JSON text): one grouped count.
+    async fn depths_of(&self, keys: &Typed) -> laravel::Result<Vec<(String, u32)>> {
+        if keys.is_empty() {
             return Ok(Vec::new());
         }
-        let in_scope = self.base.query().select([col(self.value.as_str())]);
+        let set = self.set();
+        let page_value = col(set.column("xk_p", &self.value));
+        let rows = self
+            .with_ancestors(keys)
+            .select((
+                page_value.clone().alias("xk_page"),
+                col("*").count().alias("xk_count"),
+            ))
+            .group_by([page_value])
+            .into_query()
+            .select()
+            .await?;
+        rows.iter()
+            .map(|row| {
+                Ok((
+                    self.value_text(row, 0)?,
+                    clamp_depth(row.try_get::<i64>(1)?),
+                ))
+            })
+            .collect()
+    }
+
+    /// The in-scope ancestor labels of each page row (by its value's JSON text), nearest root
+    /// first: one query for the whole page. Reads every in-scope ancestor of the page rows (a
+    /// page times the tree's height); only the last [`MAX_TREE_DEPTH`] go into a path.
+    async fn paths_of(
+        &self,
+        keys: &Typed,
+        names: &[String],
+    ) -> laravel::Result<Vec<(String, String)>> {
+        if keys.is_empty() {
+            return Ok(Vec::new());
+        }
+        let set = self.set();
         let mut selections = vec![col(set.column("xk_a", &self.value)).alias("xk_value")];
         selections.extend(
             names
@@ -1220,45 +1376,49 @@ impl ModelOptions {
                 .map(|(index, name)| col(set.column("xk_a", name)).alias(format!("xk_{index}"))),
         );
         selections.push(col(set.column("xk_p", &self.value)).alias("xk_page"));
-        let rows = db::table(format!("{table} as xk_p"))
-            .join(
-                format!("{table} as xk_a"),
-                col(set.column("xk_a", &set.lft)).lt(col(set.column("xk_p", &set.lft)))
-                    & col(set.column("xk_a", &set.rgt)).gt(col(set.column("xk_p", &set.rgt)))
-                    & set.same_tree("xk_a", "xk_p"),
-            )
-            .filter(typed.is_in(&set.column("xk_p", &self.value)))
-            .filter(col(set.column("xk_a", &self.value)).is_in(in_scope))
+        let rows = self
+            .with_ancestors(keys)
             .select(selections)
             .order_by(col(set.column("xk_a", &set.lft)).asc())
             .into_query()
             .select()
             .await?;
-        let mut ancestors = Vec::with_capacity(rows.len());
+        let mut paths = Vec::with_capacity(rows.len());
         for row in &rows {
-            let page = match self.value_type {
-                ValueType::Int => row
-                    .try_get::<i64>(names.len() + 1)
-                    .map(|int| Value::from(int).to_string())?,
-                ValueType::Str => row
-                    .try_get::<String>(names.len() + 1)
-                    .map(|text| Value::from(text).to_string())?,
-            };
-            if let Some(ancestor) = self.option(row, names)? {
-                ancestors.push((page, ancestor.label));
-            }
+            let page = self.value_text(row, names.len() + 1)?;
+            paths.push((page, self.label_of(row, names)?));
         }
-        Ok(ancestors)
+        Ok(paths)
     }
 
-    fn apply_paths(&self, options: &mut [SelectOption], ancestors: &[(String, String)]) {
+    /// The label of a row as an option would show it, without the other closures.
+    fn label_of(&self, row: &AnyRow, names: &[String]) -> laravel::Result<String> {
+        let view = OptionRow { row, names };
+        let label = match (&self.label_with, &self.label) {
+            (Some(label), _) => label(&view)?,
+            (None, Some(column)) => view.text(column)?,
+            (None, None) => None,
+        };
+        Ok(match label.map(|label| cut(&label)) {
+            Some(label) if !label.trim().is_empty() => label,
+            _ => match self.value_type {
+                ValueType::Int => row
+                    .try_get::<Option<i64>>(0)?
+                    .map(|int| int.to_string())
+                    .unwrap_or_default(),
+                ValueType::Str => row.try_get::<Option<String>>(0)?.unwrap_or_default(),
+            },
+        })
+    }
+
+    fn apply_paths(&self, options: &mut [SelectOption], paths: &[(String, String)]) {
         let Some(separator) = &self.label_path else {
             return;
         };
         let keep = usize::try_from(MAX_TREE_DEPTH).unwrap_or(usize::MAX);
         for option in options {
             let key = option.value.to_string();
-            let path: Vec<&str> = ancestors
+            let path: Vec<&str> = paths
                 .iter()
                 .filter(|(of, _)| of == &key)
                 .map(|(_, label)| label.as_str())

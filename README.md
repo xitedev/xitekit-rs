@@ -658,7 +658,7 @@ let parents = ModelOptions::scoped(move || db::table("categories").filter(col("t
     .label("name")
     .search_spec(&search)
     .tree(NestedSet::new("categories", "lft", "rgt").scope(["menu_id"]))
-    .label_path(" / ")                 // "Vehicles / Cars" as the description, options and labels
+    .label_path(" / ")                 // "Vehicles / Cars" as the description (no description column)
     .exclude_subtree([category.id]);   // the node's own edit form: not itself, not a descendant
 ```
 
@@ -671,9 +671,12 @@ matching in-scope descendant, each once, ancestors before descendants, paged as 
 (`limit` counts ancestors). Ancestors shown only for context are selectable by default,
 `ancestors(Context::Disabled)` disables them, and one that fails a dependency or an exclusion
 is always disabled. An out-of-scope row is never sent, not even as an ancestor or in a path.
-Every subquery compares aliased copies of the table with the scope's own values (`value IN
-(scope)`), never re-using the closure on an alias, so the scoped base must select from the
-tree table itself (no alias, no join). `order` is not allowed with a tree. Index (tree scope
+Every subquery limits its aliased copy of the table to the scope's rows by the tree's row key
+(`NestedSet::key`, default `id`, unique in the **whole** table: the option value may be a code
+unique per tenant), never re-using the closure on an alias. So the scoped base selects from the
+tree table itself: no alias, and a join only with qualified columns.
+`testing::assert_tree_source(&source).await` checks this on seeded data (a first page runs,
+no `NULL` tree scope column, a unique key). A tree page runs four to five queries. `order` is not allowed with a tree. Index (tree scope
 columns, `lft`) and (tree scope columns, `rgt`); the tree scope columns must be non-null. The
 save checks the chosen parent again (reach it, and refuse a descendant). Adjacency lists
 (`parent_id`) are a follow-up.

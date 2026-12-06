@@ -4,7 +4,9 @@
 //! `exclude_subtree` on the category's own edit form.
 //!
 //! The order in every handler: the options name (`404`), the ability (`403`), the record
-//! (`404` outside its scope), then the answer.
+//! (`404` outside its scope), then the answer. Options are a hint: a save handler (not part of
+//! the demo) reaches the chosen ids through the same scopes and refuses a parent inside the
+//! category's own subtree again.
 
 use laravel::auth::Authenticated;
 use laravel::db::{self, col};
@@ -96,7 +98,8 @@ pub async fn catalog_options(
     user.authorize(ItemPolicy::manage, ()).await?;
     let source = match field.name.as_str() {
         "brand_id" => brands(),
-        _ => models(),
+        "model_ids" => models(),
+        _ => return Err(xitekit_laravel_rust::not_found()),
     };
     xitekit_laravel_rust::options_answer(&source, &query).await
 }

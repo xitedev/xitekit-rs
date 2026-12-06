@@ -536,6 +536,26 @@ pub fn assert_filter_source(filter: &xitekit_core::Filter, source: &crate::optio
     );
 }
 
+/// Assert that the tree source `source` answers correctly on the current data (feature
+/// `model-options`; run inside the application, after seeding): no tree scope column is `NULL`
+/// in a scoped row, the tree key is unique in the whole table, and a first page runs (an aliased
+/// or joined base, or a column of another table, fails here instead of in production).
+///
+/// # Panics
+///
+/// On the first problem, naming it; on a database error.
+#[cfg(feature = "model-options")]
+pub async fn assert_tree_source(source: &crate::options::ModelOptions) {
+    if let Some(problem) = source.problem() {
+        panic!("the tree source is broken: {problem}");
+    }
+    match source.tree_integrity().await {
+        Ok(None) => {}
+        Ok(Some(problem)) => panic!("the tree source would answer wrongly: {problem}"),
+        Err(error) => panic!("the tree source could not be checked: {error}"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

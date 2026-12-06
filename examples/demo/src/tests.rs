@@ -2144,20 +2144,12 @@ async fn catalog_demo(directory: &std::path::Path) -> Application {
     app
 }
 
-fn catalog_dir(name: &str) -> std::path::PathBuf {
-    let directory =
-        std::env::temp_dir().join(format!("xitekit-demo-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&directory);
-    std::fs::create_dir_all(&directory).unwrap();
-    directory
-}
-
 /// XIT-162: the catalog form's sources are `ModelOptions`: the field and the source agree,
 /// models depend on the brand, and the viewer is refused before any query.
 #[laravel::test]
 async fn the_catalog_form_serves_model_options() {
-    let directory = catalog_dir("catalog");
-    let app = catalog_demo(&directory).await;
+    let directory = tempfile::TempDir::new().unwrap();
+    let app = catalog_demo(directory.path()).await;
     let admin = user(&app, 1).await;
     let viewer = user(&app, 2).await;
     let form = crate::catalog::catalog_form();
@@ -2209,7 +2201,11 @@ async fn the_catalog_form_serves_model_options() {
         .await
         .assert_status(403);
     options("model_ids").await.assert_status(404);
-    let _ = std::fs::remove_dir_all(&directory);
+    app.get("/_xk/form/admin.catalog/options/model_ids")
+        .acting_as(&viewer)
+        .header("X-Xitekit", "1")
+        .await
+        .assert_status(404);
 }
 
 /// XIT-162: the category edit form picks its parent from a tree without the category's own
@@ -2217,8 +2213,8 @@ async fn the_catalog_form_serves_model_options() {
 /// scope (`404` for their edit form).
 #[laravel::test]
 async fn the_category_form_picks_a_parent_from_the_tree() {
-    let directory = catalog_dir("categories");
-    let app = catalog_demo(&directory).await;
+    let directory = tempfile::TempDir::new().unwrap();
+    let app = catalog_demo(directory.path()).await;
     let admin = user(&app, 1).await;
     let field = crate::catalog::category_form(2).fields.remove(0);
     xitekit_laravel_rust::testing::assert_field_source(
@@ -2258,10 +2254,26 @@ async fn the_category_form_picks_a_parent_from_the_tree() {
     let search = options("4/options/parents?search=sedan").await.json();
     assert_eq!(search["items"][2]["description"], "Vehicles / Cars");
     options("6/options/parents").await.assert_status(404);
+    // The order: an unknown options name is 404, then the ability (403 for the viewer, even
+    // for an archived category), then the record.
+    let viewer = user(&app, 2).await;
+    options("2/options/parent_id").await.assert_status(404);
+    for id in [2, 6] {
+        app.get(format!("/_xk/form/admin.category/{id}/options/parents"))
+            .acting_as(&viewer)
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .await
+            .assert_status(403);
+    }
+    app.get("/admin/categories/2/edit")
+        .acting_as(&viewer)
+        .header("Accept", "application/json")
+        .await
+        .assert_status(403);
     app.get("/admin/categories/6/edit")
         .acting_as(&admin)
         .header("Accept", "application/json")
         .await
         .assert_status(404);
-    let _ = std::fs::remove_dir_all(&directory);
 }
