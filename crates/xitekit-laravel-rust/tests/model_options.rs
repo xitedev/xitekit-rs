@@ -796,3 +796,509 @@ async fn the_options_endpoint_checks_the_name_then_the_ability_then_scopes() {
     assert_same_answer(&denied, &label(999, "a").await);
     assert_no_leak(&denied, B_MARKERS);
 }
+
+// --- Nested-set trees ---------------------------------------------------------------------------
+
+use xitekit_laravel_rust::options::{Context, MAX_TREE_DEPTH, NestedSet};
+
+/// Menu 1 (team 1):            Menu 2 (team 1):   Menu 3 (team 2):
+/// 1 Vehicles (1, 12)           20 Food (1, 4)     30 Secret Root (1, 4)
+///   2 Cars (2, 7)                21 Fruit (2, 3)    31 Hidden Leaf (2, 3)
+///     3 Sedans (3, 4)
+///     4 Coupes (5, 6)
+///   5 Bikes (8, 11)
+///     6 Mountain (9, 10)
+/// 7 Tools (13, 16)
+///   8 Hammers (14, 15)
+async fn seed_tree() -> laravel::Result<()> {
+    db::query!(
+        "
+CREATE TABLE categories (
+    id INTEGER PRIMARY KEY,
+    team_id INTEGER NOT NULL,
+    menu_id INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    lft INTEGER NOT NULL,
+    rgt INTEGER NOT NULL,
+    depth INTEGER NOT NULL,
+    hidden INTEGER NOT NULL DEFAULT 0,
+    archived INTEGER NOT NULL DEFAULT 0
+);
+INSERT INTO categories (id, team_id, menu_id, name, lft, rgt, depth, archived) VALUES
+    (1, 1, 1, 'Vehicles', 1, 12, 0, 1),
+    (2, 1, 1, 'Cars', 2, 7, 1, 0),
+    (3, 1, 1, 'Sedans', 3, 4, 2, 0),
+    (4, 1, 1, 'Coupes', 5, 6, 2, 0),
+    (5, 1, 1, 'Bikes', 8, 11, 1, 0),
+    (6, 1, 1, 'Mountain', 9, 10, 2, 0),
+    (7, 1, 1, 'Tools', 13, 16, 0, 0),
+    (8, 1, 1, 'Hammers', 14, 15, 1, 0),
+    (20, 1, 2, 'Food', 1, 4, 0, 0),
+    (21, 1, 2, 'Fruit', 2, 3, 1, 0),
+    (30, 2, 3, 'Secret Root', 1, 4, 0, 0),
+    (31, 2, 3, 'Hidden Leaf', 2, 3, 1, 0);
+"
+    )
+    .unprepared()
+    .await?;
+    Ok(())
+}
+
+fn set() -> NestedSet {
+    NestedSet::new("categories", "lft", "rgt").scope(["menu_id"])
+}
+
+fn categories(team: i64) -> ModelOptions {
+    ModelOptions::scoped(move || {
+        db::table("categories").filter(col("team_id").eq(team) & col("hidden").eq(0))
+    })
+    .label("name")
+    .search(["name"])
+    .tree(set())
+}
+
+/// (value, depth, disabled) of a page.
+fn tree(page: &OptionsResponse) -> Vec<(i64, u32, bool)> {
+    page.items
+        .iter()
+        .map(|option| {
+            (
+                option.value.as_i64().unwrap(),
+                option.depth.unwrap(),
+                option.disabled == Some(true),
+            )
+        })
+        .collect()
+}
+
+#[laravel::test]
+async fn a_tree_is_sent_in_pre_order_with_in_scope_depths() {
+    run(async || {
+        seed_tree().await?;
+        let all = page(&categories(1), "").await;
+        assert_eq!(
+            tree(&all),
+            [
+                (1, 0, false),
+                (2, 1, false),
+                (3, 2, false),
+                (4, 2, false),
+                (5, 1, false),
+                (6, 2, false),
+                (7, 0, false),
+                (8, 1, false),
+                (20, 0, false),
+                (21, 1, false),
+            ]
+        );
+        // A scope hole: the hidden row is never sent, its descendants count only in-scope
+        // ancestors, and a scope that starts inside a tree has its own roots at 0.
+        db::table("categories")
+            .filter(col("id").is_in([1, 5]))
+            .update(db::values! { hidden: 1 })
+            .await?;
+        let holed = page(&categories(1), "search=mountain").await;
+        assert_eq!(tree(&holed), [(6, 0, false)]);
+        assert_eq!(
+            tree(&page(&categories(1), "limit=4").await),
+            [(2, 0, false), (3, 1, false), (4, 1, false), (6, 0, false)]
+        );
+        // The stored depth is the opt-in that ignores the scope.
+        let stored = categories(1).depth_column("depth");
+        assert_eq!(
+            tree(&page(&stored, "search=sedan").await),
+            [(2, 1, false), (3, 2, false)]
+        );
+        Ok(())
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn a_tree_search_sends_ancestors_once_across_pages() {
+    run(async || {
+        seed_tree().await?;
+        let source = categories(1);
+        assert_eq!(
+            tree(&page(&source, "search=sedan").await),
+            [(1, 0, false), (2, 1, false), (3, 2, false)]
+        );
+        // `limit` counts ancestors; each ancestor once, before its first match.
+        let mut seen = Vec::new();
+        let mut cursor = String::new();
+        loop {
+            let next = page(&source, &format!("search=m&limit=2{cursor}")).await;
+            assert!(next.items.len() <= 2);
+            seen.extend(tree(&next));
+            match next.cursor {
+                Some(Some(at)) => cursor = format!("&cursor={at}"),
+                _ => break,
+            }
+        }
+        assert_eq!(
+            seen,
+            [
+                (1, 0, false),
+                (5, 1, false),
+                (6, 2, false),
+                (7, 0, false),
+                (8, 1, false)
+            ]
+        );
+        // Context rows on request, and always for rows that fail a dependency or exclusion.
+        let disabled = categories(1).ancestors(Context::Disabled);
+        assert_eq!(
+            tree(&page(&disabled, "search=sedan").await),
+            [(1, 0, true), (2, 1, true), (3, 2, false)]
+        );
+        let live = categories(1).depends_on("live", |query, live| {
+            live.flag().map(|_| query.filter(col("archived").eq(0)))
+        });
+        assert_eq!(
+            tree(&page(&live, "search=sedan&values[live]=1").await),
+            [(1, 0, true), (2, 1, false), (3, 2, false)]
+        );
+        let excluded = categories(1).exclude([2]);
+        assert_eq!(
+            tree(&page(&excluded, "search=sedan").await),
+            [(1, 0, false), (2, 1, true), (3, 2, false)]
+        );
+        // A qualified search column and a custom search work on a tree.
+        let qualified =
+            ModelOptions::scoped(|| db::table("categories").filter(col("team_id").eq(1)))
+                .label("categories.name")
+                .search(["categories.name"])
+                .tree(set());
+        assert_eq!(
+            tree(&page(&qualified, "search=fruit").await),
+            [(20, 0, false), (21, 1, false)]
+        );
+        let custom = categories(1)
+            .search_with(|query, term| query.filter(col("categories.name").eq(term.to_owned())));
+        assert_eq!(
+            tree(&page(&custom, "search=Coupes").await),
+            [(1, 0, false), (2, 1, false), (4, 2, false)]
+        );
+        Ok(())
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn a_subtree_can_be_excluded_and_paths_label_the_chips() {
+    run(async || {
+        seed_tree().await?;
+        // The parent picker of Cars: Cars and its descendants are never offered.
+        let parent_picker = categories(1).exclude_subtree([2]);
+        assert_eq!(
+            values(&page(&parent_picker, "").await),
+            [
+                json!(1),
+                json!(5),
+                json!(6),
+                json!(7),
+                json!(8),
+                json!(20),
+                json!(21)
+            ]
+        );
+        assert!(page(&parent_picker, "search=sedan").await.items.is_empty());
+
+        let paths = categories(1).label_path(" / ");
+        let found = page(&paths, "search=sedan").await;
+        let descriptions: Vec<Option<&str>> = found
+            .items
+            .iter()
+            .map(|option| option.description.as_deref())
+            .collect();
+        assert_eq!(
+            descriptions,
+            [None, Some("Vehicles"), Some("Vehicles / Cars")]
+        );
+        // Labels carry the path too, in value order through `selected`, with no depth.
+        let chips = xitekit_core::selected(&paths, &json!([21, 3, 31])).await?;
+        let chips: Vec<(Value, Option<String>, Option<u32>)> = chips
+            .options()
+            .iter()
+            .map(|option| {
+                (
+                    option.value.clone(),
+                    option.description.clone(),
+                    option.depth,
+                )
+            })
+            .collect();
+        assert_eq!(
+            chips,
+            [
+                (json!(21), Some("Food".to_owned()), None),
+                (json!(3), Some("Vehicles / Cars".to_owned()), None),
+            ]
+        );
+        // An out-of-scope ancestor is never in a path.
+        db::table("categories")
+            .filter(col("id").eq(1))
+            .update(db::values! { hidden: 1 })
+            .await?;
+        let label = paths.labels_of(&[json!(3)]).await?;
+        assert_eq!(label[0].description.as_deref(), Some("Cars"));
+        Ok(())
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn deep_trees_clamp_the_depth() {
+    run(async || {
+        seed_tree().await?;
+        db::query!(
+            "INSERT INTO categories (id, team_id, menu_id, name, lft, rgt, depth)
+             WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n WHERE x < 40)
+             SELECT 100 + x, 1, 9, printf('Level %02d', x), x, 81 - x, x - 1 FROM n"
+        )
+        .statement()
+        .await?;
+        let deepest = page(&categories(1).label_path(">"), "search=Level+40&limit=100").await;
+        assert_eq!(deepest.items.len(), 40);
+        let last = deepest.items.last().unwrap();
+        assert_eq!(last.depth, Some(MAX_TREE_DEPTH));
+        let path = last.description.as_deref().unwrap();
+        assert!(path.starts_with("Level 08>"), "{path}");
+        // 32 ancestors, then the 255-character cut.
+        assert_eq!(path.chars().count(), 255);
+        Ok(())
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn trees_stay_in_the_actors_scope() {
+    run(async || {
+        seed_tree().await?;
+        let mine = categories(1);
+        for query in [
+            "search=hidden",
+            "search=secret",
+            "search=leaf",
+            "limit=100&cursor=0",
+        ] {
+            let answer = serde_json::to_string(&page(&mine, query).await).unwrap();
+            for marker in ["Secret Root", "Hidden Leaf"] {
+                assert!(!answer.contains(marker), "{query}: {answer}");
+            }
+        }
+        assert!(mine.labels_of(&[json!(30), json!(31)]).await?.is_empty());
+        let theirs = page(&categories(2).label_path(" / "), "search=leaf").await;
+        assert_eq!(tree(&theirs), [(30, 0, false), (31, 1, false)]);
+        assert_eq!(theirs.items[1].description.as_deref(), Some("Secret Root"));
+        Ok(())
+    })
+    .await;
+}
+
+#[test]
+fn tree_sources_are_checked() {
+    let broken = [
+        categories(1).order("name", Direction::Asc),
+        brands(1).label_path(" / "),
+        brands(1).ancestors(Context::Disabled),
+        brands(1).exclude_subtree([1]),
+        ModelOptions::unscoped("brands").tree(set()),
+        categories(1).exclude_subtree(["1"]),
+        ModelOptions::unscoped("categories").tree(NestedSet::new("categories", "c.lft", "rgt")),
+        categories(1).label("brands.name"),
+    ];
+    for source in &broken {
+        assert!(source.problem().is_some());
+    }
+    let mut field =
+        Field::async_select("category_id", "categories").search(SearchSpec::fields(["name"]));
+    field.tree = Some(true);
+    assert_field_source(&field, &categories(1));
+    let panics = |run: Box<dyn FnOnce()>| {
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)).is_err()
+    };
+    let flat =
+        Field::async_select("category_id", "categories").search(SearchSpec::fields(["name"]));
+    assert!(panics(Box::new(move || assert_field_source(
+        &flat,
+        &categories(1)
+    ))));
+    assert!(panics(Box::new(move || assert_field_source(
+        &field,
+        &brands(1).search(["name"])
+    ))));
+    let filter = xitekit_core::Filter::async_select("category", "categories");
+    assert!(panics(Box::new(move || assert_filter_source(
+        &filter,
+        &categories(1)
+    ))));
+}
+
+/// One shared tree for two teams, with string codes unique only per team: foreign rows sit
+/// inside team 1's tree and share codes with team 1's rows.
+async fn seed_shared_tree() -> laravel::Result<()> {
+    seed_tree().await?;
+    db::query!(
+        "
+INSERT INTO categories (id, team_id, menu_id, name, lft, rgt, depth) VALUES
+    (40, 1, 5, 'Root', 1, 10, 0),
+    (41, 2, 5, 'Foreign Secret', 2, 9, 1),
+    (42, 1, 5, 'Leaf', 3, 4, 2),
+    (43, 2, 5, 'Foreign Twin', 5, 6, 2),
+    (44, 1, 5, 'Other Leaf', 7, 8, 2);
+ALTER TABLE categories ADD COLUMN code TEXT;
+UPDATE categories SET code = 'c' || id;
+UPDATE categories SET code = 'c42' WHERE id = 41;
+UPDATE categories SET code = 'c44' WHERE id = 43;
+"
+    )
+    .unprepared()
+    .await?;
+    Ok(())
+}
+
+fn shared(team: i64) -> ModelOptions {
+    ModelOptions::scoped(move || {
+        db::table("categories").filter(col("team_id").eq(team) & col("menu_id").eq(5))
+    })
+    .value("code", ValueType::Str)
+    .label("name")
+    .search(["name"])
+    .tree(set())
+}
+
+const FOREIGN: &[&str] = &["Foreign Secret", "Foreign Twin"];
+
+#[track_caller]
+fn assert_clean(page: &OptionsResponse) {
+    let text = serde_json::to_string(page).unwrap();
+    for marker in FOREIGN {
+        assert!(!text.contains(marker), "{marker} leaked: {text}");
+    }
+}
+
+#[laravel::test]
+async fn foreign_rows_inside_the_tree_are_never_sent_counted_or_named() {
+    run(async || {
+        seed_shared_tree().await?;
+        xitekit_laravel_rust::testing::assert_tree_source(&shared(1)).await;
+        let source = shared(1).label_path(" / ");
+        let all = page(&source, "").await;
+        assert_clean(&all);
+        let got: Vec<(Value, u32, Option<String>)> = all
+            .items
+            .iter()
+            .map(|option| {
+                (
+                    option.value.clone(),
+                    option.depth.unwrap(),
+                    option.description.clone(),
+                )
+            })
+            .collect();
+        // The foreign middle row is a hole: Leaf's in-scope parent is Root.
+        assert_eq!(
+            got,
+            [
+                (json!("c40"), 0, None),
+                (json!("c42"), 1, Some("Root".into())),
+                (json!("c44"), 1, Some("Root".into())),
+            ]
+        );
+        // A foreign row's name matches nothing, even under an in-scope ancestor.
+        for query in ["search=foreign", "search=twin", "search=secret"] {
+            let found = page(&source, query).await;
+            assert!(found.items.is_empty(), "{query}");
+        }
+        // Labels: the path skips the foreign twin ancestor.
+        let labels = source.labels_of(&[json!("c42")]).await?;
+        assert_eq!(labels[0].description.as_deref(), Some("Root"));
+        // Every option shape stays clean: context rows, stored depth, subtree exclusion
+        // anchored on a code the foreign row shares, replayed cursors.
+        for variant in [
+            source.clone().ancestors(Context::Disabled),
+            shared(1).depth_column("depth"),
+            source.clone().exclude_subtree(["c42"]),
+        ] {
+            for query in ["", "search=leaf", "limit=1&cursor=1", "limit=1&cursor=2"] {
+                assert_clean(&page(&variant, query).await);
+            }
+        }
+        // `exclude_subtree(c42)` drops only team 1's Leaf, not what sits under the foreign
+        // row that shares its code.
+        assert_eq!(
+            values(&page(&shared(1).exclude_subtree(["c42"]), "").await),
+            [json!("c40"), json!("c44")]
+        );
+        // Team 2 sees its own rows, with team 1's rows as holes.
+        let theirs = page(&shared(2).label_path(" / "), "").await;
+        assert_eq!(values(&theirs), [json!("c42"), json!("c44")]);
+        assert_eq!(theirs.items[1].depth, Some(1));
+        assert_eq!(
+            theirs.items[1].description.as_deref(),
+            Some("Foreign Secret")
+        );
+        Ok(())
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn the_tree_helper_accepts_a_sound_tree() {
+    run(async || {
+        seed_tree().await?;
+        xitekit_laravel_rust::testing::assert_tree_source(&categories(1)).await;
+        Ok(())
+    })
+    .await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "is NULL in a scoped row")]
+async fn the_tree_helper_refuses_a_null_tree_scope_column() {
+    run(async || {
+        seed_tree().await?;
+        db::query!("ALTER TABLE categories ADD COLUMN grp INTEGER")
+            .statement()
+            .await?;
+        let source = ModelOptions::scoped(|| db::table("categories").filter(col("team_id").eq(1)))
+            .label("name")
+            .tree(NestedSet::new("categories", "lft", "rgt").scope(["grp"]));
+        xitekit_laravel_rust::testing::assert_tree_source(&source).await;
+        Ok(())
+    })
+    .await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "is not unique")]
+async fn the_tree_helper_refuses_a_key_that_is_not_unique() {
+    run(async || {
+        seed_tree().await?;
+        let source = ModelOptions::scoped(|| db::table("categories").filter(col("team_id").eq(1)))
+            .label("name")
+            .tree(set().key("menu_id", ValueType::Int));
+        xitekit_laravel_rust::testing::assert_tree_source(&source).await;
+        Ok(())
+    })
+    .await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "the first page fails")]
+async fn the_tree_helper_refuses_an_aliased_base() {
+    run(async || {
+        seed_tree().await?;
+        let source =
+            ModelOptions::scoped(|| db::table("categories as c").filter(col("c.team_id").eq(1)))
+                .label("name")
+                .tree(set())
+                // A required dependency answers empty items before any query: the helper still runs
+                // the tree queries on the base.
+                .depends_on("kind", |query, _| Some(query));
+        xitekit_laravel_rust::testing::assert_tree_source(&source).await;
+        Ok(())
+    })
+    .await;
+}

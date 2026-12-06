@@ -8,6 +8,7 @@
 //! cargo run -p xitekit-demo
 //! ```
 
+mod catalog;
 mod pages;
 mod protocol;
 #[cfg(test)]
@@ -184,6 +185,17 @@ fn web(route: &mut Router) {
         route.get(pages::ITEMS_PAGE, pages::admin_items);
         route.get(pages::NEW_ITEM_PAGE, pages::new_item);
         route.get("/admin/items/{id}", pages::show_item);
+        // `ModelOptions` sources over the catalog tables (XIT-162).
+        route.get(catalog::CATALOG_PAGE, catalog::catalog);
+        route.get(
+            "/_xk/form/admin.catalog/options/{name}",
+            catalog::catalog_options,
+        );
+        route.get("/admin/categories/{id}/edit", catalog::edit_category);
+        route.get(
+            "/_xk/form/admin.category/{id}/options/{name}",
+            catalog::category_options,
+        );
         route.get(pages::NEW_ITEM_ENDPOINT, pages::load_new_item);
         route.get(
             "/_xk/form/admin.item/options/{name}",
@@ -269,7 +281,10 @@ fn app_with(options: Option<DemoOptions>) -> laravel::foundation::ApplicationBui
                 web.append(inertia::middleware(HandleInertiaRequests));
             });
         })
+        .with_migrations(migrations())
         .with_routing(|routing, _| {
             routing.web(web);
         })
 }
+
+laravel::db::migrations!(fn migrations = "database/migrations");

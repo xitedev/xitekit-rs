@@ -2125,3 +2125,159 @@ async fn every_response_carries_the_security_headers() {
     nonces.dedup();
     assert_eq!(nonces.len(), 4, "a new nonce per request");
 }
+
+/// The demo with the catalog tables migrated into a fresh SQLite file.
+async fn catalog_demo(directory: &std::path::Path) -> Application {
+    use laravel::testing::MakesConsoleRequests;
+    let url = format!(
+        "sqlite://{}?mode=rwc",
+        directory.join("demo.sqlite").display()
+    );
+    let app = crate::app_with(Some(crate::DemoOptions::default()))
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_env("DB_CONNECTION", "sqlite")
+        .with_env("DATABASE_URL", url)
+        .create();
+    app.command("migrate --no-interaction")
+        .await
+        .assert_successful();
+    app
+}
+
+/// XIT-162: the catalog form's sources are `ModelOptions`: the field and the source agree,
+/// models depend on the brand, and the viewer is refused before any query.
+#[laravel::test]
+async fn the_catalog_form_serves_model_options() {
+    let directory = tempfile::TempDir::new().unwrap();
+    let app = catalog_demo(directory.path()).await;
+    let admin = user(&app, 1).await;
+    let viewer = user(&app, 2).await;
+    let form = crate::catalog::catalog_form();
+    for (name, source) in [
+        ("brand_id", crate::catalog::brands()),
+        ("model_ids", crate::catalog::models()),
+    ] {
+        let field = form.fields.iter().find(|field| field.name == name).unwrap();
+        xitekit_laravel_rust::testing::assert_field_source(field, &source);
+    }
+    let page = inertia_headers(app.get(crate::catalog::CATALOG_PAGE))
+        .acting_as(&admin)
+        .await
+        .json();
+    support::assert_valid("page", None, &page);
+
+    let options = |url: &str| {
+        app.get(format!("/_xk/form/admin.catalog/options/{url}"))
+            .acting_as(&admin)
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+    };
+    let brands = options("brands?search=ukr").await.json();
+    support::assert_valid("options", None, &brands);
+    let labels = |body: &Value| -> Vec<String> {
+        body["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| item["label"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    assert_eq!(labels(&brands), ["Acme", "Initech"]);
+    let models = options("models?search=ac-&values[brand_id][]=1&values[brand_id][]=2")
+        .await
+        .json();
+    assert_eq!(labels(&models), ["Roadster", "Tourer"]);
+    // No brand, an unknown brand, or a term below `min_search`: empty items.
+    for url in [
+        "models",
+        "models?values[brand_id]=99",
+        "models?search=a&values[brand_id]=1",
+    ] {
+        assert_eq!(options(url).await.json()["items"], json!([]), "{url}");
+    }
+    app.get("/_xk/form/admin.catalog/options/brands")
+        .acting_as(&viewer)
+        .header("X-Xitekit", "1")
+        .await
+        .assert_status(403);
+    options("model_ids").await.assert_status(404);
+    app.get("/_xk/form/admin.catalog/options/model_ids")
+        .acting_as(&viewer)
+        .header("X-Xitekit", "1")
+        .await
+        .assert_status(404);
+}
+
+/// XIT-162: the category edit form picks its parent from a tree without the category's own
+/// subtree; paths label the options and the stored parent; archived categories are out of
+/// scope (`404` for their edit form).
+#[laravel::test]
+async fn the_category_form_picks_a_parent_from_the_tree() {
+    let directory = tempfile::TempDir::new().unwrap();
+    let app = catalog_demo(directory.path()).await;
+    let admin = user(&app, 1).await;
+    let field = crate::catalog::category_form(2).fields.remove(0);
+    xitekit_laravel_rust::testing::assert_field_source(
+        &field,
+        &crate::catalog::categories().exclude_subtree([2]),
+    );
+    app.scope(async || {
+        xitekit_laravel_rust::testing::assert_tree_source(&crate::catalog::categories()).await;
+    })
+    .await;
+    let page = inertia_headers(app.get("/admin/categories/3/edit"))
+        .acting_as(&admin)
+        .await
+        .json();
+    support::assert_valid("page", None, &page);
+    let selected = &page["props"]["schema"]["fields"][0]["selected"];
+    assert_eq!(selected[0]["label"], "Cars");
+    assert_eq!(selected[0]["description"], "Vehicles");
+
+    let options = |url: &str| {
+        app.get(format!("/_xk/form/admin.category/{url}"))
+            .acting_as(&admin)
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+    };
+    let body = options("2/options/parents").await.json();
+    support::assert_valid("options", None, &body);
+    // Cars (2) cannot pick itself, Sedans or Coupes; Archive is out of scope.
+    let items: Vec<(i64, i64)> = body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| {
+            (
+                item["value"].as_i64().unwrap(),
+                item["depth"].as_i64().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(items, [(1, 0), (5, 1)]);
+    let search = options("4/options/parents?search=sedan").await.json();
+    assert_eq!(search["items"][2]["description"], "Vehicles / Cars");
+    options("6/options/parents").await.assert_status(404);
+    // The order: an unknown options name is 404, then the ability (403 for the viewer, even
+    // for an archived category), then the record.
+    let viewer = user(&app, 2).await;
+    options("2/options/parent_id").await.assert_status(404);
+    for id in [2, 6] {
+        app.get(format!("/_xk/form/admin.category/{id}/options/parents"))
+            .acting_as(&viewer)
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .await
+            .assert_status(403);
+    }
+    app.get("/admin/categories/2/edit")
+        .acting_as(&viewer)
+        .header("Accept", "application/json")
+        .await
+        .assert_status(403);
+    app.get("/admin/categories/6/edit")
+        .acting_as(&admin)
+        .header("Accept", "application/json")
+        .await
+        .assert_status(404);
+}

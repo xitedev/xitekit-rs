@@ -10,15 +10,16 @@ publish.workspace = true
 
 [dependencies]
 xitekit-core.workspace = true
-xitekit-laravel-rust.workspace = true
+xitekit-laravel-rust = { workspace = true, features = ["model-options"] }
 # `minijinja`: the root view is the template `resources/views/app.html`.
-laravel-rust = { workspace = true, features = ["minijinja"] }
+laravel-rust = { workspace = true, features = ["minijinja", "database-sqlite"] }
 tokio = { version = "1", features = ["sync"] }
 serde_json.workspace = true
 
 [dev-dependencies]
-xitekit-laravel-rust = { workspace = true, features = ["testing"] }
+xitekit-laravel-rust = { workspace = true, features = ["testing", "model-options"] }
 jsonschema = { version = "0.64", default-features = false }
+tempfile = "3"
 
 [lints]
 workspace = true

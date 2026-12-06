@@ -6,3 +6,4 @@
 !.env.example
 *.pem
 *.key
+*.sqlite

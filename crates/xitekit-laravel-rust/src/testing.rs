@@ -461,6 +461,12 @@ pub fn assert_field_source(field: &xitekit_core::Field, source: &crate::options:
         "`{}` is not an `async_select` field",
         field.name
     );
+    assert_eq!(
+        field.tree == Some(true),
+        source.is_tree(),
+        "the options source of `{}` and the field disagree on `tree` (a tree source needs a `tree: true` field, and back)",
+        field.name
+    );
     if source.has_custom_search() {
         // `search_with` replaces the column match; `enabled` and `minLength` still come from
         // the source's spec and must agree with the field's.
@@ -519,10 +525,36 @@ pub fn assert_filter_source(filter: &xitekit_core::Filter, source: &crate::optio
         filter.name
     );
     assert!(
+        !source.is_tree(),
+        "the options source of filter `{}` is a tree, which a filter cannot draw",
+        filter.name
+    );
+    assert!(
         source.dependency_names().is_empty(),
         "the options source of filter `{}` depends on fields, which a filter cannot send",
         filter.name
     );
+}
+
+/// Assert that the tree source `source` answers correctly on the current data (feature
+/// `model-options`; run inside the application, after seeding): the tree queries run on the
+/// base (an aliased base, an unqualified join or a column of another table fails here instead
+/// of in production), no tree scope column, key or value is `NULL` in a scoped row, the value
+/// is unique within the scope, and the tree key is unique in the whole table.
+///
+/// # Panics
+///
+/// On the first problem, naming it; on a database error.
+#[cfg(feature = "model-options")]
+pub async fn assert_tree_source(source: &crate::options::ModelOptions) {
+    if let Some(problem) = source.problem() {
+        panic!("the tree source is broken: {problem}");
+    }
+    match source.tree_integrity().await {
+        Ok(None) => {}
+        Ok(Some(problem)) => panic!("the tree source would answer wrongly: {problem}"),
+        Err(error) => panic!("the tree source could not be checked: {error}"),
+    }
 }
 
 #[cfg(test)]

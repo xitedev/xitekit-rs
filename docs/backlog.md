@@ -89,7 +89,7 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-15 | Breadcrumbs registry in the style of PHP `tabuna/breadcrumbs` | P1 | None | Done (XIT-155) |
 | RS-16 | Catch-up repin to spec 0.6.0-alpha.6: D72 history widgets, D73 child forms, D74 security rules, D75 menu badges | P1 | Spec D72–D75 | Done (XIT-156) |
 | RS-17 | Server-side data scoping: audit and core guards for what reaches the JSON | P0 | None | Done (XIT-158) |
-| RS-18 | `ModelOptions`: a customisable, scoped options source over a model (search, multiple, nested-set and `parent_id` trees, labels) | P1 | RS-17 | In progress (XIT-162: part 1 flat sources) |
+| RS-18 | `ModelOptions`: a customisable, scoped options source over a model (search, multiple, nested-set trees, labels; `parent_id` trees a follow-up) | P1 | RS-17 | Done (XIT-162, rs#34, rs#35) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.
 
@@ -720,7 +720,7 @@ A downstream app adopting this must still:
 
 - **Priority:** P1. **Dependencies:** RS-17 (XIT-158, `main` 441bb36). **Breaking:** no
   (additive; `OptionsScope` stays the contract, `ModelOptions` is one implementation of it).
-- **Status:** In progress (XIT-162). Part 1 (flat sources) in this PR series; part 2 nested-set trees, `label_path`, demo.
+- **Status:** Done (XIT-162: part 1 rs#34, part 2 rs#35). LIKE goes through the builder's `contains` / `starts_with`, not raw `LOWER(..)`: see rs#34. The brief below is kept as written.
 
 ### Context
 

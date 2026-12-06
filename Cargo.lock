@@ -5457,6 +5457,7 @@ dependencies = [
  "jsonschema",
  "laravel-rust",
  "serde_json",
+ "tempfile",
  "tokio",
  "xitekit-core",
  "xitekit-laravel-rust",
