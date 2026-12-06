@@ -3672,7 +3672,7 @@ fn computed_targets_are_local_hrefs() {
     assert!(serde_json::to_value(table(at(2047)).command(link).authorize(none)).is_ok());
     // `reorder` fits up to an endpoint of 2040 characters, `selection` up to 2038.
     for (len, fits) in [(2039, true), (2040, false)] {
-        let mut reorder = table(at(len));
+        let mut reorder = table(at(len)).sort("position", ["position"]);
         reorder.sortable_rows = Some(true);
         assert_eq!(
             serde_json::to_value(reorder.authorize(none)).is_ok(),

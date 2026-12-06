@@ -42,10 +42,8 @@
       "column": "position"
     },
     "sort": {
-      "allowed": [
-        "id"
-      ],
-      "default": "id"
+      "allowed": [],
+      "default": "position"
     },
     "title": "Items",
     "url": "/items"

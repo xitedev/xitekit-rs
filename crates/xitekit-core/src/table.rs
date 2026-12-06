@@ -165,6 +165,10 @@ pub struct Table {
     /// Rows can be reordered.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sortable_rows: Option<bool>,
+    /// D93: the order column named by [`Table::sortable_rows_by`] (never sent; a table read
+    /// from JSON has none and takes its default sort as the order column).
+    #[serde(skip)]
+    pub order_column_name: Option<String>,
     /// Breadcrumbs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub breadcrumbs: Option<Vec<Breadcrumb>>,
@@ -257,6 +261,7 @@ impl Table {
             actions: None,
             selectable: None,
             sortable_rows: None,
+            order_column_name: None,
             breadcrumbs: None,
             i18n: None,
         }
@@ -370,15 +375,53 @@ impl Table {
         self
     }
 
-    /// Rows can be reordered (`sortableRows: true`): the client posts a
+    /// Rows can be reordered (`sortableRows: true`) by `order_column`: the client posts a
     /// [`ReorderRequest`](crate::ReorderRequest) to `{endpoint}/reorder` (D34), so the table
     /// needs an endpoint whose reorder target is a `localHref` (D25). The reorder endpoint
     /// reads the table as declared for the resource: whether an actor may reorder is its `403`,
     /// not a table without `sortableRows` (see the adapter's `reorder_request`).
+    ///
+    /// D93: reordering happens only in the default order, so the table also declares
+    /// `order_column` as its default sort, ascending and alone (`.sort("position", [..])`; the
+    /// key tiebreak belongs in the query, a stricter rule than the spec's). Otherwise
+    /// [`Table::order_column`] is `None`: `sortableRows` is not sent, no `reorder` target is
+    /// checked, and `reorder_request` answers `404` to every actor. The application still lists
+    /// the rows without a `sort` parameter by that column, then key, with distinct values among
+    /// the actor's rows.
+    #[must_use]
+    pub fn sortable_rows_by(mut self, order_column: impl Into<String>) -> Self {
+        self.sortable_rows = Some(true);
+        self.order_column_name = Some(order_column.into());
+        self
+    }
+
+    /// Rows can be reordered, by whatever the default sort is: the order column is not checked.
+    #[deprecated(note = "name the order column: `sortable_rows_by(\"position\")` (D93)")]
     #[must_use]
     pub fn sortable_rows(mut self) -> Self {
         self.sortable_rows = Some(true);
         self
+    }
+
+    /// D93: the order column of a reorderable table, `None` when rows cannot be reordered: the
+    /// table sets `sortableRows` and declares a default sort that is one plain key, ascending,
+    /// and that key is the order column named by [`Table::sortable_rows_by`] (a table read from
+    /// JSON or built with the deprecated `sortable_rows()` names none and is taken at its
+    /// word). This reads the table as declared for the resource, never per actor.
+    #[must_use]
+    pub fn order_column(&self) -> Option<&str> {
+        if self.sortable_rows != Some(true) {
+            return None;
+        }
+        self.sort
+            .as_ref()
+            .and_then(|sort| sort.default.as_deref())
+            .filter(|default| crate::common::is_path(default))
+            .filter(|default| {
+                self.order_column_name
+                    .as_deref()
+                    .is_none_or(|named| named == *default)
+            })
     }
 
     /// D92 item 2, the part a table declares: why a lazy widget of this table may not offer
@@ -396,20 +439,23 @@ impl Table {
         if self.sortable_rows != Some(true) {
             return Some("the table has no sortableRows".into());
         }
+        if self.order_column().is_none() {
+            return Some(
+                "the table's default sort is not its order column, one plain key ascending (D93)"
+                    .into(),
+            );
+        }
         if !self.columns.iter().any(|column| {
             column.column_type == crate::column::ColumnType::DragHandle && column.is_visible()
         }) {
             return Some("the table has no visible drag_handle column".into());
         }
-        let declared = self.sort.as_ref().and_then(|sort| sort.default.as_deref());
-        match declared {
-            None | Some("") => return Some("the table declares no default sort".into()),
-            Some(default) if default != order_column => {
-                return Some(format!(
-                    "the default order `{default}` is not `{order_column}` ascending"
-                ));
-            }
-            Some(_) => {}
+        if let Some(default) = self.order_column()
+            && default != order_column
+        {
+            return Some(format!(
+                "the default order `{default}` is not `{order_column}` ascending"
+            ));
         }
         if self.query_scope().sort_default != Some(order_column) {
             return Some(format!(
@@ -636,7 +682,7 @@ impl Table {
         if bulk || self.selectable == Some(true) {
             targets.push("selection".into());
         }
-        if self.sortable_rows == Some(true) {
+        if self.order_column().is_some() {
             targets.push("reorder".into());
         }
         if self
@@ -1327,6 +1373,14 @@ impl Serialize for Table {
                 .filter(|default| !default.split(',').any(|part| sent.hides_sort(part.trim())));
             sort
         });
+        // D93: rows reorder only in the default order, so a table whose order column is not
+        // the default sort this actor gets (allowed, not hidden; a masked one fails above)
+        // goes out without `sortableRows`.
+        let sortable_rows = self.sortable_rows.filter(|&on| {
+            !on || self
+                .order_column()
+                .is_some_and(|column| self.query_scope().sort_default == Some(column))
+        });
         let search = self.search.clone().map(|mut search| {
             without_hidden(&mut search.fields, &sent);
             without_hidden(&mut search.exact, &sent);
@@ -1422,7 +1476,7 @@ impl Serialize for Table {
             buttons: self.buttons.as_ref(),
             actions: self.actions.as_ref(),
             selectable: self.selectable,
-            sortable_rows: self.sortable_rows,
+            sortable_rows,
             breadcrumbs: self.breadcrumbs.as_ref(),
             i18n: self.i18n.as_ref(),
         }

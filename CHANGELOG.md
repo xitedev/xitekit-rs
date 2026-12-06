@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Changed: spec 0.6.0-alpha.15, D93 page-table reorder in the default order (XIT-193, RS-28)
+
+- Repinned to spec `0.6.0-alpha.15` (`3022088`); `SPEC_VERSION` follows.
+- `Table::sortable_rows_by(order_column)` and `Table::order_column`: a reorderable table whose
+  default sort is not its order column, one plain key ascending, no longer sends
+  `sortableRows`, computes no `reorder` target, and its `reorder_request` answers `404` to every
+  actor (including those who got `403`). `position,id` defaults are refused too (stricter than
+  the spec: the key tiebreak belongs in the query).
+- Deprecated `Table::sortable_rows()`: it names no order column.
+- Downstream: `.sortable_rows_by("position").sort("position", [..])` on every reorderable table.
+
 ### Added: spec 0.6.0-alpha.14, D92 widget reorder (XIT-192, RS-27)
 
 - Repinned to spec `0.6.0-alpha.14` (`8ec30ce`); `SPEC_VERSION` follows.

@@ -107,7 +107,8 @@ fn table() -> Table {
         .column(Column::text("name"))
         .column(Column::text("phone").masked(Mask::phone(4)).revealable())
         .selectable()
-        .sortable_rows()
+        .sort("position", ["position"])
+        .sortable_rows_by("position")
         .command(Command::row_action("archive", "Archive"))
         .command(Command::new(
             "close",
@@ -422,6 +423,37 @@ fn routes(route: &mut Router) {
             Ok(StatusCode::NO_CONTENT)
         },
     );
+    for (path, sort) in [
+        ("/_xk/table/invoices-descending/reorder", Some("-position")),
+        ("/_xk/table/invoices-tiebreak/reorder", Some("position,id")),
+        ("/_xk/table/invoices-by-name/reorder", Some("name")),
+        ("/_xk/table/invoices-unsorted/reorder", None),
+    ] {
+        route.post(
+            path,
+            async move |mut request: Request| -> laravel::Result<StatusCode> {
+                let scope = TeamInvoices::of(&request);
+                let mut table = table();
+                table.sort = None;
+                if let Some(sort) = sort {
+                    table = table.sort(sort, ["position", "id", "name"]);
+                }
+                let _ = xitekit_laravel_rust::reorder_request(&mut request, &table, &scope).await?;
+                Ok(StatusCode::NO_CONTENT)
+            },
+        );
+    }
+    route.post(
+        "/_xk/table/invoices-hidden-order/reorder",
+        async |mut request: Request| -> laravel::Result<StatusCode> {
+            // The order column hidden from this actor: the endpoint still reads the table as
+            // declared, so the handler's own ability check (403) or 204 decides (D52).
+            let scope = TeamInvoices::of(&request);
+            let table = table().column(Column::text("position").visible_if(false));
+            let _ = xitekit_laravel_rust::reorder_request(&mut request, &table, &scope).await?;
+            Ok(StatusCode::NO_CONTENT)
+        },
+    );
     route.post(
         "/_xk/table/invoices/selection",
         async |mut request: Request| -> laravel::Result<Json<Selection>> {
@@ -667,6 +699,22 @@ async fn reorders_answer_404_for_the_whole_call() {
     assert_denied_as_unknown(&denied, &unknown, 404);
     let (denied, unknown) = denied_and_unknown(|id| reorder(json!({"op": "up", "key": id}))).await;
     assert_denied_as_unknown(&denied, &unknown, 404);
+}
+
+#[laravel::test]
+async fn reorders_answer_404_unless_the_default_sort_is_the_order_column_d93() {
+    let app = app();
+    let reorder = |name: &str| {
+        app.post(format!("/api/_xk/table/invoices-{name}/reorder"))
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .header("X-Actor", "a")
+            .json(json!({"op": "order", "keys": [3, 1]}))
+    };
+    for name in ["descending", "tiebreak", "by-name", "unsorted"] {
+        reorder(name).await.assert_status(404);
+    }
+    reorder("hidden-order").await.assert_status(204);
 }
 
 #[laravel::test]

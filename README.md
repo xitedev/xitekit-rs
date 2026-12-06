@@ -5,8 +5,8 @@ Rust backend for xitekit: table and form builder for Laravel for Rust and Inerti
 Status: pre-alpha. The crates are not stable and are not published (`publish = false`); use them
 as git dependencies pinned to a commit.
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.6.0-alpha.14`, pinned in
-  [`spec.lock`](spec.lock) to commit `8ec30ce` on the spec's `main` (decisions D35–D92).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.6.0-alpha.15`, pinned in
+  [`spec.lock`](spec.lock) to commit `3022088` on the spec's `main` (decisions D35–D93).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -756,7 +756,7 @@ child of is hidden whole (`columns` has `minItems: 1`).
 
 ### Reorder (D34, D52)
 
-A table with `Table::sortable_rows()` lets the client post `table.schema.json#/$defs/reorderRequest`
+A table with `Table::sortable_rows_by("position")` lets the client post `table.schema.json#/$defs/reorderRequest`
 to `{endpoint}/reorder`: `{op: "up" | "down", key}` (moveUp, moveDown) or `{op: "order", keys}`
 (drag and drop). `xitekit_core::ReorderRequest` reads and writes it, checked both ways: each key
 a `common.schema.json#/$defs/key` (a safe integer, or a string of 1 to 191 characters that is
@@ -764,7 +764,7 @@ not `.` or `..` and has no `/` or `\`), an `order` with 2 to `MAX_REORDER_KEYS` 
 none twice (`1` and `"1"` count as one row). In a handler,
 `reorder_request(&mut request, &table, &scope).await?` checks in the order of D52: `400` without
 `X-Xitekit: 1` (D24), `400` `{message}` for a body that is not a reorder request (not JSON, an
-unknown `op`, `[1, "1"]`, more than 500 keys), then `404` for a table without `sortableRows`,
+unknown `op`, `[1, "1"]`, more than 500 keys), then `404` for a table without an order column (D93),
 then every key through the actor's scope (any key outside it: `404` for the whole call), and
 returns a `Reorder` with the reached `rows()`. The body is read from the bytes as sent, so input
 transforms such as `TrimStrings` never change a string key. Nothing is moved: the handler then
@@ -776,6 +776,19 @@ ability (even when the page shows drag handles only to actors who may reorder): 
 the ability must reach the handler's `403`, as the spec's `access/reorder-policy` expects for its
 `readonly` actor, not the helper's `404`. The tests replay `access/reorder-policy` and
 `access/reorder-invalid`.
+
+Default order only (D93): a table reorders only in its default order, so
+`sortable_rows_by("position")` names the order column and the table declares it as its default
+sort, one plain key, ascending (`.sort("position", [..])`; the key tiebreak belongs in the query,
+which is stricter than the spec). Otherwise `Table::order_column` is `None`: `sortableRows` is
+not sent, and `reorder_request` answers `404` to every actor, including those who used to get
+`403`. A default hidden from the actor also keeps `sortableRows` out of that actor's page (the
+endpoint still reads the table as declared, so the handler's `403` stays); a masked default fails
+to serialize. `sortable_rows()` is deprecated: it names no order column and takes the default
+sort at its word.
+The application lists the rows without a `sort` parameter by the order column, then key, with
+distinct order values among the actor's rows. Renderers now send only `{op: "order", keys}` for
+the rows on screen; `up` and `down` are still accepted.
 
 Lazy table widgets (D92): `TableFeatures::new().reorder_for(&table, "position")` sends
 `features.reorder` only when the widget's table can be reordered by that order column: the table

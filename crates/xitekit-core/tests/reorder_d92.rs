@@ -15,7 +15,7 @@ fn menu() -> Table {
         .endpoint("/_xk/table/admin.menu")
         .column(Column::drag_handle("handle"))
         .column(Column::text("title").title("Title"))
-        .sortable_rows()
+        .sortable_rows_by("position")
         .sort("position", ["position", "title"])
 }
 
@@ -54,7 +54,7 @@ fn reorder_stays_off_unless_the_default_order_is_the_order_column() {
     assert_eq!(off(&no_rows), None);
     let no_handle = Table::new("admin.menu")
         .column(Column::text("title"))
-        .sortable_rows();
+        .sortable_rows_by("position");
     assert_eq!(off(&no_handle), None);
     assert_eq!(off(&menu().sort("-position", ["position"])), None);
     assert_eq!(off(&menu().sort("title", ["title"])), None);
@@ -67,7 +67,7 @@ fn reorder_stays_off_unless_the_default_order_is_the_order_column() {
             .sort("-position", ["position"])
             .reorder_problem("position")
             .unwrap()
-            .contains("-position")
+            .contains("D93")
     );
 }
 
@@ -126,12 +126,12 @@ fn reorder_fails_closed_on_unusable_defaults_and_keys() {
     assert_eq!(off(&menu(), ""), None);
     let undeclared = Table::new("admin.menu")
         .column(Column::drag_handle("handle"))
-        .sortable_rows();
+        .sortable_rows_by("position");
     assert_eq!(off(&undeclared, "position"), None);
     assert_eq!(off(&menu().sort("", ["position"]), "position"), None);
     let hidden_handle = Table::new("admin.menu")
         .column(Column::drag_handle("handle").visible_if(false))
-        .sortable_rows()
+        .sortable_rows_by("position")
         .sort("position", ["position"]);
     assert_eq!(off(&hidden_handle, "position"), None);
 }
