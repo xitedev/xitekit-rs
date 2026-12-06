@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use laravel::auth::{Auth, Authenticated, policy};
 use laravel::hash::Password;
-use laravel::inertia::{self, Inertia};
+use laravel::inertia;
 use laravel::prelude::*;
 use laravel::rate_limit::{self, Limit};
 use laravel::validation::ValidRequest;
@@ -139,10 +139,9 @@ pub async fn login(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Res
 /// `POST /_xk/auth/logout`: an action, not a preset form. Behind `PageForm` (see `web`), an
 /// Inertia visit gets `303 /login`, so the browser follows with a `GET`, and a JSON client gets
 /// `{"redirect": "/login"}` (D22).
-pub async fn logout(auth: Auth<User>, inertia: Inertia) -> laravel::Result<Redirect> {
+pub async fn logout(auth: Auth<User>) -> laravel::Result<Redirect> {
     auth.logout().await?;
-    inertia.clear_history();
-    Ok(Redirect::to("/login").status(StatusCode::SEE_OTHER))
+    xitekit_laravel_rust::signed_out("/login")
 }
 
 pub async fn show_forgot() -> inertia::Page {

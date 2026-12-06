@@ -679,6 +679,47 @@ impl Form {
         None
     }
 
+    /// XIT-154, checked when the form is serialized (not when one is read):
+    ///
+    /// - a sent value under a name that looks like a secret ([`crate::looks_secret`]) is
+    ///   refused unless its field is masked or marked `.not_secret()`; the hidden `token` input
+    ///   of an `auth.*` preset (the reset token the user brought in the link) passes;
+    /// - a sent field never depends on a password input, a masked or sensitive field, or a field
+    ///   whose name looks like a secret: the client would send that value to `/resolve` and in
+    ///   options URLs.
+    fn secret_problem(&self, hidden: &HiddenFields) -> Option<String> {
+        let field = |name: &str| self.fields.iter().find(|field| field.name == name);
+        for (name, value) in &self.values {
+            if !hidden.sends(name) || crate::secret::is_empty(value) {
+                continue;
+            }
+            let owner = field(name);
+            let cleared = owner.is_some_and(|field| field.masked == Some(true) || field.not_secret);
+            if cleared {
+                continue;
+            }
+            let reset_token = self.is_auth_preset()
+                && name == "token"
+                && owner.is_some_and(|field| field.input_type == Some(crate::InputType::Hidden));
+            if crate::looks_secret(name) && !reset_token {
+                return Some(format!(
+                    "form `{}`: {}",
+                    self.id,
+                    crate::secret::refused("value", name)
+                ));
+            }
+            if let Some(path) = crate::secret::nested_secret(value) {
+                return Some(format!(
+                    "form `{}`: {}",
+                    self.id,
+                    crate::secret::refused("value", &format!("{name}.{path}"))
+                ));
+            }
+        }
+        crate::secret::secret_dependency(&self.fields, |name| hidden.sends(name))
+            .map(|problem| format!("form `{}`: {problem}", self.id))
+    }
+
     /// Names of the password inputs: every `text` field with `inputType: password`, and the
     /// `<name>_confirmation` input of one with `confirmation: true`. Their `values` are never
     /// sent (D20).
@@ -772,6 +813,9 @@ impl Serialize for Form {
         // Values of fields that are not sent are not sent either (§6a.6), nor their client
         // rules, nor references to them from other fields (`dependsOn`, rule parameters).
         let hidden = HiddenFields::of(&self.fields);
+        if let Some(problem) = self.secret_problem(&hidden) {
+            return Err(serde::ser::Error::custom(problem));
+        }
         let values = self
             .values
             .iter()

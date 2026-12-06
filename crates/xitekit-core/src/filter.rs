@@ -180,9 +180,29 @@ pub struct Filter {
 
     #[serde(skip)]
     gate: Gate,
+    /// Set by `.not_secret()`: the name only looks like a secret (XIT-154).
+    #[serde(skip)]
+    not_secret: bool,
 }
 
 gate_builders!(Filter);
+
+impl Filter {
+    /// The name only looks like a secret ([`crate::looks_secret`]), such as `token_count`:
+    /// send the entry as it is. Without this, an entry whose name looks like a secret fails
+    /// the render unless its value is masked (XIT-154).
+    #[must_use]
+    pub fn not_secret(mut self) -> Self {
+        self.not_secret = true;
+        self
+    }
+
+    /// Whether the name counts as a secret: it looks like one and `.not_secret()` was not set.
+    #[must_use]
+    pub fn is_secret_name(&self) -> bool {
+        !self.not_secret && crate::looks_secret(&self.name)
+    }
+}
 
 /// The shape a filter value takes in the URL and in `meta.filters`.
 #[non_exhaustive]
@@ -216,6 +236,7 @@ impl Filter {
             reset_on_change: None,
             default: None,
             gate: Gate::default(),
+            not_secret: false,
         }
     }
 
@@ -571,6 +592,13 @@ impl Serialize for Filter {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         if let Some(problem) = self.problem() {
             return Err(serde::ser::Error::custom(problem));
+        }
+        // XIT-154: filter values travel in GET queries (server logs, history, shared links), so
+        // a secret is never a filter.
+        if self.is_secret_name() {
+            return Err(serde::ser::Error::custom(crate::secret::refused(
+                "filter", &self.name,
+            )));
         }
         Filter::serialize(self, serializer)
     }

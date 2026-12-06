@@ -22,6 +22,7 @@ use laravel::prelude::*;
 use xitekit_core::{Layout, SaveStatus, SharedProps, Toast};
 use xitekit_laravel_rust::{
     CheckPageUrl, DropHeadProp, FormValues, IgnoreErrorBag, PageForm, RequireXitekitHeader,
+    SecurityHeaders,
 };
 
 use crate::users::{DemoUsers, User};
@@ -244,6 +245,9 @@ fn app_with(options: Option<DemoOptions>) -> laravel::foundation::ApplicationBui
             xitekit_laravel_rust::json_call_errors(errors);
         })
         .with_middleware(|middleware, _| {
+            // CSP with a per-request nonce, no-store, no framing, HSTS (XIT-154). Global and
+            // first, so answers of the middleware after it (the D24 400) carry them too.
+            middleware.append(SecurityHeaders::new());
             // Keep passwords posted as `{values: {password}}` untrimmed (the default global
             // `TrimStrings` only spares top-level password inputs).
             middleware.replace(xitekit_laravel_rust::trim_strings());

@@ -119,9 +119,29 @@ pub struct DetailItem {
     pub span: Option<u8>,
     #[serde(skip)]
     gate: Gate,
+    /// Set by `.not_secret()`: the name only looks like a secret (XIT-154).
+    #[serde(skip)]
+    not_secret: bool,
 }
 
 gate_builders!(DetailItem);
+
+impl DetailItem {
+    /// The name only looks like a secret ([`crate::looks_secret`]), such as `token_count`:
+    /// send the entry as it is. Without this, an entry whose name looks like a secret fails
+    /// the render unless its value is masked (XIT-154).
+    #[must_use]
+    pub fn not_secret(mut self) -> Self {
+        self.not_secret = true;
+        self
+    }
+
+    /// Whether the name counts as a secret: it looks like one and `.not_secret()` was not set.
+    #[must_use]
+    pub fn is_secret_name(&self) -> bool {
+        !self.not_secret && crate::looks_secret(&self.name)
+    }
+}
 
 impl DetailItem {
     /// The value `value` labelled `label`.
@@ -132,6 +152,7 @@ impl DetailItem {
             value,
             span: None,
             gate: Gate::default(),
+            not_secret: false,
         }
     }
 
@@ -236,6 +257,12 @@ impl DetailSection {
                 .check()
                 .map_err(|error| invalid(error.to_string()))?
             {
+                // XIT-154: a value under a secret-looking name goes out masked or empty, with
+                // no other cell key (copy, tooltip, href, ...) that could carry it.
+                let value = &item.value;
+                if item.is_secret_name() && !value.is_masked() && *value != crate::Cell::null() {
+                    return Err(invalid(crate::secret::refused("detail item", &item.name)));
+                }
                 sent.push(item);
             }
         }

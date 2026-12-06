@@ -203,6 +203,8 @@ async fn throttled_login_answers_follow_d26() {
     // laravel-rust lists the shared prop names in the envelope (a protocol key the page schema
     // allows); the props themselves are compared whole.
     page.as_object_mut().unwrap().remove("sharedProps");
+    // Every xitekit page is encrypted in the browser history (XIT-154).
+    expected["encryptHistory"] = json!(true);
     assert_eq!(page, expected);
 
     // A JSON client: 429, `Retry-After` whole seconds, exactly `{message}`.

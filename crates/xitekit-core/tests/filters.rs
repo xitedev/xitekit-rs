@@ -1322,10 +1322,10 @@ fn enum_table() -> Table {
         .endpoint("/_xk/table/t")
         .column(Column::badge("status").title("Status").filterable())
         .column(Column::badge("priority").filterable())
-        .column(Column::badge("secret").filterable().can("secret"))
+        .column(Column::badge("internal").filterable().can("internal"))
         .filter(Filter::select_enum::<Status>("status"))
         .filter(Filter::select_enum::<Priority>("priority").multiple())
-        .filter(Filter::select_enum::<Status>("secret"))
+        .filter(Filter::select_enum::<Status>("internal"))
 }
 
 /// RS-3: a select filter built from an enum is the hand-written one, and the applied value
@@ -1351,7 +1351,7 @@ fn select_filter_options_come_from_an_enum() {
         ])
     );
 
-    let table = enum_table().authorize(&["secret"][..]);
+    let table = enum_table().authorize(&["internal"][..]);
     assert_valid("table", None, &to_json(&table));
     let query = TableQuery::parse(
         &table,
@@ -1363,7 +1363,7 @@ fn select_filter_options_come_from_an_enum() {
         query.choices::<Priority>("priority"),
         Ok(vec![Priority::High, Priority::Low])
     );
-    assert_eq!(query.choice::<Status>("secret"), Ok(None));
+    assert_eq!(query.choice::<Status>("internal"), Ok(None));
     assert_eq!(query.choices::<Priority>("absent"), Ok(Vec::new()));
     assert_eq!(
         query.meta(0).filters["status"],
@@ -1391,8 +1391,8 @@ fn select_filter_options_come_from_an_enum() {
         .map(|filter| filter["name"].clone())
         .collect();
     assert_eq!(names, [json!("status"), json!("priority")]);
-    let query = TableQuery::parse(&gated, "filter[secret]=draft").unwrap();
-    assert_eq!(query.choice::<Status>("secret"), Ok(None));
+    let query = TableQuery::parse(&gated, "filter[internal]=draft").unwrap();
+    assert_eq!(query.choice::<Status>("internal"), Ok(None));
     assert_eq!(query.ignored.len(), 1);
 }
 
