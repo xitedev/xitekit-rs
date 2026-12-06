@@ -11,12 +11,13 @@ use laravel::rate_limit::{self, Limit};
 use laravel::validation::ValidRequest;
 use xitekit_core::Decimal;
 use xitekit_core::{
-    Back, Breadcrumb, Breadcrumbs, Cell, Column, Command, CommandKind, CommandResponse,
-    CommandScope, Currency, Dashboard, Detail, DetailItem, DetailSection, Field, Filter,
-    FilterEnum, FilterInput, Form, FormPage, FormRef, Key, Mask, Menu, MenuGroup, MenuItem,
-    MenuMethod, Money, Page, Row, SaveResponse, SaveStatus, SavedModel, Scalar, SearchSpec,
-    SortKey, StatContent, StatDelta, StatWidgetResponse, Table, TableData, TableQuery,
-    TableWidgetResponse, TextFormat, Toast, ToastType, Tone, ValidationError, Widget, auth,
+    Back, Breadcrumb, Breadcrumbs, Cell, ChartData, ChartKind, ChartWidgetResponse, Column,
+    Command, CommandKind, CommandResponse, CommandScope, Currency, Dashboard, Detail, DetailItem,
+    DetailSection, Field, Filter, FilterEnum, FilterInput, Form, FormPage, FormRef, Key, Mask,
+    Menu, MenuGroup, MenuItem, MenuMethod, Money, Page, Row, SaveResponse, SaveStatus, SavedModel,
+    Scalar, SearchSpec, SortKey, StatContent, StatDelta, StatWidgetResponse, Table, TableData,
+    TableQuery, TableWidgetResponse, TextFormat, TimeAxis, Toast, ToastType, Tone, ValidationError,
+    Widget, XType, XUnit, auth,
 };
 use xitekit_laravel_rust::two_factor::TwoFactorStore as _;
 use xitekit_laravel_rust::{
@@ -220,6 +221,12 @@ pub const DASHBOARD: &str = "dashboard";
 /// Lazy widget endpoint (admin only).
 pub const TOP_ITEMS_URL: &str = "/_xk/dashboard/dashboard/widgets/top-items";
 
+/// The lazy, live price chart of the dashboard (D78).
+pub const PRICE_TREND_URL: &str = "/_xk/dashboard/dashboard/widgets/price-trend";
+
+/// How often the price chart refreshes, and how long its answer is cached per actor.
+const PRICE_TREND_REFRESH: std::time::Duration = std::time::Duration::from_secs(60);
+
 /// Every plain-JSON call under this prefix carries `X-Xitekit: 1` (spec D24): widgets, the
 /// row action, JSON clients of the preset endpoints. Inertia visits pass.
 pub const XK_PREFIX: &str = "/_xk/";
@@ -282,6 +289,25 @@ pub async fn dashboard(Authenticated(user): Authenticated<User>) -> laravel::Res
                 .span(4)
                 .can(MANAGE_ITEMS),
         )
+        .widget(
+            Widget::bar(
+                "items-by-status",
+                "Items by status",
+                ChartData::categories(["Active", "Draft"]).values(
+                    "items",
+                    "Items",
+                    [active, ITEMS.len() - active],
+                ),
+            )
+            .span(6),
+        )
+        .widget(
+            Widget::lazy_chart("price-trend", "Prices", ChartKind::Line, PRICE_TREND_URL)
+                .time_axis(XType::Date, XUnit::Day)
+                .refresh_every(PRICE_TREND_REFRESH)
+                .span(6)
+                .can(MANAGE_ITEMS),
+        )
         .authorize(&user);
     Ok(render(Page::dashboard(dashboard)))
 }
@@ -318,6 +344,22 @@ pub async fn top_items(
         table,
         TableData::new(rows, meta),
     )))
+}
+
+/// `GET /_xk/dashboard/dashboard/widgets/price-trend`: the live price chart (D78), refreshed
+/// every minute. Each refresh checks the policy again, so a lost grant stops the figures.
+pub async fn price_trend(
+    Authenticated(user): Authenticated<User>,
+) -> laravel::Result<laravel::http::Response> {
+    user.authorize(ItemPolicy::manage, ()).await?;
+    let day = |d| xitekit_core::Date::new(2026, 11, d).expect("a November date");
+    let prices = ITEMS
+        .iter()
+        .zip(1..)
+        .map(|(item, d)| (day(d), Decimal::new(item.cents, 2)));
+    let data = ChartData::over(TimeAxis::days(day(1), day(7))).series_at("price", "Price", prices);
+    let answer = ChartWidgetResponse::new(ChartKind::Line, data);
+    xitekit_laravel_rust::chart_answer(&answer, PRICE_TREND_REFRESH)
 }
 
 /// `GET /admin/items`: the items table page, behind the `manage` policy (403 for the viewer).

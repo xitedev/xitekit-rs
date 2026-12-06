@@ -1,0 +1,25 @@
+{
+  "chart": "radar",
+  "data": {
+    "labels": [
+      "A",
+      "B"
+    ],
+    "series": [
+      {
+        "key": "us",
+        "label": "Us",
+        "values": [
+          1,
+          2
+        ]
+      }
+    ]
+  },
+  "id": "quality",
+  "title": "Quality",
+  "type": "chart",
+  "valueFormat": {
+    "style": "percent"
+  }
+}

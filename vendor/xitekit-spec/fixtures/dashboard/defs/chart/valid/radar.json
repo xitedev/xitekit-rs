@@ -1,0 +1,29 @@
+{
+  "chart": "radar",
+  "data": {
+    "labels": [
+      "Price",
+      "Stock",
+      "Speed",
+      "Coverage"
+    ],
+    "series": [
+      {
+        "key": "us",
+        "label": "Us",
+        "values": [
+          80,
+          65,
+          90,
+          70
+        ]
+      }
+    ]
+  },
+  "id": "quality",
+  "title": "Quality",
+  "type": "chart",
+  "valueFormat": {
+    "style": "percent"
+  }
+}

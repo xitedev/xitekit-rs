@@ -1,0 +1,37 @@
+{
+  "chart": "line",
+  "data": {
+    "series": [
+      {
+        "color": "primary",
+        "key": "orders",
+        "label": "Orders",
+        "values": [
+          12,
+          18,
+          "15.5",
+          22,
+          null,
+          30
+        ]
+      },
+      {
+        "color": "danger",
+        "key": "returns",
+        "label": "Returns",
+        "values": [
+          1,
+          2,
+          0,
+          3,
+          1,
+          2
+        ]
+      }
+    ]
+  },
+  "id": "orders-trend",
+  "title": "Orders",
+  "type": "chart",
+  "xType": "date"
+}

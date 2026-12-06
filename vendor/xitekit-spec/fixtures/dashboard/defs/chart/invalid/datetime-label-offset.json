@@ -1,0 +1,47 @@
+{
+  "chart": "line",
+  "data": {
+    "labels": [
+      "2026-12-06T10:00:00+02:00",
+      "2026-12-06T11:00:00Z",
+      "2026-12-06T12:00:00Z",
+      "2026-12-06T13:00:00Z",
+      "2026-12-06T14:00:00Z",
+      "2026-12-06T15:00:00Z"
+    ],
+    "series": [
+      {
+        "color": "primary",
+        "key": "orders",
+        "label": "Orders",
+        "values": [
+          12,
+          18,
+          "15.5",
+          22,
+          null,
+          30
+        ]
+      },
+      {
+        "color": "danger",
+        "key": "returns",
+        "label": "Returns",
+        "values": [
+          1,
+          2,
+          0,
+          3,
+          1,
+          2
+        ]
+      }
+    ]
+  },
+  "id": "orders-trend",
+  "title": "Orders",
+  "type": "chart",
+  "xType": "datetime",
+  "xUnit": "hour",
+  "yLabel": "Orders"
+}

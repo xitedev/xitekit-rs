@@ -47,6 +47,9 @@ use serde::ser::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::access::{Gate, Gated, Permissions, gate_builders};
+use crate::chart::{
+    ChartData, ChartHeight, ChartKind, ChartSource, ChartWidget, ValueFormat, XType, XUnit,
+};
 use crate::common::{Badge, LocalHref, SchemaVersion, is_endpoint};
 use crate::money::{Currency, Money, parse_amount};
 use crate::number::{Figure, SafeInt, figure, int_or_string, parse_canonical_decimal};
@@ -1136,6 +1139,8 @@ pub enum WidgetKind {
         /// Source.
         source: TableSource,
     },
+    /// `chart` (D78).
+    Chart(Box<ChartWidget>),
 }
 
 /// One dashboard widget.
@@ -1247,6 +1252,204 @@ impl Widget {
         )
     }
 
+    /// A `chart` widget (D78) of `kind` with its data in the page. `title` is required: it is
+    /// the chart's accessible name. Without [`span`](Self::span) it covers the full row. The
+    /// typed shortcuts ([`line`](Self::line), [`bar`](Self::bar), ..., [`gauge`](Self::gauge))
+    /// name the kind.
+    pub fn chart(
+        id: impl Into<String>,
+        title: impl Into<String>,
+        kind: ChartKind,
+        data: ChartData,
+    ) -> Self {
+        Self::new(
+            id,
+            WidgetKind::Chart(Box::new(ChartWidget::new(
+                title.into(),
+                kind,
+                ChartSource::Embedded(data),
+            ))),
+        )
+    }
+
+    /// A `chart` widget of `kind` whose data the client loads from `url` (a path under
+    /// `/_xk/`, D56), answered with [`crate::ChartWidgetResponse`]. Add a live refresh with
+    /// [`refresh_every`](Self::refresh_every) and a time axis with
+    /// [`time_axis`](Self::time_axis).
+    pub fn lazy_chart(
+        id: impl Into<String>,
+        title: impl Into<String>,
+        kind: ChartKind,
+        url: impl Into<String>,
+    ) -> Self {
+        Self::new(
+            id,
+            WidgetKind::Chart(Box::new(ChartWidget::new(
+                title.into(),
+                kind,
+                ChartSource::Lazy {
+                    url: url.into(),
+                    refresh: None,
+                },
+            ))),
+        )
+    }
+
+    /// A `line` chart: series of values against category labels or a [`crate::TimeAxis`].
+    pub fn line(id: impl Into<String>, title: impl Into<String>, data: ChartData) -> Self {
+        Self::chart(id, title, ChartKind::Line, data)
+    }
+
+    /// An `area` chart: filled lines.
+    pub fn area(id: impl Into<String>, title: impl Into<String>, data: ChartData) -> Self {
+        Self::chart(id, title, ChartKind::Area, data)
+    }
+
+    /// A `bar` chart: vertical bars.
+    pub fn bar(id: impl Into<String>, title: impl Into<String>, data: ChartData) -> Self {
+        Self::chart(id, title, ChartKind::Bar, data)
+    }
+
+    /// A `bar_horizontal` chart: horizontal bars.
+    pub fn bar_horizontal(
+        id: impl Into<String>,
+        title: impl Into<String>,
+        data: ChartData,
+    ) -> Self {
+        Self::chart(id, title, ChartKind::BarHorizontal, data)
+    }
+
+    /// A `radar` chart: at least 3 labels.
+    pub fn radar(id: impl Into<String>, title: impl Into<String>, data: ChartData) -> Self {
+        Self::chart(id, title, ChartKind::Radar, data)
+    }
+
+    /// A `pie` chart: one series of non-negative values ([`ChartData::parts`]).
+    pub fn pie(id: impl Into<String>, title: impl Into<String>, data: ChartData) -> Self {
+        Self::chart(id, title, ChartKind::Pie, data)
+    }
+
+    /// A `donut` chart: one series of non-negative values ([`ChartData::parts`]).
+    pub fn donut(id: impl Into<String>, title: impl Into<String>, data: ChartData) -> Self {
+        Self::chart(id, title, ChartKind::Donut, data)
+    }
+
+    /// A `funnel` chart: stages in the order sent ([`ChartData::parts`]).
+    pub fn funnel(id: impl Into<String>, title: impl Into<String>, data: ChartData) -> Self {
+        Self::chart(id, title, ChartKind::Funnel, data)
+    }
+
+    /// A `scatter` chart: `{x, y}` points ([`ChartData::points`]).
+    pub fn scatter(id: impl Into<String>, title: impl Into<String>, data: ChartData) -> Self {
+        Self::chart(id, title, ChartKind::Scatter, data)
+    }
+
+    /// A `gauge`: one value between `min` and `max` ([`ChartData::gauge`]).
+    pub fn gauge(id: impl Into<String>, title: impl Into<String>, data: ChartData) -> Self {
+        Self::chart(id, title, ChartKind::Gauge, data)
+    }
+
+    fn chart_mut(&mut self, what: &str) -> Option<&mut ChartWidget> {
+        match &mut self.kind {
+            WidgetKind::Chart(chart) => Some(chart),
+            _ => {
+                debug_assert!(false, "`{what}` is for chart widgets");
+                None
+            }
+        }
+    }
+
+    /// Description of a chart (plain text).
+    #[must_use]
+    pub fn description(mut self, description: impl Into<String>) -> Self {
+        if let Some(chart) = self.chart_mut("description") {
+            chart.description = Some(description.into());
+        }
+        self
+    }
+
+    /// Stack the series of a `line`, `area`, `bar` or `bar_horizontal` chart.
+    #[must_use]
+    pub fn stacked(mut self) -> Self {
+        if let Some(chart) = self.chart_mut("stacked") {
+            chart.stacked = Some(true);
+        }
+        self
+    }
+
+    /// The time axis of a lazy chart (an embedded chart takes it from its
+    /// [`crate::TimeAxis`]): `xType` and `xUnit`.
+    #[must_use]
+    pub fn time_axis(mut self, x_type: XType, unit: XUnit) -> Self {
+        if let Some(chart) = self.chart_mut("time_axis") {
+            chart.x_type = Some(x_type);
+            chart.x_unit = Some(unit);
+        }
+        self
+    }
+
+    /// Axis titles of a line, area, bar or scatter chart (plain text, 1 to 100 characters).
+    #[must_use]
+    pub fn axis_labels(mut self, x: impl Into<String>, y: impl Into<String>) -> Self {
+        if let Some(chart) = self.chart_mut("axis_labels") {
+            chart.x_label = Some(x.into());
+            chart.y_label = Some(y.into());
+        }
+        self
+    }
+
+    /// Value axis title only (plain text, 1 to 100 characters).
+    #[must_use]
+    pub fn y_label(mut self, label: impl Into<String>) -> Self {
+        if let Some(chart) = self.chart_mut("y_label") {
+            chart.y_label = Some(label.into());
+        }
+        self
+    }
+
+    /// Plot height of a chart.
+    #[must_use]
+    pub fn height(mut self, height: ChartHeight) -> Self {
+        if let Some(chart) = self.chart_mut("height") {
+            chart.height = Some(height);
+        }
+        self
+    }
+
+    /// Show or hide a chart's legend (default: two or more series, or part of whole).
+    #[must_use]
+    pub fn legend(mut self, legend: bool) -> Self {
+        if let Some(chart) = self.chart_mut("legend") {
+            chart.legend = Some(legend);
+        }
+        self
+    }
+
+    /// How a chart formats its values.
+    #[must_use]
+    pub fn value_format(mut self, format: ValueFormat) -> Self {
+        if let Some(chart) = self.chart_mut("value_format") {
+            chart.value_format = Some(format);
+        }
+        self
+    }
+
+    /// Live refresh of a lazy chart (D78 item 7): re-requested every `interval` (15 seconds
+    /// to one hour) while the page is visible. The endpoint re-checks ability and scope on
+    /// every request; answer it with a private cache of at least `interval`.
+    #[must_use]
+    pub fn refresh_every(mut self, interval: std::time::Duration) -> Self {
+        if let Some(chart) = self.chart_mut("refresh_every") {
+            match &mut chart.source {
+                ChartSource::Lazy { refresh, .. } => *refresh = Some(interval),
+                ChartSource::Embedded(_) => {
+                    debug_assert!(false, "`refresh_every` is for lazy charts");
+                }
+            }
+        }
+        self
+    }
+
     /// Grid columns spanned, `1 <= span <= grid.cols` (12 without a grid). Without it the
     /// renderer uses the D62 default: `ceil(cols / 4)` for a stat, the full row for a table.
     #[must_use]
@@ -1260,7 +1463,8 @@ impl Widget {
     pub fn title(mut self, title: impl Into<String>) -> Self {
         match &mut self.kind {
             WidgetKind::Table { title: t, .. } => *t = Some(title.into()),
-            WidgetKind::Stat(_) => debug_assert!(false, "`title` is for table widgets"),
+            WidgetKind::Chart(chart) => chart.title = title.into(),
+            WidgetKind::Stat(_) => debug_assert!(false, "`title` is for table and chart widgets"),
         }
         self
     }
@@ -1270,7 +1474,7 @@ impl Widget {
     pub fn features(mut self, features: TableFeatures) -> Self {
         match &mut self.kind {
             WidgetKind::Table { features: f, .. } => *f = Some(features),
-            WidgetKind::Stat(_) => debug_assert!(false, "`features` is for table widgets"),
+            _ => debug_assert!(false, "`features` is for table widgets"),
         }
         self
     }
@@ -1278,7 +1482,7 @@ impl Widget {
     fn stat_mut(&mut self, what: &str) -> Option<&mut StatWidget> {
         match &mut self.kind {
             WidgetKind::Stat(stat) => Some(stat),
-            WidgetKind::Table { .. } => {
+            _ => {
                 debug_assert!(false, "`{what}` is for stat widgets");
                 None
             }
@@ -1347,6 +1551,11 @@ impl Widget {
         if let Some(span) = self.span {
             check_size(&format!("widget `{}` span", self.id), span)?;
         }
+        if let WidgetKind::Chart(chart) = &self.kind {
+            chart
+                .check()
+                .map_err(|error| invalid(format!("widget `{}`: {}", self.id, error.0)))?;
+        }
         if let WidgetKind::Table {
             title,
             features,
@@ -1369,7 +1578,7 @@ impl Widget {
 
 /// `$defs/widgetUrl`: a protocol endpoint (segment-wise, no `.`/`..`, `%`, `\`, whitespace,
 /// query or fragment) whose first segment is `_xk` and whose second starts with `a-z` or `0-9`.
-fn check_widget_url(url: &str) -> Result<(), InvalidDashboard> {
+pub(crate) fn check_widget_url(url: &str) -> Result<(), InvalidDashboard> {
     let ok = is_endpoint(url)
         && url
             .strip_prefix("/_xk/")
@@ -1394,6 +1603,8 @@ struct WidgetWire<'a> {
     id: &'a str,
     #[serde(flatten)]
     stat: Option<&'a StatWidget>,
+    #[serde(flatten)]
+    chart: Option<&'a ChartWidget>,
     #[serde(skip_serializing_if = "Option::is_none")]
     title: Option<&'a String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1431,6 +1642,7 @@ impl Serialize for Widget {
             widget_type: "stat",
             id: &self.id,
             stat: None,
+            chart: None,
             title: None,
             span: self.span,
             features: None,
@@ -1440,6 +1652,10 @@ impl Serialize for Widget {
         };
         match &self.kind {
             WidgetKind::Stat(stat) => wire.stat = Some(stat),
+            WidgetKind::Chart(chart) => {
+                wire.widget_type = "chart";
+                wire.chart = Some(chart);
+            }
             WidgetKind::Table {
                 title,
                 features,
@@ -1518,8 +1734,14 @@ impl<'de> Deserialize<'de> for Widget {
                     source,
                 }
             }
+            "chart" => WidgetKind::Chart(Box::new(
+                serde_json::from_value(serde_json::Value::Object(map)).map_err(D::Error::custom)?,
+            )),
             other => {
-                return Err(D::Error::unknown_variant(other, &["stat", "table"]));
+                return Err(D::Error::unknown_variant(
+                    other,
+                    &["stat", "table", "chart"],
+                ));
             }
         };
         let widget = Self {

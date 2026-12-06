@@ -454,6 +454,59 @@ pub fn table_widget_query_sorted(
     })
 }
 
+/// The answer of a lazy chart's `GET {url}` (D78): the [`xitekit_core::ChartWidgetResponse`]
+/// as bare JSON, cached privately for `cache` (`Cache-Control: private, max-age`, which
+/// [`SecurityHeaders`] pairs with `Vary: Cookie`), so several tabs of one actor do not multiply
+/// the cost of a live chart. Pass the chart's refresh interval or more; `Duration::ZERO`
+/// answers `no-store`.
+///
+/// The handler re-checks the widget's ability and scope on every request, refreshes included,
+/// before it computes the figures: a URL on the wire is not a grant (D78 item 8).
+///
+/// ```no_run
+/// use std::time::Duration;
+///
+/// use laravel::prelude::*;
+/// use xitekit_core::{ChartData, ChartKind, ChartWidgetResponse};
+///
+/// async fn requests_chart(request: Request) -> laravel::Result<laravel::http::Response> {
+///     // authorize the actor and scope the query first
+///     let data = ChartData::categories(["api", "web"]).values("hits", "Hits", [12, 30]);
+///     let answer = ChartWidgetResponse::new(ChartKind::Bar, data);
+///     xitekit_laravel_rust::chart_answer(&answer, Duration::from_secs(60))
+/// }
+/// ```
+///
+/// # Errors
+///
+/// A `500` when the answer breaks the contract or does not fit its widget (a mistake in the
+/// handler; nothing is sent).
+pub fn chart_answer(
+    answer: &xitekit_core::ChartWidgetResponse,
+    cache: std::time::Duration,
+) -> laravel::Result<Response> {
+    let body = serde_json::to_value(answer).map_err(|error| laravel::Error::new(500, error))?;
+    let mut response = (StatusCode::OK, Json(body)).into_response();
+    let seconds = cache.as_secs() + u64::from(cache.subsec_nanos() > 0);
+    let value = if seconds == 0 {
+        "no-store, private".to_owned()
+    } else {
+        format!("private, max-age={seconds}")
+    };
+    response.headers_mut().insert(
+        laravel::http::header::CACHE_CONTROL,
+        laravel::http::HeaderValue::from_str(&value)
+            .map_err(|error| laravel::Error::new(500, error))?,
+    );
+    if seconds > 0 {
+        response.headers_mut().insert(
+            laravel::http::header::VARY,
+            laravel::http::HeaderValue::from_static("Cookie"),
+        );
+    }
+    Ok(response)
+}
+
 /// The request of an async filter's options, `GET {endpoint}/options/{name}` (§8.14, D25), in
 /// the spec's order: without `X-Xitekit: 1` it is `400` (D24; [`RequireXitekitHeader`] usually
 /// answers first), and a `name` that is not the options of a filter the actor is sent (unknown,
@@ -1995,6 +2048,29 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn chart_answers_are_cached_privately_or_refused() {
+        use std::time::Duration;
+        use xitekit_core::{ChartData, ChartKind, ChartWidgetResponse};
+
+        let answer = ChartWidgetResponse::new(
+            ChartKind::Bar,
+            ChartData::categories(["a"]).values("s", "S", [1]),
+        );
+        let cached = chart_answer(&answer, Duration::from_millis(15_500)).unwrap();
+        assert_eq!(cached.headers()["cache-control"], "private, max-age=16");
+        assert_eq!(cached.headers()["vary"], "Cookie");
+        let fresh = chart_answer(&answer, Duration::ZERO).unwrap();
+        assert_eq!(fresh.headers()["cache-control"], "no-store, private");
+        assert!(fresh.headers().get("vary").is_none());
+        // An answer that does not fit its widget is never sent.
+        let pie = ChartWidgetResponse::new(
+            ChartKind::Pie,
+            ChartData::categories(["a"]).values("s", "S", [-1]),
+        );
+        assert!(chart_answer(&pie, Duration::from_secs(60)).is_err());
+    }
 
     #[test]
     fn values_move_to_the_top_level() {

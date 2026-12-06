@@ -1,0 +1,15 @@
+{
+  "chart": "gauge",
+  "data": {
+    "max": 100,
+    "min": 0,
+    "series": [],
+    "value": "72.5"
+  },
+  "id": "coverage",
+  "title": "Coverage",
+  "type": "chart",
+  "valueFormat": {
+    "style": "percent"
+  }
+}

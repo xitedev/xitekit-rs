@@ -1,0 +1,23 @@
+{
+  "chart": "donut",
+  "data": {
+    "labels": [
+      "Shop A",
+      "Shop B"
+    ],
+    "series": [
+      {
+        "key": "share",
+        "label": "Share",
+        "values": [
+          "62.5",
+          "37.5"
+        ]
+      }
+    ]
+  },
+  "id": "by-source",
+  "legend": true,
+  "title": "By source",
+  "type": "chart"
+}

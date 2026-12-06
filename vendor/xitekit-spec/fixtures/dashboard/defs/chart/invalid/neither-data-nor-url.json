@@ -1,0 +1,7 @@
+{
+  "chart": "line",
+  "id": "orders-trend",
+  "title": "Orders",
+  "type": "chart",
+  "xType": "date"
+}

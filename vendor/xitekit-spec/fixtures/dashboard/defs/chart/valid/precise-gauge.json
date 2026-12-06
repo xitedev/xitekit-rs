@@ -1,0 +1,11 @@
+{
+  "chart": "gauge",
+  "data": {
+    "max": "0.10000000000000000002",
+    "min": "0.1",
+    "value": "0.10000000000000000001"
+  },
+  "id": "precise",
+  "title": "Precise",
+  "type": "chart"
+}

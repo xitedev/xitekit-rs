@@ -1,0 +1,21 @@
+{
+  "labels": [
+    "a"
+  ],
+  "series": [
+    {
+      "key": "x",
+      "label": "X",
+      "values": [
+        1
+      ]
+    },
+    {
+      "key": "x",
+      "label": "Y",
+      "values": [
+        2
+      ]
+    }
+  ]
+}

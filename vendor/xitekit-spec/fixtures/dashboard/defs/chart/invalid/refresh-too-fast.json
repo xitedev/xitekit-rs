@@ -1,0 +1,10 @@
+{
+  "chart": "line",
+  "height": "lg",
+  "id": "live-requests",
+  "refreshMs": 1000,
+  "title": "Requests",
+  "type": "chart",
+  "url": "/_xk/dashboard/widgets/requests",
+  "xType": "datetime"
+}

@@ -480,6 +480,20 @@ line up, and what this repository does about each. Evidence paths are inside the
   `partial_reloads_carry_only_data_and_errors` (`tests/adapter.rs`) and the demo's
   `the_items_table_applies_its_query_and_reports_the_rest`.
 
+## 19. Every request extends the session, a chart refresh included
+
+- **What.** D78 item 7: the server MUST NOT extend an idle-session window on a `GET` to the
+  `url` of a chart declared with `refreshMs`, so an unattended tab does not keep a session
+  alive. laravel-rust 0.2 writes the session back after every request through `StartSession`:
+  a store driver rewrites the payload with the full `lifetime`, the cookie driver stamps a new
+  `expires`. A handler cannot opt one route out.
+- **Evidence.** `laravel-rust-http-0.2.0/src/session/middleware.rs:160-215` (`save`: `store.write(..,
+  lifetime, ..)` or `expires: now() + lifetime` on every response).
+- **Here.** Not solved. `chart_answer` sets the private cache D78 asks for, which halves the
+  hits of several tabs but not the session write. An application that needs the guarantee
+  keeps its own last-activity stamp updated only by non-refresh requests and signs out past
+  its idle limit; a library middleware for that is backlog RS-23.
+
 ## Behaviour this repository relies on
 
 Not gaps, but framework behaviour that `xitekit-laravel-rust` depends on; a change here would

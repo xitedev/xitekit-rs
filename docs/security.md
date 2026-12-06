@@ -64,6 +64,7 @@ itself (`WHERE id = ? AND team_id = ?`), never by loading the record and compari
 | Lazy table widget, `table_widget_query(_sorted)` | widget query | rows and cells | application | as page tables; pinned sort cannot be overridden by the client |
 | History widget (D72), `widget_query` | widget state in the page URL | rows | application | `widget_query::read` is injection-safe; ids never collide with page keys |
 | Stats, lazy stats (D56) | route of the widget URL | one value | application; `reach_param` for a record's stat | the URL is not a grant: check the ability again |
+| Charts (D78), `ChartData`, `chart_answer` | route of the chart URL (lazy, refreshed) | labels and figures | application: aggregates come in already scoped; `ChartData` never queries | the URL is not a grant: check ability and scope on every request, refreshes included; gated charts are absent; colors are tokens, labels plain text, figures exact; `chart_answer` caches privately per actor |
 | Detail page (D54) | route key | items, commands, widgets | `reach_param(&request, "id", &scope)` | `404` outside the scope; items gated, secret names refused |
 | Detail button, `detail_button_request` | route key, `return` | `buttonResponse` | `reach_param` before building the detail | `404` outside the scope; `return` kept only for the page's own path |
 | Breadcrumbs, `current_breadcrumbs` | route parameters | crumb titles | the definition | definitions get raw route values: build the trail from the reached record (`trail(name, &record)`), or reach it in the definition, never look a title up by the raw parameter |
@@ -151,6 +152,8 @@ The application's duties for two-factor: keep the secret encrypted and codes and
   `validate_request`, `button_request`, `reveal_request`, `reorder_request` and
   `selection_request`; `reach_selected` for the rows of a run.
 - Scope uniqueness rules and notification content.
+- Compute chart figures in the actor's scope (like `meta.total`) and leave out a chart whose
+  figures derive from values the actor sees masked or not at all.
 - Check custom page props.
 - Add two-actor denial tests per resource: actor A asks for B's key, and the answer equals the
   answer for an unknown key (`testing::assert_same_answer`) with none of B's data in the body

@@ -1,0 +1,18 @@
+{
+  "chart": "scatter",
+  "data": {
+    "series": [
+      {
+        "key": "items",
+        "label": "Items",
+        "values": [
+          1,
+          2
+        ]
+      }
+    ]
+  },
+  "id": "price-vs-stock",
+  "title": "Price vs stock",
+  "type": "chart"
+}

@@ -1,0 +1,24 @@
+{
+  "chart": "funnel",
+  "data": {
+    "labels": [
+      "Visits",
+      "Carts",
+      "Orders"
+    ],
+    "series": [
+      {
+        "key": "n",
+        "label": "Sessions",
+        "values": [
+          1000,
+          240,
+          60
+        ]
+      }
+    ]
+  },
+  "id": "conversion",
+  "title": "Conversion",
+  "type": "chart"
+}

@@ -1,0 +1,25 @@
+{
+  "chart": "bar_horizontal",
+  "data": {
+    "labels": [
+      "Alpha",
+      "Beta",
+      "Gamma"
+    ],
+    "series": [
+      {
+        "key": "count",
+        "label": "Items",
+        "values": [
+          42,
+          31,
+          17
+        ]
+      }
+    ]
+  },
+  "id": "top-brands",
+  "title": "Top brands",
+  "type": "chart",
+  "xUnit": "month"
+}
