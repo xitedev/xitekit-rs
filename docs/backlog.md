@@ -91,7 +91,7 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-17 | Server-side data scoping: audit and core guards for what reaches the JSON | P0 | None | Done (XIT-158) |
 | RS-18 | `ModelOptions`: a customisable, scoped options source over a model (search, multiple, nested-set trees, labels; `parent_id` trees a follow-up) | P1 | RS-17 | Done (XIT-162, rs#34, rs#35) |
 | RS-19 | Two-factor authentication, library side of D76 (repin 0.6.0-alpha.7): challenge, `profile.twofactor` endpoints, TOTP and recovery-code primitives, remember-device, per-actor throttle, enrollment guard; storage and policy behind an application trait | P1 | Spec 0.6.0-alpha.7 (XIT-164) | Done (XIT-171, rs#37, rs#38) |
-| RS-20 | Escalating two-factor lockout: lengthen the lock after repeated lockouts (D76 SHOULD; RS-19 keeps a fixed 15 min window from the first failure) | P2 | RS-19 | In progress (XIT-173) |
+| RS-20 | Escalating two-factor lockout: lengthen the lock after repeated lockouts (D76 SHOULD; RS-19 keeps a fixed 15 min window from the first failure) | P2 | RS-19 | Done (XIT-173, rs#41) |
 | RS-21 | Chart widget (D78, repin 0.6.0-alpha.9): ten typed builders, `ChartData` data builder (time buckets, label alignment, exact figures), `ChartWidgetResponse`, `chart_answer` | P1 | Spec 0.6.0-alpha.9 (XIT-165) | Done (XIT-166) |
 | RS-22 | D77 detail blocks (`blocks`, header `status` and `meta`); a chart block reuses `ChartWidget` | P1 | Spec 0.6.0-alpha.8 (XIT-168) | Ready (XIT-169) |
 | RS-23 | D78 item 7 idle window: a `GET` to a refreshed chart's `url` must not extend the idle session; laravel-rust 0.2 rewrites the session on every request (gap 19) | P2 | RS-21 | Needs design |
@@ -1102,7 +1102,7 @@ reset. Nothing product-specific goes into this repository.
 
 - **Priority:** P2. **Dependencies:** RS-19 (rs#37, rs#38). **Breaking:** no (adapter
   behaviour only; the wire is unchanged).
-- **Status:** In progress (XIT-173).
+- **Status:** Done (XIT-173, rs#41).
 
 ### Context
 
