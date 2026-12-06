@@ -13,6 +13,9 @@ mod pages;
 mod protocol;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_two_factor;
+mod two_factor;
 mod users;
 
 use std::process::ExitCode;
@@ -36,11 +39,21 @@ pub struct DemoOptions {
     /// `remember` is ignored, as for a user table without remember tokens
     /// (`xitekit_laravel_rust::WithoutRememberTokens`).
     pub remember: bool,
+    /// Every demo user must use two-factor (`DEMO_REQUIRE_2FA`, default `false`): the guard
+    /// confines a session without it to the two-factor settings.
+    pub require_two_factor: bool,
+    /// Offer "remember this device" for 30 days on the two-factor challenge
+    /// (`DEMO_REMEMBER_DEVICE`, default `true`).
+    pub remember_device: bool,
 }
 
 impl Default for DemoOptions {
     fn default() -> Self {
-        Self { remember: true }
+        Self {
+            remember: true,
+            require_two_factor: false,
+            remember_device: true,
+        }
     }
 }
 
@@ -49,6 +62,9 @@ impl DemoOptions {
     fn from_env() -> Self {
         Self {
             remember: Self::switch(std::env::var("DEMO_REMEMBER_ME").ok().as_deref()),
+            require_two_factor: std::env::var("DEMO_REQUIRE_2FA")
+                .is_ok_and(|value| Self::switch(Some(&value))),
+            remember_device: Self::switch(std::env::var("DEMO_REMEMBER_DEVICE").ok().as_deref()),
         }
     }
 
@@ -111,6 +127,7 @@ fn web(route: &mut Router) {
         route.get("/login", pages::show_login);
         route.get("/forgot-password", pages::show_forgot);
         route.get("/reset-password/{token}", pages::show_reset);
+        route.get(two_factor::CHALLENGE_PAGE, two_factor::show_challenge);
     });
 
     // Page forms (D20, D22). `PageForm` (with `FormValues`) is the outermost middleware that
@@ -127,6 +144,16 @@ fn web(route: &mut Router) {
         .group(|route| {
             route.post("/login", pages::login);
             route.post(xitekit_core::auth::LOGIN, pages::login);
+        });
+    // The two-factor challenge (D76): a guest route behind `PageForm`, so a wrong code goes back
+    // to the challenge page for an Inertia visit and is a 422 for a JSON client.
+    route
+        .middleware(
+            PageForm::new(two_factor::CHALLENGE_PAGE).on_throttle("email", pages::login_throttle),
+        )
+        .middleware(RedirectIfAuthenticated)
+        .group(|route| {
+            route.post(xitekit_core::auth::TWO_FACTOR, two_factor::challenge);
         });
     route
         .middleware(FormValues)
@@ -210,6 +237,9 @@ fn web(route: &mut Router) {
         route.get("/_xk/items/{id}/widgets/views", pages::item_views);
         route.get("/profile", pages::show_profile);
         route.get("/profile/password", pages::show_profile_password);
+        // Two-factor settings (D76): plain-JSON actions with `X-Xitekit: 1` only.
+        route.get(two_factor::SETTINGS_PAGE, two_factor::show_settings);
+        route.post("/_xk/profile/two-factor/{action}", two_factor::action);
         // Async options of the items table's filters (`GET {endpoint}/options/{name}`).
         route.get("/_xk/table/admin.items/options/{name}", pages::item_options);
         // Row and global actions post `{rowKey?, return?}` (`buttonRequest`, D39), not a save
@@ -243,7 +273,19 @@ fn app_with(options: Option<DemoOptions>) -> laravel::foundation::ApplicationBui
         .with_services(move |app| {
             app.instance(DemoUsers::default());
             app.instance(pages::breadcrumbs());
-            app.instance(options.unwrap_or_else(DemoOptions::from_env));
+            let options = options.unwrap_or_else(DemoOptions::from_env);
+            app.instance(options);
+            app.instance(two_factor::flows(two_factor::DemoTwoFactor {
+                required: if options.require_two_factor {
+                    vec![1, 2]
+                } else {
+                    Vec::new()
+                },
+                remember_device: options
+                    .remember_device
+                    .then(|| std::time::Duration::from_secs(30 * 24 * 60 * 60)),
+                ..Default::default()
+            }));
         })
         .with_auth(|auth, _| {
             auth.session::<DemoUsers>();
@@ -279,6 +321,9 @@ fn app_with(options: Option<DemoOptions>) -> laravel::foundation::ApplicationBui
                 // Errors are never nested under a client's `X-Inertia-Error-Bag` (D51).
                 web.append(IgnoreErrorBag);
                 web.append(inertia::middleware(HandleInertiaRequests));
+                // Two-factor (D76): signs out sessions that skipped the second factor and
+                // confines a session that must enroll.
+                web.append(two_factor::guard);
             });
         })
         .with_migrations(migrations())

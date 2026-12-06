@@ -1218,6 +1218,59 @@ of entries the actor's menu shows as sent (gates applied, empty groups absent, n
 included), so an answer never names an entry the actor may not see. Badges that did not pass
 `for_menu` fail to serialize. At most 200 badges.
 
+### Two-factor authentication (D76)
+
+The library holds the flows; the application keeps the data and the policy. It implements
+`two_factor::TwoFactorStore<User>` (secret encrypted at rest, recovery codes and device tokens
+stored only as hashes, one conditional update for the accepted TOTP step and one conditional
+delete per recovery code, whether an actor must use two-factor, how long a device is
+remembered) and registers one `TwoFactor` in the container:
+
+```rust
+use xitekit_laravel_rust::two_factor::TwoFactor;
+
+let flows = TwoFactor::new(MyTwoFactorStore::new(), "/login", "/two-factor", "/profile/two-factor")
+    .allow(["/logout", xitekit_core::auth::LOGOUT]);
+```
+
+- Login: after `Auth::validate`, call `flows.sign_in(request, &auth, &user, remember, "/dashboard")`
+  instead of `signed_in`. Without two-factor it signs in; with it, it keeps a challenge in the
+  cache (opaque id in the session, 15 minutes, 5 tries) and redirects to the challenge page.
+  `remember` is applied only after the second step.
+- Challenge: `GET /two-factor` renders `flows.challenge_page(&request)` (`auth::two_factor()`,
+  never the account's email); `POST auth::TWO_FACTOR` calls `flows.challenge(&mut request, &auth)`
+  behind `PageForm`. One message (`CODE_INVALID`) for every wrong code; both or neither field
+  is `422` under `code`; 10 failures per actor per 15 minutes (challenge, confirm and code
+  re-authentication together) lock the actor (`429`); the login step answers the same while
+  locked. TOTP is SHA-1, 6 digits, 30 s, window ±1, and a step is never accepted twice.
+- Settings: `GET /profile/two-factor` renders `flows.settings_form(&user)`; `POST
+  /_xk/profile/two-factor/{action}` calls `flows.action(&mut request, &auth, action)` for
+  `enable`, `confirm`, `recovery-codes` and `disable`. Plain JSON only (`400` for Inertia or
+  without `X-Xitekit`), `403` for an action the state does not offer, `409` for an expired or
+  foreign setup, `422` for a wrong password or code, and `Cache-Control: no-store` on every
+  answer. The secret, the `otpauth://` URI and the recovery codes are sent once, in these
+  answers only, never in a page.
+- Guard: append `flows.guard(&auth, request, next)` as a web middleware. It binds each
+  session to the actor's two-factor credentials: a session that signed in without the second
+  step (a forgotten login path, a password reset, an invitation, `acting_as`), or that dates
+  from before the current enrollment (another session confirmed or reset it), is signed out;
+  only that session ends, the actor's other devices and remember-me stay. A remember-me
+  sign-in passes with its companion cookie, bound to the enrollment and the remember token
+  (a logout, which rotates the token, kills it). Rotating `APP_KEY` signs enrolled actors out
+  of their sessions once (fail closed). An actor the store
+  `required` confines is limited to the settings page, its endpoint and the `allow` list
+  until enrolled, and cannot disable.
+- Remember device: only when the store returns `remember_device_for`, only after a TOTP code
+  (never a recovery code), a 256-bit token stored as a SHA-256 hash; regenerating codes,
+  enabling or disabling forget the devices. It skips the challenge, never the password. The
+  application must also call `forget_devices` when the password changes or is reset and on
+  "log out other sessions" (D76 item 5).
+- `TwoFactorStore::on_event` runs after the state changed; a failing hook is logged and never
+  fails the flow.
+- Primitives for an application that needs them: `TotpSecret`, `Totp` (RFC 6238, also
+  SHA-256/512 and 8 digits), `RecoveryCodes::generate` / `candidates` (HMAC under the
+  application key, bound to the actor, every key of `APP_PREVIOUS_KEYS` tried).
+
 ### Links
 
 Two rules, both checked when serialized and deserialized:

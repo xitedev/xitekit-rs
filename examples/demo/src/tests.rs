@@ -3,7 +3,7 @@
 //! header under `/_xk/` (D24).
 
 #[path = "../../../crates/xitekit-core/tests/support/mod.rs"]
-mod support;
+pub(crate) mod support;
 
 use laravel::Application;
 use laravel::auth::UserProvider;
@@ -1122,7 +1122,10 @@ async fn remember_me_can_be_switched_off() {
     signed_in.assert_status(409);
     assert!(signed_in.cookie("remember_web").is_some());
 
-    let off = demo_with(crate::DemoOptions { remember: false });
+    let off = demo_with(crate::DemoOptions {
+        remember: false,
+        ..Default::default()
+    });
     let page = form(&off).await.json();
     support::assert_valid("page", None, &page);
     let schema = &page["props"]["schema"];

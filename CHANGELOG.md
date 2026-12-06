@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Added: two-factor flows in the adapter (XIT-171, part 2)
+
+- `two_factor::TwoFactorStore<U>`: the application keeps the encrypted secret, hashed recovery
+  codes and device tokens, the accepted step, and the policy (`required`,
+  `remember_device_for`), and hears `TwoFactorEvent`s.
+- `two_factor::TwoFactor`: `sign_in` (instead of `signed_in` after the password), the challenge
+  (`challenge_page`, `challenge`), the settings actions (`settings_form`, `action`: enable,
+  confirm, recovery-codes, disable), and the `guard` middleware that signs out sessions not
+  bound to the actor's current two-factor credentials and confines actors who must enroll.
+- Primitives: `TotpSecret`, `Totp` (RFC 6238), `RecoveryCodes`, `DeviceTokenHash`,
+  `actor_key`.
+- Demo: in-memory store, `/two-factor` and `/profile/two-factor`, `DEMO_REQUIRE_2FA`,
+  `DEMO_REMEMBER_DEVICE`; feature tests with two actors and the denial cases.
+
 ### Added: two-factor wire types, repin onto spec 0.6.0-alpha.7 (XIT-171, part 1)
 
 - Pin `0.6.0-alpha.7` (`fcccae4`, D76 two-factor authentication).

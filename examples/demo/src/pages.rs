@@ -18,6 +18,7 @@ use xitekit_core::{
     SortKey, StatContent, StatDelta, StatWidgetResponse, Table, TableData, TableQuery,
     TableWidgetResponse, TextFormat, Toast, ToastType, Tone, ValidationError, Widget, auth,
 };
+use xitekit_laravel_rust::two_factor::TwoFactorStore as _;
 use xitekit_laravel_rust::{
     Answer, ResolvedFile, Uploads, button_request, detail_button_request, render, save_answer,
 };
@@ -114,35 +115,33 @@ pub struct Login {
 /// (see [`login_throttle`]), a JSON client gets `429` with `Retry-After`. A wrong password is a
 /// 422 with the error on `email`; success redirects to the page the guest wanted, or
 /// `/dashboard`.
-pub async fn login(
-    auth: Auth<User>,
-    login: ValidRequest<Login>,
-) -> laravel::Result<inertia::HttpResponse> {
+pub async fn login(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Result<Response> {
     let limit = Limit::per_minute(5);
     let key = format!("login:{}|{}", login.email, login.request().ip());
     rate_limit::check(&key, limit).await??;
 
     // Remember-me only where the demo offers it (`DemoOptions`), whatever the client posts.
     let remember = login.remember && crate::DemoOptions::current().await?.remember;
-    if let Err(error) = auth
-        .attempt(&login.email, &login.password)
-        .remember(remember)
-        .await
-    {
+    let Some(user) = auth.validate(&login.email, &login.password).await? else {
         rate_limit::hit(&key, limit).await?;
-        return Err(error);
-    }
+        laravel::validation::invalid!(email => "These credentials do not match our records.");
+    };
     rate_limit::clear(&key).await?;
-    // Not `Redirect::intended`: that sends the absolute URL remembered from the guest's request,
-    // and redirects after an auth step are same-origin `localHref`s.
-    let target = xitekit_laravel_rust::intended_page(login.request(), "/dashboard");
-    login
-        .request()
-        .session()?
-        .flash(TOAST, toast(ToastType::Success, "Signed in."));
-    // D74: a new login session (tokens and child-form handles of the old one end), a fresh
-    // browser history, and a full page load.
-    xitekit_laravel_rust::signed_in(login.request(), target)
+    let flows = laravel::container::resolve::<crate::two_factor::Flows>().await?;
+    // No "signed in" toast on the way to the challenge.
+    if flows.store().enrollment(&user).await?.is_none() {
+        login
+            .request()
+            .session()?
+            .flash(TOAST, toast(ToastType::Success, "Signed in."));
+    }
+    // The second step (D76): without two-factor, a new login session (tokens and child-form
+    // handles of the old one end), a fresh browser history and a full page load to the page
+    // the guest wanted (never `Redirect::intended`'s absolute URL); with two-factor, the
+    // challenge. Remember-me is applied only after the challenge passed.
+    flows
+        .sign_in(login.request(), &auth, &user, remember, "/dashboard")
+        .await
 }
 
 /// `POST /_xk/auth/logout`: an action, not a preset form. An Inertia visit gets `409` with
@@ -1103,6 +1102,14 @@ pub async fn update_password(
     Valid(form): Valid<UpdatePassword>,
 ) -> laravel::Result<Redirect> {
     auth.update_password(&form.password).await?;
+    // D76 item 5: a password change also revokes remembered devices.
+    if let Some(user) = auth.user().await? {
+        laravel::container::resolve::<crate::two_factor::Flows>()
+            .await?
+            .store()
+            .forget_devices(&user)
+            .await?;
+    }
     Ok(Redirect::to("/profile/password")
         .with(TOAST, toast(ToastType::Success, "Password updated.")))
 }

@@ -104,6 +104,7 @@ mod security;
     feature = "spatie-tags"
 ))]
 pub mod spatie;
+pub mod two_factor;
 mod upload;
 pub use answer::{
     Answer, CONFLICT_MESSAGE, command_answer, form_answer, save_answer, save_conflict, save_lock,
