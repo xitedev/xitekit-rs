@@ -15,6 +15,7 @@ use laravel::session::Session;
 use xitekit_core::LocalHref;
 
 use crate::Client;
+use crate::two_factor::{REMEMBER_COOKIE, REMEMBER_WEB_COOKIE};
 
 /// The session key of the last-activity mark: Unix seconds of the last active request.
 pub const IDLE_SESSION_KEY: &str = "_xk_idle";
@@ -22,21 +23,16 @@ pub const IDLE_SESSION_KEY: &str = "_xk_idle";
 /// The session key of the `web` guard's user id, which laravel-rust 0.2 keeps crate-private
 /// (`laravel-rust-http-0.2.0/src/session/mod.rs:516`); `tests/idle.rs` fails if it changes.
 const USER_ID_KEY: &str = "_auth.web.id";
-/// laravel-rust's remember-me cookie of the `web` guard.
-const REMEMBER_WEB_COOKIE: &str = "remember_web";
-/// The two-factor companion of the remember-me cookie ([`crate::two_factor`]).
-const TWO_FACTOR_REMEMBER_COOKIE: &str = "xk_2fa_remember";
 
-/// The marker [`Passive`] leaves on a request and on its response.
+/// The marker [`Passive`] and [`crate::chart_answer`] leave on a response.
 #[derive(Debug, Clone, Copy)]
 struct PassiveMark;
 
 /// Signs a signed-in session out once it has been idle for the configured time (D78 item 7).
 ///
-/// Every request of a signed-in session that is not [passive](Passive) is activity: once the
-/// route has answered, the session gets a new last-activity mark ([`IDLE_SESSION_KEY`]). A
-/// request that finds the mark older than the window, on any route, ends the session before the
-/// route runs:
+/// Every request of a signed-in session that is not passive is activity: once the route has
+/// answered, the session gets a new last-activity mark ([`IDLE_SESSION_KEY`]). A request that
+/// finds the mark older than the window, on any route, ends the session before the route runs:
 ///
 /// - a plain-JSON call ([`Client::Json`]) gets `401` with `errorBody` `Unauthenticated.`, which
 ///   the renderer hands over to session expiry (a refreshed chart drops its data);
@@ -44,17 +40,31 @@ struct PassiveMark;
 ///   answers (history cleared, `Clear-Site-Data: "cache"`);
 /// - a document request is redirected to the login page.
 ///
-/// Passive requests (chart answers, routes behind [`Passive`]) never move the mark, so an
-/// unattended tab does not keep its session alive. A passive request of a session that has no
-/// mark yet (a remember-me cookie that signed the user in again on a chart refresh, a session
-/// from before this middleware was added) is not allowed to start a window either: the route's
-/// answer is replaced by the sign-out answer above. The first active request sets the mark.
+/// **Passive requests** never move the mark and may not start one. A request is passive when
+///
+/// - its path is one of the [`passive_paths`](Self::passive_paths) (or under one ending in
+///   `/`), decided before the route runs, so every answer counts, a `403`, a `429` or a `500`
+///   included. **List every refreshed widget URL and the notifications poll here**: D78 item 7
+///   is about the request, not about a successful answer, and the renderer keeps retrying
+///   failed refreshes;
+/// - or its answer comes back marked by the [`Passive`] route middleware or by
+///   [`crate::chart_answer`]. These are backstops: an answer that a middleware outside
+///   `Passive` or an error of the handler produced carries no mark and is activity.
+///
+/// A passive request of a session that has no mark yet, or that signs a user in (a remember-me
+/// cookie on a chart refresh, a session from before this middleware was added), gets the
+/// sign-out answer above instead of the route's answer. The first active request sets the mark.
 ///
 /// The sign-out ends only this session (`Session::invalidate`), like the two-factor guard, and
-/// removes the remember-me cookies, so the next request does not sign the user straight back
-/// in: the idle limit is a hard limit. [`keep_remember_me`](Self::keep_remember_me) keeps them
-/// for an application whose remembered devices may outlive the window; a passive request still
-/// never starts a window.
+/// removes the remember-me cookies, so the next request does not sign the user straight back in.
+/// [`keep_remember_me`](Self::keep_remember_me) keeps them for an application whose remembered
+/// devices may outlive the window. Remember-me still bounds the guarantee: when no request comes
+/// between the end of the window and the end of the framework's session lifetime
+/// (`SESSION_LIFETIME`; laptop closed, tab hidden), the session expires on its own, the cookie
+/// is never removed, and the next active request signs the user in again with a fresh window.
+/// The remember token is not rotated either (that would sign the actor out everywhere). An
+/// application that needs a hard idle limit does not offer remember-me. A window longer than
+/// the session lifetime has no effect on a session nobody uses: the framework ends it first.
 ///
 /// Add it to the `web` group **after** Inertia's middleware (it answers Inertia visits through
 /// it) and before any middleware that reads the user:
@@ -67,19 +77,28 @@ struct PassiveMark;
 /// Application::configure().with_middleware(|middleware, _| {
 ///     middleware.web(|web| {
 ///         // web.append(inertia::middleware(HandleInertiaRequests));
-///         web.append(IdleTimeout::new(Duration::from_secs(30 * 60)).login_page("/login"));
+///         web.append(
+///             IdleTimeout::new(Duration::from_secs(30 * 60))
+///                 .login_page("/login")
+///                 .passive_paths(["/_xk/charts/", "/_xk/notifications"]),
+///         );
 ///     });
 /// });
 /// ```
 ///
+/// Inertia polling, prefetch and timer-driven partial reloads are activity unless their path is
+/// passive: an application page that polls through Inertia keeps the session alive.
+///
+/// The mark is wall-clock time: a mark in the future (the clock stepped back) counts as expired.
 /// A request runs to its end before its session is written, so a passive request that started
-/// before an active one and ends after it can write the older mark back with a server-side
-/// session driver; the session then ends at most that much earlier, never later.
+/// before an active one and ends after it can write the older mark back; the session then ends
+/// at most that much earlier, never later.
 #[derive(Debug, Clone)]
 pub struct IdleTimeout {
     idle: Duration,
     login_page: LocalHref,
     keep_remember_me: bool,
+    passive_paths: Vec<String>,
 }
 
 impl IdleTimeout {
@@ -98,6 +117,7 @@ impl IdleTimeout {
             idle,
             login_page: LocalHref::from("/login"),
             keep_remember_me: false,
+            passive_paths: Vec::new(),
         }
     }
 
@@ -105,6 +125,29 @@ impl IdleTimeout {
     #[must_use]
     pub fn login_page(mut self, page: impl Into<LocalHref>) -> Self {
         self.login_page = page.into();
+        self
+    }
+
+    /// Paths whose requests are passive, whatever they answer: a path ending in `/` covers
+    /// everything under it, any other path only itself. Matched against the raw request path.
+    ///
+    /// # Panics
+    ///
+    /// When a path does not start with `/`.
+    #[must_use]
+    pub fn passive_paths<I, S>(mut self, paths: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        for path in paths {
+            let path = path.into();
+            assert!(
+                path.starts_with('/'),
+                "IdleTimeout: passive path `{path}` must start with `/`"
+            );
+            self.passive_paths.push(path);
+        }
         self
     }
 
@@ -116,11 +159,21 @@ impl IdleTimeout {
         self
     }
 
+    fn is_passive_path(&self, path: &str) -> bool {
+        self.passive_paths.iter().any(|passive| {
+            if passive.ends_with('/') {
+                path.starts_with(passive.as_str())
+            } else {
+                path == passive
+            }
+        })
+    }
+
     fn expired(&self, session: &Session, now: i64) -> bool {
         let window = i64::try_from(self.idle.as_secs()).unwrap_or(i64::MAX);
         session
             .get::<i64>(IDLE_SESSION_KEY)
-            .is_some_and(|last| now.saturating_sub(last) >= window)
+            .is_some_and(|last| last > now || now.saturating_sub(last) >= window)
     }
 
     fn sign_out(&self, session: &Session, client: Client) -> laravel::Result<Response> {
@@ -146,7 +199,7 @@ impl IdleTimeout {
         } else {
             response
                 .without_cookie(REMEMBER_WEB_COOKIE)
-                .without_cookie(TWO_FACTOR_REMEMBER_COOKIE)
+                .without_cookie(REMEMBER_COOKIE)
         })
     }
 }
@@ -156,18 +209,19 @@ impl Middleware for IdleTimeout {
         let session = request.session()?.clone();
         let client = Client::of(&request);
         let now = laravel::now().timestamp().as_second();
-        if signed_in(&session) && self.expired(&session, now) {
+        let was_signed_in = signed_in(&session);
+        if was_signed_in && self.expired(&session, now) {
             return self.sign_out(&session, client);
         }
-        let passive = request.extension::<PassiveMark>().is_some();
+        let passive_path = self.is_passive_path(request.path());
         let response = next.run(request).await;
-        let passive = passive || response.extensions().get::<PassiveMark>().is_some();
         if !signed_in(&session) {
             return Ok(response);
         }
+        let passive = passive_path || response.extensions().get::<PassiveMark>().is_some();
         if !passive {
             session.put(IDLE_SESSION_KEY, now);
-        } else if !session.has(IDLE_SESSION_KEY) {
+        } else if !was_signed_in || !session.has(IDLE_SESSION_KEY) || self.expired(&session, now) {
             return self.sign_out(&session, client);
         }
         Ok(response)
@@ -180,10 +234,10 @@ fn signed_in(session: &Session) -> bool {
         .is_some_and(|id| !id.is_null())
 }
 
-/// Route middleware for requests that are not user activity (D78 item 7): a request behind it
-/// never moves the idle window of [`IdleTimeout`]. Put it on routes a browser calls on a timer,
-/// such as the notifications poll (D75) and lazy widgets that refresh; [`crate::chart_answer`]
-/// marks its answers already.
+/// Route middleware for requests that are not user activity (D78 item 7): its answers never
+/// move the idle window of [`IdleTimeout`]. A backstop for routes a browser calls on a timer;
+/// prefer [`IdleTimeout::passive_paths`], which also covers answers of middleware outside this
+/// one and handler errors. Put it first among the route's middleware.
 ///
 /// ```no_run
 /// # use laravel::routing::Router;
@@ -198,8 +252,7 @@ fn signed_in(session: &Session) -> bool {
 pub struct Passive;
 
 impl Middleware for Passive {
-    async fn handle(&self, mut request: Request, next: Next) -> laravel::Result<Response> {
-        request.extensions_mut().insert(PassiveMark);
+    async fn handle(&self, request: Request, next: Next) -> laravel::Result<Response> {
         let mut response = next.run(request).await;
         mark_passive(&mut response);
         Ok(response)

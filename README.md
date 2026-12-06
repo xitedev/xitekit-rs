@@ -989,8 +989,11 @@ a `ChartData`; `Widget::lazy_chart(id, title, kind, url)` loads it from `/_xk/` 
 A refreshed chart must not keep an unattended session alive (D78 item 7), and laravel-rust
 writes the session back on every request (gap 19). Add `IdleTimeout` to the `web` group, after
 Inertia's middleware: it keeps its own last-activity mark and signs the session out once it is
-older than the window. `chart_answer` answers are passive and never move the mark; put the
-`Passive` route middleware on other timer-driven routes, such as the notifications poll (D75):
+older than the window. List every refreshed widget URL and the notifications poll (D75) in
+`passive_paths`: requests there never move the mark, whatever they answer (a failing refresh
+is retried by the renderer, and a `403`, `429` or `500` must not count as activity either).
+`chart_answer` answers and routes behind the `Passive` route middleware are passive too, as a
+backstop for successful answers:
 
 ```rust,ignore
 use std::time::Duration;
@@ -998,14 +1001,23 @@ use xitekit_laravel_rust::{IdleTimeout, Passive};
 
 middleware.web(|web| {
     web.append(inertia::middleware(HandleInertiaRequests));
-    web.append(IdleTimeout::new(Duration::from_secs(30 * 60)).login_page("/login"));
+    web.append(
+        IdleTimeout::new(Duration::from_secs(30 * 60))
+            .login_page("/login")
+            .passive_paths(["/_xk/charts/", "/_xk/notifications"]),
+    );
 });
 route.get("/_xk/notifications", notifications).middleware(Passive);
 ```
 
 Past the window, a plain-JSON call gets `401` (the renderer drops the chart's data and hands
 over to session expiry), an Inertia visit the `signed_out` full load of the login page, a
-document a redirect; remember-me cookies go too unless `.keep_remember_me()`.
+document a redirect; remember-me cookies go too unless `.keep_remember_me()`. Two limits: Inertia
+polling, prefetch and timer-driven partial reloads are activity unless their path is passive;
+and a remember-me cookie outlives a session that expires on its own (no request between the
+end of the window and `SESSION_LIFETIME`), so the next active request signs the user in again.
+An application that needs a hard idle limit does not offer remember-me. Without `IdleTimeout`
+nothing changes: the protection is opt-in.
 
 `ChartData` lays out aggregates the application has already scoped and authorized; it never
 queries anything:
@@ -1029,8 +1041,9 @@ error. `ChartData::categories(labels).series_by_label(..)` does the same for cat
 A lazy chart's endpoint authorizes and scopes on every request, refreshes included, and answers
 `xitekit_laravel_rust::chart_answer(&ChartWidgetResponse::for_widget(&widget, data), refresh)`,
 with `widget` built by the same function as on the page: the answer is checked against the
-widget's kind and `xType` and cached privately per actor for exactly the refresh interval. laravel-rust still
-extends the session on each refresh (gap 19).
+widget's kind and `xType` and cached privately per actor for exactly the refresh interval. laravel-rust still writes the
+session back on each refresh (gap 19); with `IdleTimeout` installed and the chart URL passive,
+that no longer extends the idle window.
 
 ### Menu activation
 

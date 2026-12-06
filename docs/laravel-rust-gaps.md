@@ -494,19 +494,27 @@ line up, and what this repository does about each. Evidence paths are inside the
   middleware) stamps `_xk_idle` in the session after every active request of a signed-in
   session and signs the session out once the mark is older than the configured window (`401`
   `errorBody` for plain-JSON calls, the `signed_out` full load for Inertia, a redirect for
-  documents; remember-me cookies removed unless `keep_remember_me`). Answers of
-  `chart_answer` and of routes behind the `Passive` route middleware never move the mark, and a
-  passive request may not start one (a remember-me sign-in on a chart refresh gets `401`). The
-  framework still writes the session back on a passive request, so the store's own expiry
-  keeps moving; that no longer matters, because the mark decides. Tests: `tests/idle.rs`
-  (refreshes and polls up to the window, then `401` without data; active requests unaffected;
-  remember-me; Inertia and document answers).
-- **Upstream.** Request for laravel-rust (not filed): let a route opt out of the session
-  write-back, for example a route attribute or a request extension that `StartSession::save`
-  honours by skipping `store.write` (store drivers) and the new `expires` (cookie driver) when
-  the session is unchanged, plus a public `USER_ID_KEY` (the session guard's key, see below).
-  With both, `IdleTimeout` could use the framework's lifetime as the idle window instead of a
-  mark of its own, and a passive request would cost no session write.
+  documents; remember-me cookies removed unless `keep_remember_me`). Requests to
+  `passive_paths` (decided before the route runs, so failed refreshes count too) and answers of
+  `chart_answer` or the `Passive` route middleware never move the mark, and a passive request
+  may not start one (a remember-me sign-in on a chart refresh gets `401`). The framework still
+  writes the session back on a passive request, so the store's own expiry keeps moving; that
+  no longer matters, because the mark decides. Limit: a remember-me cookie outlives a session
+  that the store expires before any request sees the stale mark. Tests: `tests/idle.rs`.
+- **Upstream request** (for laravel-rust, not filed). Let a route skip the session write-back:
+  - API sketch: `request.session()?.skip_write()` (or a route attribute
+    `route.get(..).without_session_touch()`), honoured by `StartSession::save` when the
+    session data is unchanged.
+  - Store drivers: no `store.write`, so neither the payload's expiry nor the `database`
+    store's `last_activity` moves.
+  - Cookie driver: no `Set-Cookie` at all (a new `expires` inside the encrypted payload is the
+    extension), not merely an unchanged value.
+  - A changed session (flash, regenerate, invalidate) is still written: skipping is only for
+    reads.
+  - Make the session guard's `USER_ID_KEY` public (see below).
+  With both, `IdleTimeout` could use the framework's lifetime as the idle window, a passive
+  request would cost no session write, and the remember-me limit above would shrink to the
+  remember cookie itself.
 
 ## Behaviour this repository relies on
 
