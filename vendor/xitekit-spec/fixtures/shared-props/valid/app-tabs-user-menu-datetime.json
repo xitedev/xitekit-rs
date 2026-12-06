@@ -1,0 +1,76 @@
+{
+  "datetime": {
+    "hourCycle": "h23",
+    "timeZone": "Europe/Kyiv"
+  },
+  "i18n": {},
+  "layout": {
+    "kind": "app"
+  },
+  "locale": "en",
+  "page": {
+    "back": null,
+    "breadcrumbs": [
+      {
+        "title": "Profile"
+      }
+    ],
+    "tabs": [
+      {
+        "active": true,
+        "href": "/profile",
+        "icon": "i-lucide-user",
+        "id": "profile",
+        "title": "Profile"
+      },
+      {
+        "href": "/profile/password",
+        "icon": "i-lucide-key-round",
+        "id": "password",
+        "title": "Password"
+      },
+      {
+        "href": "/profile/two-factor",
+        "icon": "i-lucide-shield-check",
+        "id": "two-factor",
+        "title": "Two-factor"
+      }
+    ]
+  },
+  "palette": {
+    "search": true
+  },
+  "user": {
+    "id": 3,
+    "name": "Member User"
+  },
+  "userMenu": [
+    {
+      "href": "/profile",
+      "icon": "i-lucide-user",
+      "id": "profile",
+      "title": "Profile",
+      "type": "item"
+    },
+    {
+      "badge": {
+        "text": "2"
+      },
+      "href": "/profile/api-keys",
+      "icon": "i-lucide-key",
+      "id": "api-keys",
+      "title": "API keys",
+      "type": "item"
+    },
+    {
+      "id": "d1",
+      "type": "divider"
+    },
+    {
+      "href": "/help",
+      "id": "help",
+      "title": "Help",
+      "type": "item"
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "back": null,
+  "breadcrumbs": [],
+  "tabs": [
+    {
+      "active": true,
+      "href": "/profile",
+      "icon": "i-lucide-user",
+      "id": "profile",
+      "title": "Profile"
+    },
+    {
+      "href": "https://example.com/password",
+      "icon": "i-lucide-key-round",
+      "id": "password",
+      "title": "Password"
+    }
+  ]
+}

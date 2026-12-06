@@ -117,7 +117,7 @@ pub enum ParentCheck {
 /// sealing key, so several guards in one session do not disturb each other). With `create`, a
 /// session without one gets one; `revoke_locked_states` mints it eagerly at sign-in, so the
 /// lazy path is a fallback only (sessions are written whole, last write wins).
-fn login_secret(request: &Request, create: bool) -> laravel::Result<Option<String>> {
+pub(crate) fn login_secret(request: &Request, create: bool) -> laravel::Result<Option<String>> {
     let session = request.session()?;
     match session.get::<String>(SESSION_KEY) {
         Some(secret) => Ok(Some(secret)),
@@ -139,11 +139,21 @@ pub(crate) fn end_login(session: &laravel::session::Session) {
 /// The sealing key: HMAC-SHA256 of the actor and the per-login secret under the application
 /// key, so a handle resolves only for that actor in that login session.
 fn sealing_key(actor: &str, secret: &str) -> laravel::Result<[u8; 32]> {
+    sealing_key_for(AAD, actor, secret)
+}
+
+/// [`sealing_key`] for another kind of sealed value: `domain` keeps keys of different kinds
+/// apart, so a value sealed as one kind never opens as another.
+pub(crate) fn sealing_key_for(
+    domain: &[u8],
+    actor: &str,
+    secret: &str,
+) -> laravel::Result<[u8; 32]> {
     let encrypter = laravel::crypt::Encrypter::from_config(&laravel::config().app)
-        .map_err(|error| laravel::Error::msg(format!("parent handles need APP_KEY: {error}")))?;
+        .map_err(|error| laravel::Error::msg(format!("sealed handles need APP_KEY: {error}")))?;
     let mut mac = <Hmac<Sha256> as KeyInit>::new_from_slice(encrypter.key())
-        .map_err(|_| laravel::Error::msg("parent handles: unusable APP_KEY"))?;
-    for part in [AAD, actor.as_bytes(), secret.as_bytes()] {
+        .map_err(|_| laravel::Error::msg("sealed handles: unusable APP_KEY"))?;
+    for part in [domain, actor.as_bytes(), secret.as_bytes()] {
         mac.update(&u32::try_from(part.len()).unwrap_or(u32::MAX).to_be_bytes());
         mac.update(part);
     }
@@ -240,21 +250,7 @@ fn decode(bytes: &[u8]) -> Option<ParentContext> {
 }
 
 fn seal(key: &[u8; 32], plaintext: &[u8]) -> laravel::Result<String> {
-    let cipher = Aes256Gcm::new_from_slice(key).map_err(|_| laravel::Error::msg("seal key"))?;
-    let mut nonce = [0u8; NONCE_LEN];
-    getrandom::fill(&mut nonce).map_err(|_| laravel::Error::msg("no random bytes"))?;
-    let mut buffer = plaintext.to_vec();
-    let tag = cipher
-        .encrypt_inout_detached(
-            &Nonce::<Aes256Gcm>::from(nonce),
-            AAD,
-            buffer.as_mut_slice().into(),
-        )
-        .map_err(|_| laravel::Error::msg("parent handle: sealing failed"))?;
-    let mut sealed = nonce.to_vec();
-    sealed.extend_from_slice(&buffer);
-    sealed.extend_from_slice(&tag);
-    let handle = URL_SAFE_NO_PAD.encode(sealed);
+    let handle = seal_with(key, AAD, plaintext)?;
     if xitekit_core::is_parent_handle(&handle) {
         Ok(handle)
     } else {
@@ -264,12 +260,42 @@ fn seal(key: &[u8; 32], plaintext: &[u8]) -> laravel::Result<String> {
     }
 }
 
-/// The plaintext of `handle`, or `None`. Every malformed handle still runs one AES-GCM
-/// decryption, so a format failure does not answer measurably faster than a MAC failure.
+/// AES-256-GCM under `key` with `aad`, a random nonce, as unpadded URL-safe base64 of
+/// nonce, ciphertext and tag.
+pub(crate) fn seal_with(key: &[u8; 32], aad: &[u8], plaintext: &[u8]) -> laravel::Result<String> {
+    let cipher = Aes256Gcm::new_from_slice(key).map_err(|_| laravel::Error::msg("seal key"))?;
+    let mut nonce = [0u8; NONCE_LEN];
+    getrandom::fill(&mut nonce).map_err(|_| laravel::Error::msg("no random bytes"))?;
+    let mut buffer = plaintext.to_vec();
+    let tag = cipher
+        .encrypt_inout_detached(
+            &Nonce::<Aes256Gcm>::from(nonce),
+            aad,
+            buffer.as_mut_slice().into(),
+        )
+        .map_err(|_| laravel::Error::msg("sealing failed"))?;
+    let mut sealed = nonce.to_vec();
+    sealed.extend_from_slice(&buffer);
+    sealed.extend_from_slice(&tag);
+    Ok(URL_SAFE_NO_PAD.encode(sealed))
+}
+
 fn open(key: &[u8; 32], handle: &str) -> Option<Vec<u8>> {
+    open_with(key, AAD, handle, xitekit_core::is_parent_handle(handle))
+}
+
+/// The plaintext of `sealed` ([`seal_with`]), or `None`. Every malformed value (including one
+/// the caller found not `well_formed`) still runs one AES-GCM decryption, so a format failure
+/// does not answer measurably faster than a MAC failure.
+pub(crate) fn open_with(
+    key: &[u8; 32],
+    aad: &[u8],
+    sealed: &str,
+    well_formed: bool,
+) -> Option<Vec<u8>> {
     const DUMMY: [u8; NONCE_LEN + TAG_LEN + 32] = [0; NONCE_LEN + TAG_LEN + 32];
-    let decoded = xitekit_core::is_parent_handle(handle)
-        .then(|| URL_SAFE_NO_PAD.decode(handle).ok())
+    let decoded = well_formed
+        .then(|| URL_SAFE_NO_PAD.decode(sealed).ok())
         .flatten()
         .filter(|bytes| bytes.len() > NONCE_LEN + TAG_LEN);
     let well_formed = decoded.is_some();
@@ -281,7 +307,7 @@ fn open(key: &[u8; 32], handle: &str) -> Option<Vec<u8>> {
     let tag = Tag::<Aes256Gcm>::try_from(tag).ok()?;
     let mut buffer = ciphertext.to_vec();
     let opened = cipher
-        .decrypt_inout_detached(&nonce, AAD, buffer.as_mut_slice().into(), &tag)
+        .decrypt_inout_detached(&nonce, aad, buffer.as_mut_slice().into(), &tag)
         .is_ok();
     (well_formed && opened).then_some(buffer)
 }

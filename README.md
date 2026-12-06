@@ -5,8 +5,8 @@ Rust backend for xitekit: table and form builder for Laravel for Rust and Inerti
 Status: pre-alpha. The crates are not stable and are not published (`publish = false`); use them
 as git dependencies pinned to a commit.
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.6.0-alpha.7`, pinned in
-  [`spec.lock`](spec.lock) to commit `fcccae4` on the spec's `main` (decisions D35–D76).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.6.0-alpha.12`, pinned in
+  [`spec.lock`](spec.lock) to commit `1e2c542` on the spec's `main` (decisions D35–D90).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -1366,6 +1366,71 @@ let flows = TwoFactor::new(MyTwoFactorStore::new(), "/login", "/two-factor", "/p
 - Primitives for an application that needs them: `TotpSecret`, `Totp` (RFC 6238, also
   SHA-256/512 and 8 digits), `RecoveryCodes::generate` / `candidates` (HMAC under the
   application key, bound to the actor, every key of `APP_PREVIOUS_KEYS` tried).
+
+### App chrome, palette search and generators (D79–D90)
+
+Since spec 0.6.0-alpha.10 to 0.6.0-alpha.12 (XIT-186):
+
+- **Column variants (D90).** `Column::badge(..).variant(BadgeVariant::Dot)`,
+  `Column::relation_many(..).relation_display(MediaDisplay::Text).variant(..)`,
+  `Column::relation_count(name)`, `Column::stack(..).as_row()`. Cells: `Cell::relation(label,
+  page)` (and `relation_outside_scope(label)` for a related record the actor may not reach:
+  no id, link or filter), `Cell::count(n, related)`, `Cell::items(items, more, related)` with
+  `CellItem`, and `Cell::quick_filter(name, value)`. `Table::related_href(&page, filter, key)`
+  builds the counter / "+N" link on the related page's table as authorized for the actor:
+  `None` unless that table sends the filter and the key is a valid value of it; blank
+  `filter[x]=` for its other defaulted filters. Count and list related records inside the
+  actor's scope. When table data is sent, a `cell.filter` stays only for a visible, unmasked
+  column with a `quick_filter` decoration naming a filter the table sends that is not a range
+  or `boolean` filter.
+
+- **Page tabs (D85).** `PageChrome::new().tabs([PageTab::new(id, title, href).icon(..)
+  .badge(..).active(true).can("perm")]).authorize(&perms)`: 2 to 12 same-origin tabs, unique
+  ids, at most one active. A tab the actor may not open is absent; with fewer than two visible
+  tabs no bar is sent. Each tab's page re-authorizes on visit.
+- **Signed-in only.** `user_menu`, `palette` and `brand.version` are left out of `xk` unless
+  `user` is signed in and the layout kind is `app`.
+- **User menu (D86).** `SharedProps::user_menu(UserMenu::new().item(UserMenuItem::new(id,
+  title, href).can(..)).divider(MenuDivider::new(id)).authorize(&perms))`: at most 20
+  entries, `localHref` links only, gated entries absent.
+- **`confirm: false` (D87).** `Command::no_confirm()` opts a harmless action out of the
+  default confirmation; `confirm: true` is refused when read.
+- **Time zone (D88).** `SharedProps::datetime(DatetimeSettings::new().time_zone("Europe/Kyiv")
+  .hour_cycle(HourCycle::H23).date_style(DateStyle::Medium))`; zone names are checked by shape.
+- **Brand version (D89).** `Layout::app().brand(..).brand_version("0.2.0+81a1f5a")`, sent on
+  `app` layouts only (`for_auth` and `with_kind` drop it). Leave it out where the build should
+  not be public.
+- **Palette search (D79).** Opt in with `SharedProps::palette(PaletteSettings::search())` and
+  answer `GET /_xk/palette` with `palette_request(&request, actor, &settings)` and
+  `PaletteSearch::answer` (`palette_answer` for the no-search case). A request outside the contract, or a cursor that does not open, is
+  `Ok(None)`: answer `PaletteResponse::empty()`, never a 4xx. Search only modules the actor
+  may open (`search.wants("orders")`), inside the actor's scope, matching only values the
+  actor sees unmasked; `search.next_page(module, offset)` seals the handler's cursor with
+  AES-256-GCM, bound to the actor, the login session, the module and the term; `answer`
+  refuses any other cursor and keeps only the asked module on a next-page call. The palette
+  never mints the per-login secret (`signed_in` does): without it there is no paging. Throttle per
+  actor and keep `q` out of logs.
+- **Generators (D81).** `Field::text("slug").generator("slug")`; answer
+  `POST {endpoint}/generate/{name}` with `generate_request(&mut request, &scope)` (`404`
+  outside the scope), `request().target(&form, name)` (`404` for a field the save would not
+  write, and on `auth.*` presets), the allowlisted generator over
+  `request().values_for_generator(&form, &stored)` (only values the actor sees in clear), and
+  `generate_answer(field, value)` (`no-store`). Secrets come from a CSPRNG.
+- **Realtime names (D82).** `RunId::channel()` (`private-xk.run.{id}`), `RUN_PROGRESS_EVENT`,
+  `NOTIFICATIONS_CHANGED_EVENT` with the empty `NotificationsChanged` payload;
+  `NotificationSettings.channel` is checked (`private-[a-z0-9_.-]+`). Authorize the run
+  channel only for the actor and login session that started the run, and the notifications
+  channel only for its actor and login session (channel authorization and broadcasting are
+  the application's for now, see backlog RS-25).
+- **`rulesClient` (D84).** Only the vocabulary (`required`, `min`, `max`, `between`, `email`,
+  `url`, `integer`, `numeric`) is sent; other rules are left out (`is_client_rule`). `in`,
+  `not_in`, `regex`, `not_regex`, `unique` and `exists` (any case) fail the form, and so do
+  vocabulary rules with malformed parameters.
+- **D80.** the `Table::create_form` / `edit_form` fields are `#[deprecated]`: renderers ignore them;
+  send a `global` / `row` modal command. `Filter::fill_on_create` is not deprecated: it now
+  fills the table's `global` modal commands (`fill[name]`); a filter of a masked column or with
+  a secret-looking name already fails the table.
+- D83 (chart table dictionary keys) is renderer-only.
 
 ### Links
 

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.9/schema/shared-props.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.12/schema/shared-props.schema.json",
   "title": "SharedProps",
   "description": "`props.xk` shared on every Inertia page (§6, §8.4-8.11). Everything here is already filtered for the current actor.",
   "type": "object",
@@ -11,6 +11,10 @@
   "properties": {
     "menu": {
       "$ref": "menu.schema.json"
+    },
+    "userMenu": {
+      "description": "D86: entries of the user dropdown above sign-out; only with a signed-in `user` on `app` layout pages.",
+      "$ref": "menu.schema.json#/$defs/userMenu"
     },
     "layout": {
       "description": "Optional. A server SHOULD send it on every page and MUST send `kind: \"app\"` where the app shell is needed; without it a renderer uses `guest` (`auth` for an `auth.*` preset), never inferring `app` from `user` or `menu` (D65).",
@@ -62,6 +66,13 @@
           "type": "null"
         }
       ]
+    },
+    "palette": {
+      "$ref": "#/$defs/paletteSettings"
+    },
+    "datetime": {
+      "description": "D88: how instants are shown: the app's or the actor's time zone and hour cycle.",
+      "$ref": "#/$defs/datetimeSettings"
     }
   },
   "additionalProperties": false,
@@ -106,7 +117,7 @@
     },
     "paletteResult": {
       "title": "PaletteResult",
-      "description": "One result of `GET /_xk/palette?q=&module=` (§6).",
+      "description": "One result of the palette search `GET /_xk/palette` (D79), inside a `paletteModule`. `id` is unique within its module. `title` and `subtitle` are plain text built from values the actor sees unmasked; `action.url` is a `localHref` the target page re-authorizes; `action.event` is a named client event the renderer hands to the host (an unhandled event does nothing).",
       "type": "object",
       "required": [
         "id",
@@ -128,6 +139,144 @@
         },
         "action": {
           "$ref": "common.schema.json#/$defs/clientAction"
+        }
+      },
+      "additionalProperties": false
+    },
+    "paletteSettings": {
+      "title": "PaletteSettings",
+      "description": "D79: `xk.palette`, sent on `app` layout pages only. `search: true` turns on the server search `GET /_xk/palette`; without `xk.palette` (or with `search: false`) a renderer never calls it. `minLength` (default 2) is the least number of code points of the trimmed term before the renderer asks.",
+      "type": "object",
+      "required": [
+        "search"
+      ],
+      "properties": {
+        "search": {
+          "type": "boolean"
+        },
+        "minLength": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        }
+      },
+      "additionalProperties": false
+    },
+    "paletteRequest": {
+      "title": "PaletteRequest",
+      "description": "Query of `GET /_xk/palette?q=&module=&cursor=` (D79), as the server decodes it: each value `encodeURIComponent`-encoded, no other parameter (unknown ones are ignored). `q` is the trimmed term, 1 to 200 code points, never shorter than `xk.palette.minLength`. `module` and `cursor` come together: they ask for the next page of one module, with the `cursor` that module returned for the same `q`. Plain JSON with `X-Xitekit: 1` (D24).",
+      "type": "object",
+      "required": [
+        "q"
+      ],
+      "properties": {
+        "q": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "module": {
+          "$ref": "common.schema.json#/$defs/identifier"
+        },
+        "cursor": {
+          "$ref": "#/$defs/paletteCursor"
+        }
+      },
+      "dependentRequired": {
+        "cursor": [
+          "module"
+        ],
+        "module": [
+          "cursor"
+        ]
+      },
+      "additionalProperties": false
+    },
+    "paletteCursor": {
+      "title": "PaletteCursor",
+      "description": "Opaque continuation token of one palette module (D79). The server re-runs the scoped query for every page; the cursor never widens the scope.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._~-]{1,512}$"
+    },
+    "paletteModule": {
+      "title": "PaletteModule",
+      "description": "One group of palette results (D79), for example the matching orders. `id` names the module (unique in the answer, the `module` of a next-page request); `title` is its heading. `items` in the server's order, at most 50. `cursor` (absent or `null` on the last page) asks for more.",
+      "type": "object",
+      "required": [
+        "id",
+        "title",
+        "items"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "common.schema.json#/$defs/identifier"
+        },
+        "title": {
+          "$ref": "common.schema.json#/$defs/plainText"
+        },
+        "icon": {
+          "$ref": "common.schema.json#/$defs/icon"
+        },
+        "items": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/$defs/paletteResult"
+          }
+        },
+        "cursor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/paletteCursor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "paletteResponse": {
+      "title": "PaletteResponse",
+      "description": "Answer of `GET /_xk/palette` (D79): `200` with `Cache-Control: no-store`. Modules in display order, at most 20, ids unique, result ids unique within a module (`check:schema`, `paletteProblems`). A next-page request (`module` + `cursor`) is answered with that one module or with `modules: []`. A blank or too short term, an unknown module and an unusable cursor are `{modules: []}`, never a 4xx. Failures: 400 without `X-Xitekit` (D24), 401/419 session, 403 when the actor may not use the palette, 429 with `Retry-After` and `errorBody` (D26).",
+      "type": "object",
+      "required": [
+        "modules"
+      ],
+      "properties": {
+        "modules": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "$ref": "#/$defs/paletteModule"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "datetimeSettings": {
+      "title": "DatetimeSettings",
+      "description": "D88: display settings for dates and times; instants stay UTC on the wire. `timeZone`: an IANA zone (`Europe/Kyiv`, `UTC`) for every instant the renderer shows and for `datetime` inputs (absent: the browser's zone). `hourCycle`: `h23` (24-hour) or `h12` for times formatted without a pattern (absent: the locale's default). `dateStyle`: `short`, `medium` (default) or `long` for dates formatted without a pattern. A CLDR pattern always wins over `hourCycle` and `dateStyle`. Calendar dates and wall times are never converted. The application stores and validates the choice (app default, per-actor override).",
+      "type": "object",
+      "properties": {
+        "timeZone": {
+          "type": "string",
+          "pattern": "^(UTC|[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+){1,2})$",
+          "maxLength": 64
+        },
+        "hourCycle": {
+          "enum": [
+            "h23",
+            "h12"
+          ]
+        },
+        "dateStyle": {
+          "enum": [
+            "short",
+            "medium",
+            "long"
+          ]
         }
       },
       "additionalProperties": false

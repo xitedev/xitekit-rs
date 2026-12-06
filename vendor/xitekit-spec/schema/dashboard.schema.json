@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.9/schema/dashboard.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.12/schema/dashboard.schema.json",
   "title": "Dashboard",
   "description": "Dashboard page (`kind: \"dashboard\"`, docs/dashboard.md): a page payload like `table` and `form`, holding an ordered list of widgets. A widget the actor may not see is absent, never flagged; an empty `widgets` list is valid. There is no access key on the wire. Widget ids are unique within the page, and so are the `table.id` values of embedded tables; every `span` is <= `grid.cols` (12 without `grid`). `check:schema` checks these rules, which JSON Schema cannot express.",
   "type": "object",
@@ -1158,7 +1158,7 @@
           "type": "boolean"
         },
         "xType": {
-          "description": "Category axis of a category chart: `category` (default, plain labels in the order sent), `date` (labels `YYYY-MM-DD`, strictly ascending, shown without time-zone conversion: the server buckets days in the application's or actor's zone) or `datetime` (labels UTC instants, strictly ascending, shown in the browser's time zone as D55 `datetime`). A time axis is spaced evenly, one step per label.",
+          "description": "Category axis of a category chart: `category` (default, plain labels in the order sent), `date` (labels `YYYY-MM-DD`, strictly ascending, shown without time-zone conversion: the server buckets days in the application's or actor's zone) or `datetime` (labels UTC instants, strictly ascending, shown in the browser's time zone or `xk.datetime.timeZone` (D88) as D55 `datetime`). A time axis is spaced evenly, one step per label.",
           "enum": [
             "category",
             "date",

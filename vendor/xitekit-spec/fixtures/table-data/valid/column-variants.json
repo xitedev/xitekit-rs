@@ -1,0 +1,68 @@
+{
+  "meta": {
+    "filters": {},
+    "ignored": [],
+    "lastPage": 1,
+    "page": 1,
+    "perPage": 25,
+    "search": {
+      "fields": {},
+      "strict": false,
+      "term": ""
+    },
+    "sort": "",
+    "total": 1
+  },
+  "rows": [
+    {
+      "cells": {
+        "brand": {
+          "filter": {
+            "name": "brand_id",
+            "value": 3
+          },
+          "href": "/admin/brands/3",
+          "id": 3,
+          "v": "Acme"
+        },
+        "name": {
+          "v": "Alpha"
+        },
+        "parts": {
+          "items": [
+            {
+              "href": "/admin/parts/11",
+              "id": 11,
+              "label": "Bolt"
+            },
+            {
+              "id": 12,
+              "label": "Nut"
+            }
+          ],
+          "more": 4,
+          "v": null
+        },
+        "parts_count": {
+          "href": "/admin/parts?filter%5Bmodel_id%5D=7",
+          "v": 6
+        },
+        "status": {
+          "color": "success",
+          "filter": {
+            "name": "status",
+            "value": "active"
+          },
+          "text": "Active",
+          "v": "active"
+        },
+        "stock": {
+          "color": "neutral",
+          "text": "12 in stock",
+          "v": 12
+        }
+      },
+      "key": 7
+    }
+  ]
+}

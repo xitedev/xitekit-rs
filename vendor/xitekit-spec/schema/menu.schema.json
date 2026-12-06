@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.9/schema/menu.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.12/schema/menu.schema.json",
   "title": "Menu",
   "description": "`shared.xk.menu` (§8.4): the menu tree after the server ran canSee, canSeeWhen and badge callbacks. An entry the actor may not see is absent.",
   "type": "array",
@@ -186,6 +186,57 @@
         },
         "id": {
           "$ref": "common.schema.json#/$defs/identifier"
+        }
+      },
+      "additionalProperties": false
+    },
+    "userMenu": {
+      "title": "UserMenu",
+      "description": "D86: `xk.userMenu`, the entries of the signed-in user's dropdown (Profile, Password, Two-factor, API keys), shown above the renderer's own sign-out. Same-origin `get` links and dividers only, at most 20 entries, ids unique (`check:schema`). An entry the actor may not open is absent.",
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "oneOf": [
+          {
+            "$ref": "#/$defs/userMenuItem"
+          },
+          {
+            "$ref": "#/$defs/divider"
+          }
+        ]
+      }
+    },
+    "userMenuItem": {
+      "title": "UserMenuItem",
+      "description": "D86: a user dropdown link: an Inertia visit of the same-origin `href`. No external links, no POST (sign-out stays the renderer's own control), no children.",
+      "type": "object",
+      "required": [
+        "type",
+        "id",
+        "title",
+        "href"
+      ],
+      "properties": {
+        "type": {
+          "const": "item"
+        },
+        "id": {
+          "$ref": "common.schema.json#/$defs/identifier"
+        },
+        "title": {
+          "$ref": "common.schema.json#/$defs/plainText"
+        },
+        "icon": {
+          "$ref": "common.schema.json#/$defs/icon"
+        },
+        "href": {
+          "$ref": "common.schema.json#/$defs/localHref"
+        },
+        "badge": {
+          "$ref": "common.schema.json#/$defs/badge"
+        },
+        "active": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false

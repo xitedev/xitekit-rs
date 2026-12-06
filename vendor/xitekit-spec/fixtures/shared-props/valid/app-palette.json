@@ -1,0 +1,14 @@
+{
+  "i18n": {},
+  "layout": {
+    "kind": "app"
+  },
+  "locale": "en",
+  "palette": {
+    "search": true
+  },
+  "user": {
+    "id": 3,
+    "name": "Member User"
+  }
+}

@@ -1,0 +1,92 @@
+{
+  "$v": 1,
+  "columns": [
+    {
+      "columns": [
+        {
+          "bold": true,
+          "name": "name",
+          "type": "text"
+        },
+        {
+          "decorations": [
+            {
+              "filter": "brand_id",
+              "kind": "quick_filter"
+            }
+          ],
+          "name": "brand",
+          "type": "relation"
+        }
+      ],
+      "name": "model",
+      "sortable": "name",
+      "title": "Model",
+      "type": "stack"
+    },
+    {
+      "decorations": [
+        {
+          "filter": "status",
+          "kind": "quick_filter"
+        }
+      ],
+      "name": "status",
+      "title": "Status",
+      "type": "badge",
+      "variant": "dot"
+    },
+    {
+      "name": "stock",
+      "title": "Stock",
+      "type": "badge",
+      "variant": "outline"
+    },
+    {
+      "display": "chips",
+      "limit": 3,
+      "many": true,
+      "name": "parts",
+      "title": "Parts",
+      "type": "relation",
+      "variant": "soft"
+    },
+    {
+      "count": true,
+      "many": true,
+      "name": "parts_count",
+      "title": "Parts count",
+      "type": "relation"
+    }
+  ],
+  "endpoint": "/_xk/table/admin.models",
+  "filters": [
+    {
+      "name": "brand_id",
+      "source": {
+        "options": "brand_id"
+      },
+      "strategy": "exact",
+      "title": "Brand",
+      "type": "async_select"
+    },
+    {
+      "name": "status",
+      "options": [
+        {
+          "label": "Active",
+          "value": "active"
+        },
+        {
+          "label": "Archived",
+          "value": "archived"
+        }
+      ],
+      "strategy": "exact",
+      "title": "Status",
+      "type": "select"
+    }
+  ],
+  "id": "admin.models",
+  "kind": "table"
+}

@@ -1,0 +1,28 @@
+{
+  "modules": [
+    {
+      "cursor": "a b",
+      "icon": "i-lucide-shopping-cart",
+      "id": "orders",
+      "items": [
+        {
+          "action": {
+            "url": "/admin/orders/1041"
+          },
+          "id": "orders.1041",
+          "subtitle": "Alpha Widget",
+          "title": "Order A-1041"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/1042"
+          },
+          "id": "orders.1042",
+          "subtitle": "Alpha Gadget",
+          "title": "Order A-1042"
+        }
+      ],
+      "title": "Orders"
+    }
+  ]
+}

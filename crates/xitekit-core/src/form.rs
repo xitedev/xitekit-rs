@@ -1027,14 +1027,25 @@ impl Serialize for Form {
             .filter(|(name, _)| hidden.sends(name) && has_field(name))
             .map(|(name, value)| (name.clone(), value.clone()))
             .collect();
+        if let Some(problem) = self
+            .rules_client
+            .iter()
+            .flat_map(|rules| rules.values().flatten())
+            .find_map(|rule| crate::client_rule_problem(rule))
+        {
+            return Err(serde::ser::Error::custom(problem));
+        }
         let rules_client = self.rules_client.as_ref().map(|rules| {
             rules
                 .iter()
                 .filter(|(name, _)| hidden.sends(name))
                 .map(|(name, rules)| {
-                    let rules = rules.iter().filter(|rule| hidden.sends_rule(rule));
-                    (name.clone(), rules.cloned().collect())
+                    let rules = rules
+                        .iter()
+                        .filter(|rule| crate::is_client_rule(rule) && hidden.sends_rule(rule));
+                    (name.clone(), rules.cloned().collect::<Vec<String>>())
                 })
+                .filter(|(_, rules)| !rules.is_empty())
                 .collect::<std::collections::BTreeMap<_, Vec<String>>>()
         });
         let mut fields: Vec<Field> = self

@@ -45,7 +45,7 @@ use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::access::{Gate, Gated, Permissions, gate_builders};
-use crate::common::{LocalHref, Media, is_color_token, is_component_name, is_identifier};
+use crate::common::{LocalHref, Media, is_color_token, is_component_name, is_icon, is_identifier};
 use crate::dashboard::{Widget, WidgetKind, authorize_widget};
 use crate::detail::{DetailItem, DetailSection, InvalidDetail, check_label, check_plain, invalid};
 use crate::upload::is_upload_mime;
@@ -353,18 +353,6 @@ fn is_secret_prop(key: &str) -> bool {
         || ["handle", "cookie", "signature"]
             .iter()
             .any(|word| lower.contains(word))
-}
-
-/// `common.schema.json#/$defs/icon`: `^[a-z0-9]+([:-][a-z0-9]+)*$`, at most 128 characters.
-fn is_icon(icon: &str) -> bool {
-    icon.len() <= 128
-        && !icon.is_empty()
-        && icon.split([':', '-']).all(|part| {
-            !part.is_empty()
-                && part
-                    .bytes()
-                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
-        })
 }
 
 /// `fields`: labelled values, a section as a block. Item names are unique across the page

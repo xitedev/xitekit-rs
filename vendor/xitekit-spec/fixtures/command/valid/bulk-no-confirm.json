@@ -1,0 +1,7 @@
+{
+  "confirm": false,
+  "key": "mark-read",
+  "kind": "action",
+  "scope": "bulk",
+  "title": "Mark read"
+}

@@ -1,0 +1,13 @@
+{
+  "back": null,
+  "breadcrumbs": [],
+  "tabs": [
+    {
+      "active": true,
+      "href": "/profile",
+      "icon": "i-lucide-user",
+      "id": "profile",
+      "title": "Profile"
+    }
+  ]
+}

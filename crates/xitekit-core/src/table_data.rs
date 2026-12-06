@@ -368,6 +368,103 @@ impl Cell {
         self.href = Some(Some(href.into()));
         self
     }
+
+    /// A single relation (D90): the related record's label, linked to its page when the actor
+    /// may open it. A related record outside the actor's scope gets
+    /// [`relation_outside_scope`](Self::relation_outside_scope) instead.
+    pub fn relation(label: impl Into<String>, page: Option<LocalHref>) -> Self {
+        let mut cell = Self::new(label.into());
+        cell.href = page.map(|page| Some(Href::new(page.as_str())));
+        cell
+    }
+
+    /// A single relation whose related record is outside the actor's scope (D90): no `id`,
+    /// `href` or `filter`, only `label`, a neutral text of the application's policy (or
+    /// [`Cell::null`] to leave it blank).
+    pub fn relation_outside_scope(label: impl Into<String>) -> Self {
+        Self::new(label.into())
+    }
+
+    /// A relation counter (D90): the number of related records inside the actor's scope,
+    /// linked by `related` ([`crate::Table::related_href`]), a link that never depends on
+    /// whether related rows exist.
+    pub fn count(count: u32, related: Option<LocalHref>) -> Self {
+        let mut cell = Self::new(count);
+        cell.href = related.map(|related| Some(Href::new(related.as_str())));
+        cell
+    }
+
+    /// A many relation (D90): at most the column's `limit` items, the rest counted in `more`
+    /// (inside the actor's scope), "+N" linked by `related` ([`crate::Table::related_href`]).
+    pub fn items(
+        items: impl IntoIterator<Item = CellItem>,
+        more: u32,
+        related: Option<LocalHref>,
+    ) -> Self {
+        Self {
+            items: Some(items.into_iter().collect()),
+            more: (more > 0).then_some(u64::from(more)),
+            href: related.map(|related| Some(Href::new(related.as_str()))),
+            ..Self::default()
+        }
+    }
+
+    /// Click to filter (D90): the cell's value applies `filter[name]=value` on its table. Sent
+    /// only when the column has a `quick_filter` decoration for `name` and the table declares
+    /// that filter (not a range or `boolean` filter) for the actor; otherwise it is dropped
+    /// when the table data is sent. Never on a masked, `sensitive` or secret value.
+    #[must_use]
+    pub fn quick_filter(mut self, name: impl Into<String>, value: impl Into<Key>) -> Self {
+        self.filter = Some(CellFilter::new(name, value));
+        self
+    }
+}
+
+impl CellFilter {
+    /// `{name, value}`: a string or safe-integer value.
+    pub fn new(name: impl Into<String>, value: impl Into<Key>) -> Self {
+        let value = match value.into() {
+            Key::Int(int) => serde_json::Value::from(int.get()),
+            Key::Str(text) => serde_json::Value::String(text),
+        };
+        Self {
+            name: name.into(),
+            value,
+        }
+    }
+}
+
+impl CellItem {
+    /// An item of a many relation (D90).
+    pub fn new(label: impl Into<String>) -> Self {
+        Self {
+            label: label.into(),
+            id: None,
+            href: None,
+            color: None,
+        }
+    }
+
+    /// The related record's key.
+    #[must_use]
+    pub fn id(mut self, id: impl Into<Key>) -> Self {
+        self.id = Some(id.into());
+        self
+    }
+
+    /// The related record's page; only a same-origin target is a link (D90).
+    #[must_use]
+    pub fn href(mut self, page: LocalHref) -> Self {
+        self.href = Some(Href::new(page.as_str()));
+        self
+    }
+
+    /// Color token of the chip.
+    #[must_use]
+    pub fn color(mut self, color: impl Into<String>) -> Self {
+        self.color = Some(color.into());
+        self
+    }
 }
 
 impl Serialize for Cell {

@@ -1180,7 +1180,13 @@ pub struct ConfirmDialog {
     pub danger: Option<bool>,
 }
 
-/// `confirm`: a message, or a dialog.
+/// `confirm`: a message, a dialog, or `false` (D87).
+///
+/// An `action` command that runs without a form (every row and global `action`, a bulk
+/// `action` without `fields`) is confirmed by default since spec 0.6.0-alpha.11: without
+/// `confirm` the renderer shows its default dialog. [`Confirm::Off`] (`false`, built with
+/// [`Command::no_confirm`](crate::Command::no_confirm)) runs it in one click; use it only for
+/// harmless, easily undone actions, and keep an explicit `confirm` on destructive ones.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 #[non_exhaustive]
@@ -1189,6 +1195,30 @@ pub enum Confirm {
     Message(String),
     /// Dialog.
     Dialog(ConfirmDialog),
+    /// `false`: no dialog (D87).
+    Off(NoConfirm),
+}
+
+/// The wire value `false` of [`Confirm::Off`]; any other value is refused.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct NoConfirm;
+
+impl Serialize for NoConfirm {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_bool(false)
+    }
+}
+
+impl<'de> Deserialize<'de> for NoConfirm {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        if bool::deserialize(deserializer)? {
+            Err(D::Error::custom(
+                "`confirm: true` is not a confirmation (D87)",
+            ))
+        } else {
+            Ok(Self)
+        }
+    }
 }
 
 impl From<&str> for Confirm {
@@ -1743,6 +1773,51 @@ fn ser_fill<S: Serializer>(
 
 /// `$defs/plainText` `maxLength`.
 pub(crate) const MAX_PLAIN_TEXT: usize = 4000;
+
+/// `common.schema.json#/$defs/icon`: `^[a-z0-9]+([:-][a-z0-9]+)*$`, at most 128 characters.
+pub(crate) fn is_icon(icon: &str) -> bool {
+    icon.len() <= 128
+        && !icon.is_empty()
+        && icon.split([':', '-']).all(|part| {
+            !part.is_empty()
+                && part
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+        })
+}
+
+/// `common.schema.json#/$defs/plainText` for a title: not empty, at most [`MAX_PLAIN_TEXT`]
+/// characters.
+pub(crate) fn is_title(text: &str) -> bool {
+    !text.is_empty() && text.chars().count() <= MAX_PLAIN_TEXT
+}
+
+checked_string!(ser_icon, de_icon, is_icon, "icon token");
+checked_string!(
+    ser_title,
+    de_title,
+    is_title,
+    "title (plain text, 1 to 4000 characters)"
+);
+
+#[allow(clippy::ref_option)]
+pub(crate) fn ser_opt_icon<S: Serializer>(
+    value: &Option<String>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    match value {
+        Some(icon) => ser_icon(icon, serializer),
+        None => serializer.serialize_none(),
+    }
+}
+
+pub(crate) fn de_opt_icon<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<String>, D::Error> {
+    #[derive(Deserialize)]
+    struct Icon(#[serde(deserialize_with = "de_icon")] String);
+    Ok(Option::<Icon>::deserialize(deserializer)?.map(|Icon(icon)| icon))
+}
 
 /// `$defs/componentName`: `^[A-Z][A-Za-z0-9]*$`, at most 128 characters.
 pub(crate) fn is_component_name(name: &str) -> bool {

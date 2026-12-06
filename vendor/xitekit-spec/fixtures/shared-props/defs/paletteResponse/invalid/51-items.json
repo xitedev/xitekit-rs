@@ -1,0 +1,367 @@
+{
+  "modules": [
+    {
+      "id": "orders",
+      "items": [
+        {
+          "action": {
+            "url": "/admin/orders/2000"
+          },
+          "id": "orders.2000",
+          "title": "Order B-2000"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/2001"
+          },
+          "id": "orders.2001",
+          "title": "Order B-2001"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/2002"
+          },
+          "id": "orders.2002",
+          "title": "Order B-2002"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/2003"
+          },
+          "id": "orders.2003",
+          "title": "Order B-2003"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/2004"
+          },
+          "id": "orders.2004",
+          "title": "Order B-2004"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/2005"
+          },
+          "id": "orders.2005",
+          "title": "Order B-2005"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/2006"
+          },
+          "id": "orders.2006",
+          "title": "Order B-2006"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/2007"
+          },
+          "id": "orders.2007",
+          "title": "Order B-2007"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/2008"
+          },
+          "id": "orders.2008",
+          "title": "Order B-2008"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/2009"
+          },
+          "id": "orders.2009",
+          "title": "Order B-2009"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/2010"
+          },
+          "id": "orders.2010",
+          "title": "Order B-2010"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/2011"
+          },
+          "id": "orders.2011",
+          "title": "Order B-2011"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/2012"
+          },
+          "id": "orders.2012",
+          "title": "Order B-2012"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/2013"
+          },
+          "id": "orders.2013",
+          "title": "Order B-2013"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/2014"
+          },
+          "id": "orders.2014",
+          "title": "Order B-2014"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/2015"
+          },
+          "id": "orders.2015",
+          "title": "Order B-2015"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/2016"
+          },
+          "id": "orders.2016",
+          "title": "Order B-2016"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/2017"
+          },
+          "id": "orders.2017",
+          "title": "Order B-2017"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/2018"
+          },
+          "id": "orders.2018",
+          "title": "Order B-2018"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/2019"
+          },
+          "id": "orders.2019",
+          "title": "Order B-2019"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/2020"
+          },
+          "id": "orders.2020",
+          "title": "Order B-2020"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/2021"
+          },
+          "id": "orders.2021",
+          "title": "Order B-2021"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/2022"
+          },
+          "id": "orders.2022",
+          "title": "Order B-2022"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/2023"
+          },
+          "id": "orders.2023",
+          "title": "Order B-2023"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/2024"
+          },
+          "id": "orders.2024",
+          "title": "Order B-2024"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/2025"
+          },
+          "id": "orders.2025",
+          "title": "Order B-2025"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/2026"
+          },
+          "id": "orders.2026",
+          "title": "Order B-2026"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/2027"
+          },
+          "id": "orders.2027",
+          "title": "Order B-2027"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/2028"
+          },
+          "id": "orders.2028",
+          "title": "Order B-2028"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/2029"
+          },
+          "id": "orders.2029",
+          "title": "Order B-2029"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/2030"
+          },
+          "id": "orders.2030",
+          "title": "Order B-2030"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/2031"
+          },
+          "id": "orders.2031",
+          "title": "Order B-2031"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/2032"
+          },
+          "id": "orders.2032",
+          "title": "Order B-2032"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/2033"
+          },
+          "id": "orders.2033",
+          "title": "Order B-2033"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/2034"
+          },
+          "id": "orders.2034",
+          "title": "Order B-2034"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/2035"
+          },
+          "id": "orders.2035",
+          "title": "Order B-2035"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/2036"
+          },
+          "id": "orders.2036",
+          "title": "Order B-2036"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/2037"
+          },
+          "id": "orders.2037",
+          "title": "Order B-2037"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/2038"
+          },
+          "id": "orders.2038",
+          "title": "Order B-2038"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/2039"
+          },
+          "id": "orders.2039",
+          "title": "Order B-2039"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/2040"
+          },
+          "id": "orders.2040",
+          "title": "Order B-2040"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/2041"
+          },
+          "id": "orders.2041",
+          "title": "Order B-2041"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/2042"
+          },
+          "id": "orders.2042",
+          "title": "Order B-2042"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/2043"
+          },
+          "id": "orders.2043",
+          "title": "Order B-2043"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/2044"
+          },
+          "id": "orders.2044",
+          "title": "Order B-2044"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/2045"
+          },
+          "id": "orders.2045",
+          "title": "Order B-2045"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/2046"
+          },
+          "id": "orders.2046",
+          "title": "Order B-2046"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/2047"
+          },
+          "id": "orders.2047",
+          "title": "Order B-2047"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/2048"
+          },
+          "id": "orders.2048",
+          "title": "Order B-2048"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/2049"
+          },
+          "id": "orders.2049",
+          "title": "Order B-2049"
+        },
+        {
+          "action": {
+            "url": "/admin/orders/2050"
+          },
+          "id": "orders.2050",
+          "title": "Order B-2050"
+        }
+      ],
+      "title": "Orders"
+    }
+  ]
+}

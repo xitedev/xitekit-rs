@@ -266,8 +266,13 @@ pub struct Field {
         serialize_with = "checked"
     )]
     pub attrs: Option<BTreeMap<String, serde_json::Value>>,
-    /// Client-side rule hints.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// Client-side rule hints (D84 vocabulary; a rule that reveals data fails serialization,
+    /// see [`client_rule_problem`](crate::client_rule_problem)).
+    #[serde(
+        default,
+        skip_serializing_if = "crate::rules::sends_no_rule",
+        serialize_with = "crate::rules::checked_rules"
+    )]
     pub rules: Option<Vec<String>>,
     /// Fields whose change triggers resolve.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -569,6 +574,7 @@ impl Field {
     /// - a `size` outside 1 to 12, or a `dependsOn` entry that is not a name or is listed twice;
     /// - an empty `translatable` list, or one that lists a locale twice;
     /// - `translatable` on a type D71 does not translate ([`translates`](crate::translates)).
+    /// - a `generator` that is not a name, or on a type other than `text` (D81).
     #[must_use]
     pub fn problem(&self) -> Option<String> {
         let password = self.input_type == Some(InputType::Password);
@@ -603,6 +609,21 @@ impl Field {
             if !crate::translates(self) {
                 return Some(format!(
                     "field {:?}: this type has no translatable value (D71)",
+                    self.name
+                ));
+            }
+        }
+        if let Some(generator) = &self.generator {
+            let well_formed = generator
+                .bytes()
+                .next()
+                .is_some_and(|b| b.is_ascii_lowercase())
+                && generator
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
+            if !well_formed || self.field_type != FieldType::Text {
+                return Some(format!(
+                    "field {:?}: `generator` is a name (`^[a-z][a-z0-9_]*$`) on a text field (D81)",
                     self.name
                 ));
             }
@@ -1045,6 +1066,10 @@ impl Field {
         format: format = String,
         /// `datetime`: time display pattern.
         time_format: time_format = String,
+        /// `text`: the name of a server-side value generator (D81), never code or a template.
+        /// The form answers `POST {endpoint}/generate/{name}` for it
+        /// ([`GenerateRequest`](crate::GenerateRequest)); allowlist generators per field and form.
+        generator: generator = String,
     }
 
     num_setters! {

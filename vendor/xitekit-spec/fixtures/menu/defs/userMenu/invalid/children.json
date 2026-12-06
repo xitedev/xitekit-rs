@@ -1,0 +1,10 @@
+[
+  {
+    "children": [],
+    "href": "/profile",
+    "icon": "i-lucide-user",
+    "id": "profile",
+    "title": "Profile",
+    "type": "item"
+  }
+]

@@ -1,0 +1,77 @@
+{
+  "$v": 1,
+  "buttons": {
+    "global": [
+      {
+        "icon": "i-lucide-plus",
+        "key": "create",
+        "kind": "modal",
+        "modal": {
+          "endpoint": "/_xk/form/admin.models.create-form",
+          "fill": {
+            "brand_id": null
+          },
+          "form": "admin.models.create-form",
+          "mode": "modal"
+        },
+        "scope": "global",
+        "title": "Create"
+      }
+    ],
+    "row": [
+      {
+        "icon": "i-lucide-pencil",
+        "key": "edit",
+        "kind": "modal",
+        "modal": {
+          "endpoint": "/_xk/form/admin.models.edit-form",
+          "form": "admin.models.edit-form",
+          "mode": "modal"
+        },
+        "scope": "row",
+        "title": "Edit"
+      },
+      {
+        "confirm": false,
+        "icon": "i-lucide-star",
+        "key": "star",
+        "kind": "action",
+        "scope": "row",
+        "title": "Star"
+      },
+      {
+        "confirm": {
+          "danger": true,
+          "message": "Delete model Alpha?",
+          "title": "Delete"
+        },
+        "icon": "i-lucide-trash",
+        "key": "delete",
+        "kind": "action",
+        "scope": "row",
+        "title": "Delete"
+      }
+    ]
+  },
+  "columns": [
+    {
+      "name": "name",
+      "type": "text"
+    }
+  ],
+  "endpoint": "/_xk/table/admin.models",
+  "filters": [
+    {
+      "fillOnCreate": true,
+      "name": "brand_id",
+      "source": {
+        "options": "brand_id"
+      },
+      "strategy": "exact",
+      "title": "Brand",
+      "type": "async_select"
+    }
+  ],
+  "id": "admin.models",
+  "kind": "table"
+}

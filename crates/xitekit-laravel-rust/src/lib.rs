@@ -93,6 +93,7 @@ mod idle;
 mod locked;
 #[cfg(feature = "model-options")]
 pub mod options;
+mod palette;
 mod parent;
 mod protocol;
 mod remember;
@@ -117,6 +118,7 @@ pub use locked::{
     MAX_LOCKED_STATES, MAX_LOCKED_STATES_PER_SCOPE, check_locked_state, issue_locked_state,
     refuse_locked_state, revoke_locked_states,
 };
+pub use palette::{PaletteSearch, palette_answer, palette_request};
 pub use parent::{
     ChildRef, MAX_CHILD_DEPTH, PARENT_HEADER, PARENT_REFUSED_MESSAGE, ParentCheck, ParentContext,
     ParentOf, child_saved, issue_parent_handles, refuse_parent_load, refuse_parent_save,
@@ -713,7 +715,12 @@ where
     S: xitekit_core::Scope,
     S::Error: Into<laravel::Error>,
 {
-    let live = read_validate(request, xitekit_core::ValidateRequest::read).await?;
+    let live = read_validate(
+        request,
+        xitekit_core::ValidateRequest::read,
+        "The validation request is invalid.",
+    )
+    .await?;
     let record = match &live.key {
         Some(key) => Some(reach(scope, key).await?),
         None => None,
@@ -752,17 +759,115 @@ impl<R> LiveValidation<R> {
 pub async fn validate_create_request(
     request: &mut Request,
 ) -> laravel::Result<xitekit_core::ValidateRequest> {
-    read_validate(request, xitekit_core::ValidateRequest::read_ignoring_key).await
+    read_validate(
+        request,
+        xitekit_core::ValidateRequest::read_ignoring_key,
+        "The validation request is invalid.",
+    )
+    .await
 }
 
-async fn read_validate(
+/// The body of `POST {endpoint}/generate/{name}` (D81, `form.schema.json#/$defs/generateRequest`),
+/// read like [`validate_request`]:
+///
+/// 1. without `X-Xitekit: 1` it is `400` (D24); a body that is not a `generateRequest` is `400`
+///    `{message}`, a message that never quotes the input; the framework answers `413` for an
+///    oversized body;
+/// 2. a `key` that breaks the key rule, or that the actor's `scope` does not reach, is `404`,
+///    the same answer as an unknown record.
+///
+/// In a child form (D73) resolve `X-Xitekit-Parent` with [`resolve_parent`] first (`404` when
+/// refused). Then the handler checks the form's save ability for the reached record (or,
+/// without a key, authorizes against the form as D70 item 4 says, never the create ability
+/// alone; a form that can only edit answers `404`), builds the form for this actor and record,
+/// and answers `404` when
+/// [`GenerateRequest::target`](xitekit_core::GenerateRequest::target) is `None` (`{name}` is
+/// the field's name). It runs the
+/// allowlisted generator over
+/// [`values_for_generator`](xitekit_core::GenerateRequest::values_for_generator) (a `422`
+/// keyed by the missing input when it lacks one) and answers [`generate_answer`]. Generated
+/// secrets come from a CSPRNG; never log the body or the answer, and throttle per actor.
+///
+/// # Errors
+///
+/// `400`, `404` and `413` as above; the scope's own error.
+pub async fn generate_request<S>(
     request: &mut Request,
-    read: fn(&[u8]) -> Result<xitekit_core::ValidateRequest, xitekit_core::ValidateRefusal>,
-) -> laravel::Result<xitekit_core::ValidateRequest> {
+    scope: &S,
+) -> laravel::Result<Generation<S::Record>>
+where
+    S: xitekit_core::Scope,
+    S::Error: Into<laravel::Error>,
+{
+    let generate = read_validate(
+        request,
+        xitekit_core::GenerateRequest::read,
+        "The generate request is invalid.",
+    )
+    .await?;
+    let record = match &generate.key {
+        Some(key) => Some(reach(scope, key).await?),
+        None => None,
+    };
+    Ok(Generation { record, generate })
+}
+
+/// A generate call whose record the actor's scope reached ([`generate_request`]). Its `Debug`
+/// shows the request without values (bodies are never logged, D81), and the record's own
+/// `Debug`: do not log it when the record holds secrets.
+#[derive(Debug, Clone)]
+#[must_use]
+pub struct Generation<R> {
+    record: Option<xitekit_core::Reached<R>>,
+    generate: xitekit_core::GenerateRequest,
+}
+
+impl<R> Generation<R> {
+    /// The record the form edits; `None` for a form that creates.
+    pub fn record(&self) -> Option<&xitekit_core::Reached<R>> {
+        self.record.as_ref()
+    }
+
+    /// The request; its `key`, when there is one, is the reached record's.
+    pub fn request(&self) -> &xitekit_core::GenerateRequest {
+        &self.generate
+    }
+}
+
+/// The `200` answer of a generate call (D81 item 3): `{value}` as bare JSON with
+/// `Cache-Control: no-store, private`. `field` is the target
+/// [`GenerateRequest::target`](xitekit_core::GenerateRequest::target) returned.
+///
+/// # Errors
+///
+/// A `500` (nothing is sent) when the value is longer than the field's `maxLength` or
+/// [`MAX_GENERATED_VALUE`](xitekit_core::MAX_GENERATED_VALUE): the generator broke its field.
+pub fn generate_answer(
+    field: &xitekit_core::Field,
+    value: impl Into<String>,
+) -> laravel::Result<Response> {
+    let answer = xitekit_core::GenerateResponse::for_field(field, value)
+        .map_err(|_| laravel::abort_with(500, "Server Error"))?;
+    Ok(no_store((StatusCode::OK, Json(answer)).into_response()))
+}
+
+pub(crate) fn no_store(mut response: Response) -> Response {
+    response.headers_mut().insert(
+        laravel::http::header::CACHE_CONTROL,
+        laravel::http::HeaderValue::from_static("no-store, private"),
+    );
+    response
+}
+
+async fn read_validate<T>(
+    request: &mut Request,
+    read: fn(&[u8]) -> Result<T, xitekit_core::ValidateRefusal>,
+    message: &'static str,
+) -> laravel::Result<T> {
     if request.header(XITEKIT_HEADER).map(str::trim) != Some("1") {
         return Err(laravel::abort_with(400, "Bad Request"));
     }
-    let invalid = || laravel::abort_with(400, "The validation request is invalid.");
+    let invalid = || laravel::abort_with(400, message);
     request.load_input().await.map_err(|error| {
         if error.status() == StatusCode::PAYLOAD_TOO_LARGE {
             error

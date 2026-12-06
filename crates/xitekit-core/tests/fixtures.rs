@@ -144,6 +144,15 @@ const SCHEMA_CANNOT_REJECT: &[&str] = &[
     "detail/invalid/media-block-duplicate-id.json",
     "detail/invalid/meta-duplicate-item-name.json",
     "page/invalid/detail-blocks-duplicate-item-name.json",
+    // Spec 0.6.0-alpha.10 / alpha.11 (D79, D85, D86): unique ids and one `active` are
+    // `check:schema` rules (`paletteProblems`, `chromeProblems`); `PaletteResponse`,
+    // `PageChrome` and `UserMenu` reject them.
+    "layout/defs/page/invalid/tabs-duplicate-id.json",
+    "layout/defs/page/invalid/tabs-two-active.json",
+    "menu/defs/userMenu/invalid/duplicate-id.json",
+    "shared-props/defs/paletteResponse/invalid/duplicate-module-id.json",
+    "shared-props/defs/paletteResponse/invalid/duplicate-result-id.json",
+    "shared-props/invalid/user-menu-duplicate-id.json",
 ];
 
 #[test]
@@ -332,12 +341,25 @@ fn covering_type(fixture: &UnitFixture) -> Option<Roundtrip> {
         ("upload", Some("token")) => roundtrip::<xk::UploadToken>,
         ("upload", Some("item")) => roundtrip::<xk::FileItem>,
         ("upload", Some("value")) => roundtrip::<xk::FileValue>,
+        ("form", Some("generateRequest")) => roundtrip::<xk::GenerateRequest>,
+        ("form", Some("generateResponse")) => roundtrip::<xk::GenerateResponse>,
+        ("menu", Some("userMenu")) => roundtrip::<xk::UserMenu>,
+        ("notifications", Some("changedEvent")) => roundtrip::<xk::NotificationsChanged>,
+        ("shared-props", Some("paletteSettings")) => roundtrip::<xk::PaletteSettings>,
+        ("shared-props", Some("paletteRequest")) => roundtrip::<xk::PaletteRequest>,
+        ("shared-props", Some("paletteResponse")) => roundtrip::<xk::PaletteResponse>,
+        ("shared-props", Some("paletteResult")) => roundtrip::<xk::PaletteResult>,
+        ("shared-props", Some("datetimeSettings")) => roundtrip::<xk::DatetimeSettings>,
         _ => return None,
     })
 }
 
 /// Valid fixtures of covered schemas that the types do not cover yet, with the reason.
-const DEFERRED: &[(&str, &str)] = &[];
+const DEFERRED: &[(&str, &str)] = &[(
+    "shared-props/valid/guest-with-tabs-ignored.json",
+    "a renderer ignores `palette` and `userMenu` on a guest layout (D79, D86); SharedProps leaves \
+     them out when it serializes, so the fixture reads but does not round-trip",
+)];
 
 /// Fixtures that must round-trip here: the spec's `REQUIRED_FIXTURES`
 /// (`scripts/validate.mjs`), plus fixtures of our own choosing (the stat def, auth variants,
@@ -500,6 +522,24 @@ const REQUIRED_ROUNDTRIP: &[&str] = &[
     "dashboard/defs/chartWidgetResponse/valid/empty.json",
     "dashboard/defs/chartWidgetResponse/valid/gauge.json",
     "dashboard/defs/chartWidgetResponse/valid/series.json",
+    // Spec 0.6.0-alpha.10 (D79–D84) and 0.6.0-alpha.11 (D85–D89).
+    "shared-props/valid/app-palette.json",
+    "shared-props/valid/app-tabs-user-menu-datetime.json",
+    "shared-props/defs/paletteResponse/valid/modules.json",
+    "shared-props/defs/paletteRequest/valid/next-page.json",
+    "shared-props/defs/datetimeSettings/valid/kyiv-24h.json",
+    "form/defs/generateRequest/valid/edit.json",
+    "form/defs/generateResponse/valid/slug.json",
+    "form/valid/generator-rules-client.json",
+    "menu/defs/userMenu/valid/entries.json",
+    "layout/defs/page/valid/tabs.json",
+    "layout/valid/app-brand-version.json",
+    "table/valid/fill-on-create-modal.json",
+    "table/valid/column-variants.json",
+    "table-data/valid/column-variants.json",
+    "table/valid/row-actions-confirm-default.json",
+    "command/valid/row-action-no-confirm.json",
+    "notifications/defs/changedEvent/valid/empty.json",
 ];
 
 #[test]

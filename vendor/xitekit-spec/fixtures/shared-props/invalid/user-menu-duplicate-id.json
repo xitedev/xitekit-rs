@@ -1,0 +1,33 @@
+{
+  "i18n": {},
+  "layout": {
+    "kind": "app"
+  },
+  "locale": "en",
+  "palette": {
+    "search": true
+  },
+  "user": {
+    "id": 3,
+    "name": "Member User"
+  },
+  "userMenu": [
+    {
+      "href": "/profile",
+      "icon": "i-lucide-user",
+      "id": "profile",
+      "title": "Profile",
+      "type": "item"
+    },
+    {
+      "badge": {
+        "text": "2"
+      },
+      "href": "/profile/api-keys",
+      "icon": "i-lucide-key",
+      "id": "profile",
+      "title": "API keys",
+      "type": "item"
+    }
+  ]
+}

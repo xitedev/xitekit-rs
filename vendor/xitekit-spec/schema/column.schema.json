@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.9/schema/column.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.12/schema/column.schema.json",
   "title": "Column",
   "description": "Table column (§2.2 v1.1). Ten primitives: `text`, `badge`, `relation`, `media`, `link`, `stack`, `actions`, `checkbox`, `drag_handle`, `component`. `text` takes a `format` from the registry; any column takes composable `decorations`. Legacy class names (IdColumn, MoneyColumn, ...) are server-side presets that expand to these primitives (docs/columns.md). There is no `html` type. A column the actor may not see is absent; a masked column stays with `masked: true` and is never sortable, filterable or searchable (§6a.2-3).",
   "oneOf": [
@@ -79,7 +79,7 @@
           ]
         },
         "filterable": {
-          "description": "`true` or the filter name used by quick filters from cells.",
+          "description": "`true` or the name of the filter this column's header offers. Click to filter from cells uses the `quick_filter` decoration and `cell.filter` instead (D90).",
           "anyOf": [
             {
               "type": "boolean"
@@ -362,7 +362,7 @@
     },
     "badge": {
       "title": "BadgeColumn",
-      "description": "Colored label. Covers enum and state presets; per-row color comes in `cell.color`.",
+      "description": "Colored label. Covers enum and state presets; per-row color comes in `cell.color`, per-row icon in `cell.icon`. `variant` (D90) picks the drawing; a status is usually `dot`.",
       "type": "object",
       "allOf": [
         {
@@ -378,13 +378,16 @@
         },
         "hideText": {
           "type": "boolean"
+        },
+        "variant": {
+          "$ref": "#/$defs/badgeVariant"
         }
       },
       "unevaluatedProperties": false
     },
     "relation": {
       "title": "RelationColumn",
-      "description": "Related record(s). Single: `cell.v` + `cell.href`. Many: `cell.items` + `cell.more`. `count: true` shows only the number.",
+      "description": "Related record(s). Single: `cell.v` + `cell.href` (the related record's page). Many: `cell.items` + `cell.more`, drawn as chips (`display: \"chips\"`, default) or as comma-separated text (`display: \"text\"`). `count: true` shows only the number in `cell.v`, a link when `cell.href` leads to the related table filtered by this record (D90).",
       "type": "object",
       "allOf": [
         {
@@ -410,6 +413,15 @@
         },
         "modal": {
           "$ref": "common.schema.json#/$defs/formRef"
+        },
+        "display": {
+          "enum": [
+            "chips",
+            "text"
+          ]
+        },
+        "variant": {
+          "$ref": "#/$defs/badgeVariant"
         }
       },
       "unevaluatedProperties": false
@@ -489,7 +501,7 @@
     },
     "stack": {
       "title": "StackColumn",
-      "description": "Several columns rendered in one cell. Child cells are keyed by child name in `rows[].cells`.",
+      "description": "D90: several columns' cells in one cell (`StackColumn`): `columns` top to bottom, or side by side with `asRow`. Each child is a full column whose cell comes from `row.cells[child.name]`; children show no header and the stack sorts by its own `sortable`. A renderer draws `text`, `badge`, `relation`, `media`, `link` and `component` children and skips `actions`, `checkbox`, `drag_handle` and nested `stack` children.",
       "type": "object",
       "required": [
         "columns"
@@ -588,6 +600,17 @@
         }
       },
       "unevaluatedProperties": false
+    },
+    "badgeVariant": {
+      "title": "BadgeVariant",
+      "description": "D90: how a badge or a relation chip is drawn: `soft` (default, tinted background), `solid` (filled), `outline`, `subtle` (text color only) or `dot` (a colored dot before plain text, for statuses). The color is `cell.color` (or an item's `color`), a token; the variant never replaces the text, so meaning never rests on color alone.",
+      "enum": [
+        "soft",
+        "solid",
+        "outline",
+        "subtle",
+        "dot"
+      ]
     }
   }
 }

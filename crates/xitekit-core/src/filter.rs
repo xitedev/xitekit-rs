@@ -161,7 +161,8 @@ pub struct Filter {
     /// `strategy: "custom"`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub nullable: Option<bool>,
-    /// Prefill the create form with this filter's value.
+    /// While applied, every `global` `modal` command of the table loads its form with
+    /// `fill[<name>]` set to the applied value (D80); the form's fill allowlist still applies.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fill_on_create: Option<bool>,
     /// Static options.
@@ -417,7 +418,11 @@ impl Filter {
         self
     }
 
-    /// Prefill the create form with this filter's value.
+    /// While this filter is applied, the table's `global` `modal` commands load their forms
+    /// with `fill[<name>]` set to its value (D80); a field of the same name takes it through the
+    /// form's fill allowlist ([`LoadRequest`](crate::LoadRequest)). Never on a filter over a
+    /// masked, `sensitive` or secret value (D74): the fill carries the value into another
+    /// request.
     #[must_use]
     pub fn fill_on_create(mut self) -> Self {
         self.fill_on_create = Some(true);
@@ -552,6 +557,29 @@ impl Filter {
         }
         self.default_problem()
             .map(|problem| format!("filter `{name}`: `default` {problem} (D36, D68)"))
+    }
+
+    /// Whether the filter takes one value or a list (not a range or `boolean` filter): the
+    /// filters a D90 quick filter or related-table link may set.
+    #[must_use]
+    pub fn takes_one_value(&self) -> bool {
+        self.shape() != FilterShape::Range && self.filter_type != FilterType::Boolean
+    }
+
+    /// Whether the filter takes a list (`filter[name][]=`).
+    #[must_use]
+    pub fn takes_list(&self) -> bool {
+        self.shape() == FilterShape::List
+    }
+
+    /// Whether `key` is a valid value of this filter as the query string would carry it.
+    #[must_use]
+    pub fn accepts(&self, key: &crate::Key) -> bool {
+        let value = match key {
+            crate::Key::Int(int) => int.get().to_string(),
+            crate::Key::Str(text) => text.clone(),
+        };
+        crate::query::accepts_value(self, &value, self.takes_list())
     }
 
     /// D36, machine-checked since D68: a `default` fits the filter. A present `options` list is

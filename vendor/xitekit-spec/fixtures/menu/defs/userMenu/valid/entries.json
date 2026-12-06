@@ -1,0 +1,29 @@
+[
+  {
+    "href": "/profile",
+    "icon": "i-lucide-user",
+    "id": "profile",
+    "title": "Profile",
+    "type": "item"
+  },
+  {
+    "badge": {
+      "text": "2"
+    },
+    "href": "/profile/api-keys",
+    "icon": "i-lucide-key",
+    "id": "api-keys",
+    "title": "API keys",
+    "type": "item"
+  },
+  {
+    "id": "d1",
+    "type": "divider"
+  },
+  {
+    "href": "/help",
+    "id": "help",
+    "title": "Help",
+    "type": "item"
+  }
+]

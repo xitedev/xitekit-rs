@@ -8,9 +8,9 @@ use serde::ser::Error as _;
 use serde::{Deserialize, Serialize, Serializer};
 
 use crate::access::{Gated, Permissions, UnresolvedPermission, visible};
-use crate::column::Column;
+use crate::column::{Column, Decoration};
 use crate::command::{Command, CommandKind, CommandScope};
-use crate::common::{Breadcrumb, Can, FormRef, SchemaVersion, is_endpoint};
+use crate::common::{Breadcrumb, Can, FormRef, Key, LocalHref, SchemaVersion, is_endpoint};
 use crate::filter::Filter;
 use crate::search::SearchSpec;
 use crate::serde_util::wire_enum;
@@ -122,10 +122,15 @@ pub struct Table {
     /// Policy hints.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub can: Option<Can>,
-    /// Create form.
+    /// Create form. Deprecated (D80): renderers show nothing for it; send a `global` `modal`
+    /// command instead (`Command::new(key, CommandScope::Global, CommandKind::Modal)` with
+    /// `.modal(form_ref)`). Removed in the next breaking spec batch.
+    #[deprecated(note = "D80: renderers ignore it; send a modal command instead")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub create_form: Option<FormRef>,
-    /// Edit form.
+    /// Edit form. Deprecated (D80): renderers show nothing for it; send a `row` `modal`
+    /// command instead, which carries the per-row policy (`rows[].buttons`).
+    #[deprecated(note = "D80: renderers ignore it; send a modal command instead")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edit_form: Option<FormRef>,
     /// Columns (at least one).
@@ -231,6 +236,7 @@ impl Pagination {
 
 impl Table {
     /// A table without columns yet. Its endpoint is `/_xk/table/{id}`.
+    #[allow(deprecated)]
     pub fn new(id: impl Into<String>) -> Self {
         let id = id.into();
         Self {
@@ -630,9 +636,19 @@ impl Table {
     /// the raw value).
     pub fn visible_data(&self, data: &TableData) -> Result<TableData, InvalidTableData> {
         let sent = self.sent()?;
+        let quick_filters = self.quick_filters(&sent)?;
         let mut data = data.clone();
         for row in &mut data.rows {
             row.cells.retain(|name, _| sent.columns.contains(name));
+            // D90: click to filter only for a filter the column decorates and the table sends.
+            for (name, cell) in &mut row.cells {
+                if cell.filter.as_ref().is_some_and(|filter| {
+                    !quick_filters.contains(&(name.clone(), filter.name.clone()))
+                        || !self.filter_accepts(&filter.name, &filter.value)
+                }) {
+                    cell.filter = None;
+                }
+            }
             if let Some(name) = row
                 .cells
                 .iter()
@@ -707,10 +723,174 @@ impl Table {
 }
 
 impl Table {
+    /// Whether the declared filter `name` takes `value` (a `cell.filter` value, D90 item 5).
+    fn filter_accepts(&self, name: &str, value: &serde_json::Value) -> bool {
+        let key = match value {
+            serde_json::Value::String(text) => Key::Str(text.clone()),
+            serde_json::Value::Number(number) => match number.as_i64() {
+                Some(int) => Key::from(int),
+                None => return false,
+            },
+            _ => return false,
+        };
+        self.filters
+            .iter()
+            .flatten()
+            .find(|declared| declared.name == name)
+            .is_some_and(|declared| declared.accepts(&key))
+    }
+}
+
+/// Drops the `quick_filter` decorations of an unmasked column (and of its stack children)
+/// that do not name a filter the cells may apply (D90): a decoration never names a filter the
+/// actor is not sent. A masked column keeps its decoration and fails as before.
+fn strip_quick_filters(column: &mut Column, allowed: &BTreeSet<(String, String)>) {
+    if let Some(children) = &mut column.columns {
+        for child in children {
+            strip_quick_filters(child, allowed);
+        }
+    }
+    if column.is_masked() {
+        return;
+    }
+    if let Some(decorations) = &mut column.decorations {
+        decorations.retain(|decoration| match decoration {
+            Decoration::QuickFilter { filter } => {
+                allowed.contains(&(column.name.clone(), filter.clone()))
+            }
+            _ => true,
+        });
+        if decorations.is_empty() {
+            column.decorations = None;
+        }
+    }
+}
+
+impl Table {
+    /// `(cell name, filter name)` pairs a cell may carry as `cell.filter` (D90 item 5): the
+    /// column (or stack child) is visible, not masked, has a `quick_filter` decoration naming
+    /// the filter, and the table sends that filter, which is neither a range nor a `boolean`.
+    fn quick_filters(
+        &self,
+        sent: &Sent,
+    ) -> Result<BTreeSet<(String, String)>, UnresolvedPermission> {
+        let mut pairs = BTreeSet::new();
+        for column in &self.columns {
+            if !column.gate().check()? {
+                continue;
+            }
+            for cell_column in column.cell_columns() {
+                if cell_column.is_masked() {
+                    continue;
+                }
+                for decoration in cell_column.decorations.iter().flatten() {
+                    let Decoration::QuickFilter { filter } = decoration else {
+                        continue;
+                    };
+                    let quick = sent.filters.contains(filter)
+                        && self
+                            .filters
+                            .iter()
+                            .flatten()
+                            .find(|declared| &declared.name == filter)
+                            .is_some_and(Filter::takes_one_value);
+                    if quick {
+                        pairs.insert((cell_column.name.clone(), filter.clone()));
+                    }
+                }
+            }
+        }
+        Ok(pairs)
+    }
+
+    /// The link of a relation counter or a many relation to this related page table, filtered
+    /// by one record (D90 item 4): `page?filter[<filter>]=<key>` (or `filter[<filter>][]=` for
+    /// a list filter), plus the blank `filter[<name>]=` of every other sent filter with a
+    /// `default`, so the page lists what the counter counted. Call it on the related page's
+    /// table as built and authorized for the actor, and only when the actor may open that
+    /// page; the link never depends on whether related rows exist.
+    ///
+    /// `page` is the related page's path, without a query or fragment (`None` otherwise).
+    /// `None` also when the table does not send `filter` to this actor, the filter is a range or
+    /// `boolean` filter, or `key` is not a valid value of it (a select without that option, a
+    /// number filter with a string key).
+    ///
+    /// ```
+    /// use xitekit_core::{Column, Filter, FilterValue, LocalHref, Table};
+    ///
+    /// let orders = Table::new("orders")
+    ///     .endpoint("/_xk/table/orders")
+    ///     .column(Column::text("number"))
+    ///     .filter(Filter::async_select("customer", "customers"))
+    ///     .filter(
+    ///         Filter::select("status")
+    ///             .option("open", "Open")
+    ///             .default_value(FilterValue::Scalar("open".into())),
+    ///     );
+    /// let href = orders
+    ///     .related_href(&LocalHref::new("/orders"), "customer", 42)
+    ///     .unwrap()
+    ///     .unwrap();
+    /// assert_eq!(href.as_str(), "/orders?filter%5Bcustomer%5D=42&filter%5Bstatus%5D=");
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// An unresolved `.can(..)` of a column or filter (call
+    /// [`authorize`](Self::authorize) first).
+    pub fn related_href(
+        &self,
+        page: &LocalHref,
+        filter: &str,
+        key: impl Into<Key>,
+    ) -> Result<Option<LocalHref>, UnresolvedPermission> {
+        let plain_page = crate::common::check_local_href(page.as_str()).is_ok()
+            && !page.as_str().contains(['?', '#']);
+        let sent = self.sent()?;
+        if !plain_page {
+            return Ok(None);
+        }
+        let key = key.into();
+        let Some(target) = self
+            .filters
+            .iter()
+            .flatten()
+            .find(|declared| declared.name == filter && sent.filters.contains(filter))
+        else {
+            return Ok(None);
+        };
+        if !target.takes_one_value() || !target.accepts(&key) {
+            return Ok(None);
+        }
+        let encode = crate::common::encode_uri_component;
+        let value = match &key {
+            Key::Int(int) => int.get().to_string(),
+            Key::Str(text) => text.clone(),
+        };
+        let list = if target.takes_list() { "%5B%5D" } else { "" };
+        let mut query = vec![format!(
+            "filter%5B{}%5D{list}={}",
+            encode(filter),
+            encode(&value)
+        )];
+        for other in self.filters.iter().flatten() {
+            if other.name != filter && other.default.is_some() && sent.filters.contains(&other.name)
+            {
+                query.push(format!("filter%5B{}%5D=", encode(&other.name)));
+            }
+        }
+        Ok(Some(LocalHref::new(format!(
+            "{}?{}",
+            page.as_str(),
+            query.join("&")
+        ))))
+    }
+
     /// The rules a table is checked against when it is serialized (with what the actor is
     /// sent) and read (everything): at least one column, a plain endpoint path, sort keys and
     /// search keys that are names or paths, each listed once, no masked column in `sort` or `search` (§6a.3), and
     /// every SearchSpec key declared.
+    #[allow(deprecated)]
     fn problem(
         &self,
         sent: &Sent,
@@ -741,6 +921,20 @@ impl Table {
             return Some(format!(
                 "table `{id}` has no visible column; `columns` needs at least one"
             ));
+        }
+        // D90 item 2: a cell name names one column, visible or not, stack children included,
+        // so a hidden column's cell cannot ride on a visible stack child of the same name.
+        let mut names = BTreeSet::new();
+        let mut pending: Vec<&Column> = self.columns.iter().collect();
+        while let Some(column) = pending.pop() {
+            if !names.insert(column.name.as_str()) {
+                return Some(format!(
+                    "table `{id}`: column name `{}` is used twice (cell names are unique, \
+                     stack children included)",
+                    column.name
+                ));
+            }
+            pending.extend(column.columns.iter().flatten());
         }
         if !is_endpoint(&self.endpoint) {
             return Some(format!(
@@ -1077,6 +1271,7 @@ impl Table {
 }
 
 impl Serialize for Table {
+    #[allow(deprecated)]
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let sent = self.sent().map_err(S::Error::custom)?;
         let sort = self.sort.clone().map(|mut sort| {
@@ -1122,6 +1317,7 @@ impl Serialize for Table {
         if let Some(key) = self.secret_sort_key(&sent, sort.as_ref()) {
             return Err(S::Error::custom(crate::secret::refused("sort key", &key)));
         }
+        let quick_filters = self.quick_filters(&sent).map_err(S::Error::custom)?;
         // A visible column never names a hidden one in `dependsOnSensitive` (§6a.2), and is
         // `filterable` only while its filter is sent.
         let columns: Vec<Column> = self
@@ -1144,6 +1340,7 @@ impl Serialize for Table {
                 {
                     column.filterable = None;
                 }
+                strip_quick_filters(&mut column, &quick_filters);
                 column
             })
             .collect();
