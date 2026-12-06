@@ -19,9 +19,12 @@
 //! `href` is checked when the trail is built, so a definition that pushes an external URL fails
 //! there, not later at render time.
 //!
-//! Parameters are typed: a definition declares the type it takes (`&Category`, `&()`, a tuple,
-//! or [`RouteParams`] for the matched route's parameters), and a call with another type is a
-//! [`BreadcrumbError::Params`], not a panic. Laravel resolves `$category` from the container;
+//! Parameters are typed: a definition declares the type it takes (`&Category`, `&()`, an owned
+//! tuple such as `&(i64, String)` for several PHP parameters, or [`RouteParams`] for the matched
+//! route's parameters), and a call with another type is a [`BreadcrumbError::Params`] naming
+//! both types, not a panic. The type must be `'static` and match exactly: `&5` is an `i32`,
+//! not an `i64`; pass `&5_i64`. A PHP arrow function becomes a block closure:
+//! `|trail, _: &()| { trail.push("Home", "/"); }`. Laravel resolves `$category` from the container;
 //! here the handler passes what it has already loaded and authorized, so a crumb never shows a
 //! record the actor may not see.
 //!
@@ -70,11 +73,23 @@ use std::sync::Arc;
 use crate::common::{Breadcrumb, LocalHref, check_local_href};
 use crate::layout::PageChrome;
 
-/// The most nested `parent` calls one trail may make.
+/// The most definitions one trail may have on its stack at once, the one generated included
+/// (so 31 nested `parent` calls).
 pub const MAX_BREADCRUMB_DEPTH: usize = 32;
 
-type Definition =
-    Arc<dyn Fn(&mut Trail<'_>, &dyn Any) -> Result<(), BreadcrumbError> + Send + Sync>;
+/// The most crumbs one trail may hold.
+pub const MAX_BREADCRUMBS: usize = 64;
+
+/// The most definitions one trail may call in all (a definition with several parents per level
+/// would otherwise grow exponentially below the depth limit).
+pub const MAX_BREADCRUMB_CALLS: usize = 256;
+
+/// The most characters of a crumb's title (`common.schema.json#/$defs/plainText`).
+pub const MAX_BREADCRUMB_TITLE: usize = 4000;
+
+type Definition = Arc<
+    dyn Fn(&mut Trail<'_>, &dyn Any, &'static str) -> Result<(), BreadcrumbError> + Send + Sync,
+>;
 
 /// Named breadcrumb definitions. Build it once at start-up (an application keeps it in its
 /// container) and generate a trail per request. Cloning is cheap.
@@ -115,12 +130,13 @@ impl Breadcrumbs {
     {
         let name = name.into();
         let owner = name.clone();
-        let definition: Definition = Arc::new(move |trail, params| {
+        let definition: Definition = Arc::new(move |trail, params, got| {
             let params = params
                 .downcast_ref::<P>()
                 .ok_or_else(|| BreadcrumbError::Params {
                     name: owner.clone(),
                     expected: type_name::<P>(),
+                    got,
                 })?;
             definition(trail, params);
             Ok(())
@@ -156,6 +172,7 @@ impl Breadcrumbs {
             registry: self,
             crumbs: Vec::new(),
             stack: Vec::new(),
+            calls: 0,
             error: None,
         };
         trail.call(name, params);
@@ -200,6 +217,7 @@ pub struct Trail<'a> {
     registry: &'a Breadcrumbs,
     crumbs: Vec<Breadcrumb>,
     stack: Vec<String>,
+    calls: usize,
     error: Option<BreadcrumbError>,
 }
 
@@ -245,6 +263,12 @@ impl Trail<'_> {
         let name = self.stack.last().cloned().unwrap_or_default();
         if crumb.title.trim().is_empty() {
             self.error = Some(BreadcrumbError::EmptyTitle { name });
+        } else if crumb.title.chars().count() > MAX_BREADCRUMB_TITLE
+            || crumb.title.chars().any(char::is_control)
+        {
+            self.error = Some(BreadcrumbError::Title { name });
+        } else if self.crumbs.len() >= MAX_BREADCRUMBS {
+            self.error = Some(BreadcrumbError::TooMany(name));
         } else if let Some(href) = &crumb.href
             && let Err(error) = check_local_href(href)
         {
@@ -267,12 +291,17 @@ impl Trail<'_> {
             self.error = Some(BreadcrumbError::TooDeep(name.to_owned()));
             return;
         }
+        self.calls += 1;
+        if self.calls > MAX_BREADCRUMB_CALLS {
+            self.error = Some(BreadcrumbError::TooMany(name.to_owned()));
+            return;
+        }
         let Some(definition) = self.registry.definitions.get(name).cloned() else {
             self.error = Some(BreadcrumbError::Undefined(name.to_owned()));
             return;
         };
         self.stack.push(name.to_owned());
-        if let Err(error) = definition(self, params) {
+        if let Err(error) = definition(self, params, type_name::<P>()) {
             self.error.get_or_insert(error);
         }
         self.stack.pop();
@@ -292,10 +321,22 @@ impl RouteParams {
         Self::default()
     }
 
-    /// The parameter `name`, as it appeared in the URL (decoded).
+    /// The parameter `name`, decoded: for titles and lookups, never pasted into an `href`
+    /// (a decoded `/`, `?`, `#` or non-ASCII letter would change or break the link).
     #[must_use]
     pub fn get(&self, name: &str) -> Option<&str> {
         self.0.get(name).map(String::as_str)
+    }
+
+    /// The parameter `name` percent-encoded as one path segment, for an `href`
+    /// ([`crate::path_segment`]). `None` when it is absent, empty, `.` or `..`, or holds a `/`
+    /// or `\\`, which a `localHref` never carries encoded (D68): push the crumb without a link
+    /// then.
+    #[must_use]
+    pub fn segment(&self, name: &str) -> Option<String> {
+        self.get(name)
+            .filter(|value| !value.contains(['/', '\\']))
+            .and_then(crate::path_segment)
     }
 
     /// Add or replace a parameter.
@@ -328,10 +369,20 @@ pub enum BreadcrumbError {
         name: String,
         /// The type it takes.
         expected: &'static str,
+        /// The type it was given.
+        got: &'static str,
     },
     /// More than [`MAX_BREADCRUMB_DEPTH`] nested parents, at this definition: a loop
     /// (`a` > `b` > `a`), or a tree deeper than the limit.
     TooDeep(String),
+    /// More than [`MAX_BREADCRUMBS`] crumbs or [`MAX_BREADCRUMB_CALLS`] definition calls, at
+    /// this definition.
+    TooMany(String),
+    /// A crumb title with a control character or over [`MAX_BREADCRUMB_TITLE`] characters.
+    Title {
+        /// The definition.
+        name: String,
+    },
     /// A crumb with an empty title, pushed by this definition.
     EmptyTitle {
         /// The definition.
@@ -352,12 +403,24 @@ impl fmt::Display for BreadcrumbError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Undefined(name) => write!(f, "breadcrumbs `{name}` are not defined"),
-            Self::Params { name, expected } => {
-                write!(
-                    f,
-                    "breadcrumbs `{name}` take parameters of type `{expected}`"
-                )
-            }
+            Self::Params {
+                name,
+                expected,
+                got,
+            } => write!(
+                f,
+                "breadcrumbs `{name}` take parameters of type `{expected}`, not `{got}`"
+            ),
+            Self::TooMany(name) => write!(
+                f,
+                "breadcrumbs `{name}`: more than {MAX_BREADCRUMBS} crumbs or \
+                 {MAX_BREADCRUMB_CALLS} definition calls"
+            ),
+            Self::Title { name } => write!(
+                f,
+                "breadcrumbs `{name}` push a title with a control character or over \
+                 {MAX_BREADCRUMB_TITLE} characters"
+            ),
             Self::TooDeep(name) => write!(
                 f,
                 "breadcrumbs `{name}` are nested deeper than {MAX_BREADCRUMB_DEPTH} parents"

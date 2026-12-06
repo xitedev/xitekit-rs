@@ -29,9 +29,11 @@ fn registry() -> Breadcrumbs {
         })
         .define("tag", |trail, params: &RouteParams| {
             let tag = params.get("tag").unwrap_or("?");
-            trail
-                .parent("blog", &())
-                .push(format!("#{tag}"), format!("/blog/tags/{tag}"));
+            trail.parent("blog", &());
+            match params.segment("tag") {
+                Some(segment) => trail.push(format!("#{tag}"), format!("/blog/tags/{segment}")),
+                None => trail.push_title(format!("#{tag}")),
+            };
         });
     breadcrumbs
 }
@@ -116,6 +118,7 @@ fn errors_name_the_broken_definition() {
         Err(BreadcrumbError::Params {
             name: "post".into(),
             expected: std::any::type_name::<Post>(),
+            got: "()",
         })
     );
     assert!(matches!(
@@ -205,4 +208,61 @@ fn a_definition_may_be_its_own_parent() {
             Breadcrumb::link("brakes", "/c/brakes"),
         ]
     );
+}
+
+#[test]
+fn route_segments_are_encoded_for_links() {
+    let params = RouteParams::new().with("tag", "b c?#ü");
+    assert_eq!(params.get("tag"), Some("b c?#ü"));
+    assert_eq!(params.segment("tag").as_deref(), Some("b%20c%3F%23%C3%BC"));
+    assert_eq!(
+        registry().generate("tag", &params).unwrap().last(),
+        Some(&Breadcrumb::link("#b c?#ü", "/blog/tags/b%20c%3F%23%C3%BC"))
+    );
+    // A slash, a backslash or a dot segment never becomes a link segment.
+    for value in ["a/b", "a\\b", "..", "."] {
+        assert_eq!(
+            RouteParams::new().with("tag", value).segment("tag"),
+            None,
+            "{value}"
+        );
+    }
+}
+
+#[test]
+fn work_and_titles_are_bounded() {
+    let mut breadcrumbs = Breadcrumbs::new();
+    breadcrumbs
+        .define("fan", |trail, depth: &u32| {
+            if *depth < 20 {
+                trail
+                    .parent("fan", &(depth + 1))
+                    .parent("fan", &(depth + 1));
+            }
+        })
+        .define("wide", |trail, _: &()| {
+            for n in 0..=xitekit_core::MAX_BREADCRUMBS {
+                trail.push(format!("{n}"), format!("/n/{n}"));
+            }
+        })
+        .define("control", |trail, _: &()| {
+            trail.push_title("a\u{1b}[31mb");
+        })
+        .define("long", |trail, _: &()| {
+            trail.push_title("x".repeat(xitekit_core::MAX_BREADCRUMB_TITLE + 1));
+        });
+    assert!(matches!(
+        breadcrumbs.generate("fan", &0_u32),
+        Err(BreadcrumbError::TooMany(_))
+    ));
+    assert!(matches!(
+        breadcrumbs.generate("wide", &()),
+        Err(BreadcrumbError::TooMany(_))
+    ));
+    for name in ["control", "long"] {
+        assert!(matches!(
+            breadcrumbs.generate(name, &()),
+            Err(BreadcrumbError::Title { .. })
+        ));
+    }
 }

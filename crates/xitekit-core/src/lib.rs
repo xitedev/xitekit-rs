@@ -80,7 +80,10 @@ mod upload;
 mod validate;
 
 pub use access::{Permissions, UnresolvedPermission};
-pub use breadcrumbs::{BreadcrumbError, Breadcrumbs, MAX_BREADCRUMB_DEPTH, RouteParams, Trail};
+pub use breadcrumbs::{
+    BreadcrumbError, Breadcrumbs, MAX_BREADCRUMB_CALLS, MAX_BREADCRUMB_DEPTH, MAX_BREADCRUMB_TITLE,
+    MAX_BREADCRUMBS, RouteParams, Trail,
+};
 pub use column::{
     Column, ColumnCount, ColumnType, Decoration, DecorationPosition, LinkAppearance, MediaDisplay,
     TextFormat, TextFormatOptions,

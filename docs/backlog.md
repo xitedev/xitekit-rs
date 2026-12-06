@@ -86,7 +86,7 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-12 | Adapter features `spatie-translatable` and `spatie-tags` | P2 | RS-10 | Done (XIT-133, XIT-134; sluggable needs no bridge) |
 | RS-13 | Repin 0.6.0-alpha.2: D70 live validation with `key`, D71 translatable values per type | P1 | Spec 0.6.0-alpha.2 (XIT-138) | Done (XIT-141) |
 | RS-14 | Secure builder defaults: secrets never in props, history encryption, security headers | P0 | None (renderer side done in vue XIT-150) | Done (XIT-154) |
-| RS-15 | Breadcrumbs registry in the style of PHP `tabuna/breadcrumbs` | P1 | None | In progress (XIT-155) |
+| RS-15 | Breadcrumbs registry in the style of PHP `tabuna/breadcrumbs` | P1 | None | Done (XIT-155) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.
 
@@ -500,7 +500,7 @@ migrates onto xitekit gets them without extra work.
 
 - **Priority:** P1. **Dependencies:** none (output is the existing spec `Breadcrumb`, D68
   `localHref`).
-- **Status:** In progress (XIT-155).
+- **Status:** Done (XIT-155).
 
 ### Context
 
@@ -527,9 +527,14 @@ translating definitions line by line.
   protocol-relative or dot-segment link reaches a page.
 - Parameters come from the handler (records it already loaded and authorized), so a crumb
   never names a record the actor may not see; `RouteParams` values are untrusted input.
-- The depth limit bounds work per request, whatever the definitions do.
+- Work per request is bounded: depth (`MAX_BREADCRUMB_DEPTH`), crumbs (`MAX_BREADCRUMBS`) and
+  definition calls (`MAX_BREADCRUMB_CALLS`); titles have no control characters and at most
+  4000 characters.
+- `RouteParams::segment` encodes a route value for a link and refuses `/`, `\` and dot
+  segments; `get` is for titles only.
 
-### Not in scope
+### `current()`
 
-- `Breadcrumbs::current()` by route name: laravel-rust 0.2 routes have no names; handlers pass
-  the definition name. Revisit if the framework adds named routes.
+laravel-rust 0.2 routes have no names, so the adapter's `current_breadcrumbs(&breadcrumbs,
+&request)` takes the definition named after the matched route's URI pattern and passes
+`route_params`. Handlers may still name the definition themselves.

@@ -38,7 +38,7 @@
 //! - [`local_page_urls`] (with [`page_url`]) encodes the page `url` into a same-origin
 //!   `localHref` where it can, and [`CheckPageUrl`] answers `404` instead of a xitekit page
 //!   whose `url` still is not one (`docs/laravel-rust-gaps.md`, gap 12).
-//! - [`route_params`] feeds route-bound `xitekit_core::Breadcrumbs` definitions (XIT-155).
+//! - [`route_params`] and [`current_breadcrumbs`] feed route-bound `xitekit_core::Breadcrumbs` definitions (XIT-155).
 //! - [`SecurityHeaders`] (CSP nonce, `no-store`, framing, HSTS) and [`signed_out`] (clear
 //!   history after sign-out); [`render`] encrypts pages in the history (XIT-154).
 //! - [`WithoutRememberTokens`] lets users without a remember token log out
@@ -129,12 +129,40 @@ use xitekit_core::{LocalHref, Page, SharedProps, ValidationError, check_local_hr
 /// (`xitekit_core::Breadcrumbs`, XIT-155), as PHP's `tabuna/breadcrumbs` resolves them. Empty
 /// before routing. The values are as the router matched them: untrusted input, which a
 /// definition parses and checks like any other.
+///
+/// A name that is both a domain and a path parameter keeps the first (the domain's), as
+/// `Request::route` does. Use [`RouteParams::segment`](xitekit_core::RouteParams::segment) to
+/// put a value into an `href`.
 #[must_use]
 pub fn route_params(request: &Request) -> xitekit_core::RouteParams {
-    request
-        .current_route()
-        .map(|route| route.params().iter().cloned().collect())
-        .unwrap_or_default()
+    let mut params = xitekit_core::RouteParams::new();
+    if let Some(route) = request.current_route() {
+        for (name, value) in route.params() {
+            if params.get(name).is_none() {
+                params = params.with(name.clone(), value.clone());
+            }
+        }
+    }
+    params
+}
+
+/// The trail of the current page by its route, as PHP's `Breadcrumbs::current()`
+/// (XIT-155): laravel-rust routes have no names, so the definition is the one named after the
+/// matched route's URI pattern (`"/tags/{tag}"`), and it gets [`route_params`]. Empty, as in
+/// PHP, before routing or when no definition has that name. The last crumb is unlinked
+/// ([`Breadcrumbs::trail`](xitekit_core::Breadcrumbs::trail)).
+///
+/// # Errors
+///
+/// As [`Breadcrumbs::generate`](xitekit_core::Breadcrumbs::generate).
+pub fn current_breadcrumbs(
+    breadcrumbs: &xitekit_core::Breadcrumbs,
+    request: &Request,
+) -> Result<Vec<xitekit_core::Breadcrumb>, xitekit_core::BreadcrumbError> {
+    match request.current_route().map(|route| route.uri()) {
+        Some(uri) if breadcrumbs.has(uri) => breadcrumbs.trail(uri, &route_params(request)),
+        _ => Ok(Vec::new()),
+    }
 }
 
 /// Name of the shared prop that carries [`SharedProps`].

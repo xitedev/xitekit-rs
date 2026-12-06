@@ -1426,32 +1426,63 @@ async fn filter_options_checks_the_header_and_the_name_itself() {
 
 async fn tag_crumbs(request: Request) -> laravel::Result<Json<Value>> {
     let mut breadcrumbs = xitekit_core::Breadcrumbs::new();
-    breadcrumbs.define("tag", |trail, params: &xitekit_core::RouteParams| {
-        let tag = params.get("tag").unwrap_or_default();
-        trail
-            .push("Tags", "/tags")
-            .push(tag, format!("/tags/{tag}"));
-    });
-    let params = xitekit_laravel_rust::route_params(&request);
-    Ok(Json(serde_json::to_value(
-        breadcrumbs.trail("tag", &params)?,
-    )?))
+    breadcrumbs
+        .define("tags", |trail, _: &()| {
+            trail.push("Tags", "/tags");
+        })
+        // Named after the route's URI pattern (group prefix included), for
+        // `current_breadcrumbs`.
+        .define(
+            "/api/tags/{tag}",
+            |trail, params: &xitekit_core::RouteParams| {
+                trail.parent("tags", &());
+                let title = format!("#{}", params.get("tag").unwrap_or_default());
+                match params.segment("tag") {
+                    Some(segment) => trail.push(title, format!("/tags/{segment}")),
+                    None => trail.push_title(title),
+                };
+            },
+        );
+    let current = xitekit_laravel_rust::current_breadcrumbs(&breadcrumbs, &request)?;
+    let generated = breadcrumbs.generate(
+        "/api/tags/{tag}",
+        &xitekit_laravel_rust::route_params(&request),
+    )?;
+    Ok(Json(json!({"current": current, "generated": generated})))
 }
 
-/// XIT-155: route-bound breadcrumbs read the matched route's parameters by name.
+/// XIT-155: route-bound breadcrumbs read the matched route's parameters by name; values go
+/// into links percent-encoded, so a decoded `/` or a non-ASCII tag keeps one segment.
 #[laravel::test]
 async fn breadcrumbs_read_route_parameters() {
     let app = test_app(
         |_| {},
         |route| {
             route.get("/tags/{tag}", tag_crumbs);
+            route.get("/other", tag_crumbs);
         },
     );
     app.get("/api/tags/rust")
         .await
         .assert_ok()
-        .assert_exact_json(json!([
-            {"title": "Tags", "href": "/tags"},
-            {"title": "rust"}
-        ]));
+        .assert_exact_json(json!({
+            "current": [{"title": "Tags", "href": "/tags"}, {"title": "#rust"}],
+            "generated": [{"title": "Tags", "href": "/tags"}, {"title": "#rust", "href": "/tags/rust"}]
+        }));
+    let page = app
+        .get("/api/tags/%D0%B7%D0%B0%D0%BF%D1%87%D0%B0%D1%81%D1%82%D0%B8")
+        .await;
+    page.assert_ok();
+    assert_eq!(
+        page.json()["generated"][1],
+        json!({"title": "#запчасти", "href": "/tags/%D0%B7%D0%B0%D0%BF%D1%87%D0%B0%D1%81%D1%82%D0%B8"})
+    );
+    // A decoded `/` never becomes a link segment: the crumb has no link.
+    let slash = app.get("/api/tags/a%2Fb").await;
+    slash.assert_ok();
+    assert_eq!(slash.json()["generated"][1], json!({"title": "#a/b"}));
+    // No definition for this route: empty, as in PHP.
+    let other = app.get("/api/other").await;
+    other.assert_ok();
+    assert_eq!(other.json()["current"], json!([]));
 }
