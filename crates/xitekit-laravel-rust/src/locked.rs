@@ -272,6 +272,7 @@ pub fn revoke_locked_states(request: &Request) -> laravel::Result<()> {
     session.forget(SESSION_KEY);
     crate::upload::end_login(session);
     crate::parent::end_login(session);
+    crate::realtime::end_login(session);
     Ok(())
 }
 

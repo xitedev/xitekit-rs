@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Added: D82 realtime helpers (XIT-188, RS-25)
+
+- `broadcast_run_progress`, `broadcast_notifications_changed` (payload `{}`),
+  `notification_channel`, `is_channel_actor`.
+- `bind_run`, `authorize_run_channel` (login session that started the run plus the
+  application's re-check), `authorize_notifications_channel` (own actor, signed-in login
+  session); `revoke_locked_states` forgets bound runs.
+
 ### Added: spec 0.6.0-alpha.10 to 0.6.0-alpha.12 builders (XIT-186, RS-24, D79–D90)
 
 - Repinned to spec `0.6.0-alpha.12` (`1e2c542`); `SPEC_VERSION` follows.
