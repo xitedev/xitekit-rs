@@ -771,19 +771,31 @@ What exists and must be reused, not duplicated:
      `description_with(..)`; optional `icon_with`, `color_with`, `disabled_when(|row| bool)`.
      A null or empty label falls back to the value as text; a label or description is cut at
      255 characters.
-   - `search(columns)` with a strategy per column: `contains` (default), `prefix`, `exact`
-     (codes and ids; for an `Int` column a term that does not parse matches nothing). Columns
-     are OR-ed; the term comes only from `OptionsRequest::search`. Optional
+   - **Search follows the spec's SearchSpec** (`search.schema.json`, `hybrid` mode subset),
+     built from the field's `Field::search` when it has one, else from `search(..)` on the
+     builder: the term is tokenized on White_Space, every token must match (AND), columns are
+     OR-ed; `fields` use the per-field strategy `like` (default) or `prefix`, `exact` columns
+     compare with `=` (for an `Int` column a token that does not parse matches nothing);
+     `LIKE ? ESCAPE '\'` with `%`, `_` and `\` literal; case-insensitive with `LOWER` on both
+     sides as `docs/decisions.md` requires per driver (record what the sqlite tests can show).
+     A term shorter than `minLength` adds no constraint (spec). `strict`, `exact` mode,
+     `relations`, `splitByComma`, `keyExact`, normalizers and `search[key]=` are a follow-up;
+     listed under Spec check. The term comes only from `OptionsRequest::search`. Optional
      `search_with(|query, term| query)` for a custom condition built from bound values.
-     `min_search(n)`: a shorter non-empty term answers empty items, whatever the client's
-     `min_input_length`. Full-text search is a follow-up (needs PostgreSQL or MySQL tests).
-   - `order(column, direction)`, repeatable, default the label; the value column is always
-     appended as the tie-breaker. Order columns must be non-null (or wrapped in `coalesce`).
+   - `min_search(n)`: a server guard distinct from `minLength`: a non-empty term shorter than
+     `n` answers empty items, whatever the client's `min_input_length`.
+   - `order(column, direction)`, repeatable; the default is the `label(column)` column, or the
+     value when only `label_with` is set. The value column is always appended as the
+     tie-breaker.
    - `depends_on(name, |query, value| Option<Query>)`: maps one `dependsOn` value (read with
      `OptionsRequest::value` / `list` / `flag`) to a condition; `None` means the value is
      rejected and the answer is empty items (D58). A missing or empty value also answers empty
      items unless the dependency is marked `.optional()` (then no condition). Names the field
-     does not depend on are ignored.
+     does not depend on are ignored. The dependency value is a client key, so it must be
+     scoped too: `depends_on_scoped(name, column, parent_scope)` is the default form, with
+     the condition `column IN (parent_scope().filter(value = ?).select(value))`, so a foreign
+     parent id gives empty items even on an `unscoped` or wider child table. The free-form
+     closure is for values that are not keys (a flag, an enum) and is documented as such.
    - `exclude(values)`: values never offered (the record being edited, so it cannot pick
      itself). The values come from the server (a `Reached` record), never from the options
      request. `exclude` does not affect labels: a stored value that is excluded still gets its
@@ -794,9 +806,13 @@ What exists and must be reused, not duplicated:
      check applies to label, description, search and order columns, with an explicit opt-out
      as in the core.
 2. **Paging.** The cursor is an **offset** into the ordered sequence, written as a decimal
-   string (short, carries no row data, no scope, no tenant id). A cursor that is malformed,
-   negative or above `MAX_OPTIONS_OFFSET` (proposal 5000) is the first page (D42); at that cap
-   `hasMore` is `false`. Every page queries at most `limit + 1` rows to decide `hasMore`. The
+   string matching `^(0|[1-9][0-9]{0,5})$` (short, carries no row data, no scope, no tenant
+   id). Anything else, or a value above `MAX_OPTIONS_OFFSET` (proposal 5000), is the first
+   page (D42). Every page reads at most `limit + 1` rows to decide `hasMore`; the next cursor
+   is `offset + rows read` (the limit, not the items emitted, since skipped rows still count).
+   If that next offset would pass `MAX_OPTIONS_OFFSET`, the answer is `hasMore: false,
+   cursor: null`, so the server never issues a cursor it would read as the first page. Rows
+   past the cap are reachable only by search; the docs say so. The
    offset is applied inside the scoped query, so a forged or replayed cursor (another actor,
    another search, other dependency values) only moves the position within the actor's own
    rows. The offset strictly increases, so a changed table between pages can repeat or skip a
@@ -804,7 +820,10 @@ What exists and must be reused, not duplicated:
    `cursor_paginate` re-reads the raw request `cursor` when given `None`, puts the order values
    in clear base64 (leaking columns that are not sent) and overflows 512 characters on long
    labels.
-3. **Trees: nested set only in this task.** `tree(NestedSet { lft, rgt, scope: [columns] })`.
+3. **Trees: nested set only in this task.** `tree(NestedSet { table, lft, rgt, scope:
+   [columns] })`; `table` names the table for the aliased copies (or the model type gives it).
+   Tree scope columns must be non-null (the test helper checks the schema or a sample), since
+   "same tree" compares with `=`.
    An adjacency list (`parent_id`) needs a recursive CTE that laravel-rust 0.2 does not build,
    or a bounded in-memory tree; it is a follow-up task (with cycle handling).
    - The field must be built with `tree: true`; a test helper asserts that a tree source sits
@@ -822,7 +841,11 @@ What exists and must be reused, not duplicated:
      stored depth instead, documented as wrong for scopes that start inside a tree. Depth is
      clamped at `MAX_TREE_DEPTH` (proposal 32), never used to drop rows.
    - **Match.** A row matches when it passes the search, every `depends_on` condition and
-     `exclude`. Without a search, every row passes the search.
+     `exclude`. Without a search, every row passes the search. The match set is built once on
+     the plain table, `M = scoped + search + depends_on + exclude`, and every subquery uses
+     `d.value IN (M.select(value))`, never the closures against an aliased copy (a qualified
+     column in a closure would bind to the outer row). The same set gives each row's "is
+     itself a match" flag.
    - **Search on a tree.** The answer is the pre-order sequence of in-scope rows that match
      **or** have a matching in-scope descendant (an `EXISTS` on an aliased copy with
      `lft BETWEEN row.lft AND row.rgt`). Paging is over that one sequence, so with an unchanged
@@ -868,6 +891,10 @@ Nothing blocks this task; the wire already has `tree` on `async_select`, `depth`
 options and `disabled`. Gaps to raise with the spec owner, not to fix here:
 - The order of tree options is not stated. This task sends pre-order with `depth`, which is
   what the renderer draws. Proposal: say so in the options contract.
+- Search: this task implements the `hybrid` subset of SearchSpec (tokens, `like` / `prefix`,
+  `exact` columns, `minLength`); `strict`, `exact` mode, `relations`, `splitByComma`,
+  `keyExact`, normalizers and `search[key]=` on options are a follow-up. A field whose
+  SearchSpec uses them is refused by the test helper until then.
 - There is no way to mark a context ancestor as "not a match" other than `disabled`. Proposal
   (additive, optional): an option flag such as `context: true` that a renderer may style.
 - The contract does not say that a value is sent at most once across the pages of one search.
@@ -892,7 +919,7 @@ options and `disabled`. Gaps to raise with the spec owner, not to fix here:
   `MAX_SELECTED`, cursor ≤ 512 and short by construction. Document the indexes and that the
   options route sits behind the application's throttle (D50 `429` shape).
 - **No oracle.** An out-of-scope value or dependency answers exactly as one that names nothing
-  (empty items; no label). The cursor holds no row data. Document that a searchable column the
+  (empty items; no label); key dependencies go through `depends_on_scoped`. The cursor holds no row data. Document that a searchable column the
   actor cannot see (an email, a note) is a value oracle and must not be a search column for
   such actors; secret-looking search and order columns are refused without the opt-out.
 - **Only declared data leaves.** The answer carries only value, label, description, disabled,
@@ -907,19 +934,25 @@ options and `disabled`. Gaps to raise with the spec owner, not to fix here:
   unchanged.
 - Tests (sqlite in the adapter tests, as the spatie bridges do):
   - builder: bad identifiers and secret-looking columns refused; `unscoped` path;
-  - flat search per strategy, `%` and `_` in the term are literal, `min_search`, an `Int`
-    `exact` search with a non-numeric term;
+  - flat search: tokens ANDed, `like` / `prefix` / `exact`, `%`, `_` and `\` literal,
+    case-insensitive (ASCII on sqlite; Cyrillic where the driver allows), `minLength` adds no
+    constraint, `min_search` answers empty, an `Int` `exact` search with a non-numeric token,
+    a SearchSpec from `Field::search`;
   - value typing: wrong-type values dropped before the query, same JSON type in options and
     labels; null or empty label; non-unique value column documented and caught by a debug
     assertion or a test helper;
   - paging: stable order with ties, last page of exactly `limit` rows has `hasMore: false`,
     malformed / huge / replayed cursors (another actor, search or dependency) stay in scope
-    without error, a row deleted between pages causes no loop;
+    without error, a row deleted between pages causes no loop, the last page before
+    `MAX_OPTIONS_OFFSET` answers `hasMore: false, cursor: null`;
   - `depends_on`: rejected, missing and empty values answer empty items; `.optional()`;
+    `depends_on_scoped` with a scoped parent and an `unscoped` child: a foreign parent id
+    answers empty items;
   - labels: `multiple` in value order, duplicates once, foreign and missing values unlabelled,
     `depends_on` / `exclude` / search not applied;
   - nested set: pre-order, multi-tree table, in-scope depth with a scope hole, search with
-    ancestors sent once across pages, `limit` counts ancestors, ancestors failing
+    ancestors sent once across pages, `limit` counts ancestors, a qualified search column and a
+    `search_with` closure on a tree, ancestors failing
     `depends_on` disabled, `exclude_subtree`, `label_path`, `ancestors(Context::Disabled)`,
     depth clamp;
   - the test helper refuses a tree source on a non-tree field or a filter, and a `dependsOn`
@@ -932,7 +965,7 @@ options and `disabled`. Gaps to raise with the spec owner, not to fix here:
 
 - Adjacency-list trees (`parent_id`): bounded in-memory tree or raw recursive CTE, cycle
   handling.
-- Full-text search strategy with PostgreSQL / MySQL tests.
+- Full-text search strategy with PostgreSQL / MySQL tests; the rest of SearchSpec on options.
 - Tree filters matching descendants.
 
 ### Separately in downstream apps (not this repository)
