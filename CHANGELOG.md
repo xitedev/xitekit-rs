@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+### Added: idle-session window (XIT-184, RS-23, D78 item 7)
+
+- `IdleTimeout::new(window)` (`.login_page(..)`, `.passive_paths(..)`, `.keep_remember_me()`): `web` group middleware
+  that keeps a last-activity mark (`IDLE_SESSION_KEY`) in the session, moved by every active
+  request of a signed-in session, and signs the session out once it is older than the window:
+  `401` `errorBody` for plain-JSON calls, the `signed_out` full load for Inertia visits, a
+  redirect for documents. Only this session ends; remember-me cookies are removed unless kept.
+- Passive requests never move the mark and cannot start one (a remember-me sign-in on a passive
+  request gets `401`): paths listed in `passive_paths` (decided before the route runs, every
+  answer included), and as a backstop answers of the `Passive` route middleware and of
+  `chart_answer`. With `IdleTimeout` installed and refreshed chart URLs listed, a refreshed chart
+  never extends the idle window (gap 19 worked around). Opt-in: the demo does not install it.
+- Limits (documented): a remember-me cookie outlives a session that expires on its own, and is
+  not rotated on an idle sign-out; Inertia polling counts as activity unless its path is passive.
+- `docs/laravel-rust-gaps.md` gap 19: upstream request (not filed) for a route opt-out of the
+  session write-back and a public `USER_ID_KEY`.
+
 ### Added: detail page blocks (XIT-169, D77)
 
 - `Detail::block(..)` / `blocks(..)`: the D77 layout, typed blocks in display order on the
@@ -71,7 +88,7 @@
   `Cache-Control: private, max-age` and `Vary: Cookie`.
 - Demo: a bar chart for everyone and a live price chart behind `admin.items.manage`; tests for
   absence without access and 403/401 on every refresh.
-- Known gap: laravel-rust extends the session on every request, so a chart refresh keeps an
+- Known gap (closed by XIT-184, `IdleTimeout`): laravel-rust extends the session on every request, so a chart refresh keeps an
   idle session alive (gap 19, RS-23).
 
 ### Added: two-factor flows in the adapter (XIT-171, part 2)

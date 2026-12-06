@@ -92,9 +92,9 @@ const SESSION_DEAD_CHALLENGE: &str = "_xk_2fa.expired";
 const SESSION_SETUP: &str = "_xk_2fa.setup";
 const SESSION_VERSION: &str = "_xk_2fa.version";
 const DEVICE_COOKIE: &str = "xk_2fa_device";
-const REMEMBER_COOKIE: &str = "xk_2fa_remember";
+pub(crate) const REMEMBER_COOKIE: &str = "xk_2fa_remember";
 /// The session guard's remember-me cookie (laravel-rust's `web` guard).
-const REMEMBER_WEB_COOKIE: &str = "remember_web";
+pub(crate) const REMEMBER_WEB_COOKIE: &str = "remember_web";
 
 // ---------------------------------------------------------------------------------------------
 // Primitives

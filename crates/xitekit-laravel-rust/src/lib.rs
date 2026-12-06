@@ -89,6 +89,7 @@ use serde_json::Value;
 
 mod answer;
 mod button;
+mod idle;
 mod locked;
 #[cfg(feature = "model-options")]
 pub mod options;
@@ -110,6 +111,7 @@ pub use answer::{
     Answer, CONFLICT_MESSAGE, command_answer, form_answer, save_answer, save_conflict, save_lock,
 };
 pub use button::{Button, button_request, detail_button_request};
+pub use idle::{IDLE_SESSION_KEY, IdleTimeout, Passive};
 pub use locked::{
     LOCKED_STATE_GRACE, LOCKED_STATE_MESSAGE, LOCKED_STATE_TTL, LockScope, LockedStateCheck,
     MAX_LOCKED_STATES, MAX_LOCKED_STATES_PER_SCOPE, check_locked_state, issue_locked_state,
@@ -464,6 +466,9 @@ pub fn table_widget_query_sorted(
 /// The handler re-checks the widget's ability and scope on every request, refreshes included,
 /// before it computes the figures: a URL on the wire is not a grant (D78 item 8).
 ///
+/// The answer is [passive](Passive): it never moves the idle window of [`IdleTimeout`]
+/// (D78 item 7), so an unattended tab that refreshes the chart does not keep its session alive.
+///
 /// ```no_run
 /// use std::time::Duration;
 ///
@@ -505,6 +510,7 @@ pub fn chart_answer(
             laravel::http::HeaderValue::from_static("Cookie"),
         );
     }
+    idle::mark_passive(&mut response);
     Ok(response)
 }
 
