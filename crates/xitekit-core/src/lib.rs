@@ -1,5 +1,5 @@
 //! Serde types and fluent builders for the [xitekit](https://github.com/xitedev/xitekit-spec)
-//! JSON contract, pinned to spec `0.6.0-alpha.7` at commit `fcccae4` on the spec's `main`
+//! JSON contract, pinned to spec `0.6.0-alpha.9` at commit `3f78b3c` on the spec's `main`
 //! (see `spec.lock`).
 //!
 //! The crate has no web-framework dependency. It covers what a backend needs first:
@@ -47,6 +47,7 @@
 mod access;
 pub mod auth;
 mod breadcrumbs;
+mod chart;
 mod column;
 mod command;
 mod common;
@@ -87,6 +88,12 @@ pub use access::{Permissions, UnresolvedPermission};
 pub use breadcrumbs::{
     BreadcrumbError, Breadcrumbs, MAX_BREADCRUMB_CALLS, MAX_BREADCRUMB_DEPTH, MAX_BREADCRUMB_TITLE,
     MAX_BREADCRUMBS, RouteParams, Trail,
+};
+pub use chart::{
+    ChartData, ChartHeight, ChartKind, ChartPoint, ChartSeries, ChartSource, ChartValue,
+    ChartWidget, ChartWidgetResponse, FormatStyle, InvalidChart, MAX_CHART_LABELS,
+    MAX_CHART_POINTS, MAX_CHART_SERIES, MAX_PART_LABELS, MAX_REFRESH, MIN_REFRESH, TimeAxis,
+    TimePoint, ValueFormat, XType, XUnit,
 };
 pub use column::{
     Column, ColumnCount, ColumnType, Decoration, DecorationPosition, LinkAppearance, MediaDisplay,
@@ -197,4 +204,4 @@ pub use upload::{
 pub use validate::{ValidateRefusal, ValidateRequest, ValidateResponse};
 
 /// Spec version these types implement (`spec.lock`).
-pub const SPEC_VERSION: &str = "0.6.0-alpha.7";
+pub const SPEC_VERSION: &str = "0.6.0-alpha.9";

@@ -213,6 +213,7 @@ fn web(route: &mut Router) {
         // Under `/_xk/`, `RequireXitekitHeader` (global, see `app`) answers 400 to a plain
         // request without `X-Xitekit: 1` before routing, authentication and access checks.
         route.get(pages::TOP_ITEMS_URL, pages::top_items);
+        route.get(pages::PRICE_TREND_URL, pages::price_trend);
         route.get("/dashboard", pages::dashboard);
         route.get(pages::ITEMS_PAGE, pages::admin_items);
         route.get(pages::NEW_ITEM_PAGE, pages::new_item);

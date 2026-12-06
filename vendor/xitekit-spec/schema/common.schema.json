@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.7/schema/common.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.9/schema/common.schema.json",
   "title": "Common",
   "description": "Container for shared definitions referenced by the other schemas. Validate against a `$defs` entry, not the root.",
   "$defs": {
@@ -54,7 +54,7 @@
     },
     "componentName": {
       "title": "ComponentName",
-      "description": "Name of a client component registered in the renderer (`registerColumn`, `registerField`). Never markup.",
+      "description": "Name of a client component registered in the renderer (`registerColumn`, `registerField`, `registerBlock`). Never markup.",
       "type": "string",
       "pattern": "^[A-Z][A-Za-z0-9]*$",
       "maxLength": 128

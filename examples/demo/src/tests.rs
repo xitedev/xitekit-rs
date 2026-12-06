@@ -2284,3 +2284,83 @@ async fn the_category_form_picks_a_parent_from_the_tree() {
         .await
         .assert_status(404);
 }
+
+/// D78: the dashboard's charts follow access. The viewer gets the public bar chart only (the
+/// live price chart and its URL are absent), and the chart endpoint re-checks the policy on
+/// every request, refreshes included: 403 for the viewer, 401 for a guest, figures for the
+/// admin with a private cache of the refresh interval.
+#[laravel::test]
+async fn charts_follow_access_on_the_page_and_on_every_refresh() {
+    let app = demo();
+    let admin = user(&app, 1).await;
+    let viewer = user(&app, 2).await;
+    let page = |user: &User| {
+        let request = app.get("/dashboard").acting_as(user);
+        async move {
+            let response = inertia_headers(request).await;
+            response.assert_ok();
+            response.json()
+        }
+    };
+    let charts = |page: &Value| -> Vec<Value> {
+        page["props"]["schema"]["widgets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|widget| widget["type"] == "chart")
+            .cloned()
+            .collect()
+    };
+    let admin_page = page(&admin).await;
+    support::assert_valid("page", None, &admin_page);
+    let ids: Vec<Value> = charts(&admin_page)
+        .iter()
+        .map(|c| c["id"].clone())
+        .collect();
+    assert_eq!(ids, [json!("items-by-status"), json!("price-trend")]);
+    let live = &charts(&admin_page)[1];
+    assert_eq!(live["refreshMs"], 60_000);
+    assert_eq!(live["url"], crate::pages::PRICE_TREND_URL);
+    assert!(live.get("data").is_none());
+
+    let viewer_page = page(&viewer).await;
+    support::assert_valid("page", None, &viewer_page);
+    let ids: Vec<Value> = charts(&viewer_page)
+        .iter()
+        .map(|c| c["id"].clone())
+        .collect();
+    assert_eq!(ids, [json!("items-by-status")]);
+    assert!(
+        !viewer_page
+            .to_string()
+            .contains(crate::pages::PRICE_TREND_URL)
+    );
+
+    let call = |request: laravel::testing::TestRequest| {
+        request
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+    };
+    let denied = call(app.get(crate::pages::PRICE_TREND_URL).acting_as(&viewer)).await;
+    denied.assert_status(403);
+    assert!(!denied.json().to_string().contains("series"));
+    let guest = call(app.get(crate::pages::PRICE_TREND_URL)).await;
+    assert_eq!(guest.status().as_u16(), 401);
+
+    for _refresh in 0..2 {
+        let answer = call(app.get(crate::pages::PRICE_TREND_URL).acting_as(&admin)).await;
+        answer.assert_ok();
+        let body = answer.json();
+        support::assert_valid("dashboard", Some("chartWidgetResponse"), &body);
+        assert_eq!(body["labels"].as_array().unwrap().len(), 7);
+        assert_eq!(body["series"][0]["values"][0], 42);
+        assert_eq!(answer.header("cache-control"), Some("private, max-age=60"));
+        assert!(
+            answer
+                .header("vary")
+                .is_some_and(|vary| vary.to_ascii_lowercase().contains("cookie")),
+            "{:?}",
+            answer.header("vary")
+        );
+    }
+}

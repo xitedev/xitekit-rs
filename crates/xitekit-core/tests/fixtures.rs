@@ -109,6 +109,41 @@ const SCHEMA_CANNOT_REJECT: &[&str] = &[
     "auth/invalid/profile-twofactor-password-value.json",
     "auth/invalid/twofactor-code-value.json",
     "auth/invalid/twofactor-recovery-code-value.json",
+    // Spec 0.6.0-alpha.9 (D78): the per-kind chart rules, unique keys and labels, date and
+    // instant labels and the gauge bounds are checked by `check:schema` (`chartProblems`);
+    // `Widget` and `ChartWidgetResponse` reject them.
+    "dashboard/defs/chart/invalid/category-series-points-only.json",
+    "dashboard/defs/chart/invalid/date-label-impossible.json",
+    "dashboard/defs/chart/invalid/date-label-not-date.json",
+    "dashboard/defs/chart/invalid/date-labels-unsorted.json",
+    "dashboard/defs/chart/invalid/datetime-label-offset.json",
+    "dashboard/defs/chart/invalid/duplicate-labels.json",
+    "dashboard/defs/chart/invalid/duplicate-series-key.json",
+    "dashboard/defs/chart/invalid/gauge-min-above-max.json",
+    "dashboard/defs/chart/invalid/gauge-value-above-max.json",
+    "dashboard/defs/chart/invalid/line-without-labels.json",
+    "dashboard/defs/chart/invalid/pie-51-labels.json",
+    "dashboard/defs/chart/invalid/pie-negative.json",
+    "dashboard/defs/chart/invalid/pie-two-series.json",
+    "dashboard/defs/chart/invalid/radar-two-labels.json",
+    "dashboard/defs/chart/invalid/scatter-series-values-only.json",
+    "dashboard/defs/chart/invalid/scatter-values.json",
+    "dashboard/defs/chart/invalid/scatter-with-labels.json",
+    "dashboard/defs/chart/invalid/values-length-mismatch.json",
+    "dashboard/defs/chartWidgetResponse/invalid/duplicate-series-key.json",
+    "dashboard/defs/chartWidgetResponse/invalid/values-length-mismatch.json",
+    "dashboard/invalid/chart-values-length-mismatch.json",
+    // Spec 0.6.0-alpha.8 (D77): detail block rules are `check:schema` rules. `Detail` has no
+    // `blocks` yet (XIT-169), so it rejects every page with blocks.
+    "detail/invalid/block-duplicate-id-with-chart.json",
+    "detail/invalid/block-duplicate-id-with-stat.json",
+    "detail/invalid/block-duplicate-id.json",
+    "detail/invalid/block-span-exceeds-grid.json",
+    "detail/invalid/fields-block-duplicate-item-name.json",
+    "detail/invalid/fields-block-item-span.json",
+    "detail/invalid/media-block-duplicate-id.json",
+    "detail/invalid/meta-duplicate-item-name.json",
+    "page/invalid/detail-blocks-duplicate-item-name.json",
 ];
 
 #[test]
@@ -253,6 +288,8 @@ fn covering_type(fixture: &UnitFixture) -> Option<Roundtrip> {
         ("dashboard", None) => roundtrip::<xk::Dashboard>,
         ("detail", None) => roundtrip::<xk::Detail>,
         ("dashboard", Some("stat")) => roundtrip::<xk::Widget>,
+        ("dashboard", Some("chart")) => roundtrip::<xk::Widget>,
+        ("dashboard", Some("chartWidgetResponse")) => roundtrip::<xk::ChartWidgetResponse>,
         ("dashboard", Some("tableWidgetResponse")) => roundtrip::<xk::TableWidgetResponse>,
         ("dashboard", Some("statWidgetResponse")) => roundtrip::<xk::StatWidgetResponse>,
         ("field", None) => roundtrip::<xk::Field>,
@@ -300,7 +337,21 @@ fn covering_type(fixture: &UnitFixture) -> Option<Roundtrip> {
 }
 
 /// Valid fixtures of covered schemas that the types do not cover yet, with the reason.
-const DEFERRED: &[(&str, &str)] = &[];
+const DEFERRED: &[(&str, &str)] = &[
+    (
+        "detail/valid/blocks-empty.json",
+        "D77 detail blocks: XIT-169",
+    ),
+    ("detail/valid/blocks.json", "D77 detail blocks: XIT-169"),
+    (
+        "detail/valid/sections-status-meta.json",
+        "D77 header status and meta: XIT-169",
+    ),
+    (
+        "page/valid/detail-blocks.json",
+        "D77 detail blocks: XIT-169",
+    ),
+];
 
 /// Fixtures that must round-trip here: the spec's `REQUIRED_FIXTURES`
 /// (`scripts/validate.mjs`), plus fixtures of our own choosing (the stat def, auth variants,
@@ -445,6 +496,24 @@ const REQUIRED_ROUNDTRIP: &[&str] = &[
     "notifications/valid/page-menu-badges.json",
     "notifications/valid/page-menu-badges-empty.json",
     "page/valid/encrypted-history.json",
+    // Spec 0.6.0-alpha.9 (D78): every chart kind, lazy live, empty, exact decimals.
+    "dashboard/valid/charts.json",
+    "dashboard/defs/chart/valid/area-stacked.json",
+    "dashboard/defs/chart/valid/bar-horizontal.json",
+    "dashboard/defs/chart/valid/bar-money.json",
+    "dashboard/defs/chart/valid/donut.json",
+    "dashboard/defs/chart/valid/empty.json",
+    "dashboard/defs/chart/valid/funnel.json",
+    "dashboard/defs/chart/valid/gauge.json",
+    "dashboard/defs/chart/valid/lazy-live.json",
+    "dashboard/defs/chart/valid/line.json",
+    "dashboard/defs/chart/valid/pie.json",
+    "dashboard/defs/chart/valid/precise-gauge.json",
+    "dashboard/defs/chart/valid/radar.json",
+    "dashboard/defs/chart/valid/scatter.json",
+    "dashboard/defs/chartWidgetResponse/valid/empty.json",
+    "dashboard/defs/chartWidgetResponse/valid/gauge.json",
+    "dashboard/defs/chartWidgetResponse/valid/series.json",
 ];
 
 #[test]

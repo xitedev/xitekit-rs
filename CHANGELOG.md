@@ -2,6 +2,36 @@
 
 ## [Unreleased]
 
+### Added: chart widget and data builder, repin onto spec 0.6.0-alpha.9 (XIT-166)
+
+- Pin `0.6.0-alpha.9` (`3f78b3c`, D77 detail blocks and D78 chart widget). D77 is not built
+  yet (RS-22, XIT-169): the vendored block fixtures are deferred or rejected by `Detail`.
+- `Widget::chart(id, title, kind, data)` and typed shortcuts for the ten kinds: `line`,
+  `area`, `bar`, `bar_horizontal`, `radar`, `pie`, `donut`, `funnel`, `scatter`, `gauge`;
+  `Widget::lazy_chart(id, title, kind, url)` with `refresh_every(Duration)` (15 s to 1 h) and
+  `time_axis(XType, XUnit)`; `description`, `stacked`, `axis_labels`, `y_label`, `height`,
+  `legend`, `value_format(ValueFormat::{number, percent, money})`. Charts gate with `.can(..)`
+  like every widget and work in detail page `widgets`.
+- `ChartData`, the backend data builder over already scoped aggregates: `categories` +
+  `values` / `series_by_label` (missing labels become `null`), `over(TimeAxis)` +
+  `series_at` (figures go into their date or hour bucket, missing buckets `null`; out of range
+  or two figures in one bucket is an error, the builder never sums), `parts` (pie, donut,
+  funnel), `scatter` + `points`, `gauge`, `none`, `color` (tokens only), `is_empty`.
+- `TimeAxis::{days, weeks (ISO, Monday), months, quarters, years, hours}`: evenly spaced
+  buckets, at most 1000.
+- Figures are `Figure`s (safe integers or canonical decimal strings), compared exactly at any
+  length; integers past 2^53 − 1 fail. Serializing and reading check the schema and the
+  `chartProblems` rules (per-kind data, unique keys and labels, ascending date and instant
+  labels, gauge bounds, axis keys per kind, `refreshMs` only with `url`).
+- `ChartWidgetResponse::for_widget(&widget, data)` (or `::new(kind, data)`) for the lazy
+  endpoint checks the widget's kind and `xType`; chart builders called on the wrong widget, or
+  `refresh_every` on an embedded chart, fail on serialize; adapter `chart_answer(&answer, cache)` answers it with
+  `Cache-Control: private, max-age` and `Vary: Cookie`.
+- Demo: a bar chart for everyone and a live price chart behind `admin.items.manage`; tests for
+  absence without access and 403/401 on every refresh.
+- Known gap: laravel-rust extends the session on every request, so a chart refresh keeps an
+  idle session alive (gap 19, RS-23).
+
 ### Added: two-factor flows in the adapter (XIT-171, part 2)
 
 - `two_factor::TwoFactorStore<U>`: the application keeps the encrypted secret, hashed recovery

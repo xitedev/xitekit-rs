@@ -1,0 +1,15 @@
+{
+  "labels": [
+    "a",
+    "b"
+  ],
+  "series": [
+    {
+      "key": "x",
+      "label": "X",
+      "values": [
+        1
+      ]
+    }
+  ]
+}

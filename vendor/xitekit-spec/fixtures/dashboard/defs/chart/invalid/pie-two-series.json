@@ -1,0 +1,33 @@
+{
+  "chart": "pie",
+  "data": {
+    "labels": [
+      "New",
+      "Done",
+      "Failed"
+    ],
+    "series": [
+      {
+        "key": "count",
+        "label": "Requests",
+        "values": [
+          5,
+          40,
+          2
+        ]
+      },
+      {
+        "key": "other",
+        "label": "Other",
+        "values": [
+          1,
+          1,
+          1
+        ]
+      }
+    ]
+  },
+  "id": "by-status",
+  "title": "By status",
+  "type": "chart"
+}

@@ -8,7 +8,7 @@ Related repositories: [xitekit-spec](https://github.com/xitedev/xitekit-spec), [
 
 | Pin | Value |
 | --- | --- |
-| Pinned spec | `0.6.0-alpha.7` at `fcccae4` (`spec.lock`, D35–D76) |
+| Pinned spec | `0.6.0-alpha.9` at `3f78b3c` (`spec.lock`, D35–D78; D77 detail blocks not built yet, RS-22) |
 | Toolchain | Edition 2024, MSRV 1.99, laravel-rust 0.2 |
 
 Done: RS-1..RS-5 (XIT-079), RS-7 (XIT-084), RS-6 (XIT-086: the repin onto D35–D53), the
@@ -92,6 +92,9 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-18 | `ModelOptions`: a customisable, scoped options source over a model (search, multiple, nested-set trees, labels; `parent_id` trees a follow-up) | P1 | RS-17 | Done (XIT-162, rs#34, rs#35) |
 | RS-19 | Two-factor authentication, library side of D76 (repin 0.6.0-alpha.7): challenge, `profile.twofactor` endpoints, TOTP and recovery-code primitives, remember-device, per-actor throttle, enrollment guard; storage and policy behind an application trait | P1 | Spec 0.6.0-alpha.7 (XIT-164) | Done (XIT-171, rs#37, rs#38) |
 | RS-20 | Escalating two-factor lockout: lengthen the lock after repeated lockouts (D76 SHOULD; RS-19 keeps a fixed 15 min window from the first failure) | P2 | RS-19 | Ready (XIT-173) |
+| RS-21 | Chart widget (D78, repin 0.6.0-alpha.9): ten typed builders, `ChartData` data builder (time buckets, label alignment, exact figures), `ChartWidgetResponse`, `chart_answer` | P1 | Spec 0.6.0-alpha.9 (XIT-165) | Done (XIT-166) |
+| RS-22 | D77 detail blocks (`blocks`, header `status` and `meta`); a chart block reuses `ChartWidget` | P1 | Spec 0.6.0-alpha.8 (XIT-168) | Ready (XIT-169) |
+| RS-23 | D78 item 7 idle window: a `GET` to a refreshed chart's `url` must not extend the idle session; laravel-rust 0.2 rewrites the session on every request (gap 19) | P2 | RS-21 | Needs design |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.
 

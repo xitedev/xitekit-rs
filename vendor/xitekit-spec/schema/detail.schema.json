@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.7/schema/detail.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.9/schema/detail.schema.json",
   "title": "Detail",
-  "description": "Detail page (`kind: \"detail\"`, docs/detail.md, D54): one record, read-only. Labelled values in sections (each value in the cell shape of `table-data.schema.json`), the record's commands, and optional dashboard widgets for related lists and figures. Carried by the `Xitekit` Inertia page like every other kind (D16), with no `data` prop. Editing is a form (a `link` or `modal` command), never inline. A value the actor may not see is absent; a masked value is a masked cell (B1, Q3) and is revealed through `POST {endpoint}/reveal` with `{key: model.key, column: item name}`. Section ids are unique, item names are unique across the page, and widget ids, embedded table ids and spans follow the dashboard rules; `check:schema` checks these rules, which JSON Schema cannot express.",
+  "description": "Detail page (`kind: \"detail\"`, docs/detail.md, D54): one record, read-only. Labelled values in sections (each value in the cell shape of `table-data.schema.json`), the record's commands, and optional dashboard widgets for related lists and figures. Carried by the `Xitekit` Inertia page like every other kind (D16), with no `data` prop. Editing is a form (a `link` or `modal` command), never inline. A value the actor may not see is absent; a masked value is a masked cell (B1, Q3) and is revealed through `POST {endpoint}/reveal` with `{key: model.key, column: item name}`. A page is laid out either with `sections` (and optional `widgets`) or, since D77, with `blocks`: typed, reusable blocks in display order on the grid; never both. An optional header `status` badge and `meta` items show under the title in both layouts. Section and block ids are unique, item names are unique across the page, and widget ids, embedded table ids and spans follow the dashboard rules; `check:schema` checks these rules, which JSON Schema cannot express.",
   "type": "object",
   "required": [
     "$v",
@@ -10,8 +10,7 @@
     "id",
     "title",
     "endpoint",
-    "model",
-    "sections"
+    "model"
   ],
   "properties": {
     "$v": {
@@ -104,6 +103,37 @@
       "type": "array",
       "items": {
         "$ref": "dashboard.schema.json#/$defs/widget"
+      }
+    },
+    "status": {
+      "description": "D77: the record's status as a badge under the title (`common.schema.json#/$defs/badge`: short text and a color token).",
+      "$ref": "common.schema.json#/$defs/badge"
+    },
+    "meta": {
+      "description": "D77: up to 6 key facts under the title, as detail items (label and a value in the cell shape). Item names are unique across the page, meta included, so a masked meta value is revealed like any item. A meta item has no `span`. When the actor may see none, `meta` is left out (it is never empty).",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 6,
+      "items": {
+        "allOf": [
+          {
+            "$ref": "#/$defs/item"
+          },
+          {
+            "properties": {
+              "span": false
+            },
+            "type": "object"
+          }
+        ]
+      }
+    },
+    "blocks": {
+      "description": "D77: the page body as typed blocks in display order, already filtered for the actor: a block the actor may not see is absent, and a block with nothing to show is left out. Blocks flow on the grid (`grid.cols`, 12 without it) by `span`; on phones one block per row. Without `span` a `stat` block covers `ceil(cols / 4)` columns (D62) and every other block the full row. Block ids are unique across the page, table ids are unique, every `span` is at most `grid.cols` (`check:schema`). May be empty.",
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "$ref": "#/$defs/block"
       }
     }
   },
@@ -199,13 +229,301 @@
           "$ref": "table-data.schema.json#/$defs/cell"
         },
         "span": {
-          "description": "How many of the section's `columns` the item covers; at most `columns` (`check:schema`).",
+          "description": "How many of the section's or `fields` block's `columns` the item covers; at most `columns` (`check:schema`). Not on `meta` items.",
           "type": "integer",
           "minimum": 1,
           "maximum": 4
         }
       },
       "additionalProperties": false
+    },
+    "block": {
+      "title": "DetailBlock",
+      "description": "D77: one block, discriminated by `type`. `fields`, `media`, `activity` and `component` are detail blocks; `stat`, `table` and `chart` (D78) are the dashboard widgets unchanged (D14, D17, D55, D56, D72, D78). Any other `type` is invalid.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/fieldsBlock"
+        },
+        {
+          "$ref": "dashboard.schema.json#/$defs/stat"
+        },
+        {
+          "$ref": "dashboard.schema.json#/$defs/table"
+        },
+        {
+          "$ref": "dashboard.schema.json#/$defs/chart"
+        },
+        {
+          "$ref": "#/$defs/mediaBlock"
+        },
+        {
+          "$ref": "#/$defs/activityBlock"
+        },
+        {
+          "$ref": "#/$defs/componentBlock"
+        }
+      ]
+    },
+    "fieldsBlock": {
+      "title": "DetailFieldsBlock",
+      "description": "Labelled values, as a section (D54): items in the cell shape, masked values revealed with `{key: model.key, column: item name}`; item names unique across the page; an item `span` at most `columns`.",
+      "type": "object",
+      "required": [
+        "type",
+        "id",
+        "items"
+      ],
+      "properties": {
+        "type": {
+          "const": "fields"
+        },
+        "id": {
+          "$ref": "common.schema.json#/$defs/identifier"
+        },
+        "title": {
+          "description": "Server-localized block title, not empty; without it the block has no heading.",
+          "allOf": [
+            {
+              "$ref": "common.schema.json#/$defs/plainText"
+            },
+            {
+              "type": "string",
+              "minLength": 1
+            }
+          ]
+        },
+        "description": {
+          "$ref": "common.schema.json#/$defs/plainText"
+        },
+        "span": {
+          "description": "Columns of the grid the block covers, at most `grid.cols` (`check:schema`).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12
+        },
+        "columns": {
+          "description": "Number of label/value columns inside the block on wide screens, 1–4; the renderer picks without it.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4
+        },
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/item"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "mediaBlock": {
+      "title": "DetailMediaBlock",
+      "description": "Files and images of the record (`common.schema.json#/$defs/media`, as a media cell and D69). Only raster images are shown inline; every other file is a download link with its name and size. URLs come from the server, served by a session-checked endpoint or signed (`docs/security.md` §4 and §6), from the app's origin or a media host listed in the CSP; the renderer never builds one. Item `id`s are unique within the block (`check:schema`).",
+      "type": "object",
+      "required": [
+        "type",
+        "id",
+        "items"
+      ],
+      "properties": {
+        "type": {
+          "const": "media"
+        },
+        "id": {
+          "$ref": "common.schema.json#/$defs/identifier"
+        },
+        "title": {
+          "description": "Server-localized block title, not empty; without it the block has no heading.",
+          "allOf": [
+            {
+              "$ref": "common.schema.json#/$defs/plainText"
+            },
+            {
+              "type": "string",
+              "minLength": 1
+            }
+          ]
+        },
+        "description": {
+          "$ref": "common.schema.json#/$defs/plainText"
+        },
+        "span": {
+          "description": "Columns of the grid the block covers, at most `grid.cols` (`check:schema`).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12
+        },
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "items": {
+            "$ref": "common.schema.json#/$defs/media"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "activityEntry": {
+      "title": "DetailActivityEntry",
+      "description": "One timeline entry: when (`at`, UTC), what (`text`), optionally who (`actor`, display text only, never an id or email the actor may not see), an icon and a color token. All plain text. An entry's `text` and `actor` never contain a value hidden from or masked for the actor (old or new): such an entry is absent or names the field only.",
+      "type": "object",
+      "required": [
+        "at",
+        "text"
+      ],
+      "properties": {
+        "at": {
+          "$ref": "common.schema.json#/$defs/instant"
+        },
+        "text": {
+          "allOf": [
+            {
+              "$ref": "common.schema.json#/$defs/plainText"
+            },
+            {
+              "type": "string",
+              "minLength": 1
+            }
+          ]
+        },
+        "actor": {
+          "allOf": [
+            {
+              "$ref": "common.schema.json#/$defs/plainText"
+            },
+            {
+              "type": "string",
+              "minLength": 1
+            }
+          ]
+        },
+        "icon": {
+          "$ref": "common.schema.json#/$defs/icon"
+        },
+        "color": {
+          "$ref": "common.schema.json#/$defs/color"
+        }
+      },
+      "additionalProperties": false
+    },
+    "activityBlock": {
+      "title": "DetailActivityBlock",
+      "description": "A timeline of the record (changes, comments, events), newest first as the server orders it, at most 100 entries. Entries are filtered for the actor like every value: an entry about something the actor may not see is absent. Paging inside the block is not defined (open question 28); `href` leads to a full page.",
+      "type": "object",
+      "required": [
+        "type",
+        "id",
+        "items"
+      ],
+      "properties": {
+        "type": {
+          "const": "activity"
+        },
+        "id": {
+          "$ref": "common.schema.json#/$defs/identifier"
+        },
+        "title": {
+          "description": "Server-localized block title, not empty; without it the block has no heading.",
+          "allOf": [
+            {
+              "$ref": "common.schema.json#/$defs/plainText"
+            },
+            {
+              "type": "string",
+              "minLength": 1
+            }
+          ]
+        },
+        "description": {
+          "$ref": "common.schema.json#/$defs/plainText"
+        },
+        "span": {
+          "description": "Columns of the grid the block covers, at most `grid.cols` (`check:schema`).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12
+        },
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/activityEntry"
+          }
+        },
+        "href": {
+          "description": "Optional same-origin link to the full history (a page of the app), shown as \"show all\" (`ui.detail.activity_all`).",
+          "$ref": "common.schema.json#/$defs/localHref"
+        }
+      },
+      "additionalProperties": false
+    },
+    "componentBlock": {
+      "title": "DetailComponentBlock",
+      "description": "An application block: a component registered in the renderer (`registerBlock`) with JSON props. A renderer that has no component of that name leaves the whole block out (heading and grid cell included) and MAY warn in development.",
+      "type": "object",
+      "required": [
+        "type",
+        "id",
+        "component"
+      ],
+      "properties": {
+        "type": {
+          "const": "component"
+        },
+        "id": {
+          "$ref": "common.schema.json#/$defs/identifier"
+        },
+        "title": {
+          "description": "Server-localized block title, not empty; without it the block has no heading.",
+          "allOf": [
+            {
+              "$ref": "common.schema.json#/$defs/plainText"
+            },
+            {
+              "type": "string",
+              "minLength": 1
+            }
+          ]
+        },
+        "description": {
+          "$ref": "common.schema.json#/$defs/plainText"
+        },
+        "span": {
+          "description": "Columns of the grid the block covers, at most `grid.cols` (`check:schema`).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12
+        },
+        "component": {
+          "$ref": "common.schema.json#/$defs/componentName"
+        },
+        "props": {
+          "description": "JSON props for the component; never markup, never rendered as HTML. Filtered for the actor like every value: nothing hidden from or masked for the actor, no secret, handle or token (`docs/security.md` §4), every number a safe integer and fractions as decimal strings (D68).",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false
     }
+  },
+  "if": {
+    "required": [
+      "blocks"
+    ]
+  },
+  "then": {
+    "description": "Blocks layout (D77): no `sections`, no `widgets`.",
+    "properties": {
+      "sections": false,
+      "widgets": false
+    }
+  },
+  "else": {
+    "description": "Sections layout (D54): `sections` required.",
+    "required": [
+      "sections"
+    ]
   }
 }

@@ -962,6 +962,39 @@ characters, no figures). The delta object is closed, so send a label only to ren
 `Widget::lazy_stat(id, label, url)` (with `.value_type(..)`) sends `url` instead of the value
 (D56); its endpoint answers `Json(StatWidgetResponse)`, which is a `StatContent`.
 
+### Charts (D78)
+
+Ten chart kinds as dashboard widgets (and detail page widgets), data only: labels, series and
+figures, no formatting code, markup or CSS. `Widget::line`, `area`, `bar`, `bar_horizontal`,
+`radar`, `pie`, `donut`, `funnel`, `scatter` and `gauge` take a title (the accessible name) and
+a `ChartData`; `Widget::lazy_chart(id, title, kind, url)` loads it from `/_xk/` and
+`.refresh_every(Duration::from_secs(60))` keeps it live.
+
+`ChartData` lays out aggregates the application has already scoped and authorized; it never
+queries anything:
+
+```rust
+use xitekit_core::{ChartData, Date, TimeAxis, ValueFormat, Widget, Currency};
+
+let month = TimeAxis::days(Date::new(2026, 12, 1).unwrap(), Date::new(2026, 12, 31).unwrap());
+let revenue = ChartData::over(month).series_at("revenue", "Revenue", daily_totals); // (Date, Decimal)
+let widget = Widget::line("revenue", "Revenue", revenue)
+    .value_format(ValueFormat::money(Currency::UAH))
+    .can("reports.revenue");
+```
+
+`series_at` puts each figure into its bucket (days, ISO weeks, months, quarters, years or UTC
+hours) and sends `null` for empty buckets; a figure outside the axis or two in one bucket is an
+error. `ChartData::categories(labels).series_by_label(..)` does the same for category labels,
+`ChartData::parts` builds pie, donut and funnel data, `ChartData::scatter().points(..)` and
+`ChartData::gauge(value, min, max)` the rest. A broken chart fails to serialize.
+
+A lazy chart's endpoint authorizes and scopes on every request, refreshes included, and answers
+`xitekit_laravel_rust::chart_answer(&ChartWidgetResponse::for_widget(&widget, data), refresh)`,
+with `widget` built by the same function as on the page: the answer is checked against the
+widget's kind and `xType` and cached privately per actor for exactly the refresh interval. laravel-rust still
+extends the session on each refresh (gap 19).
+
 ### Menu activation
 
 `Menu::activate(path)` marks the item whose `href` is exactly `path`. `Menu::activate_prefix(path)`
@@ -1357,6 +1390,10 @@ and money amounts allow longer strings (up to 40 characters), so a longer one, s
   application's, unless it uses spatie-laravel-medialibrary with the `spatie-media` feature
   (`spatie::media::MediaField`, see [`docs/spatie-packages.md`](docs/spatie-packages.md)).
 - Fractional bounds of `text` number inputs (see above).
+- D77 detail blocks (`blocks`, header `status` and `meta`): RS-22. Charts on detail pages go
+  in `widgets` until then.
+- D78's idle window on refreshed chart URLs: laravel-rust rewrites the session on every
+  request (gap 19, RS-23).
 - String patterns and lengths the types leave to the schema: color and icon tokens, field
   `rules` items, `autocomplete`, `lockedState.token`, `media.mime`, `clientAction.event`,
   `locale`, the form and table `i18n` namespace token, `can` keys, the notification `channel`,

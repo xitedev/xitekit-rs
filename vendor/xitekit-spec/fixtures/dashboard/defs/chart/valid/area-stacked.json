@@ -1,0 +1,34 @@
+{
+  "chart": "area",
+  "data": {
+    "labels": [
+      "Mon",
+      "Tue",
+      "Wed"
+    ],
+    "series": [
+      {
+        "key": "web",
+        "label": "Web",
+        "values": [
+          120,
+          140,
+          90
+        ]
+      },
+      {
+        "key": "api",
+        "label": "API",
+        "values": [
+          60,
+          80,
+          70
+        ]
+      }
+    ]
+  },
+  "id": "traffic",
+  "stacked": true,
+  "title": "Traffic",
+  "type": "chart"
+}

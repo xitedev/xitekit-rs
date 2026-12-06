@@ -1,0 +1,48 @@
+{
+  "$v": 1,
+  "back": {
+    "href": "/items"
+  },
+  "blocks": [],
+  "breadcrumbs": [
+    {
+      "href": "/items",
+      "title": "Items"
+    },
+    {
+      "title": "Alpha Widget"
+    }
+  ],
+  "buttons": [
+    {
+      "href": "/items/12/edit",
+      "icon": "i-heroicons-pencil",
+      "key": "edit",
+      "kind": "link",
+      "scope": "global",
+      "title": "Edit"
+    },
+    {
+      "color": "danger",
+      "confirm": {
+        "danger": true,
+        "message": "Archive this item?"
+      },
+      "key": "archive",
+      "kind": "action",
+      "scope": "global",
+      "title": "Archive"
+    }
+  ],
+  "endpoint": "/_xk/items/12",
+  "grid": {
+    "cols": 12
+  },
+  "id": "admin.items.show",
+  "kind": "detail",
+  "model": {
+    "key": 12,
+    "updatedAt": "2026-12-01T09:00:00Z"
+  },
+  "title": "Alpha Widget"
+}

@@ -1,0 +1,45 @@
+{
+  "chart": "line",
+  "data": {
+    "labels": [
+      "2026-07-01",
+      "2026-08-01",
+      "2026-09-01",
+      "2026-10-01",
+      "2026-11-01",
+      "2026-12-01"
+    ],
+    "series": [
+      {
+        "color": "#ff0000",
+        "key": "orders",
+        "label": "Orders",
+        "values": [
+          12,
+          18,
+          "15.5",
+          22,
+          null,
+          30
+        ]
+      },
+      {
+        "color": "danger",
+        "key": "returns",
+        "label": "Returns",
+        "values": [
+          1,
+          2,
+          0,
+          3,
+          1,
+          2
+        ]
+      }
+    ]
+  },
+  "id": "orders-trend",
+  "title": "Orders",
+  "type": "chart",
+  "xType": "date"
+}
