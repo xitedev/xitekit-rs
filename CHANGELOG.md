@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Added: model options, part 1 (XIT-162)
+
+- `options::ModelOptions` (feature `model-options`): an `OptionsScope` over a table with
+  `scoped` / `unscoped` constructors, typed values (`ValueType`), label, description, icon,
+  color and `disabled` from columns or closures (`OptionRow`), SearchSpec `hybrid` search,
+  `min_search`, `order`, `depends_on`, `depends_on_scoped`, `optional`, `exclude`, an offset
+  cursor capped at `MAX_OPTIONS_OFFSET`, and scope-only labels.
+- `testing::assert_field_source`, `testing::assert_filter_source`.
+- Nested-set trees, `label_path` and the demo sources follow in part 2.
+
 ### Added: data scoping, part 2 (XIT-158)
 
 - `xitekit_core::OptionsScope` (`options`, `labels`), `options`, `selected`, `Selected`,

@@ -1,0 +1,1038 @@
+//! [`ModelOptions`]: an [`OptionsScope`] over a database table, written once with the actor's
+//! scope as a required input (XIT-162, `docs/security.md`).
+//!
+//! Every `async_select` field or async filter needs a source that lists options for a search,
+//! a page cursor and the `dependsOn` values, and labels a stored value. Written by hand, each
+//! copy is a chance to forget the tenant filter, escape a `LIKE` wrongly, page without a stable
+//! order or label a foreign key. `ModelOptions` writes those queries once:
+//!
+//! - **Scope first.** The only constructors are [`ModelOptions::scoped`] (a closure that builds
+//!   the actor's base query and never sees the request) and [`ModelOptions::unscoped`] (global
+//!   reference data: every actor sees every row). Every query it runs starts from that base:
+//!   the page, the labels, and the subqueries of [`ModelOptions::depends_on_scoped`].
+//! - **No SQL from the request.** The search term, the cursor and the dependency values are
+//!   bound values, typed before binding. Column names come from the application and are
+//!   checked as plain identifiers when the source is used.
+//! - **Bounded work.** At most `limit + 1` rows per page (`limit` ≤ 100), an offset cursor of at
+//!   most [`MAX_OPTIONS_OFFSET`], labels for at most [`MAX_SELECTED`](xitekit_core::MAX_SELECTED)
+//!   values.
+//! - **Only declared data leaves.** An option carries its value, label, description, icon,
+//!   color and `disabled`, read from declared columns or computed by closures that only see the
+//!   declared columns ([`OptionRow`]).
+//!
+//! ```no_run
+//! use laravel::db::{self, col};
+//! use laravel::prelude::*;
+//! use xitekit_core::{Field, OptionsResponse, SearchSpec};
+//! use xitekit_laravel_rust::options::ModelOptions;
+//!
+//! /// The customers of the actor's tenant: one source for the options and the labels.
+//! fn customers(tenant: i64) -> ModelOptions {
+//!     ModelOptions::scoped(move || {
+//!         db::table("customers")
+//!             .filter(col("tenant_id").eq(tenant) & col("deleted_at").is_null())
+//!     })
+//!     .label("name")
+//!     .description("city")
+//!     .search_spec(&SearchSpec::fields(["name", "city"]))
+//! }
+//!
+//! async fn options(request: Request) -> laravel::Result<Json<OptionsResponse>> {
+//!     let form = xitekit_core::Form::new("orders", "/orders"); // the form as the actor sees it
+//!     let (_field, query) = xitekit_laravel_rust::field_options(&request, &form, "customers")?;
+//!     // the ability check (403) goes here, before any query
+//!     xitekit_laravel_rust::options_answer(&customers(1), &query).await
+//! }
+//! ```
+//!
+//! **Search.** The source follows the field's `SearchSpec` (`search.schema.json`), `hybrid`
+//! subset: the term (control characters already spaces, trimmed and cut to 255 characters by
+//! [`OptionsRequest::parse`]) is split on Unicode White_Space; every token must match (AND),
+//! the columns are OR-ed; `fields` match with `LIKE ? ESCAPE '\'` as `%token%` (strategy
+//! `like`, and `full_text` for now) or `token%` (`prefix`), with `%`, `_` and `\` literal;
+//! `exact` columns compare with `=`. A term shorter than `minLength` code points adds no
+//! constraint; `enabled: false` ignores the term. Case folding is the driver's case-insensitive
+//! `LIKE` (`ILIKE` on PostgreSQL, the column collation on MySQL, ASCII only on SQLite).
+//!
+//! **Paging.** The cursor is a decimal offset into the ordered rows, never row data. A cursor
+//! that is not one, or above [`MAX_OPTIONS_OFFSET`], is the first page, and the source never
+//! issues a cursor past it: rows further down are reached by searching. The offset applies
+//! inside the scoped query, so a forged cursor only moves within the actor's own rows.
+//!
+//! **Writes still check.** Options are a hint: the save reaches the chosen value through the
+//! same scope (`reach` / `reach_all`) and checks `exclude` again.
+
+use std::collections::BTreeSet;
+use std::sync::Arc;
+
+use laravel::db::{self, AnyRow, Builder, Condition, Decode, Direction, col};
+use serde_json::Value;
+use xitekit_core::{
+    OptionsRequest, OptionsResponse, OptionsScope, SearchMode, SearchSpec, SearchStrategy,
+    SelectOption,
+};
+
+/// The highest offset a cursor may carry; a larger or malformed cursor is the first page, and no
+/// cursor past it is ever issued.
+pub const MAX_OPTIONS_OFFSET: u64 = 5000;
+
+/// The longest label or description, in characters; longer ones are cut.
+const MAX_TEXT: usize = 255;
+
+/// The type of an option value on the wire: `10` and `"10"` are different values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ValueType {
+    /// A safe integer (`common.schema.json#/$defs/safeInteger`).
+    Int,
+    /// A string of 1 to 255 characters without control characters.
+    Str,
+}
+
+type BaseFn = Arc<dyn Fn() -> Builder + Send + Sync>;
+type TextFn = Arc<dyn Fn(&OptionRow<'_>) -> laravel::Result<Option<String>> + Send + Sync>;
+type FlagFn = Arc<dyn Fn(&OptionRow<'_>) -> laravel::Result<bool> + Send + Sync>;
+type DependsFn = Arc<dyn Fn(Builder, &Dependency<'_>) -> Option<Builder> + Send + Sync>;
+type SearchFn = Arc<dyn Fn(Builder, &str) -> Builder + Send + Sync>;
+
+#[derive(Clone)]
+enum Base {
+    Scoped(BaseFn),
+    Unscoped(String),
+}
+
+impl Base {
+    fn query(&self) -> Builder {
+        match self {
+            Base::Scoped(base) => base(),
+            Base::Unscoped(table) => db::table(table.as_str()),
+        }
+    }
+}
+
+#[derive(Clone)]
+enum Rule {
+    With(DependsFn),
+    Scoped { column: String, parent: Parent },
+}
+
+#[derive(Clone)]
+struct Parent {
+    base: Base,
+    value: String,
+    value_type: ValueType,
+}
+
+#[derive(Clone)]
+struct Depends {
+    name: String,
+    optional: bool,
+    rule: Rule,
+}
+
+/// One `dependsOn` value of an options request, as [`ModelOptions::depends_on`] sees it.
+#[derive(Debug, Clone, Copy)]
+pub struct Dependency<'a> {
+    request: &'a OptionsRequest,
+    name: &'a str,
+}
+
+impl<'a> Dependency<'a> {
+    /// The dependency's name (the field it depends on).
+    #[must_use]
+    pub fn name(&self) -> &'a str {
+        self.name
+    }
+
+    /// The single value ([`OptionsRequest::value`]).
+    #[must_use]
+    pub fn value(&self) -> Option<&'a str> {
+        self.request.value(self.name)
+    }
+
+    /// The list value ([`OptionsRequest::list`]); a single value reads as a list of one.
+    #[must_use]
+    pub fn list(&self) -> Vec<&'a str> {
+        self.request.list(self.name)
+    }
+
+    /// The boolean value ([`OptionsRequest::flag`]).
+    #[must_use]
+    pub fn flag(&self) -> Option<bool> {
+        self.request.flag(self.name)
+    }
+
+    fn is_empty(&self) -> bool {
+        self.value().is_none() && self.list().is_empty()
+    }
+}
+
+/// The declared columns of one row, for the closures of [`ModelOptions`] (`label_with`,
+/// `description_with`, `icon_with`, `color_with`, `disabled_when`). Only the value column, the
+/// label and description columns and the [`ModelOptions::columns`] are read; asking for any
+/// other column is an error.
+pub struct OptionRow<'a> {
+    row: &'a AnyRow,
+    names: &'a [String],
+}
+
+impl OptionRow<'_> {
+    /// The value of the declared column `column` (`Option<T>` for a nullable one).
+    ///
+    /// # Errors
+    ///
+    /// A column that was not declared, or a value that does not decode as `T`.
+    pub fn get<T: Decode>(&self, column: &str) -> laravel::Result<T> {
+        let index = self
+            .names
+            .iter()
+            .position(|name| name == column)
+            .ok_or_else(|| {
+                laravel::Error::msg(format!(
+                    "model options: column `{column}` is not declared; add it with `.columns([..])`"
+                ))
+            })?;
+        self.row.try_get::<T>(index + 1)
+    }
+
+    /// The text of the declared column `column`; `None` for `NULL`.
+    ///
+    /// # Errors
+    ///
+    /// As [`get`](Self::get).
+    pub fn text(&self, column: &str) -> laravel::Result<Option<String>> {
+        self.get::<Option<String>>(column)
+    }
+}
+
+/// A customisable, scoped [`OptionsScope`] over one table: see the [module docs](self).
+///
+/// A misconfigured source (a column that is not a plain identifier, a secret-looking label,
+/// search or order column without [`not_secret`](Self::not_secret), a `SearchSpec` feature
+/// this source does not implement) fails every query with a server error, never answers
+/// options; [`problem`](Self::problem) names the first mistake for a test.
+#[derive(Clone)]
+#[must_use]
+pub struct ModelOptions {
+    base: Base,
+    value: String,
+    value_type: ValueType,
+    label: Option<String>,
+    label_with: Option<TextFn>,
+    description: Option<String>,
+    description_with: Option<TextFn>,
+    icon_with: Option<TextFn>,
+    color_with: Option<TextFn>,
+    disabled_when: Option<FlagFn>,
+    columns: Vec<String>,
+    search: Option<SearchSpec>,
+    search_with: Option<SearchFn>,
+    integers: Vec<String>,
+    min_search: usize,
+    order: Vec<(String, Direction)>,
+    depends: Vec<Depends>,
+    exclude: Vec<Value>,
+    not_secret: Vec<String>,
+    problems: Vec<String>,
+}
+
+impl ModelOptions {
+    /// Options from the actor's base query, built by `base` from the actor alone (tenant,
+    /// owner, soft-deleted rows out, ability-specific filters). `base` takes no request: the
+    /// options and the labels always share one scope. Select from the table itself (no
+    /// alias) and leave `select` and `order_by` to the source.
+    pub fn scoped(base: impl Fn() -> Builder + Send + Sync + 'static) -> Self {
+        Self::new(Base::Scoped(Arc::new(base)))
+    }
+
+    /// Options from every row of `table`: **every actor sees every row**. Only for global
+    /// reference data (countries, currencies); anything owned by a tenant or a user is
+    /// [`scoped`](Self::scoped).
+    pub fn unscoped(table: impl Into<String>) -> Self {
+        let table = table.into();
+        let mut options = Self::new(Base::Unscoped(table.clone()));
+        options.identifier("table", &table);
+        options
+    }
+
+    fn new(base: Base) -> Self {
+        Self {
+            base,
+            value: "id".into(),
+            value_type: ValueType::Int,
+            label: None,
+            label_with: None,
+            description: None,
+            description_with: None,
+            icon_with: None,
+            color_with: None,
+            disabled_when: None,
+            columns: Vec::new(),
+            search: None,
+            search_with: None,
+            integers: Vec::new(),
+            min_search: 0,
+            order: Vec::new(),
+            depends: Vec::new(),
+            exclude: Vec::new(),
+            not_secret: Vec::new(),
+            problems: Vec::new(),
+        }
+    }
+
+    fn identifier(&mut self, what: &str, name: &str) {
+        if !is_identifier(name) {
+            self.problems.push(format!(
+                "model options: {what} `{name}` is not a plain identifier (`column` or `table.column`, lowercase)"
+            ));
+        }
+    }
+
+    /// The option value: `column` of type `value_type` (default: `id` as [`ValueType::Int`]).
+    /// The column must be unique and non-null within the scope (the primary key or a unique
+    /// code); a page or a label lookup that finds one value twice is a server error.
+    pub fn value(mut self, column: impl Into<String>, value_type: ValueType) -> Self {
+        self.value = column.into();
+        self.identifier("value column", &self.value.clone());
+        self.value_type = value_type;
+        self
+    }
+
+    /// The label column. A `NULL` or empty label shows the value as text; a label is cut at 255
+    /// characters. Also the default order.
+    pub fn label(mut self, column: impl Into<String>) -> Self {
+        let column = column.into();
+        self.identifier("label column", &column);
+        self.label = Some(column);
+        self
+    }
+
+    /// The label computed from the declared columns ([`columns`](Self::columns)). An empty
+    /// label shows the value as text.
+    pub fn label_with(
+        mut self,
+        label: impl Fn(&OptionRow<'_>) -> laravel::Result<String> + Send + Sync + 'static,
+    ) -> Self {
+        self.label_with = Some(Arc::new(move |row| label(row).map(Some)));
+        self
+    }
+
+    /// The description column (cut at 255 characters; `NULL` or empty sends none).
+    pub fn description(mut self, column: impl Into<String>) -> Self {
+        let column = column.into();
+        self.identifier("description column", &column);
+        self.description = Some(column);
+        self
+    }
+
+    /// The description computed from the declared columns.
+    pub fn description_with(
+        mut self,
+        description: impl Fn(&OptionRow<'_>) -> laravel::Result<Option<String>> + Send + Sync + 'static,
+    ) -> Self {
+        self.description_with = Some(Arc::new(description));
+        self
+    }
+
+    /// An icon token per row (`heroicon-o-tag`); a value that is not an icon token is dropped.
+    pub fn icon_with(
+        mut self,
+        icon: impl Fn(&OptionRow<'_>) -> laravel::Result<Option<String>> + Send + Sync + 'static,
+    ) -> Self {
+        self.icon_with = Some(Arc::new(icon));
+        self
+    }
+
+    /// A color token per row (`success`); a value that is not a color token is dropped.
+    pub fn color_with(
+        mut self,
+        color: impl Fn(&OptionRow<'_>) -> laravel::Result<Option<String>> + Send + Sync + 'static,
+    ) -> Self {
+        self.color_with = Some(Arc::new(color));
+        self
+    }
+
+    /// Send the row as `disabled: true` when `disabled` holds (shown, not selectable). Applies
+    /// to the labels too.
+    pub fn disabled_when(
+        mut self,
+        disabled: impl Fn(&OptionRow<'_>) -> laravel::Result<bool> + Send + Sync + 'static,
+    ) -> Self {
+        self.disabled_when = Some(Arc::new(disabled));
+        self
+    }
+
+    /// More columns the closures read through [`OptionRow`]. They are selected, never sent as
+    /// they are, and are checked like label columns (a secret-looking name needs
+    /// [`not_secret`](Self::not_secret)).
+    pub fn columns(mut self, columns: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        for column in columns {
+            let column = column.into();
+            self.identifier("column", &column);
+            if !self.columns.contains(&column) {
+                self.columns.push(column);
+            }
+        }
+        self
+    }
+
+    /// Search as the field's `SearchSpec` says: pass the `search` of the field that
+    /// [`field_options`](crate::field_options) returned, so the source and the field agree
+    /// (`testing::assert_field_source` checks it). Implemented: the `hybrid` mode with `fields`,
+    /// `exact`, `strategy` (`like`, `prefix`; `full_text` as `like`) and `minLength`; any other
+    /// feature (`strict`, `exact` mode, `relations`, `splitByComma`, `keyExact`, `normalize`,
+    /// `allowlist`) makes the source fail closed.
+    pub fn search_spec(mut self, spec: &SearchSpec) -> Self {
+        self.search = Some(spec.clone());
+        self
+    }
+
+    /// Search the `columns` with `LIKE` (`%token%`), as `SearchSpec::fields(columns)`: for an
+    /// async filter, which has no `SearchSpec`.
+    pub fn search(self, columns: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.search_spec(&SearchSpec::fields(columns))
+    }
+
+    /// A custom search condition instead of the column match: `search(query, term)` adds bound
+    /// conditions for the (non-empty) term. `min_search`, `minLength` and `enabled` still
+    /// apply. Never format the term into SQL.
+    pub fn search_with(
+        mut self,
+        search: impl Fn(Builder, &str) -> Builder + Send + Sync + 'static,
+    ) -> Self {
+        self.search_with = Some(Arc::new(search));
+        self
+    }
+
+    /// Integer columns among the `exact` search columns (the value column of a
+    /// [`ValueType::Int`] source is one already): a token that is not an integer matches nothing
+    /// there, and is never compared with an integer column as text.
+    pub fn integers(mut self, columns: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        for column in columns {
+            let column = column.into();
+            self.identifier("integer column", &column);
+            self.integers.push(column);
+        }
+        self
+    }
+
+    /// A server guard: a non-empty term shorter than `chars` characters answers empty items,
+    /// whatever the client's `min_input_length` says.
+    pub fn min_search(mut self, chars: usize) -> Self {
+        self.min_search = chars;
+        self
+    }
+
+    /// Order by `column` (repeatable). The default is the label column, or the value. The
+    /// value column is always the last order, so ties page stably.
+    pub fn order(mut self, column: impl Into<String>, direction: Direction) -> Self {
+        let column = column.into();
+        self.identifier("order column", &column);
+        self.order.push((column, direction));
+        self
+    }
+
+    /// Options depend on the field `name` (its `dependsOn`): `rule` maps the value to a
+    /// condition, or answers `None` to reject it (empty items, D58). A missing or empty value
+    /// answers empty items unless the dependency is [`optional`](Self::optional). For values
+    /// that are not keys (a flag, an enum); a key of another record goes through
+    /// [`depends_on_scoped`](Self::depends_on_scoped).
+    pub fn depends_on(
+        mut self,
+        name: impl Into<String>,
+        rule: impl Fn(Builder, &Dependency<'_>) -> Option<Builder> + Send + Sync + 'static,
+    ) -> Self {
+        self.depends.push(Depends {
+            name: name.into(),
+            optional: false,
+            rule: Rule::With(Arc::new(rule)),
+        });
+        self
+    }
+
+    /// Options depend on the field `name`, whose value is a key of `parent` (another source):
+    /// `column IN (parent's scope WHERE parent.value IN (values))`. The value is typed as the
+    /// parent's value before binding (the wrong type answers empty items), so a parent the
+    /// actor cannot reach gives empty items even when this source is wider or `unscoped`. A
+    /// list value (`values[name][]`) binds as a list.
+    pub fn depends_on_scoped(
+        mut self,
+        name: impl Into<String>,
+        column: impl Into<String>,
+        parent: &ModelOptions,
+    ) -> Self {
+        let column = column.into();
+        self.identifier("dependency column", &column);
+        self.problems.extend(parent.problems.iter().cloned());
+        self.depends.push(Depends {
+            name: name.into(),
+            optional: false,
+            rule: Rule::Scoped {
+                column,
+                parent: Parent {
+                    base: parent.base.clone(),
+                    value: parent.value.clone(),
+                    value_type: parent.value_type,
+                },
+            },
+        });
+        self
+    }
+
+    /// The last dependency may be missing or empty: then it adds no condition.
+    pub fn optional(mut self) -> Self {
+        match self.depends.last_mut() {
+            Some(depends) => depends.optional = true,
+            None => self
+                .problems
+                .push("model options: `optional()` without a dependency before it".into()),
+        }
+        self
+    }
+
+    /// Values never offered (the record being edited, so it cannot pick itself). Take them from
+    /// the server (a `Reached` record), never from the options request. The labels still name
+    /// them: a stored value that is excluded keeps its label.
+    pub fn exclude(mut self, values: impl IntoIterator<Item = impl Into<Value>>) -> Self {
+        self.exclude.extend(values.into_iter().map(Into::into));
+        self
+    }
+
+    /// A column whose name looks secret (`xitekit_core::looks_secret`) but is not one, allowed
+    /// as a label, description, search, order or closure column.
+    pub fn not_secret(mut self, column: impl Into<String>) -> Self {
+        self.not_secret.push(column.into());
+        self
+    }
+
+    /// The first mistake in this source, if any: every query fails closed while there is one.
+    #[must_use]
+    pub fn problem(&self) -> Option<String> {
+        if let Some(problem) = self.problems.first() {
+            return Some(problem.clone());
+        }
+        if let Some(problem) = self.search.as_ref().and_then(search_problem) {
+            return Some(problem);
+        }
+        let searched = self.search.iter().flat_map(|spec| {
+            spec.fields
+                .iter()
+                .chain(spec.exact.iter())
+                .flatten()
+                .map(String::as_str)
+        });
+        let read = self
+            .label
+            .iter()
+            .chain(self.description.iter())
+            .chain(self.columns.iter())
+            .map(String::as_str)
+            .chain(self.order.iter().map(|(column, _)| column.as_str()));
+        for column in searched.clone() {
+            if !is_identifier(column) {
+                return Some(format!(
+                    "model options: search column `{column}` is not a plain identifier"
+                ));
+            }
+        }
+        read.chain(searched)
+            .find(|column| {
+                let name = column.rsplit('.').next().unwrap_or(column);
+                xitekit_core::looks_secret(name)
+                    && !self.not_secret.iter().any(|allowed| allowed == column)
+            })
+            .map(|column| {
+                format!(
+                    "model options: column `{column}` looks secret; it must not be a label, search or order column (`.not_secret(\"{column}\")` if it is not one)"
+                )
+            })
+    }
+
+    fn check(&self) -> laravel::Result<()> {
+        match self.problem() {
+            Some(problem) => Err(laravel::Error::msg(problem)),
+            None => Ok(()),
+        }
+    }
+
+    /// The `dependsOn` names this source reads, in order.
+    pub(crate) fn dependency_names(&self) -> Vec<&str> {
+        self.depends
+            .iter()
+            .map(|depends| depends.name.as_str())
+            .collect()
+    }
+
+    /// Whether the search is a [`search_with`](Self::search_with) closure.
+    pub(crate) fn has_custom_search(&self) -> bool {
+        self.search_with.is_some()
+    }
+
+    /// The `SearchSpec` this source follows, if any.
+    pub(crate) fn search_declaration(&self) -> Option<&SearchSpec> {
+        self.search.as_ref()
+    }
+
+    /// The columns read into an [`OptionRow`], after the value.
+    fn read_columns(&self) -> Vec<String> {
+        let mut names: Vec<String> = Vec::new();
+        for column in self
+            .label
+            .iter()
+            .chain(self.description.iter())
+            .chain(self.columns.iter())
+        {
+            if !names.contains(column) {
+                names.push(column.clone());
+            }
+        }
+        names
+    }
+
+    fn select(&self, query: Builder, names: &[String]) -> Builder {
+        let mut selections = vec![col(self.value.as_str()).alias("xk_value")];
+        selections.extend(
+            names
+                .iter()
+                .enumerate()
+                .map(|(index, name)| col(name.as_str()).alias(format!("xk_{index}"))),
+        );
+        query.select(selections)
+    }
+
+    /// The matching rows for `request`, or `None` when the answer is empty items.
+    fn matching(&self, request: &OptionsRequest) -> Option<Builder> {
+        let mut query = self.base.query();
+        let term = request.search.as_deref().unwrap_or_default();
+        if !term.is_empty() {
+            let length = term.chars().count();
+            if length < self.min_search {
+                return None;
+            }
+            let spec = self.search.as_ref();
+            let enabled = spec.is_none_or(|spec| spec.enabled);
+            let long_enough = spec
+                .and_then(|spec| spec.min_length)
+                .is_none_or(|min| length >= usize::try_from(min).unwrap_or(usize::MAX));
+            if enabled && long_enough {
+                if let Some(search) = &self.search_with {
+                    query = search(query, term);
+                } else if let Some(spec) = spec {
+                    query = query.filter(self.search_condition(spec, term));
+                }
+            }
+        }
+        for depends in &self.depends {
+            let dependency = Dependency {
+                request,
+                name: &depends.name,
+            };
+            if dependency.is_empty() {
+                if depends.optional {
+                    continue;
+                }
+                return None;
+            }
+            query = match &depends.rule {
+                Rule::With(rule) => rule(query, &dependency)?,
+                Rule::Scoped { column, parent } => {
+                    let values = typed_strings(parent.value_type, &dependency.list())?;
+                    let reached = values.within(parent.base.query(), &parent.value);
+                    query.filter(col(column.as_str()).is_in(reached))
+                }
+            };
+        }
+        let excluded = Typed::of(self.value_type, &self.exclude);
+        if !excluded.is_empty() {
+            query = query.filter(excluded.not_in(&self.value));
+        }
+        Some(query)
+    }
+
+    fn search_condition(&self, spec: &SearchSpec, term: &str) -> Condition {
+        let fields = spec.fields.as_deref().unwrap_or_default();
+        let exact = spec.exact.as_deref().unwrap_or_default();
+        let tokens = term
+            .split(char::is_whitespace)
+            .filter(|token| !token.is_empty());
+        db::all(tokens.map(|token| {
+            let mut matches: Vec<Condition> = fields
+                .iter()
+                .map(|field| {
+                    let strategy = spec
+                        .strategy
+                        .as_ref()
+                        .and_then(|strategies| strategies.get(field));
+                    match strategy {
+                        Some(SearchStrategy::Prefix) => col(field.as_str()).starts_with(token),
+                        _ => col(field.as_str()).contains(token),
+                    }
+                })
+                .collect();
+            for column in exact {
+                let integer = self.integers.contains(column)
+                    || (column == &self.value && self.value_type == ValueType::Int);
+                if integer {
+                    if let Some(number) = canonical_int(token) {
+                        matches.push(col(column.as_str()).eq(number));
+                    }
+                } else {
+                    matches.push(col(column.as_str()).eq(token));
+                }
+            }
+            // `any` of nothing matches no row: a token no column can match.
+            db::any(matches)
+        }))
+    }
+
+    fn order_by(&self, mut query: Builder) -> Builder {
+        if self.order.is_empty()
+            && let Some(label) = &self.label
+        {
+            query = query.order_by(col(label.as_str()).asc());
+        }
+        for (column, direction) in &self.order {
+            query = query.order_by(col(column.as_str()).order(*direction));
+        }
+        query.order_by(col(self.value.as_str()).asc())
+    }
+
+    /// The option of one selected row, `None` for a row whose value cannot be sent.
+    fn option(&self, row: &AnyRow, names: &[String]) -> laravel::Result<Option<SelectOption>> {
+        let value = match self.value_type {
+            ValueType::Int => match row.try_get::<Option<i64>>(0)? {
+                Some(int) if is_safe(int) => Value::from(int),
+                Some(_) => {
+                    tracing::warn!(
+                        column = %self.value,
+                        "model options: an option value is outside the safe integer range; the row is skipped"
+                    );
+                    return Ok(None);
+                }
+                None => return Ok(None),
+            },
+            ValueType::Str => match row.try_get::<Option<String>>(0)? {
+                Some(text) if is_string_value(&text) => Value::from(text),
+                _ => return Ok(None),
+            },
+        };
+        let view = OptionRow { row, names };
+        let label = match (&self.label_with, &self.label) {
+            (Some(label), _) => label(&view)?,
+            (None, Some(column)) => view.text(column)?,
+            (None, None) => None,
+        };
+        let label = label
+            .map(|label| cut(&label))
+            .filter(|label| !label.trim().is_empty())
+            .unwrap_or_else(|| match &value {
+                Value::String(text) => text.clone(),
+                other => other.to_string(),
+            });
+        let mut option = SelectOption::new(value, label);
+        let description = match (&self.description_with, &self.description) {
+            (Some(description), _) => description(&view)?,
+            (None, Some(column)) => view.text(column)?,
+            (None, None) => None,
+        };
+        option.description = description
+            .map(|text| cut(&text))
+            .filter(|text| !text.trim().is_empty());
+        if let Some(icon) = &self.icon_with {
+            option.icon = icon(&view)?.filter(|icon| is_icon(icon));
+        }
+        if let Some(color) = &self.color_with {
+            option.color = color(&view)?.filter(|color| is_color(color));
+        }
+        if let Some(disabled) = &self.disabled_when
+            && disabled(&view)?
+        {
+            option.disabled = Some(true);
+        }
+        Ok(Some(option))
+    }
+
+    fn options_of(&self, rows: &[AnyRow], names: &[String]) -> laravel::Result<Vec<SelectOption>> {
+        let mut seen = BTreeSet::new();
+        let mut options = Vec::with_capacity(rows.len());
+        for row in rows {
+            let Some(option) = self.option(row, names)? else {
+                continue;
+            };
+            if !seen.insert(option.value.to_string()) {
+                return Err(laravel::Error::msg(format!(
+                    "model options: the value column `{}` is not unique within the scope (a join that repeats rows?)",
+                    self.value
+                )));
+            }
+            options.push(option);
+        }
+        Ok(options)
+    }
+}
+
+impl OptionsScope for ModelOptions {
+    type Error = laravel::Error;
+
+    async fn options(&self, request: &OptionsRequest) -> laravel::Result<OptionsResponse> {
+        self.check()?;
+        let Some(query) = self.matching(request) else {
+            return Ok(OptionsResponse::last([]));
+        };
+        let limit = u64::from(request.limit().min(xitekit_core::MAX_OPTIONS_LIMIT));
+        let offset = offset(request.cursor.as_deref());
+        let names = self.read_columns();
+        let rows = self
+            .order_by(self.select(query, &names))
+            .offset(offset)
+            .limit(limit + 1)
+            .into_query()
+            .select()
+            .await?;
+        let has_more = rows.len() as u64 > limit;
+        let page = &rows[..rows.len().min(usize::try_from(limit).unwrap_or(usize::MAX))];
+        let items = self.options_of(page, &names)?;
+        let next = offset + limit;
+        Ok(if has_more && next <= MAX_OPTIONS_OFFSET {
+            OptionsResponse::page(items, next.to_string())
+        } else {
+            OptionsResponse::last(items)
+        })
+    }
+
+    async fn labels(&self, values: &[Value]) -> laravel::Result<Vec<SelectOption>> {
+        self.check()?;
+        let values = Typed::of(self.value_type, values);
+        if values.is_empty() {
+            return Ok(Vec::new());
+        }
+        let names = self.read_columns();
+        let query = self.base.query().filter(values.is_in(&self.value));
+        let rows = self.select(query, &names).into_query().select().await?;
+        self.options_of(&rows, &names)
+    }
+}
+
+/// Values of one [`ValueType`], ready to bind.
+enum Typed {
+    Int(Vec<i64>),
+    Str(Vec<String>),
+}
+
+impl Typed {
+    /// The values of `value_type` among `values`; others are dropped.
+    fn of(value_type: ValueType, values: &[Value]) -> Self {
+        match value_type {
+            ValueType::Int => Typed::Int(
+                values
+                    .iter()
+                    .filter_map(Value::as_i64)
+                    .filter(|int| is_safe(*int))
+                    .collect(),
+            ),
+            ValueType::Str => Typed::Str(
+                values
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .filter(|text| is_string_value(text))
+                    .map(str::to_owned)
+                    .collect(),
+            ),
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        match self {
+            Typed::Int(values) => values.is_empty(),
+            Typed::Str(values) => values.is_empty(),
+        }
+    }
+
+    fn is_in(&self, column: &str) -> Condition {
+        match self {
+            Typed::Int(values) => col(column).is_in(values),
+            Typed::Str(values) => col(column).is_in(values),
+        }
+    }
+
+    fn not_in(&self, column: &str) -> Condition {
+        match self {
+            Typed::Int(values) => col(column).is_not_in(values),
+            Typed::Str(values) => col(column).is_not_in(values),
+        }
+    }
+
+    /// `base` narrowed to these values of `column`, selecting `column`: a subquery.
+    fn within(&self, base: Builder, column: &str) -> Builder {
+        base.filter(self.is_in(column)).select([col(column)])
+    }
+}
+
+/// Dependency strings typed as `value_type`; `None` when one does not parse.
+fn typed_strings(value_type: ValueType, values: &[&str]) -> Option<Typed> {
+    match value_type {
+        ValueType::Int => values
+            .iter()
+            .map(|value| canonical_int(value))
+            .collect::<Option<Vec<_>>>()
+            .map(Typed::Int),
+        ValueType::Str => values
+            .iter()
+            .map(|value| is_string_value(value).then(|| (*value).to_owned()))
+            .collect::<Option<Vec<_>>>()
+            .map(Typed::Str),
+    }
+}
+
+/// The offset a cursor carries: `0` for no cursor, a malformed one, or one past
+/// [`MAX_OPTIONS_OFFSET`].
+fn offset(cursor: Option<&str>) -> u64 {
+    let Some(cursor) = cursor else { return 0 };
+    let digits = cursor.len() <= 6
+        && !cursor.is_empty()
+        && cursor.bytes().all(|byte| byte.is_ascii_digit())
+        && (cursor == "0" || !cursor.starts_with('0'));
+    if !digits {
+        return 0;
+    }
+    cursor
+        .parse::<u64>()
+        .ok()
+        .filter(|offset| *offset <= MAX_OPTIONS_OFFSET)
+        .unwrap_or(0)
+}
+
+/// A safe integer written in canonical decimal (`10`, `-3`; not `010`, `+3`, `1e3`).
+fn canonical_int(text: &str) -> Option<i64> {
+    let int = text.parse::<i64>().ok()?;
+    (int.to_string() == text && is_safe(int)).then_some(int)
+}
+
+fn is_safe(int: i64) -> bool {
+    const MAX_SAFE: i64 = 9_007_199_254_740_991;
+    (-MAX_SAFE..=MAX_SAFE).contains(&int)
+}
+
+fn is_string_value(text: &str) -> bool {
+    !text.is_empty() && text.chars().count() <= MAX_TEXT && !text.chars().any(char::is_control)
+}
+
+fn cut(text: &str) -> String {
+    text.chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .take(MAX_TEXT)
+        .collect()
+}
+
+/// `column` or `table.column`, each part `^[a-z_][a-z0-9_]*$`.
+fn is_identifier(name: &str) -> bool {
+    let part = |part: &str| {
+        let mut bytes = part.bytes();
+        bytes
+            .next()
+            .is_some_and(|first| first.is_ascii_lowercase() || first == b'_')
+            && bytes.all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
+    };
+    match name.split_once('.') {
+        Some((table, column)) => part(table) && part(column),
+        None => part(name),
+    }
+}
+
+/// `common.schema.json#/$defs/icon`.
+fn is_icon(icon: &str) -> bool {
+    icon.len() <= 128
+        && icon.split([':', '-']).all(|part| {
+            !part.is_empty()
+                && part
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+        })
+}
+
+/// `common.schema.json#/$defs/color`.
+fn is_color(color: &str) -> bool {
+    let mut bytes = color.bytes();
+    color.len() <= 32
+        && bytes.next().is_some_and(|b| b.is_ascii_lowercase())
+        && bytes.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+/// Why this source cannot follow `spec`, if it cannot.
+fn search_problem(spec: &SearchSpec) -> Option<String> {
+    let unsupported = [
+        (
+            !matches!(spec.mode, None | Some(SearchMode::Hybrid)),
+            "a mode other than `hybrid`",
+        ),
+        (spec.strict_toggle == Some(true), "`strictToggle`"),
+        (
+            spec.relations
+                .as_ref()
+                .is_some_and(|relations| !relations.is_empty()),
+            "`relations`",
+        ),
+        (spec.allowlist.is_some(), "`allowlist` (`search[key]=`)"),
+        (spec.key_exact == Some(true), "`keyExact`"),
+        (spec.split_by_comma == Some(true), "`splitByComma`"),
+        (
+            spec.normalize
+                .as_ref()
+                .is_some_and(|normalize| !normalize.is_empty()),
+            "`normalize`",
+        ),
+    ];
+    unsupported
+        .iter()
+        .find(|(used, _)| *used)
+        .map(|(_, feature)| {
+            format!("model options: the SearchSpec uses {feature}, which model options do not implement yet")
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cursors_are_short_decimal_offsets() {
+        assert_eq!(offset(None), 0);
+        assert_eq!(offset(Some("20")), 20);
+        assert_eq!(offset(Some("5000")), 5000);
+        for bad in ["5001", "020", "-1", "+5", "1e3", "abc", "1234567", "", " 5"] {
+            assert_eq!(offset(Some(bad)), 0, "{bad}");
+        }
+    }
+
+    #[test]
+    fn identifiers_are_plain() {
+        for good in ["id", "name", "brands.name", "_x1"] {
+            assert!(is_identifier(good), "{good}");
+        }
+        for bad in [
+            "Name", "1a", "a.b.c", "a b", "a;b", "a\"", "", "a.", "lower(a)",
+        ] {
+            assert!(!is_identifier(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn integers_are_canonical_and_safe() {
+        assert_eq!(canonical_int("10"), Some(10));
+        assert_eq!(canonical_int("-3"), Some(-3));
+        for bad in ["010", "+3", "1e3", "", "9007199254740992", "abc"] {
+            assert_eq!(canonical_int(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn tokens_icons_and_colors() {
+        assert!(is_icon("heroicon-o-tag"));
+        assert!(is_icon("i-heroicons:tag"));
+        assert!(!is_icon("Bad Icon"));
+        assert!(is_color("success"));
+        assert!(!is_color("#fff"));
+        assert_eq!(cut("a\u{0007}b"), "a b");
+        assert_eq!(cut(&"x".repeat(300)).chars().count(), 255);
+    }
+}

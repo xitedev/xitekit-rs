@@ -27,8 +27,13 @@ spatie-laravel-translatable = { version = "0.1.4", optional = true }
 spatie-laravel-tags = { version = "0.1.2", optional = true }
 # The type detector spatie-laravel-medialibrary uses, so `MediaField::check` sees the same type.
 file-format = { version = "0.29", features = ["reader-txt", "reader-xml"], optional = true }
+# Warnings of `options::ModelOptions` (already in the tree through laravel-rust).
+tracing = { version = "0.1", optional = true }
 
 [features]
+# `options::ModelOptions`: scoped options sources over a table. The application enables a
+# laravel-rust database driver (`database-sqlite` / `-postgres` / `-mysql`); none is chosen here.
+model-options = ["laravel-rust/database", "dep:tracing"]
 # Test helpers (`xitekit_laravel_rust::testing`): enable in `[dev-dependencies]`.
 testing = []
 # `spatie::permission`: `PermissionSet` for spatie-laravel-permission. The application enables a
@@ -50,6 +55,10 @@ tokio = { version = "1", features = ["macros"] }
 
 [lints]
 workspace = true
+
+[[test]]
+name = "model_options"
+required-features = ["model-options"]
 
 [[test]]
 name = "spatie_permission"

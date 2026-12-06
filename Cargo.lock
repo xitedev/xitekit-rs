@@ -5483,6 +5483,7 @@ dependencies = [
  "spatie-laravel-translatable",
  "tempfile",
  "tokio",
+ "tracing",
  "xitekit-core",
 ]
 

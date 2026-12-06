@@ -565,6 +565,88 @@ an empty list sent empty. Read them with `query.value(name)`, `query.list(name)`
 `query.has_invalid_values()` or a value is invalid for its field, and check them again on
 save.
 
+### Model options (XIT-162)
+
+`options::ModelOptions` (feature `model-options`, with a laravel-rust database driver) is an
+`OptionsScope` over one table: it writes the options page, the search, the paging and the
+labels once, so a source cannot forget the tenant filter, escape a `LIKE` wrongly or label a
+foreign key. It plugs into `options_answer` and `selected` unchanged.
+
+```rust
+use laravel::db::{self, col};
+use xitekit_laravel_rust::options::{ModelOptions, ValueType};
+
+/// The customers of the actor's tenant (options and labels share this scope).
+fn customers(tenant: i64) -> ModelOptions {
+    ModelOptions::scoped(move || {
+        db::table("customers").filter(col("tenant_id").eq(tenant) & col("deleted_at").is_null())
+    })
+    .label("name")                        // NULL or empty: the value as text; cut at 255
+    .description("city")
+    .search_spec(&search)                 // the field's own SearchSpec (`hybrid` subset)
+    .min_search(2)                        // a shorter term answers empty items
+}
+
+/// Global reference data: every actor sees every row.
+let countries = ModelOptions::unscoped("countries").value("code", ValueType::Str).label("name");
+
+/// A key dependency: the parent key goes through the parent's scope.
+let contacts = ModelOptions::scoped(move || db::table("contacts").filter(col("tenant_id").eq(tenant)))
+    .label("name")
+    .depends_on_scoped("customer_id", "customer_id", &customers(tenant));
+```
+
+- **Constructors:** only `scoped(|| query)` (built from the actor alone, it never sees the
+  request; select from the table itself and leave `select` and `order_by` to the source) and
+  `unscoped(table)`, the greppable opt-out for global data.
+- **Values:** `value(column, ValueType::Int | Str)`, default `id` as `Int`. The column must be
+  unique within the scope: a page or a label lookup that finds a value twice is a server error
+  (a join that repeats rows). Values of the other JSON type never reach a query (`10` is not
+  `"10"`), and an integer outside the safe range skips its row.
+- **Display:** `label` / `label_with`, `description` / `description_with`, `icon_with`,
+  `color_with` (tokens that are not icon or color tokens are dropped), `disabled_when`. The
+  closures read only the value, label and description columns and the `columns([..])` they
+  declare (`row.get::<T>(column)`, `row.text(column)`); nothing else is selected or sent.
+- **Search:** `search_spec(&field.search)` follows the field's SearchSpec in `hybrid` mode
+  (tokens on Unicode White_Space, AND between tokens, OR between columns; `like` and `prefix`
+  per column with `%`, `_` and `\` literal; `exact` columns with `=`, integer ones listed in
+  `integers([..])`; `minLength` adds no constraint below it; `enabled: false` ignores the
+  term). A filter has no SearchSpec: use `search([columns])`. `search_with(|query, term| ..)`
+  replaces the column match with bound conditions of your own. Any other SearchSpec feature
+  (`strict`, `exact` mode, `relations`, `splitByComma`, `keyExact`, `normalize`, `allowlist`)
+  fails the source closed. Case folding is the driver's case-insensitive `LIKE` (`ILIKE` on
+  PostgreSQL; the column collation on MySQL, so avoid `_bin` and `_ai` collations; ASCII only
+  on SQLite).
+- **Order and paging:** `order(column, Direction)`, default the label, always ending with the
+  value. The cursor is a decimal offset (`0` to `MAX_OPTIONS_OFFSET` = 5000) inside the scoped
+  query: malformed, huge or replayed cursors are the first page or a position in the actor's
+  own rows, and no cursor past the cap is issued (`hasMore: false`); rows further down are
+  reached by searching.
+- **Dependencies:** `depends_on(name, |query, dependency| Option<query>)` for values that are
+  not keys (a flag, an enum; `None` answers empty items), `depends_on_scoped(name, column,
+  &parent)` for keys: `column IN (parent scope WHERE parent value = ?)`, typed as the parent's
+  value. A missing or empty value answers empty items unless followed by `.optional()`.
+- **`exclude(values)`:** values never offered (the edited record itself); take them from a
+  reached record. Labels still name them.
+- **Labels** use the scope only: no search, dependency or exclusion, so a stored value keeps
+  its label whatever the other fields hold now.
+- **Fail closed:** a column that is not a plain identifier (`column` or `table.column`,
+  lowercase) or a secret-looking label, description, search, order or closure column without
+  `.not_secret(column)` fails every query; `problem()` names it.
+- **Tests:** `testing::assert_field_source(&field, &source)` checks that the source is well
+  formed, follows the field's `search` and reads exactly its `dependsOn` names;
+  `assert_filter_source` for a filter.
+
+Still the handler's job: `field_options` / `filter_options` first (`404` for a name the actor
+is not sent), then the ability check (`403`), then `options_answer`. A search column the actor
+may not see (an email, a note) is a value oracle: do not search it for such actors. The save
+reaches the chosen value through the same scope (`reach`, `reach_all`) and re-checks
+exclusions. Put the options routes behind the application's throttle (D50). Index the scope
+columns plus the label (order) column.
+
+When a source needs more than this (a union of two tables, a label from another table), pass
+closures, or implement `OptionsScope` by hand as above.
+
 ### Modal forms (D59)
 
 A `modal` command names its form with a `FormRef`; give it the form's `endpoint`

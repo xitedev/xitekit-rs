@@ -75,6 +75,7 @@ itself (`WHERE id = ? AND team_id = ?`), never by loading the record and compari
 | --- | --- | --- | --- | --- |
 | `filter_options`, `field_options` + `options_answer` | name, search, cursor, `values[name]` | option items | `OptionsScope::options` | `404` for a name the actor is not sent; bounded `limit`, `search`, `cursor`; empty items for invalid dependency values; items cut to `limit`; dependency values are untrusted (re-check on save) |
 | `Field::selected` via `selected` | the stored or filled value | labels of `async_select` values | `OptionsScope::labels` | a label only for a value the scope lists, each once, in value order; non-scalar values never reach the scope |
+| `options::ModelOptions` (XIT-162) | search, cursor, `values[name]`; stored values | option items and labels | `ModelOptions::scoped` (no request) or the explicit `unscoped` | every query starts from the scope, `depends_on_scoped` subqueries included; term, cursor and dependency values are bound and typed; plain-identifier columns, secret-looking columns refused; offset cursor capped at 5000, never row data; repeated values are an error; labels apply only the scope |
 
 ### Forms
 

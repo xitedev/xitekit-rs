@@ -1,0 +1,725 @@
+//! `options::ModelOptions` on SQLite.
+
+use laravel::Application;
+use laravel::db::{self, Direction, col};
+use laravel::http::{Json, Request};
+use laravel::routing::{Params, Router};
+use laravel::testing::MakesHttpRequests;
+use serde_json::{Value, json};
+use tempfile::TempDir;
+use xitekit_core::{
+    Field, Form, OptionsRequest, OptionsResponse, SearchSpec, SearchStrategy, SelectOption,
+};
+use xitekit_laravel_rust::options::{MAX_OPTIONS_OFFSET, ModelOptions, ValueType};
+use xitekit_laravel_rust::testing::{
+    assert_field_source, assert_filter_source, assert_no_leak, assert_same_answer,
+};
+
+/// Brands of team B that team A must never see.
+const B_MARKERS: &[&str] = &["Bravo Hidden", "Acme Rival", "Odesa", "Bravo Model"];
+
+fn configure(directory: &TempDir) -> Application {
+    let url = format!(
+        "sqlite://{}?mode=rwc",
+        directory.path().join("app.sqlite").display()
+    );
+    Application::configure()
+        .for_testing(directory.path())
+        .with_envs([("APP_DEBUG", "false")])
+        .with_env("DB_CONNECTION", "sqlite")
+        .with_env("DATABASE_URL", url)
+        .with_routing(|routing, _| {
+            routing.api(routes);
+        })
+        .create()
+}
+
+async fn seed(app: &Application) {
+    app.scope(async || {
+        db::query!(
+            "
+CREATE TABLE brands (
+    id INTEGER PRIMARY KEY,
+    team_id INTEGER NOT NULL,
+    name TEXT,
+    code TEXT,
+    city TEXT,
+    archived INTEGER NOT NULL DEFAULT 0,
+    deleted_at TEXT
+);
+CREATE TABLE models (
+    id INTEGER PRIMARY KEY,
+    team_id INTEGER NOT NULL,
+    brand_id INTEGER NOT NULL,
+    name TEXT NOT NULL
+);
+CREATE TABLE countries (
+    code TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    api_token TEXT
+);
+INSERT INTO brands (id, team_id, name, code, city, archived, deleted_at) VALUES
+    (1, 1, 'Acme', 'AC', 'Kyiv', 0, NULL),
+    (2, 1, 'Acme Pro', 'AP', 'Lviv', 0, NULL),
+    (3, 1, '100% Juice', 'JU', 'Kyiv', 0, NULL),
+    (4, 1, 'under_score', 'US', NULL, 0, NULL),
+    (5, 1, 'back\\slash', 'BS', NULL, 1, NULL),
+    (6, 1, NULL, 'NL', NULL, 0, NULL),
+    (7, 1, 'Gone', 'GO', NULL, 0, '2026-01-01'),
+    (8, 1, '', 'EM', NULL, 0, NULL),
+    (50, 2, 'Bravo Hidden', 'BH', 'Odesa', 0, NULL),
+    (51, 2, 'Acme Rival', 'AR', 'Odesa', 0, NULL);
+INSERT INTO models (id, team_id, brand_id, name) VALUES
+    (1, 1, 1, 'Road'),
+    (2, 1, 1, 'Trail'),
+    (3, 1, 2, 'City'),
+    (60, 2, 50, 'Bravo Model');
+INSERT INTO countries (code, name, api_token) VALUES
+    ('UA', 'Ukraine', 't1'),
+    ('PL', 'Poland', 't2'),
+    ('10', 'Ten', 't3');
+"
+        )
+        .unprepared()
+        .await
+        .map(|_| ())
+    })
+    .await
+    .unwrap();
+}
+
+async fn run(body: impl AsyncFnOnce() -> laravel::Result<()>) {
+    let directory = TempDir::new().unwrap();
+    let app = configure(&directory);
+    seed(&app).await;
+    app.scope(body).await.unwrap();
+}
+
+/// The live brands of one team.
+fn brands(team: i64) -> ModelOptions {
+    ModelOptions::scoped(move || {
+        db::table("brands").filter(col("team_id").eq(team) & col("deleted_at").is_null())
+    })
+    .label("name")
+}
+
+fn models(team: i64) -> ModelOptions {
+    ModelOptions::scoped(move || db::table("models").filter(col("team_id").eq(team))).label("name")
+}
+
+async fn page(source: &ModelOptions, query: &str) -> OptionsResponse {
+    xitekit_core::options(source, &OptionsRequest::parse(query))
+        .await
+        .unwrap()
+}
+
+fn labels(page: &OptionsResponse) -> Vec<String> {
+    page.items
+        .iter()
+        .map(|option| option.label.clone())
+        .collect()
+}
+
+fn values(page: &OptionsResponse) -> Vec<Value> {
+    page.items
+        .iter()
+        .map(|option| option.value.clone())
+        .collect()
+}
+
+#[laravel::test]
+async fn the_builder_refuses_bad_columns_and_unimplemented_search() {
+    run(async || {
+        let broken = [
+            brands(1).label("name; drop table brands"),
+            brands(1).order("Name", Direction::Asc),
+            brands(1).value("a.b.c", ValueType::Int),
+            ModelOptions::unscoped("countries where 1=1"),
+            brands(1).search(["lower(name)"]),
+            brands(1).description("password_hint"),
+            ModelOptions::unscoped("countries").search(["api_token"]),
+            brands(1).columns(["secret_answer"]),
+            brands(1).optional(),
+            brands(1).search_spec(
+                &SearchSpec::fields(["name"])
+                    .relation(xitekit_core::SearchRelation::new("team", ["name"])),
+            ),
+            brands(1).search_spec(&SearchSpec::fields(["name"]).allowlist(["name"])),
+        ];
+        for source in &broken {
+            let problem = source.problem().expect("a problem");
+            assert!(problem.starts_with("model options:"), "{problem}");
+            assert!(
+                xitekit_core::options(source, &OptionsRequest::parse(""))
+                    .await
+                    .is_err()
+            );
+            assert!(source.labels_of(&[json!(1)]).await.is_err());
+        }
+        let allowed = ModelOptions::unscoped("countries")
+            .value("code", ValueType::Str)
+            .search(["api_token"])
+            .not_secret("api_token");
+        assert_eq!(allowed.problem(), None);
+        Ok(())
+    })
+    .await;
+}
+
+/// Labels through the public `OptionsScope` contract.
+trait LabelsOf {
+    async fn labels_of(&self, values: &[Value]) -> laravel::Result<Vec<SelectOption>>;
+}
+
+impl LabelsOf for ModelOptions {
+    async fn labels_of(&self, values: &[Value]) -> laravel::Result<Vec<SelectOption>> {
+        xitekit_core::OptionsScope::labels(self, values).await
+    }
+}
+
+#[laravel::test]
+async fn options_stay_in_scope_and_follow_the_order() {
+    run(async || {
+        let all = page(&brands(1), "").await;
+        // Default order: the label, then the value; a NULL or empty label shows the value.
+        assert_eq!(
+            labels(&all),
+            [
+                "6",
+                "8",
+                "100% Juice",
+                "Acme",
+                "Acme Pro",
+                "back\\slash",
+                "under_score"
+            ]
+        );
+        assert_eq!(
+            values(&all),
+            [
+                json!(6),
+                json!(8),
+                json!(3),
+                json!(1),
+                json!(2),
+                json!(5),
+                json!(4)
+            ]
+        );
+        assert!(!all.has_more);
+        assert_eq!(all.cursor, Some(None));
+        let ordered = page(&brands(1).order("city", Direction::Desc), "").await;
+        assert_eq!(values(&ordered)[..3], [json!(2), json!(1), json!(3)]);
+        // Team B's rows and deleted rows never show.
+        let other = page(&brands(2), "").await;
+        assert_eq!(labels(&other), ["Acme Rival", "Bravo Hidden"]);
+        Ok(())
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn search_matches_every_token_literally_and_case_insensitively() {
+    run(async || {
+        let source = brands(1)
+            .description("city")
+            .search_spec(&SearchSpec::fields(["name", "city"]));
+        assert_eq!(
+            labels(&page(&source, "search=acme").await),
+            ["Acme", "Acme Pro"]
+        );
+        // Every token must match, in any searched column.
+        assert_eq!(
+            labels(&page(&source, "search=ACME+lviv").await),
+            ["Acme Pro"]
+        );
+        assert_eq!(
+            labels(&page(&source, "search=acme%20odesa").await),
+            Vec::<String>::new()
+        );
+        // `%`, `_` and `\` are literal.
+        assert_eq!(labels(&page(&source, "search=%25").await), ["100% Juice"]);
+        assert_eq!(labels(&page(&source, "search=_").await), ["under_score"]);
+        assert_eq!(labels(&page(&source, "search=%5C").await), ["back\\slash"]);
+        assert_eq!(
+            labels(&page(&source, "search=c_e").await),
+            Vec::<String>::new()
+        );
+        // Descriptions come from the declared column.
+        let acme = &page(&source, "search=Acme+Kyiv").await.items[0];
+        assert_eq!(acme.description.as_deref(), Some("Kyiv"));
+
+        let mut prefix = SearchSpec::fields(["name"]);
+        prefix.strategy = Some([("name".to_owned(), SearchStrategy::Prefix)].into());
+        let prefix = brands(1).search_spec(&prefix);
+        assert_eq!(
+            labels(&page(&prefix, "search=pro").await),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            labels(&page(&prefix, "search=acme").await),
+            ["Acme", "Acme Pro"]
+        );
+
+        // `exact`: `=` on the code; on the integer value only a canonical integer matches.
+        let mut exact = SearchSpec::fields(["name"]);
+        exact.exact = Some(vec!["code".into(), "id".into()]);
+        let exact = brands(1).search_spec(&exact);
+        assert_eq!(labels(&page(&exact, "search=AP").await), ["Acme Pro"]);
+        assert_eq!(labels(&page(&exact, "search=3").await), ["100% Juice"]);
+        assert_eq!(
+            labels(&page(&exact, "search=50").await),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            labels(&page(&exact, "search=zzz").await),
+            Vec::<String>::new()
+        );
+
+        // `minLength` adds no constraint; `min_search` answers empty items.
+        let mut short = SearchSpec::fields(["name"]);
+        short.min_length = Some(3);
+        let short = brands(1).search_spec(&short);
+        assert_eq!(page(&short, "search=ac").await.items.len(), 7);
+        assert_eq!(
+            labels(&page(&short, "search=acm").await),
+            ["Acme", "Acme Pro"]
+        );
+        let guarded = source.clone().min_search(2);
+        assert!(page(&guarded, "search=a").await.items.is_empty());
+        assert_eq!(page(&guarded, "").await.items.len(), 7);
+        // `enabled: false` ignores the term.
+        let mut off = SearchSpec::fields(["name"]);
+        off.enabled = false;
+        assert_eq!(
+            page(&brands(1).search_spec(&off), "search=acme")
+                .await
+                .items
+                .len(),
+            7
+        );
+        // A source without search ignores the term.
+        assert_eq!(page(&brands(1), "search=acme").await.items.len(), 7);
+        // SQLite folds ASCII only, so Cyrillic matches in its own case here (PostgreSQL's
+        // `ILIKE` and MySQL's `_ci` collations fold it; spec Q9).
+        db::table("brands")
+            .insert(db::values! { id: 9, team_id: 1, name: "Ялта", code: "YA" })
+            .await?;
+        assert_eq!(
+            labels(&page(&source, "search=%D0%AF%D0%BB%D1%82").await),
+            ["Ялта"]
+        );
+        assert!(
+            page(&source, "search=%D1%8F%D0%BB%D1%82")
+                .await
+                .items
+                .is_empty()
+        );
+        Ok(())
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn a_custom_search_binds_the_term() {
+    run(async || {
+        let source =
+            brands(1).search_with(|query, term| query.filter(col("code").eq(term.to_uppercase())));
+        assert_eq!(labels(&page(&source, "search=ac").await), ["Acme"]);
+        assert_eq!(
+            labels(&page(&source, "search=x'%20OR%201=1--").await),
+            Vec::<String>::new()
+        );
+        Ok(())
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn pages_are_offsets_inside_the_scope() {
+    run(async || {
+        let source = brands(1);
+        let first = page(&source, "limit=3").await;
+        assert_eq!(values(&first), [json!(6), json!(8), json!(3)]);
+        assert_eq!(first.cursor, Some(Some("3".into())));
+        let second = page(&source, "limit=3&cursor=3").await;
+        assert_eq!(values(&second), [json!(1), json!(2), json!(5)]);
+        // The last page of exactly `limit` rows says so.
+        let last = page(&source, "limit=1&cursor=6").await;
+        assert_eq!(values(&last), [json!(4)]);
+        assert!(!last.has_more);
+        assert_eq!(last.cursor, Some(None));
+        let exact = page(&source, "limit=7").await;
+        assert!(!exact.has_more);
+        // Malformed and huge cursors are the first page, never an error.
+        for cursor in ["abc", "-1", "03", "99999999", "5001", "eyJpZCI6Mn0"] {
+            assert_eq!(
+                values(&page(&source, &format!("limit=3&cursor={cursor}")).await),
+                values(&first),
+                "{cursor}"
+            );
+        }
+        // A cursor replayed by another actor moves only within that actor's rows.
+        let replay = page(&brands(2), "limit=3&cursor=1").await;
+        assert_eq!(labels(&replay), ["Bravo Hidden"]);
+        assert!(page(&brands(2), "cursor=3").await.items.is_empty());
+        // A row deleted between pages: the offset still moves forward.
+        db::table("brands").filter(col("id").eq(6)).delete().await?;
+        let after = page(&source, "limit=3&cursor=3").await;
+        assert_eq!(values(&after), [json!(2), json!(5), json!(4)]);
+        assert!(!after.has_more);
+        Ok(())
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn no_cursor_is_issued_past_the_offset_cap() {
+    run(async || {
+        db::query!(
+            "INSERT INTO brands (id, team_id, name, code)
+             WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n WHERE x < 5100)
+             SELECT 1000 + x, 3, printf('B%05d', x), 'C' FROM n"
+        )
+        .statement()
+        .await?;
+        let source = brands(3);
+        let near = page(&source, "limit=50&cursor=4950").await;
+        assert_eq!(near.cursor, Some(Some(MAX_OPTIONS_OFFSET.to_string())));
+        assert_eq!(near.items[0].label, "B04951");
+        let capped = page(&source, "limit=50&cursor=5000").await;
+        assert_eq!(capped.items.len(), 50);
+        assert!(!capped.has_more);
+        assert_eq!(capped.cursor, Some(None));
+        // Rows past the cap are reachable by search.
+        assert_eq!(
+            labels(&page(&source.search(["name"]), "search=B05100").await),
+            ["B05100"]
+        );
+        Ok(())
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn values_are_typed_and_labels_follow_the_scope_only() {
+    run(async || {
+        let source = brands(1)
+            .search(["name"])
+            .exclude([2])
+            .depends_on("kind", |query, kind| {
+                (kind.value() == Some("x")).then(|| query.filter(col("archived").eq(0)))
+            })
+            .optional()
+            .disabled_when(|row| Ok(row.get::<i64>("archived")? == 1))
+            .columns(["archived"]);
+        // Labels: in value order, each once; foreign, deleted, missing and mistyped values get
+        // none; the exclusion, the dependency and the search do not apply; `disabled` does.
+        let stored = json!([5, "1", 2, 50, 7, 999, 5, 1, 1.5, true]);
+        let selected = xitekit_core::selected(&source, &stored).await?;
+        let got: Vec<(Value, String, Option<bool>)> = selected
+            .options()
+            .iter()
+            .map(|option| (option.value.clone(), option.label.clone(), option.disabled))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                (json!(5), "back\\slash".to_owned(), Some(true)),
+                (json!(2), "Acme Pro".to_owned(), None),
+                (json!(1), "Acme".to_owned(), None),
+            ]
+        );
+        // Options: the excluded value never shows, wrong-type values are not values.
+        let options = page(&source, "search=acme").await;
+        assert_eq!(values(&options), [json!(1)]);
+        assert!(source.labels_of(&[json!("1")]).await?.is_empty());
+
+        let countries = ModelOptions::unscoped("countries")
+            .value("code", ValueType::Str)
+            .label("name")
+            .exclude(["PL", "UA"])
+            .exclude([10]);
+        assert_eq!(values(&page(&countries, "").await), [json!("10")]);
+        let labelled = countries
+            .labels_of(&[json!("UA"), json!(10), json!("10")])
+            .await?;
+        let mut codes: Vec<Value> = labelled.into_iter().map(|option| option.value).collect();
+        codes.sort_by_key(Value::to_string);
+        assert_eq!(codes, [json!("10"), json!("UA")]);
+        Ok(())
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn closures_read_only_declared_columns() {
+    run(async || {
+        let source = brands(1)
+            .columns(["code", "archived", "city"])
+            .label_with(|row| {
+                Ok(format!(
+                    "{} ({})",
+                    row.text("name")?.unwrap_or_default(),
+                    row.get::<String>("code")?
+                ))
+            })
+            .description_with(|row| row.text("city"))
+            .icon_with(|row| {
+                let archived = row.get::<i64>("archived")? == 1;
+                Ok(Some(
+                    if archived {
+                        "heroicon-o-archive-box"
+                    } else {
+                        "Not An Icon"
+                    }
+                    .to_owned(),
+                ))
+            })
+            .color_with(|_| Ok(Some("success".into())));
+        let options = page(&source, "limit=2&cursor=3").await;
+        let acme = &options.items[0];
+        assert_eq!(acme.label, "Acme (AC)");
+        assert_eq!(acme.description.as_deref(), Some("Kyiv"));
+        assert_eq!(acme.icon, None);
+        assert_eq!(acme.color.as_deref(), Some("success"));
+        let all = page(&source, "").await;
+        let archived: Vec<&Value> = all
+            .items
+            .iter()
+            .filter(|option| option.icon.as_deref() == Some("heroicon-o-archive-box"))
+            .map(|option| &option.value)
+            .collect();
+        assert_eq!(archived, [&json!(5)]);
+        // `city` is not declared here: the closure's error fails the page.
+        let undeclared = brands(1).description_with(|row| row.text("city"));
+        assert!(
+            xitekit_core::options(&undeclared, &OptionsRequest::parse(""))
+                .await
+                .is_err()
+        );
+        // A label is cut at 255 characters.
+        db::table("brands")
+            .filter(col("id").eq(1))
+            .update(db::values! { name: "x".repeat(400) })
+            .await?;
+        let long = brands(1).labels_of(&[json!(1)]).await?;
+        assert_eq!(long[0].label.chars().count(), 255);
+        Ok(())
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn a_repeated_value_is_a_server_error() {
+    run(async || {
+        let joined = ModelOptions::scoped(|| {
+            db::table("brands").join("models", col("models.brand_id").eq(col("brands.id")))
+        })
+        .value("brands.id", ValueType::Int)
+        .label("brands.name");
+        assert!(
+            xitekit_core::options(&joined, &OptionsRequest::parse(""))
+                .await
+                .is_err()
+        );
+        assert!(joined.labels_of(&[json!(1)]).await.is_err());
+        Ok(())
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn dependencies_answer_empty_items_unless_they_match() {
+    run(async || {
+        let by_flag = brands(1).depends_on("archived", |query, archived| {
+            archived
+                .flag()
+                .map(|flag| query.filter(col("archived").eq(i64::from(flag))))
+        });
+        assert!(page(&by_flag, "").await.items.is_empty());
+        assert!(page(&by_flag, "values[archived]=").await.items.is_empty());
+        assert!(
+            page(&by_flag, "values[archived]=maybe")
+                .await
+                .items
+                .is_empty()
+        );
+        assert_eq!(
+            labels(&page(&by_flag, "values[archived]=1").await),
+            ["back\\slash"]
+        );
+        // Names the source does not depend on are ignored.
+        assert!(page(&by_flag, "values[other]=1").await.items.is_empty());
+        let optional = by_flag.clone().optional();
+        assert_eq!(page(&optional, "").await.items.len(), 7);
+
+        // A key dependency goes through the parent's scope.
+        let team_a = models(1).depends_on_scoped("brand_id", "brand_id", &brands(1));
+        assert_eq!(
+            labels(&page(&team_a, "values[brand_id]=1").await),
+            ["Road", "Trail"]
+        );
+        assert_eq!(
+            labels(&page(&team_a, "values[brand_id][]=1&values[brand_id][]=2").await),
+            ["City", "Road", "Trail"]
+        );
+        for foreign in [
+            "values[brand_id]=50",
+            "values[brand_id]=01",
+            "values[brand_id]=x",
+            "values[brand_id][]=1&values[brand_id][]=x",
+        ] {
+            assert!(page(&team_a, foreign).await.items.is_empty(), "{foreign}");
+        }
+        // Even an unscoped child: a foreign parent key reaches nothing.
+        let wide = ModelOptions::unscoped("models")
+            .label("name")
+            .depends_on_scoped("brand_id", "brand_id", &brands(1));
+        assert!(page(&wide, "values[brand_id]=50").await.items.is_empty());
+        assert_eq!(labels(&page(&wide, "values[brand_id]=2").await), ["City"]);
+        // Labels ignore the dependency.
+        assert_eq!(team_a.labels_of(&[json!(3)]).await?.len(), 1);
+        Ok(())
+    })
+    .await;
+}
+
+#[test]
+fn the_test_helpers_compare_the_source_with_the_field() {
+    let spec = SearchSpec::fields(["name"]);
+    let mut field = Field::async_select("brand_id", "brands").search(spec.clone());
+    field.depends_on = Some(vec!["kind".into()]);
+    let source = brands(1)
+        .search_spec(&spec)
+        .depends_on("kind", |query, _| Some(query));
+    assert_field_source(&field, &source);
+    let filter = xitekit_core::Filter::async_select("brand", "brands");
+    assert_filter_source(&filter, &brands(1).search(["name"]));
+
+    let panics = |run: Box<dyn FnOnce()>| {
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)).is_err()
+    };
+    let (f, s) = (
+        field.clone(),
+        brands(1)
+            .search(["code"])
+            .depends_on("kind", |q, _| Some(q)),
+    );
+    assert!(panics(Box::new(move || assert_field_source(&f, &s))));
+    let (f, s) = (field.clone(), brands(1).search_spec(&spec));
+    assert!(panics(Box::new(move || assert_field_source(&f, &s))));
+    let (f, s) = (field, brands(1).label("bad name"));
+    assert!(panics(Box::new(move || assert_field_source(&f, &s))));
+    let s = brands(1).depends_on("kind", |q, _| Some(q));
+    assert!(panics(Box::new(move || assert_filter_source(&filter, &s))));
+}
+
+// --- HTTP: authorization order and two actors -------------------------------------------------
+
+fn form() -> Form {
+    let mut model = Field::async_select("model_id", "models").search(SearchSpec::fields(["name"]));
+    model.depends_on = Some(vec!["brand_id".into()]);
+    Form::new("orders", "/orders")
+        .field(
+            Field::async_select("brand_id", "brands").search(SearchSpec::fields(["name", "city"])),
+        )
+        .field(model)
+}
+
+fn team_of(request: &Request) -> i64 {
+    match request.header("X-Actor") {
+        Some("b") => 2,
+        _ => 1,
+    }
+}
+
+fn source_for(team: i64, name: &str) -> ModelOptions {
+    match name {
+        "brands" => brands(team).description("city").search(["name", "city"]),
+        _ => models(team)
+            .search(["name"])
+            .depends_on_scoped("brand_id", "brand_id", &brands(team)),
+    }
+}
+
+fn routes(route: &mut Router) {
+    route.get(
+        "/_xk/form/orders/options/{name}",
+        async |Params(name): Params<String>,
+               request: Request|
+               -> laravel::Result<Json<OptionsResponse>> {
+            let form = form();
+            let (field, query) = xitekit_laravel_rust::field_options(&request, &form, &name)?;
+            // The ability check comes before any query.
+            if request.header("X-Can") == Some("no") {
+                return Err(xitekit_laravel_rust::forbidden());
+            }
+            let source = source_for(team_of(&request), &name);
+            assert_field_source(field, &source);
+            xitekit_laravel_rust::options_answer(&source, &query).await
+        },
+    );
+    route.get(
+        "/orders/brand-label/{id}",
+        async |Params(id): Params<i64>, request: Request| -> laravel::Result<Json<Value>> {
+            let labels = xitekit_laravel_rust::selected(
+                &source_for(team_of(&request), "brands"),
+                &json!(id),
+            )
+            .await?;
+            Ok(Json(
+                serde_json::to_value(labels.options()).unwrap_or_default(),
+            ))
+        },
+    );
+}
+
+#[laravel::test]
+async fn the_options_endpoint_checks_the_name_then_the_ability_then_scopes() {
+    let directory = TempDir::new().unwrap();
+    let app = configure(&directory);
+    seed(&app).await;
+    let get = |query: &str, actor: &str| {
+        app.get(format!("/api/_xk/form/orders/options/{query}"))
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .header("X-Actor", actor)
+    };
+    get("nope", "a").await.assert_status(404);
+    get("brands", "a")
+        .header("X-Can", "no")
+        .await
+        .assert_status(403);
+    let own = get("brands?search=acme", "a").await;
+    own.assert_status(200).assert_see("Acme Pro");
+    assert_no_leak(&own, B_MARKERS);
+    // Search terms that only B's rows match answer as a term nothing matches.
+    let probe = get("brands?search=odesa", "a").await;
+    let nothing = get("brands?search=nowhere", "a").await;
+    assert_same_answer(&probe, &nothing);
+    assert_no_leak(&probe, B_MARKERS);
+    // B's parent key answers as an unknown one.
+    let foreign = get("models?values%5Bbrand_id%5D=50", "a").await;
+    let unknown = get("models?values%5Bbrand_id%5D=999", "a").await;
+    foreign.assert_status(200);
+    assert_same_answer(&foreign, &unknown);
+    assert_no_leak(&foreign, B_MARKERS);
+    // A cursor replayed from B's paging stays within A's rows.
+    let replay = get("brands?limit=1&cursor=1", "a").await;
+    assert_no_leak(&replay, B_MARKERS);
+    // B sees its own rows: the empty answers above are the scope.
+    get("models?values%5Bbrand_id%5D=50", "b")
+        .await
+        .assert_see("Bravo Model");
+    // Labels: B's key gets no label for A.
+    let label = |id: i64, actor: &str| {
+        app.get(format!("/api/orders/brand-label/{id}"))
+            .header("Accept", "application/json")
+            .header("X-Actor", actor)
+    };
+    label(1, "a").await.assert_see("Acme");
+    let denied = label(50, "a").await;
+    assert_same_answer(&denied, &label(999, "a").await);
+    assert_no_leak(&denied, B_MARKERS);
+}
