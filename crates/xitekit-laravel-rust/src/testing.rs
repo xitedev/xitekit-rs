@@ -461,7 +461,19 @@ pub fn assert_field_source(field: &xitekit_core::Field, source: &crate::options:
         "`{}` is not an `async_select` field",
         field.name
     );
-    if !source.has_custom_search() {
+    if source.has_custom_search() {
+        // `search_with` replaces the column match; `enabled` and `minLength` still come from
+        // the source's spec and must agree with the field's.
+        let gate = |spec: Option<&xitekit_core::SearchSpec>| {
+            spec.map(|spec| (spec.enabled, spec.min_length.unwrap_or(0)))
+        };
+        assert_eq!(
+            gate(field.search.as_ref()),
+            gate(source.search_declaration()),
+            "the options source of `{}` gates its custom search differently from the field's `search` (`enabled`, `minLength`)",
+            field.name
+        );
+    } else {
         assert_eq!(
             field.search.as_ref(),
             source.search_declaration(),
@@ -500,6 +512,12 @@ pub fn assert_filter_source(filter: &xitekit_core::Filter, source: &crate::optio
             filter.name
         );
     }
+    assert_eq!(
+        filter.filter_type,
+        xitekit_core::FilterType::AsyncSelect,
+        "filter `{}` is not an `async_select` filter",
+        filter.name
+    );
     assert!(
         source.dependency_names().is_empty(),
         "the options source of filter `{}` depends on fields, which a filter cannot send",

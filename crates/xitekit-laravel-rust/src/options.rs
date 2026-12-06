@@ -104,7 +104,8 @@ enum Base {
 impl Base {
     fn query(&self) -> Builder {
         match self {
-            Base::Scoped(base) => base(),
+            // A base's own order would change the paging: the source orders.
+            Base::Scoped(base) => base().unordered(),
             Base::Unscoped(table) => db::table(table.as_str()),
         }
     }
@@ -240,7 +241,8 @@ impl ModelOptions {
     /// Options from the actor's base query, built by `base` from the actor alone (tenant,
     /// owner, soft-deleted rows out, ability-specific filters). `base` takes no request: the
     /// options and the labels always share one scope. Select from the table itself (no
-    /// alias) and leave `select` and `order_by` to the source.
+    /// alias); the source replaces `select` and drops any `order_by`. Do not set a `limit` or
+    /// `offset`, and keep joins one row per value (a repeated value is a server error).
     pub fn scoped(base: impl Fn() -> Builder + Send + Sync + 'static) -> Self {
         Self::new(Base::Scoped(Arc::new(base)))
     }
@@ -394,8 +396,9 @@ impl ModelOptions {
     }
 
     /// A custom search condition instead of the column match: `search(query, term)` adds bound
-    /// conditions for the (non-empty) term. `min_search`, `minLength` and `enabled` still
-    /// apply. Never format the term into SQL.
+    /// conditions for the (non-empty) term. It replaces the `fields` / `exact` match of
+    /// [`search_spec`](Self::search_spec), while `min_search` and the spec's `minLength` and
+    /// `enabled` still apply. Never format the term into SQL.
     pub fn search_with(
         mut self,
         search: impl Fn(Builder, &str) -> Builder + Send + Sync + 'static,
@@ -417,7 +420,7 @@ impl ModelOptions {
     }
 
     /// A server guard: a non-empty term shorter than `chars` characters answers empty items,
-    /// whatever the client's `min_input_length` says.
+    /// whatever the client's `min_input_length` says, even when the search is disabled.
     pub fn min_search(mut self, chars: usize) -> Self {
         self.min_search = chars;
         self
@@ -492,7 +495,9 @@ impl ModelOptions {
 
     /// Values never offered (the record being edited, so it cannot pick itself). Take them from
     /// the server (a `Reached` record), never from the options request. The labels still name
-    /// them: a stored value that is excluded keeps its label.
+    /// them: a stored value that is excluded keeps its label. Each value must have the source's
+    /// [`ValueType`] (`10` for `Int`, `"10"` for `Str`); another type is a [`problem`](Self::problem),
+    /// never a silently ignored exclusion.
     pub fn exclude(mut self, values: impl IntoIterator<Item = impl Into<Value>>) -> Self {
         self.exclude.extend(values.into_iter().map(Into::into));
         self
@@ -521,13 +526,22 @@ impl ModelOptions {
                 .flatten()
                 .map(String::as_str)
         });
-        let read = self
-            .label
-            .iter()
+        let read = std::iter::once(&self.value)
+            .chain(self.label.iter())
             .chain(self.description.iter())
             .chain(self.columns.iter())
             .map(String::as_str)
             .chain(self.order.iter().map(|(column, _)| column.as_str()));
+        if let Some(value) = self
+            .exclude
+            .iter()
+            .find(|value| Typed::of(self.value_type, std::slice::from_ref(value)).is_empty())
+        {
+            return Some(format!(
+                "model options: excluded value `{value}` is not a {:?} value like the value column `{}`, so it would not be excluded",
+                self.value_type, self.value
+            ));
+        }
         for column in searched.clone() {
             if !is_identifier(column) {
                 return Some(format!(
@@ -670,8 +684,8 @@ impl ModelOptions {
                 })
                 .collect();
             for column in exact {
-                let integer = self.integers.contains(column)
-                    || (column == &self.value && self.value_type == ValueType::Int);
+                let integer = self.integers.iter().any(|int| same_column(int, column))
+                    || (same_column(column, &self.value) && self.value_type == ValueType::Int);
                 if integer {
                     if let Some(number) = canonical_int(token) {
                         matches.push(col(column.as_str()).eq(number));
@@ -713,7 +727,14 @@ impl ModelOptions {
             },
             ValueType::Str => match row.try_get::<Option<String>>(0)? {
                 Some(text) if is_string_value(&text) => Value::from(text),
-                _ => return Ok(None),
+                Some(_) => {
+                    tracing::warn!(
+                        column = %self.value,
+                        "model options: an option value is not 1 to 255 characters without control characters; the row is skipped"
+                    );
+                    return Ok(None);
+                }
+                None => return Ok(None),
             },
         };
         let view = OptionRow { row, names };
@@ -922,6 +943,12 @@ fn cut(text: &str) -> String {
         .map(|c| if c.is_control() { ' ' } else { c })
         .take(MAX_TEXT)
         .collect()
+}
+
+/// Whether `a` and `b` name the same column, one of them perhaps qualified by its table.
+fn same_column(a: &str, b: &str) -> bool {
+    let bare = |name: &str| name.rsplit('.').next().unwrap_or(name).to_owned();
+    a == b || (bare(a) == bare(b) && (!a.contains('.') || !b.contains('.')))
 }
 
 /// `column` or `table.column`, each part `^[a-z_][a-z0-9_]*$`.

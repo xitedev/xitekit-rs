@@ -145,6 +145,11 @@ async fn the_builder_refuses_bad_columns_and_unimplemented_search() {
                     .relation(xitekit_core::SearchRelation::new("team", ["name"])),
             ),
             brands(1).search_spec(&SearchSpec::fields(["name"]).allowlist(["name"])),
+            ModelOptions::unscoped("countries").value("api_token", ValueType::Str),
+            ModelOptions::unscoped("countries")
+                .value("code", ValueType::Str)
+                .exclude([10]),
+            brands(1).exclude(["1"]),
         ];
         for source in &broken {
             let problem = source.problem().expect("a problem");
@@ -351,6 +356,30 @@ async fn pages_are_offsets_inside_the_scope() {
         assert_eq!(last.cursor, Some(None));
         let exact = page(&source, "limit=7").await;
         assert!(!exact.has_more);
+        // Ties on the order column page by the value, so every row shows once.
+        let tied = brands(1).order("archived", Direction::Asc);
+        let mut seen = Vec::new();
+        let mut cursor = String::new();
+        loop {
+            let next = page(&tied, &format!("limit=2{cursor}")).await;
+            seen.extend(values(&next));
+            match next.cursor {
+                Some(Some(at)) => cursor = format!("&cursor={at}"),
+                _ => break,
+            }
+        }
+        assert_eq!(
+            seen,
+            [
+                json!(1),
+                json!(2),
+                json!(3),
+                json!(4),
+                json!(6),
+                json!(8),
+                json!(5)
+            ]
+        );
         // Malformed and huge cursors are the first page, never an error.
         for cursor in ["abc", "-1", "03", "99999999", "5001", "eyJpZCI6Mn0"] {
             assert_eq!(
@@ -438,8 +467,7 @@ async fn values_are_typed_and_labels_follow_the_scope_only() {
         let countries = ModelOptions::unscoped("countries")
             .value("code", ValueType::Str)
             .label("name")
-            .exclude(["PL", "UA"])
-            .exclude([10]);
+            .exclude(["PL", "UA"]);
         assert_eq!(values(&page(&countries, "").await), [json!("10")]);
         let labelled = countries
             .labels_of(&[json!("UA"), json!(10), json!("10")])
@@ -578,6 +606,34 @@ async fn dependencies_answer_empty_items_unless_they_match() {
             .depends_on_scoped("brand_id", "brand_id", &brands(1));
         assert!(page(&wide, "values[brand_id]=50").await.items.is_empty());
         assert_eq!(labels(&page(&wide, "values[brand_id]=2").await), ["City"]);
+        let optional = models(1)
+            .depends_on_scoped("brand_id", "brand_id", &brands(1))
+            .optional();
+        assert_eq!(page(&optional, "").await.items.len(), 3);
+        assert!(
+            page(&optional, "values[brand_id]=50")
+                .await
+                .items
+                .is_empty()
+        );
+        // A string-keyed parent: the value is bound as text, a foreign code reaches nothing.
+        let by_code = ModelOptions::scoped(|| db::table("brands").filter(col("team_id").eq(1)))
+            .label("name")
+            .depends_on_scoped(
+                "country",
+                "code",
+                &ModelOptions::unscoped("countries")
+                    .value("code", ValueType::Str)
+                    .label("name"),
+            );
+        db::table("countries")
+            .insert(db::values! { code: "AC", name: "Acme Land" })
+            .await?;
+        assert_eq!(
+            labels(&page(&by_code, "values[country]=AC").await),
+            ["Acme"]
+        );
+        assert!(page(&by_code, "values[country]=XX").await.items.is_empty());
         // Labels ignore the dependency.
         assert_eq!(team_a.labels_of(&[json!(3)]).await?.len(), 1);
         Ok(())
@@ -612,7 +668,24 @@ fn the_test_helpers_compare_the_source_with_the_field() {
     let (f, s) = (field, brands(1).label("bad name"));
     assert!(panics(Box::new(move || assert_field_source(&f, &s))));
     let s = brands(1).depends_on("kind", |q, _| Some(q));
-    assert!(panics(Box::new(move || assert_filter_source(&filter, &s))));
+    let f = filter.clone();
+    assert!(panics(Box::new(move || assert_filter_source(&f, &s))));
+    let text = xitekit_core::Filter::text("brand");
+    assert!(panics(Box::new(move || assert_filter_source(
+        &text,
+        &brands(1)
+    ))));
+    // A custom search must still gate like the field: `enabled` and `minLength`.
+    let mut gated = spec.clone();
+    gated.min_length = Some(2);
+    let mut field = Field::async_select("brand_id", "brands").search(gated.clone());
+    field.depends_on = None;
+    let custom = brands(1).search_spec(&gated).search_with(|q, _| q);
+    assert_field_source(&field, &custom);
+    let loose = brands(1).search_with(|q, _| q);
+    assert!(panics(Box::new(move || assert_field_source(
+        &field, &loose
+    ))));
 }
 
 // --- HTTP: authorization order and two actors -------------------------------------------------

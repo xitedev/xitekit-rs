@@ -606,7 +606,7 @@ let contacts = ModelOptions::scoped(move || db::table("contacts").filter(col("te
 - **Display:** `label` / `label_with`, `description` / `description_with`, `icon_with`,
   `color_with` (tokens that are not icon or color tokens are dropped), `disabled_when`. The
   closures read only the value, label and description columns and the `columns([..])` they
-  declare (`row.get::<T>(column)`, `row.text(column)`); nothing else is selected or sent.
+  declare (label and description columns are text; a value column is an integer or text) (`row.get::<T>(column)`, `row.text(column)`); nothing else is selected or sent.
 - **Search:** `search_spec(&field.search)` follows the field's SearchSpec in `hybrid` mode
   (tokens on Unicode White_Space, AND between tokens, OR between columns; `like` and `prefix`
   per column with `%`, `_` and `\` literal; `exact` columns with `=`, integer ones listed in
@@ -614,28 +614,33 @@ let contacts = ModelOptions::scoped(move || db::table("contacts").filter(col("te
   term). A filter has no SearchSpec: use `search([columns])`. `search_with(|query, term| ..)`
   replaces the column match with bound conditions of your own. Any other SearchSpec feature
   (`strict`, `exact` mode, `relations`, `splitByComma`, `keyExact`, `normalize`, `allowlist`)
-  fails the source closed. Case folding is the driver's case-insensitive `LIKE` (`ILIKE` on
-  PostgreSQL; the column collation on MySQL, so avoid `_bin` and `_ai` collations; ASCII only
-  on SQLite).
+  fails the source closed. Case folding is the driver's case-insensitive `LIKE`: `ILIKE` on
+  PostgreSQL (non-ASCII letters fold only under a non-`C` ctype or an ICU collation, spec Q9;
+  a `pg_trgm` GIN index serves `%token%`), the column collation on MySQL (avoid `_bin` and
+  `_ai`; under `NO_BACKSLASH_ESCAPES` a `%` or `_` in a term is a wildcard again, within the
+  scope), ASCII only on SQLite. A term is at most 255 characters, so at most about 128 tokens.
 - **Order and paging:** `order(column, Direction)`, default the label, always ending with the
   value. The cursor is a decimal offset (`0` to `MAX_OPTIONS_OFFSET` = 5000) inside the scoped
   query: malformed, huge or replayed cursors are the first page or a position in the actor's
   own rows, and no cursor past the cap is issued (`hasMore: false`); rows further down are
-  reached by searching.
+  reached by searching. `NULL` labels sort first on SQLite and MySQL and last on PostgreSQL. The
+  scope's own `order_by` is dropped; it must set no `limit` or `offset`.
 - **Dependencies:** `depends_on(name, |query, dependency| Option<query>)` for values that are
   not keys (a flag, an enum; `None` answers empty items), `depends_on_scoped(name, column,
   &parent)` for keys: `column IN (parent scope WHERE parent value = ?)`, typed as the parent's
   value. A missing or empty value answers empty items unless followed by `.optional()`.
 - **`exclude(values)`:** values never offered (the edited record itself); take them from a
-  reached record. Labels still name them.
+  reached record, typed as the value column (a value of the other type fails the source
+  closed). Labels still name them.
 - **Labels** use the scope only: no search, dependency or exclusion, so a stored value keeps
   its label whatever the other fields hold now.
 - **Fail closed:** a column that is not a plain identifier (`column` or `table.column`,
-  lowercase) or a secret-looking label, description, search, order or closure column without
+  lowercase) or a secret-looking value, label, description, search, order or closure column without
   `.not_secret(column)` fails every query; `problem()` names it.
 - **Tests:** `testing::assert_field_source(&field, &source)` checks that the source is well
   formed, follows the field's `search` and reads exactly its `dependsOn` names;
-  `assert_filter_source` for a filter.
+  `assert_filter_source` for a filter. A misconfigured source only fails at request time, so
+  call one of them in a test for every source.
 
 Still the handler's job: `field_options` / `filter_options` first (`404` for a name the actor
 is not sent), then the ability check (`403`), then `options_answer`. A search column the actor
