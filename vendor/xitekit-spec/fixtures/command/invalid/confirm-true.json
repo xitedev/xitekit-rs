@@ -1,0 +1,7 @@
+{
+  "confirm": true,
+  "key": "archive",
+  "kind": "action",
+  "scope": "row",
+  "title": "Archive"
+}

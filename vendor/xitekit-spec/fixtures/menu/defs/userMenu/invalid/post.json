@@ -1,0 +1,10 @@
+[
+  {
+    "href": "/profile",
+    "icon": "i-lucide-user",
+    "id": "profile",
+    "method": "post",
+    "title": "Profile",
+    "type": "item"
+  }
+]

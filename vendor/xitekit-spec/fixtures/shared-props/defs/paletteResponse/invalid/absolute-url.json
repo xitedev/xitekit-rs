@@ -1,0 +1,17 @@
+{
+  "modules": [
+    {
+      "id": "orders",
+      "items": [
+        {
+          "action": {
+            "url": "https://example.com/x"
+          },
+          "id": "x",
+          "title": "X"
+        }
+      ],
+      "title": "Orders"
+    }
+  ]
+}

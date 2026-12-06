@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.9/schema/form.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.11/schema/form.schema.json",
   "title": "Form",
   "description": "Form schema (§4, §8.6, §8.15). `model` is optional: without it the form creates or submits a standalone payload (auth, profile, filters). Auth and profile pages are ordinary `kind: \"form\"` forms with an optional `preset` (`auth.*`, `profile.*`); there is no separate auth kind. Values for fields the schema does not contain are ignored on fill and save (allowlist, §6a.6).",
   "type": "object",
@@ -221,7 +221,7 @@
           }
         },
         "rulesClient": {
-          "description": "UX hints per field; the server is the source of truth.",
+          "description": "D84: UX hints per field; the server is the source of truth. Vocabulary (also for a field's own `rules`): `required`, `min:<n>`, `max:<n>`, `between:<n>,<m>` (`n`, `m` safe integers or canonical decimals, `n <= m`; a length in code points for a text input, the value for a number input, the item count for a list value), `email`, `url`, `integer`, `numeric`, with the grammar and the meaning of an empty value in D84. Only `required` may block a submit; other rules only show messages. A renderer ignores an unknown rule, a rule with a malformed parameter and a name that is no visible input of the form (rules of a field hidden by `displayIf` or `visible: false` never apply). A server sends only rules its own validation enforces for that input (never stricter), and never a rule that reveals data (no `in:`, `regex:`, `unique`, `exists`).",
           "type": "object",
           "propertyNames": {
             "$ref": "common.schema.json#/$defs/name"
@@ -596,6 +596,38 @@
               "maxProperties": 0
             }
           ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "generateRequest": {
+      "title": "FormGenerateRequest",
+      "description": "D81: `POST {endpoint}/generate/{name}` (exactly `endpoint + \"/generate/\" + encodeURIComponent(name)`, D25) for a field with `generator`. `values`: the current form values without password inputs and their `_confirmation` twins, masked values, `sensitive` fields, hidden inputs and values held by a D66 `locked` state. `key` (D70): the form's `model.key` when it edits a stored record; without it the server generates as for a new record. Plain JSON with `X-Xitekit: 1` (D24) and CSRF, plus `X-Xitekit-Parent` in a child form (D73); never an Inertia visit.",
+      "type": "object",
+      "required": [
+        "values"
+      ],
+      "properties": {
+        "values": {
+          "type": "object"
+        },
+        "key": {
+          "$ref": "common.schema.json#/$defs/key"
+        }
+      },
+      "additionalProperties": false
+    },
+    "generateResponse": {
+      "title": "FormGenerateResponse",
+      "description": "D81: answer of `POST {endpoint}/generate/{name}`: `200` with `Cache-Control: no-store` and the generated `value` (plain text, at most the field's `maxLength`; a renderer drops a longer one). Failures: 400 without `X-Xitekit`, 404 when the field or its generator is unknown to this actor and form or the save would not write the field (D70 item 3) or a child-form handle is unresolvable (D73), 403 without the form's save ability, 422 `validation-error` when the generator needs an input it cannot get (keyed by that input, as a save would key it), 429 with `Retry-After` and `errorBody`, 401/419 session.",
+      "type": "object",
+      "required": [
+        "value"
+      ],
+      "properties": {
+        "value": {
+          "type": "string",
+          "maxLength": 10000
         }
       },
       "additionalProperties": false

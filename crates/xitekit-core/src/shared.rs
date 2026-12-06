@@ -6,8 +6,9 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::common::Key;
 use crate::layout::{Layout, PageChrome};
-use crate::menu::Menu;
+use crate::menu::{Menu, UserMenu};
 use crate::number::checked;
+use crate::palette::PaletteSettings;
 use crate::serde_util::{present, wire_enum};
 
 /// The signed-in user as pages see it.
@@ -145,6 +146,10 @@ pub struct SharedProps {
     /// Menu tree.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub menu: Option<Menu>,
+    /// User dropdown entries above sign-out (D86); shown only with a signed-in `user` on
+    /// `app` layout pages.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_menu: Option<UserMenu>,
     /// Layout.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub layout: Option<Layout>,
@@ -175,6 +180,145 @@ pub struct SharedProps {
         skip_serializing_if = "Option::is_none"
     )]
     pub user: Option<Option<SharedUser>>,
+    /// Command palette server search (D79); send it on `app` layout pages only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub palette: Option<PaletteSettings>,
+    /// How instants are shown (D88): the app's or the actor's own time zone and hour cycle.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub datetime: Option<DatetimeSettings>,
+}
+
+wire_enum! {
+    /// `datetimeSettings.hourCycle` (D88).
+    pub enum HourCycle {
+        /// 24-hour time (`00`–`23`).
+        H23 = "h23",
+        /// 12-hour time.
+        H12 = "h12",
+    }
+}
+
+wire_enum! {
+    /// `datetimeSettings.dateStyle` (D88).
+    pub enum DateStyle {
+        /// Short.
+        Short = "short",
+        /// Medium (the default).
+        Medium = "medium",
+        /// Long.
+        Long = "long",
+    }
+}
+
+/// `xk.datetime` (`shared-props.schema.json#/$defs/datetimeSettings`, D88): instants stay UTC
+/// on the wire; the renderer shows them in `time_zone`. Take the zone from the actor's stored
+/// setting (validated against the tz database before it was stored) or the app default, never
+/// from a request parameter.
+///
+/// ```
+/// use xitekit_core::{DatetimeSettings, HourCycle};
+///
+/// let settings = DatetimeSettings::new().time_zone("Europe/Kyiv").hour_cycle(HourCycle::H23);
+/// let json = serde_json::to_value(settings).unwrap();
+/// assert_eq!(json, serde_json::json!({"timeZone": "Europe/Kyiv", "hourCycle": "h23"}));
+/// ```
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
+pub struct DatetimeSettings {
+    /// IANA zone (`Europe/Kyiv`) or `UTC`; checked against the schema pattern
+    /// ([`is_time_zone_name`]) when serialized and read.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "ser_time_zone",
+        deserialize_with = "de_time_zone"
+    )]
+    pub time_zone: Option<String>,
+    /// Hour cycle; without it the locale's default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hour_cycle: Option<HourCycle>,
+    /// Date style; without it `medium`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub date_style: Option<DateStyle>,
+}
+
+impl DatetimeSettings {
+    /// No settings: the browser's zone and the locale's defaults.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The time zone (an IANA name the application validated, or `UTC`).
+    #[must_use]
+    pub fn time_zone(mut self, zone: impl Into<String>) -> Self {
+        self.time_zone = Some(zone.into());
+        self
+    }
+
+    /// The hour cycle.
+    #[must_use]
+    pub fn hour_cycle(mut self, cycle: HourCycle) -> Self {
+        self.hour_cycle = Some(cycle);
+        self
+    }
+
+    /// The date style.
+    #[must_use]
+    pub fn date_style(mut self, style: DateStyle) -> Self {
+        self.date_style = Some(style);
+        self
+    }
+}
+
+/// Whether `zone` fits `datetimeSettings.timeZone`
+/// (`^(UTC|[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+){1,2})$`, at most 64 characters). It
+/// checks the shape only: validate a zone against the tz database before storing it.
+#[must_use]
+pub fn is_time_zone_name(zone: &str) -> bool {
+    if zone.len() > 64 {
+        return false;
+    }
+    if zone == "UTC" {
+        return true;
+    }
+    let part_ok = |part: &str| {
+        !part.is_empty()
+            && part
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'+' | b'-'))
+    };
+    let parts: Vec<&str> = zone.split('/').collect();
+    (2..=3).contains(&parts.len())
+        && parts[0]
+            .as_bytes()
+            .first()
+            .is_some_and(u8::is_ascii_alphabetic)
+        && parts.iter().all(|part| part_ok(part))
+}
+
+#[allow(clippy::ref_option)]
+fn ser_time_zone<S: Serializer>(zone: &Option<String>, serializer: S) -> Result<S::Ok, S::Error> {
+    match zone {
+        Some(zone) if !is_time_zone_name(zone) => Err(serde::ser::Error::custom(format!(
+            "`{}` is not a time zone name (D88)",
+            zone.escape_debug()
+        ))),
+        Some(zone) => serializer.serialize_str(zone),
+        None => serializer.serialize_none(),
+    }
+}
+
+fn de_time_zone<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
+    let zone = Option::<String>::deserialize(deserializer)?;
+    match zone {
+        Some(zone) if !is_time_zone_name(&zone) => Err(serde::de::Error::custom(format!(
+            "`{}` is not a time zone name (D88)",
+            zone.escape_debug()
+        ))),
+        zone => Ok(zone),
+    }
 }
 
 impl SharedProps {
@@ -193,6 +337,9 @@ impl SharedProps {
             locale: locale.into(),
             locales: None,
             user: None,
+            user_menu: None,
+            palette: None,
+            datetime: None,
         }
     }
 
@@ -235,6 +382,27 @@ impl SharedProps {
                 None => page.layout().unwrap_or_else(Layout::app),
             });
         }
+        self
+    }
+
+    /// The user dropdown entries (D86); authorize them first ([`UserMenu::authorize`]).
+    #[must_use]
+    pub fn user_menu(mut self, menu: UserMenu) -> Self {
+        self.user_menu = Some(menu);
+        self
+    }
+
+    /// The command palette server search (D79).
+    #[must_use]
+    pub fn palette(mut self, palette: PaletteSettings) -> Self {
+        self.palette = Some(palette);
+        self
+    }
+
+    /// Time zone, hour cycle and date style of instants (D88).
+    #[must_use]
+    pub fn datetime(mut self, datetime: DatetimeSettings) -> Self {
+        self.datetime = Some(datetime);
         self
     }
 

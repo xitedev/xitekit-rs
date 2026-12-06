@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+### Added: spec 0.6.0-alpha.10 and 0.6.0-alpha.11 builders (XIT-186, RS-24, D79–D89)
+
+- Repinned to spec `0.6.0-alpha.11` (`52c37af`); `SPEC_VERSION` follows.
+- D85 `PageChrome::tabs` with `PageTab` (gated, 2–12, unique ids, one active, `localHref`).
+- D86 `SharedProps::user_menu` with `UserMenu`, `UserMenuItem`, dividers (gated, ≤ 20).
+- D87 `Confirm::Off` / `Command::no_confirm()` (`confirm: false`; `true` refused).
+- D88 `SharedProps::datetime` with `DatetimeSettings`, `HourCycle`, `DateStyle`.
+- D89 `Brand.version` / `Layout::brand_version`, app layouts only.
+- D79 palette: core `PaletteSettings`, `PaletteRequest`, `PaletteResponse`, `PaletteModule`,
+  `PaletteResult`; adapter `palette_request` (sealed, actor-, session-, module- and term-bound
+  cursors), `PaletteSearch`, `palette_answer` (`no-store`).
+- D81 generators: core `GenerateRequest` (`target`, `values_for_generator`),
+  `GenerateResponse`; adapter `generate_request` (scoped key), `Generation`, `generate_answer`.
+- D82 `RunId::channel`, `RUN_PROGRESS_EVENT`, `NOTIFICATIONS_CHANGED_EVENT`,
+  `NotificationsChanged`.
+- D84 client rules checked when sent: revealing rules refused, vocabulary parameters checked.
+- D80 deprecation notes on `create_form`, `edit_form`, `fill_on_create`.
+
 ### Added: idle-session window (XIT-184, RS-23, D78 item 7)
 
 - `IdleTimeout::new(window)` (`.login_page(..)`, `.passive_paths(..)`, `.keep_remember_me()`): `web` group middleware

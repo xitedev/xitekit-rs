@@ -272,3 +272,20 @@ impl<'de> Deserialize<'de> for NotificationsPage {
         }
     }
 }
+
+/// The broadcast event on the notifications channel (D82), with a
+/// [`NotificationsChanged`] payload.
+pub const NOTIFICATIONS_CHANGED_EVENT: &str = "xk.notifications.changed";
+
+/// The payload of [`NOTIFICATIONS_CHANGED_EVENT`] (`changedEvent`, D82): always `{}`. It carries
+/// no notification, count or badge; the renderer refetches page 1 of the poll, which applies
+/// the scope checks. Authorize the channel (`settings.channel`) only for its actor and login
+/// session, and keep personal data other than the actor's own key out of its name.
+///
+/// ```
+/// let json = serde_json::to_value(xitekit_core::NotificationsChanged::default()).unwrap();
+/// assert_eq!(json, serde_json::json!({}));
+/// ```
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NotificationsChanged {}

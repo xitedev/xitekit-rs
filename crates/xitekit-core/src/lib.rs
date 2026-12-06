@@ -59,6 +59,7 @@ mod error;
 mod field;
 mod filter;
 mod form;
+mod generate;
 mod layout;
 mod load;
 mod menu;
@@ -67,9 +68,11 @@ mod notifications;
 pub mod number;
 mod options;
 mod page;
+mod palette;
 mod query;
 mod reorder;
 mod reveal;
+mod rules;
 mod run;
 mod scope;
 mod search;
@@ -107,11 +110,11 @@ pub use command::{
 pub use common::{
     Back, Badge, Breadcrumb, Can, ClientAction, Confirm, ConfirmDialog, FormRef, FormRefMode, Href,
     InvalidHref, InvalidLocalHref, InvalidNavHref, Key, LocalHref, LockedState, Mask, MaskKind,
-    Media, ModalMode, ModalOptions, ModalSide, ModalWidth, NavHref, ParentHandle, SchemaVersion,
-    SelectOption, Target, check_href, check_local_href, check_nav_href, computed_target,
-    encode_local_href, encode_uri_component, is_attr_name, is_command_key, is_css_class,
-    is_endpoint, is_identifier, is_name, is_parent_handle, is_path, is_sort_expression,
-    path_segment, target_problem,
+    Media, ModalMode, ModalOptions, ModalSide, ModalWidth, NavHref, NoConfirm, ParentHandle,
+    SchemaVersion, SelectOption, Target, check_href, check_local_href, check_nav_href,
+    computed_target, encode_local_href, encode_uri_component, is_attr_name, is_command_key,
+    is_css_class, is_endpoint, is_identifier, is_name, is_parent_handle, is_path,
+    is_sort_expression, path_segment, target_problem,
 };
 pub use dashboard::{
     DEFAULT_GRID_COLS, Dashboard, DashboardKind, DeltaUnit, Direction, Grid, InvalidDashboard,
@@ -140,13 +143,21 @@ pub use form::{
     ConflictResponse, CreatedSecret, Form, FormKind, FormMode, FormModel, FormPage, FormPreset,
     SaveRequest, SaveResponse, SaveStatus, SavedModel, Submit, SubmitMethod, is_lock_version,
 };
-pub use layout::{Brand, Layout, LayoutKind, PageChrome, TopbarItem};
+pub use layout::{
+    Brand, Layout, LayoutKind, MAX_PAGE_TABS, PageChrome, PageTab, TopbarItem, is_brand_version,
+};
 pub use load::{FillValue, LoadRequest};
-pub use menu::{Menu, MenuDivider, MenuEntry, MenuGroup, MenuItem, MenuMethod};
+pub use menu::{
+    MAX_USER_MENU_ENTRIES, Menu, MenuDivider, MenuEntry, MenuGroup, MenuItem, MenuMethod, UserMenu,
+    UserMenuEntry, UserMenuItem,
+};
 pub use money::{
     Currency, ISO_4217_EDITION, InvalidMoney, MAX_PRECISION, Money, MoneyErrorKind, Phone,
 };
-pub use notifications::{MAX_MENU_BADGES, Notification, NotificationsPage};
+pub use notifications::{
+    MAX_MENU_BADGES, NOTIFICATIONS_CHANGED_EVENT, Notification, NotificationsChanged,
+    NotificationsPage,
+};
 pub use options::{
     DEFAULT_OPTIONS_LIMIT, MAX_CURSOR, MAX_OPTIONS_LIMIT, MAX_OPTIONS_SEARCH, MAX_OPTIONS_VALUES,
     OptionsRequest, OptionsResponse,
@@ -155,6 +166,11 @@ pub use page::{
     InvalidPage, Page, PageErrors, PageSchema, PartialProps, XITEKIT_COMPONENT,
     XITEKIT_ERROR_COMPONENT,
 };
+pub use palette::{
+    DEFAULT_PALETTE_MIN_LENGTH, MAX_PALETTE_CURSOR, MAX_PALETTE_MODULES, MAX_PALETTE_RESULTS,
+    MAX_PALETTE_TERM, PaletteModule, PaletteRequest, PaletteResponse, PaletteResult,
+    PaletteSettings, is_palette_cursor,
+};
 pub use query::{
     DEFAULT_PER_PAGE, Date, FilterInput, InvalidFilter, InvalidFilters, InvalidSort, MAX_IGNORED,
     MAX_LIST_ITEMS, MAX_QUERY_PAIRS, MAX_VALUE_CHARS, SortKey, TableQuery, UnknownChoice,
@@ -162,7 +178,8 @@ pub use query::{
 };
 pub use reorder::{MAX_REORDER_KEYS, ReorderRequest};
 pub use reveal::{AuditAction, AuditEntry, RevealRequest, RevealResponse, RevealValue};
-pub use run::{RunId, RunProgress, RunRequest, RunStarted};
+pub use rules::{REVEALING_RULES, client_rule_problem};
+pub use run::{RUN_PROGRESS_EVENT, RunId, RunProgress, RunRequest, RunStarted};
 pub use scope::{
     MAX_SELECTED, NoRecords, OptionsScope, Reached, Scope, Selected, options, reach, reach_each,
     selected,
@@ -171,8 +188,8 @@ pub use search::{SearchMode, SearchNormalizer, SearchRelation, SearchSpec, Searc
 pub use secret::{Secret, looks_secret};
 pub use selection::{MAX_SELECTION_KEYS, SelectedRows, SelectionRequest};
 pub use shared::{
-    LocaleOption, NotificationSettings, SharedProps, SharedUser, Toast, ToastType, i18n_problem,
-    is_i18n_key, is_i18n_value,
+    DateStyle, DatetimeSettings, HourCycle, LocaleOption, NotificationSettings, SharedProps,
+    SharedUser, Toast, ToastType, i18n_problem, is_i18n_key, is_i18n_value, is_time_zone_name,
 };
 pub use table::{
     InvalidTableData, Pagination, PaginationMode, Table, TableButtons, TableKind, TableSort,
@@ -182,6 +199,7 @@ pub use table_data::{
     Row, Scalar, SearchState, Selection, TableData, TableMeta,
 };
 
+pub use generate::{GenerateRequest, GenerateResponse, MAX_GENERATED_VALUE};
 /// The decimal type behind money, figures, stat values and number filters.
 ///
 /// Re-exported so an application names it through this crate (`xitekit_core::Decimal`) and
@@ -211,4 +229,4 @@ pub use upload::{
 pub use validate::{ValidateRefusal, ValidateRequest, ValidateResponse};
 
 /// Spec version these types implement (`spec.lock`).
-pub const SPEC_VERSION: &str = "0.6.0-alpha.9";
+pub const SPEC_VERSION: &str = "0.6.0-alpha.11";

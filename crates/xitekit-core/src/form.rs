@@ -1027,6 +1027,14 @@ impl Serialize for Form {
             .filter(|(name, _)| hidden.sends(name) && has_field(name))
             .map(|(name, value)| (name.clone(), value.clone()))
             .collect();
+        if let Some(problem) = self
+            .rules_client
+            .iter()
+            .flat_map(|rules| rules.values().flatten())
+            .find_map(|rule| crate::client_rule_problem(rule))
+        {
+            return Err(serde::ser::Error::custom(problem));
+        }
         let rules_client = self.rules_client.as_ref().map(|rules| {
             rules
                 .iter()

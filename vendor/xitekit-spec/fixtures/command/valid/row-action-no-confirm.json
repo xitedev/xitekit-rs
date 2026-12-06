@@ -1,0 +1,8 @@
+{
+  "confirm": false,
+  "icon": "i-lucide-star",
+  "key": "star",
+  "kind": "action",
+  "scope": "row",
+  "title": "Star"
+}

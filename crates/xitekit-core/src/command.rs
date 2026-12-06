@@ -177,10 +177,20 @@ impl Command {
         self
     }
 
-    /// Confirmation.
+    /// Confirmation. Without one, an `action` that runs without a form is confirmed with the
+    /// renderer's default dialog (D87); send an explicit message on destructive actions.
     #[must_use]
     pub fn confirm(mut self, confirm: impl Into<Confirm>) -> Self {
         self.confirm = Some(confirm.into());
+        self
+    }
+
+    /// `confirm: false` (D87): run this action in one click. Only for harmless, easily
+    /// undone actions (star, mark read, refresh). Send it only to renderers on spec
+    /// 0.6.0-alpha.11 or later: an older renderer drops a command carrying it (D43).
+    #[must_use]
+    pub fn no_confirm(mut self) -> Self {
+        self.confirm = Some(Confirm::Off(crate::common::NoConfirm));
         self
     }
 

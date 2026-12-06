@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.9/schema/phone.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.11/schema/phone.schema.json",
   "title": "Phone",
   "description": "Phone wire value (§8.13). `number` is E.164. `country` is ISO 3166-1 alpha-2 of the region the number itself belongs to, derived from the number (libphonenumber metadata), not the default region the user typed it in: `+1 202 555 0143` entered on a UA form is `US`. The default region for national input is a field option (`field.schema.json#/$defs/phone` `country`). Non-geographic numbers (calling codes +800, +808, +870, +878, +881, +882, +883, +888, +979) have no region and are rejected. Display strings are computed from these two keys.",
   "type": "object",

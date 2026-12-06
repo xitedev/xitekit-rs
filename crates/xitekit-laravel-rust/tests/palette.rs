@@ -1,0 +1,205 @@
+//! D79 palette search: the request gate, sealed cursors bound to the actor, module and term,
+//! and the `no-store` answer.
+
+#![cfg(feature = "testing")]
+
+use laravel::Application;
+use laravel::http::Request;
+use laravel::routing::Router;
+use laravel::testing::{MakesHttpRequests, TestRequest, TestResponse};
+use serde_json::{Value, json};
+use xitekit_core::{PaletteModule, PaletteResponse, PaletteResult, PaletteSettings};
+use xitekit_laravel_rust::testing::{assert_no_leak, assert_same_answer};
+use xitekit_laravel_rust::{palette_answer, palette_request};
+
+/// Orders: id, team, number.
+const ORDERS: &[(u32, u32, &str)] = &[
+    (1, 1, "Alpha 1"),
+    (2, 1, "Alpha 2"),
+    (3, 1, "Alpha 3"),
+    (4, 2, "Alpha bravo secret"),
+    (5, 1, "Beta 5"),
+];
+const PAGE: usize = 2;
+
+fn actor(request: &Request) -> &str {
+    request.header("X-Actor").unwrap_or("a")
+}
+
+fn team(actor: &str) -> u32 {
+    if actor == "b" { 2 } else { 1 }
+}
+
+fn routes(route: &mut Router) {
+    route.get(
+        "/_xk/palette",
+        async |request: Request| -> laravel::Result<laravel::http::Response> {
+            let actor = actor(&request).to_owned();
+            let settings = PaletteSettings::search();
+            let Some(search) = palette_request(&request, &actor, &settings)? else {
+                return palette_answer(&PaletteResponse::empty());
+            };
+            let mut answer = PaletteResponse::empty();
+            if let Some(cursor) = search.wants("orders") {
+                let from: usize = match cursor {
+                    Some(cursor) => cursor.parse().map_err(|_| laravel::Error::msg("cursor"))?,
+                    None => 0,
+                };
+                let hits: Vec<_> = ORDERS
+                    .iter()
+                    .filter(|(_, owner, number)| {
+                        *owner == team(&actor)
+                            && number.to_lowercase().contains(&search.q().to_lowercase())
+                    })
+                    .collect();
+                let items = hits.iter().skip(from).take(PAGE).map(|(id, _, number)| {
+                    PaletteResult::link(format!("o{id}"), *number, format!("/orders/{id}"))
+                });
+                let mut module = PaletteModule::new("orders", "Orders", items);
+                if from + PAGE < hits.len() {
+                    module = search.next_page(module, (from + PAGE).to_string())?;
+                }
+                answer = answer.module(module);
+            }
+            if search.wants("pages").is_some() {
+                answer = answer.module(PaletteModule::new(
+                    "pages",
+                    "Pages",
+                    ["Dashboard", "Alpha settings"]
+                        .into_iter()
+                        .filter(|title| title.to_lowercase().contains(&search.q().to_lowercase()))
+                        .map(|title| {
+                            PaletteResult::link(title.to_lowercase().replace(' ', "-"), title, "/")
+                        }),
+                ));
+            }
+            palette_answer(&answer)
+        },
+    );
+}
+
+fn app() -> Application {
+    Application::configure()
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_envs([("APP_DEBUG", "false")])
+        .with_routing(|routing, _| {
+            routing.web(routes);
+        })
+        .create()
+}
+
+fn search(app: &Application, query: &str) -> TestRequest {
+    app.get(format!("/_xk/palette?{query}"))
+        .header("Accept", "application/json")
+        .header("X-Xitekit", "1")
+}
+
+fn ids(answer: &Value, module: &str) -> Vec<String> {
+    answer["modules"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|found| found["id"] == module)
+        .flat_map(|found| found["items"].as_array().unwrap())
+        .map(|item| item["id"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+fn cursor(answer: &Value) -> String {
+    answer["modules"][0]["cursor"].as_str().unwrap().to_owned()
+}
+
+#[laravel::test]
+async fn a_search_pages_one_module_with_a_sealed_cursor() {
+    let app = app();
+    let first = search(&app, "q=alpha").await;
+    first.assert_ok();
+    assert_eq!(first.header("cache-control"), Some("no-store, private"));
+    let answer = first.json();
+    assert_eq!(ids(&answer, "orders"), ["o1", "o2"]);
+    assert_eq!(ids(&answer, "pages"), ["alpha-settings"]);
+    let sealed = cursor(&answer);
+    // Nonce, the sealed offset and the tag: never the offset itself.
+    assert!(sealed.len() >= 39, "{sealed}");
+
+    let next = search(&app, &format!("q=alpha&module=orders&cursor={sealed}"))
+        .with_cookies_from(&first)
+        .await;
+    next.assert_ok();
+    let next = next.json();
+    // The next page carries only the asked module, from where the cursor left off.
+    assert_eq!(next["modules"].as_array().unwrap().len(), 1);
+    assert_eq!(ids(&next, "orders"), ["o3"]);
+    assert!(next["modules"][0].get("cursor").is_none());
+}
+
+async fn empty(response: TestResponse) {
+    response.assert_ok();
+    assert_eq!(response.json(), json!({"modules": []}));
+}
+
+#[laravel::test]
+async fn a_cursor_opens_only_for_its_actor_module_term_and_session() {
+    let app = app();
+    let first = search(&app, "q=alpha").await;
+    let sealed = cursor(&first.json());
+    let page = |query: String| search(&app, &query).with_cookies_from(&first);
+
+    // Another term, another module, another actor, another login session, a changed cursor.
+    empty(page(format!("q=alph&module=orders&cursor={sealed}")).await).await;
+    empty(page(format!("q=alpha&module=pages&cursor={sealed}")).await).await;
+    let other_actor = page(format!("q=alpha&module=orders&cursor={sealed}"))
+        .header("X-Actor", "b")
+        .await;
+    assert_no_leak(&other_actor, &["bravo"]);
+    empty(other_actor).await;
+    empty(search(&app, &format!("q=alpha&module=orders&cursor={sealed}")).await).await;
+    let mut forged = sealed.clone().into_bytes();
+    forged[20] = if forged[20] == b'A' { b'B' } else { b'A' };
+    let forged = String::from_utf8(forged).unwrap();
+    let forged = page(format!("q=alpha&module=orders&cursor={forged}")).await;
+    let junk = page("q=alpha&module=orders&cursor=Mg".to_owned()).await;
+    assert_same_answer(&forged, &junk);
+    empty(forged).await;
+}
+
+#[laravel::test]
+async fn requests_outside_the_contract_answer_no_modules() {
+    let app = app();
+    for query in [
+        "",
+        "q=",
+        "q=a",
+        "q=%20%20",
+        "q=al%07pha",
+        "q=alpha&module=orders",
+        "q=alpha&cursor=abc",
+    ] {
+        empty(search(&app, query).await).await;
+    }
+    let long = format!("q={}", "a".repeat(201));
+    empty(search(&app, &long).await).await;
+}
+
+#[laravel::test]
+async fn the_palette_is_a_plain_json_call() {
+    let app = app();
+    app.get("/_xk/palette?q=alpha")
+        .header("Accept", "application/json")
+        .await
+        .assert_status(400);
+    search(&app, "q=alpha")
+        .header("X-Inertia", "true")
+        .await
+        .assert_status(400);
+}
+
+#[laravel::test]
+async fn results_stay_inside_the_actors_scope() {
+    let app = app();
+    let a = search(&app, "q=bravo").header("X-Actor", "a").await;
+    assert_no_leak(&a, &["Alpha bravo secret"]);
+    empty(a).await;
+    let b = search(&app, "q=bravo").header("X-Actor", "b").await;
+    assert_eq!(ids(&b.json(), "orders"), ["o4"]);
+}

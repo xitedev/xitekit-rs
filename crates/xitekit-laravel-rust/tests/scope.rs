@@ -339,6 +339,32 @@ fn routes(route: &mut Router) {
         },
     );
     route.post(
+        "/_xk/form/invoices/generate/{name}",
+        async |Params(name): Params<String>,
+               mut request: Request|
+               -> laravel::Result<laravel::http::Response> {
+            let scope = TeamInvoices::of(&request);
+            let generation = xitekit_laravel_rust::generate_request(&mut request, &scope).await?;
+            let form = form().field(Field::text("slug").generator("slug").max_length(40));
+            let Some(field) = generation.request().target(&form, &name) else {
+                return Err(xitekit_laravel_rust::not_found());
+            };
+            let stored = generation
+                .record()
+                .map_or_else(serde_json::Map::new, |invoice| {
+                    [("name".to_owned(), json!(invoice.name))]
+                        .into_iter()
+                        .collect()
+                });
+            let values = generation.request().values_for_generator(&form, &stored);
+            let name = values
+                .get("name")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            xitekit_laravel_rust::generate_answer(field, name.to_lowercase().replace(' ', "-"))
+        },
+    );
+    route.post(
         "/_xk/table/invoices/buttons/{key}",
         async |Params(key): Params<String>, mut request: Request| -> Result<Answer, Answer> {
             let scope = TeamInvoices::of(&request);
@@ -786,4 +812,54 @@ async fn a_uniqueness_rule_scoped_to_the_team_is_no_oracle() {
     let free = validate("Z-9999").await;
     assert_same_answer(&other_team, &free);
     assert_no_leak(&other_team, B_MARKERS);
+}
+
+#[laravel::test]
+async fn generators_reach_only_the_actors_records() {
+    let app = app();
+    let generate = |id: i64| {
+        app.post("/api/_xk/form/invoices/generate/slug")
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .header("X-Actor", "a")
+            .json(json!({"values": {"name": "Alpha invoice"}, "key": id}))
+    };
+    let own = generate(1).await;
+    own.assert_status(200);
+    assert_eq!(own.json(), json!({"value": "alpha-invoice"}));
+    assert_eq!(own.header("cache-control"), Some("no-store, private"));
+    let (denied, unknown) = denied_and_unknown(generate).await;
+    assert_denied_as_unknown(&denied, &unknown, 404);
+}
+
+#[laravel::test]
+async fn generate_calls_outside_the_contract_are_refused() {
+    let app = app();
+    let call = |name: &str, body: Value| {
+        app.post(format!("/api/_xk/form/invoices/generate/{name}"))
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .header("X-Actor", "a")
+            .json(body)
+    };
+    call("slug", json!({"values": {"name": "New one"}}))
+        .await
+        .assert_status(200)
+        .assert_see("new-one");
+    // A field without a generator, or that the form does not have, is an unknown generator.
+    call("name", json!({"values": {}})).await.assert_status(404);
+    call("nope", json!({"values": {}})).await.assert_status(404);
+    // A key that is not a key is an unknown record; another body shape is a 400.
+    call("slug", json!({"values": {}, "key": {"id": 1}}))
+        .await
+        .assert_status(404);
+    let malformed = call("slug", json!({"values": {}, "field": "slug"})).await;
+    malformed.assert_status(400);
+    assert_no_leak(&malformed, &["slug"]);
+    app.post("/api/_xk/form/invoices/generate/slug")
+        .header("Accept", "application/json")
+        .header("X-Actor", "a")
+        .json(json!({"values": {}}))
+        .await
+        .assert_status(400);
 }

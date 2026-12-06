@@ -136,9 +136,26 @@ impl ValidateRequest {
     /// from the stored locked state.
     #[must_use]
     pub fn values_for_rules(&self, form: &Form, stored: &Map<String, Value>) -> Map<String, Value> {
+        values_as_saved(&self.values, form, stored)
+    }
+
+    /// Why this body breaks `validateRequest`, if it does.
+    #[must_use]
+    pub fn problem(&self) -> Option<String> {
+        (!is_name(&self.field)).then(|| "validate `field` is not a name".to_owned())
+    }
+}
+
+/// The sent values as the save would write them (see [`ValidateRequest::values_for_rules`]).
+pub(crate) fn values_as_saved(
+    sent_values: &Map<String, Value>,
+    form: &Form,
+    stored: &Map<String, Value>,
+) -> Map<String, Value> {
+    {
         let mut values = Map::new();
         for field in &form.fields {
-            let sent = self.values.get(&field.name).filter(|_| writes(field));
+            let sent = sent_values.get(&field.name).filter(|_| writes(field));
             let value = match (sent, stored.get(&field.name), &field.translatable) {
                 (Some(Value::Object(sent)), stored, Some(Some(locales))) => {
                     let mut merged = match stored {
@@ -161,18 +178,12 @@ impl ValidateRequest {
             let confirmation = format!("{}_confirmation", field.name);
             if writes(field)
                 && field.confirmation == Some(true)
-                && let Some(value) = self.values.get(&confirmation)
+                && let Some(value) = sent_values.get(&confirmation)
             {
                 values.insert(confirmation, value.clone());
             }
         }
         values
-    }
-
-    /// Why this body breaks `validateRequest`, if it does.
-    #[must_use]
-    pub fn problem(&self) -> Option<String> {
-        (!is_name(&self.field)).then(|| "validate `field` is not a name".to_owned())
     }
 }
 
@@ -180,7 +191,7 @@ fn some_key<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<
     Key::deserialize(deserializer).map(Some)
 }
 
-fn writes(field: &Field) -> bool {
+pub(crate) fn writes(field: &Field) -> bool {
     field.is_visible()
         && field.visible != Some(false)
         && field.readonly != Some(true)

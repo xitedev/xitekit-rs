@@ -2,7 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::common::{Back, Badge, Breadcrumb, ClientAction, Href};
+use crate::access::{Gate, Gated, Permissions, UnresolvedPermission, gate_builders};
+use crate::common::{Back, Badge, Breadcrumb, ClientAction, Href, LocalHref};
 use crate::serde_util::wire_enum;
 
 wire_enum! {
@@ -30,6 +31,63 @@ pub struct Brand {
     /// Home link, a same-origin [`LocalHref`](crate::LocalHref) (D68).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub href: Option<crate::LocalHref>,
+    /// Application version shown next to the brand (D89): 1 to 32 characters
+    /// `[0-9A-Za-z.+_-]`, starting with a letter or digit; only on `app` layouts and only for
+    /// actors who may know it (staff), never for guests or self-registered end users. Checked
+    /// when serialized and read.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "ser_version",
+        deserialize_with = "de_version"
+    )]
+    pub version: Option<String>,
+}
+
+fn without_version(brand: Option<Brand>) -> Option<Brand> {
+    brand.map(|brand| Brand {
+        version: None,
+        ..brand
+    })
+}
+
+/// `layout.schema.json#/$defs/brand/version` (D89): `^[0-9A-Za-z][0-9A-Za-z.+_-]{0,31}$`.
+#[must_use]
+pub fn is_brand_version(version: &str) -> bool {
+    let bytes = version.as_bytes();
+    (1..=32).contains(&bytes.len())
+        && bytes[0].is_ascii_alphanumeric()
+        && bytes
+            .iter()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'+' | b'_' | b'-'))
+}
+
+#[allow(clippy::ref_option)]
+fn ser_version<S: serde::Serializer>(
+    version: &Option<String>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    match version {
+        Some(version) if !is_brand_version(version) => Err(serde::ser::Error::custom(format!(
+            "`{}` is not a brand version (D89)",
+            version.escape_debug()
+        ))),
+        Some(version) => serializer.serialize_str(version),
+        None => serializer.serialize_none(),
+    }
+}
+
+fn de_version<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<String>, D::Error> {
+    let version = Option::<String>::deserialize(deserializer)?;
+    match version {
+        Some(version) if !is_brand_version(&version) => Err(serde::de::Error::custom(format!(
+            "`{}` is not a brand version (D89)",
+            version.escape_debug()
+        ))),
+        version => Ok(version),
+    }
 }
 
 /// Topbar item.
@@ -117,9 +175,9 @@ impl Layout {
         }
     }
 
-    /// The same layout as `kind: auth`: keeps `brand`, `showLocaleSwitcher` and
-    /// `showThemeToggle`, drops what the auth layout forbids (`topbar`, `showNotifications`,
-    /// `collapsibleSidebar`).
+    /// The same layout as `kind: auth`: keeps `brand` (without its version, D89),
+    /// `showLocaleSwitcher` and `showThemeToggle`, drops what the auth layout forbids
+    /// (`topbar`, `showNotifications`, `collapsibleSidebar`).
     #[must_use]
     pub fn for_auth(self) -> Self {
         Self {
@@ -127,16 +185,23 @@ impl Layout {
             show_notifications: None,
             collapsible_sidebar: None,
             topbar: None,
+            brand: without_version(self.brand),
             ..self
         }
     }
 
-    /// The same layout with another `kind`; for `auth` see [`for_auth`](Self::for_auth).
+    /// The same layout with another `kind`; for `auth` see [`for_auth`](Self::for_auth). Any
+    /// kind but `app` drops the brand's version (D89).
     #[must_use]
     pub fn with_kind(self, kind: LayoutKind) -> Self {
         match kind {
             LayoutKind::Auth => self.for_auth(),
-            kind => Self { kind, ..self },
+            LayoutKind::App => Self { kind, ..self },
+            kind => Self {
+                kind,
+                brand: without_version(self.brand),
+                ..self
+            },
         }
     }
 
@@ -171,11 +236,30 @@ impl Layout {
     /// Brand title and home link.
     #[must_use]
     pub fn brand(mut self, title: impl Into<String>, href: impl Into<crate::LocalHref>) -> Self {
+        let version = self.brand.take().and_then(|brand| brand.version);
         self.brand = Some(Brand {
             title: title.into(),
             logo: None,
             href: Some(href.into()),
+            version,
         });
+        self
+    }
+
+    /// The application version next to the brand (D89). Only an `app` layout carries it:
+    /// serializing a `guest` or `auth` layout with a version fails. Send it only to actors who
+    /// may know it (staff of the deployment); call it after [`brand`](Self::brand).
+    ///
+    /// # Panics
+    ///
+    /// When the layout has no brand yet.
+    #[must_use]
+    pub fn brand_version(mut self, version: impl Into<String>) -> Self {
+        let brand = self
+            .brand
+            .as_mut()
+            .expect("Layout::brand_version: set the brand first");
+        brand.version = Some(version.into());
         self
     }
 }
@@ -200,8 +284,17 @@ struct LayoutWire {
 }
 
 impl Layout {
-    /// The keys `kind: auth` forbids that this layout carries.
+    /// The keys `kind: auth` forbids that this layout carries, and `brand.version` outside
+    /// `kind: app` (D89).
     fn auth_violation(&self) -> Option<&'static str> {
+        if self.kind != LayoutKind::App
+            && self
+                .brand
+                .as_ref()
+                .is_some_and(|brand| brand.version.is_some())
+        {
+            return Some("brand.version");
+        }
         if self.kind != LayoutKind::Auth {
             return None;
         }
@@ -229,6 +322,10 @@ impl TryFrom<LayoutWire> for Layout {
             topbar: wire.topbar,
         };
         match layout.auth_violation() {
+            Some("brand.version") => Err(format!(
+                "`brand.version` is only allowed with layout kind `app` (D89), not `{}`",
+                layout.kind.as_str()
+            )),
             Some(key) => Err(format!("`{key}` is not allowed with layout kind `auth`")),
             None => Ok(layout),
         }
@@ -237,6 +334,11 @@ impl TryFrom<LayoutWire> for Layout {
 
 impl serde::Serialize for Layout {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if self.auth_violation() == Some("brand.version") {
+            return Err(serde::ser::Error::custom(
+                "`brand.version` is only allowed with layout kind `app` (D89)",
+            ));
+        }
         if let Some(key) = self.auth_violation() {
             return Err(serde::ser::Error::custom(format!(
                 "`{key}` is not allowed with layout kind `auth`; use `Layout::for_auth`"
@@ -281,6 +383,197 @@ pub struct PageChrome {
     pub breadcrumbs: Vec<Breadcrumb>,
     /// Back link; `None` is `null`.
     pub back: Option<Back>,
+    /// Page tabs (D85): each tab is its own page, an Inertia visit of `href`. Tabs the actor
+    /// may not open are absent ([`PageTab::can`], resolved by [`PageChrome::authorize`]); with
+    /// fewer than two left the key is left out. At most 12 sent, ids unique, at most one
+    /// `active`.
+    #[serde(
+        default,
+        skip_serializing_if = "no_tab_bar",
+        serialize_with = "sent_tabs",
+        deserialize_with = "read_tabs"
+    )]
+    pub tabs: Option<Vec<PageTab>>,
+}
+
+/// One page tab (`layout.schema.json#/$defs/pageTab`, D85).
+///
+/// ```
+/// use xitekit_core::{PageChrome, PageTab};
+///
+/// let chrome = PageChrome::new().tabs([
+///     PageTab::new("profile", "Profile", "/profile").icon("i-lucide-user"),
+///     PageTab::new("password", "Password", "/profile/password").active(true),
+///     PageTab::new("two-factor", "Two-factor", "/profile/two-factor").visible_if(false),
+/// ]);
+/// let json = serde_json::to_value(&chrome).unwrap();
+/// assert_eq!(json["tabs"].as_array().unwrap().len(), 2);
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
+pub struct PageTab {
+    /// Identifier, unique among the tabs.
+    #[serde(
+        serialize_with = "crate::common::ser_identifier",
+        deserialize_with = "crate::common::de_identifier"
+    )]
+    pub id: String,
+    /// Title (plain text).
+    #[serde(
+        serialize_with = "crate::common::ser_title",
+        deserialize_with = "crate::common::de_title"
+    )]
+    pub title: String,
+    /// The tab's page, a same-origin link.
+    pub href: LocalHref,
+    /// Icon token.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::common::ser_opt_icon",
+        deserialize_with = "crate::common::de_opt_icon"
+    )]
+    pub icon: Option<String>,
+    /// Badge, counted in the actor's scope.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub badge: Option<Badge>,
+    /// The current tab; without it the renderer matches `href` against the current path.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active: Option<bool>,
+    #[serde(skip)]
+    gate: Gate,
+}
+
+gate_builders!(PageTab);
+
+impl PageTab {
+    /// A tab linking to `href`.
+    pub fn new(
+        id: impl Into<String>,
+        title: impl Into<String>,
+        href: impl Into<LocalHref>,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            title: title.into(),
+            href: href.into(),
+            icon: None,
+            badge: None,
+            active: None,
+            gate: Gate::default(),
+        }
+    }
+
+    /// Icon token.
+    #[must_use]
+    pub fn icon(mut self, icon: impl Into<String>) -> Self {
+        self.icon = Some(icon.into());
+        self
+    }
+
+    /// Badge.
+    #[must_use]
+    pub fn badge(mut self, badge: Badge) -> Self {
+        self.badge = Some(badge);
+        self
+    }
+
+    /// Mark the current tab.
+    #[must_use]
+    pub fn active(mut self, active: bool) -> Self {
+        self.active = Some(active);
+        self
+    }
+}
+
+/// Most page tabs (D85).
+pub const MAX_PAGE_TABS: usize = 12;
+
+/// Checks a list of same-origin navigation links (page tabs, user menu items) as sent: ids
+/// unique, at most one `active`, every `href` a `localHref`.
+pub(crate) fn check_links<'a>(
+    what: &str,
+    links: impl IntoIterator<Item = (&'a str, Option<bool>, &'a LocalHref)>,
+) -> Result<(), String> {
+    let mut ids = std::collections::BTreeSet::new();
+    let mut active = 0;
+    for (id, is_active, href) in links {
+        if !ids.insert(id) {
+            return Err(format!("{what}: duplicate id `{id}`"));
+        }
+        active += usize::from(is_active == Some(true));
+        crate::check_local_href(href.as_str())
+            .map_err(|error| format!("{what} `{id}`: {error}"))?;
+    }
+    if active > 1 {
+        return Err(format!("{what}: more than one entry is `active`"));
+    }
+    Ok(())
+}
+
+fn tabs_sent(tabs: &[PageTab]) -> Result<Vec<&PageTab>, UnresolvedPermission> {
+    let mut sent = Vec::with_capacity(tabs.len());
+    for tab in tabs {
+        if tab.gate().check()? {
+            sent.push(tab);
+        }
+    }
+    Ok(sent)
+}
+
+#[allow(clippy::ref_option)]
+fn no_tab_bar(tabs: &Option<Vec<PageTab>>) -> bool {
+    match tabs.as_deref().map(tabs_sent) {
+        None => true,
+        Some(Ok(sent)) => sent.len() < 2,
+        // Serialize, so the unresolved permission fails.
+        Some(Err(_)) => false,
+    }
+}
+
+#[allow(clippy::ref_option)]
+fn sent_tabs<S: serde::Serializer>(
+    tabs: &Option<Vec<PageTab>>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    use serde::ser::Error as _;
+
+    let sent = tabs_sent(tabs.as_deref().unwrap_or_default()).map_err(S::Error::custom)?;
+    if sent.len() > MAX_PAGE_TABS {
+        return Err(S::Error::custom(format!(
+            "page tabs: {} sent, at most {MAX_PAGE_TABS} (D85)",
+            sent.len()
+        )));
+    }
+    check_links(
+        "page tabs",
+        sent.iter()
+            .map(|tab| (tab.id.as_str(), tab.active, &tab.href)),
+    )
+    .map_err(S::Error::custom)?;
+    sent.serialize(serializer)
+}
+
+fn read_tabs<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Vec<PageTab>>, D::Error> {
+    use serde::de::Error as _;
+
+    let tabs = Vec::<PageTab>::deserialize(deserializer)?;
+    if !(2..=MAX_PAGE_TABS).contains(&tabs.len()) {
+        return Err(D::Error::custom(format!(
+            "page tabs: {} tabs, 2 to {MAX_PAGE_TABS} (D85)",
+            tabs.len()
+        )));
+    }
+    check_links(
+        "page tabs",
+        tabs.iter()
+            .map(|tab| (tab.id.as_str(), tab.active, &tab.href)),
+    )
+    .map_err(D::Error::custom)?;
+    Ok(Some(tabs))
 }
 
 impl PageChrome {
@@ -308,6 +601,22 @@ impl PageChrome {
     #[must_use]
     pub fn no_back(mut self) -> Self {
         self.back = None;
+        self
+    }
+
+    /// Page tabs (D85), in display order.
+    #[must_use]
+    pub fn tabs(mut self, tabs: impl IntoIterator<Item = PageTab>) -> Self {
+        self.tabs = Some(tabs.into_iter().collect());
+        self
+    }
+
+    /// Resolve the `.can(..)` permissions of the tabs; serializing an unresolved one fails.
+    #[must_use]
+    pub fn authorize<P: Permissions + ?Sized>(mut self, permissions: &P) -> Self {
+        for tab in self.tabs.iter_mut().flatten() {
+            tab.gate.authorize(permissions);
+        }
         self
     }
 }

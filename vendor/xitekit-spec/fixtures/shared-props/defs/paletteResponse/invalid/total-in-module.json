@@ -1,0 +1,26 @@
+{
+  "modules": [
+    {
+      "cursor": null,
+      "id": "pages",
+      "items": [
+        {
+          "action": {
+            "url": "/admin/reports/alpha"
+          },
+          "id": "reports",
+          "title": "Alpha report"
+        },
+        {
+          "action": {
+            "event": "export.open"
+          },
+          "id": "export",
+          "title": "Export alpha"
+        }
+      ],
+      "title": "Pages",
+      "total": 2
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.9/schema/field.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.11/schema/field.schema.json",
   "title": "Field",
   "description": "Field primitive (FieldSpec, §4.1, §8.12, §8.15). `type` selects the registered client component. A field the actor may not see is absent from the form; a view-only field is `readonly: true`; a masked field carries the mask string in `values` and any value sent for it is ignored on save (§6a.6). `visible: false` (the result of displayIf) means the field is neither validated nor saved.",
   "oneOf": [
@@ -136,7 +136,7 @@
           "$ref": "common.schema.json#/$defs/attrs"
         },
         "rules": {
-          "description": "Client-side validation hints only; the server is the source of truth.",
+          "description": "Client-side validation hints only; the server is the source of truth. Same vocabulary and rules as the form's `rulesClient` (D84); a renderer applies the union of both.",
           "type": "array",
           "items": {
             "type": "string",
@@ -343,7 +343,7 @@
           "minimum": 1
         },
         "generator": {
-          "description": "Name of a server-side value generator (e.g. slug, random password).",
+          "description": "D81: name of a server-side value generator for this input (a slug from the title, a random password, a code). The renderer offers a button (`ui.form.generate`) that calls `POST {endpoint}/generate/{name}` with `form.schema.json#/$defs/generateRequest` and puts the answer's `value` into the input (and its `_confirmation` twin) without saving. Ignored in bulk command fields, on `auth.*` presets and on hidden, readonly or disabled inputs.",
           "type": "string",
           "pattern": "^[a-z][a-z0-9_]*$"
         },

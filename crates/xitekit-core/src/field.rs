@@ -266,8 +266,13 @@ pub struct Field {
         serialize_with = "checked"
     )]
     pub attrs: Option<BTreeMap<String, serde_json::Value>>,
-    /// Client-side rule hints.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// Client-side rule hints (D84 vocabulary; a rule that reveals data fails serialization,
+    /// see [`client_rule_problem`](crate::client_rule_problem)).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::rules::checked_rules"
+    )]
     pub rules: Option<Vec<String>>,
     /// Fields whose change triggers resolve.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1045,6 +1050,10 @@ impl Field {
         format: format = String,
         /// `datetime`: time display pattern.
         time_format: time_format = String,
+        /// `text`: the name of a server-side value generator (D81), never code or a template.
+        /// The form answers `POST {endpoint}/generate/{name}` for it
+        /// ([`GenerateRequest`](crate::GenerateRequest)); allowlist generators per field and form.
+        generator: generator = String,
     }
 
     num_setters! {

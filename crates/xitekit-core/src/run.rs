@@ -199,3 +199,23 @@ impl Table {
             .find(|command| command.key == key && command.is_visible())
     }
 }
+
+/// The broadcast event of run progress (D82), with a [`RunProgress`] payload.
+pub const RUN_PROGRESS_EVENT: &str = "xk.run.progress";
+
+impl RunId {
+    /// The private channel of this run's progress (D82), `private-xk.run.{runId}` on the wire
+    /// (a Laravel-style broadcaster names it `xk.run.{runId}` and adds the prefix). Authorize
+    /// it only for the actor and login session that started the run. Broadcast
+    /// [`RUN_PROGRESS_EVENT`] when the counts change (at most about four a second) and once
+    /// with `finished: true`; polling stays the authority.
+    ///
+    /// ```
+    /// let id = xitekit_core::RunId::new("run_01HX").unwrap();
+    /// assert_eq!(id.channel(), "private-xk.run.run_01HX");
+    /// ```
+    #[must_use]
+    pub fn channel(&self) -> String {
+        format!("private-xk.run.{}", self.0)
+    }
+}

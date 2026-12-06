@@ -161,7 +161,8 @@ pub struct Filter {
     /// `strategy: "custom"`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub nullable: Option<bool>,
-    /// Prefill the create form with this filter's value.
+    /// While applied, every `global` `modal` command of the table loads its form with
+    /// `fill[<name>]` set to the applied value (D80); the form's fill allowlist still applies.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fill_on_create: Option<bool>,
     /// Static options.
@@ -417,7 +418,11 @@ impl Filter {
         self
     }
 
-    /// Prefill the create form with this filter's value.
+    /// While this filter is applied, the table's `global` `modal` commands load their forms
+    /// with `fill[<name>]` set to its value (D80); a field of the same name takes it through the
+    /// form's fill allowlist ([`LoadRequest`](crate::LoadRequest)). Never on a filter over a
+    /// masked, `sensitive` or secret value (D74): the fill carries the value into another
+    /// request.
     #[must_use]
     pub fn fill_on_create(mut self) -> Self {
         self.fill_on_create = Some(true);

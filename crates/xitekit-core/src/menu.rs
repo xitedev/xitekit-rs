@@ -538,3 +538,229 @@ impl Menu {
         self
     }
 }
+
+/// Most entries of the user menu (D86).
+pub const MAX_USER_MENU_ENTRIES: usize = 20;
+
+/// One link of the user dropdown (`menu.schema.json#/$defs/userMenuItem`, D86): a same-origin
+/// `get` visit, never external, never `post`, no children.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
+pub struct UserMenuItem {
+    /// Identifier, unique in the user menu.
+    #[serde(
+        serialize_with = "crate::common::ser_identifier",
+        deserialize_with = "crate::common::de_identifier"
+    )]
+    pub id: String,
+    /// Title (plain text).
+    #[serde(
+        serialize_with = "crate::common::ser_title",
+        deserialize_with = "crate::common::de_title"
+    )]
+    pub title: String,
+    /// Target page. Never a route that changes state on `GET` (a `GET` logout): the renderer
+    /// visits it with `get`.
+    pub href: crate::LocalHref,
+    /// Icon token.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::common::ser_opt_icon",
+        deserialize_with = "crate::common::de_opt_icon"
+    )]
+    pub icon: Option<String>,
+    /// Badge, counted in the actor's scope.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub badge: Option<Badge>,
+    /// The entry of the current page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active: Option<bool>,
+    #[serde(skip)]
+    gate: Gate,
+}
+
+gate_builders!(UserMenuItem);
+
+impl UserMenuItem {
+    /// A link to `href`.
+    pub fn new(
+        id: impl Into<String>,
+        title: impl Into<String>,
+        href: impl Into<crate::LocalHref>,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            title: title.into(),
+            href: href.into(),
+            icon: None,
+            badge: None,
+            active: None,
+            gate: Gate::default(),
+        }
+    }
+
+    /// Icon token.
+    #[must_use]
+    pub fn icon(mut self, icon: impl Into<String>) -> Self {
+        self.icon = Some(icon.into());
+        self
+    }
+
+    /// Badge.
+    #[must_use]
+    pub fn badge(mut self, badge: Badge) -> Self {
+        self.badge = Some(badge);
+        self
+    }
+
+    /// Mark the entry of the current page.
+    #[must_use]
+    pub fn active(mut self, active: bool) -> Self {
+        self.active = Some(active);
+        self
+    }
+}
+
+/// An entry of the user menu.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum UserMenuEntry {
+    /// Link.
+    Item(UserMenuItem),
+    /// Divider.
+    Divider(MenuDivider),
+}
+
+impl From<UserMenuItem> for UserMenuEntry {
+    fn from(value: UserMenuItem) -> Self {
+        Self::Item(value)
+    }
+}
+
+impl From<MenuDivider> for UserMenuEntry {
+    fn from(value: MenuDivider) -> Self {
+        Self::Divider(value)
+    }
+}
+
+impl UserMenuEntry {
+    fn gate(&self) -> &Gate {
+        match self {
+            Self::Item(item) => &item.gate,
+            Self::Divider(divider) => &divider.gate,
+        }
+    }
+
+    fn gate_mut(&mut self) -> &mut Gate {
+        match self {
+            Self::Item(item) => &mut item.gate,
+            Self::Divider(divider) => &mut divider.gate,
+        }
+    }
+
+    fn id(&self) -> &str {
+        match self {
+            Self::Item(item) => &item.id,
+            Self::Divider(divider) => &divider.id,
+        }
+    }
+}
+
+/// `xk.userMenu` (`menu.schema.json#/$defs/userMenu`, D86): links in the user dropdown above
+/// the renderer's own sign-out, only for a signed-in user on `app` pages. Entries the actor may
+/// not open are absent ([`UserMenuItem::can`], resolved by [`UserMenu::authorize`]). When
+/// serialized: at most [`MAX_USER_MENU_ENTRIES`] sent, ids unique, at most one `active`.
+///
+/// ```
+/// use xitekit_core::{MenuDivider, UserMenu, UserMenuItem};
+///
+/// let menu = UserMenu::new()
+///     .item(UserMenuItem::new("profile", "Profile", "/profile").icon("i-lucide-user"))
+///     .divider(MenuDivider::new("d1"))
+///     .item(UserMenuItem::new("help", "Help", "/help"));
+/// assert_eq!(serde_json::to_value(&menu).unwrap()[0]["type"], "item");
+/// ```
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "Vec<UserMenuEntry>")]
+pub struct UserMenu(pub Vec<UserMenuEntry>);
+
+impl UserMenu {
+    /// An empty user menu.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Add a link.
+    #[must_use]
+    pub fn item(mut self, item: UserMenuItem) -> Self {
+        self.0.push(item.into());
+        self
+    }
+
+    /// Add a divider.
+    #[must_use]
+    pub fn divider(mut self, divider: MenuDivider) -> Self {
+        self.0.push(divider.into());
+        self
+    }
+
+    /// Resolve `.can(..)` permissions; serializing an unresolved one fails.
+    #[must_use]
+    pub fn authorize<P: Permissions + ?Sized>(mut self, permissions: &P) -> Self {
+        for entry in &mut self.0 {
+            entry.gate_mut().authorize(permissions);
+        }
+        self
+    }
+
+    fn check<'a>(entries: impl IntoIterator<Item = &'a UserMenuEntry>) -> Result<(), String> {
+        let entries: Vec<&UserMenuEntry> = entries.into_iter().collect();
+        if entries.len() > MAX_USER_MENU_ENTRIES {
+            return Err(format!(
+                "user menu: {} entries, at most {MAX_USER_MENU_ENTRIES} (D86)",
+                entries.len()
+            ));
+        }
+        let mut ids = std::collections::BTreeSet::new();
+        for entry in &entries {
+            if !ids.insert(entry.id()) {
+                return Err(format!("user menu: duplicate id `{}`", entry.id()));
+            }
+        }
+        crate::layout::check_links(
+            "user menu",
+            entries.iter().filter_map(|entry| match entry {
+                UserMenuEntry::Item(item) => Some((item.id.as_str(), item.active, &item.href)),
+                UserMenuEntry::Divider(_) => None,
+            }),
+        )
+    }
+}
+
+impl TryFrom<Vec<UserMenuEntry>> for UserMenu {
+    type Error = String;
+
+    fn try_from(entries: Vec<UserMenuEntry>) -> Result<Self, String> {
+        Self::check(&entries)?;
+        Ok(Self(entries))
+    }
+}
+
+impl Serialize for UserMenu {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::Error as _;
+
+        let mut sent = Vec::with_capacity(self.0.len());
+        for entry in &self.0 {
+            if entry.gate().check().map_err(S::Error::custom)? {
+                sent.push(entry);
+            }
+        }
+        Self::check(sent.iter().copied()).map_err(S::Error::custom)?;
+        sent.serialize(serializer)
+    }
+}

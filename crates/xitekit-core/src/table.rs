@@ -122,10 +122,13 @@ pub struct Table {
     /// Policy hints.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub can: Option<Can>,
-    /// Create form.
+    /// Create form. Deprecated (D80): renderers show nothing for it; send a `global` `modal`
+    /// command instead (`Command::new(key, CommandScope::Global, CommandKind::Modal)` with
+    /// `.modal(form_ref)`). Removed in the next breaking spec batch.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub create_form: Option<FormRef>,
-    /// Edit form.
+    /// Edit form. Deprecated (D80): renderers show nothing for it; send a `row` `modal`
+    /// command instead, which carries the per-row policy (`rows[].buttons`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edit_form: Option<FormRef>,
     /// Columns (at least one).

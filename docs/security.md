@@ -89,6 +89,8 @@ itself (`WHERE id = ? AND team_id = ?`), never by loading the record and compari
 | `save_lock` | `updatedAt`, `version`, `locked` | none | none | reads no key |
 | `child_saved` (D73) | none | `model` key and label | application | the child record is the actor's own new record |
 | `resolve_parent` (D73) | `X-Xitekit-Parent` | the parent context | the `reach` callback | sealed, actor- and session-bound handle; the callback re-checks the parent record on every call |
+| `generate_request` (D81) | `key`, values, generator name | one generated value, `no-store` | `Scope` | `404` outside the scope and for a field the save would not write (readonly, masked, sensitive, hidden, not visible, no generator); `values_for_generator` replaces values of fields the save ignores with stored ones; the value fits `maxLength`; secrets from a CSPRNG, never logged; a uniqueness suffix is an oracle like a `unique` rule |
+| `rules_client` (D84) | none | rule strings | application | `in`, `not_in`, `regex`, `not_regex`, `unique`, `exists` refused when sent; vocabulary parameters checked |
 
 Validation oracles: a rule that looks at other records (a unique SKU, a unique e-mail) tells the
 actor that a value exists somewhere. Scope such a rule to the actor's tenant, or answer a
@@ -140,6 +142,10 @@ The application's duties for two-factor: keep the secret encrypted and codes and
 
 | Entry point | Client input | Data returned | Scope owner | Guard |
 | --- | --- | --- | --- | --- |
+| Palette search (D79), `palette_request`, `palette_answer` | `q`, `module`, `cursor` | module titles and result links | application: modules the actor may open, results in the actor's scope | `400` without `X-Xitekit` or with `X-Inertia`; every other bad request and every cursor that does not open is `{modules: []}`; cursors sealed with AES-256-GCM, bound to actor, login session, module and term, so they never carry an offset or keyset in clear and never widen the scope; match only values the actor sees unmasked; `no-store`; throttle per actor, keep `q` out of logs |
+| Page tabs, user menu (D85, D86) | none | titles, `localHref` links | application | gated entries absent; tabs and menu entries re-authorize on visit |
+| Realtime (D82) | none | run progress, `{}` for notifications | application (channel auth) | authorize `private-xk.run.{id}` for the run's actor only; the notifications event carries nothing, the renderer reloads through the scoped inbox |
+| Brand version (D89) | none | the build string | application | app layouts only; leave out where the build should stay private |
 | Notifications (D75) | none | title, message, href, badges | application | closed shape, `LocalHref` only, badges via `for_menu`; content is the application's: never another tenant's names in a title |
 | Custom page props | any | any | application | the core does not see them |
 

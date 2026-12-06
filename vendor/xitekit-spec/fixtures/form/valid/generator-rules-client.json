@@ -1,0 +1,68 @@
+{
+  "$v": 1,
+  "endpoint": "/_xk/form/admin.items.create-form",
+  "fields": [
+    {
+      "label": "Title",
+      "maxLength": 120,
+      "name": "title",
+      "required": true,
+      "type": "text"
+    },
+    {
+      "generator": "slug",
+      "label": "Slug",
+      "maxLength": 140,
+      "name": "slug",
+      "type": "text"
+    },
+    {
+      "inputType": "number",
+      "label": "Stock",
+      "name": "stock",
+      "type": "text"
+    },
+    {
+      "label": "Contact email",
+      "name": "contact",
+      "type": "text"
+    },
+    {
+      "label": "Tags",
+      "name": "tags",
+      "type": "tags"
+    }
+  ],
+  "id": "admin.items.create-form",
+  "kind": "form",
+  "mode": "page",
+  "rulesClient": {
+    "contact": [
+      "email",
+      "max:254"
+    ],
+    "slug": [
+      "min:3",
+      "max:140"
+    ],
+    "stock": [
+      "integer",
+      "between:0,100000"
+    ],
+    "tags": [
+      "max:20"
+    ],
+    "title": [
+      "required",
+      "between:2,120"
+    ]
+  },
+  "title": "Item",
+  "values": {
+    "contact": "",
+    "slug": "",
+    "stock": "",
+    "tags": [],
+    "title": ""
+  }
+}

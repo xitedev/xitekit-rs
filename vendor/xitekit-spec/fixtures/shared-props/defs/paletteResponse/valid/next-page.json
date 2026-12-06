@@ -1,0 +1,18 @@
+{
+  "modules": [
+    {
+      "id": "orders",
+      "items": [
+        {
+          "action": {
+            "url": "/admin/orders/1043"
+          },
+          "id": "orders.1043",
+          "subtitle": "Alpha Bolt",
+          "title": "Order A-1043"
+        }
+      ],
+      "title": "Orders"
+    }
+  ]
+}
