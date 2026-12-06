@@ -448,3 +448,50 @@ fn empty_data_is_reported() {
     assert_eq!(json["data"], json!({"series": []}));
     assert_valid("dashboard", Some("chart"), &json);
 }
+
+/// Cross-review fixes: builder misuse fails on serialize, the data's axis wins, a lazy answer
+/// follows its widget's declaration, no leap second on an axis, no stray `null`.
+#[test]
+fn misuse_and_drift_fail_closed() {
+    refused(&Widget::bar("x", "X", sales()).refresh_every(Duration::from_secs(60)));
+    refused(&Widget::stat("x", "X", 1).stacked());
+    refused(&Widget::lazy_table("x", "/_xk/w/x").height(ChartHeight::Lg));
+    let weekly = || ChartData::over(TimeAxis::weeks(date("2026-11-02"), date("2026-11-20")));
+    refused(&Widget::line("x", "X", weekly()).time_axis(XType::Date, XUnit::Day));
+    let same = to_json(&Widget::line("x", "X", weekly()).time_axis(XType::Date, XUnit::Week));
+    assert_eq!(same["xUnit"], "week");
+
+    let undated = Widget::lazy_chart("x", "X", ChartKind::Line, "/_xk/w/x");
+    let dated = undated.clone().time_axis(XType::Date, XUnit::Day);
+    let days = || ChartData::over(TimeAxis::days(date("2026-12-01"), date("2026-12-02")));
+    refused(&ChartWidgetResponse::for_widget(&undated, days()));
+    to_json(&ChartWidgetResponse::for_widget(&dated, days()));
+    refused(&ChartWidgetResponse::for_widget(
+        &dated,
+        ChartData::categories(["b", "a"]).values("s", "S", [1, 2]),
+    ));
+    refused(&ChartWidgetResponse::for_widget(
+        &Widget::stat("x", "X", 1),
+        sales(),
+    ));
+
+    let leap = json!({"type": "chart", "id": "x", "title": "X", "chart": "line", "xType": "datetime",
+        "data": {"labels": ["2016-12-31T23:59:60Z"], "series": [{"key": "s", "label": "S", "values": [1]}]}});
+    assert!(serde_json::from_value::<Widget>(leap).is_err());
+
+    for broken in [
+        json!({"labels": null, "series": []}),
+        json!({"labels": ["a"], "series": [{"key": "s", "label": "S", "values": null}]}),
+        json!({"labels": ["a"], "series": [{"key": "s", "label": "S", "color": null, "values": [1]}]}),
+    ] {
+        assert!(
+            serde_json::from_value::<ChartWidgetResponse>(broken.clone()).is_err(),
+            "{broken}"
+        );
+    }
+    let format = json!({"type": "chart", "id": "x", "title": "X", "chart": "bar",
+        "valueFormat": {"style": null}, "data": {"series": []}});
+    assert!(serde_json::from_value::<Widget>(format).is_err());
+    let gap = json!({"labels": ["a"], "series": [{"key": "s", "label": "S", "values": [null]}]});
+    assert!(serde_json::from_value::<ChartWidgetResponse>(gap).is_ok());
+}

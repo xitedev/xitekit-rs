@@ -301,13 +301,7 @@ pub async fn dashboard(Authenticated(user): Authenticated<User>) -> laravel::Res
             )
             .span(6),
         )
-        .widget(
-            Widget::lazy_chart("price-trend", "Prices", ChartKind::Line, PRICE_TREND_URL)
-                .time_axis(XType::Date, XUnit::Day)
-                .refresh_every(PRICE_TREND_REFRESH)
-                .span(6)
-                .can(MANAGE_ITEMS),
-        )
+        .widget(price_trend_widget().span(6).can(MANAGE_ITEMS))
         .authorize(&user);
     Ok(render(Page::dashboard(dashboard)))
 }
@@ -346,6 +340,13 @@ pub async fn top_items(
     )))
 }
 
+/// The live price chart's declaration, shared by the page and its endpoint.
+fn price_trend_widget() -> Widget {
+    Widget::lazy_chart("price-trend", "Prices", ChartKind::Line, PRICE_TREND_URL)
+        .time_axis(XType::Date, XUnit::Day)
+        .refresh_every(PRICE_TREND_REFRESH)
+}
+
 /// `GET /_xk/dashboard/dashboard/widgets/price-trend`: the live price chart (D78), refreshed
 /// every minute. Each refresh checks the policy again, so a lost grant stops the figures.
 pub async fn price_trend(
@@ -358,7 +359,7 @@ pub async fn price_trend(
         .zip(1..)
         .map(|(item, d)| (day(d), Decimal::new(item.cents, 2)));
     let data = ChartData::over(TimeAxis::days(day(1), day(7))).series_at("price", "Price", prices);
-    let answer = ChartWidgetResponse::new(ChartKind::Line, data);
+    let answer = ChartWidgetResponse::for_widget(&price_trend_widget(), data);
     xitekit_laravel_rust::chart_answer(&answer, PRICE_TREND_REFRESH)
 }
 

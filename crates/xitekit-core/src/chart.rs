@@ -1167,7 +1167,8 @@ impl ChartData {
             for label in labels {
                 let ok = match x_type {
                     XType::Date => Date::parse(label).is_some(),
-                    _ => crate::form::is_instant(label),
+                    // `chartProblems` takes seconds 00 to 59 only: no leap second on an axis.
+                    _ => crate::form::is_instant(label) && &label[17..19] != "60",
                 };
                 if !ok {
                     return Err(invalid(format!(
@@ -1231,6 +1232,38 @@ impl ChartData {
     }
 }
 
+/// The first `null` outside `series[].values[]`, where a gap is the only nullable figure.
+fn stray_null(value: &serde_json::Value) -> Option<String> {
+    fn walk(value: &serde_json::Value, path: &str, gaps: bool) -> Option<String> {
+        match value {
+            serde_json::Value::Null if !gaps => Some(path.to_owned()),
+            serde_json::Value::Array(items) => items
+                .iter()
+                .enumerate()
+                .find_map(|(i, item)| walk(item, &format!("{path}[{i}]"), false)),
+            serde_json::Value::Object(map) => map.iter().find_map(|(key, item)| {
+                let path = format!("{path}.{key}");
+                match (key.as_str(), item) {
+                    ("values", serde_json::Value::Array(values)) => values
+                        .iter()
+                        .enumerate()
+                        .find_map(|(i, v)| walk(v, &format!("{path}[{i}]"), true)),
+                    _ => walk(item, &path, false),
+                }
+            }),
+            _ => None,
+        }
+    }
+    walk(value, "", false)
+}
+
+fn refuse_stray_null<E: serde::de::Error>(value: &serde_json::Value) -> Result<(), E> {
+    match stray_null(value) {
+        Some(path) => Err(E::custom(format!("chart key `{path}` may not be null"))),
+        None => Ok(()),
+    }
+}
+
 impl Serialize for ChartData {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         self.check(None, None).map_err(S::Error::custom)?;
@@ -1240,7 +1273,9 @@ impl Serialize for ChartData {
 
 impl<'de> Deserialize<'de> for ChartData {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let wire = DataWire::deserialize(deserializer)?;
+        let value = serde_json::Value::deserialize(deserializer)?;
+        refuse_stray_null::<D::Error>(&value)?;
+        let wire = DataWire::deserialize(value).map_err(D::Error::custom)?;
         let data = match wire {
             DataWire {
                 labels: None,
@@ -1300,6 +1335,29 @@ impl ChartWidgetResponse {
             data,
             kind: Some(kind),
             x_type,
+        }
+    }
+
+    /// The answer for the lazy chart `widget`: its kind and `xType` come from the widget's
+    /// declaration, so the page and the endpoint cannot drift apart. Build the widget with the
+    /// same function in both handlers. A widget that is not a chart makes the answer fail.
+    #[must_use]
+    pub fn for_widget(widget: &crate::Widget, data: ChartData) -> Self {
+        match &widget.kind {
+            crate::WidgetKind::Chart(chart) => Self {
+                data,
+                kind: Some(chart.chart),
+                x_type: Some(chart.x_type.unwrap_or(XType::Category)),
+            },
+            _ => {
+                let mut data = data;
+                data.fail(format!("widget `{}` is not a chart", widget.id));
+                Self {
+                    data,
+                    kind: None,
+                    x_type: None,
+                }
+            }
         }
     }
 
@@ -1402,6 +1460,22 @@ impl ChartWidget {
     }
 
     /// `xType` and `xUnit` as sent: the explicit ones, else those of an embedded time axis.
+    fn axis_conflict(&self) -> Result<(), InvalidChart> {
+        let ChartSource::Embedded(ChartData {
+            axis: Some((x_type, unit)),
+            ..
+        }) = &self.source
+        else {
+            return Ok(());
+        };
+        if self.x_type.is_some_and(|t| t != *x_type) || self.x_unit.is_some_and(|u| u != *unit) {
+            return Err(invalid(format!(
+                "the data is on a {x_type} axis by {unit}; time_axis must match it or be left out"
+            )));
+        }
+        Ok(())
+    }
+
     fn axis(&self) -> (Option<XType>, Option<XUnit>) {
         let from_data = match &self.source {
             ChartSource::Embedded(data) => data.axis,
@@ -1443,6 +1517,7 @@ impl ChartWidget {
         {
             return Err(invalid("chart description is longer than 4000 characters"));
         }
+        self.axis_conflict()?;
         if self.stacked.is_some() && !kind.stackable() {
             return Err(invalid(format!("a {kind} chart is not stacked")));
         }
@@ -1538,7 +1613,9 @@ impl Serialize for ChartWidget {
 
 impl<'de> Deserialize<'de> for ChartWidget {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let wire = ChartWire::deserialize(deserializer)?;
+        let value = serde_json::Value::deserialize(deserializer)?;
+        refuse_stray_null::<D::Error>(&value)?;
+        let wire = ChartWire::deserialize(value).map_err(D::Error::custom)?;
         let source = match (wire.data, wire.url, wire.refresh_ms) {
             (Some(data), None, None) => ChartSource::Embedded(data),
             (None, Some(url), refresh) => ChartSource::Lazy {

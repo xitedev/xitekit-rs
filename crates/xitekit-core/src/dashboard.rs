@@ -1160,6 +1160,8 @@ pub struct Widget {
     /// What it shows.
     pub kind: WidgetKind,
     gate: Gate,
+    /// A chart builder called on the wrong widget; serializing fails with it.
+    misuse: Option<String>,
 }
 
 gate_builders!(Widget);
@@ -1171,6 +1173,7 @@ impl Widget {
             span: None,
             kind,
             gate: Gate::default(),
+            misuse: None,
         }
     }
 
@@ -1353,7 +1356,8 @@ impl Widget {
         match &mut self.kind {
             WidgetKind::Chart(chart) => Some(chart),
             _ => {
-                debug_assert!(false, "`{what}` is for chart widgets");
+                self.misuse
+                    .get_or_insert(format!("`{what}` is for chart widgets"));
                 None
             }
         }
@@ -1439,13 +1443,20 @@ impl Widget {
     /// every request; answer it with a private cache of at least `interval`.
     #[must_use]
     pub fn refresh_every(mut self, interval: std::time::Duration) -> Self {
-        if let Some(chart) = self.chart_mut("refresh_every") {
-            match &mut chart.source {
-                ChartSource::Lazy { refresh, .. } => *refresh = Some(interval),
-                ChartSource::Embedded(_) => {
-                    debug_assert!(false, "`refresh_every` is for lazy charts");
-                }
+        let embedded = match self
+            .chart_mut("refresh_every")
+            .map(|chart| &mut chart.source)
+        {
+            Some(ChartSource::Lazy { refresh, .. }) => {
+                *refresh = Some(interval);
+                false
             }
+            Some(ChartSource::Embedded(_)) => true,
+            None => false,
+        };
+        if embedded {
+            self.misuse
+                .get_or_insert("`refresh_every` is for lazy charts; refreshMs needs a url".into());
         }
         self
     }
@@ -1548,6 +1559,9 @@ impl Widget {
 
     fn check(&self) -> Result<(), InvalidDashboard> {
         check_identifier("widget id", &self.id)?;
+        if let Some(misuse) = &self.misuse {
+            return Err(invalid(format!("widget `{}`: {misuse}", self.id)));
+        }
         if let Some(span) = self.span {
             check_size(&format!("widget `{}` span", self.id), span)?;
         }

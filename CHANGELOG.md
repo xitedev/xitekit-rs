@@ -23,8 +23,9 @@
   length; integers past 2^53 − 1 fail. Serializing and reading check the schema and the
   `chartProblems` rules (per-kind data, unique keys and labels, ascending date and instant
   labels, gauge bounds, axis keys per kind, `refreshMs` only with `url`).
-- `ChartWidgetResponse::new(kind, data)` for the lazy endpoint checks the widget's kind and
-  `xType`; adapter `chart_answer(&answer, cache)` answers it with
+- `ChartWidgetResponse::for_widget(&widget, data)` (or `::new(kind, data)`) for the lazy
+  endpoint checks the widget's kind and `xType`; chart builders called on the wrong widget, or
+  `refresh_every` on an embedded chart, fail on serialize; adapter `chart_answer(&answer, cache)` answers it with
   `Cache-Control: private, max-age` and `Vary: Cookie`.
 - Demo: a bar chart for everyone and a live price chart behind `admin.items.manage`; tests for
   absence without access and 403/401 on every refresh.

@@ -457,8 +457,9 @@ pub fn table_widget_query_sorted(
 /// The answer of a lazy chart's `GET {url}` (D78): the [`xitekit_core::ChartWidgetResponse`]
 /// as bare JSON, cached privately for `cache` (`Cache-Control: private, max-age`, which
 /// [`SecurityHeaders`] pairs with `Vary: Cookie`), so several tabs of one actor do not multiply
-/// the cost of a live chart. Pass the chart's refresh interval or more; `Duration::ZERO`
-/// answers `no-store`.
+/// the cost of a live chart. Pass exactly the chart's refresh interval: a longer cache would
+/// let a refresh skip the access re-check and keep revoked figures on screen for longer.
+/// `Duration::ZERO` answers `no-store`.
 ///
 /// The handler re-checks the widget's ability and scope on every request, refreshes included,
 /// before it computes the figures: a URL on the wire is not a grant (D78 item 8).
@@ -472,7 +473,7 @@ pub fn table_widget_query_sorted(
 /// async fn requests_chart(request: Request) -> laravel::Result<laravel::http::Response> {
 ///     // authorize the actor and scope the query first
 ///     let data = ChartData::categories(["api", "web"]).values("hits", "Hits", [12, 30]);
-///     let answer = ChartWidgetResponse::new(ChartKind::Bar, data);
+///     let answer = ChartWidgetResponse::new(ChartKind::Bar, data); // or ::for_widget(&widget, data)
 ///     xitekit_laravel_rust::chart_answer(&answer, Duration::from_secs(60))
 /// }
 /// ```

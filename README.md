@@ -990,8 +990,9 @@ error. `ChartData::categories(labels).series_by_label(..)` does the same for cat
 `ChartData::gauge(value, min, max)` the rest. A broken chart fails to serialize.
 
 A lazy chart's endpoint authorizes and scopes on every request, refreshes included, and answers
-`xitekit_laravel_rust::chart_answer(&ChartWidgetResponse::new(kind, data), refresh)`: the
-answer is checked against the widget's kind and cached privately per actor. laravel-rust still
+`xitekit_laravel_rust::chart_answer(&ChartWidgetResponse::for_widget(&widget, data), refresh)`,
+with `widget` built by the same function as on the page: the answer is checked against the
+widget's kind and `xType` and cached privately per actor for exactly the refresh interval. laravel-rust still
 extends the session on each refresh (gap 19).
 
 ### Menu activation
