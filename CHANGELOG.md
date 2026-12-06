@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Added: secure headers for downstream apps (XIT-154, XIT-158 follow-up)
+
+- `SecurityHeaders::strengthen()`: replace a weaker header already set instead of keeping it;
+  a CSP already set gets this policy next to it; `nosniff` always.
+- `SecurityHeaders::static_paths([..])` (default `DEFAULT_STATIC_PATHS`: `/build/assets/`,
+  `/vendor/`), `static_cache_control(..)` (default `DEFAULT_STATIC_CACHE_CONTROL`) and
+  `without_static_cache_control()`: static files are no longer `no-store`.
+- README "Scope and non-goals": what belongs in xitekit and what in a product.
+
+### Fixed
+
+- `testing::assert_same_answer` masks the per-response CSP nonce in the headers and the body,
+  so it passes with `SecurityHeaders` on.
+
 ### Added: model options, part 2 (XIT-162)
 
 - Nested-set trees on `ModelOptions`: `tree(NestedSet::new(table, lft, rgt).scope([..]))`,

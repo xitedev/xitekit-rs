@@ -18,6 +18,27 @@ as git dependencies pinned to a commit.
 | [`xitekit-laravel-rust`](crates/xitekit-laravel-rust) | Glue for [laravel-rust](https://github.com/laravel/rust-framework) 0.2: render through its Inertia middleware (`auth` layout kind for auth pages), the `xk` shared prop, 403/404/422 mapping, the `FormValues` middleware for the `{values}` save body, `PageForm` for the page-form answers (D20, D22, D23), `RequireXitekitHeader` for `X-Xitekit` under `/_xk/` (D24), `local_page_urls` and `CheckPageUrl` for a `localHref` page `url`, a password-safe `TrimStrings`, throttled submits (303 or 429, D26) and plain-JSON calls (`json_call_errors`, D50), `errors` on every Inertia answer (D33), `reorder_request` (D34, D52), `table_query` per client class (D48), `button_request` for row and global actions (D39, D40), `IgnoreErrorBag` (D51), `Uploads` for `file` and `media_gallery` uploads with single-use tokens (D69), `WithoutRememberTokens` for users without remember tokens, and test helpers (feature `testing`). |
 | [`examples/demo`](examples/demo) | Demo app: login, logout, forgot/reset, profile, a protected dashboard (stat cards, table widgets), a table page and an item's detail page. |
 
+## Scope and non-goals
+
+xitekit is a toolkit for building admin and cabinet interfaces; products are built on it. The
+line between the two is strict:
+
+- **xitekit provides** the wire contract (the spec), the builders for pages, tables, forms,
+  dashboards, detail pages and menus, the renderer support (the Inertia glue in
+  `xitekit-laravel-rust`, the Vue renderer in xitekit-vue), security primitives (scopes,
+  sealed handles, upload tokens, secure response headers, denial-test helpers), generic option
+  sources over a table (`ModelOptions`), bridges to generic packages (spatie), and generic auth
+  flows (sign-in, sign-out, password reset, and later a second-factor step).
+- **xitekit never contains** product domain logic or business rules, storage of product data
+  (its own tables are limited to generic toolkit state), delivery channels (Telegram, SMTP,
+  SMS, push), integrations with outside services, or a product's pages and copy.
+- **A product provides** its domain, data and actions, its channels and integrations, its
+  scopes per resource, and its pages, built with the xitekit builders; anything the builders
+  do not cover goes into the product's own custom pages.
+
+When a feature could live on either side: if a second, unrelated product would use it as is,
+it belongs in xitekit; if it names a product's data, rules or channels, it stays in the product.
+
 ## Usage
 
 ```toml
@@ -1063,9 +1084,19 @@ without any setup:
   `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: same-origin`,
   `Cross-Origin-Opener-Policy`, `Permissions-Policy` and HSTS (`includeSubDomains`). Scripts
   need the nonce; styles allow inline (`<style>` from the progress bar and components); images
-  any HTTPS origin. A header the handler set is kept; `.allow("connect-src", ..)` adds a source,
-  `.csp(..)`, `.hsts(..)`, `.without_hsts()` and the other setters change a rule for the
-  application, and invalid values panic at start-up.
+  any HTTPS origin. A header the handler set is kept; `.strengthen()` instead replaces a weaker
+  one (`Cache-Control` without `no-store` unless `private` with `max-age`, a looser framing,
+  referrer, opener or HSTS rule, a `Permissions-Policy` missing one of its directives), sends its CSP next to one
+  already set (the browser enforces both) and always sends `nosniff`. Static files
+  (`/build/assets/` and `/vendor/` by default, `.static_paths([..])`) are not `no-store`: a
+  successful or `304` `GET`/`HEAD` there that looks like a file (`Last-Modified` or `ETag`, no
+  cookie, not HTML or JSON) keeps its own `Cache-Control` or gets
+  `public, max-age=31536000, immutable`
+  (`.static_cache_control(..)`); a path with `..`, `//`, `\` or `%` is never static.
+  `.allow("connect-src", ..)` adds a source, `.csp(..)`, `.hsts(..)`, `.without_hsts()` and the
+  other setters change a rule for the application, and invalid values panic at start-up.
+  `testing::assert_same_answer` masks each response's CSP nonce (header and page) before
+  comparing.
 
 Since spec 0.6.0-alpha.6 (D72–D75, XIT-156):
 
