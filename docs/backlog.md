@@ -1115,23 +1115,27 @@ must not let anyone lock the actor out for good.
 
 ### Scope
 
-1. **Levels.** Each lockout (the failure that brings the window to 10) raises the actor's
-   lockout level once (once per window, also under parallel submits). Level 1 keeps the D76
-   rule: refused until the 15-minute window passes. From level 2 the lock lasts
-   `15 min × 2^(level − 1)` from that failure, capped at 4 hours (30 min, 1 h, 2 h, 4 h, 4 h …).
-2. **Decay.** The level is forgotten 24 hours after the last lockout (cache TTL refreshed on
-   every lockout), so the escalation always ends: never a permanent lock. A successful code
-   does not reset the level (an attacker with the password must not regain the fast rate when
-   the real user signs in between bursts); the window counter keeps giving back the attempt of
-   an accepted code as today.
+1. **Levels.** The D76 window stays (10 failures per 15 minutes, then refused until it
+   passes). On top, a cumulative per-actor failure count: every 10th failure is a lockout of
+   level `n = count / 10`, which locks for `15 min × 2^(n − 1)` from that failure, capped at
+   4 hours (15 min, 30 min, 1 h, 2 h, 4 h, 4 h …). The atomic increment makes exactly one
+   failure the lockout, also under parallel submits. (Fable review: driving the level from
+   "the failure that fills the window" let an attacker stop at 9 per window forever.)
+2. **Decay.** The count is forgotten 24 hours after the last failure (cache TTL refreshed on
+   every failure), so the escalation always ends: never a permanent lock. An accepted code
+   does not give failures back (an attacker with the password must not regain the fast rate
+   when the real user signs in between bursts); the window counter keeps giving back the
+   attempt of an accepted code as today. Trade-off: 10 typos within a day of each other cost
+   the real actor a 15-minute lock.
 3. **While locked** every second-factor check of the actor is refused before evaluation and is
    not counted: `429` with `Retry-After` up to the end of the lock (JSON), the throttle message
    under `email` (Inertia), as today. The login step is unchanged (a correct password still
    opens a challenge).
 4. **Hook.** `TwoFactorEvent::LockedOut` fires once per lockout (not once per racing failure).
 5. **Reset.** `TwoFactor::reset_lockout(&user)` clears the window, the lock and the level, for
-   an administrator's reset of the actor's two-factor or a password change (app duty,
-   documented next to `forget_devices`).
+   an administrator's reset of the actor's two-factor or a password change that proved the
+   actor (current password in a session that passed the second factor, or a mailbox reset);
+   app duty, documented next to `forget_devices`.
 6. Constants `LOCKOUT_MAX_SECONDS` (4 h) and `LOCKOUT_MEMORY_SECONDS` (24 h); state stays in
    the application's cache (as the RS-19 counters), never in the session cookie; nothing new in
    `TwoFactorStore`.

@@ -4,11 +4,13 @@
 
 ### Added: escalating two-factor lockout (XIT-173)
 
-- Repeated lockouts of the per-actor two-factor throttle lengthen the lock (D76 SHOULD): the
-  first lasts until its 15-minute window passes, the next ones 30 minutes, 1, 2 and at most
-  4 hours (`LOCKOUT_MAX_SECONDS`) from the failure that caused them. The level is forgotten
-  24 hours after the last lockout (`LOCKOUT_MEMORY_SECONDS`), so no lock is permanent. A
-  locked check is refused before evaluation and not counted; the login step is unchanged.
+- Repeated lockouts of the per-actor two-factor throttle lengthen the lock (D76 SHOULD): on
+  top of the 10-per-15-minutes window, every 10th failed code of the actor locks for 15
+  minutes, then 30 minutes, 1, 2 and at most 4 hours (`LOCKOUT_MAX_SECONDS`) from the failure
+  that caused it. Failures are forgotten 24 hours after the last one
+  (`LOCKOUT_MEMORY_SECONDS`), so no lock is permanent, and an accepted code does not give
+  them back. A locked check is refused before evaluation and not counted; the login step is
+  unchanged.
 - `TwoFactor::reset_lockout(&user)` lifts the window, the lock and the level; call it after a
   password change or reset and on an administrator's two-factor reset (the demo does on a
   password change).

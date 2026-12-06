@@ -925,6 +925,8 @@ async fn five_wrong_confirms_discard_the_setup_and_confirms_share_the_actor_thro
             .header("cache-control")
             .is_some_and(|value| value.contains("no-store"))
     );
+    // Failed confirms escalate like the challenge: one lockout for ten failures.
+    assert_eq!(lockouts(&app, 2).await, 1);
 }
 
 #[laravel::test]
@@ -1140,7 +1142,8 @@ async fn repeated_lockouts_lengthen_the_lock() {
 async fn the_lock_is_capped_and_the_level_decays() {
     let app = demo();
     let (secret, _) = enroll(&app, &mut Browser::default(), VIEWER).await;
-    for expected in [900, 1800, 3600, 7200, 14_400, 14_400] {
+    let expected_locks = [900, 1800, 3600, 7200, 14_400, 14_400];
+    for expected in expected_locks {
         fail_ten(&app, VIEWER).await;
         let lock = try_right_code(&app, VIEWER, &secret).await.unwrap_err();
         assert!(
@@ -1149,11 +1152,93 @@ async fn the_lock_is_capped_and_the_level_decays() {
         );
         app.travel((i64::try_from(lock).unwrap() + 60).seconds());
     }
-    // A day without a lockout: back to the first level.
+    assert_eq!(lockouts(&app, 2).await, expected_locks.len());
+    // A day without a failure: back to the first level.
     app.travel(25.hours());
     fail_ten(&app, VIEWER).await;
     let lock = try_right_code(&app, VIEWER, &secret).await.unwrap_err();
     assert!((1..=900).contains(&lock), "{lock}");
+    assert_eq!(lockouts(&app, 2).await, expected_locks.len() + 1);
+}
+
+#[laravel::test]
+async fn spreading_failures_over_windows_still_locks() {
+    let app = demo();
+    let (secret, _) = enroll(&app, &mut Browser::default(), VIEWER).await;
+    // Eight guesses, a successful sign-in by the actor, then two more in a new window.
+    let mut browser = Browser::default();
+    log_in(&app, &mut browser, VIEWER, false).await;
+    for _ in 0..4 {
+        submit(&app, &mut browser, json!({"code": "000000"})).await;
+    }
+    let mut browser = Browser::default();
+    log_in(&app, &mut browser, VIEWER, false).await;
+    for _ in 0..4 {
+        submit(&app, &mut browser, json!({"code": "000000"})).await;
+    }
+    app.travel(16.minutes());
+    try_right_code(&app, VIEWER, &secret).await.unwrap();
+    let mut browser = Browser::default();
+    log_in(&app, &mut browser, VIEWER, false).await;
+    submit(&app, &mut browser, json!({"code": "000000"})).await;
+    // The ninth and tenth failure of the actor: the tenth locks.
+    submit(&app, &mut browser, json!({"code": "000000"})).await;
+    let lock = try_right_code(&app, VIEWER, &secret).await.unwrap_err();
+    assert!((800..=900).contains(&lock), "{lock}");
+    assert_eq!(lockouts(&app, 2).await, 1);
+}
+
+#[laravel::test]
+async fn a_lock_refuses_recovery_codes_and_inertia_visits_without_spending_them() {
+    let app = demo();
+    let (secret, codes) = enroll(&app, &mut Browser::default(), VIEWER).await;
+    fail_ten(&app, VIEWER).await;
+    app.travel(16.minutes());
+    fail_ten(&app, VIEWER).await;
+
+    let mut browser = Browser::default();
+    log_in(&app, &mut browser, VIEWER, false).await;
+    let answer = browser
+        .send(
+            json_client(app.post(xitekit_core::auth::TWO_FACTOR)).json(json!({
+                "values": {"code": "", "recovery_code": codes[0]}
+            })),
+        )
+        .await;
+    answer.assert_status(429);
+    let retry: u64 = answer.header("retry-after").unwrap().parse().unwrap();
+    assert!((1700..=1800).contains(&retry), "{retry}");
+    assert!(!signed_in(&app, &mut browser).await);
+
+    let mut visitor = Browser::default();
+    log_in(&app, &mut visitor, VIEWER, false).await;
+    visitor
+        .send(
+            inertia(app.post(xitekit_core::auth::TWO_FACTOR)).json(json!({
+                "values": {"code": code_now(&app, &secret, 1).await}
+            })),
+        )
+        .await
+        .assert_status(303);
+    let page = visitor.send(inertia(app.get(CHALLENGE_PAGE))).await;
+    let message = page.json()["props"]["errors"]["email"].clone();
+    assert!(
+        message.as_str().unwrap().starts_with("Too many"),
+        "{message}"
+    );
+
+    // After the lock the same recovery code still works: the refusal did not consume it.
+    app.travel(31.minutes());
+    let mut browser = Browser::default();
+    log_in(&app, &mut browser, VIEWER, false).await;
+    let (status, _) = submit(
+        &app,
+        &mut browser,
+        json!({"code": "", "recovery_code": codes[0]}),
+    )
+    .await;
+    assert_eq!(status, 200);
+    assert!(signed_in(&app, &mut browser).await);
 }
 
 #[laravel::test]
@@ -1180,4 +1265,8 @@ async fn a_password_change_lifts_the_lockout() {
         .assert_ok();
     app.travel(1.minutes());
     try_right_code(&app, VIEWER, &secret).await.unwrap();
+    // The escalation starts over too: the next lockout is the first level.
+    fail_ten(&app, VIEWER).await;
+    let lock = try_right_code(&app, VIEWER, &secret).await.unwrap_err();
+    assert!((1..=900).contains(&lock), "{lock}");
 }
