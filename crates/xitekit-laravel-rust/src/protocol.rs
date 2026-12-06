@@ -6,8 +6,8 @@ use laravel::http::{Json, Request, StatusCode};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use xitekit_core::{
-    AuditEntry, Command, Key, RevealRequest, RevealResponse, RevealValue, RunId, RunRequest,
-    SelectionRequest, Table,
+    AuditEntry, Command, Key, Reached, RevealRequest, RevealResponse, RevealValue, RunId,
+    RunRequest, Scope, SelectionRequest, Table,
 };
 
 use crate::{XITEKIT_HEADER, not_found};
@@ -46,21 +46,23 @@ async fn json_body(request: &mut Request, message: &str) -> laravel::Result<Valu
 /// 1. without `X-Xitekit: 1` it is `400` (D24);
 /// 2. a `table` without a selection target (not `selectable` and no bulk action,
 ///    [`Table::has_selection`]) is `404`;
-/// 3. a body that is not a [`SelectionRequest`] is `400` `{message}`.
+/// 3. a body that is not a [`SelectionRequest`] is `400` `{message}`;
+/// 4. the keys through the actor's `scope`, in one
+///    [`Scope::reach_many`](xitekit_core::Scope::reach_many) call: keys outside it are dropped
+///    silently, never an error, so the answer is the same as for keys that do not exist.
 ///
-/// The handler then keeps the keys in the actor's scope ([`SelectionRequest::retain`]: keys
-/// outside it are dropped, not an error), checks its ability if it has one (`403`), applies the
-/// request to the [`xitekit_core::SelectedRows`] it stores for this table id and actor (never
-/// keyed by `Referer`), and answers `200` with [`xitekit_core::SelectedRows::selection`].
+/// The handler then checks its ability if it has one (`403`), applies the request to the
+/// [`xitekit_core::SelectedRows`] it stores for this table id and actor (never keyed by
+/// `Referer`), and answers `200` with [`xitekit_core::SelectedRows::selection`].
 ///
 /// ```no_run
 /// use laravel::prelude::*;
-/// use xitekit_core::{SelectedRows, Selection, Table};
+/// use xitekit_core::{NoRecords, SelectedRows, Selection, Table};
 ///
 /// async fn selection(mut request: Request) -> laravel::Result<Json<Selection>> {
 ///     let table = Table::new("items").selectable();
-///     let mut select = xitekit_laravel_rust::selection_request(&mut request, &table).await?;
-///     select.retain(|_key| true); // keep the keys the actor's scope loads
+///     let scope = NoRecords; // the actor's scope of the resource
+///     let select = xitekit_laravel_rust::selection_request(&mut request, &table, &scope).await?;
 ///     let mut rows = SelectedRows::default(); // load it for (table id, actor)
 ///     rows.apply(&select);
 ///     // store `rows` again, then count the rows in scope under the current filters
@@ -71,16 +73,25 @@ async fn json_body(request: &mut Request, message: &str) -> laravel::Result<Valu
 /// # Errors
 ///
 /// `400` without the header or for a body that is not a selection request, `404` for a table
-/// without a selection target, and the framework's `413` for an oversized body.
-pub async fn selection_request(
+/// without a selection target, the framework's `413` for an oversized body, and the scope's
+/// own error.
+pub async fn selection_request<S>(
     request: &mut Request,
     table: &Table,
-) -> laravel::Result<SelectionRequest> {
+    scope: &S,
+) -> laravel::Result<SelectionRequest>
+where
+    S: Scope,
+    S::Error: Into<laravel::Error>,
+{
     require_header(request)?;
     if !table.has_selection() {
         return Err(not_found());
     }
-    body(request, "The selection request is invalid.").await
+    let mut select: SelectionRequest = body(request, "The selection request is invalid.").await?;
+    let reached = crate::reach_present(scope, select.keys()).await?;
+    select.retain(|key| reached.iter().any(|row| row.key() == key));
+    Ok(select)
 }
 
 /// The bulk action and body of `POST {endpoint}/actions/{key}`
@@ -93,8 +104,10 @@ pub async fn selection_request(
 ///
 /// The handler then checks the action's ability (`403`), validates `fields` (`422`), and runs
 /// on the selection it stored for this table id and actor, never on keys from the request,
-/// re-checking scope and policy for every row (`failed` counts refusals). It answers `200` with
-/// [`xitekit_core::RunStarted`].
+/// reaching the stored keys again through the actor's scope with
+/// [`reach_present`](crate::reach_present) (a row it no longer reaches is gone: left out of
+/// the count, never `failed`, which would say the row exists) and checking the policy for every
+/// row (`failed` counts policy refusals). It answers `200` with [`xitekit_core::RunStarted`].
 ///
 /// **Pass the table as declared for the resource**, with the bulk action whatever the actor may
 /// do: an actor without the ability must get the handler's `403` (the `readonly` actor of the
@@ -152,11 +165,12 @@ pub fn run_id(request: &Request, table: &Table, run_id: &str) -> laravel::Result
 /// 1. without `X-Xitekit: 1` it is `400` (D24);
 /// 2. a body that is not a [`RevealRequest`] is `400` `{message}`;
 /// 3. a `column` that is not a `revealable` masked column of `table`
-///    ([`Table::revealable_column`]) is `404`, like a row outside the actor's scope.
+///    ([`Table::revealable_column`]) is `404`;
+/// 4. the row through the actor's `scope`: a row outside it is the same `404`.
 ///
-/// Nothing is revealed here. The handler loads the row through the actor's scope (`404`),
-/// checks the reveal right for the column (`403`), and answers with [`Reveal::answer`], which
-/// writes the audit entry first: there is no way to send the value without one.
+/// Nothing is revealed here. The handler checks the reveal right for the column (`403`), reads
+/// the value from [`Reveal::row`], and answers with [`Reveal::answer`], which writes the audit
+/// entry first: there is no way to send the value without one.
 ///
 /// **Pass the table as declared for the resource**, with the column `revealable` whatever the
 /// actor may do: an actor without the right must get the handler's `403` (the `readonly` actor
@@ -164,13 +178,14 @@ pub fn run_id(request: &Request, table: &Table, run_id: &str) -> laravel::Result
 ///
 /// ```no_run
 /// use laravel::prelude::*;
-/// use xitekit_core::{Column, Mask, Phone, RevealResponse, Table};
+/// use xitekit_core::{Column, Mask, NoRecords, Phone, RevealResponse, Table};
 ///
 /// async fn reveal(mut request: Request) -> laravel::Result<Json<RevealResponse>> {
 ///     let table = Table::new("items")
 ///         .column(Column::text("phone").masked(Mask::phone(4)).revealable());
-///     let reveal = xitekit_laravel_rust::reveal_request(&mut request, &table).await?;
-///     // load reveal.request().key through the actor's scope (404), check the right (403)
+///     let scope = NoRecords; // the actor's scope of the resource
+///     let reveal = xitekit_laravel_rust::reveal_request(&mut request, &table, &scope).await?;
+///     // check the right (403), read the value from reveal.row()
 ///     let phone = Phone { number: "+380501234567".into(), country: "UA".into() };
 ///     reveal
 ///         .answer(1, "items", "2026-12-04T12:00:00Z", phone, async |entry| {
@@ -185,26 +200,47 @@ pub fn run_id(request: &Request, table: &Table, run_id: &str) -> laravel::Result
 /// # Errors
 ///
 /// `400` without the header or for a body that is not a reveal request, `404` for a column
-/// that is not revealable, and the framework's `413` for an oversized body.
-pub async fn reveal_request(request: &mut Request, table: &Table) -> laravel::Result<Reveal> {
+/// that is not revealable or a row outside the scope, the framework's `413` for an oversized
+/// body, and the scope's own error.
+pub async fn reveal_request<S>(
+    request: &mut Request,
+    table: &Table,
+    scope: &S,
+) -> laravel::Result<Reveal<S::Record>>
+where
+    S: Scope,
+    S::Error: Into<laravel::Error>,
+{
     require_header(request)?;
     let reveal: RevealRequest = body(request, "The reveal request is invalid.").await?;
     if table.revealable_column(&reveal.column).is_none() {
         return Err(not_found());
     }
-    Ok(Reveal(reveal))
+    let row = crate::reach(scope, &reveal.key).await?;
+    Ok(Reveal {
+        request: reveal,
+        row,
+    })
 }
 
-/// A reveal the library has checked ([`reveal_request`]); the handler checks scope and right,
-/// then answers with [`Reveal::answer`].
+/// A reveal the library has checked, of a row the actor's scope reached ([`reveal_request`]);
+/// the handler checks the right, then answers with [`Reveal::answer`].
 #[derive(Debug, Clone)]
 #[must_use]
-pub struct Reveal(RevealRequest);
+pub struct Reveal<R = ()> {
+    request: RevealRequest,
+    row: Reached<R>,
+}
 
-impl Reveal {
-    /// The row key and column asked for.
+impl<R> Reveal<R> {
+    /// The row key and column asked for; the key is [`row`](Self::row)'s.
     pub fn request(&self) -> &RevealRequest {
-        &self.0
+        &self.request
+    }
+
+    /// The row, reached through the actor's scope.
+    pub fn row(&self) -> &Reached<R> {
+        &self.row
     }
 
     /// Check `value`, write the audit entry of this reveal with `audit`, then answer `{value}`.
@@ -231,7 +267,7 @@ impl Reveal {
         // Serializing checks the value: one that cannot go out is a server error, found before
         // anything is audited.
         serde_json::to_value(&response).map_err(|_| failed())?;
-        let entry = AuditEntry::reveal(actor, resource, &self.0, at).map_err(|_| failed())?;
+        let entry = AuditEntry::reveal(actor, resource, &self.request, at).map_err(|_| failed())?;
         audit(entry).await.map_err(|_| failed())?;
         Ok(Json(response))
     }

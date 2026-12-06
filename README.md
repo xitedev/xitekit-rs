@@ -386,6 +386,10 @@ inertia_visit(app.get("/login"), "")   // the asset version: "" without a build
 Failures name what differs and show the props; a `409` is reported as an asset-version
 conflict. `.inertia()` gives laravel-rust's `AssertablePage` for the other prop assertions.
 
+`assert_same_answer(&denied, &unknown)` and `assert_no_leak(&response, &markers)` check data
+scoping (XIT-158): a key outside the actor's scope answers exactly as a key that does not
+exist, and none of another actor's markers appear in the body or headers.
+
 Tests that act as Inertia clients send `X-Inertia-Version` with the backend's current version
 on every Inertia `GET` (D30): `inertia_visit(request, version)` does, and so do the demo's and
 this repository's tests (the version is `""` there, as no build exists). Use the `version` of a
@@ -561,8 +565,9 @@ save.
 A `modal` command names its form with a `FormRef`; give it the form's `endpoint`
 (`FormRef::new("admin.item").endpoint("/_xk/form/admin.item")`), or the client loads
 `FormRef::load_endpoint()`, `/_xk/form/{form}`. Serve the load `GET {endpoint}?key=&fill[name]=`
-with `form_load(&request)?` (400 without `X-Xitekit: 1`, 404 for a broken key), then load the
-record through the actor's scope (404), check the form's ability (403), put
+with `form_load(&request, &scope).await?` (400 without `X-Xitekit: 1`, 404 for a broken key
+or a record outside the actor's scope, the same answer; pass `NoRecords` for a form that only
+creates), check the form's ability (403), fill `values` from `load.record()`, put
 `load.fill_for(&form)` into `values`, and answer `form_answer(&form)`: a bare form, never an
 Inertia page. The modal save is the JSON form protocol, so `save_answer` answers `200` with
 the `saveResponse` (never a `303`).
@@ -606,13 +611,13 @@ to `{endpoint}/reorder`: `{op: "up" | "down", key}` (moveUp, moveDown) or `{op: 
 a `common.schema.json#/$defs/key` (a safe integer, or a string of 1 to 191 characters that is
 not `.` or `..` and has no `/` or `\`), an `order` with 2 to `MAX_REORDER_KEYS` (500) keys,
 none twice (`1` and `"1"` count as one row). In a handler,
-`reorder_request(&mut request, &table).await?` checks in the order of D52: `400` without
+`reorder_request(&mut request, &table, &scope).await?` checks in the order of D52: `400` without
 `X-Xitekit: 1` (D24), `400` `{message}` for a body that is not a reorder request (not JSON, an
 unknown `op`, `[1, "1"]`, more than 500 keys), then `404` for a table without `sortableRows`,
-and returns the request. The body is read from the bytes as sent, so input transforms such as
-`TrimStrings` never change a string key. Nothing is moved: the handler then follows S9, in this order: every key
-of `request.keys()` through the actor scope (any key outside it: `404` for the whole call,
-nothing changes), the reorder ability (`403`), the move (`up` / `down` swap with the neighbour
+then every key through the actor's scope (any key outside it: `404` for the whole call), and
+returns a `Reorder` with the reached `rows()`. The body is read from the bytes as sent, so input
+transforms such as `TrimStrings` never change a string key. Nothing is moved: the handler then
+follows S9: the reorder ability (`403`), the move (`up` / `down` swap with the neighbour
 among the rows the actor can see; `order` reassigns the order values the rows already hold,
 ascending, in the given order), and `204` without a body. The `table` passed to `reorder_request`
 carries `sortableRows` as declared for the resource, never derived from the actor's reorder
@@ -625,17 +630,18 @@ the ability must reach the handler's `403`, as the spec's `access/reorder-policy
 
 The table declares the targets (`Table::selectable()`, a `CommandScope::Bulk` action, a masked
 column with `.revealable()`); the library reads the requests and checks what it can, in the
-spec's order, and leaves scope, ability and the work to the handler. Pass each helper the table
+spec's order, reaches the rows through the actor's scope (XIT-158), and leaves ability and the
+work to the handler. Pass each helper the table
 **as declared for the resource** (the action and `revealable` whatever the actor may do), so an
 actor without the ability reaches the handler's `403`, as the spec's `access/locked-selection`
 and `access/reveal-audit` expect for their `readonly` actor, not the helper's `404`.
 
-- **Selection** (`POST {endpoint}/selection`). `selection_request(&mut request, &table).await?`
+- **Selection** (`POST {endpoint}/selection`). `selection_request(&mut request, &table, &scope).await?`
   answers `400` without `X-Xitekit: 1`, `404` for a table without a selection target
   (`Table::has_selection`: `selectable` or a bulk action), `400` `{message}` for a body that is
   not a `SelectionRequest` (`add` / `remove` with 1 to 1000 keys, `all`, `clear`,
-  `toggleShowSelected`). The handler keeps the keys in the actor's scope
-  (`request.retain(..)`: the others are dropped, not an error), applies the request to the
+  `toggleShowSelected`), and keeps only the keys the scope reaches (the others are dropped, not
+  an error). The handler applies the request to the
   `SelectedRows` it stores per table id and actor (session, cache; never by `Referer`) and
   answers `rows.selection(total)` (`{count, showSelected}`; after `all`, `total` minus the rows
   taken out). Keys compare as the client writes them in a URL, so `1` and `"1"` are one row.
@@ -644,16 +650,18 @@ and `access/reveal-audit` expect for their `readonly` actor, not the helper's `4
   key that is not a bulk action the actor is sent (`Table::bulk_action`), `400` for a body that
   is not a `RunRequest`, and returns the action and the request. Other keys of the body (a forged
   `keys` list, a `filter`) are dropped (`RunRequest::from_body`), so the run can only take the
-  stored selection. The handler checks the ability (`403`), validates `fields` (`422`), runs
-  row by row through scope and policy (`failed` counts refusals) and answers `RunStarted`
+  stored selection. The handler checks the ability (`403`), validates `fields` (`422`), reaches
+  the stored keys again with `reach_present(&scope, &keys).await?` (a row no longer in scope is
+  left out, never `failed`), runs row by row through the policy (`failed` counts refusals) and answers `RunStarted`
   (`runId`, and `progress` for a foreground run). `run_id(&request, &table, &id)?` reads the
   progress URL (`400`, `404` for a table without bulk actions or an id outside
   `^[A-Za-z0-9_-]{1,64}$`); the handler answers `RunProgress` for this actor's run, `404` for
   anyone else's.
-- **Reveal** (`POST {endpoint}/reveal`). `reveal_request(&mut request, &table).await?` answers
+- **Reveal** (`POST {endpoint}/reveal`). `reveal_request(&mut request, &table, &scope).await?` answers
   `400` without the header or for a body that is not `{key, column}`, `404` for a column that is
-  not a revealable masked column the actor is sent (`Table::revealable_column`), and returns a
-  `Reveal`. The handler loads the row through the actor's scope (`404`), checks the reveal right
+  not a revealable masked column the actor is sent (`Table::revealable_column`) or a row outside
+  the actor's scope, and returns a `Reveal` with the reached `row()`. The handler checks the
+  reveal right
   (`403`), and answers with `reveal.answer(actor, resource, at, value, audit).await`: the value
   (`RevealValue`: null, boolean, safe integer, text, `Money`, `Phone`) is checked, the
   `AuditEntry` (`{action: "reveal", actor, resource, key, column, at}`) is handed to the
@@ -739,13 +747,15 @@ the lock aside (`_xk_lock`) before it moves the values up, so a field named `ver
 replace it.
 
 **Row and global actions (D39, D40).** One route serves every `action` command of a table,
-`POST {endpoint}/buttons/{key}`. `button_request(&mut request, &table, &key, page).await?`
+`POST {endpoint}/buttons/{key}`. `button_request(&mut request, &table, &key, page, &scope).await?`
 reads the body (`rowKey`, `return`; other keys ignored) and resolves the command with
 `Table::button_call`: with a `rowKey`, the row action of the key, else the global one; without
 one, the global action, else `422` under `rowKey` when only a row action has the key; `404` for
 a key without an action (bulk keys included). Command keys are unique within each of
 `buttons.global`, `buttons.row` and `actions` (checked when the table is serialized); the same
-key may live in two of them. The `Button` it returns answers per client:
+key may live in two of them. A row action's row is reached through the actor's scope:
+`button.row()` is the reached record, and a row outside the scope is the same `404` as a key
+that names no row. The `Button` it returns answers per client:
 
 | | plain JSON (`X-Xitekit: 1`) | Inertia visit |
 | --- | --- | --- |
@@ -787,7 +797,8 @@ An action posts `{}` or `{return}` to `{endpoint}/buttons/{key}`:
 `detail_button_request(&mut request, &detail, &key, page).await?` returns the same `Button` as
 a table action (D40 answers per client, with the detail page in place of the table page; a
 `return` is kept only when its path is `page`), and `404` for a key that names no visible
-action. Load the record through the actor scope before building the page: outside it, `404`.
+action. Reach the record with `reach_param(&request, "id", &scope).await?` before building the
+page: outside the scope, `404`.
 
 Stats take a `valueType` (D55): `Widget::stat_content(id, label, StatContent::..)` with
 `text` (1–120 characters), `date` (`Date`), `datetime` (a UTC instant), `badge` (a color token,
@@ -946,6 +957,46 @@ These checks run when a page is serialized, not when one is read. What stays the
 application's: authorization on every endpoint, a server-side session driver,
 `SESSION_ENCRYPT`, `Secure` / `HttpOnly` / `SameSite` cookies, and masks for every value an
 actor may not see raw (see the renderer's "Security model").
+
+### Data scoping (XIT-158)
+
+The core filters what a page declares; it cannot know which records an actor may see. Every
+helper that takes a key from the client therefore takes the resource's
+`xitekit_core::Scope` and hands back a `Reached` record, never the raw key:
+
+```rust
+use xitekit_core::{Key, Scope};
+
+struct TeamInvoices { team_id: i64 }
+
+impl Scope for TeamInvoices {
+    type Record = Invoice;
+    type Error = laravel::Error;
+
+    async fn reach(&self, key: &Key) -> laravel::Result<Option<Invoice>> {
+        let Key::Int(id) = key else { return Ok(None) };
+        // WHERE id = ? AND team_id = ?: the scope is in the query
+        Invoice::find_for_team(id.get(), self.team_id).await
+    }
+}
+```
+
+`reach_param(&request, "id", &scope)` reaches a route key (detail pages, updates, destroys,
+detail buttons, lazy stats of a record). `form_load`, `validate_request`, `button_request`,
+`reveal_request`, `reorder_request` and `selection_request` take the scope as their last
+argument. `reach_present` reaches the stored rows of a bulk run. Override `Scope::reach_many`
+with one query for selections and reorders.
+
+A key outside the scope is answered exactly as a key that does not exist (`404`, the shared
+body); selections drop it silently; runs leave it out, never count it `failed`. Keys that break
+the key rule never reach the scope. `NoRecords` is the scope of a form that only creates.
+
+What stays the application's: the scope queries, option lists and selected labels, uniqueness
+rules (scope them to the tenant, or answer a message that does not say the value exists),
+notification content and custom page props. `docs/security.md` lists every entry point, its
+scope owner and its guard. Test each resource with two actors: `testing::assert_same_answer`
+(out of scope equals unknown, byte for byte) and `testing::assert_no_leak` (none of the other
+actor's markers in the body or headers).
 
 ### Child forms (D73)
 

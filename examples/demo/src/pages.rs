@@ -738,11 +738,9 @@ pub async fn load_new_item(
     Authenticated(user): Authenticated<User>,
     request: Request,
 ) -> laravel::Result<Answer> {
-    let load = xitekit_laravel_rust::form_load(&request)?;
+    // The form only creates: no record is in its scope, so any `key` is 404.
+    let load = xitekit_laravel_rust::form_load(&request, &xitekit_core::NoRecords).await?;
     user.authorize(ItemPolicy::manage, ()).await?;
-    if load.key.is_some() {
-        return Err(xitekit_laravel_rust::not_found());
-    }
     let mut form = new_item_form();
     // Only the text field takes a fill here: other types would need their value converted.
     let text_fields: Vec<String> = form
@@ -851,17 +849,10 @@ pub async fn table_button(
     // A denial is laravel-rust's 403, answered `{"message": ..}` to every client (D40).
     user.authorize(ItemPolicy::manage, ()).await?;
     let table = items_table().authorize(&user);
-    let button = button_request(&mut request, &table, &key, ITEMS_PAGE).await?;
-    let message = match button.row_key() {
+    let button = button_request(&mut request, &table, &key, ITEMS_PAGE, &Items).await?;
+    let message = match button.row() {
         None => "Demo only: the stock was not recounted.".to_owned(),
-        Some(row_key) => {
-            let item = match row_key {
-                Key::Int(id) => ITEMS.iter().find(|item| item.id == id.get()),
-                _ => None,
-            };
-            let Some(item) = item else {
-                return Err(button.not_found());
-            };
+        Some(item) => {
             if item.status == ItemStatus::Draft {
                 return Err(button.refuse(format!("“{}” is a draft: publish it first.", item.name)));
             }
@@ -906,11 +897,22 @@ pub fn item_endpoint(id: i64) -> String {
     format!("/_xk/items/{id}")
 }
 
-fn find_item(id: i64) -> laravel::Result<&'static Item> {
-    ITEMS
-        .iter()
-        .find(|item| item.id == id)
-        .ok_or_else(xitekit_laravel_rust::not_found)
+/// The items an actor may reach by key (XIT-158). The demo's items belong to everyone who may
+/// manage items, so the scope is every item; an application scopes by tenant or owner in the
+/// query itself. Every handler that takes an item key from the client (route, row button,
+/// reveal, selection, modal load) reaches it through this scope, so an unknown key and a key
+/// outside the scope get the same 404.
+#[derive(Debug, Clone, Copy)]
+pub struct Items;
+
+impl xitekit_core::Scope for Items {
+    type Record = &'static Item;
+    type Error = laravel::Error;
+
+    async fn reach(&self, key: &Key) -> laravel::Result<Option<&'static Item>> {
+        let Key::Int(id) = key else { return Ok(None) };
+        Ok(ITEMS.iter().find(|item| item.id == id.get()))
+    }
 }
 
 /// One item's detail page (D54): its values, the `archive` action and two stats, one of them
@@ -971,10 +973,10 @@ fn item_detail(item: &Item, user: &User) -> Detail {
 /// does not exist is a 404 (an item outside the actor's scope would be one too).
 pub async fn show_item(
     Authenticated(user): Authenticated<User>,
-    Params(id): Params<i64>,
+    request: Request,
 ) -> laravel::Result<inertia::Page> {
     user.authorize(ItemPolicy::manage, ()).await?;
-    let item = find_item(id)?;
+    let item = *xitekit_laravel_rust::reach_param(&request, "id", &Items).await?;
     let crumbs = laravel::container::resolve::<Breadcrumbs>().await?;
     let detail = item_detail(item, &user).breadcrumbs(crumbs.trail("admin.items.show", item)?);
     Ok(render(Page::detail(detail)))
@@ -985,13 +987,13 @@ pub async fn show_item(
 /// refused. Demo only: nothing changes.
 pub async fn item_button(
     Authenticated(user): Authenticated<User>,
-    Params((id, key)): Params<(i64, String)>,
+    Params((_, key)): Params<(String, String)>,
     mut request: Request,
 ) -> Result<Answer, Answer> {
     user.authorize(ItemPolicy::manage, ()).await?;
-    let item = find_item(id)?;
+    let item = *xitekit_laravel_rust::reach_param(&request, "id", &Items).await?;
     let detail = item_detail(item, &user);
-    let button = detail_button_request(&mut request, &detail, &key, &item_page(id)).await?;
+    let button = detail_button_request(&mut request, &detail, &key, &item_page(item.id)).await?;
     if item.status == ItemStatus::Draft {
         return Err(button.refuse(format!("“{}” is a draft: publish it first.", item.name)));
     }
@@ -1007,10 +1009,10 @@ pub async fn item_button(
 /// checked again: a URL on the wire is not a grant.
 pub async fn item_views(
     Authenticated(user): Authenticated<User>,
-    Params(id): Params<i64>,
+    request: Request,
 ) -> laravel::Result<Json<StatWidgetResponse>> {
     user.authorize(ItemPolicy::manage, ()).await?;
-    let item = find_item(id)?;
+    let item = *xitekit_laravel_rust::reach_param(&request, "id", &Items).await?;
     let views = item.cents / 10;
     Ok(Json(
         StatContent::number(views).delta(StatDelta::change(Decimal::new(item.id, 0))),

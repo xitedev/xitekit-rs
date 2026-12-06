@@ -91,6 +91,7 @@ mod locked;
 mod parent;
 mod protocol;
 mod remember;
+mod scope;
 mod security;
 #[cfg(any(
     feature = "spatie-permission",
@@ -116,6 +117,7 @@ pub use parent::{
 };
 pub use protocol::{Reveal, reveal_request, run_id, run_request, selection_request};
 pub use remember::WithoutRememberTokens;
+pub use scope::{reach, reach_all, reach_param, reach_present};
 pub use security::{
     DEFAULT_CSP, DEFAULT_HSTS, DEFAULT_PERMISSIONS_POLICY, SecurityHeaders, UNTRUSTED_FILE_CSP,
     signed_in, signed_out, untrusted_file,
@@ -506,74 +508,150 @@ pub fn field_options<'f>(
 }
 
 /// The query of a modal form load, `GET {formRef.endpoint}?key=&fill[name]=` (D59,
-/// `form.schema.json#/$defs/loadRequest`): `400` without `X-Xitekit: 1` (D24), `404` for a
-/// `key` that is not a `common.schema.json#/$defs/key` (an unknown record, never a create).
+/// `form.schema.json#/$defs/loadRequest`), with its record reached through the actor's
+/// `scope`: `400` without `X-Xitekit: 1` (D24), and `404` for a `key` that is not a
+/// `common.schema.json#/$defs/key` or that `scope` does not reach, the same answer for both
+/// (an unknown record, never a create). A form that only creates passes
+/// [`NoRecords`](xitekit_core::NoRecords), so any `key` is `404`.
 ///
-/// Then load the record through the actor's scope (`404` outside it), check the form's
-/// ability (`403`), keep only [`LoadRequest::fill_for`](xitekit_core::LoadRequest::fill_for)
-/// of the fill values, and answer the bare form with [`form_answer`]: `model` exactly when
-/// `key` was given, password inputs empty. A modal save is the JSON form protocol, so
-/// [`save_answer`] answers it `200` (never a `303`) because the client sends no `X-Inertia`.
+/// Then check the form's ability (`403`), keep only
+/// [`FormLoad::fill_for`] of the fill values, and answer the bare form with [`form_answer`]:
+/// `model` exactly when [`FormLoad::record`] is `Some`, password inputs empty. A modal save is
+/// the JSON form protocol, so [`save_answer`] answers it `200` (never a `303`) because the
+/// client sends no `X-Inertia`.
+///
+/// Fill values are client input too: a fill of an `async_select` field shows a label only
+/// through the field's options scope, never one looked up by the raw value.
 ///
 /// # Errors
 ///
-/// `400` without the header, `404` for a key that breaks the key rule.
-pub fn form_load(request: &Request) -> laravel::Result<xitekit_core::LoadRequest> {
+/// `400` without the header, `404` as above, and the scope's own error.
+pub async fn form_load<S>(request: &Request, scope: &S) -> laravel::Result<FormLoad<S::Record>>
+where
+    S: xitekit_core::Scope,
+    S::Error: Into<laravel::Error>,
+{
     if request.header(XITEKIT_HEADER).map(str::trim) != Some("1") {
         return Err(laravel::abort_with(400, "Bad Request"));
     }
     let query = request.uri().query().unwrap_or_default();
     let load = xitekit_core::LoadRequest::parse(query);
-    if load.key.is_none() && xitekit_core::LoadRequest::sent_key(query) {
-        return Err(not_found());
+    let record = match &load.key {
+        Some(key) => Some(reach(scope, key).await?),
+        None if xitekit_core::LoadRequest::sent_key(query) => return Err(not_found()),
+        None => None,
+    };
+    Ok(FormLoad { record, load })
+}
+
+/// A modal form load whose record the actor's scope reached ([`form_load`]).
+#[derive(Debug, Clone)]
+#[must_use]
+pub struct FormLoad<R> {
+    record: Option<xitekit_core::Reached<R>>,
+    load: xitekit_core::LoadRequest,
+}
+
+impl<R> FormLoad<R> {
+    /// The record to edit; `None` for a form that creates.
+    pub fn record(&self) -> Option<&xitekit_core::Reached<R>> {
+        self.record.as_ref()
     }
-    Ok(load)
+
+    /// The record to edit, owned.
+    pub fn into_record(self) -> Option<xitekit_core::Reached<R>> {
+        self.record
+    }
+
+    /// The fill values `form` accepts
+    /// ([`LoadRequest::fill_for`](xitekit_core::LoadRequest::fill_for)).
+    pub fn fill_for<'r>(
+        &'r self,
+        form: &xitekit_core::Form,
+    ) -> std::collections::BTreeMap<&'r str, &'r xitekit_core::FillValue> {
+        self.load.fill_for(form)
+    }
 }
 
 /// The body of a live validation, `POST {endpoint}/validate` (D70,
-/// `form.schema.json#/$defs/validateRequest`): `400` without `X-Xitekit: 1` (D24), `400`
-/// `{message}` for a body that is not a validate request, `404` for a `key` that breaks the key
-/// rule (the same answer as an unknown record, never a `422`). A form that cannot edit a record
-/// reads its body with [`validate_create_request`] instead.
+/// `form.schema.json#/$defs/validateRequest`), with its record reached through the actor's
+/// `scope`: `400` without `X-Xitekit: 1` (D24), `400` `{message}` for a body that is not a
+/// validate request, and `404` for a `key` that breaks the key rule or that `scope` does not
+/// reach (the same answer as an unknown record, never a `422`). A form that cannot edit a
+/// record reads its body with [`validate_create_request`] instead.
 ///
-/// Then, with a `key`, load the record through the actor's scope
-/// (`404`) and check the form's ability (`403`) before any rule runs. Answer
+/// Then check the form's ability (`403`) before any rule runs. Answer
 /// [`ValidateResponse::valid`](xitekit_core::ValidateResponse::valid) when
 /// [`target`](xitekit_core::ValidateRequest::target) is `None`, else run the field's rules on
-/// [`values_for_rules`](xitekit_core::ValidateRequest::values_for_rules) and answer
+/// [`values_for_rules`](xitekit_core::ValidateRequest::values_for_rules) with the reached
+/// record's stored values and answer
 /// [`ValidateResponse::for_field`](xitekit_core::ValidateResponse::for_field) as JSON:
 ///
 /// ```no_run
 /// use laravel::prelude::*;
 /// use serde_json::Map;
-/// use xitekit_core::{Form, ValidateResponse, ValidationError};
+/// use xitekit_core::{Form, NoRecords, ValidateResponse, ValidationError};
 ///
 /// async fn validate(mut request: Request) -> laravel::Result<Json<ValidateResponse>> {
-///     let live = xitekit_laravel_rust::validate_request(&mut request).await?;
+///     let scope = NoRecords; // the actor's scope of the resource
+///     let live = xitekit_laravel_rust::validate_request(&mut request, &scope).await?;
 ///     let form = Form::new("product", "/products"); // as built for this actor
-///     // With live.key: load the record through the actor's scope (404), check the ability
-///     // (403), and take its stored values; without: the form's defaults.
+///     // With live.record(): check the ability (403) and take its stored values; without:
+///     // the form's defaults.
 ///     let stored = Map::new();
-///     let Some(field) = live.target(&form) else {
+///     let Some(field) = live.request().target(&form) else {
 ///         return Ok(Json(ValidateResponse::valid()));
 ///     };
-///     let values = live.values_for_rules(&form, &stored);
+///     let values = live.request().values_for_rules(&form, &stored);
 ///     let errors = ValidationError::new(); // run `field`'s rules on `values`
 ///     # let _ = (field, values);
-///     Ok(Json(ValidateResponse::for_field(&live.field, &errors)))
+///     Ok(Json(ValidateResponse::for_field(&live.request().field, &errors)))
 /// }
 /// ```
 ///
-/// The body is read from the bytes as sent, so input transforms never change a key.
+/// A rule that looks at other records (a uniqueness check) is an oracle: scope it to the
+/// actor's tenant, or answer a message that does not say the value exists elsewhere
+/// (`docs/security.md`). The body is read from the bytes as sent, so input transforms never
+/// change a key.
 ///
 /// # Errors
 ///
-/// `400` without the header or for a malformed body, `404` for a key that breaks the key rule;
-/// the framework's `413` for an oversized body.
-pub async fn validate_request(
+/// `400` without the header or for a malformed body, `404` as above; the framework's `413` for
+/// an oversized body; the scope's own error.
+pub async fn validate_request<S>(
     request: &mut Request,
-) -> laravel::Result<xitekit_core::ValidateRequest> {
-    read_validate(request, xitekit_core::ValidateRequest::read).await
+    scope: &S,
+) -> laravel::Result<LiveValidation<S::Record>>
+where
+    S: xitekit_core::Scope,
+    S::Error: Into<laravel::Error>,
+{
+    let live = read_validate(request, xitekit_core::ValidateRequest::read).await?;
+    let record = match &live.key {
+        Some(key) => Some(reach(scope, key).await?),
+        None => None,
+    };
+    Ok(LiveValidation { record, live })
+}
+
+/// A live validation whose record the actor's scope reached ([`validate_request`]).
+#[derive(Debug, Clone)]
+#[must_use]
+pub struct LiveValidation<R> {
+    record: Option<xitekit_core::Reached<R>>,
+    live: xitekit_core::ValidateRequest,
+}
+
+impl<R> LiveValidation<R> {
+    /// The record the form edits; `None` for a form that creates.
+    pub fn record(&self) -> Option<&xitekit_core::Reached<R>> {
+        self.record.as_ref()
+    }
+
+    /// The request; its `key`, when there is one, is the reached record's.
+    pub fn request(&self) -> &xitekit_core::ValidateRequest {
+        &self.live
+    }
 }
 
 /// [`validate_request`] for a form that cannot edit a record (a create-only form, the `auth.*`
@@ -627,10 +705,12 @@ async fn read_validate(
 ///    included) is `400` `{message}`, a message that never quotes the input;
 /// 3. a `table` without `sortableRows: true` has no reorder target, so it is `404`.
 ///
-/// Nothing is moved here. The handler then goes on in the same order: load every key of
-/// [`ReorderRequest::keys`](xitekit_core::ReorderRequest::keys) through the actor scope (any
-/// key outside it: `404` for the whole call, nothing changes), check the reorder ability
-/// (`403`), move the rows, and answer `204` without a body.
+/// 4. every key of [`ReorderRequest::keys`](xitekit_core::ReorderRequest::keys) through the
+///    actor's `scope`, in one [`Scope::reach_many`](xitekit_core::Scope::reach_many) call: any
+///    key outside it is `404` for the whole call, the same answer as an unknown key.
+///
+/// Nothing is moved here. The handler then checks the reorder ability (`403`), moves the
+/// [`Reorder::rows`], and answers `204` without a body.
 ///
 /// **Pass the table as declared for the resource.** Its `sortableRows` must not depend on the
 /// actor's reorder ability, even when the page shows drag handles only to actors who may
@@ -640,15 +720,15 @@ async fn read_validate(
 /// ```no_run
 /// use laravel::http::StatusCode;
 /// use laravel::prelude::*;
-/// use xitekit_core::{ReorderRequest, Table};
+/// use xitekit_core::{NoRecords, Table};
 ///
 /// async fn reorder(mut request: Request) -> laravel::Result<StatusCode> {
 ///     // As declared for the resource: `sortable_rows()` whatever the actor may do.
 ///     let table = Table::new("items").sortable_rows();
-///     let reorder = xitekit_laravel_rust::reorder_request(&mut request, &table).await?;
-///     // 1. every key in reorder.keys() through the actor scope, else 404;
-///     // 2. the reorder ability, else 403;
-///     // 3. move the rows (`up` / `down`: swap with the neighbour; `order`: reassign the order
+///     let scope = NoRecords; // the actor's scope of the resource
+///     let reorder = xitekit_laravel_rust::reorder_request(&mut request, &table, &scope).await?;
+///     // 1. the reorder ability, else 403;
+///     // 2. move reorder.rows() (`up` / `down`: swap with the neighbour; `order`: reassign the order
 ///     //    values the rows already hold, ascending, in the given order).
 ///     Ok(StatusCode::NO_CONTENT)
 /// }
@@ -661,11 +741,17 @@ async fn read_validate(
 /// # Errors
 ///
 /// `400` without the header or for a body that is not a reorder request, `404` for a table
-/// without `sortableRows`, and the framework's `413` for an oversized body.
-pub async fn reorder_request(
+/// without `sortableRows` or a key outside the scope, the framework's `413` for an oversized
+/// body, and the scope's own error.
+pub async fn reorder_request<S>(
     request: &mut Request,
     table: &xitekit_core::Table,
-) -> laravel::Result<xitekit_core::ReorderRequest> {
+    scope: &S,
+) -> laravel::Result<Reorder<S::Record>>
+where
+    S: xitekit_core::Scope,
+    S::Error: Into<laravel::Error>,
+{
     if request.header(XITEKIT_HEADER).map(str::trim) != Some("1") {
         return Err(laravel::abort_with(400, "Bad Request"));
     }
@@ -686,7 +772,33 @@ pub async fn reorder_request(
     if table.sortable_rows != Some(true) {
         return Err(not_found());
     }
-    Ok(reorder)
+    let rows = reach_all(scope, reorder.keys()).await?;
+    Ok(Reorder { reorder, rows })
+}
+
+/// A reorder whose every row the actor's scope reached ([`reorder_request`]).
+#[derive(Debug, Clone)]
+#[must_use]
+pub struct Reorder<R> {
+    reorder: xitekit_core::ReorderRequest,
+    rows: Vec<xitekit_core::Reached<R>>,
+}
+
+impl<R> Reorder<R> {
+    /// The move asked for; every key in it is one of [`rows`](Self::rows).
+    pub fn request(&self) -> &xitekit_core::ReorderRequest {
+        &self.reorder
+    }
+
+    /// The rows, in the order of [`ReorderRequest::keys`](xitekit_core::ReorderRequest::keys).
+    pub fn rows(&self) -> &[xitekit_core::Reached<R>] {
+        &self.rows
+    }
+
+    /// The rows, owned.
+    pub fn into_rows(self) -> Vec<xitekit_core::Reached<R>> {
+        self.rows
+    }
 }
 
 /// Register the rendering of [`InvalidTableQuery`]: `422` with the validation-error body (spec

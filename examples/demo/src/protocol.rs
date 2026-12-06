@@ -15,7 +15,7 @@ use xitekit_core::{
     Selection, ValidationError,
 };
 
-use crate::pages::{ITEMS, ItemPolicy, items_table};
+use crate::pages::{ITEMS, ItemPolicy, Items, items_table};
 use crate::users::User;
 
 /// Session key of the items table's selection: the session belongs to one actor, so this is
@@ -29,11 +29,8 @@ pub const RUN: &str = "demo-run";
 /// The reveal audit log (in memory; an application writes it to durable storage).
 pub static AUDIT_LOG: Mutex<Vec<AuditEntry>> = Mutex::new(Vec::new());
 
-fn in_scope(key: &Key) -> bool {
-    matches!(key, Key::Int(id) if ITEMS.iter().any(|item| item.id == id.get()))
-}
-
-/// `POST {endpoint}/selection`: keys that are not items are dropped; the count after `all` is
+/// `POST {endpoint}/selection`: keys outside the items scope (or that are not items) are
+/// dropped; the count after `all` is
 /// every item (the demo stores no filters with the selection).
 pub async fn selection(
     Authenticated(user): Authenticated<User>,
@@ -41,8 +38,7 @@ pub async fn selection(
 ) -> laravel::Result<Json<Selection>> {
     user.authorize(ItemPolicy::manage, ()).await?;
     let table = items_table();
-    let mut select = xitekit_laravel_rust::selection_request(&mut request, &table).await?;
-    select.retain(in_scope);
+    let select = xitekit_laravel_rust::selection_request(&mut request, &table, &Items).await?;
     let session = request.session()?;
     let mut rows: SelectedRows = session.get(SELECTION).unwrap_or_default();
     rows.apply(&select);
@@ -74,10 +70,16 @@ pub async fn run_action(
     }
     let session = request.session()?;
     let rows: SelectedRows = session.get(SELECTION).unwrap_or_default();
-    let chosen = ITEMS
+    // The stored selection, reached through the scope again: a row the actor no longer reaches
+    // is gone, never `failed`.
+    let selected: Vec<Key> = ITEMS
         .iter()
-        .filter(|item| rows.is_selected(&Key::from(item.id)))
-        .count() as u64;
+        .map(|item| Key::from(item.id))
+        .filter(|key| rows.is_selected(key))
+        .collect();
+    let chosen = xitekit_laravel_rust::reach_present(&Items, &selected)
+        .await?
+        .len() as u64;
     let progress = RunProgress::new(chosen, chosen, 0, true);
     session.put(LAST_RUN, progress);
     let id = RunId::new(RUN).expect("a run id");
@@ -105,14 +107,8 @@ pub async fn reveal(
     mut request: Request,
 ) -> laravel::Result<Json<RevealResponse>> {
     user.authorize(ItemPolicy::manage, ()).await?;
-    let reveal = xitekit_laravel_rust::reveal_request(&mut request, &items_table()).await?;
-    let Key::Int(id) = &reveal.request().key else {
-        return Err(xitekit_laravel_rust::not_found());
-    };
-    let item = ITEMS
-        .iter()
-        .find(|item| item.id == id.get())
-        .ok_or_else(xitekit_laravel_rust::not_found)?;
+    let reveal = xitekit_laravel_rust::reveal_request(&mut request, &items_table(), &Items).await?;
+    let item = *reveal.row().record();
     let phone = Phone {
         number: item.supplier.to_owned(),
         country: "US".to_owned(),

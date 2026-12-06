@@ -226,6 +226,79 @@ fn excerpt(text: &str) -> String {
     }
 }
 
+/// Assert that none of `needles` (a unique marker per record the actor must not see: another
+/// tenant's name, number or e-mail) appears anywhere in the response: body, header names or
+/// header values, compared as plain text and as it appears JSON-escaped. Use it in the denial
+/// tests of every resource (XIT-158, `docs/security.md`): actor A asks for B's key, option,
+/// tag, upload or notification, and nothing of B comes back.
+///
+/// ```no_run
+/// use laravel::testing::MakesHttpRequests;
+/// use xitekit_laravel_rust::testing::assert_no_leak;
+///
+/// # async fn test(app: laravel::Application) {
+/// let response = app.get("/admin/items/99").header("X-Xitekit", "1").await;
+/// response.assert_status(404);
+/// assert_no_leak(&response, &["Other tenant's item", "B-0099"]);
+/// # }
+/// ```
+///
+/// # Panics
+///
+/// When a needle is found (naming the needle and where, not the whole body), or a needle is
+/// empty (it would match everything).
+#[track_caller]
+pub fn assert_no_leak(response: &TestResponse, needles: &[&str]) {
+    let body = response.text();
+    for needle in needles {
+        assert!(!needle.is_empty(), "an empty needle matches every response");
+        let escaped = serde_json::to_string(needle).unwrap_or_default();
+        let escaped = escaped.trim_matches('"');
+        let found = |text: &str| text.contains(needle) || text.contains(escaped);
+        assert!(
+            !found(&body),
+            "the response body leaks `{needle}` (status {})",
+            response.status()
+        );
+        for (name, value) in response.headers() {
+            let value = String::from_utf8_lossy(value.as_bytes());
+            assert!(
+                !found(name.as_str()) && !found(&value),
+                "the response header `{name}` leaks `{needle}`"
+            );
+        }
+    }
+}
+
+/// Assert that two responses are the same answer: status, body byte for byte, and the headers
+/// that describe the body (`content-type`, `content-length`, `location`, `retry-after`). Use it
+/// to show that a key outside the actor's scope is answered exactly as a key that does not
+/// exist (XIT-158).
+///
+/// # Panics
+///
+/// When the status, the body or one of those headers differ.
+#[track_caller]
+pub fn assert_same_answer(denied: &TestResponse, unknown: &TestResponse) {
+    assert_eq!(
+        denied.status(),
+        unknown.status(),
+        "out of scope and unknown answer different statuses"
+    );
+    assert_eq!(
+        denied.text(),
+        unknown.text(),
+        "out of scope and unknown answer different bodies"
+    );
+    for name in ["content-type", "content-length", "location", "retry-after"] {
+        assert_eq!(
+            denied.header(name),
+            unknown.header(name),
+            "out of scope and unknown answer a different `{name}`"
+        );
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

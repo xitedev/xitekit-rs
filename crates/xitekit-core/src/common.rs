@@ -64,6 +64,36 @@ impl Key {
             Self::Str(_) => None,
         }
     }
+
+    /// A key as a URL carries it (a route parameter such as `/items/{id}`, a `key=` query
+    /// value): a safe integer when the text is one in canonical decimal (`12`, not `012` or
+    /// `-0`), else a string key; `None` for text that breaks the key rule (`..`, a `/`, a
+    /// control character), which names no record.
+    ///
+    /// ```
+    /// use xitekit_core::Key;
+    ///
+    /// assert_eq!(Key::from_url("12"), Some(Key::from(12)));
+    /// assert_eq!(Key::from_url("012"), Some(Key::from("012".to_owned())));
+    /// assert_eq!(Key::from_url(".."), None);
+    /// ```
+    #[must_use]
+    pub fn from_url(value: &str) -> Option<Self> {
+        if value.chars().any(char::is_control) {
+            return None;
+        }
+        let digits = value.strip_prefix('-').unwrap_or(value);
+        // `String(-0)` is `"0"`, so `-0` is no integer a client sends.
+        let decimal = !digits.is_empty()
+            && digits.bytes().all(|b| b.is_ascii_digit())
+            && (digits == "0" || !digits.starts_with('0'))
+            && value != "-0";
+        let key = match value.parse::<i64>().ok().and_then(SafeInt::new) {
+            Some(int) if decimal => Self::Int(int),
+            _ => Self::Str(value.to_owned()),
+        };
+        key.problem().is_none().then_some(key)
+    }
 }
 
 /// The wire form of [`Key`]; [`Key`] converts through it to check the string rule.

@@ -2,6 +2,38 @@
 
 ## [Unreleased]
 
+### Added: data scoping, part 1 (XIT-158)
+
+- `xitekit_core::Scope` (`reach`, `reach_many`), `Reached<R>`, `NoRecords`, `reach`,
+  `reach_each`, and `Key::from_url`.
+- Adapter: `reach`, `reach_param`, `reach_all`, `reach_present`; `FormLoad`, `LiveValidation`,
+  `Reorder`.
+- `testing::assert_no_leak` and `testing::assert_same_answer`, and two-actor denial tests for
+  every helper that takes a client key.
+- `docs/security.md`: every entry point that takes client input or answers application data,
+  its scope owner and its guard.
+
+### Changed (breaking, XIT-158)
+
+- `form_load(&request, &scope)` is async and returns `FormLoad` (`record()`, `fill_for`), not
+  `LoadRequest`; a key outside the scope is `404`.
+- `validate_request(&mut request, &scope)` returns `LiveValidation` (`record()`, `request()`).
+- `button_request(.., page, &scope)`: `Button::row()` (a `Reached` record) replaces
+  `Button::row_key()`; a row outside the scope is `404`. `Button` and `Reveal` take the record
+  type as a parameter (default `()`).
+- `reveal_request(&mut request, &table, &scope)`: `Reveal::row()`; a row outside the scope is
+  `404`.
+- `reorder_request(&mut request, &table, &scope)` returns `Reorder` (`request()`, `rows()`); one
+  key outside the scope is `404` for the whole call.
+- `selection_request(&mut request, &table, &scope)` returns the request with only the keys the
+  scope reaches.
+
+Migration: implement `Scope` per resource (scoped by tenant or owner in the query), pass it to
+the helpers above, replace `button.row_key()` lookups with `button.row()`, `reveal.request().key`
+lookups with `reveal.row()`, `load.key` with `load.record()`, `live.key` with `live.record()`,
+and route-key lookups with `reach_param`. Delete the handler's own scope checks after these
+helpers: they now answer `404` first.
+
 ### Added: spec 0.6.0-alpha.6, D72 to D75 (XIT-156)
 
 - Repinned to spec `0.6.0-alpha.6` (`5339fc0`); `SPEC_VERSION` follows.

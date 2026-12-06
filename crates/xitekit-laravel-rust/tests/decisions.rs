@@ -306,6 +306,18 @@ async fn every_inertia_answer_carries_errors_d33() {
     support::assert_valid("page", None, &reload);
 }
 
+/// A scope of the keys `in_scope` accepts.
+struct Within<F>(F);
+
+impl<F: Fn(&xitekit_core::Key) -> bool + Sync> xitekit_core::Scope for Within<F> {
+    type Record = ();
+    type Error = laravel::Error;
+
+    async fn reach(&self, key: &xitekit_core::Key) -> laravel::Result<Option<()>> {
+        Ok((self.0)(key).then_some(()))
+    }
+}
+
 fn reorder_routes(route: &mut Router) {
     route.post(
         "/_xk/table/items/reorder",
@@ -314,14 +326,14 @@ fn reorder_routes(route: &mut Router) {
                 .endpoint("/_xk/table/items")
                 .column(Column::text("name"))
                 .sortable_rows();
-            let reorder = xitekit_laravel_rust::reorder_request(&mut request, &table).await?;
-            // The application's part (S9): scope (404), then ability (403), then 204.
-            let in_scope = |key: &xitekit_core::Key| {
+            // The application's part (S9): the scope (404 in the helper), then ability (403),
+            // then 204.
+            let scope = Within(|key: &xitekit_core::Key| {
                 matches!(key, xitekit_core::Key::Int(int) if (1..=4).contains(&int.get()))
-            };
-            if !reorder.keys().iter().all(in_scope) {
-                return Err(xitekit_laravel_rust::not_found());
-            }
+            });
+            let reorder =
+                xitekit_laravel_rust::reorder_request(&mut request, &table, &scope).await?;
+            let reorder = reorder.request();
             if matches!(reorder, ReorderRequest::Order(_)) && reorder.keys().contains(&4.into()) {
                 return Err(xitekit_laravel_rust::forbidden());
             }
@@ -334,7 +346,12 @@ fn reorder_routes(route: &mut Router) {
             let table = Table::new("fixed")
                 .endpoint("/_xk/table/fixed")
                 .column(Column::text("name"));
-            xitekit_laravel_rust::reorder_request(&mut request, &table).await?;
+            let _ = xitekit_laravel_rust::reorder_request(
+                &mut request,
+                &table,
+                &xitekit_core::NoRecords,
+            )
+            .await?;
             Ok(StatusCode::NO_CONTENT)
         },
     );
@@ -366,8 +383,7 @@ fn reorder_policy_routes(route: &mut Router) {
                 .endpoint("/_xk/table/items")
                 .column(Column::text("name"))
                 .sortable_rows();
-            let reorder = xitekit_laravel_rust::reorder_request(&mut request, &table).await?;
-            // 1. The actor scope (404 for the whole call).
+            // 1. The actor scope (404 for the whole call, in the helper).
             let bypass = input["scope"]["bypass"].as_str().expect("bypass");
             let team = actor["attributes"]["team_id"].as_i64().expect("team_id");
             let seed = std::fs::read_to_string(
@@ -387,9 +403,8 @@ fn reorder_policy_routes(route: &mut Router) {
                     .is_some_and(|row_team| abilities.contains(&bypass) || row_team == team),
                 _ => false,
             };
-            if !reorder.keys().iter().all(in_scope) {
-                return Err(xitekit_laravel_rust::not_found());
-            }
+            let _ = xitekit_laravel_rust::reorder_request(&mut request, &table, &Within(in_scope))
+                .await?;
             // 2. The reorder ability (403).
             let ability = input["table"]["reorder"]["ability"]
                 .as_str()
@@ -750,17 +765,18 @@ fn validate_routes(route: &mut Router) {
         "/_xk/form/products/validate",
         async |mut request: Request| -> laravel::Result<Json<xitekit_core::ValidateResponse>> {
             use xitekit_core::{Field, Form, ValidateResponse, ValidationError};
-            let live = xitekit_laravel_rust::validate_request(&mut request).await?;
+            // Records: 1 (sku A-1, in scope), 2 (sku B-2, in scope, not editable), 3 (other team).
+            let scope = Within(|key: &xitekit_core::Key| *key == 1.into() || *key == 2.into());
+            let live = xitekit_laravel_rust::validate_request(&mut request, &scope).await?;
             let form = Form::new("products", "/_xk/form/products")
                 .field(Field::text("sku"))
                 .field(Field::text("owner").readonly_unless(false));
-            // Records: 1 (sku A-1, in scope), 2 (sku B-2, in scope, not editable), 3 (other team).
-            let stored = match &live.key {
+            let stored = match live.record().map(xitekit_core::Reached::key) {
                 None => json!({"owner": "me"}),
                 Some(key) if *key == 1.into() => json!({"sku": "A-1", "owner": "me"}),
-                Some(key) if *key == 2.into() => return Err(xitekit_laravel_rust::forbidden()),
-                Some(_) => return Err(xitekit_laravel_rust::not_found()),
+                Some(_) => return Err(xitekit_laravel_rust::forbidden()),
             };
+            let live = live.request();
             let Some(field) = live.target(&form) else {
                 return Ok(Json(ValidateResponse::valid()));
             };
