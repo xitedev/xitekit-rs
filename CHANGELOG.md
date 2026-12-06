@@ -6,9 +6,10 @@
 
 - `broadcast_run_progress`, `broadcast_notifications_changed` (payload `{}`),
   `notification_channel`, `is_channel_actor`.
-- `bind_run`, `authorize_run_channel` (login session that started the run plus the
-  application's re-check), `authorize_notifications_channel` (own actor, signed-in login
-  session); `revoke_locked_states` forgets bound runs.
+- `bind_run` / `unbind_run` (run ids of at least `MIN_CHANNEL_RUN_ID` = 22 characters, bound to
+  the actor and login session), `authorize_run_channel` (that actor and session plus the
+  application's re-check), `authorize_notifications_channel` (own actor key only);
+  `revoke_locked_states` forgets bound runs.
 
 ### Added: spec 0.6.0-alpha.10 to 0.6.0-alpha.12 builders (XIT-186, RS-24, D79–D90)
 

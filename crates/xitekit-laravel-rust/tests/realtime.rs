@@ -15,16 +15,28 @@ use xitekit_core::{
 };
 use xitekit_laravel_rust::{
     MAX_BOUND_RUNS, authorize_notifications_channel, authorize_run_channel, bind_run,
-    broadcast_notifications_changed, broadcast_run_progress, notification_channel,
+    broadcast_notifications_changed, broadcast_run_progress, notification_channel, unbind_run,
 };
+
+/// A run id of `actor` long enough to name a channel.
+fn run(actor: &str, n: usize) -> String {
+    format!("{actor}-run-{n:018}")
+}
 
 fn actor(request: &Request) -> Option<String> {
     request.header("X-Actor").map(str::to_owned)
 }
 
-/// The application's own lookup: a run belongs to the actor its id starts with.
-fn owns(actor: Option<&str>, run: &RunId) -> bool {
-    actor.is_some_and(|actor| run.as_str().starts_with(&format!("{actor}-")))
+/// The application's own lookup: a run belongs to the actor its id starts with; `x-` runs fail
+/// and `open-` runs are allowed for anyone (a careless re-check).
+fn owns(actor: Option<&str>, run: &RunId) -> laravel::Result<bool> {
+    if run.as_str().starts_with("x-") {
+        return Err(laravel::Error::msg("lookup failed"));
+    }
+    if run.as_str().starts_with("open-") {
+        return Ok(true);
+    }
+    Ok(actor.is_some_and(|actor| run.as_str().starts_with(&format!("{actor}-"))))
 }
 
 fn routes(route: &mut Router) {
@@ -39,8 +51,17 @@ fn routes(route: &mut Router) {
         "/runs/{run}",
         async |Params(run): Params<String>, request: Request| -> laravel::Result<&'static str> {
             let run = RunId::new(run).ok_or_else(|| laravel::Error::msg("bad run id"))?;
-            bind_run(&request, &run)?;
+            let actor = actor(&request).ok_or_else(|| laravel::Error::msg("guest"))?;
+            bind_run(&request, &actor, &run)?;
             Ok("started")
+        },
+    );
+    route.delete(
+        "/runs/{run}",
+        async |Params(run): Params<String>, request: Request| -> laravel::Result<&'static str> {
+            let run = RunId::new(run).ok_or_else(|| laravel::Error::msg("bad run id"))?;
+            unbind_run(&request, &run)?;
+            Ok("over")
         },
     );
     route.post(
@@ -65,24 +86,26 @@ fn channels(channel: &mut Channels) {
         "xk.run.{run}",
         async |Params(run): Params<String>, request: Request| -> laravel::Result<bool> {
             let actor = actor(&request);
-            authorize_run_channel(&request, &run, async |run| Ok(owns(actor.as_deref(), run))).await
+            authorize_run_channel(&request, actor.as_deref(), &run, async |run| {
+                owns(actor.as_deref(), run)
+            })
+            .await
         },
     );
     channel.private(
         "xk.notifications.{actor}",
-        async |Params(channel_actor): Params<String>, request: Request| -> laravel::Result<bool> {
-            let signed_in = actor(&request);
-            authorize_notifications_channel(&request, &channel_actor, signed_in.as_deref())
+        async |Params(channel_actor): Params<String>, request: Request| -> bool {
+            authorize_notifications_channel(&channel_actor, actor(&request).as_deref())
         },
     );
 }
 
-fn app() -> Application {
+fn app_with(connection: &'static str) -> Application {
     Application::configure()
         .for_testing(env!("CARGO_MANIFEST_DIR"))
         .with_envs([
             ("APP_DEBUG", "false"),
-            ("BROADCAST_CONNECTION", "reverb"),
+            ("BROADCAST_CONNECTION", connection),
             ("REVERB_APP_ID", "app"),
             ("REVERB_APP_KEY", "key"),
             ("REVERB_APP_SECRET", "secret"),
@@ -94,26 +117,46 @@ fn app() -> Application {
         .create()
 }
 
+fn app() -> Application {
+    app_with("reverb")
+}
+
 async fn signed_in(app: &Application) -> TestResponse {
     let response = app.post("/signin").await;
     response.assert_ok();
     response
 }
 
+async fn start(app: &Application, session: &TestResponse, actor: &str, run: &str) -> TestResponse {
+    let started = app
+        .post(format!("/runs/{run}"))
+        .header("X-Actor", actor)
+        .with_cookies_from(session)
+        .await;
+    started.assert_ok();
+    started
+}
+
 async fn subscribe(
     app: &Application,
     session: Option<&TestResponse>,
-    actor: &str,
+    actor: Option<&str>,
     channel: &str,
 ) -> TestResponse {
     let mut request = app
         .post("/broadcasting/auth")
-        .header("X-Actor", actor)
         .json(json!({"socket_id": "123.456", "channel_name": channel}));
+    if let Some(actor) = actor {
+        request = request.header("X-Actor", actor);
+    }
     if let Some(session) = session {
         request = request.with_cookies_from(session);
     }
     request.await
+}
+
+fn run_channel(run: &str) -> String {
+    format!("private-xk.run.{run}")
 }
 
 #[laravel::test]
@@ -172,54 +215,120 @@ fn notification_channel_names_the_actor_channel_and_refuses_other_keys() {
 }
 
 #[laravel::test]
-async fn only_the_session_that_started_a_run_may_follow_it() {
+async fn only_the_actor_and_session_that_started_a_run_may_follow_it() {
     let app = app();
     let session = signed_in(&app).await;
-    let started = app.post("/runs/a-1").with_cookies_from(&session).await;
-    started.assert_ok();
+    let a1 = run("a", 1);
+    let started = start(&app, &session, "a", &a1).await;
 
-    let granted = subscribe(&app, Some(&started), "a", "private-xk.run.a-1").await;
+    let granted = subscribe(&app, Some(&started), Some("a"), &run_channel(&a1)).await;
     granted.assert_ok();
     assert!(granted.json()["auth"].as_str().unwrap().starts_with("key:"));
 
-    // Another login session of the same actor, a guest, a run never bound here.
+    // Another login session of the same actor, a guest session, no actor, a run never bound.
     let other = signed_in(&app).await;
-    subscribe(&app, Some(&other), "a", "private-xk.run.a-1")
+    for (session, actor, channel) in [
+        (Some(&other), Some("a"), run_channel(&a1)),
+        (None, Some("a"), run_channel(&a1)),
+        (Some(&started), None, run_channel(&a1)),
+        (Some(&started), Some("a"), run_channel(&run("a", 2))),
+        // A malformed id, an encrypted or presence name for the same channel.
+        (
+            Some(&started),
+            Some("a"),
+            format!("{}x,y", run_channel(&a1)),
+        ),
+        (
+            Some(&started),
+            Some("a"),
+            format!("private-encrypted-xk.run.{a1}"),
+        ),
+        (Some(&started), Some("a"), format!("presence-xk.run.{a1}")),
+    ] {
+        subscribe(&app, session, actor, &channel)
+            .await
+            .assert_status(403);
+    }
+}
+
+#[laravel::test]
+async fn the_binding_holds_its_actor_even_when_the_recheck_allows_anyone() {
+    let app = app();
+    let session = signed_in(&app).await;
+    let open = run("open", 1);
+    let started = start(&app, &session, "a", &open).await;
+    subscribe(&app, Some(&started), Some("a"), &run_channel(&open))
+        .await
+        .assert_ok();
+    // Same session, another actor (a second guard or a sign-in that skipped the revoke).
+    subscribe(&app, Some(&started), Some("b"), &run_channel(&open))
         .await
         .assert_status(403);
-    subscribe(&app, None, "a", "private-xk.run.a-1")
+    // Binding for another actor forgets the earlier actor's runs.
+    let b1 = run("b", 1);
+    let switched = start(&app, &started, "b", &b1).await;
+    subscribe(&app, Some(&switched), Some("a"), &run_channel(&open))
         .await
         .assert_status(403);
-    subscribe(&app, Some(&started), "a", "private-xk.run.a-2")
+    subscribe(&app, Some(&switched), Some("b"), &run_channel(&open))
         .await
         .assert_status(403);
-    // A malformed id, and a public or encrypted name for the same channel.
-    subscribe(&app, Some(&started), "a", "private-xk.run.a-1,x")
+    subscribe(&app, Some(&switched), Some("b"), &run_channel(&b1))
         .await
-        .assert_status(403);
-    subscribe(&app, Some(&started), "a", "private-encrypted-xk.run.a-1")
-        .await
-        .assert_status(403);
+        .assert_ok();
 }
 
 #[laravel::test]
 async fn a_bound_run_still_needs_the_application_recheck() {
     let app = app();
     let session = signed_in(&app).await;
-    // The session started it, but the actor on this request is not its owner.
-    let started = app.post("/runs/a-1").with_cookies_from(&session).await;
-    subscribe(&app, Some(&started), "b", "private-xk.run.a-1")
+    // The re-check refuses: the actor is no longer the run's owner.
+    let foreign = run("c", 1);
+    let started = start(&app, &session, "a", &foreign).await;
+    subscribe(&app, Some(&started), Some("a"), &run_channel(&foreign))
+        .await
+        .assert_status(403);
+    // The re-check fails: no grant.
+    let failing = run("x", 1);
+    let started = start(&app, &started, "a", &failing).await;
+    let failed = subscribe(&app, Some(&started), Some("a"), &run_channel(&failing)).await;
+    failed.assert_status(500);
+    assert!(!failed.text().contains("auth"));
+}
+
+#[laravel::test]
+async fn short_run_ids_are_not_bound() {
+    let app = app();
+    let session = signed_in(&app).await;
+    let short = app
+        .post("/runs/a-1")
+        .header("X-Actor", "a")
+        .with_cookies_from(&session)
+        .await;
+    short.assert_status(500);
+    subscribe(&app, Some(&short), Some("a"), "private-xk.run.a-1")
         .await
         .assert_status(403);
 }
 
 #[laravel::test]
-async fn a_new_sign_in_forgets_bound_runs() {
+async fn a_new_sign_in_or_the_end_of_a_run_forgets_it() {
     let app = app();
     let session = signed_in(&app).await;
-    let started = app.post("/runs/a-1").with_cookies_from(&session).await;
+    let a1 = run("a", 1);
+    let started = start(&app, &session, "a", &a1).await;
     let again = app.post("/signin").with_cookies_from(&started).await;
-    subscribe(&app, Some(&again), "a", "private-xk.run.a-1")
+    subscribe(&app, Some(&again), Some("a"), &run_channel(&a1))
+        .await
+        .assert_status(403);
+
+    let started = start(&app, &again, "a", &a1).await;
+    let over = app
+        .delete(format!("/runs/{a1}"))
+        .with_cookies_from(&started)
+        .await;
+    over.assert_ok();
+    subscribe(&app, Some(&over), Some("a"), &run_channel(&a1))
         .await
         .assert_status(403);
 }
@@ -229,57 +338,67 @@ async fn a_session_keeps_only_the_latest_runs() {
     let app = app();
     let mut last = signed_in(&app).await;
     for n in 0..=MAX_BOUND_RUNS {
-        last = app
-            .post(format!("/runs/a-{n}"))
-            .with_cookies_from(&last)
-            .await;
-        last.assert_ok();
+        last = start(&app, &last, "a", &run("a", n)).await;
     }
-    subscribe(&app, Some(&last), "a", "private-xk.run.a-0")
-        .await
-        .assert_status(403);
-    subscribe(&app, Some(&last), "a", "private-xk.run.a-1")
-        .await
-        .assert_ok();
-    subscribe(
-        &app,
-        Some(&last),
-        "a",
-        &format!("private-xk.run.a-{MAX_BOUND_RUNS}"),
-    )
-    .await
-    .assert_ok();
+    // Binding run 1 again makes it the newest, so the next bind evicts run 2 instead.
+    last = start(&app, &last, "a", &run("a", 1)).await;
+    last = start(&app, &last, "a", &run("a", MAX_BOUND_RUNS + 1)).await;
+    for (n, status) in [
+        (0, 403),
+        (1, 200),
+        (2, 403),
+        (3, 200),
+        (MAX_BOUND_RUNS + 1, 200),
+    ] {
+        subscribe(&app, Some(&last), Some("a"), &run_channel(&run("a", n)))
+            .await
+            .assert_status(status);
+    }
 }
 
 #[laravel::test]
 async fn only_the_signed_in_actor_may_follow_its_notifications() {
     let app = app();
     let session = signed_in(&app).await;
+    let channel = "private-xk.notifications.admin-7";
+    subscribe(&app, Some(&session), Some("admin-7"), channel)
+        .await
+        .assert_ok();
+    // Another actor's channel, no actor, a key that is not a channel key, presence.
+    subscribe(&app, Some(&session), Some("admin-8"), channel)
+        .await
+        .assert_status(403);
+    subscribe(&app, None, None, channel)
+        .await
+        .assert_status(403);
     subscribe(
         &app,
         Some(&session),
-        "admin-7",
-        "private-xk.notifications.admin-7",
+        Some("a_B"),
+        "private-xk.notifications.a_B",
     )
     .await
-    .assert_ok();
-
-    // Another actor's channel, a guest session, no actor at all.
+    .assert_status(403);
     subscribe(
         &app,
         Some(&session),
-        "admin-8",
+        Some("admin-7"),
+        "presence-xk.notifications.admin-7",
+    )
+    .await
+    .assert_status(403);
+}
+
+#[laravel::test]
+async fn without_a_reverb_connection_nothing_is_granted() {
+    let app = app_with("log");
+    let session = signed_in(&app).await;
+    subscribe(
+        &app,
+        Some(&session),
+        Some("admin-7"),
         "private-xk.notifications.admin-7",
     )
     .await
     .assert_status(403);
-    subscribe(&app, None, "admin-7", "private-xk.notifications.admin-7")
-        .await
-        .assert_status(403);
-    let anonymous = app
-        .post("/broadcasting/auth")
-        .json(json!({"socket_id": "1.2", "channel_name": "private-xk.notifications.admin-7"}))
-        .with_cookies_from(&session)
-        .await;
-    anonymous.assert_status(403);
 }

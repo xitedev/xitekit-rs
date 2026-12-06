@@ -1424,12 +1424,15 @@ Since spec 0.6.0-alpha.10 to 0.6.0-alpha.12 (XIT-186):
   `private-xk.notifications.{actor}`, and `notification_channel(settings, actor)` puts that
   channel in the shared props (`actor` is one `[a-z0-9_-]{1,64}` segment). Call
   `bind_run(&request, &run)` where the run starts; register both channels with
-  `routing.channels`: `authorize_run_channel(&request, &run, recheck)` allows only a run this
-  login session bound and that `recheck` (the run's owner is the signed-in actor, who may still
-  use its table) confirms; `authorize_notifications_channel(&request, &channel_actor,
-  signed_in)` allows only the signed-in actor's own channel in a signed-in login session. A new
-  sign-in (`signed_in` / `revoke_locked_states`) forgets bound runs; a session keeps the latest
-  `MAX_BOUND_RUNS` (32).
+  `routing.channels`: `authorize_run_channel(&request, signed_in, &run, recheck)` allows only a
+  run the same actor bound in this login session and that `recheck` (the run's owner is that
+  actor, it is not expired, its table is still allowed) confirms;
+  `authorize_notifications_channel(&channel_actor, signed_in)` allows only the signed-in actor's
+  own key. `bind_run(&request, actor, &run)` needs an id of at least 22 characters (128 bits),
+  keeps the latest `MAX_BOUND_RUNS` (32) for one actor, and forgets them when another actor binds
+  or on a new sign-in (`signed_in` / `revoke_locked_states`); `unbind_run` drops a finished
+  run. Sign-out does not close a socket that already subscribed (no framework hook); payloads
+  carry nothing, so it learns only that something changed.
 - **`rulesClient` (D84).** Only the vocabulary (`required`, `min`, `max`, `between`, `email`,
   `url`, `integer`, `numeric`) is sent; other rules are left out (`is_client_rule`). `in`,
   `not_in`, `regex`, `not_regex`, `unique` and `exists` (any case) fail the form, and so do
