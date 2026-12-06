@@ -1324,10 +1324,12 @@ impl Field {
         self
     }
 
-    /// `async_select`: labels of the current value.
+    /// `async_select`: labels of the current value, resolved through the field's options scope
+    /// ([`selected`](crate::selected)), so a label shows only for a value the actor could
+    /// pick (XIT-158).
     #[must_use]
-    pub fn selected(mut self, selected: impl IntoIterator<Item = SelectOption>) -> Self {
-        self.selected = Some(selected.into_iter().collect());
+    pub fn selected(mut self, selected: crate::Selected) -> Self {
+        self.selected = Some(selected.into_options());
         self
     }
 

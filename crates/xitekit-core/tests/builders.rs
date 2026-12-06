@@ -3734,16 +3734,38 @@ fn paginate_keeps_every_counter_in_the_safe_range() {
     assert_eq!(data(TableMeta::paginate(0, 25, 51))["meta"]["lastPage"], 3);
 }
 
+/// The label of brand 3, through an options scope that lists it (XIT-158).
+fn acme_label() -> xitekit_core::Selected {
+    use xitekit_core::{OptionsRequest, OptionsResponse, OptionsScope, SelectOption};
+    struct Acme;
+    impl OptionsScope for Acme {
+        type Error = ();
+        async fn options(&self, _query: &OptionsRequest) -> Result<OptionsResponse, ()> {
+            Ok(OptionsResponse::last([SelectOption::new(3, "Acme")]))
+        }
+        async fn labels(&self, _values: &[Value]) -> Result<Vec<SelectOption>, ()> {
+            Ok(vec![SelectOption::new(3, "Acme")])
+        }
+    }
+    let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+    let value = Value::from(3);
+    let mut future = std::pin::pin!(xitekit_core::selected(&Acme, &value));
+    match future.as_mut().poll(&mut context) {
+        std::task::Poll::Ready(labels) => labels.unwrap(),
+        std::task::Poll::Pending => unreachable!(),
+    }
+}
+
 /// RS-8: the `async_select`, `datetime`, `time`, `money` and `phone` builders match the spec's
 /// field fixtures, and a bound in the wrong encoding for its type fails closed.
 #[test]
 fn rs8_field_types_follow_the_field_schema() {
-    use xitekit_core::{Currency, Date, Field, FormRef, Money, SearchSpec, SelectOption};
+    use xitekit_core::{Currency, Date, Field, FormRef, Money, SearchSpec};
 
     let brand = Field::async_select("brand_id", "brand_id")
         .label("Brand")
         .required()
-        .selected([SelectOption::new(3, "Acme")])
+        .selected(acme_label())
         .search(SearchSpec::fields(["name"]))
         .create(FormRef::new("admin.brands.modal-form"))
         .limit(20);

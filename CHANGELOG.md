@@ -2,6 +2,26 @@
 
 ## [Unreleased]
 
+### Added: data scoping, part 2 (XIT-158)
+
+- `xitekit_core::OptionsScope` (`options`, `labels`), `options`, `selected`, `Selected`,
+  `MAX_SELECTED`; adapter `options_answer` and `selected`.
+- `spatie::tags::TagScope` (`None` by default, `Namespace`, `AttachedTo`).
+- Two-actor tests for options, selected labels, tag suggestions and a scoped uniqueness rule.
+
+### Changed (breaking, XIT-158 part 2)
+
+- `Field::selected` takes a `Selected` (from `selected(&options_scope, &value)`), not option
+  items.
+- `TagsField::suggestions(scope, limit)`: `TagScope::None` offers nothing; the old behaviour
+  (every tag of the namespace) is `TagScope::Namespace`.
+- `MediaField::new(library, owner, collection)` takes `Reached<&ModelRef>`.
+
+Migration: implement an `OptionsScope` per option source, answer options with
+`options_answer(&scope, &query)`, build labels with `selected(&scope, &value)`; choose a
+`TagScope` for each tag field; reach the media owner through the resource's `Scope` and pass
+`owner.as_ref()`.
+
 ### Added: data scoping, part 1 (XIT-158)
 
 - `xitekit_core::Scope` (`reach`, `reach_many`), `Reached<R>`, `NoRecords`, `reach`,

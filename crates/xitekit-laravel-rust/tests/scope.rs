@@ -120,7 +120,44 @@ fn form() -> Form {
     Form::new("invoices", "/_xk/form/invoices")
         .field(Field::text("name"))
         .field(Field::text("number"))
+        .field(Field::async_select("brand_id", "brand_id"))
 }
+
+/// Brands: id, team, name.
+const BRANDS: &[(i64, i64, &str)] = &[(10, 1, "Acme"), (20, 2, "Bravo secret brand")];
+
+/// The brands an actor may pick: its team's.
+struct TeamBrands {
+    team: i64,
+}
+
+impl xitekit_core::OptionsScope for TeamBrands {
+    type Error = laravel::Error;
+
+    async fn options(
+        &self,
+        query: &xitekit_core::OptionsRequest,
+    ) -> laravel::Result<xitekit_core::OptionsResponse> {
+        let term = query.search.as_deref().unwrap_or_default().to_lowercase();
+        Ok(xitekit_core::OptionsResponse::last(
+            BRANDS
+                .iter()
+                .filter(|brand| brand.1 == self.team && brand.2.to_lowercase().contains(&term))
+                .map(|brand| xitekit_core::SelectOption::new(brand.0, brand.2)),
+        ))
+    }
+
+    async fn labels(&self, values: &[Value]) -> laravel::Result<Vec<xitekit_core::SelectOption>> {
+        Ok(BRANDS
+            .iter()
+            .filter(|brand| brand.1 == self.team && values.contains(&Value::from(brand.0)))
+            .map(|brand| xitekit_core::SelectOption::new(brand.0, brand.2))
+            .collect())
+    }
+}
+
+const B_BRAND: i64 = 20;
+const B_BRAND_NAME: &str = "Bravo secret brand";
 
 /// A scope that reaches every record whatever the key, to show that keys breaking the key
 /// rule never get to a scope.
@@ -233,14 +270,46 @@ fn routes(route: &mut Router) {
     route.get(
         "/_xk/form/invoices",
         async |request: Request| -> laravel::Result<Answer> {
-            let load =
-                xitekit_laravel_rust::form_load(&request, &TeamInvoices::of(&request)).await?;
+            let scope = TeamInvoices::of(&request);
+            let load = xitekit_laravel_rust::form_load(&request, &scope).await?;
             let mut form = form();
             if let Some(invoice) = load.record() {
                 form.values.insert("name".into(), invoice.name.into());
                 form.values.insert("number".into(), invoice.number.into());
             }
+            // A filled brand id is client input: its label comes only through the options scope.
+            let brand = match load.fill_for(&form).get("brand_id") {
+                Some(xitekit_core::FillValue::One(id)) => id
+                    .parse::<i64>()
+                    .map_or_else(|_| Value::from(id.as_str()), Value::from),
+                _ => Value::Null,
+            };
+            let labels =
+                xitekit_laravel_rust::selected(&TeamBrands { team: scope.team }, &brand).await?;
+            form.values.insert("brand_id".into(), brand);
+            let fields = std::mem::take(&mut form.fields);
+            form.fields = fields
+                .into_iter()
+                .map(|field| {
+                    if field.name == "brand_id" {
+                        field.selected(labels.clone())
+                    } else {
+                        field
+                    }
+                })
+                .collect();
             Ok(xitekit_laravel_rust::form_answer(&form))
+        },
+    );
+    route.get(
+        "/_xk/form/invoices/options/{name}",
+        async |Params(name): Params<String>,
+               request: Request|
+               -> laravel::Result<Json<xitekit_core::OptionsResponse>> {
+            let team = TeamInvoices::of(&request).team;
+            let form = form();
+            let (_field, query) = xitekit_laravel_rust::field_options(&request, &form, &name)?;
+            xitekit_laravel_rust::options_answer(&TeamBrands { team }, &query).await
         },
     );
     route.post(
@@ -251,6 +320,17 @@ fn routes(route: &mut Router) {
             let mut errors = xitekit_core::ValidationError::new();
             if let Some(invoice) = live.record() {
                 errors = errors.error("name", format!("Was {}.", invoice.name));
+            }
+            // A uniqueness rule is an oracle unless it is scoped: the number is unique within
+            // the actor's team, so B's numbers are free for A, and the message quotes nothing.
+            let number = live.request().values.get("number").and_then(Value::as_str);
+            let taken = INVOICES.iter().any(|invoice| {
+                invoice.team == scope.team
+                    && Some(invoice.number) == number
+                    && live.record().is_none_or(|own| own.id != invoice.id)
+            });
+            if live.request().field == "number" && taken {
+                errors = errors.error("number", "This number is already used.");
             }
             Ok(Json(ValidateResponse::for_field(
                 &live.request().field,
@@ -641,4 +721,68 @@ async fn a_select_all_run_takes_the_actors_rows_minus_the_ones_taken_out() {
     // Taking out B's row changes nothing: it was never in A's run.
     let b_out = run(vec![Key::from(B_KEY)]).await;
     assert_same_answer(&b_out, &all);
+}
+
+#[laravel::test]
+async fn options_and_labels_come_only_from_the_actors_options_scope() {
+    let app = app();
+    let options = |search: &str| {
+        app.get(format!(
+            "/api/_xk/form/invoices/options/brand_id?search={search}"
+        ))
+        .header("Accept", "application/json")
+        .header("X-Xitekit", "1")
+        .header("X-Actor", "a")
+    };
+    options("ac").await.assert_status(200).assert_see("Acme");
+    let denied = options("bravo").await;
+    let unknown = options("nothing").await;
+    denied.assert_exact_json(json!({"items": [], "hasMore": false, "cursor": null}));
+    assert_same_answer(&denied, &unknown);
+    assert_no_leak(&denied, &[B_BRAND_NAME]);
+
+    // A modal load filled with B's brand id shows no label, as for an id that names nothing.
+    let load = |brand: i64| {
+        app.get(format!("/api/_xk/form/invoices?fill[brand_id]={brand}"))
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .header("X-Actor", "a")
+    };
+    load(10).await.assert_status(200).assert_see("Acme");
+    let denied = load(B_BRAND).await;
+    denied.assert_status(200);
+    assert_no_leak(&denied, &[B_BRAND_NAME]);
+    let unknown = load(99).await;
+    assert_eq!(
+        denied.json()["fields"],
+        unknown.json()["fields"],
+        "B's brand labels like an unknown one"
+    );
+    // B sees its own label: the absence above is the scope.
+    app.get(format!("/api/_xk/form/invoices?fill[brand_id]={B_BRAND}"))
+        .header("Accept", "application/json")
+        .header("X-Xitekit", "1")
+        .header("X-Actor", "b")
+        .await
+        .assert_see(B_BRAND_NAME);
+}
+
+#[laravel::test]
+async fn a_uniqueness_rule_scoped_to_the_team_is_no_oracle() {
+    let app = app();
+    let validate = |number: &str| {
+        app.post("/api/_xk/form/invoices/validate")
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .header("X-Actor", "a")
+            .json(json!({"values": {"number": number}, "field": "number"}))
+    };
+    validate("A-0003")
+        .await
+        .assert_status(200)
+        .assert_see("This number is already used.");
+    let other_team = validate("B-0002").await;
+    let free = validate("Z-9999").await;
+    assert_same_answer(&other_team, &free);
+    assert_no_leak(&other_team, B_MARKERS);
 }

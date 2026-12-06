@@ -117,7 +117,9 @@ pub use parent::{
 };
 pub use protocol::{Reveal, reveal_request, run_id, run_request, selection_request};
 pub use remember::WithoutRememberTokens;
-pub use scope::{reach, reach_all, reach_param, reach_present, reach_selected};
+pub use scope::{
+    options_answer, reach, reach_all, reach_param, reach_present, reach_selected, selected,
+};
 pub use security::{
     DEFAULT_CSP, DEFAULT_HSTS, DEFAULT_PERMISSIONS_POLICY, SecurityHeaders, UNTRUSTED_FILE_CSP,
     signed_in, signed_out, untrusted_file,
@@ -450,21 +452,38 @@ pub fn table_widget_query_sorted(
 /// the spec's order: without `X-Xitekit: 1` it is `400` (D24; [`RequireXitekitHeader`] usually
 /// answers first), and a `name` that is not the options of a filter the actor is sent (unknown,
 /// hidden, of a hidden or masked column) is `404`. Then the handler checks its own ability
-/// (403) and answers an [`xitekit_core::OptionsResponse`] of items scoped to the actor, at most
-/// [`xitekit_core::OptionsRequest::limit`] of them.
+/// (403) and answers with [`options_answer`] through the option source's
+/// [`OptionsScope`](xitekit_core::OptionsScope), the same scope that gives the labels of a
+/// stored value ([`selected`]).
 ///
 /// Returns the filter and the bounded request ([`xitekit_core::OptionsRequest::parse`]:
 /// `search`, `limit` 1..=100, `cursor`, `values[name]`).
 ///
 /// ```no_run
 /// use laravel::prelude::*;
-/// use xitekit_core::{OptionsResponse, Table};
+/// use serde_json::Value;
+/// use xitekit_core::{OptionsRequest, OptionsResponse, OptionsScope, SelectOption, Table};
+///
+/// /// The brands of the actor's tenant.
+/// struct Brands { tenant: i64 }
+///
+/// impl OptionsScope for Brands {
+///     type Error = laravel::Error;
+///     async fn options(&self, query: &OptionsRequest) -> laravel::Result<OptionsResponse> {
+///         // WHERE tenant_id = ? AND name LIKE ? LIMIT query.limit()
+///         Ok(OptionsResponse::last([]))
+///     }
+///     async fn labels(&self, values: &[Value]) -> laravel::Result<Vec<SelectOption>> {
+///         // WHERE tenant_id = ? AND id IN (values)
+///         Ok(vec![])
+///     }
+/// }
 ///
 /// async fn options(Params(name): Params<String>, request: Request) -> laravel::Result<Json<OptionsResponse>> {
 ///     let table = Table::new("items"); // the table as the actor sees it, authorized
 ///     let (_filter, query) = xitekit_laravel_rust::filter_options(&request, &table, &name)?;
-///     // check the ability, then load at most `query.limit()` items within the actor's scope
-///     Ok(Json(OptionsResponse::last([])))
+///     // check the ability (403), then:
+///     xitekit_laravel_rust::options_answer(&Brands { tenant: 1 }, &query).await
 /// }
 /// ```
 ///
@@ -487,9 +506,11 @@ pub fn filter_options<'t>(
 /// The request of an `async_select` field's options, `GET {endpoint}/options/{name}` of a form
 /// (D25), read as [`filter_options`] reads a filter's: `400` without `X-Xitekit: 1`, `404` for a
 /// `name` that is not the options of a field the actor is sent
-/// ([`xitekit_core::Form::options_field`]). The values of the fields it depends on (`dependsOn`)
-/// come as `values[name]=..` in [`xitekit_core::OptionsRequest::values`]; scope the options by
-/// them, and never trust them beyond that (re-check them on save).
+/// ([`xitekit_core::Form::options_field`]). Answer with [`options_answer`] through the field's
+/// [`OptionsScope`](xitekit_core::OptionsScope), the scope that also labels its value
+/// ([`selected`]). The values of the fields it depends on (`dependsOn`) come as
+/// `values[name]=..` in [`xitekit_core::OptionsRequest::values`]; scope the options by them,
+/// and never trust them beyond that (re-check them on save).
 ///
 /// # Errors
 ///

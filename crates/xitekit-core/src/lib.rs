@@ -148,7 +148,10 @@ pub use query::{
 pub use reorder::{MAX_REORDER_KEYS, ReorderRequest};
 pub use reveal::{AuditAction, AuditEntry, RevealRequest, RevealResponse, RevealValue};
 pub use run::{RunId, RunProgress, RunRequest, RunStarted};
-pub use scope::{NoRecords, Reached, Scope, reach, reach_each};
+pub use scope::{
+    MAX_SELECTED, NoRecords, OptionsScope, Reached, Scope, Selected, options, reach, reach_each,
+    selected,
+};
 pub use search::{SearchMode, SearchNormalizer, SearchRelation, SearchSpec, SearchStrategy};
 pub use secret::{Secret, looks_secret};
 pub use selection::{MAX_SELECTION_KEYS, SelectedRows, SelectionRequest};

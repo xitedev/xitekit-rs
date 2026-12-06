@@ -144,3 +144,49 @@ where
         reach_present(scope, &selection.keys).await
     }
 }
+
+/// The answer of an options request (`filter_options`, `field_options`) through the option
+/// source's `scope`: empty items when a dependency value is invalid (D58, never a `422`),
+/// otherwise the scope's page cut to the request's `limit`. A page that breaks the options
+/// schema (a long cursor, a value that is not a string, safe integer or boolean) is a server
+/// error.
+///
+/// # Errors
+///
+/// The scope's own error; a server error for a page that may not be sent.
+pub async fn options_answer<S>(
+    scope: &S,
+    query: &xitekit_core::OptionsRequest,
+) -> laravel::Result<laravel::http::Json<xitekit_core::OptionsResponse>>
+where
+    S: xitekit_core::OptionsScope,
+    S::Error: Into<laravel::Error>,
+{
+    let page = xitekit_core::options(scope, query)
+        .await
+        .map_err(Into::into)?;
+    if let Some(problem) = page.problem() {
+        return Err(laravel::Error::msg(problem));
+    }
+    Ok(laravel::http::Json(page))
+}
+
+/// The labels of an `async_select` value through the field's options `scope`, for
+/// [`Field::selected`](xitekit_core::Field::selected): only values the scope would list get a
+/// label, so a stored or filled key of another tenant shows nothing.
+///
+/// # Errors
+///
+/// The scope's own error.
+pub async fn selected<S>(
+    scope: &S,
+    value: &serde_json::Value,
+) -> laravel::Result<xitekit_core::Selected>
+where
+    S: xitekit_core::OptionsScope,
+    S::Error: Into<laravel::Error>,
+{
+    xitekit_core::selected(scope, value)
+        .await
+        .map_err(Into::into)
+}

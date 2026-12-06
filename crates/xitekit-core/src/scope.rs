@@ -50,7 +50,10 @@
 use std::future::Future;
 use std::ops::Deref;
 
-use crate::common::Key;
+use serde_json::Value;
+
+use crate::common::{Key, SelectOption};
+use crate::options::{OptionsRequest, OptionsResponse};
 
 /// The records one actor may reach in one resource, implemented once per resource and built
 /// per request from the actor (its tenant, team or ownership).
@@ -229,6 +232,120 @@ pub async fn reach_each<S: Scope>(
         .collect())
 }
 
+/// The options one actor may pick for one `async_select` field or filter, and their labels,
+/// implemented once per option source (brands, customers of the actor's tenant) and built per
+/// request from the actor (and the `dependsOn` values of [`OptionsRequest::values`]).
+///
+/// One scope serves both the options endpoint ([`options`]) and the labels of a stored value
+/// ([`selected`]), so a label shows only for a value the actor could pick. A value outside the
+/// scope gets no label, the same as a value that names nothing.
+pub trait OptionsScope: Sync {
+    /// The scope's failure (a database error).
+    type Error: Send;
+
+    /// One page of options for `query` (`search`, `cursor`, dependency values), at most
+    /// [`OptionsRequest::limit`] items, all within the actor's scope.
+    fn options(
+        &self,
+        query: &OptionsRequest,
+    ) -> impl Future<Output = Result<OptionsResponse, Self::Error>> + Send;
+
+    /// The options for `values` that this scope would list, in any order; values outside it
+    /// are left out. Never called with no values.
+    fn labels(
+        &self,
+        values: &[Value],
+    ) -> impl Future<Output = Result<Vec<SelectOption>, Self::Error>> + Send;
+}
+
+/// The page of options to answer an options request with, through `scope`: empty items (never
+/// a `422`, D58) when a dependency value is invalid, without asking the scope; otherwise the
+/// scope's page, cut to [`OptionsRequest::limit`] items if it answered more.
+///
+/// # Errors
+///
+/// The scope's error.
+pub async fn options<S: OptionsScope>(
+    scope: &S,
+    query: &OptionsRequest,
+) -> Result<OptionsResponse, S::Error> {
+    if query.has_invalid_values() {
+        return Ok(OptionsResponse::last([]));
+    }
+    let mut page = scope.options(query).await?;
+    let limit = usize::try_from(query.limit()).unwrap_or(usize::MAX);
+    page.items.truncate(limit);
+    Ok(page)
+}
+
+/// Labels of an `async_select` value, resolved through the field's [`OptionsScope`]: the only
+/// way to fill [`Field::selected`](crate::Field::selected).
+#[derive(Debug, Clone, Default, PartialEq)]
+#[must_use]
+pub struct Selected(Vec<SelectOption>);
+
+impl Selected {
+    /// No labels: an empty value.
+    pub fn none() -> Self {
+        Self::default()
+    }
+
+    /// The labels, in the order of the value.
+    #[must_use]
+    pub fn options(&self) -> &[SelectOption] {
+        &self.0
+    }
+
+    pub(crate) fn into_options(self) -> Vec<SelectOption> {
+        self.0
+    }
+}
+
+/// The labels of `value` (one option value, or a list of them for a `multiple` field) through
+/// `scope`: only values the scope lists get a label, each once, in the order of `value`. A
+/// value that is not a string, safe integer or boolean is never passed to the scope. The scope
+/// is not asked when nothing is left to ask.
+///
+/// # Errors
+///
+/// The scope's error.
+pub async fn selected<S: OptionsScope>(scope: &S, value: &Value) -> Result<Selected, S::Error> {
+    let candidates: &[Value] = match value {
+        Value::Array(items) => items,
+        one => std::slice::from_ref(one),
+    };
+    let mut asked: Vec<Value> = Vec::new();
+    for value in candidates {
+        let valid = match value {
+            Value::String(text) => !text.is_empty(),
+            Value::Bool(_) => true,
+            Value::Number(number) => number
+                .as_i64()
+                .is_some_and(|int| crate::number::SafeInt::new(int).is_some()),
+            _ => false,
+        };
+        if valid && !asked.contains(value) && asked.len() < MAX_SELECTED {
+            asked.push(value.clone());
+        }
+    }
+    if asked.is_empty() {
+        return Ok(Selected::none());
+    }
+    let mut labels = scope.labels(&asked).await?;
+    Ok(Selected(
+        asked
+            .iter()
+            .filter_map(|value| {
+                let at = labels.iter().position(|option| &option.value == value)?;
+                Some(labels.swap_remove(at))
+            })
+            .collect(),
+    ))
+}
+
+/// The most values of one `async_select` value whose labels are looked up.
+pub const MAX_SELECTED: usize = 1000;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -357,5 +474,70 @@ mod tests {
         let reached = block(reach(&Even, &Key::from(8))).unwrap().unwrap();
         let mapped = reached.as_ref().map(|id| id * 10);
         assert_eq!((mapped.key(), *mapped.record()), (&Key::from(8), 80));
+    }
+
+    struct Brands {
+        team: i64,
+    }
+
+    const BRANDS: &[(i64, i64, &str)] =
+        &[(1, 1, "Acme"), (2, 2, "Bravo secret"), (3, 1, "Initech")];
+
+    impl OptionsScope for Brands {
+        type Error = ();
+
+        async fn options(&self, _query: &OptionsRequest) -> Result<OptionsResponse, ()> {
+            Ok(OptionsResponse::last(
+                BRANDS
+                    .iter()
+                    .filter(|brand| brand.1 == self.team)
+                    .map(|brand| SelectOption::new(brand.0, brand.2)),
+            ))
+        }
+
+        async fn labels(&self, values: &[Value]) -> Result<Vec<SelectOption>, ()> {
+            assert!(!values.is_empty());
+            Ok(BRANDS
+                .iter()
+                .rev()
+                .filter(|brand| brand.1 == self.team)
+                .filter(|brand| values.contains(&Value::from(brand.0)))
+                .map(|brand| SelectOption::new(brand.0, brand.2))
+                .collect())
+        }
+    }
+
+    #[test]
+    fn labels_show_only_for_values_the_options_scope_lists() {
+        let scope = Brands { team: 1 };
+        let labels = block(selected(
+            &scope,
+            &serde_json::json!([3, 2, 1, 3, null, 1.5]),
+        ))
+        .unwrap();
+        let names: Vec<&str> = labels.options().iter().map(|o| o.label.as_str()).collect();
+        assert_eq!(names, ["Initech", "Acme"]);
+        assert!(
+            block(selected(&scope, &serde_json::json!(2)))
+                .unwrap()
+                .options()
+                .is_empty()
+        );
+        assert!(
+            block(selected(&scope, &Value::Null))
+                .unwrap()
+                .options()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn options_are_cut_to_the_limit_and_empty_for_invalid_values() {
+        let scope = Brands { team: 1 };
+        let page = block(options(&scope, &OptionsRequest::parse("limit=1"))).unwrap();
+        assert_eq!(page.items.len(), 1);
+        let invalid = OptionsRequest::parse(&format!("values[a]={}", "x".repeat(300)));
+        assert!(invalid.has_invalid_values());
+        assert!(block(options(&scope, &invalid)).unwrap().items.is_empty());
     }
 }

@@ -9,6 +9,8 @@ use laravel::routing::{Params, Router};
 use laravel::storage::FakeDisk;
 use laravel::testing::{MakesConsoleRequests, MakesHttpRequests, TestRequest, TestResponse};
 use serde_json::{Value, json};
+use std::future::Future;
+
 use spatie_medialibrary::{Collection, MediaLibrary, ModelRef, service_provider};
 use tempfile::TempDir;
 use xitekit_core::{Field, Form, UploadResponse};
@@ -21,7 +23,26 @@ fn owner() -> ModelRef {
     ModelRef::new(OWNER, 1)
 }
 
+/// The test's scope: it reaches the one owner it holds (an application reaches the record
+/// through the actor's scope).
+struct Owner<'a>(&'a ModelRef);
+
+impl<'a> xitekit_core::Scope for Owner<'a> {
+    type Record = &'a ModelRef;
+    type Error = laravel::Error;
+
+    async fn reach(&self, _key: &xitekit_core::Key) -> laravel::Result<Option<&'a ModelRef>> {
+        Ok(Some(self.0))
+    }
+}
+
 fn field<'a>(library: &'a MediaLibrary, owner: &'a ModelRef, name: &'a str) -> MediaField<'a> {
+    let (scope, key) = (Owner(owner), xitekit_core::Key::from(1));
+    let reach = xitekit_core::reach(&scope, &key);
+    let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+    let std::task::Poll::Ready(Ok(Some(owner))) = std::pin::pin!(reach).poll(&mut context) else {
+        unreachable!("the test scope answers at once")
+    };
     MediaField::new(library, owner, name)
 }
 
