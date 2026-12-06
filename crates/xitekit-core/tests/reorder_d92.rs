@@ -67,7 +67,7 @@ fn reorder_stays_off_unless_the_default_order_is_the_order_column() {
             .sort("-position", ["position"])
             .reorder_problem("position")
             .unwrap()
-            .contains("-position")
+            .contains("D93")
     );
 }
 

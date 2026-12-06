@@ -107,6 +107,7 @@ fn table() -> Table {
         .column(Column::text("name"))
         .column(Column::text("phone").masked(Mask::phone(4)).revealable())
         .selectable()
+        .sort("position", ["position"])
         .sortable_rows()
         .command(Command::row_action("archive", "Archive"))
         .command(Command::new(
@@ -423,6 +424,15 @@ fn routes(route: &mut Router) {
         },
     );
     route.post(
+        "/_xk/table/invoices-by-name/reorder",
+        async |mut request: Request| -> laravel::Result<StatusCode> {
+            let scope = TeamInvoices::of(&request);
+            let table = table().sort("-position", ["position"]);
+            let _ = xitekit_laravel_rust::reorder_request(&mut request, &table, &scope).await?;
+            Ok(StatusCode::NO_CONTENT)
+        },
+    );
+    route.post(
         "/_xk/table/invoices/selection",
         async |mut request: Request| -> laravel::Result<Json<Selection>> {
             let scope = TeamInvoices::of(&request);
@@ -667,6 +677,18 @@ async fn reorders_answer_404_for_the_whole_call() {
     assert_denied_as_unknown(&denied, &unknown, 404);
     let (denied, unknown) = denied_and_unknown(|id| reorder(json!({"op": "up", "key": id}))).await;
     assert_denied_as_unknown(&denied, &unknown, 404);
+}
+
+#[laravel::test]
+async fn reorders_of_a_table_not_in_its_order_column_answer_404_d93() {
+    let app = app();
+    app.post("/api/_xk/table/invoices-by-name/reorder")
+        .header("Accept", "application/json")
+        .header("X-Xitekit", "1")
+        .header("X-Actor", "a")
+        .json(json!({"op": "order", "keys": [3, 1]}))
+        .await
+        .assert_status(404);
 }
 
 #[laravel::test]

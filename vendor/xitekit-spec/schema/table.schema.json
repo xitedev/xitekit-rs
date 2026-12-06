@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.14/schema/table.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.15/schema/table.schema.json",
   "title": "Table",
   "description": "Table schema (§2). Cached by the client; data comes separately (table-data.schema.json). Row scoping never appears here (§6a.1). Hidden columns are absent from `columns`, `sort.allowed`, `filters` and `search`; masked columns are not in `sort.allowed`, `filters` or `search`.",
   "type": "object",
@@ -122,7 +122,7 @@
       "type": "boolean"
     },
     "sortableRows": {
-      "description": "The table accepts `POST {endpoint}/reorder` (`#/$defs/reorderRequest`). A declared property of the table, never derived from the actor's reorder ability: a reorder call to a table without it is 404, an actor without the ability gets 403 (D34, D52).",
+      "description": "The table accepts `POST {endpoint}/reorder` (`#/$defs/reorderRequest`). A declared property of the table, never derived from the actor's reorder ability: a reorder call to a table without it is 404, an actor without the ability gets 403 (D34, D52). A server sets it only when the table's default order (no `sort` parameter) is the order column ascending, then key, with distinct values; renderers enable reordering only in that default order (no filters, no search) and send every move as `{op: \"order\", keys}` naming only rows on screen (D92, D93).",
       "type": "boolean"
     },
     "breadcrumbs": {
@@ -205,7 +205,7 @@
     },
     "reorderRequest": {
       "title": "ReorderRequest",
-      "description": "`POST {endpoint}/reorder` (exactly `endpoint + \"/reorder\"`, D25) for `sortableRows` tables (§8.3.2). `up` and `down` (moveUp, moveDown) swap the order value of `key` with its neighbour among the rows the actor can see (actor scope, ordered by the order column, then key); at the edge nothing changes. `order` (drag and drop) gives the new order of `keys`: the server takes the order values those rows already hold, sorts them ascending and assigns them to `keys` in the given order. Checks, in this order (D52): `X-Xitekit: 1` missing is 400 (D24); a body that breaks this definition, or names one row twice by `String(key)` (`[1, \"1\"]`), is 400 with `{message}` (not 422, the input never quoted); a table without `sortableRows` is 404; every key is loaded through the actor scope (any key outside it is 404 and nothing changes); then the reorder ability is checked (403). Success is 204 without a body. At most 500 `keys` (`maxItems`, D68; more is a 400 like any body that breaks this definition); string keys are compared exactly as sent, never trimmed.",
+      "description": "`POST {endpoint}/reorder` (exactly `endpoint + \"/reorder\"`, D25) for `sortableRows` tables (§8.3.2). `up` and `down` (moveUp, moveDown) swap the order value of `key` with its neighbour among the rows the actor can see (actor scope, ordered by the order column, then key); at the edge nothing changes. `order` (drag and drop) gives the new order of `keys`: the server takes the order values those rows already hold, sorts them ascending and assigns them to `keys` in the given order. Checks, in this order (D52): `X-Xitekit: 1` missing is 400 (D24); a body that breaks this definition, or names one row twice by `String(key)` (`[1, \"1\"]`), is 400 with `{message}` (not 422, the input never quoted); a table without `sortableRows` is 404; every key is loaded through the actor scope (any key outside it is 404 and nothing changes); then the reorder ability is checked (403). Success is 204 without a body. At most 500 `keys` (`maxItems`, D68; more is a 400 like any body that breaks this definition); string keys are compared exactly as sent, never trimmed. Since D92/D93 renderers send only `order`, naming rows on screen, in the default order; servers keep accepting `up` and `down`.",
       "oneOf": [
         {
           "type": "object",

@@ -375,10 +375,31 @@ impl Table {
     /// needs an endpoint whose reorder target is a `localHref` (D25). The reorder endpoint
     /// reads the table as declared for the resource: whether an actor may reorder is its `403`,
     /// not a table without `sortableRows` (see the adapter's `reorder_request`).
+    ///
+    /// D93: reordering happens only in the default order, so the table also declares the order
+    /// column as its default sort, ascending and alone (`.sort("position", [..])`; the key
+    /// tiebreak belongs in the query). Without one, `sortableRows` is dropped: it is not sent,
+    /// no `reorder` target is checked, and `reorder_request` answers `404`
+    /// ([`Table::order_column`]). The application still lists the rows without a `sort`
+    /// parameter by that column, then key, with distinct values among the actor's rows.
     #[must_use]
     pub fn sortable_rows(mut self) -> Self {
         self.sortable_rows = Some(true);
         self
+    }
+
+    /// D93: the order column of a reorderable table, `None` when rows cannot be reordered: the
+    /// table sets `sortableRows` and declares a default sort that is one plain key, ascending.
+    /// This reads the table as declared for the resource, never per actor.
+    #[must_use]
+    pub fn order_column(&self) -> Option<&str> {
+        if self.sortable_rows != Some(true) {
+            return None;
+        }
+        self.sort
+            .as_ref()
+            .and_then(|sort| sort.default.as_deref())
+            .filter(|default| crate::common::is_path(default))
     }
 
     /// D92 item 2, the part a table declares: why a lazy widget of this table may not offer
@@ -395,6 +416,9 @@ impl Table {
         }
         if self.sortable_rows != Some(true) {
             return Some("the table has no sortableRows".into());
+        }
+        if self.order_column().is_none() {
+            return Some("the table declares no single ascending default sort (D93)".into());
         }
         if !self.columns.iter().any(|column| {
             column.column_type == crate::column::ColumnType::DragHandle && column.is_visible()
@@ -636,7 +660,7 @@ impl Table {
         if bulk || self.selectable == Some(true) {
             targets.push("selection".into());
         }
-        if self.sortable_rows == Some(true) {
+        if self.order_column().is_some() {
             targets.push("reorder".into());
         }
         if self
@@ -1327,6 +1351,14 @@ impl Serialize for Table {
                 .filter(|default| !default.split(',').any(|part| sent.hides_sort(part.trim())));
             sort
         });
+        // D93: rows reorder only in the default order, so a table whose order column is not
+        // the default sort sent to this actor goes out without `sortableRows`.
+        let sent_default = sort.as_ref().and_then(|sort| sort.default.as_deref());
+        let sortable_rows = self.sortable_rows.filter(|&on| {
+            !on || self
+                .order_column()
+                .is_some_and(|column| sent_default == Some(column))
+        });
         let search = self.search.clone().map(|mut search| {
             without_hidden(&mut search.fields, &sent);
             without_hidden(&mut search.exact, &sent);
@@ -1422,7 +1454,7 @@ impl Serialize for Table {
             buttons: self.buttons.as_ref(),
             actions: self.actions.as_ref(),
             selectable: self.selectable,
-            sortable_rows: self.sortable_rows,
+            sortable_rows,
             breadcrumbs: self.breadcrumbs.as_ref(),
             i18n: self.i18n.as_ref(),
         }

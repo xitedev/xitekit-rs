@@ -5,8 +5,8 @@ Rust backend for xitekit: table and form builder for Laravel for Rust and Inerti
 Status: pre-alpha. The crates are not stable and are not published (`publish = false`); use them
 as git dependencies pinned to a commit.
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.6.0-alpha.14`, pinned in
-  [`spec.lock`](spec.lock) to commit `8ec30ce` on the spec's `main` (decisions D35–D92).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.6.0-alpha.15`, pinned in
+  [`spec.lock`](spec.lock) to commit `3022088` on the spec's `main` (decisions D35–D93).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -776,6 +776,15 @@ ability (even when the page shows drag handles only to actors who may reorder): 
 the ability must reach the handler's `403`, as the spec's `access/reorder-policy` expects for its
 `readonly` actor, not the helper's `404`. The tests replay `access/reorder-policy` and
 `access/reorder-invalid`.
+
+Default order only (D93): a table reorders only in its default order, so `sortable_rows()`
+needs the order column as the table's default sort, one plain key, ascending
+(`.sort("position", [..])`; the key tiebreak belongs in the query). Without one,
+`Table::order_column` is `None`: `sortableRows` is not sent, and `reorder_request` answers `404`.
+A default hidden from or masked for the actor also keeps `sortableRows` out of that actor's page.
+The application lists the rows without a `sort` parameter by the order column, then key, with
+distinct order values among the actor's rows. Renderers now send only `{op: "order", keys}` for
+the rows on screen; `up` and `down` are still accepted.
 
 Lazy table widgets (D92): `TableFeatures::new().reorder_for(&table, "position")` sends
 `features.reorder` only when the widget's table can be reordered by that order column: the table

@@ -325,6 +325,7 @@ fn reorder_routes(route: &mut Router) {
             let table = Table::new("items")
                 .endpoint("/_xk/table/items")
                 .column(Column::text("name"))
+                .sort("position", ["position"])
                 .sortable_rows();
             // The application's part (S9): the scope (404 in the helper), then ability (403),
             // then 204.
@@ -382,6 +383,7 @@ fn reorder_policy_routes(route: &mut Router) {
             let table = Table::new("items")
                 .endpoint("/_xk/table/items")
                 .column(Column::text("name"))
+                .sort("position", ["position"])
                 .sortable_rows();
             // 1. The actor scope (404 for the whole call, in the helper).
             let bypass = input["scope"]["bypass"].as_str().expect("bypass");
