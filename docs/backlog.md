@@ -589,7 +589,8 @@ them in D72–D75; one catch-up repin brings all four (batch policy).
 
 ## RS-17 — Server-side data scoping (XIT-158)
 
-- **Priority:** P0. **Dependencies:** none (builds on RS-14 and RS-16).
+- **Priority:** P0. **Dependencies:** none (builds on RS-14 and RS-16). **Breaking:** yes,
+  because adapter helpers return scoped types instead of raw client keys.
 - **Status:** Open (XIT-158).
 
 ### Context
@@ -599,78 +600,115 @@ the user has no access to; filter it well on the server. xitekit UI goes into a 
 for ordinary, untrusted users, and the protection must live in the core so other projects
 migrate with less effort.
 
-What the core already guarantees:
+What the core already guarantees, once the page is built with `authorize` (an unresolved
+gate fails serialization):
 - gated columns, fields, filters, commands, widgets and menu entries are absent;
 - table cells are an allowlist of the columns that are sent;
 - masked cells and secret-looking names are refused when serialized;
+- detail items carry gate and secret-name checks;
 - form `values` are an allowlist of the fields that are sent (XIT-156);
-- menu badges are limited to the actor's menu as sent.
+- `Notification` rejects unknown fields and links only as `LocalHref`;
+- menu badges are limited to the actor's menu, but only when the handler calls
+  `NotificationsPage::for_menu`.
 
-What it cannot know today is which **records** and which **option items** the actor may see.
-Every handler that answers with data chooses that itself, so one missed scope leaks a row.
+What the core cannot know today is which **records** and which **option items** the actor may
+see. The adapter helpers are parsers: they hand the raw client key to the handler
+(`form_load` → `LoadRequest.key`, `Button::row_key`, `Reveal::request`, selection keys), and
+the handler chooses the scope. One missed scope leaks a row.
 
 ### Scope
 
-1. **Audit.** List every adapter entry point that answers with application data and say who
-   chooses the scope today, with a doc link. That covers:
-   - page tables and lazy table widgets;
-   - detail pages and detail items;
-   - `field_options` and `filter_options` items;
-   - `async_select` resolve (labels of given keys);
-   - `form_load` with `key` and `fill`;
-   - `resolve_parent` reach;
-   - notifications and their content;
-   - stats;
-   - command and bulk runs over selected keys;
-   - reveal.
-   Record the result in `docs/security.md` (new) as a table: entry point, data returned, scope
-   owner, guard.
-2. **Core guards** where the library can enforce the rule without knowing the domain:
-   - A scoped options and resolve helper. The application gives one scope function, and the
-     helper uses it for both the options list and the resolve of given keys. A resolve can then
-     never return a label the options list would not show. Keys missing from the scope resolve
-     to nothing, never to a 403 that confirms they exist.
-   - A record-scope hook for `form_load`, detail and row commands. The application gives a
-     `reach(actor, key)`, and every key that comes from the client runs through it before the
-     handler sees it. Out of scope answers `404`, never `403`.
-   - Selection runs (`SelectedRows`): every key is re-checked through the same scope, and keys
-     out of scope are dropped or the whole run refused (choose one and document it).
-   - Detail items get the same masked / secret / gate checks as columns (verify; add what is
-     missing).
-   - Notification answers: a `Notification` carries only fields the spec allows; any link
-     must be a same-origin `LocalHref`.
-3. **Denial tests per actor.** Two actors with disjoint data. For each entry point in the
-   audit, actor A asks for B's key, B's option or B's notification. The answer must be `404`
-   or an empty list, B's data must appear nowhere in the body, and the cases must answer
-   alike. Put a reusable helper in the test support, for example
-   `assert_no_leak(body, &needles)`.
-4. **Docs.** A README "Data scoping" section with the guarantee split ("the core filters /
-   you scope"), and a migration note for downstream apps.
+1. **Audit.** List every entry point that takes a client key or answers with application data,
+   and say who chooses the scope today. Record it in `docs/security.md` (new) as a table with
+   these columns: entry point, client input, data returned, scope owner, guard.
+
+   It covers at least these groups.
+   - Pages and widgets:
+     - page tables and lazy table widgets, including history widgets (D72);
+     - stats;
+     - detail pages and detail items;
+     - breadcrumbs (`current_breadcrumbs`);
+     - shared props (`share`: user, toasts).
+   - Options and selected labels:
+     - `field_options` and `filter_options` items;
+     - `Field::selected` labels, which is how `async_select` labels leave; there is no
+       `/resolve` helper today.
+   - Forms:
+     - `form_load` with `key` and `fill`;
+     - `validate_request` (live validation, D70);
+     - save with a key (`save_lock`, `save_conflict`, `child_saved`).
+   - Commands and selections:
+     - `reorder_request`;
+     - `Button::row_key` and row commands;
+     - `SelectionRequest` / `SelectedRows`, `run_request` / `run_id`;
+     - `Reveal::request`.
+   - Uploads and spatie bridges:
+     - `Uploads::receive` / `sent` / `consume`;
+     - `spatie::MediaField::existing` / `save`;
+     - `TagsField::suggestions` (every tag of a type).
+   - Other:
+     - `resolve_parent` reach;
+     - notifications, where the remaining risk is title and message content and there is no
+       adapter helper.
+2. **Scoped types.** These are the core guards, where the library can enforce the rule without
+   knowing the domain.
+   - A `Scope` trait, or a closure set, that the application implements once per resource:
+     `reach(actor, key) -> Option<Record>` and `options(actor, query) -> items`.
+   - Helpers that take a client key return only a scoped value, such as `Reached<K>`, built
+     through `reach`. No public path hands the raw key to the handler. This includes `form_load`,
+     validate and save with a key, row buttons, reveal, reorder, selections and runs.
+   - Out of scope gives the same answer as not found: `404` with the shared not-found body.
+   - Options and selected labels share the one `options` scope. A label is shown only for a
+     key the options scope would list, and other keys resolve to nothing. If the spec settles
+     a `/resolve` endpoint, its helper uses the same scope.
+   - Keep the documented per-call contracts and say so:
+     - selections drop out-of-scope keys silently (`retain`);
+     - reorder answers `404` for the whole call;
+     - runs count out-of-scope keys as not found, never as `failed`, because a `failed` count
+       would show the key exists.
+   - Tag suggestions take a scope; the default is no suggestions, not every tag.
+   - Uploads and media: `existing` and `consume` check the record through `reach`.
+3. **Denial tests per actor.** Use two actors with disjoint data. For each audited entry point,
+   actor A asks for B's key, B's option, B's tag, B's upload or B's notification. Each case
+   asserts two things:
+   - the status and body equal those of a key that does not exist;
+   - B's data (a unique marker string per record) appears nowhere in the body or headers.
+
+   Put a reusable `assert_no_leak(response, &needles)` in the test support.
+4. **Validation oracles.** A uniqueness rule that runs across all records can show that a value
+   exists elsewhere. Document that such rules must be scoped to the actor's tenant or answer a
+   generic message, and add a demo test.
+5. **Docs.** Add a README "Data scoping" section with the split between what the core filters
+   and what you scope. Add a CHANGELOG entry with the breaking changes, and a migration note
+   for downstream apps.
 
 ### Security
 
-- Fail closed: a missing scope hook is a compile error or a `500` at boot, never "everything
-  visible".
-- Out of scope is indistinguishable from not found: same status, same body, no timing branch
-  on existence where avoidable.
-- Keys from the client (query, body, selection, fill, parent) are never used before the
-  scope check.
-- No new data in errors: validation messages and 422 bodies never echo a record the actor
-  cannot see.
-- Fable security review on the diff, with the brief, before merge.
+- Fail closed at the type level: a handler cannot get a client key without going through a
+  scope.
+- Out of scope is indistinguishable from not found in status and body, which tests check
+  byte for byte. Timing is best effort and not an acceptance item.
+- Keys from the client (query, body, selection, fill, parent, upload token) are never used
+  before the scope check.
+- Errors and 422 bodies never echo a record the actor cannot see.
+- Fable security review of the diff, with this brief, before merge.
 
 ### Acceptance
 
-- `docs/security.md` audit table covers every entry point above.
-- Scoped options/resolve and record-reach helpers exist, are used in the demo, and have
-  denial tests.
-- Two-actor denial tests pass for every entry point; `assert_no_leak` finds no foreign data.
-- README "Data scoping" section; CHANGELOG entry; breaking changes listed.
+- The `docs/security.md` audit table covers every entry point above, plus any found during the
+  work.
+- The scoped types and helpers exist, are used in the demo, and no public helper returns a raw
+  client key.
+- Two-actor denial tests pass for every entry point, with byte-equal not-found answers and no
+  leaked markers.
+- README section, CHANGELOG with the breaking changes, and a migration note.
 
 ### Separately in downstream apps (not this repository)
 
 A downstream app adopting this must still:
-- move its options, resolve, detail, form load and row-command handlers onto the new helpers;
-- scope each table query by tenant or owner, because the library cannot write those queries;
-- add the same two-actor denial tests to its own feature tests for every resource;
-- check notification content and any custom page props, which the core does not see.
+- implement the scopes per resource, scoping by tenant or owner, because the library cannot
+  write those queries;
+- move its handlers onto the scoped helpers;
+- scope uniqueness rules and notification content;
+- check custom page props, which the core does not see;
+- add the same two-actor denial tests to its own feature tests for every resource.
