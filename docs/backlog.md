@@ -95,8 +95,8 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-21 | Chart widget (D78, repin 0.6.0-alpha.9): ten typed builders, `ChartData` data builder (time buckets, label alignment, exact figures), `ChartWidgetResponse`, `chart_answer` | P1 | Spec 0.6.0-alpha.9 (XIT-165) | Done (XIT-166) |
 | RS-22 | D77 detail blocks (`blocks`, header `status` and `meta`); a chart block reuses `ChartWidget` | P1 | Spec 0.6.0-alpha.8 (XIT-168) | Done (XIT-169) |
 | RS-23 | D78 item 7 idle window: a `GET` to a refreshed chart's `url` must not extend the idle session; laravel-rust 0.2 rewrites the session on every request (gap 19) | P2 | RS-21 | Done (XIT-184): `IdleTimeout`, `Passive` |
-| RS-24 | Repin 0.6.0-alpha.12: D90 column variants, related links and quick filters; D79 palette search, D80 deprecations, D81 generators, D82 realtime names, D84 `rulesClient`, D85 page tabs, D86 user menu, D87 `confirm: false`, D88 time zone, D89 brand version | P1 | Spec 0.6.0-alpha.10/.11 (XIT-178, XIT-181) | Done (XIT-186) |
-| RS-25 | D82 adapter helpers: broadcast `xk.run.progress` and `xk.notifications.changed`, authorize `private-xk.run.{id}` and the notifications channel bound to actor and login session (laravel-rust 0.2 broadcasting API to check first) | P2 | RS-24 | Next |
+| RS-24 | Repin 0.6.0-alpha.12: D90 column variants, related links and quick filters; D79 palette search, D80 deprecations, D81 generators, D82 realtime names, D84 `rulesClient`, D85 page tabs, D86 user menu, D87 `confirm: false`, D88 time zone, D89 brand version | P1 | Spec 0.6.0-alpha.10–.12 (XIT-178, XIT-181, XIT-183, XIT-182) | Done (XIT-186, rs#44) |
+| RS-25 | D82 adapter helpers: broadcast `xk.run.progress` and `xk.notifications.changed`, authorize `private-xk.run.{id}` and the notifications channel bound to actor and login session (laravel-rust 0.2 broadcasting API to check first) | P2 | RS-24 | Next (XIT-188) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.
 
@@ -997,7 +997,7 @@ options and `disabled`. Gaps to raise with the spec owner, not to fix here:
 - **Priority:** P1 (owner: 2FA for every xitekit app, security first, in the core).
   **Dependencies:** spec `0.6.0-alpha.7` (XIT-164, D76, `fcccae4`). **Breaking:** no
   (additive; the preset enum gains `profile.twofactor`).
-- **Status:** In progress (XIT-171).
+- **Status:** Done (XIT-171, rs#37, rs#38).
 
 ### Context
 
