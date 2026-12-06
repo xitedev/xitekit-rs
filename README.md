@@ -1418,10 +1418,21 @@ Since spec 0.6.0-alpha.10 to 0.6.0-alpha.12 (XIT-186):
   `generate_answer(field, value)` (`no-store`). Secrets come from a CSPRNG.
 - **Realtime names (D82).** `RunId::channel()` (`private-xk.run.{id}`), `RUN_PROGRESS_EVENT`,
   `NOTIFICATIONS_CHANGED_EVENT` with the empty `NotificationsChanged` payload;
-  `NotificationSettings.channel` is checked (`private-[a-z0-9_.-]+`). Authorize the run
-  channel only for the actor and login session that started the run, and the notifications
-  channel only for its actor and login session (channel authorization and broadcasting are
-  the application's for now, see backlog RS-25).
+  `NotificationSettings.channel` is checked (`private-[a-z0-9_.-]+`).
+- **Realtime helpers (D82).** `broadcast_run_progress(&run, &progress)` sends counts only on
+  `private-xk.run.{id}`; `broadcast_notifications_changed(actor)` sends `{}` on
+  `private-xk.notifications.{actor}`, and `notification_channel(settings, actor)` puts that
+  channel in the shared props (`actor` is one `[a-z0-9_-]{1,64}` segment). Call
+  `bind_run(&request, &run)` where the run starts; register both channels with
+  `routing.channels`: `authorize_run_channel(&request, signed_in, &run, recheck)` allows only a
+  run the same actor bound in this login session and that `recheck` (the run's owner is that
+  actor, it is not expired, its table is still allowed) confirms;
+  `authorize_notifications_channel(&channel_actor, signed_in)` allows only the signed-in actor's
+  own key. `bind_run(&request, actor, &run)` needs an id of at least 22 characters (128 bits),
+  keeps the latest `MAX_BOUND_RUNS` (32) for one actor, and forgets them when another actor binds
+  or on a new sign-in (`signed_in` / `revoke_locked_states`); `unbind_run` drops a finished
+  run. Sign-out does not close a socket that already subscribed (no framework hook); payloads
+  carry nothing, so it learns only that something changed.
 - **`rulesClient` (D84).** Only the vocabulary (`required`, `min`, `max`, `between`, `email`,
   `url`, `integer`, `numeric`) is sent; other rules are left out (`is_client_rule`). `in`,
   `not_in`, `regex`, `not_regex`, `unique` and `exists` (any case) fail the form, and so do

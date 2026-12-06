@@ -96,6 +96,7 @@ pub mod options;
 mod palette;
 mod parent;
 mod protocol;
+mod realtime;
 mod remember;
 mod scope;
 mod security;
@@ -125,6 +126,11 @@ pub use parent::{
     resolve_parent,
 };
 pub use protocol::{Reveal, reveal_request, run_id, run_request, selection_request};
+pub use realtime::{
+    MAX_BOUND_RUNS, MIN_CHANNEL_RUN_ID, authorize_notifications_channel, authorize_run_channel,
+    bind_run, broadcast_notifications_changed, broadcast_run_progress, is_channel_actor,
+    notification_channel, unbind_run,
+};
 pub use remember::WithoutRememberTokens;
 pub use scope::{
     options_answer, reach, reach_all, reach_param, reach_present, reach_selected, selected,
