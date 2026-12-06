@@ -14,6 +14,8 @@ mod protocol;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_cases;
+#[cfg(test)]
 mod tests_two_factor;
 mod two_factor;
 mod users;
@@ -48,6 +50,8 @@ pub struct DemoOptions {
     /// The global `SecurityHeaders` (always on; tests turn it off to see the headers the
     /// library sets itself).
     pub security_headers: bool,
+    /// Stricter two-factor limits (the spec's sign-in cases set them from `input.json`).
+    pub two_factor_limits: Option<xitekit_laravel_rust::two_factor::TwoFactorLimits>,
 }
 
 impl Default for DemoOptions {
@@ -57,6 +61,7 @@ impl Default for DemoOptions {
             require_two_factor: false,
             remember_device: true,
             security_headers: true,
+            two_factor_limits: None,
         }
     }
 }
@@ -70,6 +75,7 @@ impl DemoOptions {
                 .is_ok_and(|value| Self::switch(Some(&value))),
             remember_device: Self::switch(std::env::var("DEMO_REMEMBER_DEVICE").ok().as_deref()),
             security_headers: true,
+            two_factor_limits: None,
         }
     }
 
@@ -282,7 +288,7 @@ fn app_with(options: Option<DemoOptions>) -> laravel::foundation::ApplicationBui
             app.instance(pages::breadcrumbs());
             let options = options.unwrap_or_else(DemoOptions::from_env);
             app.instance(options);
-            app.instance(two_factor::flows(two_factor::DemoTwoFactor {
+            let flows = two_factor::flows(two_factor::DemoTwoFactor {
                 required: if options.require_two_factor {
                     vec![1, 2]
                 } else {
@@ -292,7 +298,11 @@ fn app_with(options: Option<DemoOptions>) -> laravel::foundation::ApplicationBui
                     .remember_device
                     .then(|| std::time::Duration::from_secs(30 * 24 * 60 * 60)),
                 ..Default::default()
-            }));
+            });
+            app.instance(match options.two_factor_limits {
+                Some(limits) => flows.limits(limits),
+                None => flows,
+            });
         })
         .with_auth(|auth, _| {
             auth.session::<DemoUsers>();

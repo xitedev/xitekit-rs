@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.12/schema/case.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.13/schema/case.schema.json",
   "title": "ConformanceCase",
   "description": "Manifest `case.json` of a conformance case (§7, docs/fixtures.md). `scenario` cases run requests per actor against `seed.sql` and `input.json`; `search` cases assert the set of matching ids; `money` and `phone` cases are codec vectors; `widgetQuery` cases are the D72 mapping between the page URL and the query of a lazy table widget.",
   "oneOf": [
@@ -97,7 +97,7 @@
     },
     "scenario": {
       "title": "ScenarioCase",
-      "description": "Files next to the manifest: `input.json`, `seed.sql`, `actor.json`, `request.json`, and per actor `expected.<actor>.protocol.json` plus optional `expected.<actor>.schema.json` and `expected.<actor>.rows.json`. A `dashboard` subject declares `dashboard` in `input.json`; its expected schema files are `kind: \"dashboard\"`.",
+      "description": "Files next to the manifest: `input.json`, `seed.sql`, `actor.json`, `request.json`, and per actor `expected.<actor>.protocol.json` plus optional `expected.<actor>.schema.json` and `expected.<actor>.rows.json`. A `dashboard` subject declares `dashboard` in `input.json`; its expected schema files are `kind: \"dashboard\"`. An `auth` subject declares `auth` in `input.json` and runs one actor with credentials (D76).",
       "type": "object",
       "required": [
         "subject",
@@ -117,7 +117,8 @@
           "enum": [
             "table",
             "form",
-            "dashboard"
+            "dashboard",
+            "auth"
           ]
         },
         "actors": {
@@ -129,7 +130,7 @@
           "uniqueItems": true
         },
         "clock": {
-          "description": "Frozen server time for the whole case.",
+          "description": "Frozen server time for the whole case; a step with `at` runs that many seconds later (`case-request.schema.json`).",
           "$ref": "common.schema.json#/$defs/instant"
         },
         "leaks": {
@@ -161,10 +162,27 @@
               "reason": {
                 "type": "string",
                 "minLength": 1
+              },
+              "steps": {
+                "description": "Step ids whose answers the leak covers; absent means every step. Lets a sign-in case keep the account out of the guest steps while its signed-in pages show the user (D91).",
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]*$"
+                }
               }
             },
             "additionalProperties": false
           }
+        },
+        "session": {
+          "description": "How the session starts: `actor` (default) signed in as the actor, `guest` signed out, so the steps sign in themselves with the actor's credentials (`subject: \"auth\"`, D76).",
+          "enum": [
+            "actor",
+            "guest"
+          ]
         }
       },
       "unevaluatedProperties": false

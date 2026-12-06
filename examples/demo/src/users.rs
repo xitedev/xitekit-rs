@@ -80,9 +80,129 @@ pub struct DemoUsers {
     initial: OnceCell<PasswordHash>,
     changed: RwLock<Vec<(i64, PasswordHash)>>,
     remember_tokens: RwLock<Vec<(i64, String)>>,
+    /// Users the spec's sign-in cases provision (D91), with their password hash.
+    provisioned: RwLock<Vec<(User, PasswordHash)>>,
+    /// Password reset tokens (hashed) of provisioned users.
+    reset_tokens: RwLock<Vec<(i64, PasswordHash)>>,
 }
 
 impl DemoUsers {
+    /// Add a user with `password` and an optional reset token (D91 case actors).
+    #[cfg(test)]
+    pub async fn provision(
+        &self,
+        id: i64,
+        name: &str,
+        email: &str,
+        password: &str,
+        reset_token: Option<&str>,
+    ) -> laravel::Result<()> {
+        assert!(
+            RECORDS.iter().all(|record| record.id != id),
+            "a provisioned user would be shadowed by demo user {id}"
+        );
+        let hash = hash::make(password).await?;
+        let token = match reset_token {
+            Some(token) => Some(hash::make(token).await?),
+            None => None,
+        };
+        let user = User {
+            id,
+            name: name.to_owned(),
+            email: email.to_owned(),
+            permissions: Vec::new(),
+            password: hash.clone(),
+            remember_token: None,
+        };
+        let mut provisioned = self
+            .provisioned
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        provisioned.retain(|(user, _)| user.id != id);
+        provisioned.push((user, hash));
+        if let Some(token) = token {
+            let mut tokens = self
+                .reset_tokens
+                .write()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            tokens.retain(|(user, _)| *user != id);
+            tokens.push((id, token));
+        }
+        Ok(())
+    }
+
+    /// The user `token` resets the password of, for `email`; the token is spent, once even
+    /// under concurrent requests. A miss costs one hash check as well.
+    pub async fn take_reset_token(
+        &self,
+        email: &str,
+        token: &str,
+    ) -> laravel::Result<Option<User>> {
+        let Some(user) = self.find_for_login(email).await? else {
+            let _ = hash::check(token, self.dummy_hash().await?).await;
+            return Ok(None);
+        };
+        let stored = self
+            .reset_tokens
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+            .find(|(id, _)| *id == user.id)
+            .map(|(_, hash)| hash.clone());
+        let Some(stored) = stored else {
+            let _ = hash::check(token, self.dummy_hash().await?).await;
+            return Ok(None);
+        };
+        if !hash::check(token, &stored).await {
+            return Ok(None);
+        }
+        let mut tokens = self
+            .reset_tokens
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let before = tokens.len();
+        tokens.retain(|(id, hash)| !(*id == user.id && hash == &stored));
+        Ok((tokens.len() < before).then_some(user))
+    }
+
+    async fn dummy_hash(&self) -> laravel::Result<&PasswordHash> {
+        self.initial
+            .get_or_try_init(|| hash::make(DEMO_PASSWORD))
+            .await
+    }
+
+    fn provisioned(&self, matches: impl Fn(&User) -> bool) -> Option<User> {
+        let provisioned = self
+            .provisioned
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let (user, initial) = provisioned.iter().find(|(user, _)| matches(user))?;
+        let mut user = user.clone();
+        user.password = self
+            .changed_password(user.id)
+            .unwrap_or_else(|| initial.clone());
+        user.remember_token = self.remember_token(user.id);
+        Some(user)
+    }
+
+    fn changed_password(&self, id: i64) -> Option<PasswordHash> {
+        self.changed
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+            .find(|(user, _)| *user == id)
+            .map(|(_, hash)| hash.clone())
+    }
+
+    fn remember_token(&self, id: i64) -> Option<String> {
+        self.remember_tokens
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+            .find(|(user, _)| *user == id)
+            .map(|(_, token)| token.clone())
+    }
+
     async fn user(&self, record: &Record) -> laravel::Result<User> {
         let changed = self
             .changed
@@ -123,7 +243,7 @@ impl UserProvider for DemoUsers {
     async fn find(&self, id: &i64) -> laravel::Result<Option<User>> {
         match RECORDS.iter().find(|record| record.id == *id) {
             Some(record) => Ok(Some(self.user(record).await?)),
-            None => Ok(None),
+            None => Ok(self.provisioned(|user| user.id == *id)),
         }
     }
 
@@ -133,7 +253,7 @@ impl UserProvider for DemoUsers {
             .find(|record| record.email.eq_ignore_ascii_case(login))
         {
             Some(record) => Ok(Some(self.user(record).await?)),
-            None => Ok(None),
+            None => Ok(self.provisioned(|user| user.email.eq_ignore_ascii_case(login))),
         }
     }
 

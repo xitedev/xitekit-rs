@@ -1,0 +1,16 @@
+{
+  "$v": 1,
+  "actors": [
+    "member"
+  ],
+  "clock": "2026-12-06T12:00:00Z",
+  "contract": [
+    "8.6"
+  ],
+  "description": "The policy requires two-factor for the member (twoFactorRequired), who has none yet and is signed in. /dashboard redirects to /profile/two-factor and another authenticated call (/_xk/notifications) answers 403; the settings page answers 200. disable and recovery-codes are not offered while two-factor is off (403). confirm without a pending setup answers 409. enable re-authenticates (422 under current_password for a wrong password) and then answers the setup (server-generated, only needs to exist). A wrong confirm code answers 422 under code, and the session stays confined (D76 items 3, 7).",
+  "id": "access/two-factor-enrollment-guard",
+  "kind": "scenario",
+  "session": "actor",
+  "subject": "auth",
+  "title": "A session that must enroll is confined to the two-factor settings until the confirm succeeds"
+}

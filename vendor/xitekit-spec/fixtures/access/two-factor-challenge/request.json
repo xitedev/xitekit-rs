@@ -1,0 +1,173 @@
+{
+  "steps": [
+    {
+      "at": 0,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-4821",
+          "remember": false
+        }
+      },
+      "id": "login",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-pending",
+      "method": "GET",
+      "url": "/dashboard"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "challenge-page",
+      "method": "GET",
+      "url": "/two-factor-challenge"
+    },
+    {
+      "at": 0,
+      "body": {
+        "values": {
+          "code": "033987",
+          "recovery_code": ""
+        }
+      },
+      "factor": {
+        "offset": -2,
+        "type": "totp"
+      },
+      "id": "code-outside-window",
+      "method": "POST",
+      "url": "/_xk/auth/two-factor"
+    },
+    {
+      "at": 0,
+      "body": {
+        "values": {
+          "code": "580716",
+          "recovery_code": ""
+        }
+      },
+      "factor": {
+        "offset": 1,
+        "type": "totp"
+      },
+      "id": "code-accepted",
+      "method": "POST",
+      "url": "/_xk/auth/two-factor"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-signed-in",
+      "method": "GET",
+      "url": "/dashboard"
+    },
+    {
+      "at": 10,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-4821",
+          "remember": false
+        }
+      },
+      "id": "login-again",
+      "method": "POST",
+      "restart": true,
+      "url": "/_xk/auth/login"
+    },
+    {
+      "at": 10,
+      "body": {
+        "values": {
+          "code": "580716",
+          "recovery_code": ""
+        }
+      },
+      "factor": {
+        "offset": 1,
+        "type": "totp"
+      },
+      "id": "code-replayed",
+      "method": "POST",
+      "url": "/_xk/auth/two-factor"
+    },
+    {
+      "at": 10,
+      "body": {
+        "values": {
+          "code": "568115",
+          "recovery_code": ""
+        }
+      },
+      "factor": {
+        "offset": 0,
+        "type": "totp"
+      },
+      "id": "code-before-last-step",
+      "method": "POST",
+      "url": "/_xk/auth/two-factor"
+    },
+    {
+      "at": 10,
+      "body": {
+        "values": {
+          "code": "",
+          "recovery_code": "z5x1c-v7b3n"
+        }
+      },
+      "factor": {
+        "index": 2,
+        "type": "recovery"
+      },
+      "id": "recovery-accepted",
+      "method": "POST",
+      "url": "/_xk/auth/two-factor"
+    },
+    {
+      "at": 20,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-4821",
+          "remember": false
+        }
+      },
+      "id": "login-third",
+      "method": "POST",
+      "restart": true,
+      "url": "/_xk/auth/login"
+    },
+    {
+      "at": 20,
+      "body": {
+        "values": {
+          "code": "",
+          "recovery_code": "z5x1c-v7b3n"
+        }
+      },
+      "factor": {
+        "index": 2,
+        "type": "recovery"
+      },
+      "id": "recovery-reused",
+      "method": "POST",
+      "url": "/_xk/auth/two-factor"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-after-reuse",
+      "method": "GET",
+      "url": "/dashboard"
+    }
+  ]
+}

@@ -1,0 +1,124 @@
+{
+  "steps": [
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "settings-page",
+      "method": "GET",
+      "url": "/profile/two-factor"
+    },
+    {
+      "body": {
+        "values": {
+          "current_password": "Synthetic-Pass-4821"
+        }
+      },
+      "id": "enable-while-enabled",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/enable"
+    },
+    {
+      "body": {
+        "values": {
+          "current_password": "Synthetic-Pass-4821"
+        }
+      },
+      "id": "disable-when-required",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/disable"
+    },
+    {
+      "body": {
+        "values": {
+          "current_password": "Synthetic-Pass-4821"
+        }
+      },
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "codes-as-inertia",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/recovery-codes"
+    },
+    {
+      "body": {
+        "values": {
+          "current_password": "Synthetic-Pass-4821"
+        }
+      },
+      "headers": {
+        "Accept": "application/json"
+      },
+      "id": "codes-without-xitekit",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/recovery-codes"
+    },
+    {
+      "body": {
+        "values": {
+          "current_password": "Synthetic-Wrong-1111"
+        }
+      },
+      "id": "codes-wrong-password",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/recovery-codes"
+    },
+    {
+      "body": {
+        "values": {
+          "current_password": "Synthetic-Pass-4821"
+        }
+      },
+      "id": "codes-regenerated",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/recovery-codes"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home",
+      "method": "GET",
+      "url": "/dashboard"
+    },
+    {
+      "at": 30,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-4821",
+          "remember": false
+        }
+      },
+      "id": "login-after-restart",
+      "method": "POST",
+      "restart": true,
+      "url": "/_xk/auth/login"
+    },
+    {
+      "at": 30,
+      "body": {
+        "values": {
+          "code": "",
+          "recovery_code": "q4w8e-r2t6y"
+        }
+      },
+      "factor": {
+        "index": 0,
+        "type": "recovery"
+      },
+      "id": "old-recovery-code",
+      "method": "POST",
+      "url": "/_xk/auth/two-factor"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-after-old-code",
+      "method": "GET",
+      "url": "/dashboard"
+    }
+  ]
+}

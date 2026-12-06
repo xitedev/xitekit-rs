@@ -1,0 +1,128 @@
+{
+  "steps": [
+    {
+      "body": {
+        "redirect": "/two-factor-challenge"
+      },
+      "id": "login",
+      "schema": "auth.schema.json#/$defs/response",
+      "status": 200
+    },
+    {
+      "body": {
+        "errors": {
+          "code": [
+            "The code is not valid."
+          ]
+        }
+      },
+      "id": "wrong-1",
+      "ignore": [
+        "/errors/code/0"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "code": [
+            "The code is not valid."
+          ]
+        }
+      },
+      "id": "wrong-2",
+      "ignore": [
+        "/errors/code/0"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "code": [
+            "The code is not valid."
+          ]
+        }
+      },
+      "id": "wrong-3",
+      "ignore": [
+        "/errors/code/0"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "code": [
+            "The code is not valid."
+          ]
+        }
+      },
+      "id": "wrong-4",
+      "ignore": [
+        "/errors/code/0"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "code": [
+            "The code is not valid."
+          ]
+        }
+      },
+      "id": "wrong-5",
+      "ignore": [
+        "/errors/code/0"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "code": [
+            "The code is not valid."
+          ]
+        }
+      },
+      "id": "valid-after-cap",
+      "ignore": [
+        "/errors/code/0"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "id": "challenge-page-after-cap",
+      "location": "/login",
+      "status": 302
+    },
+    {
+      "id": "home-after-cap",
+      "location": "/login",
+      "status": 302
+    },
+    {
+      "body": {
+        "redirect": "/two-factor-challenge"
+      },
+      "id": "login-again",
+      "schema": "auth.schema.json#/$defs/response",
+      "status": 200
+    },
+    {
+      "body": {
+        "redirect": "/dashboard"
+      },
+      "id": "valid-new-challenge",
+      "schema": "auth.schema.json#/$defs/response",
+      "status": 200
+    }
+  ]
+}

@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.12/schema/case-input.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.13/schema/case-input.schema.json",
   "title": "CaseInput",
-  "description": "Language-neutral DSL `input.json` of a conformance case (§7): the resource, its row scope, and the table, form and/or dashboard as a backend would declare them, including server-only rules (abilities, masks, per-row policies) that never reach the client. Abilities are plain strings matched against `actor.json` abilities.",
+  "description": "Language-neutral DSL `input.json` of a conformance case (§7): the resource, its row scope, and the table, form, dashboard and/or sign-in flow as a backend would declare them, including server-only rules (abilities, masks, per-row policies) that never reach the client. Abilities are plain strings matched against `actor.json` abilities.",
   "type": "object",
   "required": [
     "$v",
@@ -26,6 +26,9 @@
     },
     "dashboard": {
       "$ref": "#/$defs/dashboard"
+    },
+    "auth": {
+      "$ref": "#/$defs/auth"
     }
   },
   "additionalProperties": false,
@@ -791,6 +794,123 @@
         },
         "features": {
           "$ref": "dashboard.schema.json#/$defs/tableFeatures"
+        }
+      },
+      "additionalProperties": false
+    },
+    "authPage": {
+      "type": "object",
+      "required": [
+        "url",
+        "endpoint"
+      ],
+      "properties": {
+        "url": {
+          "description": "Page URL (an Inertia visit).",
+          "$ref": "common.schema.json#/$defs/localHref"
+        },
+        "endpoint": {
+          "description": "Submit endpoint of the page's form.",
+          "$ref": "common.schema.json#/$defs/endpoint"
+        }
+      },
+      "additionalProperties": false,
+      "title": "CaseAuthPage"
+    },
+    "auth": {
+      "title": "CaseAuth",
+      "description": "Sign-in flow with the TOTP two-factor challenge (D76) as a backend declares it, for `subject: \"auth\"` cases. `check:cases` replays the steps against this declaration, the actor's credentials (`actor.json` `password`, `twoFactor`) and the step times (`clock` plus `at`) and checks that every expected answer is the one D76 requires: the challenge opens only after a correct password and signs in only after a valid code; a code is valid for the steps `t-1`, `t` and `t+1` and only after the last accepted step, a recovery code once; a challenge dies after `lifetimeSeconds`, after `maxAttempts` failed codes, and when the credentials change (a password reset); the per-actor throttle refuses every second-factor check after `throttle.maxFailures` failures within `throttle.windowSeconds`, across challenges; a password reset and a remember-me cookie never sign the actor in; the `settings` actions are plain-JSON only, re-authenticated, refused with `403` when not offered now, and a session that must enroll is confined to them (D76 item 7). Storage and policy stay the backend's: a runner provisions the declared credentials through the backend's test adapter.",
+      "type": "object",
+      "required": [
+        "login",
+        "challenge",
+        "home",
+        "lifetimeSeconds",
+        "maxAttempts",
+        "throttle"
+      ],
+      "properties": {
+        "login": {
+          "description": "The `auth.login` page and its endpoint. A successful login answers the redirect to `challenge.url` while the actor has two-factor (D76 item 2).",
+          "$ref": "#/$defs/authPage"
+        },
+        "challenge": {
+          "description": "The `auth.twofactor` page and its endpoint.",
+          "$ref": "#/$defs/authPage"
+        },
+        "reset": {
+          "title": "CaseAuthReset",
+          "description": "The `auth.reset` page and its endpoint; the actor's `resetToken` is valid there once. `endsAt` is where a successful reset of an actor with two-factor sends the actor: `login` (default) or a fresh `challenge` (D76 item 2 allows both); never signed in.",
+          "type": "object",
+          "required": [
+            "url",
+            "endpoint"
+          ],
+          "properties": {
+            "url": {
+              "$ref": "common.schema.json#/$defs/localHref"
+            },
+            "endpoint": {
+              "$ref": "common.schema.json#/$defs/endpoint"
+            },
+            "endsAt": {
+              "enum": [
+                "login",
+                "challenge"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "settings": {
+          "description": "The `profile.twofactor` page and its form endpoint; its actions are `{endpoint}/enable`, `/confirm`, `/recovery-codes` and `/disable`.",
+          "$ref": "#/$defs/authPage"
+        },
+        "home": {
+          "description": "Intended URL after sign-in, an authenticated page: a signed-in visit answers 200, any other visit redirects to `login.url` (to `settings.url` while the session must enroll).",
+          "$ref": "common.schema.json#/$defs/localHref"
+        },
+        "lifetimeSeconds": {
+          "description": "Lifetime of a challenge and of a pending setup; at most 15 minutes (D76 items 2, 3). A step exactly at the boundary is ambiguous and fails `check:cases`.",
+          "type": "integer",
+          "minimum": 60,
+          "maximum": 900
+        },
+        "maxAttempts": {
+          "description": "Failed codes a challenge allows; the last one discards it (at most 5). The same cap applies to the confirms of a pending setup.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        },
+        "throttle": {
+          "title": "CaseTwoFactorThrottle",
+          "description": "Per-actor throttle of failed second-factor codes (at most 10 per 15 minutes): the challenge, `confirm` and code re-authentication share it.",
+          "type": "object",
+          "required": [
+            "maxFailures",
+            "windowSeconds"
+          ],
+          "properties": {
+            "maxFailures": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10
+            },
+            "windowSeconds": {
+              "type": "integer",
+              "minimum": 900,
+              "maximum": 86400
+            }
+          },
+          "additionalProperties": false
+        },
+        "exempt": {
+          "description": "Endpoints and pages the enrollment guard lets through besides the settings (sign-out, the locale switch; D76 item 7). A step on one of them is not checked against the guard.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "common.schema.json#/$defs/localHref"
+          }
         }
       },
       "additionalProperties": false

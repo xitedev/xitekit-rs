@@ -5,7 +5,7 @@ Rust backend for xitekit: table and form builder for Laravel for Rust and Inerti
 Status: pre-alpha. The crates are not stable and are not published (`publish = false`); use them
 as git dependencies pinned to a commit.
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.6.0-alpha.12`, pinned in
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.6.0-alpha.13`, pinned in
   [`spec.lock`](spec.lock) to commit `1e2c542` on the spec's `main` (decisions D35–D90).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
@@ -1312,15 +1312,21 @@ remembered) and registers one `TwoFactor` in the container:
 ```rust
 use xitekit_laravel_rust::two_factor::TwoFactor;
 
-let flows = TwoFactor::new(MyTwoFactorStore::new(), "/login", "/two-factor", "/profile/two-factor")
+let flows = TwoFactor::new(MyTwoFactorStore::new(), "/login", "/two-factor-challenge", "/profile/two-factor")
     .allow(["/logout", xitekit_core::auth::LOGOUT]);
 ```
+
+`TwoFactor::limits(TwoFactorLimits { .. })` tightens the challenge lifetime (default 15
+minutes), the tries per challenge (5) and the per-actor throttle (10 per 15 minutes); a limit
+looser than D76 allows panics. `NewEnrollment::existing(&user, secret, &codes, last_step)`
+stores an enrollment that exists elsewhere (another system's accounts, the spec's case actors)
+through `TwoFactorStore::enable`.
 
 - Login: after `Auth::validate`, call `flows.sign_in(request, &auth, &user, remember, "/dashboard")`
   instead of `signed_in`. Without two-factor it signs in; with it, it keeps a challenge in the
   cache (opaque id in the session, 15 minutes, 5 tries) and redirects to the challenge page.
   `remember` is applied only after the second step.
-- Challenge: `GET /two-factor` renders `flows.challenge_page(&request)` (`auth::two_factor()`,
+- Challenge: `GET /two-factor-challenge` renders `flows.challenge_page(&request)` (`auth::two_factor()`,
   never the account's email); `POST auth::TWO_FACTOR` calls `flows.challenge(&mut request, &auth)`
   behind `PageForm`. One message (`CODE_INVALID`) for every wrong code; both or neither field
   is `422` under `code`; 10 failures per actor per 15 minutes (challenge, confirm and code
@@ -1366,6 +1372,19 @@ let flows = TwoFactor::new(MyTwoFactorStore::new(), "/login", "/two-factor", "/p
 - Primitives for an application that needs them: `TotpSecret`, `Totp` (RFC 6238, also
   SHA-256/512 and 8 digits), `RecoveryCodes::generate` / `candidates` (HMAC under the
   application key, bound to the actor, every key of `APP_PREVIOUS_KEYS` tried).
+- Conformance (D91): `testing::cases::run_auth_case(&backend, dir)` replays the spec's
+  `access/two-factor-*` cases. The application implements `testing::cases::CaseBackend`: an
+  application on the case's `input.json` `auth` (pages, endpoints, `AuthFlow::limits()`,
+  `SESSION_EXPIRE_ON_CLOSE=true`), `provision` (password hash, reset token,
+  `NewEnrollment::existing`, the policy flag) and `sign_in` for cases that start signed in.
+  The runner moves the application clock to each step's `at`, drops session cookies on
+  `restart`, sends the D24/D48 headers, and checks status, `Location`, headers, bodies after
+  `ignore`, `has` and the leak values (every credential, secret, recovery code and submitted
+  code), and the empty-or-`{message}` rule of steps without a body; `validate` (the spec's
+  schemas) is required. Two leniencies, both laravel-rust's answers: with
+  `CaseBackend::origin`, a same-origin absolute `Location` (`http://localhost/login`) counts as
+  its path, and a `validation-error` body's top-level `message` is not compared when the case
+  has none. The demo passes all seven (`examples/demo/src/tests_cases.rs`).
 
 ### App chrome, palette search and generators (D79–D90)
 

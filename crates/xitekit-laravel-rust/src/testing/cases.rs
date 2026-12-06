@@ -1,0 +1,859 @@
+//! A runner of the spec's sign-in access cases (D91, `subject: "auth"`) and the backend test
+//! adapter it provisions through.
+//!
+//! The application implements [`CaseBackend`]: an [`Application`] configured from the case's
+//! `input.json` `auth` (pages, endpoints and [`AuthFlow::limits`]), the actor's credentials
+//! stored the way the application keeps them ([`CaseActor`]: password, reset token, TOTP secret,
+//! recovery codes, last accepted step, the policy flag), and a signed-in session for cases that
+//! start as the actor. [`run_auth_case`] then replays `request.json` on the case clock and checks
+//! every answer against `expected.<actor>.protocol.json`, plus the leak values.
+//!
+//! ```no_run
+//! use laravel::Application;
+//! use laravel::testing::TestResponse;
+//! use xitekit_laravel_rust::testing::cases::{AuthCase, CaseActor, CaseBackend, run_auth_case};
+//!
+//! struct Backend;
+//!
+//! impl CaseBackend for Backend {
+//!     fn application(&self, case: &AuthCase) -> Application {
+//!         // routes on case.flow's pages and endpoints, TwoFactor::limits(case.flow.limits())
+//! #       unimplemented!()
+//!     }
+//!
+//!     async fn provision(&self, actor: &CaseActor) -> laravel::Result<()> {
+//!         // hash actor.password, store actor.two_factor, the reset token, the policy flag
+//! #       Ok(())
+//!     }
+//!
+//!     async fn sign_in(&self, app: &Application, actor: &CaseActor) -> Vec<TestResponse> {
+//!         // the login and challenge answers of a session that passed the second factor
+//! #       unimplemented!()
+//!     }
+//!
+//!     fn validate(&self, schema: &str, body: &serde_json::Value) -> Result<(), String> {
+//!         // the spec's JSON Schema at the pinned version
+//! #       Ok(())
+//!     }
+//! }
+//!
+//! # async fn test() {
+//! run_auth_case(&Backend, "vendor/xitekit-spec/fixtures/access/two-factor-challenge").await;
+//! # }
+//! ```
+//!
+//! What the runner does (D91, `docs/fixtures.md`): the server clock stands at `clock` and moves
+//! to `clock + at` on a step with `at`; `restart: true` drops every cookie without `Expires` or
+//! `Max-Age` first (so the backend must set `SESSION_EXPIRE_ON_CLOSE=true`); a step under `/_xk/`
+//! without `headers` is a plain-JSON call, a page step without `headers` an Inertia visit, and a
+//! step with `headers` sends exactly those (plus `X-Inertia-Version` on an Inertia `GET`); a
+//! `GET` that expects `302` may get `303`; an `auth.schema.json#/$defs/response` answer compares
+//! only `redirect`; `ignore` pointers must exist and are left out of the comparison; `has`
+//! pointers must exist; a step without `body` follows the empty-or-`{message}` rules by status.
+//! `Location` is compared exactly unless the backend names its own [`CaseBackend::origin`], and
+//! a `validation-error` body's top-level `message` (laravel-rust always adds it) is not compared
+//! when the case has none. Malformed cases (no steps, no actors, ids that differ between the
+//! request and the expected steps, a key the runner does not support) panic. Every credential of the actor, the TOTP secret, its recovery codes and
+//! every submitted secret value are leak values of every step; the case's `leaks` add their
+//! values on their `steps`.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use laravel::Application;
+use laravel::testing::{MakesHttpRequests, TestRequest, TestResponse};
+use laravel::time::Timestamp;
+use serde::Deserialize;
+use serde_json::Value;
+
+use crate::two_factor::TwoFactorLimits;
+
+/// A page and the endpoint its form posts to.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct FlowPage {
+    /// The page URL.
+    pub url: String,
+    /// The endpoint.
+    pub endpoint: String,
+}
+
+/// The reset flow: page, endpoint and where a successful reset ends (`login` or `challenge`).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
+pub struct ResetFlow {
+    /// The page URL.
+    pub url: String,
+    /// The endpoint.
+    pub endpoint: String,
+    /// `login` (default) or `challenge`.
+    #[serde(default = "login")]
+    pub ends_at: String,
+}
+
+fn login() -> String {
+    "login".to_owned()
+}
+
+/// The per-actor throttle of a case.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
+pub struct FlowThrottle {
+    /// Failed codes per window that lock the actor's checks.
+    pub max_failures: i64,
+    /// The window in seconds.
+    pub window_seconds: i64,
+}
+
+/// `input.json` `auth` (D91 item 4): the flow a backend is configured with.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
+pub struct AuthFlow {
+    /// The login page and endpoint.
+    pub login: FlowPage,
+    /// The challenge page and endpoint.
+    pub challenge: Option<FlowPage>,
+    /// The reset page and endpoint.
+    pub reset: Option<ResetFlow>,
+    /// The two-factor settings page and endpoint.
+    pub settings: Option<FlowPage>,
+    /// Paths the enrollment guard lets through (sign-out, the locale switch).
+    #[serde(default)]
+    pub exempt: Vec<String>,
+    /// The intended page after sign-in.
+    pub home: String,
+    /// How long a challenge or a pending setup lives.
+    pub lifetime_seconds: Option<i64>,
+    /// Failed codes a challenge or a pending setup allows.
+    pub max_attempts: Option<i64>,
+    /// The per-actor throttle.
+    pub throttle: Option<FlowThrottle>,
+}
+
+impl AuthFlow {
+    /// The two-factor limits the case states, the defaults for what it leaves out.
+    #[must_use]
+    pub fn limits(&self) -> TwoFactorLimits {
+        let mut limits = TwoFactorLimits::default();
+        if let Some(seconds) = self.lifetime_seconds {
+            limits.lifetime_seconds = seconds;
+        }
+        if let Some(attempts) = self.max_attempts {
+            limits.max_attempts = attempts;
+        }
+        if let Some(throttle) = self.throttle {
+            limits.max_failures = throttle.max_failures;
+            limits.window_seconds = throttle.window_seconds;
+        }
+        limits
+    }
+}
+
+/// A confirmed second factor of a case actor.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
+pub struct CaseTwoFactor {
+    /// The TOTP secret in base32.
+    pub secret: String,
+    /// Recovery codes in clear; the backend stores what it keeps (hashes).
+    pub recovery_codes: Vec<String>,
+    /// The last accepted TOTP step, if any.
+    pub last_step: Option<u64>,
+}
+
+/// An actor of `actor.json` (D91 item 1). Synthetic test material.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
+pub struct CaseActor {
+    /// The actor's name in the case (`member`).
+    #[serde(skip)]
+    pub name_in_case: String,
+    /// The record key.
+    pub id: Value,
+    /// The e-mail address.
+    pub email: String,
+    /// The display name.
+    pub name: String,
+    /// The password in clear.
+    pub password: Option<String>,
+    /// A password reset token the backend accepts for this actor.
+    pub reset_token: Option<String>,
+    /// A confirmed second factor.
+    pub two_factor: Option<CaseTwoFactor>,
+    /// The policy requires two-factor for this actor.
+    #[serde(default)]
+    pub two_factor_required: bool,
+    /// Roles.
+    #[serde(default)]
+    pub roles: Vec<String>,
+    /// Abilities.
+    #[serde(default)]
+    pub abilities: Vec<String>,
+}
+
+impl CaseActor {
+    /// Every secret value of the actor: never in an answer.
+    #[must_use]
+    pub fn secrets(&self) -> Vec<String> {
+        let mut secrets: Vec<String> = self
+            .password
+            .iter()
+            .chain(&self.reset_token)
+            .cloned()
+            .collect();
+        if let Some(two_factor) = &self.two_factor {
+            secrets.push(two_factor.secret.clone());
+            secrets.extend(two_factor.recovery_codes.iter().cloned());
+        }
+        secrets
+    }
+}
+
+/// A loaded sign-in case.
+#[derive(Debug, Clone)]
+#[non_exhaustive]
+pub struct AuthCase {
+    /// The case directory.
+    pub dir: PathBuf,
+    /// `case.json` `id`.
+    pub id: String,
+    /// `case.json`.
+    pub case: Value,
+    /// The actors of `actor.json`, by their name in the case.
+    pub actors: BTreeMap<String, CaseActor>,
+    /// `input.json` `auth`.
+    pub flow: AuthFlow,
+    /// `request.json` `steps`.
+    pub steps: Vec<Value>,
+}
+
+fn read(path: &Path) -> Value {
+    let text = std::fs::read_to_string(path)
+        .unwrap_or_else(|error| panic!("cannot read {}: {error}", path.display()));
+    serde_json::from_str(&text)
+        .unwrap_or_else(|error| panic!("{} is not JSON: {error}", path.display()))
+}
+
+impl AuthCase {
+    /// Load the case in `dir`.
+    ///
+    /// # Panics
+    ///
+    /// When a file is missing or malformed, or the case is not a sign-in case.
+    #[must_use]
+    #[track_caller]
+    pub fn load(dir: impl AsRef<Path>) -> Self {
+        let dir = dir.as_ref().to_path_buf();
+        let case = read(&dir.join("case.json"));
+        assert_eq!(
+            case["subject"],
+            "auth",
+            "{}: not a sign-in case",
+            dir.display()
+        );
+        let mut actors: BTreeMap<String, CaseActor> =
+            serde_json::from_value(read(&dir.join("actor.json")))
+                .unwrap_or_else(|error| panic!("{}: actor.json: {error}", dir.display()));
+        for (name, actor) in &mut actors {
+            actor.name_in_case.clone_from(name);
+        }
+        let flow = serde_json::from_value(read(&dir.join("input.json"))["auth"].clone())
+            .unwrap_or_else(|error| panic!("{}: input.json auth: {error}", dir.display()));
+        let steps = read(&dir.join("request.json"))["steps"]
+            .as_array()
+            .cloned()
+            .unwrap_or_else(|| panic!("{}: request.json has no steps", dir.display()));
+        assert!(!steps.is_empty(), "{}: no steps", dir.display());
+        for step in &steps {
+            assert!(
+                step["id"].as_str().is_some_and(|id| !id.is_empty()),
+                "{}: a step without id",
+                dir.display()
+            );
+        }
+        let id = case["id"]
+            .as_str()
+            .filter(|id| !id.is_empty())
+            .unwrap_or_else(|| panic!("{}: case.json has no id", dir.display()))
+            .to_owned();
+        Self {
+            id,
+            dir,
+            case,
+            actors,
+            flow,
+            steps,
+        }
+    }
+
+    /// The case clock.
+    ///
+    /// # Panics
+    ///
+    /// When `clock` is not an RFC 3339 instant.
+    #[must_use]
+    pub fn clock(&self) -> Timestamp {
+        self.case["clock"]
+            .as_str()
+            .and_then(|clock| clock.parse().ok())
+            .unwrap_or_else(|| panic!("{}: clock is not an instant", self.id))
+    }
+
+    /// `guest` or `actor` (the default).
+    #[must_use]
+    pub fn starts_as_guest(&self) -> bool {
+        self.case["session"] == "guest"
+    }
+
+    /// The actors the case runs, in `case.json` order.
+    #[must_use]
+    pub fn case_actors(&self) -> Vec<&CaseActor> {
+        let names = self.case["actors"]
+            .as_array()
+            .filter(|names| !names.is_empty())
+            .unwrap_or_else(|| panic!("{}: case.json names no actors", self.id));
+        names
+            .iter()
+            .filter_map(Value::as_str)
+            .map(|name| {
+                self.actors
+                    .get(name)
+                    .unwrap_or_else(|| panic!("{}: no actor `{name}`", self.id))
+            })
+            .collect()
+    }
+}
+
+/// The application side of the sign-in cases: D91's backend test adapter.
+pub trait CaseBackend {
+    /// A test application on `case.flow`: its pages and endpoints, `limits()`, the reset end
+    /// and the exempt paths, with `SESSION_EXPIRE_ON_CLOSE=true`.
+    fn application(&self, case: &AuthCase) -> Application;
+
+    /// Store `actor` as the application keeps it: the password hash, the reset token, the
+    /// encrypted TOTP secret, recovery-code hashes, the last accepted step and the policy flag.
+    /// Runs inside the application (`Application::scope`) at the case clock.
+    fn provision(&self, actor: &CaseActor) -> impl Future<Output = laravel::Result<()>>;
+
+    /// A session of `actor` that passed the second factor (or, without one, signed in), for
+    /// cases that do not start as a guest: the responses in order, whose cookies the runner
+    /// keeps. Runs at the case clock.
+    fn sign_in(
+        &self,
+        app: &Application,
+        actor: &CaseActor,
+    ) -> impl Future<Output = Vec<TestResponse>>;
+
+    /// Validate `body` against `schema` (`page.schema.json`, `validation-error.schema.json`,
+    /// `auth.schema.json#/$defs/response` ...) with the spec's schemas at the pinned version.
+    ///
+    /// # Errors
+    ///
+    /// The schema errors, as text.
+    fn validate(&self, schema: &str, body: &Value) -> Result<(), String>;
+
+    /// The test server's own origin (`http://localhost`), when the application answers some
+    /// redirects with an absolute same-origin `Location`; `None` compares `Location` exactly.
+    fn origin(&self) -> Option<&str> {
+        None
+    }
+}
+
+#[derive(Debug, Clone)]
+struct JarCookie {
+    name: String,
+    value: String,
+    persistent: bool,
+}
+
+/// The browser's cookies, as `Set-Cookie` gave them (values sent back as received).
+#[derive(Debug, Default)]
+struct Jar {
+    cookies: Vec<JarCookie>,
+}
+
+impl Jar {
+    fn take(&mut self, response: &TestResponse) {
+        for header in response.headers().get_all("set-cookie") {
+            let Ok(header) = header.to_str() else {
+                continue;
+            };
+            let mut parts = header.split(';').map(str::trim);
+            let Some((name, value)) = parts.next().and_then(|pair| pair.split_once('=')) else {
+                continue;
+            };
+            let mut persistent = false;
+            let mut removed = false;
+            for attribute in parts {
+                let (key, val) = attribute.split_once('=').unwrap_or((attribute, ""));
+                if key.eq_ignore_ascii_case("max-age") {
+                    persistent = true;
+                    removed |= val.trim().parse::<i64>().is_ok_and(|age| age <= 0);
+                } else if key.eq_ignore_ascii_case("expires") {
+                    persistent = true;
+                    removed |= val.contains("1970");
+                }
+            }
+            self.cookies.retain(|cookie| cookie.name != name);
+            if !removed {
+                self.cookies.push(JarCookie {
+                    name: name.to_owned(),
+                    value: value.to_owned(),
+                    persistent,
+                });
+            }
+        }
+    }
+
+    fn restart(&mut self) {
+        self.cookies.retain(|cookie| cookie.persistent);
+    }
+
+    fn header(&self) -> Option<String> {
+        (!self.cookies.is_empty()).then(|| {
+            self.cookies
+                .iter()
+                .map(|cookie| format!("{}={}", cookie.name, cookie.value))
+                .collect::<Vec<_>>()
+                .join("; ")
+        })
+    }
+}
+
+const SECRET_KEYS: &[&str] = &[
+    "password",
+    "password_confirmation",
+    "current_password",
+    "code",
+    "recovery_code",
+    "token",
+];
+
+/// Submitted secret values of a step body (passwords, codes, tokens), at least 4 characters.
+fn submitted_secrets(body: &Value, into: &mut Vec<String>) {
+    match body {
+        Value::Object(map) => {
+            for (key, value) in map {
+                match value {
+                    Value::String(text) if SECRET_KEYS.contains(&key.as_str()) => {
+                        if text.len() >= 4 {
+                            into.push(text.clone());
+                        }
+                    }
+                    other => submitted_secrets(other, into),
+                }
+            }
+        }
+        Value::Array(items) => items.iter().for_each(|item| submitted_secrets(item, into)),
+        _ => {}
+    }
+}
+
+fn build(app: &Application, step: &Value, jar: &Jar) -> TestRequest {
+    let url = step["url"].as_str().expect("step url");
+    let method = step["method"].as_str().unwrap_or("GET");
+    let mut request = match method {
+        "GET" => app.get(url),
+        "POST" => app.post(url),
+        "PUT" => app.put(url),
+        "PATCH" => app.patch(url),
+        "DELETE" => app.delete(url),
+        other => panic!("step method {other}"),
+    };
+    match step.get("headers").and_then(Value::as_object) {
+        Some(headers) => {
+            let inertia = headers
+                .iter()
+                .any(|(name, value)| name.eq_ignore_ascii_case("x-inertia") && value == "true");
+            for (name, value) in headers {
+                request = request.header(name, value.as_str().unwrap_or_default());
+            }
+            if inertia && method == "GET" {
+                request = request.header("X-Inertia-Version", "");
+            }
+        }
+        None if url.starts_with("/_xk/") => {
+            request = request
+                .header("Accept", "application/json")
+                .header("X-Xitekit", "1");
+        }
+        None => {
+            request = crate::testing::inertia_visit(request, "");
+        }
+    }
+    if let Some(body) = step.get("body") {
+        request = request
+            .header("Content-Type", "application/json")
+            .body(serde_json::to_vec(body).expect("a JSON body"));
+    }
+    if let Some(cookies) = jar.header() {
+        request = request.header("Cookie", cookies);
+    }
+    request
+}
+
+/// `Location` without the backend's own `origin` (`http://localhost/login` is `/login`).
+fn same_origin_path<'a>(origin: Option<&str>, location: &'a str) -> &'a str {
+    origin
+        .and_then(|origin| location.strip_prefix(origin))
+        .filter(|path| path.starts_with('/'))
+        .unwrap_or(location)
+}
+
+/// The body rules of a step without `body` (`docs/fixtures.md`): a redirect has none; a 400,
+/// 403 or 404 has none or exactly `{message}`; a 429 has exactly `{message}`.
+fn bare_body_problem(id: &str, status: u16, text: &str) -> Option<String> {
+    let message_only = || {
+        serde_json::from_str::<Value>(text).is_ok_and(|body| {
+            body.as_object().is_some_and(|map| {
+                map.len() == 1 && map.get("message").is_some_and(Value::is_string)
+            })
+        })
+    };
+    let fine = match status {
+        301..=303 | 307 | 308 | 204 => text.is_empty(),
+        400 | 403 | 404 => text.is_empty() || message_only(),
+        429 => message_only(),
+        _ => true,
+    };
+    (!fine).then(|| format!("{id}: a {status} answers {text}"))
+}
+
+/// Remove the value at `pointer`; `false` when there is none.
+fn remove_pointer(value: &mut Value, pointer: &str) -> bool {
+    let Some((parent, last)) = pointer.rsplit_once('/') else {
+        return false;
+    };
+    let last = last.replace("~1", "/").replace("~0", "~");
+    match value.pointer_mut(parent) {
+        Some(Value::Object(map)) => map.remove(&last).is_some(),
+        Some(Value::Array(items)) => match last.parse::<usize>() {
+            Ok(index) if index < items.len() => {
+                items[index] = Value::Null;
+                true
+            }
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+fn check_step(
+    backend: &impl CaseBackend,
+    step: &Value,
+    expected: &Value,
+    response: &TestResponse,
+) -> Vec<String> {
+    let id = expected["id"].as_str().unwrap_or_default();
+    let mut problems = Vec::new();
+    let status = response.status().as_u16();
+    let want = expected["status"].as_u64().unwrap_or_default();
+    let redirect_get = want == 302 && step["method"] == "GET" && status == 303;
+    if u64::from(status) != want && !redirect_get {
+        problems.push(format!(
+            "{id}: status {status}, expected {want}: {}",
+            response.text().chars().take(300).collect::<String>()
+        ));
+        return problems;
+    }
+    if let Some(location) = expected.get("location").and_then(Value::as_str)
+        && response
+            .header("location")
+            .map(|found| same_origin_path(backend.origin(), found))
+            != Some(location)
+    {
+        problems.push(format!(
+            "{id}: location {:?}, expected {location}",
+            response.header("location")
+        ));
+    }
+    for (name, value) in expected
+        .get("headers")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+    {
+        if response.header(name) != value.as_str() {
+            problems.push(format!(
+                "{id}: header {name} {:?}, expected {value}",
+                response.header(name)
+            ));
+        }
+    }
+    for key in expected
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(key, _)| key)
+    {
+        assert!(
+            [
+                "id", "status", "location", "headers", "schema", "body", "ignore", "has"
+            ]
+            .contains(&key.as_str()),
+            "{id}: the runner does not support `{key}`"
+        );
+    }
+    let schema = expected["schema"].as_str();
+    let has = expected.get("has").and_then(Value::as_array);
+    if schema.is_none() && expected.get("body").is_none() && has.is_none() {
+        problems.extend(bare_body_problem(id, status, &response.text()));
+        return problems;
+    }
+    let Ok(actual) = serde_json::from_str::<Value>(&response.text()) else {
+        problems.push(format!("{id}: the answer is not JSON"));
+        return problems;
+    };
+    if let Some(schema) = schema {
+        if schema == "page.schema.json" && actual["component"] != "Xitekit" {
+            problems.push(format!("{id}: not a xitekit page"));
+        }
+        if let Err(error) = backend.validate(schema, &actual) {
+            problems.push(format!("{id}: not valid against {schema}: {error}"));
+        }
+    }
+    for pointer in has.into_iter().flatten().filter_map(Value::as_str) {
+        if actual.pointer(pointer).is_none() {
+            problems.push(format!("{id}: {pointer} is missing"));
+        }
+    }
+    if let Some(body) = expected.get("body") {
+        if schema == Some("auth.schema.json#/$defs/response") {
+            if actual.get("redirect") != body.get("redirect") {
+                problems.push(format!(
+                    "{id}: redirect {}, expected {}",
+                    actual["redirect"], body["redirect"]
+                ));
+            }
+        } else {
+            let mut actual = actual.clone();
+            let mut body = body.clone();
+            for pointer in expected
+                .get("ignore")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+            {
+                if !remove_pointer(&mut actual, pointer) {
+                    problems.push(format!("{id}: {pointer} is missing"));
+                }
+                remove_pointer(&mut body, pointer);
+            }
+            // Laravel's 422 also carries `message` (the first error), which
+            // `validation-error.schema.json` allows; it is not compared when the case has none.
+            if schema == Some("validation-error.schema.json")
+                && body.get("message").is_none()
+                && let Some(map) = actual.as_object_mut()
+            {
+                map.remove("message");
+            }
+            if actual != body {
+                problems.push(format!("{id}: body {actual}, expected {body}"));
+            }
+        }
+    }
+    problems
+}
+
+/// Replay the case in `dir` against `backend`, once per actor of the case, and panic with
+/// every difference from `expected.<actor>.protocol.json` and every leaked value.
+///
+/// # Panics
+///
+/// When an answer differs, a leak value comes back, or the case files are broken.
+pub async fn run_auth_case(backend: &impl CaseBackend, dir: impl AsRef<Path>) {
+    let case = AuthCase::load(dir);
+    let mut problems = Vec::new();
+    for actor in case.case_actors() {
+        problems.extend(run_actor(backend, &case, actor).await);
+    }
+    assert!(problems.is_empty(), "{}:\n{}", case.id, problems.join("\n"));
+}
+
+async fn run_actor(backend: &impl CaseBackend, case: &AuthCase, actor: &CaseActor) -> Vec<String> {
+    let expected = read(
+        &case
+            .dir
+            .join(format!("expected.{}.protocol.json", actor.name_in_case)),
+    )["steps"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    let request_ids: Vec<&Value> = case.steps.iter().map(|step| &step["id"]).collect();
+    let expected_ids: Vec<&Value> = expected.iter().map(|step| &step["id"]).collect();
+    assert_eq!(
+        request_ids, expected_ids,
+        "{}: the request and expected steps differ",
+        case.id
+    );
+    let app = backend.application(case);
+    let clock = case.clock();
+    app.travel_to(clock);
+    if let Err(error) = app.scope(async || backend.provision(actor).await).await {
+        return vec![format!("provisioning {}: {error}", actor.name_in_case)];
+    }
+    let mut jar = Jar::default();
+    if !case.starts_as_guest() {
+        for response in backend.sign_in(&app, actor).await {
+            jar.take(&response);
+        }
+        app.travel_to(clock);
+    }
+    let mut always = actor.secrets();
+    let leaks: Vec<(Option<Vec<String>>, Vec<String>)> = case.case["leaks"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|leak| {
+            leak["actors"]
+                .as_array()
+                .is_none_or(|actors| actors.iter().any(|name| name == &actor.name_in_case))
+        })
+        .map(|leak| {
+            let steps = leak["steps"].as_array().map(|steps| {
+                steps
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_owned)
+                    .collect()
+            });
+            let values = leak["values"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect();
+            (steps, values)
+        })
+        .collect();
+    let mut problems = Vec::new();
+    let mut last_at = 0;
+    for step in &case.steps {
+        let id = step["id"].as_str().unwrap_or_default();
+        let Some(expected) = expected.iter().find(|expected| expected["id"] == id) else {
+            problems.push(format!("{id}: no expected answer"));
+            continue;
+        };
+        if let Some(at) = step["at"].as_i64() {
+            assert!(at >= last_at, "{}: {id} goes back in time", case.id);
+            last_at = at;
+            let time = clock
+                .checked_add(laravel::time::SignedDuration::from_secs(at))
+                .expect("a step time");
+            app.travel_to(time);
+        }
+        if step["restart"] == true {
+            jar.restart();
+        }
+        if let Some(body) = step.get("body") {
+            submitted_secrets(body, &mut always);
+        }
+        let response = build(&app, step, &jar).await;
+        jar.take(&response);
+        problems.extend(check_step(backend, step, expected, &response));
+        let mut needles: Vec<&str> = always.iter().map(String::as_str).collect();
+        for (steps, values) in &leaks {
+            if steps
+                .as_ref()
+                .is_none_or(|steps| steps.iter().any(|step| step == id))
+            {
+                needles.extend(values.iter().map(String::as_str));
+            }
+        }
+        let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            crate::testing::assert_no_leak(&response, &needles);
+        }));
+        if let Err(panic) = caught {
+            let message = panic
+                .downcast_ref::<String>()
+                .cloned()
+                .or_else(|| panic.downcast_ref::<&str>().map(|text| (*text).to_owned()))
+                .unwrap_or_default();
+            problems.push(format!("{id}: leak: {message}"));
+        }
+    }
+    problems
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_restart_keeps_only_persistent_cookies() {
+        let mut jar = Jar::default();
+        for (name, value, persistent) in [("session", "s1", false), ("remember_web", "r1", true)] {
+            jar.cookies.push(JarCookie {
+                name: name.into(),
+                value: value.into(),
+                persistent,
+            });
+        }
+        assert_eq!(jar.header().as_deref(), Some("session=s1; remember_web=r1"));
+        jar.restart();
+        assert_eq!(jar.header().as_deref(), Some("remember_web=r1"));
+        jar.restart();
+        jar.cookies.clear();
+        assert_eq!(jar.header(), None);
+    }
+
+    #[test]
+    fn ignored_pointers_must_exist() {
+        let mut body = serde_json::json!({"errors": {"code": ["x"]}, "a/b": 1});
+        assert!(remove_pointer(&mut body, "/errors/code/0"));
+        assert!(remove_pointer(&mut body, "/a~1b"));
+        assert!(!remove_pointer(&mut body, "/errors/email/0"));
+        assert!(!remove_pointer(&mut body, "/errors/code/3"));
+        assert_eq!(body, serde_json::json!({"errors": {"code": [null]}}));
+    }
+
+    #[test]
+    fn only_the_test_origin_is_dropped_from_a_location() {
+        let origin = Some("http://localhost");
+        assert_eq!(same_origin_path(origin, "http://localhost/login"), "/login");
+        assert_eq!(same_origin_path(origin, "/login"), "/login");
+        assert_eq!(
+            same_origin_path(None, "http://localhost/login"),
+            "http://localhost/login"
+        );
+        assert_eq!(
+            same_origin_path(origin, "https://evil.example/login"),
+            "https://evil.example/login"
+        );
+        assert_eq!(
+            same_origin_path(origin, "http://localhost.evil/x"),
+            "http://localhost.evil/x"
+        );
+    }
+
+    #[test]
+    fn bare_answers_carry_no_payload() {
+        assert_eq!(bare_body_problem("a", 403, ""), None);
+        assert_eq!(bare_body_problem("a", 403, r#"{"message":"No."}"#), None);
+        assert!(bare_body_problem("a", 403, r#"{"setup":{"secret":"X"}}"#).is_some());
+        assert!(bare_body_problem("a", 403, r#"{"message":"No.","codes":[]}"#).is_some());
+        assert!(bare_body_problem("a", 429, "").is_some());
+        assert_eq!(bare_body_problem("a", 429, r#"{"message":"Wait."}"#), None);
+        assert!(bare_body_problem("a", 303, "x").is_some());
+        assert_eq!(bare_body_problem("a", 302, ""), None);
+    }
+
+    #[test]
+    fn submitted_secrets_are_collected_from_known_fields() {
+        let mut found = Vec::new();
+        submitted_secrets(
+            &serde_json::json!({"values": {"email": "a@b.c", "password": "Synthetic-1",
+                "code": "123456", "recovery_code": "", "remember": false}}),
+            &mut found,
+        );
+        assert_eq!(found, ["Synthetic-1", "123456"]);
+    }
+}

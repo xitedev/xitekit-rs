@@ -1,0 +1,127 @@
+{
+  "steps": [
+    {
+      "at": 0,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-4821",
+          "remember": true
+        }
+      },
+      "id": "login-remember",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-after-restart",
+      "method": "GET",
+      "restart": true,
+      "url": "/dashboard"
+    },
+    {
+      "at": 0,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-4821",
+          "remember": true
+        }
+      },
+      "id": "login-again",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-7390",
+          "password_confirmation": "Synthetic-Pass-7390",
+          "token": "synthetic-reset-token-5f2c9a71"
+        }
+      },
+      "id": "reset-password",
+      "method": "POST",
+      "url": "/_xk/auth/reset-password"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-after-reset",
+      "method": "GET",
+      "url": "/dashboard"
+    },
+    {
+      "at": 0,
+      "body": {
+        "values": {
+          "code": "568115",
+          "recovery_code": ""
+        }
+      },
+      "factor": {
+        "offset": 0,
+        "type": "totp"
+      },
+      "id": "code-on-old-challenge",
+      "method": "POST",
+      "url": "/_xk/auth/two-factor"
+    },
+    {
+      "at": 0,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-4821",
+          "remember": false
+        }
+      },
+      "id": "login-old-password",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "at": 30,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-7390",
+          "remember": true
+        }
+      },
+      "id": "login-new-password",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "at": 30,
+      "body": {
+        "values": {
+          "code": "580716",
+          "recovery_code": ""
+        }
+      },
+      "factor": {
+        "offset": 0,
+        "type": "totp"
+      },
+      "id": "code-accepted",
+      "method": "POST",
+      "url": "/_xk/auth/two-factor"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-after-second-restart",
+      "method": "GET",
+      "restart": true,
+      "url": "/dashboard"
+    }
+  ]
+}

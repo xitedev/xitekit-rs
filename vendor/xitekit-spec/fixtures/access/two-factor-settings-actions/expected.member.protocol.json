@@ -1,0 +1,93 @@
+{
+  "steps": [
+    {
+      "id": "settings-page",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "id": "enable-while-enabled",
+      "status": 403
+    },
+    {
+      "id": "disable-when-required",
+      "status": 403
+    },
+    {
+      "id": "codes-as-inertia",
+      "status": 400
+    },
+    {
+      "id": "codes-without-xitekit",
+      "status": 400
+    },
+    {
+      "body": {
+        "errors": {
+          "current_password": [
+            "The password is incorrect."
+          ]
+        }
+      },
+      "id": "codes-wrong-password",
+      "ignore": [
+        "/errors/current_password/0"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "recoveryCodes": [
+          "k7m2q-x9p4t",
+          "b3n8r-w5c2h",
+          "d4f6j-t8v3m",
+          "g2h5k-p9q7r",
+          "m8n3p-c4x6w",
+          "r5t7v-h2j8k",
+          "w9x4y-f3g6n",
+          "z2c8d-m5b7q"
+        ]
+      },
+      "id": "codes-regenerated",
+      "ignore": [
+        "/recoveryCodes"
+      ],
+      "schema": "auth.schema.json#/$defs/twoFactorResponse",
+      "status": 200
+    },
+    {
+      "id": "home",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "redirect": "/two-factor-challenge"
+      },
+      "id": "login-after-restart",
+      "schema": "auth.schema.json#/$defs/response",
+      "status": 200
+    },
+    {
+      "body": {
+        "errors": {
+          "recovery_code": [
+            "The code is not valid."
+          ]
+        }
+      },
+      "id": "old-recovery-code",
+      "ignore": [
+        "/errors/recovery_code/0"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "id": "home-after-old-code",
+      "location": "/login",
+      "status": 302
+    }
+  ]
+}

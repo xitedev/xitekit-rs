@@ -1,0 +1,50 @@
+{
+  "$v": 1,
+  "actors": [
+    "member"
+  ],
+  "clock": "2026-12-06T12:00:00Z",
+  "contract": [
+    "8.6"
+  ],
+  "description": "input.json auth.throttle allows 10 failed codes per actor within 900 seconds. Three logins open three challenges, each below its own cap of 5, with 4 + 4 + 2 wrong codes. A valid code is then refused: 429 to a JSON client (Retry-After not pinned: it SHOULD lengthen on repeated lockouts), and a login while locked still opens a challenge, so the lock never confirms a password. An Inertia submit gets 303 back to the challenge page without Retry-After, and the next visit carries the message under email. After the window, a new login and a valid code sign in (D76 item 2, D26, D27).",
+  "id": "access/two-factor-throttle",
+  "kind": "scenario",
+  "leaks": [
+    {
+      "actors": [
+        "member"
+      ],
+      "reason": "D76 item 2: the challenge and the answers before sign-in show nothing about the account",
+      "steps": [
+        "login",
+        "wrong-first-1",
+        "wrong-first-2",
+        "wrong-first-3",
+        "wrong-first-4",
+        "login-second",
+        "wrong-second-1",
+        "wrong-second-2",
+        "wrong-second-3",
+        "wrong-second-4",
+        "login-third",
+        "wrong-third-1",
+        "wrong-third-2",
+        "valid-throttled",
+        "login-while-locked",
+        "valid-throttled-again",
+        "inertia-throttled",
+        "challenge-page-throttled",
+        "login-after-window",
+        "valid-after-window"
+      ],
+      "values": [
+        "Member User",
+        "member@example.com"
+      ]
+    }
+  ],
+  "session": "guest",
+  "subject": "auth",
+  "title": "Ten failed codes lock every second-factor check of the actor for the window, across challenges"
+}

@@ -32,6 +32,8 @@ use laravel::inertia::{AssertablePage, PageObject};
 use laravel::testing::{TestRequest, TestResponse};
 use serde_json::Value;
 
+pub mod cases;
+
 /// `assert_xitekit()` on laravel-rust's [`TestResponse`].
 pub trait AssertXitekit {
     /// Assert that the response is a xitekit page: an Inertia page (the JSON of an Inertia

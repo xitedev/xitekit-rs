@@ -1,0 +1,118 @@
+{
+  "steps": [
+    {
+      "at": 0,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-4821",
+          "remember": false
+        }
+      },
+      "id": "login",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "at": 301,
+      "body": {
+        "values": {
+          "code": "752757",
+          "recovery_code": ""
+        }
+      },
+      "factor": {
+        "offset": 0,
+        "type": "totp"
+      },
+      "id": "code-late",
+      "method": "POST",
+      "url": "/_xk/auth/two-factor"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "challenge-page-late",
+      "method": "GET",
+      "url": "/two-factor-challenge"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-after-expiry",
+      "method": "GET",
+      "url": "/dashboard"
+    },
+    {
+      "at": 400,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-4821",
+          "remember": false
+        }
+      },
+      "id": "login-again",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "at": 701,
+      "body": {
+        "values": {
+          "code": "428578",
+          "recovery_code": ""
+        }
+      },
+      "factor": {
+        "offset": 0,
+        "type": "totp"
+      },
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "inertia-late",
+      "method": "POST",
+      "url": "/_xk/auth/two-factor"
+    },
+    {
+      "at": 800,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-4821",
+          "remember": false
+        }
+      },
+      "id": "login-third",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "at": 1099,
+      "body": {
+        "values": {
+          "code": "218542",
+          "recovery_code": ""
+        }
+      },
+      "factor": {
+        "offset": 0,
+        "type": "totp"
+      },
+      "id": "code-in-time",
+      "method": "POST",
+      "url": "/_xk/auth/two-factor"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-signed-in",
+      "method": "GET",
+      "url": "/dashboard"
+    }
+  ]
+}
