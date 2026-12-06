@@ -43,6 +43,8 @@
 //!   history after sign-out); [`render`] encrypts pages in the history (XIT-154).
 //! - [`WithoutRememberTokens`] lets users without a remember token log out
 //!   (`docs/laravel-rust-gaps.md`, gap 14).
+//! - `options::ModelOptions` (feature `model-options`): a scoped options source over a table
+//!   for `async_select` fields and async filters (XIT-162).
 //! - `spatie` (features `spatie-*`): bridges to spatie's Rust packages, such as
 //!   `spatie::permission::PermissionSet` (feature `spatie-permission`) and
 //!   `spatie::media::MediaField` (feature `spatie-media`), `spatie::translatable`
@@ -88,6 +90,8 @@ use serde_json::Value;
 mod answer;
 mod button;
 mod locked;
+#[cfg(feature = "model-options")]
+pub mod options;
 mod parent;
 mod protocol;
 mod remember;

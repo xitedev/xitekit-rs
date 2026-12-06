@@ -438,6 +438,93 @@ fn comparable_headers(response: &TestResponse) -> Vec<(String, String)> {
     headers
 }
 
+/// Assert that `source` serves the `async_select` field `field` (feature `model-options`): the
+/// source is well formed ([`ModelOptions::problem`](crate::options::ModelOptions::problem)),
+/// follows the field's `search` exactly (unless it uses `search_with`), and reads exactly the
+/// field's `dependsOn` names.
+///
+/// # Panics
+///
+/// On the first mismatch, naming it.
+#[cfg(feature = "model-options")]
+#[track_caller]
+pub fn assert_field_source(field: &xitekit_core::Field, source: &crate::options::ModelOptions) {
+    if let Some(problem) = source.problem() {
+        panic!(
+            "the options source of `{}` is broken: {problem}",
+            field.name
+        );
+    }
+    assert_eq!(
+        field.field_type,
+        xitekit_core::FieldType::AsyncSelect,
+        "`{}` is not an `async_select` field",
+        field.name
+    );
+    if source.has_custom_search() {
+        // `search_with` replaces the column match; `enabled` and `minLength` still come from
+        // the source's spec and must agree with the field's.
+        let gate = |spec: Option<&xitekit_core::SearchSpec>| {
+            spec.map(|spec| (spec.enabled, spec.min_length.unwrap_or(0)))
+        };
+        assert_eq!(
+            gate(field.search.as_ref()),
+            gate(source.search_declaration()),
+            "the options source of `{}` gates its custom search differently from the field's `search` (`enabled`, `minLength`)",
+            field.name
+        );
+    } else {
+        assert_eq!(
+            field.search.as_ref(),
+            source.search_declaration(),
+            "the options source of `{}` does not follow the field's `search`",
+            field.name
+        );
+    }
+    let mut declared: Vec<&str> = field
+        .depends_on
+        .iter()
+        .flatten()
+        .map(String::as_str)
+        .collect();
+    let mut read = source.dependency_names();
+    declared.sort_unstable();
+    read.sort_unstable();
+    assert_eq!(
+        declared, read,
+        "the options source of `{}` reads other `dependsOn` values than the field declares",
+        field.name
+    );
+}
+
+/// Assert that `source` can serve an async filter (feature `model-options`): it is well formed
+/// and depends on no field (a filter sends no `values[name]`).
+///
+/// # Panics
+///
+/// On the first mismatch, naming it.
+#[cfg(feature = "model-options")]
+#[track_caller]
+pub fn assert_filter_source(filter: &xitekit_core::Filter, source: &crate::options::ModelOptions) {
+    if let Some(problem) = source.problem() {
+        panic!(
+            "the options source of filter `{}` is broken: {problem}",
+            filter.name
+        );
+    }
+    assert_eq!(
+        filter.filter_type,
+        xitekit_core::FilterType::AsyncSelect,
+        "filter `{}` is not an `async_select` filter",
+        filter.name
+    );
+    assert!(
+        source.dependency_names().is_empty(),
+        "the options source of filter `{}` depends on fields, which a filter cannot send",
+        filter.name
+    );
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
