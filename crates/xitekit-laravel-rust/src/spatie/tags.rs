@@ -42,11 +42,15 @@ use spatie_tags::{Tag, TagModel, Taggable, Tags};
 use xitekit_core::{Field, MAX_STRING_LIST_ITEM, Reached};
 
 /// Which existing tags [`TagsField::suggestions`] may offer an actor (XIT-158).
-#[derive(Debug, Clone, Copy, Default)]
+///
+/// Suggestions are only one way a tag namespace shows its contents: [`TagsField::save`] matches
+/// a typed name or slug against every tag of the namespace, and [`TagsField::value`] then shows
+/// the stored spelling. A namespace several tenants write into is therefore an oracle even
+/// without suggestions: give each tenant its own namespace (`of_type("tenant-7:topics")`).
+#[derive(Debug, Default)]
 #[non_exhaustive]
 pub enum TagScope<'s, T: TagModel = Tag> {
-    /// No suggestions: the default, and the only safe choice for a namespace that several
-    /// tenants write into.
+    /// No suggestions: the default.
     #[default]
     None,
     /// Every tag of the namespace: only for a namespace the actor may read whole, such as a
@@ -54,8 +58,17 @@ pub enum TagScope<'s, T: TagModel = Tag> {
     /// (`of_type("tenant-7:topics")`).
     Namespace,
     /// The namespace's tags attached to these records, each reached through the actor's scope.
+    /// One query per record: pass a bounded list.
     AttachedTo(&'s [Reached<Taggable<'s, T>>]),
 }
+
+impl<T: TagModel> Clone for TagScope<'_, T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<T: TagModel> Copy for TagScope<'_, T> {}
 
 /// A `tags` field over one spatie tag namespace in one locale.
 #[derive(Debug, Clone, Copy)]

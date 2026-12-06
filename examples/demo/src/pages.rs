@@ -788,6 +788,21 @@ pub async fn load_new_item(
     for (name, text) in fill {
         form.values.insert(name, text.into());
     }
+    // A filled brand id is client input: its label comes only through the brands scope, so an
+    // id outside it shows no label (XIT-158).
+    let brand = match load.fill_for(&form).get("brand_id") {
+        Some(xitekit_core::FillValue::One(id)) => id.parse::<i64>().ok(),
+        _ => None,
+    };
+    if let Some(brand) = brand {
+        let labels = xitekit_laravel_rust::selected(&Brands, &brand.into()).await?;
+        form.values.insert("brand_id".into(), brand.into());
+        for field in &mut form.fields {
+            if field.name == "brand_id" {
+                *field = field.clone().selected(labels.clone());
+            }
+        }
+    }
     Ok(xitekit_laravel_rust::form_answer(&form))
 }
 

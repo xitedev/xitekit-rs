@@ -94,9 +94,12 @@ The adapter test `a_uniqueness_rule_scoped_to_the_team_is_no_oracle` shows the s
 another team's number answers exactly as a free one.
 
 Uploads: a token is bound to actor, login session, form and field, not to a record (the upload
-call comes before the save names one). What keeps a save from touching another record's media
-is the owner: `MediaField` takes only a reached record, and kept ids come only from the field's
-`existing`, which is built for that owner.
+call comes before the save names one), so `Uploads::consume` takes no scope: this is a
+deliberate deviation from the RS-17 brief. Another actor's token gets the one refusal every
+unresolvable token gets (`tests/upload.rs`: `every_unresolvable_token_gets_the_same_refusal`
+and the bindings test). What keeps a save from touching another record's media is the owner:
+`MediaField` takes only a reached record, and kept ids come only from the field's `existing`,
+built for that owner; another owner's media id is a `422` (`tests/spatie_media.rs`).
 
 ### Commands and selections
 
@@ -117,6 +120,7 @@ is the owner: `MediaField` takes only a reached record, and kept ids come only f
 | `Uploads::sent`, `consume` | tokens, kept ids | none | token store; kept ids from the field's `existing` | tokens of another actor, session, form or field do not resolve; kept ids only from `existing`, which the handler builds for the reached record |
 | `spatie::media::MediaField::existing`, `save` | none (owner from the handler) | media URLs | `MediaField::new` takes a `Reached<&ModelRef>` | the owner went through the actor's scope; `save` detaches only the owner's media |
 | `spatie::tags::TagsField::suggestions` | none | tag names of a type | `TagScope` | `TagScope::None` (default) offers nothing; `Namespace` only for a namespace the actor may read whole (one per tenant); `AttachedTo` the tags of reached records |
+| `spatie::tags::TagsField::value`, `save` | typed names (save) | the record's tag names | the handler's `Taggable`; the namespace | take the `Taggable` of a reached record; `save` matches a typed name or slug against the whole namespace, so a namespace several tenants write into is an oracle: one namespace per tenant is the only isolation |
 
 ### Other
 

@@ -1005,7 +1005,8 @@ body); selections drop it silently; runs leave it out, never count it `failed`. 
 the key rule never reach the scope. `NoRecords` is the scope of a form that only creates.
 This is a guard by convention: a scope that reaches everything still type-checks, so keep one
 scope per resource. `docs/security.md` lists what is not type-enforced yet (the framework's
-`Params`, breadcrumb definitions, parent callbacks, upload kept ids).
+`Params`, breadcrumb definitions, parent callbacks, upload kept ids, the `pub selected` field of
+`Field`, and handlers that answer options without `options_answer`).
 
 Option lists and selected labels go through one `OptionsScope` (`options_answer`,
 `selected`); tag suggestions through a `TagScope`; media through a reached owner. What stays the

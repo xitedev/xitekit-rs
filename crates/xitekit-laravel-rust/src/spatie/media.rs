@@ -20,13 +20,28 @@
 //! #     values: &serde_json::Map<String, serde_json::Value>,
 //! #     library: &spatie_medialibrary::MediaLibrary) -> laravel::Result<()> {
 //! use spatie_medialibrary::ModelRef;
-//! use xitekit_core::NoRecords;
+//! use xitekit_core::{Key, Scope};
 //! use xitekit_laravel_rust::Uploads;
 //! use xitekit_laravel_rust::spatie::media::MediaField;
 //!
-//! // The record reached through the actor's scope (here a scope that reaches nothing).
-//! let article = xitekit_laravel_rust::reach_param(request, "id", &NoRecords).await?;
-//! let owner = article.map(|()| ModelRef::new("App\\Models\\Article", 7));
+//! struct Article { id: i64 }
+//!
+//! /// The articles of the actor's team.
+//! struct TeamArticles { team: i64 }
+//!
+//! impl Scope for TeamArticles {
+//!     type Record = Article;
+//!     type Error = laravel::Error;
+//!     async fn reach(&self, key: &Key) -> laravel::Result<Option<Article>> {
+//!         // SELECT id FROM articles WHERE id = ? AND team_id = ?
+//!         # let _ = (key, self.team);
+//!         Ok(None)
+//!     }
+//! }
+//!
+//! // The record reached through the actor's scope, and its media owner derived from it.
+//! let article = xitekit_laravel_rust::reach_param(request, "id", &TeamArticles { team: 3 }).await?;
+//! let owner = article.map(|article| ModelRef::new("App\\Models\\Article", article.id));
 //! let photos = MediaField::new(library, owner.as_ref(), "photos").thumbnail("thumb");
 //! let uploads = Uploads::new("42");
 //! let files = uploads

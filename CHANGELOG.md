@@ -19,8 +19,14 @@
 
 Migration: implement an `OptionsScope` per option source, answer options with
 `options_answer(&scope, &query)`, build labels with `selected(&scope, &value)`; choose a
-`TagScope` for each tag field; reach the media owner through the resource's `Scope` and pass
-`owner.as_ref()`.
+`TagScope` for each tag field (`TagScope` is `#[non_exhaustive]`), and give each tenant its own
+tag namespace; reach the media owner through the resource's `Scope` and pass `owner.as_ref()`.
+`selected` matches values exactly as JSON: convert a stored `"10"` to `10` when the option
+values are integers, or it shows no label.
+
+Not done as the brief wrote it: `Uploads::consume` takes no scope, because a token is bound to
+actor, login session, form and field before any record is named; the media owner is the
+record check (`docs/security.md`).
 
 ### Added: data scoping, part 1 (XIT-158)
 

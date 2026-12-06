@@ -753,6 +753,7 @@ async fn options_and_labels_come_only_from_the_actors_options_scope() {
     denied.assert_status(200);
     assert_no_leak(&denied, &[B_BRAND_NAME]);
     let unknown = load(99).await;
+    // Only `fields` (the labels) is compared: `values` echoes the client's own fill.
     assert_eq!(
         denied.json()["fields"],
         unknown.json()["fields"],

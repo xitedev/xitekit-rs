@@ -23,8 +23,9 @@ fn owner() -> ModelRef {
     ModelRef::new(OWNER, 1)
 }
 
-/// The test's scope: it reaches the one owner it holds (an application reaches the record
-/// through the actor's scope).
+/// A fixture scope that reaches the one owner it holds for any key: these tests are about
+/// media, not scoping. An application reaches the record through the actor's scope, keyed
+/// and filtered in the query.
 struct Owner<'a>(&'a ModelRef);
 
 impl<'a> xitekit_core::Scope for Owner<'a> {
