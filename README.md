@@ -692,6 +692,32 @@ breadcrumbs and back link with `Page::chrome(PageChrome::new().breadcrumbs([..])
 `render` sends it as the page prop `xk.page`, which Inertia merges into the shared `xk`
 (replacing a shared `xk.page`), and a page with its own `xk` (`Page::shared`) carries it there.
 
+#### Breadcrumbs registry (XIT-155)
+
+`xitekit_core::Breadcrumbs` mirrors PHP's `tabuna/breadcrumbs`: define named trails once
+(keep the registry in the container), each pushing its crumbs after its parent's, then build a
+page's trail in the handler.
+
+| `tabuna/breadcrumbs` | xitekit-rs |
+| --- | --- |
+| `Breadcrumbs::for('post', fn (Trail $trail, Post $post) => ...)` | `breadcrumbs.define("post", \|trail, post: &Post\| { ...; })` |
+| `fn (Trail $trail, $user, $post)` | `\|trail, (user, post): &(User, Post)\| { .. }` (owned, `'static`) |
+| `$trail->parent('blog')->push('Post', route(..))` | `trail.parent("blog", &()).push("Post", href)` |
+| `$trail->push('Edit')` | `trail.push_title("Edit")` |
+| `Breadcrumbs::has('post')` / `generate('post', $post)` | `has("post")` / `generate("post", &post)` |
+| `Breadcrumbs::current()` | `xitekit_laravel_rust::current_breadcrumbs(&breadcrumbs, &request)`: the definition named after the route's URI pattern (`"/tags/{tag}"`, group prefix included) |
+| route parameters by name | `\|trail, params: &RouteParams\|`: `get(name)` for titles, `segment(name)` for links |
+
+`trail(name, &params)` (and `chrome(..)`, a `PageChrome`) unlinks the last crumb, the current
+page. Parameters are typed and must match exactly (`&5_i64`, not `&5`); a call with another
+type, an undefined name, a chain deeper than `MAX_BREADCRUMB_DEPTH` (32 definitions; loops
+stop there, and a definition may be its own parent for nested categories), more than
+`MAX_BREADCRUMBS` (64) crumbs or `MAX_BREADCRUMB_CALLS` (256) calls, a blank title, one with a
+control character or over 4000 characters, or an `href` that is not a same-origin `localHref`
+is a `BreadcrumbError` (`?` turns it into a server error). Route parameter values are
+untrusted: `RouteParams::segment` percent-encodes one, and refuses a `/`, `\` or dot segment,
+which no `localHref` carries; push the crumb without a link then. Defining a name twice panics.
+
 ### Saves and commands
 
 `save_answer(&request, SaveResponse)` answers a successful save of a page form without a

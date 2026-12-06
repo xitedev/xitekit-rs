@@ -85,7 +85,8 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-11 | Adapter feature `spatie-media`: `file` / `media_gallery` values and D69 uploads into `spatie-laravel-medialibrary` | P1 | RS-10 | Done (XIT-131) |
 | RS-12 | Adapter features `spatie-translatable` and `spatie-tags` | P2 | RS-10 | Done (XIT-133, XIT-134; sluggable needs no bridge) |
 | RS-13 | Repin 0.6.0-alpha.2: D70 live validation with `key`, D71 translatable values per type | P1 | Spec 0.6.0-alpha.2 (XIT-138) | Done (XIT-141) |
-| RS-14 | Secure builder defaults: secrets never in props, history encryption, security headers | P0 | None (renderer side done in vue XIT-150) | In progress (XIT-154) |
+| RS-14 | Secure builder defaults: secrets never in props, history encryption, security headers | P0 | None (renderer side done in vue XIT-150) | Done (XIT-154) |
+| RS-15 | Breadcrumbs registry in the style of PHP `tabuna/breadcrumbs` | P1 | None | Done (XIT-155) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.
 
@@ -460,7 +461,7 @@ under `<name>`, type from the content, `accept`, `maxSize`, pending cap, random 
 
 - **Priority:** P0. **Dependencies:** none; the renderer audit is vue XIT-150 (its README
   "Security model" lists the server duties this task makes the default).
-- **Status:** In progress (XIT-154).
+- **Status:** Done (XIT-154, rs #27).
 
 ### Context
 
@@ -494,3 +495,46 @@ migrates onto xitekit gets them without extra work.
 - Tests: every refusal and its opt-out (`crates/xitekit-core/tests/secrets.rs`), headers and a
   fresh nonce per request, `clearHistory` after sign-out, `encryptHistory` on pages (demo).
 - Fable security review fixed or answered in the PR.
+
+## RS-15 — Breadcrumbs registry (XIT-155)
+
+- **Priority:** P1. **Dependencies:** none (output is the existing spec `Breadcrumb`, D68
+  `localHref`).
+- **Status:** Done (XIT-155).
+
+### Context
+
+Owner, 2026-12-06: breadcrumbs are required and standardized. PHP projects use
+`tabuna/breadcrumbs`; the Rust API should read the same, so migrating a project means
+translating definitions line by line.
+
+### Scope
+
+1. Core `Breadcrumbs`: `define(name, |trail, params: &P| ..)` (PHP `Breadcrumbs::for`), `has`,
+   `generate(name, &params)`; `Trail::parent(name, &params)`, `push(title, href)`,
+   `push_title(title)`; `trail` / `chrome` unlink the current page for `Page::chrome` and the
+   page builders' `breadcrumbs(..)`.
+2. Typed parameters (`P: Any`, downcast; a wrong type is an error, not a panic);
+   `RouteParams` for route-bound definitions, adapter `route_params(&request)`.
+3. Errors: undefined name, wrong parameter type, depth over `MAX_BREADCRUMB_DEPTH` (loops end
+   there; a definition may be its own parent with other parameters, as nested categories), an
+   empty title, an `href` that is not a same-origin `localHref`. Defining a name twice panics.
+4. Demo: registry in the container, items table and item detail pages use it. README, CHANGELOG.
+
+### Security
+
+- Every `href` is checked as a `localHref` when the trail is built: no external, `javascript:`,
+  protocol-relative or dot-segment link reaches a page.
+- Parameters come from the handler (records it already loaded and authorized), so a crumb
+  never names a record the actor may not see; `RouteParams` values are untrusted input.
+- Work per request is bounded: depth (`MAX_BREADCRUMB_DEPTH`), crumbs (`MAX_BREADCRUMBS`) and
+  definition calls (`MAX_BREADCRUMB_CALLS`); titles have no control characters and at most
+  4000 characters.
+- `RouteParams::segment` encodes a route value for a link and refuses `/`, `\` and dot
+  segments; `get` is for titles only.
+
+### `current()`
+
+laravel-rust 0.2 routes have no names, so the adapter's `current_breadcrumbs(&breadcrumbs,
+&request)` takes the definition named after the matched route's URI pattern and passes
+`route_params`. Handlers may still name the definition themselves.

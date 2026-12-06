@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Added: breadcrumbs registry (XIT-155)
+
+- `Breadcrumbs` (`define`, `has`, `generate`, `trail`, `chrome`), `Trail` (`parent`, `push`,
+  `push_title`, `crumbs`), `RouteParams` (`get`, `segment`), `BreadcrumbError`, limits
+  `MAX_BREADCRUMB_DEPTH`, `MAX_BREADCRUMBS`, `MAX_BREADCRUMB_CALLS`, `MAX_BREADCRUMB_TITLE`, in
+  the style of PHP `tabuna/breadcrumbs`; links checked as `localHref` when the trail is built.
+- Adapter: `route_params(&request)` and `current_breadcrumbs(&breadcrumbs, &request)` (the
+  definition named after the route's URI pattern).
+- Demo: the registry in the container; the items table and item detail pages use it.
+
 ### Security: secure builder defaults (XIT-154)
 
 #### Added

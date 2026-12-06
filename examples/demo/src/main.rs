@@ -230,6 +230,7 @@ fn app_with(options: Option<DemoOptions>) -> laravel::foundation::ApplicationBui
     Application::configure()
         .with_services(move |app| {
             app.instance(DemoUsers::default());
+            app.instance(pages::breadcrumbs());
             app.instance(options.unwrap_or_else(DemoOptions::from_env));
         })
         .with_auth(|auth, _| {
