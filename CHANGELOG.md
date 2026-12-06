@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### Added: idle-session window (XIT-184, RS-23, D78 item 7)
+
+- `IdleTimeout::new(window)` (`.login_page(..)`, `.keep_remember_me()`): `web` group middleware
+  that keeps a last-activity mark (`IDLE_SESSION_KEY`) in the session, moved by every active
+  request of a signed-in session, and signs the session out once it is older than the window:
+  `401` `errorBody` for plain-JSON calls, the `signed_out` full load for Inertia visits, a
+  redirect for documents. Only this session ends; remember-me cookies are removed unless kept.
+- `Passive` route middleware: requests behind it never move the mark and cannot start one
+  (a remember-me sign-in on a passive request gets `401`). `chart_answer` answers are passive
+  already, so a refreshed chart never extends the idle window (gap 19 worked around).
+- `docs/laravel-rust-gaps.md` gap 19: upstream request (not filed) for a route opt-out of the
+  session write-back and a public `USER_ID_KEY`.
+
 ### Added: detail page blocks (XIT-169, D77)
 
 - `Detail::block(..)` / `blocks(..)`: the D77 layout, typed blocks in display order on the

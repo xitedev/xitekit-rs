@@ -64,11 +64,12 @@ itself (`WHERE id = ? AND team_id = ?`), never by loading the record and compari
 | Lazy table widget, `table_widget_query(_sorted)` | widget query | rows and cells | application | as page tables; pinned sort cannot be overridden by the client |
 | History widget (D72), `widget_query` | widget state in the page URL | rows | application | `widget_query::read` is injection-safe; ids never collide with page keys |
 | Stats, lazy stats (D56) | route of the widget URL | one value | application; `reach_param` for a record's stat | the URL is not a grant: check the ability again |
-| Charts (D78), `ChartData`, `chart_answer` | route of the chart URL (lazy, refreshed) | labels and figures | application: aggregates come in already scoped; `ChartData` never queries | the URL is not a grant: check ability and scope on every request, refreshes included; gated charts are absent; colors are tokens, labels plain text, figures exact; `chart_answer` caches privately per actor |
+| Charts (D78), `ChartData`, `chart_answer` | route of the chart URL (lazy, refreshed) | labels and figures | application: aggregates come in already scoped; `ChartData` never queries | the URL is not a grant: check ability and scope on every request, refreshes included; gated charts are absent; colors are tokens, labels plain text, figures exact; `chart_answer` caches privately per actor and is passive: it never extends the idle window of `IdleTimeout` (D78 item 7) |
 | Detail page (D54) | route key | items, commands, widgets | `reach_param(&request, "id", &scope)` | `404` outside the scope; items gated, secret names refused |
 | Detail button, `detail_button_request` | route key, `return` | `buttonResponse` | `reach_param` before building the detail | `404` outside the scope; `return` kept only for the page's own path |
 | Breadcrumbs, `current_breadcrumbs` | route parameters | crumb titles | the definition | definitions get raw route values: build the trail from the reached record (`trail(name, &record)`), or reach it in the definition, never look a title up by the raw parameter |
 | Shared props, `share` | none | user, toasts | application | typed `SharedProps`; put only the actor's own data there |
+| Idle window, `IdleTimeout`, `Passive` | any request of a signed-in session | none | the application picks the window and marks its timer-driven routes `Passive` | a last-activity mark in the session moved only by active requests; past the window the session is invalidated before the route runs (`401` JSON, login full load for Inertia, redirect for documents) and remember-me cookies removed; a passive request never moves or starts the mark |
 
 ### Options and selected labels
 

@@ -1,0 +1,338 @@
+//! The idle-session window (D78 item 7, RS-23): `IdleTimeout` and `Passive` against
+//! laravel-rust 0.2's session guard, with remember-me and the three client classes.
+
+use std::time::Duration;
+
+use laravel::Application;
+use laravel::auth::{Auth, Authenticatable, Authenticated, UserProvider};
+use laravel::hash::PasswordHash;
+use laravel::http::{Json, Request, Response};
+use laravel::inertia::{self, Props, RootPage};
+use laravel::routing::Router;
+use laravel::testing::{MakesHttpRequests, TestRequest, TestResponse};
+use laravel::view::Html;
+use serde_json::{Value, json};
+use xitekit_core::{ChartData, ChartKind, ChartWidgetResponse, SharedProps};
+use xitekit_laravel_rust::testing::inertia_visit;
+use xitekit_laravel_rust::{IDLE_SESSION_KEY, IdleTimeout, Passive};
+
+const IDLE: Duration = Duration::from_secs(10 * 60);
+
+#[derive(Clone)]
+struct User {
+    id: i64,
+    token: Option<String>,
+}
+
+impl Authenticatable for User {
+    type Id = i64;
+
+    fn auth_id(&self) -> i64 {
+        self.id
+    }
+
+    fn auth_password(&self) -> Option<&PasswordHash> {
+        None
+    }
+
+    fn remember_token(&self) -> Option<&str> {
+        self.token.as_deref()
+    }
+}
+
+/// User 1, whose remember token is stored, so a remember-me cookie signs the user in again.
+#[derive(Default)]
+struct Users(std::sync::Mutex<Option<String>>);
+
+impl UserProvider for Users {
+    type User = User;
+
+    async fn find(&self, id: &i64) -> laravel::Result<Option<User>> {
+        let token = self.0.lock().unwrap().clone();
+        Ok((*id == 1).then_some(User { id: 1, token }))
+    }
+
+    async fn find_for_login(&self, _login: &str) -> laravel::Result<Option<User>> {
+        Ok(None)
+    }
+
+    async fn update_password(&self, _user: &User, _password: &PasswordHash) -> laravel::Result<()> {
+        Ok(())
+    }
+
+    async fn update_remember_token(&self, _user: &User, token: &str) -> laravel::Result<()> {
+        *self.0.lock().unwrap() = Some(token.to_owned());
+        Ok(())
+    }
+}
+
+struct Shares;
+
+impl inertia::Middleware for Shares {
+    async fn share(&self, _request: &Request) -> laravel::Result<Props> {
+        Ok(xitekit_laravel_rust::share(&SharedProps::guest("en")))
+    }
+
+    fn root_view(&self, page: &RootPage<'_>) -> laravel::Result<Html> {
+        Ok(Html::raw(page.body().into_string()))
+    }
+}
+
+async fn log_in(auth: Auth<User>, request: Request) -> laravel::Result<Json<Value>> {
+    let remember = request.uri().query() == Some("remember=1");
+    auth.login(&User { id: 1, token: None })
+        .remember(remember)
+        .await?;
+    Ok(Json(json!({"ok": true})))
+}
+
+async fn me(Authenticated(user): Authenticated<User>) -> Json<Value> {
+    Json(json!({"id": user.id}))
+}
+
+async fn chart(Authenticated(_user): Authenticated<User>) -> laravel::Result<Response> {
+    let answer = ChartWidgetResponse::new(
+        ChartKind::Bar,
+        ChartData::categories(["a"]).values("hits", "Hits", [7]),
+    );
+    xitekit_laravel_rust::chart_answer(&answer, Duration::from_secs(60))
+}
+
+fn routes(route: &mut Router) {
+    route.post("/login", log_in);
+    // A sign-in on a passive route: the session has a user and no mark yet.
+    route.post("/login-passive", log_in).middleware(Passive);
+    route
+        .middleware(laravel::auth::Authenticate)
+        .group(|route| {
+            route.get("/me", me);
+            route.get("/chart", chart);
+            route.get("/poll", me).middleware(Passive);
+            route.get(
+                "/mark",
+                async |request: Request| -> laravel::Result<Json<Value>> {
+                    let mark = request.session()?.get::<i64>(IDLE_SESSION_KEY);
+                    Ok(Json(json!({"mark": mark})))
+                },
+            );
+        });
+}
+
+fn app(idle: IdleTimeout) -> Application {
+    Application::configure()
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_envs([("APP_DEBUG", "false")])
+        .with_services(|app| {
+            app.instance(Users::default());
+        })
+        .with_auth(|auth, _| {
+            auth.session::<Users>();
+        })
+        .with_middleware(move |middleware, _| {
+            middleware.web(|web| {
+                web.append(inertia::middleware(Shares));
+                web.append(idle);
+            });
+        })
+        .with_routing(|routing, _| {
+            routing.web(routes);
+        })
+        .create()
+}
+
+/// A browser: every request carries the cookies every earlier response set, in order.
+#[derive(Default)]
+struct Browser {
+    history: Vec<TestResponse>,
+}
+
+impl Browser {
+    async fn send(&mut self, request: TestRequest) -> &TestResponse {
+        let request = self.history.iter().fold(request, |request, earlier| {
+            request.with_cookies_from(earlier)
+        });
+        self.history.push(request.await);
+        self.history.last().expect("just pushed")
+    }
+}
+
+fn json_call(request: TestRequest) -> TestRequest {
+    request
+        .header("Accept", "application/json")
+        .header("X-Xitekit", "1")
+}
+
+fn minutes(count: u64) -> Duration {
+    Duration::from_secs(count * 60)
+}
+
+async fn signed_in(app: &Application, remember: bool) -> Browser {
+    let mut browser = Browser::default();
+    let uri = if remember {
+        "/login?remember=1"
+    } else {
+        "/login"
+    };
+    browser.send(json_call(app.post(uri))).await.assert_ok();
+    browser
+}
+
+fn assert_signed_out_json(response: &TestResponse) {
+    response
+        .assert_status(401)
+        .assert_exact_json(json!({"message": "Unauthenticated."}));
+    assert_eq!(response.headers()["cache-control"], "no-store, private");
+}
+
+#[laravel::test]
+async fn active_requests_keep_the_session_alive() {
+    let app = app(IdleTimeout::new(IDLE));
+    let mut browser = signed_in(&app, false).await;
+    for _ in 0..4 {
+        app.travel(minutes(9));
+        browser
+            .send(json_call(app.get("/me")))
+            .await
+            .assert_ok()
+            .assert_exact_json(json!({"id": 1}));
+    }
+}
+
+#[laravel::test]
+async fn chart_refreshes_do_not_extend_the_idle_window() {
+    let app = app(IdleTimeout::new(IDLE));
+    let mut browser = signed_in(&app, false).await;
+    let mark = browser.send(json_call(app.get("/mark"))).await.json()["mark"].clone();
+    for _ in 0..3 {
+        app.travel(minutes(3));
+        browser.send(json_call(app.get("/chart"))).await.assert_ok();
+    }
+    // The refreshes left the mark where the last active request put it (`/mark` reads it
+    // before its own activity moves it).
+    let after = browser.send(json_call(app.get("/mark"))).await.json()["mark"].clone();
+    assert!(after.is_i64());
+    assert_eq!(after, mark);
+    for _ in 0..3 {
+        app.travel(minutes(3));
+        browser.send(json_call(app.get("/chart"))).await.assert_ok();
+    }
+    app.travel(minutes(1));
+    // Ten minutes after the last active request: the refresh signs the session out, no data.
+    let refused = browser.send(json_call(app.get("/chart"))).await;
+    assert_signed_out_json(refused);
+    assert!(refused.text().find("hits").is_none());
+    // The session is gone for active requests too.
+    browser
+        .send(json_call(app.get("/me")))
+        .await
+        .assert_status(401);
+}
+
+#[laravel::test]
+async fn passive_routes_do_not_extend_the_idle_window() {
+    let app = app(IdleTimeout::new(IDLE));
+    let mut browser = signed_in(&app, false).await;
+    for _ in 0..4 {
+        app.travel(minutes(2));
+        browser.send(json_call(app.get("/poll"))).await.assert_ok();
+    }
+    app.travel(minutes(2));
+    assert_signed_out_json(browser.send(json_call(app.get("/poll"))).await);
+}
+
+#[laravel::test]
+async fn an_active_request_just_inside_the_window_passes() {
+    let app = app(IdleTimeout::new(IDLE));
+    let mut browser = signed_in(&app, false).await;
+    app.travel(IDLE - Duration::from_secs(1));
+    browser.send(json_call(app.get("/me"))).await.assert_ok();
+    app.travel(IDLE);
+    assert_signed_out_json(browser.send(json_call(app.get("/me"))).await);
+}
+
+#[laravel::test]
+async fn inertia_visits_and_documents_go_to_the_login_page() {
+    let app = app(IdleTimeout::new(IDLE).login_page("/sign-in"));
+    let mut browser = signed_in(&app, false).await;
+    app.travel(IDLE);
+    let visit = browser.send(inertia_visit(app.get("/me"), "")).await;
+    visit.assert_status(409);
+    assert_eq!(visit.headers()["x-inertia-location"], "/sign-in");
+    assert_eq!(visit.headers()["clear-site-data"], "\"cache\"");
+
+    let mut browser = signed_in(&app, false).await;
+    app.travel(IDLE);
+    let document = browser.send(app.get("/me")).await;
+    document.assert_redirect_to("/sign-in");
+}
+
+#[laravel::test]
+async fn an_idle_sign_out_drops_the_remember_me_cookie() {
+    let app = app(IdleTimeout::new(IDLE));
+    let mut browser = signed_in(&app, true).await;
+    assert!(browser.history[0].cookie("remember_web").is_some());
+    app.travel(IDLE);
+    let refused = browser.send(json_call(app.get("/chart"))).await;
+    assert_signed_out_json(refused);
+    let removed = refused
+        .headers()
+        .get_all("set-cookie")
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .any(|value| value.starts_with("remember_web=") && value.contains("Max-Age=0"));
+    assert!(removed, "the remember-me cookie is removed");
+    // The cookie no longer signs the browser in.
+    browser
+        .send(json_call(app.get("/me")))
+        .await
+        .assert_status(401);
+}
+
+#[laravel::test]
+async fn a_remember_me_sign_in_on_a_passive_request_gets_no_data() {
+    let app = app(IdleTimeout::new(IDLE).keep_remember_me());
+    let login = signed_in(&app, true).await;
+    let cookie = login.history[0]
+        .cookie("remember_web")
+        .expect("a remember cookie");
+    // A new browser session, as after the session cookie is gone: only the remember cookie.
+    let refresh = json_call(app.get("/chart"))
+        .cookie("remember_web", &cookie)
+        .await;
+    assert_signed_out_json(&refresh);
+    let poll = json_call(app.get("/poll"))
+        .cookie("remember_web", &cookie)
+        .await;
+    assert_signed_out_json(&poll);
+    // An active request may start the window.
+    json_call(app.get("/me"))
+        .cookie("remember_web", &cookie)
+        .await
+        .assert_ok()
+        .assert_exact_json(json!({"id": 1}));
+}
+
+#[laravel::test]
+async fn a_sign_in_on_a_passive_route_starts_no_window() {
+    let app = app(IdleTimeout::new(IDLE));
+    let mut browser = Browser::default();
+    assert_signed_out_json(browser.send(json_call(app.post("/login-passive"))).await);
+    browser
+        .send(json_call(app.get("/me")))
+        .await
+        .assert_status(401);
+}
+
+#[laravel::test]
+async fn guests_pass_untouched() {
+    let app = app(IdleTimeout::new(IDLE));
+    app.travel(IDLE * 3);
+    json_call(app.post("/login")).await.assert_ok();
+    json_call(app.get("/me")).await.assert_status(401);
+}
+
+#[test]
+#[should_panic(expected = "at least one second")]
+fn a_zero_window_is_refused() {
+    let _ = IdleTimeout::new(Duration::ZERO);
+}
