@@ -113,6 +113,19 @@ fn routes(route: &mut Router) {
             }
         },
     );
+    route.get(
+        "/_xk/form/root-only",
+        async |request: Request| -> laravel::Result<Json<Form>> {
+            let mut form = order_form(None);
+            issue_parent_handles(&request, &actor(&request), &mut form, None)?;
+            Ok(Json(form))
+        },
+    );
+    route.get("/upload", async || -> laravel::http::Response {
+        let mut response = laravel::http::IntoResponse::into_response("<svg/>");
+        xitekit_laravel_rust::untrusted_file(response.headers_mut());
+        response
+    });
     route.post(
         "/revoke",
         async |request: Request| -> laravel::Result<Json<Value>> {
@@ -343,4 +356,91 @@ async fn a_privately_cached_answer_varies_on_the_cookie() {
     let stat = json_get(&app, "/stat").await;
     assert_eq!(stat.header("cache-control"), Some("private, max-age=60"));
     assert_eq!(stat.header("vary"), Some("Cookie"));
+}
+
+async fn refused_for(
+    app: &Application,
+    uri: &str,
+    headers: &[(&str, &str)],
+    handle: &str,
+    from: &TestResponse,
+) -> TestResponse {
+    let mut request = json_get(app, uri)
+        .header("X-Xitekit-Parent", handle)
+        .with_cookies_from(from);
+    for (name, value) in headers {
+        request = request.header(name, *value);
+    }
+    request.await
+}
+
+/// Review S4: each refusal reason on its own, with a session whose secret is intact.
+#[laravel::test]
+async fn each_refusal_reason_is_refused_alone() {
+    let app = app();
+    let parent = json_get(&app, "/orders/12/edit").await;
+    let create = handles(&parent.json()).0.unwrap();
+    child_load(&app, &create, false, &parent).await.assert_ok();
+
+    let gone = refused_for(
+        &app,
+        "/_xk/form/customers",
+        &[("X-Gone", "1")],
+        &create,
+        &parent,
+    )
+    .await;
+    gone.assert_status(404);
+    let other_form = refused_for(&app, "/_xk/form/suppliers", &[], &create, &parent).await;
+    other_form.assert_status(404);
+    let other_actor = refused_for(
+        &app,
+        "/_xk/form/customers",
+        &[("X-Actor", "8")],
+        &create,
+        &parent,
+    )
+    .await;
+    other_actor.assert_status(404);
+    // None of them disturbed the session: the handle still resolves.
+    child_load(&app, &create, false, &parent).await.assert_ok();
+    for answer in [&gone, &other_form, &other_actor] {
+        assert_eq!(answer.text(), gone.text());
+    }
+}
+
+#[laravel::test]
+async fn a_refused_save_is_not_stored() {
+    let app = app();
+    let parent = json_get(&app, "/orders/create").await;
+    let answer = app
+        .post("/_xk/form/customers")
+        .header("Accept", "application/json")
+        .header("X-Xitekit", "1")
+        .header("X-Xitekit-Parent", "x".repeat(40))
+        .with_cookies_from(&parent)
+        .await;
+    answer.assert_status(422);
+    assert_eq!(answer.header("cache-control"), Some("no-store, private"));
+}
+
+/// Review S6: a child handler that builds its form as a root would reset the depth.
+#[laravel::test]
+async fn a_child_call_cannot_issue_root_handles() {
+    let app = app();
+    let parent = json_get(&app, "/orders/create").await;
+    let create = handles(&parent.json()).0.unwrap();
+    let answer = refused_for(&app, "/_xk/form/root-only", &[], &create, &parent).await;
+    answer.assert_status(500);
+}
+
+#[laravel::test]
+async fn an_untrusted_file_keeps_its_sandbox_policy() {
+    let app = app();
+    let file = app.get("/upload").await;
+    assert_eq!(
+        file.header("content-security-policy"),
+        Some("sandbox; default-src 'none'")
+    );
+    assert_eq!(file.header("x-content-type-options"), Some("nosniff"));
 }

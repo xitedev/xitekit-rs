@@ -265,3 +265,85 @@ fn namespaced_page_queries_pass_through() {
     let landing = xitekit_core::landing(&page, Some(&url));
     assert_eq!(landing.as_str(), url);
 }
+
+/// Review B1, S1: badges follow the menu as it is sent (a group with nothing to show is absent,
+/// an item's children count), and badges never serialize without `for_menu`.
+#[test]
+fn menu_badges_follow_the_sent_menu() {
+    let mut orders = MenuItem::new("orders", "Orders", "/admin/orders");
+    orders.children = Some(vec![
+        MenuItem::new("orders-open", "Open", "/admin/orders?open=1").into(),
+    ]);
+    let menu = Menu::new().entry(orders).entry(
+        MenuGroup::new("billing", "Billing")
+            .entry(MenuItem::new("invoices", "Invoices", "/admin/invoices").visible_if(false)),
+    );
+    let page = NotificationsPage::new(Vec::new(), 0)
+        .menu_badge("orders-open", Some(Badge::new("4")))
+        .menu_badge("billing", Some(Badge::new("3")))
+        .for_menu(&menu);
+    assert_eq!(
+        serde_json::to_value(&page).unwrap()["menuBadges"],
+        json!({"orders-open": {"text": "4"}})
+    );
+
+    let unlimited = NotificationsPage::new(Vec::new(), 0).menu_badge("orders", None);
+    assert!(serde_json::to_value(&unlimited).is_err());
+    let relimited = page.menu_badge("orders", None);
+    assert!(serde_json::to_value(&relimited).is_err());
+    assert!(serde_json::to_value(NotificationsPage::new(Vec::new(), 2)).is_ok());
+}
+
+/// Review S5: a source hidden by displayIf right now drops out of `fillFrom` when sent; read
+/// back, `visible: false` as a source is invalid (D73).
+#[test]
+fn an_invisible_source_is_dropped_when_sent() {
+    let mut region = Field::select("region", [SelectOption::new("eu", "EU")]);
+    region.visible = Some(false);
+    let form = Form::new("orders", "/_xk/form/orders")
+        .field(region)
+        .field(Field::number("quantity"))
+        .field(customer(
+            FormRef::new("customers")
+                .fill_from("region", "region")
+                .fill_from("quantity", "quantity"),
+        ));
+    let json = serde_json::to_value(&form).unwrap();
+    assert_eq!(
+        json["fields"][2]["create"]["fillFrom"],
+        json!({"quantity": "quantity"})
+    );
+
+    let mut read = json.clone();
+    read["fields"][2]["create"]["fillFrom"]["region"] = json!("region");
+    assert!(serde_json::from_value::<Form>(read).is_err());
+}
+
+#[test]
+fn widget_query_ignores_unusable_ids() {
+    let features = TableFeatures::new().sort().history();
+    let page = [("a[b[sort]", "x"), ("sort[sort]", "y")];
+    assert!(xitekit_core::widget_query::read("a[b", &features, &page).is_empty());
+    assert!(xitekit_core::widget_query::read("sort", &features, &page).is_empty());
+}
+
+/// Owner, 2026-12-06: only data the actor may see reaches the JSON. A form sends the values of
+/// its own sent fields only, never the rest of a model put into `values`.
+#[test]
+fn a_form_sends_only_the_values_of_its_fields() {
+    let mut password = Field::password("password");
+    password.confirmation = Some(true);
+    let form = Form::new("users", "/_xk/form/users")
+        .field(Field::text("name"))
+        .field(Field::text("email").visible_if(false))
+        .field(password)
+        .value("name", "Ann")
+        .value("email", "ann@example.test")
+        .value("internal_note", "VIP, owes 300")
+        .value("password_confirmation", "");
+    let json = serde_json::to_value(&form).unwrap();
+    assert_eq!(
+        json["values"],
+        json!({"name": "Ann", "password": "", "password_confirmation": ""})
+    );
+}

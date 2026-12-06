@@ -24,6 +24,12 @@
 
 use crate::TableFeatures;
 
+/// D72: a history widget's id is an identifier and never one of the bare table keys.
+fn usable_id(widget: &str) -> bool {
+    crate::is_identifier(widget)
+        && !matches!(widget, "filter" | "search" | "sort" | "page" | "strict")
+}
+
 /// The `features` flag that owns a bare table query key, if one does.
 fn feature_of(features: &TableFeatures, bare: &str) -> Option<bool> {
     let simple = |rest: &str| {
@@ -87,14 +93,15 @@ fn owned(
 
 /// The bare query the renderer sends on the lazy `url` of widget `widget`, read from the
 /// decoded page query `page` (D72 `read`): only well-formed keys of enabled features, in
-/// their order, duplicates and blank values included. Nothing without `history`.
+/// their order, duplicates and blank values included. Nothing without `history` or for an id
+/// that is not an identifier or is a bare table key.
 #[must_use]
 pub fn read<K: AsRef<str>, V: AsRef<str>>(
     widget: &str,
     features: &TableFeatures,
     page: &[(K, V)],
 ) -> Vec<(String, String)> {
-    if features.history != Some(true) {
+    if features.history != Some(true) || !usable_id(widget) {
         return Vec::new();
     }
     let prefix = format!("{widget}[");
@@ -125,7 +132,7 @@ pub fn read<K: AsRef<str>, V: AsRef<str>>(
 /// The page query after widget `widget` reached `state` (bare pairs; D72 `write`): every key
 /// of the widget's namespace is removed, every other key kept in its order, and the state
 /// appended under the namespace, only the keys of enabled features. `page` unchanged without
-/// `history`.
+/// `history` or for an id that is not an identifier or is a bare table key.
 #[must_use]
 pub fn write<K: AsRef<str>, V: AsRef<str>, SK: AsRef<str>, SV: AsRef<str>>(
     widget: &str,
@@ -133,7 +140,7 @@ pub fn write<K: AsRef<str>, V: AsRef<str>, SK: AsRef<str>, SV: AsRef<str>>(
     page: &[(K, V)],
     state: &[(SK, SV)],
 ) -> Vec<(String, String)> {
-    if features.history != Some(true) {
+    if features.history != Some(true) || !usable_id(widget) {
         return owned(page.iter().map(|(k, v)| (k, v)));
     }
     let prefix = format!("{widget}[");

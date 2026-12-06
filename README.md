@@ -938,6 +938,10 @@ Since spec 0.6.0-alpha.6 (D72–D75, XIT-156):
 - A `fillFrom` source is never a secret-looking field (D74), and a `fillFrom` child name never
   looks like a secret.
 
+- A form sends only the values of the fields it sends (an allowlist): a value under a name no
+  field has, such as the rest of a model put whole into `values`, is dropped. Table cells of
+  columns that are not sent are dropped the same way, and menu badges need `for_menu`.
+
 These checks run when a page is serialized, not when one is read. What stays the
 application's: authorization on every endpoint, a server-side session driver,
 `SESSION_ENCRYPT`, `Secure` / `HttpOnly` / `SameSite` cookies, and masks for every value an
@@ -991,8 +995,9 @@ built on the server.
 
 `NotificationsPage` is the answer of `GET /_xk/notifications`. `menu_badge(id, Some(badge))`
 sets a live badge and `menu_badge(id, None)` removes one; `for_menu(&menu)` keeps only the ids
-of entries the actor's menu (after its gates) shows, so an answer never names an entry the
-actor may not see. At most 200 badges.
+of entries the actor's menu shows as sent (gates applied, empty groups absent, nested items
+included), so an answer never names an entry the actor may not see. Badges that did not pass
+`for_menu` fail to serialize. At most 200 badges.
 
 ### Links
 

@@ -60,9 +60,9 @@ const NONCE_LENGTH: usize = 32;
 /// download with its own `Cache-Control`, a page meant to be framed). Each rule can be changed
 /// or switched off for the whole application with the builder methods. Two rules hold whatever
 /// the handler set (D73, D74): the answer to a call that carries `X-Xitekit-Parent` (a child
-/// form's call) is `no-store`, and a `private` answer cached with `max-age` (a lazy stat, D56)
-/// also gets `Vary: Cookie`, so a shared browser cache never serves one actor's figures to the
-/// next.
+/// form's call) is `no-store`, and an answer cached with `max-age` that is not `public` (a lazy
+/// stat, D56) also gets `Vary: Cookie`, so a shared browser cache never serves one actor's
+/// figures to the next.
 ///
 /// Add it as a **global** middleware, so answers that never reach a route group (a `400` from
 /// `RequireXitekitHeader`, a `404`) carry the headers too. The root view prints
@@ -162,11 +162,24 @@ impl SecurityHeaders {
         self
     }
 
-    /// Another `Referrer-Policy` (`no-referrer`, or at least `strict-origin-when-cross-origin`).
+    /// Another `Referrer-Policy`: `no-referrer`, `same-origin`, `strict-origin` or
+    /// `strict-origin-when-cross-origin` (D74: never weaker).
+    ///
+    /// # Panics
+    ///
+    /// On any other value, at start-up.
     #[must_use]
     #[track_caller]
     pub fn referrer_policy(mut self, value: impl Into<String>) -> Self {
-        self.referrer_policy = Some(checked(value.into()));
+        let value = value.into();
+        assert!(
+            matches!(
+                value.as_str(),
+                "no-referrer" | "same-origin" | "strict-origin" | "strict-origin-when-cross-origin"
+            ),
+            "SecurityHeaders: Referrer-Policy `{value}` is weaker than strict-origin-when-cross-origin"
+        );
+        self.referrer_policy = Some(value);
         self
     }
 
@@ -272,11 +285,21 @@ impl Middleware for SecurityHeaders {
                 HeaderValue::from_static("no-store, private"),
             );
         }
-        let cached_privately = headers
-            .get(laravel::http::header::CACHE_CONTROL)
-            .and_then(|value| value.to_str().ok())
-            .map(str::to_ascii_lowercase)
-            .is_some_and(|value| value.contains("private") && value.contains("max-age"));
+        // A browser cache may keep any answer with `max-age` that is not `no-store` or
+        // `public`; tie it to the session cookie.
+        let directives: Vec<String> = headers
+            .get_all(laravel::http::header::CACHE_CONTROL)
+            .iter()
+            .filter_map(|value| value.to_str().ok())
+            .flat_map(|value| value.split(','))
+            .map(|directive| directive.trim().to_ascii_lowercase())
+            .collect();
+        let has = |name: &str| {
+            directives
+                .iter()
+                .any(|directive| directive.split('=').next() == Some(name))
+        };
+        let cached_privately = has("max-age") && !has("no-store") && !has("public");
         let varies_on_cookie = headers
             .get_all(laravel::http::header::VARY)
             .iter()
@@ -406,6 +429,12 @@ mod tests {
     }
 
     #[test]
+    #[should_panic(expected = "weaker")]
+    fn a_weak_referrer_policy_is_refused() {
+        let _ = SecurityHeaders::new().referrer_policy("unsafe-url");
+    }
+
+    #[test]
     fn the_nonce_goes_into_the_policy() {
         let headers = SecurityHeaders::new().headers(Some("abc123"));
         let csp = header(&headers, "content-security-policy").unwrap();
@@ -455,7 +484,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "is not a valid header value")]
     fn an_invalid_value_panics_when_set() {
-        let _ = SecurityHeaders::new().referrer_policy("no-referrer\nx-injected: 1");
+        let _ = SecurityHeaders::new().permissions_policy("camera=()\nx-injected: 1");
     }
 
     #[test]

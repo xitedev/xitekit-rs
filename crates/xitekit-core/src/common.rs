@@ -1312,7 +1312,7 @@ pub struct FormRef {
     )]
     pub fill_from: Option<BTreeMap<String, String>>,
     /// D73: the handle of the child form opened from this ref. Only on the `create` and `edit`
-    /// refs of an `async_select` field. The adapter's `issue_parent_handle` makes one.
+    /// refs of an `async_select` field. The adapter's `issue_parent_handles` makes them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<ParentHandle>,
 }

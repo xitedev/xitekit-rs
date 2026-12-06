@@ -1570,18 +1570,24 @@ impl<'a> HiddenFields<'a> {
             rules.retain(|rule| self.sends_rule(rule));
         }
         // D73: a `fillFrom` source that is not sent is not named either.
-        for form_ref in [&mut field.create, &mut field.edit]
-            .into_iter()
-            .filter_map(|form_ref| form_ref.as_mut()?.as_mut())
-        {
-            if let Some(fill_from) = &mut form_ref.fill_from {
-                fill_from.retain(|_, source| self.sends(source));
-                if fill_from.is_empty() {
-                    form_ref.fill_from = None;
-                }
+        drop_fill_sources(&mut field, |source| !self.sends(source));
+        field
+    }
+}
+
+/// Remove the `fillFrom` entries of `field`'s `create` / `edit` refs whose source `drop` names,
+/// and a `fillFrom` left empty.
+pub(crate) fn drop_fill_sources(field: &mut Field, drop: impl Fn(&str) -> bool) {
+    for form_ref in [&mut field.create, &mut field.edit]
+        .into_iter()
+        .filter_map(|form_ref| form_ref.as_mut()?.as_mut())
+    {
+        if let Some(fill_from) = &mut form_ref.fill_from {
+            fill_from.retain(|_, source| !drop(source));
+            if fill_from.is_empty() {
+                form_ref.fill_from = None;
             }
         }
-        field
     }
 }
 

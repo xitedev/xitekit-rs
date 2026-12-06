@@ -30,6 +30,15 @@
 - `revoke_locked_states` also ends the child-form handles of the login session.
 - Serializing refuses a `fillFrom` source or child name that looks like a secret.
 - Demo: sign-in through `signed_in`, sign-out with the new `signed_out`.
+- A form sends only the values of fields it sends: a value under a name no field has (a
+  model put whole into `values`) is dropped.
+- `NotificationsPage` with `menuBadges` fails to serialize until `for_menu` limited the badges
+  to the actor's menu as sent.
+- `SecurityHeaders::referrer_policy` refuses values weaker than
+  `strict-origin-when-cross-origin`; `Vary: Cookie` goes on every answer cached with `max-age`
+  that is not `public` or `no-store`.
+- `save_answer` fails closed (`500`) when a created secret would go to an Inertia visit.
+- A `fillFrom` source hidden by displayIf (`visible: false`) is dropped when sent.
 
 ### Added: breadcrumbs registry (XIT-155)
 

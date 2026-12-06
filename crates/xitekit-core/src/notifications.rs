@@ -152,9 +152,14 @@ pub struct NotificationsPage {
     /// More pages follow.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub has_more: Option<bool>,
-    /// D75: menu entry id → its new badge, or `None` to remove it.
+    /// D75: menu entry id → its new badge, or `None` to remove it. Set with
+    /// [`menu_badge`](NotificationsPage::menu_badge), then limit with
+    /// [`for_menu`](NotificationsPage::for_menu): serializing badges that were not limited to
+    /// the actor's menu fails.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub menu_badges: Option<BTreeMap<String, Option<Badge>>>,
+    menu_badges: Option<BTreeMap<String, Option<Badge>>>,
+    #[serde(skip)]
+    limited: bool,
 }
 
 impl NotificationsPage {
@@ -166,6 +171,7 @@ impl NotificationsPage {
             unread_count,
             has_more: None,
             menu_badges: None,
+            limited: false,
         }
     }
 
@@ -182,7 +188,14 @@ impl NotificationsPage {
         self.menu_badges
             .get_or_insert_with(BTreeMap::new)
             .insert(id.into(), badge);
+        self.limited = false;
         self
+    }
+
+    /// The badges as set (D75).
+    #[must_use]
+    pub fn menu_badges(&self) -> Option<&BTreeMap<String, Option<Badge>>> {
+        self.menu_badges.as_ref()
     }
 
     /// D75: keep only the badges of `item` and `group` entries that `menu`, the actor's menu
@@ -194,6 +207,7 @@ impl NotificationsPage {
             shown_ids(&menu.0, &mut shown);
             badges.retain(|id, _| shown.contains(&id.as_str()));
         }
+        self.limited = true;
         self
     }
 
@@ -216,15 +230,20 @@ impl NotificationsPage {
     }
 }
 
+/// The ids of the items and groups the menu sends, at any depth, by the rule serialization uses
+/// (a group with nothing to show is absent; an unresolved permission counts as not shown).
 fn shown_ids<'a>(entries: &'a [MenuEntry], out: &mut Vec<&'a str>) {
-    for entry in entries {
+    for entry in entries.iter().filter(|entry| entry.is_sent() == Ok(true)) {
         match entry {
-            MenuEntry::Item(item) if item.is_visible() => out.push(&item.id),
-            MenuEntry::Group(group) if group.is_visible() => {
+            MenuEntry::Item(item) => {
+                out.push(&item.id);
+                shown_ids(item.children.as_deref().unwrap_or_default(), out);
+            }
+            MenuEntry::Group(group) => {
                 out.push(&group.id);
                 shown_ids(&group.children, out);
             }
-            _ => {}
+            MenuEntry::Divider(_) => {}
         }
     }
 }
@@ -234,13 +253,19 @@ impl Serialize for NotificationsPage {
         if let Some(problem) = self.problem() {
             return Err(serde::ser::Error::custom(problem));
         }
+        if self.menu_badges.is_some() && !self.limited {
+            return Err(serde::ser::Error::custom(
+                "`menuBadges` must be limited to the actor's menu first (`for_menu`, D75)",
+            ));
+        }
         NotificationsPage::serialize(self, serializer)
     }
 }
 
 impl<'de> Deserialize<'de> for NotificationsPage {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let page = NotificationsPage::deserialize(deserializer)?;
+        let mut page = NotificationsPage::deserialize(deserializer)?;
+        page.limited = true;
         match page.problem() {
             Some(problem) => Err(serde::de::Error::custom(problem)),
             None => Ok(page),

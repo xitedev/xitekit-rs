@@ -687,20 +687,22 @@ impl Form {
                 self.id
             ));
         }
-        self.child_ref_problem()
+        self.child_ref_problem(false)
             .map(|problem| format!("form `{}`: {problem}", self.id))
     }
 
     /// D73: every `fillFrom` source names a field of this form whose value is key-like (an
-    /// option, boolean, number, date or time), never masked, `sensitive` or `visible: false`.
-    /// The fill goes into the load query, and so into access logs.
-    fn child_ref_problem(&self) -> Option<String> {
+    /// option, boolean, number, date or time), never masked or `sensitive`; with `invisible`,
+    /// also never `visible: false` (a form read back; a form being sent drops such entries
+    /// instead, since `visible` is the per-request displayIf result). The fill goes into the
+    /// load query, and so into access logs.
+    fn child_ref_problem(&self, invisible: bool) -> Option<String> {
         use crate::FieldType;
 
         let key_like = |field: &Field| {
             field.masked != Some(true)
                 && field.sensitive != Some(true)
-                && field.visible != Some(false)
+                && !(invisible && field.visible == Some(false))
                 && match field.field_type {
                     FieldType::Text => field.input_type == Some(crate::InputType::Number),
                     FieldType::Select
@@ -835,7 +837,11 @@ impl Form {
 impl<'de> Deserialize<'de> for Form {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let form = Form::deserialize(deserializer)?;
-        match form.problem() {
+        let problem = form.problem().or_else(|| {
+            form.child_ref_problem(true)
+                .map(|problem| format!("form `{}`: {problem}", form.id))
+        });
+        match problem {
             Some(problem) => Err(serde::de::Error::custom(problem)),
             None => Ok(form),
         }
@@ -892,10 +898,19 @@ impl Serialize for Form {
         if let Some(problem) = self.secret_problem(&hidden) {
             return Err(serde::ser::Error::custom(problem));
         }
+        // Allowlist: only values of fields this form sends. A value under a name no field has
+        // (a model serialized whole into `values`) never reaches the client.
+        let has_field = |name: &str| {
+            self.fields.iter().any(|field| {
+                field.name == name
+                    || (field.confirmation == Some(true)
+                        && name.strip_suffix("_confirmation") == Some(field.name.as_str()))
+            })
+        };
         let values = self
             .values
             .iter()
-            .filter(|(name, _)| hidden.sends(name))
+            .filter(|(name, _)| hidden.sends(name) && has_field(name))
             .map(|(name, value)| (name.clone(), value.clone()))
             .collect();
         let rules_client = self.rules_client.as_ref().map(|rules| {
@@ -908,11 +923,24 @@ impl Serialize for Form {
                 })
                 .collect::<std::collections::BTreeMap<_, Vec<String>>>()
         });
-        let fields: Vec<Field> = self
+        let mut fields: Vec<Field> = self
             .fields
             .iter()
             .map(|field| hidden.strip(field))
             .collect();
+        // D73: a `fillFrom` source hidden by displayIf right now is not sent as fill.
+        let invisible: Vec<String> = fields
+            .iter()
+            .filter(|field| field.visible == Some(false))
+            .map(|field| field.name.clone())
+            .collect();
+        if !invisible.is_empty() {
+            for field in &mut fields {
+                crate::field::drop_fill_sources(field, |source| {
+                    invisible.iter().any(|name| name == source)
+                });
+            }
+        }
         FormWire {
             v: self.v,
             kind: self.kind,

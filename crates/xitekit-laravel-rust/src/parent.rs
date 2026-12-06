@@ -21,6 +21,14 @@
 //! [`refuse_parent_load`] for the load, options, resolve, validate and upload calls,
 //! [`refuse_parent_save`] for the save; never a `409`, never a retry without the header.
 //!
+//! Use a server-side session driver (`database`, `redis`): with the `cookie` driver a replayed
+//! older cookie brings a revoked per-login secret back.
+//!
+//! A handle holds at most 256 characters, which leaves about 140 bytes for the parent form id,
+//! the field name, the child form id and a string record key together; a binding that does not
+//! fit fails when the form is built. A parent that creates is bound to one load: two loads
+//! never share a handle, but [`ParentOf::Load`] does not tell which load it was.
+//!
 //! The handle is not a credential: it tells the child where it was opened from and narrows what
 //! it may do, never widens it. Values of the parent's unsaved state come only through `fill`,
 //! which stays untrusted. Answers to calls that carry the header get `Cache-Control: no-store`
@@ -33,7 +41,6 @@ use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use hmac::{Hmac, Mac};
 use laravel::http::Request;
-use serde::{Deserialize, Serialize};
 use sha2::Sha256;
 use xitekit_core::{Form, Key, ParentHandle};
 
@@ -49,6 +56,9 @@ pub const PARENT_REFUSED_MESSAGE: &str =
     "This form is out of date. Close it and open it again from its parent.";
 
 const SESSION_KEY: &str = "_xk_parent";
+/// Stands in for a missing per-login secret on resolve; no handle is ever sealed with it,
+/// because a sealing call always has a random secret.
+const NO_SECRET: &str = "-";
 const VERSION: u8 = 1;
 const NONCE_LEN: usize = 12;
 const TAG_LEN: usize = 16;
@@ -103,35 +113,27 @@ pub enum ParentCheck {
     Refused,
 }
 
-#[derive(Serialize, Deserialize)]
-struct Login {
-    actor: String,
-    secret: String,
-}
-
-/// The per-login secret of `actor`, created when the session holds none or another actor's.
-fn login_secret(request: &Request, actor: &str, create: bool) -> laravel::Result<Option<String>> {
+/// The per-login secret, one per session whatever the actor (the actor is bound through the
+/// sealing key, so several guards in one session do not disturb each other). With `create`, a
+/// session without one gets one; `revoke_locked_states` mints it eagerly at sign-in, so the
+/// lazy path is a fallback only (sessions are written whole, last write wins).
+fn login_secret(request: &Request, create: bool) -> laravel::Result<Option<String>> {
     let session = request.session()?;
-    match session.get::<Login>(SESSION_KEY) {
-        Some(login) if login.actor == actor => Ok(Some(login.secret)),
-        _ if create => {
+    match session.get::<String>(SESSION_KEY) {
+        Some(secret) => Ok(Some(secret)),
+        None if create => {
             let secret = laravel::str::random(43);
-            session.put(
-                SESSION_KEY,
-                &Login {
-                    actor: actor.to_owned(),
-                    secret: secret.clone(),
-                },
-            );
+            session.put(SESSION_KEY, &secret);
             Ok(Some(secret))
         }
-        _ => Ok(None),
+        None => Ok(None),
     }
 }
 
-/// Drop the per-login secret: every handle issued in this login session stops resolving.
+/// Replace the per-login secret: every handle issued in the previous login session stops
+/// resolving, and the new login session has its secret before any concurrent request.
 pub(crate) fn end_login(session: &laravel::session::Session) {
-    session.forget(SESSION_KEY);
+    session.put(SESSION_KEY, laravel::str::random(43));
 }
 
 /// The sealing key: HMAC-SHA256 of the actor and the per-login secret under the application
@@ -292,7 +294,8 @@ fn open(key: &[u8; 32], handle: &str) -> Option<Vec<u8>> {
 /// at [`MAX_CHILD_DEPTH`] loses its `create` / `edit` refs instead.
 ///
 /// Call it on every build of a form that offers child refs, after the actor's abilities have
-/// trimmed the refs it may not use (a ref the actor may not open is absent, not handled).
+/// trimmed the refs it may not use (a ref the actor may not open is absent, not handled). On a
+/// call that carries `X-Xitekit-Parent`, `opened_by` must be the resolved context.
 ///
 /// ```no_run
 /// use laravel::prelude::*;
@@ -312,13 +315,20 @@ fn open(key: &[u8; 32], handle: &str) -> Option<Vec<u8>> {
 /// # Errors
 ///
 /// A server error without the session or `APP_KEY`, or when the binding does not fit a
-/// handle (an id, field name or string key over 255 bytes, a handle over 256 characters).
+/// handle (see the module documentation), or `opened_by` is `None` on a call that carries
+/// `X-Xitekit-Parent`.
 pub fn issue_parent_handles(
     request: &Request,
     actor: &str,
     form: &mut Form,
     opened_by: Option<&ParentContext>,
 ) -> laravel::Result<()> {
+    if opened_by.is_none() && request.headers().contains_key(PARENT_HEADER) {
+        // A child form built as a root would reset the depth: pass what `resolve_parent` found.
+        return Err(laravel::Error::msg(
+            "issue_parent_handles: this call carries X-Xitekit-Parent; pass the resolved context",
+        ));
+    }
     let depth = opened_by.map_or(0, |context| context.depth);
     let has_refs = form
         .fields
@@ -334,7 +344,7 @@ pub fn issue_parent_handles(
         }
         return Ok(());
     }
-    let secret = login_secret(request, actor, true)?.unwrap_or_default();
+    let secret = login_secret(request, true)?.unwrap_or_default();
     let key = sealing_key(actor, &secret)?;
     let mut load = [0u8; 16];
     getrandom::fill(&mut load).map_err(|_| laravel::Error::msg("no random bytes"))?;
@@ -419,10 +429,10 @@ where
     };
     let single = headers.next().is_none();
     let sent = first.to_str().unwrap_or_default();
-    // A session without this actor's secret gets a fresh one: the handle then fails the MAC,
-    // after the same work as any other refusal.
-    let secret = login_secret(request, actor, true)?.unwrap_or_default();
-    let key = sealing_key(actor, &secret)?;
+    // A session without a secret writes nothing: a key no handle was sealed with does the same
+    // work as any other refusal.
+    let secret = login_secret(request, false)?;
+    let key = sealing_key(actor, secret.as_deref().unwrap_or(NO_SECRET))?;
     let context = open(&key, sent).as_deref().and_then(decode);
     let Some(context) = context.filter(|context| {
         single
