@@ -649,6 +649,35 @@ reaches the chosen value through the same scope (`reach`, `reach_all`) and re-ch
 exclusions. Put the options routes behind the application's throttle (D50). Index the scope
 columns plus the label (order) column.
 
+#### Trees (nested set)
+
+```rust
+use xitekit_laravel_rust::options::{Context, ModelOptions, NestedSet};
+
+let parents = ModelOptions::scoped(move || db::table("categories").filter(col("tenant_id").eq(tenant)))
+    .label("name")
+    .search_spec(&search)
+    .tree(NestedSet::new("categories", "lft", "rgt").scope(["menu_id"]))
+    .label_path(" / ")                 // "Vehicles / Cars" as the description, options and labels
+    .exclude_subtree([category.id]);   // the node's own edit form: not itself, not a descendant
+```
+
+The field is built with `tree: true` (`assert_field_source` checks it; a tree on a filter is
+refused). Options come in pre-order (tree scope columns, `lft`, value) with `depth` = the number
+of **in-scope** ancestors, clamped at `MAX_TREE_DEPTH` (32): the actor's visible roots are `0`
+even when the scope starts inside a bigger tree (`depth_column(col)` reads a stored depth
+instead, only for scopes that see whole trees). A search answers the rows that match or have a
+matching in-scope descendant, each once, ancestors before descendants, paged as one sequence
+(`limit` counts ancestors). Ancestors shown only for context are selectable by default,
+`ancestors(Context::Disabled)` disables them, and one that fails a dependency or an exclusion
+is always disabled. An out-of-scope row is never sent, not even as an ancestor or in a path.
+Every subquery compares aliased copies of the table with the scope's own values (`value IN
+(scope)`), never re-using the closure on an alias, so the scoped base must select from the
+tree table itself (no alias, no join). `order` is not allowed with a tree. Index (tree scope
+columns, `lft`) and (tree scope columns, `rgt`); the tree scope columns must be non-null. The
+save checks the chosen parent again (reach it, and refuse a descendant). Adjacency lists
+(`parent_id`) are a follow-up.
+
 When a source needs more than this (a union of two tables, a label from another table), pass
 closures, or implement `OptionsScope` by hand as above.
 
@@ -1265,6 +1294,7 @@ and money amounts allow longer strings (up to 40 characters), so a longer one, s
 cd examples/demo                 # the base path: resources/views/app.html
 cp .env.example .env
 cargo run -- key:generate
+cargo run -- migrate             # the SQLite catalog tables of the ModelOptions pages
 cargo run                        # http://127.0.0.1:8000/login
 ```
 
@@ -1282,6 +1312,10 @@ table has filters (status, a price range, an async item filter at
 `/_xk/table/admin.items/options/items`) and page sizes; an invalid filter value answers 422. The demo has no frontend build: its root view
 (`resources/views/app.html`) asks Vite for `resources/js/app.ts` and gets nothing, so a first
 visit is the HTML document with the page object and no script.
+`/admin/catalog` and `/admin/categories/{id}/edit` (admin only) serve `ModelOptions` sources
+from the SQLite catalog (`examples/demo/src/catalog.rs`): brands, models (`multiple`, search
+over name and code, depending on the brand) and a category tree whose parent picker leaves out
+the category's own subtree.
 
 ## Development
 

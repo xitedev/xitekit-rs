@@ -461,6 +461,12 @@ pub fn assert_field_source(field: &xitekit_core::Field, source: &crate::options:
         "`{}` is not an `async_select` field",
         field.name
     );
+    assert_eq!(
+        field.tree == Some(true),
+        source.is_tree(),
+        "the options source of `{}` and the field disagree on `tree` (a tree source needs a `tree: true` field, and back)",
+        field.name
+    );
     if source.has_custom_search() {
         // `search_with` replaces the column match; `enabled` and `minLength` still come from
         // the source's spec and must agree with the field's.
@@ -516,6 +522,11 @@ pub fn assert_filter_source(filter: &xitekit_core::Filter, source: &crate::optio
         filter.filter_type,
         xitekit_core::FilterType::AsyncSelect,
         "filter `{}` is not an `async_select` filter",
+        filter.name
+    );
+    assert!(
+        !source.is_tree(),
+        "the options source of filter `{}` is a tree, which a filter cannot draw",
         filter.name
     );
     assert!(

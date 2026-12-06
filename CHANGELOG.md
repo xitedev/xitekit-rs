@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Added: model options, part 2 (XIT-162)
+
+- Nested-set trees on `ModelOptions`: `tree(NestedSet::new(table, lft, rgt).scope([..]))`,
+  `depth` from in-scope ancestors (`MAX_TREE_DEPTH` = 32, `depth_column` opt-in), search with
+  context ancestors sent once (`ancestors(Context::Disabled)`), `exclude_subtree`,
+  `label_path`. `assert_field_source` checks `tree`; `assert_filter_source` refuses a tree.
+- Demo: SQLite catalog (`migrate`), `/admin/catalog` (brands, models `multiple` depending on
+  the brand) and `/admin/categories/{id}/edit` (tree parent picker).
+
 ### Added: model options, part 1 (XIT-162)
 
 - `options::ModelOptions` (feature `model-options`): an `OptionsScope` over a table with
@@ -10,7 +19,6 @@
   `min_search`, `order`, `depends_on`, `depends_on_scoped`, `optional`, `exclude`, an offset
   cursor capped at `MAX_OPTIONS_OFFSET`, and scope-only labels.
 - `testing::assert_field_source`, `testing::assert_filter_source`.
-- Nested-set trees, `label_path` and the demo sources follow in part 2.
 
 ### Added: data scoping, part 2 (XIT-158)
 

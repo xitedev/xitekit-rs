@@ -59,6 +59,11 @@
 //! issues a cursor past it: rows further down are reached by searching. The offset applies
 //! inside the scoped query, so a forged cursor only moves within the actor's own rows.
 //!
+//! **Trees.** [`ModelOptions::tree`] sends a nested set in pre-order with in-scope `depth`,
+//! context ancestors for a search, [`exclude_subtree`](ModelOptions::exclude_subtree) and
+//! [`label_path`](ModelOptions::label_path); every subquery limits its aliased copy of the
+//! table by the scope's own values.
+//!
 //! **Writes still check.** Options are a hint: the save reaches the chosen value through the
 //! same scope (`reach` / `reach_all`) and checks `exclude` again.
 
@@ -234,6 +239,11 @@ pub struct ModelOptions {
     depends: Vec<Depends>,
     exclude: Vec<Value>,
     not_secret: Vec<String>,
+    tree: Option<NestedSet>,
+    depth_column: Option<String>,
+    context: Context,
+    exclude_subtree: Vec<Value>,
+    label_path: Option<String>,
     problems: Vec<String>,
 }
 
@@ -278,6 +288,11 @@ impl ModelOptions {
             depends: Vec::new(),
             exclude: Vec::new(),
             not_secret: Vec::new(),
+            tree: None,
+            depth_column: None,
+            context: Context::Selectable,
+            exclude_subtree: Vec::new(),
+            label_path: None,
             problems: Vec::new(),
         }
     }
@@ -510,6 +525,75 @@ impl ModelOptions {
         self
     }
 
+    /// Options form a nested-set tree (the field is built with `tree: true`): pre-order
+    /// (tree scope columns, `lft`, value), each with `depth`, the number of its **in-scope**
+    /// ancestors, so the actor's visible roots are `0` even when the scope starts inside a
+    /// bigger tree. A search answers the rows that match or have a matching in-scope
+    /// descendant, each once, ancestors before their descendants, and `limit` counts them all.
+    /// [`order`](Self::order) is not allowed with a tree. The scoped base must select from
+    /// `set`'s table itself (no alias, no join), since the tree's subqueries compare its rows
+    /// with aliased copies of that table.
+    pub fn tree(mut self, set: NestedSet) -> Self {
+        for (what, name) in std::iter::once(("tree table", &set.table))
+            .chain([
+                ("tree `lft` column", &set.lft),
+                ("tree `rgt` column", &set.rgt),
+            ])
+            .chain(set.scope.iter().map(|column| ("tree scope column", column)))
+        {
+            let name = name.clone();
+            self.identifier(what, &name);
+        }
+        for name in std::iter::once(&set.lft)
+            .chain(std::iter::once(&set.rgt))
+            .chain(set.scope.iter())
+        {
+            if name.contains('.') {
+                self.problems.push(format!(
+                    "model options: tree column `{name}` must be a bare column of the tree table"
+                ));
+            }
+        }
+        self.tree = Some(set);
+        self
+    }
+
+    /// Read `depth` from a stored column instead of counting in-scope ancestors. Wrong for a
+    /// scope that starts inside a tree (its roots are not `0`); only for scopes that see whole
+    /// trees.
+    pub fn depth_column(mut self, column: impl Into<String>) -> Self {
+        let column = column.into();
+        self.identifier("depth column", &column);
+        self.depth_column = Some(column);
+        self
+    }
+
+    /// How rows shown only because a descendant matches the search are sent: selectable
+    /// ([`Context::Selectable`], the default) or `disabled` ([`Context::Disabled`]). A context
+    /// row that fails a dependency or an exclusion is always `disabled`.
+    pub fn ancestors(mut self, context: Context) -> Self {
+        self.context = context;
+        self
+    }
+
+    /// Drop these nodes and all their descendants (a "parent" picker on a node's own edit form,
+    /// so it cannot become its own descendant). Take the values from a `Reached` record, and
+    /// check the save again. Typed as the value column.
+    pub fn exclude_subtree(mut self, values: impl IntoIterator<Item = impl Into<Value>>) -> Self {
+        self.exclude_subtree
+            .extend(values.into_iter().map(Into::into));
+        self
+    }
+
+    /// Put the in-scope ancestor path (`Vehicles / Cars`) into `description`, in the options
+    /// and in the labels, so the chips of a `multiple` field stay readable outside the tree.
+    /// Replaces the description column. At most [`MAX_TREE_DEPTH`] ancestors, cut at 255
+    /// characters.
+    pub fn label_path(mut self, separator: impl Into<String>) -> Self {
+        self.label_path = Some(separator.into());
+        self
+    }
+
     /// The first mistake in this source, if any: every query fails closed while there is one.
     #[must_use]
     pub fn problem(&self) -> Option<String> {
@@ -517,6 +601,9 @@ impl ModelOptions {
             return Some(problem.clone());
         }
         if let Some(problem) = self.search.as_ref().and_then(search_problem) {
+            return Some(problem);
+        }
+        if let Some(problem) = self.tree_problem() {
             return Some(problem);
         }
         let searched = self.search.iter().flat_map(|spec| {
@@ -535,6 +622,7 @@ impl ModelOptions {
         if let Some(value) = self
             .exclude
             .iter()
+            .chain(self.exclude_subtree.iter())
             .find(|value| Typed::of(self.value_type, std::slice::from_ref(value)).is_empty())
         {
             return Some(format!(
@@ -577,6 +665,50 @@ impl ModelOptions {
             .collect()
     }
 
+    fn tree_problem(&self) -> Option<String> {
+        let Some(set) = &self.tree else {
+            let tree_only = [
+                (self.depth_column.is_some(), "depth_column"),
+                (self.context != Context::Selectable, "ancestors"),
+                (!self.exclude_subtree.is_empty(), "exclude_subtree"),
+                (self.label_path.is_some(), "label_path"),
+            ];
+            return tree_only.iter().find(|(used, _)| *used).map(|(_, method)| {
+                format!("model options: `{method}` needs a tree (`.tree(NestedSet::new(..))`)")
+            });
+        };
+        if !self.order.is_empty() {
+            return Some("model options: `order` is not allowed with a tree (pre-order)".into());
+        }
+        if let Base::Unscoped(table) = &self.base
+            && table != &set.table
+        {
+            return Some(format!(
+                "model options: the tree table `{}` is not the source's table `{table}`",
+                set.table
+            ));
+        }
+        std::iter::once(&self.value)
+            .chain(self.read_columns().iter())
+            .chain(self.depth_column.iter())
+            .find(|column| {
+                column
+                    .split_once('.')
+                    .is_some_and(|(table, _)| table != set.table)
+            })
+            .map(|column| {
+                format!(
+                    "model options: column `{column}` is not a column of the tree table `{}`",
+                    set.table
+                )
+            })
+    }
+
+    /// Whether this source is a tree.
+    pub(crate) fn is_tree(&self) -> bool {
+        self.tree.is_some()
+    }
+
     /// Whether the search is a [`search_with`](Self::search_with) closure.
     pub(crate) fn has_custom_search(&self) -> bool {
         self.search_with.is_some()
@@ -615,10 +747,10 @@ impl ModelOptions {
     }
 
     /// The matching rows for `request`, or `None` when the answer is empty items.
-    fn matching(&self, request: &OptionsRequest) -> Option<Builder> {
+    fn matching(&self, request: &OptionsRequest, search: bool) -> Option<Builder> {
         let mut query = self.base.query();
         let term = request.search.as_deref().unwrap_or_default();
-        if !term.is_empty() {
+        if search && !term.is_empty() {
             let length = term.chars().count();
             if length < self.min_search {
                 return None;
@@ -659,6 +791,9 @@ impl ModelOptions {
         let excluded = Typed::of(self.value_type, &self.exclude);
         if !excluded.is_empty() {
             query = query.filter(excluded.not_in(&self.value));
+        }
+        if let Some(outside) = self.outside_excluded_subtrees() {
+            query = query.filter(outside);
         }
         Some(query)
     }
@@ -797,7 +932,10 @@ impl OptionsScope for ModelOptions {
 
     async fn options(&self, request: &OptionsRequest) -> laravel::Result<OptionsResponse> {
         self.check()?;
-        let Some(query) = self.matching(request) else {
+        if self.tree.is_some() {
+            return self.tree_options(request).await;
+        }
+        let Some(query) = self.matching(request, true) else {
             return Ok(OptionsResponse::last([]));
         };
         let limit = u64::from(request.limit().min(xitekit_core::MAX_OPTIONS_LIMIT));
@@ -830,8 +968,309 @@ impl OptionsScope for ModelOptions {
         let names = self.read_columns();
         let query = self.base.query().filter(values.is_in(&self.value));
         let rows = self.select(query, &names).into_query().select().await?;
-        self.options_of(&rows, &names)
+        let mut options = self.options_of(&rows, &names)?;
+        if self.label_path.is_some() {
+            let ancestors = self.ancestors_of(&options, &names).await?;
+            self.apply_paths(&mut options, &ancestors);
+        }
+        Ok(options)
     }
+}
+
+/// The most in-scope ancestors counted for a tree option's `depth` (larger depths are clamped)
+/// and named in a [`ModelOptions::label_path`].
+pub const MAX_TREE_DEPTH: u32 = 32;
+
+/// A nested-set tree ([`ModelOptions::tree`]): its table, `lft` and `rgt` columns, and the
+/// columns that tell its trees apart in a table that holds several.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[must_use]
+pub struct NestedSet {
+    table: String,
+    lft: String,
+    rgt: String,
+    scope: Vec<String>,
+}
+
+impl NestedSet {
+    /// The tree of `table`, bounded by `lft` and `rgt` (bare column names).
+    pub fn new(table: impl Into<String>, lft: impl Into<String>, rgt: impl Into<String>) -> Self {
+        Self {
+            table: table.into(),
+            lft: lft.into(),
+            rgt: rgt.into(),
+            scope: Vec::new(),
+        }
+    }
+
+    /// The tree scope columns (`["menu_id"]`): rows of one tree share them. They must be
+    /// non-null, since "same tree" compares them with `=`. Index (scope columns, `lft`) and
+    /// (scope columns, `rgt`).
+    pub fn scope(mut self, columns: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.scope = columns.into_iter().map(Into::into).collect();
+        self
+    }
+
+    fn column(&self, alias: &str, column: &str) -> String {
+        format!("{alias}.{}", column.rsplit('.').next().unwrap_or(column))
+    }
+
+    /// Rows `a` and `b` (aliases or the table name) are in the same tree.
+    fn same_tree(&self, a: &str, b: &str) -> Condition {
+        db::all(
+            self.scope
+                .iter()
+                .map(|column| col(self.column(a, column)).eq(col(self.column(b, column)))),
+        )
+    }
+}
+
+/// How a tree sends the rows shown only because a descendant matches ([`ModelOptions::ancestors`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
+pub enum Context {
+    /// Ordinary options (a nested-set select usually lets you pick a parent).
+    #[default]
+    Selectable,
+    /// `disabled: true`.
+    Disabled,
+}
+
+impl ModelOptions {
+    fn set(&self) -> &NestedSet {
+        self.tree.as_ref().expect("a tree source")
+    }
+
+    /// `NOT EXISTS` an excluded subtree root above or at the row of the plain tree table.
+    fn outside_excluded_subtrees(&self) -> Option<Condition> {
+        let set = self.tree.as_ref()?;
+        let roots = Typed::of(self.value_type, &self.exclude_subtree);
+        if roots.is_empty() {
+            return None;
+        }
+        let table = set.table.as_str();
+        let root = db::table(format!("{table} as xk_x"))
+            .filter(roots.is_in(&set.column("xk_x", &self.value)))
+            .filter(
+                col(set.column("xk_x", &set.lft)).le(col(set.column(table, &set.lft)))
+                    & col(set.column("xk_x", &set.rgt)).ge(col(set.column(table, &set.rgt))),
+            )
+            .filter(set.same_tree("xk_x", table));
+        Some(!db::exists(root))
+    }
+
+    async fn tree_options(&self, request: &OptionsRequest) -> laravel::Result<OptionsResponse> {
+        let set = self.set();
+        let table = set.table.as_str();
+        let Some(matches) = self.matching(request, true) else {
+            return Ok(OptionsResponse::last([]));
+        };
+        let Some(allowed) = self.matching(request, false) else {
+            return Ok(OptionsResponse::last([]));
+        };
+        // Rows that match, or have a matching in-scope descendant (the row itself included).
+        let has_match = db::table(format!("{table} as xk_d"))
+            .filter(col(set.column("xk_d", &set.lft)).between(
+                col(set.column(table, &set.lft)),
+                col(set.column(table, &set.rgt)),
+            ))
+            .filter(set.same_tree("xk_d", table))
+            .filter(
+                col(set.column("xk_d", &self.value))
+                    .is_in(matches.clone().select([col(self.value.as_str())])),
+            );
+        let mut visible = self.base.query().filter(db::exists(has_match));
+        if let Some(outside) = self.outside_excluded_subtrees() {
+            visible = visible.filter(outside);
+        }
+        for column in &set.scope {
+            visible = visible.order_by(col(set.column(table, column)).asc());
+        }
+        visible = visible
+            .order_by(col(set.column(table, &set.lft)).asc())
+            .order_by(col(self.value.as_str()).asc());
+
+        let limit = u64::from(request.limit().min(xitekit_core::MAX_OPTIONS_LIMIT));
+        let offset = offset(request.cursor.as_deref());
+        let names = self.read_columns();
+        let mut selected = self.select(visible, &names);
+        if let Some(depth) = &self.depth_column {
+            selected = selected.add_select([col(depth.as_str()).alias("xk_depth")]);
+        }
+        let rows = selected
+            .offset(offset)
+            .limit(limit + 1)
+            .into_query()
+            .select()
+            .await?;
+        let has_more = rows.len() as u64 > limit;
+        let page = &rows[..rows.len().min(usize::try_from(limit).unwrap_or(usize::MAX))];
+        let mut items = self.options_of(page, &names)?;
+
+        let values: Vec<Value> = items.iter().map(|option| option.value.clone()).collect();
+        let matched = self.values_within(matches, &values).await?;
+        let passing = self.values_within(allowed, &values).await?;
+        let stored_depths: Vec<(String, u32)> = match &self.depth_column {
+            Some(_) => page
+                .iter()
+                .filter_map(|row| {
+                    let value = self.value_key(row).ok().flatten()?;
+                    let depth = row.try_get::<Option<i64>>(names.len() + 1).ok().flatten()?;
+                    Some((value, clamp_depth(depth)))
+                })
+                .collect(),
+            None => Vec::new(),
+        };
+        let ancestors = if self.depth_column.is_none() || self.label_path.is_some() {
+            self.ancestors_of(&items, &names).await?
+        } else {
+            Vec::new()
+        };
+        for option in &mut items {
+            let key = option.value.to_string();
+            let depth = match &self.depth_column {
+                Some(_) => stored_depths
+                    .iter()
+                    .find(|(value, _)| value == &key)
+                    .map_or(0, |(_, depth)| *depth),
+                None => clamp_depth(
+                    i64::try_from(ancestors.iter().filter(|(of, _)| of == &key).count())
+                        .unwrap_or(i64::MAX),
+                ),
+            };
+            option.depth = Some(depth);
+            if !matched.contains(&key)
+                && (!passing.contains(&key) || self.context == Context::Disabled)
+            {
+                option.disabled = Some(true);
+            }
+        }
+        if self.label_path.is_some() {
+            self.apply_paths(&mut items, &ancestors);
+        }
+        let next = offset + limit;
+        Ok(if has_more && next <= MAX_OPTIONS_OFFSET {
+            OptionsResponse::page(items, next.to_string())
+        } else {
+            OptionsResponse::last(items)
+        })
+    }
+
+    /// The JSON text of the value of a selected row (index 0), if it can be sent.
+    fn value_key(&self, row: &AnyRow) -> laravel::Result<Option<String>> {
+        Ok(match self.value_type {
+            ValueType::Int => row
+                .try_get::<Option<i64>>(0)?
+                .filter(|int| is_safe(*int))
+                .map(|int| Value::from(int).to_string()),
+            ValueType::Str => row
+                .try_get::<Option<String>>(0)?
+                .filter(|text| is_string_value(text))
+                .map(|text| Value::from(text).to_string()),
+        })
+    }
+
+    /// The JSON texts of `values` that `query` keeps.
+    async fn values_within(
+        &self,
+        query: Builder,
+        values: &[Value],
+    ) -> laravel::Result<BTreeSet<String>> {
+        let typed = Typed::of(self.value_type, values);
+        if typed.is_empty() {
+            return Ok(BTreeSet::new());
+        }
+        let query = query.filter(typed.is_in(&self.value));
+        Ok(match self.value_type {
+            ValueType::Int => query
+                .pluck::<i64>(self.value.as_str())
+                .await?
+                .into_iter()
+                .map(|int| Value::from(int).to_string())
+                .collect(),
+            ValueType::Str => query
+                .pluck::<String>(self.value.as_str())
+                .await?
+                .into_iter()
+                .map(|text| Value::from(text).to_string())
+                .collect(),
+        })
+    }
+
+    /// The in-scope ancestors of each of `options`, as (option value JSON, ancestor label),
+    /// nearest root first: one query for the whole set.
+    async fn ancestors_of(
+        &self,
+        options: &[SelectOption],
+        names: &[String],
+    ) -> laravel::Result<Vec<(String, String)>> {
+        let set = self.set();
+        let table = set.table.as_str();
+        let values: Vec<Value> = options.iter().map(|option| option.value.clone()).collect();
+        let typed = Typed::of(self.value_type, &values);
+        if typed.is_empty() {
+            return Ok(Vec::new());
+        }
+        let in_scope = self.base.query().select([col(self.value.as_str())]);
+        let mut selections = vec![col(set.column("xk_a", &self.value)).alias("xk_value")];
+        selections.extend(
+            names
+                .iter()
+                .enumerate()
+                .map(|(index, name)| col(set.column("xk_a", name)).alias(format!("xk_{index}"))),
+        );
+        selections.push(col(set.column("xk_p", &self.value)).alias("xk_page"));
+        let rows = db::table(format!("{table} as xk_p"))
+            .join(
+                format!("{table} as xk_a"),
+                col(set.column("xk_a", &set.lft)).lt(col(set.column("xk_p", &set.lft)))
+                    & col(set.column("xk_a", &set.rgt)).gt(col(set.column("xk_p", &set.rgt)))
+                    & set.same_tree("xk_a", "xk_p"),
+            )
+            .filter(typed.is_in(&set.column("xk_p", &self.value)))
+            .filter(col(set.column("xk_a", &self.value)).is_in(in_scope))
+            .select(selections)
+            .order_by(col(set.column("xk_a", &set.lft)).asc())
+            .into_query()
+            .select()
+            .await?;
+        let mut ancestors = Vec::with_capacity(rows.len());
+        for row in &rows {
+            let page = match self.value_type {
+                ValueType::Int => row
+                    .try_get::<i64>(names.len() + 1)
+                    .map(|int| Value::from(int).to_string())?,
+                ValueType::Str => row
+                    .try_get::<String>(names.len() + 1)
+                    .map(|text| Value::from(text).to_string())?,
+            };
+            if let Some(ancestor) = self.option(row, names)? {
+                ancestors.push((page, ancestor.label));
+            }
+        }
+        Ok(ancestors)
+    }
+
+    fn apply_paths(&self, options: &mut [SelectOption], ancestors: &[(String, String)]) {
+        let Some(separator) = &self.label_path else {
+            return;
+        };
+        let keep = usize::try_from(MAX_TREE_DEPTH).unwrap_or(usize::MAX);
+        for option in options {
+            let key = option.value.to_string();
+            let path: Vec<&str> = ancestors
+                .iter()
+                .filter(|(of, _)| of == &key)
+                .map(|(_, label)| label.as_str())
+                .collect();
+            let path = &path[path.len().saturating_sub(keep)..];
+            option.description = (!path.is_empty()).then(|| cut(&path.join(separator)));
+        }
+    }
+}
+
+fn clamp_depth(depth: i64) -> u32 {
+    u32::try_from(depth.clamp(0, i64::from(MAX_TREE_DEPTH))).unwrap_or(0)
 }
 
 /// Values of one [`ValueType`], ready to bind.
