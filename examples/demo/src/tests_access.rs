@@ -15,8 +15,9 @@ use laravel::testing::{MakesHttpRequests, TestResponse};
 use serde_json::{Map, Value};
 use xitekit_core::{
     Badge, Field, FieldType, Form, Key, LocalHref, Mask, Menu, MenuItem, Notification,
-    NotificationsPage, OptionsResponse, PaletteModule, PaletteResponse, PaletteResult,
-    PaletteSettings, ResolveDependent, ResolveResponse, SelectOption, ValidationError,
+    NotificationsPage, OptionsResponse, PaletteModule, PaletteRequest, PaletteResponse,
+    PaletteResult, PaletteSettings, ResolveDependent, ResolveResponse, SelectOption,
+    ValidationError,
 };
 use xitekit_laravel_rust::options::{ModelOptions, ValueType};
 use xitekit_laravel_rust::testing::cases::{
@@ -32,11 +33,12 @@ const SIGN_IN: &str = "/_case/sign-in/{actor}";
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Adapter {
     Sound,
-    /// Options ignore the case scope.
+    /// Options, badges and the palette ignore the case scope.
     NoScope,
-    /// Fields are built without their `see` gate.
+    /// Fields and palette modules are built without their `see` gate.
     NoSee,
-    /// Sensitive fields are never masked, so they stay writable without `unmask`.
+    /// Sensitive fields are never masked, so they stay writable without `unmask`; the palette
+    /// searches masked columns.
     Unmasked,
     /// Live validation checks the save ability before it reaches the record.
     AbilityFirst,
@@ -62,7 +64,7 @@ enum Adapter {
     Restamps,
     /// A zero badge is sent as the text `0`.
     ZeroBadge,
-    /// The inbox answer may be stored.
+    /// The inbox or palette answer may be stored.
     Cacheable,
     /// Another actor's id answers a different `404` from an unknown one.
     TellsOwners,
@@ -70,6 +72,8 @@ enum Adapter {
     Wildcards,
     /// The palette is open to every signed-in actor.
     NoPaletteAbility,
+    /// The palette reads the term itself, without `palette_request`'s checks.
+    OwnTerm,
 }
 
 /// The signed-in case actor; `401` without one.
@@ -655,21 +659,8 @@ async fn read_all(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// `key` URL-encoded as a path segment.
-fn path_segment(key: &str) -> String {
-    key.bytes()
-        .map(|byte| {
-            if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
-                char::from(byte).to_string()
-            } else {
-                format!("%{byte:02X}")
-            }
-        })
-        .collect()
-}
-
-/// `GET /_xk/palette` (D79, D105): `403` without the palette ability, then for each module the
-/// actor may see, the rows in its scope where a column it may match contains the term, by key.
+/// `GET /_xk/palette` (D79, D105): after the header check (`400`, `RequireXitekitHeader`),
+/// `403` without the palette ability, then for each module the actor may see (at most 50 rows), the rows in its scope where a column it may match contains the term, by key.
 async fn palette(
     adapter: Adapter,
     case: &ResourceCase,
@@ -684,16 +675,26 @@ async fn palette(
     if let Some(length) = spec.min_length {
         settings = settings.min_length(length);
     }
-    let Some(search) =
-        xitekit_laravel_rust::palette_request(request, &actor.name_in_case, &settings)?
-    else {
-        return xitekit_laravel_rust::palette_answer(&PaletteResponse::empty());
+    let search = xitekit_laravel_rust::palette_request(request, &actor.name_in_case, &settings)?;
+    let own = (adapter == Adapter::OwnTerm)
+        .then(|| PaletteRequest::parse(request.uri().query().unwrap_or_default(), 1))
+        .flatten();
+    let q = match (&search, &own) {
+        (_, Some(own)) => own.q.clone(),
+        (Some(search), None) => search.q().to_owned(),
+        (None, None) => {
+            return xitekit_laravel_rust::palette_answer(&PaletteResponse::empty());
+        }
     };
     let key = case.resource.key.as_str();
     let mut answer = PaletteResponse::empty();
     for module in &spec.modules {
         let may_see = adapter == Adapter::NoSee || actor.abilities.contains(&module.see);
-        if !may_see || search.wants(&module.id) != Some(None) {
+        if !may_see
+            || search
+                .as_ref()
+                .is_some_and(|search| search.wants(&module.id) != Some(None))
+        {
             continue;
         }
         let matches: Vec<db::Condition> = module
@@ -709,9 +710,9 @@ async fn palette(
             .map(|column| {
                 let column = col(column.column.as_str());
                 if adapter == Adapter::Wildcards {
-                    column.like(format!("%{}%", search.q()))
+                    column.like(format!("%{q}%"))
                 } else {
-                    column.contains(search.q())
+                    column.contains(&q)
                 }
             })
             .collect();
@@ -721,14 +722,21 @@ async fn palette(
         )
         .filter(db::any(matches))
         .order_by(col(key).order(Direction::Asc))
+        .limit(50)
         .into_query()
         .select()
         .await?;
         let mut items = Vec::new();
         for row in &rows {
             let id = text(row, key)?.expect("a row key");
-            let url = LocalHref::parse(module.url.replace("{key}", &path_segment(&id)))
-                .map_err(|_| laravel::abort_with(500, "Server Error"))?;
+            let url = LocalHref::parse(
+                module.url.replace(
+                    "{key}",
+                    &xitekit_core::path_segment(&id)
+                        .ok_or_else(|| laravel::abort_with(500, "Server Error"))?,
+                ),
+            )
+            .map_err(|_| laravel::abort_with(500, "Server Error"))?;
             let title = text(row, &module.title_column)?.unwrap_or_default();
             let mut item = PaletteResult::link(id, title, url);
             if let Some(column) = &module.subtitle_column
@@ -746,10 +754,10 @@ async fn palette(
             ));
         }
     }
-    if adapter == Adapter::Cacheable {
-        return Ok(Json(answer).into_response());
+    match search {
+        Some(search) if adapter != Adapter::Cacheable => search.answer(answer),
+        _ => Ok(Json(answer).into_response()),
     }
-    search.answer(answer)
 }
 
 fn now() -> String {
@@ -1224,19 +1232,19 @@ async fn palette_scope_d105() {
 }
 
 #[laravel::test]
-#[should_panic(expected = "manager: gamma: body")]
+#[should_panic(expected = "manager: gamma: leak: the body leaks `Gamma Tool`")]
 async fn a_palette_outside_the_scope_fails_the_case() {
     run_resource_case(&Adapter::NoScope, case("palette-scope")).await;
 }
 
 #[laravel::test]
-#[should_panic(expected = "manager: internal: body")]
+#[should_panic(expected = "manager: internal: leak: the body leaks `internal-codes`")]
 async fn a_palette_module_the_actor_may_not_see_fails_the_case() {
     run_resource_case(&Adapter::NoSee, case("palette-scope")).await;
 }
 
 #[laravel::test]
-#[should_panic(expected = "manager: phone: body")]
+#[should_panic(expected = "manager: phone: leak: the body leaks `Alpha Widget`")]
 async fn a_palette_matching_masked_values_fails_the_case() {
     run_resource_case(&Adapter::Unmasked, case("palette-scope")).await;
 }
@@ -1257,4 +1265,10 @@ async fn a_palette_without_its_ability_fails_the_case() {
 #[should_panic(expected = "admin: alpha: header Cache-Control None")]
 async fn a_cacheable_palette_fails_the_case() {
     run_resource_case(&Adapter::Cacheable, case("palette-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: short: body")]
+async fn a_palette_reading_its_own_term_fails_the_case() {
+    run_resource_case(&Adapter::OwnTerm, case("palette-scope")).await;
 }

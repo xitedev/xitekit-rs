@@ -1236,6 +1236,18 @@ impl ResourceCase {
             case["subject"] == "palette",
             "{id}: input.json palette goes with the subject `palette` (D105)"
         );
+        if let Some(palette) = &palette {
+            assert!(
+                palette
+                    .min_length
+                    .is_none_or(|length| (1..=10).contains(&length)),
+                "{id}: palette minLength is 1 to 10"
+            );
+            assert!(
+                input.get("scope").is_some(),
+                "{id}: a palette case has a scope"
+            );
+        }
         let seed = std::fs::read_to_string(dir.join("seed.sql"))
             .unwrap_or_else(|error| panic!("{id}: seed.sql: {error}"));
         let steps = read(&dir.join("request.json"))["steps"]

@@ -6,11 +6,15 @@
 
 - Repinned to spec `0.6.0-alpha.26` (`b9b5d93`); `SPEC_VERSION` follows.
 - Changed: `palette_answer` and `PaletteSearch::answer` send `Cache-Control: no-store`
-  exactly (was `no-store, private`), as the case expects; `SecurityHeaders` keeps it.
-- Changed: `RequireXitekitHeader` reads a call that carries `X-Xitekit: 1` as a plain-JSON
-  client whatever its `Accept` (D50): when `Accept` does not prefer JSON it becomes
-  `application/json`, so a refusal the handler raises (`abort_with(403, ..)`) answers
-  `{"message": ..}` instead of an HTML error page.
+  exactly (was `no-store, private`), as the case expects; `SecurityHeaders` keeps it (it
+  still forces `no-store, private` on a call carrying `X-Xitekit-Parent`).
+- Changed: on the paths it guards, `RequireXitekitHeader` reads a call that carries
+  `X-Xitekit: 1` (`Client::Json`) as a plain-JSON client whatever its `Accept` (D50): when
+  `Accept` does not prefer JSON it becomes `application/json` before the handler runs. A
+  refusal the handler raises (`abort_with(403, ..)`) then answers `{"message": ..}` instead of
+  an HTML error page; an unauthenticated call gets the framework's JSON `401` instead of a
+  redirect to the login page, invalid input a `422` instead of a redirect back; client-error
+  bodies carry their message; handlers under the prefix see the JSON `Accept`.
 - `testing::cases`: `ResourceCase::palette` (`CasePalette`, `CasePaletteModule`,
   `CasePaletteColumn`), only with the subject `palette`.
 - The demo's test adapter serves `GET /_xk/palette` through `palette_request` and

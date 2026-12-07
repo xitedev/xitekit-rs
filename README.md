@@ -250,7 +250,9 @@ above (D26).
 Every other plain-JSON call (`X-Xitekit: 1`: lazy widgets, options, reorder, selection,
 reveal, form loads) over a rate limit answers the same `429`, whatever its `Accept` (D50), once
 `json_call_errors` is registered next to `page_form_errors`; without it laravel-rust answers
-such a call with its HTML error page unless the request asks for JSON. Inertia visits and
+such a call with its HTML error page unless the request asks for JSON. Under the prefix
+`RequireXitekitHeader` guards, such a call is already read as asking for JSON (its `Accept`
+becomes `application/json`), so every refusal there is `{message}`. Inertia visits and
 document requests keep the framework's answer.
 
 No password is echoed in either answer, and no input is flashed, so the next visit shows the

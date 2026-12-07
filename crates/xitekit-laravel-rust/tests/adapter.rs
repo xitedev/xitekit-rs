@@ -1153,6 +1153,7 @@ async fn a_refused_call_answers_json_whatever_its_accept() {
         None,
         Some("text/html"),
         Some("*/*"),
+        Some("text/html, application/json;q=0.9"),
         Some("application/json"),
     ] {
         let mut request = app.get("/api/_xk/refused").header("X-Xitekit", "1");

@@ -1934,9 +1934,16 @@ pub const XITEKIT_HEADER: &str = "x-xitekit";
 /// handler. Inertia visits (`X-Inertia`, e.g. the submit of a preset form) are let through:
 /// they carry a custom header of their own.
 ///
-/// A call that carries the header is a plain-JSON client whatever its `Accept` (D50, D105): when
-/// `Accept` does not prefer JSON it is read as `application/json`, so a refusal the handler
-/// raises (`abort_with(403, ..)`) answers `{"message": ..}`, never an HTML error page.
+/// On a guarded path, a call that carries the header ([`Client::Json`]) is a plain-JSON client
+/// whatever its `Accept` (D50, D105): when `Accept` does not prefer JSON it is replaced with
+/// `application/json` before the handler runs, so the framework answers it as JSON throughout:
+/// a refusal the handler raises (`abort_with(403, ..)`) is `{"message": ..}`, an
+/// unauthenticated call `401` (not a redirect to the login page), invalid input `422` (not a
+/// redirect back), never an HTML error page. (laravel-rust renders the router's own `404` for
+/// an unknown URL from the request as sent, so that answer keeps the framework's choice.) Handlers under the prefix see
+/// that `Accept`, so content negotiation there always picks JSON. Paths outside the prefix (a
+/// page's own table-data call) keep the framework's `Accept` handling: send `Accept:
+/// application/json` from such clients, as the renderer does.
 ///
 /// The spec wants that answer *before routing* and before any access check, the same for every
 /// actor and every URL, so it reveals nothing. Install it as **global** middleware with the
@@ -1997,17 +2004,20 @@ impl RequireXitekitHeader {
 
 impl Middleware for RequireXitekitHeader {
     async fn handle(&self, mut request: Request, next: Next) -> laravel::Result<Response> {
-        if self.guards(request.path()) && request.header("x-inertia").is_none() {
-            if request.header(XITEKIT_HEADER).map(str::trim) != Some("1") {
-                let body = serde_json::json!({ "message": "Bad Request" });
-                return Ok((StatusCode::BAD_REQUEST, Json(body)).into_response());
-            }
-            if !request.wants_json() {
-                request.headers_mut().insert(
-                    laravel::http::header::ACCEPT,
-                    laravel::http::HeaderValue::from_static("application/json"),
-                );
-            }
+        if !self.guards(request.path()) {
+            return Ok(next.run(request).await);
+        }
+        if request.header("x-inertia").is_none()
+            && request.header(XITEKIT_HEADER).map(str::trim) != Some("1")
+        {
+            let body = serde_json::json!({ "message": "Bad Request" });
+            return Ok((StatusCode::BAD_REQUEST, Json(body)).into_response());
+        }
+        if Client::of(&request) == Client::Json && !request.wants_json() {
+            request.headers_mut().insert(
+                laravel::http::header::ACCEPT,
+                laravel::http::HeaderValue::from_static("application/json"),
+            );
         }
         Ok(next.run(request).await)
     }
