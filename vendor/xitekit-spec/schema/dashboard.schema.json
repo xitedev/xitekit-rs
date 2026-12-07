@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.18/schema/dashboard.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.20/schema/dashboard.schema.json",
   "title": "Dashboard",
   "description": "Dashboard page (`kind: \"dashboard\"`, docs/dashboard.md): a page payload like `table` and `form`, holding an ordered list of widgets. A widget the actor may not see is absent, never flagged; an empty `widgets` list is valid. There is no access key on the wire. Widget ids are unique within the page, and so are the `table.id` values of embedded tables; every `span` is <= `grid.cols` (12 without `grid`). `check:schema` checks these rules, which JSON Schema cannot express.",
   "type": "object",
@@ -842,7 +842,7 @@
     },
     "widgetUrl": {
       "title": "WidgetUrl",
-      "description": "Same-origin absolute path under `/_xk/` for a lazily loaded widget, without query or fragment. Segment-wise (`common.schema.json#/$defs/endpoint`): no `.` or `..` segment, no empty segment (`//`), no `%` at all (so no `%2e`, `%2f` or `%5c`), no `\\`, no whitespace or control characters; the first segment is exactly `_xk` and the next one starts with `a-z` or `0-9`. A URL parser therefore cannot resolve it outside `/_xk/`. Transport: docs/dashboard.md, lazy widget transport. `GET` answers 200 with `#/$defs/tableWidgetResponse` (table widget), `#/$defs/statWidgetResponse` (lazy stat, D56) or `#/$defs/chartWidgetResponse` (lazy chart, D78), or 403/404 with an empty body or `common.schema.json#/$defs/errorBody`.",
+      "description": "Same-origin absolute path under `/_xk/` for a lazily loaded widget (or a detail activity page, D99), without query or fragment. Segment-wise (`common.schema.json#/$defs/endpoint`): no `.` or `..` segment, no empty segment (`//`), no `%` at all (so no `%2e`, `%2f` or `%5c`), no `\\`, no whitespace or control characters; the first segment is exactly `_xk` and the next one starts with `a-z` or `0-9`. A URL parser therefore cannot resolve it outside `/_xk/`. Transport: docs/dashboard.md, lazy widget transport. `GET` answers 200 with `#/$defs/tableWidgetResponse` (table widget), `#/$defs/statWidgetResponse` (lazy stat, D56) or `#/$defs/chartWidgetResponse` (lazy chart, D78), or 403/404 with an empty body or `common.schema.json#/$defs/errorBody`.",
       "allOf": [
         {
           "$ref": "common.schema.json#/$defs/endpoint"

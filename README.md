@@ -5,8 +5,8 @@ Rust backend for xitekit: table and form builder for Laravel for Rust and Inerti
 Status: pre-alpha. The crates are not stable and are not published (`publish = false`); use them
 as git dependencies pinned to a commit.
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.6.0-alpha.18`, pinned in
-  [`spec.lock`](spec.lock) to commit `b90182d` on the spec's `main` (decisions D35–D96).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.6.0-alpha.20`, pinned in
+  [`spec.lock`](spec.lock) to commit `6f7fb92` on the spec's `main` (decisions D35–D99).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -1036,6 +1036,23 @@ secrets, handles, cookies or signatures fail the render unless their path is cle
 `.not_secret("usage.token_count")`. Gate the status with `status_can(..)`. `Detail::revealable_item(name)`
 finds the masked item a reveal request may target (meta, sections, visible fields blocks).
 Send blocks, `status` and `meta` only to renderers on spec 0.6.0-alpha.8 or later.
+
+Older activity entries load in place (D99, "load more"). Build the block and its endpoint with
+the same `activity_paging(&request, actor, record, block, url)`: on the page,
+`paging.block(ActivityBlock::new("history"), |after, limit| async move { .. }).await?` fills the
+newest entries and, when older ones exist, sets `url` and a cursor; in `GET {url}?cursor=` call
+`activity_page_request(&request)?` first (`400` without `X-Xitekit`), then check the page
+ability (`403`), reach the record through the scope (`404`) and the block the actor may see now
+(`404` like an unknown one), and answer with `paging.answer(&cursor, load).await`. The loader
+returns entries of the record older than the keyset value `after` (time and id, newest first),
+each with its keyset value; the cursor is that value sealed with AES-256-GCM under a key bound to
+the actor and the login session, with record, block and URL as associated data, so it opens only
+there and never shows the keyset. Entries still hidden after loading are skipped and loading goes
+on (ten loads at most), so a page is cut only after filtering and a page with a cursor is always
+full. A missing, malformed, too long, expired or foreign cursor answers `{items: [], cursor:
+null}` with `200`; every answer is `no-store`. Paging needs the per-login secret of `signed_in`;
+without it the block carries its first page only. Send `url` and `cursor` only to renderers on
+0.6.0-alpha.20 or later.
 
 Stats take a `valueType` (D55): `Widget::stat_content(id, label, StatContent::..)` with
 `text` (1–120 characters), `date` (`Date`), `datetime` (a UTC instant), `badge` (a color token,

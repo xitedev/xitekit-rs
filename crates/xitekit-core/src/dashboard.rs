@@ -1619,6 +1619,13 @@ impl Widget {
     }
 }
 
+/// Whether `url` is a `widgetUrl`: a path under `/_xk/` of plain segments, without query or
+/// fragment (lazy widgets, D14; activity "load more", D99).
+#[must_use]
+pub fn is_widget_url(url: &str) -> bool {
+    check_widget_url(url).is_ok()
+}
+
 /// `$defs/widgetUrl`: a protocol endpoint (segment-wise, no `.`/`..`, `%`, `\`, whitespace,
 /// query or fragment) whose first segment is `_xk` and whose second starts with `a-z` or `0-9`.
 pub(crate) fn check_widget_url(url: &str) -> Result<(), InvalidDashboard> {

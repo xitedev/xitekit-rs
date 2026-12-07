@@ -1,0 +1,195 @@
+{
+  "$v": 1,
+  "back": {
+    "href": "/items"
+  },
+  "blocks": [
+    {
+      "columns": 2,
+      "id": "main",
+      "items": [
+        {
+          "label": "Name",
+          "name": "name",
+          "value": {
+            "v": "Alpha Widget"
+          }
+        },
+        {
+          "label": "Phone",
+          "name": "phone",
+          "value": {
+            "masked": true,
+            "v": "•••• •• 4567"
+          }
+        }
+      ],
+      "span": 8,
+      "title": "Item",
+      "type": "fields"
+    },
+    {
+      "id": "orders-total",
+      "label": "Orders",
+      "span": 4,
+      "type": "stat",
+      "value": 7
+    },
+    {
+      "chart": "bar",
+      "data": {
+        "labels": [
+          "Q1",
+          "Q2",
+          "Q3"
+        ],
+        "series": [
+          {
+            "key": "revenue",
+            "label": "Revenue",
+            "values": [
+              "1250.5",
+              1430,
+              "980.25"
+            ]
+          }
+        ]
+      },
+      "id": "revenue",
+      "span": 6,
+      "title": "Revenue",
+      "type": "chart",
+      "valueFormat": {
+        "currency": "EUR",
+        "decimals": 2,
+        "style": "money"
+      }
+    },
+    {
+      "id": "orders",
+      "span": 12,
+      "title": "Orders",
+      "type": "table",
+      "url": "/_xk/items/12/widgets/orders"
+    },
+    {
+      "id": "photos",
+      "items": [
+        {
+          "id": 5,
+          "mime": "image/jpeg",
+          "name": "photo.jpg",
+          "size": 48213,
+          "thumbnail": "/media/5/photo-thumb.jpg",
+          "url": "/media/5/photo.jpg"
+        },
+        {
+          "id": 6,
+          "mime": "application/pdf",
+          "name": "manual.pdf",
+          "size": 1048576,
+          "url": "/media/6/manual.pdf"
+        }
+      ],
+      "span": 6,
+      "title": "Photos",
+      "type": "media"
+    },
+    {
+      "cursor": "x",
+      "href": "/items/12/history",
+      "id": "history",
+      "items": [
+        {
+          "actor": "Dana",
+          "at": "2026-12-01T09:00:00Z",
+          "color": "primary",
+          "icon": "i-heroicons-pencil",
+          "text": "Changed status to Active"
+        },
+        {
+          "at": "2026-11-20T10:15:00Z",
+          "text": "Created"
+        }
+      ],
+      "span": 6,
+      "title": "History",
+      "type": "activity",
+      "url": "https://evil.example/a"
+    },
+    {
+      "component": "PriceSparkline",
+      "id": "price-history",
+      "props": {
+        "points": [
+          "19.90",
+          "21.00",
+          "20.50"
+        ]
+      },
+      "title": "Price history",
+      "type": "component"
+    }
+  ],
+  "breadcrumbs": [
+    {
+      "href": "/items",
+      "title": "Items"
+    },
+    {
+      "title": "Alpha Widget"
+    }
+  ],
+  "buttons": [
+    {
+      "href": "/items/12/edit",
+      "icon": "i-heroicons-pencil",
+      "key": "edit",
+      "kind": "link",
+      "scope": "global",
+      "title": "Edit"
+    },
+    {
+      "color": "danger",
+      "confirm": {
+        "danger": true,
+        "message": "Archive this item?"
+      },
+      "key": "archive",
+      "kind": "action",
+      "scope": "global",
+      "title": "Archive"
+    }
+  ],
+  "endpoint": "/_xk/items/12",
+  "grid": {
+    "cols": 12
+  },
+  "id": "admin.items.show",
+  "kind": "detail",
+  "meta": [
+    {
+      "label": "SKU",
+      "name": "sku",
+      "value": {
+        "v": "AW-0012"
+      }
+    },
+    {
+      "label": "Owner",
+      "name": "owner",
+      "value": {
+        "v": "Blue team"
+      }
+    }
+  ],
+  "model": {
+    "key": 12,
+    "updatedAt": "2026-12-01T09:00:00Z"
+  },
+  "status": {
+    "color": "success",
+    "text": "Active"
+  },
+  "title": "Alpha Widget"
+}

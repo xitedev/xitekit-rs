@@ -304,6 +304,7 @@ fn covering_type(fixture: &UnitFixture) -> Option<Roundtrip> {
         ("page", None) => page_roundtrip,
         ("dashboard", None) => roundtrip::<xk::Dashboard>,
         ("detail", None) => roundtrip::<xk::Detail>,
+        ("detail", Some("activityPage")) => roundtrip::<xk::ActivityPage>,
         ("dashboard", Some("stat")) => roundtrip::<xk::Widget>,
         ("dashboard", Some("chart")) => roundtrip::<xk::Widget>,
         ("dashboard", Some("chartWidgetResponse")) => roundtrip::<xk::ChartWidgetResponse>,
@@ -467,6 +468,10 @@ const REQUIRED_ROUNDTRIP: &[&str] = &[
     "field/valid/tags-translatable.json",
     "form/valid/translatable-tags.json",
     "validation-error/valid/translatable-item.json",
+    // Spec 0.6.0-alpha.20 (D99).
+    "detail/valid/blocks-activity-more.json",
+    "detail/defs/activityPage/valid/more.json",
+    "detail/defs/activityPage/valid/end.json",
     // Spec 0.6.0-alpha.1 (D69).
     "field/valid/file-multiple.json",
     "upload/valid/token.json",
