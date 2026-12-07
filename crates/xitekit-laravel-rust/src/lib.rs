@@ -589,8 +589,9 @@ pub fn filter_options<'t>(
 /// `name` that is not the options of a field the actor is sent
 /// ([`xitekit_core::Form::options_field`]). Answer with [`options_answer`] through the field's
 /// [`OptionsScope`](xitekit_core::OptionsScope), the scope that also labels its value
-/// ([`selected`]). For a form that cannot edit a record: `key` is ignored (D94 item 5); an edit
-/// form reads its options with [`field_options_request`]. The values of the fields it depends
+/// ([`selected`]). For a form that cannot edit a record: `key` is ignored (D94 item 5); a form
+/// that can edit one reads its options with [`field_options_request`], which reaches a sent
+/// `key` through the scope even when no option depends on the record (D102). The values of the fields it depends
 /// on (`dependsOn`) come as
 /// `values[name]=..` in [`xitekit_core::OptionsRequest::values`]; scope the options by them,
 /// and never trust them beyond that (re-check them on save).
@@ -859,7 +860,8 @@ impl<R> LiveValidation<R> {
 
 /// [`validate_request`] for a form that cannot edit a record (a create-only form, the `auth.*`
 /// and profile presets): `key` is ignored whatever it holds and nothing is loaded (D70 item 4),
-/// so the answer never depends on it.
+/// so the answer never depends on it. A form that can edit a record uses [`validate_request`],
+/// which reaches a sent `key` through the scope even when no rule looks at the record (D102).
 ///
 /// # Errors
 ///
@@ -939,6 +941,8 @@ impl<R> FormResolve<R> {
 
 /// [`resolve_request`] for a form that cannot edit a record (a create-only form, the `auth.*`
 /// and profile presets): `key` is ignored whatever it holds and nothing is loaded (D94 item 5).
+/// A form that can edit a record uses [`resolve_request`], which reaches a sent `key` through
+/// the scope even when nothing resolved depends on the record (D102).
 ///
 /// # Errors
 ///

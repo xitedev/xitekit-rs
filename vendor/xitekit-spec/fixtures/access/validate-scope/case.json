@@ -1,0 +1,53 @@
+{
+  "$v": 1,
+  "actors": [
+    "admin",
+    "manager",
+    "readonly"
+  ],
+  "clock": "2026-12-04T12:00:00Z",
+  "contract": [
+    "6a.2",
+    "6a.6",
+    "8.15"
+  ],
+  "description": "Live validation (D70, D102) validates only what the save of that record by the actor would write: the admin gets errors for an invalid status, a too-short phone and an empty name; the manager gets {errors: {}} for status (readonly), phone (masked) and internal_code (absent), whatever was sent, a right guess of the hidden internal code included, and an error only for the empty name. A record outside the scope, an unknown key and a malformed key answer 404 before the ability; the readonly actor, who may not save, gets 403 for a record in scope and 404 for one outside it.",
+  "id": "access/validate-scope",
+  "kind": "scenario",
+  "leaks": [
+    {
+      "actors": [
+        "manager",
+        "readonly"
+      ],
+      "reason": "masked and hidden form values",
+      "values": [
+        "+380501234567",
+        "+12025550143",
+        "internal_code",
+        "AC-001",
+        "AC-002"
+      ]
+    },
+    {
+      "actors": [
+        "manager",
+        "readonly"
+      ],
+      "reason": "rows outside the actor's scope",
+      "values": [
+        "Gamma Tool",
+        "Delta Part",
+        "Zeta Set",
+        "+12025550188",
+        "+12025550199",
+        "+12025550111",
+        "AC-003",
+        "AC-004",
+        "AC-006"
+      ]
+    }
+  ],
+  "subject": "form",
+  "title": "Live validation is scoped and never an oracle for values the actor cannot write"
+}

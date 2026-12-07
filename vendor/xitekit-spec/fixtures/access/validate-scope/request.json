@@ -1,0 +1,165 @@
+{
+  "steps": [
+    {
+      "body": {
+        "field": "status",
+        "key": 1,
+        "values": {
+          "name": "Alpha Widget",
+          "status": "bogus"
+        }
+      },
+      "id": "status-invalid",
+      "method": "POST",
+      "url": "/_xk/form/items.edit/validate"
+    },
+    {
+      "body": {
+        "field": "phone",
+        "key": 1,
+        "values": {
+          "phone": {
+            "country": "US",
+            "number": "+1"
+          }
+        }
+      },
+      "id": "phone",
+      "method": "POST",
+      "url": "/_xk/form/items.edit/validate"
+    },
+    {
+      "body": {
+        "field": "internal_code",
+        "key": 1,
+        "values": {
+          "internal_code": "AC-002"
+        }
+      },
+      "id": "internal-hidden",
+      "method": "POST",
+      "url": "/_xk/form/items.edit/validate"
+    },
+    {
+      "body": {
+        "field": "internal_code",
+        "key": 1,
+        "values": {
+          "internal_code": "AC-001"
+        }
+      },
+      "id": "internal-right-guess",
+      "method": "POST",
+      "url": "/_xk/form/items.edit/validate"
+    },
+    {
+      "body": {
+        "field": "name",
+        "key": 1,
+        "values": {
+          "name": ""
+        }
+      },
+      "id": "name-empty",
+      "method": "POST",
+      "url": "/_xk/form/items.edit/validate"
+    },
+    {
+      "body": {
+        "field": "name",
+        "key": 2,
+        "values": {
+          "name": "Beta Prime"
+        }
+      },
+      "id": "name-valid",
+      "method": "POST",
+      "url": "/_xk/form/items.edit/validate"
+    },
+    {
+      "body": {
+        "field": "status",
+        "key": "1",
+        "values": {
+          "status": "bogus"
+        }
+      },
+      "id": "string-key",
+      "method": "POST",
+      "url": "/_xk/form/items.edit/validate"
+    },
+    {
+      "body": {
+        "field": "name",
+        "key": 3,
+        "values": {
+          "name": "Gamma Prime"
+        }
+      },
+      "id": "other-team",
+      "method": "POST",
+      "url": "/_xk/form/items.edit/validate"
+    },
+    {
+      "body": {
+        "field": "name",
+        "key": 999,
+        "values": {
+          "name": "Ghost"
+        }
+      },
+      "id": "unknown-key",
+      "method": "POST",
+      "url": "/_xk/form/items.edit/validate"
+    },
+    {
+      "body": {
+        "field": "name",
+        "key": "..",
+        "values": {
+          "name": "Ghost"
+        }
+      },
+      "id": "bad-key",
+      "method": "POST",
+      "url": "/_xk/form/items.edit/validate"
+    },
+    {
+      "body": {
+        "field": "name",
+        "key": {
+          "id": 1
+        },
+        "values": {
+          "name": "Ghost"
+        }
+      },
+      "id": "object-key",
+      "method": "POST",
+      "url": "/_xk/form/items.edit/validate"
+    },
+    {
+      "body": {
+        "field": "name",
+        "values": {
+          "name": "New item"
+        }
+      },
+      "id": "no-key",
+      "method": "POST",
+      "url": "/_xk/form/items.edit/validate"
+    },
+    {
+      "body": {
+        "field": "team_id",
+        "key": 1,
+        "values": {
+          "team_id": 20
+        }
+      },
+      "id": "unknown-field",
+      "method": "POST",
+      "url": "/_xk/form/items.edit/validate"
+    }
+  ]
+}

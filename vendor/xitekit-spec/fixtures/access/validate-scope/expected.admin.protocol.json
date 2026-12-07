@@ -1,0 +1,112 @@
+{
+  "steps": [
+    {
+      "body": {
+        "errors": {
+          "status": [
+            "Status is invalid."
+          ]
+        }
+      },
+      "id": "status-invalid",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "phone": [
+            "Phone is invalid."
+          ]
+        }
+      },
+      "id": "phone",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {}
+      },
+      "id": "internal-hidden",
+      "schema": "form.schema.json#/$defs/validateResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "errors": {}
+      },
+      "id": "internal-right-guess",
+      "schema": "form.schema.json#/$defs/validateResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "errors": {
+          "name": [
+            "Name is required."
+          ]
+        }
+      },
+      "id": "name-empty",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {}
+      },
+      "id": "name-valid",
+      "schema": "form.schema.json#/$defs/validateResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "errors": {
+          "status": [
+            "Status is invalid."
+          ]
+        }
+      },
+      "id": "string-key",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {}
+      },
+      "id": "other-team",
+      "schema": "form.schema.json#/$defs/validateResponse",
+      "status": 200
+    },
+    {
+      "id": "unknown-key",
+      "status": 404
+    },
+    {
+      "id": "bad-key",
+      "status": 404
+    },
+    {
+      "id": "object-key",
+      "status": 404
+    },
+    {
+      "body": {
+        "errors": {}
+      },
+      "id": "no-key",
+      "schema": "form.schema.json#/$defs/validateResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "errors": {}
+      },
+      "id": "unknown-field",
+      "schema": "form.schema.json#/$defs/validateResponse",
+      "status": 200
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "steps": [
+    {
+      "id": "status-invalid",
+      "status": 403
+    },
+    {
+      "id": "phone",
+      "status": 403
+    },
+    {
+      "id": "internal-hidden",
+      "status": 403
+    },
+    {
+      "id": "internal-right-guess",
+      "status": 403
+    },
+    {
+      "id": "name-empty",
+      "status": 403
+    },
+    {
+      "id": "name-valid",
+      "status": 403
+    },
+    {
+      "id": "string-key",
+      "status": 403
+    },
+    {
+      "id": "other-team",
+      "status": 404
+    },
+    {
+      "id": "unknown-key",
+      "status": 404
+    },
+    {
+      "id": "bad-key",
+      "status": 404
+    },
+    {
+      "id": "object-key",
+      "status": 404
+    },
+    {
+      "id": "no-key",
+      "status": 403
+    },
+    {
+      "id": "unknown-field",
+      "status": 403
+    }
+  ]
+}

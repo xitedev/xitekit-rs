@@ -5,8 +5,8 @@ Rust backend for xitekit: table and form builder for Laravel for Rust and Inerti
 Status: pre-alpha. The crates are not stable and are not published (`publish = false`); use them
 as git dependencies pinned to a commit.
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.6.0-alpha.22`, pinned in
-  [`spec.lock`](spec.lock) to commit `a95c1e8` on the spec's `main` (decisions D35–D101).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.6.0-alpha.23`, pinned in
+  [`spec.lock`](spec.lock) to commit `658e8d0` on the spec's `main` (decisions D35–D102).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -1506,8 +1506,10 @@ through `TwoFactorStore::enable`.
   typed `form` (`CaseForm`, `CaseField` with D101's `source`), `resource` and `scope`. An
   options body's `cursor: null` counts as absent. The demo's adapter
   (`examples/demo/src/tests_access.rs`) builds the `async_select` fields as `ModelOptions` over
-  the case resource and answers through `field_options` / `options_answer`; two deliberately
-  broken adapters (no scope, no `see` gate) must fail the case.
+  the case resource and answers through `field_options` / `options_answer`, and serves live
+  validation (`access/validate-scope`, D102) through `validate_request` with a `Scope` over the
+  same rows; deliberately broken adapters (no scope, no `see` gate, no mask, the ability before
+  the scope) must fail the cases.
 
 ### App chrome, palette search and generators (D79–D90)
 
