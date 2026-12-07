@@ -2,12 +2,17 @@
 
 ## [Unreleased]
 
-### Added: spec 0.6.0-alpha.17, D95 keyless modal create forms (XIT-200, RS-29)
+### Added: spec 0.6.0-alpha.17, D95 keyless modal create forms (XIT-200, RS-29; spec XIT-196)
 
 - Repinned to spec `0.6.0-alpha.17` (`85e4266`); `SPEC_VERSION` follows.
-- `FormRef::keyless` / `is_keyless`, `Command::global_modal`; `Command` now checks itself both
-  ways (`Command::problem`): `keyless` is refused on row and bulk commands, and on column, table
-  (`createForm` / `editForm`) and field (`create` / `edit`) refs.
+- `FormRef::keyless` / `is_keyless`, `Command::global_modal`.
+- Behaviour change: `Command` now checks itself when serialized and read
+  (`Command::problem`), so a command alone can fail: `keyless` only on a global `modal`
+  command. `keyless` is also refused on column, table (`createForm` / `editForm`) and field
+  (`create` / `edit`) refs.
+- Behaviour change: a `Table` now refuses a command in the wrong list (`buttons.global` only
+  global, `buttons.row` only row, `actions` only bulk), and `Table` and `Detail` check every
+  command, hidden ones included.
 
 ### Added: spec 0.6.0-alpha.16, D94 record of resolve and options calls (XIT-200, RS-29)
 

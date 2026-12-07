@@ -998,6 +998,34 @@ impl Table {
                 id.escape_debug()
             ));
         }
+        // Every command, sent or not, sits in the list of its scope, and checks itself (D95: a
+        // keyless ref only in the toolbar).
+        let lists = [
+            (
+                "buttons.global",
+                CommandScope::Global,
+                self.buttons.as_ref().and_then(|b| b.global.as_ref()),
+            ),
+            (
+                "buttons.row",
+                CommandScope::Row,
+                self.buttons.as_ref().and_then(|b| b.row.as_ref()),
+            ),
+            ("actions", CommandScope::Bulk, self.actions.as_ref()),
+        ];
+        for (list, scope, commands) in lists {
+            for command in commands.into_iter().flatten() {
+                if command.scope != scope {
+                    return Some(format!(
+                        "table `{id}`: command `{}` in `{list}` is `{}`, not `{scope}`",
+                        command.key, command.scope
+                    ));
+                }
+                if let Some(problem) = command.problem() {
+                    return Some(format!("table `{id}`: {problem}"));
+                }
+            }
+        }
         // D95: `keyless` belongs to the modal refs of global commands only.
         if [&self.create_form, &self.edit_form]
             .into_iter()

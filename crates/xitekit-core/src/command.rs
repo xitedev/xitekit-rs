@@ -164,9 +164,10 @@ impl Command {
         command
     }
 
-    /// Global command that opens a form: a toolbar or detail page button. On a detail page a
-    /// create form under the page's record takes [`FormRef::keyless`] with the owner in its
-    /// `endpoint` (D95).
+    /// Global command that opens a form: a toolbar or detail page button. On a detail page the
+    /// client sends the page's `model.key` with the load (D59 item 2), so the form opens that
+    /// record for edit; a create form under the page's record takes [`FormRef::keyless`] with
+    /// the owner in its `endpoint` instead (D95).
     pub fn global_modal(key: impl Into<String>, title: impl Into<String>, form: FormRef) -> Self {
         let mut command = Self::new(key, CommandScope::Global, CommandKind::Modal).title(title);
         command.modal = Some(form);
@@ -390,17 +391,18 @@ pub fn landing(page: &LocalHref, return_to: Option<&str>) -> LocalHref {
 }
 
 impl Command {
-    /// Why this command breaks the contract, if it does: a `keyless` modal ref on a row or bulk
-    /// command (D95: one table-level ref cannot name a per-row owner).
+    /// Why this command breaks the contract, if it does: a `keyless` ref anywhere but the
+    /// `modal` ref of a global `modal` command (D95: one table-level ref cannot name a per-row
+    /// owner).
     #[must_use]
     pub fn problem(&self) -> Option<String> {
-        (self.scope != CommandScope::Global && self.modal.as_ref().is_some_and(FormRef::is_keyless))
-            .then(|| {
-                format!(
-                    "command `{}`: `keyless` is only for the modal ref of a global command (D95)",
-                    self.key.escape_debug()
-                )
-            })
+        let placed = self.scope == CommandScope::Global && self.kind == CommandKind::Modal;
+        (!placed && self.modal.as_ref().is_some_and(FormRef::is_keyless)).then(|| {
+            format!(
+                "command `{}`: `keyless` is only for the modal ref of a global command (D95)",
+                self.key.escape_debug()
+            )
+        })
     }
 }
 

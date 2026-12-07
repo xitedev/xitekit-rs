@@ -739,7 +739,9 @@ a table's `create_form` / `edit_form` and the `create` / `edit` refs of a field.
 endpoint create-only: on every call of the form (load, options, resolve, validate, generate,
 upload, save) reach the owner with `reach_param(&request, "org", &scope)` (`404`), check the
 create ability (`403`), and load with `form_load(&request, &NoRecords)`, so a stray `key` is
-`404` and never opens a record. Send `keyless` only to renderers on 0.6.0-alpha.17 or later.
+`404` and never opens a record. Sending `keyless` only to renderers on 0.6.0-alpha.17 or later is
+the application's job (nothing checks the renderer's pin); an older renderer sends the page's
+key, which the create-only endpoint answers `404`.
 
 ### Field types
 

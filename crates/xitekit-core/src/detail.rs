@@ -664,6 +664,11 @@ impl Detail {
             }
         }
 
+        // Every button, sent or not, checks itself (D95), so a builder mistake fails for every
+        // actor, not only for the ones who pass its gate.
+        if let Some(problem) = self.buttons.iter().flatten().find_map(Command::problem) {
+            return Err(invalid(problem));
+        }
         let mut keys = BTreeSet::new();
         for command in &sent.buttons {
             if command.scope != CommandScope::Global {

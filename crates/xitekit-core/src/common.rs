@@ -1376,9 +1376,10 @@ pub struct FormRef {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<ParentHandle>,
     /// D95: load the form without the page's `key`, so it creates (the owner travels in the
-    /// `endpoint`). Only on the `modal` ref of a `scope: "global"` command (checked by
-    /// [`Command`](crate::Command), [`Column`](crate::Column), [`Table`](crate::Table) and
-    /// [`Field`](crate::Field)); `false` is valid anywhere.
+    /// `endpoint`). Only on the `modal` ref of a `scope: "global"` `modal` command (checked by
+    /// [`Command`](crate::Command), [`Column`](crate::Column), [`Table`](crate::Table), which
+    /// also keeps every command in the list of its scope, [`Detail`](crate::Detail) and
+    /// [`Field`](crate::Field), hidden commands included); `false` is valid anywhere.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keyless: Option<bool>,
 }
@@ -1401,8 +1402,9 @@ impl FormRef {
     /// owner in the [`endpoint`](Self::endpoint) (`/_xk/form/invitations/7`) and serve the form
     /// from a create-only endpoint: its every call re-authorizes the owner through the actor's
     /// scope (`404`), then the form's create ability (`403`). Only for the `modal` ref of a
-    /// global command (a detail page's buttons, a toolbar). Send it only to renderers on
-    /// 0.6.0-alpha.17 or later.
+    /// global command (a detail page's buttons, a toolbar). Sending it only to renderers on
+    /// 0.6.0-alpha.17 or later is the application's job: an older renderer sends the page's
+    /// key, which the create-only endpoint answers `404`.
     #[must_use]
     pub fn keyless(mut self) -> Self {
         self.keyless = Some(true);

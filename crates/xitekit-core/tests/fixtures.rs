@@ -924,14 +924,6 @@ const SCHEMA_ONLY: &[(&str, &str)] = &[
         "standalone SearchSpec (a Table checks it)",
     ),
     ("shared-props/invalid/full-locale-name.json", "locale code"),
-    (
-        "table/invalid/bulk-action-row-scope.json",
-        "command scope per list",
-    ),
-    (
-        "table/invalid/row-button-global-scope.json",
-        "command scope per list",
-    ),
 ];
 
 #[test]
