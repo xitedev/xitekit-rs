@@ -135,6 +135,10 @@ const SCHEMA_CANNOT_REJECT: &[&str] = &[
     "dashboard/defs/chartWidgetResponse/invalid/duplicate-series-key.json",
     "dashboard/defs/chartWidgetResponse/invalid/values-length-mismatch.json",
     "dashboard/invalid/chart-values-length-mismatch.json",
+    // D108: yMin below yMax and a positive yMax with yScale zero are `check:schema` rules.
+    "dashboard/defs/chart/invalid/y-min-above-y-max.json",
+    "dashboard/defs/chart/invalid/y-min-equals-y-max.json",
+    "dashboard/defs/chart/invalid/y-zero-with-y-max-not-positive.json",
     // Spec 0.6.0-alpha.8 (D77): detail block rules are `check:schema` rules; `Detail` enforces
     // them (XIT-169).
     "detail/invalid/block-duplicate-id-with-chart.json",

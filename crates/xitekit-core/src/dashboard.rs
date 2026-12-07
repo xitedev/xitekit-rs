@@ -48,7 +48,8 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::access::{Gate, Gated, Permissions, gate_builders};
 use crate::chart::{
-    ChartData, ChartHeight, ChartKind, ChartSource, ChartWidget, ValueFormat, XType, XUnit,
+    ChartData, ChartHeight, ChartKind, ChartSource, ChartValue, ChartWidget, ValueFormat, XType,
+    XUnit, YScale,
 };
 use crate::command::{Command, CommandKind, CommandScope};
 use crate::common::{Badge, LocalHref, SchemaVersion, is_endpoint};
@@ -1439,6 +1440,58 @@ impl Widget {
             chart.y_label = Some(label.into());
         }
         self
+    }
+
+    /// Where the value axis of an unstacked `line` or `scatter` chart starts (D108): `Auto`
+    /// (the default without it) fits the axis to the data and bounds, `Zero` always includes
+    /// zero (the look of bars, for amounts measured from nothing).
+    #[must_use]
+    pub fn y_scale(mut self, scale: YScale) -> Self {
+        if let Some(chart) = self.chart_mut("y_scale") {
+            chart.y_scale = Some(scale);
+        }
+        self
+    }
+
+    /// The lowest value the value axis of an unstacked `line` or `scatter` chart shows (D108):
+    /// with every value at or above it, the axis ends exactly there; data below still extends
+    /// the axis (a bound never clips). Not with [`YScale::Zero`]; below [`Widget::y_max`].
+    #[must_use]
+    pub fn y_min(mut self, value: impl ChartValue) -> Self {
+        let figure = self.axis_bound("y_min", value);
+        if let Some(chart) = self.chart_mut("y_min") {
+            chart.y_min = figure;
+        }
+        self
+    }
+
+    /// The highest value the value axis of an unstacked `line` or `scatter` chart shows (D108):
+    /// with every value at or below it, the axis ends exactly there; data above still extends
+    /// the axis. Above [`Widget::y_min`]; with [`YScale::Zero`], above zero (a percent line
+    /// from 0 to 100 is `.y_scale(YScale::Zero).y_max(100)`). Send both bounds for an axis that
+    /// stays put across the refreshes of a live chart.
+    #[must_use]
+    pub fn y_max(mut self, value: impl ChartValue) -> Self {
+        let figure = self.axis_bound("y_max", value);
+        if let Some(chart) = self.chart_mut("y_max") {
+            chart.y_max = figure;
+        }
+        self
+    }
+
+    fn axis_bound(&mut self, what: &str, value: impl ChartValue) -> Option<Figure> {
+        match value.into_figure() {
+            Ok(Some(figure)) => Some(figure),
+            Ok(None) => {
+                self.misuse
+                    .get_or_insert(format!("`{what}` needs a value, not a gap"));
+                None
+            }
+            Err(error) => {
+                self.misuse.get_or_insert(format!("`{what}`: {error}"));
+                None
+            }
+        }
     }
 
     /// Plot height of a chart.

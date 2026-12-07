@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Added: spec 0.6.0-alpha.29, D108 chart value axis (XIT-211)
+
+- Repinned to spec `0.6.0-alpha.29` (`496597e`); `SPEC_VERSION` follows.
+- `Widget::y_scale(YScale::{Auto, Zero})`, `Widget::y_min(..)` and `Widget::y_max(..)` on
+  unstacked `line` and `scatter` charts, eager or lazy, on dashboards and detail blocks. The
+  widget refuses them on other kinds and stacked lines, `yMin` not below `yMax`, and `zero`
+  with a `yMin` or a `yMax` at or below zero, both when it serializes and when it reads JSON.
+
 ### Added: spec 0.6.0-alpha.28, D107 enumeration-safe registration (XIT-209)
 
 - Repinned to spec `0.6.0-alpha.28` (`a163b31`); `SPEC_VERSION` follows.

@@ -1,0 +1,32 @@
+{
+  "chart": "line",
+  "data": {
+    "labels": [
+      "2026-12-01",
+      "2026-12-02",
+      "2026-12-03",
+      "2026-12-04"
+    ],
+    "series": [
+      {
+        "key": "usd",
+        "label": "USD/UAH",
+        "values": [
+          "41.52",
+          "41.87",
+          "42.1",
+          "41.95"
+        ]
+      }
+    ]
+  },
+  "id": "usd-band",
+  "title": "USD/UAH rate",
+  "type": "chart",
+  "valueFormat": {
+    "decimals": 2
+  },
+  "xType": "date",
+  "yMax": "45.50",
+  "yMin": 40
+}
