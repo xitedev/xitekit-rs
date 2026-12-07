@@ -245,7 +245,9 @@ fn some_visible<S: serde::Serializer>(
         ));
     }
     let hidden = HiddenFields::of(fields);
-    if let Some(problem) = crate::secret::secret_dependency(fields, |name| hidden.sends(name)) {
+    if let Some(problem) =
+        crate::secret::secret_dependency(fields, |name| hidden.sends(name), |_| false)
+    {
         return Err(serde::ser::Error::custom(format!(
             "a command's parameter {problem}"
         )));
@@ -391,18 +393,27 @@ pub fn landing(page: &LocalHref, return_to: Option<&str>) -> LocalHref {
 }
 
 impl Command {
-    /// Why this command breaks the contract, if it does: a `keyless` ref anywhere but the
-    /// `modal` ref of a global `modal` command (D95: one table-level ref cannot name a per-row
-    /// owner).
+    /// Why this command breaks the contract, if it does, when written and when read: a
+    /// `keyless` ref anywhere but the `modal` ref of a global `modal` command (D95: one
+    /// table-level ref cannot name a per-row owner); parameter `fields` with a secret
+    /// `dependsOn` source or a `current_password` input without its `autocomplete` token
+    /// (D112 items 1 and 4).
     #[must_use]
     pub fn problem(&self) -> Option<String> {
+        let key = self.key.escape_debug();
         let placed = self.scope == CommandScope::Global && self.kind == CommandKind::Modal;
-        (!placed && self.modal.as_ref().is_some_and(FormRef::is_keyless)).then(|| {
-            format!(
-                "command `{}`: `keyless` is only for the modal ref of a global command (D95)",
-                self.key.escape_debug()
-            )
-        })
+        if !placed && self.modal.as_ref().is_some_and(FormRef::is_keyless) {
+            return Some(format!(
+                "command `{key}`: `keyless` is only for the modal ref of a global command (D95)"
+            ));
+        }
+        let fields = self.fields.as_deref().unwrap_or_default();
+        let hidden = HiddenFields::of(fields);
+        crate::field::current_password_problem(fields)
+            .or_else(|| {
+                crate::secret::secret_dependency(fields, |name| hidden.sends(name), |_| false)
+            })
+            .map(|problem| format!("command `{key}`: parameter {problem}"))
     }
 }
 

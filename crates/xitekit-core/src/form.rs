@@ -10,6 +10,24 @@ use crate::field::{Field, HiddenFields};
 use crate::number::checked;
 use crate::serde_util::{present, wire_enum};
 
+thread_local! {
+    /// Set while a page is read or written: the page checks the D29 labels of its form itself,
+    /// with its own `xk.i18n` rows (D112 item 3), so the form leaves them out.
+    static IN_PAGE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Run `f` as part of a page, whose own check covers the labels of its form's preset fields.
+pub(crate) fn in_page<R>(f: impl FnOnce() -> R) -> R {
+    struct Restore(bool);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            IN_PAGE.set(self.0);
+        }
+    }
+    let _restore = Restore(IN_PAGE.replace(true));
+    f()
+}
+
 wire_enum! {
     /// The form `kind`, always `form` (auth pages included, decision Q1).
     pub enum FormKind {
@@ -521,6 +539,43 @@ impl Form {
     /// express: input names (the field names and the `_confirmation` inputs) are unique (D28),
     /// and on a preset form every rendered field without a dictionary label carries `label`
     /// (D29).
+    /// D29, D112 item 3: on a preset form, every rendered field that no dictionary row labels
+    /// (an application field such as `first_name`) carries a non-blank `label`. Not rendered: a
+    /// field that is not sent, a hidden input and a field with `visible: false` (D27). On a page,
+    /// a non-blank `auth.field.<name>` row of the page's own `xk.i18n` (`page_rows`) labels the
+    /// field too; a bare form has none.
+    pub(crate) fn label_problem(
+        &self,
+        page_rows: Option<&std::collections::BTreeMap<String, String>>,
+    ) -> Option<String> {
+        let row = |name: &str| {
+            page_rows
+                .and_then(|rows| rows.get(&format!("auth.field.{name}")))
+                .is_some_and(|text| !text.trim().is_empty())
+        };
+        let field = self.fields.iter().find(|field| {
+            field.is_visible()
+                && field.visible != Some(false)
+                && field.input_type != Some(crate::InputType::Hidden)
+                && !crate::auth::dictionary_labels(field)
+                && !row(&field.name)
+                && field
+                    .label
+                    .as_deref()
+                    .is_none_or(|label| label.trim().is_empty())
+        });
+        (self.preset.is_some() && field.is_some()).then(|| {
+            format!(
+                "form `{}`: field `{}` of a preset form has no dictionary label and needs a \
+                 `label` (D29)",
+                self.id,
+                field
+                    .map(|field| field.name.escape_debug().to_string())
+                    .unwrap_or_default()
+            )
+        })
+    }
+
     fn problem(&self) -> Option<String> {
         if !crate::common::is_identifier(&self.id) {
             return Some(format!(
@@ -580,45 +635,32 @@ impl Form {
                 field.name.escape_debug()
             ));
         }
-        // D51: `autocomplete` on the password input named `current_password` is
-        // `current-password` or absent.
-        if self.preset.is_some()
+        if let Some(problem) = crate::field::current_password_problem(&self.fields) {
+            return Some(format!("form `{}`: {problem}", self.id));
+        }
+        // D112 item 5: on `auth.twofactor`, `code` is a one-time code for the browser and
+        // `recovery_code` is never filled in by it.
+        if self.preset == Some(FormPreset::Twofactor)
             && let Some(field) = self.fields.iter().find(|field| {
-                field.name == "current_password"
-                    && field.input_type == Some(crate::InputType::Password)
-                    && field
-                        .autocomplete
-                        .as_deref()
-                        .is_some_and(|token| token != "current-password")
+                field.is_visible()
+                    && match field.name.as_str() {
+                        "code" => field.autocomplete.as_deref() != Some("one-time-code"),
+                        "recovery_code" => field.autocomplete.as_deref() != Some("off"),
+                        _ => false,
+                    }
             })
         {
             return Some(format!(
-                "form `{}`: `{}` sends `autocomplete` other than `current-password` (D51)",
+                "form `{}`: on `auth.twofactor`, `code` sends `autocomplete: \"one-time-code\"` \
+                 and `recovery_code` `\"off\"`; `{}` does not (D112)",
                 self.id,
                 field.name.escape_debug()
             ));
         }
-        // D29: on a preset form, a rendered field that no dictionary row labels (an application
-        // field such as `first_name`) carries a non-empty `label`. Not rendered: a field that is
-        // not sent, a hidden input and a field with `visible: false` (D27).
-        if self.preset.is_some()
-            && let Some(field) = self.fields.iter().find(|field| {
-                field.is_visible()
-                    && field.visible != Some(false)
-                    && field.input_type != Some(crate::InputType::Hidden)
-                    && !crate::auth::dictionary_labels(field)
-                    && field
-                        .label
-                        .as_deref()
-                        .is_none_or(|label| label.trim().is_empty())
-            })
+        if !IN_PAGE.get()
+            && let Some(problem) = self.label_problem(None)
         {
-            return Some(format!(
-                "form `{}`: field `{}` of a preset form has no dictionary label and needs a \
-                 `label` (D29)",
-                self.id,
-                field.name.escape_debug()
-            ));
+            return Some(problem);
         }
         if let Some(links) = &self.links {
             if !self.is_auth_preset() {
@@ -952,8 +994,12 @@ impl Form {
                 }
             }
         }
-        crate::secret::secret_dependency(&self.fields, |name| hidden.sends(name))
-            .map(|problem| format!("form `{}`: {problem}", self.id))
+        crate::secret::secret_dependency(
+            &self.fields,
+            |name| hidden.sends(name),
+            |name| self.is_one_time_input(name),
+        )
+        .map(|problem| format!("form `{}`: {problem}", self.id))
     }
 
     /// Names of the password inputs: every `text` field with `inputType: password`, and the

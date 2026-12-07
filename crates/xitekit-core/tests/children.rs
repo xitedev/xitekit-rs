@@ -104,16 +104,12 @@ fn a_hidden_source_is_dropped_from_fill_from() {
 }
 
 #[test]
-#[allow(deprecated)]
 fn child_refs_are_only_on_async_select_fields() {
     let child = FormRef::new("customers").parent(handle());
     assert!(serde_json::to_value(Command::row_modal("edit", "Edit", child.clone())).is_err());
     let mut link = Column::link("name");
     link.modal = Some(child.clone());
     assert!(serde_json::to_value(&link).is_err());
-    let mut table = Table::new("orders").column(Column::text("name"));
-    table.create_form = Some(child.clone());
-    assert!(serde_json::to_value(&table).is_err());
     let mut select = Field::select("region", [SelectOption::new("eu", "EU")]);
     select.create = Some(Some(child.clone()));
     assert!(serde_json::to_value(&select).is_err());

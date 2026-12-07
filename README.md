@@ -5,8 +5,8 @@ Rust backend for xitekit: table and form builder for Laravel for Rust and Inerti
 Status: pre-alpha. The crates are not stable and are not published (`publish = false`); use them
 as git dependencies pinned to a commit.
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.6.0-alpha.32`, pinned in
-  [`spec.lock`](spec.lock) to commit `36d3daa` on the spec's `main` (decisions D35–D111).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.7.0-alpha.0`, pinned in
+  [`spec.lock`](spec.lock) to commit `21b983d` on the spec's `main` (decisions D35–D112).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -736,8 +736,8 @@ the `saveResponse` (never a `303`).
 A create form under an owner, opened from the owner's detail page (D95): name the owner in the
 ref's endpoint and mark it keyless, `Command::global_modal("invite", "Invite member",
 FormRef::new("invitations").endpoint(format!("/_xk/form/invitations/{org}")).keyless())`, so the
-client loads it without the page's key. `keyless` is refused on row and bulk commands, columns,
-a table's `create_form` / `edit_form` and the `create` / `edit` refs of a field. Serve the
+client loads it without the page's key. `keyless` is refused on row and bulk commands, columns
+and the `create` / `edit` refs of a field. Serve the
 endpoint create-only: on every call of the form (load, options, resolve, validate, generate,
 upload, save) reach the owner with `reach_param(&request, "org", &scope)` (`404`), check the
 create ability (`403`), and load with `form_load(&request, &NoRecords)`, so a stray `key` is
@@ -1644,8 +1644,8 @@ Since spec 0.6.0-alpha.10 to 0.6.0-alpha.12 (XIT-186):
   `url`, `integer`, `numeric`) is sent; other rules are left out (`is_client_rule`). `in`,
   `not_in`, `regex`, `not_regex`, `unique` and `exists` (any case) fail the form, and so do
   vocabulary rules with malformed parameters.
-- **D80.** the `Table::create_form` / `edit_form` fields are `#[deprecated]`: renderers ignore them;
-  send a `global` / `row` modal command. `Filter::fill_on_create` is not deprecated: it now
+- **D80, D112.** `Table::create_form` / `edit_form` are removed (0.7.0-alpha.0); send a
+  `global` / `row` modal command. `Filter::fill_on_create` is not deprecated: it now
   fills the table's `global` modal commands (`fill[name]`); a filter of a masked column or with
   a secret-looking name already fails the table.
 - D83 (chart table dictionary keys) is renderer-only.

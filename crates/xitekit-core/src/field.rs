@@ -574,10 +574,28 @@ impl Field {
     /// - a `size` outside 1 to 12, or a `dependsOn` entry that is not a name or is listed twice;
     /// - an empty `translatable` list, or one that lists a locale twice;
     /// - `translatable` on a type D71 does not translate ([`translates`](crate::translates)).
-    /// - a `generator` that is not a name, or on a type other than `text` (D81).
+    /// - a `generator` that is not a name, or on a type other than `text` (D81);
+    /// - `tags` `suggestions` that are empty, longer than 255 characters or listed twice (D60,
+    ///   D112 item 10).
     #[must_use]
     pub fn problem(&self) -> Option<String> {
         let password = self.input_type == Some(InputType::Password);
+        if let Some(suggestions) = &self.suggestions {
+            if let Some(bad) = suggestions
+                .iter()
+                .find(|label| label.is_empty() || label.chars().count() > 255)
+            {
+                return Some(format!(
+                    "field {:?}: tag suggestion `{}` is empty or longer than 255 characters \
+                     (D112)",
+                    self.name,
+                    bad.escape_debug()
+                ));
+            }
+            if let Some(problem) = crate::serde_util::duplicate("`suggestions`", suggestions) {
+                return Some(format!("field {:?}: {problem} (D112)", self.name));
+            }
+        }
         if let Some(size) = self.size.filter(|size| !(1..=12).contains(size)) {
             return Some(format!(
                 "field {:?}: size {size} is not 1 to 12 grid columns",
@@ -1009,8 +1027,15 @@ impl Field {
     }
 
     /// `text` field with `inputType: password` and `trim: false` (passwords are never trimmed).
+    /// Named `current_password`, it also sends `autocomplete: "current-password"`, which that
+    /// input must (D51, D112 item 4).
     pub fn password(name: impl Into<String>) -> Self {
-        Self::input(InputType::Password, name).trim(false)
+        let field = Self::input(InputType::Password, name).trim(false);
+        if field.name == "current_password" {
+            field.autocomplete("current-password")
+        } else {
+            field
+        }
     }
 
     /// `text` field with `inputType: hidden`.
@@ -1664,4 +1689,23 @@ fn is_accept(accept: &str) -> bool {
             .strip_prefix('.')
             .is_some_and(|ext| !ext.is_empty() && ext.bytes().all(lower_digit)),
     }
+}
+
+/// D51, D112 item 4: the password input named `current_password` of a form or of a command's
+/// `fields` sends `autocomplete: "current-password"`. A `/resolve` patch and a bare field are
+/// not checked.
+pub(crate) fn current_password_problem(fields: &[Field]) -> Option<String> {
+    fields
+        .iter()
+        .find(|field| {
+            field.field_type == FieldType::Text
+                && field.input_type == Some(InputType::Password)
+                && field.name == "current_password"
+                && field.autocomplete.as_deref() != Some("current-password")
+        })
+        .map(|_| {
+            "the password input `current_password` sends `autocomplete: \"current-password\"` \
+             (D51, D112)"
+                .to_owned()
+        })
 }

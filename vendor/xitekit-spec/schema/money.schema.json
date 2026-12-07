@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.32/schema/money.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.0/schema/money.schema.json",
   "title": "Money",
   "description": "Money wire value (§8.13). `amount` is a decimal string in major units; `currency` is ISO 4217. Canonical scale equals the currency exponent (`12.50` UAH, `1200` JPY); a larger scale is allowed only when the column or field declares `precision`. Storage (decimal, minor units) is a package detail. Display text travels separately as `formatted`.",
   "type": "object",

@@ -292,12 +292,14 @@ pub(crate) fn is_empty(value: &serde_json::Value) -> bool {
     }
 }
 
-/// A sent field whose `dependsOn` names a password input (or its `_confirmation`), a masked or
-/// `sensitive` field, or a field whose name looks like a secret: the client would send that
+/// A sent field whose `dependsOn` names a password input (or its `_confirmation`), a one-time
+/// input (`one_time`, D112 item 1), a masked or `sensitive` field, or a field whose name looks
+/// like a secret: the client would send that
 /// value to `/resolve` and in options URLs. `sends` tells which names are sent.
 pub(crate) fn secret_dependency(
     fields: &[crate::Field],
     sends: impl Fn(&str) -> bool,
+    one_time: impl Fn(&str) -> bool,
 ) -> Option<String> {
     let password = |name: &str| {
         fields.iter().any(|field| {
@@ -316,6 +318,7 @@ pub(crate) fn secret_dependency(
             .filter(|target| sends(target))
         {
             let refused = password(target)
+                || one_time(target)
                 || fields
                     .iter()
                     .find(|field| field.name == *target)
@@ -329,8 +332,8 @@ pub(crate) fn secret_dependency(
                     );
             if refused {
                 return Some(format!(
-                    "field `{}` depends on `{}`, a password, masked, sensitive or secret field; \
-                     its value would travel to `/resolve` and options URLs (XIT-154)",
+                    "field `{}` depends on `{}`, a password, one-time, masked, sensitive or \
+                     secret field; its value would travel to `/resolve` and options URLs (D112)",
                     dependent.name.escape_debug(),
                     target.escape_debug()
                 ));

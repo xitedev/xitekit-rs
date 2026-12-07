@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.32/schema/field.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.0/schema/field.schema.json",
   "title": "Field",
   "description": "Field primitive (FieldSpec, §4.1, §8.12, §8.15). `type` selects the registered client component. A field the actor may not see is absent from the form; a view-only field is `readonly: true`; a masked field carries the mask string in `values` and any value sent for it is ignored on save (§6a.6). `visible: false` (the result of displayIf) means the field is neither validated nor saved.",
   "oneOf": [
@@ -210,7 +210,7 @@
           ]
         },
         "autocomplete": {
-          "description": "Optional explicit HTML autocomplete token (§8.6), e.g. `username`, `current-password`, `new-password`, `one-time-code`, `off`. The server is not required to send it. A renderer SHOULD set `autocomplete=\"current-password\"` itself on the password input named `current_password` when the field has no `autocomplete`. If the field named `current_password` does send `autocomplete`, it MUST be `current-password` (D51). Label rows match the value on the wire, not a value the renderer fills in.",
+          "description": "Optional explicit HTML autocomplete token (§8.6), e.g. `username`, `current-password`, `new-password`, `one-time-code`, `off`. The server is not required to send it on other inputs. The field named `current_password` MUST send `autocomplete: \"current-password\"` (D51; `check:schema` since D112), and on `auth.twofactor` `code` sends `one-time-code` and `recovery_code` sends `off` (D112). Label rows match the value on the wire, not a value the renderer fills in.",
           "type": "string",
           "pattern": "^[a-z0-9 -]+$"
         }
@@ -897,9 +897,12 @@
         "suggestions": {
           "type": "array",
           "items": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
           },
-          "description": "Labels offered while typing, in display order. A server SHOULD send them unique, not empty and at most 255 characters each (not machine-checked: it would reject fields that validated before)."
+          "uniqueItems": true,
+          "description": "Labels offered while typing, in display order: unique, not empty, at most 255 characters each (D112)."
         },
         "allowCreate": {
           "type": "boolean",

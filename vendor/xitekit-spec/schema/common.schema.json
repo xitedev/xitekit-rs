@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.32/schema/common.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.0/schema/common.schema.json",
   "title": "Common",
   "description": "Container for shared definitions referenced by the other schemas. Validate against a `$defs` entry, not the root.",
   "$defs": {
@@ -499,7 +499,7 @@
           "$ref": "#/$defs/parentHandle"
         },
         "keyless": {
-          "description": "D95: load the form with no `key` (the form creates). Only on the `modal` ref of a `scope: \"global\"` command; it matters on a detail page's `buttons`, whose commands otherwise send the page's `model.key`. The owner of an owner-scoped create form travels in `endpoint`, preferably a create-only form endpoint, that the server re-authorizes on every call. `false` is the default. `true` is invalid on row and bulk commands, column refs, `createForm` / `editForm` and form field refs (`check:schema`). Send it only to renderers pinned on 0.6.0-alpha.17 or later.",
+          "description": "D95: load the form with no `key` (the form creates). Only on the `modal` ref of a `scope: \"global\"` command; it matters on a detail page's `buttons`, whose commands otherwise send the page's `model.key`. The owner of an owner-scoped create form travels in `endpoint`, preferably a create-only form endpoint, that the server re-authorizes on every call. `false` is the default. `true` is invalid on row and bulk commands, column refs and form field refs (`check:schema`). Send it only to renderers pinned on 0.6.0-alpha.17 or later.",
           "type": "boolean"
         }
       },

@@ -387,6 +387,11 @@ impl Page {
     /// The page rules: `data` exactly on table pages, an `auth.*` page in the `auth` layout,
     /// error bag keys and messages.
     fn problem(&self) -> Option<String> {
+        if let PageSchema::Form(form) = &self.schema
+            && let Some(problem) = form.label_problem(self.xk.as_ref().map(|xk| &xk.i18n))
+        {
+            return Some(problem);
+        }
         let is_table = matches!(self.schema, PageSchema::Table(_));
         if is_table && self.data.is_none() {
             return Some("a table page needs `data`".into());
@@ -431,6 +436,12 @@ struct PageOut<'a> {
 
 impl Serialize for Page {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        crate::form::in_page(|| self.serialize_page(serializer))
+    }
+}
+
+impl Page {
+    fn serialize_page<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         if let Some(problem) = self.problem() {
             return Err(S::Error::custom(problem));
         }
@@ -473,7 +484,8 @@ struct PageIn {
 
 impl<'de> Deserialize<'de> for Page {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let wire = PageIn::deserialize(deserializer)?;
+        // The page checks its form's labels itself, with its own `xk.i18n` rows (D112 item 3).
+        let wire = crate::form::in_page(|| PageIn::deserialize(deserializer))?;
         let page = Self {
             schema: wire.schema,
             data: wire.data,

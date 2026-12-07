@@ -2,6 +2,49 @@
 
 ## [Unreleased]
 
+### Breaking: spec 0.7.0-alpha.0, D112 (XIT-224)
+
+- Repinned to spec `0.7.0-alpha.0` (`21b983d`), the breaking batch before 1.0; `SPEC_VERSION`
+  follows. Every item below fails a payload or builder that worked before.
+- **Removed:** the public fields `Table::create_form` and `Table::edit_form` (D80), so code
+  that sets or reads them no longer compiles, and a table read with `createForm` or `editForm`
+  fails. Use `Command::global_modal(..)` for create and a `row` modal command for edit.
+- **`current_password`:** the password input named `current_password` must send
+  `autocomplete: "current-password"` in every form and in command `fields`, written and read.
+  `Field::password("current_password")` now sets it. `auth::dictionary_labels` no longer labels
+  a `current_password` without the token. A bare field and a `/resolve` answer are not checked.
+- **`auth.twofactor`:** a sent `code` must send `autocomplete: "one-time-code"` and
+  `recovery_code` `"off"` (`auth::two_factor()` does).
+- **`dependsOn`:** a one-time input of an `auth.*` / `profile.*` preset is refused as a source,
+  like password, masked and sensitive fields already were. Command `fields` are now also
+  checked when read.
+- **`tags` `suggestions`:** unique, not empty, at most 255 characters each (no trimming is
+  checked).
+- **History widget ids** `filter`, `search`, `sort`, `page`, `strict` are now also refused when
+  read.
+- **Cell names (D90, D112 item 9):** a stack's own name no longer counts as a cell name (only
+  its children do), as the spec says; this accepts tables refused before.
+- **Preset field labels (D29):** a non-blank `auth.field.<name>` row in the page's own
+  `xk.i18n` now labels a preset field, when the `Page` carries its shared props
+  (`Page::shared`). Through the adapter's `render`, where the middleware adds `xk`, and on a
+  bare form, such a field still needs `label`: stricter than the spec.
+- Already enforced before and now spec rules too: reorder keys unique by `String(key)`, unique
+  cell names, secret `dependsOn` sources in forms.
+
+Downstream repin, in one step with the renderer (`@xitedev/xitekit` on 0.7.0-alpha.0):
+
+- drop every `create_form` / `edit_form` use and serve create and edit as modal commands;
+  `can.create` / `can.update` hide nothing by themselves, only `can.<command key>` does (D80);
+- give every `current_password` input `autocomplete: "current-password"` (or build it with
+  `Field::password`);
+- custom `auth.twofactor` forms: `code` sends `one-time-code`, `recovery_code` sends `off`;
+- drop secret and one-time fields from `dependsOn`; resolve on a non-secret field;
+- make tag suggestions unique, non-empty and at most 255 characters;
+- rename duplicate columns and history widgets named after the page query's keys;
+- give application fields of preset forms a `label`;
+- stored JSON (snapshots, test fixtures) with `createForm` / `editForm` or token-less
+  `current_password` inputs no longer reads.
+
 ### Added: spec 0.6.0-alpha.32, D111 phone-enumeration case (XIT-215 follow-up)
 
 - Repinned to spec `0.6.0-alpha.32` (`36d3daa`); `SPEC_VERSION` follows.

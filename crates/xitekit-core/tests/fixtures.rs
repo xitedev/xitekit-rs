@@ -25,6 +25,27 @@ use xitekit_core as xk;
 /// the ISO 4217 minor unit, the computed update target of a form (D25), and the dashboard and
 /// SearchSpec rules of a Xitekit page's `schema`.
 const SCHEMA_CANNOT_REJECT: &[&str] = &[
+    // D112: gated `check:schema` rules (0.7.0-alpha.0).
+    "auth/invalid/twofactor-code-without-autocomplete.json",
+    "auth/invalid/twofactor-depends-on-code.json",
+    "auth/invalid/twofactor-recovery-code-autocomplete.json",
+    "command/invalid/bulk-fields-depends-on-password.json",
+    "dashboard/invalid/history-id-filter.json",
+    "dashboard/invalid/history-id-page.json",
+    "dashboard/invalid/history-id-search.json",
+    "dashboard/invalid/history-id-sort.json",
+    "dashboard/invalid/history-id-strict.json",
+    "form/invalid/current-password-autocomplete-off.json",
+    "form/invalid/current-password-without-autocomplete.json",
+    "form/invalid/depends-on-masked.json",
+    "form/invalid/depends-on-password.json",
+    "page/invalid/auth-login-blank-label.json",
+    "page/invalid/auth-login-unlabelled-field.json",
+    "page/invalid/form-depends-on-sensitive.json",
+    "table/defs/reorderRequest/invalid/order-same-row-twice.json",
+    "table/invalid/command-fields-depends-on-password.json",
+    "table/invalid/duplicate-column-name.json",
+    "table/invalid/stack-child-name-duplicate.json",
     // D100: unique dashboard command keys is a gated `check:schema` rule.
     "dashboard/invalid/buttons-duplicate-key.json",
     "auth/invalid/login-password-value.json",
@@ -164,7 +185,6 @@ const SCHEMA_CANNOT_REJECT: &[&str] = &[
     "command/invalid/row-modal-keyless.json",
     "form/invalid/child-create-ref-keyless.json",
     "form/invalid/child-edit-ref-keyless.json",
-    "table/invalid/create-form-keyless.json",
     // D109: the identifier rules (`authIdentifierProblems`) and never-echoed one-time-code
     // inputs are `check:schema` rules; `Form` rejects them.
     "auth/invalid/login-email-and-phone.json",
@@ -805,9 +825,21 @@ fn types_reject_invalid_fixtures_they_can_see() {
         "command/invalid/row-modal-keyless",
         "command/invalid/bulk-modal-keyless",
         "column/invalid/modal-keyless",
-        "table/invalid/create-form-keyless",
         "form/invalid/child-create-ref-keyless",
         "form/invalid/child-edit-ref-keyless",
+        // D112: the breaking batch.
+        "table/invalid/create-form-removed",
+        "table/invalid/edit-form-removed",
+        "command/invalid/bulk-fields-depends-on-",
+        "table/invalid/command-fields-depends-on-",
+        "dashboard/invalid/history-id-",
+        "form/invalid/current-password-",
+        "form/invalid/depends-on-",
+        "field/invalid/tags-suggestions-",
+        "table/invalid/duplicate-column-name",
+        "table/invalid/stack-child-name-duplicate",
+        "page/invalid/auth-login-",
+        "page/invalid/form-depends-on-sensitive",
         // D96: row confirms.
         "table-data/invalid/row-confirm",
         // D100: dashboard page commands.
