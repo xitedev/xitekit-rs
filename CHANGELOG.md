@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Added: spec 0.6.0-alpha.22, D101 SEC-1 options-scope case (XIT-208, RS-33)
+
+- Repinned to spec `0.6.0-alpha.22` (`a95c1e8`); `SPEC_VERSION` follows.
+- `testing::cases`: `run_resource_case`, `ResourceCaseBackend`, `ResourceCase`, `CaseForm`,
+  `CaseField`, `CaseSource`, `CaseResource`, `CaseScope`, `CaseScopeWhere`;
+  `CaseActor::attributes`. The sign-in runner shares the step replay unchanged.
+- The demo passes `access/options-scope` through a test adapter on `ModelOptions`.
+
 ### Added: spec 0.6.0-alpha.21, D100 dashboard page commands (XIT-206, RS-32)
 
 - Repinned to spec `0.6.0-alpha.21` (`196f793`); `SPEC_VERSION` follows.

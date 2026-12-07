@@ -1,0 +1,19 @@
+{
+  "steps": [
+    {
+      "id": "related",
+      "method": "GET",
+      "url": "/_xk/form/items.edit/options/related_id"
+    },
+    {
+      "id": "internal",
+      "method": "GET",
+      "url": "/_xk/form/items.edit/options/internal_ref_id"
+    },
+    {
+      "id": "unknown",
+      "method": "GET",
+      "url": "/_xk/form/items.edit/options/team_id"
+    }
+  ]
+}

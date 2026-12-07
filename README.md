@@ -5,8 +5,8 @@ Rust backend for xitekit: table and form builder for Laravel for Rust and Inerti
 Status: pre-alpha. The crates are not stable and are not published (`publish = false`); use them
 as git dependencies pinned to a commit.
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.6.0-alpha.21`, pinned in
-  [`spec.lock`](spec.lock) to commit `196f793` on the spec's `main` (decisions D35–D100).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.6.0-alpha.22`, pinned in
+  [`spec.lock`](spec.lock) to commit `a95c1e8` on the spec's `main` (decisions D35–D101).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -1496,6 +1496,18 @@ through `TwoFactorStore::enable`.
   `CaseBackend::origin`, a same-origin absolute `Location` (`http://localhost/login`) counts as
   its path, and a `validation-error` body's top-level `message` is not compared when the case
   has none. The demo passes all seven (`examples/demo/src/tests_cases.rs`).
+- SEC-1 resource cases (D101 and later): `testing::cases::run_resource_case(&backend, dir)`
+  replays a case that is not about sign-in (`access/options-scope` first) once per actor in a
+  fresh application, with the same checks and leak values (the case's `leaks` per actor). The
+  application implements `testing::cases::ResourceCaseBackend`: `application` (a fresh
+  database holding `seed.sql`, the case's form, table or page built on its own xitekit
+  builders and served inside `input.json` `scope`), `sign_in` (a session that answers as the
+  actor, with its `abilities` and `attributes`) and `validate`. `ResourceCase` gives the
+  typed `form` (`CaseForm`, `CaseField` with D101's `source`), `resource` and `scope`. An
+  options body's `cursor: null` counts as absent. The demo's adapter
+  (`examples/demo/src/tests_access.rs`) builds the `async_select` fields as `ModelOptions` over
+  the case resource and answers through `field_options` / `options_answer`; two deliberately
+  broken adapters (no scope, no `see` gate) must fail the case.
 
 ### App chrome, palette search and generators (D79–D90)
 

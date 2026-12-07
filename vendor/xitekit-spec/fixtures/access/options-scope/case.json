@@ -1,0 +1,44 @@
+{
+  "$v": 1,
+  "actors": [
+    "admin",
+    "manager"
+  ],
+  "clock": "2026-12-04T12:00:00Z",
+  "contract": [
+    "6a.2",
+    "8.14"
+  ],
+  "description": "Options of an async_select field come only from rows inside the actor's scope: the manager (team 10) gets items 1, 2 and 5 and never the names of team 20 and 30 items; the admin (bypass) gets all six. A field the actor may not see (internal reference, needs items.internal.view) and an unknown field both answer 404, never options.",
+  "id": "access/options-scope",
+  "kind": "scenario",
+  "leaks": [
+    {
+      "actors": [
+        "manager"
+      ],
+      "reason": "row outside the actor's scope",
+      "values": [
+        "Gamma Tool",
+        "Delta Part",
+        "Zeta Set"
+      ]
+    },
+    {
+      "actors": [
+        "manager"
+      ],
+      "reason": "field the actor may not see",
+      "values": [
+        "AC-001",
+        "AC-002",
+        "AC-003",
+        "AC-004",
+        "AC-005",
+        "AC-006"
+      ]
+    }
+  ],
+  "subject": "form",
+  "title": "Options come only from the actor's scope; hidden and unknown fields answer 404"
+}
