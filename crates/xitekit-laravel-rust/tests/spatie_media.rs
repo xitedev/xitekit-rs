@@ -4,7 +4,7 @@
 use laravel::Application;
 use laravel::container::Inject;
 use laravel::http::client::Attachment;
-use laravel::http::{Created, Json, Request};
+use laravel::http::{Json, Request, Response};
 use laravel::routing::{Params, Router};
 use laravel::storage::FakeDisk;
 use laravel::testing::{MakesConsoleRequests, MakesHttpRequests, TestRequest, TestResponse};
@@ -13,7 +13,7 @@ use std::future::Future;
 
 use spatie_medialibrary::{Collection, MediaLibrary, ModelRef, service_provider};
 use tempfile::TempDir;
-use xitekit_core::{Field, Form, UploadResponse};
+use xitekit_core::{Field, Form};
 use xitekit_laravel_rust::spatie::media::{MEDIA_COUNT_MESSAGE, MediaField, TEMPORARY_URL_TTL};
 use xitekit_laravel_rust::{UPLOAD_DIRECTORY, UPLOAD_SIZE_MESSAGE, UPLOAD_TYPE_MESSAGE, Uploads};
 
@@ -75,9 +75,9 @@ fn routes(route: &mut Router) {
         async |Params(name): Params<String>,
                library: Inject<MediaLibrary>,
                request: Request|
-               -> laravel::Result<Created<UploadResponse>> {
+               -> laravel::Result<Response> {
             Uploads::new("7")
-                .receive(&request, &form(&library).await?, &name)
+                .receive(&request, &form(&library).await?, &name, true)
                 .await
         },
     );

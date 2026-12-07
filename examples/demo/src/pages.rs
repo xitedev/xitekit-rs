@@ -872,17 +872,18 @@ fn uploads(user: &User) -> Uploads {
 }
 
 /// `POST /_xk/form/admin.item/upload/{name}`: one file for an upload field of the new-item
-/// form (D69). The policy first (403), then the library: 404 for a name that is not an upload
-/// field, 422 under the name for a body that is not one file, a type outside `accept` or a
-/// file over `maxSize`; `201` with the token otherwise.
+/// form (D69, D128): 404 for a name that is not an upload field, 403 without the policy or for
+/// a readonly field, 422 under the name for a body that is not one file, a type outside
+/// `accept` or a file over `maxSize`; `201` with the token and `no-store` otherwise.
 pub async fn upload_item_file(
     Authenticated(user): Authenticated<User>,
     Params(name): Params<String>,
     request: Request,
-) -> laravel::Result<laravel::http::Created<xitekit_core::UploadResponse>> {
-    user.authorize(ItemPolicy::manage, ()).await?;
+) -> laravel::Result<laravel::http::Response> {
+    // The save's own gate, through the same policy check as `authorize`.
+    let may_save = request.can(ItemPolicy::manage, ()).await?;
     uploads(&user)
-        .receive(&request, &new_item_form(), &name)
+        .receive(&request, &new_item_form(), &name, may_save)
         .await
 }
 

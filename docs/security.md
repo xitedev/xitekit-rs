@@ -130,7 +130,7 @@ built for that owner; another owner's media id is a `422` (`tests/spatie_media.r
 
 | Entry point | Client input | Data returned | Scope owner | Guard |
 | --- | --- | --- | --- | --- |
-| `Uploads::receive` (D69) | one file | an upload token | token store | bound to actor, login session, form and field |
+| `Uploads::receive` (D69, D128) | one file | an upload token, `no-store` | token store | `404` unknown or hidden field, then `403` without the save ability or for a readonly field, then the type detected from the content; the token is bound to actor, login session, form and field, single use; every unusable token on a save is the same `422` under the field |
 | `Uploads::sent`, `consume` | tokens, kept ids | none | token store; kept ids from the field's `existing` | tokens of another actor, session, form or field do not resolve; kept ids only from `existing`, which the handler builds for the reached record |
 | `spatie::media::MediaField::existing`, `save` | none (owner from the handler) | media URLs | `MediaField::new` takes a `Reached<&ModelRef>` | the owner went through the actor's scope; `save` detaches only the owner's media |
 | `spatie::tags::TagsField::suggestions` | none | tag names of a type | `TagScope` | `TagScope::None` (default) offers nothing; `Namespace` only for a namespace the actor may read whole (one per tenant); `AttachedTo` the tags of reached records |

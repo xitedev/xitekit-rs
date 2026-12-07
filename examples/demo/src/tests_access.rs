@@ -110,6 +110,10 @@ enum Adapter {
     EchoesInput,
     /// A save writes a field hidden by its `visibleWhen` rule.
     SavesHidden,
+    /// The upload call checks the save ability before the field name.
+    UploadAbilityFirst,
+    /// A save attaches its upload tokens without taking them, so they attach again.
+    SkipsConsume,
     /// Invalid filter values get no errors: no `table_query_errors` renderer and no
     /// `Page::query_errors`.
     NoQueryErrors,
@@ -139,6 +143,11 @@ fn form(case: &CaseForm, actor: &CaseActor, adapter: Adapter) -> Form {
             "text" => Field::text(field.name.clone()),
             "textarea" => Field::textarea(field.name.clone()),
             "phone" => Field::phone(field.name.clone()),
+            "file" => {
+                let accept: Vec<String> =
+                    serde_json::from_value(field.rest["accept"].clone()).expect("file `accept`");
+                Field::file(field.name.clone(), accept)
+            }
             "select" => {
                 let options: Vec<SelectOption> =
                     serde_json::from_value(field.rest["options"].clone()).expect("select options");
@@ -1163,6 +1172,14 @@ impl ResourceCaseBackend for Adapter {
                                 let case = Arc::clone(&loading);
                                 async move { form::load(adapter, &case, &request).await }
                             });
+                            let uploading = Arc::clone(&case);
+                            route.post(
+                                format!("{}/upload/{{name}}", form.endpoint).leak(),
+                                move |Params(name): Params<String>, request: Request| {
+                                    let case = Arc::clone(&uploading);
+                                    async move { form::upload(adapter, &case, request, &name).await }
+                                },
+                            );
                             let saving = Arc::clone(&case);
                             route.put(
                                 format!("{}/{{key}}", form.endpoint).leak(),

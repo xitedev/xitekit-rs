@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+### SEC-2 batch 2: upload tokens (XIT-274)
+
+- **Breaking:** `Uploads::receive(&request, &form, name, may_save)` takes the actor's save
+  ability and answers a `Response`: `404` for an unknown or hidden field comes before the
+  `403` without the ability (D128), and the `201` carries `Cache-Control: no-store` exactly.
+  Callers that checked the ability before `receive` remove that check and pass the same gate's
+  answer (`request.can(..)`), never a literal `true`; an actor who may not load the form at
+  all is still refused before `receive`.
+- `UPLOAD_REFUSED_MESSAGE` is now "The uploaded file is no longer available. Upload it again.",
+  the `en` text of the catalog key `form.validation.upload_invalid` (D128).
+- The demo case adapter passes `access/upload-token` (save attaches a token once; reused,
+  forged, malformed and earlier-session tokens all get the same `422`; a readonly file field
+  ignores its value), with denial adapters that check the ability before the field or never
+  take the token. The demo save takes its tokens inside the write's transaction, after the
+  guarded `UPDATE`, so a conflict consumes nothing; it now always moves the lock, also when
+  only media changed or nothing did, as the case expects.
+
 ### Spec 0.7.0-alpha.27, SEC-2 batch 1: runs and channels (XIT-274)
 
 - Repinned to spec `0.7.0-alpha.27` (`8a0bc18`); `SPEC_VERSION` follows. D129 needs nothing

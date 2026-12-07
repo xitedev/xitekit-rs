@@ -34,13 +34,20 @@
 //! storage ([`PendingUpload::path`]). Abandoned uploads are reclaimed by [`prune_uploads`];
 //! schedule it.
 //!
+//! Order on an upload (D128): `400` without `X-Xitekit`
+//! ([`RequireXitekitHeader`](crate::RequireXitekitHeader)), `404` for a field that is not an
+//! upload field of the form built for the actor, `403` without the save ability, for a
+//! readonly or disabled field or a guest, `422` for the file, then `201` with `no-store`. An
+//! actor who may not load the form at all is refused before [`Uploads::receive`], as its load
+//! is.
+//!
 //! Order on a save: session and CSRF (middleware), ability, the locked state, then
 //! [`Uploads::sent`] with the other values' validation (one `422` for all of them), the lock
 //! comparison, then [`Uploads::consume`] and the write.
 
 use std::time::Duration;
 
-use laravel::http::{Created, Request, UploadedFile};
+use laravel::http::{Created, IntoResponse, Request, Response, UploadedFile};
 use serde::{Deserialize, Serialize};
 use xitekit_core::{Form, Key, SentFile, SentFiles, SentItem, UploadResponse, ValidationError};
 
@@ -54,10 +61,11 @@ pub const MAX_PENDING_UPLOADS: usize = 20;
 /// The directory of temporary uploads on the upload disk.
 pub const UPLOAD_DIRECTORY: &str = "xitekit-uploads";
 
-/// The message of every token that does not resolve (D69 item 8): unknown, malformed, expired,
-/// used, or bound to another actor, login session, form or field.
+/// The message of every token that does not resolve (D69 item 8, D128): unknown, malformed,
+/// expired, used, or bound to another actor, login session, form or field. It is the `en` text
+/// of the catalog key `form.validation.upload_invalid`; the body is the same whatever the cause.
 pub const UPLOAD_REFUSED_MESSAGE: &str =
-    "This upload is no longer available. Upload the file again.";
+    "The uploaded file is no longer available. Upload it again.";
 
 /// The message of an upload request that is not exactly one part `file` holding one file.
 pub const UPLOAD_PARTS_MESSAGE: &str = "Send exactly one file.";
@@ -115,30 +123,34 @@ impl Uploads {
         self
     }
 
-    /// `POST {endpoint}/upload/{name}`: check, store and answer one file (D69 items 1–5).
-    /// `form` is the form built for this actor (fields the actor may not see are absent);
-    /// check that the actor may save it first.
+    /// `POST {endpoint}/upload/{name}`: check, store and answer one file (D69 items 1–5,
+    /// D128). `form` is the form built for this actor (fields the actor may not see are
+    /// absent), `may_save` whether the actor holds the form's save ability. The `400` without
+    /// `X-Xitekit` comes first ([`RequireXitekitHeader`](crate::RequireXitekitHeader)), then:
     ///
     /// - `404` when `name` is not an upload field of `form`;
-    /// - `403` when the field is `readonly` or `disabled`, or the actor is a guest;
+    /// - `403` without `may_save`, when the field is `readonly` or `disabled`, or for a guest,
+    ///   all after the `404`, and before the body is read or anything stored;
     /// - `422` under `name` when the body is not one part `file` holding one file, the type
     ///   detected from the content (or, for an `.ext` entry, the end of the client's name)
     ///   matches no entry of `accept`, the file is over `maxSize`, or the actor already has
     ///   [`MAX_PENDING_UPLOADS`] pending uploads for the field;
-    /// - otherwise `201` with [`UploadResponse`]: the token, the cleaned base name, the
-    ///   detected type, the size.
+    /// - otherwise `201` with [`UploadResponse`] and `Cache-Control: no-store` exactly: the
+    ///   token, the cleaned base name, the detected type, the size.
     ///
     /// ```no_run
-    /// use laravel::http::{Created, Request};
+    /// use laravel::http::{Request, Response};
     /// use laravel::routing::Params;
-    /// use xitekit_core::{Field, Form, UploadResponse};
+    /// use xitekit_core::{Field, Form};
     /// use xitekit_laravel_rust::Uploads;
+    /// # async fn may_save_items(_: &Request) -> laravel::Result<bool> { Ok(false) }
     ///
     /// async fn upload(Params(name): Params<String>, request: Request)
-    ///     -> laravel::Result<Created<UploadResponse>> {
-    ///     // ability (403) first
+    ///     -> laravel::Result<Response> {
     ///     let form = Form::new("item", "/_xk/form/item").field(Field::file("manual", [".pdf"]));
-    ///     Uploads::new("7").receive(&request, &form, &name).await
+    ///     // The same gate as the save (`request.can(ItemPolicy::update, ())`), never `true`.
+    ///     let may_save = may_save_items(&request).await?;
+    ///     Uploads::new("7").receive(&request, &form, &name, may_save).await
     /// }
     /// ```
     ///
@@ -151,11 +163,12 @@ impl Uploads {
         request: &Request,
         form: &Form,
         name: &str,
-    ) -> laravel::Result<Created<UploadResponse>> {
+        may_save: bool,
+    ) -> laravel::Result<Response> {
         let Some(field) = form.upload_field(name) else {
             return Err(crate::not_found());
         };
-        if field.readonly == Some(true) || field.disabled == Some(true) {
+        if !may_save || field.readonly == Some(true) || field.disabled == Some(true) {
             return Err(crate::forbidden());
         }
         if self.actor.is_empty() && !self.guests {
@@ -232,7 +245,8 @@ impl Uploads {
         {
             answer = answer.mime(mime);
         }
-        Ok(Created(answer))
+        // The token is a credential of this login session: no cache keeps it (D128 item 2).
+        Ok(crate::two_factor::no_store(Created(answer).into_response()))
     }
 
     /// Read what a save sent for the upload field `name` of `form` (the form built for this

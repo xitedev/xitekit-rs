@@ -108,7 +108,7 @@ Paths: `core/` is `crates/xitekit-core/`, `adapter/` is `crates/xitekit-laravel-
 | D125 | Document head metadata | `shared-props.schema.json` | `Head` (`core/src/head.rs`), `DocumentHead` (`adapter/src/document_head.rs`) | `core/tests/head_d125.rs`, `demo/tests.rs` |
 | D126 | Case DSL for the security cases | `case-request.schema.json`, `case-protocol.schema.json` | placeholders, `capture`, `multipart`, `OPTIONS`, `restart` in `run_auth_case` / `run_resource_case` (`adapter/src/testing/cases.rs`) | `adapter/src/testing/cases.rs` (unit tests), `demo/tests_access.rs` |
 | D127 | Error page props | `page.schema.json` | `ErrorProps`, `generic_error_message`, `is_error_reference` (`core/src/error_page.rs`), `ErrorPages` (`adapter/src/error_page.rs`) | `core/tests/fixtures.rs`, `adapter/tests/error_page.rs`, `demo/tests.rs` |
-| D128 | Upload tokens on save | `form.schema.json`, `field.schema.json` | Pending in XIT-274 (`adapter/src/upload.rs`) | — |
+| D128 | Upload tokens on save | `upload.schema.json`, `case-input.schema.json` (`accept`) | `Uploads::receive`, `UPLOAD_REFUSED_MESSAGE` (`adapter/src/upload.rs`) | `adapter/tests/upload.rs`, `demo/tests_access/form.rs` (`access/upload-token`), `demo/tests.rs` |
 | D129 | Only en and uk catalogs ship | `i18n.schema.json` | No rs code (rs bundles no catalog) | — |
 | D130 | Media access | `field.schema.json` | Pending in XIT-274 | — |
 | D131 | Child-form parent handles | `form.schema.json` | `adapter/src/parent.rs`; pending in XIT-274 | — |

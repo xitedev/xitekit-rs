@@ -10,6 +10,7 @@ use xitekit_core::{
     ConflictResponse, Field, FieldType, FillValue, Form, FormMode, FormModel, FormPreset, Page,
     SaveResponse, SaveStatus, SavedModel, ValidationError,
 };
+use xitekit_laravel_rust::Uploads;
 use xitekit_laravel_rust::testing::cases::{CaseActor, CaseForm, ResourceCase};
 
 use super::{
@@ -199,9 +200,42 @@ fn column_value(value: &Value, phone: bool) -> Option<Option<String>> {
     }
 }
 
+/// `POST {form.endpoint}/upload/{name}` (D69, D128): `Uploads::receive` on the form built for
+/// the actor, so an unknown or hidden field is `404` before the save ability's `403`.
+pub(super) async fn upload(
+    adapter: Adapter,
+    case: &ResourceCase,
+    request: Request,
+    name: &str,
+) -> laravel::Result<Response> {
+    let actor = actor(&request, case)?;
+    let spec = case.form.as_ref().expect("a form case");
+    let may_save = spec
+        .save
+        .as_ref()
+        .is_none_or(|save| actor.abilities.contains(save));
+    if adapter == Adapter::UploadAbilityFirst && !may_save {
+        return Err(xitekit_laravel_rust::forbidden());
+    }
+    let built = form(spec, actor, adapter);
+    uploads(actor)
+        .receive(&request, &built, name, may_save)
+        .await
+}
+
+fn is_upload(field: &Field) -> bool {
+    matches!(field.field_type, FieldType::File | FieldType::MediaGallery)
+}
+
+/// The case actor's uploads, bound to its login session.
+fn uploads(actor: &CaseActor) -> Uploads {
+    Uploads::new(actor.name_in_case.clone())
+}
+
 /// `PUT {form.endpoint}/{key}`: the record through the actor's scope (`404`), the save ability
-/// (`403`), the lock (`409`), the rules of the written fields (`422`), then only the values the
-/// save writes: unknown, hidden, readonly, masked and unsent fields keep their stored value.
+/// (`403`), the lock (`409`), the rules of the written fields and the upload tokens (`422`),
+/// then only the values the save writes: unknown, hidden, readonly, masked and unsent fields
+/// keep their stored value. An upload field takes its tokens once, right before the write.
 pub(super) async fn save(
     adapter: Adapter,
     case: &ResourceCase,
@@ -262,11 +296,37 @@ pub(super) async fn save(
             }
         }
     }
-    let written = if adapter == Adapter::WritesSentKeys {
+    // Every token of every upload field is resolved, one `422` with the other errors: an
+    // unusable token gets the same message whatever the cause (D128).
+    let uploads = uploads(actor);
+    let mut files = Vec::new();
+    for field in built.fields.iter().filter(|field| is_upload(field)) {
+        match uploads
+            .sent(&request, &built, &field.name, &save.values)
+            .await
+        {
+            Ok(sent) => files.extend(sent.into_iter().flatten()),
+            Err(refused) => {
+                for (name, messages) in refused.errors {
+                    for message in messages {
+                        errors = errors.error(name.clone(), message);
+                    }
+                }
+            }
+        }
+    }
+    let mut written = if adapter == Adapter::WritesSentKeys {
         save.values.clone()
     } else {
         save.values_to_write(&built, stored)
     };
+    // Upload fields are no columns: their media change through the tokens above.
+    written.retain(|name, _| {
+        !built
+            .fields
+            .iter()
+            .any(|field| field.name == *name && is_upload(field))
+    });
     let mut columns = Vec::new();
     for (name, value) in &written {
         let is_phone = built
@@ -290,12 +350,7 @@ pub(super) async fn save(
     if !errors.is_empty() {
         return Err(xitekit_laravel_rust::invalid(&errors));
     }
-    if columns.is_empty() {
-        // Nothing to write: the record and its lock stay as they are.
-        let answer = SaveResponse::new(SaveStatus::Updated)
-            .model(SavedModel::new(id, label).updated_at(updated_at));
-        return Ok(xitekit_laravel_rust::save_answer(&request, answer).into_response());
-    }
+    // A save always moves the lock, also when only media changed or nothing did.
     let now = now();
     let lock_column = case
         .resource
@@ -307,11 +362,27 @@ pub(super) async fn save(
         set = set.set(name.as_str(), value);
     }
     // Still in scope and still at the lock compared above when it is written.
-    let changed = scoped(&case.resource.table, &records.conditions)
-        .filter(col(case.resource.key.as_str()).eq(id))
-        .filter(col(lock_column).eq(updated_at.clone()))
-        .update(set)
-        .await?;
+    // Still in scope and still at the lock compared above when it is written; only then are
+    // the tokens taken, once, in the same transaction: a conflict or a token another save took
+    // first rolls the write back and consumes nothing. The case keeps no media table; an
+    // application moves each `PendingUpload::path` to its media storage here.
+    let table = case.resource.table.as_str();
+    let key_column = case.resource.key.as_str();
+    let conditions = &records.conditions;
+    let lock = updated_at.clone();
+    let consume = adapter != Adapter::SkipsConsume;
+    let changed = laravel::db::transaction(async |_| {
+        let changed = scoped(table, conditions)
+            .filter(col(key_column).eq(id))
+            .filter(col(lock_column).eq(lock))
+            .update(set)
+            .await?;
+        if changed == 1 && consume {
+            uploads.consume(&request, &files).await?;
+        }
+        Ok(changed)
+    })
+    .await?;
     if changed == 0 {
         let current = stored_model(case, id)
             .await?
@@ -499,4 +570,21 @@ async fn a_required_field_left_out_is_still_required() {
         body["errors"],
         serde_json::json!({"discount_note": ["Discount note is required."]})
     );
+}
+
+#[laravel::test]
+async fn upload_token_d128() {
+    run_resource_case(&Adapter::Sound, case("upload-token")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "readonly: upload-unknown-field: status")]
+async fn an_upload_ability_check_before_the_field_fails_the_case() {
+    run_resource_case(&Adapter::UploadAbilityFirst, case("upload-token")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "admin: save-reused: status")]
+async fn a_save_that_never_consumes_its_token_fails_the_case() {
+    run_resource_case(&Adapter::SkipsConsume, case("upload-token")).await;
 }

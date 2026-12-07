@@ -2009,7 +2009,11 @@ and money amounts allow longer strings (up to 40 characters), so a longer one, s
   helpers ([D34](#reorder-d34), [above](#selection-bulk-actions-and-reveal)), not routes or
   storage: moving rows, storing the selection, running the action and persisting the audit
   entry stay the application's. A selection does not remember the filters `all` ran under.
-- Uploads (D69): `Uploads` receives, resolves and consumes them; moving a consumed file into
+- Uploads (D69, D128): `Uploads` receives, resolves and consumes them. `receive(&request,
+  &form, name, may_save)` answers `404` for an unknown or hidden field before the `403` for
+  no save ability or a readonly field, then checks the type detected from the content, and
+  answers `201` with `no-store`; every unusable token on a save is the same `422` under the
+  field (`UPLOAD_REFUSED_MESSAGE`, the `en` text of `form.validation.upload_invalid`); moving a consumed file into
   the application's media storage and detaching the media a save leaves out stay the
   application's, unless it uses spatie-laravel-medialibrary with the `spatie-media` feature
   (`spatie::media::MediaField`, see [`docs/spatie-packages.md`](docs/spatie-packages.md)).

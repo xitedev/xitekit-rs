@@ -3,7 +3,7 @@
 
 use laravel::Application;
 use laravel::http::client::Attachment;
-use laravel::http::{Created, Json, Request};
+use laravel::http::{Json, Request, Response};
 use laravel::routing::{Params, Router};
 use laravel::testing::{MakesHttpRequests, TestRequest, TestResponse};
 use serde_json::{Value, json};
@@ -43,11 +43,10 @@ fn uploads(request: &Request) -> Uploads {
 fn routes(route: &mut Router) {
     route.post(
         "/_xk/form/item/upload/{name}",
-        async |Params(name): Params<String>,
-               request: Request|
-               -> laravel::Result<Created<UploadResponse>> {
+        async |Params(name): Params<String>, request: Request| -> laravel::Result<Response> {
+            let may_save = request.header("X-Cannot-Save").is_none();
             uploads(&request)
-                .receive(&request, &form(&request), &name)
+                .receive(&request, &form(&request), &name, may_save)
                 .await
         },
     );
@@ -174,6 +173,8 @@ async fn an_upload_answers_a_token_and_never_a_path(app: Application) {
     let disk = laravel::storage::fake("local").expect("a fake disk");
     let answer = upload(&app, "7", "photos", png("../.Cat.png"), None).await;
     answer.assert_status(201);
+    // D128: the token is a credential of the login session, never cached.
+    assert_eq!(answer.header("cache-control"), Some("no-store"));
     let body = answer.json();
     let response: UploadResponse = serde_json::from_value(body.clone()).expect("upload schema");
     assert_eq!(response.name.as_deref(), Some("Cat.png"));
@@ -223,6 +224,34 @@ async fn the_field_and_actor_are_checked_before_the_file(app: Application) {
         .attach("file", png("a.png"))
         .await
         .assert_status(201);
+}
+
+/// D128: an unknown or hidden field is `404` before the save ability's `403`, whoever asks,
+/// and a refused upload stores nothing.
+#[laravel::test(app = app)]
+async fn the_field_comes_before_the_save_ability(app: Application) {
+    let disk = laravel::storage::fake("local").expect("a fake disk");
+    for (name, status) in [
+        ("missing", 404),
+        ("secret", 404),
+        ("photos", 403),
+        ("locked", 403),
+    ] {
+        json_call(app.post(format!("/_xk/form/item/upload/{name}")))
+            .header("X-Actor", "7")
+            .header("X-Cannot-Save", "1")
+            .attach("file", png("a.png"))
+            .await
+            .assert_status(status);
+    }
+    let stored: Vec<String> = {
+        use laravel::stream::TryStreamExt;
+        disk.files(UPLOAD_DIRECTORY)
+            .try_collect()
+            .await
+            .expect("listed")
+    };
+    assert!(stored.is_empty(), "nothing stored for a refused upload");
 }
 
 #[laravel::test(app = app)]
@@ -344,6 +373,21 @@ async fn every_unresolvable_token_gets_the_same_refusal(app: Application) {
     let response = save(&app, "7", "photos", value, &answer).await;
     response.assert_status(422);
     let errors = response.json()["errors"].clone();
+    // D128: the `en` text of the catalog key `form.validation.upload_invalid`.
+    assert_eq!(
+        UPLOAD_REFUSED_MESSAGE,
+        "The uploaded file is no longer available. Upload it again."
+    );
+    // A token that is no string and one past 256 characters are unresolvable tokens too.
+    let odd = json!([{"token": 5}, {"token": "a".repeat(257)}]);
+    let odd = save(&app, "7", "photos", odd, &answer).await;
+    odd.assert_status(422);
+    for index in 0..2 {
+        assert_eq!(
+            odd.json()["errors"][format!("photos.{index}")],
+            json!([UPLOAD_REFUSED_MESSAGE])
+        );
+    }
     for index in 0..3 {
         assert_eq!(
             errors[format!("photos.{index}")],

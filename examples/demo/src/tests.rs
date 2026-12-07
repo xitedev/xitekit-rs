@@ -2045,7 +2045,8 @@ async fn the_new_item_form_loads_and_saves_as_a_modal_d59() {
 }
 
 /// D69: the new-item form's `manual` field uploads one file per call and the save consumes
-/// the token once. The policy answers first (403), then the field (404) and the file (422).
+/// the token once. The field answers first (404), then the policy (403) and the file (422),
+/// and the token is `no-store` (D128).
 #[laravel::test(app = demo)]
 async fn the_new_item_form_uploads_a_manual_d69(app: Application) {
     use laravel::http::client::Attachment;
@@ -2062,6 +2063,7 @@ async fn the_new_item_form_uploads_a_manual_d69(app: Application) {
     };
     let csv = || Attachment::from_data(b"sku,qty\nA-1,2\n".to_vec(), "stock.csv");
 
+    upload(&viewer, "name", csv()).await.assert_status(404);
     upload(&viewer, "manual", csv()).await.assert_status(403);
     upload(&admin, "name", csv()).await.assert_status(404);
     upload(&admin, "manual", Attachment::fake_image("photo.png", 4, 4))
@@ -2074,6 +2076,7 @@ async fn the_new_item_form_uploads_a_manual_d69(app: Application) {
 
     let uploaded = upload(&admin, "manual", csv()).await;
     uploaded.assert_status(201);
+    assert_eq!(uploaded.header("cache-control"), Some("no-store"));
     let body = uploaded.json();
     support::assert_valid("upload", None, &body);
     assert_eq!(body["name"], "stock.csv");
