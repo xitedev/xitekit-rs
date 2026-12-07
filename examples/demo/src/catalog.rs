@@ -167,15 +167,16 @@ pub async fn edit_category(
     Ok(render(Page::form(form)))
 }
 
-/// `GET /_xk/form/admin.category/{id}/options/{name}`.
+/// `GET /_xk/form/admin.category/{id}/options/{name}`: a sent `key` is reached through the
+/// scope too (D102).
 pub async fn category_options(
     Authenticated(user): Authenticated<User>,
     Params((id, name)): Params<(i64, String)>,
     request: Request,
 ) -> laravel::Result<Json<OptionsResponse>> {
-    let form = category_form(id);
-    let (_field, query) = xitekit_laravel_rust::field_options(&request, &form, &name)?;
+    let options = xitekit_laravel_rust::field_options_request(&request, &Categories).await?;
     user.authorize(ItemPolicy::manage, ()).await?;
     let category = xitekit_laravel_rust::reach_param(&request, "id", &Categories).await?;
-    xitekit_laravel_rust::options_answer(&parents(&category), &query).await
+    options.field(&category_form(id), &name)?;
+    xitekit_laravel_rust::options_answer(&parents(&category), options.query()).await
 }
