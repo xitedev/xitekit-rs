@@ -45,9 +45,17 @@ pub struct OptionsRequest {
     /// and [`OptionsRequest::flag`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub values: Option<BTreeMap<String, serde_json::Value>>,
+    /// The record of the edit form whose field asks (D94, `key=`); `None` without one. Read
+    /// it through the actor's scope before computing options (the adapter's
+    /// `field_options_request`); a filter has no record and ignores it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<crate::common::Key>,
     /// Dependency names whose value was invalid (D58: answer empty items).
     #[serde(skip)]
     invalid: BTreeSet<String>,
+    /// A `key` was sent but is no key (D94 item 2: the same `404` as an unknown record).
+    #[serde(skip)]
+    key_refused: bool,
 }
 
 impl OptionsRequest {
@@ -78,7 +86,9 @@ impl OptionsRequest {
             limit: None,
             cursor: None,
             values: None,
+            key: None,
             invalid: BTreeSet::new(),
+            key_refused: false,
         };
         for (name, value) in crate::query::split_query(query).take(crate::query::MAX_QUERY_PAIRS) {
             match name.as_str() {
@@ -153,7 +163,69 @@ impl OptionsRequest {
                 }
             }
         }
+        // D94: one `key`, a valid key, looked for in every pair (a key past the pair cap is
+        // still a key); a repeated, bracketed or malformed one is refused (404).
+        let mut keys = crate::query::split_query(query)
+            .filter(|(name, _)| name == "key" || name.starts_with("key["));
+        match (keys.next(), keys.next()) {
+            (None, _) => {}
+            (Some((name, value)), None) if name == "key" => {
+                request.key = crate::common::Key::from_url(&value);
+                request.key_refused = request.key.is_none();
+            }
+            _ => request.key_refused = true,
+        }
         request
+    }
+
+    /// The request without its `key`, for a filter's options or a form that cannot edit a
+    /// record: they have no record and ignore it (D94 items 1 and 5).
+    #[must_use]
+    pub fn without_key(mut self) -> Self {
+        self.key = None;
+        self.key_refused = false;
+        self
+    }
+
+    /// Whether a `key` was sent that is no key: repeated, bracketed (`key[..]`), empty, `.`,
+    /// `..`, longer than 191 characters or with `/` or `\\` (D94 item 2). Answer it as an
+    /// unknown record (`404`) on a form field's options; a filter ignores it.
+    #[must_use]
+    pub fn key_refused(&self) -> bool {
+        self.key_refused
+    }
+
+    /// The dependency values the options of form field `field` may use (D94 item 4, D58):
+    /// only the names in `field.depends_on`, each a field of `form` (built for this actor and
+    /// record). A dependency on a `readonly` or `disabled` field takes its `stored` value, never
+    /// the sent one; a dependency on a field the actor cannot see (not sent, `masked`,
+    /// `sensitive`, a password input) is absent (empty) whatever was sent; the others keep the
+    /// sent value as [`OptionsRequest::values`] decoded it (still untrusted: scope by it, never
+    /// widen). `stored` holds the record's raw values; pass an empty map without a record.
+    #[must_use]
+    pub fn values_for_options(
+        &self,
+        form: &Form,
+        field: &Field,
+        stored: &serde_json::Map<String, serde_json::Value>,
+    ) -> BTreeMap<String, serde_json::Value> {
+        let sent = self.values.as_ref();
+        field
+            .depends_on
+            .iter()
+            .flatten()
+            .filter_map(|name| {
+                let dependency = form.fields.iter().find(|other| other.name == *name)?;
+                let value = if crate::resolve::editable(dependency) {
+                    sent?.get(name)?.clone()
+                } else if crate::resolve::seen(dependency) {
+                    stored.get(name)?.clone()
+                } else {
+                    return None;
+                };
+                Some((name.clone(), value))
+            })
+            .collect()
     }
 
     /// Whether a dependency value was invalid (a control character, more than 255 characters,

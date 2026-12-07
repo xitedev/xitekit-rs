@@ -307,10 +307,72 @@ fn routes(route: &mut Router) {
         async |Params(name): Params<String>,
                request: Request|
                -> laravel::Result<Json<xitekit_core::OptionsResponse>> {
+            let scope = TeamInvoices::of(&request);
+            // D94: the record first (404), then the ability (403), then the field (404).
+            let options = xitekit_laravel_rust::field_options_request(&request, &scope).await?;
+            if request.header("X-Actor") == Some("r") {
+                return Err(laravel::abort_with(403, "Forbidden"));
+            }
+            let form = form();
+            options.field(&form, &name)?;
+            xitekit_laravel_rust::options_answer(&TeamBrands { team: scope.team }, options.query())
+                .await
+        },
+    );
+    // A create-only form and a table filter: both ignore `key` (D94 items 1 and 5).
+    route.get(
+        "/_xk/form/new-invoices/options/{name}",
+        async |Params(name): Params<String>,
+               request: Request|
+               -> laravel::Result<Json<xitekit_core::OptionsResponse>> {
             let team = TeamInvoices::of(&request).team;
             let form = form();
             let (_field, query) = xitekit_laravel_rust::field_options(&request, &form, &name)?;
+            assert!(query.key.is_none() && !query.key_refused());
             xitekit_laravel_rust::options_answer(&TeamBrands { team }, &query).await
+        },
+    );
+    route.get(
+        "/_xk/table/invoices/options/{name}",
+        async |Params(name): Params<String>,
+               request: Request|
+               -> laravel::Result<Json<xitekit_core::OptionsResponse>> {
+            let team = TeamInvoices::of(&request).team;
+            let table = table().filter(xitekit_core::Filter::async_select("brand_id", "brand_id"));
+            let (_filter, query) = xitekit_laravel_rust::filter_options(&request, &table, &name)?;
+            assert!(query.key.is_none() && !query.key_refused());
+            xitekit_laravel_rust::options_answer(&TeamBrands { team }, &query).await
+        },
+    );
+    route.post(
+        "/_xk/form/new-invoices/resolve",
+        async |mut request: Request| -> laravel::Result<Json<xitekit_core::ResolveResponse>> {
+            let resolve = xitekit_laravel_rust::resolve_create_request(&mut request).await?;
+            assert!(resolve.key.is_none());
+            Ok(Json(xitekit_core::ResolveResponse::empty()))
+        },
+    );
+    route.post(
+        "/_xk/form/invoices/resolve",
+        async |mut request: Request| -> laravel::Result<Json<xitekit_core::ResolveResponse>> {
+            let scope = TeamInvoices::of(&request);
+            let resolve = xitekit_laravel_rust::resolve_request(&mut request, &scope).await?;
+            if request.header("X-Actor") == Some("r") {
+                return Err(laravel::abort_with(403, "Forbidden"));
+            }
+            let form = form();
+            if resolve.request().changed_field(&form).is_none() {
+                return Ok(Json(xitekit_core::ResolveResponse::empty()));
+            }
+            let mut values = serde_json::Map::new();
+            if let Some(invoice) = resolve.record() {
+                values.insert("number".into(), json!(invoice.number));
+            }
+            Ok(Json(xitekit_core::ResolveResponse::for_form(
+                &form,
+                [],
+                values,
+            )))
         },
     );
     route.post(
@@ -644,6 +706,129 @@ async fn modal_loads_and_live_validation_reach_only_the_actors_records() {
     assert_denied_as_unknown(&denied, &unknown, 404);
 }
 
+#[laravel::test]
+async fn resolves_and_field_options_reach_only_the_actors_record_d94() {
+    let app = app();
+    let resolve = |key: Value| {
+        app.post("/api/_xk/form/invoices/resolve")
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .header("X-Actor", "a")
+            .json(json!({"values": {"name": "x"}, "changed": "name", "key": key}))
+    };
+    resolve(json!(1))
+        .await
+        .assert_status(200)
+        .assert_exact_json(json!({"fields": [], "values": {"number": "A-0001"}}));
+    let (denied, unknown) = denied_and_unknown(|id| resolve(json!(id))).await;
+    assert_denied_as_unknown(&denied, &unknown, 404);
+    for bad in [
+        json!(null),
+        json!(".."),
+        json!({"id": 1}),
+        json!(9_007_199_254_740_992_u64),
+    ] {
+        let malformed = resolve(bad).await;
+        assert_denied_as_unknown(&malformed, &unknown, 404);
+    }
+    app.post("/api/_xk/form/invoices/resolve")
+        .header("Accept", "application/json")
+        .header("X-Xitekit", "1")
+        .header("X-Actor", "a")
+        .json(json!({"values": {}, "changed": "name"}))
+        .await
+        .assert_status(200)
+        .assert_exact_json(json!({"fields": [], "values": {}}));
+
+    let options = |query: String| {
+        app.get(format!("/api/_xk/form/invoices/options/brand_id?{query}"))
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .header("X-Actor", "a")
+    };
+    options("search=&key=1".into())
+        .await
+        .assert_status(200)
+        .assert_see("Acme");
+    options(String::new()).await.assert_status(200);
+    let (denied, unknown) = denied_and_unknown(|id| options(format!("key={id}"))).await;
+    assert_denied_as_unknown(&denied, &unknown, 404);
+    let unknown = options(format!("key={UNKNOWN_KEY}")).await;
+    let too_long = format!("key={}", "a".repeat(192));
+    for bad in [
+        "key=",
+        "key=.",
+        "key=..",
+        "key=a%2Fb",
+        "key=a%5Cb",
+        "key=1&key=1",
+        "key[]=1",
+        "key[0]=1",
+        &too_long,
+    ] {
+        let malformed = options(bad.into()).await;
+        assert_denied_as_unknown(&malformed, &unknown, 404);
+    }
+    // The field is checked after the record (and the ability), so an unknown field of a
+    // reached record is 404, and of another team's record the same 404.
+    options("key=1".into()).await.assert_status(200);
+    app.get("/api/_xk/form/invoices/options/nope?key=1")
+        .header("Accept", "application/json")
+        .header("X-Xitekit", "1")
+        .header("X-Actor", "a")
+        .await
+        .assert_status(404);
+
+    // Without the ability: 403 after the record, for a known and an unknown field alike, so
+    // field names cannot be enumerated; a record of another team is still 404.
+    let as_reader = |path: String| {
+        app.get(path)
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .header("X-Actor", "r")
+    };
+    as_reader("/api/_xk/form/invoices/options/brand_id?key=1".into())
+        .await
+        .assert_status(403);
+    as_reader("/api/_xk/form/invoices/options/nope?key=1".into())
+        .await
+        .assert_status(403);
+    as_reader(format!("/api/_xk/form/invoices/options/nope?key={B_KEY}"))
+        .await
+        .assert_status(404);
+    app.post("/api/_xk/form/invoices/resolve")
+        .header("Accept", "application/json")
+        .header("X-Xitekit", "1")
+        .header("X-Actor", "r")
+        .json(json!({"values": {}, "changed": "name", "key": 1}))
+        .await
+        .assert_status(403);
+
+    // A create-only form and a filter ignore `key`, valid, malformed or another team's.
+    for query in ["key=..", "key=1&key=2", "key=2", "key[]=1"] {
+        for path in [
+            "/api/_xk/form/new-invoices/options/brand_id",
+            "/api/_xk/table/invoices/options/brand_id",
+        ] {
+            app.get(format!("{path}?{query}"))
+                .header("Accept", "application/json")
+                .header("X-Xitekit", "1")
+                .header("X-Actor", "a")
+                .await
+                .assert_status(200)
+                .assert_see("Acme");
+        }
+    }
+    for key in [json!(".."), json!(null), json!(B_KEY)] {
+        app.post("/api/_xk/form/new-invoices/resolve")
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .header("X-Actor", "a")
+            .json(json!({"values": {}, "changed": "name", "key": key}))
+            .await
+            .assert_status(200);
+    }
+}
 #[laravel::test]
 async fn row_buttons_and_reveals_reach_only_the_actors_rows() {
     let app = app();

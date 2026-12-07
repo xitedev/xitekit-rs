@@ -100,6 +100,7 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-26 | Repin 0.6.0-alpha.13 and D91: sign-in case runner (`testing::cases`), backend test adapter (provisioning, flow limits), demo passes the seven `access/two-factor-*` cases | P1 | Spec 0.6.0-alpha.13 (XIT-174) | Done (XIT-190) |
 | RS-27 | Repin 0.6.0-alpha.14 and D92: `tableFeatures.reorder` on lazy table widgets only when the default order is the order column, refused on embedded widgets | P1 | Spec 0.6.0-alpha.14 | Done (XIT-192) |
 | RS-28 | Repin 0.6.0-alpha.15 and D93: page tables send `sortableRows` only with the order column as the ascending default sort, else the reorder endpoint is `404` | P1 | Spec 0.6.0-alpha.15 (XIT-191) | Done (XIT-193) |
+| RS-29 | Repin 0.6.0-alpha.16 and D94: optional `key` on `resolveRequest` and field options, record loaded through the scope before any rule (D70 order) | P1 | Spec 0.6.0-alpha.16 (XIT-195) | Done (XIT-200) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.
 

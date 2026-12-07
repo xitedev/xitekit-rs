@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.15/schema/form.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.16/schema/form.schema.json",
   "title": "Form",
   "description": "Form schema (§4, §8.6, §8.15). `model` is optional: without it the form creates or submits a standalone payload (auth, profile, filters). Auth and profile pages are ordinary `kind: \"form\"` forms with an optional `preset` (`auth.*`, `profile.*`); there is no separate auth kind. Values for fields the schema does not contain are ignored on fill and save (allowlist, §6a.6).",
   "type": "object",
@@ -520,7 +520,7 @@
     },
     "resolveRequest": {
       "title": "FormResolveRequest",
-      "description": "`POST {endpoint}/resolve` (exactly `endpoint + \"/resolve\"`, D25) after a field with dependents changed.",
+      "description": "`POST {endpoint}/resolve` (exactly `endpoint + \"/resolve\"`, D25) after a field with dependents changed. `key` (D94): the form's `model.key` when the form edits a stored record, absent otherwise; the server loads the record through the actor's scope and resolves with the load's field rules (order, refusals and the rules without `key` in D70 and D94). Send it only to peers on 0.6.0-alpha.16 or later.",
       "type": "object",
       "required": [
         "values",
@@ -532,6 +532,9 @@
         },
         "changed": {
           "$ref": "common.schema.json#/$defs/name"
+        },
+        "key": {
+          "$ref": "common.schema.json#/$defs/key"
         }
       },
       "additionalProperties": false

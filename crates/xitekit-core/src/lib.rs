@@ -71,6 +71,7 @@ mod page;
 mod palette;
 mod query;
 mod reorder;
+mod resolve;
 mod reveal;
 mod rules;
 mod run;
@@ -200,6 +201,7 @@ pub use table_data::{
 };
 
 pub use generate::{GenerateRequest, GenerateResponse, MAX_GENERATED_VALUE};
+pub use resolve::{ResolveRequest, ResolveResponse};
 /// The decimal type behind money, figures, stat values and number filters.
 ///
 /// Re-exported so an application names it through this crate (`xitekit_core::Decimal`) and
@@ -229,4 +231,4 @@ pub use upload::{
 pub use validate::{ValidateRefusal, ValidateRequest, ValidateResponse};
 
 /// Spec version these types implement (`spec.lock`).
-pub const SPEC_VERSION: &str = "0.6.0-alpha.15";
+pub const SPEC_VERSION: &str = "0.6.0-alpha.16";

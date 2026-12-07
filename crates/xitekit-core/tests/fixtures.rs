@@ -279,6 +279,8 @@ fn covering_type(fixture: &UnitFixture) -> Option<Roundtrip> {
         ("form", Some("saveRequest")) => roundtrip::<xk::SaveRequest>,
         ("form", Some("conflictResponse")) => roundtrip::<xk::ConflictResponse>,
         ("form", Some("validateRequest")) => roundtrip::<xk::ValidateRequest>,
+        ("form", Some("resolveRequest")) => roundtrip::<xk::ResolveRequest>,
+        ("form", Some("resolveResponse")) => roundtrip::<xk::ResolveResponse>,
         ("form", Some("validateResponse")) => roundtrip::<xk::ValidateResponse>,
         ("common", Some("formRef")) => roundtrip::<xk::FormRef>,
         ("common", Some("parentHandle")) => roundtrip::<xk::ParentHandle>,
@@ -442,6 +444,12 @@ const REQUIRED_ROUNDTRIP: &[&str] = &[
     // Spec 0.6.0-alpha.2 (D70, D71).
     "form/defs/validateRequest/valid/edit-key.json",
     "form/defs/validateRequest/valid/edit-string-key.json",
+    // Spec 0.6.0-alpha.16 (D94).
+    "form/defs/resolveRequest/valid/change.json",
+    "form/defs/resolveRequest/valid/edit-key.json",
+    "form/defs/resolveRequest/valid/edit-string-key.json",
+    "form/defs/resolveResponse/valid/patch.json",
+    "options/defs/request/valid/record-key.json",
     "field/valid/tags-translatable.json",
     "form/valid/translatable-tags.json",
     "validation-error/valid/translatable-item.json",
@@ -747,6 +755,8 @@ fn types_reject_invalid_fixtures_they_can_see() {
         // The reorder request (D34) and the live validation request (D70).
         "table/defs/reorderRequest/",
         "form/defs/validateRequest/",
+        "form/defs/resolveRequest/",
+        "form/defs/resolveResponse/",
         // Masked cells and columns (§6a.3, review round 2 B1).
         "table-data/invalid/masked-",
         "column/invalid/masked-",
