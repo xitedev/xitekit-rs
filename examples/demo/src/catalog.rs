@@ -3,8 +3,10 @@
 //! another field, and a nested-set category tree with search, `label_path` and
 //! `exclude_subtree` on the category's own edit form.
 //!
-//! The order in every handler: the options name (`404`), the ability (`403`), the record
-//! (`404` outside its scope), then the answer. Options are a hint: a save handler (not part of
+//! The order in a create form's handler: the options name (`404`), the ability (`403`), then
+//! the answer. In the edit form's: the record (`404` for a path id or sent `key` outside its
+//! scope, or a `key` that is not the path's record), the ability (`403`), the options name
+//! (`404`), then the answer (D94, D102). Options are a hint: a save handler (not part of
 //! the demo) reaches the chosen ids through the same scopes and refuses a parent inside the
 //! category's own subtree again.
 
@@ -119,7 +121,12 @@ impl xitekit_core::Scope for Categories {
     type Error = laravel::Error;
 
     async fn reach(&self, key: &Key) -> laravel::Result<Option<Category>> {
-        let Key::Int(id) = key else { return Ok(None) };
+        let Some(Key::Int(id)) = (match key {
+            Key::Str(text) => Key::from_url(text),
+            other => Some(other.clone()),
+        }) else {
+            return Ok(None);
+        };
         let row: Option<(i64, Option<i64>)> = db::table("categories")
             .filter(col("id").eq(id.get()) & col("archived").eq(false))
             .select(["id", "parent_id"])
@@ -175,8 +182,14 @@ pub async fn category_options(
     request: Request,
 ) -> laravel::Result<Json<OptionsResponse>> {
     let options = xitekit_laravel_rust::field_options_request(&request, &Categories).await?;
-    user.authorize(ItemPolicy::manage, ()).await?;
     let category = xitekit_laravel_rust::reach_param(&request, "id", &Categories).await?;
+    if options
+        .record()
+        .is_some_and(|record| record.record().id != category.record().id)
+    {
+        return Err(xitekit_laravel_rust::not_found());
+    }
+    user.authorize(ItemPolicy::manage, ()).await?;
     options.field(&category_form(id), &name)?;
     xitekit_laravel_rust::options_answer(&parents(&category), options.query()).await
 }

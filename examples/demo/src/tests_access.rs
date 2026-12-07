@@ -1,8 +1,9 @@
 //! The spec's SEC-1 resource access cases (D101 and later) against a test adapter built on
 //! xitekit's own builders: the case's form is a xitekit `Form`, its `async_select` fields are
 //! `ModelOptions` over the case resource inside the case scope, live validation reaches its
-//! record through a `Scope` over the same rows, and the answers go through `field_options`,
-//! `options_answer` and `validate_request` as in an application.
+//! record through a `Scope` over the same rows, and the answers go through
+//! `field_options_request`, `options_answer`, `validate_request` and `validate_answer` as in an
+//! application.
 
 use std::sync::Arc;
 
@@ -41,6 +42,8 @@ enum Adapter {
     NoUpdate,
     /// Live validation checks the save ability only when a key reached a record.
     AbilityOnRecord,
+    /// Live validation answers a `422` with a top-level `message` (Laravel's own rendering).
+    WithMessage,
 }
 
 /// The signed-in case actor; `401` without one.
@@ -212,8 +215,8 @@ impl xitekit_core::Scope for Records<'_> {
     async fn reach(&self, key: &Key) -> laravel::Result<Option<Map<String, Value>>> {
         let id = match key {
             Key::Int(id) => id.get(),
-            Key::Str(text) => match text.parse::<i64>() {
-                Ok(id) if id.to_string() == *text => id,
+            Key::Str(text) => match Key::from_url(text) {
+                Some(Key::Int(id)) => id.get(),
                 _ => return Ok(None),
             },
         };
@@ -319,20 +322,21 @@ async fn validate(
     }
     let form = form(spec, actor, adapter);
     let Some(field) = live.request().target(&form) else {
-        return Ok(xitekit_laravel_rust::validate_answer(
+        return xitekit_laravel_rust::validate_answer(
             &live.request().field,
             &ValidationError::new(),
-        ));
+        );
     };
     let stored = live
         .record()
         .map(|record| record.record().clone())
         .unwrap_or_default();
     let values = live.request().values_for_rules(&form, &stored);
-    Ok(xitekit_laravel_rust::validate_answer(
-        &field.name,
-        &rule_errors(field, &values),
-    ))
+    let errors = rule_errors(field, &values);
+    if adapter == Adapter::WithMessage && !errors.is_empty() {
+        return Err(xitekit_laravel_rust::invalid(&errors));
+    }
+    xitekit_laravel_rust::validate_answer(&field.name, &errors)
 }
 
 impl ResourceCaseBackend for Adapter {
@@ -480,6 +484,12 @@ async fn validation_of_a_readonly_field_fails_the_case() {
 #[should_panic(expected = "readonly: no-key: status 200, expected 403")]
 async fn validation_without_a_key_and_the_ability_fails_the_case() {
     run_resource_case(&Adapter::AbilityOnRecord, case("validate-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "admin: status-invalid: body")]
+async fn a_validation_422_with_a_message_fails_the_case() {
+    run_resource_case(&Adapter::WithMessage, case("validate-scope")).await;
 }
 
 /// The case cannot tell a hidden text field without rules from a shown one (both answer

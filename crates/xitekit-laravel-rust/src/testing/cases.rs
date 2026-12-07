@@ -53,7 +53,8 @@
 //! `Location` is compared exactly unless the backend names its own [`CaseBackend::origin`], and
 //! a `validation-error` body's top-level `message` (laravel-rust always adds it) is not compared
 //! when the case has none, except on a live validation step (`/validate`, D102), whose `422`
-//! is exactly `{errors}` ([`validate_answer`](crate::validate_answer)). An `options.schema.json` body's `cursor: null` counts as absent
+//! is exactly `{errors}` ([`validate_answer`](crate::validate_answer)). An
+//! `options.schema.json` body's `cursor: null` counts as absent
 //! (D101), and `bodyFile` names the expected body in a file of the case. Malformed cases (no steps, no actors, ids that differ between the
 //! request and the expected steps, a key the runner does not support) panic. Every credential of the actor, the TOTP secret, its recovery codes and
 //! every submitted secret value are leak values of every step; the case's `leaks` add their
@@ -666,18 +667,23 @@ fn check_step(
     problems
 }
 
-/// Whether a `422` must carry no top-level `message`: a live validation step (D102).
+/// Whether a `422` must carry no top-level `message`: a live validation step, a `POST` to a
+/// path ending in `/validate` (D102).
 fn strict_message(step: &Value) -> bool {
-    step["url"]
-        .as_str()
-        .is_some_and(|url| url.ends_with("/validate"))
+    step["method"] == "POST"
+        && step["url"].as_str().is_some_and(|url| {
+            url.split(['?', '#'])
+                .next()
+                .is_some_and(|path| path.ends_with("/validate"))
+        })
 }
 
 /// How an answer's body differs from the expected `body`: the whole body after `ignore`
 /// pointers (each must exist), with the runner's leniencies: an
 /// `auth.schema.json#/$defs/response` compares only `redirect`; a `validation-error` body's
-/// `message` is not compared when the case has none (unless `strict_message`, D102); an `options.schema.json` body's `cursor:
-/// null` counts as absent unless the case names a cursor (D101).
+/// `message` is not compared when the case has none (unless `strict_message`, D102); an
+/// `options.schema.json` body's `cursor: null` counts as absent unless the case names a cursor
+/// (D101).
 fn body_problems(
     schema: Option<&str>,
     body: &Value,
@@ -1261,10 +1267,20 @@ mod tests {
         actual["message"] = "Name is required.".into();
         assert!(body_problems(schema, &body, &actual, &[], false).is_empty());
         assert!(!body_problems(schema, &body, &actual, &[], true).is_empty());
-        assert!(strict_message(
-            &serde_json::json!({"url": "/_xk/form/items.edit/validate"})
-        ));
-        assert!(!strict_message(&serde_json::json!({"url": "/login"})));
+        let step = |method: &str, url: &str| serde_json::json!({"method": method, "url": url});
+        assert!(strict_message(&step(
+            "POST",
+            "/_xk/form/items.edit/validate"
+        )));
+        assert!(strict_message(&step(
+            "POST",
+            "/_xk/form/items.edit/validate?x=1"
+        )));
+        assert!(!strict_message(&step(
+            "GET",
+            "/_xk/form/items.edit/validate"
+        )));
+        assert!(!strict_message(&step("POST", "/login")));
     }
 
     #[test]

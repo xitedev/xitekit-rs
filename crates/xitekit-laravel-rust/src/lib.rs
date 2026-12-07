@@ -591,9 +591,8 @@ pub fn filter_options<'t>(
 /// [`OptionsScope`](xitekit_core::OptionsScope), the scope that also labels its value
 /// ([`selected`]). For a form that cannot edit a record: `key` is ignored (D94 item 5); a form
 /// that can edit one reads its options with [`field_options_request`], which reaches a sent
-/// `key` through the scope even when no option depends on the record (D102). The values of the fields it depends
-/// on (`dependsOn`) come as
-/// `values[name]=..` in [`xitekit_core::OptionsRequest::values`]; scope the options by them,
+/// `key` through the scope even when no option depends on the record (D102). The values of
+/// the fields it depends on (`dependsOn`) come as `values[name]=..` in [`xitekit_core::OptionsRequest::values`]; scope the options by them,
 /// and never trust them beyond that (re-check them on save).
 ///
 /// # Errors
@@ -784,15 +783,14 @@ impl<R> FormLoad<R> {
 /// [`target`](xitekit_core::ValidateRequest::target) is `None`, else run the field's rules on
 /// [`values_for_rules`](xitekit_core::ValidateRequest::values_for_rules) with the reached
 /// record's stored values and answer
-/// [`ValidateResponse::for_field`](xitekit_core::ValidateResponse::for_field) as JSON, or use
-/// [`validate_answer`], which answers errors with `422` as the SEC-1 case pins (D102):
+/// [`validate_answer`] (`422` for errors, as the SEC-1 case pins, D102):
 ///
 /// ```no_run
 /// use laravel::prelude::*;
 /// use serde_json::Map;
-/// use xitekit_core::{Form, NoRecords, ValidateResponse, ValidationError};
+/// use xitekit_core::{Form, NoRecords, ValidationError};
 ///
-/// async fn validate(mut request: Request) -> laravel::Result<Json<ValidateResponse>> {
+/// async fn validate(mut request: Request) -> laravel::Result<Response> {
 ///     let scope = NoRecords; // the actor's scope of the resource
 ///     let live = xitekit_laravel_rust::validate_request(&mut request, &scope).await?;
 ///     let form = Form::new("product", "/products"); // as built for this actor
@@ -800,12 +798,12 @@ impl<R> FormLoad<R> {
 ///     // the form's defaults.
 ///     let stored = Map::new();
 ///     let Some(field) = live.request().target(&form) else {
-///         return Ok(Json(ValidateResponse::valid()));
+///         return xitekit_laravel_rust::validate_answer(&live.request().field, &ValidationError::new());
 ///     };
 ///     let values = live.request().values_for_rules(&form, &stored);
 ///     let errors = ValidationError::new(); // run `field`'s rules on `values`
 ///     # let _ = (field, values);
-///     Ok(Json(ValidateResponse::for_field(&live.request().field, &errors)))
+///     xitekit_laravel_rust::validate_answer(&field.name, &errors)
 /// }
 /// ```
 ///
@@ -867,19 +865,49 @@ impl<R> LiveValidation<R> {
 /// use xitekit_core::ValidationError;
 ///
 /// let errors = ValidationError::new().error("name", "Name is required.");
-/// let response = xitekit_laravel_rust::validate_answer("name", &errors);
+/// let response = xitekit_laravel_rust::validate_answer("name", &errors).unwrap();
 /// assert_eq!(response.status(), 422);
-/// let response = xitekit_laravel_rust::validate_answer("status", &errors);
+/// let response = xitekit_laravel_rust::validate_answer("status", &errors).unwrap();
+/// assert_eq!(response.status(), 200);
+///
+/// let mut empty = ValidationError::new();
+/// empty.errors.insert("name".into(), vec![String::new()]);
+/// let response = xitekit_laravel_rust::validate_answer("name", &empty).unwrap();
 /// assert_eq!(response.status(), 200);
 /// ```
-pub fn validate_answer(field: &str, errors: &xitekit_core::ValidationError) -> Response {
-    let answer = xitekit_core::ValidateResponse::for_field(field, errors);
-    let status = if answer.errors.is_empty() {
-        StatusCode::OK
-    } else {
-        StatusCode::UNPROCESSABLE_ENTITY
-    };
-    no_store((status, Json(answer)).into_response())
+///
+/// Empty messages and empty lists are dropped first, so they never make a `422`.
+///
+/// # Errors
+///
+/// `500` for errors that break the `422` body ([`ValidationError::problem`], a key that is
+/// no dotted path): the rules are broken, and the body would break the schema.
+///
+/// [`ValidationError::problem`]: xitekit_core::ValidationError::problem
+pub fn validate_answer(
+    field: &str,
+    errors: &xitekit_core::ValidationError,
+) -> laravel::Result<Response> {
+    let mut answer = xitekit_core::ValidateResponse::for_field(field, errors);
+    for messages in answer.errors.values_mut() {
+        messages.retain(|message| !message.is_empty());
+    }
+    answer.errors.retain(|_, messages| !messages.is_empty());
+    if answer.errors.is_empty() {
+        return Ok(no_store((StatusCode::OK, Json(answer)).into_response()));
+    }
+    let mut checked = xitekit_core::ValidationError::new();
+    for (key, messages) in &answer.errors {
+        for message in messages {
+            checked = checked.error(key.clone(), message.clone());
+        }
+    }
+    if checked.problem().is_some() {
+        return Err(laravel::abort_with(500, "Server Error"));
+    }
+    Ok(no_store(
+        (StatusCode::UNPROCESSABLE_ENTITY, Json(answer)).into_response(),
+    ))
 }
 
 /// [`validate_request`] for a form that cannot edit a record (a create-only form, the `auth.*`

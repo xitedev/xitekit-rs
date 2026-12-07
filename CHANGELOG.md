@@ -10,7 +10,11 @@
   `field_options_request` already did; their docs now say the key-ignoring variants are only
   for forms that cannot edit a record.
 - `validate_answer(field, &errors)`: `200` `{errors: {}}` or `422` with exactly `{errors}` for
-  that field, no top-level `message` (D102), `no-store`.
+  that field, no top-level `message` (D102), `no-store`; empty messages are dropped, a broken
+  bag is `500`.
+- `Scope` docs: an integer key column reads a string key through `Key::from_url` (D102).
+- Demo: the category edit form's options reach the path record and any sent `key` (which must
+  be the same record) before the ability, then the options name.
 - `testing::cases`: a live validation step's `422` must carry no `message` (the Laravel
   leniency no longer applies on `/validate`).
 - The demo's test adapter reaches options `key` through the scope too (D102).

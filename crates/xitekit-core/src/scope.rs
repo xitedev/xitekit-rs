@@ -63,6 +63,10 @@ use crate::options::{OptionsRequest, OptionsResponse};
 /// actor in the query itself (`WHERE id = ? AND team_id = ?`), not by loading the record and
 /// comparing afterwards, so a record outside the scope is never read into memory.
 ///
+/// A JSON body may send an integer key as a string (`"key": "1"`): over an integer key column,
+/// read a [`Key::Str`] through [`Key::from_url`], so only the canonical decimal names the row
+/// (D102); over a text key column, match the exact string.
+///
 /// The futures are `Send` so a scope works in every handler of a multi-threaded server.
 pub trait Scope: Sync {
     /// What the handler gets for a key in scope: the model, or only what the handler needs.
