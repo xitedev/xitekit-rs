@@ -1,0 +1,33 @@
+{
+  "$v": 1,
+  "endpoint": "/_xk/auth/register",
+  "fields": [
+    {
+      "autocomplete": "name",
+      "name": "name",
+      "required": true,
+      "type": "text"
+    },
+    {
+      "autocomplete": "tel",
+      "countries": [
+        "UA"
+      ],
+      "country": "UA",
+      "name": "phone",
+      "required": true,
+      "type": "phone"
+    }
+  ],
+  "id": "auth.register",
+  "kind": "form",
+  "mode": "page",
+  "preset": "auth.register",
+  "submit": {
+    "method": "post"
+  },
+  "values": {
+    "name": "",
+    "phone": null
+  }
+}

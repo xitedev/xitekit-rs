@@ -1,0 +1,48 @@
+{
+  "$v": 1,
+  "endpoint": "/_xk/auth/register",
+  "fields": [
+    {
+      "autocomplete": "name",
+      "name": "name",
+      "required": true,
+      "type": "text"
+    },
+    {
+      "autocomplete": "username",
+      "inputType": "email",
+      "name": "email",
+      "required": true,
+      "type": "text"
+    },
+    {
+      "autocomplete": "tel",
+      "label": "Contact phone",
+      "name": "phone",
+      "type": "phone"
+    },
+    {
+      "autocomplete": "new-password",
+      "confirmation": true,
+      "inputType": "password",
+      "name": "password",
+      "required": true,
+      "trim": false,
+      "type": "text"
+    }
+  ],
+  "id": "auth.register",
+  "kind": "form",
+  "mode": "page",
+  "preset": "auth.register",
+  "submit": {
+    "method": "post"
+  },
+  "values": {
+    "email": "",
+    "name": "",
+    "password": "",
+    "password_confirmation": "",
+    "phone": null
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "component": "Xitekit",
+  "props": {
+    "errors": {
+      "code": "This code is invalid or has expired."
+    },
+    "schema": {
+      "$v": 1,
+      "endpoint": "/_xk/auth/code",
+      "fields": [
+        {
+          "autocomplete": "one-time-code",
+          "inputType": "text",
+          "maxLength": 8,
+          "name": "code",
+          "required": true,
+          "type": "text"
+        }
+      ],
+      "id": "auth.otp",
+      "kind": "form",
+      "mode": "page",
+      "preset": "auth.otp",
+      "submit": {
+        "method": "post"
+      },
+      "values": {
+        "code": ""
+      }
+    },
+    "xk": {
+      "i18n": {},
+      "layout": {
+        "kind": "auth",
+        "showLocaleSwitcher": true
+      },
+      "locale": "en",
+      "user": null
+    }
+  },
+  "url": "/login/code",
+  "version": "c32b8e4965f418ad16eaebba1d4e960f"
+}

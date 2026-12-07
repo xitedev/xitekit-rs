@@ -1,0 +1,26 @@
+{
+  "$v": 1,
+  "endpoint": "/_xk/auth/forgot-password",
+  "fields": [
+    {
+      "autocomplete": "tel",
+      "countries": [
+        "UA"
+      ],
+      "country": "UA",
+      "name": "phone",
+      "required": true,
+      "type": "phone"
+    }
+  ],
+  "id": "auth.forgot",
+  "kind": "form",
+  "mode": "page",
+  "preset": "auth.forgot",
+  "submit": {
+    "method": "post"
+  },
+  "values": {
+    "phone": null
+  }
+}

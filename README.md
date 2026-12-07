@@ -5,8 +5,8 @@ Rust backend for xitekit: table and form builder for Laravel for Rust and Inerti
 Status: pre-alpha. The crates are not stable and are not published (`publish = false`); use them
 as git dependencies pinned to a commit.
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.6.0-alpha.29`, pinned in
-  [`spec.lock`](spec.lock) to commit `496597e` on the spec's `main` (decisions D35–D108).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.6.0-alpha.30`, pinned in
+  [`spec.lock`](spec.lock) to commit `5ae4367` on the spec's `main` (decisions D35–D109).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -1426,6 +1426,19 @@ sets a live badge and `menu_badge(id, None)` removes one; `for_menu(&menu)` keep
 of entries the actor's menu shows as sent (gates applied, empty groups absent, nested items
 included), so an answer never names an entry the actor may not see. Badges that did not pass
 `for_menu` fail to serialize. At most 200 badges.
+
+### Phone accounts (D109)
+
+An application may name accounts by phone. The forms come from `xitekit_core::auth`:
+`login_phone(phone)` (number and password), `login_code(phone)` (sign-in by code, posting to
+its own `LOGIN_CODE` endpoint), `register_phone_with(fields, phone)` (no password),
+`forgot_phone(phone)`, the code pages `otp()` and `otp_sign_up()` (code plus the new password)
+and `reset_code()` (code plus the new password), with `phone = auth::phone_input(["UA"])`.
+Messages go under `phone` on a number form and under `code` on a code page; every code request
+answers `auth.otp.sent` and every bad code `auth.otp.invalid`, for every number. A form that
+mixes `email` and `phone`, asks a phone sign-up for a password, puts a `one-time-code` input on
+a number form, or echoes a code fails to serialize. The code store, the pluggable sender and
+the limits (D109 items 3 to 6) are part 2 of XIT-215.
 
 ### Two-factor authentication (D76)
 

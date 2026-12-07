@@ -1,0 +1,57 @@
+{
+  "component": "Xitekit",
+  "props": {
+    "errors": {
+      "phone": "Too many login attempts. Please try again in 42 seconds."
+    },
+    "schema": {
+      "$v": 1,
+      "endpoint": "/_xk/auth/login",
+      "fields": [
+        {
+          "autocomplete": "tel",
+          "countries": [
+            "UA"
+          ],
+          "country": "UA",
+          "name": "phone",
+          "required": true,
+          "type": "phone"
+        },
+        {
+          "autocomplete": "current-password",
+          "inputType": "password",
+          "name": "password",
+          "required": true,
+          "trim": false,
+          "type": "text"
+        }
+      ],
+      "id": "auth.login",
+      "kind": "form",
+      "mode": "page",
+      "preset": "auth.login",
+      "submit": {
+        "method": "post"
+      },
+      "values": {
+        "password": "",
+        "phone": {
+          "country": "UA",
+          "number": "+380501234567"
+        }
+      }
+    },
+    "xk": {
+      "i18n": {},
+      "layout": {
+        "kind": "auth",
+        "showLocaleSwitcher": true
+      },
+      "locale": "en",
+      "user": null
+    }
+  },
+  "url": "/login",
+  "version": "c32b8e4965f418ad16eaebba1d4e960f"
+}

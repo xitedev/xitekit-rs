@@ -43,6 +43,8 @@ wire_enum! {
         Verify = "auth.verify",
         /// Two-factor sign-in challenge (D76, [`crate::auth::two_factor`]).
         Twofactor = "auth.twofactor",
+        /// One-time-code page of a phone sign-in or sign-up (D109, [`crate::auth::otp`]).
+        Otp = "auth.otp",
         /// Edit profile.
         ProfileEdit = "profile.edit",
         /// Change password.
@@ -700,6 +702,9 @@ impl Form {
         if let Some(problem) = self.two_factor_problem() {
             return Some(format!("form `{}`: {problem}", self.id));
         }
+        if let Some(problem) = self.identifier_problem() {
+            return Some(format!("form `{}`: {problem}", self.id));
+        }
         self.child_ref_problem(false)
             .map(|problem| format!("form `{}`: {problem}", self.id))
     }
@@ -761,11 +766,87 @@ impl Form {
                     && value.as_str() != Some("")
             })
             .map(|(name, _)| {
+                let rule = if self.is_two_factor_preset() {
+                    "two-factor codes are never echoed (D76)"
+                } else {
+                    "one-time codes are never echoed (D109)"
+                };
                 format!(
-                    "one-time input `{}` carries a value; two-factor codes are never echoed (D76)",
+                    "one-time input `{}` carries a value; {rule}",
                     name.escape_debug()
                 )
             })
+    }
+
+    /// D109 (`authIdentifierProblems`): an `auth.*` form names the account one way. `phone` is a
+    /// phone field; `auth.login`, `auth.forgot` and a phone sign-up never carry both `email` and
+    /// `phone`; a phone sign-up asks for no password; a number form carries no `one-time-code`
+    /// input; a code page (`auth.otp`, or an `auth.reset` with a `one-time-code` input) has a
+    /// `code` text input with `autocomplete: one-time-code` and no identifier.
+    fn identifier_problem(&self) -> Option<String> {
+        let preset = self.preset.filter(|_| self.is_auth_preset())?;
+        let named = |name: &'static str| self.fields.iter().filter(move |field| field.name == name);
+        let one_time = self
+            .fields
+            .iter()
+            .any(|field| field.autocomplete.as_deref() == Some("one-time-code"));
+        let password = self
+            .fields
+            .iter()
+            .any(|field| field.input_type == Some(crate::InputType::Password));
+        let email = named("email").next().is_some();
+        let phone = named("phone").next().is_some();
+        if named("phone").any(|field| field.field_type != crate::field::FieldType::Phone) {
+            return Some(format!(
+                "`{preset}` input `phone` is not a phone field (D109)"
+            ));
+        }
+        let number_form = matches!(
+            preset,
+            FormPreset::Login | FormPreset::Forgot | FormPreset::Register
+        );
+        let identifier_form = matches!(preset, FormPreset::Login | FormPreset::Forgot)
+            || (preset == FormPreset::Register && !password);
+        if identifier_form && email && phone {
+            return Some(format!(
+                "`{preset}` names the account by both email and phone (D109)"
+            ));
+        }
+        if preset == FormPreset::Register && phone && !email && password {
+            return Some(
+                "a phone sign-up asks for no password; the code page sets it (D109)".into(),
+            );
+        }
+        if number_form && one_time {
+            return Some(format!(
+                "`{preset}` carries a one-time-code input; codes are entered on the code page \
+                 (D109)"
+            ));
+        }
+        let code_page = preset == FormPreset::Otp || (preset == FormPreset::Reset && one_time);
+        if code_page {
+            if !named("code").any(|field| {
+                field.field_type == crate::field::FieldType::Text
+                    && field.autocomplete.as_deref() == Some("one-time-code")
+            }) {
+                return Some(format!(
+                    "`{preset}` has no `code` input with autocomplete one-time-code (D109)"
+                ));
+            }
+            if email || phone {
+                return Some(format!(
+                    "the `{preset}` code page carries the account identifier (D109)"
+                ));
+            }
+        }
+        None
+    }
+
+    fn is_two_factor_preset(&self) -> bool {
+        matches!(
+            self.preset,
+            Some(FormPreset::Twofactor | FormPreset::ProfileTwoFactor)
+        )
     }
 
     /// D73: every `fillFrom` source names a field of this form whose value is key-like (an
@@ -911,19 +992,26 @@ impl Form {
         self
     }
 
-    /// Whether `name` is a one-time input of a two-factor preset form (`auth.twofactor`,
-    /// `profile.twofactor`): `code`, `recovery_code` or a `one-time-code` input. Such inputs
-    /// never carry a value (D76).
+    /// Whether `name` is a one-time input: on a two-factor preset form (`auth.twofactor`,
+    /// `profile.twofactor`) `code`, `recovery_code` or a `one-time-code` input (D76); on every
+    /// other `auth.*` and `profile.*` form a `one-time-code` input, and `code` on `auth.otp`
+    /// (D109). Such inputs never carry a value.
     #[must_use]
     pub fn is_one_time_input(&self, name: &str) -> bool {
-        matches!(
-            self.preset,
-            Some(FormPreset::Twofactor | FormPreset::ProfileTwoFactor)
-        ) && (name == "code"
-            || name == "recovery_code"
+        let Some(preset) = self.preset else {
+            return false;
+        };
+        let fixed: &[&str] = if self.is_two_factor_preset() {
+            &["code", "recovery_code"]
+        } else if preset == FormPreset::Otp {
+            &["code"]
+        } else {
+            &[]
+        };
+        fixed.contains(&name)
             || self.fields.iter().any(|field| {
                 field.name == name && field.autocomplete.as_deref() == Some("one-time-code")
-            }))
+            })
     }
 
     /// The two-factor state of a `profile.twofactor` form.

@@ -230,7 +230,12 @@ fn application_fields_of_preset_forms_carry_a_label_d29() {
         Field::password("current_password").autocomplete("current-password"),
     ] {
         assert!(auth::dictionary_labels(&field), "{}", field.name);
-        let form = auth::forgot().field(field);
+        // D109: a one-time-code input never goes on a number form such as `auth.forgot`.
+        let form = if field.name == "code" {
+            auth::profile_password().field(field)
+        } else {
+            auth::forgot().field(field)
+        };
         assert!(serde_json::to_value(&form).is_ok());
     }
     // Not labelled: a current password under another name (`currentPassword` too, D51), or a

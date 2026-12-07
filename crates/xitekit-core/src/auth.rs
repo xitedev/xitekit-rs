@@ -56,6 +56,16 @@ pub const PROFILE_PASSWORD: &str = "/_xk/profile/password";
 pub const REGISTER: &str = "/_xk/auth/register";
 /// Two-factor challenge endpoint (D76).
 pub const TWO_FACTOR: &str = "/_xk/auth/two-factor";
+/// Sign-in-by-code endpoint (D109): its own endpoint, never the password one.
+pub const LOGIN_CODE: &str = "/_xk/auth/login-code";
+/// One-time-code endpoint of the `auth.otp` page (D109).
+pub const OTP: &str = "/_xk/auth/code";
+/// Name of the account's number input on a phone form (D109).
+pub const PHONE: &str = "phone";
+/// Name of the one-time-code input of a code page (D109).
+pub const CODE: &str = "code";
+/// Longest code a code page accepts (D109: at least 6 digits, a reset code SHOULD have 8).
+pub const CODE_MAX_LENGTH: u32 = 8;
 /// Two-factor settings endpoint (D76): the actions post to `{endpoint}/enable`, `/confirm`,
 /// `/recovery-codes` and `/disable`.
 pub const PROFILE_TWO_FACTOR: &str = "/_xk/profile/two-factor";
@@ -71,6 +81,7 @@ pub const DICTIONARY_FIELD_NAMES: &[&str] = &[
     "email",
     "name",
     "password",
+    "phone",
     "recovery_code",
     "remember",
     "remember_device",
@@ -379,6 +390,123 @@ where
         )
         .value("password_confirmation", "")
         .submit_method(SubmitMethod::Post)
+}
+
+/// The account's number on a phone form (D109): a `phone` field named [`PHONE`] with
+/// `autocomplete: tel`, offering `countries` (ISO 3166-1 alpha-2, the first one preselected).
+/// The server normalizes the submitted number to E.164 before any lookup.
+#[must_use]
+pub fn phone_input<I>(countries: I) -> Field
+where
+    I: IntoIterator,
+    I::Item: Into<String>,
+{
+    let countries: Vec<String> = countries.into_iter().map(Into::into).collect();
+    let field = Field::phone(PHONE).autocomplete("tel").required();
+    match countries.first().cloned() {
+        Some(first) => field.country(first).countries(countries),
+        None => field,
+    }
+}
+
+/// `auth.login` by phone and password (D109): the [`phone_input`] in place of `email`, then the
+/// password and remember-me inputs of [`login`]. A failure is `auth.failed` under `phone` for
+/// every number. Matches `fixtures/auth/valid/login-phone.json` without a title.
+#[must_use]
+pub fn login_phone(phone: Field) -> Form {
+    Form::preset(FormPreset::Login, "auth.login", LOGIN)
+        .field(phone)
+        .value(PHONE, serde_json::Value::Null)
+        .field(
+            Field::password("password")
+                .autocomplete("current-password")
+                .required(),
+        )
+        .field(Field::checkbox(REMEMBER))
+        .submit_method(SubmitMethod::Post)
+}
+
+/// The sign-in-by-code form (D109): `auth.login` with only the number, posting to
+/// [`LOGIN_CODE`]. Every accepted submit answers `auth.otp.sent` and goes to the [`otp`] page.
+/// Matches `fixtures/auth/valid/login-phone-code.json`.
+#[must_use]
+pub fn login_code(phone: Field) -> Form {
+    Form::preset(FormPreset::Login, "auth.login.code", LOGIN_CODE)
+        .field(phone)
+        .value(PHONE, serde_json::Value::Null)
+        .submit_method(SubmitMethod::Post)
+}
+
+/// `auth.register` by phone (D109): the application's fields, then the number, and no password
+/// (the [`otp_sign_up`] page sets it). Matches `fixtures/auth/valid/register-phone.json` with
+/// `[(Field::text("name").autocomplete("name").required(), "".into())]`.
+#[must_use]
+pub fn register_phone_with<I>(fields: I, phone: Field) -> Form
+where
+    I: IntoIterator<Item = (Field, serde_json::Value)>,
+{
+    let form = Form::preset(FormPreset::Register, "auth.register", REGISTER);
+    with_fields(form, fields)
+        .field(phone)
+        .value(PHONE, serde_json::Value::Null)
+        .submit_method(SubmitMethod::Post)
+}
+
+/// `auth.forgot` by phone (D109): answers like a code request and goes to [`reset_code`].
+/// Matches `fixtures/auth/valid/forgot-phone.json`.
+#[must_use]
+pub fn forgot_phone(phone: Field) -> Form {
+    Form::preset(FormPreset::Forgot, "auth.forgot", FORGOT)
+        .field(phone)
+        .value(PHONE, serde_json::Value::Null)
+        .submit_method(SubmitMethod::Post)
+}
+
+/// `auth.reset` by code (D109): the one-time `code` and a new password, no identifier (the
+/// pending reset lives in the session). Matches `fixtures/auth/valid/reset-phone-code.json`.
+#[must_use]
+pub fn reset_code() -> Form {
+    Form::preset(FormPreset::Reset, "auth.reset", RESET)
+        .field(code_input())
+        .field(new_password())
+        .value(CODE, "")
+        .value("password", "")
+        .value("password_confirmation", "")
+        .submit_method(SubmitMethod::Post)
+}
+
+/// `auth.otp`: the code page of a sign-in by code (D109), posting to [`OTP`]. It shows nothing
+/// about the number. Matches `fixtures/auth/valid/otp.json`.
+#[must_use]
+pub fn otp() -> Form {
+    Form::preset(FormPreset::Otp, "auth.otp", OTP)
+        .field(code_input())
+        .value(CODE, "")
+        .submit_method(SubmitMethod::Post)
+}
+
+/// `auth.otp` of a phone sign-up (D109): the code and the new password, which only the holder
+/// of the code sets. Matches `fixtures/auth/valid/otp-sign-up-password.json`.
+#[must_use]
+pub fn otp_sign_up() -> Form {
+    otp()
+        .field(new_password())
+        .value("password", "")
+        .value("password_confirmation", "")
+}
+
+fn code_input() -> Field {
+    Field::input(crate::field::InputType::Text, CODE)
+        .autocomplete("one-time-code")
+        .max_length(CODE_MAX_LENGTH)
+        .required()
+}
+
+fn new_password() -> Field {
+    Field::password("password")
+        .autocomplete("new-password")
+        .confirmation()
+        .required()
 }
 
 /// The spec's `name` input of `profile.edit` and `auth.register`.
