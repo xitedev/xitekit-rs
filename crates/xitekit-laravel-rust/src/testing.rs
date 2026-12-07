@@ -34,6 +34,63 @@ use serde_json::Value;
 
 pub mod cases;
 
+/// A fake [`OtpSender`](crate::phone::OtpSender) for tests (D109 item 5): it records what would
+/// be sent and delivers nothing. It is only compiled with the `testing` feature, and with
+/// `APP_ENV=production` it records nothing and fails every send, so it can never stand in for a
+/// real sender in production.
+#[derive(Debug, Clone, Default)]
+pub struct FakeOtpSender {
+    sent: std::sync::Arc<std::sync::Mutex<Vec<crate::phone::OtpMessage>>>,
+}
+
+impl FakeOtpSender {
+    /// An empty fake.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Every message so far, oldest first.
+    #[must_use]
+    pub fn sent(&self) -> Vec<crate::phone::OtpMessage> {
+        self.sent
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    /// The code of the latest message to `number`, if it carried one.
+    #[must_use]
+    pub fn last_code(&self, number: &str) -> Option<String> {
+        self.sent()
+            .into_iter()
+            .rev()
+            .find(|message| message.number == number)
+            .and_then(|message| message.code)
+    }
+
+    /// Forget every message.
+    pub fn clear(&self) {
+        self.sent
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clear();
+    }
+}
+
+impl crate::phone::OtpSender for FakeOtpSender {
+    async fn send(&self, message: crate::phone::OtpMessage) -> Result<(), String> {
+        if laravel::config().app.env.is_production() {
+            return Err("the test fake sends nothing in production".into());
+        }
+        self.sent
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(message);
+        Ok(())
+    }
+}
+
 /// `assert_xitekit()` on laravel-rust's [`TestResponse`].
 pub trait AssertXitekit {
     /// Assert that the response is a xitekit page: an Inertia page (the JSON of an Inertia

@@ -10,6 +10,7 @@
 
 mod catalog;
 mod pages;
+mod phone;
 mod protocol;
 #[cfg(test)]
 mod tests;
@@ -17,6 +18,8 @@ mod tests;
 mod tests_access;
 #[cfg(test)]
 mod tests_cases;
+#[cfg(test)]
+mod tests_phone;
 #[cfg(test)]
 mod tests_two_factor;
 mod two_factor;
@@ -28,6 +31,7 @@ use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::inertia::{self, Props};
 use laravel::prelude::*;
 use xitekit_core::{Layout, SaveStatus, SharedProps, Toast};
+use xitekit_laravel_rust::phone::NoStore;
 use xitekit_laravel_rust::{
     CheckPageUrl, DropHeadProp, FormValues, IgnoreErrorBag, PageForm, RequireXitekitHeader,
     SecurityHeaders,
@@ -148,6 +152,14 @@ fn web(route: &mut Router) {
         route.get(pages::RESET_PAGE, pages::show_reset_failed);
         route.get("/reset-password/{token}", pages::show_reset);
         route.get(two_factor::CHALLENGE_PAGE, two_factor::show_challenge);
+        route.middleware(NoStore).group(|route| {
+            route.get(phone::LOGIN_PAGE, phone::show_login);
+            route.get(phone::SIGN_IN_PAGE, phone::show_sign_in);
+            route.get(phone::CODE_PAGE, phone::show_code);
+            route.get(phone::REGISTER_PAGE, phone::show_register);
+            route.get(phone::FORGOT_PAGE, phone::show_forgot);
+            route.get(phone::RESET_PAGE, phone::show_reset);
+        });
     });
 
     // Page forms (D20, D22). `PageForm` (with `FormValues`) is the outermost middleware that
@@ -174,6 +186,61 @@ fn web(route: &mut Router) {
         .middleware(RedirectIfAuthenticated)
         .group(|route| {
             route.post(xitekit_core::auth::TWO_FACTOR, two_factor::challenge);
+        });
+    // Phone accounts (D109): each code endpoint behind `PageForm` on its page.
+    route
+        .middleware(NoStore)
+        .middleware(PageForm::new(phone::LOGIN_PAGE))
+        .middleware(RedirectIfAuthenticated)
+        .group(|route| {
+            route.post(phone::LOGIN_ENDPOINT, phone::login);
+        });
+    route
+        .middleware(NoStore)
+        .middleware(FormValues)
+        .middleware(PageForm::new(phone::SIGN_IN_PAGE))
+        .middleware(RedirectIfAuthenticated)
+        .group(|route| {
+            route.post(xitekit_core::auth::LOGIN_CODE, phone::sign_in);
+        });
+    route
+        .middleware(NoStore)
+        .middleware(FormValues)
+        .middleware(PageForm::new(phone::REGISTER_PAGE))
+        .middleware(RedirectIfAuthenticated)
+        .group(|route| {
+            route.post(phone::REGISTER_ENDPOINT, phone::register);
+        });
+    route
+        .middleware(NoStore)
+        .middleware(FormValues)
+        .middleware(PageForm::new(phone::FORGOT_PAGE))
+        .middleware(RedirectIfAuthenticated)
+        .group(|route| {
+            route.post(phone::FORGOT_ENDPOINT, phone::forgot);
+        });
+    route
+        .middleware(NoStore)
+        .middleware(FormValues)
+        .middleware(PageForm::new(phone::RESET_PAGE))
+        .middleware(RedirectIfAuthenticated)
+        .group(|route| {
+            route.post(phone::RESET_ENDPOINT, phone::reset);
+        });
+    route
+        .middleware(NoStore)
+        .middleware(PageForm::new(phone::CODE_PAGE))
+        .middleware(RedirectIfAuthenticated)
+        .group(|route| {
+            route.post(xitekit_core::auth::OTP, phone::verify);
+        });
+    route
+        .middleware(NoStore)
+        .middleware(PageForm::new("/profile"))
+        .middleware(Authenticate)
+        .group(|route| {
+            route.post(phone::CHANGE_ENDPOINT, phone::change);
+            route.post(phone::CONFIRM_ENDPOINT, phone::confirm);
         });
     route
         .middleware(FormValues)
@@ -315,6 +382,7 @@ fn app_with(options: Option<DemoOptions>) -> laravel::foundation::ApplicationBui
                     .then(|| std::time::Duration::from_secs(30 * 24 * 60 * 60)),
                 ..Default::default()
             });
+            app.instance(phone::flows(phone::DemoSender::default()));
             app.instance(match options.two_factor_limits {
                 Some(limits) => flows.limits(limits),
                 None => flows,

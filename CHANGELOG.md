@@ -2,6 +2,32 @@
 
 ## [Unreleased]
 
+### Added: D109 phone account flows (XIT-215, part 2)
+
+- `xitekit_laravel_rust::phone`: `PhoneAuth` over the application's `PhoneAccounts` (find,
+  create, reset password, change number) and a pluggable `OtpSender`; `testing::FakeOtpSender`
+  records messages (feature `testing` only, and it fails every send under `APP_ENV=production`).
+- Flows: `request_code` (sign-in by code, phone sign-up with the application's fields, reset
+  request), `code_page` / `reset_page` (`303` back to the number form without a pending
+  request), `verify` (`Verified::SignIn` for the two-factor `sign_in`, `Verified::SignUp`),
+  `reset` (never signs in, ends at the login page, voids the number's codes),
+  `request_change` / `confirm_change` (after re-authentication; a taken number answers like a
+  free one; a notice to the old number).
+- Code rules (D109 item 3): CSPRNG digits (6, 8 for a reset), 10 minutes, single-use under
+  concurrent submits, HMAC under `APP_KEY` bound to number, purpose and the session's pending
+  request, 3 tries per code, a per-number failure budget across sessions and purposes
+  (10 per 15 minutes, escalating locks up to an hour), per-prefix and global failure budgets
+  with operator alerts (`PhoneEvent`). Every accepted request stores a pending request of the
+  same shape; a silently refused re-request keeps the existing one. Sending limits: one code a
+  minute and 5 a day per number, per-prefix and global budgets (silent), 3 numbers per guest
+  session and a per-client cap (throttle under `phone`, or `429`). Every answer is `no-store`.
+- `phone::NoStore` route middleware marks every answer of the phone routes `no-store`
+  (validation errors and code pages included). Numbers and client addresses appear in cache
+  keys only as an HMAC under `APP_KEY`; sender errors are logged without their text.
+- The demo offers password sign-in by phone (`/login/phone`, `auth.failed` under `phone`),
+  sign-in by code (`/login/code`), phone sign-up (`/register/phone`), reset by code
+  (`/forgot-password/phone`) and number change (`/_xk/profile/phone`), with end-to-end tests.
+
 ### Added: spec 0.6.0-alpha.30, D109 phone forms and the code page (XIT-215, part 1)
 
 - Repinned to spec `0.6.0-alpha.30` (`5ae4367`); `SPEC_VERSION` follows.

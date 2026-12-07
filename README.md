@@ -1438,8 +1438,17 @@ The spec asks the application to put messages under `phone` on a number form and
 on a code page, and to answer every code request with `auth.otp.sent` and every bad code with
 `auth.otp.invalid`, for every number. A form that
 mixes `email` and `phone`, asks a phone sign-up for a password, puts a `one-time-code` input on
-a number form, or echoes a code fails to serialize. The code store, the pluggable sender and
-the limits (D109 items 3 to 6) are part 2 of XIT-215.
+a number form, or echoes a code fails to serialize.
+
+The flows are `xitekit_laravel_rust::phone::PhoneAuth`: the application implements
+`PhoneAccounts` (find by E.164, create in one step that fails on a taken number, reset the
+password and revoke sessions and tokens, change the number) and an `OtpSender` (its SMS or
+messenger provider; tests use `testing::FakeOtpSender`). The handlers call `request_code`,
+`code_page`, `verify` (then `TwoFactor::sign_in`, so an enrolled actor still gets the D76
+challenge), `reset_page`, `reset`, and for a number change, after checking `current_password`,
+`request_change` and `confirm_change`. Codes, pending requests and counters live in the cache
+(use `database` or `redis` in production); the session holds only ids. Never log the request
+bodies of these endpoints. See `examples/demo/src/phone.rs`.
 
 ### Two-factor authentication (D76)
 

@@ -17,6 +17,8 @@ pub struct User {
     pub id: i64,
     pub name: String,
     pub email: String,
+    /// The account's number in E.164 (D109), if it has one.
+    pub phone: Option<String>,
     pub permissions: Vec<String>,
     pub password: PasswordHash,
     /// The "remember me" token, kept in memory by [`DemoUsers`].
@@ -55,6 +57,7 @@ struct Record {
     id: i64,
     name: &'static str,
     email: &'static str,
+    phone: &'static str,
     permissions: &'static [&'static str],
 }
 
@@ -63,12 +66,14 @@ const RECORDS: &[Record] = &[
         id: 1,
         name: "Demo Admin",
         email: "admin@example.test",
+        phone: "+380501110001",
         permissions: &["admin.items.manage"],
     },
     Record {
         id: 2,
         name: "Demo Viewer",
         email: "viewer@example.test",
+        phone: "+380501110002",
         permissions: &[],
     },
 ];
@@ -89,7 +94,18 @@ pub struct DemoUsers {
     reset_tokens: RwLock<Vec<(i64, PasswordHash)>>,
     /// Pending sign-ups (D107): email and name; no password until the link page sets one.
     pending: RwLock<Vec<(String, String)>>,
+    /// Numbers changed since start (D109): user id and number.
+    phones: RwLock<Vec<(i64, String)>>,
+    /// The next id of an account a phone sign-up creates.
+    next_id: std::sync::atomic::AtomicI64,
+    /// Held while a number is taken (sign-up, change), so two requests never both get one.
+    phone_lock: tokio::sync::Mutex<()>,
 }
+
+/// Ids of accounts that phone sign-ups create start here.
+const FIRST_PHONE_ID: i64 = 10_000;
+/// The most accounts phone sign-ups create in the demo.
+const MAX_PHONE_ACCOUNTS: i64 = 1_000;
 
 impl DemoUsers {
     /// Add a user with `password` and an optional reset token (D91 case actors).
@@ -115,6 +131,7 @@ impl DemoUsers {
             id,
             name: name.to_owned(),
             email: email.to_owned(),
+            phone: None,
             permissions: Vec::new(),
             password: hash.clone(),
             remember_token: None,
@@ -229,11 +246,111 @@ impl DemoUsers {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let (user, initial) = provisioned.iter().find(|(user, _)| matches(user))?;
         let mut user = user.clone();
+        if let Some(phone) = self.changed_phone(user.id) {
+            user.phone = Some(phone);
+        }
         user.password = self
             .changed_password(user.id)
             .unwrap_or_else(|| initial.clone());
         user.remember_token = self.remember_token(user.id);
         Some(user)
+    }
+
+    fn changed_phone(&self, id: i64) -> Option<String> {
+        self.phones
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+            .find(|(user, _)| *user == id)
+            .map(|(_, phone)| phone.clone())
+    }
+
+    /// The account with `phone` (E.164), demo and provisioned users alike.
+    pub async fn find_by_phone(&self, phone: &str) -> laravel::Result<Option<User>> {
+        for record in RECORDS {
+            let user = self.user(record).await?;
+            if user.phone.as_deref() == Some(phone) {
+                return Ok(Some(user));
+            }
+        }
+        Ok(self.provisioned(|user| {
+            self.changed_phone(user.id)
+                .or_else(|| user.phone.clone())
+                .as_deref()
+                == Some(phone)
+        }))
+    }
+
+    /// Create the account of a phone sign-up, unless `phone` is taken meanwhile (D109). Bounded:
+    /// the demo keeps at most [`MAX_PHONE_ACCOUNTS`] of them.
+    pub async fn create_phone_user(
+        &self,
+        phone: &str,
+        name: &str,
+        password: &str,
+    ) -> laravel::Result<Option<User>> {
+        let hash = hash::make(password).await?;
+        let _taking = self.phone_lock.lock().await;
+        let taken = self.find_by_phone(phone).await?.is_some();
+        let mut provisioned = self
+            .provisioned
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let offset = self.next_id.load(std::sync::atomic::Ordering::Relaxed);
+        if taken || offset >= MAX_PHONE_ACCOUNTS {
+            return Ok(None);
+        }
+        let id = FIRST_PHONE_ID
+            + self
+                .next_id
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let user = User {
+            id,
+            name: name.to_owned(),
+            email: format!("phone-{id}@example.test"),
+            phone: Some(phone.to_owned()),
+            permissions: Vec::new(),
+            password: hash.clone(),
+            remember_token: None,
+        };
+        provisioned.push((user.clone(), hash));
+        Ok(Some(user))
+    }
+
+    /// Give `user` the number `phone`, unless another account has it.
+    pub async fn change_phone(&self, user: &User, phone: &str) -> laravel::Result<bool> {
+        let _taking = self.phone_lock.lock().await;
+        if self
+            .find_by_phone(phone)
+            .await?
+            .is_some_and(|other| other.id != user.id)
+        {
+            return Ok(false);
+        }
+        let mut phones = self
+            .phones
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        phones.retain(|(id, _)| *id != user.id);
+        phones.push((user.id, phone.to_owned()));
+        Ok(true)
+    }
+
+    /// The account with `phone` when `password` is its password; a miss costs one hash check
+    /// as well, so a known and an unknown number take comparable time.
+    pub async fn check_by_phone(
+        &self,
+        phone: &str,
+        password: &str,
+    ) -> laravel::Result<Option<User>> {
+        match self.find_by_phone(phone).await? {
+            Some(user) if hash::check(password, &user.password).await => Ok(Some(user)),
+            Some(_) => Ok(None),
+            None => {
+                let _ = hash::check(password, self.dummy_hash().await?).await;
+                Ok(None)
+            }
+        }
     }
 
     fn changed_password(&self, id: i64) -> Option<PasswordHash> {
@@ -279,6 +396,10 @@ impl DemoUsers {
             .map(|(_, token)| token.clone());
         Ok(User {
             remember_token,
+            phone: Some(
+                self.changed_phone(record.id)
+                    .unwrap_or_else(|| record.phone.to_owned()),
+            ),
             id: record.id,
             name: record.name.to_owned(),
             email: record.email.to_owned(),
