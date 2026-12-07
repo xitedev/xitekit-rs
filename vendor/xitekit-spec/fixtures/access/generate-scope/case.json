@@ -1,0 +1,32 @@
+{
+  "$v": 1,
+  "actors": [
+    "admin",
+    "manager",
+    "readonly"
+  ],
+  "clock": "2026-12-04T12:00:00Z",
+  "contract": [
+    "6a.2",
+    "8.15"
+  ],
+  "description": "Server value generators (D81). Code, note, status and phone generate a slug from the name. The admin may write them all and rename, so every slug comes from the sent name (forged-name). The manager may write code but not rename, so its slug comes from the stored name (alpha-widget) whatever was sent; note (hidden, items.internal.view), status (readonly, items.status.update) and phone (masked) answer 404 like a field without a generator or an unknown field. The readonly actor, who may not save, gets 403 in scope. Record 3 is 404 for actors scoped to team 10 and an unknown key for everyone, before the ability; a call without X-Xitekit is 400 first, also on record 3. Answers are no-store.",
+  "id": "access/generate-scope",
+  "kind": "scenario",
+  "leaks": [
+    {
+      "actors": [
+        "manager",
+        "readonly"
+      ],
+      "reason": "the note field needs items.internal.view",
+      "values": [
+        "Note",
+        "discount_note"
+      ]
+    }
+  ],
+  "since": "1.0.0",
+  "subject": "form",
+  "title": "A value generator is authorized like the save and generates only for fields the save would write"
+}

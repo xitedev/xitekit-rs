@@ -1,0 +1,138 @@
+{
+  "steps": [
+    {
+      "body": {
+        "key": 1,
+        "values": {
+          "name": "Forged Name!"
+        }
+      },
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "gen-code",
+      "method": "POST",
+      "url": "/_xk/form/items.edit/generate/internal_code"
+    },
+    {
+      "body": {
+        "key": 1,
+        "values": {
+          "name": "Forged Name!"
+        }
+      },
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "gen-note",
+      "method": "POST",
+      "url": "/_xk/form/items.edit/generate/discount_note"
+    },
+    {
+      "body": {
+        "key": 1,
+        "values": {
+          "name": "Forged Name!"
+        }
+      },
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "gen-status",
+      "method": "POST",
+      "url": "/_xk/form/items.edit/generate/status"
+    },
+    {
+      "body": {
+        "key": 1,
+        "values": {
+          "name": "Forged Name!"
+        }
+      },
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "gen-phone",
+      "method": "POST",
+      "url": "/_xk/form/items.edit/generate/phone"
+    },
+    {
+      "body": {
+        "key": 1,
+        "values": {
+          "name": "Forged Name!"
+        }
+      },
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "gen-name",
+      "method": "POST",
+      "url": "/_xk/form/items.edit/generate/name"
+    },
+    {
+      "body": {
+        "key": 1,
+        "values": {
+          "name": "Forged Name!"
+        }
+      },
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "gen-unknown-field",
+      "method": "POST",
+      "url": "/_xk/form/items.edit/generate/nope"
+    },
+    {
+      "body": {
+        "key": 3,
+        "values": {
+          "name": "Forged Name!"
+        }
+      },
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "gen-out-of-scope",
+      "method": "POST",
+      "url": "/_xk/form/items.edit/generate/internal_code"
+    },
+    {
+      "body": {
+        "key": 999,
+        "values": {
+          "name": "Forged Name!"
+        }
+      },
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "gen-unknown-key",
+      "method": "POST",
+      "url": "/_xk/form/items.edit/generate/internal_code"
+    },
+    {
+      "body": {
+        "key": 3,
+        "values": {
+          "name": "Forged Name!"
+        }
+      },
+      "headers": {
+        "Accept": "application/json"
+      },
+      "id": "no-header",
+      "method": "POST",
+      "url": "/_xk/form/items.edit/generate/internal_code"
+    }
+  ]
+}

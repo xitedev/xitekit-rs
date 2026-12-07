@@ -1,0 +1,93 @@
+{
+  "steps": [
+    {
+      "bodyFile": "expected.admin.schema.json",
+      "capture": {
+        "history": "/blocks/0/cursor"
+      },
+      "id": "page",
+      "ignore": [
+        "/blocks/0/cursor"
+      ],
+      "schema": "detail.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "cursor": null,
+        "items": [
+          {
+            "at": "2026-11-03T09:00:00Z",
+            "text": "Status changed to draft"
+          },
+          {
+            "at": "2026-11-02T09:00:00Z",
+            "text": "Internal code changed from AC-000 to AC-001"
+          },
+          {
+            "at": "2026-11-01T09:00:00Z",
+            "text": "Created"
+          }
+        ]
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "more",
+      "schema": "detail.schema.json#/$defs/activityPage",
+      "status": 200
+    },
+    {
+      "body": {
+        "cursor": null,
+        "items": []
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "bogus",
+      "schema": "detail.schema.json#/$defs/activityPage",
+      "status": 200
+    },
+    {
+      "body": {
+        "cursor": null,
+        "items": []
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "other-record",
+      "schema": "detail.schema.json#/$defs/activityPage",
+      "status": 200
+    },
+    {
+      "body": {
+        "cursor": null,
+        "items": []
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "out-of-scope",
+      "schema": "detail.schema.json#/$defs/activityPage",
+      "status": 200
+    },
+    {
+      "id": "no-header",
+      "status": 400
+    },
+    {
+      "body": {
+        "cursor": null,
+        "items": []
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "other-session",
+      "schema": "detail.schema.json#/$defs/activityPage",
+      "status": 200
+    }
+  ]
+}

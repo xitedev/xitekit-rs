@@ -1172,7 +1172,7 @@ async fn generators_reach_only_the_actors_records() {
     let own = generate(1).await;
     own.assert_status(200);
     assert_eq!(own.json(), json!({"value": "alpha-invoice"}));
-    assert_eq!(own.header("cache-control"), Some("no-store, private"));
+    assert_eq!(own.header("cache-control"), Some("no-store"));
     let (denied, unknown) = denied_and_unknown(generate).await;
     assert_denied_as_unknown(&denied, &unknown, 404);
 }
@@ -1221,7 +1221,7 @@ async fn generated_values_are_not_stored_and_must_fit() {
     };
     let pin = call("pin", json!({"values": {}})).await;
     pin.assert_status(200);
-    assert_eq!(pin.header("cache-control"), Some("no-store, private"));
+    assert_eq!(pin.header("cache-control"), Some("no-store"));
     // A slug over the field's maxLength (40) is the generator's bug: nothing is sent.
     let long = call("slug", json!({"values": {"name": "x".repeat(41)}})).await;
     long.assert_status(500);

@@ -1,5 +1,14 @@
 {
   "$v": 1,
+  "buttons": [
+    {
+      "href": "/reports/items",
+      "key": "report",
+      "kind": "link",
+      "scope": "global",
+      "title": "Open report"
+    }
+  ],
   "grid": {
     "cols": 12
   },
@@ -13,6 +22,14 @@
       "span": 4,
       "type": "stat",
       "value": 3
+    },
+    {
+      "id": "open-items",
+      "label": "Open items",
+      "refreshMs": 60000,
+      "span": 4,
+      "type": "stat",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/open-items"
     }
   ]
 }

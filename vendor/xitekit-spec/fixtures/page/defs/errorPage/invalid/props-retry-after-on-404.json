@@ -1,0 +1,10 @@
+{
+  "component": "XitekitError",
+  "props": {
+    "message": "Not found.",
+    "retryAfter": 5,
+    "status": 404
+  },
+  "url": "/items/9",
+  "version": ""
+}

@@ -7,8 +7,8 @@ them as git dependencies pinned to a commit. Security reports: [`SECURITY.md`](S
 contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md). Coding agents: [`AGENTS.md`](AGENTS.md) and
 [`docs/agents/building-apps.md`](docs/agents/building-apps.md).
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.7.0-alpha.11`, pinned in
-  [`spec.lock`](spec.lock) to commit `943834f` on the spec's `main` (decisions D35–D126).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.7.0-alpha.19`, pinned in
+  [`spec.lock`](spec.lock) to commit `c1f7984` on the spec's `main` (decisions D35–D127).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -1622,6 +1622,24 @@ dictionary title is the page's `xk.i18n` row, else the `en` / `uk` text of the s
 dictionaries (`dictionary_title`); for other locales send `head.title` on preset pages. Share
 only the app-wide fields: a page cannot unset a shared description or robots.
 
+### Error pages (D127)
+
+`ErrorPages::new().reference(|request| ..).register(errors)`, last in `with_errors`, turns every
+HTTP error (400 to 599) answered to a page `GET` (an Inertia visit or a full page load) into
+the Inertia page `XitekitError` with `ErrorProps`: `status`, a plain-text `message`,
+`retryAfter` on `429` and `503` whenever the answer carries `Retry-After` (seconds or an
+HTTP-date, at most a day), and `reference` when the closure gives an opaque support id (such as
+the request id; anything else is left out). The message is `generic_error_message(status)` or
+what `ErrorPages::message` returns, never the error's own text, so no exception, SQL or trace
+text reaches the page, debug builds included (an empty or over-long app text falls back to the
+generic one). Plain-JSON calls, requests that expect JSON, other methods, redirects and the
+D30 version answer keep their answers; an error raised before the Inertia middleware, a `405`
+and an unknown URL keep the framework's page, unless the web routes end with
+`route.fallback(async || Err::<(), _>(xitekit_laravel_rust::not_found()))` (laravel-rust's own
+fallback runs outside the route middleware). Take `reference` from an id the server or a
+trusted proxy sets. `DropHeadProp` and `CheckPageUrl` treat the error page
+like a `Xitekit` page. The `ErrorProps` type checks every rule on serialize and read.
+
 ### Non-geographic numbers (D114)
 
 A phone value is `Phone { number, country }` with `country: Option<String>`: `Phone::new(number,
@@ -1846,7 +1864,9 @@ Since spec 0.6.0-alpha.10 to 0.6.0-alpha.12 (XIT-186):
   outside the scope), `request().target(&form, name)` (`404` for a field the save would not
   write, and on `auth.*` presets), the allowlisted generator over
   `request().values_for_generator(&form, &stored)` (only values the actor sees in clear), and
-  `generate_answer(field, value)` (`no-store`). Secrets come from a CSPRNG.
+  `generate_answer(field, value)` (exactly `no-store`). Secrets come from a CSPRNG. The demo's
+  case adapter passes `access/generate-scope`: the record through the scope (`404`) before the
+  save ability (`403`), then the field rule (`404`).
 - **Realtime names (D82).** `RunId::channel()` (`private-xk.run.{id}`), `RUN_PROGRESS_EVENT`,
   `NOTIFICATIONS_CHANGED_EVENT` with the empty `NotificationsChanged` payload;
   `NotificationSettings.channel` is checked (`private-[a-z0-9_.-]+`).

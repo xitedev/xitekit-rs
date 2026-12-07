@@ -324,6 +324,24 @@ fn page_roundtrip(value: &Value) -> Result<Value, String> {
     serde_json::to_value(envelope).map_err(|e| format!("serialize: {e}"))
 }
 
+fn error_page_roundtrip(value: &Value) -> Result<Value, String> {
+    let mut envelope: xk::Envelope =
+        serde_json::from_value(value.clone()).map_err(|e| format!("deserialize: {e}"))?;
+    if envelope.component != xk::XITEKIT_ERROR_COMPONENT {
+        return Err(format!(
+            "component `{}` is not XitekitError",
+            envelope.component
+        ));
+    }
+    let props: xk::ErrorProps = serde_json::from_value(Value::Object(envelope.props.clone()))
+        .map_err(|e| format!("deserialize props: {e}"))?;
+    envelope.props = match serde_json::to_value(props).map_err(|e| format!("serialize: {e}"))? {
+        Value::Object(props) => props,
+        _ => return Err("props are not an object".into()),
+    };
+    serde_json::to_value(envelope).map_err(|e| format!("serialize: {e}"))
+}
+
 /// Which Rust type covers the fixtures of a schema (or of one `$defs` entry).
 /// An endpoint is a plain string checked with `is_endpoint`; nothing else carries it alone.
 fn endpoint_roundtrip(value: &Value) -> Result<Value, String> {
@@ -391,6 +409,8 @@ fn covering_type(fixture: &UnitFixture) -> Option<Roundtrip> {
         ("common", Some("cssClass")) => css_class_roundtrip,
         ("envelope", None) => roundtrip::<xk::Envelope>,
         ("page", None) => page_roundtrip,
+        ("page", Some("errorPage")) => error_page_roundtrip,
+        ("page", Some("errorProps")) => roundtrip::<xk::ErrorProps>,
         ("dashboard", None) => roundtrip::<xk::Dashboard>,
         ("detail", None) => roundtrip::<xk::Detail>,
         ("detail", Some("activityPage")) => roundtrip::<xk::ActivityPage>,

@@ -91,6 +91,7 @@ mod activity;
 mod answer;
 mod button;
 mod document_head;
+mod error_page;
 mod idle;
 mod locked;
 #[cfg(feature = "model-options")]
@@ -122,6 +123,7 @@ pub use answer::{
 };
 pub use button::{Button, button_request, detail_button_request};
 pub use document_head::{DocumentHead, NOINDEX};
+pub use error_page::ErrorPages;
 pub use idle::{IDLE_SESSION_KEY, IdleTimeout, Passive};
 pub use locked::{
     LOCKED_STATE_GRACE, LOCKED_STATE_MESSAGE, LOCKED_STATE_TTL, LockScope, LockedStateCheck,
@@ -1176,7 +1178,7 @@ impl<R> Generation<R> {
 }
 
 /// The `200` answer of a generate call (D81 item 3): `{value}` as bare JSON with
-/// `Cache-Control: no-store, private`. `field` is the target
+/// `Cache-Control: no-store`. `field` is the target
 /// [`GenerateRequest::target`](xitekit_core::GenerateRequest::target) returned.
 ///
 /// # Errors
@@ -1189,7 +1191,11 @@ pub fn generate_answer(
 ) -> laravel::Result<Response> {
     let answer = xitekit_core::GenerateResponse::for_field(field, value)
         .map_err(|_| laravel::abort_with(500, "Server Error"))?;
-    Ok(no_store((StatusCode::OK, Json(answer)).into_response()))
+    // Exactly `no-store`, as the `access/generate-scope` case pins it.
+    Ok(cache_control(
+        (StatusCode::OK, Json(answer)).into_response(),
+        "no-store",
+    ))
 }
 
 /// The answer of `GET /_xk/notifications` (§8.9, D75, D104): `page` as JSON with
@@ -2140,13 +2146,22 @@ impl Middleware for IgnoreErrorBag {
 /// (`HeadConfig::inertia_prop`, `"head"` unless renamed).
 pub const FRAMEWORK_HEAD_PROP: &str = "head";
 
+/// Whether `page` is a page object of `Xitekit` or of the D127 error page `XitekitError`.
+fn is_xitekit_component(page: &Value) -> bool {
+    matches!(
+        page.get("component").and_then(Value::as_str),
+        Some(xitekit_core::XITEKIT_COMPONENT | xitekit_core::XITEKIT_ERROR_COMPONENT)
+    )
+}
+
 /// Middleware that keeps laravel-rust's `head` prop off xitekit pages, so they follow
 /// `page.schema.json`, whose `props` are closed (`docs/laravel-rust-gaps.md`, gap 8).
 ///
 /// laravel-rust 0.2 shares the document head (the `<title>` tags) as the lazy Inertia prop
 /// `head` on every full visit, and on a partial reload that asks for it. It can be renamed but
 /// not switched off. This middleware removes that prop from the page object of every page
-/// whose component is `Xitekit` ([`xitekit_core::XITEKIT_COMPONENT`]):
+/// whose component is `Xitekit` ([`xitekit_core::XITEKIT_COMPONENT`]) or the error page
+/// `XitekitError` (D127):
 ///
 /// - in the JSON of an Inertia visit (`X-Inertia: true`), and
 /// - in the page data `<script data-page=".." type="application/json">` of the HTML document of
@@ -2216,7 +2231,7 @@ impl DropHeadProp {
 
     /// The page object without the head prop, when `page` is a xitekit page that has it.
     fn without_head(&self, page: &mut Value) -> bool {
-        if page.get("component").and_then(Value::as_str) != Some(xitekit_core::XITEKIT_COMPONENT) {
+        if !is_xitekit_component(page) {
             return false;
         }
         let removed = page
@@ -2467,7 +2482,8 @@ pub fn local_page_urls(config: inertia::Config) -> inertia::Config {
 /// `%2f` or `%5c`, a backslash, or a target longer than 2048 characters. The router may still
 /// route them (`/reset-password/{token}` matches `/reset-password/..`), so this middleware
 /// checks the final `url` of every page whose component is `Xitekit`
-/// ([`xitekit_core::XITEKIT_COMPONENT`]), and answers with [`not_found`] when it fails:
+/// ([`xitekit_core::XITEKIT_COMPONENT`]) or `XitekitError` (D127), and answers with
+/// [`not_found`] when it fails:
 ///
 /// - in the JSON of an Inertia visit, and
 /// - in the page data of the HTML document of a first visit rendered on the client.
@@ -2497,7 +2513,7 @@ pub struct CheckPageUrl;
 
 impl CheckPageUrl {
     fn edit(page: &mut Value) -> Edit {
-        if page.get("component").and_then(Value::as_str) != Some(xitekit_core::XITEKIT_COMPONENT) {
+        if !is_xitekit_component(page) {
             return Edit::Keep;
         }
         match page.get("url").and_then(Value::as_str) {

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.11/schema/case-input.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.19/schema/case-input.schema.json",
   "title": "CaseInput",
   "description": "Language-neutral DSL `input.json` of a conformance case (§7): the resource, its row scope, and the table, form, dashboard, sign-in flow, notifications inbox and/or palette search as a backend would declare them, including server-only rules (abilities, masks, per-row policies) that never reach the client. Abilities are plain strings matched against `actor.json` abilities.",
   "type": "object",
@@ -26,6 +26,9 @@
     },
     "dashboard": {
       "$ref": "#/$defs/dashboard"
+    },
+    "detail": {
+      "$ref": "#/$defs/detail"
     },
     "auth": {
       "$ref": "#/$defs/auth"
@@ -130,6 +133,10 @@
         },
         "foreignKey": {
           "$ref": "common.schema.json#/$defs/name"
+        },
+        "scope": {
+          "description": "D90: the related resource's own row scope; counters and links over the relation count only related rows inside it.",
+          "$ref": "#/$defs/scope"
         },
         "ownerKey": {
           "$ref": "common.schema.json#/$defs/name"
@@ -281,6 +288,34 @@
             "$ref": "common.schema.json#/$defs/color"
           }
         },
+        "count": {
+          "description": "`relation` counter (D90): `cell.v` is the number of related rows inside the relation's scope.",
+          "type": "boolean"
+        },
+        "relation": {
+          "description": "`relation` column: the name of a `resource.relations` entry it reads.",
+          "$ref": "common.schema.json#/$defs/name"
+        },
+        "link": {
+          "description": "D90 item 4 related-table link of a counter: `cell.href` is `<page>?filter%5B<filter>%5D=<key>` on every row, zero counts included, for actors holding `see` (the ability that opens the page; every actor when absent), and absent otherwise. The target is a page table of the related resource with one scalar filter `filter` on the relation's `foreignKey` and no filter with a `default`; list filters and the blank defaulted filters of D90 item 4 stay review-only.",
+          "type": "object",
+          "required": [
+            "page",
+            "filter"
+          ],
+          "properties": {
+            "page": {
+              "$ref": "common.schema.json#/$defs/endpoint"
+            },
+            "filter": {
+              "$ref": "common.schema.json#/$defs/name"
+            },
+            "see": {
+              "$ref": "#/$defs/ability"
+            }
+          },
+          "additionalProperties": false
+        },
         "labels": {
           "description": "`badge`: display text per raw value.",
           "type": "object",
@@ -402,6 +437,21 @@
                   "null"
                 ]
               }
+            }
+          },
+          "additionalProperties": false
+        },
+        "rowConfirm": {
+          "description": "D96 row-specific confirmation (row commands only): each row offering the command carries `confirms[key]` equal to `message` with every `{column}` replaced by that row's cell value. Placeholders name only non-sensitive declared columns (D96 item 4); the server builds the text, the renderer never fills it.",
+          "type": "object",
+          "required": [
+            "message"
+          ],
+          "properties": {
+            "message": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
             }
           },
           "additionalProperties": false
@@ -578,6 +628,23 @@
             }
           },
           "additionalProperties": false
+        },
+        "generator": {
+          "description": "D81 server value generator (XIT-251 g): `POST {form.endpoint}/generate/{field}` with `{values, key}` answers `200 {value}` with `Cache-Control: no-store` = `kind` applied to the value of the `from` field the save would use: the sent value when the actor may write `from`, else the stored one (then `from` must be visible and unmasked for that actor; a hidden or masked `from` is not modelled). `400` without `X-Xitekit`, `404` for a key outside the scope or unknown, `403` without `form.save`, `404` for a field the save would not write (hidden, masked, readonly), unknown or without a generator. `slug`: lower case, runs of other than `a-z0-9` become `-`, no leading or trailing `-`. Case forms are edit forms: every generate step sends `key`.",
+          "type": "object",
+          "required": [
+            "kind",
+            "from"
+          ],
+          "properties": {
+            "kind": {
+              "const": "slug"
+            },
+            "from": {
+              "$ref": "common.schema.json#/$defs/name"
+            }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false
@@ -647,6 +714,72 @@
         }
       ]
     },
+    "detail": {
+      "title": "CaseDetail",
+      "description": "D77, D99 detail page of `resource` with one activity block (XIT-251 a). The page `url` and `endpoint` hold `{key}`. Activity entries come from `activity.table` (columns `id`, `<foreignKey>`, `at`, `text`, `field`), newest first (`at`, then `id`, descending); an entry whose `field` names a `table` column the actor does not get or gets masked is absent (D77 item 6). The page answers the newest `pageSize` visible entries, with `url` and `cursor` only when older ones exist; a JSON `GET {activity.url}?cursor=` with the page's cursor answers the next `pageSize`; a cursor from another record or not issued answers `{items: [], cursor: null}`; a record outside the scope `404`; `400` without `X-Xitekit` first (D99).",
+      "type": "object",
+      "required": [
+        "id",
+        "title",
+        "url",
+        "endpoint",
+        "activity"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "common.schema.json#/$defs/identifier"
+        },
+        "title": {
+          "description": "Page title column of the resource.",
+          "$ref": "common.schema.json#/$defs/name"
+        },
+        "url": {
+          "type": "string",
+          "pattern": "^/[^?#]*\\{key\\}[^?#]*$"
+        },
+        "endpoint": {
+          "type": "string",
+          "pattern": "^/_xk/[^?#]*\\{key\\}[^?#]*$"
+        },
+        "activity": {
+          "type": "object",
+          "required": [
+            "id",
+            "title",
+            "table",
+            "foreignKey",
+            "pageSize",
+            "url"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "common.schema.json#/$defs/identifier"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1
+            },
+            "table": {
+              "$ref": "common.schema.json#/$defs/name"
+            },
+            "foreignKey": {
+              "$ref": "common.schema.json#/$defs/name"
+            },
+            "pageSize": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "url": {
+              "type": "string",
+              "pattern": "^/_xk/[^?#]*\\{key\\}[^?#]*$"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
     "dashboard": {
       "title": "CaseDashboard",
       "description": "Dashboard page (docs/dashboard.md) as a backend would declare it. `url` is the page URL; a runner compares the page payload (`props.schema` of the Xitekit page, D16) with `expected.<actor>.schema.json`. Widgets keep their order; a widget whose `see` ability the actor lacks is absent from the payload.",
@@ -675,6 +808,99 @@
           "items": {
             "$ref": "#/$defs/dashboardWidget"
           }
+        },
+        "buttons": {
+          "description": "D100 page commands as the backend declares them, in order: each `button` is sent exactly as written to actors who have `see` (to every actor when `see` is absent), and is absent otherwise. A `modal` button carries `form`, the create form its endpoint (`modal.endpoint`, default `/_xk/form/{form}`) serves: a keyless `GET` of that endpoint answers exactly `form` to those actors, `403` to the others, `400` without `X-Xitekit`; any other form id under `/_xk/form/` answers `404` (XIT-251). With `owner` (D95) the endpoint is `/_xk/form/{form}/{owner}`: a load naming an owner outside the actor's scope or not in `owner.ids` answers `404` before the `403`, and an in-scope load answers the form with the loaded endpoint.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "button"
+            ],
+            "properties": {
+              "see": {
+                "type": "string",
+                "minLength": 1
+              },
+              "button": {
+                "type": "object",
+                "allOf": [
+                  {
+                    "$ref": "command.schema.json"
+                  }
+                ],
+                "properties": {
+                  "scope": {
+                    "const": "global"
+                  },
+                  "kind": {
+                    "enum": [
+                      "link",
+                      "modal"
+                    ]
+                  }
+                }
+              },
+              "form": {
+                "description": "The form payload the modal endpoint serves on load; a create form (no `model`) whose `id` and `endpoint` match the button.",
+                "$ref": "form.schema.json"
+              },
+              "owner": {
+                "description": "D95 owner-scoped create form: the last path segment of the endpoint is the owner's id. The owner is in scope for an actor holding the case `scope.bypass`, or whose `attributes[actor]` equals it; `ids` lists every existing owner.",
+                "type": "object",
+                "required": [
+                  "actor",
+                  "ids"
+                ],
+                "properties": {
+                  "actor": {
+                    "$ref": "common.schema.json#/$defs/name"
+                  },
+                  "ids": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 20,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false,
+            "allOf": [
+              {
+                "if": {
+                  "type": "object",
+                  "properties": {
+                    "button": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "modal"
+                        }
+                      }
+                    }
+                  }
+                },
+                "then": {
+                  "required": [
+                    "form"
+                  ]
+                },
+                "else": {
+                  "not": {
+                    "required": [
+                      "form"
+                    ]
+                  }
+                }
+              }
+            ]
+          }
         }
       },
       "additionalProperties": false
@@ -687,12 +913,15 @@
         },
         {
           "$ref": "#/$defs/tableWidget"
+        },
+        {
+          "$ref": "#/$defs/chartWidget"
         }
       ]
     },
     "statWidget": {
       "title": "CaseStatWidget",
-      "description": "Stat computed by the server from `value` over the resource rows inside the actor scope.",
+      "description": "Stat computed by the server from `value` over the resource rows inside the actor scope. With `url` it is lazy (D56): the page sends no value and a JSON `GET {url}` answers `{value}`, `403` without `see`, `400` without `X-Xitekit`, re-checked on every request including refreshes (`refreshMs`, D110).",
       "type": "object",
       "required": [
         "type",
@@ -720,9 +949,22 @@
         },
         "value": {
           "$ref": "#/$defs/aggregate"
+        },
+        "url": {
+          "$ref": "dashboard.schema.json#/$defs/widgetUrl"
+        },
+        "refreshMs": {
+          "type": "integer",
+          "minimum": 15000,
+          "maximum": 3600000
         }
       },
-      "additionalProperties": false
+      "additionalProperties": false,
+      "dependentRequired": {
+        "refreshMs": [
+          "url"
+        ]
+      }
     },
     "aggregate": {
       "title": "CaseAggregate",
@@ -1213,6 +1455,93 @@
             },
             "additionalProperties": false
           }
+        }
+      },
+      "additionalProperties": false
+    },
+    "chartWidget": {
+      "title": "CaseChartWidget",
+      "description": "D78 lazy chart (XIT-251 b): one series counting the scoped resource rows per value of `groupBy.column`, labels in `groupBy.values` order. The page sends the widget without data; a JSON `GET {url}` answers `{labels, series: [{key, label, values}]}` inside the actor scope, `403` without `see`, `400` without `X-Xitekit`, on every request including refreshes (`refreshMs`).",
+      "type": "object",
+      "required": [
+        "type",
+        "id",
+        "title",
+        "chart",
+        "url",
+        "groupBy",
+        "series"
+      ],
+      "properties": {
+        "type": {
+          "const": "chart"
+        },
+        "id": {
+          "$ref": "common.schema.json#/$defs/identifier"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "chart": {
+          "enum": [
+            "bar",
+            "line"
+          ]
+        },
+        "see": {
+          "$ref": "#/$defs/ability"
+        },
+        "span": {
+          "$ref": "common.schema.json#/$defs/size"
+        },
+        "url": {
+          "$ref": "dashboard.schema.json#/$defs/widgetUrl"
+        },
+        "refreshMs": {
+          "type": "integer",
+          "minimum": 15000,
+          "maximum": 3600000
+        },
+        "groupBy": {
+          "type": "object",
+          "required": [
+            "column",
+            "values"
+          ],
+          "properties": {
+            "column": {
+              "$ref": "common.schema.json#/$defs/name"
+            },
+            "values": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 20,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "series": {
+          "type": "object",
+          "required": [
+            "key",
+            "label"
+          ],
+          "properties": {
+            "key": {
+              "$ref": "common.schema.json#/$defs/identifier"
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false

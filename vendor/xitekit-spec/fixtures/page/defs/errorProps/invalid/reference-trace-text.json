@@ -1,0 +1,5 @@
+{
+  "message": "Something went wrong.",
+  "reference": "at App\\Http\\Kernel.handle (line 42)",
+  "status": 500
+}

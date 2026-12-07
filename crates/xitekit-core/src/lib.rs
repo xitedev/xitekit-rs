@@ -56,6 +56,7 @@ mod detail;
 mod detail_block;
 mod envelope;
 mod error;
+mod error_page;
 mod field;
 mod filter;
 mod form;
@@ -112,6 +113,7 @@ pub use command::{
     ButtonCall, ButtonRefusal, Command, CommandKind, CommandRequest, CommandResponse, CommandScope,
     GlobalCommandRequest, landing,
 };
+pub use common::MAX_PLAIN_TEXT;
 pub use common::{
     Back, Badge, Breadcrumb, Can, ClientAction, Confirm, ConfirmDialog, FormRef, FormRefMode, Href,
     InvalidHref, InvalidLocalHref, InvalidNavHref, Key, LocalHref, LockedState, Mask, MaskKind,
@@ -138,6 +140,9 @@ pub use detail_block::{
 pub use envelope::Envelope;
 pub use error::{
     ErrorBody, ValidationError, forbidden, join_messages, not_found, validation_error,
+};
+pub use error_page::{
+    ErrorProps, MAX_REFERENCE, MAX_RETRY_AFTER, generic_error_message, is_error_reference,
 };
 pub use field::{
     BooleanVariant, Bound, DateMode, Field, FieldType, InputType, MAX_STRING_LIST_ITEM,
@@ -254,4 +259,4 @@ pub use upload::{
 pub use validate::{ValidateRefusal, ValidateRequest, ValidateResponse};
 
 /// Spec version these types implement (`spec.lock`).
-pub const SPEC_VERSION: &str = "0.7.0-alpha.11";
+pub const SPEC_VERSION: &str = "0.7.0-alpha.19";

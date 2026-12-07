@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+### Spec 0.7.0-alpha.19, D127 error pages and `access/generate-scope` (XIT-269)
+
+- Repinned to spec `0.7.0-alpha.19` (`c1f7984`); `SPEC_VERSION` follows.
+- `ErrorProps` (`page.schema.json#/$defs/errorProps`): `status` 400 to 599, non-empty plain-text
+  `message`, `retryAfter` (1 to 86400) on `429` / `503` only, `reference` matching
+  `^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$`, `xk`, `errors`; checked on serialize and read.
+  `generic_error_message(status)`, `is_error_reference`.
+- Adapter `ErrorPages` (register last in `with_errors`): HTTP errors of page `GET`s become the
+  `XitekitError` page with a generic or app-given message (never the error's text),
+  `retryAfter` from `Retry-After`, and an optional support id. `DropHeadProp` and
+  `CheckPageUrl` cover `XitekitError` pages too. Works around `docs/laravel-rust-gaps.md`
+  gaps 1 and 2 for applications that register it; unknown URLs need a web
+  `route.fallback(..)` answering `not_found()`, and a `405` keeps the framework's page.
+- **Behaviour change:** `generate_answer` sends `Cache-Control: no-store` exactly (was
+  `no-store, private`), as `access/generate-scope` pins it. The demo's case adapter passes that
+  case. The other cases of spec alpha.12 to alpha.18 (XIT-251: dashboard widgets, detail
+  activity, relation counts, masked-sort row confirms, reorder `404`) are not run yet (XIT-264).
+
 ### Spec 0.7.0-alpha.11, D126 case DSL in the runners (XIT-263)
 
 - Repinned to spec `0.7.0-alpha.11` (`943834f`); `SPEC_VERSION` follows.

@@ -6,8 +6,8 @@ line up, and what this repository does about each. Evidence paths are inside the
 
 | # | Gap | Workaround here |
 |---|-----|-----------------|
-| 1 | Inertia error page props: `error: {status, message}` vs `status`, `message` | None; error pages stay off |
-| 2 | Without an Inertia error page, 403/404 on Inertia visits are HTML | None; spec JSON for JSON requests only |
+| 1 | Inertia error page props: `error: {status, message}` vs `status`, `message` | `ErrorPages` (D127): an error responder renders `XitekitError` itself; `error_page` stays off |
+| 2 | Without an Inertia error page, 403/404 on Inertia visits are HTML | `ErrorPages` (D127); spec JSON for JSON requests |
 | 3 | 422 `message` can't be chosen | `ValidationError::message` is not sent |
 | 4 | Validation reads top-level input; xitekit posts `{values: {..}}` | `FormValues` middleware |
 | 5 | Rate limiter's error is a 429 with no form error, also for an Inertia visit | `page_form_errors`: 303 back with the message, or 429 + `Retry-After` (D26, D27) |
@@ -36,8 +36,10 @@ line up, and what this repository does about each. Evidence paths are inside the
   - `laravel-rust-http-0.2.0/src/inertia/mod.rs:124-135`: trait docs ("The page receives an `error`
     prop that holds the error's `status` and `message`").
   - `laravel-rust-http-0.2.0/src/inertia/mod.rs:958-965`: `props! { error => json!({"status", "message"}) }`.
-- **Here.** `xitekit-laravel-rust` doesn't set `error_page`, and neither does the demo. One of
-  these would fix it: laravel-rust lets the middleware build the error props (a hook
+- **Here.** `xitekit-laravel-rust` doesn't set `error_page`. Since D127 (XIT-269),
+  `ErrorPages` registers an error responder (`Errors::respond`) that renders the
+  `XitekitError` page with `ErrorProps` through the request's Inertia instance, for page
+  `GET`s that reach the Inertia middleware. Upstream, one of these would still be simpler: laravel-rust lets the middleware build the error props (a hook
   `fn error_props(status, message) -> Props`), or the renderer also reads `error.status` and
   `error.message`.
 
@@ -54,7 +56,8 @@ line up, and what this repository does about each. Evidence paths are inside the
     `errors/mod.rs:436-452`.
 - **Here.** `forbidden()` / `not_found()` (and the framework's own `authorize` denial) produce the
   spec body for JSON requests: `{"message": "This action is unauthorized."}` and
-  `{"message": "Not Found"}`. Proper Inertia error pages depend on gap 1.
+  `{"message": "Not Found"}`. Page `GET`s get the `XitekitError` page through `ErrorPages`
+  (gap 1).
 
 ## 3. The 422 `message` can't be chosen
 

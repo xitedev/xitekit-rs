@@ -262,6 +262,158 @@
     {
       "id": "widget-no-header",
       "status": 400
+    },
+    {
+      "body": {
+        "value": 3
+      },
+      "id": "stat",
+      "schema": "dashboard.schema.json#/$defs/statWidgetResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "value": 3
+      },
+      "id": "stat-refresh",
+      "schema": "dashboard.schema.json#/$defs/statWidgetResponse",
+      "status": 200
+    },
+    {
+      "id": "stat-no-header",
+      "status": 400
+    },
+    {
+      "body": {
+        "labels": [
+          "draft",
+          "published",
+          "archived"
+        ],
+        "series": [
+          {
+            "key": "items",
+            "label": "Items",
+            "values": [
+              3,
+              1,
+              2
+            ]
+          }
+        ]
+      },
+      "id": "chart",
+      "schema": "dashboard.schema.json#/$defs/chartWidgetResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "labels": [
+          "draft",
+          "published",
+          "archived"
+        ],
+        "series": [
+          {
+            "key": "items",
+            "label": "Items",
+            "values": [
+              3,
+              1,
+              2
+            ]
+          }
+        ]
+      },
+      "id": "chart-refresh",
+      "schema": "dashboard.schema.json#/$defs/chartWidgetResponse",
+      "status": 200
+    },
+    {
+      "id": "chart-no-header",
+      "status": 400
+    },
+    {
+      "body": {
+        "$v": 1,
+        "can": {
+          "save": true
+        },
+        "endpoint": "/_xk/form/admin.invitations.form/10",
+        "fields": [
+          {
+            "autocomplete": "email",
+            "inputType": "email",
+            "label": "Email",
+            "name": "email",
+            "required": true,
+            "type": "text"
+          }
+        ],
+        "id": "admin.invitations.form",
+        "kind": "form",
+        "mode": "modal",
+        "submit": {
+          "label": "Invite",
+          "method": "post"
+        },
+        "title": "Invite member",
+        "values": {}
+      },
+      "id": "invite-form",
+      "schema": "form.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "$v": 1,
+        "can": {
+          "save": true
+        },
+        "endpoint": "/_xk/form/admin.invitations.form/20",
+        "fields": [
+          {
+            "autocomplete": "email",
+            "inputType": "email",
+            "label": "Email",
+            "name": "email",
+            "required": true,
+            "type": "text"
+          }
+        ],
+        "id": "admin.invitations.form",
+        "kind": "form",
+        "mode": "modal",
+        "submit": {
+          "label": "Invite",
+          "method": "post"
+        },
+        "title": "Invite member",
+        "values": {}
+      },
+      "id": "invite-form-other-team",
+      "schema": "form.schema.json",
+      "status": 200
+    },
+    {
+      "id": "invite-form-unknown-team",
+      "status": 404
+    },
+    {
+      "id": "invite-form-other-team-no-header",
+      "status": 400
+    },
+    {
+      "id": "invite-form-ownerless",
+      "status": 404
+    },
+    {
+      "id": "invite-form-no-header",
+      "status": 400
+    },
+    {
+      "id": "unknown-form",
+      "status": 404
     }
   ]
 }

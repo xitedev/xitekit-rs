@@ -3,7 +3,14 @@
   "actions": [],
   "buttons": {
     "global": [],
-    "row": []
+    "row": [
+      {
+        "key": "archive",
+        "kind": "action",
+        "scope": "row",
+        "title": "Archive"
+      }
+    ]
   },
   "columns": [
     {

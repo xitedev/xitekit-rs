@@ -1,0 +1,5 @@
+{
+  "message": "Too many requests.",
+  "retryAfter": 0,
+  "status": 429
+}

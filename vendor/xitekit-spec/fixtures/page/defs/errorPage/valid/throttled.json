@@ -1,0 +1,11 @@
+{
+  "component": "XitekitError",
+  "props": {
+    "message": "Too many requests.",
+    "reference": "req-42",
+    "retryAfter": 30,
+    "status": 429
+  },
+  "url": "/items",
+  "version": "1"
+}

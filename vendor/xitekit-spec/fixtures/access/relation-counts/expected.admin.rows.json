@@ -1,0 +1,63 @@
+{
+  "meta": {
+    "filters": {},
+    "ignored": [],
+    "lastPage": 1,
+    "page": 1,
+    "perPage": 25,
+    "search": {
+      "fields": {},
+      "strict": false,
+      "term": ""
+    },
+    "sort": "id",
+    "total": 3
+  },
+  "rows": [
+    {
+      "cells": {
+        "id": {
+          "v": 10
+        },
+        "items_count": {
+          "href": "/items?filter%5Bteam%5D=10",
+          "v": 3
+        },
+        "name": {
+          "v": "Team Ten"
+        }
+      },
+      "key": 10
+    },
+    {
+      "cells": {
+        "id": {
+          "v": 20
+        },
+        "items_count": {
+          "href": "/items?filter%5Bteam%5D=20",
+          "v": 2
+        },
+        "name": {
+          "v": "Team Twenty"
+        }
+      },
+      "key": 20
+    },
+    {
+      "cells": {
+        "id": {
+          "v": 30
+        },
+        "items_count": {
+          "href": "/items?filter%5Bteam%5D=30",
+          "v": 1
+        },
+        "name": {
+          "v": "Team Thirty"
+        }
+      },
+      "key": 30
+    }
+  ]
+}

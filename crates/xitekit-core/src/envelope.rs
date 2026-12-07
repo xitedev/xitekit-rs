@@ -39,7 +39,9 @@ pub struct Envelope {
 impl<'de> serde::Deserialize<'de> for Envelope {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let envelope = Envelope::deserialize(deserializer)?;
-        if envelope.component == crate::page::XITEKIT_COMPONENT {
+        if envelope.component == crate::page::XITEKIT_COMPONENT
+            || envelope.component == crate::page::XITEKIT_ERROR_COMPONENT
+        {
             crate::check_local_href(&envelope.url).map_err(serde::de::Error::custom)?;
         }
         Ok(envelope)

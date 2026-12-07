@@ -1,6 +1,65 @@
 {
   "$v": 1,
   "dashboard": {
+    "buttons": [
+      {
+        "button": {
+          "key": "invite",
+          "kind": "modal",
+          "modal": {
+            "endpoint": "/_xk/form/admin.invitations.form/10",
+            "form": "admin.invitations.form",
+            "keyless": true
+          },
+          "scope": "global",
+          "title": "Invite member"
+        },
+        "form": {
+          "$v": 1,
+          "can": {
+            "save": true
+          },
+          "endpoint": "/_xk/form/admin.invitations.form/10",
+          "fields": [
+            {
+              "autocomplete": "email",
+              "inputType": "email",
+              "label": "Email",
+              "name": "email",
+              "required": true,
+              "type": "text"
+            }
+          ],
+          "id": "admin.invitations.form",
+          "kind": "form",
+          "mode": "modal",
+          "submit": {
+            "label": "Invite",
+            "method": "post"
+          },
+          "title": "Invite member",
+          "values": {}
+        },
+        "owner": {
+          "actor": "team_id",
+          "ids": [
+            10,
+            20,
+            30
+          ]
+        },
+        "see": "members.invite"
+      },
+      {
+        "button": {
+          "href": "/reports/items",
+          "key": "report",
+          "kind": "link",
+          "scope": "global",
+          "title": "Open report"
+        }
+      }
+    ],
     "grid": {
       "cols": 12
     },
@@ -36,6 +95,47 @@
             }
           ]
         }
+      },
+      {
+        "id": "open-items",
+        "label": "Open items",
+        "refreshMs": 60000,
+        "span": 4,
+        "type": "stat",
+        "url": "/_xk/dashboard/admin.dashboard/widgets/open-items",
+        "value": {
+          "fn": "count",
+          "where": [
+            {
+              "column": "status",
+              "in": [
+                "draft"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "chart": "bar",
+        "groupBy": {
+          "column": "status",
+          "values": [
+            "draft",
+            "published",
+            "archived"
+          ]
+        },
+        "id": "items-by-status",
+        "refreshMs": 30000,
+        "see": "items.update",
+        "series": {
+          "key": "items",
+          "label": "Items"
+        },
+        "span": 8,
+        "title": "Items by status",
+        "type": "chart",
+        "url": "/_xk/dashboard/admin.dashboard/widgets/items-by-status"
       },
       {
         "endpoint": "/_xk/table/admin.dashboard.recent-items",

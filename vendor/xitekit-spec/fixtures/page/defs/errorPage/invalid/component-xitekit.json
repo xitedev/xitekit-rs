@@ -1,0 +1,9 @@
+{
+  "component": "Xitekit",
+  "props": {
+    "message": "Not found.",
+    "status": 404
+  },
+  "url": "/items/9",
+  "version": ""
+}

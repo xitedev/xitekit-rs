@@ -113,6 +113,13 @@ fn form(case: &CaseForm, actor: &CaseActor, adapter: Adapter) -> Form {
         if field.required {
             built = built.required();
         }
+        if let Some(generator) = field.rest.get("generator") {
+            assert_eq!(
+                generator["kind"], "slug",
+                "the adapter generates slugs only"
+            );
+            built = built.generator("slug");
+        }
         if let Some(depends_on) = field.rest.get("dependsOn") {
             built.depends_on =
                 Some(serde_json::from_value(depends_on.clone()).expect("`dependsOn` names"));
@@ -371,6 +378,59 @@ async fn validate(
         return Err(xitekit_laravel_rust::invalid(&errors));
     }
     xitekit_laravel_rust::validate_answer(&field.name, &errors)
+}
+
+/// `text` as a slug: lowercase ASCII letters and digits, other runs one `-`.
+fn slug(text: &str) -> String {
+    text.to_lowercase()
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join("-")
+}
+
+/// `POST {form.endpoint}/generate/{name}` (D81): the key reached through the actor's scope
+/// (`404`) before the save ability (`403`), then only a field the save would write (`404`
+/// otherwise); the slug comes from the values the save would use, so a name the actor may not
+/// write comes from the stored record.
+async fn generate(
+    adapter: Adapter,
+    case: &ResourceCase,
+    mut request: Request,
+    name: &str,
+) -> laravel::Result<Response> {
+    let actor = actor(&request, case)?;
+    let spec = case.form.as_ref().expect("a form case");
+    let records = Records {
+        case,
+        conditions: scope_conditions(case, actor, adapter),
+    };
+    let generation = xitekit_laravel_rust::generate_request(&mut request, &records).await?;
+    if spec
+        .save
+        .as_ref()
+        .is_some_and(|save| !actor.abilities.contains(save))
+    {
+        return Err(laravel::abort_with(403, "Forbidden"));
+    }
+    let form = form(spec, actor, adapter);
+    let field = generation
+        .request()
+        .target(&form, name)
+        .ok_or_else(xitekit_laravel_rust::not_found)?;
+    let stored = generation
+        .record()
+        .map(|record| record.record().clone())
+        .unwrap_or_default();
+    let values = generation.request().values_for_generator(&form, &stored);
+    let from = spec
+        .fields
+        .iter()
+        .find(|case_field| case_field.name == name)
+        .and_then(|case_field| case_field.rest["generator"]["from"].as_str())
+        .expect("a generator input");
+    let source = values.get(from).and_then(Value::as_str).unwrap_or_default();
+    xitekit_laravel_rust::generate_answer(field, slug(source))
 }
 
 /// A case field's `visibleWhen` (the case DSL's `displayIf`): the field it reads and the values
@@ -836,6 +896,14 @@ impl ResourceCaseBackend for Adapter {
                     if let Some(form) = &case.form {
                         let validating = Arc::clone(&case);
                         let resolving = Arc::clone(&case);
+                        let generating = Arc::clone(&case);
+                        route.post(
+                            format!("{}/generate/{{name}}", form.endpoint).leak(),
+                            move |Params(name): Params<String>, request: Request| {
+                                let case = Arc::clone(&generating);
+                                async move { generate(adapter, &case, request, &name).await }
+                            },
+                        );
                         let case = Arc::clone(&case);
                         route.get(
                             format!("{}/options/{{name}}", form.endpoint).leak(),
@@ -1231,6 +1299,29 @@ fn every_resource_case_loads() {
         }
     }
     assert!(loaded >= 10, "{loaded}");
+}
+
+#[laravel::test]
+async fn generate_scope_d81() {
+    run_resource_case(&Adapter::Sound, case("generate-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "gen-code")]
+async fn a_generator_from_a_name_the_actor_may_not_write_fails_the_case() {
+    run_resource_case(&Adapter::NoUpdate, case("generate-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "gen-note")]
+async fn a_generator_on_a_hidden_field_fails_the_case() {
+    run_resource_case(&Adapter::NoSee, case("generate-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "gen-out-of-scope")]
+async fn a_generator_outside_the_scope_fails_the_case() {
+    run_resource_case(&Adapter::NoScope, case("generate-scope")).await;
 }
 
 #[laravel::test]

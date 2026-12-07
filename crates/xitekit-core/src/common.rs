@@ -2003,7 +2003,7 @@ fn ser_fill<S: Serializer>(
 }
 
 /// `$defs/plainText` `maxLength`.
-pub(crate) const MAX_PLAIN_TEXT: usize = 4000;
+pub const MAX_PLAIN_TEXT: usize = 4000;
 
 /// `common.schema.json#/$defs/icon`: `^[a-z0-9]+([:-][a-z0-9]+)*$`, at most 128 characters.
 pub(crate) fn is_icon(icon: &str) -> bool {

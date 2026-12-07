@@ -1,0 +1,10 @@
+{
+  "steps": [
+    {
+      "bodyFile": "expected.manager.rows.json",
+      "id": "teams",
+      "schema": "table-data.schema.json",
+      "status": 200
+    }
+  ]
+}

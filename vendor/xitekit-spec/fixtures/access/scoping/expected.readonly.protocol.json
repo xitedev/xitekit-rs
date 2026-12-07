@@ -5,6 +5,10 @@
       "id": "list",
       "schema": "table-data.schema.json",
       "status": 200
+    },
+    {
+      "id": "reorder",
+      "status": 404
     }
   ]
 }

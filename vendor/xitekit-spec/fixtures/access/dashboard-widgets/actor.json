@@ -4,7 +4,8 @@
       "items.view",
       "items.view_any",
       "items.update",
-      "dashboard.revenue.view"
+      "dashboard.revenue.view",
+      "members.invite"
     ],
     "attributes": {
       "team_id": 10
@@ -20,7 +21,8 @@
   "manager": {
     "abilities": [
       "items.view",
-      "items.update"
+      "items.update",
+      "members.invite"
     ],
     "attributes": {
       "team_id": 10

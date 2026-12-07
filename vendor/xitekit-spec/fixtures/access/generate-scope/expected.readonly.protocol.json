@@ -1,0 +1,40 @@
+{
+  "steps": [
+    {
+      "id": "gen-code",
+      "status": 403
+    },
+    {
+      "id": "gen-note",
+      "status": 403
+    },
+    {
+      "id": "gen-status",
+      "status": 403
+    },
+    {
+      "id": "gen-phone",
+      "status": 403
+    },
+    {
+      "id": "gen-name",
+      "status": 403
+    },
+    {
+      "id": "gen-unknown-field",
+      "status": 403
+    },
+    {
+      "id": "gen-out-of-scope",
+      "status": 404
+    },
+    {
+      "id": "gen-unknown-key",
+      "status": 404
+    },
+    {
+      "id": "no-header",
+      "status": 400
+    }
+  ]
+}

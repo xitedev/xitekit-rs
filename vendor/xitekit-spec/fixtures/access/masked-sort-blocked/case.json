@@ -16,7 +16,7 @@
     "icu": "78.3",
     "libphonenumber": "1.13.18"
   },
-  "description": "Admin holds items.phone.unmask and sees raw phones. For manager and readonly the column stays with masked: true, cells arrive already masked, and sort/filter/search on phone are ignored with reason masked, so ordering cannot leak the value.",
+  "description": "Admin holds items.phone.unmask and sees raw phones. For manager and readonly the column stays with masked: true, cells arrive already masked, and sort/filter/search on phone are ignored with reason masked, so ordering cannot leak the value. The archive row command (items.archive: admin and manager) names its row in a row-specific confirmation (D96) built only from the unmasked name cell; the masked phone never reaches the text.",
   "id": "access/masked-sort-blocked",
   "kind": "scenario",
   "leaks": [

@@ -49,6 +49,18 @@
         "type": "text"
       }
     ],
+    "commands": [
+      {
+        "ability": "items.archive",
+        "key": "archive",
+        "kind": "action",
+        "rowConfirm": {
+          "message": "Archive {name}?"
+        },
+        "scope": "row",
+        "title": "Archive"
+      }
+    ],
     "endpoint": "/_xk/table/items",
     "filters": [
       {

@@ -1,0 +1,75 @@
+{
+  "steps": [
+    {
+      "body": {
+        "value": "forged-name"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "gen-code",
+      "schema": "form.schema.json#/$defs/generateResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "value": "forged-name"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "gen-note",
+      "schema": "form.schema.json#/$defs/generateResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "value": "forged-name"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "gen-status",
+      "schema": "form.schema.json#/$defs/generateResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "value": "forged-name"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "gen-phone",
+      "schema": "form.schema.json#/$defs/generateResponse",
+      "status": 200
+    },
+    {
+      "id": "gen-name",
+      "status": 404
+    },
+    {
+      "id": "gen-unknown-field",
+      "status": 404
+    },
+    {
+      "body": {
+        "value": "forged-name"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "gen-out-of-scope",
+      "schema": "form.schema.json#/$defs/generateResponse",
+      "status": 200
+    },
+    {
+      "id": "gen-unknown-key",
+      "status": 404
+    },
+    {
+      "id": "no-header",
+      "status": 400
+    }
+  ]
+}

@@ -2673,3 +2673,45 @@ async fn the_models_table_loads_relations_per_page_and_answers_include() {
         .await
         .assert_status(403);
 }
+
+/// D127: an HTTP error of a page GET is the `XitekitError` page with generic, closed props and
+/// the request's support id; JSON clients keep the error body.
+#[laravel::test]
+async fn page_errors_are_the_error_page() {
+    let app = demo();
+    let admin = user(&app, 1).await;
+    let visit = inertia_headers(app.get("/admin/items/999999").acting_as(&admin))
+        .header("X-Request-Id", "req-42")
+        .await;
+    visit.assert_status(404);
+    let page = visit.json();
+    support::assert_valid("page", Some("errorPage"), &page);
+    assert_eq!(page["component"], "XitekitError");
+    assert_eq!(page["props"]["status"], 404);
+    assert_eq!(page["props"]["message"], "Not Found");
+    assert_eq!(page["props"]["reference"], "req-42");
+    assert!(page["props"]["xk"].is_object(), "{page}");
+
+    let first = app
+        .get("/admin/items/999999")
+        .acting_as(&admin)
+        .header("Accept", "text/html")
+        .header("X-Request-Id", "at Kernel.php:42")
+        .await;
+    first.assert_status(404);
+    let html = first.text();
+    assert!(html.contains("XitekitError"), "{html}");
+    assert!(!html.contains("Kernel.php"), "{html}");
+
+    // An unknown URL reaches the web fallback, inside the Inertia middleware.
+    let unknown = inertia_headers(app.get("/no-such-page").acting_as(&admin)).await;
+    unknown.assert_status(404);
+    assert_eq!(unknown.json()["component"], "XitekitError");
+
+    app.get("/admin/items/999999")
+        .acting_as(&admin)
+        .header("Accept", "application/json")
+        .await
+        .assert_status(404)
+        .assert_exact_json(json!({"message": "Not Found"}));
+}

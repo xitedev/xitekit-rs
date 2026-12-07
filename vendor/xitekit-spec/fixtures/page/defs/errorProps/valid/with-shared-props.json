@@ -1,0 +1,14 @@
+{
+  "errors": {},
+  "message": "Not found.",
+  "status": 404,
+  "xk": {
+    "i18n": {},
+    "layout": {
+      "kind": "auth",
+      "showLocaleSwitcher": true
+    },
+    "locale": "en",
+    "user": null
+  }
+}

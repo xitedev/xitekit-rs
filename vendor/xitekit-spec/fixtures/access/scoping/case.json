@@ -15,7 +15,7 @@
     "cldr": "48.0",
     "icu": "78.3"
   },
-  "description": "Admin bypasses the team scope; manager and readonly see only team 10. The scope column is not exposed and a forged filter[team_id] is ignored as unknown. meta.total is counted inside the scope.",
+  "description": "Admin bypasses the team scope; manager and readonly see only team 10. The scope column is not exposed and a forged filter[team_id] is ignored as unknown. meta.total is counted inside the scope. The table declares no sortableRows, so POST {endpoint}/reorder is 404 for every actor, the admin included (D52 (3), D93).",
   "id": "access/scoping",
   "kind": "scenario",
   "leaks": [

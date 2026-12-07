@@ -1,0 +1,84 @@
+{
+  "$v": 1,
+  "form": {
+    "endpoint": "/_xk/form/items.edit",
+    "fields": [
+      {
+        "label": "Name",
+        "name": "name",
+        "required": true,
+        "type": "text",
+        "update": "items.rename"
+      },
+      {
+        "generator": {
+          "from": "name",
+          "kind": "slug"
+        },
+        "label": "Code",
+        "name": "internal_code",
+        "type": "text",
+        "update": "items.update"
+      },
+      {
+        "generator": {
+          "from": "name",
+          "kind": "slug"
+        },
+        "label": "Note",
+        "name": "discount_note",
+        "see": "items.internal.view",
+        "type": "text",
+        "update": "items.update"
+      },
+      {
+        "generator": {
+          "from": "name",
+          "kind": "slug"
+        },
+        "label": "Status",
+        "name": "status",
+        "type": "text",
+        "update": "items.status.update"
+      },
+      {
+        "generator": {
+          "from": "name",
+          "kind": "slug"
+        },
+        "label": "Phone",
+        "name": "phone",
+        "sensitive": {
+          "mask": {
+            "keep": 4,
+            "kind": "phone"
+          },
+          "reveal": "items.phone.reveal",
+          "unmask": "items.phone.unmask"
+        },
+        "type": "text",
+        "update": "items.update"
+      }
+    ],
+    "id": "items.edit",
+    "mode": "modal",
+    "save": "items.update",
+    "title": "Item"
+  },
+  "resource": {
+    "key": "id",
+    "label": "name",
+    "name": "items",
+    "table": "items",
+    "updatedAt": "updated_at"
+  },
+  "scope": {
+    "bypass": "items.view_any",
+    "where": [
+      {
+        "actor": "team_id",
+        "column": "team_id"
+      }
+    ]
+  }
+}

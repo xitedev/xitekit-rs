@@ -175,6 +175,7 @@ Conformance (D111, SEC-1): `access/phone-enumeration` runs through `run_auth_cas
 | Realtime (D82) | none | run progress, `{}` for notifications | adapter (`authorize_run_channel`, `authorize_notifications_channel`) + application (re-check, actor key) | a run channel only for the actor and login session `bind_run` tied the run to (id ≥ 128 bits) and while the application's re-check confirms; the notifications channel only for the signed-in actor's own key; a new sign-in or another actor's bind forgets bound runs; an existing socket is not closed on sign-out (no framework hook), and with the cookie session driver a replayed older cookie still carries its bound runs; the notifications event carries nothing, the renderer reloads through the scoped inbox |
 | Brand version (D89) | none | the build string | application | app layouts only; leave out where the build should stay private |
 | Notifications (D75) | none | title, message, href, badges | application | closed shape, `LocalHref` only, badges via `for_menu`; content is the application's: never another tenant's names in a title |
+| Error pages (D127), `ErrorPages` | none | status, message, retry wait, support id | adapter | message generic or app-given, never the error's text (debug builds included); `reference` only as an opaque id the server or a trusted proxy sets; closed props (`ErrorProps`) |
 | Custom page props | any | any | application | the core does not see them |
 
 ## What a downstream app still does

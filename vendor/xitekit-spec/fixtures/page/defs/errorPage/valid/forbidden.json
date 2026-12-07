@@ -1,0 +1,10 @@
+{
+  "component": "XitekitError",
+  "props": {
+    "errors": {},
+    "message": "You do not have access to this page.",
+    "status": 403
+  },
+  "url": "/items/3",
+  "version": ""
+}

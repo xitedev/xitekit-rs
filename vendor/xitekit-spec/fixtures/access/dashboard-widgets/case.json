@@ -11,7 +11,7 @@
     "6a.2",
     "8.4"
   ],
-  "description": "Dashboard access (docs/dashboard.md, D14, D17). The revenue stat needs dashboard.revenue.view: the admin receives it, the manager and readonly do not, with no key and no placeholder. The items stat counts only rows inside the actor scope. The lazy table widget needs items.update: admin and manager get 200 with a tableWidgetResponse scoped like any table, readonly gets 403 and no widget on the page. Query parameters on the widget URL are ignored with reason disabled because the widget enables no features. An unknown widget is 404 for everyone, and a widget request without the X-Xitekit header is 400 before any access check.",
+  "description": "Dashboard access (docs/dashboard.md, D14, D17). The revenue stat needs dashboard.revenue.view: the admin receives it, the manager and readonly do not, with no key and no placeholder. The items stat counts only rows inside the actor scope. The lazy table widget needs items.update: admin and manager get 200 with a tableWidgetResponse scoped like any table, readonly gets 403 and no widget on the page. Query parameters on the widget URL are ignored with reason disabled because the widget enables no features. An unknown widget is 404 for everyone, and a widget request without the X-Xitekit header is 400 before any access check. Page commands (D100): the invite modal needs members.invite (admin, manager) and is absent for readonly, whose load of its form is 403 (400 without X-Xitekit for everyone; an undeclared form id is 404 for everyone); the report link has no ability and reaches everyone. The invite form is owner-scoped (D95): its endpoint names team 10; a load naming team 20 is 404 to the manager (who may invite, but only for team 10) and to readonly before the 403, the admin's scope bypass reaches it, a load without X-Xitekit is 400 before the owner check, the ownerless form URL is 404, and an unknown team 99 is 404 for everyone. Lazy figures (D56, D78, D110): the open-items stat and the items-by-status chart (items.update) come without figures on the page; every JSON load (a second load stands for a refresh) answers figures inside the actor's scope (admin 3 open, chart 3/1/2; manager 1 and 1/1/1; readonly 1 open and 403 on the chart), and 400 without X-Xitekit.",
   "id": "access/dashboard-widgets",
   "kind": "scenario",
   "leaks": [
@@ -48,9 +48,30 @@
         "recent-items",
         "Alpha Widget"
       ]
+    },
+    {
+      "actors": [
+        "readonly"
+      ],
+      "reason": "the invite command needs members.invite (D100)",
+      "values": [
+        "Invite member",
+        "admin.invitations.form",
+        "invitations"
+      ]
+    },
+    {
+      "actors": [
+        "readonly"
+      ],
+      "reason": "chart widget needs items.update",
+      "values": [
+        "Items by status",
+        "items-by-status"
+      ]
     }
   ],
   "since": "1.0.0",
   "subject": "dashboard",
-  "title": "Dashboard widgets the actor may not see are absent, and the lazy widget URL re-checks access"
+  "title": "Dashboard widgets and page commands the actor may not see are absent, and lazy widget and command form URLs re-check access"
 }

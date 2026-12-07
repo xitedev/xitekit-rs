@@ -1,0 +1,19 @@
+{
+  "$v": 1,
+  "actors": [
+    "admin",
+    "manager",
+    "readonly"
+  ],
+  "clock": "2026-12-04T12:00:00Z",
+  "contract": [
+    "6a.1",
+    "8.1"
+  ],
+  "description": "Relation counters (D90). The teams table is not scoped, but its items counter counts only the items inside the actor's scope of the related resource (items owned by the actor, a column other than the foreign key): the admin's bypass counts every item (3, 2, 1), the manager counts 1, 1, 0 and readonly 1, 0, 0, so a count never reveals items the actor cannot see, and team 10 shows a partial count rather than all or nothing. Every row links to the items page filtered by the team for actors who may open that page (items.view), also where the count is 0, so whether the link is sent never depends on related rows existing (D90 item 4); readonly lacks items.view and gets no link.",
+  "id": "access/relation-counts",
+  "kind": "scenario",
+  "since": "1.0.0",
+  "subject": "table",
+  "title": "Relation counters count only related rows inside the actor's scope, and their links never depend on rows existing"
+}

@@ -1,5 +1,25 @@
 {
   "$v": 1,
+  "buttons": [
+    {
+      "key": "invite",
+      "kind": "modal",
+      "modal": {
+        "endpoint": "/_xk/form/admin.invitations.form/10",
+        "form": "admin.invitations.form",
+        "keyless": true
+      },
+      "scope": "global",
+      "title": "Invite member"
+    },
+    {
+      "href": "/reports/items",
+      "key": "report",
+      "kind": "link",
+      "scope": "global",
+      "title": "Open report"
+    }
+  ],
   "grid": {
     "cols": 12
   },
@@ -23,6 +43,23 @@
         "amount": "117.74",
         "currency": "USD"
       }
+    },
+    {
+      "id": "open-items",
+      "label": "Open items",
+      "refreshMs": 60000,
+      "span": 4,
+      "type": "stat",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/open-items"
+    },
+    {
+      "chart": "bar",
+      "id": "items-by-status",
+      "refreshMs": 30000,
+      "span": 8,
+      "title": "Items by status",
+      "type": "chart",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/items-by-status"
     },
     {
       "id": "recent-items",

@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.11/schema/page.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.19/schema/page.schema.json",
   "title": "XitekitPage",
-  "description": "Inertia page object of every xitekit page (docs/decisions.md, D16): the generic envelope (`envelope.schema.json`) with `component: \"Xitekit\"` for every kind (form, table, dashboard, detail; auth and profile pages are forms with a `preset`). The page payload is always the prop `schema`; `xk` carries the shared props (`shared-props.schema.json`), `errors` the Inertia error bag, and a table page its first page of rows in `data`. Other props are not part of a xitekit page. A partial reload (`only: [\"data\"]`) answers the same envelope with `props` reduced to `errors` and, when asked for, `data` (`errors` required since D68) (`$defs/partialProps`). Lazy widget loads and modal form loads are plain JSON requests, never this envelope.",
+  "description": "Inertia page object of every xitekit page (docs/decisions.md, D16): the generic envelope (`envelope.schema.json`) with `component: \"Xitekit\"` for every kind (form, table, dashboard, detail; auth and profile pages are forms with a `preset`). The page payload is always the prop `schema`; `xk` carries the shared props (`shared-props.schema.json`), `errors` the Inertia error bag, and a table page its first page of rows in `data`. Other props are not part of a xitekit page. A partial reload (`only: [\"data\"]`) answers the same envelope with `props` reduced to `errors` and, when asked for, `data` (`errors` required since D68) (`$defs/partialProps`). Lazy widget loads and modal form loads are plain JSON requests, never this envelope. HTTP error pages are the second component, `XitekitError`, with `$defs/errorPage` (D127).",
   "type": "object",
   "required": [
     "component",
@@ -183,6 +183,93 @@
       "additionalProperties": {
         "type": "string",
         "minLength": 1
+      }
+    },
+    "errorProps": {
+      "title": "XitekitErrorProps",
+      "description": "D127 (XIT-266): props of an HTTP error page, the Inertia component `XitekitError` (not `Xitekit`; see `#/$defs/errorPage`). `status` is the HTTP status of the answer (400 to 599). `message` is server-localized plain text for the visitor; on a `5xx` it is a generic text, never exception, query or trace text; `419` means the session or CSRF token expired (the renderer hands it to the app's session-expiry handling). `retryAfter` (whole seconds, 1 to 86400) only on `429` and `503`, present whenever the answer carries `Retry-After` (an HTTP-date converted to seconds, rounded up, at least 1, as D26). `reference` is an opaque support id the visitor can quote (a request or incident id), never exception or trace text. `xk` carries the shared props when the middleware shares them; `errors` is the Inertia error bag the adapter adds.",
+      "type": "object",
+      "required": [
+        "status",
+        "message"
+      ],
+      "properties": {
+        "status": {
+          "type": "integer",
+          "minimum": 400,
+          "maximum": 599
+        },
+        "message": {
+          "allOf": [
+            {
+              "$ref": "common.schema.json#/$defs/plainText"
+            }
+          ],
+          "type": "string",
+          "minLength": 1
+        },
+        "retryAfter": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 86400
+        },
+        "reference": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$"
+        },
+        "xk": {
+          "$ref": "shared-props.schema.json"
+        },
+        "errors": {
+          "$ref": "#/$defs/errors"
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "retryAfter"
+            ]
+          },
+          "then": {
+            "properties": {
+              "status": {
+                "enum": [
+                  429,
+                  503
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "errorPage": {
+      "title": "XitekitErrorPage",
+      "description": "D127: the Inertia page object of an HTTP error page: component `XitekitError` with `#/$defs/errorProps`. Plain-JSON calls under `/_xk/` keep the `errorBody` answers (D24, D26); this page is only for Inertia visits and full page loads.",
+      "type": "object",
+      "allOf": [
+        {
+          "$ref": "envelope.schema.json"
+        }
+      ],
+      "required": [
+        "component",
+        "props",
+        "url",
+        "version"
+      ],
+      "properties": {
+        "component": {
+          "const": "XitekitError"
+        },
+        "props": {
+          "$ref": "#/$defs/errorProps"
+        },
+        "url": {
+          "$ref": "common.schema.json#/$defs/localHref"
+        }
       }
     }
   }

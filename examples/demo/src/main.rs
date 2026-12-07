@@ -443,6 +443,11 @@ fn app_with(options: Option<DemoOptions>) -> laravel::foundation::ApplicationBui
             // plain-JSON client (S9); Inertia visits get the page with `props.errors` (D48).
             xitekit_laravel_rust::table_query_errors(errors);
             xitekit_laravel_rust::json_call_errors(errors);
+            // D127: HTTP errors of page GETs are the `XitekitError` page; last, so it adapts
+            // the answers of the renderers above.
+            xitekit_laravel_rust::ErrorPages::new()
+                .reference(|request| request.header("x-request-id").map(str::to_owned))
+                .register(errors);
         })
         .with_middleware(move |middleware, _| {
             // CSP with a per-request nonce, no-store, no framing, HSTS (XIT-154). Global and

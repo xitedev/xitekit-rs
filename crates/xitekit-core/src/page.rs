@@ -15,7 +15,7 @@
 //! No other prop belongs to a xitekit page. A partial reload (Inertia `only: ["data"]`)
 //! answers the same envelope with props reduced to `data` and/or `errors`
 //! ([`PartialProps`], [`Page::partial`]). Error pages use the `XitekitError` component with
-//! `status` and `message`.
+//! [`crate::ErrorProps`] (D127).
 //!
 //! [`Page::layout_kind`] is the layout the page requires: `auth` for `auth.*` preset forms
 //! (D18: the server must send it) and `app` for `profile.*` presets. Adapters set it in
@@ -40,7 +40,7 @@ use crate::table_data::TableData;
 
 /// Inertia component that renders every xitekit schema page.
 pub const XITEKIT_COMPONENT: &str = "Xitekit";
-/// Inertia component that renders error pages (`status`, `message`).
+/// Inertia component that renders error pages ([`crate::ErrorProps`], D127).
 pub const XITEKIT_ERROR_COMPONENT: &str = "XitekitError";
 
 /// A page schema, by `kind`.
@@ -86,7 +86,7 @@ impl<'de> Deserialize<'de> for PageSchema {
 pub type PageErrors = BTreeMap<String, String>;
 
 /// Why an error bag breaks `page.schema.json#/$defs/errors`, if it does.
-fn errors_problem(errors: &PageErrors) -> Option<String> {
+pub(crate) fn errors_problem(errors: &PageErrors) -> Option<String> {
     errors.iter().find_map(|(key, message)| {
         if !is_error_key(key) {
             Some(format!("error bag key `{key}` is not a dotted path"))

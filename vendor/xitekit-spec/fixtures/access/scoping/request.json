@@ -4,6 +4,18 @@
       "id": "list",
       "method": "GET",
       "url": "/items?sort=id&filter[team_id]=20"
+    },
+    {
+      "body": {
+        "keys": [
+          2,
+          1
+        ],
+        "op": "order"
+      },
+      "id": "reorder",
+      "method": "POST",
+      "url": "/_xk/table/items/reorder"
     }
   ]
 }

@@ -1,0 +1,9 @@
+{
+  "errors": {
+    "default": {
+      "name": "x"
+    }
+  },
+  "message": "x",
+  "status": 500
+}

@@ -20,6 +20,9 @@
   },
   "rows": [
     {
+      "buttons": [
+        "archive"
+      ],
       "cells": {
         "id": {
           "v": 1
@@ -32,9 +35,15 @@
           "v": "•••• •• 4567"
         }
       },
+      "confirms": {
+        "archive": "Archive Alpha Widget?"
+      },
       "key": 1
     },
     {
+      "buttons": [
+        "archive"
+      ],
       "cells": {
         "id": {
           "v": 2
@@ -47,9 +56,15 @@
           "v": "•••• •• 0143"
         }
       },
+      "confirms": {
+        "archive": "Archive Beta Gadget?"
+      },
       "key": 2
     },
     {
+      "buttons": [
+        "archive"
+      ],
       "cells": {
         "id": {
           "v": 5
@@ -60,6 +75,9 @@
         "phone": {
           "v": null
         }
+      },
+      "confirms": {
+        "archive": "Archive Epsilon Kit?"
       },
       "key": 5
     }

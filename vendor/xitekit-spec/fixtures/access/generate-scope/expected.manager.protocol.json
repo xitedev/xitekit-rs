@@ -1,0 +1,47 @@
+{
+  "steps": [
+    {
+      "body": {
+        "value": "alpha-widget"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "gen-code",
+      "schema": "form.schema.json#/$defs/generateResponse",
+      "status": 200
+    },
+    {
+      "id": "gen-note",
+      "status": 404
+    },
+    {
+      "id": "gen-status",
+      "status": 404
+    },
+    {
+      "id": "gen-phone",
+      "status": 404
+    },
+    {
+      "id": "gen-name",
+      "status": 404
+    },
+    {
+      "id": "gen-unknown-field",
+      "status": 404
+    },
+    {
+      "id": "gen-out-of-scope",
+      "status": 404
+    },
+    {
+      "id": "gen-unknown-key",
+      "status": 404
+    },
+    {
+      "id": "no-header",
+      "status": 400
+    }
+  ]
+}
