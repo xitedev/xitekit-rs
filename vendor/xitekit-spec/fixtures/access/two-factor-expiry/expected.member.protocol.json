@@ -16,6 +16,9 @@
           ]
         }
       },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
       "id": "code-late",
       "ignore": [
         "/errors/code/0"
@@ -24,6 +27,9 @@
       "status": 422
     },
     {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
       "id": "challenge-page-late",
       "location": "/login",
       "status": 302
@@ -42,6 +48,9 @@
       "status": 200
     },
     {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
       "id": "inertia-late",
       "location": "/login",
       "status": 303
@@ -57,6 +66,9 @@
     {
       "body": {
         "redirect": "/dashboard"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
       },
       "id": "code-in-time",
       "schema": "auth.schema.json#/$defs/response",

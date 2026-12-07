@@ -52,10 +52,14 @@ use crate::two_factor::{
     app_key, constant_time_eq, keyed_hex, no_store, now_seconds, random_token, read_values, text,
 };
 
-/// Route middleware that marks every answer `Cache-Control: no-store`: the number forms, the
-/// code pages and their endpoints (D109 item 2), refusals and validation errors included. Put
-/// it outermost on those routes (before `FormValues` and `PageForm`), so it sees the final
-/// answer.
+/// Route middleware that marks every answer `Cache-Control: no-store` (exactly): the number
+/// forms, the code pages and their endpoints (D109 item 2), and every two-factor route (the
+/// challenge page and endpoint, the settings page and `/_xk/profile/two-factor/*`, D76 item 8),
+/// refusals, redirects and validation errors included. Also at the crate root,
+/// `xitekit_laravel_rust::NoStore`. Put it outermost on those routes (before `FormValues`,
+/// `PageForm`, `RedirectIfAuthenticated` and `Authenticate`), so it sees the final answer.
+/// Answers of the `web` group and of global middleware (an asset-version `409`, `CheckPageUrl`,
+/// `IdleTimeout`) never reach it; the two-factor guard marks its own answers.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct NoStore;
 

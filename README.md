@@ -7,8 +7,8 @@ them as git dependencies pinned to a commit. Security reports: [`SECURITY.md`](S
 contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md). Coding agents: [`AGENTS.md`](AGENTS.md) and
 [`docs/agents/building-apps.md`](docs/agents/building-apps.md).
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.7.0-alpha.19`, pinned in
-  [`spec.lock`](spec.lock) to commit `c1f7984` on the spec's `main` (decisions D35–D127).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.7.0-alpha.20`, pinned in
+  [`spec.lock`](spec.lock) to commit `10cb1f8` on the spec's `main` (decisions D35–D127).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -1728,6 +1728,12 @@ through `TwoFactorStore::enable`.
   foreign setup, `422` for a wrong password or code, and `Cache-Control: no-store` on every
   answer. The secret, the `otpauth://` URI and the recovery codes are sent once, in these
   answers only, never in a page.
+- Caching (D76 item 8): put `NoStore` outermost on the challenge page, the challenge endpoint,
+  the settings page and the settings actions (outside `Authenticate` and
+  `RedirectIfAuthenticated`), so their answers (pages, redirects, refusals, throttled answers)
+  carry exactly `Cache-Control: no-store`; the guard marks its own sign-out and confinement
+  answers. The `access/two-factor-*` cases pin it. Answers of other `web`-group or global
+  middleware (an asset-version `409`) are not covered.
 - Guard: append `flows.guard(&auth, request, next)` as a web middleware. It binds each
   session to the actor's two-factor credentials: a session that signed in without the second
   step (a forgotten login path, a password reset, an invitation, `acting_as`), or that dates

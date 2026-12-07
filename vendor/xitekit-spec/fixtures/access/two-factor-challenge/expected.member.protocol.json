@@ -14,6 +14,9 @@
       "status": 302
     },
     {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
       "id": "challenge-page",
       "schema": "page.schema.json",
       "status": 200
@@ -26,6 +29,9 @@
           ]
         }
       },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
       "id": "code-outside-window",
       "ignore": [
         "/errors/code/0"
@@ -36,6 +42,9 @@
     {
       "body": {
         "redirect": "/dashboard"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
       },
       "id": "code-accepted",
       "schema": "auth.schema.json#/$defs/response",
@@ -62,6 +71,9 @@
           ]
         }
       },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
       "id": "code-replayed",
       "ignore": [
         "/errors/code/0"
@@ -77,6 +89,9 @@
           ]
         }
       },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
       "id": "code-before-last-step",
       "ignore": [
         "/errors/code/0"
@@ -87,6 +102,9 @@
     {
       "body": {
         "redirect": "/dashboard"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
       },
       "id": "recovery-accepted",
       "schema": "auth.schema.json#/$defs/response",
@@ -107,6 +125,9 @@
             "The code is not valid."
           ]
         }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
       },
       "id": "recovery-reused",
       "ignore": [

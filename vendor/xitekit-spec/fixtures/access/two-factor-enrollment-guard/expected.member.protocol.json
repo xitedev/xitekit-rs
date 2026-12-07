@@ -15,16 +15,25 @@
       "status": 200
     },
     {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
       "id": "disable-while-off",
       "status": 403
     },
     {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
       "id": "codes-while-off",
       "status": 403
     },
     {
       "body": {
         "message": "Start the setup again."
+      },
+      "headers": {
+        "Cache-Control": "no-store"
       },
       "id": "confirm-without-setup",
       "ignore": [
@@ -41,6 +50,9 @@
           ]
         }
       },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
       "id": "enable-wrong-password",
       "ignore": [
         "/errors/current_password/0"
@@ -54,6 +66,9 @@
           "otpauthUri": "otpauth://totp/Example%20App:member%40example.com?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP&issuer=Example%20App",
           "secret": "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
         }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
       },
       "id": "enable",
       "ignore": [
@@ -70,6 +85,9 @@
             "The code is not valid."
           ]
         }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
       },
       "id": "confirm-wrong-code",
       "ignore": [

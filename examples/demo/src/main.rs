@@ -165,6 +165,13 @@ fn web(route: &mut Router, phone_only: bool) {
     };
     route.get("/", async || Redirect::to("/dashboard"));
 
+    // D76 item 8: every two-factor answer is `no-store`, the guest redirect included.
+    route
+        .middleware(NoStore)
+        .middleware(RedirectIfAuthenticated)
+        .group(|route| {
+            route.get(two_factor::CHALLENGE_PAGE, two_factor::show_challenge);
+        });
     route.middleware(RedirectIfAuthenticated).group(|route| {
         // The reset-link page stays in every mode: authentication knows it as the reset page.
         // With phone accounts only, `/login` (authentication's login page) is the phone login,
@@ -176,7 +183,6 @@ fn web(route: &mut Router, phone_only: bool) {
             route.get(pages::REGISTER_PAGE, pages::show_register);
             route.get(pages::RESET_PAGE, pages::show_reset_failed);
         }
-        route.get(two_factor::CHALLENGE_PAGE, two_factor::show_challenge);
         route.middleware(NoStore).group(|route| {
             if phone_only {
                 route.get("/login", pages::show_login);
@@ -211,6 +217,7 @@ fn web(route: &mut Router, phone_only: bool) {
     // The two-factor challenge (D76): a guest route behind `PageForm`, so a wrong code goes back
     // to the challenge page for an Inertia visit and is a 422 for a JSON client.
     route
+        .middleware(NoStore)
         .middleware(
             PageForm::new(two_factor::CHALLENGE_PAGE).on_throttle("email", pages::login_throttle),
         )
@@ -310,6 +317,15 @@ fn web(route: &mut Router, phone_only: bool) {
         .group(|route| {
             route.post(xitekit_core::auth::PROFILE_PASSWORD, pages::update_password);
         });
+    // Two-factor settings (D76): plain-JSON actions with `X-Xitekit: 1` only; `NoStore` outside
+    // `Authenticate`, so a guest's redirect is `no-store` too (D76 item 8).
+    route
+        .middleware(NoStore)
+        .middleware(Authenticate)
+        .group(|route| {
+            route.get(two_factor::SETTINGS_PAGE, two_factor::show_settings);
+            route.post("/_xk/profile/two-factor/{action}", two_factor::action);
+        });
     // Logout is an action, not a form, but it lives under `/_xk/auth/`, where a JSON client
     // never gets a redirect (D22): `PageForm` answers it `{"redirect": "/login"}` and keeps
     // the `303` for Inertia visits.
@@ -366,9 +382,6 @@ fn web(route: &mut Router, phone_only: bool) {
         route.get("/_xk/items/{id}/widgets/views", pages::item_views);
         route.get("/profile", pages::show_profile);
         route.get("/profile/password", pages::show_profile_password);
-        // Two-factor settings (D76): plain-JSON actions with `X-Xitekit: 1` only.
-        route.get(two_factor::SETTINGS_PAGE, two_factor::show_settings);
-        route.post("/_xk/profile/two-factor/{action}", two_factor::action);
         // Async options of the items table's filters (`GET {endpoint}/options/{name}`).
         route.get("/_xk/table/admin.items/options/{name}", pages::item_options);
         // Row and global actions post `{rowKey?, return?}` (`buttonRequest`, D39), not a save

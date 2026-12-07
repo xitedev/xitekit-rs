@@ -596,14 +596,16 @@ async fn the_guard_confines_an_actor_who_must_enroll() {
     let page = browser.send(inertia(app.get("/dashboard"))).await;
     assert!(page.status().is_redirection());
     assert_eq!(page.header("location"), Some(SETTINGS_PAGE));
-    browser
+    // D76 item 8: the guard's answers and the two-factor pages are exactly `no-store`.
+    assert_eq!(page.header("cache-control"), Some("no-store"));
+    let refused = browser
         .send(json_client(app.get(crate::pages::TOP_ITEMS_URL)))
-        .await
-        .assert_status(403);
-    browser
-        .send(inertia(app.get(SETTINGS_PAGE)))
-        .await
-        .assert_ok();
+        .await;
+    refused.assert_status(403);
+    assert_eq!(refused.header("cache-control"), Some("no-store"));
+    let settings = browser.send(inertia(app.get(SETTINGS_PAGE))).await;
+    settings.assert_ok();
+    assert_eq!(settings.header("cache-control"), Some("no-store"));
 
     // After enrollment the actor gets through, and `disable` is not offered.
     let setup = browser
@@ -920,11 +922,7 @@ async fn five_wrong_confirms_discard_the_setup_and_confirms_share_the_actor_thro
         )
         .await;
     locked.assert_status(429);
-    assert!(
-        locked
-            .header("cache-control")
-            .is_some_and(|value| value.contains("no-store"))
-    );
+    assert_eq!(locked.header("cache-control"), Some("no-store"));
     // Failed confirms escalate like the challenge: one lockout for ten failures.
     assert_eq!(lockouts(&app, 2).await, 1);
 }
@@ -1269,4 +1267,15 @@ async fn a_password_change_lifts_the_lockout() {
     fail_ten(&app, VIEWER).await;
     let lock = try_right_code(&app, VIEWER, &secret).await.unwrap_err();
     assert!((1..=900).contains(&lock), "{lock}");
+}
+
+/// D76 item 8: guests get `no-store` redirects from the two-factor pages too.
+#[laravel::test]
+async fn two_factor_redirects_are_not_stored() {
+    let app = demo();
+    for url in [SETTINGS_PAGE, crate::two_factor::CHALLENGE_PAGE] {
+        let answer = inertia(app.get(url)).await;
+        assert!(answer.status().is_redirection(), "{url}");
+        assert_eq!(answer.header("cache-control"), Some("no-store"), "{url}");
+    }
 }

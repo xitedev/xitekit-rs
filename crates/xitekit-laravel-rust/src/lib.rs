@@ -136,6 +136,7 @@ pub use parent::{
     ParentOf, child_saved, issue_parent_handles, refuse_parent_load, refuse_parent_save,
     resolve_parent,
 };
+pub use phone::NoStore;
 pub use protocol::{Reveal, reveal_request, run_id, run_request, selection_request};
 pub use realtime::{
     MAX_BOUND_RUNS, MIN_CHANNEL_RUN_ID, authorize_notifications_channel, authorize_run_channel,

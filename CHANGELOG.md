@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Spec 0.7.0-alpha.20, SEC-1 cases batch 1: two-factor `no-store` (XIT-264)
+
+- Repinned to spec `0.7.0-alpha.20` (`10cb1f8`); `SPEC_VERSION` follows.
+- `NoStore` is also at the crate root (`xitekit_laravel_rust::NoStore`); its doc names the
+  two-factor routes. **Behaviour to adopt (D76 item 8):** put it outermost on the challenge page,
+  the challenge endpoint, the settings page and `/_xk/profile/two-factor/*` (outside
+  `Authenticate` / `RedirectIfAuthenticated`), so their answers, redirects and refusals
+  included, are exactly `Cache-Control: no-store` (the `access/two-factor-*` cases pin it;
+  `SecurityHeaders`' `no-store, private` fails them). The two-factor guard's sign-out and
+  confinement answers are now `no-store` too. The demo does so.
+
 ### Spec 0.7.0-alpha.19, D127 error pages and `access/generate-scope` (XIT-269)
 
 - Repinned to spec `0.7.0-alpha.19` (`c1f7984`); `SPEC_VERSION` follows.

@@ -42,6 +42,9 @@
           ]
         }
       },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
       "id": "code-on-old-challenge",
       "ignore": [
         "/errors/code/0"
@@ -75,6 +78,9 @@
     {
       "body": {
         "redirect": "/dashboard"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
       },
       "id": "code-accepted",
       "schema": "auth.schema.json#/$defs/response",

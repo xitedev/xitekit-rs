@@ -16,6 +16,9 @@
           ]
         }
       },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
       "id": "wrong-1",
       "ignore": [
         "/errors/code/0"
@@ -30,6 +33,9 @@
             "The code is not valid."
           ]
         }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
       },
       "id": "wrong-2",
       "ignore": [
@@ -46,6 +52,9 @@
           ]
         }
       },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
       "id": "wrong-3",
       "ignore": [
         "/errors/code/0"
@@ -60,6 +69,9 @@
             "The code is not valid."
           ]
         }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
       },
       "id": "wrong-4",
       "ignore": [
@@ -76,6 +88,9 @@
           ]
         }
       },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
       "id": "wrong-5",
       "ignore": [
         "/errors/code/0"
@@ -91,6 +106,9 @@
           ]
         }
       },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
       "id": "valid-after-cap",
       "ignore": [
         "/errors/code/0"
@@ -99,6 +117,9 @@
       "status": 422
     },
     {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
       "id": "challenge-page-after-cap",
       "location": "/login",
       "status": 302
@@ -119,6 +140,9 @@
     {
       "body": {
         "redirect": "/dashboard"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
       },
       "id": "valid-new-challenge",
       "schema": "auth.schema.json#/$defs/response",

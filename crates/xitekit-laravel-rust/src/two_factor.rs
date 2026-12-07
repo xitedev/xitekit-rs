@@ -1758,26 +1758,28 @@ where
             || self.allowed.iter().any(|allowed| under(allowed))
     }
 
+    /// The guard's own answers are `no-store` (D76 item 8): the route-level `NoStore` of the
+    /// two-factor routes never sees them.
     fn signed_out(&self, request: &Request) -> Response {
-        match Client::of(request) {
+        no_store(match Client::of(request) {
             Client::Json => error_body(StatusCode::UNAUTHORIZED, "Unauthenticated."),
             Client::Inertia => crate::signed_out(self.login_page.clone())
                 .map_or_else(|error| error.into_response(), IntoResponse::into_response),
             Client::Document => Redirect::to(self.login_page.as_str()).into_response(),
-        }
+        })
     }
 
     fn confined(&self, request: &Request) -> Response {
         let page = matches!(Client::of(request), Client::Inertia | Client::Document)
             && request.method() == laravel::http::Method::GET;
-        if page {
+        no_store(if page {
             Redirect::to(self.settings_page.as_str()).into_response()
         } else {
             error_body(
                 StatusCode::FORBIDDEN,
                 xitekit_core::forbidden().message.as_str(),
             )
-        }
+        })
     }
 }
 

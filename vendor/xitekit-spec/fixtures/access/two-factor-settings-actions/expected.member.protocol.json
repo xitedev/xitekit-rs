@@ -6,10 +6,16 @@
       "status": 200
     },
     {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
       "id": "enable-while-enabled",
       "status": 403
     },
     {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
       "id": "disable-when-required",
       "status": 403
     },
@@ -28,6 +34,9 @@
             "The password is incorrect."
           ]
         }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
       },
       "id": "codes-wrong-password",
       "ignore": [
@@ -48,6 +57,9 @@
           "w9x4y-f3g6n",
           "z2c8d-m5b7q"
         ]
+      },
+      "headers": {
+        "Cache-Control": "no-store"
       },
       "id": "codes-regenerated",
       "ignore": [
@@ -76,6 +88,9 @@
             "The code is not valid."
           ]
         }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
       },
       "id": "old-recovery-code",
       "ignore": [
