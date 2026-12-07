@@ -165,6 +165,22 @@ const SCHEMA_CANNOT_REJECT: &[&str] = &[
     "form/invalid/child-create-ref-keyless.json",
     "form/invalid/child-edit-ref-keyless.json",
     "table/invalid/create-form-keyless.json",
+    // D109: the identifier rules (`authIdentifierProblems`) and never-echoed one-time-code
+    // inputs are `check:schema` rules; `Form` rejects them.
+    "auth/invalid/login-email-and-phone.json",
+    "auth/invalid/login-phone-as-text.json",
+    "auth/invalid/login-phone-with-code.json",
+    "auth/invalid/otp-code-value.json",
+    "auth/invalid/otp-code-without-autocomplete.json",
+    "auth/invalid/otp-with-phone.json",
+    "auth/invalid/otp-without-code.json",
+    "auth/invalid/profile-edit-phone-code-value.json",
+    "auth/invalid/register-email-and-phone.json",
+    "auth/invalid/register-phone-with-password.json",
+    "auth/invalid/reset-code-value.json",
+    "auth/invalid/reset-code-with-phone.json",
+    "page/invalid/auth-login-email-and-phone.json",
+    "page/invalid/auth-otp-code-value.json",
 ];
 
 #[test]

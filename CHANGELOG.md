@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+### Added: spec 0.6.0-alpha.30, D109 phone forms and the code page (XIT-215, part 1)
+
+- Repinned to spec `0.6.0-alpha.30` (`5ae4367`); `SPEC_VERSION` follows.
+- `FormPreset::Otp` (`auth.otp`) and the phone builders: `auth::phone_input(countries)`,
+  `login_phone`, `login_code` (own endpoint `LOGIN_CODE`), `register_phone_with` (no
+  password), `forgot_phone`, `reset_code` (code and new password, no token or identifier),
+  `otp` and `otp_sign_up` (code page, endpoint `OTP`, with the new password for a sign-up).
+  `phone` is a dictionary-labelled field.
+- `Form` refuses, on serialize and on read, the D109 identifier rules
+  (`authIdentifierProblems`): `email` and `phone` together on `auth.login`, `auth.forgot` or
+  a phone sign-up, a `phone` that is no phone field, a password on a phone sign-up, a
+  `one-time-code` input on a number form, a code page without a `one-time-code` `code` text
+  input or with an identifier. Every `one-time-code` input of an `auth.*` or `profile.*` form
+  (and `code` on `auth.otp`) is a never-echoed one-time input, also in `Debug`.
+- The code flows, the sender and the limits follow in part 2.
+
 ### Added: spec 0.6.0-alpha.29, D108 chart value axis (XIT-211)
 
 - Repinned to spec `0.6.0-alpha.29` (`496597e`); `SPEC_VERSION` follows.

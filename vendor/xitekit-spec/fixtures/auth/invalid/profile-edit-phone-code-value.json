@@ -1,0 +1,45 @@
+{
+  "$v": 1,
+  "endpoint": "/_xk/profile",
+  "fields": [
+    {
+      "autocomplete": "name",
+      "name": "name",
+      "required": true,
+      "type": "text"
+    },
+    {
+      "autocomplete": "email",
+      "inputType": "email",
+      "name": "email",
+      "required": true,
+      "type": "text"
+    },
+    {
+      "autocomplete": "tel",
+      "label": "Phone number",
+      "name": "phone",
+      "type": "phone"
+    },
+    {
+      "autocomplete": "one-time-code",
+      "inputType": "text",
+      "label": "Code sent to the new number",
+      "name": "phone_code",
+      "type": "text"
+    }
+  ],
+  "id": "profile.edit",
+  "kind": "form",
+  "mode": "page",
+  "preset": "profile.edit",
+  "submit": {
+    "method": "post"
+  },
+  "values": {
+    "email": "user@example.com",
+    "name": "Example User",
+    "phone": null,
+    "phone_code": "482913"
+  }
+}

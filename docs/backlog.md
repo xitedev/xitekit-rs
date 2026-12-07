@@ -9,7 +9,7 @@ Related repositories: [xitekit-spec](https://github.com/xitedev/xitekit-spec), [
 | Pin | Value |
 | --- | --- |
 | Last code merge | `2c0f165` — D108 chart value axis (XIT-211, #62) |
-| Pinned spec | `0.6.0-alpha.29` at `496597e` (`spec.lock`, D35–D108) |
+| Pinned spec | `0.6.0-alpha.30` at `5ae4367` (`spec.lock`, D35–D109) |
 | Toolchain | Edition 2024, MSRV 1.99, laravel-rust 0.2 |
 
 Done: RS-1 to RS-35 (see the task index; each row names its `XIT-NNN`). Earlier repins:
@@ -104,6 +104,7 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-33 | Repin 0.6.0-alpha.23 and SEC-1 access cases: resource case runner and backend test adapter, D101 `access/options-scope`, D102 `access/validate-scope` D103 `access/resolve-scope`, D104 `access/notifications-scope`, D105 `access/palette-scope` and D106 `access/account-enumeration` done; new SEC-1 cases get their own rows | P1 | Spec 0.6.0-alpha.27 (XIT-199) | Done (XIT-208) |
 | RS-34 | Repin 0.6.0-alpha.28 and D107 enumeration-safe registration: sign-up never signs in, an existing email answers like a new one, register pairs and `effects.db` in the auth case runner, demo sign-up | P1 | Spec 0.6.0-alpha.28 | Done (XIT-209) |
 | RS-35 | Repin 0.6.0-alpha.29 and D108 chart value axis: `y_scale` (`auto`, `zero`), `y_min`, `y_max` on unstacked line and scatter charts, validated both ways | P2 | Spec 0.6.0-alpha.29 | Done (XIT-211) |
+| RS-36 | Repin 0.6.0-alpha.30 and D109 phone accounts: phone forms and the `auth.otp` code page with the identifier rules (part 1); code store, pluggable sender with test fake, limits, sign-in by code, phone sign-up, reset by code and number change (part 2) | P1 | Spec 0.6.0-alpha.30 (XIT-210) | In progress (XIT-215) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.
 

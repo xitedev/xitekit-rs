@@ -1,0 +1,26 @@
+{
+  "$v": 1,
+  "endpoint": "/_xk/auth/login-code",
+  "fields": [
+    {
+      "autocomplete": "tel",
+      "countries": [
+        "UA"
+      ],
+      "country": "UA",
+      "name": "phone",
+      "required": true,
+      "type": "phone"
+    }
+  ],
+  "id": "auth.login.code",
+  "kind": "form",
+  "mode": "page",
+  "preset": "auth.login",
+  "submit": {
+    "method": "post"
+  },
+  "values": {
+    "phone": null
+  }
+}

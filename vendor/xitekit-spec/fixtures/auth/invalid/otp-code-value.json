@@ -1,0 +1,24 @@
+{
+  "$v": 1,
+  "endpoint": "/_xk/auth/code",
+  "fields": [
+    {
+      "autocomplete": "one-time-code",
+      "inputType": "text",
+      "maxLength": 8,
+      "name": "code",
+      "required": true,
+      "type": "text"
+    }
+  ],
+  "id": "auth.otp",
+  "kind": "form",
+  "mode": "page",
+  "preset": "auth.otp",
+  "submit": {
+    "method": "post"
+  },
+  "values": {
+    "code": "123456"
+  }
+}

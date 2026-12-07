@@ -1,0 +1,35 @@
+{
+  "$v": 1,
+  "endpoint": "/_xk/auth/login",
+  "fields": [
+    {
+      "autocomplete": "tel",
+      "countries": [
+        "UA"
+      ],
+      "country": "UA",
+      "name": "phone",
+      "required": true,
+      "type": "phone"
+    },
+    {
+      "autocomplete": "current-password",
+      "inputType": "password",
+      "name": "password",
+      "required": true,
+      "trim": false,
+      "type": "text"
+    }
+  ],
+  "id": "auth.login",
+  "kind": "form",
+  "mode": "page",
+  "preset": "auth.login",
+  "submit": {
+    "method": "post"
+  },
+  "values": {
+    "password": "",
+    "phone": null
+  }
+}

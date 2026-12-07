@@ -1,0 +1,26 @@
+{
+  "$v": 1,
+  "endpoint": "/_xk/auth/code",
+  "fields": [
+    {
+      "autocomplete": "new-password",
+      "confirmation": true,
+      "inputType": "password",
+      "name": "password",
+      "required": true,
+      "trim": false,
+      "type": "text"
+    }
+  ],
+  "id": "auth.otp",
+  "kind": "form",
+  "mode": "page",
+  "preset": "auth.otp",
+  "submit": {
+    "method": "post"
+  },
+  "values": {
+    "password": "",
+    "password_confirmation": ""
+  }
+}
