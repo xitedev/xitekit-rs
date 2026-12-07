@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.18/schema/detail.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.20/schema/detail.schema.json",
   "title": "Detail",
   "description": "Detail page (`kind: \"detail\"`, docs/detail.md, D54): one record, read-only. Labelled values in sections (each value in the cell shape of `table-data.schema.json`), the record's commands, and optional dashboard widgets for related lists and figures. Carried by the `Xitekit` Inertia page like every other kind (D16), with no `data` prop. Editing is a form (a `link` or `modal` command), never inline. A value the actor may not see is absent; a masked value is a masked cell (B1, Q3) and is revealed through `POST {endpoint}/reveal` with `{key: model.key, column: item name}`. A page is laid out either with `sections` (and optional `widgets`) or, since D77, with `blocks`: typed, reusable blocks in display order on the grid; never both. An optional header `status` badge and `meta` items show under the title in both layouts. Section and block ids are unique, item names are unique across the page, and widget ids, embedded table ids and spans follow the dashboard rules; `check:schema` checks these rules, which JSON Schema cannot express.",
   "type": "object",
@@ -410,7 +410,7 @@
     },
     "activityBlock": {
       "title": "DetailActivityBlock",
-      "description": "A timeline of the record (changes, comments, events), newest first as the server orders it, at most 100 entries. Entries are filtered for the actor like every value: an entry about something the actor may not see is absent. Paging inside the block is not defined (open question 28); `href` leads to a full page.",
+      "description": "A timeline of the record (changes, comments, events), newest first as the server orders it, at most 100 entries embedded. Entries are filtered for the actor like every value: an entry about something the actor may not see is absent. D99: with `url` and `cursor` the renderer loads older entries on demand (\"load more\", `ui.detail.activity_more`); `href` leads to a full page.",
       "type": "object",
       "required": [
         "type",
@@ -456,6 +456,49 @@
         "href": {
           "description": "Optional same-origin link to the full history (a page of the app), shown as \"show all\" (`ui.detail.activity_all`).",
           "$ref": "common.schema.json#/$defs/localHref"
+        },
+        "url": {
+          "description": "D99: endpoint of older entries, a same-origin path under `/_xk/` without query (`dashboard.schema.json#/$defs/widgetUrl`). The renderer loads `GET {url}?cursor=` + `encodeURIComponent(cursor)` as plain JSON (`X-Xitekit: 1`) and gets `#/$defs/activityPage`. Exactly together with `cursor`. Send it only to renderers pinned on 0.6.0-alpha.20 or later.",
+          "$ref": "dashboard.schema.json#/$defs/widgetUrl"
+        },
+        "cursor": {
+          "description": "D99: opaque position after the last embedded entry, bound by the server to the actor, the login session, the record and this block; present only when older entries exist; together with `url`.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._~-]{1,512}$"
+        }
+      },
+      "additionalProperties": false,
+      "dependentRequired": {
+        "url": [
+          "cursor"
+        ],
+        "cursor": [
+          "url"
+        ]
+      }
+    },
+    "activityPage": {
+      "title": "DetailActivityPage",
+      "description": "D99: answer of `GET {url}?cursor=` of an activity block: the next older entries (0 to 100, same rules as the block's `items`) and the cursor after them, `null` when there are no more.",
+      "type": "object",
+      "required": [
+        "items",
+        "cursor"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/activityEntry"
+          }
+        },
+        "cursor": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[A-Za-z0-9._~-]{1,512}$"
         }
       },
       "additionalProperties": false

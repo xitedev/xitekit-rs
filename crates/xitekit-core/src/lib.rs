@@ -121,13 +121,15 @@ pub use dashboard::{
     DEFAULT_GRID_COLS, Dashboard, DashboardKind, DeltaUnit, Direction, Grid, InvalidDashboard,
     StatContent, StatDelta, StatLink, StatSource, StatValue, StatValueType, StatWidget,
     StatWidgetResponse, TableFeatures, TableSource, TableWidgetResponse, Tone, Widget, WidgetKind,
+    is_widget_url,
 };
 pub use detail::{
     Detail, DetailItem, DetailKind, DetailModel, DetailSection, InvalidDetail, MAX_META_ITEMS,
 };
 pub use detail_block::{
-    ActivityBlock, ActivityEntry, ComponentBlock, DetailBlock, FieldsBlock, MAX_ACTIVITY_ENTRIES,
-    MAX_DETAIL_BLOCKS, MAX_MEDIA_ITEMS, MediaBlock,
+    ActivityBlock, ActivityEntry, ActivityMore, ActivityPage, ComponentBlock, DetailBlock,
+    FieldsBlock, MAX_ACTIVITY_ENTRIES, MAX_DETAIL_BLOCKS, MAX_MEDIA_ITEMS, MediaBlock,
+    activity_cursor, is_activity_cursor,
 };
 pub use envelope::Envelope;
 pub use error::{
@@ -233,4 +235,4 @@ pub use upload::{
 pub use validate::{ValidateRefusal, ValidateRequest, ValidateResponse};
 
 /// Spec version these types implement (`spec.lock`).
-pub const SPEC_VERSION: &str = "0.6.0-alpha.18";
+pub const SPEC_VERSION: &str = "0.6.0-alpha.20";

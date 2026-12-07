@@ -44,7 +44,7 @@ use std::collections::BTreeSet;
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
 
-use crate::access::{Gate, Gated, Permissions, gate_builders};
+use crate::access::{Gate, Gated, Permissions, UnresolvedPermission, gate_builders};
 use crate::common::{LocalHref, Media, is_color_token, is_component_name, is_icon, is_identifier};
 use crate::dashboard::{Widget, WidgetKind, authorize_widget};
 use crate::detail::{DetailItem, DetailSection, InvalidDetail, check_label, check_plain, invalid};
@@ -203,11 +203,13 @@ impl DetailBlock {
                         .check()
                         .map_err(|error| invalid(error.to_string()))?
                     {
-                        entry.check(&block.id)?;
+                        entry.check(&format!("activity block `{}`", block.id))?;
                         entries.push(entry);
                     }
                 }
-                entries.truncate(MAX_ACTIVITY_ENTRIES);
+                if block.more.is_none() {
+                    entries.truncate(MAX_ACTIVITY_ENTRIES);
+                }
                 (!entries.is_empty()).then_some(SentBlock::Activity(block, entries))
             }
             Self::Component(block) => Some(SentBlock::Component(block)),
@@ -302,6 +304,8 @@ impl Serialize for SentBlock<'_> {
                 span: block.span,
                 items: entries,
                 href: block.href.as_ref(),
+                url: block.more.as_ref().map(|more| more.url.as_str()),
+                cursor: block.more.as_ref().map(|more| more.cursor.as_str()),
             }
             .serialize(serializer),
             Self::Component(block) => ComponentOut {
@@ -595,26 +599,45 @@ impl ActivityEntry {
         self
     }
 
+    /// Resolve the entry's `.can(..)` permissions for the actor. Entries of an
+    /// [`ActivityPage`] are not authorized by a page: resolve them before they are paged.
+    #[must_use]
+    pub fn authorize<P: Permissions + ?Sized>(mut self, permissions: &P) -> Self {
+        self.gate.authorize(permissions);
+        self
+    }
+
+    /// Whether the entry is sent: `Ok(false)` when hidden, an error while a `.can(..)`
+    /// permission is unresolved.
+    ///
+    /// # Errors
+    ///
+    /// [`UnresolvedPermission`] for a `.can(..)` not yet resolved with
+    /// [`authorize`](Self::authorize).
+    pub fn is_sent(&self) -> Result<bool, UnresolvedPermission> {
+        self.gate.check()
+    }
+
     fn check(&self, block: &str) -> Result<(), InvalidDetail> {
         if !crate::form::is_instant(&self.at) {
             return Err(invalid(format!(
-                "activity block `{block}`: `{}` is not a UTC instant",
+                "{block}: `{}` is not a UTC instant",
                 self.at.escape_debug()
             )));
         }
-        check_label(&format!("activity block `{block}` entry text"), &self.text)?;
+        check_label(&format!("{block} entry text"), &self.text)?;
         if let Some(actor) = &self.actor {
-            check_label(&format!("activity block `{block}` entry actor"), actor)?;
+            check_label(&format!("{block} entry actor"), actor)?;
         }
         if let Some(icon) = self.icon.as_deref().filter(|icon| !is_icon(icon)) {
             return Err(invalid(format!(
-                "activity block `{block}`: icon `{}` is not an icon token",
+                "{block}: icon `{}` is not an icon token",
                 icon.escape_debug()
             )));
         }
         if let Some(color) = self.color.as_deref().filter(|color| !is_color_token(color)) {
             return Err(invalid(format!(
-                "activity block `{block}`: color `{}` is not a color token",
+                "{block}: color `{}` is not a color token",
                 color.escape_debug()
             )));
         }
@@ -624,8 +647,9 @@ impl ActivityEntry {
 
 /// `activity`: a timeline of the record, newest first in the order given. Hidden entries are
 /// absent, at most [`MAX_ACTIVITY_ENTRIES`] visible ones go out, and a block left without one is
-/// left out. Paging inside the block is not defined: link the full history with
-/// [`href`](Self::href).
+/// left out. Link the full history with [`href`](Self::href); older entries load in place
+/// ("load more", D99) once the block carries [`older`](Self::older), which the adapter's
+/// activity paging sets with a sealed cursor.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct ActivityBlock {
@@ -641,7 +665,49 @@ pub struct ActivityBlock {
     pub items: Vec<ActivityEntry>,
     /// "Show all": a page of the app with the full history.
     pub href: Option<LocalHref>,
+    /// Where older entries load from (D99).
+    pub more: Option<ActivityMore>,
     gate: Gate,
+}
+
+/// The "load more" endpoint of an [`ActivityBlock`] (D99): `GET {url}?cursor=` answers an
+/// [`ActivityPage`] of older entries.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ActivityMore {
+    /// A path under `/_xk/` without query (`widgetUrl`).
+    pub url: String,
+    /// The opaque position after the last embedded entry (`[A-Za-z0-9._~-]{1,512}`), bound by
+    /// the server to the actor, the login session, the record and the block.
+    pub cursor: String,
+}
+
+/// Whether `cursor` is an activity cursor (`[A-Za-z0-9._~-]{1,512}`, D99).
+#[must_use]
+pub fn is_activity_cursor(cursor: &str) -> bool {
+    crate::is_palette_cursor(cursor)
+}
+
+/// The `cursor` of the query of `GET {url}?cursor=` (D99), decoded: the first one, `None`
+/// without one or when it is not an activity cursor.
+#[must_use]
+pub fn activity_cursor(query: &str) -> Option<String> {
+    crate::query::split_query(query)
+        .take(crate::query::MAX_QUERY_PAIRS)
+        .find(|(name, _)| name == "cursor")
+        .map(|(_, value)| value)
+        .filter(|cursor| is_activity_cursor(cursor))
+}
+
+fn check_more(block: &str, more: &ActivityMore) -> Result<(), InvalidDetail> {
+    crate::dashboard::check_widget_url(&more.url)
+        .map_err(|error| invalid(format!("activity block `{block}`: {}", error.0)))?;
+    if !is_activity_cursor(&more.cursor) {
+        return Err(invalid(format!(
+            "activity block `{block}`: the cursor is not 1 to 512 characters of [A-Za-z0-9._~-]"
+        )));
+    }
+    Ok(())
 }
 
 gate_builders!(ActivityBlock);
@@ -656,6 +722,7 @@ impl ActivityBlock {
             span: None,
             items: Vec::new(),
             href: None,
+            more: None,
             gate: Gate::default(),
         }
     }
@@ -702,6 +769,19 @@ impl ActivityBlock {
         self
     }
 
+    /// Older entries load from `url` (a path under `/_xk/`, D99) after `cursor`, the position
+    /// after the last entry of this block. `cursor` must be sealed and bound to the actor, the
+    /// login session, the record and the block: take both from the adapter's activity paging
+    /// rather than setting them by hand.
+    #[must_use]
+    pub fn older(mut self, url: impl Into<String>, cursor: impl Into<String>) -> Self {
+        self.more = Some(ActivityMore {
+            url: url.into(),
+            cursor: cursor.into(),
+        });
+        self
+    }
+
     fn check(&self, entries: &[&ActivityEntry]) -> Result<(), InvalidDetail> {
         check_head(
             "activity block",
@@ -709,6 +789,9 @@ impl ActivityBlock {
             self.title.as_ref(),
             self.description.as_ref(),
         )?;
+        if let Some(more) = &self.more {
+            check_more(&self.id, more)?;
+        }
         if entries.is_empty() || entries.len() > MAX_ACTIVITY_ENTRIES {
             return Err(invalid(format!(
                 "activity block `{}` has {} entries, not 1 to {MAX_ACTIVITY_ENTRIES}",
@@ -716,7 +799,8 @@ impl ActivityBlock {
                 entries.len()
             )));
         }
-        entries.iter().try_for_each(|entry| entry.check(&self.id))
+        let context = format!("activity block `{}`", self.id);
+        entries.iter().try_for_each(|entry| entry.check(&context))
     }
 }
 
@@ -905,6 +989,10 @@ struct ActivityOut<'a> {
     items: &'a [&'a ActivityEntry],
     #[serde(skip_serializing_if = "Option::is_none")]
     href: Option<&'a LocalHref>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    url: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cursor: Option<&'a str>,
 }
 
 #[derive(Serialize)]
@@ -966,6 +1054,10 @@ struct ActivityWire {
     items: Vec<ActivityEntry>,
     #[serde(default)]
     href: Option<LocalHref>,
+    #[serde(default)]
+    url: Option<String>,
+    #[serde(default)]
+    cursor: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -1056,6 +1148,15 @@ impl<'de> Deserialize<'de> for DetailBlock {
                             span: wire.span,
                             items: wire.items,
                             href: wire.href,
+                            more: match (wire.url, wire.cursor) {
+                                (None, None) => None,
+                                (Some(url), Some(cursor)) => Some(ActivityMore { url, cursor }),
+                                _ => {
+                                    return Err(D::Error::custom(
+                                        "activity block `url` and `cursor` go together",
+                                    ));
+                                }
+                            },
                             gate: Gate::default(),
                         })
                     }
@@ -1091,5 +1192,110 @@ impl<'de> Deserialize<'de> for DetailBlock {
         };
         check_span(block.id(), block.span()).map_err(D::Error::custom)?;
         Ok(block)
+    }
+}
+
+/// The answer of `GET {url}?cursor=` of an activity block (`detail.schema.json#/$defs/activityPage`,
+/// D99): up to [`MAX_ACTIVITY_ENTRIES`] older entries, newest first, and the cursor after them,
+/// `None` at the end. Hidden entries are absent; an unresolved `.can(..)` fails the
+/// serialization. Build it with the adapter's activity paging, which seals the cursor.
+#[derive(Debug, Clone, PartialEq, Default)]
+#[non_exhaustive]
+pub struct ActivityPage {
+    /// Older entries, newest first.
+    pub items: Vec<ActivityEntry>,
+    /// The position after the last entry, `None` when there are no more.
+    pub cursor: Option<String>,
+}
+
+impl ActivityPage {
+    /// The end of the list: `{items: [], cursor: null}`, also the lenient answer to a missing,
+    /// malformed, expired or foreign cursor.
+    #[must_use]
+    pub fn end() -> Self {
+        Self::default()
+    }
+
+    /// `items` and the cursor after them.
+    #[must_use]
+    pub fn new(items: Vec<ActivityEntry>, cursor: Option<String>) -> Self {
+        Self { items, cursor }
+    }
+
+    fn sent(&self) -> Result<Vec<&ActivityEntry>, InvalidDetail> {
+        let mut entries = Vec::new();
+        for entry in &self.items {
+            if entry
+                .is_sent()
+                .map_err(|error| invalid(error.to_string()))?
+            {
+                entry.check("activity page")?;
+                entries.push(entry);
+            }
+        }
+        if entries.len() > MAX_ACTIVITY_ENTRIES {
+            return Err(invalid(format!(
+                "activity page has {} entries, more than {MAX_ACTIVITY_ENTRIES}",
+                entries.len()
+            )));
+        }
+        if self
+            .cursor
+            .as_deref()
+            .is_some_and(|c| !is_activity_cursor(c))
+        {
+            return Err(invalid(
+                "activity page cursor is not 1 to 512 characters of [A-Za-z0-9._~-]",
+            ));
+        }
+        Ok(entries)
+    }
+}
+
+#[derive(Serialize)]
+struct ActivityPageOut<'a> {
+    items: Vec<&'a ActivityEntry>,
+    cursor: Option<&'a str>,
+}
+
+impl Serialize for ActivityPage {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::Error as _;
+        let items = self.sent().map_err(|error| S::Error::custom(error.0))?;
+        ActivityPageOut {
+            items,
+            cursor: self.cursor.as_deref(),
+        }
+        .serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for ActivityPage {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Wire {
+            items: Vec<serde_json::Value>,
+            cursor: Option<String>,
+        }
+        let map = serde_json::Map::deserialize(deserializer)?;
+        if !map.contains_key("cursor") {
+            return Err(D::Error::missing_field("cursor"));
+        }
+        let wire: Wire =
+            serde_json::from_value(serde_json::Value::Object(map)).map_err(D::Error::custom)?;
+        let mut items = Vec::with_capacity(wire.items.len());
+        for entry in wire.items {
+            if entry
+                .as_object()
+                .is_some_and(|entry| entry.values().any(serde_json::Value::is_null))
+            {
+                return Err(D::Error::custom("an activity entry key may not be null"));
+            }
+            items.push(serde_json::from_value(entry).map_err(D::Error::custom)?);
+        }
+        let page = Self::new(items, wire.cursor);
+        page.sent().map_err(|error| D::Error::custom(error.0))?;
+        Ok(page)
     }
 }

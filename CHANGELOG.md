@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### Added: spec 0.6.0-alpha.20, D99 activity "load more" (XIT-204, RS-31)
+
+- Repinned to spec `0.6.0-alpha.20` (`6f7fb92`, through D97 and D98, which change no
+  behaviour); `SPEC_VERSION` follows.
+- Core: `ActivityBlock::older(url, cursor)` and `ActivityMore` (`url` and `cursor` together,
+  checked both ways); `ActivityPage` (`activityPage`, checked both ways); `ActivityEntry::authorize`
+  and `is_sent`; `activity_cursor`, `is_activity_cursor`, `is_widget_url`. A block with a cursor
+  refuses more than 100 visible entries instead of dropping the ones its cursor would skip.
+- Adapter: `activity_paging` / `ActivityPaging::{page_size, block, answer}`,
+  `activity_page_request`, `ActivityCursor`, `ACTIVITY_PAGE_SIZE`, `MAX_ACTIVITY_LOADS`: sealed
+  cursors bound to actor, login session, record, block and URL; `answer` refuses a hidden block
+  with `404`; filtering before the page is cut; lenient empty end; `no-store`.
+
 ### Added: spec 0.6.0-alpha.18, D96 row-specific confirmation text (XIT-202, RS-30)
 
 - Repinned to spec `0.6.0-alpha.18` (`b90182d`); `SPEC_VERSION` follows.
