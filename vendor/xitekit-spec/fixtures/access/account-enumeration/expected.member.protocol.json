@@ -1,4 +1,15 @@
 {
+  "effects": {
+    "db": {
+      "users": [
+        {
+          "email": "member@example.com",
+          "id": 3,
+          "name": "Member User"
+        }
+      ]
+    }
+  },
   "steps": [
     {
       "id": "reset-known-inertia",
@@ -145,6 +156,105 @@
       "status": 200
     },
     {
+      "id": "register-known-inertia",
+      "location": "/login",
+      "status": 303
+    },
+    {
+      "has": [
+        "/props/xk/notify/0"
+      ],
+      "id": "register-known-inertia-visit",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "id": "register-unknown-inertia",
+      "location": "/login",
+      "status": 303
+    },
+    {
+      "has": [
+        "/props/xk/notify/0"
+      ],
+      "id": "register-unknown-inertia-visit",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "message": "Check your email to finish creating your account.",
+        "redirect": "/login"
+      },
+      "id": "register-known",
+      "schema": "auth.schema.json#/$defs/response",
+      "status": 200
+    },
+    {
+      "body": {
+        "message": "Check your email to finish creating your account.",
+        "redirect": "/login"
+      },
+      "id": "register-unknown",
+      "schema": "auth.schema.json#/$defs/response",
+      "status": 200
+    },
+    {
+      "id": "register-mismatch-known-inertia",
+      "location": "/register",
+      "status": 303
+    },
+    {
+      "has": [
+        "/props/errors/password"
+      ],
+      "id": "register-mismatch-known-inertia-visit",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "id": "register-mismatch-unknown-inertia",
+      "location": "/register",
+      "status": 303
+    },
+    {
+      "has": [
+        "/props/errors/password"
+      ],
+      "id": "register-mismatch-unknown-inertia-visit",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "errors": {
+          "password": [
+            "New password confirmation does not match."
+          ]
+        }
+      },
+      "id": "register-mismatch-known",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "password": [
+            "New password confirmation does not match."
+          ]
+        }
+      },
+      "id": "register-mismatch-unknown",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "id": "home-after-register",
+      "location": "/login",
+      "status": 302
+    },
+    {
       "body": {
         "errors": {
           "email": [
@@ -153,6 +263,42 @@
         }
       },
       "id": "login-attempted-password",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "email": [
+            "These credentials do not match our records."
+          ]
+        }
+      },
+      "id": "login-signup-password",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "email": [
+            "These credentials do not match our records."
+          ]
+        }
+      },
+      "id": "login-new-account-inertia-signup",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "email": [
+            "These credentials do not match our records."
+          ]
+        }
+      },
+      "id": "login-new-account",
       "schema": "validation-error.schema.json",
       "status": 422
     },

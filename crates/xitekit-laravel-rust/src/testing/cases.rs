@@ -104,6 +104,19 @@ pub struct ResetFlow {
     pub ends_at: String,
 }
 
+/// The sign-up flow (D107): page, endpoint and the guest page an accepted sign-up ends at.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
+pub struct RegisterFlow {
+    /// The page URL.
+    pub url: String,
+    /// The endpoint.
+    pub endpoint: String,
+    /// The done page (default: the login page).
+    pub done: Option<String>,
+}
+
 fn login() -> String {
     "login".to_owned()
 }
@@ -130,6 +143,8 @@ pub struct AuthFlow {
     pub challenge: Option<FlowPage>,
     /// The forgot-password (reset-link) page and endpoint (D106).
     pub forgot: Option<FlowPage>,
+    /// The sign-up page and endpoint (D107).
+    pub register: Option<RegisterFlow>,
     /// The reset page and endpoint.
     pub reset: Option<ResetFlow>,
     /// The two-factor settings page and endpoint.
@@ -398,6 +413,20 @@ pub trait CaseBackend {
     /// redirects with an absolute same-origin `Location`; `None` compares `Location` exactly.
     fn origin(&self) -> Option<&str> {
         None
+    }
+
+    /// Every row of `table` with exactly `columns`, as [`ResourceCaseBackend::table_rows`], for
+    /// a case whose expected files list `effects.db` (D107: the actor's row after the
+    /// sign-ups). The default panics: a backend that runs such a case reads its own users.
+    fn table_rows(
+        &self,
+        app: &Application,
+        table: &str,
+        columns: &[String],
+    ) -> impl Future<Output = Vec<Value>> {
+        let _ = (app, columns);
+        let table = table.to_owned();
+        async move { panic!("the backend reads no effects (table `{table}`)") }
     }
 }
 
@@ -832,7 +861,72 @@ async fn run_actor(backend: &impl CaseBackend, case: &AuthCase, actor: &CaseActo
         expected: &expected,
         clock,
     };
-    replay.run(&app, actor, jar).await
+    let mut problems = replay.run(&app, actor, jar).await;
+    let effects = read(
+        &case
+            .dir
+            .join(format!("expected.{}.protocol.json", actor.name_in_case)),
+    );
+    if let Some(tables) = db_effects(&case.id, &effects) {
+        problems.extend(
+            tables_problems(&case.id, tables, async |table: &str, columns: &[String]| {
+                backend.table_rows(&app, table, columns).await
+            })
+            .await,
+        );
+    }
+    problems
+}
+
+/// `effects.db` of an expected file, the only effects the runner supports.
+fn db_effects<'a>(
+    case_id: &str,
+    expected: &'a Value,
+) -> Option<&'a serde_json::Map<String, Value>> {
+    let effects = expected.get("effects")?;
+    assert!(
+        effects
+            .as_object()
+            .is_some_and(|effects| effects.len() == 1),
+        "{case_id}: the runner supports only effects.db"
+    );
+    Some(
+        effects["db"]
+            .as_object()
+            .unwrap_or_else(|| panic!("{case_id}: effects without db")),
+    )
+}
+
+/// How the backend's tables differ from `tables` (rows matched by `id`).
+async fn tables_problems(
+    case_id: &str,
+    tables: &serde_json::Map<String, Value>,
+    rows: impl AsyncFn(&str, &[String]) -> Vec<Value>,
+) -> Vec<String> {
+    let mut problems = Vec::new();
+    for (table, listed) in tables {
+        let want: Vec<&serde_json::Map<String, Value>> = listed
+            .as_array()
+            .unwrap_or_else(|| panic!("{case_id}: effects.db.{table} is not a list"))
+            .iter()
+            .map(|row| {
+                row.as_object()
+                    .filter(|row| row.contains_key("id"))
+                    .unwrap_or_else(|| panic!("{case_id}: effects.db.{table}: a row without id"))
+            })
+            .collect();
+        let mut columns: Vec<String> = Vec::new();
+        for row in &want {
+            for column in row.keys() {
+                if !columns.contains(column) {
+                    columns.push(column.clone());
+                }
+            }
+        }
+        let got = rows(table, &columns).await;
+        problems.extend(rows_problems(table, &want, &got));
+    }
+    problems
 }
 
 /// One actor's run of a case's steps against a started application.
@@ -978,9 +1072,13 @@ fn pair_message_problems(id: &str, visit: &Answer, json_answer: &Value) -> Vec<S
     let Ok(body) = &visit.body else {
         return vec![format!("{id}: the visit is not JSON")];
     };
-    if let Some(error) = json_answer.pointer("/errors/email/0") {
+    if let Some(listed) = json_answer.get("errors").and_then(Value::as_object) {
         let errors = body.pointer("/props/errors");
-        let want = serde_json::json!({ "email": error });
+        let want: serde_json::Map<String, Value> = listed
+            .iter()
+            .map(|(key, messages)| (key.clone(), messages[0].clone()))
+            .collect();
+        let want = Value::Object(want);
         return if errors == Some(&want) {
             Vec::new()
         } else {
@@ -1107,8 +1205,7 @@ impl Replay<'_> {
         let submit = step.get("body").is_some();
         let mut problems = twin_problems(id, twin, submit, known, answer);
         if !submit {
-            let endpoint = previous.and_then(|submit| submit["url"].as_str());
-            let json_answer = self.preset_answer(id, endpoint);
+            let json_answer = self.preset_answer(id, previous);
             let renamed = answer.renamed(
                 answer.email.as_deref().unwrap_or_default(),
                 known.email.as_deref().unwrap_or_default(),
@@ -1118,14 +1215,25 @@ impl Replay<'_> {
         problems
     }
 
-    /// The expected JSON answer of the pair at `endpoint` (no `X-Inertia`), which names the
-    /// preset's message for the Inertia pair's visits.
-    fn preset_answer(&self, id: &str, endpoint: Option<&str>) -> &Value {
+    /// The expected answer of the JSON pair that sends what the Inertia pair before a visit
+    /// sends (same endpoint and known values, no `X-Inertia`): it names the preset's message
+    /// for the visits.
+    fn preset_answer(&self, id: &str, submit: Option<&Value>) -> &Value {
+        let known = submit
+            .and_then(|submit| submit.get("sameAs"))
+            .and_then(|twin| self.steps.iter().find(|step| &step["id"] == twin))
+            .unwrap_or_else(|| {
+                panic!(
+                    "{}: {id}: a twin visit without its twin submit",
+                    self.case_id
+                )
+            });
         self.steps
             .iter()
             .filter(|step| {
-                step["url"].as_str() == endpoint
-                    && step.get("sameAs").is_some()
+                step["url"] == known["url"]
+                    && step["body"] == known["body"]
+                    && step.get("sameAs").is_none()
                     && step.pointer("/headers/X-Inertia") != Some(&Value::from("true"))
             })
             .find_map(|step| {
@@ -1136,8 +1244,8 @@ impl Replay<'_> {
             })
             .unwrap_or_else(|| {
                 panic!(
-                    "{}: {id}: no JSON pair at {endpoint:?} names the preset's message",
-                    self.case_id
+                    "{}: {id}: no JSON pair sends what {} sends, so none names the preset's message",
+                    self.case_id, known["id"]
                 )
             })
     }
@@ -1735,7 +1843,7 @@ async fn effects_problems(
     actor: &str,
 ) -> Vec<String> {
     let expected = read(&case.dir.join(format!("expected.{actor}.protocol.json")));
-    let Some(effects) = expected.get("effects") else {
+    let Some(tables) = db_effects(&case.id, &expected) else {
         return match &case.notifications {
             Some(inbox) => vec![format!(
                 "{}: expected.{actor}.protocol.json lists no effects.db.{} (D104)",
@@ -1744,16 +1852,6 @@ async fn effects_problems(
             None => Vec::new(),
         };
     };
-    assert!(
-        effects
-            .as_object()
-            .is_some_and(|effects| effects.len() == 1),
-        "{}: the runner supports only effects.db",
-        case.id
-    );
-    let tables = effects["db"]
-        .as_object()
-        .unwrap_or_else(|| panic!("{}: effects without db", case.id));
     let mut problems = Vec::new();
     if let Some(inbox) = &case.notifications
         && (tables.len() != 1 || !tables.contains_key(&inbox.table))
@@ -1763,28 +1861,12 @@ async fn effects_problems(
             inbox.table
         ));
     }
-    for (table, rows) in tables {
-        let want: Vec<&serde_json::Map<String, Value>> = rows
-            .as_array()
-            .unwrap_or_else(|| panic!("{}: effects.db.{table} is not a list", case.id))
-            .iter()
-            .map(|row| {
-                row.as_object()
-                    .filter(|row| row.contains_key("id"))
-                    .unwrap_or_else(|| panic!("{}: effects.db.{table}: a row without id", case.id))
-            })
-            .collect();
-        let mut columns: Vec<String> = Vec::new();
-        for row in &want {
-            for column in row.keys() {
-                if !columns.contains(column) {
-                    columns.push(column.clone());
-                }
-            }
-        }
-        let got = backend.table_rows(app, table, &columns).await;
-        problems.extend(rows_problems(table, &want, &got));
-    }
+    problems.extend(
+        tables_problems(&case.id, tables, async |table: &str, columns: &[String]| {
+            backend.table_rows(app, table, columns).await
+        })
+        .await,
+    );
     problems
 }
 

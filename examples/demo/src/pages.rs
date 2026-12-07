@@ -160,6 +160,56 @@ pub async fn logout(auth: Auth<User>) -> laravel::Result<inertia::HttpResponse> 
     xitekit_laravel_rust::signed_out("/login")
 }
 
+/// The sign-up page (D107).
+pub const REGISTER_PAGE: &str = "/register";
+
+/// `auth.register.sent` (D107).
+pub const REGISTER_SENT: &str = "Check your email to finish creating your account.";
+
+pub async fn show_register() -> inertia::Page {
+    render(Page::form(auth::register()))
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct Register {
+    #[validate(required)]
+    name: String,
+    #[validate(required, email)]
+    email: String,
+    #[validate(required, password)]
+    password: Password,
+    #[validate(required)]
+    password_confirmation: Password,
+}
+
+/// `POST /_xk/auth/register` (D107): a sign-up never signs in, and an email that has an
+/// account answers exactly like a new one. A JSON client gets `{redirect: "/login", message}`
+/// with nothing flashed, an Inertia visit `303` to the login page with the message as a toast.
+/// A differing confirmation is the one refusal, the same for every email.
+pub async fn register(form: ValidRequest<Register>) -> laravel::Result<Response> {
+    if form.password.as_str() != form.password_confirmation.as_str() {
+        return Err(xitekit_laravel_rust::invalid(
+            &ValidationError::new().error("password", "New password confirmation does not match."),
+        ));
+    }
+    let users = laravel::container::resolve::<crate::users::DemoUsers>().await?;
+    users.sign_up(&form.name, &form.email).await?;
+    if xitekit_laravel_rust::Client::of(form.request()) == xitekit_laravel_rust::Client::Json {
+        return Ok(Json(
+            auth::AuthResponse::redirect(
+                xitekit_core::LocalHref::parse("/login")
+                    .map_err(|error| laravel::Error::new(500, error))?,
+            )
+            .message(REGISTER_SENT),
+        )
+        .into_response());
+    }
+    Ok(Redirect::to("/login")
+        .with(TOAST, toast(ToastType::Success, REGISTER_SENT))
+        .into_response())
+}
+
 pub async fn show_forgot() -> inertia::Page {
     render(Page::form(auth::forgot()))
 }

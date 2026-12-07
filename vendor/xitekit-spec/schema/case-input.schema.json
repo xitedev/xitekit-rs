@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.27/schema/case-input.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.28/schema/case-input.schema.json",
   "title": "CaseInput",
   "description": "Language-neutral DSL `input.json` of a conformance case (§7): the resource, its row scope, and the table, form, dashboard, sign-in flow, notifications inbox and/or palette search as a backend would declare them, including server-only rules (abilities, masks, per-row policies) that never reach the client. Abilities are plain strings matched against `actor.json` abilities.",
   "type": "object",
@@ -860,6 +860,28 @@
         "forgot": {
           "description": "D106: the `auth.forgot` page and its endpoint. Every accepted request, for a known or an unknown email, answers the same: `200` `auth.schema.json#/$defs/response` `{redirect: forgot.url, message: auth.forgot.sent}` to a JSON client; `303` to `forgot.url` to an Inertia visit, whose next visit carries the message as one `success` toast in `xk.notify`.",
           "$ref": "#/$defs/authPage"
+        },
+        "register": {
+          "title": "CaseAuthRegister",
+          "description": "D107: the `auth.register` page and its endpoint. A sign-up never signs in, and an email that already has an account answers exactly like a new one: `200` `auth.schema.json#/$defs/response` `{redirect: done, message: auth.register.sent}` to a JSON client; `303` to `done` to an Inertia visit, whose next visit carries the message as one `success` toast in `xk.notify`. A refused sign-up answers the same errors for both and never says the email is taken. `done` is a guest page (default `login.url`), never `home`.",
+          "type": "object",
+          "required": [
+            "url",
+            "endpoint"
+          ],
+          "properties": {
+            "url": {
+              "$ref": "common.schema.json#/$defs/localHref"
+            },
+            "endpoint": {
+              "$ref": "common.schema.json#/$defs/endpoint"
+            },
+            "done": {
+              "description": "Where every accepted sign-up lands: a bare guest path (no query), never `home`, the challenge, the settings page or an `exempt` path. Default `login.url`.",
+              "$ref": "common.schema.json#/$defs/localHref"
+            }
+          },
+          "additionalProperties": false
         },
         "reset": {
           "title": "CaseAuthReset",

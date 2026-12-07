@@ -7,7 +7,7 @@
   "contract": [
     "8.6"
   ],
-  "description": "The login, reset-link and reset presets answer a known and an unknown account alike (docs/security.md §2, D106). Each submit is sent for member@example.com and then for an email no account has (sameAs): a reset with a wrong token, a wrong password and a reset-link request, each as a JSON client and as an Inertia visit followed by the visit of its redirect. Both answers are the same, with the catalog's messages, and no answer names the account. Afterwards the password the reset tried fails and the member's own password still signs in. Timing stays review-only.",
+  "description": "The login, reset-link, sign-up and reset presets answer a known and an unknown account alike (docs/security.md §2, D106, D107). Each submit is sent for member@example.com and then for an email no account has (sameAs): a reset with a wrong token, a wrong password, a reset-link request, an accepted sign-up and a sign-up whose confirmation differs, each as a JSON client and as an Inertia visit followed by the visit of its redirect. Both answers are the same, with the catalog's messages, and no answer names the account. A sign-up never signs in: the home page right after the sign-ups redirects to the login page. Afterwards the passwords the reset and the sign-up tried fail for the member, both new sign-ups cannot sign in before their emailed link, the member's row is unchanged, and the member's own password still signs in. Timing stays review-only.",
   "id": "access/account-enumeration",
   "kind": "scenario",
   "leaks": [
@@ -15,7 +15,7 @@
       "actors": [
         "member"
       ],
-      "reason": "D106: no answer of an auth preset names the account",
+      "reason": "D106, D107: no answer of an auth preset names the account",
       "values": [
         "Member User"
       ]
@@ -23,5 +23,5 @@
   ],
   "session": "guest",
   "subject": "auth",
-  "title": "Login, reset-link and reset answer a known and an unknown email alike"
+  "title": "Login, reset-link, sign-up and reset answer a known and an unknown email alike"
 }
