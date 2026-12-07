@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Fixed: the first visit kept no `<title>` (XIT-267)
+
+- `DocumentHead` drops `data-inertia` from the root `<title>` it rewrites (any case, quoted,
+  unquoted or bare; other attributes stay). Inertia's head manager removed that element right
+  after the client set the title, so a first visit ended with no `<title>`. The `data-xk-head`
+  tags it adds never carry `data-inertia`. Downstream root template tests that expected
+  `data-xk-default="…" data-inertia="title"` now see `data-xk-default="…"` alone.
+
 ### Spec 0.7.0-alpha.10, D124 external search engines (XIT-262)
 
 - Repinned to spec `0.7.0-alpha.10` (`c9ff1f2`); `SPEC_VERSION` follows.

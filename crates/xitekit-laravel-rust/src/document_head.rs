@@ -25,7 +25,10 @@ pub const NOINDEX: &str = "noindex, nofollow";
 ///   document title of the chain ([`xitekit_core::document_title`]: `head.title`, the last
 ///   breadcrumb of `xk.page`, else of the payload, the payload's title, the preset's dictionary
 ///   title from `xk.i18n`); without `head` it keeps the framework's text. A document without
-///   `<title>` gets one before `</head>`;
+///   `<title>` gets one before `</head>`. A `data-inertia` attribute on it is dropped:
+///   Inertia's head manager removes the elements it owns once the client renders, which would
+///   leave the first visit with no title. A head that already holds `data-xk-head` tags only
+///   loses that attribute;
 /// - after the title, adds the tags of `head`, marked `data-xk-head`: `description`,
 ///   `theme-color` (two tags with `media` for a pair), `robots` (`noindex, nofollow`) on `app`
 ///   and `auth` pages and on `guest` pages with `robots: noindex`, and Open Graph (`og:title`,
@@ -362,27 +365,35 @@ fn rewrite_html(html: &str, head: &PageHead) -> String {
         .map(|_| document_title(&head.sources(&default_title)));
     let tags = head.tags();
     let head_end = find_ascii_ci(html, "</head").unwrap_or(0);
-    if html[..head_end].contains("data-xk-head") {
-        return html.to_owned();
-    }
     let element = find_title(&html[..head_end]).and_then(|start| {
         let open_end = start + html[start..head_end].find('>')?;
         let close = open_end + find_ascii_ci(&html[open_end..head_end], "</title")?;
         let close_end = close + html[close..head_end].find('>')? + 1;
         Some((start, open_end, close, close_end))
     });
+    if html[..head_end].contains("data-xk-head") {
+        let Some((start, open_end, ..)) = element else {
+            return html.to_owned();
+        };
+        let mut out = String::with_capacity(html.len());
+        out.push_str(&html[..start + "<title".len()]);
+        push_without_data_inertia(&mut out, &html[start + "<title".len()..open_end]);
+        out.push_str(&html[open_end..]);
+        return out;
+    }
     let mut out = String::with_capacity(html.len() + tags.len() + 128);
     match element {
         Some((start, open_end, close, close_end)) => {
             let attributes = &html[start + "<title".len()..open_end];
             out.push_str(&html[..start]);
             out.push_str("<title");
-            if !attributes.contains("data-xk-default") {
+            let mut kept = String::with_capacity(attributes.len());
+            if !push_without_data_inertia(&mut kept, attributes) {
                 out.push_str(" data-xk-default=\"");
                 push_escaped(&mut out, &default_title);
                 out.push('"');
             }
-            out.push_str(attributes);
+            out.push_str(&kept);
             out.push('>');
             match &title {
                 Some(title) => push_escaped(&mut out, title),
@@ -406,6 +417,60 @@ fn rewrite_html(html: &str, head: &PageHead) -> String {
         None => out.push_str(html),
     }
     out
+}
+
+/// `attributes` without `data-inertia`: Inertia's head manager owns tags carrying it and
+/// removes them once the client renders, which would leave the first visit with no title.
+/// Whether `data-xk-default` is among them.
+fn push_without_data_inertia(out: &mut String, attributes: &str) -> bool {
+    let bytes = attributes.as_bytes();
+    let mut at = 0;
+    let mut has_default = false;
+    while at < bytes.len() {
+        let start = at;
+        while at < bytes.len() && bytes[at].is_ascii_whitespace() {
+            at += 1;
+        }
+        let name_start = at;
+        while at < bytes.len()
+            && !bytes[at].is_ascii_whitespace()
+            && !matches!(bytes[at], b'=' | b'/')
+        {
+            at += 1;
+        }
+        let name = &attributes[name_start..at];
+        if name.is_empty() && at < bytes.len() {
+            at += 1;
+        }
+        let mut value_end = at;
+        while value_end < bytes.len() && bytes[value_end].is_ascii_whitespace() {
+            value_end += 1;
+        }
+        if !name.is_empty() && bytes.get(value_end) == Some(&b'=') {
+            value_end += 1;
+            while value_end < bytes.len() && bytes[value_end].is_ascii_whitespace() {
+                value_end += 1;
+            }
+            match bytes.get(value_end) {
+                Some(quote @ (b'"' | b'\'')) => {
+                    value_end = attributes[value_end + 1..]
+                        .find(*quote as char)
+                        .map_or(bytes.len(), |end| value_end + 1 + end + 1);
+                }
+                _ => {
+                    while value_end < bytes.len() && !bytes[value_end].is_ascii_whitespace() {
+                        value_end += 1;
+                    }
+                }
+            }
+            at = value_end;
+        }
+        has_default |= name.eq_ignore_ascii_case("data-xk-default");
+        if !name.eq_ignore_ascii_case("data-inertia") {
+            out.push_str(&attributes[start..at]);
+        }
+    }
+    has_default
 }
 
 /// The start of the first `<title>` or `<title ...>` tag, outside comments.
@@ -469,7 +534,7 @@ mod tests {
         assert!(head.noindex());
         let html = rewrite_html(DOC, &head);
         assert!(
-            html.contains("<title data-xk-default=\"Acme\" data-inertia=\"title\">Q&amp;A &lt;1&gt; · Acme</title>"),
+            html.contains("<title data-xk-default=\"Acme\">Q&amp;A &lt;1&gt; · Acme</title>"),
             "{html}"
         );
         assert!(
@@ -481,6 +546,7 @@ mod tests {
         assert!(html.contains("<meta name=\"theme-color\" content=\"#000000\" media=\"(prefers-color-scheme: dark)\" data-xk-head>"));
         assert!(html.contains("<meta name=\"robots\" content=\"noindex, nofollow\" data-xk-head>"));
         assert!(!html.contains("og:"));
+        assert!(!html.contains("data-inertia"), "{html}");
     }
 
     #[test]
@@ -493,12 +559,79 @@ mod tests {
         assert!(!head.noindex());
         let html = rewrite_html(DOC, &head);
         assert!(
-            html.contains(
-                "<title data-xk-default=\"Acme\" data-inertia=\"title\">Laravel</title>\n</head>"
-            ),
+            html.contains("<title data-xk-default=\"Acme\">Laravel</title>\n</head>"),
             "{html}"
         );
         assert!(!html.contains("data-xk-head"));
+    }
+
+    #[test]
+    fn the_root_title_loses_data_inertia_and_keeps_its_other_attributes() {
+        let page = page(
+            serde_json::json!({"layout": {"kind": "app", "brand": {"title": "Acme"}}, "head": {"title": "Home"}}),
+            serde_json::json!({"kind": "dashboard"}),
+        );
+        let head = PageHead::read(&page).unwrap().unwrap();
+        for (title, kept) in [
+            ("<title data-inertia=\"title\">", ""),
+            ("<title data-inertia>", ""),
+            ("<title DATA-INERTIA = 'title' lang=\"en\">", " lang=\"en\""),
+            (
+                "<title id=x data-inertia=title class=\"a data-inertia=b\">",
+                " id=x class=\"a data-inertia=b\"",
+            ),
+            (
+                "<title data-inertia-x=\"1\" data-inertia=\"title\">",
+                " data-inertia-x=\"1\"",
+            ),
+            ("<title data-inertia >", " "),
+            ("<title\n\tdata-inertia=\"title\"\n>", "\n"),
+            ("<title lang=\"en\"data-inertia='t'>", " lang=\"en\""),
+            ("<title data-inertia=\"title\" data-inertia>", ""),
+            (
+                "<title data-підпис=\"назва\" data-inertia=\"заголовок\">",
+                " data-підпис=\"назва\"",
+            ),
+            ("<title data-inertia=\"data-xk-default\">", ""),
+        ] {
+            let html = rewrite_html(
+                &format!("<html><head>{title}Laravel</title></head></html>"),
+                &head,
+            );
+            assert_eq!(
+                html,
+                format!(
+                    "<html><head><title data-xk-default=\"Acme\"{kept}>Home · Acme</title>\
+                     \n<meta name=\"robots\" content=\"noindex, nofollow\" data-xk-head></head></html>"
+                ),
+                "{title}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_title_with_its_default_keeps_it_and_loses_data_inertia() {
+        let page = page(
+            serde_json::json!({"layout": {"kind": "guest", "brand": {"title": "Acme"}}}),
+            serde_json::json!({"kind": "dashboard"}),
+        );
+        let head = PageHead::read(&page).unwrap().unwrap();
+        let html = rewrite_html(
+            "<html><head><title data-xk-default=\"X\" data-inertia=\"title\">L</title></head></html>",
+            &head,
+        );
+        assert_eq!(
+            html,
+            "<html><head><title data-xk-default=\"X\">L</title></head></html>"
+        );
+        let html = rewrite_html(
+            "<html><head><title data-inertia=\"title\">L</title><meta name=\"a\" data-xk-head></head></html>",
+            &head,
+        );
+        assert_eq!(
+            html,
+            "<html><head><title>L</title><meta name=\"a\" data-xk-head></head></html>"
+        );
     }
 
     #[test]

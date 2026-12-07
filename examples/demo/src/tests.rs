@@ -726,7 +726,7 @@ async fn every_page_follows_the_page_schema_as_sent() {
         let html = first.text();
         // The framework's title stays, marked with the default title (D125).
         assert!(
-            html.contains("<title data-xk-default=\"xitekit demo\" data-inertia=\"title\">"),
+            html.contains("<title data-xk-default=\"xitekit demo\">"),
             "{uri}: {html}"
         );
         let (_, rest) = html
@@ -1297,7 +1297,8 @@ async fn the_root_view_loads_only_the_app_entry() {
         "{html}"
     );
     assert!(html.contains("<html lang=\"en\">"), "{html}");
-    assert!(html.contains("data-inertia=\"title\">"), "{html}");
+    assert!(html.contains("<title data-xk-default="), "{html}");
+    assert!(!html.contains("data-inertia"), "{html}");
     assert!(!html.contains("Reports-91aa"), "{html}");
     assert!(!html.contains("pages/"), "{html}");
 
@@ -2531,7 +2532,7 @@ async fn pages_render_their_head_and_are_not_indexed() {
     assert_eq!(first.header("x-robots-tag"), Some("noindex, nofollow"));
     let html = first.text();
     for tag in [
-        "<title data-xk-default=\"xitekit demo\" data-inertia=\"title\">Dashboard · xitekit demo</title>",
+        "<title data-xk-default=\"xitekit demo\">Dashboard · xitekit demo</title>",
         "<meta name=\"description\" content=\"Key figures of the demo catalog.\" data-xk-head>",
         "<meta name=\"theme-color\" content=\"#ffffff\" media=\"(prefers-color-scheme: light)\" data-xk-head>",
         "<meta name=\"theme-color\" content=\"#0b0b10\" media=\"(prefers-color-scheme: dark)\" data-xk-head>",

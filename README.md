@@ -1610,7 +1610,9 @@ a resource with sensitive record labels sends a generic title on its detail and 
 dictionary title; `head.appName`, brand title), run against the spec's vectors.
 `xitekit_laravel_rust::DocumentHead` (`::under(prefix)` with the prefix of
 `RequireXitekitHeader`), installed globally in front of it and inside any compression layer,
-writes the document title into the first visit's `<title data-xk-default="…">`, adds the
+writes the document title into the first visit's `<title data-xk-default="…">` (dropping a
+`data-inertia` attribute there, since Inertia's head manager removes the tags it owns once the
+client renders and the first visit would end with no title), adds the
 head's tags marked `data-xk-head` (description, theme colour, robots, Open Graph on indexed
 guest pages), and sends `X-Robots-Tag: noindex, nofollow` on `app` and `auth` pages, `guest`
 pages with `robots: noindex` and every `/_xk/` answer. A page whose head breaks a rule answers
