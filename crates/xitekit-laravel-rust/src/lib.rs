@@ -94,6 +94,7 @@ mod document_head;
 mod error_page;
 mod idle;
 mod locked;
+mod media;
 #[cfg(feature = "model-options")]
 pub mod options;
 mod palette;
@@ -130,6 +131,7 @@ pub use locked::{
     MAX_LOCKED_STATES, MAX_LOCKED_STATES_PER_SCOPE, check_locked_state, issue_locked_state,
     refuse_locked_state, revoke_locked_states,
 };
+pub use media::{INLINE_MEDIA_TYPES, content_disposition, media_answer, media_not_found};
 pub use palette::{PaletteSearch, palette_answer, palette_request};
 pub use parent::{
     ChildRef, MAX_CHILD_DEPTH, PARENT_HEADER, PARENT_REFUSED_MESSAGE, ParentCheck, ParentContext,

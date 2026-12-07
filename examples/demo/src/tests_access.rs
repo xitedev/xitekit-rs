@@ -29,6 +29,7 @@ use crate::tests::support;
 mod dashboard;
 mod detail;
 mod form;
+mod media;
 mod table;
 
 const ACTOR_KEY: &str = "_case_actor";
@@ -114,6 +115,12 @@ enum Adapter {
     UploadAbilityFirst,
     /// A save attaches its upload tokens without taking them, so they attach again.
     SkipsConsume,
+    /// Media are served inline whatever their type.
+    MediaInline,
+    /// Media are served without checking the ability.
+    MediaNoSee,
+    /// An unknown media id gets the framework's error answer, unlike a refused one.
+    MediaJsonRefusal,
     /// Invalid filter values get no errors: no `table_query_errors` renderer and no
     /// `Page::query_errors`.
     NoQueryErrors,
@@ -1032,6 +1039,16 @@ impl ResourceCaseBackend for Adapter {
                             let case = Arc::clone(&reading_all);
                             async move { read_all(adapter, &case, &request).await }
                         });
+                    }
+                    if let Some(url) = case.input["media"]["url"].as_str() {
+                        let serving = Arc::clone(&case);
+                        route.get(
+                            url.to_owned().leak(),
+                            move |Params(id): Params<String>, request: Request| {
+                                let case = Arc::clone(&serving);
+                                async move { media::show(adapter, &case, &request, &id).await }
+                            },
+                        );
                     }
                     if case.palette.is_some() {
                         let searching = Arc::clone(&case);

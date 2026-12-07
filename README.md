@@ -2009,6 +2009,18 @@ and money amounts allow longer strings (up to 40 characters), so a longer one, s
   helpers ([D34](#reorder-d34), [above](#selection-bulk-actions-and-reveal)), not routes or
   storage: moving rows, storing the selection, running the action and persisting the audit
   entry stay the application's. A selection does not remember the filters `all` ran under.
+- Media (D130): serve stored files from one endpoint outside `/_xk/` (`GET` and `HEAD`) that
+  checks the session, the record's scope and the ability on every request and answers
+  `media_answer(bytes, &stored_mime, &stored_name)`: `Content-Type` as detected at upload,
+  `nosniff`, `no-store`, `CSP: sandbox; default-src 'none'`, `CORP: same-origin`, and
+  `Content-Disposition: attachment` (`content_disposition`) for anything but a raster image.
+  `media_answer` checks nothing itself. An unknown id, a record outside the scope, a missing
+  ability, and every failure after that decision (a non-canonical id, a file missing on the
+  disk, a storage error) all answer `Ok(media_not_found())`, a bare `404` (an `Err` or `?`
+  would become the HTML error page or a `500`). Keep the route out of every CORS layer (the
+  framework's covers `api/*` by default), out of `SecurityHeaders::static_paths` and away
+  from ETag layers. The URLs of `spatie::media::MediaField::existing` come from the disk, not
+  this endpoint: they meet D130 only on a private disk with signed temporary URLs.
 - Uploads (D69, D128): `Uploads` receives, resolves and consumes them. `receive(&request,
   &form, name, may_save)` answers `404` for an unknown or hidden field before the `403` for
   no save ability or a readonly field, then checks the type detected from the content, and

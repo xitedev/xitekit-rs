@@ -700,9 +700,14 @@ const SYNTHETIC_PNG: &[u8] = &[
     0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
 ];
 
-/// A synthetic file of `docs/fixtures.md` (D126): `text` repeats to `size`, the others are
-/// padded (zero bytes after the PNG, spaces after the markup) or cut to `size`.
-fn synthetic_file(kind: &str, size: Option<usize>) -> Vec<u8> {
+/// A synthetic file of `docs/fixtures.md` (D126), also what a test adapter stores for a seeded
+/// media row of that `kind` (D130): `text` repeats to `size`, the others are padded (zero bytes
+/// after the PNG, spaces after the markup) or cut to `size`.
+///
+/// # Panics
+///
+/// On a kind `docs/fixtures.md` does not name.
+pub fn synthetic_file(kind: &str, size: Option<usize>) -> Vec<u8> {
     let (mut bytes, pad): (Vec<u8>, u8) = match kind {
         "text" => (b"xitekit synthetic file\n".to_vec(), 0),
         "png" => (SYNTHETIC_PNG.to_vec(), 0),
@@ -840,7 +845,7 @@ fn check_step(
         assert!(
             [
                 "id", "status", "location", "headers", "schema", "body", "bodyFile", "ignore",
-                "has", "capture"
+                "has", "capture", "file"
             ]
             .contains(&key.as_str()),
             "{id}: the runner does not support `{key}`"
@@ -886,6 +891,25 @@ fn check_step(
                 response.header(name)
             ));
         }
+    }
+    // `file {kind}` (D130): the body is that synthetic file. The test response gives its body
+    // as text only, so both sides are compared as lossy UTF-8.
+    if let Some(kind) = expected.get("file").map(|file| {
+        for other in ["body", "bodyFile", "schema", "has", "capture"] {
+            assert!(
+                expected.get(other).is_none(),
+                "{id}: `file` goes with no `{other}`"
+            );
+        }
+        file["kind"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{id}: `file` without a kind"))
+    }) {
+        let want = String::from_utf8_lossy(&synthetic_file(kind, None)).into_owned();
+        if response.text() != want {
+            problems.push(format!("{id}: the body is not the synthetic `{kind}` file"));
+        }
+        return problems;
     }
     let schema = expected["schema"].as_str();
     let has = expected.get("has").and_then(Value::as_array);
@@ -2258,8 +2282,21 @@ impl Replay<'_> {
                     ),
                 ));
             }
-            if matches!(self.case["subject"].as_str(), Some("dashboard" | "detail"))
+            // D130: a media refusal is bare: no body and no type, whatever the cause.
+            if self.case["subject"] == "media"
                 && expected["status"] == 404
+                && (!response.text().is_empty() || response.header("content-type").is_some())
+            {
+                problems.push(format!(
+                    "{id}: a media 404 answers {:?} {:?}, not a bare 404",
+                    response.header("content-type"),
+                    response.text().chars().take(120).collect::<String>()
+                ));
+            }
+            if matches!(
+                self.case["subject"].as_str(),
+                Some("dashboard" | "detail" | "media")
+            ) && expected["status"] == 404
                 && let Some((path, _)) = step["url"]
                     .as_str()
                     .and_then(|url| url.split(['?', '#']).next())

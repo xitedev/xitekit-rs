@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+### SEC-2 batch 3: media access (XIT-274)
+
+- New `media_answer(bytes, mime, name)`, `media_not_found()`, `content_disposition(name)` and
+  `INLINE_MEDIA_TYPES` (D130): the headers of a served file (stored type, `nosniff`,
+  `no-store`, `sandbox` CSP, `CORP: same-origin`, no ACAO, `attachment` for anything but a
+  raster image, the name sanitized with `filename*` for non-ASCII) and the bare `404` every
+  refusal shares.
+- Case runner: expected `file {kind}` steps compare the body with the synthetic file;
+  `testing::cases::synthetic_file` is public, so a test adapter stores seeded media rows as
+  their `kind`.
+- Case runner: in a `media` case every `404` must be bare (no body, no `Content-Type`) and the
+  refusals of one actor must answer alike.
+- The demo case adapter passes `access/media-access` (unknown, out of scope and no ability run
+  the same queries; only canonical ids; `HEAD` tested), with denial adapters that skip the
+  scope, skip the ability, drop the attachment disposition, or answer an unknown id unlike a
+  refused one.
+- **Behaviour to adopt:** route media through one checked endpoint answering
+  `media_answer`, and every refusal with `Ok(media_not_found())`.
+
 ### SEC-2 batch 2: upload tokens (XIT-274)
 
 - **Breaking:** `Uploads::receive(&request, &form, name, may_save)` takes the actor's save
