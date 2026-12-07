@@ -5,8 +5,8 @@ Rust backend for xitekit: table and form builder for Laravel for Rust and Inerti
 Status: pre-alpha. The crates are not stable and are not published (`publish = false`); use them
 as git dependencies pinned to a commit.
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.6.0-alpha.16`, pinned in
-  [`spec.lock`](spec.lock) to commit `6baaae6` on the spec's `main` (decisions D35–D94).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.6.0-alpha.17`, pinned in
+  [`spec.lock`](spec.lock) to commit `85e4266` on the spec's `main` (decisions D35–D95).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -730,6 +730,18 @@ creates), check the form's ability (403), fill `values` from `load.record()`, pu
 `load.fill_for(&form)` into `values`, and answer `form_answer(&form)`: a bare form, never an
 Inertia page. The modal save is the JSON form protocol, so `save_answer` answers `200` with
 the `saveResponse` (never a `303`).
+
+A create form under an owner, opened from the owner's detail page (D95): name the owner in the
+ref's endpoint and mark it keyless, `Command::global_modal("invite", "Invite member",
+FormRef::new("invitations").endpoint(format!("/_xk/form/invitations/{org}")).keyless())`, so the
+client loads it without the page's key. `keyless` is refused on row and bulk commands, columns,
+a table's `create_form` / `edit_form` and the `create` / `edit` refs of a field. Serve the
+endpoint create-only: on every call of the form (load, options, resolve, validate, generate,
+upload, save) reach the owner with `reach_param(&request, "org", &scope)` (`404`), check the
+create ability (`403`), and load with `form_load(&request, &NoRecords)`, so a stray `key` is
+`404` and never opens a record. Sending `keyless` only to renderers on 0.6.0-alpha.17 or later is
+the application's job (nothing checks the renderer's pin); an older renderer sends the page's
+key, which the create-only endpoint answers `404`.
 
 ### Field types
 

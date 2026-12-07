@@ -1,0 +1,11 @@
+{
+  "filterable": "brand_id",
+  "modal": {
+    "form": "admin.brands.modal-form",
+    "keyless": true
+  },
+  "name": "brand",
+  "sortable": "brand_id",
+  "title": "Brand",
+  "type": "relation"
+}

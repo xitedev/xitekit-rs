@@ -153,6 +153,12 @@ const SCHEMA_CANNOT_REJECT: &[&str] = &[
     "shared-props/defs/paletteResponse/invalid/duplicate-module-id.json",
     "shared-props/defs/paletteResponse/invalid/duplicate-result-id.json",
     "shared-props/invalid/user-menu-duplicate-id.json",
+    // D95: `keyless` placement is a `check:schema` rule.
+    "column/invalid/modal-keyless.json",
+    "command/invalid/row-modal-keyless.json",
+    "form/invalid/child-create-ref-keyless.json",
+    "form/invalid/child-edit-ref-keyless.json",
+    "table/invalid/create-form-keyless.json",
 ];
 
 #[test]
@@ -450,6 +456,11 @@ const REQUIRED_ROUNDTRIP: &[&str] = &[
     "form/defs/resolveRequest/valid/edit-string-key.json",
     "form/defs/resolveResponse/valid/patch.json",
     "options/defs/request/valid/record-key.json",
+    // Spec 0.6.0-alpha.17 (D95).
+    "common/defs/formRef/valid/keyless.json",
+    "command/valid/global-modal-keyless.json",
+    "command/valid/row-modal-keyless-false.json",
+    "detail/valid/modal-create-keyless.json",
     "field/valid/tags-translatable.json",
     "form/valid/translatable-tags.json",
     "validation-error/valid/translatable-item.json",
@@ -757,6 +768,13 @@ fn types_reject_invalid_fixtures_they_can_see() {
         "form/defs/validateRequest/",
         "form/defs/resolveRequest/",
         "form/defs/resolveResponse/",
+        // D95: `keyless` only on the modal refs of global commands.
+        "command/invalid/row-modal-keyless",
+        "command/invalid/bulk-modal-keyless",
+        "column/invalid/modal-keyless",
+        "table/invalid/create-form-keyless",
+        "form/invalid/child-create-ref-keyless",
+        "form/invalid/child-edit-ref-keyless",
         // Masked cells and columns (§6a.3, review round 2 B1).
         "table-data/invalid/masked-",
         "column/invalid/masked-",
@@ -906,14 +924,6 @@ const SCHEMA_ONLY: &[(&str, &str)] = &[
         "standalone SearchSpec (a Table checks it)",
     ),
     ("shared-props/invalid/full-locale-name.json", "locale code"),
-    (
-        "table/invalid/bulk-action-row-scope.json",
-        "command scope per list",
-    ),
-    (
-        "table/invalid/row-button-global-scope.json",
-        "command scope per list",
-    ),
 ];
 
 #[test]

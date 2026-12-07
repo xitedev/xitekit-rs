@@ -36,7 +36,8 @@ wire_enum! {
 /// The spec has no hidden or disabled flag for commands: gate them with `.can(..)` or
 /// `.visible_if(..)` so they are left out. The server re-checks the policy on every call.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+// `remote = "Self"`: the derives become inherent functions wrapped by the checked impls below.
+#[serde(remote = "Self", rename_all = "camelCase", deny_unknown_fields)]
 #[non_exhaustive]
 pub struct Command {
     /// Key, one path segment (`^[a-z][a-zA-Z0-9_-]*$`; checked when serialized).
@@ -159,6 +160,16 @@ impl Command {
     /// Row command that opens a form.
     pub fn row_modal(key: impl Into<String>, title: impl Into<String>, form: FormRef) -> Self {
         let mut command = Self::new(key, CommandScope::Row, CommandKind::Modal).title(title);
+        command.modal = Some(form);
+        command
+    }
+
+    /// Global command that opens a form: a toolbar or detail page button. On a detail page the
+    /// client sends the page's `model.key` with the load (D59 item 2), so the form opens that
+    /// record for edit; a create form under the page's record takes [`FormRef::keyless`] with
+    /// the owner in its `endpoint` instead (D95).
+    pub fn global_modal(key: impl Into<String>, title: impl Into<String>, form: FormRef) -> Self {
+        let mut command = Self::new(key, CommandScope::Global, CommandKind::Modal).title(title);
         command.modal = Some(form);
         command
     }
@@ -377,4 +388,39 @@ pub fn landing(page: &LocalHref, return_to: Option<&str>) -> LocalHref {
         .and_then(|href| LocalHref::parse(href).ok())
         .filter(|href| path(href.as_str()) == page_path)
         .unwrap_or_else(|| LocalHref::parse(page_path).unwrap_or_else(|_| page.clone()))
+}
+
+impl Command {
+    /// Why this command breaks the contract, if it does: a `keyless` ref anywhere but the
+    /// `modal` ref of a global `modal` command (D95: one table-level ref cannot name a per-row
+    /// owner).
+    #[must_use]
+    pub fn problem(&self) -> Option<String> {
+        let placed = self.scope == CommandScope::Global && self.kind == CommandKind::Modal;
+        (!placed && self.modal.as_ref().is_some_and(FormRef::is_keyless)).then(|| {
+            format!(
+                "command `{}`: `keyless` is only for the modal ref of a global command (D95)",
+                self.key.escape_debug()
+            )
+        })
+    }
+}
+
+impl Serialize for Command {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if let Some(problem) = self.problem() {
+            return Err(serde::ser::Error::custom(problem));
+        }
+        Command::serialize(self, serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for Command {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let command = Command::deserialize(deserializer)?;
+        match command.problem() {
+            Some(problem) => Err(serde::de::Error::custom(problem)),
+            None => Ok(command),
+        }
+    }
 }

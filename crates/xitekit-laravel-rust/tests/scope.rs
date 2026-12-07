@@ -117,6 +117,17 @@ fn table() -> Table {
         ))
 }
 
+/// D95: every call of a keyless create form re-authorizes the owner in its endpoint (404),
+/// then the create ability (403).
+async fn notes_owner(request: &Request) -> laravel::Result<&'static Invoice> {
+    let scope = TeamInvoices::of(request);
+    let owner = xitekit_laravel_rust::reach_param(request, "invoice", &scope).await?;
+    if request.header("X-Actor") == Some("r") {
+        return Err(laravel::abort_with(403, "Forbidden"));
+    }
+    Ok(*owner.record())
+}
+
 fn form() -> Form {
     Form::new("invoices", "/_xk/form/invoices")
         .field(Field::text("name"))
@@ -350,6 +361,45 @@ fn routes(route: &mut Router) {
             let resolve = xitekit_laravel_rust::resolve_create_request(&mut request).await?;
             assert!(resolve.key.is_none());
             Ok(Json(xitekit_core::ResolveResponse::empty()))
+        },
+    );
+    // D95: a create-only form under an owner named in the endpoint, opened keyless from the
+    // owner's detail page: owner through the scope (404), then the create ability (403), then
+    // the load without a record (any `key` is 404).
+    route.post(
+        "/_xk/form/invoice-notes/{invoice}",
+        async |request: Request| -> laravel::Result<StatusCode> {
+            notes_owner(&request).await?;
+            Ok(StatusCode::CREATED)
+        },
+    );
+    route.get(
+        "/_xk/form/invoice-notes/{invoice}/options/{name}",
+        async |Params((_invoice, name)): Params<(String, String)>,
+               request: Request|
+               -> laravel::Result<Json<xitekit_core::OptionsResponse>> {
+            let owner = notes_owner(&request).await?;
+            let form = Form::new("invoice-notes", "/_xk/form/invoice-notes")
+                .field(Field::async_select("brand_id", "brand_id"));
+            let (_field, query) = xitekit_laravel_rust::field_options(&request, &form, &name)?;
+            xitekit_laravel_rust::options_answer(&TeamBrands { team: owner.team }, &query).await
+        },
+    );
+    route.get(
+        "/_xk/form/invoice-notes/{invoice}",
+        async |request: Request| -> laravel::Result<Answer> {
+            let scope = TeamInvoices::of(&request);
+            let owner = xitekit_laravel_rust::reach_param(&request, "invoice", &scope).await?;
+            if request.header("X-Actor") == Some("r") {
+                return Err(laravel::abort_with(403, "Forbidden"));
+            }
+            let _ = xitekit_laravel_rust::form_load(&request, &xitekit_core::NoRecords).await?;
+            let form = Form::new(
+                "invoice-notes",
+                format!("/_xk/form/invoice-notes/{}", owner.record().id),
+            )
+            .field(Field::text("note"));
+            Ok(xitekit_laravel_rust::form_answer(&form))
         },
     );
     route.post(
@@ -829,6 +879,59 @@ async fn resolves_and_field_options_reach_only_the_actors_record_d94() {
             .assert_status(200);
     }
 }
+#[laravel::test]
+async fn keyless_create_forms_reach_their_owner_and_load_no_record_d95() {
+    let app = app();
+    let load = |path: String, actor: &'static str| {
+        app.get(path)
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .header("X-Actor", actor)
+    };
+    load("/api/_xk/form/invoice-notes/1".into(), "a")
+        .await
+        .assert_status(200)
+        .assert_see("invoice-notes");
+    let (denied, unknown) =
+        denied_and_unknown(|id| load(format!("/api/_xk/form/invoice-notes/{id}"), "a")).await;
+    assert_denied_as_unknown(&denied, &unknown, 404);
+    load("/api/_xk/form/invoice-notes/1".into(), "r")
+        .await
+        .assert_status(403);
+    // A stray key never opens a record: the endpoint is create-only.
+    load("/api/_xk/form/invoice-notes/1?key=1".into(), "a")
+        .await
+        .assert_status(404);
+
+    // The save and the options re-authorize the owner on every call.
+    let save = |id: i64, actor: &'static str| {
+        app.post(format!("/api/_xk/form/invoice-notes/{id}"))
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .header("X-Actor", actor)
+            .json(json!({"values": {"note": "x"}}))
+    };
+    save(1, "a").await.assert_status(201);
+    save(1, "r").await.assert_status(403);
+    let (denied, unknown) = denied_and_unknown(|id| save(id, "a")).await;
+    assert_denied_as_unknown(&denied, &unknown, 404);
+    load("/api/_xk/form/invoice-notes/1/options/brand_id".into(), "a")
+        .await
+        .assert_status(200)
+        .assert_see("Acme");
+    load("/api/_xk/form/invoice-notes/1/options/brand_id".into(), "r")
+        .await
+        .assert_status(403);
+    let (denied, unknown) = denied_and_unknown(|id| {
+        load(
+            format!("/api/_xk/form/invoice-notes/{id}/options/brand_id"),
+            "a",
+        )
+    })
+    .await;
+    assert_denied_as_unknown(&denied, &unknown, 404);
+}
+
 #[laravel::test]
 async fn row_buttons_and_reveals_reach_only_the_actors_rows() {
     let app = app();

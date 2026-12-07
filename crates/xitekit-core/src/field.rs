@@ -644,6 +644,16 @@ impl Field {
         if let Some(problem) = self.type_problem() {
             return Some(format!("field {:?}: {problem}", self.name));
         }
+        if [&self.create, &self.edit]
+            .into_iter()
+            .filter_map(|form_ref| form_ref.as_ref()?.as_ref())
+            .any(FormRef::is_keyless)
+        {
+            return Some(format!(
+                "field {:?}: `keyless` is only for the modal ref of a global command (D95)",
+                self.name
+            ));
+        }
         if self.field_type != FieldType::AsyncSelect && self.child_refs().next().is_some() {
             return Some(format!(
                 "field {:?}: `fillFrom` and `parent` are only for the create / edit refs of an \

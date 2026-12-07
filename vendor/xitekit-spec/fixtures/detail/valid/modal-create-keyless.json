@@ -1,0 +1,25 @@
+{
+  "$v": 1,
+  "buttons": [
+    {
+      "icon": "i-heroicons-user-plus",
+      "key": "invite",
+      "kind": "modal",
+      "modal": {
+        "endpoint": "/_xk/form/admin.invitations.form/7",
+        "form": "admin.invitations.form",
+        "keyless": true
+      },
+      "scope": "global",
+      "title": "Invite member"
+    }
+  ],
+  "endpoint": "/_xk/organizations/7",
+  "id": "admin.organizations.show",
+  "kind": "detail",
+  "model": {
+    "key": 7
+  },
+  "sections": [],
+  "title": "Acme Ltd"
+}

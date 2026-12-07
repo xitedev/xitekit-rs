@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.16/schema/form.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.17/schema/form.schema.json",
   "title": "Form",
   "description": "Form schema (§4, §8.6, §8.15). `model` is optional: without it the form creates or submits a standalone payload (auth, profile, filters). Auth and profile pages are ordinary `kind: \"form\"` forms with an optional `preset` (`auth.*`, `profile.*`); there is no separate auth kind. Values for fields the schema does not contain are ignored on fill and save (allowlist, §6a.6).",
   "type": "object",
@@ -637,7 +637,7 @@
     },
     "loadRequest": {
       "title": "FormLoadRequest",
-      "description": "Query parameters of the modal load `GET {endpoint}?key=&fill[...]` (D59), as the server decodes them. `key`: the record to edit (a row key, a detail page's `model.key`); absent for a form that creates. `fill`: prefill values from `formRef.fill` (D58 encoding), filtered by the server's fill allowlist (§6a.6) and never written to masked or read-only fields. The server loads the record through the actor's scope (404 outside it, 403 without the form's ability) and answers 200 with a bare `form.schema.json` (with `model` when `key` was given), 403/404 with an empty body or `errorBody`, 429 with `Retry-After`. An unknown `key` is 404; an unknown fill name is ignored.",
+      "description": "Query parameters of the modal load `GET {endpoint}?key=&fill[...]` (D59), as the server decodes them. `key`: the record to edit (a row key, a detail page's `model.key`); absent for a form that creates (a global command, or a `keyless` ref, D95). `fill`: prefill values from `formRef.fill` (D58 encoding), filtered by the server's fill allowlist (§6a.6) and never written to masked or read-only fields. The server loads the record through the actor's scope (404 outside it, 403 without the form's ability) and answers 200 with a bare `form.schema.json` (with `model` when `key` was given), 403/404 with an empty body or `errorBody`, 429 with `Retry-After`. An unknown `key` is 404; an unknown fill name is ignored.",
       "type": "object",
       "properties": {
         "key": {

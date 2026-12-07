@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.16/schema/common.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.17/schema/common.schema.json",
   "title": "Common",
   "description": "Container for shared definitions referenced by the other schemas. Validate against a `$defs` entry, not the root.",
   "$defs": {
@@ -373,7 +373,7 @@
     },
     "formRef": {
       "title": "FormRef",
-      "description": "Reference to a form opened by a `modal` command (D59), with an optional presentation override. The client loads the form with a plain JSON `GET` of its endpoint: `endpoint` when present, otherwise `/_xk/form/` + `encodeURIComponent(form)` (D25, the path of every fixture). The query carries `key` (the row key of a row command, `model.key` of a detail page; none for a global command, which creates) and `fill[<name>]` for each entry of `fill` (`form.schema.json#/$defs/loadRequest`). The answer is a bare form (`form.schema.json`), never an Inertia page. On the `create` and `edit` refs of a form field it may also carry `fillFrom` and the `parent` handle of a child form (D73).",
+      "description": "Reference to a form opened by a `modal` command (D59), with an optional presentation override. The client loads the form with a plain JSON `GET` of its endpoint: `endpoint` when present, otherwise `/_xk/form/` + `encodeURIComponent(form)` (D25, the path of every fixture). The query carries `key` (the row key of a row command, `model.key` of a detail page; none for a global command, which creates; none either for a detail-page command whose ref has `keyless`, D95) and `fill[<name>]` for each entry of `fill` (`form.schema.json#/$defs/loadRequest`). The answer is a bare form (`form.schema.json`), never an Inertia page. On the `create` and `edit` refs of a form field it may also carry `fillFrom` and the `parent` handle of a child form (D73).",
       "type": "object",
       "required": [
         "form"
@@ -429,6 +429,10 @@
         "parent": {
           "description": "D73: handle for the child form opened from this ref, issued by the server that built the opening form (`#/$defs/parentHandle`). Only on the `create` and `edit` refs of an `async_select` field (`check:schema`). Sent in the `X-Xitekit-Parent` header on every call to the child form's endpoints; never in a query or body.",
           "$ref": "#/$defs/parentHandle"
+        },
+        "keyless": {
+          "description": "D95: load the form with no `key` (the form creates). Only on the `modal` ref of a `scope: \"global\"` command; it matters on a detail page's `buttons`, whose commands otherwise send the page's `model.key`. The owner of an owner-scoped create form travels in `endpoint`, preferably a create-only form endpoint, that the server re-authorizes on every call. `false` is the default. `true` is invalid on row and bulk commands, column refs, `createForm` / `editForm` and form field refs (`check:schema`). Send it only to renderers pinned on 0.6.0-alpha.17 or later.",
+          "type": "boolean"
         }
       },
       "additionalProperties": false
