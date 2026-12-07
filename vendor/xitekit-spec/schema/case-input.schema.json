@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.21/schema/case-input.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.22/schema/case-input.schema.json",
   "title": "CaseInput",
   "description": "Language-neutral DSL `input.json` of a conformance case (§7): the resource, its row scope, and the table, form, dashboard and/or sign-in flow as a backend would declare them, including server-only rules (abilities, masks, per-row policies) that never reach the client. Abilities are plain strings matched against `actor.json` abilities.",
   "type": "object",
@@ -559,6 +559,19 @@
           "items": {
             "$ref": "common.schema.json#/$defs/name"
           }
+        },
+        "source": {
+          "description": "D101: the options of an `async_select` field are the case resource's own rows inside the actor's scope (`scope`), ordered by `resource.key` ascending, each `{value: <key>, label: <this column>}`; `GET {form.endpoint}/options/{name}` answers them all with `hasMore: false` (a case keeps them at 20 or fewer). Without the field's `see` ability, or for a name that is not such a field, the request answers `404`.",
+          "type": "object",
+          "required": [
+            "label"
+          ],
+          "properties": {
+            "label": {
+              "$ref": "common.schema.json#/$defs/name"
+            }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false

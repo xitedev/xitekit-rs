@@ -1,0 +1,54 @@
+{
+  "$v": 1,
+  "form": {
+    "endpoint": "/_xk/form/items.edit",
+    "fields": [
+      {
+        "label": "Name",
+        "name": "name",
+        "required": true,
+        "type": "text",
+        "update": "items.update"
+      },
+      {
+        "label": "Related item",
+        "name": "related_id",
+        "source": {
+          "label": "name"
+        },
+        "type": "async_select",
+        "update": "items.update"
+      },
+      {
+        "label": "Internal reference",
+        "name": "internal_ref_id",
+        "see": "items.internal.view",
+        "source": {
+          "label": "internal_code"
+        },
+        "type": "async_select",
+        "update": "items.update"
+      }
+    ],
+    "id": "items.edit",
+    "mode": "modal",
+    "save": "items.update",
+    "title": "Item"
+  },
+  "resource": {
+    "key": "id",
+    "label": "name",
+    "name": "items",
+    "table": "items",
+    "updatedAt": "updated_at"
+  },
+  "scope": {
+    "bypass": "items.view_any",
+    "where": [
+      {
+        "actor": "team_id",
+        "column": "team_id"
+      }
+    ]
+  }
+}

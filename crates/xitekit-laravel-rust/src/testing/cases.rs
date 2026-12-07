@@ -52,10 +52,13 @@
 //! pointers must exist; a step without `body` follows the empty-or-`{message}` rules by status.
 //! `Location` is compared exactly unless the backend names its own [`CaseBackend::origin`], and
 //! a `validation-error` body's top-level `message` (laravel-rust always adds it) is not compared
-//! when the case has none. Malformed cases (no steps, no actors, ids that differ between the
+//! when the case has none. An `options.schema.json` body's `cursor: null` counts as absent
+//! (D101), and `bodyFile` names the expected body in a file of the case. Malformed cases (no steps, no actors, ids that differ between the
 //! request and the expected steps, a key the runner does not support) panic. Every credential of the actor, the TOTP secret, its recovery codes and
 //! every submitted secret value are leak values of every step; the case's `leaks` add their
-//! values on their `steps`.
+//! values on their `steps`. Leak values are matched as text (also decoded from JSON, HTML and
+//! percent encoding); the spec linter's extra digits-only match of reformatted numbers is not
+//! ported yet.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -195,9 +198,23 @@ pub struct CaseActor {
     /// Abilities.
     #[serde(default)]
     pub abilities: Vec<String>,
+    /// Attributes the case's scope reads (`team_id`).
+    #[serde(default)]
+    pub attributes: BTreeMap<String, Value>,
 }
 
 impl CaseActor {
+    /// The actor value a scope condition names (`where[].actor`): `id`, or a key of
+    /// `attributes`.
+    #[must_use]
+    pub fn attribute(&self, name: &str) -> Option<&Value> {
+        if name == "id" {
+            Some(&self.id)
+        } else {
+            self.attributes.get(name)
+        }
+    }
+
     /// Every secret value of the actor: never in an answer.
     #[must_use]
     pub fn secrets(&self) -> Vec<String> {
@@ -545,12 +562,34 @@ fn remove_pointer(value: &mut Value, pointer: &str) -> bool {
 }
 
 fn check_step(
-    backend: &impl CaseBackend,
+    backend: &dyn Checks,
+    dir: &Path,
     step: &Value,
     expected: &Value,
     response: &TestResponse,
 ) -> Vec<String> {
     let id = expected["id"].as_str().unwrap_or_default();
+    for key in expected
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(key, _)| key)
+    {
+        assert!(
+            [
+                "id", "status", "location", "headers", "schema", "body", "bodyFile", "ignore",
+                "has"
+            ]
+            .contains(&key.as_str()),
+            "{id}: the runner does not support `{key}`"
+        );
+    }
+    // `bodyFile`: the expected body in a file of the case directory.
+    let body_file = expected
+        .get("bodyFile")
+        .and_then(Value::as_str)
+        .map(|file| read(&dir.join(file)));
+    let expected_body = expected.get("body").or(body_file.as_ref());
     let mut problems = Vec::new();
     let status = response.status().as_u16();
     let want = expected["status"].as_u64().unwrap_or_default();
@@ -586,23 +625,9 @@ fn check_step(
             ));
         }
     }
-    for key in expected
-        .as_object()
-        .into_iter()
-        .flatten()
-        .map(|(key, _)| key)
-    {
-        assert!(
-            [
-                "id", "status", "location", "headers", "schema", "body", "ignore", "has"
-            ]
-            .contains(&key.as_str()),
-            "{id}: the runner does not support `{key}`"
-        );
-    }
     let schema = expected["schema"].as_str();
     let has = expected.get("has").and_then(Value::as_array);
-    if schema.is_none() && expected.get("body").is_none() && has.is_none() {
+    if schema.is_none() && expected_body.is_none() && has.is_none() {
         problems.extend(bare_body_problem(id, status, &response.text()));
         return problems;
     }
@@ -623,41 +648,70 @@ fn check_step(
             problems.push(format!("{id}: {pointer} is missing"));
         }
     }
-    if let Some(body) = expected.get("body") {
-        if schema == Some("auth.schema.json#/$defs/response") {
-            if actual.get("redirect") != body.get("redirect") {
-                problems.push(format!(
-                    "{id}: redirect {}, expected {}",
-                    actual["redirect"], body["redirect"]
-                ));
-            }
-        } else {
-            let mut actual = actual.clone();
-            let mut body = body.clone();
-            for pointer in expected
-                .get("ignore")
-                .and_then(Value::as_array)
+    if let Some(body) = expected_body {
+        let ignore: Vec<&str> = expected
+            .get("ignore")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect();
+        problems.extend(
+            body_problems(schema, body, &actual, &ignore)
                 .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-            {
-                if !remove_pointer(&mut actual, pointer) {
-                    problems.push(format!("{id}: {pointer} is missing"));
-                }
-                remove_pointer(&mut body, pointer);
-            }
-            // Laravel's 422 also carries `message` (the first error), which
-            // `validation-error.schema.json` allows; it is not compared when the case has none.
-            if schema == Some("validation-error.schema.json")
-                && body.get("message").is_none()
-                && let Some(map) = actual.as_object_mut()
-            {
-                map.remove("message");
-            }
-            if actual != body {
-                problems.push(format!("{id}: body {actual}, expected {body}"));
-            }
+                .map(|problem| format!("{id}: {problem}")),
+        );
+    }
+    problems
+}
+
+/// How an answer's body differs from the expected `body`: the whole body after `ignore`
+/// pointers (each must exist), with the runner's leniencies: an
+/// `auth.schema.json#/$defs/response` compares only `redirect`; a `validation-error` body's
+/// `message` is not compared when the case has none; an `options.schema.json` body's `cursor:
+/// null` counts as absent unless the case names a cursor (D101).
+fn body_problems(
+    schema: Option<&str>,
+    body: &Value,
+    actual: &Value,
+    ignore: &[&str],
+) -> Vec<String> {
+    if schema == Some("auth.schema.json#/$defs/response") {
+        return if actual.get("redirect") == body.get("redirect") {
+            Vec::new()
+        } else {
+            vec![format!(
+                "redirect {}, expected {}",
+                actual["redirect"], body["redirect"]
+            )]
+        };
+    }
+    let mut problems = Vec::new();
+    let mut actual = actual.clone();
+    let mut body = body.clone();
+    for pointer in ignore {
+        if !remove_pointer(&mut actual, pointer) {
+            problems.push(format!("{pointer} is missing"));
         }
+        remove_pointer(&mut body, pointer);
+    }
+    // Laravel's 422 also carries `message` (the first error), which
+    // `validation-error.schema.json` allows; it is not compared when the case has none.
+    if schema == Some("validation-error.schema.json")
+        && body.get("message").is_none()
+        && let Some(map) = actual.as_object_mut()
+    {
+        map.remove("message");
+    }
+    if schema == Some("options.schema.json")
+        && body.get("cursor").is_none()
+        && let Some(map) = actual.as_object_mut()
+        && map.get("cursor").is_some_and(Value::is_null)
+    {
+        map.remove("cursor");
+    }
+    if actual != body {
+        problems.push(format!("body {actual}, expected {body}"));
     }
     problems
 }
@@ -677,22 +731,52 @@ pub async fn run_auth_case(backend: &impl CaseBackend, dir: impl AsRef<Path>) {
     assert!(problems.is_empty(), "{}:\n{}", case.id, problems.join("\n"));
 }
 
-async fn run_actor(backend: &impl CaseBackend, case: &AuthCase, actor: &CaseActor) -> Vec<String> {
-    let expected = read(
-        &case
-            .dir
-            .join(format!("expected.{}.protocol.json", actor.name_in_case)),
-    )["steps"]
+/// Answer checks a backend provides: schema validation and its own origin.
+trait Checks {
+    fn validate(&self, schema: &str, body: &Value) -> Result<(), String>;
+    fn origin(&self) -> Option<&str>;
+}
+
+struct AuthChecks<'a, B>(&'a B);
+
+impl<B: CaseBackend> Checks for AuthChecks<'_, B> {
+    fn validate(&self, schema: &str, body: &Value) -> Result<(), String> {
+        self.0.validate(schema, body)
+    }
+
+    fn origin(&self) -> Option<&str> {
+        self.0.origin()
+    }
+}
+
+struct ResourceChecks<'a, B>(&'a B);
+
+impl<B: ResourceCaseBackend> Checks for ResourceChecks<'_, B> {
+    fn validate(&self, schema: &str, body: &Value) -> Result<(), String> {
+        self.0.validate(schema, body)
+    }
+
+    fn origin(&self) -> Option<&str> {
+        self.0.origin()
+    }
+}
+
+fn expected_steps(id: &str, dir: &Path, actor: &str, steps: &[Value]) -> Vec<Value> {
+    let expected = read(&dir.join(format!("expected.{actor}.protocol.json")))["steps"]
         .as_array()
         .cloned()
         .unwrap_or_default();
-    let request_ids: Vec<&Value> = case.steps.iter().map(|step| &step["id"]).collect();
+    let request_ids: Vec<&Value> = steps.iter().map(|step| &step["id"]).collect();
     let expected_ids: Vec<&Value> = expected.iter().map(|step| &step["id"]).collect();
     assert_eq!(
         request_ids, expected_ids,
-        "{}: the request and expected steps differ",
-        case.id
+        "{id}: the request and expected steps differ"
     );
+    expected
+}
+
+async fn run_actor(backend: &impl CaseBackend, case: &AuthCase, actor: &CaseActor) -> Vec<String> {
+    let expected = expected_steps(&case.id, &case.dir, &actor.name_in_case, &case.steps);
     let app = backend.application(case);
     let clock = case.clock();
     app.travel_to(clock);
@@ -706,81 +790,406 @@ async fn run_actor(backend: &impl CaseBackend, case: &AuthCase, actor: &CaseActo
         }
         app.travel_to(clock);
     }
-    let mut always = actor.secrets();
-    let leaks: Vec<(Option<Vec<String>>, Vec<String>)> = case.case["leaks"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|leak| {
-            leak["actors"]
-                .as_array()
-                .is_none_or(|actors| actors.iter().any(|name| name == &actor.name_in_case))
-        })
-        .map(|leak| {
-            let steps = leak["steps"].as_array().map(|steps| {
-                steps
-                    .iter()
+    let replay = Replay {
+        checks: &AuthChecks(backend),
+        dir: &case.dir,
+        case_id: &case.id,
+        case: &case.case,
+        steps: &case.steps,
+        expected: &expected,
+        clock,
+    };
+    replay.run(&app, actor, jar).await
+}
+
+/// One actor's run of a case's steps against a started application.
+struct Replay<'a> {
+    checks: &'a dyn Checks,
+    dir: &'a Path,
+    case_id: &'a str,
+    case: &'a Value,
+    steps: &'a [Value],
+    expected: &'a [Value],
+    clock: Timestamp,
+}
+
+impl Replay<'_> {
+    async fn run(&self, app: &Application, actor: &CaseActor, mut jar: Jar) -> Vec<String> {
+        let mut always = actor.secrets();
+        let leaks: Vec<(Option<Vec<String>>, Vec<String>)> = self.case["leaks"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|leak| {
+                leak["actors"]
+                    .as_array()
+                    .is_none_or(|actors| actors.iter().any(|name| name == &actor.name_in_case))
+            })
+            .map(|leak| {
+                let steps = leak["steps"].as_array().map(|steps| {
+                    steps
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_owned)
+                        .collect()
+                });
+                let values = leak["values"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
                     .filter_map(Value::as_str)
                     .map(str::to_owned)
-                    .collect()
-            });
-            let values = leak["values"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-                .map(str::to_owned)
-                .collect();
-            (steps, values)
-        })
-        .collect();
-    let mut problems = Vec::new();
-    let mut last_at = 0;
-    for step in &case.steps {
-        let id = step["id"].as_str().unwrap_or_default();
-        let Some(expected) = expected.iter().find(|expected| expected["id"] == id) else {
-            problems.push(format!("{id}: no expected answer"));
-            continue;
-        };
-        if let Some(at) = step["at"].as_i64() {
-            assert!(at >= last_at, "{}: {id} goes back in time", case.id);
-            last_at = at;
-            let time = clock
-                .checked_add(laravel::time::SignedDuration::from_secs(at))
-                .expect("a step time");
-            app.travel_to(time);
-        }
-        if step["restart"] == true {
-            jar.restart();
-        }
-        if let Some(body) = step.get("body") {
-            submitted_secrets(body, &mut always);
-        }
-        let response = build(&app, step, &jar).await;
-        jar.take(&response);
-        problems.extend(check_step(backend, step, expected, &response));
-        let mut needles: Vec<&str> = always.iter().map(String::as_str).collect();
-        for (steps, values) in &leaks {
-            if steps
-                .as_ref()
-                .is_none_or(|steps| steps.iter().any(|step| step == id))
-            {
-                needles.extend(values.iter().map(String::as_str));
+                    .collect();
+                (steps, values)
+            })
+            .collect();
+        let mut problems = Vec::new();
+        let mut last_at = 0;
+        for step in self.steps {
+            let id = step["id"].as_str().unwrap_or_default();
+            let Some(expected) = self.expected.iter().find(|expected| expected["id"] == id) else {
+                problems.push(format!("{id}: no expected answer"));
+                continue;
+            };
+            if let Some(at) = step["at"].as_i64() {
+                assert!(at >= last_at, "{}: {id} goes back in time", self.case_id);
+                last_at = at;
+                let time = self
+                    .clock
+                    .checked_add(laravel::time::SignedDuration::from_secs(at))
+                    .expect("a step time");
+                app.travel_to(time);
+            }
+            if step["restart"] == true {
+                jar.restart();
+            }
+            if let Some(body) = step.get("body") {
+                submitted_secrets(body, &mut always);
+            }
+            let response = build(app, step, &jar).await;
+            jar.take(&response);
+            problems.extend(check_step(self.checks, self.dir, step, expected, &response));
+            let mut needles: Vec<&str> = always.iter().map(String::as_str).collect();
+            for (steps, values) in &leaks {
+                if steps
+                    .as_ref()
+                    .is_none_or(|steps| steps.iter().any(|step| step == id))
+                {
+                    needles.extend(values.iter().map(String::as_str));
+                }
+            }
+            let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                crate::testing::assert_no_leak(&response, &needles);
+            }));
+            if let Err(panic) = caught {
+                let message = panic
+                    .downcast_ref::<String>()
+                    .cloned()
+                    .or_else(|| panic.downcast_ref::<&str>().map(|text| (*text).to_owned()))
+                    .unwrap_or_default();
+                problems.push(format!("{id}: leak: {message}"));
             }
         }
-        let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            crate::testing::assert_no_leak(&response, &needles);
-        }));
-        if let Err(panic) = caught {
-            let message = panic
-                .downcast_ref::<String>()
-                .cloned()
-                .or_else(|| panic.downcast_ref::<&str>().map(|text| (*text).to_owned()))
-                .unwrap_or_default();
-            problems.push(format!("{id}: leak: {message}"));
+        problems
+    }
+}
+
+/// Where an `async_select` field's options come from in a case (D101): the case resource's
+/// own rows in the actor's scope, ordered by the resource key, labelled by `label`.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct CaseSource {
+    /// The label column.
+    pub label: String,
+}
+
+/// A form field of a case's `input.json` (`case-input.schema.json#/$defs/formField`). Keys the
+/// runner does not model yet are kept in `rest`.
+#[derive(Debug, Clone, Deserialize)]
+#[non_exhaustive]
+pub struct CaseField {
+    /// The field name (a column of the resource).
+    pub name: String,
+    /// The field type (`text`, `async_select` ...).
+    #[serde(rename = "type")]
+    pub field_type: String,
+    /// The label.
+    pub label: Option<String>,
+    /// The ability the actor needs to see the field.
+    pub see: Option<String>,
+    /// The ability the actor needs to change the field.
+    pub update: Option<String>,
+    /// Required.
+    #[serde(default)]
+    pub required: bool,
+    /// The options source of an `async_select` field (D101).
+    pub source: Option<CaseSource>,
+    /// Every other key.
+    #[serde(flatten)]
+    pub rest: BTreeMap<String, Value>,
+}
+
+/// The form of a case's `input.json`.
+#[derive(Debug, Clone, Deserialize)]
+#[non_exhaustive]
+pub struct CaseForm {
+    /// The form id.
+    pub id: String,
+    /// The form endpoint.
+    pub endpoint: String,
+    /// The title.
+    pub title: Option<String>,
+    /// The ability every call of the form needs (D94: `403` before any field lookup).
+    pub save: Option<String>,
+    /// The fields.
+    pub fields: Vec<CaseField>,
+    /// Every other key.
+    #[serde(flatten)]
+    pub rest: BTreeMap<String, Value>,
+}
+
+/// The case resource: one table of `seed.sql`.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
+pub struct CaseResource {
+    /// The resource name.
+    pub name: String,
+    /// The table.
+    pub table: String,
+    /// The key column.
+    pub key: String,
+    /// The label column.
+    pub label: Option<String>,
+    /// The `updated_at` column.
+    pub updated_at: Option<String>,
+    /// Every other key (relations, not modelled yet).
+    #[serde(flatten)]
+    pub rest: BTreeMap<String, Value>,
+}
+
+/// One condition of the case scope: the row's `column` equals the actor's attribute `actor`.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct CaseScopeWhere {
+    /// The row column.
+    pub column: String,
+    /// The actor attribute.
+    pub actor: String,
+}
+
+/// The case scope: rows whose columns equal the actor's attributes, all rows with `bypass`.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct CaseScope {
+    /// The ability that sees every row.
+    pub bypass: Option<String>,
+    /// The conditions, all of them.
+    #[serde(rename = "where", default)]
+    pub conditions: Vec<CaseScopeWhere>,
+}
+
+/// A loaded resource case (a SEC-1 access case that is not about sign-in: options, forms,
+/// tables), replayed by [`run_resource_case`].
+#[derive(Debug, Clone)]
+#[non_exhaustive]
+pub struct ResourceCase {
+    /// The case directory.
+    pub dir: PathBuf,
+    /// `case.json` `id`.
+    pub id: String,
+    /// `case.json`.
+    pub case: Value,
+    /// The actors of `actor.json`, by their name in the case.
+    pub actors: BTreeMap<String, CaseActor>,
+    /// `input.json`.
+    pub input: Value,
+    /// `input.json` `form`, when the case has one.
+    pub form: Option<CaseForm>,
+    /// `input.json` `resource`.
+    pub resource: CaseResource,
+    /// `input.json` `scope`, when the case has one.
+    pub scope: Option<CaseScope>,
+    /// `seed.sql` (SQLite).
+    pub seed: String,
+    /// `request.json` `steps`.
+    pub steps: Vec<Value>,
+}
+
+impl ResourceCase {
+    /// Load the case in `dir`.
+    ///
+    /// # Panics
+    ///
+    /// When a file is missing or malformed, or the case is a sign-in case.
+    #[must_use]
+    #[track_caller]
+    pub fn load(dir: impl AsRef<Path>) -> Self {
+        let dir = dir.as_ref().to_path_buf();
+        let case = read(&dir.join("case.json"));
+        assert_ne!(
+            case["subject"],
+            "auth",
+            "{}: a sign-in case: use run_auth_case",
+            dir.display()
+        );
+        let id = case["id"]
+            .as_str()
+            .filter(|id| !id.is_empty())
+            .unwrap_or_else(|| panic!("{}: case.json has no id", dir.display()))
+            .to_owned();
+        let mut actors: BTreeMap<String, CaseActor> =
+            serde_json::from_value(read(&dir.join("actor.json")))
+                .unwrap_or_else(|error| panic!("{id}: actor.json: {error}"));
+        for (name, actor) in &mut actors {
+            actor.name_in_case.clone_from(name);
+        }
+        let input = read(&dir.join("input.json"));
+        let form = input
+            .get("form")
+            .map(|form| serde_json::from_value(form.clone()))
+            .transpose()
+            .unwrap_or_else(|error| panic!("{id}: input.json form: {error}"));
+        let resource = serde_json::from_value(input["resource"].clone())
+            .unwrap_or_else(|error| panic!("{id}: input.json resource: {error}"));
+        let scope = input
+            .get("scope")
+            .map(|scope| serde_json::from_value(scope.clone()))
+            .transpose()
+            .unwrap_or_else(|error| panic!("{id}: input.json scope: {error}"));
+        let seed = std::fs::read_to_string(dir.join("seed.sql"))
+            .unwrap_or_else(|error| panic!("{id}: seed.sql: {error}"));
+        let steps = read(&dir.join("request.json"))["steps"]
+            .as_array()
+            .cloned()
+            .unwrap_or_else(|| panic!("{id}: request.json has no steps"));
+        assert!(!steps.is_empty(), "{id}: no steps");
+        for step in &steps {
+            assert!(
+                step["id"].as_str().is_some_and(|step| !step.is_empty()),
+                "{id}: a step without id"
+            );
+        }
+        Self {
+            dir,
+            id,
+            case,
+            actors,
+            input,
+            form,
+            resource,
+            scope,
+            seed,
+            steps,
         }
     }
-    problems
+
+    /// The case clock.
+    ///
+    /// # Panics
+    ///
+    /// When `clock` is not an RFC 3339 instant.
+    #[must_use]
+    pub fn clock(&self) -> Timestamp {
+        self.case["clock"]
+            .as_str()
+            .and_then(|clock| clock.parse().ok())
+            .unwrap_or_else(|| panic!("{}: clock is not an instant", self.id))
+    }
+
+    /// The actors the case runs, in `case.json` order.
+    #[must_use]
+    pub fn case_actors(&self) -> Vec<&CaseActor> {
+        self.case["actors"]
+            .as_array()
+            .filter(|names| !names.is_empty())
+            .unwrap_or_else(|| panic!("{}: case.json names no actors", self.id))
+            .iter()
+            .filter_map(Value::as_str)
+            .map(|name| {
+                self.actors
+                    .get(name)
+                    .unwrap_or_else(|| panic!("{}: no actor `{name}`", self.id))
+            })
+            .collect()
+    }
+}
+
+/// The application side of the resource cases: the backend test adapter. It builds the case's
+/// form (its `async_select` fields over the case resource through `source`, D101), table or
+/// page from `input.json` on its own builders, and serves them inside the case scope.
+pub trait ResourceCaseBackend {
+    /// A test application for `case`, with a fresh database holding `case.seed`.
+    fn application(&self, case: &ResourceCase) -> impl Future<Output = Application>;
+
+    /// A session of `actor` (the responses in order, whose cookies the runner keeps). The
+    /// application must then answer as `actor`, with its abilities and attributes.
+    fn sign_in(
+        &self,
+        app: &Application,
+        case: &ResourceCase,
+        actor: &CaseActor,
+    ) -> impl Future<Output = Vec<TestResponse>>;
+
+    /// Validate `body` against `schema` (`options.schema.json` ...) with the spec's schemas at
+    /// the pinned version.
+    ///
+    /// # Errors
+    ///
+    /// The schema errors, as text.
+    fn validate(&self, schema: &str, body: &Value) -> Result<(), String>;
+
+    /// The test server's own origin, as for [`CaseBackend::origin`].
+    fn origin(&self) -> Option<&str> {
+        None
+    }
+}
+
+/// Replay the resource case in `dir` (D101 `access/options-scope` and later SEC-1 cases)
+/// against `backend`, once per actor in a fresh application, and panic with every difference
+/// from `expected.<actor>.protocol.json` and every value the case's `leaks` name for that actor.
+/// A step under `/_xk/` without `headers` is a plain-JSON call with `X-Xitekit: 1`; a step
+/// with `headers` sends exactly those; bodies are compared whole (`ignore` pointers aside).
+///
+/// # Panics
+///
+/// When an answer differs, a leak value comes back, or the case files are broken.
+pub async fn run_resource_case(backend: &impl ResourceCaseBackend, dir: impl AsRef<Path>) {
+    let case = ResourceCase::load(dir);
+    let mut problems = Vec::new();
+    for actor in case.case_actors() {
+        let expected = expected_steps(&case.id, &case.dir, &actor.name_in_case, &case.steps);
+        let app = backend.application(&case).await;
+        let clock = case.clock();
+        app.travel_to(clock);
+        let mut jar = Jar::default();
+        if case.case["session"] != "guest" {
+            for response in backend.sign_in(&app, &case, actor).await {
+                jar.take(&response);
+            }
+            app.travel_to(clock);
+        }
+        let replay = Replay {
+            checks: &ResourceChecks(backend),
+            dir: &case.dir,
+            case_id: &case.id,
+            case: &case.case,
+            steps: &case.steps,
+            expected: &expected,
+            clock,
+        };
+        problems.extend(
+            replay
+                .run(&app, actor, jar)
+                .await
+                .into_iter()
+                .map(|problem| format!("{}: {problem}", actor.name_in_case)),
+        );
+    }
+    assert!(problems.is_empty(), "{}:\n{}", case.id, problems.join("\n"));
 }
 
 #[cfg(test)]
@@ -832,6 +1241,35 @@ mod tests {
             same_origin_path(origin, "http://localhost.evil/x"),
             "http://localhost.evil/x"
         );
+    }
+
+    #[test]
+    fn options_bodies_are_compared_whole() {
+        let body = serde_json::json!({"items": [{"value": 1, "label": "A"}, {"value": 2, "label": "B"}], "hasMore": false});
+        let schema = Some("options.schema.json");
+        let with = |extra: Value| {
+            let mut actual = body.clone();
+            for (key, value) in extra.as_object().unwrap() {
+                actual[key] = value.clone();
+            }
+            body_problems(schema, &body, &actual, &[])
+        };
+        assert!(with(serde_json::json!({"cursor": null})).is_empty());
+        assert!(!with(serde_json::json!({"cursor": "x"})).is_empty());
+        assert!(!with(serde_json::json!({"hasMore": true})).is_empty());
+        let mut extra_key = body.clone();
+        extra_key["items"][0]["description"] = "secret".into();
+        assert!(!body_problems(schema, &body, &extra_key, &[]).is_empty());
+        let mut reordered = body.clone();
+        reordered["items"].as_array_mut().unwrap().reverse();
+        assert!(!body_problems(schema, &body, &reordered, &[]).is_empty());
+        let mut pinned = body.clone();
+        pinned["cursor"] = "20".into();
+        let mut null_cursor = body.clone();
+        null_cursor["cursor"] = Value::Null;
+        assert!(!body_problems(schema, &pinned, &null_cursor, &[]).is_empty());
+        // Elsewhere a `null` cursor is a difference.
+        assert!(!body_problems(None, &body, &null_cursor, &[]).is_empty());
     }
 
     #[test]

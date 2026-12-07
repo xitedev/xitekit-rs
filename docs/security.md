@@ -145,6 +145,8 @@ built for that owner; another owner's media id is a `422` (`tests/spatie_media.r
 
 The application's duties for two-factor: keep the secret encrypted and codes and device tokens hashed; make `accept_step` and `consume_recovery_code` atomic (one conditional update or delete); call `forget_devices` on a password change or reset and on "log out other sessions"; call `TwoFactor::reset_lockout` only after a change that proved the actor (a password change asking for the current password in a session that passed the second factor, a reset through the actor's mailbox) and on an administrator's two-factor reset; route every login through `TwoFactor::sign_in` (the guard signs out what skips it).
 
+Conformance (D101, SEC-1): `access/options-scope` runs through `testing::cases::run_resource_case` (`examples/demo/src/tests_access.rs`): options only from rows in the actor's scope, in key order, whole body compared; a field the actor may not see and an unknown name both `404`; out-of-scope labels and the hidden column's values are leak values. Adapters that drop the scope or the `see` gate fail the case (tests).
+
 Conformance (D91): the seven `access/two-factor-*` cases run through `testing::cases::run_auth_case` (`examples/demo/src/tests_cases.rs`): challenge window and replay, recovery codes once, lifetime, attempt cap, per-actor throttle across challenges, no bypass through a reset or remember-me, settings actions and the enrollment guard; every credential, secret, recovery code and submitted code is a leak value of every answer. `TwoFactor::limits` refuses limits looser than D76. Still review-only (D91): `no-store`, device cookie attributes, concurrent recovery-code use, `Retry-After`, a successful `confirm`/`disable`.
 
 ### Other

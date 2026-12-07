@@ -14,6 +14,8 @@ mod protocol;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_access;
+#[cfg(test)]
 mod tests_cases;
 #[cfg(test)]
 mod tests_two_factor;

@@ -1,0 +1,76 @@
+{
+  "steps": [
+    {
+      "body": {
+        "hasMore": false,
+        "items": [
+          {
+            "label": "Alpha Widget",
+            "value": 1
+          },
+          {
+            "label": "Beta Gadget",
+            "value": 2
+          },
+          {
+            "label": "Gamma Tool",
+            "value": 3
+          },
+          {
+            "label": "Delta Part",
+            "value": 4
+          },
+          {
+            "label": "Epsilon Kit",
+            "value": 5
+          },
+          {
+            "label": "Zeta Set",
+            "value": 6
+          }
+        ]
+      },
+      "id": "related",
+      "schema": "options.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": [
+          {
+            "label": "AC-001",
+            "value": 1
+          },
+          {
+            "label": "AC-002",
+            "value": 2
+          },
+          {
+            "label": "AC-003",
+            "value": 3
+          },
+          {
+            "label": "AC-004",
+            "value": 4
+          },
+          {
+            "label": "AC-005",
+            "value": 5
+          },
+          {
+            "label": "AC-006",
+            "value": 6
+          }
+        ]
+      },
+      "id": "internal",
+      "schema": "options.schema.json",
+      "status": 200
+    },
+    {
+      "id": "unknown",
+      "status": 404
+    }
+  ]
+}
