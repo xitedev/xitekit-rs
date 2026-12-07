@@ -574,7 +574,8 @@ pub fn filter_options<'t>(
         return Err(laravel::abort_with(400, "Bad Request"));
     }
     let filter = table.options_filter(name).ok_or_else(not_found)?;
-    let query = xitekit_core::OptionsRequest::parse(request.uri().query().unwrap_or_default());
+    let query = xitekit_core::OptionsRequest::parse(request.uri().query().unwrap_or_default())
+        .without_key();
     Ok((filter, query))
 }
 
@@ -583,7 +584,9 @@ pub fn filter_options<'t>(
 /// `name` that is not the options of a field the actor is sent
 /// ([`xitekit_core::Form::options_field`]). Answer with [`options_answer`] through the field's
 /// [`OptionsScope`](xitekit_core::OptionsScope), the scope that also labels its value
-/// ([`selected`]). The values of the fields it depends on (`dependsOn`) come as
+/// ([`selected`]). For a form that cannot edit a record: `key` is ignored (D94 item 5); an edit
+/// form reads its options with [`field_options_request`]. The values of the fields it depends
+/// on (`dependsOn`) come as
 /// `values[name]=..` in [`xitekit_core::OptionsRequest::values`]; scope the options by them,
 /// and never trust them beyond that (re-check them on save).
 ///
@@ -599,8 +602,99 @@ pub fn field_options<'f>(
         return Err(laravel::abort_with(400, "Bad Request"));
     }
     let field = form.options_field(name).ok_or_else(not_found)?;
-    let query = xitekit_core::OptionsRequest::parse(request.uri().query().unwrap_or_default());
+    let query = xitekit_core::OptionsRequest::parse(request.uri().query().unwrap_or_default())
+        .without_key();
     Ok((field, query))
+}
+
+/// The request of an `async_select` field's options of an edit form, `GET
+/// {endpoint}/options/{name}?..&key=` (D94), with its record reached through the actor's
+/// `scope` before anything else: `400` without `X-Xitekit: 1` (D24), then `404` for a `key`
+/// that `scope` does not reach or that is no key (repeated, bracketed, empty, `.`, `..`, too
+/// long, with `/` or `\`): never the first page or an empty list. Without `key` the record is
+/// `None` (D70 item 4: authorize against the form, never answer `403` or `404` only because
+/// `key` is absent).
+///
+/// Then the handler checks the form's ability (`403`) for the reached record, and only then
+/// [`FieldOptions::field`] (`404` for a field the actor is not sent, after the ability so an
+/// actor without it cannot enumerate field names). The record may narrow the options (leave out
+/// itself or its descendants, use stored values the actor sees unmasked), never widen them:
+/// every option still comes from the field's
+/// [`OptionsScope`](xitekit_core::OptionsScope). A form that cannot edit a record uses
+/// [`field_options`], which ignores `key`.
+///
+/// ```no_run
+/// use laravel::prelude::*;
+/// use xitekit_core::{Form, NoRecords, OptionsResponse};
+///
+/// async fn options(Params(name): Params<String>, request: Request) -> laravel::Result<Json<OptionsResponse>> {
+///     let scope = NoRecords; // the actor's scope of the resource
+///     let options = xitekit_laravel_rust::field_options_request(&request, &scope).await?;
+///     // check the form's ability for options.record() (403), then:
+///     let form = Form::new("product", "/products"); // as built for this actor and record
+///     let _field = options.field(&form, &name)?;
+///     // answer through the field's OptionsScope, narrowed by options.record()
+///     Ok(Json(OptionsResponse::last([])))
+/// }
+/// ```
+///
+/// # Errors
+///
+/// `400` without the header, `404` as above, and the scope's own error.
+pub async fn field_options_request<S>(
+    request: &Request,
+    scope: &S,
+) -> laravel::Result<FieldOptions<S::Record>>
+where
+    S: xitekit_core::Scope,
+    S::Error: Into<laravel::Error>,
+{
+    if request.header(XITEKIT_HEADER).map(str::trim) != Some("1") {
+        return Err(laravel::abort_with(400, "Bad Request"));
+    }
+    let query = xitekit_core::OptionsRequest::parse(request.uri().query().unwrap_or_default());
+    if query.key_refused() {
+        return Err(not_found());
+    }
+    let record = match &query.key {
+        Some(key) => Some(reach(scope, key).await?),
+        None => None,
+    };
+    Ok(FieldOptions { record, query })
+}
+
+/// A field options request whose record the actor's scope reached ([`field_options_request`]).
+#[derive(Debug, Clone)]
+#[must_use]
+pub struct FieldOptions<R> {
+    record: Option<xitekit_core::Reached<R>>,
+    query: xitekit_core::OptionsRequest,
+}
+
+impl<R> FieldOptions<R> {
+    /// The record the form edits; `None` for a request without `key`.
+    pub fn record(&self) -> Option<&xitekit_core::Reached<R>> {
+        self.record.as_ref()
+    }
+
+    /// The bounded query (`search`, `limit`, `cursor`, `values[name]`, `key`).
+    pub fn query(&self) -> &xitekit_core::OptionsRequest {
+        &self.query
+    }
+
+    /// The `async_select` field `name` of `form` (built for this actor and record), after the
+    /// ability check.
+    ///
+    /// # Errors
+    ///
+    /// `404` for a name that is not the options of a field the actor is sent.
+    pub fn field<'f>(
+        &self,
+        form: &'f xitekit_core::Form,
+        name: &str,
+    ) -> laravel::Result<&'f xitekit_core::Field> {
+        form.options_field(name).ok_or_else(not_found)
+    }
 }
 
 /// The query of a modal form load, `GET {formRef.endpoint}?key=&fill[name]=` (D59,
@@ -770,6 +864,84 @@ pub async fn validate_create_request(
         request,
         xitekit_core::ValidateRequest::read_ignoring_key,
         "The validation request is invalid.",
+    )
+    .await
+}
+
+/// The body of a resolve call, `POST {endpoint}/resolve` (D94,
+/// `form.schema.json#/$defs/resolveRequest`), with its record reached through the actor's
+/// `scope`, read like [`validate_request`]: `400` without `X-Xitekit: 1` (D24), `400`
+/// `{message}` for a body that is not a resolve request, and `404` for a `key` that breaks the
+/// key rule or that `scope` does not reach. A form that cannot edit a record reads its body with
+/// [`resolve_create_request`] instead.
+///
+/// Then check the form's ability (`403`) before any rule runs, build the form for this actor and
+/// record, resolve [`ResolveRequest::changed_field`](xitekit_core::ResolveRequest::changed_field)
+/// over [`values_for_rules`](xitekit_core::ResolveRequest::values_for_rules) (readonly values
+/// from the record; values the actor cannot see from nowhere, so rules that need them keep the
+/// load's outcome; locked values from the stored state for this record), and answer
+/// [`ResolveResponse::for_form`](xitekit_core::ResolveResponse::for_form) as JSON. Never consume
+/// an upload token here (D69).
+///
+/// # Errors
+///
+/// `400` without the header or for a malformed body, `404` as above; the framework's `413` for
+/// an oversized body; the scope's own error.
+pub async fn resolve_request<S>(
+    request: &mut Request,
+    scope: &S,
+) -> laravel::Result<FormResolve<S::Record>>
+where
+    S: xitekit_core::Scope,
+    S::Error: Into<laravel::Error>,
+{
+    let resolve = read_validate(
+        request,
+        xitekit_core::ResolveRequest::read,
+        "The resolve request is invalid.",
+    )
+    .await?;
+    let record = match &resolve.key {
+        Some(key) => Some(reach(scope, key).await?),
+        None => None,
+    };
+    Ok(FormResolve { record, resolve })
+}
+
+/// A resolve call whose record the actor's scope reached ([`resolve_request`]).
+#[derive(Debug, Clone)]
+#[must_use]
+pub struct FormResolve<R> {
+    record: Option<xitekit_core::Reached<R>>,
+    resolve: xitekit_core::ResolveRequest,
+}
+
+impl<R> FormResolve<R> {
+    /// The record the form edits; `None` for a form that creates.
+    pub fn record(&self) -> Option<&xitekit_core::Reached<R>> {
+        self.record.as_ref()
+    }
+
+    /// The request; its `key`, when there is one, is the reached record's.
+    pub fn request(&self) -> &xitekit_core::ResolveRequest {
+        &self.resolve
+    }
+}
+
+/// [`resolve_request`] for a form that cannot edit a record (a create-only form, the `auth.*`
+/// and profile presets): `key` is ignored whatever it holds and nothing is loaded (D94 item 5).
+///
+/// # Errors
+///
+/// `400` without the header or for a malformed body; the framework's `413` for an oversized
+/// body.
+pub async fn resolve_create_request(
+    request: &mut Request,
+) -> laravel::Result<xitekit_core::ResolveRequest> {
+    read_validate(
+        request,
+        xitekit_core::ResolveRequest::read_ignoring_key,
+        "The resolve request is invalid.",
     )
     .await
 }

@@ -5,8 +5,8 @@ Rust backend for xitekit: table and form builder for Laravel for Rust and Inerti
 Status: pre-alpha. The crates are not stable and are not published (`publish = false`); use them
 as git dependencies pinned to a commit.
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.6.0-alpha.15`, pinned in
-  [`spec.lock`](spec.lock) to commit `3022088` on the spec's `main` (decisions D35–D93).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.6.0-alpha.16`, pinned in
+  [`spec.lock`](spec.lock) to commit `6baaae6` on the spec's `main` (decisions D35–D94).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -586,6 +586,16 @@ an empty list sent empty. Read them with `query.value(name)`, `query.list(name)`
 `query.has_invalid_values()` or a value is invalid for its field, and check them again on
 save.
 
+On an edit form the renderer adds the record (D94): `key=` after `search`, `limit` and `cursor`.
+Read such a request with `field_options_request(&request, &scope).await?`: `400` without the
+header, then the record through the actor's scope (`404` outside it, unknown, or a `key` that
+is no key: empty, `.`, `..`, too long, with `/` or `\`, repeated or bracketed; never the first
+page or an empty list), then check the form's ability (`403`), then `options.field(&form,
+&name)?` (`404` for a field the actor is not sent, after the ability). The record may narrow the
+options (leave out itself and its descendants, or use stored values the actor sees unmasked),
+never widen them, and never depend on a stored value the actor cannot see. `field_options`
+(create-only forms) and `filter_options` ignore `key`.
+
 ### Model options (XIT-162)
 
 `options::ModelOptions` (feature `model-options`, with a laravel-rust database driver) is an
@@ -1134,6 +1144,17 @@ Live validation (`POST {endpoint}/validate`, D70) reads its body with
 not write: answer `ValidateResponse::valid()`), `values_for_rules(&form, &stored)` replaces the
 values of fields the actor cannot change with the stored ones, and
 `ValidateResponse::for_field` keeps only the field's errors.
+
+Dependent fields (`POST {endpoint}/resolve`, D94) read their body with
+`xitekit_laravel_rust::resolve_request(&mut request, &scope)` in the same order (`404` for a
+`key` that is not a key or that the scope does not reach, then the ability, `403`), or with
+`resolve_create_request` for a form that cannot edit a record (`key` ignored). Then
+`ResolveRequest::changed_field(&form)` (`None`: answer `ResolveResponse::empty()`),
+`values_for_rules(&form, &stored)` (sent values of editable fields, stored values of `readonly`
+ones, and nothing for a field the actor cannot see, so a rule that needs one keeps the outcome
+the load sent), and `ResolveResponse::for_form(&form, changed, values)`, which drops patches of
+fields the actor cannot see. Locked values (D66) come from the stored state for the record;
+`/resolve` never consumes an upload token.
 
 A `tags` field over [spatie-laravel-tags](https://github.com/spatie/laravel-tags-rust) (adapter
 feature `spatie-tags`) goes through `spatie::tags::TagsField`, one namespace in one locale:

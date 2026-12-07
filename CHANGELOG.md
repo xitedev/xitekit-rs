@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Added: spec 0.6.0-alpha.16, D94 record of resolve and options calls (XIT-200, RS-29)
+
+- Repinned to spec `0.6.0-alpha.16` (`6baaae6`); `SPEC_VERSION` follows.
+- `OptionsRequest::key`, `key_refused`, `without_key`: one valid `key=` (a repeated, bracketed
+  or malformed one is refused, also past the pair cap).
+- `ResolveRequest` (`read`, `read_ignoring_key`, `changed_field`, `values_for_rules`) and
+  `ResolveResponse` (`empty`, `for_form`).
+- Adapter: `field_options_request` + `FieldOptions` (record, then ability, then field),
+  `resolve_request` + `FormResolve`, `resolve_create_request`; `filter_options` and
+  `field_options` now drop `key`.
+
 ### Changed: spec 0.6.0-alpha.15, D93 page-table reorder in the default order (XIT-193, RS-28)
 
 - Repinned to spec `0.6.0-alpha.15` (`3022088`); `SPEC_VERSION` follows.

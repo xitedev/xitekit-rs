@@ -45,9 +45,17 @@ pub struct OptionsRequest {
     /// and [`OptionsRequest::flag`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub values: Option<BTreeMap<String, serde_json::Value>>,
+    /// The record of the edit form whose field asks (D94, `key=`); `None` without one. Read
+    /// it through the actor's scope before computing options (the adapter's
+    /// `field_options_request`); a filter has no record and ignores it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<crate::common::Key>,
     /// Dependency names whose value was invalid (D58: answer empty items).
     #[serde(skip)]
     invalid: BTreeSet<String>,
+    /// A `key` was sent but is no key (D94 item 2: the same `404` as an unknown record).
+    #[serde(skip)]
+    key_refused: bool,
 }
 
 impl OptionsRequest {
@@ -78,7 +86,9 @@ impl OptionsRequest {
             limit: None,
             cursor: None,
             values: None,
+            key: None,
             invalid: BTreeSet::new(),
+            key_refused: false,
         };
         for (name, value) in crate::query::split_query(query).take(crate::query::MAX_QUERY_PAIRS) {
             match name.as_str() {
@@ -153,7 +163,36 @@ impl OptionsRequest {
                 }
             }
         }
+        // D94: one `key`, a valid key, looked for in every pair (a key past the pair cap is
+        // still a key); a repeated, bracketed or malformed one is refused (404).
+        let mut keys = crate::query::split_query(query)
+            .filter(|(name, _)| name == "key" || name.starts_with("key["));
+        match (keys.next(), keys.next()) {
+            (None, _) => {}
+            (Some((name, value)), None) if name == "key" => {
+                request.key = crate::common::Key::from_url(&value);
+                request.key_refused = request.key.is_none();
+            }
+            _ => request.key_refused = true,
+        }
         request
+    }
+
+    /// The request without its `key`, for a filter's options or a form that cannot edit a
+    /// record: they have no record and ignore it (D94 items 1 and 5).
+    #[must_use]
+    pub fn without_key(mut self) -> Self {
+        self.key = None;
+        self.key_refused = false;
+        self
+    }
+
+    /// Whether a `key` was sent that is no key: repeated, bracketed (`key[..]`), empty, `.`,
+    /// `..`, longer than 191 characters or with `/` or `\\` (D94 item 2). Answer it as an
+    /// unknown record (`404`) on a form field's options; a filter ignores it.
+    #[must_use]
+    pub fn key_refused(&self) -> bool {
+        self.key_refused
     }
 
     /// Whether a dependency value was invalid (a control character, more than 255 characters,

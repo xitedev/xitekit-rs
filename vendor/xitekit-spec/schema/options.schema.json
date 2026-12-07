@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.15/schema/options.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.16/schema/options.schema.json",
   "title": "OptionsResponse",
   "description": "Response of `GET {endpoint}/options/{name}` (exactly `endpoint + \"/options/\" + encodeURIComponent(String(name))`; the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`; D25) for async filters and fields. Items are already scoped and authorized for the actor.",
   "type": "object",
@@ -50,6 +50,10 @@
         "values": {
           "description": "Values of the fields the requesting `async_select` field names in `dependsOn`, as the server decodes them from the query string (D58): `values[<name>]=<v>` for a single value, `values[<name>][]=<v>` once per item for a list, a boolean as `1` or `0` (D32), a safe integer in decimal, `null`, an absent value and an empty list as `values[<name>]=` (empty). Object values (money, phone, translatable, ranges) are not sent. The client sends every `dependsOn` name and no other; the server ignores names the field does not depend on, treats a missing name as empty, validates and scopes each value as it would the field's value, and answers an invalid or out-of-scope dependency value with an empty `items` list, never 422.",
           "type": "object"
+        },
+        "key": {
+          "description": "The form's `model.key` on an options request of an `async_select` field of an edit form (D94), written after `search`, `limit` and `cursor` as `key=` + `encodeURIComponent(String(key))`; never sent for filter options, and ignored there. The server loads the record through the actor's scope before computing options (`404` for an unknown, out-of-scope or malformed key, the one exception to the leniency above); the record may narrow the options, never widen them. Send it only to peers on 0.6.0-alpha.16 or later.",
+          "$ref": "common.schema.json#/$defs/key"
         }
       },
       "additionalProperties": false

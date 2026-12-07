@@ -307,10 +307,33 @@ fn routes(route: &mut Router) {
         async |Params(name): Params<String>,
                request: Request|
                -> laravel::Result<Json<xitekit_core::OptionsResponse>> {
-            let team = TeamInvoices::of(&request).team;
+            let scope = TeamInvoices::of(&request);
+            // D94: the record first (404), then the ability (403), then the field (404).
+            let options = xitekit_laravel_rust::field_options_request(&request, &scope).await?;
             let form = form();
-            let (_field, query) = xitekit_laravel_rust::field_options(&request, &form, &name)?;
-            xitekit_laravel_rust::options_answer(&TeamBrands { team }, &query).await
+            options.field(&form, &name)?;
+            xitekit_laravel_rust::options_answer(&TeamBrands { team: scope.team }, options.query())
+                .await
+        },
+    );
+    route.post(
+        "/_xk/form/invoices/resolve",
+        async |mut request: Request| -> laravel::Result<Json<xitekit_core::ResolveResponse>> {
+            let scope = TeamInvoices::of(&request);
+            let resolve = xitekit_laravel_rust::resolve_request(&mut request, &scope).await?;
+            let form = form();
+            if resolve.request().changed_field(&form).is_none() {
+                return Ok(Json(xitekit_core::ResolveResponse::empty()));
+            }
+            let mut values = serde_json::Map::new();
+            if let Some(invoice) = resolve.record() {
+                values.insert("number".into(), json!(invoice.number));
+            }
+            Ok(Json(xitekit_core::ResolveResponse::for_form(
+                &form,
+                [],
+                values,
+            )))
         },
     );
     route.post(
@@ -642,6 +665,73 @@ async fn modal_loads_and_live_validation_reach_only_the_actors_records() {
         .assert_see("Alpha invoice");
     let (denied, unknown) = denied_and_unknown(validate).await;
     assert_denied_as_unknown(&denied, &unknown, 404);
+}
+
+#[laravel::test]
+async fn resolves_and_field_options_reach_only_the_actors_record_d94() {
+    let app = app();
+    let resolve = |key: Value| {
+        app.post("/api/_xk/form/invoices/resolve")
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .header("X-Actor", "a")
+            .json(json!({"values": {"name": "x"}, "changed": "name", "key": key}))
+    };
+    resolve(json!(1))
+        .await
+        .assert_status(200)
+        .assert_exact_json(json!({"fields": [], "values": {"number": "A-0001"}}));
+    let (denied, unknown) = denied_and_unknown(|id| resolve(json!(id))).await;
+    assert_denied_as_unknown(&denied, &unknown, 404);
+    for bad in [
+        json!(null),
+        json!(".."),
+        json!({"id": 1}),
+        json!(9_007_199_254_740_992_u64),
+    ] {
+        resolve(bad).await.assert_status(404);
+    }
+    app.post("/api/_xk/form/invoices/resolve")
+        .header("Accept", "application/json")
+        .header("X-Xitekit", "1")
+        .header("X-Actor", "a")
+        .json(json!({"values": {}, "changed": "name"}))
+        .await
+        .assert_status(200)
+        .assert_exact_json(json!({"fields": [], "values": {}}));
+
+    let options = |query: String| {
+        app.get(format!("/api/_xk/form/invoices/options/brand_id?{query}"))
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .header("X-Actor", "a")
+    };
+    options("search=&key=1".into())
+        .await
+        .assert_status(200)
+        .assert_see("Acme");
+    options(String::new()).await.assert_status(200);
+    let (denied, unknown) = denied_and_unknown(|id| options(format!("key={id}"))).await;
+    assert_denied_as_unknown(&denied, &unknown, 404);
+    for bad in [
+        "key=",
+        "key=..",
+        "key=a%2Fb",
+        "key=1&key=1",
+        "key[]=1",
+        "key[0]=1",
+    ] {
+        options(bad.into()).await.assert_status(404);
+    }
+    // The field is checked after the record (and the ability), so an unknown field of a
+    // reached record is 404, and of another team's record the same 404.
+    options("key=1".into()).await.assert_status(200);
+    app.get("/api/_xk/form/invoices/options/nope?key=1")
+        .header("Accept", "application/json")
+        .header("X-Xitekit", "1")
+        .header("X-Actor", "a")
+        .await
+        .assert_status(404);
 }
 
 #[laravel::test]

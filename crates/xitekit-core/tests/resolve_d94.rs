@@ -1,0 +1,123 @@
+//! D94 (spec 0.6.0-alpha.16): the record of `/resolve` and of field options requests.
+
+use serde_json::{Map, Value, json};
+use xitekit_core::{
+    Field, Form, Key, Mask, OptionsRequest, ResolveRequest, ResolveResponse, ValidateRefusal,
+};
+
+fn map(value: Value) -> Map<String, Value> {
+    value.as_object().unwrap().clone()
+}
+
+fn form() -> Form {
+    let mut sensitive = Field::text("note");
+    sensitive.sensitive = Some(true);
+    Form::new("products", "/products")
+        .field(Field::text("name"))
+        .field(Field::text("sku").readonly_unless(false))
+        .field(Field::text("phone").masked(Mask::phone(4)))
+        .field(Field::password("secret"))
+        .field(Field::text("cost").visible_if(false))
+        .field(sensitive)
+}
+
+#[test]
+fn options_read_one_valid_key_and_refuse_the_rest() {
+    let request = OptionsRequest::parse("search=a&limit=5&key=12&values[brand]=3");
+    assert_eq!(request.key, Some(Key::from(12)));
+    assert!(!request.key_refused());
+    assert_eq!(OptionsRequest::parse("key=a-1").key, Some(Key::from("a-1")));
+    assert!(!OptionsRequest::parse("search=a").key_refused());
+    for bad in [
+        "key=",
+        "key=.",
+        "key=..",
+        "key=a%2Fb",
+        "key=a%5Cb",
+        "key=1&key=1",
+        "key=1&key=2",
+        "key[]=1",
+        "key[0]=1&key=1",
+    ] {
+        let request = OptionsRequest::parse(bad);
+        assert!(request.key_refused(), "{bad}");
+        assert_eq!(request.key, None, "{bad}");
+    }
+    let long = format!("key={}", "a".repeat(192));
+    assert!(OptionsRequest::parse(&long).key_refused());
+    // A key past the pair cap is still a key.
+    let late = format!("{}key=..", "x=1&".repeat(1001));
+    assert!(OptionsRequest::parse(&late).key_refused());
+    // Filters have no record.
+    let filter = OptionsRequest::parse("key=..").without_key();
+    assert!(!filter.key_refused());
+    assert_eq!(filter.key, None);
+}
+
+#[test]
+fn resolve_reads_the_key_as_validate_does() {
+    let request =
+        ResolveRequest::read(br#"{"values": {"name": "x"}, "changed": "name", "key": 7}"#).unwrap();
+    assert_eq!(request.key, Some(Key::from(7)));
+    for bad in [
+        &br#"{"values": {}, "changed": "name", "key": null}"#[..],
+        br#"{"values": {}, "changed": "name", "key": ".."}"#,
+        br#"{"values": {}, "changed": "name", "key": {"id": 1}}"#,
+        br#"{"values": {}, "changed": "name", "key": 9007199254740992}"#,
+    ] {
+        assert_eq!(
+            ResolveRequest::read(bad),
+            Err(ValidateRefusal::UnknownRecord)
+        );
+        assert!(ResolveRequest::read_ignoring_key(bad).is_ok());
+    }
+    assert_eq!(
+        ResolveRequest::read(br#"{"values": {}, "changed": "a b"}"#),
+        Err(ValidateRefusal::Malformed)
+    );
+}
+
+#[test]
+fn resolve_rules_never_see_values_the_actor_cannot_see() {
+    let form = form();
+    let request = ResolveRequest::new(
+        map(json!({
+            "name": "sent", "sku": "sent", "phone": "sent", "secret": "sent",
+            "cost": "sent", "note": "sent", "extra": "sent"
+        })),
+        "name",
+    );
+    let stored = map(json!({
+        "name": "stored", "sku": "stored", "phone": "+380501112233", "secret": "hash",
+        "cost": 10, "note": "stored"
+    }));
+    assert_eq!(
+        Value::Object(request.values_for_rules(&form, &stored)),
+        json!({"name": "sent", "sku": "stored"})
+    );
+    assert_eq!(
+        request.changed_field(&form).map(|f| f.name.as_str()),
+        Some("name")
+    );
+    for unchangeable in ["sku", "phone", "cost", "nope"] {
+        let request = ResolveRequest::new(Map::new(), unchangeable);
+        assert!(request.changed_field(&form).is_none(), "{unchangeable}");
+    }
+}
+
+#[test]
+fn resolve_answers_patch_only_fields_the_actor_sees() {
+    let form = form();
+    let answer = ResolveResponse::for_form(
+        &form,
+        ["sku", "nope"],
+        map(json!({
+            "name": "n", "sku": "s", "phone": "p", "secret": "x", "cost": 1, "note": "y",
+            "nope": 1
+        })),
+    );
+    let json = serde_json::to_value(&answer).unwrap();
+    assert_eq!(json["values"], json!({"name": "n", "sku": "s"}));
+    assert_eq!(json["fields"].as_array().unwrap().len(), 1);
+    assert_eq!(json["fields"][0]["name"], "sku");
+}
