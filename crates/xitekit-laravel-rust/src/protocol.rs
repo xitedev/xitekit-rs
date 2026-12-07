@@ -188,7 +188,7 @@ pub fn run_id(request: &Request, table: &Table, run_id: &str) -> laravel::Result
 ///     let scope = NoRecords; // the actor's scope of the resource
 ///     let reveal = xitekit_laravel_rust::reveal_request(&mut request, &table, &scope).await?;
 ///     // check the right (403), read the value from reveal.row()
-///     let phone = Phone { number: "+380501234567".into(), country: "UA".into() };
+///     let phone = Phone { number: "+380501234567".into(), country: Some("UA".into()) };
 ///     reveal
 ///         .answer(1, "items", "2026-12-04T12:00:00Z", phone, async |entry| {
 ///             // write `entry` to the audit log

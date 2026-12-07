@@ -1,0 +1,14 @@
+{
+  "fields": [
+    {
+      "name": "mobile",
+      "type": "phone"
+    }
+  ],
+  "values": {
+    "mobile": {
+      "country": null,
+      "number": "+80012345678"
+    }
+  }
+}

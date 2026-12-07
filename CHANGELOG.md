@@ -2,6 +2,35 @@
 
 ## [Unreleased]
 
+### Spec 0.7.0-alpha.2, D114 (XIT-229)
+
+- Repinned to spec `0.7.0-alpha.2` (`509603b`); `SPEC_VERSION` follows.
+- **Breaking (Rust API):** `Phone::country` is `Option<String>` (`None` = `country: null`, a
+  non-geographic number). Struct literals need `Some(..)`; `Phone::new(number, country)` and
+  `Phone::non_geographic(number)` build values.
+- **Breaking (behaviour), checked `Phone`:** serializing and reading a `Phone` now fail unless
+  it has the `phone.schema.json` shape (canonical E.164, `^[A-Z]{2}$`, `country` present) and
+  pairs its country with its calling code. A stored lax value (spaces, a lowercase region) or a
+  +800 number stored with a guessed region now fails the whole table, reveal or diff response:
+  migrate such rows (non-geographic numbers to `country: None`).
+- **Breaking (behaviour), phone accounts:** a stored `PhoneNumber` that is not canonical E.164
+  with a region, or that is non-geographic, no longer reads; a pending code request cached
+  before the upgrade with such a number fails until it expires.
+- **Added:** `Field::non_geographic()` (`nonGeographic: true`, phone fields only),
+  `Field::accepts_non_geographic()`, `Field::phone_value_problem(&value)` (`non_geographic` for
+  a submitted value the field refuses: answer a `422` under the field),
+  `Field::sendable_phone_value(value)` (`null` for a stored value the field no longer takes), `is_non_geographic(number)`,
+  `NON_GEOGRAPHIC_CALLING_CODES`, `Phone::{is_non_geographic, problem}`,
+  `Form::is_profile_preset()`, `ResolveResponse::problem()`.
+- **Checks:** an `auth.*` or `profile.*` form never sets `nonGeographic`; a form value or a
+  resolve patch of a phone field without the option never carries a regionless number
+  (`phoneValueProblems`), written and read; `ResolveResponse::for_form` sends such a patch as
+  `null`.
+- **Phone accounts:** `PhoneNumber::parse` refuses non-geographic numbers (the usual `422` under
+  `phone`); a non-geographic number takes the unknown number's path (no code, no budget), and
+  the sender is never called for one.
+- The spec's phone parse vectors still do not run here (no libphonenumber).
+
 ### Spec 0.7.0-alpha.1, D113 (XIT-226)
 
 - Repinned to spec `0.7.0-alpha.1` (`ebb633a`); `SPEC_VERSION` follows. Additive on the

@@ -441,6 +441,9 @@ pub struct Field {
     /// `phone`: regions offered in the picker.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub countries: Option<Vec<String>>,
+    /// `phone`: accept non-geographic numbers, sent with `country: null` (D114).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub non_geographic: Option<bool>,
     /// `rich_text`: toolbar item names.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub toolbar: Option<Vec<String>>,
@@ -787,6 +790,9 @@ impl Field {
                 return Some(problem);
             }
         }
+        if self.non_geographic.is_some() && self.field_type != FieldType::Phone {
+            return Some("`nonGeographic` is only on `phone` fields (D114)".into());
+        }
         let region =
             |code: &String| code.len() == 2 && code.bytes().all(|b| b.is_ascii_uppercase());
         if let Some(country) = self.country.as_ref().filter(|code| !region(code)) {
@@ -984,6 +990,7 @@ impl Field {
             lazy: None,
             country: None,
             countries: None,
+            non_geographic: None,
             toolbar: None,
             min_height: None,
             initial_edit_type: None,
@@ -1440,6 +1447,68 @@ impl Field {
     pub fn country(mut self, country: impl Into<String>) -> Self {
         self.country = Some(country.into());
         self
+    }
+
+    /// `phone`: accept non-geographic numbers (+800, +808, +870, +878, +881, +882, +883, +888,
+    /// +979), sent as [`Phone::non_geographic`](crate::Phone::non_geographic) with
+    /// `country: null` (D114). Never on an `auth.*` or `profile.*` form: a phone account needs a
+    /// number with a region. Such a number is no SMS or call destination unless the application
+    /// has its own sender policy for these codes (+979 is premium-rate). Set it only once every
+    /// renderer you serve is on spec 0.7.0-alpha.2 or later.
+    #[must_use]
+    pub fn non_geographic(mut self) -> Self {
+        self.non_geographic = Some(true);
+        self
+    }
+
+    /// Whether the field accepts non-geographic numbers (`nonGeographic: true`, D114).
+    #[must_use]
+    pub fn accepts_non_geographic(&self) -> bool {
+        self.field_type == FieldType::Phone && self.non_geographic == Some(true)
+    }
+
+    /// D114 item 2: `Some("non_geographic")` when `value` (a submitted or stored value of this
+    /// `phone` field) holds a non-geographic number although the field does not accept one, so
+    /// a save handler refuses it like typed input (a `422` under the field). Lists are read item
+    /// by item. A stored value that fails here is sent as `null`
+    /// ([`Field::sendable_phone_value`]).
+    #[must_use]
+    pub fn phone_value_problem(&self, value: &serde_json::Value) -> Option<&'static str> {
+        self.stray_non_geographic(value).then_some("non_geographic")
+    }
+
+    /// D114 item 2: `value` as this field may send it: `null` when it holds a non-geographic
+    /// number the field does not accept (the option was dropped while stored values remain),
+    /// else `value` unchanged.
+    #[must_use]
+    pub fn sendable_phone_value(&self, value: serde_json::Value) -> serde_json::Value {
+        if self.stray_non_geographic(&value) {
+            serde_json::Value::Null
+        } else {
+            value
+        }
+    }
+
+    /// D114: a value of this `phone` field holds a non-geographic number (`country: null`, or a
+    /// non-geographic calling code) although the field does not accept one. Lists are read
+    /// item by item.
+    pub(crate) fn stray_non_geographic(&self, value: &serde_json::Value) -> bool {
+        if self.field_type != FieldType::Phone || self.accepts_non_geographic() {
+            return false;
+        }
+        let stray = |value: &serde_json::Value| {
+            value.as_object().is_some_and(|phone| {
+                phone.get("country").is_some_and(serde_json::Value::is_null)
+                    || phone
+                        .get("number")
+                        .and_then(serde_json::Value::as_str)
+                        .is_some_and(crate::is_non_geographic)
+            })
+        };
+        match value {
+            serde_json::Value::Array(items) => items.iter().any(stray),
+            other => stray(other),
+        }
     }
 
     /// `phone`: regions offered in the picker.

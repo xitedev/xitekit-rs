@@ -9,7 +9,7 @@ Related repositories: [xitekit-spec](https://github.com/xitedev/xitekit-spec), [
 | Pin | Value |
 | --- | --- |
 | Last code merge | `2c0f165` — D108 chart value axis (XIT-211, #62) |
-| Pinned spec | `0.7.0-alpha.1` at `ebb633a` (`spec.lock`, D35–D113) |
+| Pinned spec | `0.7.0-alpha.2` at `509603b` (`spec.lock`, D35–D114) |
 | Toolchain | Edition 2024, MSRV 1.99, laravel-rust 0.2 |
 
 Done: RS-1 to RS-39 (see the task index; each row names its `XIT-NNN`). Earlier repins:
@@ -109,6 +109,7 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-38 | Repin 0.6.0-alpha.32 and D111 `access/phone-enumeration`: phone pairs and `effects.sms` in the auth case runner, `AuthFlow::otp_limits`, `FakeOtpSender::codes`, rolling 24-hour daily cap, no all-zero codes, demo adapter | P1 | Spec 0.6.0-alpha.32 | Done (XIT-215 follow-up) |
 | RS-39 | Repin 0.7.0-alpha.0 (breaking, D112): remove `Table::create_form` / `edit_form`; `current_password` and two-factor autocomplete tokens, one-time `dependsOn` sources, tag suggestions, page-row labels | P1 | Spec 0.7.0-alpha.0 | Done (XIT-224) |
 | RS-40 | Repin 0.7.0-alpha.1 and D113 masks: `Mask::full`, `Mask::partial`, `Mask::apply` / `cell` / `fits`, the narrower phone mask, mask vectors, shape checks on masked cells and form values | P1 | Spec 0.7.0-alpha.1 | Done (XIT-226) |
+| RS-41 | Repin 0.7.0-alpha.2 and D114 non-geographic numbers: `Phone::country` optional, `Field::non_geographic`, stray-value checks on forms and resolve patches, no non-geographic phone accounts or code destinations | P1 | Spec 0.7.0-alpha.2 | Done (XIT-229) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.
 

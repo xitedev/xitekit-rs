@@ -174,7 +174,7 @@ fn reveals_are_checked_both_ways() {
 
     let phone = Phone {
         number: "+380501234567".into(),
-        country: "UA".into(),
+        country: Some("UA".into()),
     };
     let money = Money::new(Decimal::new(1250, 2), Currency::UAH).unwrap();
     for value in [

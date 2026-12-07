@@ -179,6 +179,323 @@
       },
       "note": "International networks: no region",
       "op": "parse"
+    },
+    {
+      "expected": {
+        "international": "+800 1234 5678",
+        "national": "1234 5678",
+        "uri": "tel:+80012345678",
+        "value": {
+          "country": null,
+          "number": "+80012345678"
+        }
+      },
+      "input": {
+        "country": "UA",
+        "nonGeographic": true,
+        "text": "+800 1234 5678"
+      },
+      "note": "D114: accepted with nonGeographic, no region",
+      "op": "parse"
+    },
+    {
+      "expected": {
+        "international": "+883 510 012 345 678",
+        "national": "510 012 345 678",
+        "uri": "tel:+883510012345678",
+        "value": {
+          "country": null,
+          "number": "+883510012345678"
+        }
+      },
+      "input": {
+        "nonGeographic": true,
+        "text": "+883 5100 1234 5678"
+      },
+      "note": "D114: international networks",
+      "op": "parse"
+    },
+    {
+      "expected": {
+        "international": "+979 1 2345 6789",
+        "national": "1 2345 6789",
+        "uri": "tel:+979123456789",
+        "value": {
+          "country": null,
+          "number": "+979123456789"
+        }
+      },
+      "input": {
+        "nonGeographic": true,
+        "text": "+979 1 2345 6789"
+      },
+      "note": "D114: international premium rate",
+      "op": "parse"
+    },
+    {
+      "error": "invalid_number",
+      "input": {
+        "nonGeographic": true,
+        "text": "+870 12345678"
+      },
+      "note": "D114: not a valid number of its calling code",
+      "op": "parse"
+    },
+    {
+      "expected": {
+        "international": "+380 50 123 4567",
+        "national": "050 123 4567",
+        "uri": "tel:+380501234567",
+        "value": {
+          "country": "UA",
+          "number": "+380501234567"
+        }
+      },
+      "input": {
+        "country": "UA",
+        "nonGeographic": true,
+        "text": "050 123 4567"
+      },
+      "note": "D114: geographic numbers are unchanged",
+      "op": "parse"
+    },
+    {
+      "error": "non_geographic",
+      "input": {
+        "country": "UA",
+        "nonGeographic": false,
+        "text": "+881612345678"
+      },
+      "note": "D114: an explicit false refuses like the default",
+      "op": "parse"
+    },
+    {
+      "expected": {
+        "international": "+808 1234 5678",
+        "national": "1234 5678",
+        "uri": "tel:+80812345678",
+        "value": {
+          "country": null,
+          "number": "+80812345678"
+        }
+      },
+      "input": {
+        "nonGeographic": true,
+        "text": "+808 1234 5678"
+      },
+      "note": "D114: accepted, no region",
+      "op": "parse"
+    },
+    {
+      "expected": {
+        "international": "+870 301 234 567",
+        "national": "301 234 567",
+        "uri": "tel:+870301234567",
+        "value": {
+          "country": null,
+          "number": "+870301234567"
+        }
+      },
+      "input": {
+        "nonGeographic": true,
+        "text": "+870 301 234 567"
+      },
+      "note": "D114: accepted, no region",
+      "op": "parse"
+    },
+    {
+      "expected": {
+        "international": "+878 10 12345 67890",
+        "national": "10 12345 67890",
+        "uri": "tel:+878101234567890",
+        "value": {
+          "country": null,
+          "number": "+878101234567890"
+        }
+      },
+      "input": {
+        "nonGeographic": true,
+        "text": "+878 10 1234 567890"
+      },
+      "note": "D114: accepted, no region",
+      "op": "parse"
+    },
+    {
+      "expected": {
+        "international": "+881 6 123 45678",
+        "national": "6 123 45678",
+        "uri": "tel:+881612345678",
+        "value": {
+          "country": null,
+          "number": "+881612345678"
+        }
+      },
+      "input": {
+        "nonGeographic": true,
+        "text": "+881 6 1234 5678"
+      },
+      "note": "D114: accepted, no region",
+      "op": "parse"
+    },
+    {
+      "expected": {
+        "international": "+882 34 21234",
+        "national": "34 21234",
+        "uri": "tel:+8823421234",
+        "value": {
+          "country": null,
+          "number": "+8823421234"
+        }
+      },
+      "input": {
+        "nonGeographic": true,
+        "text": "+882 342 1234"
+      },
+      "note": "D114: accepted, no region",
+      "op": "parse"
+    },
+    {
+      "expected": {
+        "international": "+882 16 1234 5678",
+        "national": "16 1234 5678",
+        "uri": "tel:+8821612345678",
+        "value": {
+          "country": null,
+          "number": "+8821612345678"
+        }
+      },
+      "input": {
+        "nonGeographic": true,
+        "text": "+882 16 1234 5678"
+      },
+      "note": "D114: accepted, no region",
+      "op": "parse"
+    },
+    {
+      "expected": {
+        "international": "+883 510 012 345",
+        "national": "510 012 345",
+        "uri": "tel:+883510012345",
+        "value": {
+          "country": null,
+          "number": "+883510012345"
+        }
+      },
+      "input": {
+        "nonGeographic": true,
+        "text": "+883 510 012 345"
+      },
+      "note": "D114: accepted, no region",
+      "op": "parse"
+    },
+    {
+      "expected": {
+        "international": "+888 123 456 78901",
+        "national": "123 456 78901",
+        "uri": "tel:+88812345678901",
+        "value": {
+          "country": null,
+          "number": "+88812345678901"
+        }
+      },
+      "input": {
+        "nonGeographic": true,
+        "text": "+888 1234 5678 901"
+      },
+      "note": "D114: accepted, no region",
+      "op": "parse"
+    },
+    {
+      "error": "invalid_number",
+      "input": {
+        "nonGeographic": true,
+        "text": "+882 1234 567890"
+      },
+      "note": "D114: possible but not valid for its calling code",
+      "op": "parse"
+    },
+    {
+      "error": "invalid_number",
+      "input": {
+        "nonGeographic": true,
+        "text": "+870 123456789"
+      },
+      "note": "D114: possible but not valid for its calling code",
+      "op": "parse"
+    },
+    {
+      "error": "invalid_number",
+      "input": {
+        "nonGeographic": true,
+        "text": "+882 342123456"
+      },
+      "note": "D114: possible but not valid for its calling code",
+      "op": "parse"
+    },
+    {
+      "error": "non_geographic",
+      "input": {
+        "country": "UA",
+        "nonGeographic": false,
+        "text": "00 800 1234 5678"
+      },
+      "note": "D114: refused without the option",
+      "op": "parse"
+    },
+    {
+      "expected": {
+        "international": "+800 1234 5678",
+        "national": "1234 5678",
+        "uri": "tel:+80012345678",
+        "value": {
+          "country": null,
+          "number": "+80012345678"
+        }
+      },
+      "input": {
+        "country": "UA",
+        "nonGeographic": true,
+        "text": "00 800 1234 5678"
+      },
+      "note": "D114: accepted, no region",
+      "op": "parse"
+    },
+    {
+      "error": "invalid_number",
+      "input": {
+        "country": "UA",
+        "nonGeographic": true,
+        "text": "800 1234 5678"
+      },
+      "note": "D114: national input stays in its region; the option does not make it non-geographic",
+      "op": "parse"
+    },
+    {
+      "expected": {
+        "international": "+800 1234 5678",
+        "national": "1234 5678",
+        "uri": "tel:+80012345678",
+        "value": {
+          "country": null,
+          "number": "+80012345678"
+        }
+      },
+      "input": {
+        "country": "US",
+        "nonGeographic": true,
+        "text": "011 800 1234 5678"
+      },
+      "note": "D114: another region's international prefix",
+      "op": "parse"
+    },
+    {
+      "error": "not_a_number",
+      "input": {
+        "nonGeographic": true,
+        "text": "call me"
+      },
+      "note": "D114: the option does not change not_a_number",
+      "op": "parse"
     }
   ]
 }

@@ -1,5 +1,5 @@
 //! Serde types and fluent builders for the [xitekit](https://github.com/xitedev/xitekit-spec)
-//! JSON contract, pinned to spec `0.7.0-alpha.1` at commit `ebb633a` on the spec's `main`
+//! JSON contract, pinned to spec `0.7.0-alpha.2` at commit `509603b` on the spec's `main`
 //! (see `spec.lock`).
 //!
 //! The crate has no web-framework dependency. It covers what a backend needs first:
@@ -155,7 +155,8 @@ pub use menu::{
     UserMenuEntry, UserMenuItem,
 };
 pub use money::{
-    Currency, ISO_4217_EDITION, InvalidMoney, MAX_PRECISION, Money, MoneyErrorKind, Phone,
+    Currency, ISO_4217_EDITION, InvalidMoney, MAX_PRECISION, Money, MoneyErrorKind,
+    NON_GEOGRAPHIC_CALLING_CODES, Phone, is_non_geographic,
 };
 pub use notifications::{
     MAX_MENU_BADGES, NOTIFICATIONS_CHANGED_EVENT, Notification, NotificationsChanged,
@@ -235,4 +236,4 @@ pub use upload::{
 pub use validate::{ValidateRefusal, ValidateRequest, ValidateResponse};
 
 /// Spec version these types implement (`spec.lock`).
-pub const SPEC_VERSION: &str = "0.7.0-alpha.1";
+pub const SPEC_VERSION: &str = "0.7.0-alpha.2";

@@ -184,7 +184,7 @@ fn routes(route: &mut Router) {
                 .map_or(xitekit_core::RevealValue::Null, |(number, country)| {
                     Phone {
                         number: number.into(),
-                        country: country.into(),
+                        country: Some(country.into()),
                     }
                     .into()
                 });
