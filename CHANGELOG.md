@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+### Added: spec 0.6.0-alpha.28, D107 enumeration-safe registration (XIT-209)
+
+- Repinned to spec `0.6.0-alpha.28` (`a163b31`); `SPEC_VERSION` follows.
+- `testing::cases`: `AuthFlow::register` (`RegisterFlow`: page, endpoint, optional `done`);
+  `CaseBackend::table_rows` (default panics) so the auth runner checks `effects.db` (the
+  actor's row after the sign-ups); a pair visit's exact message now covers every error key
+  of its JSON pair (`password` for a refused sign-up) and is read from the JSON pair that
+  sends the same values, so one endpoint may have several pairs.
+- The demo gets sign-up: `GET /register` and `POST /_xk/auth/register` never sign in; an
+  email that has an account changes nothing and answers like a new one
+  (`{redirect: "/login", message: auth.register.sent}` to a JSON client, nothing flashed;
+  `303` to `/login` with a `success` toast to an Inertia visit); a new email becomes a pending
+  sign-up that cannot sign in (the demo sends no mail and has no link page); a differing
+  confirmation is `New password confirmation does not match.` under `password` for every
+  email. It passes the register pairs of `access/account-enumeration`.
+
 ### Added: spec 0.6.0-alpha.27, D106 SEC-1 account-enumeration case (XIT-208, RS-33)
 
 - Repinned to spec `0.6.0-alpha.27` (`896cc42`); `SPEC_VERSION` follows. The palette already

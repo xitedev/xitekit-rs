@@ -38,6 +38,15 @@ impl CaseBackend for Demo {
             assert_eq!(settings.url, SETTINGS_PAGE);
             assert_eq!(settings.endpoint, xitekit_core::auth::PROFILE_TWO_FACTOR);
         }
+        assert!(
+            flow.register.is_some() || case.id != "access/account-enumeration",
+            "the enumeration case declares the sign-up (D107)"
+        );
+        if let Some(register) = &flow.register {
+            assert_eq!(register.url, crate::pages::REGISTER_PAGE);
+            assert_eq!(register.endpoint, xitekit_core::auth::REGISTER);
+            assert!(register.done.as_deref().is_none_or(|done| done == "/login"));
+        }
         if let Some(forgot) = &flow.forgot {
             assert_eq!(forgot.url, crate::pages::FORGOT_PAGE);
             assert_eq!(forgot.endpoint, xitekit_core::auth::FORGOT);
@@ -128,6 +137,33 @@ impl CaseBackend for Demo {
         vec![login, passed]
     }
 
+    /// The provisioned users as rows of `users` (D107 effects).
+    async fn table_rows(&self, app: &Application, table: &str, columns: &[String]) -> Vec<Value> {
+        assert_eq!(table, "users", "the demo keeps only users");
+        let users = app
+            .scope(async || laravel::container::resolve::<DemoUsers>().await)
+            .await
+            .expect("the demo users");
+        users
+            .provisioned_users()
+            .into_iter()
+            .map(|user| {
+                let row = json!({"id": user.id, "name": user.name, "email": user.email});
+                Value::Object(
+                    columns
+                        .iter()
+                        .map(|column| {
+                            let value = row
+                                .get(column)
+                                .unwrap_or_else(|| panic!("no column {column}"));
+                            (column.clone(), value.clone())
+                        })
+                        .collect(),
+                )
+            })
+            .collect()
+    }
+
     /// laravel-rust's `Authenticate` redirects a guest to an absolute same-origin URL.
     fn origin(&self) -> Option<&str> {
         Some("http://localhost")
@@ -185,6 +221,6 @@ async fn two_factor_enrollment_guard_d91() {
 }
 
 #[laravel::test]
-async fn account_enumeration_d106() {
+async fn account_enumeration_d106_d107() {
     run_auth_case(&Demo, case("account-enumeration")).await;
 }

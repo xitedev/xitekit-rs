@@ -73,6 +73,9 @@ const RECORDS: &[Record] = &[
     },
 ];
 
+/// The most pending sign-ups kept at once.
+const MAX_PENDING: usize = 1_000;
+
 /// The user provider for the session guard: two fixed users, password hashes and remember
 /// tokens in memory (lost on restart, which also logs every remembered browser out).
 #[derive(Default)]
@@ -84,6 +87,8 @@ pub struct DemoUsers {
     provisioned: RwLock<Vec<(User, PasswordHash)>>,
     /// Password reset tokens (hashed) of provisioned users.
     reset_tokens: RwLock<Vec<(i64, PasswordHash)>>,
+    /// Pending sign-ups (D107): email and name; no password until the link page sets one.
+    pending: RwLock<Vec<(String, String)>>,
 }
 
 impl DemoUsers {
@@ -163,6 +168,52 @@ impl DemoUsers {
         let before = tokens.len();
         tokens.retain(|(id, hash)| !(*id == user.id && hash == &stored));
         Ok((tokens.len() < before).then_some(user))
+    }
+
+    /// A sign-up (D107): an email that has an account changes nothing (its owner would get a
+    /// notice); a new one becomes, or replaces, a pending sign-up that cannot sign in. The demo
+    /// sends no mail and has no link page, so a pending sign-up never becomes an account here.
+    pub async fn sign_up(&self, name: &str, email: &str) -> laravel::Result<()> {
+        // A fixed demo user's first lookup hashes the demo password once per process; the
+        // timing of sign-ups stays review-only (D107).
+        if self.find_for_login(email).await?.is_some() {
+            return Ok(());
+        }
+        let mut pending = self
+            .pending
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        pending.retain(|(pending, _)| !pending.eq_ignore_ascii_case(email));
+        // Bounded: the oldest pending sign-up goes first (its link would have expired).
+        if pending.len() >= MAX_PENDING {
+            pending.remove(0);
+        }
+        pending.push((email.to_owned(), name.to_owned()));
+        Ok(())
+    }
+
+    /// The pending sign-ups, email and name.
+    #[cfg(test)]
+    pub fn pending(&self) -> Vec<(String, String)> {
+        self.pending
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    /// The users the spec's sign-in cases provisioned, as they stand now.
+    #[cfg(test)]
+    pub fn provisioned_users(&self) -> Vec<User> {
+        let ids: Vec<i64> = self
+            .provisioned
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+            .map(|(user, _)| user.id)
+            .collect();
+        ids.into_iter()
+            .filter_map(|id| self.provisioned(|user| user.id == id))
+            .collect()
     }
 
     async fn dummy_hash(&self) -> laravel::Result<&PasswordHash> {

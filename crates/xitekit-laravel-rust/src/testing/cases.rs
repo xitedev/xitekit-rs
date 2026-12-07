@@ -104,6 +104,19 @@ pub struct ResetFlow {
     pub ends_at: String,
 }
 
+/// The sign-up flow (D107): page, endpoint and the guest page an accepted sign-up ends at.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
+pub struct RegisterFlow {
+    /// The page URL.
+    pub url: String,
+    /// The endpoint.
+    pub endpoint: String,
+    /// The done page (default: the login page).
+    pub done: Option<String>,
+}
+
 fn login() -> String {
     "login".to_owned()
 }
@@ -130,6 +143,8 @@ pub struct AuthFlow {
     pub challenge: Option<FlowPage>,
     /// The forgot-password (reset-link) page and endpoint (D106).
     pub forgot: Option<FlowPage>,
+    /// The sign-up page and endpoint (D107).
+    pub register: Option<RegisterFlow>,
     /// The reset page and endpoint.
     pub reset: Option<ResetFlow>,
     /// The two-factor settings page and endpoint.
@@ -398,6 +413,22 @@ pub trait CaseBackend {
     /// redirects with an absolute same-origin `Location`; `None` compares `Location` exactly.
     fn origin(&self) -> Option<&str> {
         None
+    }
+
+    /// The rows of `table` with exactly `columns`, as [`ResourceCaseBackend::table_rows`], for
+    /// a case whose expected files list `effects.db` (D107: the actor's row after the
+    /// sign-ups). Rows the case does not list by `id` are ignored, so a backend may keep other
+    /// accounts or pending sign-ups there. The default panics: a backend that runs such a case
+    /// reads its own users.
+    fn table_rows(
+        &self,
+        app: &Application,
+        table: &str,
+        columns: &[String],
+    ) -> impl Future<Output = Vec<Value>> {
+        let _ = (app, columns);
+        let table = table.to_owned();
+        async move { panic!("the backend reads no effects (table `{table}`)") }
     }
 }
 
@@ -832,7 +863,90 @@ async fn run_actor(backend: &impl CaseBackend, case: &AuthCase, actor: &CaseActo
         expected: &expected,
         clock,
     };
-    replay.run(&app, actor, jar).await
+    let mut problems = replay.run(&app, actor, jar).await;
+    let effects = read(
+        &case
+            .dir
+            .join(format!("expected.{}.protocol.json", actor.name_in_case)),
+    );
+    match db_effects(&case.id, &effects) {
+        // Accounts the case does not list (another user, a pending sign-up kept in the same
+        // table) are the backend's own: only the listed rows are compared.
+        Some(tables) => problems.extend(
+            tables_problems(&case.id, tables, async |table: &str, columns: &[String]| {
+                let listed: Vec<&Value> = tables[table]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|row| &row["id"])
+                    .collect();
+                backend
+                    .table_rows(&app, table, columns)
+                    .await
+                    .into_iter()
+                    .filter(|row| listed.iter().any(|id| same_value(&row["id"], id)))
+                    .collect()
+            })
+            .await,
+        ),
+        None if case.flow.register.is_some() => problems.push(format!(
+            "{}: a sign-up case lists the actor's row in effects.db (D107)",
+            actor.name_in_case
+        )),
+        None => {}
+    }
+    problems
+}
+
+/// `effects.db` of an expected file, the only effects the runner supports.
+fn db_effects<'a>(
+    case_id: &str,
+    expected: &'a Value,
+) -> Option<&'a serde_json::Map<String, Value>> {
+    let effects = expected.get("effects")?;
+    assert!(
+        effects
+            .as_object()
+            .is_some_and(|effects| effects.len() == 1),
+        "{case_id}: the runner supports only effects.db"
+    );
+    Some(
+        effects["db"]
+            .as_object()
+            .unwrap_or_else(|| panic!("{case_id}: effects without db")),
+    )
+}
+
+/// How the backend's tables differ from `tables` (rows matched by `id`).
+async fn tables_problems(
+    case_id: &str,
+    tables: &serde_json::Map<String, Value>,
+    rows: impl AsyncFn(&str, &[String]) -> Vec<Value>,
+) -> Vec<String> {
+    let mut problems = Vec::new();
+    for (table, listed) in tables {
+        let want: Vec<&serde_json::Map<String, Value>> = listed
+            .as_array()
+            .unwrap_or_else(|| panic!("{case_id}: effects.db.{table} is not a list"))
+            .iter()
+            .map(|row| {
+                row.as_object()
+                    .filter(|row| row.contains_key("id"))
+                    .unwrap_or_else(|| panic!("{case_id}: effects.db.{table}: a row without id"))
+            })
+            .collect();
+        let mut columns: Vec<String> = Vec::new();
+        for row in &want {
+            for column in row.keys() {
+                if !columns.contains(column) {
+                    columns.push(column.clone());
+                }
+            }
+        }
+        let got = rows(table, &columns).await;
+        problems.extend(rows_problems(table, &want, &got));
+    }
+    problems
 }
 
 /// One actor's run of a case's steps against a started application.
@@ -972,15 +1086,63 @@ fn twin_problems(
     }
 }
 
+/// The expected answer of the JSON pair that sends what the Inertia pair before a visit sends
+/// (same endpoint and known values, no `X-Inertia`, itself the known side of a pair): it names
+/// the preset's message for the visits.
+fn preset_answer<'a>(
+    case_id: &str,
+    id: &str,
+    steps: &[Value],
+    expected: &'a [Value],
+    submit: Option<&Value>,
+) -> &'a Value {
+    let known = submit
+        .and_then(|submit| submit.get("sameAs"))
+        .and_then(|twin| steps.iter().find(|step| &step["id"] == twin))
+        .unwrap_or_else(|| panic!("{case_id}: {id}: a twin visit without its twin submit"));
+    steps
+        .iter()
+        .filter(|step| {
+            step["url"] == known["url"]
+                && step["body"] == known["body"]
+                && step.get("sameAs").is_none()
+                && step.pointer("/headers/X-Inertia") != Some(&Value::from("true"))
+                && steps.iter().any(|twin| twin["sameAs"] == step["id"])
+        })
+        .find_map(|step| {
+            expected
+                .iter()
+                .find(|answer| answer["id"] == step["id"])
+                .and_then(|answer| answer.get("body"))
+        })
+        .unwrap_or_else(|| {
+            panic!(
+                "{case_id}: {id}: no JSON pair sends what {} sends, so none names the preset's message",
+                known["id"]
+            )
+        })
+}
+
 /// A pair visit carries exactly the preset's message (D106 item 3), as `json_answer` (the JSON
 /// pair's expected body) names it: `props.errors` `{email}`, or one `success` toast.
 fn pair_message_problems(id: &str, visit: &Answer, json_answer: &Value) -> Vec<String> {
     let Ok(body) = &visit.body else {
         return vec![format!("{id}: the visit is not JSON")];
     };
-    if let Some(error) = json_answer.pointer("/errors/email/0") {
+    if let Some(listed) = json_answer.get("errors").and_then(Value::as_object) {
         let errors = body.pointer("/props/errors");
-        let want = serde_json::json!({ "email": error });
+        assert!(!listed.is_empty(), "{id}: the JSON pair names no error");
+        let want: serde_json::Map<String, Value> = listed
+            .iter()
+            .map(|(key, messages)| {
+                let message = messages
+                    .as_array()
+                    .filter(|messages| messages.len() == 1 && messages[0].is_string())
+                    .unwrap_or_else(|| panic!("{id}: the JSON pair's `{key}` is not one message"));
+                (key.clone(), message[0].clone())
+            })
+            .collect();
+        let want = Value::Object(want);
         return if errors == Some(&want) {
             Vec::new()
         } else {
@@ -1107,8 +1269,7 @@ impl Replay<'_> {
         let submit = step.get("body").is_some();
         let mut problems = twin_problems(id, twin, submit, known, answer);
         if !submit {
-            let endpoint = previous.and_then(|submit| submit["url"].as_str());
-            let json_answer = self.preset_answer(id, endpoint);
+            let json_answer = preset_answer(self.case_id, id, self.steps, self.expected, previous);
             let renamed = answer.renamed(
                 answer.email.as_deref().unwrap_or_default(),
                 known.email.as_deref().unwrap_or_default(),
@@ -1116,30 +1277,6 @@ impl Replay<'_> {
             problems.extend(pair_message_problems(id, &renamed, json_answer));
         }
         problems
-    }
-
-    /// The expected JSON answer of the pair at `endpoint` (no `X-Inertia`), which names the
-    /// preset's message for the Inertia pair's visits.
-    fn preset_answer(&self, id: &str, endpoint: Option<&str>) -> &Value {
-        self.steps
-            .iter()
-            .filter(|step| {
-                step["url"].as_str() == endpoint
-                    && step.get("sameAs").is_some()
-                    && step.pointer("/headers/X-Inertia") != Some(&Value::from("true"))
-            })
-            .find_map(|step| {
-                self.expected
-                    .iter()
-                    .find(|expected| expected["id"] == step["id"])
-                    .and_then(|expected| expected.get("body"))
-            })
-            .unwrap_or_else(|| {
-                panic!(
-                    "{}: {id}: no JSON pair at {endpoint:?} names the preset's message",
-                    self.case_id
-                )
-            })
     }
 
     async fn run(&self, app: &Application, actor: &CaseActor, mut jar: Jar) -> Vec<String> {
@@ -1735,7 +1872,7 @@ async fn effects_problems(
     actor: &str,
 ) -> Vec<String> {
     let expected = read(&case.dir.join(format!("expected.{actor}.protocol.json")));
-    let Some(effects) = expected.get("effects") else {
+    let Some(tables) = db_effects(&case.id, &expected) else {
         return match &case.notifications {
             Some(inbox) => vec![format!(
                 "{}: expected.{actor}.protocol.json lists no effects.db.{} (D104)",
@@ -1744,16 +1881,6 @@ async fn effects_problems(
             None => Vec::new(),
         };
     };
-    assert!(
-        effects
-            .as_object()
-            .is_some_and(|effects| effects.len() == 1),
-        "{}: the runner supports only effects.db",
-        case.id
-    );
-    let tables = effects["db"]
-        .as_object()
-        .unwrap_or_else(|| panic!("{}: effects without db", case.id));
     let mut problems = Vec::new();
     if let Some(inbox) = &case.notifications
         && (tables.len() != 1 || !tables.contains_key(&inbox.table))
@@ -1763,47 +1890,33 @@ async fn effects_problems(
             inbox.table
         ));
     }
-    for (table, rows) in tables {
-        let want: Vec<&serde_json::Map<String, Value>> = rows
-            .as_array()
-            .unwrap_or_else(|| panic!("{}: effects.db.{table} is not a list", case.id))
-            .iter()
-            .map(|row| {
-                row.as_object()
-                    .filter(|row| row.contains_key("id"))
-                    .unwrap_or_else(|| panic!("{}: effects.db.{table}: a row without id", case.id))
-            })
-            .collect();
-        let mut columns: Vec<String> = Vec::new();
-        for row in &want {
-            for column in row.keys() {
-                if !columns.contains(column) {
-                    columns.push(column.clone());
-                }
-            }
-        }
-        let got = backend.table_rows(app, table, &columns).await;
-        problems.extend(rows_problems(table, &want, &got));
-    }
+    problems.extend(
+        tables_problems(&case.id, tables, async |table: &str, columns: &[String]| {
+            backend.table_rows(app, table, columns).await
+        })
+        .await,
+    );
     problems
 }
 
 /// How `got` differs from `want`: rows matched by `id`, each compared on its own listed
 /// columns; a row missing on either side is a difference. A number and its decimal text are
 /// the same value (a text key column reads as text).
+fn same_value(a: &Value, b: &Value) -> bool {
+    a == b
+        || match (a, b) {
+            (Value::Number(number), Value::String(text))
+            | (Value::String(text), Value::Number(number)) => number.to_string() == *text,
+            _ => false,
+        }
+}
+
 fn rows_problems(
     table: &str,
     want: &[&serde_json::Map<String, Value>],
     got: &[Value],
 ) -> Vec<String> {
-    let same = |a: &Value, b: &Value| {
-        a == b
-            || match (a, b) {
-                (Value::Number(number), Value::String(text))
-                | (Value::String(text), Value::Number(number)) => number.to_string() == *text,
-                _ => false,
-            }
-    };
+    let same = same_value;
     let mut problems = Vec::new();
     if want.len() != got.len() {
         problems.push(format!(
@@ -2092,6 +2205,85 @@ mod tests {
                 1
             );
         }
+    }
+
+    #[test]
+    fn a_refused_pair_visit_carries_exactly_its_errors() {
+        let visit = |errors: Value| {
+            submit(
+                200,
+                json!({"component": "Xitekit", "props": {"errors": errors}}),
+                "n@example.net",
+            )
+        };
+        let refused =
+            json!({"errors": {"password": ["New password confirmation does not match."]}});
+        let exact = json!({"password": "New password confirmation does not match."});
+        assert!(pair_message_problems("v", &visit(exact), &refused).is_empty());
+        for errors in [
+            json!({"password": "New password confirmation does not match.", "email": "Taken."}),
+            json!({"email": "New password confirmation does not match."}),
+            json!({}),
+        ] {
+            assert_eq!(
+                pair_message_problems("v", &visit(errors), &refused).len(),
+                1
+            );
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "v: the JSON pair names no error")]
+    fn a_json_pair_without_errors_names_no_message() {
+        let visit = submit(200, json!({"props": {"errors": {}}}), "n@example.net");
+        pair_message_problems("v", &visit, &json!({"errors": {}}));
+    }
+
+    fn sign_up_steps() -> (Vec<Value>, Vec<Value>) {
+        let accepted = json!({"values": {"email": "m@example.com", "name": "N", "password": "p1", "password_confirmation": "p1"}});
+        let refused = json!({"values": {"email": "m@example.com", "name": "N", "password": "p1", "password_confirmation": "p2"}});
+        let unknown = |body: &Value| {
+            let mut body = body.clone();
+            body["values"]["email"] = json!("n@example.net");
+            body
+        };
+        let inertia = json!({"X-Inertia": "true"});
+        let steps = vec![
+            json!({"id": "ok-i", "method": "POST", "url": "/r", "headers": inertia, "body": accepted}),
+            json!({"id": "ok-i-u", "sameAs": "ok-i", "method": "POST", "url": "/r", "headers": inertia, "body": unknown(&accepted)}),
+            json!({"id": "ok", "method": "POST", "url": "/r", "body": accepted}),
+            json!({"id": "ok-u", "sameAs": "ok", "method": "POST", "url": "/r", "body": unknown(&accepted)}),
+            json!({"id": "no-i", "method": "POST", "url": "/r", "headers": inertia, "body": refused}),
+            json!({"id": "no-i-u", "sameAs": "no-i", "method": "POST", "url": "/r", "headers": inertia, "body": unknown(&refused)}),
+            json!({"id": "no", "method": "POST", "url": "/r", "body": refused}),
+            json!({"id": "no-u", "sameAs": "no", "method": "POST", "url": "/r", "body": unknown(&refused)}),
+        ];
+        let expected = vec![
+            json!({"id": "ok", "body": {"message": "Sent."}}),
+            json!({"id": "no", "body": {"errors": {"password": ["Differs."]}}}),
+        ];
+        (steps, expected)
+    }
+
+    #[test]
+    fn a_pair_visit_reads_the_json_pair_that_sends_the_same_values() {
+        let (steps, expected) = sign_up_steps();
+        assert_eq!(
+            preset_answer("c", "v", &steps, &expected, Some(&steps[1]))["message"],
+            json!("Sent.")
+        );
+        assert_eq!(
+            preset_answer("c", "v", &steps, &expected, Some(&steps[5]))["errors"]["password"][0],
+            json!("Differs.")
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "v: no JSON pair sends what")]
+    fn a_pair_visit_without_its_json_pair_names_no_message() {
+        let (mut steps, expected) = sign_up_steps();
+        steps.truncate(6);
+        let _ = preset_answer("c", "v", &steps, &expected, Some(&steps[5]));
     }
 
     fn pair_steps(twin: Value) -> Vec<Value> {

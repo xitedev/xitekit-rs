@@ -219,11 +219,209 @@
       "body": {
         "values": {
           "email": "member@example.com",
+          "name": "New Person",
+          "password": "Join-Pass-7154",
+          "password_confirmation": "Join-Pass-7154"
+        }
+      },
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "register-known-inertia",
+      "method": "POST",
+      "url": "/_xk/auth/register"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "register-known-inertia-visit",
+      "method": "GET",
+      "url": "/login"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "nobody7@example.net",
+          "name": "New Person",
+          "password": "Join-Pass-7154",
+          "password_confirmation": "Join-Pass-7154"
+        }
+      },
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "register-unknown-inertia",
+      "method": "POST",
+      "sameAs": "register-known-inertia",
+      "url": "/_xk/auth/register"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "register-unknown-inertia-visit",
+      "method": "GET",
+      "sameAs": "register-known-inertia-visit",
+      "url": "/login"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "name": "New Person",
+          "password": "Join-Pass-7154",
+          "password_confirmation": "Join-Pass-7154"
+        }
+      },
+      "id": "register-known",
+      "method": "POST",
+      "url": "/_xk/auth/register"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "nobody8@example.net",
+          "name": "New Person",
+          "password": "Join-Pass-7154",
+          "password_confirmation": "Join-Pass-7154"
+        }
+      },
+      "id": "register-unknown",
+      "method": "POST",
+      "sameAs": "register-known",
+      "url": "/_xk/auth/register"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "name": "New Person",
+          "password": "Join-Pass-7154",
+          "password_confirmation": "Join-Pass-7155"
+        }
+      },
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "register-mismatch-known-inertia",
+      "method": "POST",
+      "url": "/_xk/auth/register"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "register-mismatch-known-inertia-visit",
+      "method": "GET",
+      "url": "/register"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "nobody9@example.net",
+          "name": "New Person",
+          "password": "Join-Pass-7154",
+          "password_confirmation": "Join-Pass-7155"
+        }
+      },
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "register-mismatch-unknown-inertia",
+      "method": "POST",
+      "sameAs": "register-mismatch-known-inertia",
+      "url": "/_xk/auth/register"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "register-mismatch-unknown-inertia-visit",
+      "method": "GET",
+      "sameAs": "register-mismatch-known-inertia-visit",
+      "url": "/register"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "name": "New Person",
+          "password": "Join-Pass-7154",
+          "password_confirmation": "Join-Pass-7155"
+        }
+      },
+      "id": "register-mismatch-known",
+      "method": "POST",
+      "url": "/_xk/auth/register"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "nobody10@example.net",
+          "name": "New Person",
+          "password": "Join-Pass-7154",
+          "password_confirmation": "Join-Pass-7155"
+        }
+      },
+      "id": "register-mismatch-unknown",
+      "method": "POST",
+      "sameAs": "register-mismatch-known",
+      "url": "/_xk/auth/register"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-after-register",
+      "method": "GET",
+      "url": "/dashboard"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "member@example.com",
           "password": "Fresh-Pass-6390",
           "remember": false
         }
       },
       "id": "login-attempted-password",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Join-Pass-7154",
+          "remember": false
+        }
+      },
+      "id": "login-signup-password",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "nobody7@example.net",
+          "password": "Join-Pass-7154",
+          "remember": false
+        }
+      },
+      "id": "login-new-account-inertia-signup",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "nobody8@example.net",
+          "password": "Join-Pass-7154",
+          "remember": false
+        }
+      },
+      "id": "login-new-account",
       "method": "POST",
       "url": "/_xk/auth/login"
     },

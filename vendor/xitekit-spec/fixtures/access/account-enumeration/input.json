@@ -16,6 +16,10 @@
       "url": "/login"
     },
     "maxAttempts": 5,
+    "register": {
+      "endpoint": "/_xk/auth/register",
+      "url": "/register"
+    },
     "reset": {
       "endpoint": "/_xk/auth/reset-password",
       "url": "/reset-password"

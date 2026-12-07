@@ -2454,3 +2454,67 @@ async fn an_invalid_reset_input_keeps_the_link() {
         json!({"email": crate::pages::RESET_INVALID})
     );
 }
+
+/// D107: a sign-up never signs in, never touches an existing account (a fixed demo user
+/// included), replaces a pending sign-up of the same email in any letter case, and a signed-in
+/// actor cannot sign up.
+#[laravel::test]
+async fn a_sign_up_never_signs_in_or_changes_an_account() {
+    let app = demo();
+    let sign_up = |email: &str, name: &str| {
+        app.post(xitekit_core::auth::REGISTER)
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .json(json!({"values": {"email": email, "name": name,
+                                    "password": "Join-Pass-7154", "password_confirmation": "Join-Pass-7154"}}))
+    };
+    let users = app
+        .scope(async || laravel::container::resolve::<crate::users::DemoUsers>().await)
+        .await
+        .unwrap();
+
+    let existing = sign_up("admin@example.test", "Someone Else").await;
+    existing.assert_ok();
+    assert_eq!(
+        existing.json()["message"],
+        json!(crate::pages::REGISTER_SENT)
+    );
+    let admin = user(&app, 1).await;
+    assert_eq!(admin.name, "Demo Admin");
+    assert!(users.pending().is_empty());
+
+    let first = sign_up("new@example.net", "First").await;
+    first.assert_ok();
+    sign_up("NEW@example.net", "Second").await.assert_ok();
+    assert_eq!(
+        users.pending(),
+        vec![("NEW@example.net".to_owned(), "Second".to_owned())]
+    );
+    let home = inertia_headers(app.get("/dashboard"))
+        .with_cookies_from(&first)
+        .await;
+    assert_eq!(home.status().as_u16(), 302, "the sign-up signed in");
+    let pending = app
+        .post(xitekit_core::auth::LOGIN)
+        .header("Accept", "application/json")
+        .header("X-Xitekit", "1")
+        .json(json!({"values": {"email": "new@example.net", "password": "Join-Pass-7154"}}))
+        .await;
+    pending.assert_status(422);
+
+    let signed_in = sign_up("other@example.net", "Other")
+        .acting_as(&admin)
+        .await;
+    // `RedirectIfAuthenticated` sends the actor home (D22: `{redirect}` to a JSON client).
+    assert!(
+        signed_in.json().get("message").is_none(),
+        "{}",
+        signed_in.text()
+    );
+    assert!(
+        users
+            .pending()
+            .iter()
+            .all(|(email, _)| email != "other@example.net")
+    );
+}
