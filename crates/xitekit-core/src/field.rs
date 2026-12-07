@@ -572,7 +572,8 @@ impl Field {
     ///   ([`is_attr_name`](crate::is_attr_name)), or an `attrs` value that is not a string,
     ///   number or boolean (`common.schema.json#/$defs/attrs`);
     /// - a `value` attribute on a password input, which would pre-fill it (D20);
-    /// - a fractional `min`, `max` or `step`: the pinned schema has no encoding for it yet;
+    /// - a `min`, `max` or `step` that is not a safe integer or a canonical decimal string (D68),
+    ///   or a `step` that is not positive;
     /// - a masked field without a `mask` or `readonly: true`;
     /// - a `size` outside 1 to 12, or a `dependsOn` entry that is not a name or is listed twice;
     /// - an empty `translatable` list, or one that lists a locale twice;

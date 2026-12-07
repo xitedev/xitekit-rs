@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Repository hygiene (XIT-234)
+
+- `SECURITY.md` (private vulnerability reporting through GitHub, scope, response times) and
+  `CONTRIBUTING.md` (checks, code and commit rules).
+- README status is "alpha, pre-1.0"; "Not covered yet" no longer lists fractional number
+  bounds (D68) or D77 detail blocks (XIT-169), which are done, and `Field::problem`'s rustdoc no
+  longer says fractional bounds have no encoding. The backlog's current state,
+  task workflow (sequential work on `main`) and follow-ups are up to date.
+
 ### CI on self-hosted runners (XIT-233)
 
 - `rust-toolchain.toml` pins the toolchain to 1.99 (the MSRV) for local checks and CI.

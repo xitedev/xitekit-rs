@@ -8,42 +8,42 @@ Related repositories: [xitekit-spec](https://github.com/xitedev/xitekit-spec), [
 
 | Pin | Value |
 | --- | --- |
-| Last code merge | `2c0f165` — D108 chart value axis (XIT-211, #62) |
 | Pinned spec | `0.7.0-alpha.2` at `509603b` (`spec.lock`, D35–D114) |
 | Toolchain | Edition 2024, MSRV 1.99, laravel-rust 0.2 |
 
-Done: RS-1 to RS-39 (see the task index; each row names its `XIT-NNN`). Earlier repins:
+Done: RS-1 to RS-43 (see the task index; each row names its `XIT-NNN`). Earlier repins:
 XIT-086 (D35–D53), XIT-095 (D54–D57), XIT-098 (D58–D59), XIT-111 (D60), XIT-112 (D61–D62),
 XIT-115 (D64), XIT-116 (D66–D67), XIT-117 (D68, breaking), XIT-124 (D69), XIT-141 (D70–D71).
 Since then: secure builder defaults (XIT-154), breadcrumbs (XIT-155), D72–D75 (XIT-156), data
 scoping (XIT-158), `ModelOptions` (XIT-162), two-factor (XIT-171, XIT-173), charts (XIT-166,
 XIT-184, D108 axis XIT-211), detail blocks (XIT-169), D79–D90 (XIT-186, XIT-188), the D91 case
 runner (XIT-190), D92–D96 (XIT-192, XIT-193, XIT-200, XIT-202), D99 (XIT-204), D100 (XIT-206),
-the SEC-1 access cases D101–D106 (XIT-208) and D107 enumeration-safe registration (XIT-209). See
-`CHANGELOG.md`. Re-read `origin/main` and the pinned vendor before starting.
+the SEC-1 access cases D101–D106 (XIT-208), D107 enumeration-safe registration (XIT-209), phone
+accounts D109 and D111 (XIT-215), live lazy stats D110 (XIT-221), the D112 breaking batch
+(XIT-224), D113 masks (XIT-226), D114 non-geographic numbers (XIT-229), CI (XIT-233) and repo
+hygiene (XIT-234). See `CHANGELOG.md`. Re-read `origin/main` and the pinned vendor before starting.
 
 ## How to run a task
 
 1. Take **one** open task from the index. If `Can start` is not "now", wait.
 2. Get a task id before you start. The coordinator issues the next free `XIT-NNN` and records it in the register in [xitedev/tasks](https://github.com/xitedev/tasks) (`REGISTER.md`). **Do not invent an `XIT-NNN`.**
-3. Branch from a fresh `origin/main`: `xit-NNN-short-slug`.
-4. Open a pull request titled `[XIT-NNN] …` (English body: What / Why / How verified / Deferred / Open questions). No private names, no AI trailers. Say "a downstream app", never a private application name.
-5. Review loop: fix, then re-review, until the review is **clean (0 blocker, 0 should)** before asking to merge.
-6. Merge only on the owner's explicit word for that specific merge. Squash unless the owner says otherwise. No tags, no crates.io publish, no reserved package name, without a separate word. When you squash through the API, pass `commit_title` and a non-empty `commit_message` you wrote yourself, then check the resulting commit: GitHub's default squash message adds a `Co-authored-by` trailer for every PR commit author other than the squash commit's author.
-7. Git identity **only in this repository** (never `git config --global`): `user.name=xitedev-cyber`, `user.email=364788883+xitedev-cyber@users.noreply.github.com`.
-8. Commits: small conventional commits. No `Co-Authored-By`, `Made-with`, `Generated-with`, or similar trailers.
-9. Never print environment secrets or access tokens. Toolchain: `export PATH="$HOME/.cargo/bin:$PATH"` when needed. MIT-compatible crates only; commit `Cargo.lock` when it changes.
+3. Work sequentially on a fresh `main` (owner rule since 2026-12-07: no task branches, one task at a time). Name the task in the commit subject, e.g. `feat(core): … (XIT-NNN)`. No private names. Say "a downstream app", never a private application name.
+4. Before pushing: `scripts/check-all.sh` (or the checks of the parts you touched), then an independent review of the diff; fix or decline each finding and record the outcome in the commit body.
+5. Push to `main` once every review finding is fixed or declined with a reason (no blocker left). No tags, no crates.io publish, no reserved package name, without a separate word from the owner. CI runs only when a maintainer starts it ([`ci.md`](ci.md)); never start it per change.
+6. Git identity **only in this repository** (never `git config --global`): `user.name=xitedev-cyber`, `user.email=364788883+xitedev-cyber@users.noreply.github.com`.
+7. Commits: small conventional commits. No `Co-Authored-By`, `Made-with`, `Generated-with`, or similar trailers.
+8. Never print environment secrets or access tokens. Toolchain: `export PATH="$HOME/.cargo/bin:$PATH"` when needed. MIT-compatible crates only; commit `Cargo.lock` when it changes.
 
 ## Security and contract checklist
 
-Walk the whole `git diff origin/main...HEAD` against this list before every hand-off and before every push.
+Walk the whole diff from `origin/main` through this list before every push.
 
-1. **Contract.** Follow the pinned spec (`spec.lock` / `vendor/xitekit-spec`) exactly. After a D35+ repin, follow that new pin. No silent divergence: choices go in the PR body's Open questions. Do not decide spec questions yourself and do not edit the spec repository.
+1. **Contract.** Follow the pinned spec (`spec.lock` / `vendor/xitekit-spec`) exactly. After a D35+ repin, follow that new pin. No silent divergence: choices go in the commit body and `CHANGELOG.md`. Do not decide spec questions yourself and do not edit the spec repository.
 2. **URLs and keys.** `localHref` / `endpoint` / D25 (`encodeURIComponent`) stay enforced. A target that is not same-origin is a failure (today `command_answer` / `save_answer` answer 500), never an open redirect. Row keys stay `common.schema.json#/$defs/key`.
 3. **Secrets.** No password or secret echo in answers, logs, flash, throttle messages, or tests. Password paths are not trimmed (`PASSWORD_VALUES`). Fixture and demo data is synthetic (`example.test`) only.
 4. **Injection.** Typed filter and search values are never interpolated into SQL by the library; the application receives typed values and binds them. Control characters must not reach the application as accepted text values (today: 422 for filter text, cleaned terms for search). Do not weaken that.
 5. **Fail closed.** Serialization and parse of illegal schemas keep failing. Hidden / gated entries stay absent. Do not start answering 200 for a case that is 422 or 4xx unless a merged D35+ rule says so (see RS-6 / INT-b).
-6. **Names.** No private application, company, host, or person names in this public repository or the PR body.
+6. **Names.** No private application, company, host, or person names in this public repository or a commit message.
 7. **Checks.** See [Checks](#checks-every-task). Gitleaks on history and tree; `scripts/check-scrub.sh` green.
 
 ## Checks (every task)
@@ -111,6 +111,7 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-40 | Repin 0.7.0-alpha.1 and D113 masks: `Mask::full`, `Mask::partial`, `Mask::apply` / `cell` / `fits`, the narrower phone mask, mask vectors, shape checks on masked cells and form values | P1 | Spec 0.7.0-alpha.1 | Done (XIT-226) |
 | RS-41 | Repin 0.7.0-alpha.2 and D114 non-geographic numbers: `Phone::country` optional, `Field::non_geographic`, stray-value checks on forms and resolve patches, no non-geographic phone accounts or code destinations | P1 | Spec 0.7.0-alpha.2 | Done (XIT-229) |
 | RS-42 | CI on self-hosted runners, started by hand: toolchain 1.99, pinned actions, `scripts/check-all.sh`, `docs/ci.md` runbook | P1 | — | Done (XIT-233) |
+| RS-43 | Repo hygiene: `SECURITY.md` (GitHub private vulnerability reporting), `CONTRIBUTING.md`, stale README and backlog lines | P1 | — | Done (XIT-234) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.
 
@@ -412,7 +413,7 @@ Follow the process and checklist at the top of this file. Item 3 of the checklis
 
 ## RS-8 — Remaining field and column types
 
-> **Status:** Partly done (XIT-089 rs#11, XIT-092 rs#12); open: `tags` / `text_list` (XIT-111). The brief below is kept as written.
+> **Status:** Done (XIT-089 rs#11, XIT-092 rs#12, `tags` / `text_list` XIT-111 rs#15). The brief below is kept as written.
 
 - **Priority:** P2
 - **Dependencies:** `tags` / `text_list` wait on spec Q18. Reading an unknown type today fails instead of dropping keys — keep that fail-closed rule while adding support.
@@ -1111,8 +1112,8 @@ reset. Nothing product-specific goes into this repository.
 ### Follow-ups (not this task)
 
 - WebAuthn / passkeys, passwordless enrollment (spec open question 27).
-- SEC-1 cases in the spec once the case DSL supports these endpoints (XIT-174).
-- Escalating lockout: RS-20 (XIT-173).
+- SEC-1 cases: done, the spec's `access/two-factor-*` cases run against the demo (XIT-190, RS-26).
+- Escalating lockout: done, RS-20 (XIT-173).
 
 ## RS-20 — Escalating two-factor lockout (XIT-173)
 

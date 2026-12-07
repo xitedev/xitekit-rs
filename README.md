@@ -2,8 +2,9 @@
 
 Rust backend for xitekit: table and form builder for Laravel for Rust and Inertia.
 
-Status: pre-alpha. The crates are not stable and are not published (`publish = false`); use them
-as git dependencies pinned to a commit.
+Status: alpha, pre-1.0. The crates are not stable and are not published (`publish = false`); use
+them as git dependencies pinned to a commit. Security reports: [`SECURITY.md`](SECURITY.md);
+contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 - Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.7.0-alpha.2`, pinned in
   [`spec.lock`](spec.lock) to commit `509603b` on the spec's `main` (decisions D35–D114).
@@ -1762,17 +1763,14 @@ and money amounts allow longer strings (up to 40 characters), so a longer one, s
 
 ### Not covered yet
 
-- Reorder,
-  selection, bulk runs and reveal have request types and parsers ([D34](#reorder-d34),
-  [above](#selection-bulk-actions-and-reveal)), not endpoints: moving, selecting, running and
-  auditing stay the application's. A selection does not remember the filters `all` ran under.
+- Reorder, selection, bulk runs and reveal have request types, parsers and scoped request
+  helpers ([D34](#reorder-d34), [above](#selection-bulk-actions-and-reveal)), not routes or
+  storage: moving rows, storing the selection, running the action and persisting the audit
+  entry stay the application's. A selection does not remember the filters `all` ran under.
 - Uploads (D69): `Uploads` receives, resolves and consumes them; moving a consumed file into
   the application's media storage and detaching the media a save leaves out stay the
   application's, unless it uses spatie-laravel-medialibrary with the `spatie-media` feature
   (`spatie::media::MediaField`, see [`docs/spatie-packages.md`](docs/spatie-packages.md)).
-- Fractional bounds of `text` number inputs (see above).
-- D77 detail blocks (`blocks`, header `status` and `meta`): RS-22. Charts on detail pages go
-  in `widgets` until then.
 - String patterns and lengths the types leave to the schema: color and icon tokens, field
   `rules` items, `autocomplete`, `lockedState.token`, `media.mime`, `clientAction.event`,
   `locale`, the form and table `i18n` namespace token, `can` keys, the notification `channel`,
