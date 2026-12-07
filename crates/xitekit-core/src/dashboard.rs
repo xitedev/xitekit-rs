@@ -50,6 +50,7 @@ use crate::access::{Gate, Gated, Permissions, gate_builders};
 use crate::chart::{
     ChartData, ChartHeight, ChartKind, ChartSource, ChartWidget, ValueFormat, XType, XUnit,
 };
+use crate::command::{Command, CommandKind, CommandScope};
 use crate::common::{Badge, LocalHref, SchemaVersion, is_endpoint};
 use crate::money::{Currency, Money, parse_amount};
 use crate::number::{Figure, SafeInt, figure, int_or_string, parse_canonical_decimal};
@@ -1875,7 +1876,13 @@ pub struct Dashboard {
     pub grid: Option<Grid>,
     /// Widgets in display order; hidden widgets are left out.
     pub widgets: Vec<Widget>,
+    /// Page commands (D100): global `link` or `modal` commands in display order; hidden ones
+    /// are left out, and so is the list when none is left.
+    pub buttons: Vec<Command>,
 }
+
+/// Most page commands on a dashboard (D100).
+pub const MAX_DASHBOARD_BUTTONS: usize = 50;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1891,6 +1898,8 @@ struct DashboardWire {
     #[serde(default)]
     grid: Option<Grid>,
     widgets: Vec<Widget>,
+    #[serde(default)]
+    buttons: Vec<Command>,
 }
 
 impl TryFrom<DashboardWire> for Dashboard {
@@ -1905,8 +1914,9 @@ impl TryFrom<DashboardWire> for Dashboard {
             description: wire.description,
             grid: wire.grid,
             widgets: wire.widgets,
+            buttons: wire.buttons,
         };
-        dashboard.check(dashboard.widgets.iter())?;
+        dashboard.check(dashboard.widgets.iter(), dashboard.buttons.iter())?;
         Ok(dashboard)
     }
 }
@@ -1925,12 +1935,21 @@ struct DashboardOut<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     grid: Option<&'a Grid>,
     widgets: Vec<&'a Widget>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    buttons: Vec<&'a Command>,
 }
 
 impl Serialize for Dashboard {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let sent = sent_widgets(&self.widgets).map_err(S::Error::custom)?;
-        self.check(sent.iter().copied()).map_err(S::Error::custom)?;
+        let mut buttons = Vec::new();
+        for command in &self.buttons {
+            if command.gate().check().map_err(S::Error::custom)? {
+                buttons.push(command);
+            }
+        }
+        self.check(sent.iter().copied(), buttons.iter().copied())
+            .map_err(S::Error::custom)?;
         DashboardOut {
             v: self.v,
             kind: self.kind,
@@ -1939,6 +1958,7 @@ impl Serialize for Dashboard {
             description: self.description.as_ref(),
             grid: self.grid.as_ref(),
             widgets: sent,
+            buttons,
         }
         .serialize(serializer)
     }
@@ -1955,6 +1975,7 @@ impl Dashboard {
             description: None,
             grid: None,
             widgets: Vec::new(),
+            buttons: Vec::new(),
         }
     }
 
@@ -1986,7 +2007,19 @@ impl Dashboard {
         self
     }
 
-    /// Resolve `.can(..)` on widgets and inside embedded tables (columns, commands).
+    /// Add a page command (D100): a global `link` (`Command::link`) or `modal`
+    /// (`Command::global_modal`, D95 `keyless` allowed) shown in the page header. A dashboard has
+    /// no endpoint, so an `action` command fails the render; gate commands with `.can(..)`. The
+    /// list carries no grant: the modal form's endpoint and the link target authorize every
+    /// call themselves.
+    #[must_use]
+    pub fn button(mut self, command: Command) -> Self {
+        self.buttons.push(command);
+        self
+    }
+
+    /// Resolve `.can(..)` on widgets, inside embedded tables (columns, commands) and on page
+    /// commands.
     #[must_use]
     pub fn authorize<P: Permissions + ?Sized>(mut self, permissions: &P) -> Self {
         self.widgets = self
@@ -1994,13 +2027,54 @@ impl Dashboard {
             .into_iter()
             .map(|widget| authorize_widget(widget, permissions))
             .collect();
+        self.buttons = self
+            .buttons
+            .into_iter()
+            .map(|command| command.authorize(permissions))
+            .collect();
         self
     }
 
-    /// The page rules over the widgets that are sent.
-    fn check<'a>(&self, widgets: impl Iterator<Item = &'a Widget>) -> Result<(), InvalidDashboard> {
+    /// The page rules over the widgets and commands that are sent. Every command, sent or
+    /// not, is checked for its own rules and its kind, so a builder mistake fails for every
+    /// actor.
+    fn check<'a>(
+        &self,
+        widgets: impl Iterator<Item = &'a Widget>,
+        buttons: impl Iterator<Item = &'a Command>,
+    ) -> Result<(), InvalidDashboard> {
         check_identifier("dashboard id", &self.id)?;
         check_text("dashboard title", self.title.as_ref())?;
+        for command in &self.buttons {
+            if let Some(problem) = command.problem() {
+                return Err(invalid(problem));
+            }
+            if command.scope != CommandScope::Global
+                || !matches!(command.kind, CommandKind::Link | CommandKind::Modal)
+            {
+                return Err(invalid(format!(
+                    "dashboard command `{}` is a {} {}; a dashboard takes only global link and \
+                     modal commands (D100)",
+                    command.key, command.scope, command.kind
+                )));
+            }
+        }
+        let mut keys = BTreeSet::new();
+        let mut count = 0;
+        for command in buttons {
+            count += 1;
+            if !keys.insert(command.key.as_str()) {
+                return Err(invalid(format!(
+                    "duplicate dashboard command key `{}`",
+                    command.key
+                )));
+            }
+        }
+        if count > MAX_DASHBOARD_BUTTONS {
+            return Err(invalid(format!(
+                "a dashboard has {count} commands, more than {MAX_DASHBOARD_BUTTONS}"
+            )));
+        }
         check_widgets(self.grid, widgets)
     }
 }

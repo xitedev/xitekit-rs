@@ -5,8 +5,8 @@ Rust backend for xitekit: table and form builder for Laravel for Rust and Inerti
 Status: pre-alpha. The crates are not stable and are not published (`publish = false`); use them
 as git dependencies pinned to a commit.
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.6.0-alpha.20`, pinned in
-  [`spec.lock`](spec.lock) to commit `6f7fb92` on the spec's `main` (decisions D35–D99).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.6.0-alpha.21`, pinned in
+  [`spec.lock`](spec.lock) to commit `196f793` on the spec's `main` (decisions D35–D100).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -742,6 +742,15 @@ create ability (`403`), and load with `form_load(&request, &NoRecords)`, so a st
 `404` and never opens a record. Sending `keyless` only to renderers on 0.6.0-alpha.17 or later is
 the application's job (nothing checks the renderer's pin); an older renderer sends the page's
 key, which the create-only endpoint answers `404`.
+
+A dashboard takes page commands too (D100): `Dashboard::button(Command::link("report", "Report",
+"/reports/daily"))` or `Command::global_modal(..)` (with a `keyless` ref when it creates), gated
+with `.can(..)` and resolved by `Dashboard::authorize`. Only global `link` and `modal` commands
+are allowed: a dashboard has no endpoint, so an `action` (or a row or bulk command) fails the
+render for every actor, hidden or not; sent keys are unique, at most 50, and the list is left out
+when none is sent. The list carries no grant: serve the modal's form endpoint as above (load
+without `key`, every call authorized), and let the link target authorize itself. Send `buttons`
+only to renderers on 0.6.0-alpha.21 or later.
 
 ### Field types
 

@@ -1,0 +1,393 @@
+{
+  "$v": 1,
+  "buttons": [
+    {
+      "href": "/admin/reports/0",
+      "key": "r0",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    },
+    {
+      "href": "/admin/reports/1",
+      "key": "r1",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    },
+    {
+      "href": "/admin/reports/2",
+      "key": "r2",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    },
+    {
+      "href": "/admin/reports/3",
+      "key": "r3",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    },
+    {
+      "href": "/admin/reports/4",
+      "key": "r4",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    },
+    {
+      "href": "/admin/reports/5",
+      "key": "r5",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    },
+    {
+      "href": "/admin/reports/6",
+      "key": "r6",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    },
+    {
+      "href": "/admin/reports/7",
+      "key": "r7",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    },
+    {
+      "href": "/admin/reports/8",
+      "key": "r8",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    },
+    {
+      "href": "/admin/reports/9",
+      "key": "r9",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    },
+    {
+      "href": "/admin/reports/10",
+      "key": "r10",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    },
+    {
+      "href": "/admin/reports/11",
+      "key": "r11",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    },
+    {
+      "href": "/admin/reports/12",
+      "key": "r12",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    },
+    {
+      "href": "/admin/reports/13",
+      "key": "r13",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    },
+    {
+      "href": "/admin/reports/14",
+      "key": "r14",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    },
+    {
+      "href": "/admin/reports/15",
+      "key": "r15",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    },
+    {
+      "href": "/admin/reports/16",
+      "key": "r16",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    },
+    {
+      "href": "/admin/reports/17",
+      "key": "r17",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    },
+    {
+      "href": "/admin/reports/18",
+      "key": "r18",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    },
+    {
+      "href": "/admin/reports/19",
+      "key": "r19",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    },
+    {
+      "href": "/admin/reports/20",
+      "key": "r20",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    },
+    {
+      "href": "/admin/reports/21",
+      "key": "r21",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    },
+    {
+      "href": "/admin/reports/22",
+      "key": "r22",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    },
+    {
+      "href": "/admin/reports/23",
+      "key": "r23",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    },
+    {
+      "href": "/admin/reports/24",
+      "key": "r24",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    },
+    {
+      "href": "/admin/reports/25",
+      "key": "r25",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    },
+    {
+      "href": "/admin/reports/26",
+      "key": "r26",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    },
+    {
+      "href": "/admin/reports/27",
+      "key": "r27",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    },
+    {
+      "href": "/admin/reports/28",
+      "key": "r28",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    },
+    {
+      "href": "/admin/reports/29",
+      "key": "r29",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    },
+    {
+      "href": "/admin/reports/30",
+      "key": "r30",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    },
+    {
+      "href": "/admin/reports/31",
+      "key": "r31",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    },
+    {
+      "href": "/admin/reports/32",
+      "key": "r32",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    },
+    {
+      "href": "/admin/reports/33",
+      "key": "r33",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    },
+    {
+      "href": "/admin/reports/34",
+      "key": "r34",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    },
+    {
+      "href": "/admin/reports/35",
+      "key": "r35",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    },
+    {
+      "href": "/admin/reports/36",
+      "key": "r36",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    },
+    {
+      "href": "/admin/reports/37",
+      "key": "r37",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    },
+    {
+      "href": "/admin/reports/38",
+      "key": "r38",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    },
+    {
+      "href": "/admin/reports/39",
+      "key": "r39",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    },
+    {
+      "href": "/admin/reports/40",
+      "key": "r40",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    },
+    {
+      "href": "/admin/reports/41",
+      "key": "r41",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    },
+    {
+      "href": "/admin/reports/42",
+      "key": "r42",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    },
+    {
+      "href": "/admin/reports/43",
+      "key": "r43",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    },
+    {
+      "href": "/admin/reports/44",
+      "key": "r44",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    },
+    {
+      "href": "/admin/reports/45",
+      "key": "r45",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    },
+    {
+      "href": "/admin/reports/46",
+      "key": "r46",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    },
+    {
+      "href": "/admin/reports/47",
+      "key": "r47",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    },
+    {
+      "href": "/admin/reports/48",
+      "key": "r48",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    },
+    {
+      "href": "/admin/reports/49",
+      "key": "r49",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    },
+    {
+      "href": "/admin/reports/50",
+      "key": "r50",
+      "kind": "link",
+      "scope": "global",
+      "title": "Report"
+    }
+  ],
+  "grid": {
+    "cols": 12
+  },
+  "id": "admin.dashboard",
+  "kind": "dashboard",
+  "title": "Dashboard",
+  "widgets": [
+    {
+      "icon": "i-heroicons-banknotes",
+      "id": "revenue-year",
+      "label": "Revenue this year",
+      "span": 4,
+      "type": "stat",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/revenue-year"
+    },
+    {
+      "id": "last-sign-in",
+      "label": "Last sign-in",
+      "span": 4,
+      "type": "stat",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/last-sign-in",
+      "valueType": "datetime"
+    },
+    {
+      "id": "recent-orders",
+      "span": 4,
+      "title": "Recent orders",
+      "type": "table",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/recent-orders"
+    }
+  ]
+}

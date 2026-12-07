@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.20/schema/dashboard.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.21/schema/dashboard.schema.json",
   "title": "Dashboard",
-  "description": "Dashboard page (`kind: \"dashboard\"`, docs/dashboard.md): a page payload like `table` and `form`, holding an ordered list of widgets. A widget the actor may not see is absent, never flagged; an empty `widgets` list is valid. There is no access key on the wire. Widget ids are unique within the page, and so are the `table.id` values of embedded tables; every `span` is <= `grid.cols` (12 without `grid`). `check:schema` checks these rules, which JSON Schema cannot express.",
+  "description": "Dashboard page (`kind: \"dashboard\"`, docs/dashboard.md): a page payload like `table` and `form`, holding an ordered list of widgets. A widget the actor may not see is absent, never flagged; an empty `widgets` list is valid. There is no access key on the wire. Page commands (`buttons`, D100) are global `link` or `modal` commands with unique keys. Widget ids are unique within the page, and so are the `table.id` values of embedded tables; every `span` is <= `grid.cols` (12 without `grid`). `check:schema` checks these rules, which JSON Schema cannot express.",
   "type": "object",
   "required": [
     "$v",
@@ -38,6 +38,30 @@
     },
     "grid": {
       "$ref": "#/$defs/grid"
+    },
+    "buttons": {
+      "description": "D100: page commands of the dashboard in display order, already filtered for the actor, shown in the page header. Every command has `scope: \"global\"`; `kind` is `link` or `modal` (no `action`: a dashboard has no endpoint to post to). A `modal` loads its form as D59 says (no `key`; D95 `keyless` allowed), after a save follows the answer's `redirect`, otherwise reloads the dashboard (D59 item 6). Keys are unique in this list (`check:schema`). Send it only to renderers pinned on 0.6.0-alpha.21 or later.",
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "allOf": [
+          {
+            "$ref": "command.schema.json"
+          }
+        ],
+        "properties": {
+          "scope": {
+            "const": "global"
+          },
+          "kind": {
+            "enum": [
+              "link",
+              "modal"
+            ]
+          }
+        }
+      }
     },
     "widgets": {
       "description": "Widgets in display order, already filtered for the actor. May be empty.",

@@ -103,6 +103,7 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-29 | Repin 0.6.0-alpha.16/.17: D94 optional `key` on `resolveRequest` and field options, record loaded through the scope before any rule (D70 order); D95 `formRef.keyless` on global command modals | P1 | Spec 0.6.0-alpha.16 (XIT-195), 0.6.0-alpha.17 (XIT-196) | Done (XIT-200) |
 | RS-30 | Repin 0.6.0-alpha.18 and D96: per-row `rows[].confirms` builder, reword only, text from the row key and sent unmasked cells, no placeholders | P1 | Spec 0.6.0-alpha.18 | Done (XIT-202) |
 | RS-31 | Repin 0.6.0-alpha.20 and D99: activity block "load more", page builder and sealed cursor bound to actor, login session, record and block; filter before paging; bad cursor = empty end; `no-store` | P1 | Spec 0.6.0-alpha.20 (XIT-198) | Done (XIT-204) |
+| RS-32 | Repin 0.6.0-alpha.21 and D100: dashboard `buttons` builder, global link and modal only, keyless allowed, unique keys, at most 50 | P1 | Spec 0.6.0-alpha.21 (XIT-203) | Done (XIT-206) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.
 

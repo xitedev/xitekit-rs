@@ -25,6 +25,8 @@ use xitekit_core as xk;
 /// the ISO 4217 minor unit, the computed update target of a form (D25), and the dashboard and
 /// SearchSpec rules of a Xitekit page's `schema`.
 const SCHEMA_CANNOT_REJECT: &[&str] = &[
+    // D100: unique dashboard command keys is a gated `check:schema` rule.
+    "dashboard/invalid/buttons-duplicate-key.json",
     "auth/invalid/login-password-value.json",
     "auth/invalid/profile-password-confirmation-value.json",
     "auth/invalid/profile-password-current-value.json",
@@ -468,6 +470,9 @@ const REQUIRED_ROUNDTRIP: &[&str] = &[
     "field/valid/tags-translatable.json",
     "form/valid/translatable-tags.json",
     "validation-error/valid/translatable-item.json",
+    // Spec 0.6.0-alpha.21 (D100).
+    "dashboard/valid/page-buttons.json",
+    "dashboard/valid/page-buttons-50.json",
     // Spec 0.6.0-alpha.20 (D99).
     "detail/valid/blocks-activity-more.json",
     "detail/defs/activityPage/valid/more.json",
@@ -785,6 +790,8 @@ fn types_reject_invalid_fixtures_they_can_see() {
         "form/invalid/child-edit-ref-keyless",
         // D96: row confirms.
         "table-data/invalid/row-confirm",
+        // D100: dashboard page commands.
+        "dashboard/invalid/buttons-",
         // Masked cells and columns (§6a.3, review round 2 B1).
         "table-data/invalid/masked-",
         "column/invalid/masked-",
