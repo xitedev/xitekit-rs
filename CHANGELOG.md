@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+### Added: spec 0.6.0-alpha.32, D111 phone-enumeration case (XIT-215 follow-up)
+
+- Repinned to spec `0.6.0-alpha.32` (`36d3daa`); `SPEC_VERSION` follows.
+- **Changed (D111 amends D109 item 4):** the per-number daily cap of `PhoneAuth` counts the
+  codes of the last 24 hours (a rolling window) instead of a day from the first code, and the
+  interval and the cap count only requests that may send a code: requests that send nothing
+  (a sign-up with a taken number, an unknown number) run a shadow schedule with the same
+  rules, so they no longer block the number's codes. A cap refusal no longer takes the
+  interval. New cache keys (`xk_otp:interval:*`, `xk_otp:window:*`); the old `xk_otp:sent:*`
+  and `xk_otp:day:*` expire on their own. Codes are never all zeros.
+- Auth case runner: phone cases (`AuthFlow::{identifier, code_login, code, codes}`,
+  `AuthFlow::is_phone`, `AuthFlow::otp_limits`, `CaseActor::phone`), pairs named by
+  `values.phone.number`, code twins without an account, and `effects.sms` through the new
+  `CaseBackend::sent_codes` (`FakeOtpSender::codes`).
+- Demo: passes `access/phone-enumeration` with `DemoOptions::phone_only` (the phone forms in
+  place of the email ones). The sign-in-by-code page moved to `/login/code-request` and the code
+  page to `/login/code`, as in the case.
+
 ### Added: spec 0.6.0-alpha.31, D110 live lazy stats (XIT-221)
 
 - Repinned to spec `0.6.0-alpha.31` (`e397e4c`); `SPEC_VERSION` follows.

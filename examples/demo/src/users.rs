@@ -115,6 +115,7 @@ impl DemoUsers {
         id: i64,
         name: &str,
         email: &str,
+        phone: Option<&str>,
         password: &str,
         reset_token: Option<&str>,
     ) -> laravel::Result<()> {
@@ -131,7 +132,7 @@ impl DemoUsers {
             id,
             name: name.to_owned(),
             email: email.to_owned(),
-            phone: None,
+            phone: phone.map(str::to_owned),
             permissions: Vec::new(),
             password: hash.clone(),
             remember_token: None,

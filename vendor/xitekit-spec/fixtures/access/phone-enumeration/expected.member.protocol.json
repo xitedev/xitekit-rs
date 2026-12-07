@@ -1,0 +1,394 @@
+{
+  "effects": {
+    "db": {
+      "users": [
+        {
+          "id": 3,
+          "name": "Member User",
+          "phone": "+380501234567"
+        }
+      ]
+    },
+    "sms": [
+      {
+        "number": "+380501234567",
+        "purpose": "sign-in"
+      },
+      {
+        "number": "+380501234567",
+        "purpose": "sign-in"
+      },
+      {
+        "number": "+380501234567",
+        "purpose": "reset"
+      },
+      {
+        "number": "+380501234567",
+        "purpose": "reset"
+      },
+      {
+        "number": "+380501234567",
+        "purpose": "sign-in"
+      },
+      {
+        "number": "+380501230017",
+        "purpose": "sign-up"
+      },
+      {
+        "number": "+380501230018",
+        "purpose": "sign-up"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "body": {
+        "errors": {
+          "phone": [
+            "These credentials do not match our records."
+          ]
+        }
+      },
+      "id": "login-known",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "phone": [
+            "These credentials do not match our records."
+          ]
+        }
+      },
+      "id": "login-unknown",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "id": "login-known-inertia",
+      "location": "/login",
+      "status": 303
+    },
+    {
+      "has": [
+        "/props/errors/phone"
+      ],
+      "id": "login-known-inertia-visit",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "id": "login-unknown-inertia",
+      "location": "/login",
+      "status": 303
+    },
+    {
+      "has": [
+        "/props/errors/phone"
+      ],
+      "id": "login-unknown-inertia-visit",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "message": "If this number can receive a code, we have sent one.",
+        "redirect": "/login/code"
+      },
+      "id": "code-login-known",
+      "schema": "auth.schema.json#/$defs/response",
+      "status": 200
+    },
+    {
+      "body": {
+        "errors": {
+          "code": [
+            "This code is invalid or has expired."
+          ]
+        }
+      },
+      "id": "code-known",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "message": "If this number can receive a code, we have sent one.",
+        "redirect": "/login/code"
+      },
+      "id": "code-login-unknown",
+      "schema": "auth.schema.json#/$defs/response",
+      "status": 200
+    },
+    {
+      "body": {
+        "errors": {
+          "code": [
+            "This code is invalid or has expired."
+          ]
+        }
+      },
+      "id": "code-unknown",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "id": "tick-1",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "id": "code-login-known-inertia",
+      "location": "/login/code",
+      "status": 303
+    },
+    {
+      "has": [
+        "/props/xk/notify/0"
+      ],
+      "id": "code-login-known-inertia-visit",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "id": "code-known-inertia",
+      "location": "/login/code",
+      "status": 303
+    },
+    {
+      "has": [
+        "/props/errors/code"
+      ],
+      "id": "code-known-inertia-visit",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "id": "code-login-unknown-inertia",
+      "location": "/login/code",
+      "status": 303
+    },
+    {
+      "has": [
+        "/props/xk/notify/0"
+      ],
+      "id": "code-login-unknown-inertia-visit",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "id": "code-unknown-inertia",
+      "location": "/login/code",
+      "status": 303
+    },
+    {
+      "has": [
+        "/props/errors/code"
+      ],
+      "id": "code-unknown-inertia-visit",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "id": "tick-2",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "message": "If this number can receive a code, we have sent one.",
+        "redirect": "/reset-password"
+      },
+      "id": "forgot-known",
+      "schema": "auth.schema.json#/$defs/response",
+      "status": 200
+    },
+    {
+      "body": {
+        "errors": {
+          "code": [
+            "This code is invalid or has expired."
+          ]
+        }
+      },
+      "id": "reset-code-known",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "message": "If this number can receive a code, we have sent one.",
+        "redirect": "/reset-password"
+      },
+      "id": "forgot-unknown",
+      "schema": "auth.schema.json#/$defs/response",
+      "status": 200
+    },
+    {
+      "body": {
+        "errors": {
+          "code": [
+            "This code is invalid or has expired."
+          ]
+        }
+      },
+      "id": "reset-code-unknown",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "id": "tick-3",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "id": "forgot-known-inertia",
+      "location": "/reset-password",
+      "status": 303
+    },
+    {
+      "has": [
+        "/props/xk/notify/0"
+      ],
+      "id": "forgot-known-inertia-visit",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "id": "reset-code-known-inertia",
+      "location": "/reset-password",
+      "status": 303
+    },
+    {
+      "has": [
+        "/props/errors/code"
+      ],
+      "id": "reset-code-known-inertia-visit",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "id": "forgot-unknown-inertia",
+      "location": "/reset-password",
+      "status": 303
+    },
+    {
+      "has": [
+        "/props/xk/notify/0"
+      ],
+      "id": "forgot-unknown-inertia-visit",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "id": "reset-code-unknown-inertia",
+      "location": "/reset-password",
+      "status": 303
+    },
+    {
+      "has": [
+        "/props/errors/code"
+      ],
+      "id": "reset-code-unknown-inertia-visit",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "message": "If this number can receive a code, we have sent one.",
+        "redirect": "/login/code"
+      },
+      "id": "limit-interval",
+      "schema": "auth.schema.json#/$defs/response",
+      "status": 200
+    },
+    {
+      "body": {
+        "message": "If this number can receive a code, we have sent one.",
+        "redirect": "/login/code"
+      },
+      "id": "limit-fifth",
+      "schema": "auth.schema.json#/$defs/response",
+      "status": 200
+    },
+    {
+      "body": {
+        "message": "If this number can receive a code, we have sent one.",
+        "redirect": "/login/code"
+      },
+      "id": "limit-cap",
+      "schema": "auth.schema.json#/$defs/response",
+      "status": 200
+    },
+    {
+      "body": {
+        "message": "If this number can receive a code, we have sent one.",
+        "redirect": "/login/code"
+      },
+      "id": "register-known",
+      "schema": "auth.schema.json#/$defs/response",
+      "status": 200
+    },
+    {
+      "body": {
+        "message": "If this number can receive a code, we have sent one.",
+        "redirect": "/login/code"
+      },
+      "id": "register-unknown",
+      "schema": "auth.schema.json#/$defs/response",
+      "status": 200
+    },
+    {
+      "id": "register-known-inertia",
+      "location": "/login/code",
+      "status": 303
+    },
+    {
+      "has": [
+        "/props/xk/notify/0"
+      ],
+      "id": "register-known-inertia-visit",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "id": "register-unknown-inertia",
+      "location": "/login/code",
+      "status": 303
+    },
+    {
+      "has": [
+        "/props/xk/notify/0"
+      ],
+      "id": "register-unknown-inertia-visit",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "id": "home-after-register",
+      "location": "/login",
+      "status": 302
+    },
+    {
+      "body": {
+        "errors": {
+          "phone": [
+            "These credentials do not match our records."
+          ]
+        }
+      },
+      "id": "login-attempted-password",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "redirect": "/dashboard"
+      },
+      "id": "login-own-password",
+      "schema": "auth.schema.json#/$defs/response",
+      "status": 200
+    }
+  ]
+}

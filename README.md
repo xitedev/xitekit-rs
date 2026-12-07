@@ -5,8 +5,8 @@ Rust backend for xitekit: table and form builder for Laravel for Rust and Inerti
 Status: pre-alpha. The crates are not stable and are not published (`publish = false`); use them
 as git dependencies pinned to a commit.
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.6.0-alpha.31`, pinned in
-  [`spec.lock`](spec.lock) to commit `e397e4c` on the spec's `main` (decisions D35–D110).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.6.0-alpha.32`, pinned in
+  [`spec.lock`](spec.lock) to commit `36d3daa` on the spec's `main` (decisions D35–D111).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -1456,6 +1456,14 @@ challenge), `reset_page`, `reset`, and for a number change, after checking `curr
 `request_change` and `confirm_change`. Codes, pending requests and counters live in the cache
 (use `database` or `redis` in production); the session holds only ids. Never log the request
 bodies of these endpoints. See `examples/demo/src/phone.rs`.
+
+The per-number daily cap counts the codes of the last 24 hours (a rolling window, D111), and
+codes are never all zeros. Conformance (D111): `run_auth_case` replays the spec's
+`access/phone-enumeration` against a backend configured with `AuthFlow::otp_limits()` (the
+case's per-number limits, per-session and per-client caps lifted), the sender fake as its
+`OtpSender`, and `CaseBackend::sent_codes` returning `FakeOtpSender::codes()` (number and
+purpose of each code, no notices) for `effects.sms`. The demo runs it with phone accounts in
+place of the email forms (`DemoOptions::phone_only`).
 
 ### Two-factor authentication (D76)
 

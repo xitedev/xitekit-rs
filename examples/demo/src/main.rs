@@ -61,6 +61,11 @@ pub struct DemoOptions {
     /// The per-email login and reset limits (D26). Only the test adapter of an enumeration case
     /// turns them off (D106), so a throttled answer never stands in for a refused one.
     pub submit_limits: bool,
+    /// The phone forms in place of the email ones (login, sign-up, forgot, reset), as an
+    /// application with phone accounts only (the spec's phone case, D111).
+    pub phone_only: bool,
+    /// Other phone limits (the spec's phone case sets them from `input.json`).
+    pub otp_limits: Option<xitekit_laravel_rust::phone::OtpLimits>,
 }
 
 impl Default for DemoOptions {
@@ -72,6 +77,8 @@ impl Default for DemoOptions {
             security_headers: true,
             two_factor_limits: None,
             submit_limits: true,
+            phone_only: false,
+            otp_limits: None,
         }
     }
 }
@@ -87,6 +94,8 @@ impl DemoOptions {
             security_headers: true,
             two_factor_limits: None,
             submit_limits: true,
+            phone_only: false,
+            otp_limits: None,
         }
     }
 
@@ -142,23 +151,37 @@ impl inertia::Middleware for HandleInertiaRequests {
     // only `resources/js/app.ts` (README, "Root view").
 }
 
-fn web(route: &mut Router) {
+fn web(route: &mut Router, phone_only: bool) {
+    let paths = if phone_only {
+        phone::Paths::ONLY
+    } else {
+        phone::Paths::BESIDE_EMAIL
+    };
     route.get("/", async || Redirect::to("/dashboard"));
 
     route.middleware(RedirectIfAuthenticated).group(|route| {
-        route.get("/login", pages::show_login);
-        route.get("/forgot-password", pages::show_forgot);
-        route.get(pages::REGISTER_PAGE, pages::show_register);
-        route.get(pages::RESET_PAGE, pages::show_reset_failed);
+        // The reset-link page stays in every mode: authentication knows it as the reset page.
+        // With phone accounts only, `/login` (authentication's login page) is the phone login,
+        // a number form, so it is not stored (below).
         route.get("/reset-password/{token}", pages::show_reset);
+        if !phone_only {
+            route.get("/login", pages::show_login);
+            route.get("/forgot-password", pages::show_forgot);
+            route.get(pages::REGISTER_PAGE, pages::show_register);
+            route.get(pages::RESET_PAGE, pages::show_reset_failed);
+        }
         route.get(two_factor::CHALLENGE_PAGE, two_factor::show_challenge);
         route.middleware(NoStore).group(|route| {
-            route.get(phone::LOGIN_PAGE, phone::show_login);
+            if phone_only {
+                route.get("/login", pages::show_login);
+            } else {
+                route.get(paths.login.0, phone::show_login);
+            }
             route.get(phone::SIGN_IN_PAGE, phone::show_sign_in);
             route.get(phone::CODE_PAGE, phone::show_code);
-            route.get(phone::REGISTER_PAGE, phone::show_register);
-            route.get(phone::FORGOT_PAGE, phone::show_forgot);
-            route.get(phone::RESET_PAGE, phone::show_reset);
+            route.get(paths.register.0, phone::show_register);
+            route.get(paths.forgot.0, phone::show_forgot);
+            route.get(paths.reset.0, phone::show_reset);
         });
     });
 
@@ -169,14 +192,16 @@ fn web(route: &mut Router) {
     // `{"redirect"}` for a JSON client.
     // A throttled login (`TooManyAttempts`) answers like a failed one: 303 back with the message
     // under `email` for an Inertia visit, 429 with `Retry-After` for a JSON client.
-    route
-        .middleware(FormValues)
-        .middleware(PageForm::new("/login").on_throttle("email", pages::login_throttle))
-        .middleware(RedirectIfAuthenticated)
-        .group(|route| {
-            route.post("/login", pages::login);
-            route.post(xitekit_core::auth::LOGIN, pages::login);
-        });
+    if !phone_only {
+        route
+            .middleware(FormValues)
+            .middleware(PageForm::new("/login").on_throttle("email", pages::login_throttle))
+            .middleware(RedirectIfAuthenticated)
+            .group(|route| {
+                route.post("/login", pages::login);
+                route.post(xitekit_core::auth::LOGIN, pages::login);
+            });
+    }
     // The two-factor challenge (D76): a guest route behind `PageForm`, so a wrong code goes back
     // to the challenge page for an Inertia visit and is a 422 for a JSON client.
     route
@@ -190,10 +215,10 @@ fn web(route: &mut Router) {
     // Phone accounts (D109): each code endpoint behind `PageForm` on its page.
     route
         .middleware(NoStore)
-        .middleware(PageForm::new(phone::LOGIN_PAGE))
+        .middleware(PageForm::new(paths.login.0))
         .middleware(RedirectIfAuthenticated)
         .group(|route| {
-            route.post(phone::LOGIN_ENDPOINT, phone::login);
+            route.post(paths.login.1, phone::login);
         });
     route
         .middleware(NoStore)
@@ -206,26 +231,26 @@ fn web(route: &mut Router) {
     route
         .middleware(NoStore)
         .middleware(FormValues)
-        .middleware(PageForm::new(phone::REGISTER_PAGE))
+        .middleware(PageForm::new(paths.register.0))
         .middleware(RedirectIfAuthenticated)
         .group(|route| {
-            route.post(phone::REGISTER_ENDPOINT, phone::register);
+            route.post(paths.register.1, phone::register);
         });
     route
         .middleware(NoStore)
         .middleware(FormValues)
-        .middleware(PageForm::new(phone::FORGOT_PAGE))
+        .middleware(PageForm::new(paths.forgot.0))
         .middleware(RedirectIfAuthenticated)
         .group(|route| {
-            route.post(phone::FORGOT_ENDPOINT, phone::forgot);
+            route.post(paths.forgot.1, phone::forgot);
         });
     route
         .middleware(NoStore)
         .middleware(FormValues)
-        .middleware(PageForm::new(phone::RESET_PAGE))
+        .middleware(PageForm::new(paths.reset.0))
         .middleware(RedirectIfAuthenticated)
         .group(|route| {
-            route.post(phone::RESET_ENDPOINT, phone::reset);
+            route.post(paths.reset.1, phone::reset);
         });
     route
         .middleware(NoStore)
@@ -242,27 +267,29 @@ fn web(route: &mut Router) {
             route.post(phone::CHANGE_ENDPOINT, phone::change);
             route.post(phone::CONFIRM_ENDPOINT, phone::confirm);
         });
-    route
-        .middleware(FormValues)
-        .middleware(PageForm::new(pages::REGISTER_PAGE))
-        .middleware(RedirectIfAuthenticated)
-        .group(|route| {
-            route.post(xitekit_core::auth::REGISTER, pages::register);
-        });
-    route
-        .middleware(FormValues)
-        .middleware(PageForm::new("/forgot-password"))
-        .middleware(RedirectIfAuthenticated)
-        .group(|route| {
-            route.post(xitekit_core::auth::FORGOT, pages::forgot);
-        });
-    route
-        .middleware(FormValues)
-        .middleware(PageForm::resolve("/forgot-password", pages::reset_page))
-        .middleware(RedirectIfAuthenticated)
-        .group(|route| {
-            route.post(xitekit_core::auth::RESET, pages::reset);
-        });
+    if !phone_only {
+        route
+            .middleware(FormValues)
+            .middleware(PageForm::new(pages::REGISTER_PAGE))
+            .middleware(RedirectIfAuthenticated)
+            .group(|route| {
+                route.post(xitekit_core::auth::REGISTER, pages::register);
+            });
+        route
+            .middleware(FormValues)
+            .middleware(PageForm::new("/forgot-password"))
+            .middleware(RedirectIfAuthenticated)
+            .group(|route| {
+                route.post(xitekit_core::auth::FORGOT, pages::forgot);
+            });
+        route
+            .middleware(FormValues)
+            .middleware(PageForm::resolve("/forgot-password", pages::reset_page))
+            .middleware(RedirectIfAuthenticated)
+            .group(|route| {
+                route.post(xitekit_core::auth::RESET, pages::reset);
+            });
+    }
     route
         .middleware(FormValues)
         .middleware(PageForm::new("/profile"))
@@ -365,6 +392,7 @@ fn app() -> laravel::foundation::ApplicationBuilder {
 /// The demo application with `options`, or the options in the environment.
 fn app_with(options: Option<DemoOptions>) -> laravel::foundation::ApplicationBuilder {
     let security_headers = options.is_none_or(|options| options.security_headers);
+    let phone_only = options.is_some_and(|options| options.phone_only);
     Application::configure()
         .with_services(move |app| {
             app.instance(DemoUsers::default());
@@ -382,7 +410,16 @@ fn app_with(options: Option<DemoOptions>) -> laravel::foundation::ApplicationBui
                     .then(|| std::time::Duration::from_secs(30 * 24 * 60 * 60)),
                 ..Default::default()
             });
-            app.instance(phone::flows(phone::DemoSender::default()));
+            let paths = if options.phone_only {
+                phone::Paths::ONLY
+            } else {
+                phone::Paths::BESIDE_EMAIL
+            };
+            let phone_flows = phone::flows(phone::DemoSender::default(), paths);
+            app.instance(match options.otp_limits {
+                Some(limits) => phone_flows.limits(limits),
+                None => phone_flows,
+            });
             app.instance(match options.two_factor_limits {
                 Some(limits) => flows.limits(limits),
                 None => flows,
@@ -430,8 +467,8 @@ fn app_with(options: Option<DemoOptions>) -> laravel::foundation::ApplicationBui
             });
         })
         .with_migrations(migrations())
-        .with_routing(|routing, _| {
-            routing.web(web);
+        .with_routing(move |routing, _| {
+            routing.web(move |route| web(route, phone_only));
         })
 }
 

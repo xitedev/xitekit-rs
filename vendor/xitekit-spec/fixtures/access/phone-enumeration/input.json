@@ -1,0 +1,52 @@
+{
+  "$v": 1,
+  "auth": {
+    "challenge": {
+      "endpoint": "/_xk/auth/two-factor",
+      "url": "/two-factor-challenge"
+    },
+    "code": {
+      "endpoint": "/_xk/auth/code",
+      "url": "/login/code"
+    },
+    "codeLogin": {
+      "endpoint": "/_xk/auth/login-code",
+      "url": "/login/code-request"
+    },
+    "codes": {
+      "dailyCap": 5,
+      "failureBudget": 10,
+      "resendSeconds": 60
+    },
+    "forgot": {
+      "endpoint": "/_xk/auth/forgot-password",
+      "url": "/forgot-password"
+    },
+    "home": "/dashboard",
+    "identifier": "phone",
+    "lifetimeSeconds": 300,
+    "login": {
+      "endpoint": "/_xk/auth/login",
+      "url": "/login"
+    },
+    "maxAttempts": 5,
+    "register": {
+      "endpoint": "/_xk/auth/register",
+      "url": "/register"
+    },
+    "reset": {
+      "endpoint": "/_xk/auth/reset-password",
+      "url": "/reset-password"
+    },
+    "throttle": {
+      "maxFailures": 10,
+      "windowSeconds": 900
+    }
+  },
+  "resource": {
+    "key": "id",
+    "label": "name",
+    "name": "users",
+    "table": "users"
+  }
+}

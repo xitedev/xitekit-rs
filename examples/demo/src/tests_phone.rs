@@ -245,6 +245,64 @@ async fn sending_limits_are_silent_and_client_caps_are_not() {
     assert_eq!(status, 422);
 }
 
+/// D111: the daily cap counts the codes of the last 24 hours, so a burst late in one day still
+/// counts the next morning.
+#[tokio::test]
+async fn the_daily_cap_is_a_rolling_24_hours() {
+    let app = demo();
+    let mut browser = Browser::default();
+    let mut request = async |app: &Application| {
+        post(
+            app,
+            &mut browser,
+            auth::LOGIN_CODE,
+            json!({"phone": phone(VIEWER)}),
+        )
+        .await;
+        app.travel(61.seconds());
+    };
+    request(&app).await;
+    app.travel(20.hours());
+    for _ in 0..4 {
+        request(&app).await;
+    }
+    assert_eq!(sent(&app).await.len(), 5);
+    request(&app).await;
+    assert_eq!(sent(&app).await.len(), 5, "the cap holds within 24 hours");
+    app.travel(4.hours());
+    // The first code is 24 hours old; the four of the evening still count.
+    request(&app).await;
+    request(&app).await;
+    assert_eq!(sent(&app).await.len(), 6);
+}
+
+/// Requests that send nothing (sign-ups with an existing number) never hold back the number's
+/// codes: D111 counts sends, and otherwise anyone could block a number's sign-in by code.
+#[tokio::test]
+async fn sign_ups_with_a_taken_number_do_not_spend_its_codes() {
+    let app = demo();
+    let mut browser = Browser::default();
+    for _ in 0..6 {
+        post(
+            &app,
+            &mut browser,
+            REGISTER_ENDPOINT,
+            json!({"name": "Someone", "phone": phone(VIEWER)}),
+        )
+        .await;
+        app.travel(61.seconds());
+    }
+    assert!(sent(&app).await.is_empty());
+    post(
+        &app,
+        &mut browser,
+        auth::LOGIN_CODE,
+        json!({"phone": phone(VIEWER)}),
+    )
+    .await;
+    assert!(last_code(&app, VIEWER).await.is_some());
+}
+
 #[tokio::test]
 async fn a_phone_sign_up_never_signs_in_before_the_code() {
     let app = demo();

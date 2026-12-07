@@ -19,13 +19,13 @@ use crate::pages::{TOAST, toast};
 use crate::users::{DemoUsers, User};
 
 /// The sign-in-by-code page.
-pub const SIGN_IN_PAGE: &str = "/login/code";
+pub const SIGN_IN_PAGE: &str = "/login/code-request";
 /// The password sign-in by phone page.
 pub const LOGIN_PAGE: &str = "/login/phone";
 /// The password sign-in by phone endpoint (the email login keeps `auth::LOGIN`).
 pub const LOGIN_ENDPOINT: &str = "/_xk/auth/phone/login";
 /// The `auth.otp` code page.
-pub const CODE_PAGE: &str = "/login/code/enter";
+pub const CODE_PAGE: &str = "/login/code";
 /// The phone sign-up page.
 pub const REGISTER_PAGE: &str = "/register/phone";
 /// The phone sign-up endpoint (the email sign-up keeps `auth::REGISTER`).
@@ -42,6 +42,47 @@ pub const RESET_ENDPOINT: &str = "/_xk/auth/phone/reset-password";
 pub const CHANGE_ENDPOINT: &str = "/_xk/profile/phone";
 /// Number change confirmation.
 pub const CONFIRM_ENDPOINT: &str = "/_xk/profile/phone/confirm";
+
+/// Where the phone forms that have an email twin live.
+#[derive(Debug, Clone, Copy)]
+pub struct Paths {
+    /// Password sign-in by phone: page and endpoint.
+    pub login: (&'static str, &'static str),
+    /// Phone sign-up.
+    pub register: (&'static str, &'static str),
+    /// Forgot by phone.
+    pub forgot: (&'static str, &'static str),
+    /// Reset by code.
+    pub reset: (&'static str, &'static str),
+}
+
+impl Paths {
+    /// Next to the email forms (the demo).
+    pub const BESIDE_EMAIL: Self = Self {
+        login: (LOGIN_PAGE, LOGIN_ENDPOINT),
+        register: (REGISTER_PAGE, REGISTER_ENDPOINT),
+        forgot: (FORGOT_PAGE, FORGOT_ENDPOINT),
+        reset: (RESET_PAGE, RESET_ENDPOINT),
+    };
+
+    /// In their place, for an application with phone accounts only (the spec's phone case,
+    /// D111).
+    pub const ONLY: Self = Self {
+        login: ("/login", auth::LOGIN),
+        register: (crate::pages::REGISTER_PAGE, auth::REGISTER),
+        forgot: (crate::pages::FORGOT_PAGE, auth::FORGOT),
+        reset: (crate::pages::RESET_PAGE, auth::RESET),
+    };
+
+    /// The paths of the running application.
+    pub async fn current() -> laravel::Result<Self> {
+        Ok(if crate::DemoOptions::current().await?.phone_only {
+            Self::ONLY
+        } else {
+            Self::BESIDE_EMAIL
+        })
+    }
+}
 
 /// The demo's phone flows.
 pub type Flows = PhoneAuth<User, DemoPhoneAccounts, DemoSender>;
@@ -142,7 +183,7 @@ fn href(path: &str) -> LocalHref {
 }
 
 /// The demo's flows: Ukrainian and Polish numbers, toasts the demo's way.
-pub fn flows(sender: DemoSender) -> Flows {
+pub fn flows(sender: DemoSender, paths: Paths) -> Flows {
     PhoneAuth::new(
         DemoPhoneAccounts::default(),
         sender,
@@ -150,8 +191,8 @@ pub fn flows(sender: DemoSender) -> Flows {
             login: href("/login"),
             sign_in: href(SIGN_IN_PAGE),
             code: href(CODE_PAGE),
-            forgot: href(FORGOT_PAGE),
-            reset: href(RESET_PAGE),
+            forgot: href(paths.forgot.0),
+            reset: href(paths.reset.0),
             change: href("/profile"),
         },
         ["UA", "PL"],
@@ -179,7 +220,7 @@ fn page(form: xitekit_core::Form) -> Response {
 pub async fn show_login() -> laravel::Result<Response> {
     let form = at(
         auth::login_phone(current().await?.phone_input()).without_remember(),
-        LOGIN_ENDPOINT,
+        Paths::current().await?.login.1,
     );
     Ok(page(form))
 }
@@ -205,7 +246,7 @@ pub async fn login(auth: Auth<User>, mut request: Request) -> laravel::Result<Re
         .await
 }
 
-/// `GET /login/code`.
+/// `GET /login/code-request`.
 pub async fn show_sign_in() -> laravel::Result<Response> {
     Ok(page(auth::login_code(current().await?.phone_input())))
 }
@@ -218,7 +259,7 @@ pub async fn sign_in(mut request: Request) -> laravel::Result<Response> {
         .await
 }
 
-/// `GET /login/code/enter`.
+/// `GET /login/code`.
 pub async fn show_code(request: Request) -> laravel::Result<Response> {
     Ok(match current().await?.code_page(&request).await? {
         Ok(form) => page(form),
@@ -244,7 +285,7 @@ pub async fn show_register() -> laravel::Result<Response> {
     let name = Field::text("name").autocomplete("name").required();
     let form = at(
         auth::register_phone_with([(name, Value::from(""))], current().await?.phone_input()),
-        REGISTER_ENDPOINT,
+        Paths::current().await?.register.1,
     );
     Ok(page(form))
 }
@@ -274,7 +315,7 @@ pub async fn register(mut request: Request) -> laravel::Result<Response> {
 pub async fn show_forgot() -> laravel::Result<Response> {
     let form = at(
         auth::forgot_phone(current().await?.phone_input()),
-        FORGOT_ENDPOINT,
+        Paths::current().await?.forgot.1,
     );
     Ok(page(form))
 }
@@ -290,7 +331,7 @@ pub async fn forgot(mut request: Request) -> laravel::Result<Response> {
 /// `GET /reset-password/code`.
 pub async fn show_reset(request: Request) -> laravel::Result<Response> {
     Ok(match current().await?.reset_page(&request).await? {
-        Ok(form) => page(at(form, RESET_ENDPOINT)),
+        Ok(form) => page(at(form, Paths::current().await?.reset.1)),
         Err(back) => back,
     })
 }

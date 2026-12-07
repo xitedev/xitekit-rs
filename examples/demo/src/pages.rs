@@ -85,8 +85,12 @@ pub fn login_throttle(seconds: u64) -> String {
     format!("Too many login attempts. Please try again in {seconds} {unit}.")
 }
 
+/// The login page; with phone accounts only (D111), the phone one.
 #[laravel::auth::page(login)]
-pub async fn show_login() -> laravel::Result<inertia::Page> {
+pub async fn show_login() -> laravel::Result<Response> {
+    if crate::DemoOptions::current().await?.phone_only {
+        return crate::phone::show_login().await;
+    }
     // No `register` link on the page: the demo's sign-up (D107) sends no mail and has no link
     // page, so it is for the conformance case only; an absent link is not rendered.
     let form = auth::login().links(auth::AuthLinks::new().forgot("/forgot-password"));
@@ -96,7 +100,7 @@ pub async fn show_login() -> laravel::Result<inertia::Page> {
     } else {
         form.without_remember()
     };
-    Ok(render(Page::form(form)))
+    Ok(render(Page::form(form)).into_response())
 }
 
 #[laravel::input]

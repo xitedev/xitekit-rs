@@ -4,6 +4,7 @@
 use laravel::Application;
 use laravel::testing::{MakesHttpRequests, TestResponse};
 use serde_json::{Value, json};
+use xitekit_laravel_rust::phone::Purpose;
 use xitekit_laravel_rust::testing::cases::{AuthCase, CaseActor, CaseBackend, run_auth_case};
 use xitekit_laravel_rust::two_factor::{NewEnrollment, Totp, TotpSecret, TwoFactorStore};
 
@@ -63,6 +64,15 @@ impl CaseBackend for Demo {
         }
         assert_eq!(reset.ends_at, "login");
         assert_eq!(flow.home, "/dashboard");
+        // D111: a phone case runs the demo with phone accounts only, on its code pages.
+        if flow.is_phone() {
+            let code_login = flow.code_login.as_ref().expect("a code login");
+            assert_eq!(code_login.url, crate::phone::SIGN_IN_PAGE);
+            assert_eq!(code_login.endpoint, xitekit_core::auth::LOGIN_CODE);
+            let code = flow.code.as_ref().expect("a code page");
+            assert_eq!(code.url, crate::phone::CODE_PAGE);
+            assert_eq!(code.endpoint, xitekit_core::auth::OTP);
+        }
         crate::app_with(Some(crate::DemoOptions {
             // The cases never ask to remember a device; the challenge page then offers no
             // checkbox, as D91's model assumes.
@@ -70,6 +80,8 @@ impl CaseBackend for Demo {
             two_factor_limits: Some(flow.limits()),
             // D106: an enumeration case's pairs must never meet a submit limit.
             submit_limits: !case.has_pairs(),
+            phone_only: flow.is_phone(),
+            otp_limits: flow.otp_limits(),
             ..crate::DemoOptions::default()
         }))
         .for_testing(env!("CARGO_MANIFEST_DIR"))
@@ -85,6 +97,7 @@ impl CaseBackend for Demo {
                 id(actor),
                 &actor.name,
                 &actor.email,
+                actor.phone.as_ref().map(|phone| phone.number.as_str()),
                 password,
                 actor.reset_token.as_deref(),
             )
@@ -148,7 +161,12 @@ impl CaseBackend for Demo {
             .provisioned_users()
             .into_iter()
             .map(|user| {
-                let row = json!({"id": user.id, "name": user.name, "email": user.email});
+                let row = json!({
+                    "id": user.id,
+                    "name": user.name,
+                    "email": user.email,
+                    "phone": user.phone,
+                });
                 Value::Object(
                     columns
                         .iter()
@@ -162,6 +180,17 @@ impl CaseBackend for Demo {
                 )
             })
             .collect()
+    }
+
+    /// The codes of the library's sender fake (D111): the demo's phone flows send through it in
+    /// the tests, and record no notice in the phone case.
+    async fn sent_codes(&self, app: &Application) -> Vec<(String, Purpose)> {
+        app.scope(async || laravel::container::resolve::<crate::phone::Flows>().await)
+            .await
+            .expect("the phone flows")
+            .sender()
+            .fake
+            .codes()
     }
 
     /// laravel-rust's `Authenticate` redirects a guest to an absolute same-origin URL.
@@ -223,4 +252,9 @@ async fn two_factor_enrollment_guard_d91() {
 #[laravel::test]
 async fn account_enumeration_d106_d107() {
     run_auth_case(&Demo, case("account-enumeration")).await;
+}
+
+#[laravel::test]
+async fn phone_enumeration_d111() {
+    run_auth_case(&Demo, case("phone-enumeration")).await;
 }

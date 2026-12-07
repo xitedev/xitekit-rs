@@ -59,6 +59,17 @@ impl FakeOtpSender {
             .clone()
     }
 
+    /// The codes so far, oldest first: number and purpose, without notices (messages without
+    /// a code) and never the code itself, as a phone case's `effects.sms` lists them (D111).
+    #[must_use]
+    pub fn codes(&self) -> Vec<(String, crate::phone::Purpose)> {
+        self.sent()
+            .into_iter()
+            .filter(|message| message.code.is_some())
+            .map(|message| (message.number, message.purpose))
+            .collect()
+    }
+
     /// The code of the latest message to `number`, if it carried one.
     #[must_use]
     pub fn last_code(&self, number: &str) -> Option<String> {

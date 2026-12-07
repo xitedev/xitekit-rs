@@ -1,0 +1,568 @@
+{
+  "steps": [
+    {
+      "body": {
+        "values": {
+          "password": "Wrong-Pass-0000",
+          "phone": {
+            "country": "UA",
+            "number": "+380501234567"
+          },
+          "remember": false
+        }
+      },
+      "id": "login-known",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "body": {
+        "values": {
+          "password": "Wrong-Pass-0000",
+          "phone": {
+            "country": "UA",
+            "number": "+380501230011"
+          },
+          "remember": false
+        }
+      },
+      "id": "login-unknown",
+      "method": "POST",
+      "sameAs": "login-known",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "body": {
+        "values": {
+          "password": "Wrong-Pass-0000",
+          "phone": {
+            "country": "UA",
+            "number": "+380501234567"
+          },
+          "remember": false
+        }
+      },
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "login-known-inertia",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "login-known-inertia-visit",
+      "method": "GET",
+      "url": "/login"
+    },
+    {
+      "body": {
+        "values": {
+          "password": "Wrong-Pass-0000",
+          "phone": {
+            "country": "UA",
+            "number": "+380501230012"
+          },
+          "remember": false
+        }
+      },
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "login-unknown-inertia",
+      "method": "POST",
+      "sameAs": "login-known-inertia",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "login-unknown-inertia-visit",
+      "method": "GET",
+      "sameAs": "login-known-inertia-visit",
+      "url": "/login"
+    },
+    {
+      "body": {
+        "values": {
+          "phone": {
+            "country": "UA",
+            "number": "+380501234567"
+          }
+        }
+      },
+      "id": "code-login-known",
+      "method": "POST",
+      "url": "/_xk/auth/login-code"
+    },
+    {
+      "body": {
+        "values": {
+          "code": "000000"
+        }
+      },
+      "id": "code-known",
+      "method": "POST",
+      "url": "/_xk/auth/code"
+    },
+    {
+      "body": {
+        "values": {
+          "phone": {
+            "country": "UA",
+            "number": "+380501230013"
+          }
+        }
+      },
+      "id": "code-login-unknown",
+      "method": "POST",
+      "sameAs": "code-login-known",
+      "url": "/_xk/auth/login-code"
+    },
+    {
+      "body": {
+        "values": {
+          "code": "000000"
+        }
+      },
+      "id": "code-unknown",
+      "method": "POST",
+      "sameAs": "code-known",
+      "url": "/_xk/auth/code"
+    },
+    {
+      "at": 90,
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "tick-1",
+      "method": "GET",
+      "url": "/login"
+    },
+    {
+      "body": {
+        "values": {
+          "phone": {
+            "country": "UA",
+            "number": "+380501234567"
+          }
+        }
+      },
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "code-login-known-inertia",
+      "method": "POST",
+      "url": "/_xk/auth/login-code"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "code-login-known-inertia-visit",
+      "method": "GET",
+      "url": "/login/code"
+    },
+    {
+      "body": {
+        "values": {
+          "code": "000000"
+        }
+      },
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "code-known-inertia",
+      "method": "POST",
+      "url": "/_xk/auth/code"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "code-known-inertia-visit",
+      "method": "GET",
+      "url": "/login/code"
+    },
+    {
+      "body": {
+        "values": {
+          "phone": {
+            "country": "UA",
+            "number": "+380501230014"
+          }
+        }
+      },
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "code-login-unknown-inertia",
+      "method": "POST",
+      "sameAs": "code-login-known-inertia",
+      "url": "/_xk/auth/login-code"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "code-login-unknown-inertia-visit",
+      "method": "GET",
+      "sameAs": "code-login-known-inertia-visit",
+      "url": "/login/code"
+    },
+    {
+      "body": {
+        "values": {
+          "code": "000000"
+        }
+      },
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "code-unknown-inertia",
+      "method": "POST",
+      "sameAs": "code-known-inertia",
+      "url": "/_xk/auth/code"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "code-unknown-inertia-visit",
+      "method": "GET",
+      "sameAs": "code-known-inertia-visit",
+      "url": "/login/code"
+    },
+    {
+      "at": 180,
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "tick-2",
+      "method": "GET",
+      "url": "/login"
+    },
+    {
+      "body": {
+        "values": {
+          "phone": {
+            "country": "UA",
+            "number": "+380501234567"
+          }
+        }
+      },
+      "id": "forgot-known",
+      "method": "POST",
+      "url": "/_xk/auth/forgot-password"
+    },
+    {
+      "body": {
+        "values": {
+          "code": "000000",
+          "password": "Fresh-Pass-6390",
+          "password_confirmation": "Fresh-Pass-6390"
+        }
+      },
+      "id": "reset-code-known",
+      "method": "POST",
+      "url": "/_xk/auth/reset-password"
+    },
+    {
+      "body": {
+        "values": {
+          "phone": {
+            "country": "UA",
+            "number": "+380501230015"
+          }
+        }
+      },
+      "id": "forgot-unknown",
+      "method": "POST",
+      "sameAs": "forgot-known",
+      "url": "/_xk/auth/forgot-password"
+    },
+    {
+      "body": {
+        "values": {
+          "code": "000000",
+          "password": "Fresh-Pass-6390",
+          "password_confirmation": "Fresh-Pass-6390"
+        }
+      },
+      "id": "reset-code-unknown",
+      "method": "POST",
+      "sameAs": "reset-code-known",
+      "url": "/_xk/auth/reset-password"
+    },
+    {
+      "at": 270,
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "tick-3",
+      "method": "GET",
+      "url": "/login"
+    },
+    {
+      "body": {
+        "values": {
+          "phone": {
+            "country": "UA",
+            "number": "+380501234567"
+          }
+        }
+      },
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "forgot-known-inertia",
+      "method": "POST",
+      "url": "/_xk/auth/forgot-password"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "forgot-known-inertia-visit",
+      "method": "GET",
+      "url": "/reset-password"
+    },
+    {
+      "body": {
+        "values": {
+          "code": "000000",
+          "password": "Fresh-Pass-6390",
+          "password_confirmation": "Fresh-Pass-6390"
+        }
+      },
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "reset-code-known-inertia",
+      "method": "POST",
+      "url": "/_xk/auth/reset-password"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "reset-code-known-inertia-visit",
+      "method": "GET",
+      "url": "/reset-password"
+    },
+    {
+      "body": {
+        "values": {
+          "phone": {
+            "country": "UA",
+            "number": "+380501230016"
+          }
+        }
+      },
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "forgot-unknown-inertia",
+      "method": "POST",
+      "sameAs": "forgot-known-inertia",
+      "url": "/_xk/auth/forgot-password"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "forgot-unknown-inertia-visit",
+      "method": "GET",
+      "sameAs": "forgot-known-inertia-visit",
+      "url": "/reset-password"
+    },
+    {
+      "body": {
+        "values": {
+          "code": "000000",
+          "password": "Fresh-Pass-6390",
+          "password_confirmation": "Fresh-Pass-6390"
+        }
+      },
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "reset-code-unknown-inertia",
+      "method": "POST",
+      "sameAs": "reset-code-known-inertia",
+      "url": "/_xk/auth/reset-password"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "reset-code-unknown-inertia-visit",
+      "method": "GET",
+      "sameAs": "reset-code-known-inertia-visit",
+      "url": "/reset-password"
+    },
+    {
+      "body": {
+        "values": {
+          "phone": {
+            "country": "UA",
+            "number": "+380501234567"
+          }
+        }
+      },
+      "id": "limit-interval",
+      "method": "POST",
+      "url": "/_xk/auth/login-code"
+    },
+    {
+      "at": 360,
+      "body": {
+        "values": {
+          "phone": {
+            "country": "UA",
+            "number": "+380501234567"
+          }
+        }
+      },
+      "id": "limit-fifth",
+      "method": "POST",
+      "url": "/_xk/auth/login-code"
+    },
+    {
+      "at": 450,
+      "body": {
+        "values": {
+          "phone": {
+            "country": "UA",
+            "number": "+380501234567"
+          }
+        }
+      },
+      "id": "limit-cap",
+      "method": "POST",
+      "url": "/_xk/auth/login-code"
+    },
+    {
+      "body": {
+        "values": {
+          "name": "New Person",
+          "phone": {
+            "country": "UA",
+            "number": "+380501234567"
+          }
+        }
+      },
+      "id": "register-known",
+      "method": "POST",
+      "url": "/_xk/auth/register"
+    },
+    {
+      "body": {
+        "values": {
+          "name": "New Person",
+          "phone": {
+            "country": "UA",
+            "number": "+380501230017"
+          }
+        }
+      },
+      "id": "register-unknown",
+      "method": "POST",
+      "sameAs": "register-known",
+      "url": "/_xk/auth/register"
+    },
+    {
+      "body": {
+        "values": {
+          "name": "New Person",
+          "phone": {
+            "country": "UA",
+            "number": "+380501234567"
+          }
+        }
+      },
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "register-known-inertia",
+      "method": "POST",
+      "url": "/_xk/auth/register"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "register-known-inertia-visit",
+      "method": "GET",
+      "url": "/login/code"
+    },
+    {
+      "body": {
+        "values": {
+          "name": "New Person",
+          "phone": {
+            "country": "UA",
+            "number": "+380501230018"
+          }
+        }
+      },
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "register-unknown-inertia",
+      "method": "POST",
+      "sameAs": "register-known-inertia",
+      "url": "/_xk/auth/register"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "register-unknown-inertia-visit",
+      "method": "GET",
+      "sameAs": "register-known-inertia-visit",
+      "url": "/login/code"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-after-register",
+      "method": "GET",
+      "url": "/dashboard"
+    },
+    {
+      "body": {
+        "values": {
+          "password": "Fresh-Pass-6390",
+          "phone": {
+            "country": "UA",
+            "number": "+380501234567"
+          },
+          "remember": false
+        }
+      },
+      "id": "login-attempted-password",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "body": {
+        "values": {
+          "password": "Synthetic-Pass-4821",
+          "phone": {
+            "country": "UA",
+            "number": "+380501234567"
+          },
+          "remember": false
+        }
+      },
+      "id": "login-own-password",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    }
+  ]
+}
