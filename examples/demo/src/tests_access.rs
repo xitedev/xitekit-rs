@@ -21,10 +21,12 @@ use xitekit_core::{
 };
 use xitekit_laravel_rust::options::{ModelOptions, ValueType};
 use xitekit_laravel_rust::testing::cases::{
-    CaseActor, CaseField, CaseForm, ResourceCase, ResourceCaseBackend, run_resource_case,
+    CaseActor, CaseField, CaseForm, CaseScope, ResourceCase, ResourceCaseBackend, run_resource_case,
 };
 
 use crate::tests::support;
+
+mod table;
 
 const ACTOR_KEY: &str = "_case_actor";
 const SIGN_IN: &str = "/_case/sign-in/{actor}";
@@ -33,13 +35,18 @@ const SIGN_IN: &str = "/_case/sign-in/{actor}";
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Adapter {
     Sound,
-    /// Options, badges and the palette ignore the case scope.
+    /// Options, badges, the palette, table rows and relation counters ignore the case scope.
     NoScope,
-    /// Fields and palette modules are built without their `see` gate.
+    /// Fields, palette modules and counter links are built without their `see` gate.
     NoSee,
-    /// Sensitive fields are never masked, so they stay writable without `unmask`; the palette
-    /// searches masked columns.
+    /// Sensitive fields and columns are never masked, so fields stay writable without
+    /// `unmask`; the palette searches masked columns.
     Unmasked,
+    /// A masked table column is revealable for every actor, `reveal` or not.
+    RevealsToAll,
+    /// The table applies a sent `filter[..]` of a masked column to the raw values (its meta
+    /// still reports it ignored).
+    FiltersMasked,
     /// Live validation checks the save ability before it reaches the record.
     AbilityFirst,
     /// Fields are editable without their `update` ability.
@@ -154,7 +161,11 @@ fn scope_conditions(
     actor: &CaseActor,
     adapter: Adapter,
 ) -> Vec<(String, Value)> {
-    let scope = case.scope.as_ref().expect("a scoped case");
+    conditions(case.scope.as_ref().expect("a scoped case"), actor, adapter)
+}
+
+/// `scope`'s conditions for `actor`: none when the actor bypasses it.
+fn conditions(scope: &CaseScope, actor: &CaseActor, adapter: Adapter) -> Vec<(String, Value)> {
     let bypass = adapter == Adapter::NoScope
         || scope
             .bypass
@@ -836,6 +847,24 @@ fn portable_seed(seed: &str, engine: xitekit_laravel_rust::testing::TestEngine) 
     }
 }
 
+/// The Inertia middleware of the case application: table pages render through it.
+struct CasePages;
+
+impl laravel::inertia::Middleware for CasePages {
+    async fn share(&self, _request: &Request) -> laravel::Result<laravel::inertia::Props> {
+        Ok(xitekit_laravel_rust::share(
+            &xitekit_core::SharedProps::guest("en"),
+        ))
+    }
+
+    fn root_view(
+        &self,
+        page: &laravel::inertia::RootPage<'_>,
+    ) -> laravel::Result<laravel::view::Html> {
+        Ok(laravel::view::Html::raw(page.body().into_string()))
+    }
+}
+
 impl ResourceCaseBackend for Adapter {
     async fn application(&self, case: &ResourceCase) -> Application {
         let directory = tempfile::TempDir::new().unwrap().keep();
@@ -851,6 +880,9 @@ impl ResourceCaseBackend for Adapter {
             )
             .with_middleware(|middleware, _| {
                 middleware.append(xitekit_laravel_rust::RequireXitekitHeader::under("/_xk/"));
+                middleware.web(|web| {
+                    web.append(laravel::inertia::middleware(CasePages));
+                });
             })
             .with_routing(move |routing, _| {
                 let case = Arc::clone(&routes);
@@ -892,6 +924,25 @@ impl ResourceCaseBackend for Adapter {
                             let case = Arc::clone(&searching);
                             async move { palette(adapter, &case, &request).await }
                         });
+                    }
+                    if let Some(table) = case.input.get("table") {
+                        let listing = Arc::clone(&case);
+                        route.get(
+                            table["url"].as_str().expect("table url").to_owned().leak(),
+                            move |request: Request| {
+                                let case = Arc::clone(&listing);
+                                async move { table::index(adapter, &case, &request).await }
+                            },
+                        );
+                        let reordering = Arc::clone(&case);
+                        route.post(
+                            format!("{}/reorder", table["endpoint"].as_str().expect("endpoint"))
+                                .leak(),
+                            move |request: Request| {
+                                let case = Arc::clone(&reordering);
+                                async move { table::reorder(adapter, &case, request).await }
+                            },
+                        );
                     }
                     if let Some(form) = &case.form {
                         let validating = Arc::clone(&case);

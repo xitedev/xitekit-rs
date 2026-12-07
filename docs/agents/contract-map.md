@@ -32,7 +32,7 @@ Paths: `core/` is `crates/xitekit-core/`, `adapter/` is `crates/xitekit-laravel-
 | D49 | Proposal (detail page, richer stats), superseded by D54–D56 | `dashboard.schema.json` | No rs code | — |
 | D50 | Rate limits beyond submits, throttle key, kept email | `validation-error.schema.json` | `json_call_errors`, throttled submits in `adapter/src/lib.rs` | `adapter/tests/adapter.rs`, `adapter/tests/decisions.rs` |
 | D51 | Form rules for renderers and backends | `form.schema.json` | `Form::problem` (`core/src/form.rs`), `IgnoreErrorBag` (`adapter/src/lib.rs`) | `core/tests/decisions.rs` |
-| D52 | Reorder request failures | `table.schema.json` | `reorder_request` (`adapter/src/lib.rs`), `ReorderRequest` (`core/src/reorder.rs`) | `adapter/tests/decisions.rs`, `adapter/tests/scope.rs` |
+| D52 | Reorder request failures | `table.schema.json` | `reorder_request` (`adapter/src/lib.rs`), `ReorderRequest` (`core/src/reorder.rs`) | `adapter/tests/decisions.rs`, `adapter/tests/scope.rs`, `demo/tests_access/table.rs` (`access/scoping`) |
 | D53 | Text corrections to earlier decisions | — | No rs code | `core/tests/fixtures.rs` |
 | D54 | Detail page kind | `detail.schema.json` | `Page::detail`, `Detail` (`core/src/detail.rs`) | `core/tests/detail.rs` |
 | D55 | Stat value types | `dashboard.schema.json` | `Widget::stat`, `StatValue` (`core/src/dashboard.rs`) | `core/tests/detail.rs` |
@@ -70,13 +70,13 @@ Paths: `core/` is `crates/xitekit-core/`, `adapter/` is `crates/xitekit-laravel-
 | D87 | One-click actions confirmed by default | `command.schema.json` | `Command::no_confirm` (`core/src/command.rs`) | `core/tests/chrome_palette.rs` |
 | D88 | Time zone and hour cycle for instants | `shared-props.schema.json` | `DatetimeSettings` (`core/src/shared.rs`) | `core/tests/chrome_palette.rs` |
 | D89 | Application version next to the brand | `layout.schema.json` | `Layout::brand_version` | `core/tests/chrome_palette.rs` |
-| D90 | Stack, relations, counters, badges, click to filter, related tables | `column.schema.json` | `Column`, `Cell` (`core/src/column.rs`, `core/src/table_data.rs`), `Table::related_href` | `core/tests/columns_d90.rs` |
+| D90 | Stack, relations, counters, badges, click to filter, related tables | `column.schema.json` | `Column`, `Cell` (`core/src/column.rs`, `core/src/table_data.rs`), `Table::related_href` | `core/tests/columns_d90.rs`, `demo/tests_access/table.rs` (`access/relation-counts`) |
 | D91 | Case DSL for sign-in flows | `case-input.schema.json` | `run_auth_case` (`adapter/src/testing/cases.rs`) | `demo/tests_cases.rs` |
 | D92 | `features.reorder` in lazy table widgets | `table.schema.json` | `TableFeatures::reorder_for` (`core/src/dashboard.rs`) | `core/tests/reorder_d92.rs` |
 | D93 | Page tables reorder only in the default order | `table.schema.json` | `Table::sortable_rows_by` | `core/tests/reorder_d93.rs` |
 | D94 | The record of `/resolve` and options requests | `options.schema.json` | `core/src/resolve.rs`, `resolve_request`, `field_options_request` | `core/tests/resolve_d94.rs` |
 | D95 | Create forms from a detail page, `formRef.keyless` | `common.schema.json` | `FormRef::keyless`, `Command::global_modal` | `core/tests/keyless_d95.rs` |
-| D96 | Row-specific confirmation text | `table-data.schema.json` | `Table::row_confirm`, `RowNames` (`core/src/table.rs`) | `core/tests/row_confirms_d96.rs` |
+| D96 | Row-specific confirmation text | `table-data.schema.json` | `Table::row_confirm`, `RowNames` (`core/src/table.rs`) | `core/tests/row_confirms_d96.rs`, `demo/tests_access/table.rs` (`access/masked-sort-blocked`) |
 | D97 | Created secrets stay single-line | `form.schema.json` | `CreatedSecret::new` checks | `core/tests/children.rs` |
 | D98 | What `$v` means | `common.schema.json` | No rs code beyond the wire types | — |
 | D99 | Older entries of an activity block | `detail.schema.json` | `ActivityBlock` (`core/src/detail_block.rs`), `adapter/src/activity.rs` | `core/tests/activity_d99.rs`, `adapter/tests/activity.rs` |

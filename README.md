@@ -1786,7 +1786,13 @@ through `TwoFactorStore::enable`.
   has none. The demo passes all seven (`examples/demo/src/tests_cases.rs`).
 - SEC-1 resource cases (D101 and later): `testing::cases::run_resource_case(&backend, dir)`
   replays a case that is not about sign-in (`access/options-scope` first) once per actor in a
-  fresh application, with the same checks and leak values (the case's `leaks` per actor). The
+  fresh application, with the same checks and leak values (the case's `leaks` per actor;
+  the `ignored` list of any `meta` is not scanned, it echoes the client's input; a value of 7
+  or more digits also leaks through any 7 consecutive of its digits in one JSON string). In a
+  table case a `GET` of `table.url` without headers is the plain-JSON data call, and when the
+  case has `expected.<actor>.schema.json`, each actor's Inertia visit of that page (before the
+  steps, leak-scanned) must carry it as `props.schema` (table defaults written out); the demo's `tests_access/table.rs` passes `access/scoping`,
+  `access/masked-sort-blocked` and `access/relation-counts`. The
   application implements `testing::cases::ResourceCaseBackend`: `application` (a fresh
   database holding `seed.sql`, the case's form, table or page built on its own xitekit
   builders and served inside `input.json` `scope`), `sign_in` (a session that answers as the

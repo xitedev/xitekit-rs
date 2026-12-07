@@ -2,6 +2,26 @@
 
 ## [Unreleased]
 
+### SEC-1 cases batch 2: table cases (XIT-264)
+
+- `run_resource_case` runs `subject: "table"` cases: a `GET` of `table.url` without headers
+  is the plain-JSON table data call, and after the steps each actor's Inertia visit of the
+  page must carry `props.schema` equal to `expected.<actor>.schema.json` (with the table
+  defaults written out: absent `actions`, `buttons` lists and `filters` are empty, absent
+  `selectable` and column `sortable` / `filterable` / `searchable` are `false`), when the case
+  has that file. The visit runs before the steps and is leak-scanned too.
+- Leak scan of both runners, as spec `docs/fixtures.md` says: the `ignored` list of any `meta`
+  object is skipped (it echoes the client's input), and a leak value of 7 or more digits also
+  matches when any 7 consecutive of its digits occur in the digits of one string of a JSON
+  answer (`+1 202 555 0143` leaks `+12025550143`; a mask's 4-digit tail does not).
+- The demo case adapter builds the case table on `Table` per actor (masked columns left out
+  of sort, filters and search, as the core requires; counters inside the related scope, with
+  the link only for actors with its `see`) and passes `access/scoping`,
+  `access/masked-sort-blocked` and `access/relation-counts`, with denial adapters for each
+  (no scope, no `see`, unmasked, revealable for all, a masked filter applied to raw values).
+  The global search term reads the actor's own `SearchSpec`, so it never matches a masked
+  column; a request that is not a plain-JSON call gets the page, never the bare data.
+
 ### Spec 0.7.0-alpha.20, SEC-1 cases batch 1: two-factor `no-store` (XIT-264)
 
 - Repinned to spec `0.7.0-alpha.20` (`10cb1f8`); `SPEC_VERSION` follows.

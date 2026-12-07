@@ -329,7 +329,14 @@ fn excerpt(text: &str) -> String {
 /// empty (it would match everything).
 #[track_caller]
 pub fn assert_no_leak(response: &TestResponse, needles: &[&str]) {
-    let mut texts = vec![("the body".to_owned(), response.text())];
+    assert_no_leak_in(response, response.text(), needles);
+}
+
+/// [`assert_no_leak`] over `body` in place of the response's own body (a case runner's view
+/// without the parts a case excludes), and the response's headers.
+#[track_caller]
+pub(crate) fn assert_no_leak_in(response: &TestResponse, body: String, needles: &[&str]) {
+    let mut texts = vec![("the body".to_owned(), body)];
     for (name, value) in response.headers() {
         let value = String::from_utf8_lossy(value.as_bytes()).into_owned();
         texts.push((format!("the header `{name}`"), format!("{name}: {value}")));

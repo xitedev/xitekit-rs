@@ -115,7 +115,7 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-52 | Repin 0.7.0-alpha.11: D126 case DSL in the case runners (`vars` / `{{name}}`, `capture`, `multipart` synthetic files, `OPTIONS` preflight, `restart` with a new sign-in, statuses 401/405/413/415) | P1 | Spec 0.7.0-alpha.11 | Done (XIT-263) |
 | RS-53 | `DocumentHead` drops `data-inertia` from the root `<title>` so Inertia's head manager does not remove it on the first visit | P0 | — | Done (XIT-267) |
 | RS-54 | Repin 0.7.0-alpha.19: D127 error pages (`ErrorProps`, adapter `ErrorPages`), `access/generate-scope` in the demo case adapter (`generate_answer` exactly `no-store`); the other XIT-251 cases follow in XIT-264 | P1 | Spec 0.7.0-alpha.19 | Done (XIT-269) |
-| RS-55 | Repin 0.7.0-alpha.20 and pass every SEC-1 required case (XIT-251): two-factor `no-store` (batch 1), table cases `scoping` / `masked-sort-blocked` / `relation-counts`, `dashboard-widgets`, `detail-activity` in the demo case adapter | P1 | Spec 0.7.0-alpha.20 | In progress (XIT-264) |
+| RS-55 | Repin 0.7.0-alpha.20 and pass every SEC-1 required case (XIT-251): two-factor `no-store` (batch 1), table cases `scoping` / `masked-sort-blocked` / `relation-counts` (batch 2), `dashboard-widgets`, `detail-activity` in the demo case adapter | P1 | Spec 0.7.0-alpha.20 | In progress (XIT-264) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.
 

@@ -615,7 +615,7 @@ fn submitted_secrets(body: &Value, into: &mut Vec<String>) {
     }
 }
 
-fn build(app: &Application, step: &Value, jar: &Jar) -> TestRequest {
+fn build(app: &Application, step: &Value, jar: &Jar, table_page: Option<&str>) -> TestRequest {
     let url = step["url"].as_str().expect("step url");
     let method = step["method"].as_str().unwrap_or("GET");
     let mut request = match method {
@@ -650,7 +650,12 @@ fn build(app: &Application, step: &Value, jar: &Jar) -> TestRequest {
                 request = request.header("X-Inertia-Version", "");
             }
         }
-        None if url.starts_with("/_xk/") => {
+        // A `GET` of the case's `table.url` is the plain-JSON table data call
+        // (`docs/fixtures.md`).
+        None if url.starts_with("/_xk/")
+            || (method == "GET"
+                && table_page.is_some_and(|page| url.split('?').next() == Some(page))) =>
+        {
             request = request
                 .header("Accept", "application/json")
                 .header("X-Xitekit", "1");
@@ -1060,6 +1065,7 @@ async fn run_actor(backend: &impl CaseBackend, case: &AuthCase, actor: &CaseActo
         expected: &expected,
         clock,
         restart: Restart::KeepPersistent,
+        table_page: None,
     };
     let mut problems = replay.run(&app, actor, jar).await;
     let effects = read(
@@ -1449,6 +1455,199 @@ struct Replay<'a> {
     clock: Timestamp,
     /// What `restart` does (D126).
     restart: Restart<'a>,
+    /// The `table.url` of a table case: its `GET` steps are plain-JSON calls, and its Inertia
+    /// page carries the schema of `expected.<actor>.schema.json`.
+    table_page: Option<&'a str>,
+}
+
+impl Replay<'_> {
+    /// `expected.<actor>.schema.json` against the `props.schema` of the table page as the
+    /// actor's Inertia visit gets it (`docs/fixtures.md`: the schema this actor receives).
+    async fn schema_problems(
+        &self,
+        app: &Application,
+        actor: &CaseActor,
+        jar: &Jar,
+        page: &str,
+        needles: &[&str],
+    ) -> Vec<String> {
+        let path = self
+            .dir
+            .join(format!("expected.{}.schema.json", actor.name_in_case));
+        if !path.exists() {
+            return Vec::new();
+        }
+        let expected = read(&path);
+        let visit = build(
+            app,
+            &serde_json::json!({"id": "page", "method": "GET", "url": page,
+                "headers": {"X-Inertia": "true"}}),
+            jar,
+            None,
+        )
+        .await;
+        if visit.status().as_u16() != 200 {
+            return vec![format!("page {page}: status {}", visit.status().as_u16())];
+        }
+        // The page carries the rows too: the case's leaks hold for it as for every step.
+        let mut problems: Vec<String> = leak_problems(&visit, needles)
+            .into_iter()
+            .map(|message| format!("page {page}: leak: {message}"))
+            .collect();
+        let Ok(body) = serde_json::from_str::<Value>(&visit.text()) else {
+            return vec![format!("page {page}: not JSON")];
+        };
+        let mut actual = body["props"]["schema"].clone();
+        let mut expected = expected;
+        table_defaults(&mut actual);
+        table_defaults(&mut expected);
+        if actual != expected {
+            problems.push(format!("page {page}: schema {actual}, expected {expected}"));
+        }
+        problems
+    }
+}
+
+/// What the case's `leaks` scan finds in `response` (`docs/fixtures.md`): every needle as a
+/// substring of the body (without `meta.ignored`) or a header, and a needle of 7 or more digits
+/// also by any 7 consecutive of its digits inside the digits of one string of a JSON body, which
+/// catches formatted forms of a number (`+1 202 555 0143`) and never a mask's 4-digit tail.
+fn leak_problems(response: &TestResponse, needles: &[&str]) -> Vec<String> {
+    let mut problems = Vec::new();
+    let body = scanned_body(response);
+    let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        crate::testing::assert_no_leak_in(response, body.clone(), needles);
+    }));
+    if let Err(panic) = caught {
+        problems.push(
+            panic
+                .downcast_ref::<String>()
+                .cloned()
+                .or_else(|| panic.downcast_ref::<&str>().map(|text| (*text).to_owned()))
+                .unwrap_or_default(),
+        );
+    }
+    if let Ok(json) = serde_json::from_str::<Value>(&body)
+        && let Some(needle) = digit_leak(&json, needles)
+    {
+        problems.push(format!(
+            "the body leaks the digits of `{needle}` (status {})",
+            response.status()
+        ));
+    }
+    problems
+}
+
+/// ASCII digits of `text` (NFKC folds other decimal digits only for a few scripts; the cases'
+/// values are ASCII).
+fn digits_of(text: &str) -> String {
+    text.chars().filter(char::is_ascii_digit).collect()
+}
+
+/// The first needle with 7 or more digits whose 7-digit run occurs in the digits of a string of
+/// `json` (keys included).
+fn digit_leak<'n>(json: &Value, needles: &[&'n str]) -> Option<&'n str> {
+    let mut strings = Vec::new();
+    collect_strings(json, &mut strings);
+    let received: Vec<String> = strings.iter().map(|text| digits_of(text)).collect();
+    needles.iter().copied().find(|needle| {
+        let digits = digits_of(needle);
+        digits.len() >= 7
+            && (0..=digits.len() - 7).any(|start| {
+                let run = &digits[start..start + 7];
+                received.iter().any(|text| text.contains(run))
+            })
+    })
+}
+
+fn collect_strings<'v>(value: &'v Value, into: &mut Vec<&'v str>) {
+    match value {
+        Value::String(text) => into.push(text),
+        Value::Array(items) => items.iter().for_each(|item| collect_strings(item, into)),
+        Value::Object(map) => {
+            for (key, item) in map {
+                into.push(key);
+                collect_strings(item, into);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The body the `leaks` scan reads: a JSON body without the `ignored` list of any `meta`
+/// object (table data, a page's `props.data`, a widget's data), which echoes the client's own
+/// input (`docs/fixtures.md`).
+fn scanned_body(response: &TestResponse) -> String {
+    let text = response.text();
+    match serde_json::from_str::<Value>(&text) {
+        Ok(mut body) => {
+            if strip_ignored(&mut body) {
+                body.to_string()
+            } else {
+                text
+            }
+        }
+        Err(_) => text,
+    }
+}
+
+/// Drop `ignored` from every `meta` object in `value`; whether any was dropped.
+fn strip_ignored(value: &mut Value) -> bool {
+    let mut stripped = false;
+    match value {
+        Value::Object(map) => {
+            if let Some(Value::Object(meta)) = map.get_mut("meta") {
+                stripped |= meta.remove("ignored").is_some();
+            }
+            for item in map.values_mut() {
+                stripped |= strip_ignored(item);
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                stripped |= strip_ignored(item);
+            }
+        }
+        _ => {}
+    }
+    stripped
+}
+
+/// `schema` with the table defaults written out, as the expected files write them: no
+/// `actions`, `buttons` lists or `filters` is an empty list, no `selectable` is `false`, and a
+/// column without `sortable`, `filterable` or `searchable` is not.
+fn table_defaults(schema: &mut Value) {
+    let Some(table) = schema.as_object_mut() else {
+        return;
+    };
+    for list in ["actions", "filters"] {
+        table
+            .entry(list)
+            .or_insert_with(|| Value::Array(Vec::new()));
+    }
+    table.entry("selectable").or_insert(Value::Bool(false));
+    if let Some(buttons) = table
+        .entry("buttons")
+        .or_insert_with(|| Value::Object(serde_json::Map::new()))
+        .as_object_mut()
+    {
+        for list in ["global", "row"] {
+            buttons
+                .entry(list)
+                .or_insert_with(|| Value::Array(Vec::new()));
+        }
+    }
+    for column in table
+        .get_mut("columns")
+        .and_then(Value::as_array_mut)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_object_mut)
+    {
+        for flag in ["sortable", "filterable", "searchable"] {
+            column.entry(flag).or_insert(Value::Bool(false));
+        }
+    }
 }
 
 /// What a `restart` step does to the actor's cookies (D126).
@@ -1826,6 +2025,16 @@ impl Replay<'_> {
             })
             .collect();
         let mut problems = Vec::new();
+        if let Some(page) = self.table_page {
+            // Before the steps, which may change rows (and with them a filter's options).
+            let mut needles: Vec<&str> = always.iter().map(String::as_str).collect();
+            for (steps, values) in &leaks {
+                if steps.is_none() {
+                    needles.extend(values.iter().map(String::as_str));
+                }
+            }
+            problems.extend(self.schema_problems(app, actor, &jar, page, &needles).await);
+        }
         let mut last_at = 0;
         // D104 security note: every refused inbox read answers the same bytes.
         let mut refused_reads: Vec<(String, RefusedRead)> = Vec::new();
@@ -1884,7 +2093,7 @@ impl Replay<'_> {
             if let Some(fields) = step.pointer("/multipart/fields") {
                 submitted_secrets(fields, &mut always);
             }
-            let response = build(app, step, &jar).await;
+            let response = build(app, step, &jar, self.table_page).await;
             if step["method"] != "OPTIONS" {
                 jar.take(&response);
             }
@@ -1949,17 +2158,11 @@ impl Replay<'_> {
                     needles.extend(values.iter().map(String::as_str));
                 }
             }
-            let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                crate::testing::assert_no_leak(&response, &needles);
-            }));
-            if let Err(panic) = caught {
-                let message = panic
-                    .downcast_ref::<String>()
-                    .cloned()
-                    .or_else(|| panic.downcast_ref::<&str>().map(|text| (*text).to_owned()))
-                    .unwrap_or_default();
-                problems.push(format!("{id}: leak: {message}"));
-            }
+            problems.extend(
+                leak_problems(&response, &needles)
+                    .into_iter()
+                    .map(|message| format!("{id}: leak: {message}")),
+            );
         }
         if let Some((first, answer)) = refused_reads.first() {
             for (id, other) in &refused_reads[1..] {
@@ -2442,6 +2645,9 @@ pub async fn run_resource_case(backend: &impl ResourceCaseBackend, dir: impl AsR
             } else {
                 Restart::SignInAgain(&sign_in_again)
             },
+            table_page: (case.case["subject"] == "table")
+                .then(|| case.input["table"]["url"].as_str())
+                .flatten(),
         };
         let mut found = replay.run(&app, actor, jar).await;
         found.extend(effects_problems(backend, &app, &case, &actor.name_in_case).await);
@@ -2537,7 +2743,10 @@ fn rows_problems(
 
 #[cfg(test)]
 mod tests {
-    use super::{Placeholders, captured_value, multipart_body, synthetic_file};
+    use super::{
+        Placeholders, captured_value, digit_leak, multipart_body, strip_ignored, synthetic_file,
+        table_defaults,
+    };
     use serde_json::{Value, json};
 
     fn placeholders(captured: &[(&str, Value)]) -> Placeholders {
@@ -3156,5 +3365,56 @@ mod tests {
             &mut found,
         );
         assert_eq!(found, ["Synthetic-1", "123456"]);
+    }
+
+    #[test]
+    fn table_defaults_fill_only_what_is_absent() {
+        let mut sent = json!({"kind": "table", "columns": [{"name": "id", "sortable": true}],
+            "buttons": {"row": [{"key": "archive"}]}});
+        table_defaults(&mut sent);
+        assert_eq!(
+            sent,
+            json!({"kind": "table", "actions": [], "filters": [], "selectable": false,
+                "buttons": {"global": [], "row": [{"key": "archive"}]},
+                "columns": [{"name": "id", "sortable": true, "filterable": false,
+                    "searchable": false}]})
+        );
+        let mut selectable = json!({"selectable": true, "filters": [{"name": "status"}]});
+        table_defaults(&mut selectable);
+        assert_eq!(selectable["selectable"], true);
+        assert_eq!(selectable["filters"], json!([{"name": "status"}]));
+    }
+
+    #[test]
+    fn only_meta_ignored_is_left_out_of_the_leak_scan() {
+        let mut body = json!({"rows": [{"cells": {"name": {"v": "team_id"}}}],
+            "meta": {"ignored": [{"param": "filter[team_id]"}], "filters": {"x": "team_id"}},
+            "props": {"data": {"meta": {"ignored": [{"param": "filter[team_id]"}]}}}});
+        assert!(strip_ignored(&mut body));
+        assert_eq!(
+            body,
+            json!({"rows": [{"cells": {"name": {"v": "team_id"}}}],
+                "meta": {"filters": {"x": "team_id"}}, "props": {"data": {"meta": {}}}})
+        );
+        let mut plain = json!({"ignored": ["kept"], "message": "x"});
+        assert!(!strip_ignored(&mut plain));
+    }
+
+    #[test]
+    fn a_formatted_number_leaks_its_digits_but_a_mask_does_not() {
+        let needles = ["+12025550143", "AC-001"];
+        assert_eq!(
+            digit_leak(&json!({"formatted": "+1 202 555 0143"}), &needles),
+            Some("+12025550143")
+        );
+        assert_eq!(
+            digit_leak(
+                &json!({"v": "\u{2022}\u{2022}\u{2022}\u{2022} \u{2022}\u{2022} 0143"}),
+                &needles
+            ),
+            None
+        );
+        // Digits split over two strings are not one run.
+        assert_eq!(digit_leak(&json!(["+1 202 5", "55 0143"]), &needles), None);
     }
 }
