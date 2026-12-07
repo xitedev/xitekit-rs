@@ -56,6 +56,11 @@
 //! `props.xk.notify` without toast ids), a pair visit must carry exactly the preset's message
 //! (as the JSON pair of the same endpoint expects it), and a pair's auth response is compared
 //! with its `message`. The backend lifts its submit limits for such a case.
+//! A phone case (D111, `auth.identifier: "phone"`) names accounts by `values.phone.number`
+//! instead; a code submit names none, so it pairs like a visit, right after its twin's request.
+//! Its backend is configured with [`AuthFlow::otp_limits`] (the case's per-number limits, no
+//! per-session or per-client cap), issues no all-zero code (the library never does), and
+//! reports the codes of its sender fake ([`CaseBackend::sent_codes`]) for `effects.sms`.
 //! `Location` is compared exactly unless the backend names its own [`CaseBackend::origin`], and
 //! a `validation-error` body's top-level `message` (laravel-rust always adds it) is not compared
 //! when the case has none, except on a live validation step (`/validate`, D102), whose `422`
@@ -77,6 +82,7 @@ use laravel::time::Timestamp;
 use serde::Deserialize;
 use serde_json::Value;
 
+use crate::phone::{OtpLimits, Purpose};
 use crate::two_factor::TwoFactorLimits;
 
 /// A page and the endpoint its form posts to.
@@ -132,6 +138,20 @@ pub struct FlowThrottle {
     pub window_seconds: i64,
 }
 
+/// The per-number limits of a phone case (D111): the backend is configured with them, so the
+/// runner knows which codes its sender fake records.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
+pub struct FlowCodes {
+    /// At most one code per number in this many seconds, across purposes.
+    pub resend_seconds: i64,
+    /// At most this many codes per number in 24 hours.
+    pub daily_cap: i64,
+    /// Failed code submits per number before its codes are locked.
+    pub failure_budget: i64,
+}
+
 /// `input.json` `auth` (D91 item 4): the flow a backend is configured with.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -160,6 +180,14 @@ pub struct AuthFlow {
     pub max_attempts: Option<i64>,
     /// The per-actor throttle.
     pub throttle: Option<FlowThrottle>,
+    /// How accounts are named: `email` (the default) or `phone` (D111).
+    pub identifier: Option<String>,
+    /// The sign-in-by-code number form of a phone case (D111).
+    pub code_login: Option<FlowPage>,
+    /// The `auth.otp` code page of a phone case (D111).
+    pub code: Option<FlowPage>,
+    /// The per-number limits of a phone case (D111).
+    pub codes: Option<FlowCodes>,
 }
 
 impl AuthFlow {
@@ -179,6 +207,39 @@ impl AuthFlow {
         }
         limits
     }
+
+    /// Whether the case's accounts are named by phone number (D111).
+    #[must_use]
+    pub fn is_phone(&self) -> bool {
+        self.identifier.as_deref() == Some("phone")
+    }
+
+    /// The phone limits of a phone case (D111): its per-number limits, the other D109 defaults,
+    /// and no per-session or per-client cap, since the case asks for many distinct numbers
+    /// from one session.
+    #[must_use]
+    pub fn otp_limits(&self) -> Option<OtpLimits> {
+        let codes = self.codes?;
+        Some(OtpLimits {
+            send_interval_seconds: codes.resend_seconds,
+            sends_per_day: codes.daily_cap,
+            number_failures: codes.failure_budget,
+            numbers_per_session: usize::MAX,
+            requests_per_client: i64::MAX,
+            ..OtpLimits::default()
+        })
+    }
+}
+
+/// The number of a phone case actor (`phone.schema.json`).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct CasePhone {
+    /// The region the number was entered for.
+    pub country: String,
+    /// The number in E.164.
+    pub number: String,
 }
 
 /// A confirmed second factor of a case actor.
@@ -206,6 +267,8 @@ pub struct CaseActor {
     pub id: Value,
     /// The e-mail address.
     pub email: String,
+    /// The phone number of a phone case (D111).
+    pub phone: Option<CasePhone>,
     /// The display name.
     pub name: String,
     /// The password in clear.
@@ -429,6 +492,15 @@ pub trait CaseBackend {
         let _ = (app, columns);
         let table = table.to_owned();
         async move { panic!("the backend reads no effects (table `{table}`)") }
+    }
+
+    /// The one-time codes the backend's sender fake recorded, oldest first: number and
+    /// purpose, never the code, and no notices
+    /// ([`FakeOtpSender::codes`](crate::testing::FakeOtpSender::codes)). For a phone case that
+    /// lists `effects.sms` (D111). The default panics.
+    fn sent_codes(&self, app: &Application) -> impl Future<Output = Vec<(String, Purpose)>> {
+        let _ = app;
+        async { panic!("the backend has no sender fake") }
     }
 }
 
@@ -869,6 +941,24 @@ async fn run_actor(backend: &impl CaseBackend, case: &AuthCase, actor: &CaseActo
             .dir
             .join(format!("expected.{}.protocol.json", actor.name_in_case)),
     );
+    if let Some(sms) = sms_effects(&case.id, &effects) {
+        let sent: Vec<Value> = backend
+            .sent_codes(&app)
+            .await
+            .into_iter()
+            .map(|(number, purpose)| {
+                serde_json::json!({"number": number, "purpose": purpose.as_str().replace('_', "-")})
+            })
+            .collect();
+        if &sent != sms {
+            problems.push(format!(
+                "{}: effects.sms: the sender recorded {}, expected {}",
+                actor.name_in_case,
+                Value::from(sent),
+                Value::from(sms.clone())
+            ));
+        }
+    }
     match db_effects(&case.id, &effects) {
         // Accounts the case does not list (another user, a pending sign-up kept in the same
         // table) are the backend's own: only the listed rows are compared.
@@ -898,7 +988,8 @@ async fn run_actor(backend: &impl CaseBackend, case: &AuthCase, actor: &CaseActo
     problems
 }
 
-/// `effects.db` of an expected file, the only effects the runner supports.
+/// `effects.db` of an expected file. `effects` holds `db`, and in a phone case `sms`, the only
+/// effects the runner supports.
 fn db_effects<'a>(
     case_id: &str,
     expected: &'a Value,
@@ -907,14 +998,22 @@ fn db_effects<'a>(
     assert!(
         effects
             .as_object()
-            .is_some_and(|effects| effects.len() == 1),
-        "{case_id}: the runner supports only effects.db"
+            .is_some_and(|effects| !effects.is_empty()
+                && effects.keys().all(|key| key == "db" || key == "sms")),
+        "{case_id}: the runner supports only effects.db and effects.sms"
     );
-    Some(
-        effects["db"]
-            .as_object()
-            .unwrap_or_else(|| panic!("{case_id}: effects without db")),
-    )
+    effects.get("db").map(|db| {
+        db.as_object()
+            .unwrap_or_else(|| panic!("{case_id}: effects.db is not an object"))
+    })
+}
+
+/// `effects.sms` of an expected file (D111): the codes the sender fake recorded.
+fn sms_effects<'a>(case_id: &str, expected: &'a Value) -> Option<&'a Vec<Value>> {
+    expected.pointer("/effects/sms").map(|sms| {
+        sms.as_array()
+            .unwrap_or_else(|| panic!("{case_id}: effects.sms is not a list"))
+    })
 }
 
 /// How the backend's tables differ from `tables` (rows matched by `id`).
@@ -969,18 +1068,19 @@ struct Answer {
     status: u16,
     location: Option<String>,
     body: Result<Value, String>,
-    /// The email of the step's submit (for a visit, of the submit before it).
-    email: Option<String>,
+    /// The account the step names: the email or phone number of its submit, else of the last
+    /// submit that named one (a code submit, a visit).
+    identifier: Option<String>,
 }
 
 impl Answer {
-    fn of(response: &TestResponse, email: Option<String>) -> Self {
+    fn of(response: &TestResponse, identifier: Option<String>) -> Self {
         let text = response.text();
         Self {
             status: response.status().as_u16(),
             location: response.header("location").map(str::to_owned),
             body: serde_json::from_str(&text).map_err(|_| text),
-            email,
+            identifier,
         }
     }
 
@@ -997,7 +1097,7 @@ impl Answer {
                 .as_ref()
                 .map(|body| rename(body, from, to))
                 .map_err(|text| replace_text(text, from, to)),
-            email: self.email.clone(),
+            identifier: self.identifier.clone(),
         }
     }
 
@@ -1061,10 +1161,10 @@ fn twin_problems(
     known: &Answer,
     answer: &Answer,
 ) -> Vec<String> {
-    let (Some(known_email), Some(unknown_email)) = (&known.email, &answer.email) else {
-        panic!("{id}: a pair without emails");
+    let (Some(known_name), Some(unknown_name)) = (&known.identifier, &answer.identifier) else {
+        panic!("{id}: a pair that names no account");
     };
-    let renamed = answer.renamed(unknown_email, known_email);
+    let renamed = answer.renamed(unknown_name, known_name);
     let same = if submit {
         (renamed.status, &renamed.location, &renamed.body)
             == (known.status, &known.location, &known.body)
@@ -1205,24 +1305,43 @@ fn check_pairs(case_id: &str, steps: &[Value]) {
             twin.get("body").is_some(),
             "{case_id}: {id}: a submit and a visit are no pair"
         );
-        if let (Some(body), Some(twin_body)) = (step.get("body"), twin.get("body")) {
-            let email = |body: &Value| {
-                body.pointer("/values/email")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned)
-            };
-            let (Some(unknown), Some(known)) = (email(body), email(twin_body)) else {
-                panic!("{case_id}: {id}: a pair without `values.email`");
-            };
-            assert_ne!(
-                unknown, known,
-                "{case_id}: {id}: the twin uses the known email"
+        let named = step
+            .get("body")
+            .zip(twin.get("body"))
+            .and_then(|(body, twin_body)| Some((body, twin_body, identifier(body)?)));
+        if let Some((body, twin_body, (pointer, unknown))) = named {
+            let known = twin_body.pointer(pointer).and_then(Value::as_str);
+            assert!(
+                known.is_some_and(|known| known != unknown),
+                "{case_id}: {id}: the twin does not name another account at {pointer}"
             );
             let mut swapped = body.clone();
-            swapped["values"]["email"] = Value::from(known);
+            if let Some(slot) = swapped.pointer_mut(pointer) {
+                *slot = Value::from(known);
+            }
             assert_eq!(
                 &swapped, twin_body,
-                "{case_id}: {id}: the twin changes more than the email"
+                "{case_id}: {id}: the twin changes more than the account"
+            );
+        } else if step.get("body").is_some() {
+            // A submit that names no account (a code, D111): the same body, after the twin of
+            // the request its twin follows (D111 item 2).
+            assert_eq!(
+                step.get("body"),
+                twin.get("body"),
+                "{case_id}: {id}: a twin that names no account sends its twin's body"
+            );
+            let request = |before: usize| {
+                steps[..before]
+                    .iter()
+                    .rev()
+                    .find(|step| step.get("body").and_then(identifier).is_some())
+            };
+            assert!(
+                request(at)
+                    .zip(request(twin_at))
+                    .is_some_and(|(request, twin_request)| request["sameAs"] == twin_request["id"]),
+                "{case_id}: {id}: a code twin follows the twin of its twin's request"
             );
         } else {
             let submit = at.checked_sub(1).map(|before| &steps[before]);
@@ -1239,18 +1358,12 @@ fn check_pairs(case_id: &str, steps: &[Value]) {
     }
 }
 
-/// `values.email` of a submit, or of the submit before a visit.
-fn submitted_email(step: &Value, previous: Option<&Value>) -> Option<String> {
-    let email = |step: &Value| {
-        step.pointer("/body/values/email")
-            .and_then(Value::as_str)
-            .map(str::to_owned)
-    };
-    if step.get("body").is_some() {
-        email(step)
-    } else {
-        previous.and_then(email)
-    }
+/// The account a submit body names, and where: `values.email`, or the number of
+/// `values.phone` (D111).
+fn identifier(body: &Value) -> Option<(&'static str, &str)> {
+    ["/values/email", "/values/phone/number"]
+        .into_iter()
+        .find_map(|pointer| Some((pointer, body.pointer(pointer)?.as_str()?)))
 }
 
 impl Replay<'_> {
@@ -1271,8 +1384,8 @@ impl Replay<'_> {
         if !submit {
             let json_answer = preset_answer(self.case_id, id, self.steps, self.expected, previous);
             let renamed = answer.renamed(
-                answer.email.as_deref().unwrap_or_default(),
-                known.email.as_deref().unwrap_or_default(),
+                answer.identifier.as_deref().unwrap_or_default(),
+                known.identifier.as_deref().unwrap_or_default(),
             );
             problems.extend(pair_message_problems(id, &renamed, json_answer));
         }
@@ -1315,6 +1428,7 @@ impl Replay<'_> {
         // D106: each step's answer, for the unknown-account twins that repeat it.
         let mut answers: BTreeMap<String, Answer> = BTreeMap::new();
         let mut previous: Option<&Value> = None;
+        let mut last_named: Option<String> = None;
         for step in self.steps {
             let id = step["id"].as_str().unwrap_or_default();
             let Some(expected) = self.expected.iter().find(|expected| expected["id"] == id) else {
@@ -1339,7 +1453,10 @@ impl Replay<'_> {
             let response = build(app, step, &jar).await;
             jar.take(&response);
             problems.extend(check_step(self.checks, self.dir, step, expected, &response));
-            let answer = Answer::of(&response, submitted_email(step, previous));
+            if let Some((_, named)) = step.get("body").and_then(identifier) {
+                last_named = Some(named.to_owned());
+            }
+            let answer = Answer::of(&response, last_named.clone());
             let paired = step.get("sameAs").is_some()
                 || self.steps.iter().any(|other| other["sameAs"] == step["id"]);
             // D106 item 3: on pair steps an auth response is compared whole, `message` included.
@@ -2084,7 +2201,7 @@ mod tests {
                 "errors": {"email": ["nobody@example.net"]},
                 "note": "nobody@example.net is unknown",
             })),
-            email: Some("nobody@example.net".to_owned()),
+            identifier: Some("nobody@example.net".to_owned()),
         };
         let renamed = answer.renamed("nobody@example.net", "member@example.com");
         assert_eq!(
@@ -2106,7 +2223,7 @@ mod tests {
                 "url": "/forgot-password",
                 "props": {"errors": {}, "xk": {"notify": [{"id": id, "type": "success", "message": "Sent."}]}},
             })),
-            email: None,
+            identifier: None,
         };
         assert_eq!(visit("a").visit(), visit("b").visit());
         assert_eq!(
@@ -2120,7 +2237,7 @@ mod tests {
             status,
             location: None,
             body: Ok(body),
-            email: Some(email.to_owned()),
+            identifier: Some(email.to_owned()),
         }
     }
 
@@ -2304,7 +2421,7 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "u: the twin changes more than the email")]
+    #[should_panic(expected = "u: the twin changes more than the account")]
     fn a_twin_with_another_password_is_malformed() {
         check_pairs(
             "c",
@@ -2315,7 +2432,7 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "u: the twin uses the known email")]
+    #[should_panic(expected = "u: the twin does not name another account at /values/email")]
     fn a_twin_with_the_known_email_is_malformed() {
         check_pairs(
             "c",

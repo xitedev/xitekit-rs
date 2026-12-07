@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.31/schema/case-input.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.32/schema/case-input.schema.json",
   "title": "CaseInput",
   "description": "Language-neutral DSL `input.json` of a conformance case (§7): the resource, its row scope, and the table, form, dashboard, sign-in flow, notifications inbox and/or palette search as a backend would declare them, including server-only rules (abilities, masks, per-row policies) that never reach the client. Abilities are plain strings matched against `actor.json` abilities.",
   "type": "object",
@@ -956,9 +956,98 @@
           "items": {
             "$ref": "common.schema.json#/$defs/localHref"
           }
+        },
+        "identifier": {
+          "description": "D111: how the case's accounts are named. `email` (the default) or `phone` (D109): a phone case sends `values.phone` (`phone.schema.json`) in place of `values.email` on login, forgot and register, declares `codeLogin`, `code` and `codes`, and the actor carries a `phone`.",
+          "enum": [
+            "email",
+            "phone"
+          ]
+        },
+        "codeLogin": {
+          "description": "D111: the sign-in-by-code number form (D109 item 2) and its own endpoint. Every accepted submit answers `200` `auth.schema.json#/$defs/response` `{redirect: code.url, message: auth.otp.sent}` to a JSON client, or `303` to `code.url` with one `success` toast.",
+          "$ref": "#/$defs/authPage"
+        },
+        "code": {
+          "description": "D111: the `auth.otp` code page and its endpoint (D109).",
+          "$ref": "#/$defs/authPage"
+        },
+        "codes": {
+          "title": "CaseAuthCodes",
+          "description": "D111: the backend's per-number sending limits (D109 item 4) and failure budget (item 3), so `check:cases` can predict which codes the sender fake records (`effects.sms`). The case keeps every number under `failureBudget` failed code submits over the whole case (stricter than any window the backend uses) and sends at most one wrong code per pending request.",
+          "type": "object",
+          "required": [
+            "resendSeconds",
+            "dailyCap",
+            "failureBudget"
+          ],
+          "properties": {
+            "resendSeconds": {
+              "description": "At most one code per number in this many seconds, across purposes.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 3600
+            },
+            "dailyCap": {
+              "description": "At most this many codes per number in 24 hours, across purposes.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "failureBudget": {
+              "description": "Failed code submits per number before its codes are locked (D109 item 3).",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            }
+          },
+          "additionalProperties": false
         }
       },
-      "additionalProperties": false
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "description": "D111: a phone case declares the code pages and limits; an email case none of them.",
+          "if": {
+            "required": [
+              "identifier"
+            ],
+            "properties": {
+              "identifier": {
+                "const": "phone"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "codeLogin",
+              "code",
+              "codes"
+            ]
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "codeLogin"
+                  ]
+                },
+                {
+                  "required": [
+                    "code"
+                  ]
+                },
+                {
+                  "required": [
+                    "codes"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
     },
     "notifications": {
       "title": "CaseNotifications",

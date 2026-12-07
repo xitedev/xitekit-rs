@@ -1,0 +1,57 @@
+{
+  "$v": 1,
+  "actors": [
+    "member"
+  ],
+  "clock": "2026-12-06T12:00:00Z",
+  "contract": [
+    "8.6"
+  ],
+  "description": "Phone accounts (D109) answer the actor's number and a number no account has alike. Each submit is sent for the member's number and then for an unknown number (sameAs): a wrong password, a sign-in-by-code request, a reset-code request, a phone sign-up, and a wrong code on the code page and on the reset page after a request for each number; each as a JSON client and as an Inertia visit followed by the visit of its redirect. The sender fake records sign-in and reset codes only for the member's number, sign-up codes only for new numbers, at most one per number per minute and five a day; three lone requests for the member show the interval and the daily cap holding codes back with the same answer (effects.sms). A sign-up never signs in. Afterwards the password the reset tried fails, the member's row is unchanged and the member's own password still signs in. The runner has the adapter lift per-session and per-client caps (D26, D109 item 4), keeping the per-number limits. Timing stays review-only.",
+  "id": "access/phone-enumeration",
+  "kind": "scenario",
+  "leaks": [
+    {
+      "actors": [
+        "member"
+      ],
+      "reason": "D109, D111: no answer of a phone auth flow names the account",
+      "values": [
+        "Member User"
+      ]
+    },
+    {
+      "actors": [
+        "member"
+      ],
+      "reason": "D109 item 3: the code and reset pages do not show the number the code went to",
+      "steps": [
+        "code-login-known-inertia-visit",
+        "code-known-inertia-visit",
+        "code-login-unknown-inertia-visit",
+        "code-unknown-inertia-visit",
+        "forgot-known-inertia-visit",
+        "reset-code-known-inertia-visit",
+        "forgot-unknown-inertia-visit",
+        "reset-code-unknown-inertia-visit",
+        "register-known-inertia-visit",
+        "register-unknown-inertia-visit"
+      ],
+      "values": [
+        "+380501234567",
+        "+380501230011",
+        "+380501230012",
+        "+380501230013",
+        "+380501230014",
+        "+380501230015",
+        "+380501230016",
+        "+380501230017",
+        "+380501230018",
+        "0501234567"
+      ]
+    }
+  ],
+  "session": "guest",
+  "subject": "auth",
+  "title": "Phone login, code sign-in, sign-up and reset answer a known and an unknown number alike"
+}

@@ -330,8 +330,8 @@ pub enum PhoneEvent {
 
 /// The limits of the phone flows. The defaults are D109's: codes of 6 digits (8 for a reset)
 /// valid for 10 minutes with 3 tries, 10 failed codes per number per 15 minutes (each further
-/// lock twice as long, at most an hour), one code per number a minute and 5 a day, 3 numbers
-/// per guest session. The prefix and global budgets depend on the traffic: set them.
+/// lock twice as long, at most an hour), one code per number a minute and 5 in any 24 hours,
+/// 3 numbers per guest session. The prefix and global budgets depend on the traffic: set them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct OtpLimits {
@@ -357,7 +357,7 @@ pub struct OtpLimits {
     pub global_failures: i64,
     /// Seconds between two codes to one number.
     pub send_interval_seconds: i64,
-    /// Codes per number per day.
+    /// Codes per number in any 24 hours (a rolling window, D111).
     pub sends_per_day: i64,
     /// Codes per prefix per hour.
     pub prefix_sends: i64,
@@ -932,8 +932,8 @@ where
         Ok(send)
     }
 
-    /// The per-number schedule (one request a minute, a daily cap), for every accepted request
-    /// whatever the number; a refusal is silent.
+    /// The per-number schedule (one request per interval, a cap over the last 24 hours, D111),
+    /// for every accepted request whatever the number; a refusal is silent.
     async fn number_schedule(&self, number: &PhoneNumber) -> laravel::Result<bool> {
         let n = number_key(number.as_str())?;
         if !cache::add(
@@ -945,9 +945,18 @@ where
         {
             return Ok(false);
         }
-        let day =
-            cache::increment_or_add(&format!("xk_otp:day:{n}"), 1, DAY_SECONDS.seconds()).await?;
-        Ok(day <= self.limits.sends_per_day)
+        // Only the request that won the interval key above reaches here, so the read and write
+        // of the number's sends do not race (an interval is far longer than a request).
+        let key = format!("xk_otp:day:{n}");
+        let now = now_seconds();
+        let mut sends: Vec<i64> = cache::get(&key).await?.unwrap_or_default();
+        sends.retain(|at| now - at < DAY_SECONDS);
+        if i64::try_from(sends.len()).unwrap_or(i64::MAX) >= self.limits.sends_per_day {
+            return Ok(false);
+        }
+        sends.push(now);
+        cache::put(&key, &sends, DAY_SECONDS.seconds()).await?;
+        Ok(true)
     }
 
     /// The per-prefix and global sending budgets, counted only for codes that go out.
@@ -1207,17 +1216,22 @@ fn mac(number: &PhoneNumber, purpose: Purpose, id: &str, code: &str) -> laravel:
     ))
 }
 
-/// `digits` decimal digits from the operating system's CSPRNG, uniform (rejection sampling).
+/// `digits` decimal digits from the operating system's CSPRNG, uniform (rejection sampling),
+/// never all zeros: the spec's cases submit all zeros as the wrong code (D111).
 fn generate_code(digits: u32) -> laravel::Result<String> {
-    let mut code = String::with_capacity(digits as usize);
-    while code.len() < digits as usize {
-        let mut byte = [0u8; 1];
-        getrandom::fill(&mut byte).map_err(|_| laravel::Error::msg("no random bytes"))?;
-        if byte[0] < 250 {
-            code.push(char::from(b'0' + byte[0] % 10));
+    loop {
+        let mut code = String::with_capacity(digits as usize);
+        while code.len() < digits as usize {
+            let mut byte = [0u8; 1];
+            getrandom::fill(&mut byte).map_err(|_| laravel::Error::msg("no random bytes"))?;
+            if byte[0] < 250 {
+                code.push(char::from(b'0' + byte[0] % 10));
+            }
+        }
+        if code.bytes().any(|digit| digit != b'0') {
+            return Ok(code);
         }
     }
-    Ok(code)
 }
 
 fn invalid(field: &str, message: &str) -> laravel::Error {
@@ -1292,6 +1306,13 @@ mod tests {
         let codes: std::collections::HashSet<String> =
             (0..50).map(|_| generate_code(8).unwrap()).collect();
         assert!(codes.len() > 45);
+    }
+
+    #[test]
+    fn codes_are_never_all_zeros() {
+        for _ in 0..200 {
+            assert_ne!(generate_code(1).unwrap(), "0");
+        }
     }
 
     #[test]
