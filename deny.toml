@@ -19,6 +19,9 @@ allow = [
     "Unicode-3.0",
     # Mozilla's CA root list data (webpki-root-certs), a permissive data license.
     "CDLA-Permissive-2.0",
+    # University of Illinois/NCSA, a permissive BSD-style licence (libfuzzer-sys, through the
+    # AVIF encoder of `image` used by the `spatie-media` feature).
+    "NCSA",
 ]
 
 [licenses.private]

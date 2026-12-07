@@ -1,114 +1,135 @@
 name: CI
 
+# Runs on the project's self-hosted runners (docs/ci.md), only when a maintainer starts it
+# (Actions → CI → Run workflow): pushes and pull requests trigger nothing, so no fork code ever
+# reaches the runner. The local checks (`scripts/check-all.sh`, the same commands) are what
+# every change runs. Safety rules: no secrets, read-only token, third-party actions pinned by
+# full commit SHA, a timeout on every job.
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
 jobs:
   fmt:
     name: fmt
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64]
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
-          components: rustfmt
+          persist-credentials: false
+      - name: Toolchain from rust-toolchain.toml
+        run: rustup toolchain install
       - run: cargo fmt --all --check
 
   clippy:
-    name: clippy
-    runs-on: ubuntu-latest
+    name: clippy (1.99)
+    runs-on: [self-hosted, linux, x64]
+    timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
-          components: clippy
-      - uses: Swatinem/rust-cache@v2
+          persist-credentials: false
+      - name: Toolchain from rust-toolchain.toml
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 
   test:
-    name: test
-    runs-on: ubuntu-latest
+    name: test (1.99)
+    runs-on: [self-hosted, linux, x64]
+    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Toolchain from rust-toolchain.toml
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo test --workspace --locked
       - run: cargo test --workspace --all-features --locked
 
-  msrv:
-    name: msrv (1.99)
-    runs-on: ubuntu-latest
+  stable:
+    # Informational: the newest stable toolchain, ahead of an MSRV bump.
+    name: test (stable, informational)
+    runs-on: [self-hosted, linux, x64]
+    timeout-minutes: 60
+    continue-on-error: true
+    env:
+      RUSTUP_TOOLCHAIN: stable
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@master
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
-          toolchain: "1.99"
-      - uses: Swatinem/rust-cache@v2
-      # --all-targets: test code and dev-dependencies must build on the MSRV too.
-      - run: cargo check --workspace --all-targets --all-features --locked
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal --component clippy
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: stable
+      - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+      - run: cargo test --workspace --all-features --locked
 
   cargo-deny:
     name: cargo-deny
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64]
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: EmbarkStudios/cargo-deny-action@v2
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
-          command: check licenses bans sources
+          persist-credentials: false
+      - name: Toolchain from rust-toolchain.toml
+        run: rustup toolchain install
+      - name: cargo-deny is on the runner
+        run: command -v cargo-deny >/dev/null || { echo "tool cargo-deny missing on runner (docs/ci.md)"; exit 1; }
+      - run: cargo deny check licenses bans sources
 
-  check-spec:
-    name: check-spec
-    runs-on: ubuntu-latest
+  repo:
+    name: spec, scrub, licence, links
+    runs-on: [self-hosted, linux, x64]
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - name: Verify spec.lock and vendor/xitekit-spec
-        run: bash scripts/check-spec.sh
-
-  scrub:
-    name: scrub
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install ripgrep
-        run: |
-          set -euo pipefail
-          command -v rg >/dev/null || { sudo apt-get update && sudo apt-get install -y ripgrep; }
-      - name: Scrub forbidden tokens
-        run: bash scripts/check-scrub.sh
-
-  license-check:
-    name: license-check
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Verify MIT LICENSE
-        run: |
-          set -euo pipefail
-          test -f LICENSE
-          grep -q "MIT License" LICENSE
-          grep -q "Copyright (c) 2026 xitedev" LICENSE
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: ripgrep is on the runner
+        run: command -v rg >/dev/null || { echo "tool rg (ripgrep) missing on runner (docs/ci.md)"; exit 1; }
+      - run: bash scripts/check-spec.sh
+      - run: bash scripts/check-scrub.sh
+      - run: bash scripts/check-license.sh
+      - run: bash scripts/check-links.sh
 
   gitleaks:
     name: gitleaks
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64]
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Run gitleaks
         run: |
           set -euo pipefail
-          VER=8.28.0
-          SHA256=a65b5253807a68ac0cafa4414031fd740aeb55f54fb7e55f386acb52e6a840eb
-          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${VER}/gitleaks_${VER}_linux_x64.tar.gz" -o /tmp/gitleaks.tgz
-          echo "${SHA256}  /tmp/gitleaks.tgz" | sha256sum -c -
-          tar -xzf /tmp/gitleaks.tgz -C /tmp gitleaks
+          if command -v gitleaks >/dev/null && [ "$(gitleaks version | sed 's/^v//')" = 8.28.0 ]; then
+            GITLEAKS=gitleaks
+          else
+            VER=8.28.0
+            SHA256=a65b5253807a68ac0cafa4414031fd740aeb55f54fb7e55f386acb52e6a840eb
+            curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${VER}/gitleaks_${VER}_linux_x64.tar.gz" -o "$RUNNER_TEMP/gitleaks.tgz"
+            echo "${SHA256}  $RUNNER_TEMP/gitleaks.tgz" | sha256sum -c -
+            tar -xzf "$RUNNER_TEMP/gitleaks.tgz" -C "$RUNNER_TEMP" gitleaks
+            GITLEAKS="$RUNNER_TEMP/gitleaks"
+          fi
           # .gitleaks.toml (one narrow allowlist) and .gitleaksignore apply to both scans.
-          /tmp/gitleaks detect --source . --verbose --redact --exit-code 1
-          /tmp/gitleaks dir . --verbose --redact --exit-code 1
+          "$GITLEAKS" detect --source . --verbose --redact --exit-code 1
+          "$GITLEAKS" dir . --verbose --redact --exit-code 1

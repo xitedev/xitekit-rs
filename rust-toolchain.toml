@@ -1,0 +1,6 @@
+# The MSRV is the toolchain CI and local checks run on (README: MSRV 1.99). `rustup` installs it
+# on first use; `cargo +stable …` still reaches the newest stable for the informational job.
+[toolchain]
+channel = "1.99"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

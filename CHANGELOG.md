@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### CI on self-hosted runners (XIT-233)
+
+- `rust-toolchain.toml` pins the toolchain to 1.99 (the MSRV) for local checks and CI.
+- `.github/workflows/ci.yml` and `canary.yml` run on `[self-hosted, linux, x64]`, started by
+  hand only (`workflow_dispatch`); actions are pinned by commit SHA, every job has a timeout,
+  and tools missing on the runner fail with a clear message instead of `sudo apt-get`. A
+  `stable` job is informational.
+- `scripts/check-all.sh` runs the same checks locally, plus `check-license.sh`,
+  `check-links.sh` and a trailer check; runbook in `docs/ci.md`.
+- `deny.toml` allows NCSA (libfuzzer-sys, through the `spatie-media` image stack).
+
 ### Spec 0.7.0-alpha.2, D114 (XIT-229)
 
 - Repinned to spec `0.7.0-alpha.2` (`509603b`); `SPEC_VERSION` follows.

@@ -1,28 +1,37 @@
 name: canary
 
 # Builds and tests the crates against laravel-rust's 0.x branch (scripts/canary.sh), to see
-# early what the next 0.2.x release breaks. Informational: it never blocks a pull request,
-# and it never changes Cargo.lock (the script works on a scratch copy).
+# early what the next 0.2.x release breaks. Informational, started by a maintainer only
+# (Actions → canary → Run workflow), and it never changes Cargo.lock (the script works on a
+# scratch copy).
 on:
-  schedule:
-    - cron: "17 5 * * 1-5"
-  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: canary-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   canary:
     name: canary (laravel-rust 0.x)
-    runs-on: ubuntu-latest
+    # Self-hosted runner (docs/ci.md).
+    runs-on: [self-hosted, linux, x64]
+    timeout-minutes: 60
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Toolchain from rust-toolchain.toml
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: canary-laravel-rust-0x
+      - name: jq is on the runner
+        run: command -v jq >/dev/null || { echo "tool jq missing on runner (docs/ci.md)"; exit 1; }
       - name: Check and test against laravel-rust 0.x
         env:
           LARAVEL_RUST_BRANCH: "0.x"

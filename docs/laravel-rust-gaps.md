@@ -422,8 +422,8 @@ line up, and what this repository does about each. Evidence paths are inside the
   and the patch resolves it to one 0.1.2). These crates pin neither (`laravel-rust = "0.2"`, no
   direct `inertia-laravel-rust` dependency). `docs/consumer-setup.md` has the setup and the
   order of steps.
-- **Here.** The `canary (laravel-rust 0.x)` job (`.github/workflows/canary.yml`, on pull
-  requests, on a weekday schedule and by hand; `continue-on-error`) runs `scripts/canary.sh`:
+- **Here.** The `canary (laravel-rust 0.x)` job (`.github/workflows/canary.yml`, started by
+  hand only; `continue-on-error`) runs `scripts/canary.sh`:
   a scratch copy of the tree, the same patch through `cargo --config`, then
   `cargo check --workspace --all-targets --all-features` and `cargo test --workspace
   --all-features`. It fails when the patch is unused or

@@ -48,7 +48,7 @@ Walk the whole `git diff origin/main...HEAD` against this list before every hand
 
 ## Checks (every task)
 
-CI jobs: `fmt`, `clippy`, `test`, `msrv (1.99)`, `cargo-deny`, `check-spec`, `scrub`, `license-check`, `gitleaks`. The `canary (laravel-rust 0.x)` job is informational (`continue-on-error`); do not "fix" it by changing `Cargo.lock`.
+Run `scripts/check-all.sh` before every push (fmt, clippy and test on 1.99, cargo-deny, spec, scrub, licence, links, trailers, gitleaks); CI runs the same jobs on the self-hosted runner when started by hand ([`docs/ci.md`](ci.md)). The `canary (laravel-rust 0.x)` job is informational (`continue-on-error`); do not "fix" it by changing `Cargo.lock`.
 
 ```sh
 export PATH="$HOME/.cargo/bin:$PATH"
@@ -110,6 +110,7 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-39 | Repin 0.7.0-alpha.0 (breaking, D112): remove `Table::create_form` / `edit_form`; `current_password` and two-factor autocomplete tokens, one-time `dependsOn` sources, tag suggestions, page-row labels | P1 | Spec 0.7.0-alpha.0 | Done (XIT-224) |
 | RS-40 | Repin 0.7.0-alpha.1 and D113 masks: `Mask::full`, `Mask::partial`, `Mask::apply` / `cell` / `fits`, the narrower phone mask, mask vectors, shape checks on masked cells and form values | P1 | Spec 0.7.0-alpha.1 | Done (XIT-226) |
 | RS-41 | Repin 0.7.0-alpha.2 and D114 non-geographic numbers: `Phone::country` optional, `Field::non_geographic`, stray-value checks on forms and resolve patches, no non-geographic phone accounts or code destinations | P1 | Spec 0.7.0-alpha.2 | Done (XIT-229) |
+| RS-42 | CI on self-hosted runners, started by hand: toolchain 1.99, pinned actions, `scripts/check-all.sh`, `docs/ci.md` runbook | P1 | — | Done (XIT-233) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.
 
