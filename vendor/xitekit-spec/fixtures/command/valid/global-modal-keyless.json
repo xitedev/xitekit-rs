@@ -1,0 +1,12 @@
+{
+  "icon": "i-heroicons-user-plus",
+  "key": "invite",
+  "kind": "modal",
+  "modal": {
+    "endpoint": "/_xk/form/admin.invitations.form/7",
+    "form": "admin.invitations.form",
+    "keyless": true
+  },
+  "scope": "global",
+  "title": "Invite member"
+}

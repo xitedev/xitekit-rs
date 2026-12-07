@@ -998,6 +998,16 @@ impl Table {
                 id.escape_debug()
             ));
         }
+        // D95: `keyless` belongs to the modal refs of global commands only.
+        if [&self.create_form, &self.edit_form]
+            .into_iter()
+            .flatten()
+            .any(FormRef::is_keyless)
+        {
+            return Some(format!(
+                "table `{id}`: `keyless` is only for the modal ref of a global command (D95)"
+            ));
+        }
         // D73: `fillFrom` and `parent` belong to the create / edit refs of form fields only.
         if [&self.create_form, &self.edit_form]
             .into_iter()

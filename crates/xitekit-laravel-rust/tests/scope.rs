@@ -352,6 +352,26 @@ fn routes(route: &mut Router) {
             Ok(Json(xitekit_core::ResolveResponse::empty()))
         },
     );
+    // D95: a create-only form under an owner named in the endpoint, opened keyless from the
+    // owner's detail page: owner through the scope (404), then the create ability (403), then
+    // the load without a record (any `key` is 404).
+    route.get(
+        "/_xk/form/invoice-notes/{invoice}",
+        async |request: Request| -> laravel::Result<Answer> {
+            let scope = TeamInvoices::of(&request);
+            let owner = xitekit_laravel_rust::reach_param(&request, "invoice", &scope).await?;
+            if request.header("X-Actor") == Some("r") {
+                return Err(laravel::abort_with(403, "Forbidden"));
+            }
+            let _ = xitekit_laravel_rust::form_load(&request, &xitekit_core::NoRecords).await?;
+            let form = Form::new(
+                "invoice-notes",
+                format!("/_xk/form/invoice-notes/{}", owner.record().id),
+            )
+            .field(Field::text("note"));
+            Ok(xitekit_laravel_rust::form_answer(&form))
+        },
+    );
     route.post(
         "/_xk/form/invoices/resolve",
         async |mut request: Request| -> laravel::Result<Json<xitekit_core::ResolveResponse>> {
@@ -829,6 +849,31 @@ async fn resolves_and_field_options_reach_only_the_actors_record_d94() {
             .assert_status(200);
     }
 }
+#[laravel::test]
+async fn keyless_create_forms_reach_their_owner_and_load_no_record_d95() {
+    let app = app();
+    let load = |path: String, actor: &'static str| {
+        app.get(path)
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .header("X-Actor", actor)
+    };
+    load("/api/_xk/form/invoice-notes/1".into(), "a")
+        .await
+        .assert_status(200)
+        .assert_see("invoice-notes");
+    let (denied, unknown) =
+        denied_and_unknown(|id| load(format!("/api/_xk/form/invoice-notes/{id}"), "a")).await;
+    assert_denied_as_unknown(&denied, &unknown, 404);
+    load("/api/_xk/form/invoice-notes/1".into(), "r")
+        .await
+        .assert_status(403);
+    // A stray key never opens a record: the endpoint is create-only.
+    load("/api/_xk/form/invoice-notes/1?key=1".into(), "a")
+        .await
+        .assert_status(404);
+}
+
 #[laravel::test]
 async fn row_buttons_and_reveals_reach_only_the_actors_rows() {
     let app = app();

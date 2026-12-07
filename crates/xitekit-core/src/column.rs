@@ -401,6 +401,12 @@ impl Column {
     #[must_use]
     pub fn problem(&self) -> Option<String> {
         let name = &self.name;
+        if self.modal.as_ref().is_some_and(crate::FormRef::is_keyless) {
+            return Some(format!(
+                "column `{}`: `keyless` is only for the modal ref of a global command (D95)",
+                name.escape_debug()
+            ));
+        }
         if let Some(problem) = self
             .depends_on_sensitive
             .as_deref()

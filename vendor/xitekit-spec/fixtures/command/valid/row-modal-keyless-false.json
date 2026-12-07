@@ -1,0 +1,13 @@
+{
+  "icon": "i-heroicons-pencil",
+  "key": "edit",
+  "kind": "modal",
+  "modal": {
+    "endpoint": "/_xk/form/admin.items.edit-form",
+    "form": "admin.items.edit-form",
+    "keyless": false,
+    "mode": "modal"
+  },
+  "scope": "row",
+  "title": "Edit"
+}
