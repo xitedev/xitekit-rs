@@ -408,7 +408,13 @@ impl Form {
     #[must_use]
     pub fn field(mut self, field: Field) -> Self {
         if !self.values.contains_key(&field.name) {
-            self.values.insert(field.name.clone(), field.empty_value());
+            // D113: a masked field starts without a value, so without a mask string.
+            let empty = if field.masked == Some(true) {
+                serde_json::Value::Null
+            } else {
+                field.empty_value()
+            };
+            self.values.insert(field.name.clone(), empty);
         }
         self.fields.push(field);
         self
@@ -715,16 +721,20 @@ impl Form {
         {
             return Some(format!("form `{}`: {problem}", self.id));
         }
-        // A masked field carries the mask string, never a structured raw value (§6a.6).
+        // A masked field carries the mask string its mask can produce, never a structured raw
+        // value (§6a.6, D113).
         if let Some(field) = self.fields.iter().find(|field| {
             field.masked == Some(true)
-                && !matches!(
-                    self.values.get(&field.name),
-                    None | Some(serde_json::Value::Null | serde_json::Value::String(_))
-                )
+                && !match self.values.get(&field.name) {
+                    None | Some(serde_json::Value::Null) => true,
+                    Some(serde_json::Value::String(masked)) => {
+                        field.mask.as_ref().is_some_and(|mask| mask.fits(masked))
+                    }
+                    Some(_) => false,
+                }
         }) {
             return Some(format!(
-                "form `{}`: the value of masked field `{}` must be the mask string",
+                "form `{}`: the value of masked field `{}` must be a mask string of its mask",
                 self.id, field.name
             ));
         }

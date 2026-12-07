@@ -133,9 +133,8 @@ fn form(case: &CaseForm, actor: &CaseActor, adapter: Adapter) -> Form {
                 .as_str()
                 .is_some_and(|unmask| actor.abilities.iter().any(|ability| ability == unmask))
         {
-            assert_eq!(sensitive["mask"]["kind"], "phone", "only phone masks");
-            let keep = sensitive["mask"]["keep"].as_u64().expect("mask keep");
-            built = built.masked(Mask::phone(u8::try_from(keep).expect("mask keep")));
+            let mask: Mask = serde_json::from_value(sensitive["mask"].clone()).expect("mask");
+            built = built.masked(mask);
         }
         form = form.field(built);
     }

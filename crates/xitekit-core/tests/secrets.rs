@@ -110,8 +110,8 @@ fn a_form_never_sends_a_secret_value() {
     sent(&form().field(Field::text("api_key")).value("api_key", "")).unwrap();
     sent(
         &form()
-            .field(Field::text("api_key").masked(Mask::phone(4)))
-            .value("api_key", "•••• 1234"),
+            .field(Field::text("api_key").masked(Mask::full()))
+            .value("api_key", "••••••••"),
     )
     .unwrap();
     sent(
@@ -137,7 +137,7 @@ fn a_secret_field_is_never_a_dependency() {
     };
     let cases = [
         ("password", Field::password("password")),
-        ("pin", Field::text("pin").masked(Mask::phone(2))),
+        ("pin", Field::text("pin").masked(Mask::full())),
         ("iban", {
             let mut field = Field::text("iban");
             field.sensitive = Some(true);

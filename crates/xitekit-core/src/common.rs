@@ -1102,60 +1102,229 @@ impl SelectOption {
 }
 
 wire_enum! {
-    /// `mask.kind`. v1 defines only `phone`.
+    /// `mask.kind` (D113).
     pub enum MaskKind {
-        /// `•••• •• ` followed by the last `keep` digits.
+        /// `•••• ••`, plus a space and the last `keep` digits of a long enough E.164 number.
         Phone = "phone",
+        /// Always `••••••••`.
+        Full = "full",
+        /// `•••• ` plus the last `keep` ASCII letters or digits of a long enough value, else
+        /// `••••••••`.
+        Partial = "partial",
     }
 }
 
-/// How a sensitive value is masked before it leaves the server.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+/// How a sensitive value is masked before it leaves the server (§6a.3, D113).
+///
+/// Build one with [`Mask::phone`], [`Mask::full`] or [`Mask::partial`], and turn the raw value
+/// into its masked form with [`Mask::apply`] or [`Mask::cell`]: the raw value never travels.
+/// A mask whose `keep` does not fit its kind fails to serialize and to read.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "RawMask")]
 #[non_exhaustive]
 pub struct Mask {
     /// Mask kind.
     pub kind: MaskKind,
-    /// Digits kept at the end, 0..=8 (checked when serialized and read).
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        serialize_with = "ser_keep",
-        deserialize_with = "de_keep"
-    )]
+    /// What the mask keeps at the end: `phone` 0..=8 digits, `partial` 1..=4 code points;
+    /// `full` keeps nothing and has no `keep`.
     pub keep: Option<u8>,
 }
 
-/// Most digits a mask keeps (`common.schema.json#/$defs/mask`).
-const MAX_KEEP: u8 = 8;
-
-#[allow(clippy::ref_option, clippy::trivially_copy_pass_by_ref)]
-fn ser_keep<S: Serializer>(keep: &Option<u8>, serializer: S) -> Result<S::Ok, S::Error> {
-    match keep {
-        Some(keep) if *keep > MAX_KEEP => Err(serde::ser::Error::custom(format!(
-            "mask `keep` {keep} is above {MAX_KEEP}"
-        ))),
-        _ => keep.serialize(serializer),
-    }
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawMask {
+    kind: MaskKind,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_keep"
+    )]
+    keep: Option<u8>,
 }
 
+/// `keep` is an integer when present, never `null`.
 fn de_keep<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<u8>, D::Error> {
-    match u8::deserialize(deserializer)? {
-        keep if keep > MAX_KEEP => Err(D::Error::custom(format!(
-            "mask `keep` {keep} is above {MAX_KEEP}"
-        ))),
-        keep => Ok(Some(keep)),
+    u8::deserialize(deserializer).map(Some)
+}
+
+impl TryFrom<RawMask> for Mask {
+    type Error = String;
+
+    fn try_from(raw: RawMask) -> Result<Self, String> {
+        let mask = Self {
+            kind: raw.kind,
+            keep: raw.keep,
+        };
+        mask.problem().map_or(Ok(mask), Err)
     }
 }
+
+impl Serialize for Mask {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if let Some(problem) = self.problem() {
+            return Err(serde::ser::Error::custom(problem));
+        }
+        RawMask {
+            kind: self.kind,
+            keep: self.keep,
+        }
+        .serialize(serializer)
+    }
+}
+
+/// The `phone` mask without its tail.
+const PHONE_MASK: &str = "•••• ••";
+/// The `full` mask: eight U+2022.
+const FULL_MASK: &str = "••••••••";
+/// The prefix of a `partial` mask with its tail.
+const PARTIAL_PREFIX: &str = "•••• ";
 
 impl Mask {
-    /// The `phone` mask: `•••• •• ` followed by the last `keep` digits (0..=8).
+    /// The `phone` mask (`keep` 0..=8): `•••• ••`, followed by a space and the last `keep`
+    /// digits only when `keep` ≥ 1 and the number is E.164 with at least `keep + 7` digits.
     #[must_use]
     pub fn phone(keep: u8) -> Self {
         Self {
             kind: MaskKind::Phone,
             keep: Some(keep),
         }
+    }
+
+    /// The `full` mask: always `••••••••`, whatever the value. The right kind for secrets,
+    /// tokens, document numbers and any value whose tail identifies it.
+    #[must_use]
+    pub fn full() -> Self {
+        Self {
+            kind: MaskKind::Full,
+            keep: None,
+        }
+    }
+
+    /// The `partial` mask (`keep` 1..=4): `•••• ` plus the last `keep` code points of the value
+    /// trimmed of White_Space when it has at least `2 × keep + 4` code points and those are all
+    /// ASCII letters or digits, else `••••••••`. For IBANs, card and account numbers; a short
+    /// value with `keep` 4 should use [`Mask::full`].
+    #[must_use]
+    pub fn partial(keep: u8) -> Self {
+        Self {
+            kind: MaskKind::Partial,
+            keep: Some(keep),
+        }
+    }
+
+    /// Why this mask may not be sent, if it may not: a `phone` `keep` above 8, a `full` mask
+    /// with `keep`, or a `partial` mask without `keep` or with one outside 1..=4.
+    #[must_use]
+    pub fn problem(&self) -> Option<String> {
+        match (&self.kind, self.keep) {
+            (MaskKind::Phone, Some(keep)) if keep > 8 => {
+                Some(format!("phone mask `keep` {keep} is above 8"))
+            }
+            (MaskKind::Full, Some(_)) => Some("a full mask has no `keep`".into()),
+            (MaskKind::Partial, None) => Some("a partial mask needs `keep`".into()),
+            (MaskKind::Partial, Some(keep)) if !(1..=4).contains(&keep) => {
+                Some(format!("partial mask `keep` {keep} is outside 1..=4"))
+            }
+            _ => None,
+        }
+    }
+
+    /// The masked string for `value`, the value an unmasked actor would receive (a cell's `v`
+    /// or a form's `values[name]`; a phone value is masked by its `number`). A null value stays
+    /// null (`None`). For `full` and `partial`, a value that is not a string gets `••••••••`.
+    #[must_use]
+    pub fn apply(&self, value: &serde_json::Value) -> Option<String> {
+        if value.is_null() {
+            return None;
+        }
+        // A `keep` outside its kind's range (a public field set by hand) keeps nothing.
+        if self.problem().is_some() {
+            return Some(
+                match self.kind {
+                    MaskKind::Phone => PHONE_MASK,
+                    MaskKind::Full | MaskKind::Partial => FULL_MASK,
+                }
+                .to_owned(),
+            );
+        }
+        let keep = usize::from(self.keep.unwrap_or(0));
+        let masked = match self.kind {
+            MaskKind::Phone => {
+                let number = match value {
+                    serde_json::Value::Object(phone) => phone.get("number"),
+                    other => Some(other),
+                };
+                match number.and_then(serde_json::Value::as_str) {
+                    Some(number) if keep > 0 && is_e164(number) && number.len() > keep + 7 => {
+                        format!("{PHONE_MASK} {}", &number[number.len() - keep..])
+                    }
+                    _ => PHONE_MASK.to_owned(),
+                }
+            }
+            MaskKind::Full => FULL_MASK.to_owned(),
+            MaskKind::Partial => match value.as_str() {
+                Some(text) => partial(text.trim(), keep),
+                None => FULL_MASK.to_owned(),
+            },
+        };
+        Some(masked)
+    }
+
+    /// The table cell for `value`: `{v: null}` for a null value, else the
+    /// [masked cell](crate::Cell::masked) of [`Mask::apply`].
+    #[must_use]
+    pub fn cell(&self, value: &serde_json::Value) -> crate::Cell {
+        self.apply(value)
+            .map_or_else(crate::Cell::null, crate::Cell::masked)
+    }
+
+    /// Whether `masked` has a shape this mask can produce (`maskShapeOk`); never for a mask
+    /// with a [`problem`](Self::problem).
+    #[must_use]
+    pub fn fits(&self, masked: &str) -> bool {
+        if self.problem().is_some() {
+            return false;
+        }
+        let keep = usize::from(self.keep.unwrap_or(0));
+        let tail = |prefix: &str, ok: fn(&u8) -> bool| {
+            masked.strip_prefix(prefix).is_some_and(|tail| {
+                keep > 0 && tail.len() == keep && tail.as_bytes().iter().all(ok)
+            })
+        };
+        match self.kind {
+            MaskKind::Phone => {
+                masked == PHONE_MASK || tail(&format!("{PHONE_MASK} "), u8::is_ascii_digit)
+            }
+            MaskKind::Full => masked == FULL_MASK,
+            MaskKind::Partial => {
+                masked == FULL_MASK || tail(PARTIAL_PREFIX, u8::is_ascii_alphanumeric)
+            }
+        }
+    }
+}
+
+/// `^\+[1-9][0-9]{6,14}$`.
+fn is_e164(number: &str) -> bool {
+    let Some(digits) = number.strip_prefix('+') else {
+        return false;
+    };
+    (7..=15).contains(&digits.len())
+        && !digits.starts_with('0')
+        && digits.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+/// The `partial` mask of a value already trimmed of White_Space (`str::trim` uses the same
+/// property, which leaves U+FEFF in place).
+fn partial(text: &str, keep: usize) -> String {
+    let points: Vec<char> = text.chars().collect();
+    if points.len() < 2 * keep + 4 {
+        return FULL_MASK.to_owned();
+    }
+    let tail = &points[points.len() - keep..];
+    if tail.iter().all(char::is_ascii_alphanumeric) {
+        format!("{PARTIAL_PREFIX}{}", tail.iter().collect::<String>())
+    } else {
+        FULL_MASK.to_owned()
     }
 }
 

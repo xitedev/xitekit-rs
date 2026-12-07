@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.0/schema/common.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.1/schema/common.schema.json",
   "title": "Common",
   "description": "Container for shared definitions referenced by the other schemas. Validate against a `$defs` entry, not the root.",
   "$defs": {
@@ -265,24 +265,56 @@
     },
     "mask": {
       "title": "Mask",
-      "description": "How a sensitive value is masked before it leaves the server. v1 defines only `phone`: `•••• •• ` followed by the last `keep` digits (constant prefix, so the length does not leak). Other kinds (email, partial, full) are not defined yet and are rejected until they come with vectors.",
-      "type": "object",
-      "required": [
-        "kind"
-      ],
-      "properties": {
-        "kind": {
-          "enum": [
-            "phone"
-          ]
+      "description": "How a sensitive value is masked before it leaves the server (D113; vectors in `fixtures/mask/apply/case.json`). The server masks a cell's `v` or a form's `values[name]` (a phone value by its `number`); the masked string replaces it on the wire, and a null value stays null. `phone` (`keep` 0 to 8, default 0): `•••• ••`, followed by a space and the last `keep` digits only when `keep` ≥ 1 and the number is E.164 with at least `keep + 7` digits. `full`: always `••••••••` (eight U+2022); no `keep`. `partial` (`keep` 1 to 4): the value trimmed of White_Space; when it has at least `2 × keep + 4` code points and its last `keep` code points are all `[0-9A-Za-z]`, `•••• ` plus those code points, otherwise `••••••••`; a non-string value gets `••••••••`. Prefixes are constant, so the length does not leak. There is no `email` mask.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "phone"
+            },
+            "keep": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 8
+            }
+          },
+          "additionalProperties": false
         },
-        "keep": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 8
+        {
+          "type": "object",
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "full"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "keep"
+          ],
+          "properties": {
+            "kind": {
+              "const": "partial"
+            },
+            "keep": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4
+            }
+          },
+          "additionalProperties": false
         }
-      },
-      "additionalProperties": false
+      ]
     },
     "confirm": {
       "title": "Confirm",

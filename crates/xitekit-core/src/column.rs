@@ -775,8 +775,9 @@ impl Column {
         self
     }
 
-    /// Cells arrive masked with `mask` (§6a.3): every cell of this column must be a
-    /// [`Cell::masked`](crate::Cell::masked). Not sortable, filterable or searchable.
+    /// Cells arrive masked with `mask` (§6a.3): every cell of this column is `{v: null}` or a
+    /// [`Cell::masked`](crate::Cell::masked) with a string of the mask's shape; build it with
+    /// [`Mask::cell`]. Not sortable, filterable or searchable.
     #[must_use]
     pub fn masked(mut self, mask: Mask) -> Self {
         self.masked = Some(true);
