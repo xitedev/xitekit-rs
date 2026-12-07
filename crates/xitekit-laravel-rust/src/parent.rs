@@ -32,7 +32,8 @@
 //! The handle is not a credential: it tells the child where it was opened from and narrows what
 //! it may do, never widens it. Values of the parent's unsaved state come only through `fill`,
 //! which stays untrusted. Answers to calls that carry the header get `Cache-Control: no-store`
-//! from [`SecurityHeaders`](crate::SecurityHeaders). Never log the header; put
+//! exactly (D73 item 5, D131), refusals included, from [`ChildCallNoStore`] (global
+//! middleware) or [`SecurityHeaders`](crate::SecurityHeaders). Never log the header; put
 //! `x-xitekit-parent` on the redaction lists of error reporters and tracing.
 
 use aes_gcm::Aes256Gcm;
@@ -46,6 +47,39 @@ use xitekit_core::{Form, Key, ParentHandle};
 
 /// The request header that carries a child form's handle.
 pub const PARENT_HEADER: &str = "x-xitekit-parent";
+
+/// Global middleware: every answer to a call that carries `X-Xitekit-Parent` is
+/// `Cache-Control: no-store` exactly (D73 item 5, D131), the `400`, `403`, `404` and `422`
+/// refusals included. [`SecurityHeaders`](crate::SecurityHeaders) does the same; install this
+/// one when the application has no `SecurityHeaders`. `prepend` it, so it wraps every other
+/// global middleware (the framework's defaults and `RequireXitekitHeader`, whose `400` it then
+/// covers).
+///
+/// ```no_run
+/// use laravel::prelude::*;
+///
+/// Application::configure().with_middleware(|middleware, _| {
+///     middleware.prepend(xitekit_laravel_rust::ChildCallNoStore);
+/// });
+/// ```
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ChildCallNoStore;
+
+impl laravel::http::Middleware for ChildCallNoStore {
+    async fn handle(
+        &self,
+        request: Request,
+        next: laravel::http::Next,
+    ) -> laravel::Result<laravel::http::Response> {
+        let child_call = request.headers().contains_key(PARENT_HEADER);
+        let response = next.run(request).await;
+        Ok(if child_call {
+            crate::two_factor::no_store(response)
+        } else {
+            response
+        })
+    }
+}
 
 /// The deepest child level (D73 item 2): a form loaded at this depth offers no `create` /
 /// `edit` ref.

@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+### SEC-2 batch 4: child-form handles (XIT-274)
+
+- New `ChildCallNoStore`: global middleware that makes every answer to a call carrying
+  `X-Xitekit-Parent` exactly `Cache-Control: no-store`, refusals included (D73 item 5, D131).
+- **Behaviour change:** `SecurityHeaders` now sends exactly `no-store` (was `no-store,
+  private`) on child calls, as the case expects.
+- The demo case adapter passes `access/child-handle`: the `create` ref only for actors who
+  may write the field and hold the child ability, `403` before the handle, the child load
+  and save for a handle of this login session, and the bare `404` / `422` for forged,
+  malformed, keyed, other-form and earlier-session handles; denial adapters offer the ref to
+  every actor or read the handle before the ability.
+- **Behaviour to adopt:** `prepend` `ChildCallNoStore` (before `RequireXitekitHeader`) or
+  install `SecurityHeaders`; detect `key` with `LoadRequest::sent_key`; a form that is
+  nobody's child refuses any handle (`refuse_parent_load()` on loads,
+  `refuse_parent_save(form_id)` on the save); a parent save validates the child field's value
+  against its options.
+
 ### SEC-2 batch 3: media access (XIT-274)
 
 - New `media_answer(bytes, mime, name)`, `media_not_found()`, `content_disposition(name)` and

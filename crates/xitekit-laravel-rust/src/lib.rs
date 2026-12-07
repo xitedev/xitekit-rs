@@ -134,9 +134,9 @@ pub use locked::{
 pub use media::{INLINE_MEDIA_TYPES, content_disposition, media_answer, media_not_found};
 pub use palette::{PaletteSearch, palette_answer, palette_request};
 pub use parent::{
-    ChildRef, MAX_CHILD_DEPTH, PARENT_HEADER, PARENT_REFUSED_MESSAGE, ParentCheck, ParentContext,
-    ParentOf, child_saved, issue_parent_handles, refuse_parent_load, refuse_parent_save,
-    resolve_parent,
+    ChildCallNoStore, ChildRef, MAX_CHILD_DEPTH, PARENT_HEADER, PARENT_REFUSED_MESSAGE,
+    ParentCheck, ParentContext, ParentOf, child_saved, issue_parent_handles, refuse_parent_load,
+    refuse_parent_save, resolve_parent,
 };
 pub use phone::NoStore;
 pub use protocol::{Reveal, reveal_request, run_id, run_request, selection_request};

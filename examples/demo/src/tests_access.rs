@@ -117,6 +117,10 @@ enum Adapter {
     SkipsConsume,
     /// Media are served inline whatever their type.
     MediaInline,
+    /// The parent form offers the child `create` ref to every actor.
+    ChildRefForAll,
+    /// A child call reads the handle before checking the child form's ability.
+    ChildHandleFirst,
     /// Media are served without checking the ability.
     MediaNoSee,
     /// An unknown media id gets the framework's error answer, unlike a refused one.
@@ -182,12 +186,29 @@ fn form(case: &CaseForm, actor: &CaseActor, adapter: Adapter) -> Form {
         if let Some(see) = field.see.as_ref().filter(|_| adapter != Adapter::NoSee) {
             built = built.can(see.clone());
         }
+        let writes = field
+            .update
+            .as_ref()
+            .is_none_or(|update| actor.abilities.contains(update));
         if let Some(update) = field
             .update
             .as_ref()
             .filter(|_| adapter != Adapter::NoUpdate)
         {
             built = built.readonly_unless(actor.abilities.contains(update));
+        }
+        // D131: the `create` ref only for an actor who may write the field and open the child.
+        if let Some(child) = field.rest.get("child")
+            && (adapter == Adapter::ChildRefForAll
+                || writes
+                    && child["ability"]
+                        .as_str()
+                        .is_some_and(|ability| actor.abilities.iter().any(|held| held == ability)))
+        {
+            let mut child_ref =
+                xitekit_core::FormRef::new(child["form"].as_str().expect("child form").to_owned());
+            child_ref.mode = Some(xitekit_core::FormRefMode::Modal);
+            built = built.create(child_ref);
         }
         if let Some(sensitive) = field.rest.get("sensitive")
             && adapter != Adapter::Unmasked
@@ -979,6 +1000,9 @@ impl ResourceCaseBackend for Adapter {
                     ]),
             )
             .with_middleware(|middleware, _| {
+                // Before every other global: every child call is `no-store`, its `400` included
+                // (D131).
+                middleware.prepend(xitekit_laravel_rust::ChildCallNoStore);
                 middleware.append(xitekit_laravel_rust::RequireXitekitHeader::under("/_xk/"));
                 middleware.append(xitekit_laravel_rust::ChannelAuthNoStore::at(
                     "/broadcasting/auth",
@@ -1205,6 +1229,28 @@ impl ResourceCaseBackend for Adapter {
                                     async move { form::save(adapter, &case, request).await }
                                 },
                             );
+                            for field in &form.fields {
+                                let Some(endpoint) =
+                                    field.rest.get("child").and_then(|child| child["endpoint"].as_str())
+                                else {
+                                    continue;
+                                };
+                                let endpoint: &'static str = endpoint.to_owned().leak();
+                                let loading = Arc::clone(&case);
+                                route.get(endpoint, move |request: Request| {
+                                    let case = Arc::clone(&loading);
+                                    async move {
+                                        form::child_load(adapter, &case, request, endpoint).await
+                                    }
+                                });
+                                let saving = Arc::clone(&case);
+                                route.post(endpoint, move |request: Request| {
+                                    let case = Arc::clone(&saving);
+                                    async move {
+                                        form::child_save(adapter, &case, request, endpoint).await
+                                    }
+                                });
+                            }
                         }
                         if let Some(url) = form.rest.get("url").and_then(Value::as_str) {
                             let showing = Arc::clone(&case);

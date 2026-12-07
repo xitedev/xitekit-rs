@@ -77,7 +77,10 @@ fn routes(route: &mut Router) {
     route.get(
         "/_xk/form/customers",
         async |request: Request| -> laravel::Result<Json<Value>> {
-            let has_key = request.uri().query().is_some_and(|q| q.contains("key="));
+            let has_key = request
+                .uri()
+                .query()
+                .is_some_and(xitekit_core::LoadRequest::sent_key);
             let opened_by = match check(&request, "customers", has_key).await? {
                 ParentCheck::Refused => return Err(refuse_parent_load()),
                 ParentCheck::Resolved(context) => Some(context),
@@ -155,6 +158,19 @@ fn app() -> Application {
         .create()
 }
 
+/// Without `SecurityHeaders`: `ChildCallNoStore` alone.
+fn app_with_child_no_store() -> Application {
+    Application::configure()
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_middleware(|middleware, _| {
+            middleware.append(xitekit_laravel_rust::ChildCallNoStore);
+        })
+        .with_routing(|routing, _| {
+            routing.web(routes);
+        })
+        .create()
+}
+
 fn json_get(app: &Application, uri: &str) -> laravel::testing::TestRequest {
     app.get(uri)
         .header("Accept", "application/json")
@@ -200,7 +216,7 @@ async fn a_child_form_resolves_its_parent_from_the_header() {
 
     let child = child_load(&app, &create, false, &parent).await;
     child.assert_ok();
-    assert_eq!(child.header("cache-control"), Some("no-store, private"));
+    assert_eq!(child.header("cache-control"), Some("no-store"));
     assert_eq!(
         child.json()["openedBy"],
         json!({"parentForm": "orders", "field": "customer_id", "ref": "create",
@@ -267,7 +283,7 @@ async fn every_unresolvable_handle_gets_the_same_answer() {
     let first = (refused[0].status(), refused[0].text());
     for answer in &refused {
         assert_eq!((answer.status(), answer.text()), first);
-        assert_eq!(answer.header("cache-control"), Some("no-store, private"));
+        assert_eq!(answer.header("cache-control"), Some("no-store"));
     }
     assert_eq!(first.0, 404);
 }
@@ -421,7 +437,7 @@ async fn a_refused_save_is_not_stored() {
         .with_cookies_from(&parent)
         .await;
     answer.assert_status(422);
-    assert_eq!(answer.header("cache-control"), Some("no-store, private"));
+    assert_eq!(answer.header("cache-control"), Some("no-store"));
 }
 
 /// Review S6: a child handler that builds its form as a root would reset the depth.
@@ -443,4 +459,21 @@ async fn an_untrusted_file_keeps_its_sandbox_policy() {
         Some("sandbox; default-src 'none'")
     );
     assert_eq!(file.header("x-content-type-options"), Some("nosniff"));
+}
+
+/// D131: every answer to a child call is exactly `no-store`, refusals included, also without
+/// `SecurityHeaders`; a call without the header keeps its own.
+#[laravel::test]
+async fn child_calls_are_never_stored_without_security_headers() {
+    let app = app_with_child_no_store();
+    let parent = json_get(&app, "/orders/12/edit").await;
+    parent.assert_ok();
+    assert_ne!(parent.header("cache-control"), Some("no-store"));
+    let (create, _) = handles(&parent.json());
+    let child = child_load(&app, &create.unwrap(), false, &parent).await;
+    child.assert_ok();
+    assert_eq!(child.header("cache-control"), Some("no-store"));
+    let refused = child_load(&app, "forged-parent-handle-AAAAAAAAAAAA", false, &parent).await;
+    refused.assert_status(404);
+    assert_eq!(refused.header("cache-control"), Some("no-store"));
 }

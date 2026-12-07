@@ -1484,8 +1484,8 @@ without any setup:
 
 Since spec 0.6.0-alpha.6 (D72–D75, XIT-156):
 
-- `SecurityHeaders` forces `Cache-Control: no-store, private` on every answer to a call that
-  carries `X-Xitekit-Parent` (a child form), and adds `Vary: Cookie` to an answer the handler
+- `SecurityHeaders` forces `Cache-Control: no-store` (exactly, since XIT-274) on every answer
+  to a call that carries `X-Xitekit-Parent` (a child form), and adds `Vary: Cookie` to an answer the handler
   cached `private` with `max-age` (a lazy stat, D56).
 - `untrusted_file(headers)` marks a served upload `nosniff` with
   `Content-Security-Policy: sandbox; default-src 'none'` (`UNTRUSTED_FILE_CSP`).
@@ -1581,6 +1581,15 @@ The adapter binds each child to its parent with a sealed handle:
 - A child save answers `saveResponse.model` with `key` and `label` (`child_saved(save)` checks
   it). Handles end with the login session: `signed_in` and `revoke_locked_states` drop the
   per-login secret. Never log the header.
+- D131: offer a `create` ref only to an actor who may write the field and holds the child
+  form's ability; on a child call check that ability (`403`) before `resolve_parent`, and
+  pass `LoadRequest::sent_key(query)` as `has_key` (never a substring test); a form that is
+  nobody's child answers any handle sent to its loads with `refuse_parent_load()` and to its
+  save with `refuse_parent_save(form_id)`; a parent save validates a child field's value
+  against its options like any other. Every answer to a call carrying the header is exactly
+  `no-store`: `prepend` `ChildCallNoStore` (before `RequireXitekitHeader`) or install
+  `SecurityHeaders`. The demo's `tests_access/form.rs`
+  (`child_check`, `child_load`, `child_save`) passes `access/child-handle`.
 
 ### Widgets in the page URL (D72)
 

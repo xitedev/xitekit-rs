@@ -570,9 +570,10 @@ impl Middleware for SecurityHeaders {
             }
         }
         if child_call {
+            // Exactly `no-store` (D131), as `ChildCallNoStore` sends it.
             headers.insert(
                 laravel::http::header::CACHE_CONTROL,
-                HeaderValue::from_static("no-store, private"),
+                HeaderValue::from_static("no-store"),
             );
         }
         // A browser cache may keep any answer with `max-age` that is not `no-store` or
