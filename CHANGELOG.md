@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+### XIT-264 follow-up: older SEC-1 cases, table batch
+
+- The demo case adapter passes `access/column-hidden`, `access/table-query-rules`,
+  `access/filter-invalid-422` and `access/action-per-row-policy`, with denial adapters (a
+  column without its `see` gate, a row action without its row policy or scope). Columns and
+  filters with `see` are gated with `.can`; filters read stored columns the table does not
+  show (`date_range` over `updated_at`), `prefix` text, `default` values and `perPageOptions`;
+  an Inertia visit with an invalid filter value renders the page with
+  `Page::query_errors`; the plain-JSON `422` needs `table_query_errors` in `with_errors`.
+  Row and bulk actions follow the order the cases pin: the row through the scope (`404`), then
+  the ability and the row policy (`403`); a bulk run reaches the stored selection again and
+  counts policy refusals as `failed`. The case pages share `xk.user` and the `app` layout for
+  the signed-in actor.
+- `run_resource_case` compares an Inertia page body (`page.schema.json`) without Inertia's
+  own page-object keys the expected body leaves out (`encryptHistory`, `sharedProps`, ...),
+  and its table `props.schema` with the table defaults written out.
+
 ### SEC-1 cases batch 4: `access/detail-activity` (XIT-264)
 
 - **Behaviour change:** the activity "load more" answer (`ActivityPaging::answer`) sends

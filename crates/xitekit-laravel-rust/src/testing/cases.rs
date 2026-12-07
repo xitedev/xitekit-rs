@@ -78,7 +78,10 @@
 //! Table schemas (the table page's, a lazy table widget's `table`) are compared with absent
 //! `actions`, `buttons` lists and `filters` read as empty and absent `selectable` and column
 //! `sortable` / `filterable` / `searchable` as `false`: the schemas give these no default, the
-//! expected files write them out, and the builders leave them out, which means the same.
+//! expected files write them out, and the builders leave them out, which means the same. An
+//! Inertia page body (`page.schema.json`) is compared without Inertia's own page-object keys
+//! the expected body leaves out (`encryptHistory`, `sharedProps`, merged, deferred or once
+//! props: the protocol's, not the spec's), and its table `props.schema` with those defaults.
 //!
 //! The D126 steps work in both runners: `vars` and `{{name}}` placeholders (one pass per
 //! actor; percent-encoded in a URL; a whole-URL placeholder must be a page link outside
@@ -1014,6 +1017,17 @@ fn body_problems(
             }
         }
     }
+    if schema == Some("page.schema.json") {
+        inertia_page_keys(&mut actual, &body);
+        for value in [&mut actual, &mut body] {
+            if let Some(table) = value
+                .pointer_mut("/props/schema")
+                .filter(|schema| schema["kind"] == "table")
+            {
+                table_defaults(table);
+            }
+        }
+    }
     // Laravel's 422 also carries `message` (the first error), which
     // `validation-error.schema.json` allows; it is not compared when the case has none.
     if schema == Some("validation-error.schema.json")
@@ -1669,6 +1683,31 @@ fn strip_ignored(value: &mut Value) -> bool {
         _ => {}
     }
     stripped
+}
+
+/// Inertia's own page-object keys that the spec's page bodies do not fix (history
+/// encryption, shared, merged, deferred or once props): dropped from `actual` when `expected`
+/// does not name them.
+fn inertia_page_keys(actual: &mut Value, expected: &Value) {
+    const KEYS: [&str; 10] = [
+        "clearHistory",
+        "deepMergeProps",
+        "deferredProps",
+        "encryptHistory",
+        "matchPropsOn",
+        "mergeProps",
+        "onceProps",
+        "prependProps",
+        "scrollProps",
+        "sharedProps",
+    ];
+    if let Some(page) = actual.as_object_mut() {
+        for key in KEYS {
+            if expected.get(key).is_none() {
+                page.remove(key);
+            }
+        }
+    }
 }
 
 /// `schema` with the table defaults written out, as the expected files write them: no
@@ -3453,6 +3492,31 @@ mod tests {
             &mut found,
         );
         assert_eq!(found, ["Synthetic-1", "123456"]);
+    }
+
+    #[test]
+    fn a_page_body_is_compared_without_inertia_keys_the_case_leaves_out() {
+        let expected = json!({"component": "Xitekit", "props": {"schema": {"kind": "table"}},
+            "url": "/items", "version": "", "clearHistory": false});
+        let actual = json!({"component": "Xitekit", "props": {"schema": {"kind": "table",
+            "actions": [], "filters": [], "selectable": false,
+            "buttons": {"global": [], "row": []}}}, "url": "/items", "version": "",
+            "clearHistory": true, "encryptHistory": true, "sharedProps": ["errors", "xk"]});
+        let problems = body_problems(Some("page.schema.json"), &expected, &actual, &[], false);
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(
+            problems[0].contains("\"clearHistory\":true"),
+            "{problems:?}"
+        );
+        assert!(!problems[0].contains("sharedProps"), "{problems:?}");
+        // A prop held back as deferred is still a missing prop.
+        let expected = json!({"component": "Xitekit", "props": {"data": {}}, "url": "/items"});
+        let actual = json!({"component": "Xitekit", "props": {}, "url": "/items",
+            "deferredProps": {"default": ["data"]}});
+        assert_eq!(
+            body_problems(Some("page.schema.json"), &expected, &actual, &[], false).len(),
+            1
+        );
     }
 
     #[test]

@@ -1791,8 +1791,12 @@ through `TwoFactorStore::enable`.
   or more digits also leaks through any 7 consecutive of its digits in one JSON string). In a
   table case a `GET` of `table.url` without headers is the plain-JSON data call, and when the
   case has `expected.<actor>.schema.json`, each actor's Inertia visit of that page (before the
-  steps, leak-scanned) must carry it as `props.schema` (table defaults written out); the demo's `tests_access/table.rs` passes `access/scoping`,
-  `access/masked-sort-blocked` and `access/relation-counts`. The page step of a dashboard or
+  steps, leak-scanned) must carry it as `props.schema` (table defaults written out); an
+  Inertia page body is compared without Inertia's own page-object keys the case leaves out
+  (`encryptHistory`, `sharedProps`, ...). The demo's `tests_access/table.rs` passes
+  `access/scoping`, `access/masked-sort-blocked`, `access/relation-counts`,
+  `access/column-hidden`, `access/table-query-rules`, `access/filter-invalid-422` and
+  `access/action-per-row-policy`. The page step of a dashboard or
   detail case is compared on `props.schema`; `tests_access/dashboard.rs` passes
   `access/dashboard-widgets` and `tests_access/detail.rs` `access/detail-activity`. The
   application implements `testing::cases::ResourceCaseBackend`: `application` (a fresh

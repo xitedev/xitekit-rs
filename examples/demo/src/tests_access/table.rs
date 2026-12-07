@@ -6,13 +6,14 @@
 
 use std::cmp::Ordering;
 
-use laravel::db::{self, col};
+use laravel::db::{self, Values, col};
 use laravel::http::{IntoResponse, Json, Request, Response, StatusCode};
 use serde_json::{Map, Value};
 use xitekit_core::{
-    Cell, CellValue, Column, Command, Filter, FilterInput, FilterStrategy, LocalHref, Mask, Money,
-    Page, Phone, Row, Scalar, SearchNormalizer, SearchSpec, Table, TableData, TableQuery,
-    TextFormat,
+    Cell, CellValue, Column, Command, CommandKind, CommandScope, Filter, FilterInput,
+    FilterStrategy, FilterValue, Key, LocalHref, Mask, Money, Page, Phone, Row, RunId, RunProgress,
+    RunStarted, Scalar, SearchNormalizer, SearchSpec, SelectedRows, Selection, Table, TableData,
+    TableQuery, TextFormat,
 };
 use xitekit_laravel_rust::Client;
 use xitekit_laravel_rust::testing::cases::{CaseActor, CaseScope, ResourceCase};
@@ -86,13 +87,34 @@ fn column_spec<'v>(case: &'v ResourceCase, name: &str) -> Option<&'v Value> {
         .find(|column| column["name"] == name)
 }
 
-/// The case table for `actor` (before `authorize`): select filters list the values of the
-/// actor's own rows.
+/// The case table for `actor`, authorized: select filters list the values of the actor's own
+/// rows, and a column or filter with `see` is gated with `.can(see)`.
 fn table(
     case: &ResourceCase,
     actor: &CaseActor,
     adapter: Adapter,
     rows: &[Map<String, Value>],
+) -> Table {
+    build(case, actor, adapter, rows, true)
+}
+
+/// The case table as declared for the resource, its commands whatever the actor may do: the
+/// command endpoints check the ability themselves (`403`), after the row's scope (`404`).
+fn declared(
+    case: &ResourceCase,
+    actor: &CaseActor,
+    adapter: Adapter,
+    rows: &[Map<String, Value>],
+) -> Table {
+    build(case, actor, adapter, rows, false)
+}
+
+fn build(
+    case: &ResourceCase,
+    actor: &CaseActor,
+    adapter: Adapter,
+    rows: &[Map<String, Value>],
+    gate_commands: bool,
 ) -> Table {
     let input = spec(case);
     // A masked column is never sorted, filtered or searched by (§6a.3): declaring it so fails
@@ -124,10 +146,16 @@ fn table(
             (Some("text"), None) => Column::text(name),
             (Some("badge"), _) => Column::badge(name),
             (Some("relation"), _) if column["count"] == true => Column::relation_count(name),
+            (Some("actions"), _) => Column::actions(name),
             (other, _) => panic!("the adapter does not build `{other:?}` columns yet"),
         };
         if let Some(title) = column["title"].as_str() {
             built = built.title(title);
+        }
+        if let Some(see) = column["see"].as_str()
+            && adapter != Adapter::NoSee
+        {
+            built = built.can(see);
         }
         if let Some(mask) = masked_for(column, actor, adapter) {
             built = built.masked(mask);
@@ -155,21 +183,38 @@ fn table(
         if masked.contains(&over) {
             continue;
         }
-        let column = column_spec(case, over).expect("a filter over a declared column");
+        // A filter may read a stored column the table does not show (`updated_at`).
+        let column = column_spec(case, over);
         let mut built = match filter["type"].as_str() {
-            Some("select") => options(column, rows)
+            Some("select") => options(column.expect("a select over a column"), rows)
                 .into_iter()
                 .fold(Filter::select(name), |built, (value, label)| {
                     built.option(value, label)
                 }),
             Some("text") => Filter::text(name),
+            Some("date_range") => Filter::date_range(name),
             other => panic!("the adapter does not build `{other:?}` filters yet"),
         };
-        if let Some(title) = column["title"].as_str() {
+        if let Some(title) = filter["title"]
+            .as_str()
+            .or_else(|| column.and_then(|column| column["title"].as_str()))
+        {
             built = built.title(title);
         }
-        if filter["strategy"] == "exact" {
-            built = built.strategy(FilterStrategy::Exact);
+        match filter["strategy"].as_str() {
+            Some("exact") => built = built.strategy(FilterStrategy::Exact),
+            Some("prefix") => built = built.strategy(FilterStrategy::Prefix),
+            _ => {}
+        }
+        if let Some(default) = filter.get("default") {
+            built = built.default_value(FilterValue::Scalar(
+                serde_json::from_value(default.clone()).expect("a scalar default"),
+            ));
+        }
+        if let Some(see) = filter["see"].as_str()
+            && adapter != Adapter::NoSee
+        {
+            built = built.can(see);
         }
         table = table.filter(built);
     }
@@ -208,17 +253,29 @@ fn table(
     if let Some(per_page) = input["perPage"].as_u64() {
         table = table.per_page(u32::try_from(per_page).expect("perPage"));
     }
+    if let Some(options) = input["perPageOptions"].as_array() {
+        table = table.per_page_options(
+            options
+                .iter()
+                .map(|option| u32::try_from(option.as_u64().expect("a page size")).expect("u32")),
+        );
+    }
+    if input["selectable"] == true {
+        table = table.selectable();
+    }
     for command in input["commands"].as_array().into_iter().flatten() {
-        assert_eq!(
-            (command["scope"].as_str(), command["kind"].as_str()),
-            (Some("row"), Some("action")),
-            "the adapter builds row actions only"
-        );
-        let mut built = Command::row_action(
-            command["key"].as_str().expect("command key"),
-            command["title"].as_str().expect("command title"),
-        );
-        if let Some(ability) = command["ability"].as_str() {
+        let key = command["key"].as_str().expect("command key");
+        let title = command["title"].as_str().expect("command title");
+        let mut built = match (command["scope"].as_str(), command["kind"].as_str()) {
+            (Some("row"), Some("action")) => Command::row_action(key, title),
+            (Some("bulk"), Some("action")) => {
+                Command::new(key, CommandScope::Bulk, CommandKind::Action).title(title)
+            }
+            other => panic!("the adapter does not build {other:?} commands"),
+        };
+        if let Some(ability) = command["ability"].as_str()
+            && gate_commands
+        {
             built = built.can(ability);
         }
         table = table.command(built);
@@ -305,31 +362,44 @@ fn contains(
 /// global term matched against a masked value would confirm it through `meta.total`.
 fn matches(
     case: &ResourceCase,
+    adapter: Adapter,
     table: &Table,
     query: &TableQuery,
     row: &Map<String, Value>,
 ) -> bool {
     let filters = query.filters.iter().all(|(name, input)| {
-        let column = spec(case)["filters"]
+        let filter = spec(case)["filters"]
             .as_array()
             .into_iter()
             .flatten()
             .find(|filter| filter["name"] == name.as_str())
-            .and_then(|filter| filter["column"].as_str())
-            .and_then(|column| column_spec(case, column))
-            .map(source)
             .expect("an applied filter is declared");
+        let over = filter["column"].as_str().expect("filter column");
+        let column = column_spec(case, over).map_or(over, source);
         let stored = row.get(column).and_then(as_text);
         match input {
+            FilterInput::Text(text) if filter["strategy"] == "prefix" => {
+                stored.is_some_and(|stored| stored.to_lowercase().starts_with(&text.to_lowercase()))
+            }
             FilterInput::Text(text) => stored.as_deref() == Some(text.as_str()),
             FilterInput::Choice(Scalar::String(choice)) => stored.as_deref() == Some(choice),
+            FilterInput::DateRange { from, to } => stored.is_some_and(|stored| {
+                // The dataset stores UTC instants as ISO text, so the day is its first 10.
+                let day = stored.get(..10).unwrap_or_default();
+                from.is_none_or(|from| day >= from.to_string().as_str())
+                    && to.is_none_or(|to| day <= to.to_string().as_str())
+            }),
             other => panic!("the adapter does not apply {other:?}"),
         }
     });
     let search = table.search.as_ref();
-    let fields = search
+    // Only the fields of columns sent to the actor: a hidden one is not searched either.
+    let fields: Vec<String> = search
         .and_then(|search| search.fields.clone())
-        .unwrap_or_default();
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|field| adapter == Adapter::SearchesHidden || sent(table, field))
+        .collect();
     let digits_only = |field: &str| {
         search
             .and_then(|search| search.normalize.as_ref())
@@ -347,6 +417,14 @@ fn matches(
         .iter()
         .all(|(field, term)| contains(case, row, field, term, digits_only(field)));
     filters && term_matches && fields_match
+}
+
+/// Whether `table` sends the column `name` to its actor.
+fn sent(table: &Table, name: &str) -> bool {
+    table
+        .columns
+        .iter()
+        .any(|column| column.name == name && column.is_visible())
 }
 
 fn compare(a: Option<&Value>, b: Option<&Value>) -> Ordering {
@@ -475,6 +553,7 @@ async fn count_cell(
 
 async fn cells(
     case: &ResourceCase,
+    table: &Table,
     actor: &CaseActor,
     adapter: Adapter,
     row: &Map<String, Value>,
@@ -483,6 +562,9 @@ async fn cells(
     let mut built = Row::new(key);
     for column in spec(case)["columns"].as_array().expect("table columns") {
         let name = column["name"].as_str().expect("column name");
+        if !sent(table, name) || column["type"] == "actions" {
+            continue;
+        }
         let stored = row.get(source(column)).cloned().unwrap_or(Value::Null);
         let cell = if let Some(mask) = masked_for(column, actor, adapter) {
             mask.cell(&stored)
@@ -524,6 +606,40 @@ async fn cells(
         built = built.cell(name, cell);
     }
     Ok(built)
+}
+
+/// Whether the row policy of command `key` (its `rows` conditions) allows it on `row`.
+fn row_allows(case: &ResourceCase, key: &str, row: &Map<String, Value>) -> bool {
+    spec(case)["commands"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|command| command["key"] == key)
+        .flat_map(|command| command["rows"].as_array().into_iter().flatten())
+        .all(|condition| {
+            let column = condition["column"].as_str().expect("condition column");
+            condition["in"]
+                .as_array()
+                .is_some_and(|values| values.contains(row.get(column).unwrap_or(&Value::Null)))
+        })
+}
+
+/// The session key of the selection of `table` by `actor`: by table id and actor, as the
+/// library asks, so another sign-in on the same browser never inherits it.
+fn selection_key(table: &Table, actor: &CaseActor) -> String {
+    format!("_case_selection.{}.{}", table.id, actor.name_in_case)
+}
+
+/// The selection stored for this table and the signed-in actor.
+fn stored_selection(
+    request: &Request,
+    table: &Table,
+    actor: &CaseActor,
+) -> laravel::Result<SelectedRows> {
+    Ok(request
+        .session()?
+        .get::<SelectedRows>(&selection_key(table, actor))
+        .unwrap_or_default())
 }
 
 /// `message` with each `{column}` replaced by the row's sent unmasked text; `None` when a
@@ -586,17 +702,13 @@ pub(super) async fn index(
     request: &Request,
 ) -> laravel::Result<Response> {
     let actor = actor(request, case)?;
-    let scope = if case.scope.is_some() {
-        scope_conditions(case, actor, adapter)
-    } else {
-        Vec::new()
-    };
+    let scope = scope_of(case, actor, adapter);
     let all = rows(case, &scope).await?;
     let table = table(case, actor, adapter, &all);
     let query = xitekit_laravel_rust::table_query(request, &table)?;
     let mut listed: Vec<&Map<String, Value>> = all
         .iter()
-        .filter(|row| matches(case, &table, &query, row))
+        .filter(|row| matches(case, adapter, &table, &query, row))
         .collect();
     if adapter == Adapter::FiltersMasked {
         for (column, value) in raw_filters(request) {
@@ -628,10 +740,20 @@ pub(super) async fn index(
         .take(usize::try_from(query.per_page).unwrap_or(usize::MAX))
     {
         let id = row[key].as_i64().expect("an integer key");
-        let mut row = cells(case, actor, adapter, row, id).await?;
+        let mut built_row = cells(case, &table, actor, adapter, row, id).await?;
         if !buttons.is_empty() {
-            row = row.buttons(buttons.clone());
+            built_row = built_row.buttons(
+                buttons
+                    .iter()
+                    .filter(|key| row_allows(case, key, row))
+                    .cloned()
+                    .collect::<Vec<_>>(),
+            );
         }
+        if table.selectable == Some(true) {
+            built_row.selectable = Some(true);
+        }
+        let mut row = built_row;
         for command in spec(case)["commands"].as_array().into_iter().flatten() {
             let Some(message) = command["rowConfirm"]["message"].as_str() else {
                 continue;
@@ -645,10 +767,21 @@ pub(super) async fn index(
         }
         built.push(row);
     }
-    let data = TableData::new(built, query.meta(total));
+    let mut meta = query.meta(total);
+    if table.has_selection() {
+        meta.selection = Some(stored_selection(request, &table, actor)?.selection(total));
+    }
+    let data = TableData::new(built, meta);
     // Only a plain-JSON call gets the data alone; a visit or a document gets the page.
     if Client::of(request) != Client::Json {
-        return Ok(xitekit_laravel_rust::render(Page::table(table, data)).into_response());
+        return Ok(
+            xitekit_laravel_rust::render(if adapter == Adapter::NoQueryErrors {
+                Page::table(table, data)
+            } else {
+                Page::table(table, data).query_errors(&query)
+            })
+            .into_response(),
+        );
     }
     Ok(Json(
         table
@@ -656,6 +789,188 @@ pub(super) async fn index(
             .map_err(|error| laravel::Error::new(500, error))?,
     )
     .into_response())
+}
+
+/// The case resource's rows in the actor's scope, as the command endpoints reach them.
+struct ScopedRows<'c> {
+    case: &'c ResourceCase,
+    conditions: &'c [(String, Value)],
+}
+
+impl xitekit_core::Scope for ScopedRows<'_> {
+    type Record = Map<String, Value>;
+    type Error = laravel::Error;
+
+    async fn reach(&self, key: &Key) -> laravel::Result<Option<Map<String, Value>>> {
+        let Key::Int(id) = key else {
+            return Ok(None);
+        };
+        let key_column = self.case.resource.key.as_str();
+        scoped(&self.case.resource.table, self.conditions)
+            .filter(col(key_column).eq(id.get()))
+            .limit(1)
+            .into_query()
+            .select()
+            .await?
+            .first()
+            .map(values)
+            .transpose()
+    }
+}
+
+/// The case conditions of `actor`; none for a case without a scope.
+fn scope_of(case: &ResourceCase, actor: &CaseActor, adapter: Adapter) -> Vec<(String, Value)> {
+    if case.scope.is_some() {
+        scope_conditions(case, actor, adapter)
+    } else {
+        Vec::new()
+    }
+}
+
+fn command_spec<'v>(case: &'v ResourceCase, key: &str) -> &'v Value {
+    spec(case)["commands"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|command| command["key"] == key)
+        .expect("a declared command")
+}
+
+/// The command's `effect.set` on row `id`, still inside the actor's scope and the command's
+/// row policy when it is written (a row that moved out since it was reached is left alone).
+async fn apply(
+    case: &ResourceCase,
+    command: &Value,
+    conditions: &[(String, Value)],
+    id: i64,
+) -> laravel::Result<()> {
+    let mut set = Values::new();
+    for (column, value) in command["effect"]["set"].as_object().expect("an effect") {
+        set = set.set(
+            column.as_str(),
+            value.as_str().expect("a text value").to_owned(),
+        );
+    }
+    let mut rows =
+        scoped(&case.resource.table, conditions).filter(col(case.resource.key.as_str()).eq(id));
+    for condition in command["rows"].as_array().into_iter().flatten() {
+        let column = condition["column"].as_str().expect("condition column");
+        let allowed: Vec<String> = texts(&condition["in"]);
+        rows = rows.filter(col(column).is_in(allowed));
+    }
+    rows.update(set).await?;
+    Ok(())
+}
+
+fn row_id(case: &ResourceCase, row: &Map<String, Value>) -> i64 {
+    row[case.resource.key.as_str()]
+        .as_i64()
+        .expect("an integer key")
+}
+
+/// `POST {endpoint}/buttons/{key}` of a row action: the row through the scope (`404`), then
+/// the ability and the row policy (`403`), then the effect (`204`).
+pub(super) async fn button(
+    adapter: Adapter,
+    case: &ResourceCase,
+    mut request: Request,
+    key: &str,
+) -> laravel::Result<Response> {
+    let actor = actor(&request, case)?;
+    let conditions = scope_of(case, actor, adapter);
+    let all = rows(case, &conditions).await?;
+    let table = declared(case, actor, adapter, &all);
+    let records = ScopedRows {
+        case,
+        conditions: &conditions,
+    };
+    let page = spec(case)["url"].as_str().expect("table url");
+    let button =
+        match xitekit_laravel_rust::button_request(&mut request, &table, key, page, &records).await
+        {
+            Ok(button) => button,
+            Err(answer) => return Ok(answer.into_response()),
+        };
+    let command = command_spec(case, key);
+    let row = button.row().expect("a row action").record();
+    let held = adapter == Adapter::NoAbility
+        || command["ability"]
+            .as_str()
+            .is_none_or(|ability| actor.can(ability));
+    if !held || (adapter != Adapter::NoRowPolicy && !row_allows(case, key, row)) {
+        return Ok(button.forbidden().into_response());
+    }
+    apply(case, command, &conditions, row_id(case, row)).await?;
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+/// `POST {endpoint}/selection`: kept in the actor's session for this table.
+pub(super) async fn select(
+    adapter: Adapter,
+    case: &ResourceCase,
+    mut request: Request,
+) -> laravel::Result<Json<Selection>> {
+    let actor = actor(&request, case)?;
+    let conditions = scope_of(case, actor, adapter);
+    let all = rows(case, &conditions).await?;
+    let table = table(case, actor, adapter, &all);
+    let records = ScopedRows {
+        case,
+        conditions: &conditions,
+    };
+    let select = xitekit_laravel_rust::selection_request(&mut request, &table, &records).await?;
+    let mut stored = stored_selection(&request, &table, actor)?;
+    stored.apply(&select);
+    request
+        .session()?
+        .put(&selection_key(&table, actor), &stored);
+    Ok(Json(stored.selection(all.len() as u64)))
+}
+
+/// `POST {endpoint}/actions/{key}`: the ability (`403`), then the stored selection reached
+/// again through the scope, the row policy checked on every row (`failed`).
+pub(super) async fn run(
+    adapter: Adapter,
+    case: &ResourceCase,
+    mut request: Request,
+    key: &str,
+) -> laravel::Result<Json<RunStarted>> {
+    let actor = actor(&request, case)?;
+    let conditions = scope_of(case, actor, adapter);
+    let all = rows(case, &conditions).await?;
+    let table = declared(case, actor, adapter, &all);
+    xitekit_laravel_rust::run_request(&mut request, &table, key).await?;
+    let command = command_spec(case, key);
+    if adapter != Adapter::NoAbility
+        && command["ability"]
+            .as_str()
+            .is_some_and(|ability| !actor.can(ability))
+    {
+        return Err(xitekit_laravel_rust::forbidden());
+    }
+    let records = ScopedRows {
+        case,
+        conditions: &conditions,
+    };
+    // "Select all" takes the rows under the current filters; the case table has none, so
+    // that is every row in scope. An application rebuilds them from the filters it stored
+    // with the selection.
+    let candidates: Vec<Key> = all.iter().map(|row| Key::from(row_id(case, row))).collect();
+    let selection = stored_selection(&request, &table, actor)?;
+    let reached = xitekit_laravel_rust::reach_selected(&records, &selection, &candidates).await?;
+    let (mut done, mut failed) = (0, 0);
+    for row in &reached {
+        if adapter == Adapter::NoRowPolicy || row_allows(case, key, row.record()) {
+            apply(case, command, &conditions, row_id(case, row.record())).await?;
+            done += 1;
+        } else {
+            failed += 1;
+        }
+    }
+    Ok(Json(RunStarted::finished(
+        RunId::new("run-1").expect("a run id"),
+        RunProgress::new(done, reached.len() as u64, failed, true),
+    )))
 }
 
 /// `POST {table.endpoint}/reorder`: through `reorder_request`, which answers `404` for a table
@@ -666,11 +981,7 @@ pub(super) async fn reorder(
     mut request: Request,
 ) -> laravel::Result<StatusCode> {
     let actor = actor(&request, case)?;
-    let scope = if case.scope.is_some() {
-        scope_conditions(case, actor, adapter)
-    } else {
-        Vec::new()
-    };
+    let scope = scope_of(case, actor, adapter);
     let all = rows(case, &scope).await?;
     let table = table(case, actor, adapter, &all);
     let records = Records {
@@ -772,4 +1083,101 @@ async fn a_document_request_gets_the_page_not_the_data() {
         "{}",
         page.text()
     );
+}
+
+#[laravel::test]
+async fn column_hidden() {
+    run_resource_case(&Adapter::Sound, case("column-hidden")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: list: body")]
+async fn a_column_without_its_see_gate_fails_the_case() {
+    run_resource_case(&Adapter::NoSee, case("column-hidden")).await;
+}
+
+#[laravel::test]
+async fn table_query_rules_d36_d42() {
+    run_resource_case(&Adapter::Sound, case("table-query-rules")).await;
+}
+
+#[laravel::test]
+async fn filter_invalid_422_d41() {
+    run_resource_case(&Adapter::Sound, case("filter-invalid-422")).await;
+}
+
+#[laravel::test]
+async fn action_per_row_policy_d39() {
+    run_resource_case(&Adapter::Sound, case("action-per-row-policy")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: publish-published: status")]
+async fn a_row_action_without_its_row_policy_fails_the_case() {
+    run_resource_case(&Adapter::NoRowPolicy, case("action-per-row-policy")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: publish-foreign: status")]
+async fn a_row_action_outside_the_scope_fails_the_case() {
+    run_resource_case(&Adapter::NoScope, case("action-per-row-policy")).await;
+}
+
+/// The global search term never matches a column the actor may not see: its total would
+/// confirm the hidden value. The admin, who sees the column, finds the row.
+async fn hidden_search_totals(adapter: Adapter) {
+    let case = ResourceCase::load(case("column-hidden"));
+    let app = adapter.application(&case).await;
+    for (name, total) in [("manager", 0), ("readonly", 0), ("admin", 1)] {
+        let session = adapter
+            .sign_in(&app, &case, &case.actors[name])
+            .await
+            .remove(0);
+        let body: Value = app
+            .get("/items?search=AC-001")
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .with_cookies_from(&session)
+            .await
+            .assert_ok()
+            .json();
+        assert_eq!(body["meta"]["total"], total, "{name}");
+    }
+}
+
+#[laravel::test]
+async fn the_search_term_skips_hidden_columns() {
+    hidden_search_totals(Adapter::Sound).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager")]
+async fn searching_a_hidden_column_is_caught() {
+    hidden_search_totals(Adapter::SearchesHidden).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: bad-filter-visit: body")]
+async fn a_visit_without_the_filter_errors_fails_the_case() {
+    run_resource_case(&Adapter::NoQueryErrors, case("table-query-rules")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: bad-date: body")]
+async fn a_422_without_the_filter_errors_fails_the_case() {
+    run_resource_case(&Adapter::NoQueryErrors, case("filter-invalid-422")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: run: body")]
+async fn a_bulk_run_without_the_row_policy_fails_the_case() {
+    run_resource_case(&Adapter::NoRowPolicy, case("action-per-row-policy")).await;
+}
+
+/// Forged keys in a run request are `access/locked-selection`'s subject (adapter tests); this
+/// case sends none.
+#[laravel::test]
+#[should_panic(expected = "readonly: run: status")]
+async fn actions_without_their_ability_fail_the_case() {
+    run_resource_case(&Adapter::NoAbility, case("action-per-row-policy")).await;
 }

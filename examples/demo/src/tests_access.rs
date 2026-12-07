@@ -31,6 +31,8 @@ mod detail;
 mod table;
 
 const ACTOR_KEY: &str = "_case_actor";
+/// The signed-in actor's key and name, for the shared `xk.user`.
+const USER_KEY: &str = "_case_user";
 const SIGN_IN: &str = "/_case/sign-in/{actor}";
 
 /// The adapter, or one with a deliberate access bug, to show the runner catches it.
@@ -89,6 +91,15 @@ enum Adapter {
     CursorAnyRecord,
     /// The case sign-in mints no per-login secret.
     NoLoginSecret,
+    /// Row and bulk actions check the ability but not the row policy.
+    NoRowPolicy,
+    /// Row and bulk actions check the row policy but not the ability.
+    NoAbility,
+    /// The global search term also reads columns the actor may not see.
+    SearchesHidden,
+    /// Invalid filter values get no errors: no `table_query_errors` renderer and no
+    /// `Page::query_errors`.
+    NoQueryErrors,
 }
 
 /// The signed-in case actor; `401` without one.
@@ -855,14 +866,51 @@ fn portable_seed(seed: &str, engine: xitekit_laravel_rust::testing::TestEngine) 
     }
 }
 
+/// The case sign-in: a new session for the actor, with the per-login secret (cursors, D99).
+fn sign_in(
+    adapter: Adapter,
+    case: &ResourceCase,
+    request: &Request,
+    name: &str,
+) -> laravel::Result<&'static str> {
+    let actor = case
+        .actors
+        .get(name)
+        .ok_or_else(xitekit_laravel_rust::not_found)?;
+    let session = request.session()?;
+    session.regenerate()?;
+    session.put(ACTOR_KEY, name);
+    session.put(USER_KEY, (&actor.id, &actor.name));
+    if adapter != Adapter::NoLoginSecret {
+        xitekit_laravel_rust::revoke_locked_states(request)?;
+    }
+    Ok("ok")
+}
+
 /// The Inertia middleware of the case application: table pages render through it.
 struct CasePages;
 
 impl laravel::inertia::Middleware for CasePages {
-    async fn share(&self, _request: &Request) -> laravel::Result<laravel::inertia::Props> {
-        Ok(xitekit_laravel_rust::share(
-            &xitekit_core::SharedProps::guest("en"),
-        ))
+    async fn share(&self, request: &Request) -> laravel::Result<laravel::inertia::Props> {
+        let user = request
+            .session()?
+            .get::<(Value, String)>(USER_KEY)
+            .and_then(|(id, name)| {
+                Some(xitekit_core::SharedUser::new(
+                    serde_json::from_value::<Key>(id).ok()?,
+                    name,
+                ))
+            });
+        let shared = match user {
+            Some(user) => {
+                let mut shared =
+                    xitekit_core::SharedProps::new("en").layout(xitekit_core::Layout::app());
+                shared.user = Some(Some(user));
+                shared
+            }
+            None => xitekit_core::SharedProps::guest("en"),
+        };
+        Ok(xitekit_laravel_rust::share(&shared))
     }
 
     fn root_view(
@@ -893,22 +941,20 @@ impl ResourceCaseBackend for Adapter {
                     web.append(laravel::inertia::middleware(CasePages));
                 });
             })
+            .with_errors(move |errors, _| {
+                if adapter != Adapter::NoQueryErrors {
+                    xitekit_laravel_rust::table_query_errors(errors);
+                }
+            })
             .with_routing(move |routing, _| {
                 let case = Arc::clone(&routes);
                 routing.web(move |route| {
+                    let signing_in = Arc::clone(&case);
                     route.post(
                         SIGN_IN,
-                        async move |Params(name): Params<String>,
-                                    request: Request|
-                                    -> laravel::Result<&'static str> {
-                            let session = request.session()?;
-                            session.regenerate()?;
-                            session.put(ACTOR_KEY, &name);
-                            // Every sign-in mints the per-login secret (cursors, D99).
-                            if adapter != Adapter::NoLoginSecret {
-                                xitekit_laravel_rust::revoke_locked_states(&request)?;
-                            }
-                            Ok("ok")
+                        move |Params(name): Params<String>, request: Request| {
+                            let case = Arc::clone(&signing_in);
+                            async move { sign_in(adapter, &case, &request, &name) }
                         },
                     );
                     if case.notifications.is_some() {
@@ -1008,6 +1054,31 @@ impl ResourceCaseBackend for Adapter {
                             move |request: Request| {
                                 let case = Arc::clone(&listing);
                                 async move { table::index(adapter, &case, &request).await }
+                            },
+                        );
+                        let endpoint = table["endpoint"].as_str().expect("endpoint");
+                        let pressing = Arc::clone(&case);
+                        route.post(
+                            format!("{endpoint}/buttons/{{key}}").leak(),
+                            move |Params(key): Params<String>, request: Request| {
+                                let case = Arc::clone(&pressing);
+                                async move { table::button(adapter, &case, request, &key).await }
+                            },
+                        );
+                        let selecting = Arc::clone(&case);
+                        route.post(
+                            format!("{endpoint}/selection").leak(),
+                            move |request: Request| {
+                                let case = Arc::clone(&selecting);
+                                async move { table::select(adapter, &case, request).await }
+                            },
+                        );
+                        let running = Arc::clone(&case);
+                        route.post(
+                            format!("{endpoint}/actions/{{key}}").leak(),
+                            move |Params(key): Params<String>, request: Request| {
+                                let case = Arc::clone(&running);
+                                async move { table::run(adapter, &case, request, &key).await }
                             },
                         );
                         let reordering = Arc::clone(&case);

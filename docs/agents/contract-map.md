@@ -16,19 +16,19 @@ Paths: `core/` is `crates/xitekit-core/`, `adapter/` is `crates/xitekit-laravel-
 | D | Topic | Schema | rs implementation | rs tests |
 |---|---|---|---|---|
 | D35 | Boolean filter: three states | `filter.schema.json` | `Filter::boolean`, `TableQuery::parse` in `core/src/filter.rs`, `core/src/query.rs` | `core/tests/query_rules.rs` |
-| D36 | Filter `default` checked and applied by the server | `filter.schema.json` | `Filter::default_value`, `Filter::problem`, `TableQuery::parse` | `core/tests/query_rules.rs` |
-| D37 | Blank filter values | `filter.schema.json`, `search.schema.json` | `TableQuery::parse` (`core/src/query.rs`) | `core/tests/query_rules.rs` |
+| D36 | Filter `default` checked and applied by the server | `filter.schema.json` | `Filter::default_value`, `Filter::problem`, `TableQuery::parse` | `core/tests/query_rules.rs`, `demo/tests_access/table.rs` (`access/table-query-rules`) |
+| D37 | Blank filter values | `filter.schema.json`, `search.schema.json` | `TableQuery::parse` (`core/src/query.rs`) | `core/tests/query_rules.rs`, `demo/tests_access/table.rs` (`access/table-query-rules`) |
 | D38 | `meta.filters` reports the typed state | `table-data.schema.json` | `TableQuery` meta in `core/src/query.rs`, `core/src/table_data.rs` | `core/tests/query_rules.rs` |
-| D39 | Global `action` commands | `command.schema.json` | `Command` in `core/src/command.rs`; `button_request` in `adapter/src/button.rs` | `demo/tests.rs` |
+| D39 | Global `action` commands | `command.schema.json` | `Command` in `core/src/command.rs`; `button_request` in `adapter/src/button.rs` | `demo/tests.rs`, `demo/tests_access/table.rs` (`access/action-per-row-policy`) |
 | D40 | Answers to row and global action calls | `command.schema.json` | `CommandResponse` (`core/src/command.rs`); `command_answer` in `adapter/src/answer.rs` | `demo/tests.rs` |
-| D41 | Filter query rules | `filter.schema.json` | `TableQuery::parse`, `OptionsRequest` (`core/src/options.rs`) | `core/tests/query_rules.rs` |
-| D42 | `perPage` and the options request | `table-data.schema.json` | `TableQuery::parse`, `core/src/options.rs` | `core/tests/query_rules.rs`, `core/tests/filters.rs` |
+| D41 | Filter query rules | `filter.schema.json` | `TableQuery::parse`, `OptionsRequest` (`core/src/options.rs`) | `core/tests/query_rules.rs`, `demo/tests_access/table.rs` (`access/filter-invalid-422`, `access/table-query-rules`) |
+| D42 | `perPage` and the options request | `table-data.schema.json` | `TableQuery::parse`, `core/src/options.rs` | `core/tests/query_rules.rs`, `core/tests/filters.rs`, `demo/tests_access/table.rs` (`access/table-query-rules`) |
 | D43 | Commands in the renderer | `command.schema.json` | `Command` (wire only); rendering is the renderer's | `core/tests/fixtures.rs` |
 | D44 | The `meta.ignored` notice | `table-data.schema.json` | `IgnoredParam` in `core/src/table_data.rs`; keys are the renderer's | `core/tests/query_rules.rs` |
 | D45 | Values of a `select` field | `field.schema.json` | `Field::select` options (`core/src/field.rs`) | `core/tests/fixtures.rs` |
 | D46 | Two confirmations | `form.schema.json` | `Field::confirmation`, auth presets in `core/src/auth.rs` | `core/tests/fixtures.rs` |
 | D47 | Response headers and rate limits in the case DSL | `case-protocol.schema.json` | No rs code beyond the case runner (`adapter/src/testing/cases.rs`) | `adapter/tests/decisions.rs` |
-| D48 | Invalid filter values and Inertia visits | `page.schema.json` | `table_query` in `adapter/src/lib.rs`, `InvalidFilters` in `core/src/query.rs` | `core/tests/query_rules.rs`, `demo/tests.rs` |
+| D48 | Invalid filter values and Inertia visits | `page.schema.json` | `table_query` in `adapter/src/lib.rs`, `InvalidFilters` in `core/src/query.rs` | `core/tests/query_rules.rs`, `demo/tests.rs`, `demo/tests_access/table.rs` (`access/table-query-rules`) |
 | D49 | Proposal (detail page, richer stats), superseded by D54–D56 | `dashboard.schema.json` | No rs code | — |
 | D50 | Rate limits beyond submits, throttle key, kept email | `validation-error.schema.json` | `json_call_errors`, throttled submits in `adapter/src/lib.rs` | `adapter/tests/adapter.rs`, `adapter/tests/decisions.rs` |
 | D51 | Form rules for renderers and backends | `form.schema.json` | `Form::problem` (`core/src/form.rs`), `IgnoreErrorBag` (`adapter/src/lib.rs`) | `core/tests/decisions.rs` |
