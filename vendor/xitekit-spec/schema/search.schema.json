@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.9/schema/search.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.10/schema/search.schema.json",
   "title": "SearchSpec",
-  "description": "Search declaration of a table or async select (§8.14). The built-in v1 driver is plain SQL in the same SELECT as scope and filters; the driver never bypasses scope or masks. Masked columns must not appear in any list here; hidden columns drop out of every list for the actor that cannot see them. There is no `contains` mode. Matching is case-insensitive for every letter: Unicode default case mapping, locale-independent (LOWER on both sides, not ASCII-only; see docs/decisions.md for the SQLite, PostgreSQL and MySQL requirements). A term is never a 422: each control character (U+0000–U+001F, U+007F–U+009F) is first replaced with a space; servers SHOULD bound a term's length (255 characters recommended, longer is cut; D41). Terms are trimmed of Unicode White_Space, split into tokens on runs of White_Space (U+0009–U+000D, U+0020, U+0085, U+00A0, U+1680, U+2000–U+200A, U+2028, U+2029, U+202F, U+205F, U+3000; not U+FEFF), and measured in Unicode code points. `search=` uses `fields`, `exact` and `relations`; each `search[key]=` runs the same pipeline on that one key (LIKE for a field or relation field, `=` for an `exact` key) and is joined with AND. Every LIKE, in every mode, is `LIKE ? ESCAPE '\\'`. Outside strict mode `%`, `_` and `\\` in a term are escaped and literal. With `enabled: false` every `search=`, `search[key]=` and `strict=` is ignored with reason `disabled`.",
+  "description": "Search declaration of a table or async select (§8.14). The built-in driver is plain SQL in the same SELECT as scope and filters, and the matching rules below (tokens, LIKE, escaping, case) are its rules; with `driver: \"engine\"` (D124) matching and rank are the engine's while term cleaning stays the server's; the driver never bypasses scope or masks. Masked columns must not appear in any list here; hidden columns drop out of every list for the actor that cannot see them. There is no `contains` mode. Matching is case-insensitive for every letter: Unicode default case mapping, locale-independent (LOWER on both sides, not ASCII-only; see docs/decisions.md for the SQLite, PostgreSQL and MySQL requirements). A term is never a 422: each control character (U+0000–U+001F, U+007F–U+009F) is first replaced with a space; servers SHOULD bound a term's length (255 characters recommended, longer is cut; D41). Terms are trimmed of Unicode White_Space, split into tokens on runs of White_Space (U+0009–U+000D, U+0020, U+0085, U+00A0, U+1680, U+2000–U+200A, U+2028, U+2029, U+202F, U+205F, U+3000; not U+FEFF), and measured in Unicode code points. `search=` uses `fields`, `exact` and `relations`; each `search[key]=` runs the same pipeline on that one key (LIKE for a field or relation field, `=` for an `exact` key) and is joined with AND. Every LIKE, in every mode, is `LIKE ? ESCAPE '\\'`. Outside strict mode `%`, `_` and `\\` in a term are escaped and literal. With `enabled: false` every `search=`, `search[key]=` and `strict=` is ignored with reason `disabled`.",
   "type": "object",
   "required": [
     "enabled"
@@ -13,8 +13,12 @@
       "description": "`false` switches search off: `search=`, `search[key]=` and `strict=` are ignored and reported with reason `disabled`."
     },
     "driver": {
-      "description": "SearchDriver implementation. Only the built-in SQL driver exists in v1; the key is reserved for external engines.",
-      "const": "sql"
+      "description": "D124: `sql` (default) runs search in the same SELECT as scope and filters. `engine` uses an external full-text engine the server chooses (the contract names none): hybrid mode over `fields` and `relations` only, so no `exact`, `allowlist`, `keyExact`, `normalize`, `strategy`, `strictToggle` or mode other than `hybrid`. The engine only proposes candidate keys and a rank; the server re-reads them through SQL with the actor's scope and the applied filters, so the engine never widens what the actor sees.",
+      "enum": [
+        "sql",
+        "engine"
+      ],
+      "default": "sql"
     },
     "mode": {
       "description": "Default mode. `hybrid`: the term is split into tokens and every token must match somewhere (AND between tokens, OR between fields and relations); `fields` and relations use the per-field `strategy`, `exact[]` fields are compared with `=`. `exact`: the whole term is compared with `=` on every field and relation field, no tokens, no partial match. `strict` (or `strict=1` when `strictToggle` is true): the whole term is a LIKE pattern (with `ESCAPE '\\'`) on root `fields` only; the caller supplies wildcards; no relations, no `keyExact`, no normalizers. In strict mode `search[key]=` on a root key is a LIKE pattern on that key, and a relation key (`brand.name`) is ignored with reason `disabled`.",
@@ -161,5 +165,73 @@
       },
       "additionalProperties": false
     }
-  }
+  },
+  "allOf": [
+    {
+      "description": "D124: an `engine` driver searches only in hybrid mode over `fields` and `relations`.",
+      "if": {
+        "type": "object",
+        "required": [
+          "driver"
+        ],
+        "properties": {
+          "driver": {
+            "const": "engine"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "mode": {
+            "const": "hybrid"
+          },
+          "strictToggle": {
+            "const": false
+          },
+          "exact": false,
+          "allowlist": false,
+          "keyExact": false,
+          "normalize": false,
+          "strategy": false,
+          "splitByComma": {
+            "const": false
+          }
+        },
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "const": false
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "fields"
+            ],
+            "properties": {
+              "fields": {
+                "type": "array",
+                "minItems": 1
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "relations"
+            ],
+            "properties": {
+              "relations": {
+                "type": "array",
+                "minItems": 1
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
 }

@@ -1,0 +1,10 @@
+{
+  "driver": "engine",
+  "enabled": true,
+  "exact": [
+    "sku"
+  ],
+  "fields": [
+    "name"
+  ]
+}

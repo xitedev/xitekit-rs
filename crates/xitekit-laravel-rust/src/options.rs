@@ -76,10 +76,7 @@ use std::sync::Arc;
 
 use laravel::db::{self, AnyRow, Builder, Condition, Decode, Direction, col};
 use serde_json::Value;
-use xitekit_core::{
-    OptionsRequest, OptionsResponse, OptionsScope, SearchMode, SearchSpec, SearchStrategy,
-    SelectOption,
-};
+use xitekit_core::{OptionsRequest, OptionsResponse, OptionsScope, SearchSpec, SelectOption};
 
 /// The highest offset a cursor may carry; a larger or malformed cursor is the first page, and no
 /// cursor past it is ever issued.
@@ -850,7 +847,14 @@ impl ModelOptions {
                 if let Some(search) = &self.search_with {
                     query = search(query, term);
                 } else if let Some(spec) = spec {
-                    query = query.filter(self.search_condition(spec, term));
+                    let integer = |column: &str| {
+                        self.integers.iter().any(|int| same_column(int, column))
+                            || (same_column(column, &self.value)
+                                && self.value_type == ValueType::Int)
+                    };
+                    // `problem` refused what the condition does not implement, so an error here
+                    // is unreachable; it answers no row rather than every row.
+                    query = query.filter(crate::search::sql_condition(spec, term, integer).ok()?);
                 }
             }
         }
@@ -882,42 +886,6 @@ impl ModelOptions {
             query = query.filter(outside);
         }
         Some(query)
-    }
-
-    fn search_condition(&self, spec: &SearchSpec, term: &str) -> Condition {
-        let fields = spec.fields.as_deref().unwrap_or_default();
-        let exact = spec.exact.as_deref().unwrap_or_default();
-        let tokens = term
-            .split(char::is_whitespace)
-            .filter(|token| !token.is_empty());
-        db::all(tokens.map(|token| {
-            let mut matches: Vec<Condition> = fields
-                .iter()
-                .map(|field| {
-                    let strategy = spec
-                        .strategy
-                        .as_ref()
-                        .and_then(|strategies| strategies.get(field));
-                    match strategy {
-                        Some(SearchStrategy::Prefix) => col(field.as_str()).starts_with(token),
-                        _ => col(field.as_str()).contains(token),
-                    }
-                })
-                .collect();
-            for column in exact {
-                let integer = self.integers.iter().any(|int| same_column(int, column))
-                    || (same_column(column, &self.value) && self.value_type == ValueType::Int);
-                if integer {
-                    if let Some(number) = canonical_int(token) {
-                        matches.push(col(column.as_str()).eq(number));
-                    }
-                } else {
-                    matches.push(col(column.as_str()).eq(token));
-                }
-            }
-            // `any` of nothing matches no row: a token no column can match.
-            db::any(matches)
-        }))
     }
 
     fn order_by(&self, mut query: Builder) -> Builder {
@@ -1619,7 +1587,7 @@ fn same_column(a: &str, b: &str) -> bool {
 }
 
 /// `column` or `table.column`, each part `^[a-z_][a-z0-9_]*$`.
-fn is_identifier(name: &str) -> bool {
+pub(crate) fn is_identifier(name: &str) -> bool {
     let part = |part: &str| {
         let mut bytes = part.bytes();
         bytes
@@ -1654,34 +1622,11 @@ fn is_color(color: &str) -> bool {
 
 /// Why this source cannot follow `spec`, if it cannot.
 fn search_problem(spec: &SearchSpec) -> Option<String> {
-    let unsupported = [
-        (
-            !matches!(spec.mode, None | Some(SearchMode::Hybrid)),
-            "a mode other than `hybrid`",
-        ),
-        (spec.strict_toggle == Some(true), "`strictToggle`"),
-        (
-            spec.relations
-                .as_ref()
-                .is_some_and(|relations| !relations.is_empty()),
-            "`relations`",
-        ),
-        (spec.allowlist.is_some(), "`allowlist` (`search[key]=`)"),
-        (spec.key_exact == Some(true), "`keyExact`"),
-        (spec.split_by_comma == Some(true), "`splitByComma`"),
-        (
-            spec.normalize
-                .as_ref()
-                .is_some_and(|normalize| !normalize.is_empty()),
-            "`normalize`",
-        ),
-    ];
-    unsupported
-        .iter()
-        .find(|(used, _)| *used)
-        .map(|(_, feature)| {
-            format!("model options: the SearchSpec uses {feature}, which model options do not implement yet")
-        })
+    crate::search::sql_problem(spec).map(|feature| {
+        format!(
+            "model options: the SearchSpec uses {feature}, which model options do not implement yet"
+        )
+    })
 }
 
 #[cfg(test)]

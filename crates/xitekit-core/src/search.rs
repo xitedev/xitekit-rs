@@ -1,5 +1,6 @@
-//! Search declaration (`search.schema.json`). Only the declaration is covered; the SQL search
-//! driver (§8.14) is deferred.
+//! Search declaration (`search.schema.json`). The SQL driver's condition lives in the
+//! adapter (`xitekit_laravel_rust::search`); an `engine` driver (D124) only proposes candidate
+//! keys that the server re-reads through SQL with the actor's scope and filters.
 
 use std::collections::BTreeMap;
 
@@ -16,6 +17,17 @@ wire_enum! {
         Exact = "exact",
         /// Caller-supplied LIKE pattern on root fields.
         Strict = "strict",
+    }
+}
+
+wire_enum! {
+    /// Search driver (D124).
+    pub enum SearchDriver {
+        /// Search in the same SELECT as scope and filters (the default).
+        Sql = "sql",
+        /// An external full-text engine proposes candidate keys and their rank; the server
+        /// re-reads them through SQL with scope and filters.
+        Engine = "engine",
     }
 }
 
@@ -66,15 +78,30 @@ impl SearchRelation {
 }
 
 /// SearchSpec of a table or async select.
+///
+/// An `engine` driver (D124) searches in hybrid mode over `fields` and `relations` only;
+/// serializing or reading a spec that pairs it with another control fails:
+///
+/// ```
+/// use xitekit_core::SearchSpec;
+///
+/// let spec = SearchSpec::fields(["name", "sku"]).engine();
+/// assert!(spec.is_engine());
+/// assert_eq!(serde_json::to_value(&spec).unwrap()["driver"], "engine");
+///
+/// let broken = SearchSpec::fields(["name"]).allowlist(["name"]).engine();
+/// assert!(serde_json::to_value(&broken).is_err());
+/// ```
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+// `remote = "Self"`: the derives become inherent functions wrapped by the checked impls below.
+#[serde(remote = "Self", rename_all = "camelCase", deny_unknown_fields)]
 #[non_exhaustive]
 pub struct SearchSpec {
     /// Search on or off.
     pub enabled: bool,
-    /// Driver (`sql`).
+    /// Driver; absent is `sql`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub driver: Option<String>,
+    pub driver: Option<SearchDriver>,
     /// Default mode.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode: Option<SearchMode>,
@@ -137,6 +164,79 @@ impl SearchSpec {
         self
     }
 
+    /// D124: search through an external engine ([`SearchDriver::Engine`]): hybrid over
+    /// `fields` and `relations` only. The engine indexes only what every actor of the table may
+    /// search: a table refuses a field or relation path that is not one of its columns (so a
+    /// dotted path), or whose column is gated, masked, revealable or derived from sensitive
+    /// columns.
+    #[must_use]
+    pub fn engine(mut self) -> Self {
+        self.driver = Some(SearchDriver::Engine);
+        self
+    }
+
+    /// Trimmed terms shorter than `min` Unicode code points add no constraint.
+    #[must_use]
+    pub fn min_length(mut self, min: u32) -> Self {
+        self.min_length = Some(min);
+        self
+    }
+
+    /// Search off: `search=`, `search[key]=` and `strict=` are ignored as `disabled`.
+    #[must_use]
+    pub fn disabled(mut self) -> Self {
+        self.enabled = false;
+        self
+    }
+
+    /// Whether the driver is [`SearchDriver::Engine`].
+    #[must_use]
+    pub fn is_engine(&self) -> bool {
+        self.driver == Some(SearchDriver::Engine)
+    }
+
+    /// Whether a cleaned `search=` term ([`crate::TableQuery`]'s `search.term`) adds a
+    /// constraint: search is on, the term is not empty and has at least `minLength` code points.
+    #[must_use]
+    pub fn applies(&self, term: &str) -> bool {
+        let min = self
+            .min_length
+            .map_or(0, |min| usize::try_from(min).unwrap_or(usize::MAX));
+        self.enabled && !term.is_empty() && term.chars().count() >= min
+    }
+
+    /// The declaration rules `search.schema.json` states for an `engine` driver (D124): hybrid
+    /// mode over `fields` and `relations` only, at least one of them while enabled.
+    #[must_use]
+    pub fn problem(&self) -> Option<String> {
+        if !self.is_engine() {
+            return None;
+        }
+        let refused = [
+            (
+                !matches!(self.mode, None | Some(SearchMode::Hybrid)),
+                "a mode other than `hybrid`",
+            ),
+            (self.strict_toggle == Some(true), "`strictToggle`"),
+            (self.exact.is_some(), "`exact`"),
+            (self.allowlist.is_some(), "`allowlist`"),
+            // Absent, not merely false: the schema's `then` makes these keys false schemas.
+            (self.key_exact.is_some(), "`keyExact`"),
+            (self.split_by_comma == Some(true), "`splitByComma`"),
+            (self.normalize.is_some(), "`normalize`"),
+            (self.strategy.is_some(), "`strategy`"),
+        ];
+        if let Some((_, what)) = refused.iter().find(|(used, _)| *used) {
+            return Some(format!(
+                "search: the `engine` driver searches in hybrid mode over `fields` and `relations` only, not with {what}"
+            ));
+        }
+        let nothing = self.fields.as_ref().is_none_or(Vec::is_empty)
+            && self.relations.as_ref().is_none_or(Vec::is_empty);
+        (self.enabled && nothing)
+            .then(|| "search: an enabled `engine` driver needs `fields` or `relations`".to_owned())
+    }
+
     /// Placeholder.
     #[must_use]
     pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
@@ -173,5 +273,24 @@ impl SearchSpec {
         keys.into_iter()
             .find(|key| !declared.contains(key))
             .cloned()
+    }
+}
+
+impl Serialize for SearchSpec {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if let Some(problem) = self.problem() {
+            return Err(serde::ser::Error::custom(problem));
+        }
+        SearchSpec::serialize(self, serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for SearchSpec {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let spec = SearchSpec::deserialize(deserializer)?;
+        match spec.problem() {
+            Some(problem) => Err(serde::de::Error::custom(problem)),
+            None => Ok(spec),
+        }
     }
 }

@@ -517,6 +517,24 @@ line up, and what this repository does about each. Evidence paths are inside the
   request would cost no session write, and the remember-me limit above would shrink to the
   remember cookie itself.
 
+## 20. Search syncs never wait for the engine, so a de-index is not synchronous
+
+- **What.** D124 item 3: a value that becomes masked, hidden, `sensitive` or redacted is removed
+  from the engine index before the change is reported done. laravel-rust 0.2 syncs a searchable
+  model after the write's commit, through a queued job when `SEARCH_QUEUE=true`, only reports a
+  failed sync, and its Meilisearch engine posts the delete without waiting for the task. The
+  engine itself is not reachable from an application (`engine::current` is crate-private).
+- **Evidence.** `laravel-rust-search-0.2.0/src/search/sync.rs` (`sync`: `dispatch_chunk` when
+  queued), `src/search/engines/meilisearch.rs:69-77` (`delete` returns after the request, no
+  `finished` wait), `src/search/engine.rs:200-207` (`current` is `pub(crate)`).
+- **Here.** Worked around (XIT-262, RS-51): the row is held (`search_hold`, set in the same
+  transaction) and excluded by `Searchable::indexed` and the SQL re-check of `search::rank`, so
+  it leaves every answer at commit whatever the index still holds; the hold is lifted only once
+  the engine no longer returns the key for the old value. Tests: `tests/search_engine.rs`.
+- **Upstream request** (for laravel-rust, not filed). `search::sync_now(rows)` that writes inline
+  (never queued), waits for the engine to apply it (Meilisearch task `succeeded`) and returns
+  the error.
+
 ## Behaviour this repository relies on
 
 Not gaps, but framework behaviour that `xitekit-laravel-rust` depends on; a change here would

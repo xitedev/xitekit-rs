@@ -1014,7 +1014,6 @@ const SCHEMA_ONLY: &[(&str, &str)] = &[
         "search/invalid/allowlist-undeclared.json",
         "standalone SearchSpec (a Table checks it)",
     ),
-    ("search/invalid/external-driver.json", "search driver"),
     (
         "search/invalid/normalize-undeclared.json",
         "standalone SearchSpec (a Table checks it)",

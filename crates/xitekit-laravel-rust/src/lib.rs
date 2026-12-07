@@ -102,6 +102,7 @@ mod protocol;
 mod realtime;
 mod remember;
 mod scope;
+pub mod search;
 mod security;
 #[cfg(any(
     feature = "spatie-permission",

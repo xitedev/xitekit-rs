@@ -1,0 +1,10 @@
+{
+  "allowlist": [
+    "name"
+  ],
+  "driver": "engine",
+  "enabled": true,
+  "fields": [
+    "name"
+  ]
+}

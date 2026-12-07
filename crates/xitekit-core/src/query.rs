@@ -379,6 +379,10 @@ pub struct TableQuery {
     /// reads `include` ([`parse_json`](Self::parse_json), a lazy widget) and the table offers
     /// them ([`Table::include`](crate::Table::include)).
     pub includes: Vec<String>,
+    /// Whether the call chose the sort (`sort=` with a usable key, or a pinned widget sort)
+    /// rather than falling back to the table's default. D124: an engine search keeps its rank
+    /// order only without one ([`rank_order`](Self::rank_order)).
+    pub sort_chosen: bool,
 }
 
 /// The raw parts of one `filter[x]..` parameter family.
@@ -438,7 +442,21 @@ impl TableQuery {
             ignored: Vec::new(),
             invalid: Vec::new(),
             includes: Vec::new(),
+            sort_chosen: false,
         }
+    }
+
+    /// D124: whether the rows of an engine search are answered in the engine's rank order (then
+    /// key): a `search=` term is applied and the call did not choose a sort. An explicit
+    /// `sort=` wins. While ranked, the applied sort is empty, so `meta.sort` is `""` and no
+    /// column claims the order; the rank itself is never sent.
+    #[must_use]
+    pub fn rank_order(&self, table: &Table) -> bool {
+        !self.sort_chosen
+            && table
+                .search
+                .as_ref()
+                .is_some_and(|search| search.is_engine() && search.applies(&self.search.term))
     }
 
     /// Reads the raw query string (without `?`, as in `Uri::query`) of a table page.
@@ -583,6 +601,7 @@ impl TableQuery {
         let mut query =
             Self::parse_widget(table, fixed.as_ref(), query).map_err(WidgetQueryError::Filters)?;
         query.sort = parse_sort(sort);
+        query.sort_chosen = true;
         Ok(query)
     }
 
@@ -674,6 +693,7 @@ impl TableQuery {
                         }
                     }
                     // The last `sort` wins; one without a usable key leaves the default.
+                    read.sort_chosen = !keys.is_empty();
                     read.sort = if keys.is_empty() {
                         scope.sort_default.map(parse_sort).unwrap_or_default()
                     } else {
@@ -778,6 +798,10 @@ impl TableQuery {
             read.ignored.insert(position + offset, entry);
         }
         read.ignored.truncate(MAX_IGNORED);
+        // D124: rank order is not a sort expression, so `meta.sort` is empty ("unsorted").
+        if read.rank_order(table) {
+            read.sort.clear();
+        }
 
         let mut errors = Vec::new();
         for filter in &scope.filters {

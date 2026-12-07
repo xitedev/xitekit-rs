@@ -2,6 +2,38 @@
 
 ## [Unreleased]
 
+### Spec 0.7.0-alpha.10, D124 external search engines (XIT-262)
+
+- Repinned to spec `0.7.0-alpha.10` (`c9ff1f2`); `SPEC_VERSION` follows.
+- **Breaking:** `SearchSpec::driver` is `Option<SearchDriver>` (`Sql`, `Engine`), no longer a
+  string; an unknown driver fails to read. `SearchSpec` checks itself on serialize and read:
+  `engine` searches in hybrid mode over `fields` and `relations` only (no `exact`,
+  `allowlist`, `keyExact`, `normalize`, `strategy`, `splitByComma`, `strictToggle` or other
+  mode), and needs one of them while enabled. Builders `SearchSpec::engine`, `min_length`,
+  `disabled`; `is_engine`, `applies(term)`.
+- A table with an `engine` search refuses (for every actor) a searched field or relation that
+  is not a declared column, or whose column is gated (`.can`, `visible_if`, itself or through
+  its stack), masked, revealable or derived from sensitive columns: the index is shared by
+  every actor of the table.
+- `TableQuery::sort_chosen` and `TableQuery::rank_order(&table)`: rank order only for an
+  engine term without an explicit `sort=`; while ranked the applied sort is empty, so
+  `meta.sort` is `""`.
+- Adapter `search` module: `rank` (the two-phase query: scoped engine candidates, SQL re-check
+  `WHERE key IN (…) AND scope AND filters`, the cap filled after the re-check by paging the
+  engine, `MAX_ENGINE_CAP` 1000), `RankedKeys` (`keys`, `total`, `page`, `in_rank_order`),
+  `engine_term` (an error for a table without an engine search); `sql_condition` /
+  `sql_problem` (feature `model-options`): the `sql` condition over root columns, moved out of
+  `ModelOptions`; `rank_models` + `EngineScope` over laravel-rust's model search (feature
+  `search-engine`: Meilisearch, Typesense, Turbopuffer or a custom engine). `ModelOptions`
+  refuses an `engine` spec (options search through SQL).
+
+**Behaviour to adopt.** Filter the engine query by the actor's scope (per-tenant index or a
+filterable scope attribute). Re-check every candidate through SQL with the scope, the applied
+filters, `EXISTS` with scope for each searched relation, and no held rows; hold a row in the
+transaction that masks, hides or redacts a searched value (laravel-rust does not de-index
+synchronously, gap 20). Answer `meta.total` = `RankedKeys::total`, never the rank or engine
+snippets, and raise engine hit caps (Meilisearch `maxTotalHits`) to `MAX_ENGINE_WINDOW`.
+
 ### Spec 0.7.0-alpha.9, D121 groups, D122 repeaters, D123 wizards (XIT-260)
 
 - Repinned to spec `0.7.0-alpha.9` (`4493bff`); `SPEC_VERSION` follows.

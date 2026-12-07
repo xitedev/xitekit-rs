@@ -199,7 +199,9 @@ pub use scope::{
     MAX_SELECTED, NoRecords, OptionsScope, Reached, Scope, Selected, options, reach, reach_each,
     selected,
 };
-pub use search::{SearchMode, SearchNormalizer, SearchRelation, SearchSpec, SearchStrategy};
+pub use search::{
+    SearchDriver, SearchMode, SearchNormalizer, SearchRelation, SearchSpec, SearchStrategy,
+};
 pub use secret::{Secret, looks_secret};
 pub use selection::{MAX_SELECTION_KEYS, SelectedRows, SelectionRequest};
 pub use shared::{
@@ -252,4 +254,4 @@ pub use upload::{
 pub use validate::{ValidateRefusal, ValidateRequest, ValidateResponse};
 
 /// Spec version these types implement (`spec.lock`).
-pub const SPEC_VERSION: &str = "0.7.0-alpha.9";
+pub const SPEC_VERSION: &str = "0.7.0-alpha.10";

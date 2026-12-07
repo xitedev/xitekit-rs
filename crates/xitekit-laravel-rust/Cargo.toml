@@ -36,6 +36,9 @@ tracing = "0.1"
 # `options::ModelOptions`: scoped options sources over a table. The application enables a
 # laravel-rust database driver (`database-sqlite` / `-postgres` / `-mysql`); none is chosen here.
 model-options = ["laravel-rust/database"]
+# `search::rank_models`: the D124 engine driver over laravel-rust's model search
+# (`SEARCH_ENGINE` = meilisearch, typesense, turbopuffer or a custom engine). Same driver note.
+search-engine = ["laravel-rust/search"]
 # Test helpers (`xitekit_laravel_rust::testing`): enable in `[dev-dependencies]`.
 testing = []
 # The PostgreSQL and MySQL legs of the test matrix (`docs/ci.md`, `testing::TestDatabase`):
@@ -65,6 +68,10 @@ workspace = true
 [[test]]
 name = "model_options"
 required-features = ["model-options"]
+
+[[test]]
+name = "search_engine"
+required-features = ["search-engine", "model-options", "testing"]
 
 [[test]]
 name = "spatie_permission"

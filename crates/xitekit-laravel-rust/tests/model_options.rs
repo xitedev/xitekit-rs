@@ -169,6 +169,8 @@ async fn the_builder_refuses_bad_columns_and_unimplemented_search() {
                     .relation(xitekit_core::SearchRelation::new("team", ["name"])),
             ),
             brands(1).search_spec(&SearchSpec::fields(["name"]).allowlist(["name"])),
+            // D124 item 6 allows an engine for options; model options search through SQL.
+            brands(1).search_spec(&SearchSpec::fields(["name"]).engine()),
             ModelOptions::unscoped("countries").value("api_token", ValueType::Str),
             ModelOptions::unscoped("countries")
                 .value("code", ValueType::Str)
@@ -1343,4 +1345,20 @@ async fn the_tree_helper_refuses_an_aliased_base() {
         Ok(())
     })
     .await;
+}
+
+#[test]
+fn the_sql_condition_refuses_what_it_does_not_implement() {
+    use xitekit_laravel_rust::search::{sql_condition, sql_problem};
+    let never = |_: &str| false;
+    let engine = SearchSpec::fields(["name"]).engine();
+    assert_eq!(sql_problem(&engine), Some("the `engine` driver"));
+    assert!(sql_condition(&engine, "brake", never).is_err());
+    for bad in ["lower(name)", "Name", "a.b.c", "name; drop"] {
+        assert!(
+            sql_condition(&SearchSpec::fields([bad]), "brake", never).is_err(),
+            "{bad}"
+        );
+    }
+    assert!(sql_condition(&SearchSpec::fields(["brands.name", "code"]), "brake", never).is_ok());
 }

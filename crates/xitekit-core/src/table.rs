@@ -1405,7 +1405,73 @@ impl Table {
                 "table `{id}`: search key `{key}` is not in fields, exact or relations"
             ));
         }
+        if let Some(problem) = self
+            .search
+            .as_ref()
+            .and_then(|search| self.engine_problem(search))
+        {
+            return Some(format!("table `{id}`: {problem}"));
+        }
         None
+    }
+
+    /// D124 item 4: an engine indexes only what every actor of the table may search, so neither
+    /// a match nor the rank proves a value an actor cannot see. Checked on the declared table
+    /// (whatever this actor resolved to): every searched field and relation path names a
+    /// declared column, which is never gated (itself or through its stack), masked, revealable
+    /// or derived from sensitive columns. The related fields themselves are the related
+    /// resource's: the re-check reaches them through its scope (`EXISTS`).
+    fn engine_problem(&self, search: &SearchSpec) -> Option<String> {
+        if !search.is_engine() {
+            return None;
+        }
+        let mut columns: Vec<(&Column, bool)> = Vec::new();
+        let mut pending: Vec<(&Column, bool)> =
+            self.columns.iter().map(|column| (column, false)).collect();
+        while let Some((column, inherited)) = pending.pop() {
+            let gated = inherited || column.gate().is_conditional();
+            if let Some(children) = &column.columns {
+                pending.extend(children.iter().map(|child| (child, gated)));
+            }
+            columns.push((column, gated));
+        }
+        let refusal = |name: &str| {
+            let mut named = columns
+                .iter()
+                .filter(|(column, _)| column.name == name)
+                .peekable();
+            if named.peek().is_none() {
+                return Some("is not a column of the table");
+            }
+            named.find_map(|(column, gated)| {
+                if *gated {
+                    Some("is gated (`.can` or `visible_if`)")
+                } else if column.is_masked() || column.revealable == Some(true) {
+                    Some("is masked")
+                } else if column
+                    .depends_on_sensitive
+                    .as_ref()
+                    .is_some_and(|sources| !sources.is_empty())
+                {
+                    Some("is derived from sensitive columns")
+                } else {
+                    None
+                }
+            })
+        };
+        let fields = search.fields.iter().flatten().map(String::as_str);
+        let relations = search
+            .relations
+            .iter()
+            .flatten()
+            .map(|relation| relation.path.as_str());
+        fields.chain(relations).find_map(|name| {
+            refusal(name).map(|why| {
+                format!(
+                    "engine search over `{name}`, which {why}: an engine indexes only what every actor of the table may search"
+                )
+            })
+        })
     }
 }
 

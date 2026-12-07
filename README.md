@@ -7,8 +7,8 @@ them as git dependencies pinned to a commit. Security reports: [`SECURITY.md`](S
 contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md). Coding agents: [`AGENTS.md`](AGENTS.md) and
 [`docs/agents/building-apps.md`](docs/agents/building-apps.md).
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.7.0-alpha.9`, pinned in
-  [`spec.lock`](spec.lock) to commit `4493bff` on the spec's `main` (decisions D35–D123, D125).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.7.0-alpha.10`, pinned in
+  [`spec.lock`](spec.lock) to commit `c9ff1f2` on the spec's `main` (decisions D35–D125).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -1236,6 +1236,61 @@ in an ordinary child: resolve it through the actor's scope.
 renderer keeps the values and submits once; the server validates the whole form as always.
 Steps lose fields the actor is not sent, empty steps go, and fewer than two left send a plain
 form. Send these only to a renderer that knows D121–D123 (D115 item 4).
+
+### External search engines (D124)
+
+`SearchSpec::fields(["name", "sku"]).relation(..).engine()` declares an engine search: hybrid
+over `fields` and `relations` only (any other control fails the render and the read), and each
+searched field and relation names a declared column that is not gated, masked, revealable or
+derived from sensitive columns for anyone, because one index serves every actor of the table
+(a relation path is a column name, so a dotted path is refused). The wire does not change and
+the rank is never sent. `rank_models` also refuses a model whose `#[search]` text is not a
+declared `fields` name (or `<path>_<field>` for a related value copied onto the model) and a
+model with embeddings; the related fields themselves must be searchable by every actor of the
+related resource.
+
+The engine only proposes keys. `search::rank(cap, engine, recheck)` runs the two-phase query:
+`engine(limit)` returns the best candidate keys **already filtered by the actor's scope** (a
+per-tenant index or a filterable tenant attribute), `recheck(keys)` reads them back through SQL
+with the full scope and the applied filters (`WHERE key IN (…) AND scope AND filters`), and the
+engine is paged until `cap` (at most 1000) rows passed. With laravel-rust's model search
+(feature `search-engine`, `SEARCH_ENGINE=meilisearch` and the like):
+
+```rust,ignore
+// `in_reach(team, &query)`: the rows the actor may see in this answer (see below).
+let ranked = search::rank_models(&table, &query, 1000,
+    |term| Part::search(term),
+    EngineScope::filter(move |search| search.filter(Part::team_id.eq(team))),
+    |keys| in_reach(team, &query).filter(col("parts.id").is_in(keys)).pluck("parts.id"),
+).await?;
+let Some(ranked) = ranked else { /* no term: the rows as without search */ };
+let total = ranked.total(); // meta.total, at most the cap
+let page = if query.rank_order(&table) {
+    let keys = ranked.page(query.page, query.per_page).to_vec();
+    ranked.in_rank_order(in_reach(team, &query).filter(col("parts.id").is_in(keys)).get().await?, |row| row.0)
+} else {
+    // `sort=` wins: the same keys, read in that order through the same reach.
+    in_reach(team, &query).filter(col("parts.id").is_in(ranked.keys().to_vec()))
+        .order_by(..).for_page(query.page, query.per_page).get().await?
+};
+```
+
+The re-check (`in_reach`) has three duties. It applies the scope and the applied filters. For
+each searched relation it requires the related row in the actor's reach (`fk IS NULL OR EXISTS
+(related row AND related scope)`, D90), since the engine does not say which field matched. And
+it excludes held rows: when a searched value becomes masked, hidden or redacted, set a hold
+(`search_hold`) in the same transaction and filter it out in the re-check and in
+`Searchable::indexed`, so the row leaves every answer at commit while the engine applies its
+delete later (D124 item 3; laravel-rust does not wait, gap 20). Lift the hold once the engine no
+longer returns the key for the old value. A redacted related value (a supplier's name) holds
+every row indexed with it. A column that becomes gated or masked by a deploy cannot be held per
+row: drop it from the index and reimport before the deploy (the table refuses it anyway). While ranked, `meta.sort` is `""`; the rank and engine
+snippets are never sent, and highlights come from the cells the actor gets. Engines that cap
+their own hits (Meilisearch `maxTotalHits`, 1000 by default) must allow the largest window
+(`search::MAX_ENGINE_WINDOW`) or fewer rows than the cap may be answered. `search::sql_condition(&spec, term,
+is_integer)` (feature `model-options`) is the `sql` driver's condition over root columns (no
+relations, allowlist or normalizers yet), the one `ModelOptions` uses; model options refuse an
+`engine` spec.
 
 ### Compatibility of later minors (D115)
 

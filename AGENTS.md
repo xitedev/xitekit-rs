@@ -19,7 +19,7 @@ use the crates as git dependencies pinned to a commit.
 |---|---|
 | `crates/xitekit-core/src/` | Wire types and builders (serde only): `page.rs`, `form.rs`, `field.rs`, `table.rs`, `table_data.rs`, `column.rs`, `filter.rs`, `query.rs`, `dashboard.rs`, `chart.rs`, `detail.rs`, `detail_block.rs`, `auth.rs`, `shared.rs`, `head.rs`, `scope.rs`, `secret.rs`, ... |
 | `crates/xitekit-core/tests/` | Golden tests (`fixtures.rs`) and one file per decision (`head_d125.rs`, `mask_d113.rs`, ...) |
-| `crates/xitekit-laravel-rust/src/` | laravel-rust glue: `lib.rs` (render, share, request helpers, answers), `scope.rs`, `button.rs`, `protocol.rs`, `security.rs`, `options.rs`, `upload.rs`, `two_factor.rs`, `phone.rs`, `document_head.rs`, `idle.rs`, `spatie/` |
+| `crates/xitekit-laravel-rust/src/` | laravel-rust glue: `lib.rs` (render, share, request helpers, answers), `scope.rs`, `button.rs`, `protocol.rs`, `security.rs`, `options.rs`, `search.rs`, `upload.rs`, `two_factor.rs`, `phone.rs`, `document_head.rs`, `idle.rs`, `spatie/` |
 | `crates/xitekit-laravel-rust/src/testing.rs`, `crates/xitekit-laravel-rust/src/testing/` | Test helpers (feature `testing`), the spec case runner, `TestDatabase` |
 | `examples/demo/src/` | A complete application with feature tests; copy patterns from it |
 | `docs/agents/` | Agent docs: contract map, how-tos, commands, security checklist |

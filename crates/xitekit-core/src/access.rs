@@ -90,20 +90,39 @@ impl fmt::Display for UnresolvedPermission {
 
 impl std::error::Error for UnresolvedPermission {}
 
-/// Visibility of one entry, never serialized.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// Visibility of one entry, never serialized. Equality ignores `conditional`, which a
+/// serialize-then-read round trip cannot carry.
+#[derive(Debug, Clone, Default)]
 pub(crate) struct Gate {
     hidden: bool,
     required: Vec<String>,
+    /// A `.can(..)` or `visible_if(..)` was declared, so some actor may not see the entry (also
+    /// set on a stack whose children are all hidden, which are gated themselves).
+    conditional: bool,
 }
+
+impl PartialEq for Gate {
+    fn eq(&self, other: &Self) -> bool {
+        self.hidden == other.hidden && self.required == other.required
+    }
+}
+
+impl Eq for Gate {}
 
 impl Gate {
     pub(crate) fn visible_if(&mut self, visible: bool) {
         self.hidden |= !visible;
+        self.conditional = true;
     }
 
     pub(crate) fn require(&mut self, permission: impl Into<String>) {
         self.required.push(permission.into());
+        self.conditional = true;
+    }
+
+    /// Whether the entry is gated at all, whatever this actor resolved to.
+    pub(crate) fn is_conditional(&self) -> bool {
+        self.conditional
     }
 
     pub(crate) fn authorize<P: Permissions + ?Sized>(&mut self, permissions: &P) {

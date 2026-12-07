@@ -1,0 +1,8 @@
+{
+  "driver": "engine",
+  "enabled": true,
+  "fields": [
+    "name"
+  ],
+  "mode": "exact"
+}

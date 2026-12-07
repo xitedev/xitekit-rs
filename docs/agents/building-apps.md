@@ -176,3 +176,7 @@ Write feature tests with laravel-rust's test client and the `testing` feature
   `message` the contract does not allow).
 - Stored phone numbers must pass `phone.schema.json`; migrate lax data before upgrading.
 - The renderer pins the same spec version as these crates: repin both together.
+- An engine search (D124) is a candidate list, not an answer: filter the engine query by the
+  actor's scope and pass every candidate through `search::rank`'s SQL re-check (scope,
+  filters, related rows in reach, no held rows); hold a row when a searched value is hidden,
+  since laravel-rust's index sync is not synchronous; never show engine snippets.

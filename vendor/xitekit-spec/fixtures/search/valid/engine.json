@@ -1,0 +1,18 @@
+{
+  "driver": "engine",
+  "enabled": true,
+  "fields": [
+    "name",
+    "sku"
+  ],
+  "minLength": 2,
+  "mode": "hybrid",
+  "relations": [
+    {
+      "fields": [
+        "name"
+      ],
+      "path": "brand"
+    }
+  ]
+}
