@@ -9,10 +9,10 @@ Related repositories: [xitekit-spec](https://github.com/xitedev/xitekit-spec), [
 | Pin | Value |
 | --- | --- |
 | Last code merge | `2c0f165` — D108 chart value axis (XIT-211, #62) |
-| Pinned spec | `0.6.0-alpha.32` at `36d3daa` (`spec.lock`, D35–D111) |
+| Pinned spec | `0.7.0-alpha.0` at `21b983d` (`spec.lock`, D35–D112) |
 | Toolchain | Edition 2024, MSRV 1.99, laravel-rust 0.2 |
 
-Done: RS-1 to RS-38 (see the task index; each row names its `XIT-NNN`). Earlier repins:
+Done: RS-1 to RS-39 (see the task index; each row names its `XIT-NNN`). Earlier repins:
 XIT-086 (D35–D53), XIT-095 (D54–D57), XIT-098 (D58–D59), XIT-111 (D60), XIT-112 (D61–D62),
 XIT-115 (D64), XIT-116 (D66–D67), XIT-117 (D68, breaking), XIT-124 (D69), XIT-141 (D70–D71).
 Since then: secure builder defaults (XIT-154), breadcrumbs (XIT-155), D72–D75 (XIT-156), data
@@ -107,6 +107,7 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-36 | Repin 0.6.0-alpha.30 and D109 phone accounts: phone forms and the `auth.otp` code page with the identifier rules (part 1); code store, pluggable sender with test fake, limits, sign-in by code, phone sign-up, reset by code and number change (part 2) | P1 | Spec 0.6.0-alpha.30 (XIT-210) | Done (XIT-215) |
 | RS-37 | Repin 0.6.0-alpha.31 and D110 live lazy stats: `refresh_every` on lazy stats, `stat_answer`, HTTP `max-age` below `refreshMs` for stats and charts | P2 | Spec 0.6.0-alpha.31 | Done (XIT-221) |
 | RS-38 | Repin 0.6.0-alpha.32 and D111 `access/phone-enumeration`: phone pairs and `effects.sms` in the auth case runner, `AuthFlow::otp_limits`, `FakeOtpSender::codes`, rolling 24-hour daily cap, no all-zero codes, demo adapter | P1 | Spec 0.6.0-alpha.32 | Done (XIT-215 follow-up) |
+| RS-39 | Repin 0.7.0-alpha.0 (breaking, D112): remove `Table::create_form` / `edit_form`; `current_password` and two-factor autocomplete tokens, one-time `dependsOn` sources, tag suggestions, page-row labels | P1 | Spec 0.7.0-alpha.0 | Done (XIT-224) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.
 

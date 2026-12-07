@@ -245,7 +245,9 @@ fn some_visible<S: serde::Serializer>(
         ));
     }
     let hidden = HiddenFields::of(fields);
-    if let Some(problem) = crate::secret::secret_dependency(fields, |name| hidden.sends(name)) {
+    if let Some(problem) =
+        crate::secret::secret_dependency(fields, |name| hidden.sends(name), |_| false)
+    {
         return Err(serde::ser::Error::custom(format!(
             "a command's parameter {problem}"
         )));

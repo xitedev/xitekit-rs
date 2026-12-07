@@ -157,11 +157,6 @@
       "type": "actions"
     }
   ],
-  "createForm": {
-    "form": "admin.items.create-form",
-    "keyless": true,
-    "mode": "modal"
-  },
   "editForm": {
     "form": "admin.items.edit-form",
     "mode": "slideover"

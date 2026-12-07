@@ -574,10 +574,41 @@ impl Field {
     /// - a `size` outside 1 to 12, or a `dependsOn` entry that is not a name or is listed twice;
     /// - an empty `translatable` list, or one that lists a locale twice;
     /// - `translatable` on a type D71 does not translate ([`translates`](crate::translates)).
-    /// - a `generator` that is not a name, or on a type other than `text` (D81).
+    /// - a `generator` that is not a name, or on a type other than `text` (D81);
+    /// - the password input named `current_password` without `autocomplete:
+    ///   "current-password"` (D51, D112 item 4);
+    /// - `tags` `suggestions` that are empty, longer than 255 characters or listed twice (D60,
+    ///   D112 item 10).
     #[must_use]
     pub fn problem(&self) -> Option<String> {
         let password = self.input_type == Some(InputType::Password);
+        if password
+            && self.field_type == FieldType::Text
+            && self.name == "current_password"
+            && self.autocomplete.as_deref() != Some("current-password")
+        {
+            return Some(
+                "field \"current_password\": the password input sends `autocomplete: \
+                 \"current-password\"` (D51, D112)"
+                    .into(),
+            );
+        }
+        if let Some(suggestions) = &self.suggestions {
+            if let Some(bad) = suggestions
+                .iter()
+                .find(|label| label.is_empty() || label.chars().count() > 255)
+            {
+                return Some(format!(
+                    "field {:?}: tag suggestion `{}` is empty or longer than 255 characters \
+                     (D112)",
+                    self.name,
+                    bad.escape_debug()
+                ));
+            }
+            if let Some(problem) = crate::serde_util::duplicate("`suggestions`", suggestions) {
+                return Some(format!("field {:?}: {problem} (D112)", self.name));
+            }
+        }
         if let Some(size) = self.size.filter(|size| !(1..=12).contains(size)) {
             return Some(format!(
                 "field {:?}: size {size} is not 1 to 12 grid columns",
@@ -1009,8 +1040,15 @@ impl Field {
     }
 
     /// `text` field with `inputType: password` and `trim: false` (passwords are never trimmed).
+    /// Named `current_password`, it also sends `autocomplete: "current-password"`, which that
+    /// input must (D51, D112 item 4).
     pub fn password(name: impl Into<String>) -> Self {
-        Self::input(InputType::Password, name).trim(false)
+        let field = Self::input(InputType::Password, name).trim(false);
+        if field.name == "current_password" {
+            field.autocomplete("current-password")
+        } else {
+            field
+        }
     }
 
     /// `text` field with `inputType: hidden`.

@@ -1,0 +1,32 @@
+{
+  "$v": 1,
+  "id": "admin.customer",
+  "kind": "dashboard",
+  "title": "Customer overview",
+  "widgets": [
+    {
+      "features": {
+        "filters": true,
+        "history": true,
+        "pagination": true,
+        "search": true,
+        "sort": true
+      },
+      "id": "search",
+      "title": "Orders",
+      "type": "table",
+      "url": "/_xk/dashboard/admin.customer/widgets/orders"
+    },
+    {
+      "features": {
+        "filters": true,
+        "history": true,
+        "pagination": true
+      },
+      "id": "refunds",
+      "title": "Refunds",
+      "type": "table",
+      "url": "/_xk/dashboard/admin.customer/widgets/refunds"
+    }
+  ]
+}

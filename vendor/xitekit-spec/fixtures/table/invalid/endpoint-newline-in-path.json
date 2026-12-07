@@ -157,14 +157,6 @@
       "type": "actions"
     }
   ],
-  "createForm": {
-    "form": "admin.items.create-form",
-    "mode": "modal"
-  },
-  "editForm": {
-    "form": "admin.items.edit-form",
-    "mode": "slideover"
-  },
   "endpoint": "/_xk/table/\nadmin.items",
   "filters": [
     {

@@ -25,6 +25,27 @@ use xitekit_core as xk;
 /// the ISO 4217 minor unit, the computed update target of a form (D25), and the dashboard and
 /// SearchSpec rules of a Xitekit page's `schema`.
 const SCHEMA_CANNOT_REJECT: &[&str] = &[
+    // D112: gated `check:schema` rules (0.7.0-alpha.0).
+    "auth/invalid/twofactor-code-without-autocomplete.json",
+    "auth/invalid/twofactor-depends-on-code.json",
+    "auth/invalid/twofactor-recovery-code-autocomplete.json",
+    "command/invalid/bulk-fields-depends-on-password.json",
+    "dashboard/invalid/history-id-filter.json",
+    "dashboard/invalid/history-id-page.json",
+    "dashboard/invalid/history-id-search.json",
+    "dashboard/invalid/history-id-sort.json",
+    "dashboard/invalid/history-id-strict.json",
+    "form/invalid/current-password-autocomplete-off.json",
+    "form/invalid/current-password-without-autocomplete.json",
+    "form/invalid/depends-on-masked.json",
+    "form/invalid/depends-on-password.json",
+    "page/invalid/auth-login-blank-label.json",
+    "page/invalid/auth-login-unlabelled-field.json",
+    "page/invalid/form-depends-on-sensitive.json",
+    "table/defs/reorderRequest/invalid/order-same-row-twice.json",
+    "table/invalid/command-fields-depends-on-password.json",
+    "table/invalid/duplicate-column-name.json",
+    "table/invalid/stack-child-name-duplicate.json",
     // D100: unique dashboard command keys is a gated `check:schema` rule.
     "dashboard/invalid/buttons-duplicate-key.json",
     "auth/invalid/login-password-value.json",

@@ -44,18 +44,10 @@ fn keyless_is_refused_on_row_and_bulk_commands_both_ways() {
 }
 
 #[test]
-#[allow(deprecated)] // `create_form` (D80) still must refuse `keyless`.
-fn keyless_is_refused_on_columns_tables_and_field_refs() {
+fn keyless_is_refused_on_columns_and_field_refs() {
     let mut column = Column::text("name");
     column.modal = Some(invite());
     assert!(serde_json::to_value(&column).is_err());
-
-    let mut table = Table::new("members").column(Column::text("name"));
-    table.create_form = Some(invite());
-    assert!(serde_json::to_value(&table).is_err());
-    let mut table = Table::new("members").column(Column::text("name"));
-    table.edit_form = Some(invite());
-    assert!(serde_json::to_value(&table).is_err());
 
     for field in [
         Field::async_select("user_id", "users").create(invite()),

@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize, Serializer};
 use crate::access::{Gated, Permissions, UnresolvedPermission, visible};
 use crate::column::{Column, Decoration};
 use crate::command::{Command, CommandKind, CommandScope};
-use crate::common::{Breadcrumb, Can, FormRef, Key, LocalHref, SchemaVersion, is_endpoint};
+use crate::common::{Breadcrumb, Can, Key, LocalHref, SchemaVersion, is_endpoint};
 use crate::filter::Filter;
 use crate::search::SearchSpec;
 use crate::serde_util::wire_enum;
@@ -122,17 +122,6 @@ pub struct Table {
     /// Policy hints.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub can: Option<Can>,
-    /// Create form. Deprecated (D80): renderers show nothing for it; send a `global` `modal`
-    /// command instead (`Command::new(key, CommandScope::Global, CommandKind::Modal)` with
-    /// `.modal(form_ref)`). Removed in the next breaking spec batch.
-    #[deprecated(note = "D80: renderers ignore it; send a modal command instead")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub create_form: Option<FormRef>,
-    /// Edit form. Deprecated (D80): renderers show nothing for it; send a `row` `modal`
-    /// command instead, which carries the per-row policy (`rows[].buttons`).
-    #[deprecated(note = "D80: renderers ignore it; send a modal command instead")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub edit_form: Option<FormRef>,
     /// Columns (at least one).
     #[serde(serialize_with = "visible")]
     pub columns: Vec<Column>,
@@ -240,7 +229,6 @@ impl Pagination {
 
 impl Table {
     /// A table without columns yet. Its endpoint is `/_xk/table/{id}`.
-    #[allow(deprecated)]
     pub fn new(id: impl Into<String>) -> Self {
         let id = id.into();
         Self {
@@ -250,8 +238,6 @@ impl Table {
             id,
             title: None,
             can: None,
-            create_form: None,
-            edit_form: None,
             columns: Vec::new(),
             filters: None,
             search: None,
@@ -1102,7 +1088,6 @@ impl Table {
     /// sent) and read (everything): at least one column, a plain endpoint path, sort keys and
     /// search keys that are names or paths, each listed once, no masked column in `sort` or `search` (§6a.3), and
     /// every SearchSpec key declared.
-    #[allow(deprecated)]
     fn problem(
         &self,
         sent: &Sent,
@@ -1145,27 +1130,6 @@ impl Table {
                     return Some(format!("table `{id}`: {problem}"));
                 }
             }
-        }
-        // D95: `keyless` belongs to the modal refs of global commands only.
-        if [&self.create_form, &self.edit_form]
-            .into_iter()
-            .flatten()
-            .any(FormRef::is_keyless)
-        {
-            return Some(format!(
-                "table `{id}`: `keyless` is only for the modal ref of a global command (D95)"
-            ));
-        }
-        // D73: `fillFrom` and `parent` belong to the create / edit refs of form fields only.
-        if [&self.create_form, &self.edit_form]
-            .into_iter()
-            .flatten()
-            .any(FormRef::is_child_ref)
-        {
-            return Some(format!(
-                "table `{id}`: `fillFrom` and `parent` are only for the create / edit refs of an \
-                 async_select field (D73)"
-            ));
         }
         if sent.columns.is_empty() {
             return Some(format!(
@@ -1411,10 +1375,6 @@ struct TableWire<'a> {
     endpoint: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
     can: Option<&'a Can>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    create_form: Option<&'a FormRef>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    edit_form: Option<&'a FormRef>,
     #[serde(serialize_with = "visible")]
     columns: &'a [Column],
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1521,7 +1481,6 @@ impl Table {
 }
 
 impl Serialize for Table {
-    #[allow(deprecated)]
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let sent = self.sent().map_err(S::Error::custom)?;
         let sort = self.sort.clone().map(|mut sort| {
@@ -1624,8 +1583,6 @@ impl Serialize for Table {
             title: self.title.as_ref(),
             endpoint: &self.endpoint,
             can: self.can.as_ref(),
-            create_form: self.create_form.as_ref(),
-            edit_form: self.edit_form.as_ref(),
             columns: &columns,
             filters,
             search,

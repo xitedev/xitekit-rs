@@ -2,6 +2,34 @@
 
 ## [Unreleased]
 
+### Breaking: spec 0.7.0-alpha.0, D112 (XIT-224)
+
+- Repinned to spec `0.7.0-alpha.0` (`21b983d`), the breaking batch before 1.0; `SPEC_VERSION`
+  follows. Every item below fails a payload or builder that worked before.
+- **Removed:** `Table::create_form` and `Table::edit_form` (D80). A table read with `createForm`
+  or `editForm` fails. Use `Command::global_modal(..)` for create and a `row` modal command
+  for edit.
+- **`current_password`:** the password input named `current_password` must send
+  `autocomplete: "current-password"`, in every form and in command `fields`.
+  `Field::password("current_password")` now sets it; a field built otherwise without it fails.
+  `auth::dictionary_labels` no longer labels one without the token.
+- **`auth.twofactor`:** `code` must send `autocomplete: "one-time-code"` and `recovery_code`
+  `"off"` (`auth::two_factor()` does).
+- **`dependsOn`:** a one-time input of an `auth.*` / `profile.*` preset is refused as a source,
+  like password, masked and sensitive fields already were.
+- **`tags` `suggestions`:** unique, not empty, at most 255 characters each.
+- **Preset field labels (D29):** on a page, an `auth.field.<name>` row in the page's own
+  `xk.i18n` now labels a preset field, so such a page serializes and reads; a bare form still
+  needs `label`.
+- Already enforced before and now spec rules too: reorder keys unique by `String(key)`, history
+  widget ids other than `filter`/`search`/`sort`/`page`/`strict`, unique cell names, secret
+  `dependsOn` sources in forms and command fields.
+
+Downstream repin: drop any `create_form`/`edit_form` use; give every
+`current_password` input `autocomplete: "current-password"` (or build it with
+`Field::password`); dedupe and trim tag suggestions on the server; check custom
+`auth.twofactor` forms; rename duplicate columns and history widgets named after query keys.
+
 ### Added: spec 0.6.0-alpha.32, D111 phone-enumeration case (XIT-215 follow-up)
 
 - Repinned to spec `0.6.0-alpha.32` (`36d3daa`); `SPEC_VERSION` follows.

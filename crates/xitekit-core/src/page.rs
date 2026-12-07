@@ -431,6 +431,13 @@ struct PageOut<'a> {
 
 impl Serialize for Page {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let i18n = self.xk.as_ref().map(|xk| &xk.i18n);
+        crate::form::with_page_labels(i18n, || self.serialize_page(serializer))
+    }
+}
+
+impl Page {
+    fn serialize_page<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         if let Some(problem) = self.problem() {
             return Err(S::Error::custom(problem));
         }
@@ -473,7 +480,18 @@ struct PageIn {
 
 impl<'de> Deserialize<'de> for Page {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let wire = PageIn::deserialize(deserializer)?;
+        // The page's own `xk.i18n` rows label preset fields (D29, D112 item 3), so they are
+        // read before the schema.
+        let raw = serde_json::Map::<String, serde_json::Value>::deserialize(deserializer)?;
+        let xk: Option<SharedProps> = raw
+            .get("xk")
+            .map(|xk| serde_json::from_value(xk.clone()))
+            .transpose()
+            .map_err(D::Error::custom)?;
+        let wire: PageIn = crate::form::with_page_labels(xk.as_ref().map(|xk| &xk.i18n), || {
+            serde_json::from_value(serde_json::Value::Object(raw))
+        })
+        .map_err(D::Error::custom)?;
         let page = Self {
             schema: wire.schema,
             data: wire.data,

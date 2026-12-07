@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.32/schema/table.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.0/schema/table.schema.json",
   "title": "Table",
   "description": "Table schema (§2). Cached by the client; data comes separately (table-data.schema.json). Row scoping never appears here (§6a.1). Hidden columns are absent from `columns`, `sort.allowed`, `filters` and `search`; masked columns are not in `sort.allowed`, `filters` or `search`.",
   "type": "object",
@@ -30,14 +30,6 @@
     },
     "can": {
       "$ref": "common.schema.json#/$defs/can"
-    },
-    "createForm": {
-      "description": "Deprecated (D80). Renderers show nothing for it; a create action is a `global` `modal` command (D59). Still valid, removed in the next breaking batch.",
-      "$ref": "common.schema.json#/$defs/formRef"
-    },
-    "editForm": {
-      "description": "Deprecated (D80). Renderers show nothing for it; an edit action is a `row` `modal` command (D59), which carries the per-row policy. Still valid, removed in the next breaking batch.",
-      "$ref": "common.schema.json#/$defs/formRef"
     },
     "columns": {
       "type": "array",
