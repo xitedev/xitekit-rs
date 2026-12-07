@@ -5,8 +5,8 @@ Rust backend for xitekit: table and form builder for Laravel for Rust and Inerti
 Status: pre-alpha. The crates are not stable and are not published (`publish = false`); use them
 as git dependencies pinned to a commit.
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.6.0-alpha.26`, pinned in
-  [`spec.lock`](spec.lock) to commit `b9b5d93` on the spec's `main` (decisions D35–D105).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.6.0-alpha.27`, pinned in
+  [`spec.lock`](spec.lock) to commit `896cc42` on the spec's `main` (decisions D35–D106).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -1491,8 +1491,10 @@ through `TwoFactorStore::enable`.
 - Primitives for an application that needs them: `TotpSecret`, `Totp` (RFC 6238, also
   SHA-256/512 and 8 digits), `RecoveryCodes::generate` / `candidates` (HMAC under the
   application key, bound to the actor, every key of `APP_PREVIOUS_KEYS` tried).
-- Conformance (D91): `testing::cases::run_auth_case(&backend, dir)` replays the spec's
-  `access/two-factor-*` cases. The application implements `testing::cases::CaseBackend`: an
+- Conformance (D91, D106): `testing::cases::run_auth_case(&backend, dir)` replays the spec's
+  `access/two-factor-*` cases and `access/account-enumeration` (login, reset-link and reset
+  answer a known and an unknown email alike: each `sameAs` twin is compared with its known
+  twin, the unknown email replaced by the known one). The application implements `testing::cases::CaseBackend`: an
   application on the case's `input.json` `auth` (pages, endpoints, `AuthFlow::limits()`,
   `SESSION_EXPIRE_ON_CLOSE=true`), `provision` (password hash, reset token,
   `NewEnrollment::existing`, the policy flag) and `sign_in` for cases that start signed in.

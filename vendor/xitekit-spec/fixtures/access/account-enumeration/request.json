@@ -1,0 +1,243 @@
+{
+  "steps": [
+    {
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Fresh-Pass-6390",
+          "password_confirmation": "Fresh-Pass-6390",
+          "token": "rt-0000000000000000"
+        }
+      },
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "reset-known-inertia",
+      "method": "POST",
+      "url": "/_xk/auth/reset-password"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "reset-known-inertia-visit",
+      "method": "GET",
+      "url": "/reset-password"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "nobody1@example.net",
+          "password": "Fresh-Pass-6390",
+          "password_confirmation": "Fresh-Pass-6390",
+          "token": "rt-0000000000000000"
+        }
+      },
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "reset-unknown-inertia",
+      "method": "POST",
+      "sameAs": "reset-known-inertia",
+      "url": "/_xk/auth/reset-password"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "reset-unknown-inertia-visit",
+      "method": "GET",
+      "sameAs": "reset-known-inertia-visit",
+      "url": "/reset-password"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Fresh-Pass-6390",
+          "password_confirmation": "Fresh-Pass-6390",
+          "token": "rt-0000000000000000"
+        }
+      },
+      "id": "reset-known",
+      "method": "POST",
+      "url": "/_xk/auth/reset-password"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "nobody2@example.net",
+          "password": "Fresh-Pass-6390",
+          "password_confirmation": "Fresh-Pass-6390",
+          "token": "rt-0000000000000000"
+        }
+      },
+      "id": "reset-unknown",
+      "method": "POST",
+      "sameAs": "reset-known",
+      "url": "/_xk/auth/reset-password"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Wrong-Pass-0000",
+          "remember": false
+        }
+      },
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "login-known-inertia",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "login-known-inertia-visit",
+      "method": "GET",
+      "url": "/login"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "nobody3@example.net",
+          "password": "Wrong-Pass-0000",
+          "remember": false
+        }
+      },
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "login-unknown-inertia",
+      "method": "POST",
+      "sameAs": "login-known-inertia",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "login-unknown-inertia-visit",
+      "method": "GET",
+      "sameAs": "login-known-inertia-visit",
+      "url": "/login"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Wrong-Pass-0000",
+          "remember": false
+        }
+      },
+      "id": "login-known",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "nobody4@example.net",
+          "password": "Wrong-Pass-0000",
+          "remember": false
+        }
+      },
+      "id": "login-unknown",
+      "method": "POST",
+      "sameAs": "login-known",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "member@example.com"
+        }
+      },
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "forgot-known-inertia",
+      "method": "POST",
+      "url": "/_xk/auth/forgot-password"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "forgot-known-inertia-visit",
+      "method": "GET",
+      "url": "/forgot-password"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "nobody5@example.net"
+        }
+      },
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "forgot-unknown-inertia",
+      "method": "POST",
+      "sameAs": "forgot-known-inertia",
+      "url": "/_xk/auth/forgot-password"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "forgot-unknown-inertia-visit",
+      "method": "GET",
+      "sameAs": "forgot-known-inertia-visit",
+      "url": "/forgot-password"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "member@example.com"
+        }
+      },
+      "id": "forgot-known",
+      "method": "POST",
+      "url": "/_xk/auth/forgot-password"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "nobody6@example.net"
+        }
+      },
+      "id": "forgot-unknown",
+      "method": "POST",
+      "sameAs": "forgot-known",
+      "url": "/_xk/auth/forgot-password"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Fresh-Pass-6390",
+          "remember": false
+        }
+      },
+      "id": "login-attempted-password",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-4821",
+          "remember": false
+        }
+      },
+      "id": "login-own-password",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    }
+  ]
+}

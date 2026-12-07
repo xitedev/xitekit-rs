@@ -220,7 +220,7 @@ async fn page_forms_answer_303_and_never_echo_passwords() {
             xitekit_core::auth::RESET,
             json!({"values": {"token": "tok-123", "email": "viewer@example.test",
                               "password": SUBMITTED, "password_confirmation": SUBMITTED}}),
-            "/reset-password/tok-123",
+            "/reset-password",
             None,
         ),
         (
@@ -289,8 +289,7 @@ async fn page_forms_answer_303_and_never_echo_passwords() {
         support::assert_valid("validation-error", None, &json_answer.json());
     }
 
-    // An unusable reset token falls back to the forgot-password page instead of building an
-    // unsafe target.
+    // Every failed reset goes back to the one reset page, whatever its token (D106).
     for token in ["..", "", "a/../../logout", "//evil.example"] {
         let failed = inertia_headers(app.post(xitekit_core::auth::RESET).json(json!({
             "values": {"token": token, "email": "a@example.test", "password": SUBMITTED,
@@ -303,10 +302,7 @@ async fn page_forms_answer_303_and_never_echo_passwords() {
             xitekit_core::check_local_href(location).is_ok(),
             "{location}"
         );
-        assert!(
-            location == "/forgot-password" || location.starts_with("/reset-password/"),
-            "{location}"
-        );
+        assert_eq!(location, "/reset-password");
     }
 }
 
@@ -529,17 +525,20 @@ async fn preset_endpoints_answer_json_clients_with_a_body() {
     assert_eq!(after.json()["clearHistory"], json!(true));
     assert_eq!(after.json()["encryptHistory"], json!(true));
 
-    for (endpoint, body, target, acting) in [
+    let sent = "If an account exists for this email, we have sent a password reset link.";
+    for (endpoint, body, target, message, acting) in [
         (
             xitekit_core::auth::PROFILE,
             json!({"values": {"name": "Demo Viewer", "email": "viewer@example.test"}}),
             "/profile",
+            None,
             Some(&viewer),
         ),
         (
             xitekit_core::auth::FORGOT,
             json!({"values": {"email": "viewer@example.test"}}),
-            "/login",
+            "/forgot-password",
+            Some(sent),
             None,
         ),
     ] {
@@ -549,7 +548,11 @@ async fn preset_endpoints_answer_json_clients_with_a_body() {
         }
         let answer = request.await;
         answer.assert_ok();
-        assert_eq!(answer.json(), json!({ "redirect": target }), "{endpoint}");
+        let mut want = json!({ "redirect": target });
+        if let Some(message) = message {
+            want["message"] = json!(message);
+        }
+        assert_eq!(answer.json(), want, "{endpoint}");
         support::assert_valid("auth", Some("response"), &answer.json());
 
         let mut visit = inertia_headers(app.post(endpoint).json(&body));

@@ -175,6 +175,14 @@
       "id": "partial",
       "method": "GET",
       "url": "/_xk/palette?q=et"
+    },
+    {
+      "headers": {
+        "X-Xitekit": "1"
+      },
+      "id": "unicode-padded",
+      "method": "GET",
+      "url": "/_xk/palette?q=%C2%A0alpha%E3%80%80"
     }
   ]
 }

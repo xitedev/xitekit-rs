@@ -1,0 +1,168 @@
+{
+  "steps": [
+    {
+      "id": "reset-known-inertia",
+      "location": "/reset-password",
+      "status": 303
+    },
+    {
+      "has": [
+        "/props/errors/email"
+      ],
+      "id": "reset-known-inertia-visit",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "id": "reset-unknown-inertia",
+      "location": "/reset-password",
+      "status": 303
+    },
+    {
+      "has": [
+        "/props/errors/email"
+      ],
+      "id": "reset-unknown-inertia-visit",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "errors": {
+          "email": [
+            "This password reset link is invalid or has expired."
+          ]
+        }
+      },
+      "id": "reset-known",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "email": [
+            "This password reset link is invalid or has expired."
+          ]
+        }
+      },
+      "id": "reset-unknown",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "id": "login-known-inertia",
+      "location": "/login",
+      "status": 303
+    },
+    {
+      "has": [
+        "/props/errors/email"
+      ],
+      "id": "login-known-inertia-visit",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "id": "login-unknown-inertia",
+      "location": "/login",
+      "status": 303
+    },
+    {
+      "has": [
+        "/props/errors/email"
+      ],
+      "id": "login-unknown-inertia-visit",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "errors": {
+          "email": [
+            "These credentials do not match our records."
+          ]
+        }
+      },
+      "id": "login-known",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "email": [
+            "These credentials do not match our records."
+          ]
+        }
+      },
+      "id": "login-unknown",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "id": "forgot-known-inertia",
+      "location": "/forgot-password",
+      "status": 303
+    },
+    {
+      "has": [
+        "/props/xk/notify/0"
+      ],
+      "id": "forgot-known-inertia-visit",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "id": "forgot-unknown-inertia",
+      "location": "/forgot-password",
+      "status": 303
+    },
+    {
+      "has": [
+        "/props/xk/notify/0"
+      ],
+      "id": "forgot-unknown-inertia-visit",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "message": "If an account exists for this email, we have sent a password reset link.",
+        "redirect": "/forgot-password"
+      },
+      "id": "forgot-known",
+      "schema": "auth.schema.json#/$defs/response",
+      "status": 200
+    },
+    {
+      "body": {
+        "message": "If an account exists for this email, we have sent a password reset link.",
+        "redirect": "/forgot-password"
+      },
+      "id": "forgot-unknown",
+      "schema": "auth.schema.json#/$defs/response",
+      "status": 200
+    },
+    {
+      "body": {
+        "errors": {
+          "email": [
+            "These credentials do not match our records."
+          ]
+        }
+      },
+      "id": "login-attempted-password",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "redirect": "/dashboard"
+      },
+      "id": "login-own-password",
+      "schema": "auth.schema.json#/$defs/response",
+      "status": 200
+    }
+  ]
+}

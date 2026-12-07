@@ -1,0 +1,27 @@
+{
+  "$v": 1,
+  "actors": [
+    "member"
+  ],
+  "clock": "2026-12-06T12:00:00Z",
+  "contract": [
+    "8.6"
+  ],
+  "description": "The login, reset-link and reset presets answer a known and an unknown account alike (docs/security.md §2, D106). Each submit is sent for member@example.com and then for an email no account has (sameAs): a reset with a wrong token, a wrong password and a reset-link request, each as a JSON client and as an Inertia visit followed by the visit of its redirect. Both answers are the same, with the catalog's messages, and no answer names the account. Afterwards the password the reset tried fails and the member's own password still signs in. Timing stays review-only.",
+  "id": "access/account-enumeration",
+  "kind": "scenario",
+  "leaks": [
+    {
+      "actors": [
+        "member"
+      ],
+      "reason": "D106: no answer of an auth preset names the account",
+      "values": [
+        "Member User"
+      ]
+    }
+  ],
+  "session": "guest",
+  "subject": "auth",
+  "title": "Login, reset-link and reset answer a known and an unknown email alike"
+}

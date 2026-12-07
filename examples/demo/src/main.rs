@@ -139,6 +139,7 @@ fn web(route: &mut Router) {
     route.middleware(RedirectIfAuthenticated).group(|route| {
         route.get("/login", pages::show_login);
         route.get("/forgot-password", pages::show_forgot);
+        route.get(pages::RESET_PAGE, pages::show_reset_failed);
         route.get("/reset-password/{token}", pages::show_reset);
         route.get(two_factor::CHALLENGE_PAGE, two_factor::show_challenge);
     });
@@ -177,7 +178,7 @@ fn web(route: &mut Router) {
         });
     route
         .middleware(FormValues)
-        .middleware(PageForm::resolve("/forgot-password", pages::reset_page))
+        .middleware(PageForm::new(pages::RESET_PAGE))
         .middleware(RedirectIfAuthenticated)
         .group(|route| {
             route.post(xitekit_core::auth::RESET, pages::reset);

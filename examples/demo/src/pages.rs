@@ -164,37 +164,44 @@ pub struct Forgot {
     email: String,
 }
 
-/// Demo only: no mail is sent. Answers like a real endpoint would, without revealing whether
-/// the address exists.
-pub async fn forgot(Valid(_form): Valid<Forgot>) -> Redirect {
-    Redirect::to("/login").with(
-        TOAST,
-        toast(
-            ToastType::Info,
-            "If the address is registered, a reset link is on its way.",
-        ),
-    )
+/// `auth.forgot.sent` (D106).
+const FORGOT_SENT: &str =
+    "If an account exists for this email, we have sent a password reset link.";
+
+/// Demo only: no mail is sent. Every well-formed request, for a known or an unknown email,
+/// answers the same (D106): a JSON client `{redirect: "/forgot-password", message}` with
+/// nothing flashed, an Inertia visit `303` back to the page with the message as a toast.
+pub async fn forgot(form: ValidRequest<Forgot>) -> laravel::Result<Response> {
+    if xitekit_laravel_rust::Client::of(form.request()) == xitekit_laravel_rust::Client::Json {
+        return Ok(Json(
+            auth::AuthResponse::redirect(
+                xitekit_core::LocalHref::parse(FORGOT_PAGE)
+                    .map_err(|error| laravel::Error::new(500, error))?,
+            )
+            .message(FORGOT_SENT),
+        )
+        .into_response());
+    }
+    Ok(Redirect::to(FORGOT_PAGE)
+        .with(TOAST, toast(ToastType::Success, FORGOT_SENT))
+        .into_response())
 }
+
+/// The forgot-password page.
+pub const FORGOT_PAGE: &str = "/forgot-password";
 
 #[laravel::auth::page(reset_password)]
 pub async fn show_reset(Params(token): Params<String>) -> inertia::Page {
     render(Page::form(auth::reset(token, "")))
 }
 
-#[laravel::input]
-#[validate(anyone)]
-pub struct ResetToken {
-    token: String,
-}
+/// The page a failed reset goes back to (D106): one address for every account and token, so
+/// the answer names neither, and the submitted token is never echoed in a URL.
+pub const RESET_PAGE: &str = "/reset-password";
 
-/// The page of a failed reset: `/reset-password/{token}` with the submitted token as one
-/// encoded path segment; `None` (so `/forgot-password`) when there is no usable token.
-pub fn reset_page(request: &Request) -> Option<String> {
-    let ResetToken { token } = request.parse().ok()?;
-    Some(format!(
-        "/reset-password/{}",
-        xitekit_core::path_segment(&token)?
-    ))
+/// `GET /reset-password`: the reset form without a token, the page of a failed reset.
+pub async fn show_reset_failed() -> inertia::Page {
+    render(Page::form(auth::reset("", "")))
 }
 
 #[laravel::input]
@@ -225,7 +232,10 @@ pub async fn reset(form: ValidRequest<Reset>) -> laravel::Result<Redirect> {
     let Some(user) = users.take_reset_token(&form.email, &form.token).await? else {
         rate_limit::hit(&key, limit).await?;
         return Err(xitekit_laravel_rust::invalid(
-            &ValidationError::new().error("email", "This password reset token is invalid."),
+            &ValidationError::new().error(
+                "email",
+                "This password reset link is invalid or has expired.",
+            ),
         ));
     };
     rate_limit::clear(&key).await?;
