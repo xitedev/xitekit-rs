@@ -1136,12 +1136,13 @@ impl Table {
                 "table `{id}` has no visible column; `columns` needs at least one"
             ));
         }
-        // D90 item 2: a cell name names one column, visible or not, stack children included,
-        // so a hidden column's cell cannot ride on a visible stack child of the same name.
+        // D90 item 2, D112 item 9: a cell name names one column, visible or not, stack
+        // children included, so a hidden column's cell cannot ride on a visible stack child of
+        // the same name. A stack itself has no cell: its children count instead.
         let mut names = BTreeSet::new();
         let mut pending: Vec<&Column> = self.columns.iter().collect();
         while let Some(column) = pending.pop() {
-            if !names.insert(column.name.as_str()) {
+            if column.columns.is_none() && !names.insert(column.name.as_str()) {
                 return Some(format!(
                     "table `{id}`: column name `{}` is used twice (cell names are unique, \
                      stack children included)",

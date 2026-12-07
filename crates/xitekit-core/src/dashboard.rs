@@ -1698,6 +1698,17 @@ impl Widget {
         } = &self.kind
         {
             check_text(&format!("widget `{}` title", self.id), title.as_ref())?;
+            // D72, D112 item 8.
+            if features
+                .as_ref()
+                .is_some_and(|features| features.history == Some(true))
+                && RESERVED_HISTORY_IDS.contains(&self.id.as_str())
+            {
+                return Err(invalid(format!(
+                    "history widget id `{}` is a bare table key; choose another id (D72, D112)",
+                    self.id
+                )));
+            }
             match source {
                 TableSource::Lazy { url } => check_widget_url(url)?,
                 TableSource::Embedded { .. } => {
@@ -1767,19 +1778,6 @@ const RESERVED_HISTORY_IDS: [&str; 5] = ["filter", "search", "sort", "page", "st
 impl Serialize for Widget {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         self.check().map_err(S::Error::custom)?;
-        // A backend rule no schema states, so it is checked when serialized only.
-        if let WidgetKind::Table {
-            features: Some(features),
-            ..
-        } = &self.kind
-            && features.history == Some(true)
-            && RESERVED_HISTORY_IDS.contains(&self.id.as_str())
-        {
-            return Err(S::Error::custom(format!(
-                "history widget id `{}` is a bare table key; choose another id (D72)",
-                self.id
-            )));
-        }
         let mut wire = WidgetWire {
             widget_type: "stat",
             id: &self.id,

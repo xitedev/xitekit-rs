@@ -575,24 +575,11 @@ impl Field {
     /// - an empty `translatable` list, or one that lists a locale twice;
     /// - `translatable` on a type D71 does not translate ([`translates`](crate::translates)).
     /// - a `generator` that is not a name, or on a type other than `text` (D81);
-    /// - the password input named `current_password` without `autocomplete:
-    ///   "current-password"` (D51, D112 item 4);
     /// - `tags` `suggestions` that are empty, longer than 255 characters or listed twice (D60,
     ///   D112 item 10).
     #[must_use]
     pub fn problem(&self) -> Option<String> {
         let password = self.input_type == Some(InputType::Password);
-        if password
-            && self.field_type == FieldType::Text
-            && self.name == "current_password"
-            && self.autocomplete.as_deref() != Some("current-password")
-        {
-            return Some(
-                "field \"current_password\": the password input sends `autocomplete: \
-                 \"current-password\"` (D51, D112)"
-                    .into(),
-            );
-        }
         if let Some(suggestions) = &self.suggestions {
             if let Some(bad) = suggestions
                 .iter()
@@ -1702,4 +1689,23 @@ fn is_accept(accept: &str) -> bool {
             .strip_prefix('.')
             .is_some_and(|ext| !ext.is_empty() && ext.bytes().all(lower_digit)),
     }
+}
+
+/// D51, D112 item 4: the password input named `current_password` of a form or of a command's
+/// `fields` sends `autocomplete: "current-password"`. A `/resolve` patch and a bare field are
+/// not checked.
+pub(crate) fn current_password_problem(fields: &[Field]) -> Option<String> {
+    fields
+        .iter()
+        .find(|field| {
+            field.field_type == FieldType::Text
+                && field.input_type == Some(InputType::Password)
+                && field.name == "current_password"
+                && field.autocomplete.as_deref() != Some("current-password")
+        })
+        .map(|_| {
+            "the password input `current_password` sends `autocomplete: \"current-password\"` \
+             (D51, D112)"
+                .to_owned()
+        })
 }

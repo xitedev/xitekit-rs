@@ -8,13 +8,20 @@ fn current_password_sends_its_autocomplete_token() {
     let field = Field::password("current_password");
     assert_eq!(field.autocomplete.as_deref(), Some("current-password"));
     assert!(serde_json::to_value(&field).is_ok());
+    assert!(serde_json::to_value(auth::profile_password()).is_ok());
     for token in [None, Some("off")] {
+        let mut form = auth::profile_password();
+        form.fields
+            .iter_mut()
+            .find(|field| field.name == "current_password")
+            .expect("a current password")
+            .autocomplete = token.map(str::to_owned);
+        assert!(serde_json::to_value(&form).is_err(), "{token:?}");
+        // A bare field (as in a `/resolve` answer) is not checked.
         let mut field = Field::password("current_password");
         field.autocomplete = token.map(str::to_owned);
-        assert!(serde_json::to_value(&field).is_err(), "{token:?}");
+        assert!(serde_json::to_value(&field).is_ok(), "{token:?}");
     }
-    // Not a password input: no token needed.
-    assert!(serde_json::to_value(Field::text("current_password")).is_ok());
 }
 
 #[test]
@@ -87,4 +94,58 @@ fn tables_no_longer_carry_create_or_edit_forms() {
         sent[key] = json!({"form": "items"});
         assert!(serde_json::from_value::<Table>(sent).is_err(), "{key}");
     }
+}
+
+#[test]
+fn a_blank_page_row_labels_nothing() {
+    let form = auth::login().field(Field::text("company_code").required());
+    let mut shared = SharedProps::guest("en");
+    shared
+        .i18n
+        .insert("auth.field.company_code".into(), " ".into());
+    assert!(serde_json::to_value(Page::form(form).shared(shared)).is_err());
+}
+
+#[test]
+fn a_page_without_shared_props_needs_labels_and_leaves_no_state() {
+    let form = auth::login().field(Field::text("company_code").required());
+    // The adapter's path: `xk` comes from the middleware, so the page has no rows.
+    assert!(serde_json::to_value(Page::form(form.clone())).is_err());
+    // A failed page leaves nothing behind: the bare form is still checked.
+    assert!(serde_json::to_value(&form).is_err());
+}
+
+#[test]
+fn command_fields_are_checked_when_read() {
+    let with = |fields: serde_json::Value| {
+        json!({
+            "key": "publish", "scope": "bulk", "kind": "action", "title": "Publish",
+            "fields": fields,
+        })
+    };
+    let ok = with(json!([
+        {"type": "text", "inputType": "password", "name": "current_password",
+         "autocomplete": "current-password", "label": "Password", "trim": false},
+    ]));
+    assert!(serde_json::from_value::<xitekit_core::Command>(ok).is_ok());
+    let no_token = with(json!([
+        {"type": "text", "inputType": "password", "name": "current_password",
+         "label": "Password", "trim": false},
+    ]));
+    assert!(serde_json::from_value::<xitekit_core::Command>(no_token).is_err());
+    let depends = with(json!([
+        {"type": "text", "inputType": "password", "name": "current_password",
+         "autocomplete": "current-password", "label": "Password", "trim": false},
+        {"type": "datetime", "name": "publish_at", "dependsOn": ["current_password"]},
+    ]));
+    assert!(serde_json::from_value::<xitekit_core::Command>(depends).is_err());
+}
+
+#[test]
+fn a_stack_has_no_cell_name_of_its_own() {
+    let table = Table::new("orders").column(xitekit_core::Column::stack(
+        "customer",
+        [xitekit_core::Column::text("customer")],
+    ));
+    assert!(serde_json::to_value(&table).is_ok());
 }

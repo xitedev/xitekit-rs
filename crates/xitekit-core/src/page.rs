@@ -387,6 +387,11 @@ impl Page {
     /// The page rules: `data` exactly on table pages, an `auth.*` page in the `auth` layout,
     /// error bag keys and messages.
     fn problem(&self) -> Option<String> {
+        if let PageSchema::Form(form) = &self.schema
+            && let Some(problem) = form.label_problem(self.xk.as_ref().map(|xk| &xk.i18n))
+        {
+            return Some(problem);
+        }
         let is_table = matches!(self.schema, PageSchema::Table(_));
         if is_table && self.data.is_none() {
             return Some("a table page needs `data`".into());
@@ -431,8 +436,7 @@ struct PageOut<'a> {
 
 impl Serialize for Page {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let i18n = self.xk.as_ref().map(|xk| &xk.i18n);
-        crate::form::with_page_labels(i18n, || self.serialize_page(serializer))
+        crate::form::in_page(|| self.serialize_page(serializer))
     }
 }
 
@@ -480,18 +484,8 @@ struct PageIn {
 
 impl<'de> Deserialize<'de> for Page {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        // The page's own `xk.i18n` rows label preset fields (D29, D112 item 3), so they are
-        // read before the schema.
-        let raw = serde_json::Map::<String, serde_json::Value>::deserialize(deserializer)?;
-        let xk: Option<SharedProps> = raw
-            .get("xk")
-            .map(|xk| serde_json::from_value(xk.clone()))
-            .transpose()
-            .map_err(D::Error::custom)?;
-        let wire: PageIn = crate::form::with_page_labels(xk.as_ref().map(|xk| &xk.i18n), || {
-            serde_json::from_value(serde_json::Value::Object(raw))
-        })
-        .map_err(D::Error::custom)?;
+        // The page checks its form's labels itself, with its own `xk.i18n` rows (D112 item 3).
+        let wire = crate::form::in_page(|| PageIn::deserialize(deserializer))?;
         let page = Self {
             schema: wire.schema,
             data: wire.data,

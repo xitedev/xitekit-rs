@@ -185,7 +185,6 @@ const SCHEMA_CANNOT_REJECT: &[&str] = &[
     "command/invalid/row-modal-keyless.json",
     "form/invalid/child-create-ref-keyless.json",
     "form/invalid/child-edit-ref-keyless.json",
-    "table/invalid/create-form-keyless.json",
     // D109: the identifier rules (`authIdentifierProblems`) and never-echoed one-time-code
     // inputs are `check:schema` rules; `Form` rejects them.
     "auth/invalid/login-email-and-phone.json",
@@ -826,9 +825,21 @@ fn types_reject_invalid_fixtures_they_can_see() {
         "command/invalid/row-modal-keyless",
         "command/invalid/bulk-modal-keyless",
         "column/invalid/modal-keyless",
-        "table/invalid/create-form-keyless",
         "form/invalid/child-create-ref-keyless",
         "form/invalid/child-edit-ref-keyless",
+        // D112: the breaking batch.
+        "table/invalid/create-form-removed",
+        "table/invalid/edit-form-removed",
+        "command/invalid/bulk-fields-depends-on-",
+        "table/invalid/command-fields-depends-on-",
+        "dashboard/invalid/history-id-",
+        "form/invalid/current-password-",
+        "form/invalid/depends-on-",
+        "field/invalid/tags-suggestions-",
+        "table/invalid/duplicate-column-name",
+        "table/invalid/stack-child-name-duplicate",
+        "page/invalid/auth-login-",
+        "page/invalid/form-depends-on-sensitive",
         // D96: row confirms.
         "table-data/invalid/row-confirm",
         // D100: dashboard page commands.
