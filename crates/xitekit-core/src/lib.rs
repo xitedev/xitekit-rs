@@ -119,9 +119,9 @@ pub use common::{
 };
 pub use dashboard::{
     DEFAULT_GRID_COLS, Dashboard, DashboardKind, DeltaUnit, Direction, Grid, InvalidDashboard,
-    StatContent, StatDelta, StatLink, StatSource, StatValue, StatValueType, StatWidget,
-    StatWidgetResponse, TableFeatures, TableSource, TableWidgetResponse, Tone, Widget, WidgetKind,
-    is_widget_url,
+    MAX_DASHBOARD_BUTTONS, StatContent, StatDelta, StatLink, StatSource, StatValue, StatValueType,
+    StatWidget, StatWidgetResponse, TableFeatures, TableSource, TableWidgetResponse, Tone, Widget,
+    WidgetKind, is_widget_url,
 };
 pub use detail::{
     Detail, DetailItem, DetailKind, DetailModel, DetailSection, InvalidDetail, MAX_META_ITEMS,
@@ -235,4 +235,4 @@ pub use upload::{
 pub use validate::{ValidateRefusal, ValidateRequest, ValidateResponse};
 
 /// Spec version these types implement (`spec.lock`).
-pub const SPEC_VERSION: &str = "0.6.0-alpha.20";
+pub const SPEC_VERSION: &str = "0.6.0-alpha.21";

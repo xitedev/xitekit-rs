@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Added: spec 0.6.0-alpha.21, D100 dashboard page commands (XIT-206, RS-32)
+
+- Repinned to spec `0.6.0-alpha.21` (`196f793`); `SPEC_VERSION` follows.
+- `Dashboard::button` (field `buttons`), `MAX_DASHBOARD_BUTTONS`: global `link` (with `href`) and
+  `modal` (with its form) commands only, titled, without bulk keys (D95 `keyless` allowed),
+  checked when serialized and read, hidden ones included; at most 50 built, unique sent keys;
+  `Dashboard::authorize` resolves their `.can(..)`.
+
 ### Added: spec 0.6.0-alpha.20, D99 activity "load more" (XIT-204, RS-31)
 
 - Repinned to spec `0.6.0-alpha.20` (`6f7fb92`, through D97 and D98, which change no

@@ -50,6 +50,7 @@ use crate::access::{Gate, Gated, Permissions, gate_builders};
 use crate::chart::{
     ChartData, ChartHeight, ChartKind, ChartSource, ChartWidget, ValueFormat, XType, XUnit,
 };
+use crate::command::{Command, CommandKind, CommandScope};
 use crate::common::{Badge, LocalHref, SchemaVersion, is_endpoint};
 use crate::money::{Currency, Money, parse_amount};
 use crate::number::{Figure, SafeInt, figure, int_or_string, parse_canonical_decimal};
@@ -1875,7 +1876,14 @@ pub struct Dashboard {
     pub grid: Option<Grid>,
     /// Widgets in display order; hidden widgets are left out.
     pub widgets: Vec<Widget>,
+    /// Page commands (D100): global `link` or `modal` commands in display order; hidden ones
+    /// are left out, and so is the list when none is left (a read `[]` goes out absent, which
+    /// means the same).
+    pub buttons: Vec<Command>,
 }
+
+/// Most page commands on a dashboard (D100).
+pub const MAX_DASHBOARD_BUTTONS: usize = 50;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1891,6 +1899,8 @@ struct DashboardWire {
     #[serde(default)]
     grid: Option<Grid>,
     widgets: Vec<Widget>,
+    #[serde(default)]
+    buttons: Vec<Command>,
 }
 
 impl TryFrom<DashboardWire> for Dashboard {
@@ -1905,8 +1915,9 @@ impl TryFrom<DashboardWire> for Dashboard {
             description: wire.description,
             grid: wire.grid,
             widgets: wire.widgets,
+            buttons: wire.buttons,
         };
-        dashboard.check(dashboard.widgets.iter())?;
+        dashboard.check(dashboard.widgets.iter(), dashboard.buttons.iter())?;
         Ok(dashboard)
     }
 }
@@ -1925,12 +1936,21 @@ struct DashboardOut<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     grid: Option<&'a Grid>,
     widgets: Vec<&'a Widget>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    buttons: Vec<&'a Command>,
 }
 
 impl Serialize for Dashboard {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let sent = sent_widgets(&self.widgets).map_err(S::Error::custom)?;
-        self.check(sent.iter().copied()).map_err(S::Error::custom)?;
+        let mut buttons = Vec::new();
+        for command in &self.buttons {
+            if command.gate().check().map_err(S::Error::custom)? {
+                buttons.push(command);
+            }
+        }
+        self.check(sent.iter().copied(), buttons.iter().copied())
+            .map_err(S::Error::custom)?;
         DashboardOut {
             v: self.v,
             kind: self.kind,
@@ -1939,6 +1959,7 @@ impl Serialize for Dashboard {
             description: self.description.as_ref(),
             grid: self.grid.as_ref(),
             widgets: sent,
+            buttons,
         }
         .serialize(serializer)
     }
@@ -1955,6 +1976,7 @@ impl Dashboard {
             description: None,
             grid: None,
             widgets: Vec::new(),
+            buttons: Vec::new(),
         }
     }
 
@@ -1986,7 +2008,19 @@ impl Dashboard {
         self
     }
 
-    /// Resolve `.can(..)` on widgets and inside embedded tables (columns, commands).
+    /// Add a page command (D100): a global `link` (`Command::link`) or `modal`
+    /// (`Command::global_modal`, D95 `keyless` allowed) shown in the page header. A dashboard has
+    /// no endpoint, so an `action` command fails the render; gate commands with `.can(..)`. The
+    /// list carries no grant: the modal form's endpoint and the link target authorize every
+    /// call themselves.
+    #[must_use]
+    pub fn button(mut self, command: Command) -> Self {
+        self.buttons.push(command);
+        self
+    }
+
+    /// Resolve `.can(..)` on widgets, inside embedded tables (columns, commands) and on page
+    /// commands.
     #[must_use]
     pub fn authorize<P: Permissions + ?Sized>(mut self, permissions: &P) -> Self {
         self.widgets = self
@@ -1994,14 +2028,83 @@ impl Dashboard {
             .into_iter()
             .map(|widget| authorize_widget(widget, permissions))
             .collect();
+        self.buttons = self
+            .buttons
+            .into_iter()
+            .map(|command| command.authorize(permissions))
+            .collect();
         self
     }
 
-    /// The page rules over the widgets that are sent.
-    fn check<'a>(&self, widgets: impl Iterator<Item = &'a Widget>) -> Result<(), InvalidDashboard> {
+    /// The page rules over the widgets and commands that are sent. Every command, sent or
+    /// not, is checked for its own rules and its kind, so a builder mistake fails for every
+    /// actor.
+    fn check<'a>(
+        &self,
+        widgets: impl Iterator<Item = &'a Widget>,
+        buttons: impl Iterator<Item = &'a Command>,
+    ) -> Result<(), InvalidDashboard> {
         check_identifier("dashboard id", &self.id)?;
         check_text("dashboard title", self.title.as_ref())?;
+        if self.buttons.len() > MAX_DASHBOARD_BUTTONS {
+            return Err(invalid(format!(
+                "a dashboard has {} commands, more than {MAX_DASHBOARD_BUTTONS}",
+                self.buttons.len()
+            )));
+        }
+        for command in &self.buttons {
+            check_dashboard_command(command)?;
+        }
+        let mut keys = BTreeSet::new();
+        for command in buttons {
+            if !keys.insert(command.key.as_str()) {
+                return Err(invalid(format!(
+                    "duplicate dashboard command key `{}`",
+                    command.key.escape_debug()
+                )));
+            }
+        }
         check_widgets(self.grid, widgets)
+    }
+}
+
+/// A dashboard command's own rules (D100), checked for every command, sent or not: its key,
+/// [`Command::problem`], a global `link` with `href` or `modal` with its form, a title, and
+/// nothing of a bulk command.
+fn check_dashboard_command(command: &Command) -> Result<(), InvalidDashboard> {
+    let key = command.key.escape_debug();
+    if !crate::common::is_command_key(&command.key) {
+        return Err(invalid(format!(
+            "dashboard command key `{key}` is not a command key"
+        )));
+    }
+    if let Some(problem) = command.problem() {
+        return Err(invalid(problem));
+    }
+    let shape = match (command.scope, command.kind) {
+        (CommandScope::Global, CommandKind::Link) if command.href.is_none() => {
+            Some("a link without `href`")
+        }
+        (CommandScope::Global, CommandKind::Modal) if command.modal.is_none() => {
+            Some("a modal without its form")
+        }
+        (CommandScope::Global, CommandKind::Link | CommandKind::Modal) => None,
+        _ => Some("not a global link or modal command"),
+    };
+    let shape = shape
+        .or_else(|| command.title.is_none().then_some("without a title"))
+        .or_else(|| {
+            (command.fields.is_some()
+                || command.background_only.is_some()
+                || command.realtime.is_some())
+            .then_some("with bulk keys (`fields`, `backgroundOnly`, `realtime`)")
+        });
+    match shape {
+        Some(shape) => Err(invalid(format!(
+            "dashboard command `{key}` is {shape}; a dashboard takes only global link and \
+             modal commands (D100)"
+        ))),
+        None => Ok(()),
     }
 }
 

@@ -1,0 +1,61 @@
+{
+  "$v": 1,
+  "buttons": [
+    {
+      "icon": "i-heroicons-user-plus",
+      "key": "invite",
+      "kind": "modal",
+      "modal": {
+        "endpoint": "/_xk/form/admin.invitations.form",
+        "form": "admin.invitations.form",
+        "keyless": true
+      },
+      "scope": "global",
+      "title": "Invite member"
+    },
+    {
+      "href": "/admin/reports/sales",
+      "key": "report",
+      "kind": "link",
+      "scope": "global",
+      "title": "Open report"
+    },
+    {
+      "key": "refresh",
+      "kind": "action",
+      "scope": "global",
+      "title": "Refresh"
+    }
+  ],
+  "grid": {
+    "cols": 12
+  },
+  "id": "admin.dashboard",
+  "kind": "dashboard",
+  "title": "Dashboard",
+  "widgets": [
+    {
+      "icon": "i-heroicons-banknotes",
+      "id": "revenue-year",
+      "label": "Revenue this year",
+      "span": 4,
+      "type": "stat",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/revenue-year"
+    },
+    {
+      "id": "last-sign-in",
+      "label": "Last sign-in",
+      "span": 4,
+      "type": "stat",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/last-sign-in",
+      "valueType": "datetime"
+    },
+    {
+      "id": "recent-orders",
+      "span": 4,
+      "title": "Recent orders",
+      "type": "table",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/recent-orders"
+    }
+  ]
+}
