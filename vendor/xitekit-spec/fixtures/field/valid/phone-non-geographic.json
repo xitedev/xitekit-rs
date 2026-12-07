@@ -1,0 +1,10 @@
+{
+  "countries": [
+    "UA",
+    "US"
+  ],
+  "country": "UA",
+  "name": "phone",
+  "nonGeographic": true,
+  "type": "phone"
+}

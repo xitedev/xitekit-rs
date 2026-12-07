@@ -721,6 +721,33 @@ impl Form {
         {
             return Some(format!("form `{}`: {problem}", self.id));
         }
+        // D114: a non-geographic number only in a field that accepts one, and never on an
+        // `auth.*` or `profile.*` form, where a phone input names an account.
+        if (self.is_auth_preset() || self.is_profile_preset())
+            && let Some(field) = self
+                .fields
+                .iter()
+                .find(|field| field.accepts_non_geographic())
+        {
+            return Some(format!(
+                "form `{}`: phone input `{}` accepts non-geographic numbers; `auth.*` and \
+                 `profile.*` forms never do (D114)",
+                self.id, field.name
+            ));
+        }
+        // D114 item 2: send a stored value the field no longer accepts through
+        // `Field::sendable_phone_value` (it becomes `null`).
+        if let Some(field) = self.fields.iter().find(|field| {
+            self.values
+                .get(&field.name)
+                .is_some_and(|value| field.stray_non_geographic(value))
+        }) {
+            return Some(format!(
+                "form `{}`: phone input `{}` carries a non-geographic value without \
+                 `nonGeographic` (D114)",
+                self.id, field.name
+            ));
+        }
         // A masked field carries the mask string its mask can produce, never a structured raw
         // value (§6a.6, D113).
         if let Some(field) = self.fields.iter().find(|field| {
@@ -1076,6 +1103,13 @@ impl Form {
     pub fn two_factor(mut self, state: crate::auth::TwoFactorState) -> Self {
         self.two_factor = Some(state);
         self
+    }
+
+    /// Whether the form has a `profile.*` preset.
+    #[must_use]
+    pub fn is_profile_preset(&self) -> bool {
+        self.preset
+            .is_some_and(|preset| preset.as_str().starts_with("profile."))
     }
 
     /// Whether the form has an `auth.*` preset.

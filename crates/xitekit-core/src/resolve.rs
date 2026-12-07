@@ -304,7 +304,8 @@ impl ResolveDependent {
 /// The `200` answer of a resolve: the fields that changed, as the load would send them now, and
 /// value patches.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+// `remote = "Self"`: the derives become inherent functions wrapped by the checked impls below.
+#[serde(remote = "Self", deny_unknown_fields)]
 #[non_exhaustive]
 pub struct ResolveResponse {
     /// Fields that changed, as full field specs.
@@ -313,7 +314,48 @@ pub struct ResolveResponse {
     pub values: Map<String, Value>,
 }
 
+impl Serialize for ResolveResponse {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if let Some(problem) = self.problem() {
+            return Err(serde::ser::Error::custom(problem));
+        }
+        ResolveResponse::serialize(self, serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for ResolveResponse {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let response = ResolveResponse::deserialize(deserializer)?;
+        match response.problem() {
+            Some(problem) => Err(serde::de::Error::custom(problem)),
+            None => Ok(response),
+        }
+    }
+}
+
 impl ResolveResponse {
+    /// Why this answer may not be sent, if it may not: a patch of a listed `phone` field that
+    /// carries a non-geographic number although the field does not accept one (D114). Only
+    /// listed fields are checked, as the spec does: build answers with
+    /// [`ResolveResponse::for_form`], which checks every patch.
+    #[must_use]
+    pub fn problem(&self) -> Option<String> {
+        self.fields
+            .iter()
+            .find(|field| {
+                self.values
+                    .get(&field.name)
+                    .is_some_and(|value| field.stray_non_geographic(value))
+            })
+            .map(|field| {
+                format!(
+                    "resolve patch of phone input `{}` carries a non-geographic value without \
+                     `nonGeographic` (D114)",
+                    field.name
+                )
+            })
+    }
+
     /// Nothing changed.
     #[must_use]
     pub fn empty() -> Self {
@@ -358,7 +400,13 @@ impl ResolveResponse {
                 .collect(),
             values: values
                 .into_iter()
-                .filter(|(name, _)| field(name).is_some_and(seen))
+                .filter_map(|(name, value)| {
+                    let field = field(&name).filter(|field| seen(field))?;
+                    // D114 item 2: a non-geographic number the field does not accept goes out
+                    // as `null`.
+                    let value = field.sendable_phone_value(value);
+                    Some((name, value))
+                })
                 .collect(),
         }
     }

@@ -512,7 +512,7 @@ fn routes(route: &mut Router) {
                 xitekit_laravel_rust::reveal_request(&mut request, &table(), &scope).await?;
             let phone = Phone {
                 number: reveal.row().phone.into(),
-                country: "UA".into(),
+                country: Some("UA".into()),
             };
             reveal
                 .answer(

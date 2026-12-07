@@ -1,0 +1,37 @@
+{
+  "$v": 1,
+  "endpoint": "/_xk/profile",
+  "fields": [
+    {
+      "autocomplete": "name",
+      "name": "name",
+      "required": true,
+      "type": "text"
+    },
+    {
+      "autocomplete": "email",
+      "inputType": "email",
+      "name": "email",
+      "required": true,
+      "type": "text"
+    },
+    {
+      "label": "Contact phone",
+      "name": "contact_phone",
+      "nonGeographic": true,
+      "type": "phone"
+    }
+  ],
+  "id": "profile.edit",
+  "kind": "form",
+  "mode": "page",
+  "preset": "profile.edit",
+  "submit": {
+    "method": "post"
+  },
+  "values": {
+    "contact_phone": null,
+    "email": "user@example.com",
+    "name": "Example User"
+  }
+}

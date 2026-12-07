@@ -201,6 +201,11 @@ const SCHEMA_CANNOT_REJECT: &[&str] = &[
     "auth/invalid/reset-code-with-phone.json",
     "page/invalid/auth-login-email-and-phone.json",
     "page/invalid/auth-otp-code-value.json",
+    // D114: `phoneValueProblems` and `authIdentifierProblems` (check:schema).
+    "auth/invalid/login-phone-non-geographic.json",
+    "auth/invalid/profile-edit-phone-non-geographic.json",
+    "form/defs/resolveResponse/invalid/phone-non-geographic-value-without-option.json",
+    "form/invalid/phone-non-geographic-value-without-option.json",
 ];
 
 #[test]
@@ -954,30 +959,6 @@ const SCHEMA_ONLY: &[(&str, &str)] = &[
     (
         "layout/defs/page/invalid/missing-back.json",
         "page chrome back link",
-    ),
-    (
-        "phone/invalid/lowercase-country.json",
-        "phone numbers (no libphonenumber)",
-    ),
-    (
-        "phone/invalid/national.json",
-        "phone numbers (no libphonenumber)",
-    ),
-    (
-        "phone/invalid/non-geographic-800.json",
-        "phone numbers (no libphonenumber)",
-    ),
-    (
-        "phone/invalid/non-geographic-881.json",
-        "phone numbers (no libphonenumber)",
-    ),
-    (
-        "phone/invalid/non-geographic-882.json",
-        "phone numbers (no libphonenumber)",
-    ),
-    (
-        "phone/invalid/too-short.json",
-        "phone numbers (no libphonenumber)",
     ),
     (
         "search/invalid/allowlist-relation-undeclared.json",

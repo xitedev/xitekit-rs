@@ -123,10 +123,44 @@ impl Purpose {
 
 /// A number in E.164 (`+` and 7 to 15 digits, no leading zero), with the region it was entered
 /// for. Two numbers are equal when their E.164 forms are: one E.164 number is one account.
+///
+/// Never a non-geographic number (D114: +800, +808, +870, +878, +881, +882, +883, +888,
+/// +979): a phone account needs a number with a region, so neither the account store nor the
+/// code sender ever sees one.
 #[derive(Clone, Serialize, Deserialize)]
+#[serde(try_from = "StoredNumber")]
 pub struct PhoneNumber {
     e164: String,
     country: String,
+}
+
+#[derive(Deserialize)]
+struct StoredNumber {
+    e164: String,
+    country: String,
+}
+
+impl TryFrom<StoredNumber> for PhoneNumber {
+    type Error = &'static str;
+
+    fn try_from(stored: StoredNumber) -> Result<Self, Self::Error> {
+        let digits = stored.e164.strip_prefix('+').unwrap_or_default();
+        let e164 = (7..=15).contains(&digits.len())
+            && !digits.starts_with('0')
+            && digits.bytes().all(|b| b.is_ascii_digit());
+        let region =
+            stored.country.len() == 2 && stored.country.bytes().all(|b| b.is_ascii_uppercase());
+        if !e164 || !region {
+            return Err("a stored phone number is E.164 with a region");
+        }
+        if xitekit_core::is_non_geographic(&stored.e164) {
+            return Err("a non-geographic number is no account number (D114)");
+        }
+        Ok(Self {
+            e164: stored.e164,
+            country: stored.country,
+        })
+    }
 }
 
 impl PartialEq for PhoneNumber {
@@ -162,7 +196,9 @@ impl std::fmt::Debug for PhoneNumber {
 impl PhoneNumber {
     /// Read a `phone` value (`{number, country}`, `phone.schema.json`): `None` unless `number`
     /// is E.164 (spaces, dashes, dots and brackets dropped) and `country` is one of `countries`
-    /// (ISO 3166-1 alpha-2, compared without case). The check is offline and only syntactic: an
+    /// (ISO 3166-1 alpha-2, compared without case), and the calling code is not
+    /// non-geographic (D114: `country: null` and +800, +808, +870, +878, +881, +882, +883, +888,
+    /// +979 are refused like any malformed number). The check is offline and only syntactic: an
     /// application that needs the region's numbering plan checks more in
     /// [`PhoneAccounts::accepts`].
     #[must_use]
@@ -185,6 +221,9 @@ impl PhoneNumber {
             .collect();
         let plain = digits.chars().all(|c| c.is_ascii_digit());
         if !plain || !(7..=15).contains(&digits.len()) || digits.starts_with('0') {
+            return None;
+        }
+        if xitekit_core::is_non_geographic(&format!("+{digits}")) {
             return None;
         }
         Some(Self {
@@ -240,7 +279,9 @@ impl std::fmt::Debug for OtpMessage {
 /// say not to share the code, MAY use the origin-bound format (`@host #code`), and carries no
 /// other link. An error never changes the answer; the library drops it after a warning that
 /// names neither the number nor the code. Queue the delivery and return quickly, so a sent and
-/// an unsent code take the same time.
+/// an unsent code take the same time. The library never hands it a non-geographic number
+/// (D114); an application that calls its sender directly keeps that rule itself (+979 is
+/// premium-rate).
 pub trait OtpSender: Send + Sync + 'static {
     /// Deliver `message`.
     fn send(&self, message: OtpMessage) -> impl Future<Output = Result<(), String>> + Send;
@@ -597,7 +638,10 @@ where
         if let Some(refusal) = self.client_cap(request, &number).await? {
             return refusal;
         }
-        let eligible = self.accounts.accepts(&number)
+        // D114: a non-geographic number (which `parse` already refuses) takes the unknown
+        // number's path: shadow schedule, no budget, no code.
+        let eligible = !xitekit_core::is_non_geographic(number.as_str())
+            && self.accounts.accepts(&number)
             && match purpose {
                 Purpose::SignUp => self.accounts.find(&number).await?.is_none(),
                 _ => self.accounts.find(&number).await?.is_some(),
@@ -750,7 +794,10 @@ where
         if let Some(refusal) = self.client_cap(request, &number).await? {
             return refusal;
         }
-        let eligible = self.accounts.accepts(&number)
+        // D114: a non-geographic number (which `parse` already refuses) takes the unknown
+        // number's path: shadow schedule, no budget, no code.
+        let eligible = !xitekit_core::is_non_geographic(number.as_str())
+            && self.accounts.accepts(&number)
             && current != Some(&number)
             && self.accounts.find(&number).await?.is_none();
         let actor = self.accounts.actor_key(user);
@@ -995,6 +1042,11 @@ where
         code: Option<String>,
         purpose: Purpose,
     ) -> laravel::Result<()> {
+        // D114, defence in depth: no code or notice ever goes to a non-geographic number
+        // (+979 is premium-rate); the caller answers as for any other request.
+        if xitekit_core::is_non_geographic(number.as_str()) {
+            return Ok(());
+        }
         let message = OtpMessage {
             number: number.as_str().to_owned(),
             code,
@@ -1295,6 +1347,28 @@ mod tests {
         )
         .unwrap();
         assert!(!format!("{number:?}").contains("1234567"));
+    }
+
+    #[test]
+    fn non_geographic_numbers_are_no_account_numbers() {
+        for value in [
+            serde_json::json!({"number": "+80012345678", "country": "UA"}),
+            serde_json::json!({"number": "+979 1234 5678", "country": "UA"}),
+            serde_json::json!({"number": "+80012345678", "country": null}),
+        ] {
+            assert!(PhoneNumber::parse(&value, &["UA"]).is_none(), "{value}");
+        }
+        let stored = serde_json::json!({"e164": "+88212345678", "country": "UA"});
+        assert!(serde_json::from_value::<PhoneNumber>(stored).is_err());
+        for stored in [
+            serde_json::json!({"e164": "80012345678", "country": "UA"}),
+            serde_json::json!({"e164": "+800 1234 5678", "country": "UA"}),
+            serde_json::json!({"e164": "+380501234567", "country": "ua"}),
+        ] {
+            assert!(serde_json::from_value::<PhoneNumber>(stored).is_err());
+        }
+        let stored = serde_json::json!({"e164": "+380501234567", "country": "UA"});
+        assert!(serde_json::from_value::<PhoneNumber>(stored).is_ok());
     }
 
     #[test]

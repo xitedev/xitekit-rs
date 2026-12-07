@@ -5,8 +5,8 @@ Rust backend for xitekit: table and form builder for Laravel for Rust and Inerti
 Status: pre-alpha. The crates are not stable and are not published (`publish = false`); use them
 as git dependencies pinned to a commit.
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.7.0-alpha.1`, pinned in
-  [`spec.lock`](spec.lock) to commit `ebb633a` on the spec's `main` (decisions D35–D113).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.7.0-alpha.2`, pinned in
+  [`spec.lock`](spec.lock) to commit `509603b` on the spec's `main` (decisions D35–D114).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -1449,6 +1449,25 @@ sets a live badge and `menu_badge(id, None)` removes one; `for_menu(&menu)` keep
 of entries the actor's menu shows as sent (gates applied, empty groups absent, nested items
 included), so an answer never names an entry the actor may not see. Badges that did not pass
 `for_menu` fail to serialize. At most 200 badges.
+
+### Non-geographic numbers (D114)
+
+A phone value is `Phone { number, country }` with `country: Option<String>`: `Phone::new(number,
+"UA")` for a number with a region, `Phone::non_geographic(number)` (`country: null`) for +800,
++808, +870, +878, +881, +882, +883, +888 and +979. Only a field with
+`Field::phone(..).non_geographic()` takes them, and never one on an `auth.*` or `profile.*`
+form. A form value or a resolve patch with a regionless number (or a region pasted onto a
+non-geographic code) for a field without the option fails to serialize and to read;
+`ResolveResponse::for_form` sends such a patch as `null`. A save handler refuses a submitted one
+with `field.phone_value_problem(&value)` (`non_geographic`, a `422` under the field), and a
+stored one is sent through `field.sendable_phone_value(value)` (`null`) after the option is
+dropped. A value pairs its country with its calling code
+when written, and has the `phone.schema.json` shape when read; there is no libphonenumber, so
+the spec's parse vectors run in the renderer, not here. `PhoneNumber::parse` (phone accounts)
+refuses non-geographic numbers like any malformed one, and the code sender never sends to them.
+Such a number is no SMS or call destination unless the application has its own sender policy
+(+979 is premium-rate). Set the option, or send such a value, only once every renderer you
+serve is on spec 0.7.0-alpha.2 or later.
 
 ### Phone accounts (D109)
 

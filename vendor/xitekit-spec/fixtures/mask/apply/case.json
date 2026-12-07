@@ -488,6 +488,21 @@
         "value": null
       },
       "op": "apply"
+    },
+    {
+      "expected": "•••• •• 5678",
+      "input": {
+        "mask": {
+          "keep": 4,
+          "kind": "phone"
+        },
+        "value": {
+          "country": null,
+          "number": "+80012345678"
+        }
+      },
+      "note": "D114: a non-geographic value is masked by its number",
+      "op": "apply"
     }
   ]
 }

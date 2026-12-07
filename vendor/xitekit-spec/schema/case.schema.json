@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.1/schema/case.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.2/schema/case.schema.json",
   "title": "ConformanceCase",
   "description": "Manifest `case.json` of a conformance case (§7, docs/fixtures.md). `scenario` cases run requests per actor against `seed.sql` and `input.json`; `search` cases assert the set of matching ids; `money`, `phone` and `mask` cases are codec vectors; `widgetQuery` cases are the D72 mapping between the page URL and the query of a lazy table widget.",
   "oneOf": [
@@ -506,7 +506,7 @@
     },
     "phoneVector": {
       "title": "PhoneVector",
-      "description": "`parse`: user input plus the field's default region (`input.country`) → wire value and display strings (libphonenumber metadata), or an error. `value.country` is the region of the parsed number, not `input.country`. Errors, checked in this order: `not_a_number` (nothing parseable), `non_geographic` (calling code +800, +808, +870, +878, +881, +882, +883, +888 or +979: no region, rejected), `invalid_number` (possible but not valid for its region).",
+      "description": "`parse`: user input plus the field's default region (`input.country`) → wire value and display strings (libphonenumber metadata), or an error. `value.country` is the region of the parsed number, not `input.country`. Errors, checked in this order: `not_a_number` (nothing parseable), `non_geographic` (calling code +800, +808, +870, +878, +881, +882, +883, +888 or +979: no region; rejected unless `input.nonGeographic`, D114, which yields `country: null`), `invalid_number` (possible but not valid for its region or, for a non-geographic number, its calling code).",
       "type": "object",
       "required": [
         "op",
@@ -532,6 +532,10 @@
               "type": "string",
               "pattern": "^[A-Z]{2}$",
               "description": "Default region for input without a `+` prefix (the field option)."
+            },
+            "nonGeographic": {
+              "type": "boolean",
+              "description": "D114: the field option `nonGeographic`."
             }
           },
           "additionalProperties": false
@@ -773,7 +777,7 @@
     },
     "maskVector": {
       "title": "MaskVector",
-      "description": "`apply`: the value an unmasked actor would receive (for `phone`, the E.164 string) and the mask → the masked string on the wire, or null for a null value.",
+      "description": "`apply`: the value an unmasked actor would receive (for `phone`, the E.164 string or a phone value `{number, country}`, read by its number) and the mask → the masked string on the wire, or null for a null value.",
       "type": "object",
       "required": [
         "op",

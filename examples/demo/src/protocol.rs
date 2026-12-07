@@ -107,7 +107,7 @@ pub async fn reveal(
     let item = *reveal.row().record();
     let phone = Phone {
         number: item.supplier.to_owned(),
-        country: "US".to_owned(),
+        country: Some("US".to_owned()),
     };
     let at = Timestamp::now().strftime("%Y-%m-%dT%H:%M:%SZ").to_string();
     reveal

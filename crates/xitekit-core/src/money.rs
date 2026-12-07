@@ -590,16 +590,136 @@ impl<'de> Deserialize<'de> for Money {
     }
 }
 
-/// Phone `{number, country}`: E.164 number and the ISO 3166-1 region of the number itself.
+/// Phone `{number, country}`: E.164 number and the ISO 3166-1 region of the number itself, or
+/// `country: None` (`null`) for a non-geographic number (D114: +800, +808, +870, +878, +881,
+/// +882, +883, +888, +979), which only a field with [`Field::non_geographic`] accepts.
 ///
-/// No parsing or validation here yet (libphonenumber vectors are deferred).
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+/// Values are checked against `phone.schema.json` when written and read ([`Phone::problem`]:
+/// E.164 shape, a region with a geographic calling code, `null` with a non-geographic one).
+/// There is no libphonenumber here, so a number that has the right shape but is not valid for
+/// its region is not caught.
+///
+/// [`Field::non_geographic`]: crate::Field::non_geographic
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Phone {
     /// E.164, e.g. `+380501234567`.
     pub number: String,
-    /// Region of the number, e.g. `UA`.
-    pub country: String,
+    /// Region of the number, e.g. `UA`; `None` for a non-geographic number.
+    pub country: Option<String>,
+}
+
+/// The calling codes without a region (D114).
+pub const NON_GEOGRAPHIC_CALLING_CODES: [&str; 9] = [
+    "800", "808", "870", "878", "881", "882", "883", "888", "979",
+];
+
+/// Whether `number` starts with a non-geographic calling code (`+800`, …, `+979`, D114). Only
+/// the prefix of a canonical E.164 string (`+` then digits, no separators) is read; the rest of
+/// the number is not checked.
+#[must_use]
+pub fn is_non_geographic(number: &str) -> bool {
+    number.strip_prefix('+').is_some_and(|digits| {
+        NON_GEOGRAPHIC_CALLING_CODES
+            .iter()
+            .any(|code| digits.starts_with(code))
+    })
+}
+
+impl Phone {
+    /// A geographic number with its region.
+    pub fn new(number: impl Into<String>, country: impl Into<String>) -> Self {
+        Self {
+            number: number.into(),
+            country: Some(country.into()),
+        }
+    }
+
+    /// A non-geographic number (`country: null`, D114).
+    pub fn non_geographic(number: impl Into<String>) -> Self {
+        Self {
+            number: number.into(),
+            country: None,
+        }
+    }
+
+    /// Whether the value has no region (`country: null`, D114).
+    #[must_use]
+    pub fn is_non_geographic(&self) -> bool {
+        self.country.is_none()
+    }
+
+    /// Why this value may not be sent, if it may not: not the `phone.schema.json` shape (`+`
+    /// and 7 to 15 digits without a leading zero and a region `^[A-Z]{2}$`, or a non-geographic
+    /// calling code with a national number of 7 to 12 digits), a `null` country with a
+    /// geographic calling code, or a region with a non-geographic one (D114 item 1). The
+    /// message never quotes the number.
+    #[must_use]
+    pub fn problem(&self) -> Option<String> {
+        let digits = self.number.strip_prefix('+').unwrap_or_default();
+        let plain = !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit());
+        let shape = match &self.country {
+            Some(country) => {
+                plain
+                    && !digits.starts_with('0')
+                    && (7..=15).contains(&digits.len())
+                    && country.len() == 2
+                    && country.bytes().all(|b| b.is_ascii_uppercase())
+            }
+            None => plain && (10..=15).contains(&digits.len()),
+        };
+        if !shape {
+            return Some("a phone value is `{number: E.164, country}` (phone.schema.json)".into());
+        }
+        match (&self.country, is_non_geographic(&self.number)) {
+            (None, false) => Some(
+                "a phone value without a region needs a non-geographic calling code (D114)".into(),
+            ),
+            (Some(_), true) => Some(
+                "a non-geographic phone number has no region: send `country: null` (D114)".into(),
+            ),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PhoneWire {
+    number: String,
+    #[serde(deserialize_with = "present_country")]
+    country: Option<String>,
+}
+
+/// `country` must be present; `null` is a value.
+fn present_country<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
+    Option::<String>::deserialize(deserializer)
+}
+
+impl Serialize for Phone {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if let Some(problem) = self.problem() {
+            return Err(serde::ser::Error::custom(problem));
+        }
+        PhoneWire {
+            number: self.number.clone(),
+            country: self.country.clone(),
+        }
+        .serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for Phone {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let wire = PhoneWire::deserialize(deserializer)?;
+        let phone = Self {
+            number: wire.number,
+            country: wire.country,
+        };
+        match phone.problem() {
+            Some(problem) => Err(D::Error::custom(problem)),
+            None => Ok(phone),
+        }
+    }
 }
 
 #[cfg(test)]
