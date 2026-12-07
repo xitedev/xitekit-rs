@@ -1434,8 +1434,9 @@ An application may name accounts by phone. The forms come from `xitekit_core::au
 its own `LOGIN_CODE` endpoint), `register_phone_with(fields, phone)` (no password),
 `forgot_phone(phone)`, the code pages `otp()` and `otp_sign_up()` (code plus the new password)
 and `reset_code()` (code plus the new password), with `phone = auth::phone_input(["UA"])`.
-Messages go under `phone` on a number form and under `code` on a code page; every code request
-answers `auth.otp.sent` and every bad code `auth.otp.invalid`, for every number. A form that
+The spec asks the application to put messages under `phone` on a number form and under `code`
+on a code page, and to answer every code request with `auth.otp.sent` and every bad code with
+`auth.otp.invalid`, for every number. A form that
 mixes `email` and `phone`, asks a phone sign-up for a password, puts a `one-time-code` input on
 a number form, or echoes a code fails to serialize. The code store, the pluggable sender and
 the limits (D109 items 3 to 6) are part 2 of XIT-215.

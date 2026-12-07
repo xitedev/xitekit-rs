@@ -44,8 +44,7 @@ fn phone_builders_are_the_spec_fixtures() {
         assert_eq!(json, fixture(rel), "{rel}");
         assert_valid("auth", None, &json);
     }
-    let mut login = fixture("auth/valid/login-phone.json");
-    login.as_object_mut().unwrap().remove("title");
+    let login = fixture("auth/valid/login-phone.json");
     let built = to_json(&auth::login_phone(ua()).without_remember());
     assert_eq!(built, login);
     assert_valid("auth", None, &to_json(&auth::login_phone(ua())));
@@ -101,6 +100,43 @@ fn identifier_rules_fail_closed() {
         .without_password_values();
     to_json(&cleared);
     assert!(!format!("{:?}", auth::otp().value("code", "424242")).contains("424242"));
+
+    // Only sent fields count (D109 checks the wire form).
+    let hidden_code = auth::otp().without_field("code").field(
+        Field::text("code")
+            .autocomplete("one-time-code")
+            .visible_if(false),
+    );
+    assert!(refused(&hidden_code).contains("one-time-code"));
+    let register_both = auth::register_phone_with([], ua())
+        .field(Field::email("email").autocomplete("username"))
+        .field(
+            Field::password("password")
+                .autocomplete("new-password")
+                .visible_if(false),
+        );
+    assert!(refused(&register_both).contains("both email and phone"));
+    let phone_with_password = auth::register_phone_with([], ua())
+        .field(
+            Field::email("email")
+                .autocomplete("username")
+                .visible_if(false),
+        )
+        .field(Field::password("password").autocomplete("new-password"));
+    assert!(refused(&phone_with_password).contains("asks for no password"));
+    let toggled = auth::login_phone(ua()).field(
+        Field::email("email")
+            .autocomplete("username")
+            .visible_if(false),
+    );
+    to_json(&toggled);
+    let mut textarea = fixture("auth/valid/register-email-with-contact-phone.json");
+    for field in textarea["fields"].as_array_mut().unwrap() {
+        if field["name"] == "password" {
+            field["type"] = json!("textarea");
+        }
+    }
+    assert!(serde_json::from_value::<Form>(textarea).is_err());
 
     let read = |extra: Value| {
         let mut form = fixture("auth/valid/otp.json");

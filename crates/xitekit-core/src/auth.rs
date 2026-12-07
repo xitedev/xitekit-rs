@@ -394,7 +394,8 @@ where
 
 /// The account's number on a phone form (D109): a `phone` field named [`PHONE`] with
 /// `autocomplete: tel`, offering `countries` (ISO 3166-1 alpha-2, the first one preselected).
-/// The server normalizes the submitted number to E.164 before any lookup.
+/// With no countries the field has neither `country` nor `countries` (the renderer's default
+/// regions). The server normalizes the submitted number to E.164 before any lookup.
 #[must_use]
 pub fn phone_input<I>(countries: I) -> Field
 where
@@ -411,7 +412,7 @@ where
 
 /// `auth.login` by phone and password (D109): the [`phone_input`] in place of `email`, then the
 /// password and remember-me inputs of [`login`]. A failure is `auth.failed` under `phone` for
-/// every number. Matches `fixtures/auth/valid/login-phone.json` without a title.
+/// every number. With `.without_remember()` it matches `fixtures/auth/valid/login-phone.json`.
 #[must_use]
 pub fn login_phone(phone: Field) -> Form {
     Form::preset(FormPreset::Login, "auth.login", LOGIN)

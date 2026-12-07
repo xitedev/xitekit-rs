@@ -713,7 +713,8 @@ impl Form {
     /// under `/_xk/profile/` and which re-authenticates with a current-password input or a
     /// `code` field (a current-password input while two-factor is disabled); the one-time
     /// inputs of a two-factor preset (`code`, `recovery_code`, every `one-time-code` input)
-    /// never carry a value.
+    /// never carry a value; nor, by D109, any other one-time input
+    /// ([`is_one_time_input`](Self::is_one_time_input)).
     fn two_factor_problem(&self) -> Option<String> {
         let settings = self.preset == Some(FormPreset::ProfileTwoFactor);
         match (&self.two_factor, settings) {
@@ -785,15 +786,14 @@ impl Form {
     /// `code` text input with `autocomplete: one-time-code` and no identifier.
     fn identifier_problem(&self) -> Option<String> {
         let preset = self.preset.filter(|_| self.is_auth_preset())?;
-        let named = |name: &'static str| self.fields.iter().filter(move |field| field.name == name);
-        let one_time = self
-            .fields
-            .iter()
-            .any(|field| field.autocomplete.as_deref() == Some("one-time-code"));
-        let password = self
-            .fields
-            .iter()
-            .any(|field| field.input_type == Some(crate::InputType::Password));
+        // Only the fields that go on the wire count: a gated-out field is not sent.
+        let sent = || self.fields.iter().filter(|field| field.is_visible());
+        let named = |name: &'static str| sent().filter(move |field| field.name == name);
+        let one_time = sent().any(|field| field.autocomplete.as_deref() == Some("one-time-code"));
+        let password = sent().any(|field| {
+            field.field_type == crate::field::FieldType::Text
+                && field.input_type == Some(crate::InputType::Password)
+        });
         let email = named("email").next().is_some();
         let phone = named("phone").next().is_some();
         if named("phone").any(|field| field.field_type != crate::field::FieldType::Phone) {
@@ -974,8 +974,9 @@ impl Form {
     }
 
     /// Clear the values of every password input ([`password_inputs`](Self::password_inputs))
-    /// and, on a two-factor preset, of every one-time input (`code`, `recovery_code`, any
-    /// `one-time-code` input), for a form built from submitted input. Serializing a form with
+    /// and of every one-time input ([`is_one_time_input`](Self::is_one_time_input): D76 on a
+    /// two-factor preset, D109 on every other `auth.*` and `profile.*` form), for a form built
+    /// from submitted input. Serializing a form with
     /// such a value fails.
     #[must_use]
     pub fn without_password_values(mut self) -> Self {
