@@ -11,6 +11,7 @@
       "icon": "i-heroicons-banknotes",
       "id": "revenue-year",
       "label": "Revenue this year",
+      "refreshMs": 60000,
       "span": 4,
       "type": "stat",
       "url": "/_xk/dashboard/admin.dashboard/widgets/revenue-year"

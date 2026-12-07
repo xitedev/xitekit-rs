@@ -36,6 +36,13 @@
       "value": 7
     },
     {
+      "id": "open-tickets",
+      "label": "Open tickets",
+      "refreshMs": 60000,
+      "type": "stat",
+      "url": "/_xk/detail/orders/42/widgets/open-tickets"
+    },
+    {
       "chart": "bar",
       "data": {
         "labels": [

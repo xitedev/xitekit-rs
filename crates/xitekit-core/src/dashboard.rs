@@ -871,9 +871,31 @@ pub struct StatWidget {
     pub icon: Option<String>,
     /// Link of the card, a same-origin [`LocalHref`] (D68); never on a `link` stat.
     pub href: Option<LocalHref>,
+    /// Live refresh of a lazy stat (`refreshMs`, D110): 15 seconds to one hour, whole
+    /// milliseconds, only with a `url`.
+    pub refresh: Option<std::time::Duration>,
 }
 
 impl StatWidget {
+    fn refresh_ms(&self) -> Result<Option<u64>, InvalidDashboard> {
+        let Some(refresh) = self.refresh else {
+            return Ok(None);
+        };
+        if matches!(self.source, StatSource::Embedded(_)) {
+            return Err(invalid(
+                "`refreshMs` is only on a lazy stat (with `url`, D110)",
+            ));
+        }
+        if !(crate::chart::MIN_REFRESH..=crate::chart::MAX_REFRESH).contains(&refresh)
+            || refresh.subsec_nanos() % 1_000_000 != 0
+        {
+            return Err(invalid(format!(
+                "refreshMs is whole milliseconds from 15000 to 3600000, not {refresh:?}"
+            )));
+        }
+        Ok(u64::try_from(refresh.as_millis()).ok())
+    }
+
     fn value_type(&self) -> Option<StatValueType> {
         match &self.source {
             StatSource::Embedded(content) => content.value_type(),
@@ -886,6 +908,7 @@ impl StatWidget {
         if self.href.is_some() && self.value_type() == Some(StatValueType::Link) {
             return Err(invalid("a link stat has no card `href`"));
         }
+        self.refresh_ms()?;
         match &self.source {
             StatSource::Embedded(content) => content.check(),
             StatSource::Lazy { url, .. } => check_widget_url(url),
@@ -904,6 +927,8 @@ struct StatOut<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     url: Option<&'a String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    refresh_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     icon: Option<&'a String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     href: Option<&'a LocalHref>,
@@ -917,6 +942,7 @@ impl Serialize for StatWidget {
             content: None,
             value_type: None,
             url: None,
+            refresh_ms: self.refresh_ms().map_err(S::Error::custom)?,
             icon: self.icon.as_ref(),
             href: self.href.as_ref(),
         };
@@ -950,6 +976,7 @@ impl<'de> Deserialize<'de> for StatWidget {
         let icon: Option<String> = take(&mut map, "icon")?;
         let href: Option<LocalHref> = take(&mut map, "href")?;
         let url: Option<String> = take(&mut map, "url")?;
+        let refresh: Option<u64> = take(&mut map, "refreshMs")?;
         let source = match (url, map.contains_key("value")) {
             (Some(_), true) => {
                 return Err(D::Error::custom("a stat has `value` or `url`, not both"));
@@ -978,6 +1005,7 @@ impl<'de> Deserialize<'de> for StatWidget {
             source,
             icon,
             href,
+            refresh: refresh.map(std::time::Duration::from_millis),
         };
         stat.check().map_err(D::Error::custom)?;
         Ok(stat)
@@ -1231,6 +1259,7 @@ impl Widget {
                 source: StatSource::Embedded(content),
                 icon: None,
                 href: None,
+                refresh: None,
             }),
         )
     }
@@ -1252,6 +1281,7 @@ impl Widget {
                 },
                 icon: None,
                 href: None,
+                refresh: None,
             }),
         )
     }
@@ -1519,26 +1549,36 @@ impl Widget {
         self
     }
 
-    /// Live refresh of a lazy chart (D78 item 7): re-requested every `interval` (15 seconds
-    /// to one hour) while the page is visible. The endpoint re-checks ability and scope on
-    /// every request; answer it with a private cache of at least `interval`.
+    /// Live refresh of a lazy chart (D78 item 7) or lazy stat (D110): re-requested every
+    /// `interval` (15 seconds to one hour) while the page is visible. The endpoint re-checks
+    /// ability and scope on every request and answers through `chart_answer` / `stat_answer`
+    /// of `xitekit-laravel-rust` with `interval`, whose HTTP cache stays below it. Send it only
+    /// to renderers on 0.6.0-alpha.31 or later for a stat. Table widgets have no timer.
     #[must_use]
     pub fn refresh_every(mut self, interval: std::time::Duration) -> Self {
-        let embedded = match self
-            .chart_mut("refresh_every")
-            .map(|chart| &mut chart.source)
-        {
-            Some(ChartSource::Lazy { refresh, .. }) => {
-                *refresh = Some(interval);
-                false
+        if let WidgetKind::Stat(stat) = &mut self.kind {
+            if matches!(stat.source, StatSource::Lazy { .. }) {
+                stat.refresh = Some(interval);
+            } else {
+                self.misuse.get_or_insert(
+                    "`refresh_every` is for lazy stats; refreshMs needs a url".into(),
+                );
             }
-            Some(ChartSource::Embedded(_)) => true,
-            None => false,
-        };
-        if embedded {
-            self.misuse
-                .get_or_insert("`refresh_every` is for lazy charts; refreshMs needs a url".into());
+            return self;
         }
+        let misuse = match &mut self.kind {
+            WidgetKind::Chart(chart) => match &mut chart.source {
+                ChartSource::Lazy { refresh, .. } => {
+                    *refresh = Some(interval);
+                    return self;
+                }
+                ChartSource::Embedded(_) => {
+                    "`refresh_every` is for lazy charts; refreshMs needs a url"
+                }
+            },
+            _ => "`refresh_every` is for lazy charts and lazy stats",
+        };
+        self.misuse.get_or_insert(misuse.into());
         self
     }
 

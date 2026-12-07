@@ -98,6 +98,11 @@ async fn chart(Authenticated(_user): Authenticated<User>) -> laravel::Result<Res
     xitekit_laravel_rust::chart_answer(&answer, Duration::from_secs(60))
 }
 
+async fn stat(Authenticated(_user): Authenticated<User>) -> laravel::Result<Response> {
+    let answer: xitekit_core::StatWidgetResponse = xitekit_core::StatContent::number(7);
+    xitekit_laravel_rust::stat_answer(&answer, Duration::from_secs(30))
+}
+
 async fn failing() -> laravel::Result<Json<Value>> {
     Err(laravel::Error::new(503, std::io::Error::other("down")))
 }
@@ -140,6 +145,7 @@ fn routes(route: &mut Router) {
         .group(|route| {
             route.get("/me", me);
             route.get("/chart", chart);
+            route.get("/stat", stat);
             route.get("/poll", me).middleware(Passive);
             // Refreshed URLs that fail: one listed in `passive_paths`, one behind `Passive`
             // with a refusing middleware outside it.
@@ -331,6 +337,21 @@ async fn chart_refreshes_do_not_extend_the_idle_window() {
         .send(json_call(app.get("/me")))
         .await
         .assert_status(401);
+}
+
+#[laravel::test]
+async fn live_stat_refreshes_do_not_extend_the_idle_window() {
+    let app = app(idle());
+    let mut browser = signed_in(&app, false).await;
+    let mark = browser.send(json_call(app.get("/mark"))).await.json()["mark"].clone();
+    for _ in 0..3 {
+        app.travel(minutes(3));
+        let answer = browser.send(json_call(app.get("/stat"))).await;
+        answer.assert_ok();
+        assert_eq!(answer.header("cache-control"), Some("private, max-age=29"));
+    }
+    let after = browser.send(json_call(app.get("/mark"))).await.json()["mark"].clone();
+    assert_eq!(after, mark);
 }
 
 #[laravel::test]

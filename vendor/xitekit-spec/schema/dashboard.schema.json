@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.30/schema/dashboard.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.31/schema/dashboard.schema.json",
   "title": "Dashboard",
   "description": "Dashboard page (`kind: \"dashboard\"`, docs/dashboard.md): a page payload like `table` and `form`, holding an ordered list of widgets. A widget the actor may not see is absent, never flagged; an empty `widgets` list is valid. There is no access key on the wire. Page commands (`buttons`, D100) are global `link` or `modal` commands with unique keys. Widget ids are unique within the page, and so are the `table.id` values of embedded tables; every `span` is <= `grid.cols` (12 without `grid`). `check:schema` checks these rules, which JSON Schema cannot express.",
   "type": "object",
@@ -107,7 +107,7 @@
     },
     "stat": {
       "title": "StatWidget",
-      "description": "A single figure or value with an optional change indicator. Without `valueType` the value is a number or money (D14, D19); with `valueType` it is a text, a date, an instant, a badge or a link (D55). The client formats `value` (and `delta.value`) with the display locale; there is no `formatted` key. A stat carries either `value` (embedded) or `url` (lazy, D56), never both and never neither. A stat the actor may not see, or whose value derives from a value the actor would only see masked, is absent: stats are hidden, never masked.",
+      "description": "A single figure or value with an optional change indicator. Without `valueType` the value is a number or money (D14, D19); with `valueType` it is a text, a date, an instant, a badge or a link (D55). The client formats `value` (and `delta.value`) with the display locale; there is no `formatted` key. A stat carries either `value` (embedded) or `url` (lazy, D56), never both and never neither; a lazy stat MAY refresh itself with `refreshMs` (D110). A stat the actor may not see, or whose value derives from a value the actor would only see masked, is absent: stats are hidden, never masked.",
       "type": "object",
       "required": [
         "type",
@@ -157,6 +157,12 @@
         "span": {
           "description": "Columns of the page grid the widget covers, measured in `grid.cols` (12 when `grid` is absent); 1 <= span <= cols. A span wider than `cols` is invalid (checked by `check:schema`). Without `span` the width is the default of D62: a stat covers `ceil(cols / 4)` columns, a table widget the full row (`cols`).",
           "$ref": "common.schema.json#/$defs/size"
+        },
+        "refreshMs": {
+          "description": "D110: live update of a lazy stat, as a lazy chart (D78 item 7): re-`GET {url}` every `refreshMs` milliseconds (15000 to 3600000) while the page is visible, keeping the shown value meanwhile; failures keep it marked stale with `ui.dashboard.stale`. Only with `url`. Table widgets have no timer. See docs/dashboard.md, \"Lazy stats\".",
+          "type": "integer",
+          "minimum": 15000,
+          "maximum": 3600000
         }
       },
       "allOf": [
@@ -230,6 +236,21 @@
         },
         {
           "$ref": "#/$defs/statValueRules"
+        },
+        {
+          "description": "`refreshMs` only on a lazy stat (D110).",
+          "if": {
+            "type": "object",
+            "required": [
+              "refreshMs"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "required": [
+              "url"
+            ]
+          }
         }
       ],
       "additionalProperties": false

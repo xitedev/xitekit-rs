@@ -2380,7 +2380,7 @@ async fn charts_follow_access_on_the_page_and_on_every_refresh() {
         support::assert_valid("dashboard", Some("chartWidgetResponse"), &body);
         assert_eq!(body["labels"].as_array().unwrap().len(), 7);
         assert_eq!(body["series"][0]["values"][0], 42);
-        assert_eq!(answer.header("cache-control"), Some("private, max-age=60"));
+        assert_eq!(answer.header("cache-control"), Some("private, max-age=59"));
         assert!(
             answer
                 .header("vary")

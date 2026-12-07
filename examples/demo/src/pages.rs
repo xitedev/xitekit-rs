@@ -1256,18 +1256,20 @@ pub async fn item_button(
     Ok(button.answer(answer).flash(TOAST, toast))
 }
 
-/// `GET /_xk/items/{id}/widgets/views`: the lazy stat's value (D56), a number. The policy is
-/// checked again: a URL on the wire is not a grant.
+/// `GET /_xk/items/{id}/widgets/views`: the lazy stat's value (D56), a number. The policy and
+/// scope are checked again on every request: a URL on the wire is not a grant. Not live yet
+/// (`refresh_every`, D110) until the demo's renderer supports spec 0.6.0-alpha.31, so the
+/// answer is `no-store`.
 pub async fn item_views(
     Authenticated(user): Authenticated<User>,
     request: Request,
-) -> laravel::Result<Json<StatWidgetResponse>> {
+) -> laravel::Result<laravel::http::Response> {
     user.authorize(ItemPolicy::manage, ()).await?;
     let item = *xitekit_laravel_rust::reach_param(&request, "id", &Items).await?;
     let views = item.cents / 10;
-    Ok(Json(
-        StatContent::number(views).delta(StatDelta::change(Decimal::new(item.id, 0))),
-    ))
+    let answer: StatWidgetResponse =
+        StatContent::number(views).delta(StatDelta::change(Decimal::new(item.id, 0)));
+    xitekit_laravel_rust::stat_answer(&answer, std::time::Duration::ZERO)
 }
 
 pub async fn show_profile(Authenticated(user): Authenticated<User>) -> inertia::Page {

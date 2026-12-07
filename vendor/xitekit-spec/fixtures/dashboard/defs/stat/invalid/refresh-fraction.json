@@ -1,0 +1,7 @@
+{
+  "id": "queue-depth",
+  "label": "Requests in queue",
+  "refreshMs": 30000.5,
+  "type": "stat",
+  "url": "/_xk/dashboard/admin.dashboard/widgets/queue-depth"
+}

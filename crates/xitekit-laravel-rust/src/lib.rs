@@ -472,11 +472,13 @@ pub fn table_widget_query_sorted(
 }
 
 /// The answer of a lazy chart's `GET {url}` (D78): the [`xitekit_core::ChartWidgetResponse`]
-/// as bare JSON, cached privately for `cache` (`Cache-Control: private, max-age`, which
-/// [`SecurityHeaders`] pairs with `Vary: Cookie`), so several tabs of one actor do not multiply
-/// the cost of a live chart. Pass exactly the chart's refresh interval: a longer cache would
-/// let a refresh skip the access re-check and keep revoked figures on screen for longer.
-/// `Duration::ZERO` answers `no-store`.
+/// as bare JSON, cached privately for one second less than `refresh`
+/// (`Cache-Control: private, max-age`, with `Vary: Cookie`), so a refresh always reaches the
+/// server and is re-authorized (D110: `max-age` below `refreshMs`). Pass the chart's refresh
+/// interval, or for a chart without one how long its figures may be stale. A refresh of one
+/// second or less, `Duration::ZERO` included, answers `no-store`. To spare the database when
+/// several tabs refresh, cache the figures on the server, after the access check, keyed by
+/// actor and scope.
 ///
 /// The handler re-checks the widget's ability and scope on every request, refreshes included,
 /// before it computes the figures: a URL on the wire is not a grant (D78 item 8).
@@ -504,11 +506,39 @@ pub fn table_widget_query_sorted(
 /// handler; nothing is sent).
 pub fn chart_answer(
     answer: &xitekit_core::ChartWidgetResponse,
-    cache: std::time::Duration,
+    refresh: std::time::Duration,
+) -> laravel::Result<Response> {
+    live_answer(answer, refresh)
+}
+
+/// The answer of a lazy stat's `GET {url}` (D56, D110): the
+/// [`xitekit_core::StatWidgetResponse`] as bare JSON, cached as [`chart_answer`] caches (one
+/// second less than `refresh`, so below `refreshMs`), and [passive](Passive) when it succeeds.
+/// A failed refresh (`403`, `429`, `500`) is retried by the renderer and must not count as
+/// activity either: list the stat's URL in [`IdleTimeout::passive_paths`]. Passive also with
+/// `Duration::ZERO`, so even a first load is no activity. Pass the stat's refresh interval
+/// ([`Widget::refresh_every`](xitekit_core::Widget::refresh_every)), or `Duration::ZERO` for
+/// `no-store`. Re-check the widget's ability and scope on every request before computing the
+/// figure.
+///
+/// # Errors
+///
+/// A `500` when the answer breaks the contract (a mistake in the handler; nothing is sent).
+pub fn stat_answer(
+    answer: &xitekit_core::StatWidgetResponse,
+    refresh: std::time::Duration,
+) -> laravel::Result<Response> {
+    live_answer(answer, refresh)
+}
+
+fn live_answer(
+    answer: &impl serde::Serialize,
+    refresh: std::time::Duration,
 ) -> laravel::Result<Response> {
     let body = serde_json::to_value(answer).map_err(|error| laravel::Error::new(500, error))?;
     let mut response = (StatusCode::OK, Json(body)).into_response();
-    let seconds = cache.as_secs() + u64::from(cache.subsec_nanos() > 0);
+    // Strictly below the refresh interval (D110), rounded down.
+    let seconds = refresh.as_secs().saturating_sub(1);
     let value = if seconds == 0 {
         "no-store, private".to_owned()
     } else {
@@ -2465,8 +2495,17 @@ mod tests {
             ChartKind::Bar,
             ChartData::categories(["a"]).values("s", "S", [1]),
         );
+        // Below the refresh interval, so every refresh reaches the server (D110).
         let cached = chart_answer(&answer, Duration::from_millis(15_500)).unwrap();
-        assert_eq!(cached.headers()["cache-control"], "private, max-age=16");
+        assert_eq!(cached.headers()["cache-control"], "private, max-age=14");
+        let second = chart_answer(&answer, Duration::from_millis(1_999)).unwrap();
+        assert_eq!(second.headers()["cache-control"], "no-store, private");
+        let stat = stat_answer(
+            &xitekit_core::StatContent::number(3),
+            Duration::from_secs(30),
+        )
+        .unwrap();
+        assert_eq!(stat.headers()["cache-control"], "private, max-age=29");
         assert_eq!(cached.headers()["vary"], "Cookie");
         let fresh = chart_answer(&answer, Duration::ZERO).unwrap();
         assert_eq!(fresh.headers()["cache-control"], "no-store, private");

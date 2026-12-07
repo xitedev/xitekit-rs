@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Added: spec 0.6.0-alpha.31, D110 live lazy stats (XIT-221)
+
+- Repinned to spec `0.6.0-alpha.31` (`e397e4c`); `SPEC_VERSION` follows.
+- `Widget::refresh_every` now also takes a lazy stat (`refreshMs`, 15 s to one hour, whole
+  milliseconds); an embedded stat refuses it. `StatWidget::refresh`; the stat refuses
+  `refreshMs` without `url`, out of bounds, fractional or `null` both ways.
+- `xitekit_laravel_rust::stat_answer(&answer, refresh)`: a lazy stat's answer, passive like
+  `chart_answer`. **Changed:** the argument of both is the refresh interval, not the cache
+  time: they cache for one second less (`max-age` below `refreshMs`, D110), and answer
+  `no-store` at one second or less. List live stat URLs in `IdleTimeout::passive_paths` like
+  live chart URLs. Send `refreshMs` on stats only to renderers on alpha.31 or later. The demo's
+  item views stat answers through `stat_answer`; it stays non-live until the demo's renderer
+  supports D110.
+
 ### Added: D109 phone account flows (XIT-215, part 2)
 
 - `xitekit_laravel_rust::phone`: `PhoneAuth` over the application's `PhoneAccounts` (find,

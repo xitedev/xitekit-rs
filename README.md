@@ -5,8 +5,8 @@ Rust backend for xitekit: table and form builder for Laravel for Rust and Inerti
 Status: pre-alpha. The crates are not stable and are not published (`publish = false`); use them
 as git dependencies pinned to a commit.
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.6.0-alpha.30`, pinned in
-  [`spec.lock`](spec.lock) to commit `5ae4367` on the spec's `main` (decisions D35–D109).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.6.0-alpha.31`, pinned in
+  [`spec.lock`](spec.lock) to commit `e397e4c` on the spec's `main` (decisions D35–D110).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -1085,13 +1085,15 @@ figures, no formatting code, markup or CSS. `Widget::line`, `area`, `bar`, `bar_
 a `ChartData`; `Widget::lazy_chart(id, title, kind, url)` loads it from `/_xk/` and
 `.refresh_every(Duration::from_secs(60))` keeps it live.
 
-A refreshed chart must not keep an unattended session alive (D78 item 7), and laravel-rust
+A refreshed chart or lazy stat must not keep an unattended session alive (D78 item 7, D110),
+and laravel-rust
 writes the session back on every request (gap 19). Add `IdleTimeout` to the `web` group, after
 Inertia's middleware: it keeps its own last-activity mark and signs the session out once it is
 older than the window. List every refreshed widget URL and the notifications poll (D75) in
 `passive_paths`: requests there never move the mark, whatever they answer (a failing refresh
 is retried by the renderer, and a `403`, `429` or `500` must not count as activity either).
-`chart_answer` answers and routes behind the `Passive` route middleware are passive too, as a
+`chart_answer` and `stat_answer` answers and routes behind the `Passive` route middleware are
+passive too, as a
 backstop for successful answers:
 
 ```rust,ignore
@@ -1147,7 +1149,12 @@ zero fail to serialize. The bounds live on the widget, never in a lazy answer.
 A lazy chart's endpoint authorizes and scopes on every request, refreshes included, and answers
 `xitekit_laravel_rust::chart_answer(&ChartWidgetResponse::for_widget(&widget, data), refresh)`,
 with `widget` built by the same function as on the page: the answer is checked against the
-widget's kind and `xType` and cached privately per actor for exactly the refresh interval. laravel-rust still writes the
+widget's kind and `xType` and cached privately per actor for one second less than the refresh
+interval (D110: `max-age` below `refreshMs`, so every refresh is re-authorized). A lazy stat
+refreshes the same way (`Widget::lazy_stat(..).refresh_every(..)`, D110) and answers with
+`xitekit_laravel_rust::stat_answer(&answer, refresh)`. Send `refreshMs` on a stat only to
+renderers on spec 0.6.0-alpha.31 or later: the stat object is closed, so an older renderer
+rejects the page. laravel-rust still writes the
 session back on each refresh (gap 19); with `IdleTimeout` installed and the chart URL passive,
 that no longer extends the idle window.
 
