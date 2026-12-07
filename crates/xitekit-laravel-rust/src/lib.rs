@@ -1109,21 +1109,27 @@ pub fn generate_answer(
 ///
 /// `500` when `page` does not serialize (badges not limited to the menu, a broken entry).
 pub fn notifications_answer(page: &xitekit_core::NotificationsPage) -> laravel::Result<Response> {
-    let body = serde_json::to_value(page).map_err(|_| laravel::abort_with(500, "Server Error"))?;
-    let mut response = (StatusCode::OK, Json(body)).into_response();
-    response.headers_mut().insert(
-        laravel::http::header::CACHE_CONTROL,
-        laravel::http::HeaderValue::from_static("no-store"),
-    );
-    Ok(response)
+    let body = serde_json::to_value(page).map_err(|error| {
+        laravel::Error::msg(format!(
+            "the notifications page does not serialize: {error}"
+        ))
+    })?;
+    Ok(cache_control(
+        (StatusCode::OK, Json(body)).into_response(),
+        "no-store",
+    ))
 }
 
-pub(crate) fn no_store(mut response: Response) -> Response {
+fn cache_control(mut response: Response, value: &'static str) -> Response {
     response.headers_mut().insert(
         laravel::http::header::CACHE_CONTROL,
-        laravel::http::HeaderValue::from_static("no-store, private"),
+        laravel::http::HeaderValue::from_static(value),
     );
     response
+}
+
+pub(crate) fn no_store(response: Response) -> Response {
+    cache_control(response, "no-store, private")
 }
 
 async fn read_validate<T>(

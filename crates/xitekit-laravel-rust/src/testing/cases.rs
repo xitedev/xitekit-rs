@@ -829,6 +829,9 @@ struct Replay<'a> {
     clock: Timestamp,
 }
 
+/// A refused inbox read: status, `Content-Type` and body.
+type RefusedRead = (u16, Option<String>, String);
+
 impl Replay<'_> {
     async fn run(&self, app: &Application, actor: &CaseActor, mut jar: Jar) -> Vec<String> {
         let mut always = actor.secrets();
@@ -861,6 +864,8 @@ impl Replay<'_> {
             .collect();
         let mut problems = Vec::new();
         let mut last_at = 0;
+        // D104 security note: every refused inbox read answers the same bytes.
+        let mut refused_reads: Vec<(String, RefusedRead)> = Vec::new();
         for step in self.steps {
             let id = step["id"].as_str().unwrap_or_default();
             let Some(expected) = self.expected.iter().find(|expected| expected["id"] == id) else {
@@ -885,6 +890,21 @@ impl Replay<'_> {
             let response = build(app, step, &jar).await;
             jar.take(&response);
             problems.extend(check_step(self.checks, self.dir, step, expected, &response));
+            if self.case["subject"] == "notifications"
+                && expected["status"] == 404
+                && step["url"]
+                    .as_str()
+                    .is_some_and(|url| url.ends_with("/read"))
+            {
+                refused_reads.push((
+                    id.to_owned(),
+                    (
+                        response.status().as_u16(),
+                        response.header("content-type").map(str::to_owned),
+                        response.text(),
+                    ),
+                ));
+            }
             let mut needles: Vec<&str> = always.iter().map(String::as_str).collect();
             for (steps, values) in &leaks {
                 if steps
@@ -904,6 +924,16 @@ impl Replay<'_> {
                     .or_else(|| panic.downcast_ref::<&str>().map(|text| (*text).to_owned()))
                     .unwrap_or_default();
                 problems.push(format!("{id}: leak: {message}"));
+            }
+        }
+        if let Some((first, answer)) = refused_reads.first() {
+            for (id, other) in &refused_reads[1..] {
+                if other != answer {
+                    problems.push(format!(
+                        "{id}: answers {other:?}, unlike {first} ({answer:?}): another actor's \
+                         id must answer like an unknown one"
+                    ));
+                }
             }
         }
         problems
@@ -1022,8 +1052,9 @@ pub struct CaseNotifications {
     pub owner: String,
     /// The title column.
     pub title: String,
-    /// The message column.
-    pub message: String,
+    /// The message column, when the case has one.
+    #[serde(default)]
+    pub message: Option<String>,
     /// The URL column.
     pub url: String,
     /// The read-at column (`NULL` when unread).
@@ -1138,6 +1169,15 @@ impl ResourceCase {
             .map(|notifications| serde_json::from_value(notifications.clone()))
             .transpose()
             .unwrap_or_else(|error| panic!("{id}: input.json notifications: {error}"));
+        assert_eq!(
+            notifications.is_some(),
+            case["subject"] == "notifications",
+            "{id}: input.json notifications goes with the subject `notifications` (D104)"
+        );
+        assert!(
+            notifications.is_none() || case["clock"].is_string(),
+            "{id}: a notifications case needs a clock (D104)"
+        );
         let seed = std::fs::read_to_string(dir.join("seed.sql"))
             .unwrap_or_else(|error| panic!("{id}: seed.sql: {error}"));
         let steps = read(&dir.join("request.json"))["steps"]
@@ -1226,8 +1266,9 @@ pub trait ResourceCaseBackend {
         None
     }
 
-    /// The rows of `table` with exactly `columns`, each a JSON object (text, integer, real or
-    /// `null`), for a case whose expected files list `effects.db` (D104). The default panics:
+    /// Every row of `table` with exactly `columns`, each a JSON object (text, integer, real or
+    /// `null`; a number and its decimal text compare equal), for a case whose expected files
+    /// list `effects.db` (D104). The default panics:
     /// a backend that runs such a case reads its own database.
     fn table_rows(
         &self,
@@ -1296,11 +1337,14 @@ async fn effects_problems(
 ) -> Vec<String> {
     let expected = read(&case.dir.join(format!("expected.{actor}.protocol.json")));
     let Some(effects) = expected.get("effects") else {
-        return Vec::new();
+        return match &case.notifications {
+            Some(inbox) => vec![format!(
+                "{}: expected.{actor}.protocol.json lists no effects.db.{} (D104)",
+                case.id, inbox.table
+            )],
+            None => Vec::new(),
+        };
     };
-    let tables = effects["db"]
-        .as_object()
-        .unwrap_or_else(|| panic!("{}: effects without db", case.id));
     assert!(
         effects
             .as_object()
@@ -1308,27 +1352,80 @@ async fn effects_problems(
         "{}: the runner supports only effects.db",
         case.id
     );
+    let tables = effects["db"]
+        .as_object()
+        .unwrap_or_else(|| panic!("{}: effects without db", case.id));
     let mut problems = Vec::new();
+    if let Some(inbox) = &case.notifications
+        && (tables.len() != 1 || !tables.contains_key(&inbox.table))
+    {
+        problems.push(format!(
+            "effects.db must list exactly the `{}` table (D104)",
+            inbox.table
+        ));
+    }
     for (table, rows) in tables {
-        let mut want: Vec<Value> = rows
+        let want: Vec<&serde_json::Map<String, Value>> = rows
             .as_array()
             .unwrap_or_else(|| panic!("{}: effects.db.{table} is not a list", case.id))
-            .clone();
-        let columns: Vec<String> = want
-            .first()
-            .and_then(Value::as_object)
-            .map(|row| row.keys().cloned().collect())
-            .unwrap_or_default();
-        let mut got = backend.table_rows(app, table, &columns).await;
-        let order = |rows: &mut Vec<Value>| rows.sort_by_key(Value::to_string);
-        order(&mut want);
-        order(&mut got);
-        if got != want {
-            problems.push(format!(
-                "effects: {table} {}, expected {}",
-                Value::from(got),
-                Value::from(want)
-            ));
+            .iter()
+            .map(|row| {
+                row.as_object()
+                    .filter(|row| row.contains_key("id"))
+                    .unwrap_or_else(|| panic!("{}: effects.db.{table}: a row without id", case.id))
+            })
+            .collect();
+        let mut columns: Vec<String> = Vec::new();
+        for row in &want {
+            for column in row.keys() {
+                if !columns.contains(column) {
+                    columns.push(column.clone());
+                }
+            }
+        }
+        let got = backend.table_rows(app, table, &columns).await;
+        problems.extend(rows_problems(table, &want, &got));
+    }
+    problems
+}
+
+/// How `got` differs from `want`: rows matched by `id`, each compared on its own listed
+/// columns; a row missing on either side is a difference. A number and its decimal text are
+/// the same value (a text key column reads as text).
+fn rows_problems(
+    table: &str,
+    want: &[&serde_json::Map<String, Value>],
+    got: &[Value],
+) -> Vec<String> {
+    let same = |a: &Value, b: &Value| {
+        a == b
+            || match (a, b) {
+                (Value::Number(number), Value::String(text))
+                | (Value::String(text), Value::Number(number)) => number.to_string() == *text,
+                _ => false,
+            }
+    };
+    let mut problems = Vec::new();
+    if want.len() != got.len() {
+        problems.push(format!(
+            "effects: {table} has {} rows, expected {}",
+            got.len(),
+            want.len()
+        ));
+    }
+    for row in want {
+        let id = &row["id"];
+        let Some(actual) = got.iter().find(|actual| same(&actual["id"], id)) else {
+            problems.push(format!("effects: {table} has no row {id}"));
+            continue;
+        };
+        for (column, value) in row.iter() {
+            if !same(&actual[column], value) {
+                problems.push(format!(
+                    "effects: {table} row {id}: {column} {}, expected {value}",
+                    actual[column]
+                ));
+            }
         }
     }
     problems
@@ -1383,6 +1480,33 @@ mod tests {
             same_origin_path(origin, "http://localhost.evil/x"),
             "http://localhost.evil/x"
         );
+    }
+
+    #[test]
+    fn effects_match_rows_by_id_on_their_own_columns() {
+        let want = [
+            serde_json::json!({"id": "n1", "read_at": null}),
+            serde_json::json!({"id": 2, "read_at": "t"}),
+        ];
+        let want: Vec<&serde_json::Map<String, Value>> =
+            want.iter().map(|row| row.as_object().unwrap()).collect();
+        let got = [
+            serde_json::json!({"id": "2", "read_at": "t"}),
+            serde_json::json!({"id": "n1", "read_at": null}),
+        ];
+        assert!(rows_problems("t", &want, &got).is_empty());
+        let stamped = [
+            got[0].clone(),
+            serde_json::json!({"id": "n1", "read_at": "t"}),
+        ];
+        assert_eq!(rows_problems("t", &want, &stamped).len(), 1);
+        assert!(!rows_problems("t", &want, &got[..1]).is_empty());
+        let extra = [
+            got[0].clone(),
+            got[1].clone(),
+            serde_json::json!({"id": "n9"}),
+        ];
+        assert!(!rows_problems("t", &want, &extra).is_empty());
     }
 
     #[test]

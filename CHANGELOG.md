@@ -8,7 +8,9 @@
 - `notifications_answer(&page)`: the inbox answer with `Cache-Control: no-store` (D75 item 4).
 - `testing::cases`: `ResourceCase::notifications` (`CaseNotifications`, `CaseBadge`,
   `CaseBadgeWhere`); the runner checks an expected file's `effects.db` after the replay through
-  the new `ResourceCaseBackend::table_rows`.
+  the new `ResourceCaseBackend::table_rows` (rows matched by `id`, each on its own columns; a
+  notifications case must list exactly its table), and requires every refused inbox read to
+  answer the same status, `Content-Type` and body (D104 security note).
 - The demo's test adapter serves the inbox (list, read, read-all) and badges counted in the
   case scope, limited with `for_menu`, and passes `access/notifications-scope`; broken
   adapters (every inbox, badges outside the scope, badges the menu lacks, read-all of other
