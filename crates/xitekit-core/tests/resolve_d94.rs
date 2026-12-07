@@ -2,7 +2,8 @@
 
 use serde_json::{Map, Value, json};
 use xitekit_core::{
-    Field, Form, Key, Mask, OptionsRequest, ResolveRequest, ResolveResponse, ValidateRefusal,
+    Field, Form, Key, Mask, OptionsRequest, ResolveDependent, ResolveRequest, ResolveResponse,
+    ValidateRefusal,
 };
 
 fn map(value: Value) -> Map<String, Value> {
@@ -139,50 +140,98 @@ fn resolved_fields_never_name_a_field_the_actor_is_not_sent() {
     let request = ResolveRequest::new(map(json!({"name": "x"})), "name");
     let answer = request.answer(
         &form,
-        ["review_note"],
-        [],
-        map(json!({"review_note": null})),
+        [ResolveDependent::new("review_note").patch(Value::Null)],
     );
     assert_eq!(answer, ResolveResponse::empty());
 }
 
-#[test]
-fn a_resolve_answer_fails_closed() {
+fn dependents_form() -> Form {
     let mut note = Field::text("note");
     note.depends_on = Some(vec!["name".into(), "sku".into()]);
     let mut shown = Field::text("shown");
     shown.depends_on = Some(vec!["status".into()]);
-    shown.visible = Some(false);
-    let form = Form::new("items", "/items")
+    let mut gated = Field::text("gated");
+    gated.depends_on = Some(vec!["name".into()]);
+    Form::new("items", "/items")
         .field(Field::text("name"))
         .field(Field::text("sku").readonly_unless(false))
         .field(Field::text("status"))
         .field(Field::text("phone").masked(Mask::phone(4)))
+        .field(Field::text("unrelated"))
         .field(note)
         .field(shown)
-        .authorize(&Vec::<String>::new());
-    let patch = || map(json!({"note": null, "name": "y", "shown": null, "status": "z"}));
-    // A change the actor cannot write answers nothing, whatever the application listed.
+        .field(gated)
+        .authorize(&Vec::<String>::new())
+}
+
+#[test]
+fn a_resolve_answer_fails_closed() {
+    let form = dependents_form();
+    let all = || {
+        [
+            ResolveDependent::new("note").patch(json!("n")),
+            ResolveDependent::new("shown")
+                .display_if("status", false)
+                .patch(json!("x")),
+            ResolveDependent::new("unrelated").patch(json!("u")),
+        ]
+    };
+    // A change the actor cannot write answers nothing, whatever the handler computed.
     for changed in ["sku", "phone", "nope"] {
         let request = ResolveRequest::new(Map::new(), changed);
-        assert_eq!(
-            request.answer(&form, ["note"], ["shown"], patch()),
-            ResolveResponse::empty()
-        );
+        assert_eq!(request.answer(&form, all()), ResolveResponse::empty());
     }
-    // A readonly input does not block; only listed dependents of the change are patched.
+    // A readonly input does not block; a field that does not depend on the change never moves.
     let request = ResolveRequest::new(map(json!({"name": "n"})), "name");
-    let json = serde_json::to_value(request.answer(&form, ["note", "name", "status"], [], patch()))
-        .unwrap();
-    assert_eq!(json["values"], json!({"note": null}));
+    let json = serde_json::to_value(request.answer(&form, all())).unwrap();
+    assert_eq!(json["values"], json!({"note": "n"}));
     assert_eq!(json["fields"].as_array().unwrap().len(), 1);
-    // A displayIf dependent of the change is listed with its visibility.
+    // A displayIf dependent of the change: listed with its visibility, patched only to null,
+    // even when its dependsOn does not name the change.
     let request = ResolveRequest::new(map(json!({"status": "a"})), "status");
-    let json = serde_json::to_value(request.answer(&form, [], ["shown"], patch())).unwrap();
+    let json = serde_json::to_value(request.answer(&form, all())).unwrap();
+    assert_eq!(json["fields"][0]["name"], "shown");
     assert_eq!(json["fields"][0]["visible"], false);
     assert_eq!(json["values"], json!({"shown": null}));
+    let json = serde_json::to_value(request.answer(
+        &form,
+        [ResolveDependent::new("unrelated").display_if("status", true)],
+    ))
+    .unwrap();
+    assert!(json["fields"][0].get("visible").is_none(), "{json}");
+    // A dependent whose displayIf reads another field: only when that field is read, and
+    // sent without `visible`.
+    let request = ResolveRequest::new(map(json!({"name": "n"})), "name");
+    for (input, listed) in [("status", 1), ("phone", 0)] {
+        let json = serde_json::to_value(request.answer(
+            &form,
+            [ResolveDependent::new("gated").display_if(input, false)],
+        ))
+        .unwrap();
+        assert_eq!(json["fields"].as_array().unwrap().len(), listed, "{input}");
+        assert!(json["fields"][0].get("visible").is_none());
+    }
     assert!(ResolveRequest::reads(&form, "sku"));
     assert!(!ResolveRequest::reads(&form, "phone"));
+}
+
+#[test]
+fn an_emptied_dependency_list_is_not_sent() {
+    let mut only_hidden = Field::text("only_hidden");
+    only_hidden.depends_on = Some(vec!["secret_code".into()]);
+    only_hidden.disable_until_dependencies_set = Some(true);
+    let form = Form::new("items", "/items")
+        .field(Field::text("secret_code").can("items.internal.view"))
+        .field(only_hidden)
+        .authorize(&Vec::<String>::new());
+    let json = serde_json::to_value(&form).unwrap();
+    let field = &json["fields"][0];
+    assert_eq!(field["name"], "only_hidden");
+    assert!(field.get("dependsOn").is_none(), "{field}");
+    assert!(
+        field.get("disableUntilDependenciesSet").is_none(),
+        "{field}"
+    );
 }
 
 #[test]

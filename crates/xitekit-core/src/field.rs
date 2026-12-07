@@ -1606,6 +1606,7 @@ impl<'a> HiddenFields<'a> {
             // A list emptied here would still tell a hidden dependency from none.
             if depends_on.is_empty() && sent > 0 {
                 field.depends_on = None;
+                field.disable_until_dependencies_set = None;
             }
         }
         if let Some(rules) = &mut field.rules {

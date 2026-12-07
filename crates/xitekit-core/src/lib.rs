@@ -205,7 +205,7 @@ pub use table_data::{
 };
 
 pub use generate::{GenerateRequest, GenerateResponse, MAX_GENERATED_VALUE};
-pub use resolve::{ResolveRequest, ResolveResponse};
+pub use resolve::{ResolveDependent, ResolveRequest, ResolveResponse};
 /// The decimal type behind money, figures, stat values and number filters.
 ///
 /// Re-exported so an application names it through this crate (`xitekit_core::Decimal`) and

@@ -15,9 +15,9 @@ use crate::{Field, Form, ValidateRefusal};
 /// throttle; then, with a [`key`](Self::key), load the record through the actor's scope (`404`
 /// outside it or for an unknown or malformed key) and check the form's ability (`403`) before
 /// any rule runs. A form that cannot edit a record ignores `key` and loads nothing
-/// ([`ResolveRequest::read_ignoring_key`]). Build the form for this actor and record, resolve
-/// [`changed_field`](Self::changed_field) against [`values_for_rules`](Self::values_for_rules),
-/// and answer [`ResolveResponse::for_form`].
+/// ([`ResolveRequest::read_ignoring_key`]). Build the form for this actor and record, compute
+/// the dependents of [`changed`](Self::changed) over [`values_for_rules`](Self::values_for_rules),
+/// and answer [`answer`](Self::answer) (D103), which checks them.
 ///
 /// ```
 /// use xitekit_core::{Key, ResolveRequest, ValidateRefusal};
@@ -154,73 +154,87 @@ impl ResolveRequest {
     }
 
     /// Whether the rules may read `name` (D94 item 3, D103 item 2): a field of `form` the actor
-    /// is sent and sees unmasked (not `masked`, `sensitive` or a password input). A readonly
-    /// field is read, from the stored record. A dependent with an input this refuses keeps the
-    /// outcome the load sent.
+    /// is sent and sees unmasked (not `masked`, `sensitive` or a password input), and not
+    /// hidden by `displayIf` (`visible: false`, which feeds no other rule). A readonly field is
+    /// read, from the stored record. A dependent with an input this refuses keeps the outcome
+    /// the load sent.
     #[must_use]
     pub fn reads(form: &Form, name: &str) -> bool {
         form.fields
             .iter()
-            .any(|field| field.name == name && seen(field))
+            .any(|field| field.name == name && seen(field) && field.visible != Some(false))
     }
 
-    /// The answer of this resolve (D103), failing closed:
+    /// The answer of this resolve (D103), checked whatever the handler computed:
     ///
     /// - [`ResolveResponse::empty`] when [`changed_field`](Self::changed_field) is `None` (a
-    ///   change the actor cannot write), whatever `listed` and `values` hold;
-    /// - of `listed`, only fields whose `dependsOn` names [`changed`](Self::changed) and whose
-    ///   every other `dependsOn` input the actor [`reads`](Self::reads), never the changed field
-    ///   itself (list a `displayIf` dependent of the change by its name in `displayed`; check
-    ///   that a dependent's own `displayIf` input is [`reads`](Self::reads) before listing it);
-    /// - `values` patches only listed fields, as [`ResolveResponse::for_form`] sends them.
+    ///   change the actor cannot write);
+    /// - a dependent is listed only when it is a field of `form` sent to the actor, not the
+    ///   changed field, every `dependsOn` input other than [`changed`](Self::changed) is
+    ///   [`reads`](Self::reads), and it depends on the change: its `dependsOn` names it, or
+    ///   its declared [`display_if`](ResolveDependent::display_if) input is the change;
+    /// - a `displayIf` dependent of the change is sent with the declared visibility, and its
+    ///   patch, if any, is `null`; a dependent whose `displayIf` reads another field needs that
+    ///   field [`reads`](Self::reads) and is sent without `visible`; a dependent declared
+    ///   without `displayIf` that `form` holds hidden is not listed;
+    /// - `values` patches only listed fields the actor sees.
     ///
-    /// `displayed` names dependents whose `displayIf` reads `changed`: they are listed with the
-    /// visibility applied to `form` on every call when their `dependsOn` inputs are read too
-    /// (D103 item 2).
-    /// `form` is the form as built for this actor and record, with its `displayIf` outcome.
+    /// `form` is the form as built for this actor and record (its `displayIf` outcome is set
+    /// here from the declarations, not read from `form`).
     #[must_use]
-    pub fn answer<'n>(
+    pub fn answer(
         &self,
         form: &Form,
-        listed: impl IntoIterator<Item = &'n str>,
-        displayed: impl IntoIterator<Item = &'n str>,
-        values: Map<String, Value>,
+        dependents: impl IntoIterator<Item = ResolveDependent>,
     ) -> ResolveResponse {
         if self.changed_field(form).is_none() {
             return ResolveResponse::empty();
         }
         let changed = self.changed.as_str();
-        let inputs_read = |field: &Field| {
-            field
+        let mut form = form.clone();
+        let mut names: Vec<String> = Vec::new();
+        let mut values = Map::new();
+        for dependent in dependents {
+            let Some(index) = form
+                .fields
+                .iter()
+                .position(|field| field.name == dependent.name)
+            else {
+                continue;
+            };
+            let field = &form.fields[index];
+            let depends = field
                 .depends_on
                 .iter()
                 .flatten()
-                .all(|input| input == changed || Self::reads(form, input))
-        };
-        let depends = |field: &Field| {
-            field
+                .any(|input| input == changed);
+            let inputs_read = field
                 .depends_on
                 .iter()
                 .flatten()
-                .any(|input| input == changed)
-        };
-        let field = |name: &str| form.fields.iter().find(|field| field.name == name);
-        let mut names: Vec<&str> = listed
-            .into_iter()
-            .filter(|name| {
-                *name != changed && field(name).is_some_and(|f| depends(f) && inputs_read(f))
-            })
-            .collect();
-        for name in displayed {
-            if name != changed && !names.contains(&name) && field(name).is_some_and(inputs_read) {
-                names.push(name);
+                .all(|input| input == changed || Self::reads(&form, input));
+            if dependent.name == changed
+                || !field.is_visible()
+                || !inputs_read
+                || names.contains(&dependent.name)
+            {
+                continue;
             }
+            let (visible, value) = match &dependent.display_if {
+                Some((input, visible)) if input == changed => {
+                    (Some(*visible), dependent.value.map(|_| Value::Null))
+                }
+                Some((input, _)) if depends && Self::reads(&form, input) => (None, dependent.value),
+                None if depends && field.visible != Some(false) => (None, dependent.value),
+                _ => continue,
+            };
+            form.fields[index].visible = (visible == Some(false)).then_some(false);
+            if let Some(value) = value {
+                values.insert(dependent.name.clone(), value);
+            }
+            names.push(dependent.name);
         }
-        let values = values
-            .into_iter()
-            .filter(|(name, _)| names.contains(&name.as_str()))
-            .collect();
-        ResolveResponse::for_form(form, names, values)
+        ResolveResponse::for_form(&form, names.iter().map(String::as_str), values)
     }
 
     /// Why this body breaks `resolveRequest`, if it does.
@@ -246,6 +260,44 @@ impl<'de> Deserialize<'de> for ResolveRequest {
             Some(problem) => Err(serde::de::Error::custom(problem)),
             None => Ok(request),
         }
+    }
+}
+
+/// A dependent of a resolve's change, as the handler computed it, checked by
+/// [`ResolveRequest::answer`] (D103).
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct ResolveDependent {
+    name: String,
+    display_if: Option<(String, bool)>,
+    value: Option<Value>,
+}
+
+impl ResolveDependent {
+    /// The field `name`, moved by the change (its `dependsOn` names it).
+    #[must_use]
+    pub fn new(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            display_if: None,
+            value: None,
+        }
+    }
+
+    /// Its server-side `displayIf` reads `input` and, from the values the rules see, shows the
+    /// field (`visible`) or hides it.
+    #[must_use]
+    pub fn display_if(mut self, input: impl Into<String>, visible: bool) -> Self {
+        self.display_if = Some((input.into(), visible));
+        self
+    }
+
+    /// Patch its value (`null` clears it; a `displayIf` dependent of the change is only ever
+    /// cleared).
+    #[must_use]
+    pub fn patch(mut self, value: Value) -> Self {
+        self.value = Some(value);
+        self
     }
 }
 

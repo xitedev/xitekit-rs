@@ -14,7 +14,7 @@ use laravel::routing::Params;
 use laravel::testing::{MakesHttpRequests, TestResponse};
 use serde_json::{Map, Value};
 use xitekit_core::{
-    Field, FieldType, Form, Key, Mask, OptionsResponse, ResolveRequest, ResolveResponse,
+    Field, FieldType, Form, Key, Mask, OptionsResponse, ResolveDependent, ResolveResponse,
     SelectOption, ValidationError,
 };
 use xitekit_laravel_rust::options::{ModelOptions, ValueType};
@@ -417,40 +417,37 @@ async fn resolve(
             "a change of a field with its own `visibleWhen` is not modelled (D103)"
         );
     }
+    if adapter != Adapter::ResolvesAnything && resolve.changed_field(&form).is_none() {
+        return Ok(Json(ResolveResponse::empty()));
+    }
     let values = if adapter == Adapter::ResolvesAnything {
         resolve.values.clone()
     } else {
         resolve.values_for_rules(&form, &stored)
     };
-    let mut listed = Vec::new();
-    let mut displayed = Vec::new();
-    let mut cleared = Map::new();
+    let mut dependents = Vec::new();
     for dependent in &spec.fields {
         if dependent.name == changed || !inputs(dependent).contains(&changed) {
             continue;
         }
-        match visible_when(dependent) {
-            Some((name, shown)) if name == changed => {
-                if adapter != Adapter::NoVisibility {
-                    let visible = values.get(name).is_some_and(|value| shown.contains(value));
-                    for field in &mut form.fields {
-                        if field.name == dependent.name {
-                            field.visible = (!visible).then_some(false);
-                        }
-                    }
-                }
-                displayed.push(dependent.name.as_str());
-            }
-            Some((name, _)) if !ResolveRequest::reads(&form, name) => continue,
-            _ => listed.push(dependent.name.as_str()),
+        let mut moved = ResolveDependent::new(dependent.name.clone()).patch(Value::Null);
+        if let Some((name, shown)) = visible_when(dependent) {
+            let visible = adapter == Adapter::NoVisibility
+                || values.get(name).is_some_and(|value| shown.contains(value));
+            moved = moved.display_if(name, visible);
         }
-        cleared.insert(dependent.name.clone(), Value::Null);
+        dependents.push(moved);
     }
     if adapter == Adapter::ResolvesAnything {
-        listed.extend(displayed);
-        return Ok(Json(ResolveResponse::for_form(&form, listed, cleared)));
+        // Skips the request check: any change is treated as writable.
+        for field in &mut form.fields {
+            if field.name == changed {
+                field.readonly = None;
+                field.masked = None;
+            }
+        }
     }
-    Ok(Json(resolve.answer(&form, listed, displayed, cleared)))
+    Ok(Json(resolve.answer(&form, dependents)))
 }
 
 impl ResourceCaseBackend for Adapter {
@@ -674,12 +671,12 @@ async fn a_dependent_with_a_hidden_input_never_moves() {
             .await
             .assert_ok()
             .json();
-        let fields = body["fields"].as_array().unwrap();
-        assert_eq!(fields.len(), usize::from(listed), "{actor}: {body}");
-        assert!(
-            !body.to_string().contains("internal_code") || listed,
-            "{body}"
-        );
+        if listed {
+            assert_eq!(body["fields"][0]["name"], "review_note", "{body}");
+            assert_eq!(body["values"], serde_json::json!({"review_note": null}));
+        } else {
+            assert_eq!(body, serde_json::json!({"fields": [], "values": {}}));
+        }
     }
 }
 

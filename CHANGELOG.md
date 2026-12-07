@@ -5,14 +5,17 @@
 ### Added: spec 0.6.0-alpha.24, D103 SEC-1 resolve-scope case (XIT-208, RS-33)
 
 - Repinned to spec `0.6.0-alpha.24` (`f6ff50d`); `SPEC_VERSION` follows.
-- `ResolveRequest::answer(&form, listed, displayed, values)` (D103, fail-closed): empty for a
-  change the actor cannot write; only dependents of the change whose other `dependsOn` inputs
-  the actor reads; `displayIf` dependents with their visibility; patches only of listed fields.
-  `ResolveRequest::reads(&form, name)`.
+- `ResolveRequest::answer(&form, dependents)` with `ResolveDependent::new(name)
+  .patch(value).display_if(input, visible)` (D103): empty for a change the actor cannot
+  write; only dependents of the change (its `dependsOn`, or a declared `displayIf` input) whose
+  other inputs the actor reads; a `displayIf` dependent of the change with its visibility,
+  patched only to `null`; others without `visible`; patches only of listed fields.
+  `ResolveRequest::reads(&form, name)` (seen unmasked, not hidden by `displayIf`).
 - Fixed: `ResolveResponse::for_form` sent fields unstripped, so a dependent's `dependsOn`,
   rules or `fillFrom` could name a field the actor is not sent; it now strips them, and drops
   `fillFrom` sources hidden by `displayIf`, as the form does (D103 security note). A
-  `dependsOn` emptied by the strip is no longer sent as `[]` (load and resolve).
+  `dependsOn` emptied by the strip is no longer sent as `[]`, nor its
+  `disableUntilDependenciesSet` (load, resolve and command forms).
 - The demo's test adapter serves `POST {endpoint}/resolve` (scope, then save ability, then
   `changed_field`, `values_for_rules`, `ResolveResponse::for_form`) with the case's
   `dependsOn` and `visibleWhen` fields, and passes `access/resolve-scope`; broken adapters (no
