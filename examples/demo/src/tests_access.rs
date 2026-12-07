@@ -1279,3 +1279,184 @@ async fn a_cacheable_palette_fails_the_case() {
 async fn a_palette_reading_its_own_term_fails_the_case() {
     run_resource_case(&Adapter::OwnTerm, case("palette-scope")).await;
 }
+
+/// A copy of `access/options-scope` with the D126 steps added: `request` and the expected
+/// steps of both actors are rewritten by `edit`.
+fn d126_case(edit: impl Fn(&mut Value, &mut Value, &mut Value)) -> tempfile::TempDir {
+    let directory = tempfile::TempDir::new().expect("a case directory");
+    let source = case("options-scope");
+    for entry in std::fs::read_dir(&source).expect("the case").flatten() {
+        std::fs::copy(entry.path(), directory.path().join(entry.file_name())).expect("a copy");
+    }
+    let read = |name: &str| -> Value {
+        serde_json::from_slice(&std::fs::read(directory.path().join(name)).expect(name))
+            .expect(name)
+    };
+    let mut request = read("request.json");
+    let mut admin = read("expected.admin.protocol.json");
+    let mut manager = read("expected.manager.protocol.json");
+    edit(&mut request, &mut admin, &mut manager);
+    for (name, value) in [
+        ("request.json", &request),
+        ("expected.admin.protocol.json", &admin),
+        ("expected.manager.protocol.json", &manager),
+    ] {
+        std::fs::write(directory.path().join(name), value.to_string()).expect(name);
+    }
+    directory
+}
+
+fn push(list: &mut Value, item: Value) {
+    list["steps"].as_array_mut().expect("steps").push(item);
+}
+
+/// D126: a captured value feeds a later step, `restart` signs the same actor in again (a
+/// signed-out call would answer 401), a preflight carries no cookie and gets no CORS grant
+/// (`RequireXitekitHeader` refuses it before routing), and a multipart body is sent.
+fn d126_steps(request: &mut Value, admin: &mut Value, manager: &mut Value) {
+    request["vars"] = serde_json::json!({"field": "team_id", "first": "Nobody Item"});
+    for expected in [&mut *admin, &mut *manager] {
+        expected["steps"][0]["capture"] = serde_json::json!({"first": "/items/0/label"});
+    }
+    push(
+        request,
+        serde_json::json!({"id": "restarted", "method": "GET", "restart": true,
+            "url": "/_xk/form/items.edit/options/{{field}}?search={{first}}"}),
+    );
+    push(
+        request,
+        serde_json::json!({"id": "preflight", "method": "OPTIONS",
+            "url": "/_xk/form/items.edit/options/related_id",
+            "headers": {"Origin": "https://evil.example", "Access-Control-Request-Method": "GET"}}),
+    );
+    push(
+        request,
+        serde_json::json!({"id": "upload", "method": "POST",
+            "url": "/_xk/form/items.edit/options/related_id",
+            "multipart": {"fields": {"note": "{{first}}"},
+                "parts": [{"name": "file", "filename": "a.png", "mime": "image/png", "kind": "svg-script"}]}}),
+    );
+    for expected in [admin, manager] {
+        push(
+            expected,
+            serde_json::json!({"id": "restarted", "status": 404}),
+        );
+        push(
+            expected,
+            serde_json::json!({"id": "preflight", "status": 400,
+                "headers": {"Access-Control-Allow-Origin": null}}),
+        );
+        push(expected, serde_json::json!({"id": "upload", "status": 405}));
+    }
+}
+
+#[laravel::test]
+async fn the_runner_reads_the_d126_steps() {
+    let case = d126_case(d126_steps);
+    run_resource_case(&Adapter::Sound, case.path()).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "related: nothing to capture as first at /items/99/label")]
+async fn a_missing_capture_fails_the_case() {
+    let case = d126_case(|request, admin, manager| {
+        d126_steps(request, admin, manager);
+        for expected in [admin, manager] {
+            expected["steps"][0]["capture"] = serde_json::json!({"first": "/items/99/label"});
+        }
+    });
+    run_resource_case(&Adapter::Sound, case.path()).await;
+}
+
+/// A captured key feeds a later URL: the fallback (`999999`) reaches no record and would
+/// answer 404, the captured one is reachable and answers the options again.
+#[laravel::test]
+async fn a_captured_value_fills_a_later_step() {
+    let case = d126_case(|request, admin, manager| {
+        request["vars"] = serde_json::json!({"firstKey": "999999"});
+        push(
+            request,
+            serde_json::json!({"id": "keyed", "method": "GET",
+                "url": "/_xk/form/items.edit/options/related_id?key={{firstKey}}"}),
+        );
+        for expected in [admin, manager] {
+            expected["steps"][0]["capture"] = serde_json::json!({"firstKey": "/items/0/value"});
+            let mut keyed = expected["steps"][0].clone();
+            keyed["id"] = Value::from("keyed");
+            keyed.as_object_mut().expect("a step").remove("capture");
+            push(expected, keyed);
+        }
+    });
+    run_resource_case(&Adapter::Sound, case.path()).await;
+}
+
+/// A captured value of four or more characters is a leak value of every later answer.
+#[laravel::test]
+#[should_panic(expected = "again: leak")]
+async fn a_captured_value_in_a_later_answer_fails_the_case() {
+    let case = d126_case(|request, admin, manager| {
+        request["vars"] = serde_json::json!({"first": "Nobody Item"});
+        push(
+            request,
+            serde_json::json!({"id": "again", "method": "GET",
+                "url": "/_xk/form/items.edit/options/related_id"}),
+        );
+        for expected in [admin, manager] {
+            expected["steps"][0]["capture"] = serde_json::json!({"first": "/items/0/label"});
+            let mut again = expected["steps"][0].clone();
+            again["id"] = Value::from("again");
+            again.as_object_mut().expect("a step").remove("capture");
+            push(expected, again);
+        }
+    });
+    run_resource_case(&Adapter::Sound, case.path()).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "upload: {{first}} is no page link outside /_xk/")]
+async fn a_whole_url_placeholder_into_xk_fails_the_case() {
+    let case = d126_case(|request, admin, manager| {
+        d126_steps(request, admin, manager);
+        request["steps"][5]["url"] = Value::from("{{first}}");
+        request["vars"]["first"] = Value::from("/_xk/form/items.edit/options/related_id");
+        for expected in [admin, manager] {
+            expected["steps"][0]
+                .as_object_mut()
+                .expect("a step")
+                .remove("capture");
+        }
+    });
+    run_resource_case(&Adapter::Sound, case.path()).await;
+}
+
+/// [`Adapter::Sound`] that signs each actor in only once: a restart then leaves a guest.
+struct SignsInOnce(std::cell::RefCell<std::collections::BTreeSet<String>>);
+
+impl ResourceCaseBackend for SignsInOnce {
+    async fn application(&self, case: &ResourceCase) -> Application {
+        Adapter::Sound.application(case).await
+    }
+
+    async fn sign_in(
+        &self,
+        app: &Application,
+        case: &ResourceCase,
+        actor: &CaseActor,
+    ) -> Vec<TestResponse> {
+        if !self.0.borrow_mut().insert(actor.name_in_case.clone()) {
+            return Vec::new();
+        }
+        Adapter::Sound.sign_in(app, case, actor).await
+    }
+
+    fn validate(&self, schema: &str, body: &Value) -> Result<(), String> {
+        Adapter::Sound.validate(schema, body)
+    }
+}
+
+#[laravel::test]
+#[should_panic(expected = "restarted: status 401, expected 404")]
+async fn a_restart_drops_the_session_and_needs_a_new_sign_in() {
+    let case = d126_case(d126_steps);
+    run_resource_case(&SignsInOnce(std::cell::RefCell::default()), case.path()).await;
+}

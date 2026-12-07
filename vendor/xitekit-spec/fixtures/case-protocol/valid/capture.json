@@ -1,0 +1,42 @@
+{
+  "steps": [
+    {
+      "body": {
+        "token": "placeholder-token-000000000000"
+      },
+      "capture": {
+        "token": "/token"
+      },
+      "id": "upload",
+      "ignore": [
+        "/token"
+      ],
+      "schema": "upload.schema.json",
+      "status": 201
+    },
+    {
+      "capture": {
+        "handle": "header:X-Example-Handle"
+      },
+      "id": "links",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "id": "preflight",
+      "status": 405
+    },
+    {
+      "id": "guest",
+      "status": 401
+    },
+    {
+      "id": "big",
+      "status": 413
+    },
+    {
+      "id": "type",
+      "status": 415
+    }
+  ]
+}

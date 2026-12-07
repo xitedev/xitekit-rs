@@ -1,0 +1,12 @@
+{
+  "steps": [
+    {
+      "id": "open",
+      "method": "GET",
+      "url": "{{mediaUrl}}"
+    }
+  ],
+  "vars": {
+    "mediaUrl": "/media/0/never-issued"
+  }
+}

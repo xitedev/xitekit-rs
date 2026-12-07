@@ -1,0 +1,13 @@
+{
+  "steps": [
+    {
+      "body": {},
+      "headers": {
+        "Origin": "https://other.example"
+      },
+      "id": "a",
+      "method": "OPTIONS",
+      "url": "/_xk/x"
+    }
+  ]
+}

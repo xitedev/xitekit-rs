@@ -1,0 +1,11 @@
+{
+  "steps": [
+    {
+      "capture": {
+        "token": "token"
+      },
+      "id": "a",
+      "status": 200
+    }
+  ]
+}

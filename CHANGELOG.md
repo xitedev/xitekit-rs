@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+### Spec 0.7.0-alpha.11, D126 case DSL in the runners (XIT-263)
+
+- Repinned to spec `0.7.0-alpha.11` (`943834f`); `SPEC_VERSION` follows.
+- `run_auth_case` and `run_resource_case` read the D126 steps: `vars` and `{{name}}`
+  placeholders (one pass; `encodeURIComponent` in URLs; a whole-URL placeholder must be a page
+  link outside `/_xk/`; a whole-string body placeholder keeps the captured JSON type),
+  `capture` on expected steps (body pointer or `header:<Name>`; captured values of 4+
+  characters are leak values of later answers), `multipart` bodies with the synthetic files,
+  `OPTIONS` preflights (exact headers, no body, no cookie), and in resource cases `restart`
+  dropping every cookie and (outside guest cases) calling `ResourceCaseBackend::sign_in`
+  again. Statuses 401, 405, 413 and 415 are accepted, with an empty body or exactly
+  `{message}` (as `400`, `403` and `404`).
+  Nothing changes for applications; a case file with a literal `{{` that is no declared
+  placeholder now fails instead of being sent as text.
+
 ### Fixed: the first visit kept no `<title>` (XIT-267)
 
 - `DocumentHead` drops `data-inertia` from the root `<title>` it rewrites (any case, quoted,

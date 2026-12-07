@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.10/schema/case-request.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.11/schema/case-request.schema.json",
   "title": "CaseRequest",
   "description": "`request.json` of a scenario case: HTTP steps run in order, in one session, for each actor. Bodies are client input and may be deliberately malformed or forged; they are not validated against the protocol schemas.",
   "type": "object",
@@ -13,6 +13,21 @@
       "minItems": 1,
       "items": {
         "$ref": "#/$defs/step"
+      }
+    },
+    "vars": {
+      "description": "D126: fallback values of the placeholders `{{name}}` that steps use. A placeholder takes the value the same actor captured earlier (`case-protocol` step `capture`), else this fallback (a value that was never issued, so a refused step stays testable). Every placeholder a step uses and every captured name is declared here (`check:cases`). Substitution is one pass: inserted text is not scanned again.",
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z][a-zA-Z0-9]*$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "maxLength": 2048,
+        "pattern": "^[\\x20-\\x7E]*$",
+        "not": {
+          "pattern": "\\{\\{"
+        }
       }
     }
   },
@@ -36,16 +51,17 @@
             "GET",
             "POST",
             "PUT",
-            "DELETE"
+            "DELETE",
+            "OPTIONS"
           ]
         },
         "url": {
-          "description": "Path and query. Brackets in Spatie-style keys are written literally for readability; clients may percent-encode them.",
+          "description": "Path and query. Brackets in Spatie-style keys are written literally for readability; clients may percent-encode them. D126: may hold placeholders `{{name}}` (`vars`), inserted as `encodeURIComponent(value)`; or be exactly one placeholder, inserted raw, whose value must be a `localHref` outside `/_xk/` (a captured page or media link), else the step fails. Default headers are chosen from the substituted URL.",
           "type": "string",
-          "pattern": "^/[^\\s#]*$"
+          "pattern": "^(/[^\\s#]*|\\{\\{[a-z][a-zA-Z0-9]*\\}\\})$"
         },
         "headers": {
-          "description": "Request headers, by name (compared case-insensitively). Without `headers`, a runner sends the session cookie plus, on a step whose `url` is under `/_xk/` (a plain-JSON call), `Accept: application/json` and `X-Xitekit: 1` (D24); on a page URL a runner MUST send a `GET` of the case's `table.url` as the plain-JSON table data call (`Accept: application/json`, `X-Xitekit: 1`; an in-process runner gives it the plain-JSON class) and a `GET` of any other page URL (`dashboard.url`) as an Inertia visit (`X-Inertia: true`, `X-Inertia-Version`), never as a bare document request (D48). With `headers`, the runner sends exactly these (plus the session cookie, and `X-Inertia-Version` with the backend's current asset version on an Inertia `GET`, D30; for a backend without a versioned build the version is `\"\"`, and an absent header is a match, D53): Inertia visits set `X-Inertia: true` (and never get `X-Xitekit` added), and a step under `/_xk/` that sets headers without `X-Xitekit: 1` tests the rejection and expects 400 (`check:cases` enforces this). A server classifies a request as an Inertia visit (`X-Inertia: true`), else a plain-JSON client (`X-Xitekit: 1`), else a document request (D48); an Inertia visit of the table page sets `X-Inertia: true`.",
+          "description": "Request headers, by name (compared case-insensitively). Without `headers`, a runner sends the session cookie plus, on a step whose `url` is under `/_xk/` (a plain-JSON call), `Accept: application/json` and `X-Xitekit: 1` (D24); on a page URL a runner MUST send a `GET` of the case's `table.url` as the plain-JSON table data call (`Accept: application/json`, `X-Xitekit: 1`; an in-process runner gives it the plain-JSON class) and a `GET` of any other page URL (`dashboard.url`) as an Inertia visit (`X-Inertia: true`, `X-Inertia-Version`), never as a bare document request (D48). With `headers`, the runner sends exactly these (plus the session cookie, and `X-Inertia-Version` with the backend's current asset version on an Inertia `GET`, D30; for a backend without a versioned build the version is `\"\"`, and an absent header is a match, D53): Inertia visits set `X-Inertia: true` (and never get `X-Xitekit` added), and a step under `/_xk/` that sets headers without `X-Xitekit: 1` tests the rejection and expects 400 (`check:cases` enforces this). A server classifies a request as an Inertia visit (`X-Inertia: true`), else a plain-JSON client (`X-Xitekit: 1`), else a document request (D48); an Inertia visit of the table page sets `X-Inertia: true`. D126: an `OPTIONS` step sends exactly its `headers` (which it must have, with `Origin`) and no cookie and no default header. The runner always adds the body's `Content-Type` (`application/json`, or `multipart/form-data` with its boundary) and the session's CSRF token. Header values may hold placeholders `{{name}}` (`vars`), such as `X-Xitekit-Parent: {{handle}}`; a preflight is an `OPTIONS` step with `Origin` and `Access-Control-Request-Method` headers.",
           "type": "object",
           "propertyNames": {
             "type": "string",
@@ -56,7 +72,9 @@
             "pattern": "^[\\x20-\\x7E]*$"
           }
         },
-        "body": {},
+        "body": {
+          "description": "Request body, sent as JSON. D126: string values may hold placeholders `{{name}}` (`vars`); a string that is exactly one placeholder takes the captured value with its JSON type (a key captured as a number is sent as a number). Not with `multipart`; an `OPTIONS` step has no body."
+        },
         "at": {
           "description": "Seconds after the case `clock` at which the step runs; the server clock stands still in between. Never smaller than the previous step's `at`; absent means the previous step's time (0 on the first step).",
           "type": "integer",
@@ -64,7 +82,7 @@
           "maximum": 604800
         },
         "restart": {
-          "description": "Before this step the runner ends the browser session: it drops every cookie without `Expires` or `Max-Age` and keeps the persistent ones (a remember-me or remember-device cookie). Tests that no persistent cookie signs an actor in who never passed the second factor (D76 item 2).",
+          "description": "Before this step the runner ends the browser session: it drops every cookie without `Expires` or `Max-Age` and keeps the persistent ones (a remember-me or remember-device cookie). Tests that no persistent cookie signs an actor in who never passed the second factor (D76 item 2). D126: outside `subject: \"auth\"` the runner drops every cookie (persistent ones too), leaves the old server session alive (not logged out), and signs the same actor in again through its test adapter, so the next steps run in a new login session of the same actor (tests binding to the login session: upload tokens, handles, cursors). Captured values survive a restart.",
           "const": true
         },
         "factor": {
@@ -125,9 +143,132 @@
           "description": "D106, `subject: \"auth\"` cases only: this step is the unknown-account twin of the earlier step named here, a `POST` submit of `auth.login`, `auth.forgot`, `auth.register` (D107) or `auth.reset` or the Inertia visit that follows one. A twin submit has the same method, URL and headers and a body that differs only in `values.email`; a twin visit opens the same redirect. Both run in the same guest session, which the runner keeps (cookies, CSRF token); the test adapter lifts the D26 submit limits for the case (not a per-account resend limit, which must answer like a success), and a run whose limits cannot be lifted fails. Besides comparing each answer with its expected step, the runner compares the two actual answers with each other after replacing, in the unknown twin's answer, every string exactly equal to its email (for a visit, the email of the submit before it) by the known email, case-sensitively: for submits the status, `Location` and whole body; for visits the status, `component`, `url`, `props.errors`, `props.schema` and `props.xk.notify` without toast `id`s. On pair visits it also checks that `props.errors` is exactly `{email: <catalog text>}` after a login or reset pair and `props.xk.notify` exactly one `success` toast with the `auth.forgot.sent` text after a forgot pair (`auth.register.sent` after an accepted sign-up pair; `{password: <catalog text>}` errors after a refused one). `Set-Cookie` and other headers are not compared. Any difference is an account-enumeration failure.",
           "type": "string",
           "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "multipart": {
+          "title": "CaseMultipart",
+          "description": "D126: a `multipart/form-data` body instead of `body`: text `fields` and synthetic file `parts`, in this order. The runner builds each file from `kind` (`docs/fixtures.md`, \"Placeholders, multipart and preflight steps\") and pads it to `size` bytes when given; the part's declared `mime` and `filename` are sent as written (they may lie, to test content sniffing). A part without `mime` has no part `Content-Type`. Text fields are UTF-8.",
+          "type": "object",
+          "required": [
+            "parts"
+          ],
+          "properties": {
+            "fields": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[a-z][a-zA-Z0-9_]*$"
+              },
+              "additionalProperties": {
+                "type": "string",
+                "maxLength": 2048
+              }
+            },
+            "parts": {
+              "type": "array",
+              "maxItems": 5,
+              "items": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "filename",
+                  "kind"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-zA-Z0-9_]*$"
+                  },
+                  "filename": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255,
+                    "pattern": "^[\\x20-\\x21\\x23-\\x5B\\x5D-\\x7E]*$"
+                  },
+                  "mime": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9.+-]+/[a-z0-9.+-]+$"
+                  },
+                  "kind": {
+                    "enum": [
+                      "text",
+                      "png",
+                      "svg-script",
+                      "html"
+                    ]
+                  },
+                  "size": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 104857600
+                  }
+                },
+                "additionalProperties": false
+              },
+              "minItems": 1
+            }
+          },
+          "additionalProperties": false
         }
       },
-      "additionalProperties": false
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "description": "D126: `multipart` replaces `body`.",
+          "not": {
+            "type": "object",
+            "required": [
+              "body",
+              "multipart"
+            ]
+          }
+        },
+        {
+          "description": "D126: an `OPTIONS` step has no body and carries `headers` with `Origin`.",
+          "if": {
+            "type": "object",
+            "properties": {
+              "method": {
+                "const": "OPTIONS"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "headers"
+            ],
+            "properties": {
+              "headers": {
+                "type": "object",
+                "minProperties": 1,
+                "not": {
+                  "propertyNames": {
+                    "not": {
+                      "pattern": "^[Oo][Rr][Ii][Gg][Ii][Nn]$"
+                    }
+                  }
+                }
+              }
+            },
+            "not": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "required": [
+                    "body"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "multipart"
+                  ]
+                }
+              ]
+            },
+            "type": "object"
+          }
+        }
+      ]
     }
   }
 }

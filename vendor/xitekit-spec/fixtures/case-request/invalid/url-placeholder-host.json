@@ -1,0 +1,12 @@
+{
+  "steps": [
+    {
+      "id": "a",
+      "method": "GET",
+      "url": "https://{{u}}"
+    }
+  ],
+  "vars": {
+    "u": "/x"
+  }
+}

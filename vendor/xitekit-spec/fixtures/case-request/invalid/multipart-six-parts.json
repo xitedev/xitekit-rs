@@ -1,0 +1,37 @@
+{
+  "steps": [
+    {
+      "id": "a",
+      "method": "POST",
+      "multipart": {
+        "parts": [
+          {
+            "kind": "text",
+            "name": "p0"
+          },
+          {
+            "kind": "text",
+            "name": "p1"
+          },
+          {
+            "kind": "text",
+            "name": "p2"
+          },
+          {
+            "kind": "text",
+            "name": "p3"
+          },
+          {
+            "kind": "text",
+            "name": "p4"
+          },
+          {
+            "kind": "text",
+            "name": "p5"
+          }
+        ]
+      },
+      "url": "/_xk/x/upload/f"
+    }
+  ]
+}

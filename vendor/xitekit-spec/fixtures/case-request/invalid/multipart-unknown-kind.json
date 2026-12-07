@@ -1,0 +1,17 @@
+{
+  "steps": [
+    {
+      "id": "a",
+      "method": "POST",
+      "multipart": {
+        "parts": [
+          {
+            "kind": "exe",
+            "name": "file"
+          }
+        ]
+      },
+      "url": "/_xk/x/upload/f"
+    }
+  ]
+}

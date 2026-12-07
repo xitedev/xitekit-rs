@@ -1,0 +1,13 @@
+{
+  "steps": [
+    {
+      "headers": {
+        "Access-Control-Request-Method": "POST",
+        "Origin": "https://other.example"
+      },
+      "id": "preflight",
+      "method": "OPTIONS",
+      "url": "/_xk/form/admin.items"
+    }
+  ]
+}

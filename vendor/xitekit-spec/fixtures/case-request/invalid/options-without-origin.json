@@ -1,0 +1,9 @@
+{
+  "steps": [
+    {
+      "id": "a",
+      "method": "OPTIONS",
+      "url": "/_xk/x"
+    }
+  ]
+}

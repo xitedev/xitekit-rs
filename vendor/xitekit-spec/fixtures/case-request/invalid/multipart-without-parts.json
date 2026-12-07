@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "id": "a",
+      "method": "POST",
+      "multipart": {
+        "fields": {
+          "note": "x"
+        }
+      },
+      "url": "/_xk/x/upload/f"
+    }
+  ]
+}

@@ -72,9 +72,22 @@
 //! values on their `steps`. Leak values are matched as text (also decoded from JSON, HTML and
 //! percent encoding); the spec linter's extra digits-only match of reformatted numbers is not
 //! ported yet.
+//!
+//! The D126 steps work in both runners: `vars` and `{{name}}` placeholders (one pass per
+//! actor; percent-encoded in a URL; a whole-URL placeholder must be a page link outside
+//! `/_xk/`; a whole-string body placeholder keeps the captured JSON type), `capture` on an
+//! expected step (a body pointer to a string or safe integer, or exactly one `header:<Name>`;
+//! captured values of 4 or more characters are leak values of the actor's later answers),
+//! `multipart` bodies with the synthetic files of `docs/fixtures.md`, and `OPTIONS` steps that
+//! send exactly their headers without body or cookie. In a resource case `restart` drops every
+//! cookie and, unless the case is a guest one, signs the actor in again
+//! ([`ResourceCaseBackend::sign_in`]); the old session is left alive. Divergences from the
+//! schema text: captured values under 4 characters are not leak values (a small key would
+//! match any answer, as with submitted secrets), and an empty string or a float is no capture.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 
 use laravel::Application;
 use laravel::testing::{MakesHttpRequests, TestRequest, TestResponse};
@@ -611,6 +624,18 @@ fn build(app: &Application, step: &Value, jar: &Jar) -> TestRequest {
         "PUT" => app.put(url),
         "PATCH" => app.patch(url),
         "DELETE" => app.delete(url),
+        // D126: a preflight sends exactly its headers, without body or cookie.
+        "OPTIONS" => {
+            assert!(
+                step.get("body").is_none() && step.get("multipart").is_none(),
+                "an OPTIONS step sends no body"
+            );
+            let mut request = app.request(laravel::http::Method::OPTIONS, url);
+            for (name, value) in step["headers"].as_object().into_iter().flatten() {
+                request = request.header(name, value.as_str().unwrap_or_default());
+            }
+            return request;
+        }
         other => panic!("step method {other}"),
     };
     match step.get("headers").and_then(Value::as_object) {
@@ -638,11 +663,102 @@ fn build(app: &Application, step: &Value, jar: &Jar) -> TestRequest {
         request = request
             .header("Content-Type", "application/json")
             .body(serde_json::to_vec(body).expect("a JSON body"));
+    } else if let Some(multipart) = step.get("multipart") {
+        let (content_type, body) = multipart_body(multipart);
+        request = request.header("Content-Type", content_type).body(body);
     }
     if let Some(cookies) = jar.header() {
         request = request.header("Cookie", cookies);
     }
     request
+}
+
+/// The boundary of every multipart body the runner builds: it never occurs in a synthetic part.
+const BOUNDARY: &str = "xitekit-case-boundary-7f3a9c";
+
+/// The 70-byte 1×1 PNG of `docs/fixtures.md` (D126).
+const SYNTHETIC_PNG: &[u8] = &[
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+    0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4,
+    0x89, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x44, 0x41, 0x54, 0x78, 0xda, 0x63, 0x64, 0x60, 0xf8, 0x5f,
+    0x0f, 0x00, 0x02, 0x87, 0x01, 0x80, 0xeb, 0x47, 0xba, 0x92, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45,
+    0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+];
+
+/// A synthetic file of `docs/fixtures.md` (D126): `text` repeats to `size`, the others are
+/// padded (zero bytes after the PNG, spaces after the markup) or cut to `size`.
+fn synthetic_file(kind: &str, size: Option<usize>) -> Vec<u8> {
+    let (mut bytes, pad): (Vec<u8>, u8) = match kind {
+        "text" => (b"xitekit synthetic file\n".to_vec(), 0),
+        "png" => (SYNTHETIC_PNG.to_vec(), 0),
+        "svg-script" => (
+            b"<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>\n".to_vec(),
+            b' ',
+        ),
+        "html" => (b"<!doctype html><script>alert(1)</script>\n".to_vec(), b' '),
+        other => panic!("multipart kind `{other}`"),
+    };
+    let Some(size) = size else {
+        return bytes;
+    };
+    if kind == "text" {
+        let unit = bytes.clone();
+        while bytes.len() < size {
+            bytes.extend_from_slice(&unit);
+        }
+    }
+    bytes.resize(size, pad);
+    bytes
+}
+
+/// A `multipart/form-data` body of a step (D126): text `fields`, then the synthetic `parts`
+/// with their declared `filename` and `mime` as written.
+fn multipart_body(multipart: &Value) -> (String, Vec<u8>) {
+    let mut body = Vec::new();
+    let framed = |text: &str| {
+        assert!(
+            !text.contains(BOUNDARY) && !text.contains(['"', '\r', '\n']),
+            "a multipart name or value breaks the framing: {text}"
+        );
+    };
+    for (name, value) in multipart["fields"].as_object().into_iter().flatten() {
+        framed(name);
+        assert!(
+            !value.as_str().unwrap_or_default().contains(BOUNDARY),
+            "a multipart field holds the boundary"
+        );
+        body.extend_from_slice(
+            format!(
+                "--{BOUNDARY}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{}\r\n",
+                value.as_str().expect("a text multipart field")
+            )
+            .as_bytes(),
+        );
+    }
+    for part in multipart["parts"].as_array().into_iter().flatten() {
+        let name = part["name"].as_str().expect("a part name");
+        let filename = part["filename"].as_str().expect("a part filename");
+        framed(name);
+        framed(filename);
+        let size = part["size"]
+            .as_u64()
+            .map(|size| usize::try_from(size).expect("a part size"));
+        let mut head = format!(
+            "--{BOUNDARY}\r\nContent-Disposition: form-data; name=\"{name}\"; filename=\"{filename}\"\r\n"
+        );
+        if let Some(mime) = part["mime"].as_str() {
+            head.push_str(&format!("Content-Type: {mime}\r\n"));
+        }
+        head.push_str("\r\n");
+        body.extend_from_slice(head.as_bytes());
+        body.extend_from_slice(&synthetic_file(
+            part["kind"].as_str().expect("a part kind"),
+            size,
+        ));
+        body.extend_from_slice(b"\r\n");
+    }
+    body.extend_from_slice(format!("--{BOUNDARY}--\r\n").as_bytes());
+    (format!("multipart/form-data; boundary={BOUNDARY}"), body)
 }
 
 /// `Location` without the backend's own `origin` (`http://localhost/login` is `/login`).
@@ -654,7 +770,8 @@ fn same_origin_path<'a>(origin: Option<&str>, location: &'a str) -> &'a str {
 }
 
 /// The body rules of a step without `body` (`docs/fixtures.md`): a redirect has none; a 400,
-/// 403 or 404 has none or exactly `{message}`; a 429 has exactly `{message}`.
+/// 403 or 404 (and the D126 statuses 401, 405, 413, 415) has none or exactly `{message}`; a
+/// 429 has exactly `{message}`.
 fn bare_body_problem(id: &str, status: u16, text: &str) -> Option<String> {
     let message_only = || {
         serde_json::from_str::<Value>(text).is_ok_and(|body| {
@@ -665,7 +782,7 @@ fn bare_body_problem(id: &str, status: u16, text: &str) -> Option<String> {
     };
     let fine = match status {
         301..=303 | 307 | 308 | 204 => text.is_empty(),
-        400 | 403 | 404 => text.is_empty() || message_only(),
+        400 | 401 | 403 | 404 | 405 | 413 | 415 => text.is_empty() || message_only(),
         429 => message_only(),
         _ => true,
     };
@@ -708,7 +825,7 @@ fn check_step(
         assert!(
             [
                 "id", "status", "location", "headers", "schema", "body", "bodyFile", "ignore",
-                "has"
+                "has", "capture"
             ]
             .contains(&key.as_str()),
             "{id}: the runner does not support `{key}`"
@@ -942,6 +1059,7 @@ async fn run_actor(backend: &impl CaseBackend, case: &AuthCase, actor: &CaseActo
         steps: &case.steps,
         expected: &expected,
         clock,
+        restart: Restart::KeepPersistent,
     };
     let mut problems = replay.run(&app, actor, jar).await;
     let effects = read(
@@ -1075,6 +1193,251 @@ async fn tables_problems(
     problems
 }
 
+/// D126 item 4: signs the same actor in again after a `restart` outside `auth` cases.
+type SignInAgain<'a> = &'a dyn Fn() -> Pin<Box<dyn Future<Output = Vec<TestResponse>> + 'a>>;
+
+/// D126 placeholders of one actor: the case's fallbacks (`vars`) and the values the actor's
+/// earlier answers issued (`capture`).
+struct Placeholders {
+    case_id: String,
+    vars: BTreeMap<String, String>,
+    captured: BTreeMap<String, Value>,
+}
+
+/// How a captured or fallback value reads as text: a string as it is, a number in decimal.
+fn value_text(value: &Value) -> String {
+    match value {
+        Value::String(text) => text.clone(),
+        other => other.to_string(),
+    }
+}
+
+impl Placeholders {
+    fn new(case_id: &str, request: &Value) -> Self {
+        let vars = request["vars"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .map(|(name, value)| {
+                let value = value
+                    .as_str()
+                    .unwrap_or_else(|| panic!("{case_id}: vars.{name} is not a string"));
+                (name.clone(), value.to_owned())
+            })
+            .collect();
+        Self {
+            case_id: case_id.to_owned(),
+            vars,
+            captured: BTreeMap::new(),
+        }
+    }
+
+    /// The value of `name`: the captured one, else the fallback.
+    fn value(&self, name: &str) -> Value {
+        if let Some(value) = self.captured.get(name) {
+            return value.clone();
+        }
+        let fallback = self.vars.get(name).unwrap_or_else(|| {
+            panic!(
+                "{}: placeholder {{{{{name}}}}} is not in vars",
+                self.case_id
+            )
+        });
+        Value::String(fallback.clone())
+    }
+
+    /// The name of a string that is exactly one placeholder.
+    fn whole(text: &str) -> Option<&str> {
+        let name = text.strip_prefix("{{")?.strip_suffix("}}")?;
+        is_var_name(name).then_some(name)
+    }
+
+    /// `template` with every placeholder replaced by `insert(value)`, in one pass: inserted
+    /// text is never scanned again.
+    fn fill(&self, template: &str, insert: impl Fn(&Value) -> String) -> String {
+        let mut out = String::with_capacity(template.len());
+        let mut rest = template;
+        while let Some(start) = rest.find("{{") {
+            out.push_str(&rest[..start]);
+            let after = &rest[start + 2..];
+            let end = after
+                .find("}}")
+                .unwrap_or_else(|| panic!("{}: a `{{{{` without `}}}}`", self.case_id));
+            let name = &after[..end];
+            assert!(
+                is_var_name(name),
+                "{}: malformed placeholder `{{{{{name}}}}}`",
+                self.case_id
+            );
+            out.push_str(&insert(&self.value(name)));
+            rest = &after[end + 2..];
+        }
+        out.push_str(rest);
+        out
+    }
+
+    fn body(&self, value: &Value) -> Value {
+        match value {
+            Value::String(text) => match Self::whole(text) {
+                Some(name) => self.value(name),
+                None => Value::String(self.fill(text, value_text)),
+            },
+            Value::Array(items) => Value::Array(items.iter().map(|item| self.body(item)).collect()),
+            Value::Object(map) => Value::Object(
+                map.iter()
+                    .map(|(key, item)| (key.clone(), self.body(item)))
+                    .collect(),
+            ),
+            other => other.clone(),
+        }
+    }
+
+    /// The step with its placeholders filled (D126 item 1), or why it cannot be sent.
+    fn step(&self, step: &Value) -> Result<Value, String> {
+        let id = step["id"].as_str().unwrap_or_default();
+        let mut step = step.clone();
+        let url = step["url"].as_str().unwrap_or_default().to_owned();
+        let url = match Self::whole(&url) {
+            Some(name) => {
+                let value = value_text(&self.value(name));
+                let local = xitekit_core::check_local_href(&value).is_ok();
+                // The prefix test reads the path as a server decodes it (`/%5Fxk/` is `/_xk/`).
+                let path = value.split(['?', '#']).next().unwrap_or_default();
+                let decoded = percent_decoded(path);
+                if !local || decoded.starts_with("/_xk/") || decoded == "/_xk" {
+                    return Err(format!(
+                        "{id}: {{{{{name}}}}} is no page link outside /_xk/: {value}"
+                    ));
+                }
+                // The fragment never reaches the server.
+                value.split('#').next().unwrap_or_default().to_owned()
+            }
+            None => self.fill(&url, |value| {
+                xitekit_core::encode_uri_component(&value_text(value))
+            }),
+        };
+        step["url"] = Value::String(url);
+        if let Some(headers) = step.get_mut("headers").and_then(Value::as_object_mut) {
+            for (name, value) in headers.iter_mut() {
+                let filled = self.fill(value.as_str().unwrap_or_default(), value_text);
+                if !filled.bytes().all(|byte| (0x20..=0x7e).contains(&byte)) {
+                    return Err(format!("{id}: header {name} is not visible ASCII"));
+                }
+                *value = Value::String(filled);
+            }
+        }
+        if let Some(body) = step.get("body") {
+            step["body"] = self.body(body);
+        }
+        if let Some(fields) = step
+            .pointer_mut("/multipart/fields")
+            .and_then(Value::as_object_mut)
+        {
+            for (name, value) in fields.iter_mut() {
+                let text = value.as_str().unwrap_or_else(|| {
+                    panic!(
+                        "{}: {id}: multipart field {name} is not a string",
+                        self.case_id
+                    )
+                });
+                *value = Value::String(self.fill(text, value_text));
+            }
+        }
+        Ok(step)
+    }
+
+    /// Keep what `expected.capture` names from `response` (D126): a body pointer to a string or
+    /// a safe integer, or exactly one `header:<Name>`. The captured values, or why not.
+    fn capture(
+        &mut self,
+        id: &str,
+        expected: &Value,
+        response: &TestResponse,
+    ) -> Result<Vec<Value>, String> {
+        let Some(capture) = expected.get("capture").and_then(Value::as_object) else {
+            return Ok(Vec::new());
+        };
+        let body = serde_json::from_str::<Value>(&response.text()).ok();
+        let mut kept = Vec::new();
+        for (name, from) in capture {
+            assert!(
+                self.vars.contains_key(name),
+                "{}: captured {name} is not in vars",
+                self.case_id
+            );
+            let from = from.as_str().unwrap_or_default();
+            let headers: Vec<Option<&str>> = from
+                .strip_prefix("header:")
+                .map(|header| {
+                    response
+                        .headers()
+                        .get_all(header)
+                        .iter()
+                        .map(|value| value.to_str().ok())
+                        .collect()
+                })
+                .unwrap_or_default();
+            let Some(value) = captured_value(from, body.as_ref(), &headers) else {
+                return Err(format!("{id}: nothing to capture as {name} at {from}"));
+            };
+            self.captured.insert(name.clone(), value.clone());
+            kept.push(value);
+        }
+        Ok(kept)
+    }
+}
+
+/// `text` with every `%XX` escape decoded (bytes read as Latin-1: enough for a prefix test).
+fn percent_decoded(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = String::with_capacity(text.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        let escape = (bytes[index] == b'%')
+            .then(|| text.get(index + 1..index + 3))
+            .flatten()
+            .and_then(|hex| u8::from_str_radix(hex, 16).ok());
+        match escape {
+            Some(byte) => {
+                out.push(char::from(byte));
+                index += 3;
+            }
+            None => {
+                out.push(char::from(bytes[index]));
+                index += 1;
+            }
+        }
+    }
+    out
+}
+
+/// What `from` (a body pointer, or `header:<Name>` with that header's values) captures: a
+/// non-empty string or a safe integer from the body, the one value of exactly one header.
+fn captured_value(from: &str, body: Option<&Value>, headers: &[Option<&str>]) -> Option<Value> {
+    let value = if from.starts_with("header:") {
+        match headers {
+            [Some(value)] => Value::String((*value).to_owned()),
+            _ => return None,
+        }
+    } else {
+        body?.pointer(from)?.clone()
+    };
+    let fits = match &value {
+        Value::String(text) => !text.is_empty(),
+        Value::Number(number) => number
+            .as_i64()
+            .is_some_and(|int| int.unsigned_abs() <= 9_007_199_254_740_991),
+        _ => false,
+    };
+    fits.then_some(value)
+}
+
+fn is_var_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    chars.next().is_some_and(|first| first.is_ascii_lowercase())
+        && chars.all(|c| c.is_ascii_alphanumeric())
+}
+
 /// One actor's run of a case's steps against a started application.
 struct Replay<'a> {
     checks: &'a dyn Checks,
@@ -1084,6 +1447,18 @@ struct Replay<'a> {
     steps: &'a [Value],
     expected: &'a [Value],
     clock: Timestamp,
+    /// What `restart` does (D126).
+    restart: Restart<'a>,
+}
+
+/// What a `restart` step does to the actor's cookies (D126).
+enum Restart<'a> {
+    /// `auth` cases: the browser restarts and keeps its persistent cookies (D76).
+    KeepPersistent,
+    /// Guest resource cases: every cookie goes.
+    DropAll,
+    /// Signed-in resource cases: every cookie goes and the actor signs in again.
+    SignInAgain(SignInAgain<'a>),
 }
 
 /// A refused inbox read: status, `Content-Type` and body.
@@ -1458,13 +1833,18 @@ impl Replay<'_> {
         let mut answers: BTreeMap<String, Answer> = BTreeMap::new();
         let mut previous: Option<&Value> = None;
         let mut last_named: Option<String> = None;
-        for step in self.steps {
-            let id = step["id"].as_str().unwrap_or_default();
+        let mut placeholders =
+            Placeholders::new(self.case_id, &read(&self.dir.join("request.json")));
+        // D126: values the actor's answers issued are leak values of its later answers. Short
+        // ones (a small key) are left out, as for submitted secrets: they match any answer.
+        let mut captured_leaks: Vec<String> = Vec::new();
+        for declared in self.steps {
+            let id = declared["id"].as_str().unwrap_or_default();
             let Some(expected) = self.expected.iter().find(|expected| expected["id"] == id) else {
                 problems.push(format!("{id}: no expected answer"));
                 continue;
             };
-            if let Some(at) = step["at"].as_i64() {
+            if let Some(at) = declared["at"].as_i64() {
                 assert!(at >= last_at, "{}: {id} goes back in time", self.case_id);
                 last_at = at;
                 let time = self
@@ -1473,15 +1853,58 @@ impl Replay<'_> {
                     .expect("a step time");
                 app.travel_to(time);
             }
-            if step["restart"] == true {
-                jar.restart();
+            if declared["restart"] == true {
+                match &self.restart {
+                    Restart::SignInAgain(sign_in) => {
+                        jar = Jar::default();
+                        for response in sign_in().await {
+                            jar.take(&response);
+                        }
+                        let now = self
+                            .clock
+                            .checked_add(laravel::time::SignedDuration::from_secs(last_at))
+                            .expect("a step time");
+                        app.travel_to(now);
+                    }
+                    Restart::DropAll => jar = Jar::default(),
+                    Restart::KeepPersistent => jar.restart(),
+                }
             }
+            let step = match placeholders.step(declared) {
+                Ok(step) => step,
+                Err(problem) => {
+                    problems.push(problem);
+                    continue;
+                }
+            };
+            let step = &step;
             if let Some(body) = step.get("body") {
                 submitted_secrets(body, &mut always);
             }
+            if let Some(fields) = step.pointer("/multipart/fields") {
+                submitted_secrets(fields, &mut always);
+            }
             let response = build(app, step, &jar).await;
-            jar.take(&response);
-            problems.extend(check_step(self.checks, self.dir, step, expected, &response));
+            if step["method"] != "OPTIONS" {
+                jar.take(&response);
+            }
+            let step_problems = check_step(self.checks, self.dir, step, expected, &response);
+            let answered = step_problems.is_empty();
+            problems.extend(step_problems);
+            let leaks_now: Vec<String> = captured_leaks.clone();
+            if answered {
+                match placeholders.capture(id, expected, &response) {
+                    Ok(values) => captured_leaks.extend(
+                        values
+                            .iter()
+                            .map(value_text)
+                            .filter(|text| text.chars().count() >= 4),
+                    ),
+                    Err(problem) => problems.push(problem),
+                }
+            } else if expected.get("capture").is_some() {
+                problems.push(format!("{id}: nothing captured from a failed step"));
+            }
             if let Some((_, named)) = step.get("body").and_then(identifier) {
                 last_named = Some(named.to_owned());
             }
@@ -1500,7 +1923,7 @@ impl Replay<'_> {
                 problems.extend(self.pair_problems(id, step, &answer, &answers, previous));
             }
             answers.insert(id.to_owned(), answer);
-            previous = Some(step);
+            previous = Some(declared);
             if self.case["subject"] == "notifications"
                 && expected["status"] == 404
                 && step["url"]
@@ -1517,6 +1940,7 @@ impl Replay<'_> {
                 ));
             }
             let mut needles: Vec<&str> = always.iter().map(String::as_str).collect();
+            needles.extend(leaks_now.iter().map(String::as_str));
             for (steps, values) in &leaks {
                 if steps
                     .as_ref()
@@ -1935,7 +2359,10 @@ pub trait ResourceCaseBackend {
     fn application(&self, case: &ResourceCase) -> impl Future<Output = Application>;
 
     /// A session of `actor` (the responses in order, whose cookies the runner keeps). The
-    /// application must then answer as `actor`, with its abilities and attributes.
+    /// application must then answer as `actor`, with its abilities and attributes. Called again
+    /// on a D126 `restart` for a new login session of the same actor: it must leave the earlier
+    /// session alive (no logout, no rotation of the actor's other sessions), or a case that
+    /// binds tokens to the login session passes for the wrong reason.
     fn sign_in(
         &self,
         app: &Application,
@@ -1996,6 +2423,11 @@ pub async fn run_resource_case(backend: &impl ResourceCaseBackend, dir: impl AsR
             }
             app.travel_to(clock);
         }
+        // D126 item 4: a new login session of the same actor; the old one stays alive.
+        let sign_in_again = || {
+            Box::pin(backend.sign_in(&app, &case, actor))
+                as Pin<Box<dyn Future<Output = Vec<TestResponse>> + '_>>
+        };
         let replay = Replay {
             checks: &ResourceChecks(backend),
             dir: &case.dir,
@@ -2004,6 +2436,12 @@ pub async fn run_resource_case(backend: &impl ResourceCaseBackend, dir: impl AsR
             steps: &case.steps,
             expected: &expected,
             clock,
+            // A guest case has no actor session to start again: a restart only drops cookies.
+            restart: if case.case["session"] == "guest" {
+                Restart::DropAll
+            } else {
+                Restart::SignInAgain(&sign_in_again)
+            },
         };
         let mut found = replay.run(&app, actor, jar).await;
         found.extend(effects_problems(backend, &app, &case, &actor.name_in_case).await);
@@ -2099,6 +2537,156 @@ fn rows_problems(
 
 #[cfg(test)]
 mod tests {
+    use super::{Placeholders, captured_value, multipart_body, synthetic_file};
+    use serde_json::{Value, json};
+
+    fn placeholders(captured: &[(&str, Value)]) -> Placeholders {
+        let mut placeholders = Placeholders::new(
+            "case",
+            &json!({"vars": {"token": "never-issued", "link": "/admin/none", "key": "0"}}),
+        );
+        for (name, value) in captured {
+            placeholders
+                .captured
+                .insert((*name).to_owned(), value.clone());
+        }
+        placeholders
+    }
+
+    #[test]
+    fn placeholders_fill_once_encode_urls_and_keep_types() {
+        let fallback = placeholders(&[]);
+        let step = json!({
+            "id": "s", "method": "POST", "url": "/_xk/x?t={{token}}&k={{key}}",
+            "headers": {"X-Xitekit-Parent": "{{token}}"},
+            "body": {"token": "{{token}}", "key": "{{key}}", "text": "a {{token}} b"},
+        });
+        let filled = fallback.step(&step).unwrap();
+        assert_eq!(filled["url"], "/_xk/x?t=never-issued&k=0");
+        assert_eq!(filled["body"]["key"], "0");
+
+        // A captured value wins; inside a URL it is encoded, inserted text is not rescanned,
+        // and a whole-string body placeholder keeps the JSON type.
+        let captured = placeholders(&[("token", json!("a b/{{key}}")), ("key", json!(42))]);
+        let filled = captured.step(&step).unwrap();
+        assert_eq!(filled["url"], "/_xk/x?t=a%20b%2F%7B%7Bkey%7D%7D&k=42");
+        assert_eq!(filled["headers"]["X-Xitekit-Parent"], "a b/{{key}}");
+        assert_eq!(filled["body"]["token"], "a b/{{key}}");
+        assert_eq!(filled["body"]["key"], 42);
+        assert_eq!(filled["body"]["text"], "a a b/{{key}} b");
+
+        // A whole-URL placeholder is inserted raw and must be a page link outside /_xk/.
+        let link = json!({"id": "s", "method": "GET", "url": "{{link}}"});
+        assert_eq!(fallback.step(&link).unwrap()["url"], "/admin/none");
+        for bad in [
+            "/_xk/form/x",
+            "//evil.example/x",
+            "https://evil.example",
+            "/a/../b",
+            "/%5Fxk/form/x",
+            "/%5fxk",
+            "/_xk",
+        ] {
+            let refused = placeholders(&[("link", json!(bad))]).step(&link);
+            assert!(refused.is_err(), "{bad}");
+        }
+        // A header value must stay visible ASCII.
+        let header = placeholders(&[("token", json!("caf\u{e9}"))]).step(&step);
+        assert!(header.unwrap_err().contains("visible ASCII"));
+    }
+
+    #[test]
+    fn captures_take_non_empty_strings_safe_integers_and_one_header() {
+        let body = json!({"s": "abc", "e": "", "i": 9_007_199_254_740_991_i64,
+            "big": 9_007_199_254_740_992_i64, "f": 1.5, "b": true, "o": {}, "n": null});
+        assert_eq!(captured_value("/s", Some(&body), &[]), Some(json!("abc")));
+        assert_eq!(
+            captured_value("/i", Some(&body), &[]),
+            Some(json!(9_007_199_254_740_991_i64))
+        );
+        for refused in ["/e", "/big", "/f", "/b", "/o", "/n", "/missing"] {
+            assert_eq!(captured_value(refused, Some(&body), &[]), None, "{refused}");
+        }
+        assert_eq!(captured_value("/s", None, &[]), None);
+        assert_eq!(
+            captured_value("header:X-K", None, &[Some("v")]),
+            Some(json!("v"))
+        );
+        assert_eq!(captured_value("header:X-K", None, &[]), None);
+        assert_eq!(
+            captured_value("header:X-K", None, &[Some("v"), Some("w")]),
+            None
+        );
+        assert_eq!(captured_value("header:X-K", None, &[None]), None);
+        assert_eq!(captured_value("header:X-K", None, &[Some("")]), None);
+    }
+
+    #[test]
+    #[should_panic(expected = "not in vars")]
+    fn an_undeclared_placeholder_breaks_the_case() {
+        let _ = placeholders(&[]).step(&json!({"id": "s", "url": "/x?{{other}}"}));
+    }
+
+    #[test]
+    #[should_panic(expected = "malformed placeholder")]
+    fn a_malformed_placeholder_breaks_the_case() {
+        let _ = placeholders(&[]).step(&json!({"id": "s", "url": "/x?{{Bad}}"}));
+    }
+
+    #[test]
+    fn synthetic_files_follow_the_fixtures_doc() {
+        use base64::Engine;
+        let png = base64::engine::general_purpose::STANDARD
+            .decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
+            .unwrap();
+        assert_eq!(synthetic_file("png", None), png);
+        assert_eq!(png.len(), 70);
+        let padded = synthetic_file("png", Some(100));
+        assert_eq!(&padded[..70], &png[..]);
+        assert!(padded[70..].iter().all(|byte| *byte == 0));
+        assert_eq!(synthetic_file("text", None), b"xitekit synthetic file\n");
+        let text = synthetic_file("text", Some(50));
+        assert_eq!(
+            &text[..],
+            b"xitekit synthetic file\nxitekit synthetic file\nxite"
+        );
+        assert_eq!(synthetic_file("text", Some(3)), b"xit");
+        let svg = synthetic_file("svg-script", Some(80));
+        assert!(svg.starts_with(b"<svg xmlns=\"http://www.w3.org/2000/svg\"><script>"));
+        assert!(svg[..72].ends_with(b"</svg>\n"));
+        assert!(svg[72..].iter().all(|byte| *byte == b' '));
+        assert_eq!(svg.len(), 80);
+        assert_eq!(
+            synthetic_file("html", None),
+            b"<!doctype html><script>alert(1)</script>\n"
+        );
+    }
+
+    #[test]
+    fn multipart_bodies_send_fields_then_parts_as_declared() {
+        let (content_type, body) = multipart_body(&json!({
+            "fields": {"field": "avatar"},
+            "parts": [
+                {"name": "file", "filename": "a.png", "mime": "image/png", "kind": "html"},
+                {"name": "other", "filename": "b.txt", "kind": "text", "size": 4},
+            ],
+        }));
+        let boundary = content_type
+            .strip_prefix("multipart/form-data; boundary=")
+            .unwrap();
+        let text = String::from_utf8(body).unwrap();
+        assert_eq!(
+            text,
+            format!(
+                "--{boundary}\r\nContent-Disposition: form-data; name=\"field\"\r\n\r\navatar\r\n\
+                 --{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.png\"\r\n\
+                 Content-Type: image/png\r\n\r\n<!doctype html><script>alert(1)</script>\n\r\n\
+                 --{boundary}\r\nContent-Disposition: form-data; name=\"other\"; filename=\"b.txt\"\r\n\
+                 \r\nxite\r\n--{boundary}--\r\n"
+            )
+        );
+    }
+
     #[test]
     fn access_cases_carry_since() {
         let access = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -2118,7 +2706,6 @@ mod tests {
     }
 
     use super::*;
-    use serde_json::json;
 
     #[test]
     fn a_restart_keeps_only_persistent_cookies() {
@@ -2552,6 +3139,12 @@ mod tests {
         assert_eq!(bare_body_problem("a", 429, r#"{"message":"Wait."}"#), None);
         assert!(bare_body_problem("a", 303, "x").is_some());
         assert_eq!(bare_body_problem("a", 302, ""), None);
+        for status in [401, 405, 413, 415] {
+            assert_eq!(bare_body_problem("a", status, ""), None);
+            assert_eq!(bare_body_problem("a", status, r#"{"message":"No."}"#), None);
+            assert!(bare_body_problem("a", status, r#"{"message":"No.","id":1}"#).is_some());
+            assert!(bare_body_problem("a", status, "<html>").is_some());
+        }
     }
 
     #[test]

@@ -1,0 +1,21 @@
+{
+  "steps": [
+    {
+      "headers": {
+        "Origin": "https://other.example"
+      },
+      "id": "a",
+      "method": "OPTIONS",
+      "multipart": {
+        "parts": [
+          {
+            "filename": "a.txt",
+            "kind": "text",
+            "name": "file"
+          }
+        ]
+      },
+      "url": "/_xk/x"
+    }
+  ]
+}

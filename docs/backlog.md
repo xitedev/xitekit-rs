@@ -8,10 +8,10 @@ Related repositories: [xitekit-spec](https://github.com/xitedev/xitekit-spec), [
 
 | Pin | Value |
 | --- | --- |
-| Pinned spec | `0.7.0-alpha.10` at `c9ff1f2` (`spec.lock`, D35–D125) |
+| Pinned spec | `0.7.0-alpha.11` at `943834f` (`spec.lock`, D35–D126) |
 | Toolchain | Edition 2024, MSRV 1.99, laravel-rust 0.2 |
 
-Done: RS-1 to RS-47, RS-49 to RS-51 and RS-53 (see the task index; each row names its `XIT-NNN`). Earlier repins:
+Done: RS-1 to RS-47 and RS-49 to RS-53 (see the task index; each row names its `XIT-NNN`). Earlier repins:
 XIT-086 (D35–D53), XIT-095 (D54–D57), XIT-098 (D58–D59), XIT-111 (D60), XIT-112 (D61–D62),
 XIT-115 (D64), XIT-116 (D66–D67), XIT-117 (D68, breaking), XIT-124 (D69), XIT-141 (D70–D71).
 Since then: secure builder defaults (XIT-154), breadcrumbs (XIT-155), D72–D75 (XIT-156), data
@@ -112,6 +112,7 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-49 | Repin 0.7.0-alpha.8: D120 relation loading (`Table::relations`, demo query-count test) and `include=` (`Table::include`, `TableQuery::parse_json`, `TableData::include`, `RelatedRow::for_table`) | P1 | Spec 0.7.0-alpha.8 | Done (XIT-258) |
 | RS-50 | Repin 0.7.0-alpha.9: D121 groups, D122 repeaters (per-actor children, readonly when partial, value shapes, `nested_errors`, `values_for_rules` merge), D123 wizard steps | P1 | Spec 0.7.0-alpha.9 | Done (XIT-260) |
 | RS-51 | Repin 0.7.0-alpha.10: D124 engine search driver (checked `SearchSpec`, engine index check, rank order, adapter two-phase `rank` / `rank_models`, `sql_condition` extracted from `ModelOptions`) | P1 | Spec 0.7.0-alpha.10 | Done (XIT-262) |
+| RS-52 | Repin 0.7.0-alpha.11: D126 case DSL in the case runners (`vars` / `{{name}}`, `capture`, `multipart` synthetic files, `OPTIONS` preflight, `restart` with a new sign-in, statuses 401/405/413/415) | P1 | Spec 0.7.0-alpha.11 | Done (XIT-263) |
 | RS-53 | `DocumentHead` drops `data-inertia` from the root `<title>` so Inertia's head manager does not remove it on the first visit | P0 | — | Done (XIT-267) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.

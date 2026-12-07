@@ -1,0 +1,18 @@
+{
+  "steps": [
+    {
+      "body": {},
+      "id": "a",
+      "method": "POST",
+      "multipart": {
+        "parts": [
+          {
+            "kind": "text",
+            "name": "file"
+          }
+        ]
+      },
+      "url": "/_xk/x/upload/f"
+    }
+  ]
+}

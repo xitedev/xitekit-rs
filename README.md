@@ -7,8 +7,8 @@ them as git dependencies pinned to a commit. Security reports: [`SECURITY.md`](S
 contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md). Coding agents: [`AGENTS.md`](AGENTS.md) and
 [`docs/agents/building-apps.md`](docs/agents/building-apps.md).
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.7.0-alpha.10`, pinned in
-  [`spec.lock`](spec.lock) to commit `c9ff1f2` on the spec's `main` (decisions D35–D125).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.7.0-alpha.11`, pinned in
+  [`spec.lock`](spec.lock) to commit `943834f` on the spec's `main` (decisions D35–D126).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -1780,6 +1780,23 @@ through `TwoFactorStore::enable`.
   The palette case (`access/palette-scope`, D105) searches through `palette_request` and
   answers with `PaletteSearch::answer` (`no-store`): per module the `see` gate, the scope and
   only columns the actor sees unmasked, matched with `col(..).contains` (never a raw `LIKE`).
+- Case DSL steps (D126), both runners: `vars` and `{{name}}` placeholders in the URL, header
+  values, body strings and multipart fields, filled in one pass per actor with the value the
+  actor captured earlier (`capture` on an expected step: a body pointer to a string or safe
+  integer, or exactly one `header:<Name>`; a missing value fails the step), else the fallback.
+  In a URL the value is percent-encoded (`encodeURIComponent`); a URL that is one placeholder is
+  inserted raw and must be a page link outside `/_xk/`; a body string that is one placeholder
+  keeps the captured JSON type. Captured values of 4 or more characters are leak values of the
+  actor's later answers (shorter ones, such as a small key, would match any answer).
+  `multipart` sends text fields and the synthetic files of `docs/fixtures.md` (`text`, `png`,
+  `svg-script`, `html`, padded or cut to `size`) with their declared name and type; an
+  `OPTIONS` step sends exactly its headers, no body and no cookie. In a resource case
+  `restart` drops every cookie and, unless the case is a guest one, calls
+  `ResourceCaseBackend::sign_in` again (a new login session; the old one stays alive); in an
+  `auth` case it keeps the persistent cookies (D76). `401`, `405`, `413` and `415` are
+  expected statuses like any other; their answers carry an empty body or exactly `{message}`,
+  as `400`, `403` and `404` do. A literal `{{` that is not a well-formed placeholder of a
+  declared var breaks the case.
 
 ### App chrome, palette search and generators (D79–D90)
 

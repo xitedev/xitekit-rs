@@ -1,0 +1,50 @@
+{
+  "steps": [
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{handle}}"
+      },
+      "id": "upload",
+      "method": "POST",
+      "multipart": {
+        "fields": {
+          "note": "синтетичний"
+        },
+        "parts": [
+          {
+            "filename": "logo.png",
+            "kind": "png",
+            "mime": "image/png",
+            "name": "file",
+            "size": 2048
+          }
+        ]
+      },
+      "url": "/_xk/form/admin.items/upload/logo"
+    },
+    {
+      "id": "new-session",
+      "method": "GET",
+      "restart": true,
+      "url": "/_xk/form/admin.items"
+    },
+    {
+      "body": {
+        "values": {
+          "logo": {
+            "token": "{{token}}"
+          }
+        }
+      },
+      "id": "save",
+      "method": "POST",
+      "url": "/_xk/form/admin.items"
+    }
+  ],
+  "vars": {
+    "handle": "never-issued-handle-000000000",
+    "token": "never-issued-token-0000000000"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "steps": [
+    {
+      "id": "a",
+      "method": "POST",
+      "multipart": {
+        "parts": [
+          {
+            "kind": "png",
+            "name": "file"
+          }
+        ]
+      },
+      "url": "/_xk/x/upload/f"
+    }
+  ]
+}

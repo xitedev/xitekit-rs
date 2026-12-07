@@ -1,0 +1,12 @@
+{
+  "steps": [
+    {
+      "capture": {
+        "Bad-Name": "/x"
+      },
+      "id": "a",
+      "schema": "page.schema.json",
+      "status": 200
+    }
+  ]
+}
