@@ -2268,17 +2268,29 @@ async fn the_category_form_picks_a_parent_from_the_tree() {
     let search = options("4/options/parents?search=sedan").await.json();
     assert_eq!(search["items"][2]["description"], "Vehicles / Cars");
     options("6/options/parents").await.assert_status(404);
-    // The order: an unknown options name is 404, then the ability (403 for the viewer, even
-    // for an archived category), then the record.
+    // The order (D94, D102): the record (path id and any sent `key`, which must be the same
+    // record) is 404, then the ability (403 for the viewer, whatever the name), then the
+    // options name.
     let viewer = user(&app, 2).await;
     options("2/options/parent_id").await.assert_status(404);
-    for id in [2, 6] {
-        app.get(format!("/_xk/form/admin.category/{id}/options/parents"))
+    options("2/options/parents?key=2").await.assert_status(200);
+    for key in ["4", "6", "999", "..", "2&key=2"] {
+        options(&format!("2/options/parents?key={key}"))
+            .await
+            .assert_status(404);
+    }
+    for (path, status) in [
+        ("2/options/parents", 403),
+        ("2/options/parent_id", 403),
+        ("6/options/parents", 404),
+        ("2/options/parents?key=6", 404),
+    ] {
+        app.get(format!("/_xk/form/admin.category/{path}"))
             .acting_as(&viewer)
             .header("Accept", "application/json")
             .header("X-Xitekit", "1")
             .await
-            .assert_status(403);
+            .assert_status(status);
     }
     app.get("/admin/categories/2/edit")
         .acting_as(&viewer)

@@ -52,7 +52,9 @@
 //! pointers must exist; a step without `body` follows the empty-or-`{message}` rules by status.
 //! `Location` is compared exactly unless the backend names its own [`CaseBackend::origin`], and
 //! a `validation-error` body's top-level `message` (laravel-rust always adds it) is not compared
-//! when the case has none. An `options.schema.json` body's `cursor: null` counts as absent
+//! when the case has none, except on a live validation step (`/validate`, D102), whose `422`
+//! is exactly `{errors}` ([`validate_answer`](crate::validate_answer)). An
+//! `options.schema.json` body's `cursor: null` counts as absent
 //! (D101), and `bodyFile` names the expected body in a file of the case. Malformed cases (no steps, no actors, ids that differ between the
 //! request and the expected steps, a key the runner does not support) panic. Every credential of the actor, the TOTP secret, its recovery codes and
 //! every submitted secret value are leak values of every step; the case's `leaks` add their
@@ -657,7 +659,7 @@ fn check_step(
             .filter_map(Value::as_str)
             .collect();
         problems.extend(
-            body_problems(schema, body, &actual, &ignore)
+            body_problems(schema, body, &actual, &ignore, strict_message(step))
                 .into_iter()
                 .map(|problem| format!("{id}: {problem}")),
         );
@@ -665,16 +667,29 @@ fn check_step(
     problems
 }
 
+/// Whether a `422` must carry no top-level `message`: a live validation step, a `POST` to a
+/// path ending in `/validate` (D102).
+fn strict_message(step: &Value) -> bool {
+    step["method"] == "POST"
+        && step["url"].as_str().is_some_and(|url| {
+            url.split(['?', '#'])
+                .next()
+                .is_some_and(|path| path.ends_with("/validate"))
+        })
+}
+
 /// How an answer's body differs from the expected `body`: the whole body after `ignore`
 /// pointers (each must exist), with the runner's leniencies: an
 /// `auth.schema.json#/$defs/response` compares only `redirect`; a `validation-error` body's
-/// `message` is not compared when the case has none; an `options.schema.json` body's `cursor:
-/// null` counts as absent unless the case names a cursor (D101).
+/// `message` is not compared when the case has none (unless `strict_message`, D102); an
+/// `options.schema.json` body's `cursor: null` counts as absent unless the case names a cursor
+/// (D101).
 fn body_problems(
     schema: Option<&str>,
     body: &Value,
     actual: &Value,
     ignore: &[&str],
+    strict_message: bool,
 ) -> Vec<String> {
     if schema == Some("auth.schema.json#/$defs/response") {
         return if actual.get("redirect") == body.get("redirect") {
@@ -698,6 +713,7 @@ fn body_problems(
     // Laravel's 422 also carries `message` (the first error), which
     // `validation-error.schema.json` allows; it is not compared when the case has none.
     if schema == Some("validation-error.schema.json")
+        && !strict_message
         && body.get("message").is_none()
         && let Some(map) = actual.as_object_mut()
     {
@@ -1244,6 +1260,30 @@ mod tests {
     }
 
     #[test]
+    fn a_live_validation_422_carries_no_message() {
+        let schema = Some("validation-error.schema.json");
+        let body = serde_json::json!({"errors": {"name": ["Name is required."]}});
+        let mut actual = body.clone();
+        actual["message"] = "Name is required.".into();
+        assert!(body_problems(schema, &body, &actual, &[], false).is_empty());
+        assert!(!body_problems(schema, &body, &actual, &[], true).is_empty());
+        let step = |method: &str, url: &str| serde_json::json!({"method": method, "url": url});
+        assert!(strict_message(&step(
+            "POST",
+            "/_xk/form/items.edit/validate"
+        )));
+        assert!(strict_message(&step(
+            "POST",
+            "/_xk/form/items.edit/validate?x=1"
+        )));
+        assert!(!strict_message(&step(
+            "GET",
+            "/_xk/form/items.edit/validate"
+        )));
+        assert!(!strict_message(&step("POST", "/login")));
+    }
+
+    #[test]
     fn options_bodies_are_compared_whole() {
         let body = serde_json::json!({"items": [{"value": 1, "label": "A"}, {"value": 2, "label": "B"}], "hasMore": false});
         let schema = Some("options.schema.json");
@@ -1252,24 +1292,24 @@ mod tests {
             for (key, value) in extra.as_object().unwrap() {
                 actual[key] = value.clone();
             }
-            body_problems(schema, &body, &actual, &[])
+            body_problems(schema, &body, &actual, &[], false)
         };
         assert!(with(serde_json::json!({"cursor": null})).is_empty());
         assert!(!with(serde_json::json!({"cursor": "x"})).is_empty());
         assert!(!with(serde_json::json!({"hasMore": true})).is_empty());
         let mut extra_key = body.clone();
         extra_key["items"][0]["description"] = "secret".into();
-        assert!(!body_problems(schema, &body, &extra_key, &[]).is_empty());
+        assert!(!body_problems(schema, &body, &extra_key, &[], false).is_empty());
         let mut reordered = body.clone();
         reordered["items"].as_array_mut().unwrap().reverse();
-        assert!(!body_problems(schema, &body, &reordered, &[]).is_empty());
+        assert!(!body_problems(schema, &body, &reordered, &[], false).is_empty());
         let mut pinned = body.clone();
         pinned["cursor"] = "20".into();
         let mut null_cursor = body.clone();
         null_cursor["cursor"] = Value::Null;
-        assert!(!body_problems(schema, &pinned, &null_cursor, &[]).is_empty());
+        assert!(!body_problems(schema, &pinned, &null_cursor, &[], false).is_empty());
         // Elsewhere a `null` cursor is a difference.
-        assert!(!body_problems(None, &body, &null_cursor, &[]).is_empty());
+        assert!(!body_problems(None, &body, &null_cursor, &[], false).is_empty());
     }
 
     #[test]

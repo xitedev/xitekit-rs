@@ -2,6 +2,27 @@
 
 ## [Unreleased]
 
+### Added: spec 0.6.0-alpha.23, D102 SEC-1 validate-scope case (XIT-208, RS-33)
+
+- Repinned to spec `0.6.0-alpha.23` (`658e8d0`); `SPEC_VERSION` follows.
+- D102 withdraws the "may skip the load" of D70 item 4 and D94 item 5: a form that can edit a
+  record reaches every sent `key` through the scope. `validate_request`, `resolve_request` and
+  `field_options_request` already did; their docs now say the key-ignoring variants are only
+  for forms that cannot edit a record.
+- `validate_answer(field, &errors)`: `200` `{errors: {}}` or `422` with exactly `{errors}` for
+  that field, no top-level `message` (D102), `no-store`; empty messages are dropped, a broken
+  bag is `500`.
+- `Scope` docs: an integer key column reads a string key through `Key::from_url` (D102).
+- Demo: the category edit form's options reach the path record and any sent `key` (which must
+  be the same record) before the ability, then the options name.
+- `testing::cases`: a live validation step's `422` must carry no `message` (the Laravel
+  leniency no longer applies on `/validate`).
+- The demo's test adapter reaches options `key` through the scope too (D102).
+- The demo's test adapter serves `POST {endpoint}/validate` (scope, then save ability, then
+  `ValidateRequest::target`) and passes `access/validate-scope`; five deliberately broken
+  adapters (no scope, no mask, no `update` gate, ability before the scope, ability only with a
+  key) fail it.
+
 ### Added: spec 0.6.0-alpha.22, D101 SEC-1 options-scope case (XIT-208, RS-33)
 
 - Repinned to spec `0.6.0-alpha.22` (`a95c1e8`); `SPEC_VERSION` follows.
