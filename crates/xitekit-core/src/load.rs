@@ -110,10 +110,12 @@ impl LoadRequest {
 
     /// The fill values `form` accepts (§6a.6): fields it has that are sent, editable
     /// (not read-only or disabled), not masked and not password inputs, of a type whose value
-    /// a query string can carry (D58 sends no objects: not `money`, `phone`, `key_value`,
-    /// `file`, `media_gallery`, `component` or a translatable field). Unknown names are
-    /// ignored. The values are strings (`1` / `0` for a boolean): convert them to the field's
-    /// type before putting them in `values`.
+    /// a query string can carry (D58 sends no objects: not `money`, `key_value`, `file`,
+    /// `media_gallery`, `component` or a translatable field). Unknown names are ignored. The
+    /// values are strings (`1` / `0` for a boolean): convert them to the field's type before
+    /// putting them in `values`. A `phone` field takes its number as the string (the spec's
+    /// `access/fill-ignores-masked` fills `+12025550177`): parse it into a phone value, and
+    /// drop it when it is not one.
     #[must_use]
     pub fn fill_for<'r>(&'r self, form: &Form) -> BTreeMap<&'r str, &'r FillValue> {
         self.fill
@@ -130,7 +132,6 @@ impl LoadRequest {
                         && !matches!(
                             field.field_type,
                             FieldType::Money
-                                | FieldType::Phone
                                 | FieldType::KeyValue
                                 | FieldType::File
                                 | FieldType::MediaGallery

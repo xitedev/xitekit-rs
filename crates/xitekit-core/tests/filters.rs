@@ -1598,8 +1598,13 @@ fn modal_form_loads_follow_d59() {
     let structured = Form::new("f", "/_xk/form/f")
         .field(Field::money("price", xitekit_core::Currency::UAH))
         .field(Field::phone("phone"));
-    let request = LoadRequest::parse("fill[price]=3&fill[phone]=4");
-    assert!(request.fill_for(&structured).is_empty());
+    let request = LoadRequest::parse("fill[price]=3&fill[phone]=%2B12025550177");
+    // A phone takes its number as a string (`access/fill-ignores-masked`); money stays out.
+    let filled = request.fill_for(&structured);
+    assert_eq!(filled.keys().copied().collect::<Vec<_>>(), ["phone"]);
+    let masked = Form::new("f", "/_xk/form/f")
+        .field(Field::phone("phone").masked(xitekit_core::Mask::phone(4)));
+    assert!(request.fill_for(&masked).is_empty());
     assert!(LoadRequest::parse("").fill.is_empty());
 
     assert_eq!(
@@ -1767,4 +1772,55 @@ fn d68_invalid_fixtures_fail_to_read() {
             "{filter}"
         );
     }
+}
+
+/// `SaveRequest::values_to_write` keeps only fields the save writes and the body sends.
+#[test]
+fn a_save_writes_only_written_fields() {
+    use xitekit_core::{Field, Form, Mask, SaveRequest};
+
+    let mut hidden = Field::textarea("note");
+    hidden.visible = Some(false);
+    let mut disabled = Field::text("code");
+    disabled.disabled = Some(true);
+    let form = Form::new("items.edit", "/_xk/form/items.edit")
+        .field(Field::text("name").required())
+        .field(Field::text("secret").can("items.secret"))
+        .field(Field::text("status").readonly_unless(false))
+        .field(Field::phone("phone").masked(Mask::phone(4)))
+        .field(hidden)
+        .field(disabled)
+        .field(Field::password("password").confirmation())
+        .authorize(&Vec::<String>::new());
+    let sent = json!({"name": "New", "secret": "s", "status": "published",
+        "phone": {"number": "+12025550177"}, "note": "n", "code": "c", "team_id": 20,
+        "password": "p", "password_confirmation": "p"});
+    let save = SaveRequest::new(sent.as_object().unwrap().clone());
+    let stored = json!({"name": "Old", "status": "draft"});
+    let written = save.values_to_write(&form, stored.as_object().unwrap());
+    assert_eq!(
+        serde_json::Value::Object(written),
+        json!({"name": "New", "password": "p"})
+    );
+    // The rules see the stored value of a field the save does not write, and of a written
+    // field the body leaves out.
+    let partial = SaveRequest::new(json!({"status": "published"}).as_object().unwrap().clone());
+    let values = partial.values_for_rules(&form, stored.as_object().unwrap());
+    assert_eq!(values["name"], "Old");
+    assert_eq!(values["status"], "draft");
+    assert!(
+        form.fields
+            .iter()
+            .find(|field| field.name == "name")
+            .unwrap()
+            .is_written()
+    );
+    assert!(
+        !form
+            .fields
+            .iter()
+            .find(|field| field.name == "status")
+            .unwrap()
+            .is_written()
+    );
 }

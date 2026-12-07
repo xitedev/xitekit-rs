@@ -1235,6 +1235,33 @@ fn sms_effects<'a>(case_id: &str, expected: &'a Value) -> Option<&'a Vec<Value>>
     })
 }
 
+/// The rows `effects.db.<table>` lists, and every column they name.
+fn listed_rows<'a>(
+    case_id: &str,
+    table: &str,
+    listed: &'a Value,
+) -> (Vec<&'a serde_json::Map<String, Value>>, Vec<String>) {
+    let want: Vec<&serde_json::Map<String, Value>> = listed
+        .as_array()
+        .unwrap_or_else(|| panic!("{case_id}: effects.db.{table} is not a list"))
+        .iter()
+        .map(|row| {
+            row.as_object()
+                .filter(|row| row.contains_key("id"))
+                .unwrap_or_else(|| panic!("{case_id}: effects.db.{table}: a row without id"))
+        })
+        .collect();
+    let mut columns: Vec<String> = Vec::new();
+    for row in &want {
+        for column in row.keys() {
+            if !columns.contains(column) {
+                columns.push(column.clone());
+            }
+        }
+    }
+    (want, columns)
+}
+
 /// How the backend's tables differ from `tables` (rows matched by `id`).
 async fn tables_problems(
     case_id: &str,
@@ -1243,24 +1270,7 @@ async fn tables_problems(
 ) -> Vec<String> {
     let mut problems = Vec::new();
     for (table, listed) in tables {
-        let want: Vec<&serde_json::Map<String, Value>> = listed
-            .as_array()
-            .unwrap_or_else(|| panic!("{case_id}: effects.db.{table} is not a list"))
-            .iter()
-            .map(|row| {
-                row.as_object()
-                    .filter(|row| row.contains_key("id"))
-                    .unwrap_or_else(|| panic!("{case_id}: effects.db.{table}: a row without id"))
-            })
-            .collect();
-        let mut columns: Vec<String> = Vec::new();
-        for row in &want {
-            for column in row.keys() {
-                if !columns.contains(column) {
-                    columns.push(column.clone());
-                }
-            }
-        }
+        let (want, columns) = listed_rows(case_id, table, listed);
         let got = rows(table, &columns).await;
         problems.extend(rows_problems(table, &want, &got));
     }
@@ -2744,6 +2754,7 @@ pub async fn run_resource_case(backend: &impl ResourceCaseBackend, dir: impl AsR
     for actor in case.case_actors() {
         let expected = expected_steps(&case.id, &case.dir, &actor.name_in_case, &case.steps);
         let app = backend.application(&case).await;
+        let seeded = seeded_rows(backend, &app, &case, &actor.name_in_case).await;
         let clock = case.clock();
         app.travel_to(clock);
         let mut jar = Jar::default();
@@ -2777,7 +2788,7 @@ pub async fn run_resource_case(backend: &impl ResourceCaseBackend, dir: impl AsR
                 .flatten(),
         };
         let mut found = replay.run(&app, actor, jar).await;
-        found.extend(effects_problems(backend, &app, &case, &actor.name_in_case).await);
+        found.extend(effects_problems(backend, &app, &case, &actor.name_in_case, &seeded).await);
         problems.extend(
             found
                 .into_iter()
@@ -2788,13 +2799,60 @@ pub async fn run_resource_case(backend: &impl ResourceCaseBackend, dir: impl AsR
 }
 
 /// How the database after the replay differs from `effects.db` of the actor's expected file
-/// (D104): each listed table holds exactly the listed rows, with the listed columns, in any
-/// order.
+/// (D104): each listed table holds the listed rows, with the listed columns, in any order, and
+/// its other rows as seeded.
+/// The rows of each `effects.db` table right after seeding, on the listed columns: what the
+/// rows a case does not list must still hold after the replay.
+async fn seeded_rows(
+    backend: &impl ResourceCaseBackend,
+    app: &Application,
+    case: &ResourceCase,
+    actor: &str,
+) -> BTreeMap<String, Vec<Value>> {
+    let expected = read(&case.dir.join(format!("expected.{actor}.protocol.json")));
+    let mut seeded = BTreeMap::new();
+    for (table, listed) in db_effects(&case.id, &expected).into_iter().flatten() {
+        let (_, columns) = listed_rows(&case.id, table, listed);
+        seeded.insert(
+            table.clone(),
+            backend.table_rows(app, table, &columns).await,
+        );
+    }
+    seeded
+}
+
+/// How the rows `effects.db` does not list differ from the seed: `case-protocol.schema.json`
+/// compares the listed rows only, so every other row must be as seeded (on the listed
+/// columns) and no row may appear that the seed did not hold.
+fn unlisted_problems(
+    table: &str,
+    want: &[&serde_json::Map<String, Value>],
+    seeded: &[Value],
+    got: &[Value],
+) -> Vec<String> {
+    let mut problems = Vec::new();
+    for row in got {
+        let id = &row["id"];
+        if want.iter().any(|listed| same_value(&listed["id"], id)) {
+            continue;
+        }
+        match seeded.iter().find(|seed| same_value(&seed["id"], id)) {
+            None => problems.push(format!("effects: {table} has an unseeded row {id}")),
+            Some(seed) if seed != row => problems.push(format!(
+                "effects: {table} row {id} changed: {row}, seeded {seed}"
+            )),
+            Some(_) => {}
+        }
+    }
+    problems
+}
+
 async fn effects_problems(
     backend: &impl ResourceCaseBackend,
     app: &Application,
     case: &ResourceCase,
     actor: &str,
+    seeded: &BTreeMap<String, Vec<Value>>,
 ) -> Vec<String> {
     let expected = read(&case.dir.join(format!("expected.{actor}.protocol.json")));
     let Some(tables) = db_effects(&case.id, &expected) else {
@@ -2815,12 +2873,21 @@ async fn effects_problems(
             inbox.table
         ));
     }
-    problems.extend(
-        tables_problems(&case.id, tables, async |table: &str, columns: &[String]| {
-            backend.table_rows(app, table, columns).await
-        })
-        .await,
-    );
+    for (table, listed) in tables {
+        let (want, columns) = listed_rows(&case.id, table, listed);
+        let mut got = backend.table_rows(app, table, &columns).await;
+        problems.extend(unlisted_problems(
+            table,
+            &want,
+            seeded.get(table).map_or(&[][..], Vec::as_slice),
+            &got,
+        ));
+        got.retain(|row| {
+            want.iter()
+                .any(|listed| same_value(&listed["id"], &row["id"]))
+        });
+        problems.extend(rows_problems(table, &want, &got));
+    }
     problems
 }
 
@@ -2872,7 +2939,7 @@ fn rows_problems(
 mod tests {
     use super::{
         Placeholders, body_problems, captured_value, digit_leak, is_page_visit, multipart_body,
-        strip_ignored, synthetic_file, table_defaults,
+        strip_ignored, synthetic_file, table_defaults, unlisted_problems,
     };
     use serde_json::{Value, json};
 
@@ -3115,6 +3182,20 @@ mod tests {
             serde_json::json!({"id": "n9"}),
         ];
         assert!(!rows_problems("t", &want, &extra).is_empty());
+        // Resource cases: unlisted rows must stay as seeded, and no row may appear.
+        let seeded = [
+            serde_json::json!({"id": "2", "read_at": "t"}),
+            serde_json::json!({"id": 7, "read_at": null}),
+        ];
+        let kept = [
+            got[0].clone(),
+            serde_json::json!({"id": 7, "read_at": null}),
+        ];
+        assert!(unlisted_problems("t", &want[..1], &seeded, &kept).is_empty());
+        let touched = [serde_json::json!({"id": 7, "read_at": "t"})];
+        assert_eq!(unlisted_problems("t", &want, &seeded, &touched).len(), 1);
+        let created = [serde_json::json!({"id": 8, "read_at": null})];
+        assert_eq!(unlisted_problems("t", &want, &seeded, &created).len(), 1);
     }
 
     #[test]

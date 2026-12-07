@@ -2,6 +2,33 @@
 
 ## [Unreleased]
 
+### XIT-264 follow-up: older SEC-1 cases, form batch
+
+- New `SaveRequest::values_to_write(&form, &stored)`: the values a save writes, only fields
+  sent to the actor that are visible and neither readonly, disabled nor masked, and that the
+  body sends (unknown names dropped), merged like `values_for_rules`. New
+  `SaveRequest::values_for_rules(&form, &stored)` and `Field::is_written()`: run the rules of
+  every written field over those values, so a required field the body leaves out is still
+  required.
+- Behaviour to adopt: `LoadRequest::fill_for` now accepts a `phone` field (its number as a
+  string; the spec's `access/fill-ignores-masked` fills `fill[phone]=+12025550177` for an
+  actor who gets the phone unmasked). Parse it into a phone value before putting it in
+  `values`; masked, readonly and money fields stay refused.
+- `run_resource_case` compares `effects.db` on the listed rows (as `case-protocol.schema.json`
+  says: rows matched by `id`, listed columns compared), and every row the case does not list
+  must still hold its seeded values on those columns, with no row the seed did not have.
+  `run_auth_case` is unchanged.
+- The demo case adapter passes `access/form-readonly`, `access/fill-ignores-masked`,
+  `access/hidden-not-saved` and `access/page-form-errors`: modal load through `form_load`
+  (stored values, masks, accepted fills, `can.save`, `model`), save through `reach_param`
+  (404), the save ability (403), the lock (409; the demo compares it only when the body sends
+  one, because `access/hidden-not-saved` saves without it; applications call
+  `SaveRequest::conflicts` on every update), the rules of every written field (422), and
+  `values_to_write` in one `UPDATE` that also re-checks the scope and the lock; the `profile.password` page form behind `PageForm` with
+  `page_form_errors`. Sensitive form fields carry `sensitive`, and `revealable` for actors
+  with the reveal ability. Denial adapters: readonly field saved, field without `see`, masked
+  field overwritten, hidden field saved, an error that echoes a password.
+
 ### XIT-264 follow-up: older SEC-1 cases, table batch
 
 - The demo case adapter passes `access/column-hidden`, `access/table-query-rules`,

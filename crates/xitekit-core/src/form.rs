@@ -1839,6 +1839,68 @@ impl SaveRequest {
         }
     }
 
+    /// The values the save's rules see: the sent value of each field the save writes (the
+    /// stored one when it is not sent) and the `stored` value of every other field, as
+    /// [`ValidateRequest::values_for_rules`](crate::ValidateRequest::values_for_rules). Run
+    /// the rules of every field with [`Field::is_written`](crate::Field::is_written) over
+    /// them, not only of the fields the body sends: a required field left out is still
+    /// required.
+    #[must_use]
+    pub fn values_for_rules(
+        &self,
+        form: &Form,
+        stored: &serde_json::Map<String, serde_json::Value>,
+    ) -> serde_json::Map<String, serde_json::Value> {
+        crate::validate::values_as_saved(&self.values, form, stored)
+    }
+
+    /// The values this save writes to the record of `form` (built and authorized for the
+    /// actor and the record): the sent value of each field the save writes, a field sent to the
+    /// actor that is visible and neither readonly, disabled nor masked, merged with `stored`
+    /// for a translatable or nested field as
+    /// [`ValidateRequest::values_for_rules`](crate::ValidateRequest::values_for_rules) merges
+    /// it. Unknown names, hidden (`visible: false`), readonly and masked fields and fields the
+    /// actor is not sent are left out, as `saveRequest` says the server ignores them, and so
+    /// are fields the body does not send. A password input comes back as sent, blank too:
+    /// drop a blank one before writing, and never store a `_confirmation` input (it is not
+    /// returned).
+    ///
+    /// ```
+    /// use serde_json::json;
+    /// use xitekit_core::{Field, Form, Mask, SaveRequest};
+    ///
+    /// let form = Form::new("items.edit", "/_xk/form/items.edit")
+    ///     .field(Field::text("name"))
+    ///     .field(Field::text("status").readonly_unless(false))
+    ///     .field(Field::phone("phone").masked(Mask::phone(4)));
+    /// let save = SaveRequest::new(
+    ///     json!({"name": "New", "status": "published", "phone": {"number": "+12025550177"},
+    ///         "team_id": 20})
+    ///     .as_object()
+    ///     .unwrap()
+    ///     .clone(),
+    /// );
+    /// let written = save.values_to_write(&form, &serde_json::Map::new());
+    /// assert_eq!(serde_json::Value::Object(written), json!({"name": "New"}));
+    /// ```
+    #[must_use]
+    pub fn values_to_write(
+        &self,
+        form: &Form,
+        stored: &serde_json::Map<String, serde_json::Value>,
+    ) -> serde_json::Map<String, serde_json::Value> {
+        crate::validate::values_as_saved(&self.values, form, stored)
+            .into_iter()
+            .filter(|(name, _)| {
+                self.values.contains_key(name)
+                    && form
+                        .fields
+                        .iter()
+                        .any(|field| field.name == *name && crate::validate::writes(field))
+            })
+            .collect()
+    }
+
     /// Why this body breaks `saveRequest`, if it does.
     #[must_use]
     pub fn problem(&self) -> Option<String> {

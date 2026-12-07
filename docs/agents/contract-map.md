@@ -39,7 +39,7 @@ Paths: `core/` is `crates/xitekit-core/`, `adapter/` is `crates/xitekit-laravel-
 | D56 | Lazy stats | `dashboard.schema.json` | `Widget::lazy_stat`, `stat_answer` (`adapter/src/lib.rs`) | `core/tests/detail.rs`, `demo/tests.rs` |
 | D57 | Integer keys are safe integers | `common.schema.json` | `Key` (`core/src/common.rs`) | `core/tests/fixtures.rs` |
 | D58 | Dependency values in an options request | `options.schema.json` | `OptionsRequest` (`core/src/options.rs`), `OptionsScope` (`core/src/scope.rs`) | `core/tests/filters.rs` |
-| D59 | Modal commands: load, save, refresh | `form.schema.json` | `Command::row_modal`, `Command::global_modal`, `Form::modal`, `FormRef`, `LoadRequest` (`core/src/load.rs`), `save_answer` | `demo/tests.rs` |
+| D59 | Modal commands: load, save, refresh | `form.schema.json` | `Command::row_modal`, `Command::global_modal`, `Form::modal`, `FormRef`, `LoadRequest` (`core/src/load.rs`), `save_answer` | `demo/tests.rs`, `demo/tests_access/form.rs` (`access/fill-ignores-masked`, `access/form-readonly`) |
 | D60 | `tags` and `text_list` values | `field.schema.json` | `Field::tags`, `Field::text_list`; `TagScope` (`adapter/src/spatie/tags.rs`) | `core/tests/builders.rs` |
 | D61 | `nullable` on every filter type | `filter.schema.json` | `Filter::nullable` | `core/tests/filters.rs` |
 | D62 | Default widget `span` | `dashboard.schema.json` | `Widget::span` (`core/src/dashboard.rs`) | `core/tests/fixtures.rs` |
@@ -47,7 +47,7 @@ Paths: `core/` is `crates/xitekit-core/`, `adapter/` is `crates/xitekit-laravel-
 | D64 | `delta.label` | `dashboard.schema.json` | `StatDelta` (`core/src/dashboard.rs`) | `core/tests/builders.rs` |
 | D65 | Layout without `shared.xk.layout` | `layout.schema.json` | `SharedProps`, `Layout` (`core/src/shared.rs`, `core/src/layout.rs`) | `core/tests/fixtures.rs` |
 | D66 | Who issues and rotates `state.token` | `common.schema.json` | `adapter/src/locked.rs` | `adapter/tests/locked.rs` |
-| D67 | `model.version` | `form.schema.json` | `FormModel::version` (`core/src/form.rs`) | `adapter/tests/locked.rs` |
+| D67 | `model.version` | `form.schema.json` | `FormModel::version` (`core/src/form.rs`) | `adapter/tests/locked.rs`, `demo/tests_access/form.rs` (`access/fill-ignores-masked`) |
 | D68 | Numbers, display links, machine checks, partial `errors`, reorder bound | `common.schema.json` | `core/src/number.rs`, `LocalHref` (`core/src/common.rs`) | `core/tests/decisions.rs`, `core/tests/builders.rs` |
 | D69 | Upload answer, `file` and `media_gallery` values | `upload.schema.json` | `core/src/upload.rs`, `Uploads` (`adapter/src/upload.rs`), `adapter/src/spatie/media.rs` | `core/tests/upload.rs`, `adapter/tests/upload.rs` |
 | D70 | The record of a live validation | `validation-error.schema.json` | `ValidateRequest` (`core/src/validate.rs`), `validate_request` | `adapter/tests/decisions.rs` |

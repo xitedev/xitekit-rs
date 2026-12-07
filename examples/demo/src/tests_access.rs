@@ -28,6 +28,7 @@ use crate::tests::support;
 
 mod dashboard;
 mod detail;
+mod form;
 mod table;
 
 const ACTOR_KEY: &str = "_case_actor";
@@ -97,6 +98,14 @@ enum Adapter {
     NoAbility,
     /// The global search term also reads columns the actor may not see.
     SearchesHidden,
+    /// A save writes every sent key that is a column, field or not.
+    WritesSentKeys,
+    /// A save never compares the lock.
+    IgnoresLock,
+    /// A page-form error message repeats the submitted current password.
+    EchoesInput,
+    /// A save writes a field hidden by its `visibleWhen` rule.
+    SavesHidden,
     /// Invalid filter values get no errors: no `table_query_errors` renderer and no
     /// `Page::query_errors`.
     NoQueryErrors,
@@ -168,6 +177,15 @@ fn form(case: &CaseForm, actor: &CaseActor, adapter: Adapter) -> Form {
         {
             let mask: Mask = serde_json::from_value(sensitive["mask"].clone()).expect("mask");
             built = built.masked(mask);
+            if sensitive["reveal"]
+                .as_str()
+                .is_some_and(|reveal| actor.abilities.iter().any(|ability| ability == reveal))
+            {
+                built.revealable = Some(true);
+            }
+        }
+        if field.rest.contains_key("sensitive") {
+            built.sensitive = Some(true);
         }
         form = form.field(built);
     }
@@ -945,6 +963,7 @@ impl ResourceCaseBackend for Adapter {
                 if adapter != Adapter::NoQueryErrors {
                     xitekit_laravel_rust::table_query_errors(errors);
                 }
+                xitekit_laravel_rust::page_form_errors(errors);
             })
             .with_routing(move |routing, _| {
                 let case = Arc::clone(&routes);
@@ -1102,6 +1121,39 @@ impl ResourceCaseBackend for Adapter {
                                 async move { generate(adapter, &case, request, &name).await }
                             },
                         );
+                        if form.rest.get("mode").and_then(Value::as_str) == Some("modal") {
+                            let loading = Arc::clone(&case);
+                            route.get(form.endpoint.clone().leak(), move |request: Request| {
+                                let case = Arc::clone(&loading);
+                                async move { form::load(adapter, &case, &request).await }
+                            });
+                            let saving = Arc::clone(&case);
+                            route.put(
+                                format!("{}/{{key}}", form.endpoint).leak(),
+                                move |request: Request| {
+                                    let case = Arc::clone(&saving);
+                                    async move { form::save(adapter, &case, request).await }
+                                },
+                            );
+                        }
+                        if let Some(url) = form.rest.get("url").and_then(Value::as_str) {
+                            let showing = Arc::clone(&case);
+                            route.get(url.to_owned().leak(), move |request: Request| {
+                                let case = Arc::clone(&showing);
+                                async move { form::page(&case, &request).await }
+                            });
+                            let submitting = Arc::clone(&case);
+                            let endpoint: &'static str = form.endpoint.clone().leak();
+                            route
+                                .middleware(xitekit_laravel_rust::PageForm::new(url))
+                                .group(move |route| {
+                                    let submitting = Arc::clone(&submitting);
+                                    route.post(endpoint, move |request: Request| {
+                                        let case = Arc::clone(&submitting);
+                                        async move { form::submit(adapter, &case, request).await }
+                                    });
+                                });
+                        }
                         let case = Arc::clone(&case);
                         route.get(
                             format!("{}/options/{{name}}", form.endpoint).leak(),

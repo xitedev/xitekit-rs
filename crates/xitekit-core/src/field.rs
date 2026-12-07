@@ -548,6 +548,14 @@ impl Field {
     pub fn is_secret_name(&self) -> bool {
         !self.not_secret && crate::looks_secret(&self.name)
     }
+
+    /// Whether a save writes this field: sent to the actor (its `.can` gates resolved and
+    /// held), visible, and neither readonly, disabled nor masked
+    /// ([`SaveRequest::values_to_write`](crate::SaveRequest::values_to_write)).
+    #[must_use]
+    pub fn is_written(&self) -> bool {
+        crate::validate::writes(self)
+    }
 }
 
 macro_rules! num_setters {

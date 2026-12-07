@@ -732,8 +732,17 @@ with `form_load(&request, &scope).await?` (400 without `X-Xitekit: 1`, 404 for a
 or a record outside the actor's scope, the same answer; pass `NoRecords` for a form that only
 creates), check the form's ability (403), fill `values` from `load.record()`, put
 `load.fill_for(&form)` into `values`, and answer `form_answer(&form)`: a bare form, never an
-Inertia page. The modal save is the JSON form protocol, so `save_answer` answers `200` with
-the `saveResponse` (never a `303`).
+Inertia page. A `phone` fill arrives as its number string: parse it into a phone value or
+drop it. The modal save is the JSON form protocol, so `save_answer` answers `200` with
+the `saveResponse` (never a `303`). Write only `save.values_to_write(&form, &stored)` (the
+`SaveRequest` from `save_lock`, the form built and authorized for the actor, with
+`visible: false` on fields its display rules hide for the values as saved): unknown, hidden,
+readonly, masked and unsent fields are left out, so they keep their stored value. Run the
+rules of every field with `is_written()` over `save.values_for_rules(&form, &stored)`, sent
+or not, compare the lock with `save.conflicts(..)` on every update, and write in one
+statement that re-checks the scope and the lock. The demo's
+`tests_access/form.rs` passes `access/form-readonly`, `access/fill-ignores-masked`,
+`access/hidden-not-saved` and `access/page-form-errors`.
 
 A create form under an owner, opened from the owner's detail page (D95): name the owner in the
 ref's endpoint and mark it keyless, `Command::global_modal("invite", "Invite member",
