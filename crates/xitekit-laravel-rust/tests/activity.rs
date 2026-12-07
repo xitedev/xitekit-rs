@@ -1,5 +1,5 @@
 //! D99 activity "load more": the embedded first page, the sealed cursor bound to actor, login
-//! session, record and block, filtering before the page is cut, and the lenient `no-store`
+//! session, record and block, filtering before the page is cut, and the exact `no-store`
 //! answer.
 
 #![cfg(feature = "testing")]
@@ -224,7 +224,7 @@ fn block<'a>(page: &'a Value, id: &str) -> &'a Value {
 
 async fn end(response: TestResponse) {
     response.assert_ok();
-    assert_eq!(response.header("cache-control"), Some("no-store, private"));
+    assert_eq!(response.header("cache-control"), Some("no-store"));
     assert_eq!(response.json(), json!({"items": [], "cursor": null}));
 }
 
@@ -250,7 +250,7 @@ async fn older_entries_load_page_by_page_filtered_before_the_cut() {
             .with_cookies_from(&session)
             .await;
         answer.assert_ok();
-        assert_eq!(answer.header("cache-control"), Some("no-store, private"));
+        assert_eq!(answer.header("cache-control"), Some("no-store"));
         assert_no_leak(&answer, &["secret"]);
         let answer = answer.json();
         let items = texts(&answer["items"]);

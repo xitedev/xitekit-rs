@@ -896,8 +896,7 @@ fn check_step(
     };
     // The page step of a dashboard or detail case is an Inertia visit compared on the page
     // payload, `props.schema` (D16; `docs/fixtures.md`).
-    if matches!(schema, Some("dashboard.schema.json" | "detail.schema.json")) && is_page_visit(step)
-    {
+    if compares_payload(step, schema) {
         if actual["component"] != "Xitekit" {
             problems.push(format!("{id}: not a xitekit page"));
             return problems;
@@ -937,6 +936,20 @@ fn check_step(
         );
     }
     problems
+}
+
+/// Whether `step` is the page step of a dashboard or detail case, compared on the page payload.
+fn compares_payload(step: &Value, schema: Option<&str>) -> bool {
+    matches!(schema, Some("dashboard.schema.json" | "detail.schema.json")) && is_page_visit(step)
+}
+
+/// `body` as a step is compared and captured on: a page step's `props.schema` (D16).
+fn page_payload(step: &Value, schema: Option<&str>, mut body: Value) -> Value {
+    if compares_payload(step, schema) && body["component"] == "Xitekit" {
+        body["props"]["schema"].take()
+    } else {
+        body
+    }
 }
 
 /// Whether `step` is sent as an Inertia visit of a page: a `GET` outside `/_xk/` without its
@@ -1398,13 +1411,17 @@ impl Placeholders {
     fn capture(
         &mut self,
         id: &str,
+        step: &Value,
         expected: &Value,
         response: &TestResponse,
     ) -> Result<Vec<Value>, String> {
         let Some(capture) = expected.get("capture").and_then(Value::as_object) else {
             return Ok(Vec::new());
         };
-        let body = serde_json::from_str::<Value>(&response.text()).ok();
+        // A page step's pointers name the payload it is compared on.
+        let body = serde_json::from_str::<Value>(&response.text())
+            .ok()
+            .map(|body| page_payload(step, expected["schema"].as_str(), body));
         let mut kept = Vec::new();
         for (name, from) in capture {
             assert!(
@@ -2146,7 +2163,7 @@ impl Replay<'_> {
             problems.extend(step_problems);
             let leaks_now: Vec<String> = captured_leaks.clone();
             if answered {
-                match placeholders.capture(id, expected, &response) {
+                match placeholders.capture(id, step, expected, &response) {
                     Ok(values) => captured_leaks.extend(
                         values
                             .iter()

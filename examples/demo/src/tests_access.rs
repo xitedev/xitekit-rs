@@ -27,6 +27,7 @@ use xitekit_laravel_rust::testing::cases::{
 use crate::tests::support;
 
 mod dashboard;
+mod detail;
 mod table;
 
 const ACTOR_KEY: &str = "_case_actor";
@@ -84,6 +85,10 @@ enum Adapter {
     NoPaletteAbility,
     /// The palette reads the term itself, without `palette_request`'s checks.
     OwnTerm,
+    /// Activity cursors are sealed for one record whatever the record.
+    CursorAnyRecord,
+    /// The case sign-in mints no per-login secret.
+    NoLoginSecret,
 }
 
 /// The signed-in case actor; `401` without one.
@@ -893,12 +898,16 @@ impl ResourceCaseBackend for Adapter {
                 routing.web(move |route| {
                     route.post(
                         SIGN_IN,
-                        async |Params(name): Params<String>,
-                               request: Request|
-                               -> laravel::Result<&'static str> {
+                        async move |Params(name): Params<String>,
+                                    request: Request|
+                                    -> laravel::Result<&'static str> {
                             let session = request.session()?;
-                            let _ = session.regenerate();
+                            session.regenerate()?;
                             session.put(ACTOR_KEY, &name);
+                            // Every sign-in mints the per-login secret (cursors, D99).
+                            if adapter != Adapter::NoLoginSecret {
+                                xitekit_laravel_rust::revoke_locked_states(&request)?;
+                            }
                             Ok("ok")
                         },
                     );
@@ -928,6 +937,28 @@ impl ResourceCaseBackend for Adapter {
                             let case = Arc::clone(&searching);
                             async move { palette(adapter, &case, &request).await }
                         });
+                    }
+                    if let Some(page) = case.input.get("detail") {
+                        let showing = Arc::clone(&case);
+                        route.get(
+                            page["url"].as_str().expect("detail url").to_owned().leak(),
+                            move |Params(key): Params<String>, request: Request| {
+                                let case = Arc::clone(&showing);
+                                async move { detail::page(adapter, &case, &request, &key).await }
+                            },
+                        );
+                        let paging = Arc::clone(&case);
+                        route.get(
+                            page["activity"]["url"]
+                                .as_str()
+                                .expect("activity url")
+                                .to_owned()
+                                .leak(),
+                            move |Params(key): Params<String>, request: Request| {
+                                let case = Arc::clone(&paging);
+                                async move { detail::older(adapter, &case, &request, &key).await }
+                            },
+                        );
                     }
                     if let Some(page) = case.input.get("dashboard") {
                         let showing = Arc::clone(&case);

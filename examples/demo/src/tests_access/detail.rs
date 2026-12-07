@@ -1,0 +1,310 @@
+//! The SEC-1 detail case (subject `detail`: `access/detail-activity`): the case's
+//! `input.detail` on xitekit's `Detail` with one activity block paged by `activity_paging`
+//! (D99). The record is reached inside the case scope (`404` outside it); entries about a
+//! column the actor does not get (`see`) or gets masked (`sensitive` without `unmask`) are
+//! filtered in the loader, so the embedded page and every older page leave them out; the
+//! cursor is sealed to the actor, the login session, the record and the block.
+
+use laravel::db::col;
+use laravel::http::{IntoResponse, Request, Response};
+use laravel::testing::MakesHttpRequests;
+use serde_json::Value;
+use xitekit_core::{ActivityBlock, ActivityEntry, Detail, Page};
+use xitekit_laravel_rust::activity_paging;
+use xitekit_laravel_rust::testing::cases::{
+    CaseActor, ResourceCase, ResourceCaseBackend, run_resource_case,
+};
+
+use super::{Adapter, actor, case, scope_conditions, scoped};
+
+fn spec(case: &ResourceCase) -> &Value {
+    &case.input["detail"]
+}
+
+fn activity(case: &ResourceCase) -> &Value {
+    &spec(case)["activity"]
+}
+
+fn can(actor: &CaseActor, ability: &str) -> bool {
+    actor.abilities.iter().any(|held| held == ability)
+}
+
+/// The columns whose changes the actor may read in the history: declared on the screen, not
+/// hidden (`see`) and not masked (`sensitive` without `unmask`). An entry about any other
+/// column is left out, so a column the screen does not declare never leaks through it.
+fn readable(case: &ResourceCase, actor: &CaseActor, adapter: Adapter) -> Vec<String> {
+    case.input["table"]["columns"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|column| {
+            let hidden = adapter != Adapter::NoSee
+                && column["see"].as_str().is_some_and(|see| !can(actor, see));
+            let masked = adapter != Adapter::Unmasked
+                && column.get("sensitive").is_some()
+                && !column["sensitive"]["unmask"]
+                    .as_str()
+                    .is_some_and(|unmask| can(actor, unmask));
+            !hidden && !masked
+        })
+        .filter_map(|column| column["name"].as_str().map(str::to_owned))
+        .collect()
+}
+
+/// The record `key` inside the actor's scope, as its row; `None` for one out of reach,
+/// unknown or not in its canonical form.
+async fn reach(
+    case: &ResourceCase,
+    actor: &CaseActor,
+    adapter: Adapter,
+    key: &str,
+) -> laravel::Result<Option<Record>> {
+    let Some(id) = key.parse::<i64>().ok().filter(|id| id.to_string() == key) else {
+        return Ok(None);
+    };
+    let rows = scoped(
+        &case.resource.table,
+        &scope_conditions(case, actor, adapter),
+    )
+    .filter(col(case.resource.key.as_str()).eq(id))
+    .limit(1)
+    .into_query()
+    .select()
+    .await?;
+    Ok(rows.first().map(|row| Record {
+        id,
+        label: row
+            .try_get::<String>(spec(case)["title"].as_str().expect("detail title column"))
+            .unwrap_or_default(),
+    }))
+}
+
+/// A reached record: its key and title.
+struct Record {
+    id: i64,
+    label: String,
+}
+
+fn url(template: &Value, key: i64) -> String {
+    template
+        .as_str()
+        .expect("a URL template")
+        .replace("{key}", &key.to_string())
+}
+
+/// Entries of record `id` older than the keyset value `after` (`at|event id`), newest first,
+/// only those about readable columns (or none), at most `limit`. The case's few events are read in
+/// one query and cut here; an application puts the filter, the keyset and the limit in SQL.
+async fn entries(
+    case: &ResourceCase,
+    readable: &[String],
+    id: i64,
+    after: Option<String>,
+    limit: usize,
+) -> laravel::Result<Vec<(String, ActivityEntry)>> {
+    let block = activity(case);
+    let rows = laravel::db::table(block["table"].as_str().expect("activity table"))
+        .filter(col(block["foreignKey"].as_str().expect("activity foreignKey")).eq(id))
+        .order_by(col("at").desc())
+        .order_by(col("id").desc())
+        .into_query()
+        .select()
+        .await?;
+    let after = match after {
+        None => None,
+        Some(after) => {
+            let parsed = after
+                .split_once('|')
+                .and_then(|(at, event)| Some((at.to_owned(), event.parse::<i64>().ok()?)));
+            // A keyset that does not read is the end of the list, never the newest entries.
+            let Some(parsed) = parsed else {
+                return Ok(Vec::new());
+            };
+            Some(parsed)
+        }
+    };
+    let mut out = Vec::new();
+    for row in &rows {
+        let event: i64 = row.try_get("id")?;
+        let at: String = row.try_get("at")?;
+        let field: Option<String> = row.try_get("field")?;
+        if after
+            .as_ref()
+            .is_some_and(|(after_at, after_id)| (&at, &event) >= (after_at, after_id))
+        {
+            continue;
+        }
+        if field
+            .as_ref()
+            .is_some_and(|field| !readable.contains(field))
+        {
+            continue;
+        }
+        let text: String = row.try_get("text")?;
+        out.push((format!("{at}|{event}"), ActivityEntry::new(at, text)));
+        if out.len() == limit {
+            break;
+        }
+    }
+    Ok(out)
+}
+
+fn paging(
+    case: &ResourceCase,
+    adapter: Adapter,
+    request: &Request,
+    actor: &CaseActor,
+    id: i64,
+) -> laravel::Result<xitekit_laravel_rust::ActivityPaging> {
+    let block = activity(case);
+    // The record (and the URL naming it) is associated data of the cursor: a cursor of one
+    // record never opens for another. The broken adapter seals every record as record 1.
+    let id = if adapter == Adapter::CursorAnyRecord {
+        1
+    } else {
+        id
+    };
+    let record = id.to_string();
+    Ok(activity_paging(
+        request,
+        &format!("case:{}", actor.id),
+        &record,
+        block["id"].as_str().expect("activity id"),
+        &url(&block["url"], id),
+    )?
+    .page_size(usize::try_from(block["pageSize"].as_u64().expect("pageSize")).expect("pageSize")))
+}
+
+/// `GET {detail.url}`: the record's detail page with the newest readable entries and a cursor.
+pub(super) async fn page(
+    adapter: Adapter,
+    case: &ResourceCase,
+    request: &Request,
+    key: &str,
+) -> laravel::Result<Response> {
+    let actor = actor(request, case)?;
+    let Some(record) = reach(case, actor, adapter, key).await? else {
+        return Err(xitekit_laravel_rust::not_found());
+    };
+    let input = spec(case);
+    let block = activity(case);
+    let readable = readable(case, actor, adapter);
+    let history = paging(case, adapter, request, actor, record.id)?
+        .block(
+            ActivityBlock::new(block["id"].as_str().expect("activity id"))
+                .title(block["title"].as_str().expect("activity title")),
+            |after, limit| entries(case, &readable, record.id, after, limit),
+        )
+        .await?;
+    let detail = Detail::new(
+        input["id"].as_str().expect("detail id"),
+        record.label,
+        url(&input["endpoint"], record.id),
+        record.id,
+    )
+    .block(history)
+    .authorize(actor.abilities.as_slice());
+    Ok(xitekit_laravel_rust::render(Page::detail(detail)).into_response())
+}
+
+/// `GET {activity.url}?cursor=`: older entries. `400` without `X-Xitekit` comes first (also for
+/// a record out of reach), then `404` outside the scope, then the page; a cursor that does not
+/// open for this actor, login session, record and block ends the list.
+pub(super) async fn older(
+    adapter: Adapter,
+    case: &ResourceCase,
+    request: &Request,
+    key: &str,
+) -> laravel::Result<Response> {
+    // `RequireXitekitHeader` answers `400` before any handler; `activity_page_request` repeats
+    // it for an endpoint outside its prefix.
+    let cursor = xitekit_laravel_rust::activity_page_request(request)?;
+    let actor = actor(request, case)?;
+    // An application checks the page's ability here (`403`); every case actor may open it.
+    let Some(record) = reach(case, actor, adapter, key).await? else {
+        return Err(xitekit_laravel_rust::not_found());
+    };
+    let readable = readable(case, actor, adapter);
+    paging(case, adapter, request, actor, record.id)?
+        // `true`: the block's gate as on the page (this block has none).
+        .answer(&cursor, true, |after, limit| {
+            entries(case, &readable, record.id, after, limit)
+        })
+        .await
+}
+
+#[laravel::test]
+async fn detail_activity_d99() {
+    run_resource_case(&Adapter::Sound, case("detail-activity")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: page: body")]
+async fn entries_about_masked_columns_fail_the_case() {
+    run_resource_case(&Adapter::Unmasked, case("detail-activity")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: more: body")]
+async fn entries_about_hidden_columns_fail_the_case() {
+    run_resource_case(&Adapter::NoSee, case("detail-activity")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: out-of-scope: status 200")]
+async fn a_record_outside_the_scope_fails_the_case() {
+    run_resource_case(&Adapter::NoScope, case("detail-activity")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: other-record: body")]
+async fn a_cursor_for_any_record_fails_the_case() {
+    run_resource_case(&Adapter::CursorAnyRecord, case("detail-activity")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: page: /blocks/0/cursor is missing")]
+async fn a_sign_in_without_the_login_secret_fails_the_case() {
+    run_resource_case(&Adapter::NoLoginSecret, case("detail-activity")).await;
+}
+
+/// The case asks for no record outside the scope on the page, nor for an unknown one: both
+/// are the same `404`, on the page and on its activity endpoint. (Session binding and forged
+/// cursors cannot be broken from an adapter; `adapter/tests/activity.rs` covers them.)
+#[laravel::test]
+async fn records_out_of_reach_answer_like_unknown_ones() {
+    let case = ResourceCase::load(case("detail-activity"));
+    let app = Adapter::Sound.application(&case).await;
+    let manager = Adapter::Sound
+        .sign_in(&app, &case, &case.actors["manager"])
+        .await
+        .remove(0);
+    let page = async |key: &str| {
+        xitekit_laravel_rust::testing::inertia_visit(app.get(format!("/items/{key}")), "")
+            .with_cookies_from(&manager)
+            .await
+    };
+    page("1").await.assert_ok();
+    let unknown = page("999").await;
+    unknown.assert_status(404);
+    for key in ["3", "01", "+1"] {
+        let answer = page(key).await;
+        answer.assert_status(404);
+        assert_eq!(answer.text(), unknown.text(), "{key}");
+    }
+    let older = async |key: &str| {
+        app.get(format!(
+            "/_xk/detail/admin.items.show/{key}/activity/history"
+        ))
+        .header("Accept", "application/json")
+        .header("X-Xitekit", "1")
+        .with_cookies_from(&manager)
+        .await
+    };
+    older("1").await.assert_ok();
+    let unknown = older("999").await;
+    unknown.assert_status(404);
+    let outside = older("3").await;
+    outside.assert_status(404);
+    assert_eq!(outside.text(), unknown.text());
+}

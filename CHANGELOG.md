@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+### SEC-1 cases batch 4: `access/detail-activity` (XIT-264)
+
+- **Behaviour change:** the activity "load more" answer (`ActivityPaging::answer`) sends
+  `Cache-Control: no-store` exactly (was `no-store, private`), as the case pins it.
+- The runner captures a page step's pointers (`capture`) on the payload it compares
+  (`props.schema`).
+- The demo case adapter (`tests_access/detail.rs`) builds the case detail page on `Detail` with
+  an activity block paged by `activity_paging`: the record reached inside the scope (`404`
+  outside, `400` first through `activity_page_request`), entries about hidden or masked columns
+  kept in the loader only when about a declared, readable column (embedded and older pages),
+  the cursor bound to actor, login session, record and block. The case sign-in mints the
+  per-login secret (`revoke_locked_states`). It passes the case, with unmasked, no-`see`,
+  no-scope, any-record-cursor and no-login-secret adapters failing it; a direct test pins that
+  a record out of reach answers the page and the activity endpoint like an unknown one. Every case of the
+  XIT-264 duty list now passes (RS-55 done).
+
 ### SEC-1 cases batch 3: `access/dashboard-widgets` (XIT-264)
 
 - `run_resource_case` compares the page step of a dashboard or detail case (an Inertia visit

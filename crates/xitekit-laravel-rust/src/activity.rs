@@ -193,7 +193,7 @@ impl ActivityPaging {
     }
 
     /// The `200` answer of `GET {url}?cursor=` (`activityPage`, D99) with `Cache-Control:
-    /// no-store`: the entries after `cursor`, loaded as for [`block`](Self::block), and the
+    /// no-store` exactly: the entries after `cursor`, loaded as for [`block`](Self::block), and the
     /// cursor after them. A missing, malformed, too long or expired cursor, or one sealed for
     /// another actor, login session, record or block, is the end of the list (`{items: [],
     /// cursor: null}`), never a 4xx and never another record's entries.
@@ -226,8 +226,10 @@ impl ActivityPaging {
             None => ActivityPage::end(),
         };
         let body = serde_json::to_value(&page).map_err(|error| laravel::Error::new(500, error))?;
-        Ok(crate::no_store(
+        // Exactly `no-store`, as `access/detail-activity` pins it.
+        Ok(crate::cache_control(
             (StatusCode::OK, Json(body)).into_response(),
+            "no-store",
         ))
     }
 

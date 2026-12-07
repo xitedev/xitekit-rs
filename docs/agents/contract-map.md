@@ -79,7 +79,7 @@ Paths: `core/` is `crates/xitekit-core/`, `adapter/` is `crates/xitekit-laravel-
 | D96 | Row-specific confirmation text | `table-data.schema.json` | `Table::row_confirm`, `RowNames` (`core/src/table.rs`) | `core/tests/row_confirms_d96.rs`, `demo/tests_access/table.rs` (`access/masked-sort-blocked`) |
 | D97 | Created secrets stay single-line | `form.schema.json` | `CreatedSecret::new` checks | `core/tests/children.rs` |
 | D98 | What `$v` means | `common.schema.json` | No rs code beyond the wire types | — |
-| D99 | Older entries of an activity block | `detail.schema.json` | `ActivityBlock` (`core/src/detail_block.rs`), `adapter/src/activity.rs` | `core/tests/activity_d99.rs`, `adapter/tests/activity.rs` |
+| D99 | Older entries of an activity block | `detail.schema.json` | `ActivityBlock` (`core/src/detail_block.rs`), `adapter/src/activity.rs` | `core/tests/activity_d99.rs`, `adapter/tests/activity.rs`, `demo/tests_access/detail.rs` (`access/detail-activity`) |
 | D100 | Page commands on dashboards | `dashboard.schema.json` | `Dashboard::button` | `core/tests/dashboard_buttons_d100.rs`, `demo/tests_access/dashboard.rs` (`access/dashboard-widgets`) |
 | D101 | Options scoping access case | `options.schema.json` | `run_resource_case` (`adapter/src/testing/cases.rs`) | `demo/tests_access.rs` |
 | D102 | Live validation access case | `validation-error.schema.json` | `validate_answer` (`adapter/src/lib.rs`), case runner | `demo/tests_access.rs` |
