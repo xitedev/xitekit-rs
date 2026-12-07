@@ -496,7 +496,8 @@ line up, and what this repository does about each. Evidence paths are inside the
   `errorBody` for plain-JSON calls, the `signed_out` full load for Inertia, a redirect for
   documents; remember-me cookies removed unless `keep_remember_me`). Requests to
   `passive_paths` (decided before the route runs, so failed refreshes count too) and answers of
-  `chart_answer` or the `Passive` route middleware never move the mark, and a passive request
+  `chart_answer`, `stat_answer` (live lazy stats, D110) or the `Passive` route middleware never
+  move the mark, and a passive request
   may not start one (a remember-me sign-in on a chart refresh gets `401`). The framework still
   writes the session back on a passive request, so the store's own expiry keeps moving; that
   no longer matters, because the mark decides. Limit: a remember-me cookie outlives a session

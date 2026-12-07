@@ -1190,7 +1190,6 @@ fn item_detail(item: &Item, user: &User) -> Detail {
             "Views (7 days)",
             format!("{}/widgets/views", item_endpoint(item.id)),
         )
-        .refresh_every(ITEM_VIEWS_REFRESH)
         .span(4),
     )
     .block(
@@ -1257,12 +1256,10 @@ pub async fn item_button(
     Ok(button.answer(answer).flash(TOAST, toast))
 }
 
-/// How often the item's live views stat refreshes (D110).
-pub const ITEM_VIEWS_REFRESH: std::time::Duration = std::time::Duration::from_secs(60);
-
-/// `GET /_xk/items/{id}/widgets/views`: the live lazy stat's value (D56, D110), a number. The
-/// policy and scope are checked again on every refresh: a URL on the wire is not a grant. The
-/// answer is cached below the refresh interval and never extends an idle session.
+/// `GET /_xk/items/{id}/widgets/views`: the lazy stat's value (D56), a number. The policy and
+/// scope are checked again on every request: a URL on the wire is not a grant. Not live yet
+/// (`refresh_every`, D110) until the demo's renderer supports spec 0.6.0-alpha.31, so the
+/// answer is `no-store`.
 pub async fn item_views(
     Authenticated(user): Authenticated<User>,
     request: Request,
@@ -1272,7 +1269,7 @@ pub async fn item_views(
     let views = item.cents / 10;
     let answer: StatWidgetResponse =
         StatContent::number(views).delta(StatDelta::change(Decimal::new(item.id, 0)));
-    xitekit_laravel_rust::stat_answer(&answer, ITEM_VIEWS_REFRESH)
+    xitekit_laravel_rust::stat_answer(&answer, std::time::Duration::ZERO)
 }
 
 pub async fn show_profile(Authenticated(user): Authenticated<User>) -> inertia::Page {

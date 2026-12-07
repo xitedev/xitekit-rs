@@ -1566,21 +1566,19 @@ impl Widget {
             }
             return self;
         }
-        let embedded = match self
-            .chart_mut("refresh_every")
-            .map(|chart| &mut chart.source)
-        {
-            Some(ChartSource::Lazy { refresh, .. }) => {
-                *refresh = Some(interval);
-                false
-            }
-            Some(ChartSource::Embedded(_)) => true,
-            None => false,
+        let misuse = match &mut self.kind {
+            WidgetKind::Chart(chart) => match &mut chart.source {
+                ChartSource::Lazy { refresh, .. } => {
+                    *refresh = Some(interval);
+                    return self;
+                }
+                ChartSource::Embedded(_) => {
+                    "`refresh_every` is for lazy charts; refreshMs needs a url"
+                }
+            },
+            _ => "`refresh_every` is for lazy charts and lazy stats",
         };
-        if embedded {
-            self.misuse
-                .get_or_insert("`refresh_every` is for lazy charts; refreshMs needs a url".into());
-        }
+        self.misuse.get_or_insert(misuse.into());
         self
     }
 

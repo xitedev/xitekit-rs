@@ -513,8 +513,10 @@ pub fn chart_answer(
 
 /// The answer of a lazy stat's `GET {url}` (D56, D110): the
 /// [`xitekit_core::StatWidgetResponse`] as bare JSON, cached as [`chart_answer`] caches (one
-/// second less than `refresh`, so below `refreshMs`), and [passive](Passive), so a live stat
-/// never keeps an idle session alive. Pass the stat's refresh interval
+/// second less than `refresh`, so below `refreshMs`), and [passive](Passive) when it succeeds.
+/// A failed refresh (`403`, `429`, `500`) is retried by the renderer and must not count as
+/// activity either: list the stat's URL in [`IdleTimeout::passive_paths`]. Passive also with
+/// `Duration::ZERO`, so even a first load is no activity. Pass the stat's refresh interval
 /// ([`Widget::refresh_every`](xitekit_core::Widget::refresh_every)), or `Duration::ZERO` for
 /// `no-store`. Re-check the widget's ability and scope on every request before computing the
 /// figure.

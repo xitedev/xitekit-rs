@@ -38,6 +38,7 @@ fn lazy_stats_refresh_within_bounds() {
         Widget::lazy_stat("q", "Q", "/_xk/w/q").refresh_every(Duration::from_secs(3601)),
         Widget::lazy_stat("q", "Q", "/_xk/w/q").refresh_every(Duration::from_micros(15_000_500)),
         Widget::stat("q", "Q", 1).refresh_every(Duration::from_secs(30)),
+        Widget::lazy_table("t", "/_xk/w/t").refresh_every(Duration::from_secs(30)),
     ] {
         assert!(serde_json::to_value(&refused).is_err());
     }
