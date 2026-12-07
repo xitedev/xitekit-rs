@@ -160,19 +160,21 @@ fn web(route: &mut Router, phone_only: bool) {
     route.get("/", async || Redirect::to("/dashboard"));
 
     route.middleware(RedirectIfAuthenticated).group(|route| {
-        // The login and reset-link pages stay: authentication sends guests to the first, and
-        // the second is the reset page it links. With phone accounts only, `/login` is the
-        // phone login.
-        route.get("/login", pages::show_login);
+        // The reset-link page stays in every mode: authentication knows it as the reset page.
+        // With phone accounts only, `/login` (authentication's login page) is the phone login,
+        // a number form, so it is not stored (below).
         route.get("/reset-password/{token}", pages::show_reset);
         if !phone_only {
+            route.get("/login", pages::show_login);
             route.get("/forgot-password", pages::show_forgot);
             route.get(pages::REGISTER_PAGE, pages::show_register);
             route.get(pages::RESET_PAGE, pages::show_reset_failed);
         }
         route.get(two_factor::CHALLENGE_PAGE, two_factor::show_challenge);
         route.middleware(NoStore).group(|route| {
-            if !phone_only {
+            if phone_only {
+                route.get("/login", pages::show_login);
+            } else {
                 route.get(paths.login.0, phone::show_login);
             }
             route.get(phone::SIGN_IN_PAGE, phone::show_sign_in);

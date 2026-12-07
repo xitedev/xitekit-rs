@@ -766,7 +766,7 @@ where
             .await?;
         if sent
             && let Some(current) = current
-            && self.number_schedule(current).await?
+            && self.number_schedule(current, true).await?
         {
             self.deliver(request, current, None, Purpose::Change)
                 .await?;
@@ -887,9 +887,11 @@ where
         actor: Option<String>,
         eligible: bool,
     ) -> laravel::Result<bool> {
-        // The per-number schedule runs for every accepted request, so a known and an unknown
-        // number get a new pending request (new expiry, fresh tries) at the same moments.
-        let allowed = self.number_schedule(number).await?;
+        // Every accepted request runs a per-number schedule, so a known and an unknown number
+        // get a new pending request (new expiry, fresh tries) at the same moments. Requests
+        // that send nothing run a shadow one: they never hold back the number's real codes
+        // (D111 counts sends), so sign-ups with someone's number cannot block their sign-in.
+        let allowed = self.number_schedule(number, eligible).await?;
         let send = allowed && eligible && self.wide_budgets(number).await?;
         let session = request.session()?;
         let key = purpose.session_key();
@@ -932,30 +934,29 @@ where
         Ok(send)
     }
 
-    /// The per-number schedule (one request per interval, a cap over the last 24 hours, D111),
-    /// for every accepted request whatever the number; a refusal is silent.
-    async fn number_schedule(&self, number: &PhoneNumber) -> laravel::Result<bool> {
+    /// The per-number schedule (one code per interval, at most the cap over the last 24 hours,
+    /// D111): the real one for requests that may send a code, a shadow one with the same rules
+    /// for those that may not. A refusal is silent, and a refusal by the cap does not take the
+    /// interval.
+    async fn number_schedule(&self, number: &PhoneNumber, real: bool) -> laravel::Result<bool> {
         let n = number_key(number.as_str())?;
-        if !cache::add(
-            &format!("xk_otp:sent:{n}"),
-            1,
-            self.limits.send_interval_seconds.seconds(),
-        )
-        .await?
-        {
+        let kind = if real { "real" } else { "shadow" };
+        let interval = format!("xk_otp:interval:{kind}:{n}");
+        if !cache::add(&interval, 1, self.limits.send_interval_seconds.seconds()).await? {
             return Ok(false);
         }
-        // Only the request that won the interval key above reaches here, so the read and write
-        // of the number's sends do not race (an interval is far longer than a request).
-        let key = format!("xk_otp:day:{n}");
+        // Only the request that won the interval key reaches here, so the read and write of the
+        // window do not race while the interval outlasts a request.
+        let window = format!("xk_otp:window:{kind}:{n}");
         let now = now_seconds();
-        let mut sends: Vec<i64> = cache::get(&key).await?.unwrap_or_default();
+        let mut sends: Vec<i64> = cache::get(&window).await?.unwrap_or_default();
         sends.retain(|at| now - at < DAY_SECONDS);
         if i64::try_from(sends.len()).unwrap_or(i64::MAX) >= self.limits.sends_per_day {
+            cache::forget(&interval).await?;
             return Ok(false);
         }
         sends.push(now);
-        cache::put(&key, &sends, DAY_SECONDS.seconds()).await?;
+        cache::put(&window, &sends, DAY_SECONDS.seconds()).await?;
         Ok(true)
     }
 

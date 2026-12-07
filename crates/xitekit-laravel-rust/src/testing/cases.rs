@@ -941,7 +941,11 @@ async fn run_actor(backend: &impl CaseBackend, case: &AuthCase, actor: &CaseActo
             .dir
             .join(format!("expected.{}.protocol.json", actor.name_in_case)),
     );
-    if let Some(sms) = sms_effects(&case.id, &effects) {
+    // D111: a phone case without `effects.sms` expects no code at all.
+    let sms = sms_effects(&case.id, &effects)
+        .cloned()
+        .or_else(|| case.flow.is_phone().then(Vec::new));
+    if let Some(sms) = &sms {
         let sent: Vec<Value> = backend
             .sent_codes(&app)
             .await
@@ -959,6 +963,14 @@ async fn run_actor(backend: &impl CaseBackend, case: &AuthCase, actor: &CaseActo
             ));
         }
     }
+    let submitted_numbers: Vec<&str> = if case.flow.is_phone() {
+        case.steps
+            .iter()
+            .filter_map(|step| step.pointer("/body/values/phone/number")?.as_str())
+            .collect()
+    } else {
+        Vec::new()
+    };
     match db_effects(&case.id, &effects) {
         // Accounts the case does not list (another user, a pending sign-up kept in the same
         // table) are the backend's own: only the listed rows are compared.
@@ -974,7 +986,14 @@ async fn run_actor(backend: &impl CaseBackend, case: &AuthCase, actor: &CaseActo
                     .table_rows(&app, table, columns)
                     .await
                     .into_iter()
-                    .filter(|row| listed.iter().any(|id| same_value(&row["id"], id)))
+                    // D111: a pending phone sign-up is session state only, so a row with a
+                    // number the case submitted is compared too (and fails as unlisted).
+                    .filter(|row| {
+                        listed.iter().any(|id| same_value(&row["id"], id))
+                            || row["phone"]
+                                .as_str()
+                                .is_some_and(|phone| submitted_numbers.contains(&phone))
+                    })
                     .collect()
             })
             .await,
@@ -1266,8 +1285,10 @@ fn pair_message_problems(id: &str, visit: &Answer, json_answer: &Value) -> Vec<S
 }
 
 /// The pair rules of D106 item 3 a runner relies on: a twin repeats an earlier step that is no
-/// twin, with the same method, URL and headers and a body that differs only in
-/// `values.email`; a twin visit opens the same page right after its twin submit; pair steps
+/// twin, with the same method, URL and headers and a body that differs only in the account it
+/// names (`values.email`, or `values.phone.number`, D111); a submit that names no account (a
+/// code) repeats its twin's body after the twin of its twin's request; a twin visit opens the
+/// same page right after its twin submit; pair steps
 /// carry no `at`, `restart` or `factor`.
 fn check_pairs(case_id: &str, steps: &[Value]) {
     let index = |id: &Value| steps.iter().position(|step| &step["id"] == id);

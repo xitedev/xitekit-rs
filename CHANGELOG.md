@@ -6,8 +6,12 @@
 
 - Repinned to spec `0.6.0-alpha.32` (`36d3daa`); `SPEC_VERSION` follows.
 - **Changed (D111 amends D109 item 4):** the per-number daily cap of `PhoneAuth` counts the
-  codes of the last 24 hours (a rolling window) instead of a day from the first code. Codes are
-  never all zeros.
+  codes of the last 24 hours (a rolling window) instead of a day from the first code, and the
+  interval and the cap count only requests that may send a code: requests that send nothing
+  (a sign-up with a taken number, an unknown number) run a shadow schedule with the same
+  rules, so they no longer block the number's codes. A cap refusal no longer takes the
+  interval. New cache keys (`xk_otp:interval:*`, `xk_otp:window:*`); the old `xk_otp:sent:*`
+  and `xk_otp:day:*` expire on their own. Codes are never all zeros.
 - Auth case runner: phone cases (`AuthFlow::{identifier, code_login, code, codes}`,
   `AuthFlow::is_phone`, `AuthFlow::otp_limits`, `CaseActor::phone`), pairs named by
   `values.phone.number`, code twins without an account, and `effects.sms` through the new
