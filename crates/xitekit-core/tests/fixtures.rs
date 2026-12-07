@@ -461,6 +461,9 @@ const REQUIRED_ROUNDTRIP: &[&str] = &[
     "command/valid/global-modal-keyless.json",
     "command/valid/row-modal-keyless-false.json",
     "detail/valid/modal-create-keyless.json",
+    // Spec 0.6.0-alpha.18 (D96).
+    "table-data/valid/row-confirms.json",
+    "table-data/valid/row-confirms-string.json",
     "field/valid/tags-translatable.json",
     "form/valid/translatable-tags.json",
     "validation-error/valid/translatable-item.json",
@@ -775,6 +778,8 @@ fn types_reject_invalid_fixtures_they_can_see() {
         "table/invalid/create-form-keyless",
         "form/invalid/child-create-ref-keyless",
         "form/invalid/child-edit-ref-keyless",
+        // D96: row confirms.
+        "table-data/invalid/row-confirm",
         // Masked cells and columns (§6a.3, review round 2 B1).
         "table-data/invalid/masked-",
         "column/invalid/masked-",

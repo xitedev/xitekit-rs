@@ -192,12 +192,14 @@ pub use shared::{
     DateStyle, DatetimeSettings, HourCycle, LocaleOption, NotificationSettings, SharedProps,
     SharedUser, Toast, ToastType, i18n_problem, is_i18n_key, is_i18n_value, is_time_zone_name,
 };
+pub use table::RowNames;
 pub use table::{
     InvalidTableData, Pagination, PaginationMode, Table, TableButtons, TableKind, TableSort,
 };
 pub use table_data::{
-    Cell, CellFilter, CellItem, CellValue, FilterValue, IgnoreReason, IgnoredParam, Popover, Range,
-    Row, Scalar, SearchState, Selection, TableData, TableMeta,
+    Cell, CellFilter, CellItem, CellValue, FilterValue, IgnoreReason, IgnoredParam,
+    MAX_ROW_CONFIRMS, Popover, Range, Row, RowConfirm, Scalar, SearchState, Selection, TableData,
+    TableMeta,
 };
 
 pub use generate::{GenerateRequest, GenerateResponse, MAX_GENERATED_VALUE};
@@ -231,4 +233,4 @@ pub use upload::{
 pub use validate::{ValidateRefusal, ValidateRequest, ValidateResponse};
 
 /// Spec version these types implement (`spec.lock`).
-pub const SPEC_VERSION: &str = "0.6.0-alpha.17";
+pub const SPEC_VERSION: &str = "0.6.0-alpha.18";

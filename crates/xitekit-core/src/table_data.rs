@@ -512,6 +512,79 @@ pub struct Row {
     /// Selectable.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub selectable: Option<bool>,
+    /// D96: this row's wording of row commands' confirmations, by command key. Build entries
+    /// with [`Table::row_confirm`](crate::Table::row_confirm), which names the row only by its
+    /// key and its sent unmasked cells.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confirms: Option<BTreeMap<String, RowConfirm>>,
+}
+
+/// Most `rows[].confirms` entries (D96).
+pub const MAX_ROW_CONFIRMS: usize = 50;
+
+/// D96: a row-specific confirmation (`common.schema.json#/$defs/rowConfirm`): a message, or a
+/// dialog whose `title`, labels and `danger` override the command's own `confirm`. It rewords a
+/// confirmation the command shows anyway; it never adds, removes or weakens one (`danger` set by
+/// the command stays). Every text is plain, at most 4000 characters, with a non-space character
+/// (checked both ways); there is no `false`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+#[non_exhaustive]
+pub enum RowConfirm {
+    /// The message.
+    Message(String),
+    /// A dialog.
+    Dialog(crate::common::ConfirmDialog),
+}
+
+impl RowConfirm {
+    /// The message `message`.
+    pub fn message(message: impl Into<String>) -> Self {
+        Self::Message(message.into())
+    }
+
+    /// Why this entry breaks `rowConfirm`, if it does: a blank or too long text.
+    #[must_use]
+    pub fn problem(&self) -> Option<String> {
+        let texts: Vec<(&str, &str)> = match self {
+            Self::Message(message) => vec![("message", message)],
+            Self::Dialog(dialog) => [
+                ("title", dialog.title.as_deref()),
+                ("message", Some(dialog.message.as_str())),
+                ("confirmLabel", dialog.confirm_label.as_deref()),
+                ("cancelLabel", dialog.cancel_label.as_deref()),
+            ]
+            .into_iter()
+            .filter_map(|(name, text)| Some((name, text?)))
+            .collect(),
+        };
+        texts
+            .into_iter()
+            .find(|(_, text)| {
+                text.trim().is_empty() || text.chars().count() > crate::common::MAX_PLAIN_TEXT
+            })
+            .map(|(name, _)| {
+                format!("row confirm `{name}` is blank or longer than 4000 characters (D96)")
+            })
+    }
+}
+
+impl From<&str> for RowConfirm {
+    fn from(message: &str) -> Self {
+        Self::message(message)
+    }
+}
+
+impl From<String> for RowConfirm {
+    fn from(message: String) -> Self {
+        Self::message(message)
+    }
+}
+
+impl From<crate::common::ConfirmDialog> for RowConfirm {
+    fn from(dialog: crate::common::ConfirmDialog) -> Self {
+        Self::Dialog(dialog)
+    }
 }
 
 impl Row {
@@ -524,6 +597,7 @@ impl Row {
             buttons: None,
             links: None,
             selectable: None,
+            confirms: None,
         }
     }
 
@@ -887,6 +961,22 @@ impl TableData {
                 .find(|key| !is_command_key(key))
             {
                 return bad("row link key", key);
+            }
+            if let Some(confirms) = &row.confirms {
+                if confirms.len() > MAX_ROW_CONFIRMS {
+                    return Some(format!(
+                        "table data: a row has more than {MAX_ROW_CONFIRMS} confirms (D96)"
+                    ));
+                }
+                if let Some(key) = confirms
+                    .keys()
+                    .find(|key| !is_command_key(key) || key.chars().count() > 64)
+                {
+                    return bad("row confirm key", key);
+                }
+                if let Some(problem) = confirms.values().find_map(RowConfirm::problem) {
+                    return Some(format!("table data: {problem}"));
+                }
             }
         }
         let meta = &self.meta;

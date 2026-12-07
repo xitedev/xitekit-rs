@@ -5,8 +5,8 @@ Rust backend for xitekit: table and form builder for Laravel for Rust and Inerti
 Status: pre-alpha. The crates are not stable and are not published (`publish = false`); use them
 as git dependencies pinned to a commit.
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.6.0-alpha.17`, pinned in
-  [`spec.lock`](spec.lock) to commit `85e4266` on the spec's `main` (decisions D35–D95).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.6.0-alpha.18`, pinned in
+  [`spec.lock`](spec.lock) to commit `b90182d` on the spec's `main` (decisions D35–D96).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -988,6 +988,16 @@ an Inertia visit gets the `303`, and an off-site target is a `500` for both. Use
 in the handler when the answer carries `notify` (toasts), or when the handler builds the answer
 anyway; use `PageForm::command` when it only redirects. Data flashed on a redirect behind
 `PageForm` stays in the session for a JSON client, so toasts belong in `command_answer`.
+
+Row-specific confirmation text (D96): `table.row_confirm(row, "cancel", |row| Some(format!("Cancel
+order {}?", row.text("number")?).into()))?` adds `rows[].confirms.cancel`. The closure sees only
+the row's key and the display text of cells in columns sent to the actor that are not masked
+(`RowNames`), so the text never names a masked value, a reveal-only value or a column the actor
+does not get; it is plain text with no placeholders. An entry only rewords a confirmation the
+command shows anyway (its `confirm` or D87's default) and never weakens `danger`; blank or too
+long text fails, and entries for commands the table does not send to the actor, or that the row
+does not show, are dropped before the data goes out. Sending `confirms` only to renderers on
+0.6.0-alpha.18 or later is the application's job.
 
 ### Detail pages, blocks and stats (D54–D56, D77)
 
