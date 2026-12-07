@@ -51,7 +51,10 @@ pub const NOINDEX: &str = "noindex, nofollow";
 /// own (laravel-rust's `Head` defaults included). The dictionary title is the page's `xk.i18n`
 /// row, else the `en` / `uk` text of the shared dictionaries ([`dictionary_title`]); for other
 /// locales send `head.title` on preset pages. A page without `head` keeps the framework's
-/// title text on the first visit; a client visit to it shows the default title.
+/// title text on the first visit; a client visit to it shows the default title. It writes the
+/// managed tags into the HTML `<head>` only: never into Inertia's `serverHead` (an SSR gateway's
+/// head) or the page object, where only the `xk.head` fields travel. The renderer manages the
+/// tags on the client, and Inertia would add duplicates.
 ///
 /// It must see the rendered page, so it goes **in front of** the Inertia middleware. Install it
 /// globally (`DocumentHead::default()`, or [`DocumentHead::under`] with the prefix of
@@ -547,6 +550,16 @@ mod tests {
         assert!(html.contains("<meta name=\"robots\" content=\"noindex, nofollow\" data-xk-head>"));
         assert!(!html.contains("og:"));
         assert!(!html.contains("data-inertia"), "{html}");
+        // Each managed tag once, and the page data left as it was.
+        assert_eq!(html.matches("name=\"description\"").count(), 1, "{html}");
+        assert_eq!(html.matches("data-xk-head").count(), 4, "{html}");
+        let script = "<script data-page=\"app\" type=\"application/json\">{\"props\":{}}</script>";
+        let with_data = rewrite_html(&DOC.replace("<body>", &format!("<body>{script}")), &head);
+        assert!(
+            with_data.contains(&format!("<body>{script}</body>")),
+            "{with_data}"
+        );
+        assert!(!with_data.contains("serverHead"), "{with_data}");
     }
 
     #[test]
