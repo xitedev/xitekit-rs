@@ -52,11 +52,13 @@
 //! pointers must exist; a step without `body` follows the empty-or-`{message}` rules by status.
 //! `Location` is compared exactly unless the backend names its own [`CaseBackend::origin`], and
 //! a `validation-error` body's top-level `message` (laravel-rust always adds it) is not compared
-//! when the case has none, and an `options.schema.json` body's `cursor: null` counts as absent
-//! (D101). Malformed cases (no steps, no actors, ids that differ between the
+//! when the case has none. An `options.schema.json` body's `cursor: null` counts as absent
+//! (D101), and `bodyFile` names the expected body in a file of the case. Malformed cases (no steps, no actors, ids that differ between the
 //! request and the expected steps, a key the runner does not support) panic. Every credential of the actor, the TOTP secret, its recovery codes and
 //! every submitted secret value are leak values of every step; the case's `leaks` add their
-//! values on their `steps`.
+//! values on their `steps`. Leak values are matched as text (also decoded from JSON, HTML and
+//! percent encoding); the spec linter's extra digits-only match of reformatted numbers is not
+//! ported yet.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -202,6 +204,17 @@ pub struct CaseActor {
 }
 
 impl CaseActor {
+    /// The actor value a scope condition names (`where[].actor`): `id`, or a key of
+    /// `attributes`.
+    #[must_use]
+    pub fn attribute(&self, name: &str) -> Option<&Value> {
+        if name == "id" {
+            Some(&self.id)
+        } else {
+            self.attributes.get(name)
+        }
+    }
+
     /// Every secret value of the actor: never in an answer.
     #[must_use]
     pub fn secrets(&self) -> Vec<String> {
@@ -550,11 +563,33 @@ fn remove_pointer(value: &mut Value, pointer: &str) -> bool {
 
 fn check_step(
     backend: &dyn Checks,
+    dir: &Path,
     step: &Value,
     expected: &Value,
     response: &TestResponse,
 ) -> Vec<String> {
     let id = expected["id"].as_str().unwrap_or_default();
+    for key in expected
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(key, _)| key)
+    {
+        assert!(
+            [
+                "id", "status", "location", "headers", "schema", "body", "bodyFile", "ignore",
+                "has"
+            ]
+            .contains(&key.as_str()),
+            "{id}: the runner does not support `{key}`"
+        );
+    }
+    // `bodyFile`: the expected body in a file of the case directory.
+    let body_file = expected
+        .get("bodyFile")
+        .and_then(Value::as_str)
+        .map(|file| read(&dir.join(file)));
+    let expected_body = expected.get("body").or(body_file.as_ref());
     let mut problems = Vec::new();
     let status = response.status().as_u16();
     let want = expected["status"].as_u64().unwrap_or_default();
@@ -590,23 +625,9 @@ fn check_step(
             ));
         }
     }
-    for key in expected
-        .as_object()
-        .into_iter()
-        .flatten()
-        .map(|(key, _)| key)
-    {
-        assert!(
-            [
-                "id", "status", "location", "headers", "schema", "body", "ignore", "has"
-            ]
-            .contains(&key.as_str()),
-            "{id}: the runner does not support `{key}`"
-        );
-    }
     let schema = expected["schema"].as_str();
     let has = expected.get("has").and_then(Value::as_array);
-    if schema.is_none() && expected.get("body").is_none() && has.is_none() {
+    if schema.is_none() && expected_body.is_none() && has.is_none() {
         problems.extend(bare_body_problem(id, status, &response.text()));
         return problems;
     }
@@ -627,49 +648,70 @@ fn check_step(
             problems.push(format!("{id}: {pointer} is missing"));
         }
     }
-    if let Some(body) = expected.get("body") {
-        if schema == Some("auth.schema.json#/$defs/response") {
-            if actual.get("redirect") != body.get("redirect") {
-                problems.push(format!(
-                    "{id}: redirect {}, expected {}",
-                    actual["redirect"], body["redirect"]
-                ));
-            }
-        } else {
-            let mut actual = actual.clone();
-            let mut body = body.clone();
-            for pointer in expected
-                .get("ignore")
-                .and_then(Value::as_array)
+    if let Some(body) = expected_body {
+        let ignore: Vec<&str> = expected
+            .get("ignore")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect();
+        problems.extend(
+            body_problems(schema, body, &actual, &ignore)
                 .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-            {
-                if !remove_pointer(&mut actual, pointer) {
-                    problems.push(format!("{id}: {pointer} is missing"));
-                }
-                remove_pointer(&mut body, pointer);
-            }
-            // Laravel's 422 also carries `message` (the first error), which
-            // `validation-error.schema.json` allows; it is not compared when the case has none.
-            if schema == Some("validation-error.schema.json")
-                && body.get("message").is_none()
-                && let Some(map) = actual.as_object_mut()
-            {
-                map.remove("message");
-            }
-            // D101: an options answer's `cursor` may be absent or `null` when there are no more.
-            if schema == Some("options.schema.json")
-                && body.get("cursor").is_none()
-                && let Some(map) = actual.as_object_mut()
-                && map.get("cursor").is_some_and(Value::is_null)
-            {
-                map.remove("cursor");
-            }
-            if actual != body {
-                problems.push(format!("{id}: body {actual}, expected {body}"));
-            }
+                .map(|problem| format!("{id}: {problem}")),
+        );
+    }
+    problems
+}
+
+/// How an answer's body differs from the expected `body`: the whole body after `ignore`
+/// pointers (each must exist), with the runner's leniencies: an
+/// `auth.schema.json#/$defs/response` compares only `redirect`; a `validation-error` body's
+/// `message` is not compared when the case has none; an `options.schema.json` body's `cursor:
+/// null` counts as absent unless the case names a cursor (D101).
+fn body_problems(
+    schema: Option<&str>,
+    body: &Value,
+    actual: &Value,
+    ignore: &[&str],
+) -> Vec<String> {
+    if schema == Some("auth.schema.json#/$defs/response") {
+        return if actual.get("redirect") == body.get("redirect") {
+            Vec::new()
+        } else {
+            vec![format!(
+                "redirect {}, expected {}",
+                actual["redirect"], body["redirect"]
+            )]
+        };
+    }
+    let mut problems = Vec::new();
+    let mut actual = actual.clone();
+    let mut body = body.clone();
+    for pointer in ignore {
+        if !remove_pointer(&mut actual, pointer) {
+            problems.push(format!("{pointer} is missing"));
         }
+        remove_pointer(&mut body, pointer);
+    }
+    // Laravel's 422 also carries `message` (the first error), which
+    // `validation-error.schema.json` allows; it is not compared when the case has none.
+    if schema == Some("validation-error.schema.json")
+        && body.get("message").is_none()
+        && let Some(map) = actual.as_object_mut()
+    {
+        map.remove("message");
+    }
+    if schema == Some("options.schema.json")
+        && body.get("cursor").is_none()
+        && let Some(map) = actual.as_object_mut()
+        && map.get("cursor").is_some_and(Value::is_null)
+    {
+        map.remove("cursor");
+    }
+    if actual != body {
+        problems.push(format!("body {actual}, expected {body}"));
     }
     problems
 }
@@ -750,6 +792,7 @@ async fn run_actor(backend: &impl CaseBackend, case: &AuthCase, actor: &CaseActo
     }
     let replay = Replay {
         checks: &AuthChecks(backend),
+        dir: &case.dir,
         case_id: &case.id,
         case: &case.case,
         steps: &case.steps,
@@ -762,6 +805,7 @@ async fn run_actor(backend: &impl CaseBackend, case: &AuthCase, actor: &CaseActo
 /// One actor's run of a case's steps against a started application.
 struct Replay<'a> {
     checks: &'a dyn Checks,
+    dir: &'a Path,
     case_id: &'a str,
     case: &'a Value,
     steps: &'a [Value],
@@ -824,7 +868,7 @@ impl Replay<'_> {
             }
             let response = build(app, step, &jar).await;
             jar.take(&response);
-            problems.extend(check_step(self.checks, step, expected, &response));
+            problems.extend(check_step(self.checks, self.dir, step, expected, &response));
             let mut needles: Vec<&str> = always.iter().map(String::as_str).collect();
             for (steps, values) in &leaks {
                 if steps
@@ -871,7 +915,7 @@ pub struct CaseField {
     #[serde(rename = "type")]
     pub field_type: String,
     /// The label.
-    pub label: String,
+    pub label: Option<String>,
     /// The ability the actor needs to see the field.
     pub see: Option<String>,
     /// The ability the actor needs to change the field.
@@ -895,9 +939,9 @@ pub struct CaseForm {
     /// The form endpoint.
     pub endpoint: String,
     /// The title.
-    pub title: String,
+    pub title: Option<String>,
     /// The ability every call of the form needs (D94: `403` before any field lookup).
-    pub save: String,
+    pub save: Option<String>,
     /// The fields.
     pub fields: Vec<CaseField>,
     /// Every other key.
@@ -917,9 +961,12 @@ pub struct CaseResource {
     /// The key column.
     pub key: String,
     /// The label column.
-    pub label: String,
+    pub label: Option<String>,
     /// The `updated_at` column.
     pub updated_at: Option<String>,
+    /// Every other key (relations, not modelled yet).
+    #[serde(flatten)]
+    pub rest: BTreeMap<String, Value>,
 }
 
 /// One condition of the case scope: the row's `column` equals the actor's attribute `actor`.
@@ -964,8 +1011,8 @@ pub struct ResourceCase {
     pub form: Option<CaseForm>,
     /// `input.json` `resource`.
     pub resource: CaseResource,
-    /// `input.json` `scope`.
-    pub scope: CaseScope,
+    /// `input.json` `scope`, when the case has one.
+    pub scope: Option<CaseScope>,
     /// `seed.sql` (SQLite).
     pub seed: String,
     /// `request.json` `steps`.
@@ -1008,7 +1055,10 @@ impl ResourceCase {
             .unwrap_or_else(|error| panic!("{id}: input.json form: {error}"));
         let resource = serde_json::from_value(input["resource"].clone())
             .unwrap_or_else(|error| panic!("{id}: input.json resource: {error}"));
-        let scope = serde_json::from_value(input["scope"].clone())
+        let scope = input
+            .get("scope")
+            .map(|scope| serde_json::from_value(scope.clone()))
+            .transpose()
             .unwrap_or_else(|error| panic!("{id}: input.json scope: {error}"));
         let seed = std::fs::read_to_string(dir.join("seed.sql"))
             .unwrap_or_else(|error| panic!("{id}: seed.sql: {error}"));
@@ -1124,6 +1174,7 @@ pub async fn run_resource_case(backend: &impl ResourceCaseBackend, dir: impl AsR
         }
         let replay = Replay {
             checks: &ResourceChecks(backend),
+            dir: &case.dir,
             case_id: &case.id,
             case: &case.case,
             steps: &case.steps,
@@ -1190,6 +1241,35 @@ mod tests {
             same_origin_path(origin, "http://localhost.evil/x"),
             "http://localhost.evil/x"
         );
+    }
+
+    #[test]
+    fn options_bodies_are_compared_whole() {
+        let body = serde_json::json!({"items": [{"value": 1, "label": "A"}, {"value": 2, "label": "B"}], "hasMore": false});
+        let schema = Some("options.schema.json");
+        let with = |extra: Value| {
+            let mut actual = body.clone();
+            for (key, value) in extra.as_object().unwrap() {
+                actual[key] = value.clone();
+            }
+            body_problems(schema, &body, &actual, &[])
+        };
+        assert!(with(serde_json::json!({"cursor": null})).is_empty());
+        assert!(!with(serde_json::json!({"cursor": "x"})).is_empty());
+        assert!(!with(serde_json::json!({"hasMore": true})).is_empty());
+        let mut extra_key = body.clone();
+        extra_key["items"][0]["description"] = "secret".into();
+        assert!(!body_problems(schema, &body, &extra_key, &[]).is_empty());
+        let mut reordered = body.clone();
+        reordered["items"].as_array_mut().unwrap().reverse();
+        assert!(!body_problems(schema, &body, &reordered, &[]).is_empty());
+        let mut pinned = body.clone();
+        pinned["cursor"] = "20".into();
+        let mut null_cursor = body.clone();
+        null_cursor["cursor"] = Value::Null;
+        assert!(!body_problems(schema, &pinned, &null_cursor, &[]).is_empty());
+        // Elsewhere a `null` cursor is a difference.
+        assert!(!body_problems(None, &body, &null_cursor, &[]).is_empty());
     }
 
     #[test]
