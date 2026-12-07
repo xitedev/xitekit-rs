@@ -512,11 +512,22 @@ pub struct Row {
     /// Selectable.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub selectable: Option<bool>,
-    /// D96: this row's wording of row commands' confirmations, by command key. Build entries
-    /// with [`Table::row_confirm`](crate::Table::row_confirm), which names the row only by its
-    /// key and its sent unmasked cells.
+    /// D96: this row's wording of row commands' confirmations, by command key. Only
+    /// [`Table::row_confirm`](crate::Table::row_confirm) (and reading JSON) writes it; read it
+    /// with [`Row::confirms`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub confirms: Option<BTreeMap<String, RowConfirm>>,
+    pub(crate) confirms: Option<BTreeMap<String, RowConfirm>>,
+    /// D96: what each confirm was built from (the row key and the cell texts it read), checked
+    /// again when the row is sent.
+    #[serde(skip)]
+    pub(crate) confirm_sources: BTreeMap<String, ConfirmSources>,
+}
+
+/// What a row confirm read when it was built ([`Table::row_confirm`](crate::Table::row_confirm)).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct ConfirmSources {
+    pub(crate) key: Option<Key>,
+    pub(crate) cells: Vec<(String, String)>,
 }
 
 /// Most `rows[].confirms` entries (D96).
@@ -543,7 +554,9 @@ impl RowConfirm {
         Self::Message(message.into())
     }
 
-    /// Why this entry breaks `rowConfirm`, if it does: a blank or too long text.
+    /// Why this entry breaks `rowConfirm`, if it does: a blank text (no character outside
+    /// ECMAScript's `\\s`, as the schema's `\\S` pattern reads it) or one longer than 4000
+    /// characters.
     #[must_use]
     pub fn problem(&self) -> Option<String> {
         let texts: Vec<(&str, &str)> = match self {
@@ -558,14 +571,17 @@ impl RowConfirm {
             .filter_map(|(name, text)| Some((name, text?)))
             .collect(),
         };
-        texts
-            .into_iter()
-            .find(|(_, text)| {
-                text.trim().is_empty() || text.chars().count() > crate::common::MAX_PLAIN_TEXT
-            })
-            .map(|(name, _)| {
-                format!("row confirm `{name}` is blank or longer than 4000 characters (D96)")
-            })
+        texts.into_iter().find_map(|(name, text)| {
+            if !text.chars().any(|c| !is_js_space(c)) {
+                Some(format!("row confirm `{name}` is blank (D96)"))
+            } else if text.chars().count() > crate::common::MAX_PLAIN_TEXT {
+                Some(format!(
+                    "row confirm `{name}` is longer than 4000 characters (D96)"
+                ))
+            } else {
+                None
+            }
+        })
     }
 }
 
@@ -598,7 +614,14 @@ impl Row {
             links: None,
             selectable: None,
             confirms: None,
+            confirm_sources: BTreeMap::new(),
         }
+    }
+
+    /// D96: this row's confirm wording by command key.
+    #[must_use]
+    pub fn confirms(&self) -> Option<&BTreeMap<String, RowConfirm>> {
+        self.confirms.as_ref()
     }
 
     /// Add a cell.
@@ -968,10 +991,7 @@ impl TableData {
                         "table data: a row has more than {MAX_ROW_CONFIRMS} confirms (D96)"
                     ));
                 }
-                if let Some(key) = confirms
-                    .keys()
-                    .find(|key| !is_command_key(key) || key.chars().count() > 64)
-                {
+                if let Some(key) = confirms.keys().find(|key| !is_command_key(key)) {
                     return bad("row confirm key", key);
                 }
                 if let Some(problem) = confirms.values().find_map(RowConfirm::problem) {
@@ -1013,4 +1033,9 @@ impl<'de> Deserialize<'de> for TableData {
             None => Ok(data),
         }
     }
+}
+
+/// ECMAScript's `\\s`: Unicode White_Space without U+0085, plus U+FEFF.
+fn is_js_space(c: char) -> bool {
+    (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}'
 }

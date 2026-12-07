@@ -992,12 +992,16 @@ anyway; use `PageForm::command` when it only redirects. Data flashed on a redire
 Row-specific confirmation text (D96): `table.row_confirm(row, "cancel", |row| Some(format!("Cancel
 order {}?", row.text("number")?).into()))?` adds `rows[].confirms.cancel`. The closure sees only
 the row's key and the display text of cells in columns sent to the actor that are not masked
-(`RowNames`), so the text never names a masked value, a reveal-only value or a column the actor
-does not get; it is plain text with no placeholders. An entry only rewords a confirmation the
-command shows anyway (its `confirm` or D87's default) and never weakens `danger`; blank or too
-long text fails, and entries for commands the table does not send to the actor, or that the row
-does not show, are dropped before the data goes out. Sending `confirms` only to renderers on
-0.6.0-alpha.18 or later is the application's job.
+(`RowNames`); what it read is recorded, and when the row is sent an entry whose key or cells
+changed, were masked or are no longer sent is dropped. Only `row_confirm` and reading JSON write
+`confirms`. The library guarantees only what `RowNames` hands out: anything the closure
+captures from elsewhere (the record, a revealed value) is the application's to keep out. The
+text is plain, with no placeholders. An entry only rewords a confirmation the command shows
+anyway (its `confirm` or D87's default; the closure is not even called otherwise) and never
+weakens `danger`; blank (ECMAScript `\s` only) or too long text fails, and entries for commands
+the table does not send to the actor, or that the row does not show, are dropped before the data
+goes out. Sending `confirms` only to renderers on 0.6.0-alpha.18 or later is the application's
+job: rows are closed objects, so an older renderer refuses the whole answer.
 
 ### Detail pages, blocks and stats (D54–D56, D77)
 

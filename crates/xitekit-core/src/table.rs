@@ -716,12 +716,19 @@ impl Table {
     /// D96: reword the confirmation of row command `command` for `row`, with text built only
     /// from what this row sends unmasked: `confirm` gets the row's key and the display text of
     /// its cells in columns sent to this actor that are not masked ([`RowNames`]); return
-    /// `None` to leave the command's own text. Nothing is added for a command this table does
-    /// not send as a row command (unknown, hidden or not resolved), and the entry rewords only a
-    /// confirmation the command shows anyway (its `confirm`, or D87's default for an `action`):
-    /// it never adds one, and `danger` set by the command stays. The text is plain and is never
-    /// filled by the renderer: no placeholders. Send `confirms` only to renderers on
-    /// 0.6.0-alpha.18 or later.
+    /// `None` to leave the command's own text. The closure is not called, and nothing is added,
+    /// for a command this table does not send as a row command (unknown, hidden or not
+    /// resolved) or one that shows no confirmation (`confirm: false`, an unconfirmed `link` or
+    /// `modal`): an entry only rewords a confirmation the command shows anyway (its `confirm`,
+    /// or D87's default for an `action`), and `danger` set by the command stays. The text is
+    /// plain and is never filled by the renderer: no placeholders.
+    ///
+    /// What the closure read is recorded and checked again when the row is sent
+    /// ([`Table::visible_data`]): an entry whose key or cells changed, are no longer sent, or
+    /// are masked by then is dropped. Anything the closure captures from elsewhere is the
+    /// application's to keep out (D96 item 4). Send `confirms` only to renderers on
+    /// 0.6.0-alpha.18 or later: rows are closed objects, so an older renderer refuses the whole
+    /// answer.
     ///
     /// ```
     /// use xitekit_core::{Cell, Column, Command, Row, Table};
@@ -734,15 +741,16 @@ impl Table {
     ///     .row_confirm(row, "cancel", |row| Some(format!("Cancel order {}?", row.text("number")?).into()))
     ///     .unwrap();
     /// assert_eq!(
-    ///     serde_json::to_value(&row.confirms).unwrap(),
+    ///     serde_json::to_value(row.confirms()).unwrap(),
     ///     serde_json::json!({"cancel": "Cancel order A-1041?"})
     /// );
     /// ```
     ///
     /// # Errors
     ///
-    /// When the table cannot be sent (an unresolved permission or another contract problem), or
-    /// the entry breaks `rowConfirm` (blank or too long text).
+    /// When the table cannot be sent (an unresolved permission or another contract problem),
+    /// the entry breaks `rowConfirm` (blank or too long text), or the row would hold more than
+    /// [`MAX_ROW_CONFIRMS`](crate::MAX_ROW_CONFIRMS) entries.
     pub fn row_confirm(
         &self,
         mut row: Row,
@@ -750,7 +758,7 @@ impl Table {
         confirm: impl FnOnce(&RowNames<'_>) -> Option<RowConfirm>,
     ) -> Result<Row, InvalidTableData> {
         let sent = self.sent()?;
-        if !sent.row_commands.contains(command) {
+        if !sent.row_commands.contains(command) || !self.row_confirms(command) {
             return Ok(row);
         }
         let names = RowNames {
@@ -765,17 +773,40 @@ impl Table {
                 })
                 .map(|(name, cell)| (name.as_str(), cell))
                 .collect(),
+            read: std::cell::RefCell::new(crate::table_data::ConfirmSources::default()),
         };
         let Some(entry) = confirm(&names) else {
             return Ok(row);
         };
+        let sources = names.read.into_inner();
         if let Some(problem) = entry.problem() {
             return Err(InvalidTableData(format!("table `{}`: {problem}", self.id)));
         }
-        row.confirms
-            .get_or_insert_with(BTreeMap::new)
-            .insert(command.to_owned(), entry);
+        let confirms = row.confirms.get_or_insert_with(BTreeMap::new);
+        if !confirms.contains_key(command) && confirms.len() >= crate::MAX_ROW_CONFIRMS {
+            return Err(InvalidTableData(format!(
+                "table `{}`: a row has more than {} confirms (D96)",
+                self.id,
+                crate::MAX_ROW_CONFIRMS
+            )));
+        }
+        confirms.insert(command.to_owned(), entry);
+        row.confirm_sources.insert(command.to_owned(), sources);
         Ok(row)
+    }
+
+    /// Whether row command `command` shows a confirmation: its own `confirm` other than
+    /// `false`, or D87's default for an `action` (D96 item 2).
+    fn row_confirms(&self, command: &str) -> bool {
+        self.buttons
+            .iter()
+            .flat_map(|buttons| buttons.row.iter().flatten())
+            .find(|row_command| row_command.key == command)
+            .is_some_and(|row_command| match &row_command.confirm {
+                Some(crate::common::Confirm::Off(_)) => false,
+                Some(_) => true,
+                None => row_command.kind == CommandKind::Action,
+            })
     }
 
     /// `data` as it may be sent with this table: cells only for visible columns, `buttons` only
@@ -825,15 +856,27 @@ impl Table {
             }
             // D96: a confirm names only a row command this row shows, so a hidden command's
             // wording (and its key) never goes out.
-            if let Some(confirms) = &mut row.confirms {
+            // D96: a confirm names only a row command this row shows and that confirms, so a
+            // hidden command's wording (and its key) never goes out; and one built by
+            // `row_confirm` still reads the same key and the same sent unmasked cells.
+            if let Some(mut confirms) = row.confirms.take() {
                 let buttons = row.buttons.as_ref();
                 confirms.retain(|key, _| {
                     sent.row_commands.contains(key)
+                        && self.row_confirms(key)
                         && buttons.is_none_or(|buttons| buttons.contains(key))
+                        && row.confirm_sources.get(key).is_none_or(|sources| {
+                            sources.key.as_ref().is_none_or(|key| *key == row.key)
+                                && sources.cells.iter().all(|(column, text)| {
+                                    !sent.masked.contains(column)
+                                        && row.cells.get(column).is_some_and(|cell| {
+                                            !cell.is_masked()
+                                                && cell_text(cell).as_deref() == Some(text.as_str())
+                                        })
+                                })
+                        })
                 });
-                if confirms.is_empty() {
-                    row.confirms = None;
-                }
+                row.confirms = Some(confirms).filter(|confirms| !confirms.is_empty());
             }
         }
         let meta = &mut data.meta;
@@ -1759,37 +1802,48 @@ impl Table {
 }
 
 /// D96: what a row-specific confirmation may name ([`Table::row_confirm`]): the row's key and
-/// the display text of its cells in columns sent to the actor that are not masked.
+/// the display text of its cells in columns sent to the actor that are not masked. What it hands
+/// out is recorded and checked again when the row is sent.
 #[derive(Debug)]
 pub struct RowNames<'a> {
     key: &'a Key,
     cells: BTreeMap<&'a str, &'a crate::table_data::Cell>,
+    read: std::cell::RefCell<crate::table_data::ConfirmSources>,
 }
 
 impl RowNames<'_> {
     /// The row's key.
     #[must_use]
     pub fn key(&self) -> &Key {
+        self.read.borrow_mut().key = Some(self.key.clone());
         self.key
     }
 
     /// The display text of the cell in `column`: its `text`, else its `formatted` string, else
-    /// its scalar value; `None` for a column not sent to the actor, a masked one, or a cell
-    /// without a plain value.
+    /// its string or integer value; `None` for a column not sent to the actor, a masked one, or
+    /// a cell without a non-blank plain value.
     #[must_use]
     pub fn text(&self, column: &str) -> Option<String> {
-        let cell = self.cells.get(column)?;
-        if let Some(text) = cell.text.as_ref().or(cell.formatted.as_ref()) {
-            return Some(text.clone());
-        }
-        match cell.v.as_ref()? {
-            crate::table_data::CellValue::Scalar(crate::table_data::Scalar::String(text)) => {
-                Some(text.clone())
-            }
-            crate::table_data::CellValue::Scalar(crate::table_data::Scalar::Int(int)) => {
-                Some(int.get().to_string())
-            }
-            _ => None,
-        }
+        let text = cell_text(self.cells.get(column)?)?;
+        self.read
+            .borrow_mut()
+            .cells
+            .push((column.to_owned(), text.clone()));
+        Some(text)
     }
+}
+
+/// The display text of `cell` a row confirm may use ([`RowNames::text`]).
+fn cell_text(cell: &crate::table_data::Cell) -> Option<String> {
+    use crate::table_data::{CellValue, Scalar};
+    let text = match (
+        cell.text.as_ref().or(cell.formatted.as_ref()),
+        cell.v.as_ref(),
+    ) {
+        (Some(text), _) => text.clone(),
+        (None, Some(CellValue::Scalar(Scalar::String(text)))) => text.clone(),
+        (None, Some(CellValue::Scalar(Scalar::Int(int)))) => int.get().to_string(),
+        _ => return None,
+    };
+    Some(text).filter(|text| !text.trim().is_empty())
 }
