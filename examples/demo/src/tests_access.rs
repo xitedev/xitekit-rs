@@ -8,14 +8,15 @@
 use std::sync::Arc;
 
 use laravel::Application;
-use laravel::db::{self, Builder, Direction, col};
-use laravel::http::{Json, Request, Response};
+use laravel::db::{self, Builder, Direction, Values, col};
+use laravel::http::{IntoResponse, Json, Request, Response, StatusCode};
 use laravel::routing::Params;
 use laravel::testing::{MakesHttpRequests, TestResponse};
 use serde_json::{Map, Value};
 use xitekit_core::{
-    Field, FieldType, Form, Key, Mask, OptionsResponse, ResolveDependent, ResolveResponse,
-    SelectOption, ValidationError,
+    Badge, Field, FieldType, Form, Key, LocalHref, Mask, Menu, MenuItem, Notification,
+    NotificationsPage, OptionsResponse, ResolveDependent, ResolveResponse, SelectOption,
+    ValidationError,
 };
 use xitekit_laravel_rust::options::{ModelOptions, ValueType};
 use xitekit_laravel_rust::testing::cases::{
@@ -49,6 +50,22 @@ enum Adapter {
     ResolvesAnything,
     /// Resolve lists a `visibleWhen` dependent without its visibility.
     NoVisibility,
+    /// The inbox ignores the owner.
+    EveryInbox,
+    /// Badges ignore the menu's `see`.
+    EveryBadge,
+    /// Read-all marks every actor's rows (the answers stay the same).
+    ReadAllEveryone,
+    /// A refused read still stamps the row it names.
+    RefusedReadStamps,
+    /// A read stamps an already read row again.
+    Restamps,
+    /// A zero badge is sent as the text `0`.
+    ZeroBadge,
+    /// The inbox answer may be stored.
+    Cacheable,
+    /// Another actor's id answers a different `404` from an unknown one.
+    TellsOwners,
 }
 
 /// The signed-in case actor; `401` without one.
@@ -450,6 +467,197 @@ async fn resolve(
     Ok(Json(resolve.answer(&form, dependents)))
 }
 
+/// A text or integer column as text.
+fn text(row: &db::AnyRow, column: &str) -> laravel::Result<Option<String>> {
+    match row.try_get::<Option<String>>(column) {
+        Ok(text) => Ok(text),
+        Err(_) => Ok(row
+            .try_get::<Option<i64>>(column)?
+            .map(|int| int.to_string())),
+    }
+}
+
+/// The actor's own notifications (D104): the owner column holds the actor's `id`.
+fn own_notifications(case: &ResourceCase, actor: &CaseActor, adapter: Adapter) -> Builder {
+    let inbox = case.notifications.as_ref().expect("a notifications case");
+    if adapter == Adapter::EveryInbox {
+        return db::table(inbox.table.as_str());
+    }
+    let id = actor.attribute("id").cloned().expect("an actor id");
+    scoped(&inbox.table, &[(inbox.owner.clone(), id)])
+}
+
+/// The badges the actor's menu shows (`see`), each the count of the case resource's rows in
+/// the actor's scope that meet its conditions; `0` is no badge.
+async fn menu_badges(
+    case: &ResourceCase,
+    actor: &CaseActor,
+    adapter: Adapter,
+    mut page: NotificationsPage,
+) -> laravel::Result<NotificationsPage> {
+    let inbox = case.notifications.as_ref().expect("a notifications case");
+    let mut menu = Menu::new();
+    for badge in &inbox.badges {
+        let mut item = MenuItem::new(badge.id.clone(), badge.id.clone(), "/items");
+        if adapter != Adapter::EveryBadge {
+            item = item.can(badge.see.clone());
+        }
+        menu = menu.item(item);
+        let mut rows = scoped(
+            &case.resource.table,
+            &scope_conditions(case, actor, adapter),
+        );
+        for condition in &badge.conditions {
+            let column = col(condition.column.as_str());
+            assert!(
+                condition.values.iter().all(Value::is_string)
+                    || condition.values.iter().all(Value::is_i64),
+                "a badge condition mixes texts and integers"
+            );
+            rows = if condition.values.iter().all(Value::is_string) {
+                let values: Vec<String> = condition
+                    .values
+                    .iter()
+                    .filter_map(|value| value.as_str().map(str::to_owned))
+                    .collect();
+                rows.filter(column.is_in(values))
+            } else {
+                let values: Vec<i64> = condition.values.iter().filter_map(Value::as_i64).collect();
+                rows.filter(column.is_in(values))
+            };
+        }
+        let count = rows.count().await?;
+        page = page.menu_badge(
+            badge.id.clone(),
+            (count > 0 || adapter == Adapter::ZeroBadge).then(|| Badge::new(count.to_string())),
+        );
+    }
+    Ok(page.for_menu(&menu.authorize(&actor.abilities)))
+}
+
+/// `GET /_xk/notifications` (§8.9, D75, D104): the actor's own rows, newest first, and the
+/// badges of its menu, `no-store`.
+async fn notifications(
+    adapter: Adapter,
+    case: &ResourceCase,
+    request: &Request,
+) -> laravel::Result<Response> {
+    let actor = actor(request, case)?;
+    let inbox = case.notifications.as_ref().expect("a notifications case");
+    let rows = own_notifications(case, actor, adapter)
+        .select([
+            col(inbox.key.as_str()),
+            col(inbox.title.as_str()),
+            col(inbox.message.as_deref().unwrap_or(inbox.title.as_str())),
+            col(inbox.url.as_str()),
+            col(inbox.read_at.as_str()),
+            col(inbox.created_at.as_str()),
+        ])
+        .order_by(col(inbox.created_at.as_str()).order(Direction::Desc))
+        .order_by(col(inbox.key.as_str()).order(Direction::Desc))
+        .into_query()
+        .select()
+        .await?;
+    let mut items = Vec::new();
+    let mut unread = 0;
+    for row in &rows {
+        let id = text(row, &inbox.key)?.expect("a notification key");
+        let title = text(row, &inbox.title)?.unwrap_or_default();
+        let created_at = text(row, &inbox.created_at)?.unwrap_or_default();
+        let mut item = Notification::new(id, title, created_at);
+        if let Some(column) = &inbox.message
+            && let Some(message) = text(row, column)?
+        {
+            item = item.message(message);
+        }
+        item.url = Some(
+            text(row, &inbox.url)?
+                .map(LocalHref::parse)
+                .transpose()
+                .map_err(|_| laravel::abort_with(500, "Server Error"))?,
+        );
+        if text(row, &inbox.read_at)?.is_some() {
+            item = item.read();
+        } else {
+            unread += 1;
+        }
+        items.push(item);
+    }
+    // Page 1 holds every row in the case (D104), so the listed rows count every unread one.
+    let page = NotificationsPage::new(items, unread).has_more(false);
+    let page = menu_badges(case, actor, adapter, page).await?;
+    if adapter == Adapter::Cacheable {
+        return Ok(Json(page).into_response());
+    }
+    xitekit_laravel_rust::notifications_answer(&page)
+}
+
+/// `POST /_xk/notifications/{id}/read` (D104): `204` for the actor's own row, stamped once;
+/// `404` for any other id, another actor's or unknown alike.
+async fn read_notification(
+    adapter: Adapter,
+    case: &ResourceCase,
+    request: &Request,
+    id: String,
+) -> laravel::Result<StatusCode> {
+    let actor = actor(request, case)?;
+    let inbox = case.notifications.as_ref().expect("a notifications case");
+    let own =
+        own_notifications(case, actor, adapter).filter(col(inbox.key.as_str()).eq(id.clone()));
+    if own.count().await? == 0 {
+        if adapter == Adapter::RefusedReadStamps {
+            db::table(inbox.table.as_str())
+                .filter(col(inbox.key.as_str()).eq(id.clone()))
+                .update(Values::new().set(inbox.read_at.as_str(), now()))
+                .await?;
+        }
+        if adapter == Adapter::TellsOwners
+            && db::table(inbox.table.as_str())
+                .filter(col(inbox.key.as_str()).eq(id.clone()))
+                .count()
+                .await?
+                > 0
+        {
+            return Err(laravel::abort_with(404, "Not yours."));
+        }
+        return Err(xitekit_laravel_rust::not_found());
+    }
+    let own = if adapter == Adapter::Restamps {
+        own
+    } else {
+        own.filter(col(inbox.read_at.as_str()).is_null())
+    };
+    own.update(Values::new().set(inbox.read_at.as_str(), now()))
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `POST /_xk/notifications/read-all` (D104): stamps only the actor's own unread rows.
+async fn read_all(
+    adapter: Adapter,
+    case: &ResourceCase,
+    request: &Request,
+) -> laravel::Result<StatusCode> {
+    let actor = actor(request, case)?;
+    let inbox = case.notifications.as_ref().expect("a notifications case");
+    let rows = if adapter == Adapter::ReadAllEveryone {
+        db::table(inbox.table.as_str())
+    } else {
+        own_notifications(case, actor, adapter)
+    };
+    rows.filter(col(inbox.read_at.as_str()).is_null())
+        .update(Values::new().set(inbox.read_at.as_str(), now()))
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+fn now() -> String {
+    laravel::now()
+        .timestamp()
+        .strftime("%Y-%m-%dT%H:%M:%SZ")
+        .to_string()
+}
+
 impl ResourceCaseBackend for Adapter {
     async fn application(&self, case: &ResourceCase) -> Application {
         let directory = tempfile::TempDir::new().unwrap().keep();
@@ -482,6 +690,26 @@ impl ResourceCaseBackend for Adapter {
                             Ok("ok")
                         },
                     );
+                    if case.notifications.is_some() {
+                        let listing = Arc::clone(&case);
+                        route.get("/_xk/notifications", move |request: Request| {
+                            let case = Arc::clone(&listing);
+                            async move { notifications(adapter, &case, &request).await }
+                        });
+                        let reading = Arc::clone(&case);
+                        route.post(
+                            "/_xk/notifications/{id}/read",
+                            move |Params(id): Params<String>, request: Request| {
+                                let case = Arc::clone(&reading);
+                                async move { read_notification(adapter, &case, &request, id).await }
+                            },
+                        );
+                        let reading_all = Arc::clone(&case);
+                        route.post("/_xk/notifications/read-all", move |request: Request| {
+                            let case = Arc::clone(&reading_all);
+                            async move { read_all(adapter, &case, &request).await }
+                        });
+                    }
                     if let Some(form) = &case.form {
                         let validating = Arc::clone(&case);
                         let resolving = Arc::clone(&case);
@@ -546,6 +774,38 @@ impl ResourceCaseBackend for Adapter {
         } else {
             Err(errors.join("; "))
         }
+    }
+
+    async fn table_rows(&self, app: &Application, table: &str, columns: &[String]) -> Vec<Value> {
+        app.scope(async || {
+            let rows = db::table(table)
+                .select(
+                    columns
+                        .iter()
+                        .map(|column| col(column.as_str()))
+                        .collect::<Vec<_>>(),
+                )
+                .into_query()
+                .select()
+                .await?;
+            let mut out = Vec::new();
+            for row in &rows {
+                let mut object = Map::new();
+                for column in columns {
+                    let value = match row.try_get::<Option<String>>(column.as_str()) {
+                        Ok(text) => text.map_or(Value::Null, Value::String),
+                        Err(_) => row
+                            .try_get::<Option<i64>>(column.as_str())?
+                            .map_or(Value::Null, Value::from),
+                    };
+                    object.insert(column.clone(), value);
+                }
+                out.push(Value::Object(object));
+            }
+            Ok::<_, laravel::Error>(out)
+        })
+        .await
+        .expect("the case table")
     }
 }
 
@@ -678,6 +938,92 @@ async fn a_dependent_with_a_hidden_input_never_moves() {
             assert_eq!(body, serde_json::json!({"fields": [], "values": {}}));
         }
     }
+}
+
+#[laravel::test]
+async fn notifications_scope_d104() {
+    run_resource_case(&Adapter::Sound, case("notifications-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "admin: list: body")]
+async fn an_inbox_of_every_actor_fails_the_case() {
+    run_resource_case(&Adapter::EveryInbox, case("notifications-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: list: body")]
+async fn badges_outside_the_scope_fail_the_case() {
+    run_resource_case(&Adapter::NoScope, case("notifications-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "internal-review")]
+async fn a_badge_the_menu_lacks_fails_the_case() {
+    run_resource_case(&Adapter::EveryBadge, case("notifications-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: effects: notifications")]
+async fn read_all_of_another_inbox_fails_the_case() {
+    run_resource_case(&Adapter::ReadAllEveryone, case("notifications-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "admin: effects: notifications row \"n3\": read_at")]
+async fn a_refused_read_that_stamps_fails_the_case() {
+    run_resource_case(&Adapter::RefusedReadStamps, case("notifications-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "admin: effects: notifications row \"n2\": read_at")]
+async fn restamping_a_read_row_fails_the_case() {
+    run_resource_case(&Adapter::Restamps, case("notifications-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: list: body")]
+async fn a_zero_badge_as_text_fails_the_case() {
+    run_resource_case(&Adapter::ZeroBadge, case("notifications-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "list: header Cache-Control")]
+async fn a_cacheable_inbox_fails_the_case() {
+    run_resource_case(&Adapter::Cacheable, case("notifications-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "admin: read-unknown: answers")]
+async fn telling_another_inbox_from_an_unknown_id_fails_the_case() {
+    run_resource_case(&Adapter::TellsOwners, case("notifications-scope")).await;
+}
+
+/// D104 security note: another actor's id answers the same bytes as an unknown one.
+#[laravel::test]
+async fn another_inbox_answers_like_an_unknown_id() {
+    let case = ResourceCase::load(case("notifications-scope"));
+    let app = Adapter::Sound.application(&case).await;
+    let session = Adapter::Sound
+        .sign_in(&app, &case, &case.actors["admin"])
+        .await
+        .remove(0);
+    let mut answers = Vec::new();
+    for id in ["n3", "n5", "n9"] {
+        let response = app
+            .post(format!("/_xk/notifications/{id}/read"))
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .with_cookies_from(&session)
+            .await;
+        response.assert_status(404);
+        answers.push((
+            response.header("content-type").map(str::to_owned),
+            response.text(),
+        ));
+    }
+    assert_eq!(answers[0], answers[1]);
+    assert_eq!(answers[0], answers[2]);
 }
 
 /// The case cannot tell a hidden text field without rules from a shown one (both answer

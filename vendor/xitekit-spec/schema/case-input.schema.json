@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.24/schema/case-input.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.25/schema/case-input.schema.json",
   "title": "CaseInput",
-  "description": "Language-neutral DSL `input.json` of a conformance case (§7): the resource, its row scope, and the table, form, dashboard and/or sign-in flow as a backend would declare them, including server-only rules (abilities, masks, per-row policies) that never reach the client. Abilities are plain strings matched against `actor.json` abilities.",
+  "description": "Language-neutral DSL `input.json` of a conformance case (§7): the resource, its row scope, and the table, form, dashboard, sign-in flow and/or notifications inbox as a backend would declare them, including server-only rules (abilities, masks, per-row policies) that never reach the client. Abilities are plain strings matched against `actor.json` abilities.",
   "type": "object",
   "required": [
     "$v",
@@ -29,6 +29,9 @@
     },
     "auth": {
       "$ref": "#/$defs/auth"
+    },
+    "notifications": {
+      "$ref": "#/$defs/notifications"
     }
   },
   "additionalProperties": false,
@@ -923,6 +926,96 @@
           "uniqueItems": true,
           "items": {
             "$ref": "common.schema.json#/$defs/localHref"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "notifications": {
+      "title": "CaseNotifications",
+      "description": "D104: the notifications inbox of `GET /_xk/notifications` (§8.9) as a backend would declare it. Rows of `table` whose `owner` column equals the actor's `id` are the actor's notifications, newest first (`createdAt` descending, then `key` descending), all on page 1 (a case keeps 20 or fewer per actor). Each item is `{id: String(key), title, message (omitted when NULL), url, read: readAt IS NOT NULL, createdAt}`; `unreadCount` counts the actor's unread rows; `hasMore` is `false`. `POST /_xk/notifications/{id}/read` marks the actor's own row read (`204`) and answers `404` for any other id; `POST /_xk/notifications/read-all` marks only the actor's own rows (`204`). `badges`, when present, make every answer carry `menuBadges` (D75).",
+      "type": "object",
+      "required": [
+        "table",
+        "key",
+        "owner",
+        "title",
+        "url",
+        "readAt",
+        "createdAt"
+      ],
+      "properties": {
+        "table": {
+          "$ref": "common.schema.json#/$defs/name"
+        },
+        "key": {
+          "$ref": "common.schema.json#/$defs/name"
+        },
+        "owner": {
+          "description": "Column holding the id of the actor the notification belongs to.",
+          "$ref": "common.schema.json#/$defs/name"
+        },
+        "title": {
+          "$ref": "common.schema.json#/$defs/name"
+        },
+        "message": {
+          "$ref": "common.schema.json#/$defs/name"
+        },
+        "url": {
+          "$ref": "common.schema.json#/$defs/name"
+        },
+        "readAt": {
+          "$ref": "common.schema.json#/$defs/name"
+        },
+        "createdAt": {
+          "$ref": "common.schema.json#/$defs/name"
+        },
+        "badges": {
+          "description": "D104: live menu badges (D75). For each entry whose `see` ability the actor holds, the badge text is the number of rows of the case resource inside the actor's scope (`scope`) matching every `where` condition; `0` is `null` (no badge). An entry without `see` for the actor is never named.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "see"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "common.schema.json#/$defs/identifier"
+              },
+              "see": {
+                "$ref": "#/$defs/ability"
+              },
+              "where": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "column",
+                    "in"
+                  ],
+                  "properties": {
+                    "column": {
+                      "$ref": "common.schema.json#/$defs/name"
+                    },
+                    "in": {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "type": [
+                          "string",
+                          "integer"
+                        ]
+                      }
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            },
+            "additionalProperties": false
           }
         }
       },

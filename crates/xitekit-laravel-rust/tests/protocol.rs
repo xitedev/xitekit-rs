@@ -471,3 +471,25 @@ async fn protocol_helpers_check_header_target_and_body() {
         .await;
     raw.assert_status(400);
 }
+
+/// D75 item 4, D104: the inbox answer is `no-store` exactly, and a page whose badges were not
+/// limited to the menu is never sent.
+#[test]
+fn the_notifications_answer_is_never_stored() {
+    use xitekit_core::{Badge, Menu, MenuItem, Notification, NotificationsPage};
+
+    let menu = Menu::new().item(MenuItem::new("orders", "Orders", "/orders"));
+    let page = NotificationsPage::new(
+        vec![Notification::new("n1", "Hello", "2026-12-04T10:00:00Z")],
+        1,
+    )
+    .menu_badge("orders", Some(Badge::new("2")))
+    .for_menu(&menu);
+    let response = xitekit_laravel_rust::notifications_answer(&page).unwrap();
+    assert_eq!(response.status(), 200);
+    assert_eq!(response.headers()["cache-control"], "no-store");
+
+    let unlimited = NotificationsPage::new(Vec::new(), 0).menu_badge("orders", None);
+    let error = xitekit_laravel_rust::notifications_answer(&unlimited).unwrap_err();
+    assert_eq!(error.status(), 500);
+}

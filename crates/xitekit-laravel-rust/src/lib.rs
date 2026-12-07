@@ -1097,12 +1097,39 @@ pub fn generate_answer(
     Ok(no_store((StatusCode::OK, Json(answer)).into_response()))
 }
 
-pub(crate) fn no_store(mut response: Response) -> Response {
+/// The answer of `GET /_xk/notifications` (§8.9, D75, D104): `page` as JSON with
+/// `Cache-Control: no-store` (D75 item 4), so no cache keeps one actor's inbox or badges.
+///
+/// Build `page` from the actor's own notifications only (filter by owner in the query; a read
+/// call for another actor's id answers the same `404` as an unknown one), and its badges from
+/// counts inside the actor's scope, limited with
+/// [`NotificationsPage::for_menu`](xitekit_core::NotificationsPage::for_menu).
+///
+/// # Errors
+///
+/// `500` when `page` does not serialize (badges not limited to the menu, a broken entry).
+pub fn notifications_answer(page: &xitekit_core::NotificationsPage) -> laravel::Result<Response> {
+    let body = serde_json::to_value(page).map_err(|error| {
+        laravel::Error::msg(format!(
+            "the notifications page does not serialize: {error}"
+        ))
+    })?;
+    Ok(cache_control(
+        (StatusCode::OK, Json(body)).into_response(),
+        "no-store",
+    ))
+}
+
+fn cache_control(mut response: Response, value: &'static str) -> Response {
     response.headers_mut().insert(
         laravel::http::header::CACHE_CONTROL,
-        laravel::http::HeaderValue::from_static("no-store, private"),
+        laravel::http::HeaderValue::from_static(value),
     );
     response
+}
+
+pub(crate) fn no_store(response: Response) -> Response {
+    cache_control(response, "no-store, private")
 }
 
 async fn read_validate<T>(

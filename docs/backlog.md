@@ -104,7 +104,7 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-30 | Repin 0.6.0-alpha.18 and D96: per-row `rows[].confirms` builder, reword only, text from the row key and sent unmasked cells, no placeholders | P1 | Spec 0.6.0-alpha.18 | Done (XIT-202) |
 | RS-31 | Repin 0.6.0-alpha.20 and D99: activity block "load more", page builder and sealed cursor bound to actor, login session, record and block; filter before paging; bad cursor = empty end; `no-store` | P1 | Spec 0.6.0-alpha.20 (XIT-198) | Done (XIT-204) |
 | RS-32 | Repin 0.6.0-alpha.21 and D100: dashboard `buttons` builder, global link and modal only, keyless allowed, unique keys, at most 50 | P1 | Spec 0.6.0-alpha.21 (XIT-203) | Done (XIT-206) |
-| RS-33 | Repin 0.6.0-alpha.23 and SEC-1 access cases: resource case runner and backend test adapter, D101 `access/options-scope`, D102 `access/validate-scope` and D103 `access/resolve-scope` done; later SEC-1 groups (options `key`, palette and notifications scope, menu badges, account enumeration) as the spec merges them | P1 | Spec 0.6.0-alpha.24 (XIT-199) | In progress (XIT-208) |
+| RS-33 | Repin 0.6.0-alpha.23 and SEC-1 access cases: resource case runner and backend test adapter, D101 `access/options-scope`, D102 `access/validate-scope` D103 `access/resolve-scope` and D104 `access/notifications-scope` done; later SEC-1 groups (options `key`, palette scope, account enumeration) as the spec merges them | P1 | Spec 0.6.0-alpha.25 (XIT-199) | In progress (XIT-208) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.
 
