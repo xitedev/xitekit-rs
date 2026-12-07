@@ -1,0 +1,7 @@
+{
+  "id": "queue-depth",
+  "label": "Requests in queue",
+  "refreshMs": 30000,
+  "type": "stat",
+  "value": 12
+}
