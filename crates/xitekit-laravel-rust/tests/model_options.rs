@@ -1,4 +1,5 @@
-//! `options::ModelOptions` on SQLite.
+//! `options::ModelOptions` on the engine of the test matrix: SQLite, or the PostgreSQL / MySQL
+//! server of `XK_TEST_DATABASE_URL` (`docs/ci.md`).
 
 use laravel::Application;
 use laravel::db::{self, Direction, col};
@@ -12,22 +13,21 @@ use xitekit_core::{
 };
 use xitekit_laravel_rust::options::{MAX_OPTIONS_OFFSET, ModelOptions, ValueType};
 use xitekit_laravel_rust::testing::{
-    assert_field_source, assert_filter_source, assert_no_leak, assert_same_answer,
+    TestDatabase, TestEngine, assert_field_source, assert_filter_source, assert_no_leak,
+    assert_same_answer,
 };
 
 /// Brands of team B that team A must never see.
 const B_MARKERS: &[&str] = &["Bravo Hidden", "Acme Rival", "Odesa", "Bravo Model"];
 
-fn configure(directory: &TempDir) -> Application {
-    let url = format!(
-        "sqlite://{}?mode=rwc",
-        directory.path().join("app.sqlite").display()
-    );
-    Application::configure()
-        .for_testing(directory.path())
-        .with_envs([("APP_DEBUG", "false")])
-        .with_env("DB_CONNECTION", "sqlite")
-        .with_env("DATABASE_URL", url)
+async fn configure(directory: &TempDir) -> Application {
+    TestDatabase::create(directory.path())
+        .await
+        .configure(
+            Application::configure()
+                .for_testing(directory.path())
+                .with_envs([("APP_DEBUG", "false")]),
+        )
         .with_routing(|routing, _| {
             routing.api(routes);
         })
@@ -54,7 +54,7 @@ CREATE TABLE models (
     name TEXT NOT NULL
 );
 CREATE TABLE countries (
-    code TEXT PRIMARY KEY,
+    code VARCHAR(64) PRIMARY KEY,
     name TEXT NOT NULL,
     api_token TEXT
 );
@@ -63,7 +63,6 @@ INSERT INTO brands (id, team_id, name, code, city, archived, deleted_at) VALUES
     (2, 1, 'Acme Pro', 'AP', 'Lviv', 0, NULL),
     (3, 1, '100% Juice', 'JU', 'Kyiv', 0, NULL),
     (4, 1, 'under_score', 'US', NULL, 0, NULL),
-    (5, 1, 'back\\slash', 'BS', NULL, 1, NULL),
     (6, 1, NULL, 'NL', NULL, 0, NULL),
     (7, 1, 'Gone', 'GO', NULL, 0, '2026-01-01'),
     (8, 1, '', 'EM', NULL, 0, NULL),
@@ -81,6 +80,14 @@ INSERT INTO countries (code, name, api_token) VALUES
 "
         )
         .unprepared()
+        .await?;
+        // Bound, as MySQL reads a backslash in a literal as an escape.
+        let name = "back\\slash";
+        db::query!(
+            "INSERT INTO brands (id, team_id, name, code, city, archived, deleted_at)
+             VALUES (5, 1, {name}, 'BS', NULL, 1, NULL)"
+        )
+        .insert()
         .await
         .map(|_| ())
     })
@@ -88,9 +95,26 @@ INSERT INTO countries (code, name, api_token) VALUES
     .unwrap();
 }
 
+/// Whether the engine sorts NULL after every value in ascending order (PostgreSQL).
+fn nulls_last() -> bool {
+    TestEngine::current() == TestEngine::Postgres
+}
+
+/// `rows` (`(..)` tuples the test builds, no input) inserted in batches of 500.
+async fn insert_rows(target: &str, rows: &[String]) -> laravel::Result<()> {
+    for batch in rows.chunks(500) {
+        let sql = format!("INSERT INTO {target} VALUES {}", batch.join(", "));
+        db::default_connection()?
+            .query(db::sqlx::AssertSqlSafe(sql))
+            .unprepared()
+            .await?;
+    }
+    Ok(())
+}
+
 async fn run(body: impl AsyncFnOnce() -> laravel::Result<()>) {
     let directory = TempDir::new().unwrap();
-    let app = configure(&directory);
+    let app = configure(&directory).await;
     seed(&app).await;
     app.scope(body).await.unwrap();
 }
@@ -187,34 +211,31 @@ async fn options_stay_in_scope_and_follow_the_order() {
     run(async || {
         let all = page(&brands(1), "").await;
         // Default order: the label, then the value; a NULL or empty label shows the value.
-        assert_eq!(
-            labels(&all),
-            [
-                "6",
-                "8",
-                "100% Juice",
-                "Acme",
-                "Acme Pro",
-                "back\\slash",
-                "under_score"
-            ]
-        );
+        // NULL sorts as the engine sorts it: first on SQLite and MySQL, last on PostgreSQL.
+        let mut expected = vec![
+            "6",
+            "8",
+            "100% Juice",
+            "Acme",
+            "Acme Pro",
+            "back\\slash",
+            "under_score",
+        ];
+        let mut expected_values = [6, 8, 3, 1, 2, 5, 4];
+        if nulls_last() {
+            expected.rotate_left(1);
+            expected_values.rotate_left(1);
+        }
+        assert_eq!(labels(&all), expected);
         assert_eq!(
             values(&all),
-            [
-                json!(6),
-                json!(8),
-                json!(3),
-                json!(1),
-                json!(2),
-                json!(5),
-                json!(4)
-            ]
+            expected_values.iter().map(|v| json!(v)).collect::<Vec<_>>()
         );
         assert!(!all.has_more);
         assert_eq!(all.cursor, Some(None));
         let ordered = page(&brands(1).order("city", Direction::Desc), "").await;
-        assert_eq!(values(&ordered)[..3], [json!(2), json!(1), json!(3)]);
+        let cities = if nulls_last() { 4..7 } else { 0..3 };
+        assert_eq!(values(&ordered)[cities], [json!(2), json!(1), json!(3)]);
         // Team B's rows and deleted rows never show.
         let other = page(&brands(2), "").await;
         assert_eq!(labels(&other), ["Acme Rival", "Bravo Hidden"]);
@@ -271,6 +292,14 @@ async fn search_matches_every_token_literally_and_case_insensitively() {
         exact.exact = Some(vec!["code".into(), "id".into()]);
         let exact = brands(1).search_spec(&exact);
         assert_eq!(labels(&page(&exact, "search=AP").await), ["Acme Pro"]);
+        // `=` on text follows the collation: exact on SQLite and PostgreSQL, case-insensitive
+        // under MySQL's `_ci` collations (`docs/ci.md`).
+        let lower = labels(&page(&exact, "search=ap").await);
+        if TestEngine::current() == TestEngine::Mysql {
+            assert_eq!(lower, ["Acme Pro"]);
+        } else {
+            assert!(lower.is_empty(), "{lower:?}");
+        }
         assert_eq!(labels(&page(&exact, "search=3").await), ["100% Juice"]);
         assert_eq!(
             labels(&page(&exact, "search=50").await),
@@ -305,8 +334,8 @@ async fn search_matches_every_token_literally_and_case_insensitively() {
         );
         // A source without search ignores the term.
         assert_eq!(page(&brands(1), "search=acme").await.items.len(), 7);
-        // SQLite folds ASCII only, so Cyrillic matches in its own case here (PostgreSQL's
-        // `ILIKE` and MySQL's `_ci` collations fold it; spec Q9).
+        // SQLite folds ASCII only, so Cyrillic matches in its own case there; PostgreSQL's
+        // `ILIKE` and MySQL's `_ci` collations fold it (spec Q9, `docs/ci.md`).
         db::table("brands")
             .insert(db::values! { id: 9, team_id: 1, name: "Ялта", code: "YA" })
             .await?;
@@ -314,12 +343,12 @@ async fn search_matches_every_token_literally_and_case_insensitively() {
             labels(&page(&source, "search=%D0%AF%D0%BB%D1%82").await),
             ["Ялта"]
         );
-        assert!(
-            page(&source, "search=%D1%8F%D0%BB%D1%82")
-                .await
-                .items
-                .is_empty()
-        );
+        let folded = labels(&page(&source, "search=%D1%8F%D0%BB%D1%82").await);
+        if TestEngine::current() == TestEngine::Sqlite {
+            assert!(folded.is_empty());
+        } else {
+            assert_eq!(folded, ["Ялта"]);
+        }
         Ok(())
     })
     .await;
@@ -344,14 +373,20 @@ async fn a_custom_search_binds_the_term() {
 async fn pages_are_offsets_inside_the_scope() {
     run(async || {
         let source = brands(1);
+        let mut order = [6, 8, 3, 1, 2, 5, 4];
+        if nulls_last() {
+            order.rotate_left(1);
+        }
+        let all: Vec<Value> = order.iter().map(|v| json!(v)).collect();
+        assert_eq!(values(&page(&source, "").await), all);
         let first = page(&source, "limit=3").await;
-        assert_eq!(values(&first), [json!(6), json!(8), json!(3)]);
+        assert_eq!(values(&first), all[..3]);
         assert_eq!(first.cursor, Some(Some("3".into())));
         let second = page(&source, "limit=3&cursor=3").await;
-        assert_eq!(values(&second), [json!(1), json!(2), json!(5)]);
+        assert_eq!(values(&second), all[3..6]);
         // The last page of exactly `limit` rows says so.
         let last = page(&source, "limit=1&cursor=6").await;
-        assert_eq!(values(&last), [json!(4)]);
+        assert_eq!(values(&last), all[6..]);
         assert!(!last.has_more);
         assert_eq!(last.cursor, Some(None));
         let exact = page(&source, "limit=7").await;
@@ -405,13 +440,10 @@ async fn pages_are_offsets_inside_the_scope() {
 #[laravel::test]
 async fn no_cursor_is_issued_past_the_offset_cap() {
     run(async || {
-        db::query!(
-            "INSERT INTO brands (id, team_id, name, code)
-             WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n WHERE x < 5100)
-             SELECT 1000 + x, 3, printf('B%05d', x), 'C' FROM n"
-        )
-        .statement()
-        .await?;
+        let rows: Vec<String> = (1..=5100)
+            .map(|x| format!("({}, 3, 'B{x:05}', 'C')", 1000 + x))
+            .collect();
+        insert_rows("brands (id, team_id, name, code)", &rows).await?;
         let source = brands(3);
         let near = page(&source, "limit=50&cursor=4950").await;
         assert_eq!(near.cursor, Some(Some(MAX_OPTIONS_OFFSET.to_string())));
@@ -505,7 +537,9 @@ async fn closures_read_only_declared_columns() {
                 ))
             })
             .color_with(|_| Ok(Some("success".into())));
-        let options = page(&source, "limit=2&cursor=3").await;
+        // "Acme" is the fourth label where NULL sorts first, the third where it sorts last.
+        let cursor = if nulls_last() { 2 } else { 3 };
+        let options = page(&source, &format!("limit=2&cursor={cursor}")).await;
         let acme = &options.items[0];
         assert_eq!(acme.label, "Acme (AC)");
         assert_eq!(acme.description.as_deref(), Some("Kyiv"));
@@ -751,7 +785,7 @@ fn routes(route: &mut Router) {
 #[laravel::test]
 async fn the_options_endpoint_checks_the_name_then_the_ability_then_scopes() {
     let directory = TempDir::new().unwrap();
-    let app = configure(&directory);
+    let app = configure(&directory).await;
     seed(&app).await;
     let get = |query: &str, actor: &str| {
         app.get(format!("/api/_xk/form/orders/options/{query}"))
@@ -1051,12 +1085,20 @@ async fn a_subtree_can_be_excluded_and_paths_label_the_chips() {
 async fn deep_trees_clamp_the_depth() {
     run(async || {
         seed_tree().await?;
-        db::query!(
-            "INSERT INTO categories (id, team_id, menu_id, name, lft, rgt, depth)
-             WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n WHERE x < 40)
-             SELECT 100 + x, 1, 9, printf('Level %02d', x), x, 81 - x, x - 1 FROM n"
+        let rows: Vec<String> = (1..=40)
+            .map(|x| {
+                format!(
+                    "({}, 1, 9, 'Level {x:02}', {x}, {}, {})",
+                    100 + x,
+                    81 - x,
+                    x - 1
+                )
+            })
+            .collect();
+        insert_rows(
+            "categories (id, team_id, menu_id, name, lft, rgt, depth)",
+            &rows,
         )
-        .statement()
         .await?;
         let deepest = page(&categories(1).label_path(">"), "search=Level+40&limit=100").await;
         assert_eq!(deepest.items.len(), 40);
@@ -1148,7 +1190,7 @@ INSERT INTO categories (id, team_id, menu_id, name, lft, rgt, depth) VALUES
     (43, 2, 5, 'Foreign Twin', 5, 6, 2),
     (44, 1, 5, 'Other Leaf', 7, 8, 2);
 ALTER TABLE categories ADD COLUMN code TEXT;
-UPDATE categories SET code = 'c' || id;
+UPDATE categories SET code = CONCAT('c', id);
 UPDATE categories SET code = 'c42' WHERE id = 41;
 UPDATE categories SET code = 'c44' WHERE id = 43;
 "

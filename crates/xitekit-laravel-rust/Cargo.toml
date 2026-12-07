@@ -38,6 +38,10 @@ tracing = "0.1"
 model-options = ["laravel-rust/database"]
 # Test helpers (`xitekit_laravel_rust::testing`): enable in `[dev-dependencies]`.
 testing = []
+# The PostgreSQL and MySQL legs of the test matrix (`docs/ci.md`, `testing::TestDatabase`):
+# laravel-rust's drivers. An application enables its driver on laravel-rust itself.
+database-postgres = ["laravel-rust/database-postgres"]
+database-mysql = ["laravel-rust/database-mysql"]
 # `spatie::permission`: `PermissionSet` for spatie-laravel-permission. The application enables a
 # laravel-rust database driver (`database-sqlite` / `-postgres` / `-mysql`); none is chosen here.
 spatie-permission = ["dep:spatie-laravel-permission"]

@@ -52,12 +52,16 @@
 //! `like`, and `full_text` for now) or `token%` (`prefix`), with `%`, `_` and `\` literal;
 //! `exact` columns compare with `=`. A term shorter than `minLength` code points adds no
 //! constraint; `enabled: false` ignores the term. Case folding is the driver's case-insensitive
-//! `LIKE` (`ILIKE` on PostgreSQL, the column collation on MySQL, ASCII only on SQLite).
+//! `LIKE` (`ILIKE` on PostgreSQL, the column collation on MySQL, ASCII only on SQLite): give
+//! PostgreSQL a UTF-8 ctype and MySQL `utf8mb4` columns with a `_ci` collation
+//! (`docs/ci.md`, database matrix).
 //!
 //! **Paging.** The cursor is a decimal offset into the ordered rows, never row data. A cursor
 //! that is not one, or above [`MAX_OPTIONS_OFFSET`], is the first page, and the source never
 //! issues a cursor past it: rows further down are reached by searching. The offset applies
-//! inside the scoped query, so a forged cursor only moves within the actor's own rows.
+//! inside the scoped query, so a forged cursor only moves within the actor's own rows. A NULL
+//! label or order value sorts as the engine sorts it (smallest on SQLite and MySQL, largest on
+//! PostgreSQL); the value breaks ties, so paging is stable on each.
 //!
 //! **Trees.** [`ModelOptions::tree`] sends a nested set in pre-order with in-scope `depth`,
 //! context ancestors for a search, [`exclude_subtree`](ModelOptions::exclude_subtree) and

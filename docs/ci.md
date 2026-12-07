@@ -13,6 +13,8 @@ confirmation on the runner, never the only place a check lives.
 | fmt | `cargo fmt --all --check` | yes |
 | clippy (1.99) | `cargo clippy --workspace --all-targets [--all-features] --locked -- -D warnings` | yes |
 | test (1.99) | `cargo test --workspace [--all-features] --locked` | yes |
+| test (PostgreSQL 17) | `scripts/test-db.sh postgres` | yes |
+| test (MySQL 8.4) | `scripts/test-db.sh mysql` | yes |
 | test (stable, informational) | clippy and test with `--all-features` on the newest stable | no (`continue-on-error`) |
 | cargo-deny | `cargo deny check licenses bans sources` | yes |
 | spec, scrub, licence, links | `scripts/check-spec.sh`, `check-scrub.sh`, `check-license.sh`, `check-links.sh` | yes |
@@ -35,6 +37,9 @@ The job user has no `sudo`, so the image carries every tool; a job that misses o
 - `cargo-deny` (`cargo install --locked cargo-deny`);
 - `ripgrep`, `jq` (canary), `git`, `curl`, `bash`, a C toolchain (`cc`, `pkg-config`) for
   build scripts;
+- PostgreSQL 17 server binaries (`initdb`, `pg_ctl`) and MySQL 8.4 (`mysqld`, `mysql`,
+  `mysqladmin`) on the PATH: the database jobs start a throwaway server as the job user in a
+  temporary directory, without Docker or `sudo`;
 - optionally `gitleaks` 8.28.0 (another version is ignored: the job downloads 8.28.0 and checks
   its sha256).
 
@@ -76,11 +81,54 @@ runner or prints a token.
 4. When a confirmation on the runner is wanted, start `CI` on `main` (Actions → CI → Run
    workflow) and check that every required job is green.
 
+## Database matrix
+
+The adapter tests that touch a database (`ModelOptions` and its search in
+`crates/xitekit-laravel-rust/tests/model_options.rs`, the demo's access cases in
+`examples/demo/src/tests_access.rs` and its catalog pages) run on three engines. Each test gets
+a database of its own (`xitekit_laravel_rust::testing::TestDatabase`):
+
+| Engine | How | Versions |
+|---|---|---|
+| SQLite | plain `cargo test`: a file per test | bundled with sqlx |
+| PostgreSQL | `scripts/test-db.sh postgres` (feature `database-postgres`) | CI 17; checked locally on 16 |
+| MySQL | `scripts/test-db.sh mysql` (feature `database-mysql`) | CI 8.4; checked locally on 8.0 |
+
+With `XK_TEST_DATABASE_URL` set (`postgres://user:pass@host:port/postgres` or
+`mysql://user:pass@host:port/mysql`, a user that may create databases) the script uses that
+server instead of starting one; each test creates an `xk_t_*` database and leaves it behind, so
+point it at a throwaway server that meets the collation requirements below. Without it the
+script starts its own server, reachable only through a Unix socket in a private temporary
+directory (no TCP port), and stops it at the end; CI sets `XK_TEST_DB_VERSION` (`17`, `8.4`)
+so a runner image with another major version fails instead of passing under the wrong name.
+
+What differs by engine, and what an application has to know:
+
+- **Case folding of search.** `ModelOptions` searches with `LIKE` (`ILIKE` on PostgreSQL). SQLite
+  folds ASCII only, so `ялт` does not find `Ялта` there; PostgreSQL folds it with a UTF-8
+  `LC_CTYPE`, and MySQL through the column's `_ci` collation. Requirement: PostgreSQL databases
+  with a UTF-8 ctype (the CI cluster uses `C.UTF-8`), MySQL columns in `utf8mb4` with a
+  case-insensitive collation (`utf8mb4_0900_ai_ci`, which also ignores accents).
+- **Exact matches on text.** `exact` search columns and string option values (`IN` / `=`) follow
+  the collation too: exact on SQLite and PostgreSQL, case- and accent-insensitive under MySQL's
+  `_ci` collations (`ap` finds the code `AP`, a submitted `ua` resolves the row `UA`). Where
+  exactness matters (codes, keys), give those MySQL columns a `_bin` or `_as_cs` collation.
+- **Where NULL sorts.** Options are ordered by their label (or the declared order) and then the
+  value, so paging is stable everywhere, but NULL sorts as the smallest value on SQLite and
+  MySQL and as the largest on PostgreSQL (first or last ascending, reversed descending). Not
+  normalized: a `CASE` in `ORDER BY` would stop index use.
+- **Text order.** Labels sort by the database collation (`C.UTF-8` on the CI cluster,
+  `utf8mb4_0900_ai_ci` on MySQL); the tests' synthetic labels sort the same on all three.
+- **Seeds.** The spec's case seeds are written for SQLite; the demo turns `TEXT PRIMARY KEY` into
+  `VARCHAR(191) PRIMARY KEY` for MySQL, which cannot key a `TEXT` column. MySQL also reads `\`
+  in a string literal as an escape, so tests bind such values.
+
 ## Locally
 
 ```sh
 scripts/check-all.sh                       # every required check
 XK_SKIP_GITLEAKS=1 scripts/check-all.sh    # without gitleaks installed
+scripts/test-db.sh postgres                # the database tests on PostgreSQL (or mysql)
 ```
 
 Locally, `gitleaks dir .` also walks the ignored `target/`; run `cargo clean` first if it is

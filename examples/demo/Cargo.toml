@@ -18,6 +18,11 @@ serde_json.workspace = true
 # Random remember tokens after a reset or number change (already in the tree).
 getrandom = "0.4"
 
+[features]
+# The PostgreSQL and MySQL legs of the test matrix (`docs/ci.md`).
+database-postgres = ["laravel-rust/database-postgres", "xitekit-laravel-rust/database-postgres"]
+database-mysql = ["laravel-rust/database-mysql", "xitekit-laravel-rust/database-mysql"]
+
 [dev-dependencies]
 xitekit-laravel-rust = { workspace = true, features = ["testing", "model-options"] }
 jsonschema = { version = "0.64", default-features = false }

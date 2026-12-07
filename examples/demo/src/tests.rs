@@ -2143,17 +2143,15 @@ async fn every_response_carries_the_security_headers() {
     assert_eq!(nonces.len(), 4, "a new nonce per request");
 }
 
-/// The demo with the catalog tables migrated into a fresh SQLite file.
+/// The demo with the catalog tables migrated into a fresh database of the test matrix.
 async fn catalog_demo(directory: &std::path::Path) -> Application {
     use laravel::testing::MakesConsoleRequests;
-    let url = format!(
-        "sqlite://{}?mode=rwc",
-        directory.join("demo.sqlite").display()
-    );
-    let app = crate::app_with(Some(crate::DemoOptions::default()))
-        .for_testing(env!("CARGO_MANIFEST_DIR"))
-        .with_env("DB_CONNECTION", "sqlite")
-        .with_env("DATABASE_URL", url)
+    let database = xitekit_laravel_rust::testing::TestDatabase::create(directory).await;
+    let app = database
+        .configure(
+            crate::app_with(Some(crate::DemoOptions::default()))
+                .for_testing(env!("CARGO_MANIFEST_DIR")),
+        )
         .create();
     app.command("migrate --no-interaction")
         .await

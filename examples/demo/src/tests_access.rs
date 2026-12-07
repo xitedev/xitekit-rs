@@ -766,21 +766,29 @@ fn now() -> String {
         .to_string()
 }
 
+/// The case seed (written for SQLite) for `engine`: MySQL cannot key a `TEXT` column, so a
+/// text primary key becomes `VARCHAR(191)`.
+fn portable_seed(seed: &str, engine: xitekit_laravel_rust::testing::TestEngine) -> String {
+    if engine == xitekit_laravel_rust::testing::TestEngine::Mysql {
+        seed.replace("TEXT PRIMARY KEY", "VARCHAR(191) PRIMARY KEY")
+    } else {
+        seed.to_owned()
+    }
+}
+
 impl ResourceCaseBackend for Adapter {
     async fn application(&self, case: &ResourceCase) -> Application {
         let directory = tempfile::TempDir::new().unwrap().keep();
-        let url = format!(
-            "sqlite://{}?mode=rwc",
-            directory.join("case.sqlite").display()
-        );
+        let database = xitekit_laravel_rust::testing::TestDatabase::create(&directory).await;
         let case = Arc::new(case.clone());
         let routes = Arc::clone(&case);
         let adapter = *self;
-        let app = Application::configure()
-            .for_testing(env!("CARGO_MANIFEST_DIR"))
-            .with_envs([("APP_DEBUG", "false")])
-            .with_env("DB_CONNECTION", "sqlite")
-            .with_env("DATABASE_URL", url)
+        let app = database
+            .configure(
+                Application::configure()
+                    .for_testing(env!("CARGO_MANIFEST_DIR"))
+                    .with_envs([("APP_DEBUG", "false")]),
+            )
             .with_middleware(|middleware, _| {
                 middleware.append(xitekit_laravel_rust::RequireXitekitHeader::under("/_xk/"));
             })
@@ -854,7 +862,7 @@ impl ResourceCaseBackend for Adapter {
                 });
             })
             .create();
-        let seed = case.seed.clone();
+        let seed = portable_seed(&case.seed, database.engine());
         app.scope(async || {
             db::default_connection()?
                 .query(db::sqlx::AssertSqlSafe(seed))

@@ -60,6 +60,37 @@ jobs:
       - run: cargo test --workspace --locked
       - run: cargo test --workspace --all-features --locked
 
+  db-postgres:
+    name: test (PostgreSQL 17)
+    runs-on: [self-hosted, linux, x64]
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Toolchain from rust-toolchain.toml
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # A throwaway server from the runner image's binaries (no Docker on the runner).
+      - run: scripts/test-db.sh postgres
+        env:
+          XK_TEST_DB_VERSION: "17"
+
+  db-mysql:
+    name: test (MySQL 8.4)
+    runs-on: [self-hosted, linux, x64]
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Toolchain from rust-toolchain.toml
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: scripts/test-db.sh mysql
+        env:
+          XK_TEST_DB_VERSION: "8.4"
+
   stable:
     # Informational: the newest stable toolchain, ahead of an MSRV bump.
     name: test (stable, informational)

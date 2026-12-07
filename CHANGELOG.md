@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+### PostgreSQL and MySQL tests (XIT-235)
+
+- The database tests (`ModelOptions` and its search, the demo's access cases and catalog) run on
+  SQLite, PostgreSQL and MySQL: `scripts/test-db.sh postgres|mysql` starts a throwaway server
+  (or uses `XK_TEST_DATABASE_URL`) and runs them with the new pass-through features
+  `database-postgres` / `database-mysql`.
+- `xitekit_laravel_rust::testing::{TestDatabase, TestEngine, TEST_DATABASE_URL}`: one database
+  per test on the engine of the matrix.
+- CI: manual jobs `db-postgres` (PostgreSQL 17) and `db-mysql` (MySQL 8.4) from the runner
+  image's binaries, no Docker.
+- Engine differences written down in `docs/ci.md`: search case folding outside ASCII (SQLite
+  folds ASCII only), `=` on text under MySQL `_ci` collations, where NULL sorts (largest on
+  PostgreSQL), collation requirements (UTF-8 ctype on PostgreSQL, `utf8mb4` `_ci` on MySQL,
+  `_bin` where exactness matters). No library change was needed.
+
 ### Spec 0.7.0-alpha.3, D125 document head (XIT-248)
 
 - Repinned to spec `0.7.0-alpha.3` (`7f79f0b`); `SPEC_VERSION` follows.

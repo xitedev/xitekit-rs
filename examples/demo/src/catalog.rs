@@ -1,4 +1,4 @@
-//! `ModelOptions` sources (XIT-162) over the demo catalog tables (synthetic data, SQLite; run
+//! `ModelOptions` sources (XIT-162) over the demo catalog tables (synthetic data, SQLite by default; run
 //! `migrate` first): a flat `multiple` source with search over two columns that depends on
 //! another field, and a nested-set category tree with search, `label_path` and
 //! `exclude_subtree` on the category's own edit form.

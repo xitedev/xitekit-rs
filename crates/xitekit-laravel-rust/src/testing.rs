@@ -33,6 +33,11 @@ use laravel::testing::{TestRequest, TestResponse};
 use serde_json::Value;
 
 pub mod cases;
+#[cfg(feature = "model-options")]
+mod database;
+
+#[cfg(feature = "model-options")]
+pub use database::{TEST_DATABASE_URL, TestDatabase, TestEngine};
 
 /// A fake [`OtpSender`](crate::phone::OtpSender) for tests (D109 item 5): it records what would
 /// be sent and delivers nothing. It is only compiled with the `testing` feature, and with
