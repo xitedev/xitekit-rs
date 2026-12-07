@@ -11,13 +11,19 @@
   known one (submits: status, `Location`, whole body; visits: status, `component`, `url`,
   `props.errors`, `props.schema`, `props.xk.notify` without toast ids), requires a pair visit
   to carry exactly the preset's message, and compares a pair's auth response with its
-  `message`. `AuthFlow::challenge` may now be absent for a case without two-factor.
+  `message`. `check_pairs` refuses malformed pairs when the case loads (a twin of a later
+  step or of a twin, another method, URL, header or value than the email, the known email,
+  `at`/`restart`/`factor`, a twin visit not right after its twin submit), and a pair visit
+  whose message no JSON pair names. `AuthCase::has_pairs()` tells the backend to lift its
+  submit limits (D26) for the case.
 - The demo passes `access/account-enumeration`: a reset-link request answers every
   well-formed email alike (`{redirect: "/forgot-password", message}` to a JSON client with
   nothing flashed; `303` back to `/forgot-password` with a `success` toast to an Inertia
-  visit), and a failed reset goes back to `/reset-password` (new token-less page) for every
-  account and token, under `email` with the catalog's `auth.reset.invalid` text. Changed in
-  the demo: the failed-reset page no longer carries the submitted token in its URL.
+  visit), and a reset with a wrong token goes back to `/reset-password` (new token-less page)
+  for every account and token, under `email` with the catalog's `auth.reset.invalid` text;
+  invalid input (a weak password) still goes back to `/reset-password/{token}`. The demo's
+  adapter no longer requires `challenge` and `settings`, and turns off the login and reset
+  limits (`DemoOptions::submit_limits`) for a case with pairs.
 
 ### Added: spec 0.6.0-alpha.26, D105 SEC-1 palette-scope case (XIT-208, RS-33)
 

@@ -54,6 +54,9 @@ pub struct DemoOptions {
     pub security_headers: bool,
     /// Stricter two-factor limits (the spec's sign-in cases set them from `input.json`).
     pub two_factor_limits: Option<xitekit_laravel_rust::two_factor::TwoFactorLimits>,
+    /// The per-email login and reset limits (D26). Only the test adapter of an enumeration case
+    /// turns them off (D106), so a throttled answer never stands in for a refused one.
+    pub submit_limits: bool,
 }
 
 impl Default for DemoOptions {
@@ -64,6 +67,7 @@ impl Default for DemoOptions {
             remember_device: true,
             security_headers: true,
             two_factor_limits: None,
+            submit_limits: true,
         }
     }
 }
@@ -78,6 +82,7 @@ impl DemoOptions {
             remember_device: Self::switch(std::env::var("DEMO_REMEMBER_DEVICE").ok().as_deref()),
             security_headers: true,
             two_factor_limits: None,
+            submit_limits: true,
         }
     }
 
@@ -178,7 +183,7 @@ fn web(route: &mut Router) {
         });
     route
         .middleware(FormValues)
-        .middleware(PageForm::new(pages::RESET_PAGE))
+        .middleware(PageForm::resolve("/forgot-password", pages::reset_page))
         .middleware(RedirectIfAuthenticated)
         .group(|route| {
             route.post(xitekit_core::auth::RESET, pages::reset);

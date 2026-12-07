@@ -429,3 +429,24 @@ fn fill_on_create_never_carries_a_secret_filter() {
         .filter(xitekit_core::Filter::text("api_token").fill_on_create());
     assert!(serde_json::to_value(&secret).is_err());
 }
+
+/// D79 item 2, D106 item 6: the term is trimmed of Unicode White_Space (U+00A0, U+3000,
+/// U+0085 ...), not of U+FEFF, which is no white space and stays (and is then no ASCII term).
+#[test]
+fn the_palette_term_is_trimmed_of_unicode_white_space() {
+    for query in [
+        "q=%C2%A0alpha%E3%80%80",
+        "q=%C2%85alpha%09",
+        "q=%E2%80%A8alpha%E2%80%AF",
+    ] {
+        assert_eq!(
+            PaletteRequest::parse(query, 2).map(|request| request.q),
+            Some("alpha".to_owned()),
+            "{query}"
+        );
+    }
+    assert_ne!(
+        PaletteRequest::parse("q=%EF%BB%BFalpha", 2).map(|request| request.q),
+        Some("alpha".to_owned())
+    );
+}

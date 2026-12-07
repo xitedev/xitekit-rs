@@ -59,6 +59,8 @@ impl CaseBackend for Demo {
             // checkbox, as D91's model assumes.
             remember_device: false,
             two_factor_limits: Some(flow.limits()),
+            // D106: an enumeration case's pairs must never meet a submit limit.
+            submit_limits: !case.has_pairs(),
             ..crate::DemoOptions::default()
         }))
         .for_testing(env!("CARGO_MANIFEST_DIR"))

@@ -309,6 +309,7 @@ impl AuthCase {
             .filter(|id| !id.is_empty())
             .unwrap_or_else(|| panic!("{}: case.json has no id", dir.display()))
             .to_owned();
+        check_pairs(&id, &steps);
         Self {
             id,
             dir,
@@ -330,6 +331,13 @@ impl AuthCase {
             .as_str()
             .and_then(|clock| clock.parse().ok())
             .unwrap_or_else(|| panic!("{}: clock is not an instant", self.id))
+    }
+
+    /// Whether the case has enumeration pairs (`sameAs`, D106): its backend lifts the D26
+    /// submit limits, so a throttled answer never stands in for a refused one.
+    #[must_use]
+    pub fn has_pairs(&self) -> bool {
+        self.steps.iter().any(|step| step.get("sameAs").is_some())
     }
 
     /// `guest` or `actor` (the default).
@@ -360,7 +368,8 @@ impl AuthCase {
 /// The application side of the sign-in cases: D91's backend test adapter.
 pub trait CaseBackend {
     /// A test application on `case.flow`: its pages and endpoints, `limits()`, the reset end
-    /// and the exempt paths, with `SESSION_EXPIRE_ON_CLOSE=true`.
+    /// and the exempt paths, with `SESSION_EXPIRE_ON_CLOSE=true`; without the submit limits
+    /// (D26) when [`AuthCase::has_pairs`] (D106).
     fn application(&self, case: &AuthCase) -> Application;
 
     /// Store `actor` as the application keeps it: the password hash, the reset token, the
@@ -928,6 +937,146 @@ fn rename(value: &Value, from: &str, to: &str) -> Value {
     }
 }
 
+/// An unknown-account twin against its known twin (D106 item 3), the unknown email replaced by
+/// the known one: submits by status, `Location` and the whole body; visits by status and
+/// [`Answer::visit`].
+fn twin_problems(
+    id: &str,
+    twin: &str,
+    submit: bool,
+    known: &Answer,
+    answer: &Answer,
+) -> Vec<String> {
+    let (Some(known_email), Some(unknown_email)) = (&known.email, &answer.email) else {
+        panic!("{id}: a pair without emails");
+    };
+    let renamed = answer.renamed(unknown_email, known_email);
+    let same = if submit {
+        (renamed.status, &renamed.location, &renamed.body)
+            == (known.status, &known.location, &known.body)
+    } else {
+        renamed.status == known.status && renamed.visit() == known.visit()
+    };
+    if same {
+        Vec::new()
+    } else if submit {
+        vec![format!(
+            "{id}: answers {renamed:?}, unlike its known twin {twin} ({known:?}): the account shows"
+        )]
+    } else {
+        vec![format!(
+            "{id}: the visit shows {}, unlike its known twin {twin} ({}): the account shows",
+            renamed.visit(),
+            known.visit()
+        )]
+    }
+}
+
+/// A pair visit carries exactly the preset's message (D106 item 3), as `json_answer` (the JSON
+/// pair's expected body) names it: `props.errors` `{email}`, or one `success` toast.
+fn pair_message_problems(id: &str, visit: &Answer, json_answer: &Value) -> Vec<String> {
+    let Ok(body) = &visit.body else {
+        return vec![format!("{id}: the visit is not JSON")];
+    };
+    if let Some(error) = json_answer.pointer("/errors/email/0") {
+        let errors = body.pointer("/props/errors");
+        let want = serde_json::json!({ "email": error });
+        return if errors == Some(&want) {
+            Vec::new()
+        } else {
+            vec![format!(
+                "{id}: props.errors {errors:?}, expected exactly {want}"
+            )]
+        };
+    }
+    let message = json_answer
+        .get("message")
+        .unwrap_or_else(|| panic!("{id}: the JSON pair names no message"));
+    let notify = visit.visit()["notify"].clone();
+    let want = serde_json::json!([{ "type": "success", "message": message }]);
+    if notify == want {
+        Vec::new()
+    } else {
+        vec![format!(
+            "{id}: props.xk.notify {notify}, expected exactly {want}"
+        )]
+    }
+}
+
+/// The pair rules of D106 item 3 a runner relies on: a twin repeats an earlier step that is no
+/// twin, with the same method, URL and headers and a body that differs only in
+/// `values.email`; a twin visit opens the same page right after its twin submit; pair steps
+/// carry no `at`, `restart` or `factor`.
+fn check_pairs(case_id: &str, steps: &[Value]) {
+    let index = |id: &Value| steps.iter().position(|step| &step["id"] == id);
+    for (at, step) in steps.iter().enumerate() {
+        let Some(twin_id) = step.get("sameAs") else {
+            continue;
+        };
+        let id = step["id"].as_str().unwrap_or_default();
+        let twin_at = index(twin_id)
+            .filter(|&twin_at| twin_at < at)
+            .unwrap_or_else(|| panic!("{case_id}: {id}: sameAs names no earlier step"));
+        let twin = &steps[twin_at];
+        assert!(
+            twin.get("sameAs").is_none(),
+            "{case_id}: {id}: sameAs names a twin"
+        );
+        for pair in [step, twin] {
+            for key in ["at", "restart", "factor"] {
+                assert!(
+                    pair.get(key).is_none(),
+                    "{case_id}: {}: a pair step with `{key}`",
+                    pair["id"].as_str().unwrap_or_default()
+                );
+            }
+        }
+        for key in ["method", "url", "headers"] {
+            assert_eq!(
+                step.get(key),
+                twin.get(key),
+                "{case_id}: {id}: the twin's {key} differs"
+            );
+        }
+        assert_eq!(
+            step.get("body").is_some(),
+            twin.get("body").is_some(),
+            "{case_id}: {id}: a submit and a visit are no pair"
+        );
+        if let (Some(body), Some(twin_body)) = (step.get("body"), twin.get("body")) {
+            let email = |body: &Value| {
+                body.pointer("/values/email")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned)
+            };
+            let (Some(unknown), Some(known)) = (email(body), email(twin_body)) else {
+                panic!("{case_id}: {id}: a pair without `values.email`");
+            };
+            assert_ne!(
+                unknown, known,
+                "{case_id}: {id}: the twin uses the known email"
+            );
+            let mut swapped = body.clone();
+            swapped["values"]["email"] = Value::from(known);
+            assert_eq!(
+                &swapped, twin_body,
+                "{case_id}: {id}: the twin changes more than the email"
+            );
+        } else {
+            let submit = at.checked_sub(1).map(|before| &steps[before]);
+            let twin_submit = twin_at.checked_sub(1).map(|before| &steps[before]);
+            assert!(
+                submit
+                    .zip(twin_submit)
+                    .is_some_and(|(submit, twin_submit)| {
+                        submit.get("body").is_some() && submit["sameAs"] == twin_submit["id"]
+                    }),
+                "{case_id}: {id}: a twin visit follows its twin submit"
+            );
+        }
+    }
+}
+
 /// `values.email` of a submit, or of the submit before a visit.
 fn submitted_email(step: &Value, previous: Option<&Value>) -> Option<String> {
     let email = |step: &Value| {
@@ -949,103 +1098,48 @@ impl Replay<'_> {
         &self,
         id: &str,
         step: &Value,
-        twin: &Value,
         answer: &Answer,
         answers: &BTreeMap<String, Answer>,
         previous: Option<&Value>,
     ) -> Vec<String> {
-        let twin = twin.as_str().unwrap_or_default();
-        assert_eq!(
-            self.case["subject"], "auth",
-            "{}: {id}: sameAs outside an auth case",
-            self.case_id
-        );
-        let known = answers.get(twin).unwrap_or_else(|| {
-            panic!(
-                "{}: {id}: sameAs names no earlier step `{twin}`",
-                self.case_id
-            )
-        });
-        let (Some(known_email), Some(unknown_email)) = (&known.email, &answer.email) else {
-            panic!("{}: {id}: a pair without emails", self.case_id);
-        };
-        assert_ne!(
-            known_email, unknown_email,
-            "{}: {id}: the twin uses the known email",
-            self.case_id
-        );
-        let renamed = answer.renamed(unknown_email, known_email);
-        let mut problems = Vec::new();
-        if step.get("body").is_some() {
-            if (renamed.status, &renamed.location, &renamed.body)
-                != (known.status, &known.location, &known.body)
-            {
-                problems.push(format!(
-                    "{id}: answers {renamed:?}, unlike its known twin {twin} ({known:?}): the account shows"
-                ));
-            }
-            return problems;
+        let twin = step["sameAs"].as_str().unwrap_or_default();
+        let known = &answers[twin];
+        let submit = step.get("body").is_some();
+        let mut problems = twin_problems(id, twin, submit, known, answer);
+        if !submit {
+            let endpoint = previous.and_then(|submit| submit["url"].as_str());
+            let json_answer = self.preset_answer(id, endpoint);
+            let renamed = answer.renamed(
+                answer.email.as_deref().unwrap_or_default(),
+                known.email.as_deref().unwrap_or_default(),
+            );
+            problems.extend(pair_message_problems(id, &renamed, json_answer));
         }
-        if renamed.status != known.status || renamed.visit() != known.visit() {
-            problems.push(format!(
-                "{id}: the visit shows {}, unlike its known twin {twin} ({}): the account shows",
-                renamed.visit(),
-                known.visit()
-            ));
-        }
-        let endpoint = previous.and_then(|submit| submit["url"].as_str());
-        problems.extend(self.message_problems(id, endpoint, &renamed));
         problems
     }
 
-    /// A pair visit's message is exactly the preset's (D106 item 3), read from the JSON pair
-    /// of the same endpoint: `props.errors` `{email}` or one `success` toast.
-    fn message_problems(&self, id: &str, endpoint: Option<&str>, visit: &Answer) -> Vec<String> {
-        let Ok(body) = &visit.body else {
-            return vec![format!("{id}: the visit is not JSON")];
-        };
-        let json_answer = self.steps.iter().find_map(|step| {
-            (step["url"].as_str() == endpoint
-                && step.get("headers").is_none()
-                && step.get("sameAs").is_some())
-            .then(|| {
+    /// The expected JSON answer of the pair at `endpoint` (no `X-Inertia`), which names the
+    /// preset's message for the Inertia pair's visits.
+    fn preset_answer(&self, id: &str, endpoint: Option<&str>) -> &Value {
+        self.steps
+            .iter()
+            .filter(|step| {
+                step["url"].as_str() == endpoint
+                    && step.get("sameAs").is_some()
+                    && step.pointer("/headers/X-Inertia") != Some(&Value::from("true"))
+            })
+            .find_map(|step| {
                 self.expected
                     .iter()
                     .find(|expected| expected["id"] == step["id"])
+                    .and_then(|expected| expected.get("body"))
             })
-            .flatten()
-            .and_then(|expected| expected.get("body"))
-        });
-        let Some(json_answer) = json_answer else {
-            return Vec::new();
-        };
-        if let Some(error) = json_answer.pointer("/errors/email/0") {
-            let errors = body.pointer("/props/errors");
-            if errors != Some(&serde_json::json!({ "email": error })) {
-                return vec![format!(
-                    "{id}: props.errors {errors:?}, expected exactly {{email: {error}}}"
-                )];
-            }
-        } else if let Some(message) = json_answer.get("message") {
-            let mut notify = body
-                .pointer("/props/xk/notify")
-                .cloned()
-                .unwrap_or(Value::Null);
-            if let Some(toasts) = notify.as_array_mut() {
-                for toast in toasts {
-                    if let Some(toast) = toast.as_object_mut() {
-                        toast.remove("id");
-                    }
-                }
-            }
-            let want = serde_json::json!([{ "type": "success", "message": message }]);
-            if notify != want {
-                return vec![format!(
-                    "{id}: props.xk.notify {notify}, expected exactly {want}"
-                )];
-            }
-        }
-        Vec::new()
+            .unwrap_or_else(|| {
+                panic!(
+                    "{}: {id}: no JSON pair at {endpoint:?} names the preset's message",
+                    self.case_id
+                )
+            })
     }
 
     async fn run(&self, app: &Application, actor: &CaseActor, mut jar: Jar) -> Vec<String> {
@@ -1115,16 +1209,12 @@ impl Replay<'_> {
             if paired
                 && expected["schema"] == "auth.schema.json#/$defs/response"
                 && let (Some(want), Ok(body)) = (expected.get("body"), &answer.body)
-                && body.get("message") != want.get("message")
+                && body != want
             {
-                problems.push(format!(
-                    "{id}: message {:?}, expected {:?}",
-                    body.get("message"),
-                    want.get("message")
-                ));
+                problems.push(format!("{id}: body {body}, expected exactly {want}"));
             }
-            if let Some(twin) = step.get("sameAs") {
-                problems.extend(self.pair_problems(id, step, twin, &answer, &answers, previous));
+            if step.get("sameAs").is_some() {
+                problems.extend(self.pair_problems(id, step, &answer, &answers, previous));
             }
             answers.insert(id.to_owned(), answer);
             previous = Some(step);
@@ -1910,6 +2000,182 @@ mod tests {
             visit("a").visit()["notify"],
             json!([{"type": "success", "message": "Sent."}])
         );
+    }
+
+    fn submit(status: u16, body: Value, email: &str) -> Answer {
+        Answer {
+            status,
+            location: None,
+            body: Ok(body),
+            email: Some(email.to_owned()),
+        }
+    }
+
+    #[test]
+    fn a_twin_that_answers_otherwise_shows_the_account() {
+        let failed = |email: &str| json!({"errors": {"email": ["Nope."]}, "message": "Nope.", "echo": email});
+        let known = submit(422, failed("m@example.com"), "m@example.com");
+        assert!(
+            twin_problems(
+                "u",
+                "k",
+                true,
+                &known,
+                &submit(422, failed("n@example.net"), "n@example.net")
+            )
+            .is_empty()
+        );
+        for other in [
+            submit(429, failed("n@example.net"), "n@example.net"),
+            submit(
+                422,
+                json!({"errors": {"email": ["No such account."]}}),
+                "n@example.net",
+            ),
+            submit(
+                422,
+                json!({"errors": {"email": ["Nope."], "password": ["x"]}}),
+                "n@example.net",
+            ),
+        ] {
+            assert_eq!(
+                twin_problems("u", "k", true, &known, &other).len(),
+                1,
+                "{other:?}"
+            );
+        }
+        let mut moved = submit(422, failed("n@example.net"), "n@example.net");
+        moved.location = Some("/elsewhere".to_owned());
+        assert_eq!(twin_problems("u", "k", true, &known, &moved).len(), 1);
+    }
+
+    #[test]
+    fn a_pair_visit_carries_exactly_the_preset_message() {
+        let visit = |props: Value| {
+            submit(
+                200,
+                json!({"component": "Xitekit", "props": props}),
+                "n@example.net",
+            )
+        };
+        let failed = json!({"errors": {"email": ["Nope."]}});
+        let sent = json!({"redirect": "/forgot-password", "message": "Sent."});
+        assert!(
+            pair_message_problems("v", &visit(json!({"errors": {"email": "Nope."}})), &failed)
+                .is_empty()
+        );
+        for props in [
+            json!({"errors": {"email": "Other."}}),
+            json!({"errors": {"email": "Nope.", "password": "x"}}),
+            json!({"errors": {}}),
+        ] {
+            assert_eq!(pair_message_problems("v", &visit(props), &failed).len(), 1);
+        }
+        let toast =
+            |kind: &str, message: &str| json!({"id": "t1", "type": kind, "message": message});
+        assert!(
+            pair_message_problems(
+                "v",
+                &visit(json!({"xk": {"notify": [toast("success", "Sent.")]}})),
+                &sent
+            )
+            .is_empty()
+        );
+        for notify in [
+            json!([toast("info", "Sent.")]),
+            json!([toast("success", "Sent!")]),
+            json!([toast("success", "Sent."), toast("success", "Sent.")]),
+            json!([]),
+        ] {
+            assert_eq!(
+                pair_message_problems("v", &visit(json!({"xk": {"notify": notify}})), &sent).len(),
+                1
+            );
+        }
+    }
+
+    fn pair_steps(twin: Value) -> Vec<Value> {
+        vec![
+            json!({"id": "k", "method": "POST", "url": "/_xk/auth/login", "body": {"values": {"email": "m@example.com", "password": "x"}}}),
+            twin,
+        ]
+    }
+
+    #[test]
+    fn well_formed_pairs_pass() {
+        check_pairs(
+            "c",
+            &pair_steps(
+                json!({"id": "u", "sameAs": "k", "method": "POST", "url": "/_xk/auth/login", "body": {"values": {"email": "n@example.net", "password": "x"}}}),
+            ),
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "u: the twin changes more than the email")]
+    fn a_twin_with_another_password_is_malformed() {
+        check_pairs(
+            "c",
+            &pair_steps(
+                json!({"id": "u", "sameAs": "k", "method": "POST", "url": "/_xk/auth/login", "body": {"values": {"email": "n@example.net", "password": "y"}}}),
+            ),
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "u: the twin uses the known email")]
+    fn a_twin_with_the_known_email_is_malformed() {
+        check_pairs(
+            "c",
+            &pair_steps(
+                json!({"id": "u", "sameAs": "k", "method": "POST", "url": "/_xk/auth/login", "body": {"values": {"email": "m@example.com", "password": "x"}}}),
+            ),
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "u: the twin's headers differ")]
+    fn a_twin_without_the_headers_is_malformed() {
+        let mut steps = pair_steps(
+            json!({"id": "u", "sameAs": "k", "method": "POST", "url": "/_xk/auth/login", "body": {"values": {"email": "n@example.net", "password": "x"}}}),
+        );
+        steps[0]["headers"] = json!({"X-Inertia": "true"});
+        check_pairs("c", &steps);
+    }
+
+    #[test]
+    #[should_panic(expected = "u: a pair step with `at`")]
+    fn a_timed_twin_is_malformed() {
+        check_pairs(
+            "c",
+            &pair_steps(
+                json!({"id": "u", "sameAs": "k", "at": 5, "method": "POST", "url": "/_xk/auth/login", "body": {"values": {"email": "n@example.net", "password": "x"}}}),
+            ),
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "u: sameAs names no earlier step")]
+    fn a_twin_of_a_later_step_is_malformed() {
+        check_pairs(
+            "c",
+            &[
+                json!({"id": "u", "sameAs": "k", "url": "/login"}),
+                json!({"id": "k", "url": "/login"}),
+            ],
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "v: a twin visit follows its twin submit")]
+    fn a_twin_visit_out_of_place_is_malformed() {
+        let mut steps = pair_steps(
+            json!({"id": "u", "sameAs": "k", "method": "POST", "url": "/_xk/auth/login", "body": {"values": {"email": "n@example.net", "password": "x"}}}),
+        );
+        steps.insert(1, json!({"id": "kv", "method": "GET", "url": "/login"}));
+        steps.push(json!({"id": "x", "method": "GET", "url": "/dashboard"}));
+        steps.push(json!({"id": "v", "sameAs": "kv", "method": "GET", "url": "/login"}));
+        check_pairs("c", &steps);
     }
 
     #[test]
