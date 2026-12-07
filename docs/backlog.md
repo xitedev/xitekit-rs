@@ -4,26 +4,23 @@ Self-sufficient briefs for xitekit work. Finished briefs stay for history and ca
 
 Related repositories: [xitekit-spec](https://github.com/xitedev/xitekit-spec), [xitekit-vue](https://github.com/xitedev/xitekit-vue). Framework gaps: [`laravel-rust-gaps.md`](laravel-rust-gaps.md). Consumer setup: [`consumer-setup.md`](consumer-setup.md).
 
-## Current state (as of 2026-12-06)
+## Current state (as of 2026-12-07)
 
 | Pin | Value |
 | --- | --- |
-| Pinned spec | `0.6.0-alpha.9` at `3f78b3c` (`spec.lock`, D35–D78) |
+| Last code merge | `2c0f165` — D108 chart value axis (XIT-211, #62) |
+| Pinned spec | `0.6.0-alpha.29` at `496597e` (`spec.lock`, D35–D108) |
 | Toolchain | Edition 2024, MSRV 1.99, laravel-rust 0.2 |
 
-Done: RS-1..RS-5 (XIT-079), RS-7 (XIT-084), RS-6 (XIT-086: the repin onto D35–D53), the
-repin onto 0.5.0-alpha.0 with detail pages and typed and lazy stats (XIT-095, D54–D57; see
-`CHANGELOG.md`), RS-8 field types `async_select`, `datetime`, `time`, `money`, `phone`
-(XIT-089), RS-8 column types `relation`, `media`, `stack`, `component` and field types
-`rich_text`, `markdown`, `key_value`, `file`, `media_gallery`, `component` (XIT-092), the repin
-onto 0.5.0-alpha.2 with D58 options values and D59 modal load and save (XIT-098), RS-8
-`tags` / `text_list` on spec 0.5.0-alpha.3 (XIT-111, D60), and the repin onto 0.5.0-alpha.5
-(XIT-112, D61 `nullable` on every filter type, D62 default widget span), the repin onto 0.5.0-alpha.7 (XIT-115, D64 `delta.label`; D63 is
-renderer-side), and the repin onto 0.5.0-alpha.10 (XIT-116: D66 `lockedState` tokens issued
-and checked by the adapter, D67 `model.version` lock with `SaveRequest` and `ConflictResponse`;
-D65 is renderer-side), and the breaking repin onto 0.6.0-alpha.0 (XIT-117, D68: in-app
-links, menu `external`, decimal field bounds, `errors` on every partial reload), and RS-9
-uploads on spec 0.6.0-alpha.1 (XIT-124, D69), the spatie bridges RS-10..RS-12 (XIT-130, XIT-131, XIT-133, XIT-134), the repin onto 0.6.0-alpha.2 (XIT-141, D70 live validation with `key`, D71 translatable values per type), and server-side data scoping RS-17 (XIT-158: `Scope`, `Reached`, `OptionsScope`, `options_answer`, `selected`; see `docs/security.md`). RS-8 is complete. Re-read `origin/main` and the pinned vendor before starting.
+Done: RS-1 to RS-35 (see the task index; each row names its `XIT-NNN`). Earlier repins:
+XIT-086 (D35–D53), XIT-095 (D54–D57), XIT-098 (D58–D59), XIT-111 (D60), XIT-112 (D61–D62),
+XIT-115 (D64), XIT-116 (D66–D67), XIT-117 (D68, breaking), XIT-124 (D69), XIT-141 (D70–D71).
+Since then: secure builder defaults (XIT-154), breadcrumbs (XIT-155), D72–D75 (XIT-156), data
+scoping (XIT-158), `ModelOptions` (XIT-162), two-factor (XIT-171, XIT-173), charts (XIT-166,
+XIT-184, D108 axis XIT-211), detail blocks (XIT-169), D79–D90 (XIT-186, XIT-188), the D91 case
+runner (XIT-190), D92–D96 (XIT-192, XIT-193, XIT-200, XIT-202), D99 (XIT-204), D100 (XIT-206),
+the SEC-1 access cases D101–D106 (XIT-208) and D107 enumeration-safe registration (XIT-209). See
+`CHANGELOG.md`. Re-read `origin/main` and the pinned vendor before starting.
 
 ## How to run a task
 
@@ -32,7 +29,7 @@ uploads on spec 0.6.0-alpha.1 (XIT-124, D69), the spatie bridges RS-10..RS-12 (X
 3. Branch from a fresh `origin/main`: `xit-NNN-short-slug`.
 4. Open a pull request titled `[XIT-NNN] …` (English body: What / Why / How verified / Deferred / Open questions). No private names, no AI trailers. Say "a downstream app", never a private application name.
 5. Review loop: fix, then re-review, until the review is **clean (0 blocker, 0 should)** before asking to merge.
-6. Merge only on the owner's explicit word for that specific merge. Squash unless the owner says otherwise. No tags, no crates.io publish, no reserved package name, without a separate word.
+6. Merge only on the owner's explicit word for that specific merge. Squash unless the owner says otherwise. No tags, no crates.io publish, no reserved package name, without a separate word. When you squash through the API, pass `commit_title` and a non-empty `commit_message` you wrote yourself, then check the resulting commit: GitHub's default squash message adds a `Co-authored-by` trailer for every PR commit author other than the squash commit's author.
 7. Git identity **only in this repository** (never `git config --global`): `user.name=xitedev-cyber`, `user.email=364788883+xitedev-cyber@users.noreply.github.com`.
 8. Commits: small conventional commits. No `Co-Authored-By`, `Made-with`, `Generated-with`, or similar trailers.
 9. Never print environment secrets or access tokens. Toolchain: `export PATH="$HOME/.cargo/bin:$PATH"` when needed. MIT-compatible crates only; commit `Cargo.lock` when it changes.
