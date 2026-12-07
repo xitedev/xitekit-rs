@@ -1,0 +1,10 @@
+{
+  "id": "latest-orders",
+  "items": [
+    {
+      "label": ""
+    }
+  ],
+  "title": "Latest orders",
+  "type": "list"
+}

@@ -27,6 +27,7 @@
       ]
     }
   ],
+  "since": "1.0.0",
   "subject": "table",
   "title": "Reorder, moveUp and moveDown check policy and scope per call"
 }

@@ -346,6 +346,14 @@ fn read(path: &Path) -> Value {
 }
 
 impl AuthCase {
+    /// `case.json` `since` (D116): the spec minor that first required this case, such as
+    /// `1.0.0`. A backend that claims "conforms to 1.N" passes every required case whose `since`
+    /// is at most 1.N; `None` before the case carries one.
+    #[must_use]
+    pub fn since(&self) -> Option<&str> {
+        self.case["since"].as_str()
+    }
+
     /// Load the case in `dir`.
     ///
     /// # Panics
@@ -1775,6 +1783,14 @@ pub struct ResourceCase {
 }
 
 impl ResourceCase {
+    /// `case.json` `since` (D116): the spec minor that first required this case, such as
+    /// `1.0.0`. A backend that claims "conforms to 1.N" passes every required case whose `since`
+    /// is at most 1.N; `None` before the case carries one.
+    #[must_use]
+    pub fn since(&self) -> Option<&str> {
+        self.case["since"].as_str()
+    }
+
     /// Load the case in `dir`.
     ///
     /// # Panics
@@ -2083,6 +2099,24 @@ fn rows_problems(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn access_cases_carry_since() {
+        let access = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../vendor/xitekit-spec/fixtures/access");
+        let auth = super::AuthCase::load(access.join("account-enumeration"));
+        assert_eq!(auth.since(), Some("1.0.0"));
+        let resource = super::ResourceCase::load(access.join("options-scope"));
+        assert_eq!(resource.since(), Some("1.0.0"));
+        // Before 1.0 every required case is the 1.0 baseline (D116 item 3).
+        let mut carried = 0;
+        for entry in std::fs::read_dir(access).unwrap().flatten() {
+            let case = super::read(&entry.path().join("case.json"));
+            assert_eq!(case["since"], "1.0.0", "{}", entry.path().display());
+            carried += 1;
+        }
+        assert!(carried >= 30, "only {carried} access cases");
+    }
+
     use super::*;
     use serde_json::json;
 

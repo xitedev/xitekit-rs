@@ -37,6 +37,7 @@
     }
   ],
   "session": "guest",
+  "since": "1.0.0",
   "subject": "auth",
   "title": "A correct password opens only the challenge; a code is accepted within one step either side, once, and a recovery code once"
 }

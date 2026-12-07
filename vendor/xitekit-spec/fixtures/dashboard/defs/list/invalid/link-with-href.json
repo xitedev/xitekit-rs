@@ -1,0 +1,16 @@
+{
+  "id": "latest-orders",
+  "items": [
+    {
+      "href": "/orders/1",
+      "label": "Order A-1042",
+      "value": {
+        "href": "/orders/1",
+        "label": "Open"
+      },
+      "valueType": "link"
+    }
+  ],
+  "title": "Latest orders",
+  "type": "list"
+}

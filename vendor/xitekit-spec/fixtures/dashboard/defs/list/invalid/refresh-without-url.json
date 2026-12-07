@@ -1,0 +1,7 @@
+{
+  "id": "latest-orders",
+  "items": [],
+  "refreshMs": 60000,
+  "title": "Latest orders",
+  "type": "list"
+}

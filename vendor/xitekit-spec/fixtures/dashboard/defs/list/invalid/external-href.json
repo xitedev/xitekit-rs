@@ -1,0 +1,11 @@
+{
+  "id": "latest-orders",
+  "items": [
+    {
+      "href": "https://example.com/x",
+      "label": "Order A-1042"
+    }
+  ],
+  "title": "Latest orders",
+  "type": "list"
+}

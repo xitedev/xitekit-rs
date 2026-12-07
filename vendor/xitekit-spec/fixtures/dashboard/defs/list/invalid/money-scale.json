@@ -1,0 +1,14 @@
+{
+  "id": "latest-orders",
+  "items": [
+    {
+      "label": "Order A-1042",
+      "value": {
+        "amount": "129.9",
+        "currency": "USD"
+      }
+    }
+  ],
+  "title": "Latest orders",
+  "type": "list"
+}

@@ -550,6 +550,39 @@ pub fn stat_answer(
     live_answer(answer, refresh)
 }
 
+/// The answer of a lazy list's `GET {url}` (D119): the [`xitekit_core::ListWidgetResponse`]
+/// as bare JSON, cached and [passive](Passive) as [`stat_answer`]. Re-check the widget's ability
+/// and scope on every request, gate rows with `.can(..)` and call
+/// [`authorize`](xitekit_core::ListWidgetResponse::authorize) for the actor first. List a live
+/// list's URL in [`IdleTimeout::passive_paths`].
+///
+/// # Errors
+///
+/// A `500` when the answer breaks the contract (more than 50 rows sent, an unresolved row gate,
+/// a bad value; a mistake in the handler, nothing is sent).
+pub fn list_answer(
+    answer: &xitekit_core::ListWidgetResponse,
+    refresh: std::time::Duration,
+) -> laravel::Result<Response> {
+    live_answer(answer, refresh)
+}
+
+/// The answer of a lazy progress widget's `GET {url}` (D119): the
+/// [`xitekit_core::ProgressWidgetResponse`] as bare JSON, cached and [passive](Passive) as
+/// [`stat_answer`]. Re-check the widget's ability and scope on every request. List a live bar's
+/// URL in [`IdleTimeout::passive_paths`].
+///
+/// # Errors
+///
+/// A `500` when the reading breaks the contract (`value` above `max`, `max` not above 0, a
+/// negative value; nothing is sent).
+pub fn progress_answer(
+    answer: &xitekit_core::ProgressWidgetResponse,
+    refresh: std::time::Duration,
+) -> laravel::Result<Response> {
+    live_answer(answer, refresh)
+}
+
 fn live_answer(
     answer: &impl serde::Serialize,
     refresh: std::time::Duration,
@@ -2566,6 +2599,34 @@ mod tests {
             ChartData::categories(["a"]).values("s", "S", [-1]),
         );
         assert!(chart_answer(&pie, Duration::from_secs(60)).is_err());
+    }
+
+    #[test]
+    fn list_and_progress_answers_are_checked_and_cached_privately() {
+        use std::time::Duration;
+        use xitekit_core::{ListItem, ListWidgetResponse, ProgressReading};
+
+        struct Nobody;
+        impl xitekit_core::Permissions for Nobody {
+            fn allows(&self, _: &str) -> bool {
+                false
+            }
+        }
+        let rows = || {
+            ListWidgetResponse::new([
+                ListItem::new("Order A-1042"),
+                ListItem::new("Margin").can("finance.view"),
+            ])
+        };
+        // An unresolved row gate is never sent; a resolved hidden row is absent (D119 item 4).
+        assert!(list_answer(&rows(), Duration::ZERO).is_err());
+        let list = list_answer(&rows().authorize(&Nobody), Duration::from_secs(30)).unwrap();
+        assert_eq!(list.headers()["cache-control"], "private, max-age=29");
+        let body = serde_json::to_value(rows().authorize(&Nobody)).unwrap();
+        assert_eq!(body, json!({"items": [{"label": "Order A-1042"}]}));
+        let bar = progress_answer(&ProgressReading::new(3, 5), Duration::ZERO).unwrap();
+        assert_eq!(bar.headers()["cache-control"], "no-store, private");
+        assert!(progress_answer(&ProgressReading::new(6, 5), Duration::ZERO).is_err());
     }
 
     #[test]

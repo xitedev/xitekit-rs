@@ -1,0 +1,7 @@
+{
+  "id": "onboarding",
+  "label": "Onboarding",
+  "refreshMs": 15000,
+  "type": "progress",
+  "url": "/_xk/widgets/onboarding"
+}

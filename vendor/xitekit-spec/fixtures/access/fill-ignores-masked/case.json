@@ -24,6 +24,7 @@
       ]
     }
   ],
+  "since": "1.0.0",
   "subject": "form",
   "title": "Fill and save use the schema as an allowlist; masked values are never overwritten"
 }

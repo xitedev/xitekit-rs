@@ -14,6 +14,7 @@
   "description": "Selection is stored per table id and actor. Keys outside the scope are dropped on add, `all` selects inside the scope, and the bulk run ignores keys and filters sent in the body: only the stored selection (item 1) is archived; forged items 3 and 6 stay draft.",
   "id": "access/locked-selection",
   "kind": "scenario",
+  "since": "1.0.0",
   "subject": "table",
   "title": "Selection and bulk targets live on the server; client keys are not trusted"
 }

@@ -24,8 +24,8 @@ pub const IDLE_SESSION_KEY: &str = "_xk_idle";
 /// (`laravel-rust-http-0.2.0/src/session/mod.rs:516`); `tests/idle.rs` fails if it changes.
 const USER_ID_KEY: &str = "_auth.web.id";
 
-/// The marker [`Passive`], [`crate::chart_answer`] and [`crate::stat_answer`] leave on a
-/// response.
+/// The marker [`Passive`], [`crate::chart_answer`], [`crate::stat_answer`],
+/// [`crate::list_answer`] and [`crate::progress_answer`] leave on a response.
 #[derive(Debug, Clone, Copy)]
 struct PassiveMark;
 

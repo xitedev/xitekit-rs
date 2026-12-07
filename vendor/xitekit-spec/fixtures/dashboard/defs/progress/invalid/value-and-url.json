@@ -1,0 +1,8 @@
+{
+  "id": "onboarding",
+  "label": "Onboarding",
+  "max": 2,
+  "type": "progress",
+  "url": "/_xk/widgets/onboarding",
+  "value": 1
+}

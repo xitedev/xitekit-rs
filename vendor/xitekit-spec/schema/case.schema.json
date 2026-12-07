@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.3/schema/case.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.7/schema/case.schema.json",
   "title": "ConformanceCase",
   "description": "Manifest `case.json` of a conformance case (§7, docs/fixtures.md). `scenario` cases run requests per actor against `seed.sql` and `input.json`; `search` cases assert the set of matching ids; `money`, `phone` and `mask` cases are codec vectors; `widgetQuery` cases are the D72 mapping between the page URL and the query of a lazy table widget; `documentTitle` cases are the D125 title chain.",
   "oneOf": [
@@ -72,6 +72,11 @@
             "type": "string",
             "pattern": "^[0-9]+[a-z]?(\\.[0-9]+)*$"
           }
+        },
+        "since": {
+          "description": "D116: the spec minor that first required this case (`1.0.0` for the 1.0 baseline; never a patch, never 0.x). A backend that claims \"conforms to 1.N\" passes every required case whose `since` is at most 1.N. Required on required access cases from 1.0.0 on (`check:cases`; before 1.0 a missing `since` is a warning and a present one must be `1.0.0`). Other cases may omit it.",
+          "type": "string",
+          "pattern": "^[1-9][0-9]*\\.(0|[1-9][0-9]*)\\.0$"
         },
         "data": {
           "title": "CaseData",

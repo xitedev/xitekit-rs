@@ -36,6 +36,7 @@
     }
   ],
   "session": "guest",
+  "since": "1.0.0",
   "subject": "auth",
   "title": "The fifth failed code discards the challenge: a valid code is refused after it and the page goes back to /login"
 }

@@ -1,0 +1,31 @@
+{
+  "payload": {
+    "head": {
+      "appName": "Acme",
+      "description": "Price requests of the current tenant.",
+      "laterKeywords": "later",
+      "robots": "noindex",
+      "themeColor": {
+        "dark": "#1e1b4b",
+        "light": "#7c3aed"
+      },
+      "title": "Price requests",
+      "titleTemplate": "{title} | {app}"
+    },
+    "i18n": {},
+    "laterBanner": {
+      "text": "Later"
+    },
+    "layout": {
+      "kind": "app",
+      "laterDensity": "compact"
+    },
+    "locale": "en",
+    "user": null
+  },
+  "unknown": [
+    "/layout/laterDensity",
+    "/head/laterKeywords",
+    "/laterBanner"
+  ]
+}

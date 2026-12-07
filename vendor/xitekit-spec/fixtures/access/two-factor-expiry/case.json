@@ -33,6 +33,7 @@
     }
   ],
   "session": "guest",
+  "since": "1.0.0",
   "subject": "auth",
   "title": "A challenge expires after its lifetime: a valid code is refused, the page and an Inertia submit go back to /login"
 }

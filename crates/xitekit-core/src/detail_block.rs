@@ -171,6 +171,16 @@ impl DetailBlock {
 
     /// What goes out for the actor: `None` when the block is hidden or has nothing to show.
     pub(crate) fn sent(&self) -> Result<Option<SentBlock<'_>>, InvalidDetail> {
+        // Hidden or not: a page that holds one is broken for every actor (D119 item 5).
+        if let Self::Widget(widget) = self
+            && matches!(widget.kind, WidgetKind::List(_) | WidgetKind::Progress(_))
+        {
+            return Err(invalid(format!(
+                "block `{}`: list and progress widgets go in a detail page's `widgets`, \
+                 not its `blocks` (D119)",
+                widget.id
+            )));
+        }
         if !self
             .gate()
             .check()

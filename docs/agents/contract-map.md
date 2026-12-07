@@ -95,4 +95,9 @@ Paths: `core/` is `crates/xitekit-core/`, `adapter/` is `crates/xitekit-laravel-
 | D112 | The breaking batch before 1.0 | `form.schema.json` | `core/src/form.rs`, `core/src/table.rs`, `core/src/auth.rs` | `core/tests/breaking_d112.rs` |
 | D113 | `full` and `partial` masks | `common.schema.json` | `Mask` (`core/src/common.rs`) | `core/tests/mask_d113.rs` |
 | D114 | Non-geographic numbers | `phone.schema.json` | `Phone` (`core/src/money.rs`), `Field::non_geographic` (`core/src/field.rs`), `adapter/src/phone.rs` | `core/tests/phone_d114.rs` |
+| D115 | Renderers ignore unknown keys in 1.x | — | No rs code: the types stay strict producers and readers | `core/tests/consumer_d115.rs` |
+| D116 | "Behaviour to adopt" after 1.0, `since` on cases | `case.schema.json` | `AuthCase::since`, `ResourceCase::since` (`adapter/src/testing/cases.rs`) | `adapter/src/testing/cases.rs` (unit test) |
+| D117 | Updates of CLDR, ICU, libphonenumber, ISO 4217 data | — | No rs code (process; `core/src/money.rs` holds the ISO 4217 table) | — |
+| D118 | Release path | — | No rs code (process) | — |
+| D119 | List and progress widgets | `dashboard.schema.json` | `ListItem`, `ListWidget`, `ProgressReading`, `ProgressWidget` (`core/src/list_progress.rs`), `Widget::list`, `Widget::progress`; `list_answer`, `progress_answer` (`adapter/src/lib.rs`) | `core/tests/list_progress_d119.rs` |
 | D125 | Document head metadata | `shared-props.schema.json` | `Head` (`core/src/head.rs`), `DocumentHead` (`adapter/src/document_head.rs`) | `core/tests/head_d125.rs`, `demo/tests.rs` |

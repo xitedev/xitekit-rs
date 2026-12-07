@@ -28,6 +28,7 @@
       ]
     }
   ],
+  "since": "1.0.0",
   "subject": "table",
   "title": "Filter defaults, blank values, query keys without a filter, control characters, perPage, and bad filters on Inertia visits"
 }

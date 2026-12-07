@@ -52,6 +52,7 @@
     }
   ],
   "session": "guest",
+  "since": "1.0.0",
   "subject": "auth",
   "title": "Phone login, code sign-in, sign-up and reset answer a known and an unknown number alike"
 }

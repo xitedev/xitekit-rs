@@ -25,6 +25,13 @@ use xitekit_core as xk;
 /// the ISO 4217 minor unit, the computed update target of a form (D25), and the dashboard and
 /// SearchSpec rules of a Xitekit page's `schema`.
 const SCHEMA_CANNOT_REJECT: &[&str] = &[
+    // D119: money at its minor unit and `value <= max` (exact) are `check:schema` rules.
+    "dashboard/defs/list/invalid/money-scale.json",
+    "dashboard/defs/listWidgetResponse/invalid/money-scale.json",
+    "dashboard/defs/progress/invalid/decimal-over-max.json",
+    "dashboard/defs/progress/invalid/max-zero.json",
+    "dashboard/defs/progress/invalid/over-max.json",
+    "dashboard/defs/progressWidgetResponse/invalid/over-max.json",
     // D112: gated `check:schema` rules (0.7.0-alpha.0).
     "auth/invalid/twofactor-code-without-autocomplete.json",
     "auth/invalid/twofactor-depends-on-code.json",
@@ -360,6 +367,10 @@ fn covering_type(fixture: &UnitFixture) -> Option<Roundtrip> {
         ("detail", Some("activityPage")) => roundtrip::<xk::ActivityPage>,
         ("dashboard", Some("stat")) => roundtrip::<xk::Widget>,
         ("dashboard", Some("chart")) => roundtrip::<xk::Widget>,
+        ("dashboard", Some("list")) => roundtrip::<xk::Widget>,
+        ("dashboard", Some("progress")) => roundtrip::<xk::Widget>,
+        ("dashboard", Some("listWidgetResponse")) => roundtrip::<xk::ListWidgetResponse>,
+        ("dashboard", Some("progressWidgetResponse")) => roundtrip::<xk::ProgressWidgetResponse>,
         ("dashboard", Some("chartWidgetResponse")) => roundtrip::<xk::ChartWidgetResponse>,
         ("dashboard", Some("tableWidgetResponse")) => roundtrip::<xk::TableWidgetResponse>,
         ("dashboard", Some("statWidgetResponse")) => roundtrip::<xk::StatWidgetResponse>,

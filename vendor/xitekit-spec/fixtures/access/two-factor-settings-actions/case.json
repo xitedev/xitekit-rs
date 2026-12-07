@@ -11,6 +11,7 @@
   "id": "access/two-factor-settings-actions",
   "kind": "scenario",
   "session": "actor",
+  "since": "1.0.0",
   "subject": "auth",
   "title": "Two-factor settings actions are plain JSON, re-authenticated, and refused with 403 when not offered now"
 }

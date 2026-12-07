@@ -1,0 +1,10 @@
+{
+  "href": "/onboarding",
+  "id": "onboarding",
+  "label": "Onboarding",
+  "max": 5,
+  "tone": "info",
+  "type": "progress",
+  "value": 3,
+  "valueText": "3 of 5 steps"
+}

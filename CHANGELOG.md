@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+### Spec 0.7.0-alpha.7, D119 list and progress widgets (XIT-256)
+
+- Repinned to spec `0.7.0-alpha.7` (`f876593`, D115–D119); `SPEC_VERSION` follows.
+- `Widget::list` / `lazy_list` with `ListItem` rows (label, description, a stat value, icon,
+  link; `.can(..)` per row; at most 50 sent) and `Widget::progress` / `lazy_progress` with
+  `ProgressReading` (`value <= max` exactly, `max > 0`, non-negative, D68 encoding,
+  `valueText`, `tone`); `refresh_every` as D110. Lazy answers `ListWidgetResponse` /
+  `ProgressWidgetResponse` through the adapter's `list_answer` / `progress_answer`. A detail
+  page refuses them as `blocks` (only `widgets`).
+- `Widget::icon` now applies to lists and progress bars and `Widget::href` to progress bars;
+  `href` on a list, `title` on a progress bar, `value_text` / `tone` on another kind or a
+  lazy bar fail the render.
+- D115: a test reads the spec's consumer fixtures (refused as is, read without the added
+  keys); this crate stays a strict producer. D116: `AuthCase::since` / `ResourceCase::since`.
+  D117, D118: process only, nothing to change here.
+
+**Behaviour to adopt.** Send list and progress widgets only to renderers pinned on a spec
+that has D119 (D115 item 4). The demo does not show them yet for that reason.
+
 ### Documentation for coding agents (XIT-163)
 
 - `AGENTS.md` and `llms.txt` at the root; `docs/agents/` with `building-apps.md` (building an

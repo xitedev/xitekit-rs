@@ -22,6 +22,7 @@
       ]
     }
   ],
+  "since": "1.0.0",
   "subject": "form",
   "title": "A rate-limited submit answers 303 without Retry-After to an Inertia visit and 429 with Retry-After to a JSON client"
 }

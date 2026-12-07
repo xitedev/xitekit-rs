@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.3/schema/dashboard.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.7/schema/dashboard.schema.json",
   "title": "Dashboard",
   "description": "Dashboard page (`kind: \"dashboard\"`, docs/dashboard.md): a page payload like `table` and `form`, holding an ordered list of widgets. A widget the actor may not see is absent, never flagged; an empty `widgets` list is valid. There is no access key on the wire. Page commands (`buttons`, D100) are global `link` or `modal` commands with unique keys. Widget ids are unique within the page, and so are the `table.id` values of embedded tables; every `span` is <= `grid.cols` (12 without `grid`). `check:schema` checks these rules, which JSON Schema cannot express.",
   "type": "object",
@@ -92,7 +92,7 @@
     },
     "widget": {
       "title": "DashboardWidget",
-      "description": "One widget, discriminated by `type`: `stat`, `table` or `chart` (D78). An unknown `type` is invalid.",
+      "description": "One widget, discriminated by `type`: `stat`, `table`, `chart` (D78), `list` or `progress` (D119). An unknown `type` is invalid.",
       "oneOf": [
         {
           "$ref": "#/$defs/stat"
@@ -102,6 +102,12 @@
         },
         {
           "$ref": "#/$defs/chart"
+        },
+        {
+          "$ref": "#/$defs/list"
+        },
+        {
+          "$ref": "#/$defs/progress"
         }
       ]
     },
@@ -887,7 +893,7 @@
     },
     "widgetUrl": {
       "title": "WidgetUrl",
-      "description": "Same-origin absolute path under `/_xk/` for a lazily loaded widget (or a detail activity page, D99), without query or fragment. Segment-wise (`common.schema.json#/$defs/endpoint`): no `.` or `..` segment, no empty segment (`//`), no `%` at all (so no `%2e`, `%2f` or `%5c`), no `\\`, no whitespace or control characters; the first segment is exactly `_xk` and the next one starts with `a-z` or `0-9`. A URL parser therefore cannot resolve it outside `/_xk/`. Transport: docs/dashboard.md, lazy widget transport. `GET` answers 200 with `#/$defs/tableWidgetResponse` (table widget), `#/$defs/statWidgetResponse` (lazy stat, D56) or `#/$defs/chartWidgetResponse` (lazy chart, D78), or 403/404 with an empty body or `common.schema.json#/$defs/errorBody`.",
+      "description": "Same-origin absolute path under `/_xk/` for a lazily loaded widget (or a detail activity page, D99), without query or fragment. Segment-wise (`common.schema.json#/$defs/endpoint`): no `.` or `..` segment, no empty segment (`//`), no `%` at all (so no `%2e`, `%2f` or `%5c`), no `\\`, no whitespace or control characters; the first segment is exactly `_xk` and the next one starts with `a-z` or `0-9`. A URL parser therefore cannot resolve it outside `/_xk/`. Transport: docs/dashboard.md, lazy widget transport. `GET` answers 200 with `#/$defs/tableWidgetResponse` (table widget), `#/$defs/statWidgetResponse` (lazy stat, D56), `#/$defs/chartWidgetResponse` (lazy chart, D78), `#/$defs/listWidgetResponse` or `#/$defs/progressWidgetResponse` (D119), or 403/404 with an empty body or `common.schema.json#/$defs/errorBody`.",
       "allOf": [
         {
           "$ref": "common.schema.json#/$defs/endpoint"
@@ -1505,6 +1511,443 @@
       "title": "ChartWidgetResponse",
       "description": "Body of `GET {url}` for a lazy chart (D78): exactly `#/$defs/chartData`. Kind-independent rules are checked by the schema and `check:schema`; the kind rules depend on the widget, so a renderer checks the answer against the widget's `chart` and `xType` and shows the widget's error state when it does not fit (as D56 for a `valueType` mismatch). Transport, states and caching as a lazy stat (D56), plus `refreshMs`.",
       "$ref": "#/$defs/chartData"
+    },
+    "listItem": {
+      "title": "ListItem",
+      "description": "D119: one row of a list widget: a label, an optional second line, an optional value under the stat value rules (`valueType` as D55; without it a number or money), an optional icon and an optional same-origin link. An item the actor may not see is absent; an item whose value the actor would only see masked is absent (never masked).",
+      "type": "object",
+      "required": [
+        "label"
+      ],
+      "properties": {
+        "label": {
+          "allOf": [
+            {
+              "$ref": "common.schema.json#/$defs/plainText"
+            },
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          ]
+        },
+        "description": {
+          "allOf": [
+            {
+              "$ref": "common.schema.json#/$defs/plainText"
+            },
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            }
+          ]
+        },
+        "value": {
+          "$ref": "#/$defs/anyStatValue"
+        },
+        "valueType": {
+          "$ref": "#/$defs/statValueType"
+        },
+        "icon": {
+          "$ref": "common.schema.json#/$defs/icon"
+        },
+        "href": {
+          "description": "Same-origin `localHref` the row links to. Not with `valueType: \"link\"` (no link inside a link).",
+          "$ref": "common.schema.json#/$defs/localHref"
+        }
+      },
+      "allOf": [
+        {
+          "description": "`valueType` only with `value`.",
+          "if": {
+            "type": "object",
+            "required": [
+              "valueType"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "required": [
+              "value"
+            ]
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "required": [
+              "value"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/statValueRules"
+          }
+        },
+        {
+          "description": "A link item has no row `href` (D55).",
+          "if": {
+            "type": "object",
+            "required": [
+              "valueType"
+            ],
+            "properties": {
+              "valueType": {
+                "const": "link"
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "type": "object",
+              "required": [
+                "href"
+              ]
+            }
+          }
+        }
+      ],
+      "additionalProperties": false
+    },
+    "listItems": {
+      "title": "ListItems",
+      "description": "D119: the rows of a list widget in display order, at most 50. `[]` shows the empty state (`ui.dashboard.list_empty`).",
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "$ref": "#/$defs/listItem"
+      }
+    },
+    "list": {
+      "title": "ListWidget",
+      "description": "D119: a short list of labelled rows (latest orders, top sellers, tasks). Flat: no nested lists, no row commands, no selection. Lazy with `url` (answer `#/$defs/listWidgetResponse`), live with `refreshMs` like a lazy stat (D110).",
+      "type": "object",
+      "required": [
+        "type",
+        "id",
+        "title"
+      ],
+      "properties": {
+        "type": {
+          "const": "list"
+        },
+        "id": {
+          "$ref": "common.schema.json#/$defs/identifier"
+        },
+        "icon": {
+          "$ref": "common.schema.json#/$defs/icon"
+        },
+        "span": {
+          "description": "Columns of the page grid (D62); without `span` a list or progress widget covers `ceil(cols / 4)` columns, like a stat.",
+          "$ref": "common.schema.json#/$defs/size"
+        },
+        "url": {
+          "description": "Lazy widget (D56): loaded with a plain JSON `GET {url}` after the page renders.",
+          "$ref": "#/$defs/widgetUrl"
+        },
+        "refreshMs": {
+          "description": "Live update as D110 for lazy stats: only with `url`, 15000 to 3600000.",
+          "type": "integer",
+          "minimum": 15000,
+          "maximum": 3600000
+        },
+        "title": {
+          "description": "Server-localized title, the list's accessible name.",
+          "allOf": [
+            {
+              "$ref": "common.schema.json#/$defs/plainText"
+            },
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          ]
+        },
+        "items": {
+          "$ref": "#/$defs/listItems"
+        }
+      },
+      "allOf": [
+        {
+          "description": "Exactly one source: embedded `items` or lazy `url`.",
+          "oneOf": [
+            {
+              "type": "object",
+              "required": [
+                "items"
+              ],
+              "not": {
+                "type": "object",
+                "required": [
+                  "url"
+                ]
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "url"
+              ],
+              "not": {
+                "type": "object",
+                "required": [
+                  "items"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "description": "`refreshMs` only with `url`.",
+          "if": {
+            "type": "object",
+            "required": [
+              "refreshMs"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "required": [
+              "url"
+            ]
+          }
+        }
+      ],
+      "additionalProperties": false
+    },
+    "listWidgetResponse": {
+      "title": "ListWidgetResponse",
+      "description": "Body of `GET {url}` for a lazy list (D119): exactly `{items}`.",
+      "type": "object",
+      "required": [
+        "items"
+      ],
+      "properties": {
+        "items": {
+          "$ref": "#/$defs/listItems"
+        }
+      },
+      "additionalProperties": false
+    },
+    "progressNumber": {
+      "description": "Non-negative: a safe integer or a canonical decimal string (D68).",
+      "oneOf": [
+        {
+          "allOf": [
+            {
+              "$ref": "common.schema.json#/$defs/safeInteger"
+            }
+          ],
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "common.schema.json#/$defs/decimal"
+            }
+          ],
+          "type": "string",
+          "pattern": "^[0-9]"
+        }
+      ]
+    },
+    "progress": {
+      "title": "ProgressWidget",
+      "description": "D119: one bar from 0 to `max`. Embedded (`value` and `max`) or lazy (`url`, answer `#/$defs/progressWidgetResponse`), live with `refreshMs` like a lazy stat (D110). The renderer exposes it as `role=\"progressbar\"` with `aria-valuemin=0`, `aria-valuemax`, `aria-valuenow` and `aria-valuetext` (the shown reading), and never by color alone.",
+      "type": "object",
+      "required": [
+        "type",
+        "id",
+        "label"
+      ],
+      "properties": {
+        "type": {
+          "const": "progress"
+        },
+        "id": {
+          "$ref": "common.schema.json#/$defs/identifier"
+        },
+        "icon": {
+          "$ref": "common.schema.json#/$defs/icon"
+        },
+        "span": {
+          "description": "Columns of the page grid (D62); without `span` a list or progress widget covers `ceil(cols / 4)` columns, like a stat.",
+          "$ref": "common.schema.json#/$defs/size"
+        },
+        "url": {
+          "description": "Lazy widget (D56): loaded with a plain JSON `GET {url}` after the page renders.",
+          "$ref": "#/$defs/widgetUrl"
+        },
+        "refreshMs": {
+          "description": "Live update as D110 for lazy stats: only with `url`, 15000 to 3600000.",
+          "type": "integer",
+          "minimum": 15000,
+          "maximum": 3600000
+        },
+        "label": {
+          "description": "Server-localized label, the bar's accessible name.",
+          "allOf": [
+            {
+              "$ref": "common.schema.json#/$defs/plainText"
+            },
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          ]
+        },
+        "href": {
+          "$ref": "common.schema.json#/$defs/localHref"
+        },
+        "value": {
+          "$ref": "#/$defs/progressNumber"
+        },
+        "max": {
+          "description": "Greater than 0; `value` is at most `max` (checked by `check:schema`).",
+          "$ref": "#/$defs/progressNumber"
+        },
+        "valueText": {
+          "description": "Server-localized reading such as `3 of 5 steps`; without it the renderer shows the whole percentage `floor(100 × value / max)` in the display locale.",
+          "allOf": [
+            {
+              "$ref": "common.schema.json#/$defs/plainText"
+            },
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          ]
+        },
+        "tone": {
+          "$ref": "#/$defs/tone"
+        }
+      },
+      "allOf": [
+        {
+          "description": "Exactly one source: embedded `value` or lazy `url`.",
+          "oneOf": [
+            {
+              "type": "object",
+              "required": [
+                "value"
+              ],
+              "not": {
+                "type": "object",
+                "required": [
+                  "url"
+                ]
+              }
+            },
+            {
+              "type": "object",
+              "required": [
+                "url"
+              ],
+              "not": {
+                "type": "object",
+                "required": [
+                  "value"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "description": "`refreshMs` only with `url`.",
+          "if": {
+            "type": "object",
+            "required": [
+              "refreshMs"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "required": [
+              "url"
+            ]
+          }
+        },
+        {
+          "description": "`max` exactly with `value`; `valueText` and `tone` only with `value` (a lazy answer carries them).",
+          "if": {
+            "type": "object",
+            "required": [
+              "value"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "required": [
+              "max"
+            ]
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "required": [
+                    "max"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "valueText"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "tone"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "additionalProperties": false
+    },
+    "progressWidgetResponse": {
+      "title": "ProgressWidgetResponse",
+      "description": "Body of `GET {url}` for a lazy progress widget (D119): `{value, max, valueText?, tone?}` under the widget's rules.",
+      "type": "object",
+      "required": [
+        "value",
+        "max"
+      ],
+      "properties": {
+        "value": {
+          "$ref": "#/$defs/progressNumber"
+        },
+        "max": {
+          "description": "Greater than 0; `value` is at most `max` (checked by `check:schema`).",
+          "$ref": "#/$defs/progressNumber"
+        },
+        "valueText": {
+          "description": "Server-localized reading such as `3 of 5 steps`; without it the renderer shows the whole percentage `floor(100 × value / max)` in the display locale.",
+          "allOf": [
+            {
+              "$ref": "common.schema.json#/$defs/plainText"
+            },
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          ]
+        },
+        "tone": {
+          "$ref": "#/$defs/tone"
+        }
+      },
+      "additionalProperties": false
     }
   }
 }

@@ -1,0 +1,7 @@
+{
+  "id": "onboarding",
+  "label": "Onboarding",
+  "max": 0,
+  "type": "progress",
+  "value": 0
+}

@@ -34,6 +34,7 @@
     }
   ],
   "session": "guest",
+  "since": "1.0.0",
   "subject": "auth",
   "title": "Neither a remember-me cookie nor a password reset signs in an actor who has not passed the challenge"
 }

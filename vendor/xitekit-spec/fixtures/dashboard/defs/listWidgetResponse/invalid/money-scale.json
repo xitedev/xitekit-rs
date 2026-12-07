@@ -1,0 +1,11 @@
+{
+  "items": [
+    {
+      "label": "Order A-1042",
+      "value": {
+        "amount": "1",
+        "currency": "USD"
+      }
+    }
+  ]
+}

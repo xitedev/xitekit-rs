@@ -35,6 +35,7 @@
       ]
     }
   ],
+  "since": "1.0.0",
   "subject": "table",
   "title": "Reveal returns the raw value only with the right, and audits every call"
 }

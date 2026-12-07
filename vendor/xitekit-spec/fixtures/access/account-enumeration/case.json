@@ -22,6 +22,7 @@
     }
   ],
   "session": "guest",
+  "since": "1.0.0",
   "subject": "auth",
   "title": "Login, reset-link, sign-up and reset answer a known and an unknown email alike"
 }

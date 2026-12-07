@@ -53,6 +53,9 @@ use crate::chart::{
 };
 use crate::command::{Command, CommandKind, CommandScope};
 use crate::common::{Badge, LocalHref, SchemaVersion, is_endpoint};
+use crate::list_progress::{
+    ListItem, ListSource, ListWidget, ProgressReading, ProgressSource, ProgressWidget,
+};
 use crate::money::{Currency, Money, parse_amount};
 use crate::number::{Figure, SafeInt, figure, int_or_string, parse_canonical_decimal};
 use crate::query::Date;
@@ -120,7 +123,7 @@ impl fmt::Display for InvalidDashboard {
 
 impl std::error::Error for InvalidDashboard {}
 
-fn invalid(message: impl Into<String>) -> InvalidDashboard {
+pub(crate) fn invalid(message: impl Into<String>) -> InvalidDashboard {
     InvalidDashboard(message.into())
 }
 
@@ -143,7 +146,7 @@ fn check_identifier(what: &str, id: &str) -> Result<(), InvalidDashboard> {
     }
 }
 
-fn check_text(what: &str, text: Option<&String>) -> Result<(), InvalidDashboard> {
+pub(crate) fn check_text(what: &str, text: Option<&String>) -> Result<(), InvalidDashboard> {
     match text {
         Some(text) if text.is_empty() => Err(invalid(format!("{what} is empty"))),
         _ => Ok(()),
@@ -687,7 +690,7 @@ impl StatContent {
     }
 
     /// Why this value breaks `$defs/statValueRules`, if it does.
-    fn check(&self) -> Result<(), InvalidDashboard> {
+    pub(crate) fn check(&self) -> Result<(), InvalidDashboard> {
         match self {
             Self::Number { .. } | Self::Date(_) | Self::Text(None) => Ok(()),
             Self::Text(Some(text)) => {
@@ -725,7 +728,7 @@ impl StatContent {
     }
 
     /// The wire value and delta.
-    fn out(&self) -> Result<StatContentOut<'_>, InvalidDashboard> {
+    pub(crate) fn out(&self) -> Result<StatContentOut<'_>, InvalidDashboard> {
         self.check()?;
         let value = match self {
             Self::Number { value, .. } => StatValueOut::Number(value),
@@ -749,7 +752,9 @@ impl StatContent {
     }
 
     /// Reads `valueType`, `value` and `delta` out of `map`.
-    fn take(map: &mut serde_json::Map<String, serde_json::Value>) -> Result<Self, String> {
+    pub(crate) fn take(
+        map: &mut serde_json::Map<String, serde_json::Value>,
+    ) -> Result<Self, String> {
         let value_type: Option<StatValueType> = map
             .remove("valueType")
             .map(serde_json::from_value)
@@ -816,7 +821,7 @@ enum StatValueOut<'a> {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct StatContentOut<'a> {
+pub(crate) struct StatContentOut<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     value_type: Option<StatValueType>,
     value: StatValueOut<'a>,
@@ -1200,6 +1205,10 @@ pub enum WidgetKind {
     },
     /// `chart` (D78).
     Chart(Box<ChartWidget>),
+    /// `list` (D119).
+    List(Box<ListWidget>),
+    /// `progress` (D119).
+    Progress(Box<ProgressWidget>),
 }
 
 /// One dashboard widget.
@@ -1314,6 +1323,117 @@ impl Widget {
                 source: TableSource::Lazy { url: url.into() },
             },
         )
+    }
+
+    /// A `list` widget (D119) with its rows in the page: at most 50 rows the actor is sent,
+    /// counted after the gates, so query at most 50 and test with the widest actor (more fail
+    /// the render; nothing is cut silently). Gate rows with `.can(..)` and resolve them with
+    /// the page's `authorize`. Without
+    /// [`span`](Self::span) it covers `ceil(cols / 4)` columns, like a stat.
+    pub fn list(
+        id: impl Into<String>,
+        title: impl Into<String>,
+        items: impl IntoIterator<Item = ListItem>,
+    ) -> Self {
+        Self::new(
+            id,
+            WidgetKind::List(Box::new(ListWidget::new(
+                title.into(),
+                ListSource::Embedded(items.into_iter().collect()),
+            ))),
+        )
+    }
+
+    /// A `list` widget the client loads from `url` (a path under `/_xk/`), answered with
+    /// [`ListWidgetResponse`](crate::ListWidgetResponse) (D119). Live with [`refresh_every`](Self::refresh_every).
+    pub fn lazy_list(
+        id: impl Into<String>,
+        title: impl Into<String>,
+        url: impl Into<String>,
+    ) -> Self {
+        Self::new(
+            id,
+            WidgetKind::List(Box::new(ListWidget::new(
+                title.into(),
+                ListSource::Lazy { url: url.into() },
+            ))),
+        )
+    }
+
+    /// A `progress` widget (D119): `value` of `max` in the page, both non-negative,
+    /// `max > 0` and `value <= max` (checked when serialized). Add a reading with
+    /// [`value_text`](Self::value_text) and a [`tone`](Self::tone).
+    pub fn progress(
+        id: impl Into<String>,
+        label: impl Into<String>,
+        value: impl Into<Decimal>,
+        max: impl Into<Decimal>,
+    ) -> Self {
+        Self::new(
+            id,
+            WidgetKind::Progress(Box::new(ProgressWidget::new(
+                label.into(),
+                ProgressSource::Embedded(ProgressReading::new(value, max)),
+            ))),
+        )
+    }
+
+    /// A `progress` widget the client loads from `url` (a path under `/_xk/`), answered with
+    /// [`ProgressWidgetResponse`](crate::ProgressWidgetResponse) (D119). Live with [`refresh_every`](Self::refresh_every).
+    pub fn lazy_progress(
+        id: impl Into<String>,
+        label: impl Into<String>,
+        url: impl Into<String>,
+    ) -> Self {
+        Self::new(
+            id,
+            WidgetKind::Progress(Box::new(ProgressWidget::new(
+                label.into(),
+                ProgressSource::Lazy { url: url.into() },
+            ))),
+        )
+    }
+
+    /// The shown reading of a progress bar in the page, such as `3 of 5 steps` (a lazy bar's
+    /// answer carries its own).
+    #[must_use]
+    pub fn value_text(mut self, text: impl Into<String>) -> Self {
+        match &mut self.kind {
+            WidgetKind::Progress(progress) => match &mut progress.source {
+                ProgressSource::Embedded(reading) => reading.value_text = Some(text.into()),
+                ProgressSource::Lazy { .. } => {
+                    self.misuse.get_or_insert(
+                        "`value_text` is for a progress bar in the page; a lazy answer carries it"
+                            .into(),
+                    );
+                }
+            },
+            _ => {
+                self.misuse
+                    .get_or_insert("`value_text` is for progress widgets".into());
+            }
+        }
+        self
+    }
+
+    /// The tone of a progress bar in the page (a lazy bar's answer carries its own).
+    #[must_use]
+    pub fn tone(mut self, tone: Tone) -> Self {
+        match &mut self.kind {
+            WidgetKind::Progress(progress) => match &mut progress.source {
+                ProgressSource::Embedded(reading) => reading.tone = Some(tone),
+                ProgressSource::Lazy { .. } => {
+                    self.misuse.get_or_insert(
+                        "`tone` is for a progress bar in the page; a lazy answer carries it".into(),
+                    );
+                }
+            },
+            _ => {
+                self.misuse
+                    .get_or_insert("`tone` is for progress widgets".into());
+            }
+        }
+        self
     }
 
     /// A `chart` widget (D78) of `kind` with its data in the page. `title` is required: it is
@@ -1549,10 +1669,11 @@ impl Widget {
         self
     }
 
-    /// Live refresh of a lazy chart (D78 item 7) or lazy stat (D110): re-requested every
-    /// `interval` (15 seconds to one hour) while the page is visible. The endpoint re-checks
-    /// ability and scope on every request and answers through `chart_answer` / `stat_answer`
-    /// of `xitekit-laravel-rust` with `interval`, whose HTTP cache stays below it. Send it only
+    /// Live refresh of a lazy chart (D78 item 7), lazy stat (D110), lazy list or lazy progress
+    /// bar (D119): re-requested every `interval` (15 seconds to one hour) while the page is
+    /// visible. The endpoint re-checks ability and scope on every request and answers through
+    /// `chart_answer` / `stat_answer` / `list_answer` / `progress_answer` of
+    /// `xitekit-laravel-rust` with `interval`, whose HTTP cache stays below it. Send it only
     /// to renderers on 0.6.0-alpha.31 or later for a stat. Table widgets have no timer.
     #[must_use]
     pub fn refresh_every(mut self, interval: std::time::Duration) -> Self {
@@ -1576,7 +1697,25 @@ impl Widget {
                     "`refresh_every` is for lazy charts; refreshMs needs a url"
                 }
             },
-            _ => "`refresh_every` is for lazy charts and lazy stats",
+            WidgetKind::List(list) => match list.source {
+                ListSource::Lazy { .. } => {
+                    list.refresh = Some(interval);
+                    return self;
+                }
+                ListSource::Embedded(_) => {
+                    "`refresh_every` is for lazy lists; refreshMs needs a url"
+                }
+            },
+            WidgetKind::Progress(progress) => match progress.source {
+                ProgressSource::Lazy { .. } => {
+                    progress.refresh = Some(interval);
+                    return self;
+                }
+                ProgressSource::Embedded(_) => {
+                    "`refresh_every` is for lazy progress bars; refreshMs needs a url"
+                }
+            },
+            _ => "`refresh_every` is for lazy charts, stats, lists and progress bars",
         };
         self.misuse.get_or_insert(misuse.into());
         self
@@ -1596,7 +1735,14 @@ impl Widget {
         match &mut self.kind {
             WidgetKind::Table { title: t, .. } => *t = Some(title.into()),
             WidgetKind::Chart(chart) => chart.title = title.into(),
-            WidgetKind::Stat(_) => debug_assert!(false, "`title` is for table and chart widgets"),
+            WidgetKind::List(list) => list.title = title.into(),
+            WidgetKind::Stat(_) => {
+                debug_assert!(false, "`title` is for table, chart and list widgets")
+            }
+            WidgetKind::Progress(_) => {
+                self.misuse
+                    .get_or_insert("a progress bar has a `label`, not a `title`".into());
+            }
         }
         self
     }
@@ -1649,20 +1795,35 @@ impl Widget {
         self
     }
 
-    /// Icon token of a stat.
+    /// Icon token of a stat, list or progress bar.
     #[must_use]
     pub fn icon(mut self, icon: impl Into<String>) -> Self {
-        if let Some(stat) = self.stat_mut("icon") {
-            stat.icon = Some(icon.into());
+        match &mut self.kind {
+            WidgetKind::List(list) => list.icon = Some(icon.into()),
+            WidgetKind::Progress(progress) => progress.icon = Some(icon.into()),
+            _ => {
+                if let Some(stat) = self.stat_mut("icon") {
+                    stat.icon = Some(icon.into());
+                }
+            }
         }
         self
     }
 
-    /// Link of a stat card, a same-origin target (D68).
+    /// Link of a stat card or progress bar, a same-origin target (D68); a list links its rows.
     #[must_use]
     pub fn href(mut self, href: impl Into<LocalHref>) -> Self {
-        if let Some(stat) = self.stat_mut("href") {
-            stat.href = Some(href.into());
+        match &mut self.kind {
+            WidgetKind::Progress(progress) => progress.href = Some(href.into()),
+            WidgetKind::List(_) => {
+                self.misuse
+                    .get_or_insert("a list has no `href`; link its rows".into());
+            }
+            _ => {
+                if let Some(stat) = self.stat_mut("href") {
+                    stat.href = Some(href.into());
+                }
+            }
         }
         self
     }
@@ -1691,6 +1852,12 @@ impl Widget {
                 .check()
                 .map_err(|error| invalid(format!("widget `{}`: {}", self.id, error.0)))?;
         }
+        let d119 = match &self.kind {
+            WidgetKind::List(list) => list.check(),
+            WidgetKind::Progress(progress) => progress.check(),
+            _ => Ok(()),
+        };
+        d119.map_err(|error| invalid(format!("widget `{}`: {}", self.id, error.0)))?;
         if let WidgetKind::Table {
             title,
             features,
@@ -1758,6 +1925,10 @@ struct WidgetWire<'a> {
     stat: Option<&'a StatWidget>,
     #[serde(flatten)]
     chart: Option<&'a ChartWidget>,
+    #[serde(flatten)]
+    list: Option<&'a ListWidget>,
+    #[serde(flatten)]
+    progress: Option<&'a ProgressWidget>,
     #[serde(skip_serializing_if = "Option::is_none")]
     title: Option<&'a String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1783,6 +1954,8 @@ impl Serialize for Widget {
             id: &self.id,
             stat: None,
             chart: None,
+            list: None,
+            progress: None,
             title: None,
             span: self.span,
             features: None,
@@ -1795,6 +1968,14 @@ impl Serialize for Widget {
             WidgetKind::Chart(chart) => {
                 wire.widget_type = "chart";
                 wire.chart = Some(chart);
+            }
+            WidgetKind::List(list) => {
+                wire.widget_type = "list";
+                wire.list = Some(list);
+            }
+            WidgetKind::Progress(progress) => {
+                wire.widget_type = "progress";
+                wire.progress = Some(progress);
             }
             WidgetKind::Table {
                 title,
@@ -1877,10 +2058,14 @@ impl<'de> Deserialize<'de> for Widget {
             "chart" => WidgetKind::Chart(Box::new(
                 serde_json::from_value(serde_json::Value::Object(map)).map_err(D::Error::custom)?,
             )),
+            "list" => WidgetKind::List(Box::new(ListWidget::read(map).map_err(D::Error::custom)?)),
+            "progress" => WidgetKind::Progress(Box::new(
+                ProgressWidget::read(map).map_err(D::Error::custom)?,
+            )),
             other => {
                 return Err(D::Error::unknown_variant(
                     other,
-                    &["stat", "table", "chart"],
+                    &["stat", "table", "chart", "list", "progress"],
                 ));
             }
         };
@@ -2252,6 +2437,9 @@ pub(crate) fn authorize_widget<P: Permissions + ?Sized>(
     permissions: &P,
 ) -> Widget {
     widget.gate.authorize(permissions);
+    if let WidgetKind::List(list) = &mut widget.kind {
+        list.authorize(permissions);
+    }
     if let WidgetKind::Table {
         source: TableSource::Embedded { table, .. },
         ..

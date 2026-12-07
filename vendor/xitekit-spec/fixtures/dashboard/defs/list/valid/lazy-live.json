@@ -1,0 +1,8 @@
+{
+  "id": "latest-orders",
+  "refreshMs": 60000,
+  "span": 6,
+  "title": "Latest orders",
+  "type": "list",
+  "url": "/_xk/widgets/latest-orders"
+}

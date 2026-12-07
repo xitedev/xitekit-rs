@@ -62,6 +62,7 @@ mod form;
 mod generate;
 mod head;
 mod layout;
+mod list_progress;
 mod load;
 mod menu;
 mod money;
@@ -149,6 +150,10 @@ pub use form::{
 };
 pub use layout::{
     Brand, Layout, LayoutKind, MAX_PAGE_TABS, PageChrome, PageTab, TopbarItem, is_brand_version,
+};
+pub use list_progress::{
+    ListItem, ListSource, ListWidget, ListWidgetResponse, MAX_LIST_WIDGET_ITEMS, ProgressReading,
+    ProgressSource, ProgressWidget, ProgressWidgetResponse,
 };
 pub use load::{FillValue, LoadRequest};
 pub use menu::{
@@ -242,4 +247,4 @@ pub use upload::{
 pub use validate::{ValidateRefusal, ValidateRequest, ValidateResponse};
 
 /// Spec version these types implement (`spec.lock`).
-pub const SPEC_VERSION: &str = "0.7.0-alpha.3";
+pub const SPEC_VERSION: &str = "0.7.0-alpha.7";

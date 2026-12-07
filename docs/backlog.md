@@ -8,10 +8,10 @@ Related repositories: [xitekit-spec](https://github.com/xitedev/xitekit-spec), [
 
 | Pin | Value |
 | --- | --- |
-| Pinned spec | `0.7.0-alpha.3` at `7f79f0b` (`spec.lock`, D35–D114, D125) |
+| Pinned spec | `0.7.0-alpha.7` at `f876593` (`spec.lock`, D35–D119, D125) |
 | Toolchain | Edition 2024, MSRV 1.99, laravel-rust 0.2 |
 
-Done: RS-1 to RS-46 (see the task index; each row names its `XIT-NNN`). Earlier repins:
+Done: RS-1 to RS-47 (see the task index; each row names its `XIT-NNN`). Earlier repins:
 XIT-086 (D35–D53), XIT-095 (D54–D57), XIT-098 (D58–D59), XIT-111 (D60), XIT-112 (D61–D62),
 XIT-115 (D64), XIT-116 (D66–D67), XIT-117 (D68, breaking), XIT-124 (D69), XIT-141 (D70–D71).
 Since then: secure builder defaults (XIT-154), breadcrumbs (XIT-155), D72–D75 (XIT-156), data
@@ -21,7 +21,7 @@ runner (XIT-190), D92–D96 (XIT-192, XIT-193, XIT-200, XIT-202), D99 (XIT-204),
 the SEC-1 access cases D101–D106 (XIT-208), D107 enumeration-safe registration (XIT-209), phone
 accounts D109 and D111 (XIT-215), live lazy stats D110 (XIT-221), the D112 breaking batch
 (XIT-224), D113 masks (XIT-226), D114 non-geographic numbers (XIT-229), CI (XIT-233), repo
-hygiene (XIT-234), the D125 document head (XIT-248), the PostgreSQL/MySQL matrix (XIT-235) and the agent docs (XIT-163). See `CHANGELOG.md`. Re-read `origin/main` and the pinned vendor before starting.
+hygiene (XIT-234), the D125 document head (XIT-248), the PostgreSQL/MySQL matrix (XIT-235), the agent docs (XIT-163) and D119 list and progress widgets (XIT-256). See `CHANGELOG.md`. Re-read `origin/main` and the pinned vendor before starting.
 
 ## How to run a task
 
@@ -107,6 +107,8 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-44 | Repin 0.7.0-alpha.3 and D125 document head: `Head` builder, title chain against the vectors, `DocumentHead` (title and `data-xk-head` tags in the first visit's HTML, `X-Robots-Tag`) | P1 | Spec 0.7.0-alpha.3 | Done (XIT-248) |
 | RS-45 | Database tests on PostgreSQL and MySQL: `TestDatabase`, `scripts/test-db.sh`, CI jobs `db-postgres` / `db-mysql`, engine differences in `docs/ci.md` | P1 | — | Done (XIT-235) |
 | RS-46 | Documentation for coding agents: `AGENTS.md`, `llms.txt`, `docs/agents/` (building apps, contract map, how-tos, commands, security checklist), `scripts/check-agents.sh` | P2 | — | Done (XIT-163) |
+| RS-47 | Repin 0.7.0-alpha.7: D119 list and progress widgets (builders, lazy answers, checks), D115 consumer fixtures test, D116 `since` on cases | P1 | Spec 0.7.0-alpha.7 | Done (XIT-256) |
+| RS-48 | D116/D118 conformance statement: README names the spec minor this package conforms to and a package ↔ spec 1.x table; the case runner reports passes per `since` minor | P2 | Spec 1.0.0 | Deferred to the 1.0 release work |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.
 

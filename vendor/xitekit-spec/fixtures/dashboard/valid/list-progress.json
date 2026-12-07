@@ -1,0 +1,45 @@
+{
+  "$v": 1,
+  "grid": {
+    "cols": 12
+  },
+  "id": "admin.dashboard",
+  "kind": "dashboard",
+  "title": "Dashboard",
+  "widgets": [
+    {
+      "id": "latest-orders",
+      "items": [
+        {
+          "label": "Order A-1042",
+          "value": {
+            "amount": "129.90",
+            "currency": "USD"
+          }
+        }
+      ],
+      "title": "Latest orders",
+      "type": "list"
+    },
+    {
+      "id": "onboarding",
+      "label": "Onboarding",
+      "max": 4,
+      "type": "progress",
+      "value": 1
+    },
+    {
+      "id": "top-sellers",
+      "title": "Top sellers",
+      "type": "list",
+      "url": "/_xk/widgets/top-sellers"
+    },
+    {
+      "id": "sync",
+      "label": "Sync",
+      "refreshMs": 30000,
+      "type": "progress",
+      "url": "/_xk/widgets/sync"
+    }
+  ]
+}

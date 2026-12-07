@@ -1,0 +1,28 @@
+{
+  "id": "latest-orders",
+  "items": [
+    {
+      "description": "Acme Ltd",
+      "href": "/orders/1042",
+      "icon": "i-lucide-receipt",
+      "label": "Order A-1042",
+      "value": {
+        "amount": "129.90",
+        "currency": "USD"
+      }
+    },
+    {
+      "label": "Sync",
+      "value": {
+        "color": "success",
+        "text": "Healthy"
+      },
+      "valueType": "badge"
+    },
+    {
+      "label": "Order A-1041"
+    }
+  ],
+  "title": "Latest orders",
+  "type": "list"
+}

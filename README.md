@@ -7,8 +7,8 @@ them as git dependencies pinned to a commit. Security reports: [`SECURITY.md`](S
 contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md). Coding agents: [`AGENTS.md`](AGENTS.md) and
 [`docs/agents/building-apps.md`](docs/agents/building-apps.md).
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.7.0-alpha.3`, pinned in
-  [`spec.lock`](spec.lock) to commit `7f79f0b` on the spec's `main` (decisions D35–D114, D125).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.7.0-alpha.7`, pinned in
+  [`spec.lock`](spec.lock) to commit `f876593` on the spec's `main` (decisions D35–D119, D125).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -1094,7 +1094,7 @@ Inertia's middleware: it keeps its own last-activity mark and signs the session 
 older than the window. List every refreshed widget URL and the notifications poll (D75) in
 `passive_paths`: requests there never move the mark, whatever they answer (a failing refresh
 is retried by the renderer, and a `403`, `429` or `500` must not count as activity either).
-`chart_answer` and `stat_answer` answers and routes behind the `Passive` route middleware are
+`chart_answer`, `stat_answer`, `list_answer` and `progress_answer` answers and routes behind the `Passive` route middleware are
 passive too, as a
 backstop for successful answers:
 
@@ -1159,6 +1159,37 @@ renderers on spec 0.6.0-alpha.31 or later: the stat object is closed, so an olde
 rejects the page. laravel-rust still writes the
 session back on each refresh (gap 19); with `IdleTimeout` installed and the chart URL passive,
 that no longer extends the idle window.
+
+### List and progress widgets (D119)
+
+`Widget::list(id, title, [ListItem..])` is a short, flat list of rows: at most 50 rows sent,
+each with a label, an optional `description`, `value` (a `StatContent` without a change, under
+the stat value rules), `icon` and `href` (not with a `link` value). `Widget::progress(id, label,
+value, max)` is one bar from 0: both non-negative, `max > 0`, `value <= max` compared exactly,
+sent as safe integers or canonical decimal strings; `.value_text("3 of 5 steps")`, `.tone(..)`,
+`.href(..)`. Gate rows with `.can(..)` / `.visible_if(..)` and the widgets as any other; the page's
+`authorize` resolves them, and an unresolved gate fails the render. The 50-row cap counts the
+rows the actor is sent, so query at most 50 and test with the widest actor. Decimals have at
+most 28 significant digits (a longer one is refused when read). Values are never masked:
+leave out a row whose value the actor would only see masked.
+
+`Widget::lazy_list(id, title, url)` and `Widget::lazy_progress(id, label, url)` load after the
+page renders; answer with `list_answer(&ListWidgetResponse::new(rows).authorize(&actor),
+refresh)` or `progress_answer(&ProgressReading::new(value, max), refresh)` after re-checking the
+ability and scope, and live with `.refresh_every(..)` as lazy stats (D110; list the URL in
+`IdleTimeout::passive_paths`). Detail pages take both in `widgets`, not in `blocks` (refused).
+
+Send them only to a renderer that knows D119 (spec D115 item 4): an older renderer shows a
+placeholder in their place.
+
+### Compatibility of later minors (D115)
+
+Renderers ignore object keys they do not know (outside commands), but this crate stays a strict
+producer and reader: every wire type refuses unknown keys, and a server sends a new key, widget
+type or command option only once every renderer it serves is pinned on a spec version that
+knows it. `crates/xitekit-core/tests/consumer_d115.rs` checks the spec's consumer fixtures: the
+types refuse each payload as it is and read it with the added keys removed. Case runners expose
+`since` (D116) through `AuthCase::since` / `ResourceCase::since`.
 
 ### Menu activation
 

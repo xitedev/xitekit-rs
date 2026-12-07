@@ -1,0 +1,13 @@
+{
+  "id": "latest-orders",
+  "items": [
+    {
+      "label": "Card",
+      "masked": true,
+      "value": "•••• 4242",
+      "valueType": "text"
+    }
+  ],
+  "title": "Latest orders",
+  "type": "list"
+}

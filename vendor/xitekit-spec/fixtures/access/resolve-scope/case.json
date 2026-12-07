@@ -46,6 +46,7 @@
       ]
     }
   ],
+  "since": "1.0.0",
   "subject": "form",
   "title": "Resolve never re-evaluates rules from values the actor cannot write"
 }
