@@ -1,0 +1,52 @@
+{
+  "$v": 1,
+  "actors": [
+    "admin",
+    "manager",
+    "readonly"
+  ],
+  "clock": "2026-12-04T12:00:00Z",
+  "contract": [
+    "6",
+    "6a.1"
+  ],
+  "description": "The palette search (D79) finds only rows inside the actor's scope, in modules the actor may see, by values it sees unmasked: the manager finds Alpha Widget but not Gamma Tool (team 20), not item 1 by its masked phone, and never gets the internal-codes module; the admin (scope bypass, unmask, internal view) finds all of them. Short and blank terms, a forged cursor and a module without cursor answer {modules: []}; the readonly actor may not use the palette (403).",
+  "id": "access/palette-scope",
+  "kind": "scenario",
+  "leaks": [
+    {
+      "actors": [
+        "manager",
+        "readonly"
+      ],
+      "reason": "rows outside the scope, a masked phone and a module the actor may not see",
+      "values": [
+        "Gamma Tool",
+        "Delta Part",
+        "Zeta Set",
+        "+380501234567",
+        "internal-codes",
+        "Internal codes"
+      ]
+    },
+    {
+      "actors": [
+        "manager",
+        "readonly"
+      ],
+      "reason": "rows found only through a hidden module or a masked value",
+      "steps": [
+        "phone",
+        "internal",
+        "hidden-module-cursor"
+      ],
+      "values": [
+        "Alpha Widget",
+        "Beta Gadget",
+        "Epsilon Kit"
+      ]
+    }
+  ],
+  "subject": "palette",
+  "title": "Palette search finds only rows in scope, in visible modules, by unmasked values"
+}

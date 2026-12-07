@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.25/schema/case-input.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.26/schema/case-input.schema.json",
   "title": "CaseInput",
-  "description": "Language-neutral DSL `input.json` of a conformance case (§7): the resource, its row scope, and the table, form, dashboard, sign-in flow and/or notifications inbox as a backend would declare them, including server-only rules (abilities, masks, per-row policies) that never reach the client. Abilities are plain strings matched against `actor.json` abilities.",
+  "description": "Language-neutral DSL `input.json` of a conformance case (§7): the resource, its row scope, and the table, form, dashboard, sign-in flow, notifications inbox and/or palette search as a backend would declare them, including server-only rules (abilities, masks, per-row policies) that never reach the client. Abilities are plain strings matched against `actor.json` abilities.",
   "type": "object",
   "required": [
     "$v",
@@ -32,6 +32,9 @@
     },
     "notifications": {
       "$ref": "#/$defs/notifications"
+    },
+    "palette": {
+      "$ref": "#/$defs/palette"
     }
   },
   "additionalProperties": false,
@@ -1013,6 +1016,84 @@
                   },
                   "additionalProperties": false
                 }
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "palette": {
+      "title": "CasePalette",
+      "description": "D105: the server search of the command palette (`GET /_xk/palette`, D79) as a backend would declare it, over the case resource. An actor without `ability` gets `403`. A term is `q` trimmed of ASCII white space first (D41 order); a missing `q`, or a trimmed term shorter than `minLength` code points (default 2), longer than 200 or with a control character, answers `{modules: []}`. Each module the actor holds `see` for lists the rows of the case resource inside the actor's scope where any `search` column the actor may match contains the term anywhere (case-insensitive for ASCII letters; `%` and `_` are plain characters, never wildcards), ordered by key ascending, each `{id: String(key), title: <title column>, subtitle: <subtitle column, omitted when NULL>, action: {url: <url with {key} replaced by the URL-encoded key>}}`; a module without results is omitted. A `search` column with `unmask` is matched only for actors holding that ability (a masked value is never an oracle). A case keeps 50 or fewer results per module and issues no cursor, so every `module` or `cursor` request answers `{modules: []}`.",
+      "type": "object",
+      "required": [
+        "ability",
+        "modules"
+      ],
+      "properties": {
+        "ability": {
+          "$ref": "#/$defs/ability"
+        },
+        "minLength": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "modules": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "title",
+              "see",
+              "search",
+              "titleColumn",
+              "url"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "common.schema.json#/$defs/identifier"
+              },
+              "title": {
+                "$ref": "common.schema.json#/$defs/plainText"
+              },
+              "see": {
+                "$ref": "#/$defs/ability"
+              },
+              "search": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "column"
+                  ],
+                  "properties": {
+                    "column": {
+                      "$ref": "common.schema.json#/$defs/name"
+                    },
+                    "unmask": {
+                      "$ref": "#/$defs/ability"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "titleColumn": {
+                "$ref": "common.schema.json#/$defs/name"
+              },
+              "subtitleColumn": {
+                "$ref": "common.schema.json#/$defs/name"
+              },
+              "url": {
+                "description": "Result URL; `{key}` is replaced by the row key.",
+                "type": "string",
+                "pattern": "^/(?!/)[^\\s]*\\{key\\}[^\\s]*$"
               }
             },
             "additionalProperties": false

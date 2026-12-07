@@ -5,8 +5,8 @@ Rust backend for xitekit: table and form builder for Laravel for Rust and Inerti
 Status: pre-alpha. The crates are not stable and are not published (`publish = false`); use them
 as git dependencies pinned to a commit.
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.6.0-alpha.25`, pinned in
-  [`spec.lock`](spec.lock) to commit `241e70b` on the spec's `main` (decisions D35–D104).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.6.0-alpha.26`, pinned in
+  [`spec.lock`](spec.lock) to commit `b9b5d93` on the spec's `main` (decisions D35–D105).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -250,7 +250,9 @@ above (D26).
 Every other plain-JSON call (`X-Xitekit: 1`: lazy widgets, options, reorder, selection,
 reveal, form loads) over a rate limit answers the same `429`, whatever its `Accept` (D50), once
 `json_call_errors` is registered next to `page_form_errors`; without it laravel-rust answers
-such a call with its HTML error page unless the request asks for JSON. Inertia visits and
+such a call with its HTML error page unless the request asks for JSON. Under the prefix
+`RequireXitekitHeader` guards, such a call is already read as asking for JSON (its `Accept`
+becomes `application/json`), so every refusal there is `{message}`. Inertia visits and
 document requests keep the framework's answer.
 
 No password is echoed in either answer, and no input is flashed, so the next visit shows the
@@ -1519,6 +1521,9 @@ through `TwoFactorStore::enable`.
   unwritable change, no visibility) must fail the cases. The inbox case
   (`access/notifications-scope`, D104) also checks `effects.db` through
   `ResourceCaseBackend::table_rows`; the adapter answers with `notifications_answer` (`no-store`).
+  The palette case (`access/palette-scope`, D105) searches through `palette_request` and
+  answers with `PaletteSearch::answer` (`no-store`): per module the `see` gate, the scope and
+  only columns the actor sees unmasked, matched with `col(..).contains` (never a raw `LIKE`).
 
 ### App chrome, palette search and generators (D79–D90)
 

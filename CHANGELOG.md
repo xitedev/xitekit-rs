@@ -2,6 +2,27 @@
 
 ## [Unreleased]
 
+### Added: spec 0.6.0-alpha.26, D105 SEC-1 palette-scope case (XIT-208, RS-33)
+
+- Repinned to spec `0.6.0-alpha.26` (`b9b5d93`); `SPEC_VERSION` follows.
+- Changed: `palette_answer` and `PaletteSearch::answer` send `Cache-Control: no-store`
+  exactly (was `no-store, private`), as the case expects; `SecurityHeaders` keeps it (it
+  still forces `no-store, private` on a call carrying `X-Xitekit-Parent`).
+- Changed: on the paths it guards, `RequireXitekitHeader` reads a call that carries
+  `X-Xitekit: 1` (`Client::Json`) as a plain-JSON client whatever its `Accept` (D50): when
+  `Accept` does not prefer JSON it becomes `application/json` before the handler runs. A
+  refusal the handler raises (`abort_with(403, ..)`) then answers `{"message": ..}` instead of
+  an HTML error page; an unauthenticated call gets the framework's JSON `401` instead of a
+  redirect to the login page, invalid input a `422` instead of a redirect back; client-error
+  bodies carry their message; handlers under the prefix see the JSON `Accept`.
+- `testing::cases`: `ResourceCase::palette` (`CasePalette`, `CasePaletteModule`,
+  `CasePaletteColumn`), only with the subject `palette`.
+- The demo's test adapter serves `GET /_xk/palette` through `palette_request` and
+  `PaletteSearch::answer` (the palette ability, then per module the `see` gate, the case
+  scope and only the columns the actor may match unmasked, with `contains`) and passes
+  `access/palette-scope`; broken adapters (no scope, no `see` gate, masked columns searched,
+  the term as a `LIKE` pattern, no palette ability, a cacheable answer) fail it.
+
 ### Added: spec 0.6.0-alpha.25, D104 SEC-1 notifications-scope case (XIT-208, RS-33)
 
 - Repinned to spec `0.6.0-alpha.25` (`241e70b`); `SPEC_VERSION` follows.
