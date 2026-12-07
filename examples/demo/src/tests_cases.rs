@@ -30,12 +30,18 @@ impl CaseBackend for Demo {
         // The demo's pages are the ones the spec's cases name.
         assert_eq!(flow.login.url, "/login");
         assert_eq!(flow.login.endpoint, xitekit_core::auth::LOGIN);
-        let challenge = flow.challenge.as_ref().expect("a challenge");
-        assert_eq!(challenge.url, CHALLENGE_PAGE);
-        assert_eq!(challenge.endpoint, xitekit_core::auth::TWO_FACTOR);
-        let settings = flow.settings.as_ref().expect("settings");
-        assert_eq!(settings.url, SETTINGS_PAGE);
-        assert_eq!(settings.endpoint, xitekit_core::auth::PROFILE_TWO_FACTOR);
+        if let Some(challenge) = &flow.challenge {
+            assert_eq!(challenge.url, CHALLENGE_PAGE);
+            assert_eq!(challenge.endpoint, xitekit_core::auth::TWO_FACTOR);
+        }
+        if let Some(settings) = &flow.settings {
+            assert_eq!(settings.url, SETTINGS_PAGE);
+            assert_eq!(settings.endpoint, xitekit_core::auth::PROFILE_TWO_FACTOR);
+        }
+        if let Some(forgot) = &flow.forgot {
+            assert_eq!(forgot.url, crate::pages::FORGOT_PAGE);
+            assert_eq!(forgot.endpoint, xitekit_core::auth::FORGOT);
+        }
         let reset = flow.reset.as_ref().expect("a reset");
         assert_eq!(reset.url, "/reset-password");
         assert_eq!(reset.endpoint, xitekit_core::auth::RESET);
@@ -53,6 +59,8 @@ impl CaseBackend for Demo {
             // checkbox, as D91's model assumes.
             remember_device: false,
             two_factor_limits: Some(flow.limits()),
+            // D106: an enumeration case's pairs must never meet a submit limit.
+            submit_limits: !case.has_pairs(),
             ..crate::DemoOptions::default()
         }))
         .for_testing(env!("CARGO_MANIFEST_DIR"))
@@ -174,4 +182,9 @@ async fn two_factor_settings_actions_d91() {
 #[laravel::test]
 async fn two_factor_enrollment_guard_d91() {
     run_auth_case(&Demo, case("two-factor-enrollment-guard")).await;
+}
+
+#[laravel::test]
+async fn account_enumeration_d106() {
+    run_auth_case(&Demo, case("account-enumeration")).await;
 }

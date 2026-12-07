@@ -2,6 +2,29 @@
 
 ## [Unreleased]
 
+### Added: spec 0.6.0-alpha.27, D106 SEC-1 account-enumeration case (XIT-208, RS-33)
+
+- Repinned to spec `0.6.0-alpha.27` (`896cc42`); `SPEC_VERSION` follows. The palette already
+  trims Unicode White_Space, as D106 item 6 confirms (`palette-scope` step `unicode-padded`).
+- `testing::cases`: `AuthFlow::forgot` (the reset-link page and endpoint); the auth runner
+  compares each `sameAs` step with its known twin after replacing the unknown email by the
+  known one (submits: status, `Location`, whole body; visits: status, `component`, `url`,
+  `props.errors`, `props.schema`, `props.xk.notify` without toast ids), requires a pair visit
+  to carry exactly the preset's message, and compares a pair's auth response with its
+  `message`. `check_pairs` refuses malformed pairs when the case loads (a twin of a later
+  step or of a twin, another method, URL, header or value than the email, the known email,
+  `at`/`restart`/`factor`, a twin visit not right after its twin submit), and a pair visit
+  whose message no JSON pair names. `AuthCase::has_pairs()` tells the backend to lift its
+  submit limits (D26) for the case.
+- The demo passes `access/account-enumeration`: a reset-link request answers every
+  well-formed email alike (`{redirect: "/forgot-password", message}` to a JSON client with
+  nothing flashed; `303` back to `/forgot-password` with a `success` toast to an Inertia
+  visit), and a reset with a wrong token goes back to `/reset-password` (new token-less page)
+  for every account and token, under `email` with the catalog's `auth.reset.invalid` text;
+  invalid input (a weak password) still goes back to `/reset-password/{token}`. The demo's
+  adapter no longer requires `challenge` and `settings`, and turns off the login and reset
+  limits (`DemoOptions::submit_limits`) for a case with pairs.
+
 ### Added: spec 0.6.0-alpha.26, D105 SEC-1 palette-scope case (XIT-208, RS-33)
 
 - Repinned to spec `0.6.0-alpha.26` (`b9b5d93`); `SPEC_VERSION` follows.

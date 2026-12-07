@@ -411,6 +411,32 @@
       "id": "partial",
       "schema": "shared-props.schema.json#/$defs/paletteResponse",
       "status": 200
+    },
+    {
+      "body": {
+        "modules": [
+          {
+            "id": "items",
+            "items": [
+              {
+                "action": {
+                  "url": "/items/1"
+                },
+                "id": "1",
+                "subtitle": "draft",
+                "title": "Alpha Widget"
+              }
+            ],
+            "title": "Items"
+          }
+        ]
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "unicode-padded",
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
     }
   ]
 }

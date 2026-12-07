@@ -1,0 +1,34 @@
+{
+  "$v": 1,
+  "auth": {
+    "challenge": {
+      "endpoint": "/_xk/auth/two-factor",
+      "url": "/two-factor-challenge"
+    },
+    "forgot": {
+      "endpoint": "/_xk/auth/forgot-password",
+      "url": "/forgot-password"
+    },
+    "home": "/dashboard",
+    "lifetimeSeconds": 300,
+    "login": {
+      "endpoint": "/_xk/auth/login",
+      "url": "/login"
+    },
+    "maxAttempts": 5,
+    "reset": {
+      "endpoint": "/_xk/auth/reset-password",
+      "url": "/reset-password"
+    },
+    "throttle": {
+      "maxFailures": 10,
+      "windowSeconds": 900
+    }
+  },
+  "resource": {
+    "key": "id",
+    "label": "name",
+    "name": "users",
+    "table": "users"
+  }
+}

@@ -87,6 +87,10 @@
     {
       "id": "partial",
       "status": 403
+    },
+    {
+      "id": "unicode-padded",
+      "status": 403
     }
   ]
 }
