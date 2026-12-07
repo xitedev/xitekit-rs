@@ -1,0 +1,31 @@
+{
+  "chart": "bar",
+  "data": {
+    "labels": [
+      "Q1",
+      "Q2",
+      "Q3"
+    ],
+    "series": [
+      {
+        "key": "revenue",
+        "label": "Revenue",
+        "values": [
+          "1250.5",
+          1430,
+          "980.25"
+        ]
+      }
+    ]
+  },
+  "id": "revenue",
+  "span": 6,
+  "title": "Revenue",
+  "type": "chart",
+  "valueFormat": {
+    "currency": "EUR",
+    "decimals": 2,
+    "style": "money"
+  },
+  "yScale": "auto"
+}

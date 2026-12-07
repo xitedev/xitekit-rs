@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.28/schema/dashboard.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.29/schema/dashboard.schema.json",
   "title": "Dashboard",
   "description": "Dashboard page (`kind: \"dashboard\"`, docs/dashboard.md): a page payload like `table` and `form`, holding an ordered list of widgets. A widget the actor may not see is absent, never flagged; an empty `widgets` list is valid. There is no access key on the wire. Page commands (`buttons`, D100) are global `link` or `modal` commands with unique keys. Widget ids are unique within the page, and so are the `table.id` values of embedded tables; every `span` is <= `grid.cols` (12 without `grid`). `check:schema` checks these rules, which JSON Schema cannot express.",
   "type": "object",
@@ -1102,7 +1102,7 @@
     },
     "chartFormat": {
       "title": "ChartValueFormat",
-      "description": "D78: how the renderer formats values on axes, tooltips and the table view with the locale's `Intl.NumberFormat`: `number` (the default, also for `{}`), `percent` (the value is already a percentage, `12.5` shows as 12.5 %), or `money` with an ISO 4217 `currency` (values are amounts in currency units as canonical chart figures, `\"1250.5\"`, not money amounts at the currency scale; the renderer shows the currency's own fraction digits and ignores `decimals`). `decimals` fixes the fraction digits for `number` and `percent` (0 to 6); without it the renderer's default applies. Axes MAY use compact notation; tooltips and the table view never do. On `scatter` the format applies to `y`; `x` is a plain number.",
+      "description": "D78: how the renderer formats values on axes, tooltips and the table view with the locale's `Intl.NumberFormat`: `number` (the default, also for `{}`), `percent` (the value is already a percentage, `12.5` shows as 12.5 %), or `money` with an ISO 4217 `currency` (values are amounts in currency units as canonical chart figures, `\"1250.5\"`, not money amounts at the currency scale; the renderer shows the currency's own fraction digits and ignores `decimals`). `decimals` fixes the fraction digits for `number` and `percent` (0 to 6); without it, tooltips and the table view use the renderer's default. Axis ticks (D108) never repeat a label: with `decimals` (or the currency's digits for `money`) the tick step is a multiple of that precision; without it, ticks show the fewest fraction digits (at most 6) that keep adjacent labels distinct, so 41.5, 42, 42.5 are not all shown as 42; when that is not enough, the renderer draws fewer ticks, but always at least two distinct labels, adding fraction digits on the axis only when `decimals` cannot give two. Axes MAY use compact notation while every formatted tick stays distinct; tooltips and the table view never do. On `scatter` the format applies to `y`; `x` is a plain number.",
       "type": "object",
       "properties": {
         "style": {
@@ -1147,7 +1147,7 @@
     },
     "chart": {
       "title": "DashboardChart",
-      "description": "D78: a chart widget (also a detail block, D77). `title` is required (the accessible name). Exactly one of `data` (embedded) and `url` (lazy, loaded like a lazy stat, D56, answered with `#/$defs/chartWidgetResponse`); `refreshMs` only with `url`. `stacked` only on `line`, `area`, `bar` and `bar_horizontal`; `xType` only on category charts; `xUnit` only with `xType` `date` or `datetime` (`hour` only with `datetime`); `xLabel` and `yLabel` only on line, area, bars and scatter. Values are computed in the actor's scope; a chart whose figures derive from values the actor would only see masked or not at all is absent. Labels, series labels and tooltips are plain text rendered escaped; colors are tokens.",
+      "description": "D78: a chart widget (also a detail block, D77). `title` is required (the accessible name). Exactly one of `data` (embedded) and `url` (lazy, loaded like a lazy stat, D56, answered with `#/$defs/chartWidgetResponse`); `refreshMs` only with `url`. `stacked` only on `line`, `area`, `bar` and `bar_horizontal`; `xType` only on category charts; `xUnit` only with `xType` `date` or `datetime` (`hour` only with `datetime`); `xLabel` and `yLabel` only on line, area, bars and scatter; `yScale`, `yMin` and `yMax` only on unstacked line and scatter charts, `yMin` not with `yScale: \"zero\"` (D108). Values are computed in the actor's scope; a chart whose figures derive from values the actor would only see masked or not at all is absent. Labels, series labels and tooltips are plain text rendered escaped; colors are tokens.",
       "type": "object",
       "required": [
         "type",
@@ -1259,6 +1259,21 @@
               "maxLength": 100
             }
           ]
+        },
+        "yScale": {
+          "description": "D108: where the value axis of an unstacked `line` or `scatter` chart starts. `auto` (the default) fits the axis to the data and to `yMin`/`yMax`, never extending it to zero for its own sake (it includes zero when the data or a bound crosses it), so 41 to 45 is not drawn as a flat line on a zero-based axis; `zero` always includes zero and covers every value, with an optional positive `yMax`. Bars, areas and stacked lines always include zero, so they never carry these keys; radar, part-of-whole charts and gauges have no such axis. The keys sit on the widget, never in a lazy answer.",
+          "enum": [
+            "auto",
+            "zero"
+          ]
+        },
+        "yMin": {
+          "description": "D108: the lowest value the axis of an unstacked `line` or `scatter` chart shows: when every value is at or above it, the axis ends exactly there; data below it still extends the axis (never clipped). Not with `yScale: \"zero\"`; below `yMax`.",
+          "$ref": "#/$defs/chartNumber"
+        },
+        "yMax": {
+          "description": "D108: the highest value the axis of an unstacked `line` or `scatter` chart shows: when every value is at or below it, the axis ends exactly there; data above it still extends the axis (never clipped). Above `yMin`; with `yScale: \"zero\"`, above zero.",
+          "$ref": "#/$defs/chartNumber"
         }
       },
       "additionalProperties": false,
@@ -1400,6 +1415,66 @@
               "xType": {
                 "const": "datetime"
               }
+            }
+          }
+        },
+        {
+          "if": {
+            "anyOf": [
+              {
+                "required": [
+                  "yScale"
+                ]
+              },
+              {
+                "required": [
+                  "yMin"
+                ]
+              },
+              {
+                "required": [
+                  "yMax"
+                ]
+              }
+            ]
+          },
+          "then": {
+            "properties": {
+              "chart": {
+                "enum": [
+                  "line",
+                  "scatter"
+                ]
+              }
+            },
+            "not": {
+              "required": [
+                "stacked"
+              ],
+              "properties": {
+                "stacked": {
+                  "const": true
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "yScale"
+            ],
+            "properties": {
+              "yScale": {
+                "const": "zero"
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "required": [
+                "yMin"
+              ]
             }
           }
         }

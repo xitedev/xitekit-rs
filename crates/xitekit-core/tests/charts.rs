@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use support::{assert_valid, errors};
 use xitekit_core::{
     ChartData, ChartHeight, ChartKind, ChartWidgetResponse, Currency, Dashboard, Date, Detail,
-    TimeAxis, ValueFormat, Widget, XType, XUnit,
+    TimeAxis, ValueFormat, Widget, XType, XUnit, YScale,
 };
 
 fn date(text: &str) -> Date {
@@ -494,4 +494,89 @@ fn misuse_and_drift_fail_closed() {
     assert!(serde_json::from_value::<Widget>(format).is_err());
     let gap = json!({"labels": ["a"], "series": [{"key": "s", "label": "S", "values": [null]}]});
     assert!(serde_json::from_value::<ChartWidgetResponse>(gap).is_ok());
+}
+
+/// D108: an unstacked line or scatter chart may pin its value axis; everything else is refused.
+#[test]
+fn value_axis_bounds_fit_line_and_scatter_only() {
+    let percent = to_json(
+        &Widget::line("x", "X", sales())
+            .y_scale(YScale::Zero)
+            .y_max(100),
+    );
+    assert_eq!(percent["yScale"], "zero");
+    assert_eq!(percent["yMax"], 100);
+    assert!(percent.get("yMin").is_none());
+    assert_valid("dashboard", Some("chart"), &percent);
+
+    let band = to_json(
+        &Widget::line("x", "X", sales())
+            .y_scale(YScale::Auto)
+            .y_min(Decimal::new(405, 1))
+            .y_max(45),
+    );
+    assert_eq!(band["yMin"], "40.5");
+    assert_valid("dashboard", Some("chart"), &band);
+
+    let points = ChartData::scatter().points("s", "S", [(1, 2), (3, 4)]);
+    assert_valid(
+        "dashboard",
+        Some("chart"),
+        &to_json(&Widget::scatter("x", "X", points).y_min(-5)),
+    );
+    let lazy = Widget::lazy_chart("x", "X", ChartKind::Line, "/_xk/w/x").y_max(10);
+    assert_valid("dashboard", Some("chart"), &to_json(&lazy));
+    let answer = to_json(&ChartWidgetResponse::for_widget(&lazy, sales()));
+    assert!(answer.get("yMax").is_none());
+
+    refused(&Widget::bar("x", "X", sales()).y_min(0));
+    refused(&Widget::area("x", "X", sales()).y_scale(YScale::Zero));
+    refused(&Widget::line("x", "X", sales()).stacked().y_max(10));
+    refused(&Widget::line("x", "X", sales()).y_min(5).y_max(5));
+    refused(&Widget::line("x", "X", sales()).y_min(6).y_max(5));
+    refused(
+        &Widget::line("x", "X", sales())
+            .y_scale(YScale::Zero)
+            .y_min(0),
+    );
+    refused(
+        &Widget::line("x", "X", sales())
+            .y_scale(YScale::Zero)
+            .y_max(0),
+    );
+    refused(&Widget::line("x", "X", sales()).y_min(None::<i32>));
+    refused(&Widget::stat("x", "X", 1).y_max(10));
+    refused(
+        &Widget::line("x", "X", sales())
+            .y_scale(YScale::Zero)
+            .y_max(Decimal::new(-5, 1)),
+    );
+    refused(&Widget::lazy_chart("x", "X", ChartKind::Bar, "/_xk/w/x").y_max(10));
+    refused(
+        &Widget::lazy_chart("x", "X", ChartKind::Line, "/_xk/w/x")
+            .stacked()
+            .y_min(0),
+    );
+    let detail = to_json(
+        &Detail::new("rates.show", "Rate", "/_xk/rates", 1)
+            .block(Widget::line("rate", "Rate", sales()).y_min(10).y_max(20)),
+    );
+    assert_eq!(detail["blocks"][0]["yMin"], 10);
+    assert_valid("detail", None, &detail);
+
+    let pinned = |extra: Value| {
+        let mut chart = json!({"type": "chart", "id": "x", "title": "X", "chart": "line",
+            "data": {"labels": ["a"], "series": [{"key": "s", "label": "S", "values": [1]}]}});
+        chart
+            .as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        serde_json::from_value::<Widget>(chart)
+    };
+    assert!(pinned(json!({"yScale": "zero", "yMax": "0.5"})).is_ok());
+    assert!(pinned(json!({"stacked": false, "yMin": 0})).is_ok());
+    assert!(pinned(json!({"yMin": 3, "yMax": "2.5"})).is_err());
+    assert!(pinned(json!({"yScale": "zero", "yMin": 0})).is_err());
+    assert!(pinned(json!({"yMin": 40.5})).is_err());
+    assert!(pinned(json!({"yScale": "log"})).is_err());
 }

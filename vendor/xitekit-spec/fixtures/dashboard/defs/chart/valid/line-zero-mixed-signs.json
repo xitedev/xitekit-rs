@@ -1,0 +1,32 @@
+{
+  "chart": "line",
+  "data": {
+    "labels": [
+      "2026-12-01",
+      "2026-12-02",
+      "2026-12-03",
+      "2026-12-04"
+    ],
+    "series": [
+      {
+        "key": "m",
+        "label": "Margin",
+        "values": [
+          "-2.5",
+          -1,
+          0,
+          "1.25"
+        ]
+      }
+    ]
+  },
+  "id": "margin-zero",
+  "stacked": false,
+  "title": "USD/UAH rate",
+  "type": "chart",
+  "valueFormat": {
+    "decimals": 2
+  },
+  "xType": "date",
+  "yScale": "zero"
+}

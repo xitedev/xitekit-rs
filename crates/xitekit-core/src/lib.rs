@@ -1,5 +1,5 @@
 //! Serde types and fluent builders for the [xitekit](https://github.com/xitedev/xitekit-spec)
-//! JSON contract, pinned to spec `0.6.0-alpha.9` at commit `3f78b3c` on the spec's `main`
+//! JSON contract, pinned to spec `0.6.0-alpha.29` at commit `496597e` on the spec's `main`
 //! (see `spec.lock`).
 //!
 //! The crate has no web-framework dependency. It covers what a backend needs first:
@@ -98,7 +98,7 @@ pub use chart::{
     ChartData, ChartHeight, ChartKind, ChartPoint, ChartSeries, ChartSource, ChartValue,
     ChartWidget, ChartWidgetResponse, FormatStyle, InvalidChart, MAX_CHART_LABELS,
     MAX_CHART_POINTS, MAX_CHART_SERIES, MAX_PART_LABELS, MAX_REFRESH, MIN_REFRESH, TimeAxis,
-    TimePoint, ValueFormat, XType, XUnit,
+    TimePoint, ValueFormat, XType, XUnit, YScale,
 };
 pub use column::{
     BadgeVariant, Column, ColumnCount, ColumnType, Decoration, DecorationPosition, LinkAppearance,
@@ -235,4 +235,4 @@ pub use upload::{
 pub use validate::{ValidateRefusal, ValidateRequest, ValidateResponse};
 
 /// Spec version these types implement (`spec.lock`).
-pub const SPEC_VERSION: &str = "0.6.0-alpha.28";
+pub const SPEC_VERSION: &str = "0.6.0-alpha.29";

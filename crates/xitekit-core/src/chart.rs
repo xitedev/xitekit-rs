@@ -155,6 +155,17 @@ wire_enum! {
 }
 
 wire_enum! {
+    /// Where the value axis of an unstacked `line` or `scatter` chart starts (`yScale`, D108).
+    pub enum YScale {
+        /// Fitted to the data and the bounds, never extended to zero for its own sake (the
+        /// default).
+        Auto = "auto",
+        /// Always includes zero, for lines that measure an amount from nothing.
+        Zero = "zero",
+    }
+}
+
+wire_enum! {
     /// Plot height (`height`); the renderer maps it to its sizes.
     pub enum ChartHeight {
         /// Small.
@@ -335,7 +346,7 @@ impl<T: ChartValue> ChartValue for Option<T> {
     }
 }
 
-fn required<T: ChartValue>(value: T, what: &str) -> Result<Figure, InvalidChart> {
+pub(crate) fn required<T: ChartValue>(value: T, what: &str) -> Result<Figure, InvalidChart> {
     value
         .into_figure()?
         .ok_or_else(|| invalid(format!("{what} may not be null")))
@@ -1437,6 +1448,12 @@ pub struct ChartWidget {
     pub legend: Option<bool>,
     /// Value style.
     pub value_format: Option<ValueFormat>,
+    /// Where the value axis starts (D108; unstacked `line` and `scatter` only).
+    pub y_scale: Option<YScale>,
+    /// The lowest value the axis shows when every value is at or above it (D108).
+    pub y_min: Option<Figure>,
+    /// The highest value the axis shows when every value is at or below it (D108).
+    pub y_max: Option<Figure>,
     /// The data, or where to load it.
     pub source: ChartSource,
 }
@@ -1455,8 +1472,50 @@ impl ChartWidget {
             height: None,
             legend: None,
             value_format: None,
+            y_scale: None,
+            y_min: None,
+            y_max: None,
             source,
         }
+    }
+
+    /// D108: the value-axis keys only on an unstacked `line` or a `scatter`; `zero` takes a
+    /// positive `yMax` and no `yMin`; `yMin` below `yMax`, compared exactly.
+    fn value_axis(&self) -> Result<(), InvalidChart> {
+        if self.y_scale.is_none() && self.y_min.is_none() && self.y_max.is_none() {
+            return Ok(());
+        }
+        let kind = self.chart;
+        let fitted =
+            (kind == ChartKind::Line && self.stacked != Some(true)) || kind == ChartKind::Scatter;
+        if !fitted {
+            return Err(invalid(format!(
+                "yScale, yMin and yMax are for unstacked line and scatter charts, not a {}{kind} chart",
+                if self.stacked == Some(true) {
+                    "stacked "
+                } else {
+                    ""
+                }
+            )));
+        }
+        if let (Some(min), Some(max)) = (&self.y_min, &self.y_max)
+            && compare(min, max) != Ordering::Less
+        {
+            return Err(invalid("yMin is not below yMax"));
+        }
+        if self.y_scale == Some(YScale::Zero) {
+            if self.y_min.is_some() {
+                return Err(invalid("yScale zero takes no yMin"));
+            }
+            if self
+                .y_max
+                .as_ref()
+                .is_some_and(|max| compare(max, &Figure::Int(0.into())) != Ordering::Greater)
+            {
+                return Err(invalid("yMax with yScale zero is not above zero"));
+            }
+        }
+        Ok(())
     }
 
     /// `xType` and `xUnit` as sent: the explicit ones, else those of an embedded time axis.
@@ -1542,6 +1601,7 @@ impl ChartWidget {
         if let Some(format) = &self.value_format {
             format.check()?;
         }
+        self.value_axis()?;
         self.refresh_ms()?;
         match &self.source {
             ChartSource::Embedded(data) => data.check(Some(kind), x_type),
@@ -1576,6 +1636,12 @@ pub(crate) struct ChartWire {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     value_format: Option<ValueFormat>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    y_scale: Option<YScale>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    y_min: Option<Figure>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    y_max: Option<Figure>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     data: Option<ChartData>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     url: Option<String>,
@@ -1603,6 +1669,9 @@ impl Serialize for ChartWidget {
             height: self.height,
             legend: self.legend,
             value_format: self.value_format,
+            y_scale: self.y_scale,
+            y_min: self.y_min.clone(),
+            y_max: self.y_max.clone(),
             data,
             url,
             refresh_ms: self.refresh_ms().map_err(S::Error::custom)?,
@@ -1641,6 +1710,9 @@ impl<'de> Deserialize<'de> for ChartWidget {
             height: wire.height,
             legend: wire.legend,
             value_format: wire.value_format,
+            y_scale: wire.y_scale,
+            y_min: wire.y_min,
+            y_max: wire.y_max,
             source,
         };
         chart.check().map_err(D::Error::custom)?;

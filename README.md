@@ -5,8 +5,8 @@ Rust backend for xitekit: table and form builder for Laravel for Rust and Inerti
 Status: pre-alpha. The crates are not stable and are not published (`publish = false`); use them
 as git dependencies pinned to a commit.
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.6.0-alpha.28`, pinned in
-  [`spec.lock`](spec.lock) to commit `a163b31` on the spec's `main` (decisions D35–D107).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.6.0-alpha.29`, pinned in
+  [`spec.lock`](spec.lock) to commit `496597e` on the spec's `main` (decisions D35–D108).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -1136,6 +1136,13 @@ hours) and sends `null` for empty buckets; a figure outside the axis or two in o
 error. `ChartData::categories(labels).series_by_label(..)` does the same for category labels,
 `ChartData::parts` builds pie, donut and funnel data, `ChartData::scatter().points(..)` and
 `ChartData::gauge(value, min, max)` the rest. A broken chart fails to serialize.
+
+An unstacked `line` or a `scatter` chart may pin its value axis (D108): `.y_scale(YScale::Zero)`
+makes it include zero, `.y_min(..)` and `.y_max(..)` set its ends while the data lies within
+them (a bound never clips: data beyond it still extends the axis). A percent line is `.y_scale(YScale::Zero).y_max(100)`; a
+live rate chart that should not jump on refresh sends both bounds. Bounds on any other kind or
+a stacked line, `y_min` not below `y_max`, or `Zero` with a `y_min` or a `y_max` at or below
+zero fail to serialize. The bounds live on the widget, never in a lazy answer.
 
 A lazy chart's endpoint authorizes and scopes on every request, refreshes included, and answers
 `xitekit_laravel_rust::chart_answer(&ChartWidgetResponse::for_widget(&widget, data), refresh)`,

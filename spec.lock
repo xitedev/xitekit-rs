@@ -1,6 +1,6 @@
 {
   "repo": "https://github.com/xitedev/xitekit-spec",
-  "version": "0.6.0-alpha.28",
-  "commit": "a163b310601de0499ae8e2df109f33cae2fd0d37",
-  "schemaSha256": "b6dab3e067db506bc6109be3fb98029f62058e0a3d9773aa03e23e0db77cc812"
+  "version": "0.6.0-alpha.29",
+  "commit": "496597e0f26c3db147af485bfc475a66a10c045c",
+  "schemaSha256": "af78c18c92eaf51a9ce246d1ec421af3f5c0dec28b534a47573c4f98a5eda048"
 }

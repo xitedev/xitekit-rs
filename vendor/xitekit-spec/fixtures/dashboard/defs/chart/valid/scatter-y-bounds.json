@@ -1,0 +1,30 @@
+{
+  "chart": "scatter",
+  "data": {
+    "series": [
+      {
+        "key": "items",
+        "label": "Items",
+        "points": [
+          {
+            "x": "19.9",
+            "y": 4
+          },
+          {
+            "x": 25,
+            "y": 0
+          },
+          {
+            "x": "12.5",
+            "y": 13
+          }
+        ]
+      }
+    ]
+  },
+  "id": "price-vs-stock-band",
+  "title": "Price vs stock",
+  "type": "chart",
+  "yMax": 20,
+  "yMin": "0.5"
+}
