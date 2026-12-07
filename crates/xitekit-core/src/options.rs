@@ -195,6 +195,39 @@ impl OptionsRequest {
         self.key_refused
     }
 
+    /// The dependency values the options of form field `field` may use (D94 item 4, D58):
+    /// only the names in `field.depends_on`, each a field of `form` (built for this actor and
+    /// record). A dependency on a `readonly` or `disabled` field takes its `stored` value, never
+    /// the sent one; a dependency on a field the actor cannot see (not sent, `masked`,
+    /// `sensitive`, a password input) is absent (empty) whatever was sent; the others keep the
+    /// sent value as [`OptionsRequest::values`] decoded it (still untrusted: scope by it, never
+    /// widen). `stored` holds the record's raw values; pass an empty map without a record.
+    #[must_use]
+    pub fn values_for_options(
+        &self,
+        form: &Form,
+        field: &Field,
+        stored: &serde_json::Map<String, serde_json::Value>,
+    ) -> BTreeMap<String, serde_json::Value> {
+        let sent = self.values.as_ref();
+        field
+            .depends_on
+            .iter()
+            .flatten()
+            .filter_map(|name| {
+                let dependency = form.fields.iter().find(|other| other.name == *name)?;
+                let value = if crate::resolve::editable(dependency) {
+                    sent?.get(name)?.clone()
+                } else if crate::resolve::seen(dependency) {
+                    stored.get(name)?.clone()
+                } else {
+                    return None;
+                };
+                Some((name.clone(), value))
+            })
+            .collect()
+    }
+
     /// Whether a dependency value was invalid (a control character, more than 255 characters,
     /// a list of more than [`MAX_LIST_ITEMS`] items). D58: answer empty items, never a 422. An
     /// invalid value is not in `values`, so check this first: a missing value reads as empty.

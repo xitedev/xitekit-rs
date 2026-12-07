@@ -620,8 +620,11 @@ pub fn field_options<'f>(
 /// actor without it cannot enumerate field names). The record may narrow the options (leave out
 /// itself or its descendants, use stored values the actor sees unmasked), never widen them:
 /// every option still comes from the field's
-/// [`OptionsScope`](xitekit_core::OptionsScope). A form that cannot edit a record uses
-/// [`field_options`], which ignores `key`.
+/// [`OptionsScope`](xitekit_core::OptionsScope); read its dependency values with
+/// [`OptionsRequest::values_for_options`](xitekit_core::OptionsRequest::values_for_options).
+/// A form that cannot edit a record uses [`field_options`], which ignores `key`. In a child
+/// form (D73 item 5) check the child form's ability and resolve `X-Xitekit-Parent` with
+/// [`resolve_parent`] first (`403`, then `404`), then call this for the child record.
 ///
 /// ```no_run
 /// use laravel::prelude::*;
@@ -881,7 +884,8 @@ pub async fn validate_create_request(
 /// from the record; values the actor cannot see from nowhere, so rules that need them keep the
 /// load's outcome; locked values from the stored state for this record), and answer
 /// [`ResolveResponse::for_form`](xitekit_core::ResolveResponse::for_form) as JSON. Never consume
-/// an upload token here (D69).
+/// an upload token here (D69): all of this is the handler's. In a child form (D73 item 5) check
+/// the child form's ability and resolve `X-Xitekit-Parent` with [`resolve_parent`] first.
 ///
 /// # Errors
 ///

@@ -100,37 +100,57 @@ impl ResolveRequest {
     }
 
     /// The changed field, when the actor may edit it: a field of `form` that is sent, not
-    /// `visible: false`, `readonly`, `disabled` or `masked`. `None` means nothing the actor can
-    /// change was changed: answer [`ResolveResponse::empty`].
+    /// `readonly`, `disabled`, `masked`, `sensitive` or a password input. `None` means nothing
+    /// the actor can change was changed: answer [`ResolveResponse::empty`]. A field hidden by
+    /// `displayIf` (`visible: false`) still counts: its visibility is the application's to
+    /// recompute from the sent values (D94 item 3).
     #[must_use]
     pub fn changed_field<'f>(&self, form: &'f Form) -> Option<&'f Field> {
         form.fields
             .iter()
             .find(|field| field.name == self.changed)
-            .filter(|field| crate::validate::writes(field))
+            .filter(|field| editable(field))
     }
 
-    /// The values resolve rules see (D94 item 3): the sent value of each field the actor may
-    /// edit (the stored one when it is not sent), the `stored` value of `readonly` and
-    /// `disabled` fields, and nothing at all for a field the actor cannot see (not sent,
-    /// `visible: false`, `masked`, `sensitive`, a password input), neither from the request nor
-    /// from the record. A rule whose inputs include a name missing here keeps the outcome the
-    /// load sent and is not re-evaluated, so the answer is never an oracle for those values.
+    /// The values resolve rules see (D94 item 3), by field of `form`:
     ///
-    /// `form` is the form as built for this actor and record; `stored` holds the record's raw
-    /// values, or the form's defaults without a record.
+    /// - a field the actor cannot see (not sent, `masked`, `sensitive`, a password input) has
+    ///   no value at all, neither from the request nor from the record; a rule whose inputs
+    ///   include a name missing here keeps the outcome the load sent and is not re-evaluated,
+    ///   so the answer is never an oracle for those values;
+    /// - a `readonly` or `disabled` field has its `stored` value, never the sent one;
+    /// - every other field has its sent value (the stored one when it is not sent; a
+    ///   translatable field merges its listed locales over the stored ones), including a field
+    ///   hidden by `displayIf` (`visible: false`): recompute `displayIf` from these values, and
+    ///   let a field it hides keep its value but feed no other rule;
+    /// - `<name>_confirmation` only for an editable field `name` with `confirmation` that is not
+    ///   itself a field name.
+    ///
+    /// Names that are no field of `form` are dropped. `form` is the form as built for this actor
+    /// and record; `stored` holds the record's raw values (not mask strings), or the form's
+    /// defaults without a record.
     #[must_use]
     pub fn values_for_rules(&self, form: &Form, stored: &Map<String, Value>) -> Map<String, Value> {
-        crate::validate::values_as_saved(&self.values, form, stored)
-            .into_iter()
-            .filter(|(name, _)| {
-                let base = name.strip_suffix("_confirmation").unwrap_or(name);
-                form.fields
-                    .iter()
-                    .find(|field| field.name == *name || field.name == base)
-                    .is_some_and(seen)
-            })
-            .collect()
+        let mut values = Map::new();
+        for field in form.fields.iter().filter(|field| seen(field)) {
+            let value = if editable(field) {
+                merged(field, self.values.get(&field.name), stored.get(&field.name))
+            } else {
+                stored.get(&field.name).cloned()
+            };
+            if let Some(value) = value {
+                values.insert(field.name.clone(), value);
+            }
+            let confirmation = format!("{}_confirmation", field.name);
+            if editable(field)
+                && field.confirmation == Some(true)
+                && !form.fields.iter().any(|other| other.name == confirmation)
+                && let Some(value) = self.values.get(&confirmation)
+            {
+                values.insert(confirmation, value.clone());
+            }
+        }
+        values
     }
 
     /// Why this body breaks `resolveRequest`, if it does.
@@ -178,11 +198,12 @@ impl ResolveResponse {
         Self::default()
     }
 
-    /// The fields named in `changed` as `form` (built for this actor and record) sends them,
-    /// and the `values` patches of fields the actor can see (D94 item 3): a name that is no
-    /// field of `form`, or a field not sent, `visible: false`, `masked`, `sensitive` or a
-    /// password input, is dropped, whatever the rules computed. Computed `readonly` values may
-    /// be patched.
+    /// The fields named in `changed` as `form` (built for this actor and record, with its
+    /// `displayIf` outcome applied) sends them, a field not sent to the actor left out, and the
+    /// `values` patches of fields the actor can see (D94 item 3): a patch of a name that is no
+    /// field of `form`, or of a field not sent, `masked`, `sensitive` or a password input, is
+    /// dropped, whatever the rules computed. Computed `readonly` values may be patched; a field
+    /// hidden by `displayIf` may be cleared.
     #[must_use]
     pub fn for_form<'n>(
         form: &Form,
@@ -206,12 +227,35 @@ impl ResolveResponse {
     }
 }
 
-fn seen(field: &Field) -> bool {
+/// Whether the actor may see the field's value at all (D94 items 3 and 4): sent, and not
+/// `masked`, `sensitive` or a password input.
+pub(crate) fn seen(field: &Field) -> bool {
     field.is_visible()
-        && field.visible != Some(false)
         && field.masked != Some(true)
         && field.sensitive != Some(true)
         && field.input_type != Some(InputType::Password)
+}
+
+/// Whether the actor may change the field's value: seen, not `readonly` or `disabled`.
+pub(crate) fn editable(field: &Field) -> bool {
+    seen(field) && field.readonly != Some(true) && field.disabled != Some(true)
+}
+
+fn merged(field: &Field, sent: Option<&Value>, stored: Option<&Value>) -> Option<Value> {
+    match (sent, stored, &field.translatable) {
+        (Some(Value::Object(sent)), stored, Some(Some(locales))) => {
+            let mut merged = match stored {
+                Some(Value::Object(stored)) => stored.clone(),
+                _ => Map::new(),
+            };
+            for (locale, value) in sent.iter().filter(|(locale, _)| locales.contains(locale)) {
+                merged.insert(locale.clone(), value.clone());
+            }
+            Some(Value::Object(merged))
+        }
+        (Some(sent), _, _) => Some(sent.clone()),
+        (None, stored, _) => stored.cloned(),
+    }
 }
 
 fn some_key<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<Key>, D::Error> {

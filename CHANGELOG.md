@@ -7,11 +7,13 @@
 - Repinned to spec `0.6.0-alpha.16` (`6baaae6`); `SPEC_VERSION` follows.
 - `OptionsRequest::key`, `key_refused`, `without_key`: one valid `key=` (a repeated, bracketed
   or malformed one is refused, also past the pair cap).
-- `ResolveRequest` (`read`, `read_ignoring_key`, `changed_field`, `values_for_rules`) and
-  `ResolveResponse` (`empty`, `for_form`).
+- `ResolveRequest` (`read` is the wire entry point; `read_ignoring_key`, `changed_field`,
+  `values_for_rules`) and `ResolveResponse` (`empty`, `for_form`).
+- `OptionsRequest::values_for_options` (D94 item 4 dependency values).
 - Adapter: `field_options_request` + `FieldOptions` (record, then ability, then field),
   `resolve_request` + `FormResolve`, `resolve_create_request`; `filter_options` and
-  `field_options` now drop `key`.
+  `field_options` now drop `key`. Downstream: edit forms whose options depend on the record
+  move to `field_options_request` (the demo's edit forms still answer as without `key`).
 
 ### Changed: spec 0.6.0-alpha.15, D93 page-table reorder in the default order (XIT-193, RS-28)
 

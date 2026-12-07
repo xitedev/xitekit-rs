@@ -121,3 +121,72 @@ fn resolve_answers_patch_only_fields_the_actor_sees() {
     assert_eq!(json["fields"].as_array().unwrap().len(), 1);
     assert_eq!(json["fields"][0]["name"], "sku");
 }
+
+#[test]
+fn a_hidden_field_named_like_a_confirmation_never_leaks() {
+    let mut email = Field::text("email");
+    email.confirmation = Some(true);
+    let mut hidden = Field::text("email_confirmation");
+    hidden.sensitive = Some(true);
+    let sent = map(json!({"email": "e", "email_confirmation": "sent"}));
+    let stored = map(json!({"email": "old", "email_confirmation": "stored"}));
+    for form in [
+        Form::new("f", "/f")
+            .field(email.clone())
+            .field(hidden.clone()),
+        Form::new("f", "/f").field(hidden).field(email),
+    ] {
+        let request = ResolveRequest::new(sent.clone(), "email");
+        assert_eq!(
+            Value::Object(request.values_for_rules(&form, &stored)),
+            json!({"email": "e"})
+        );
+    }
+    let mut email = Field::text("email");
+    email.confirmation = Some(true);
+    let form = Form::new("f", "/f").field(email);
+    let request = ResolveRequest::new(sent, "email");
+    assert_eq!(
+        Value::Object(request.values_for_rules(&form, &stored)),
+        json!({"email": "e", "email_confirmation": "sent"})
+    );
+}
+
+#[test]
+fn a_field_hidden_by_display_if_still_resolves_from_its_sent_value() {
+    let mut later = Field::text("vat");
+    later.visible = Some(false);
+    let form = Form::new("f", "/f").field(later);
+    let request = ResolveRequest::new(map(json!({"vat": "sent"})), "vat");
+    assert_eq!(
+        request.changed_field(&form).map(|f| f.name.as_str()),
+        Some("vat")
+    );
+    assert_eq!(
+        Value::Object(request.values_for_rules(&form, &map(json!({"vat": "stored"})))),
+        json!({"vat": "sent"})
+    );
+}
+
+#[test]
+fn option_dependencies_take_stored_readonly_values_and_never_hidden_ones() {
+    let mut brand = Field::async_select("model_id", "models");
+    brand.depends_on = Some(vec![
+        "name".into(),
+        "sku".into(),
+        "phone".into(),
+        "secret".into(),
+        "note".into(),
+        "nope".into(),
+    ]);
+    let form = form().field(brand.clone());
+    let request = OptionsRequest::parse(
+        "values[name]=n&values[sku]=sent&values[phone]=p&values[secret]=s&values[note]=x&values[nope]=1&values[cost]=1",
+    );
+    let stored = map(json!({"sku": "stored", "phone": "+380501112233", "note": "y"}));
+    let values = request.values_for_options(&form, &brand, &stored);
+    assert_eq!(
+        serde_json::to_value(values).unwrap(),
+        json!({"name": "n", "sku": "stored"})
+    );
+}

@@ -593,8 +593,12 @@ is no key: empty, `.`, `..`, too long, with `/` or `\`, repeated or bracketed; n
 page or an empty list), then check the form's ability (`403`), then `options.field(&form,
 &name)?` (`404` for a field the actor is not sent, after the ability). The record may narrow the
 options (leave out itself and its descendants, or use stored values the actor sees unmasked),
-never widen them, and never depend on a stored value the actor cannot see. `field_options`
-(create-only forms) and `filter_options` ignore `key`.
+never widen them, and never depend on a stored value the actor cannot see:
+`query.values_for_options(&form, field, &stored)` keeps the field's `dependsOn` values, the
+stored value for a `readonly` dependency and nothing for one the actor cannot see. Narrowing by
+the record is the handler's. `field_options` (create-only forms; an edit form that still uses
+it answers as without `key`, D94 item 5) and `filter_options` ignore `key`. In a child form
+(D73) check the child ability and resolve the parent first.
 
 ### Model options (XIT-162)
 
@@ -1152,9 +1156,12 @@ Dependent fields (`POST {endpoint}/resolve`, D94) read their body with
 `ResolveRequest::changed_field(&form)` (`None`: answer `ResolveResponse::empty()`),
 `values_for_rules(&form, &stored)` (sent values of editable fields, stored values of `readonly`
 ones, and nothing for a field the actor cannot see, so a rule that needs one keeps the outcome
-the load sent), and `ResolveResponse::for_form(&form, changed, values)`, which drops patches of
-fields the actor cannot see. Locked values (D66) come from the stored state for the record;
-`/resolve` never consumes an upload token.
+the load sent; a field hidden by `displayIf` keeps its sent value, so recompute `displayIf`
+from these values and let a field it hides feed no other rule), and
+`ResolveResponse::for_form(&form, changed, values)`, which drops patches of fields the actor
+cannot see. Still the handler's: locked values (D66) from the stored state for the record
+(rules that depend on an ambiguous state skipped), never consuming an upload token, and in a
+child form the child ability and parent first (D73).
 
 A `tags` field over [spatie-laravel-tags](https://github.com/spatie/laravel-tags-rust) (adapter
 feature `spatie-tags`) goes through `spatie::tags::TagsField`, one namespace in one locale:
