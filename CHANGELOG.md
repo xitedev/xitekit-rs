@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Added: spec 0.6.0-alpha.18, D96 row-specific confirmation text (XIT-202, RS-30)
+
+- Repinned to spec `0.6.0-alpha.18` (`b90182d`); `SPEC_VERSION` follows.
+- `Row::confirms()` (read-only), `RowConfirm`, `MAX_ROW_CONFIRMS`; `Table::row_confirm` with
+  `RowNames` (row key and sent unmasked cell texts only, recorded and re-checked when the row is
+  sent); `visible_data` drops confirms of commands the actor or the row does not get, or that
+  show no confirmation.
+- `ConfirmDialog::new`, `title`, `labels`, `danger`.
+
 ### Added: spec 0.6.0-alpha.17, D95 keyless modal create forms (XIT-200, RS-29; spec XIT-196)
 
 - Repinned to spec `0.6.0-alpha.17` (`85e4266`); `SPEC_VERSION` follows.

@@ -1,0 +1,170 @@
+{
+  "meta": {
+    "filters": {
+      "brand_id": "3",
+      "createdAt": {
+        "from": "2026-01-01",
+        "to": "2026-01-31"
+      },
+      "tag": [
+        1,
+        2
+      ]
+    },
+    "ignored": [
+      {
+        "param": "filter[nope]",
+        "reason": "unknown"
+      },
+      {
+        "param": "sort",
+        "reason": "masked",
+        "value": "-phone"
+      }
+    ],
+    "lastPage": 1,
+    "page": 1,
+    "perPage": 25,
+    "search": {
+      "fields": {},
+      "strict": false,
+      "term": "al"
+    },
+    "selection": {
+      "count": 0,
+      "showSelected": false
+    },
+    "sort": "-id",
+    "total": 1
+  },
+  "rows": [
+    {
+      "buttons": [
+        "edit",
+        "archive"
+      ],
+      "cells": {
+        "brand": {
+          "filter": {
+            "name": "brand_id",
+            "value": 3
+          },
+          "href": "/admin/items?filter[brand_id]=3",
+          "id": 3,
+          "v": "Acme"
+        },
+        "createdAt": {
+          "format": "datetime",
+          "text": "02.11.2026 10:11",
+          "v": "2026-11-02T08:11:00Z"
+        },
+        "id": {
+          "href": null,
+          "v": 12
+        },
+        "logo": {
+          "media": [
+            {
+              "id": 5,
+              "thumbnail": "/media/5/thumb.png",
+              "url": "/media/5/logo.png"
+            }
+          ]
+        },
+        "models": {
+          "items": [
+            {
+              "color": "gray",
+              "href": "/admin/models/4",
+              "label": "A4"
+            }
+          ],
+          "more": 7
+        },
+        "name": {
+          "highlight": [
+            "Al"
+          ],
+          "v": "Alpha Widget"
+        },
+        "phone": {
+          "masked": true,
+          "v": "•••• •• 4567"
+        },
+        "price": {
+          "format": "money",
+          "formatted": "$12.50",
+          "v": {
+            "amount": "12.50",
+            "currency": "USD"
+          }
+        },
+        "progress": {
+          "props": {
+            "done": 2,
+            "steps": 4
+          }
+        }
+      },
+      "class": "",
+      "confirms": {
+        "c0": "Run?",
+        "c1": "Run?",
+        "c10": "Run?",
+        "c11": "Run?",
+        "c12": "Run?",
+        "c13": "Run?",
+        "c14": "Run?",
+        "c15": "Run?",
+        "c16": "Run?",
+        "c17": "Run?",
+        "c18": "Run?",
+        "c19": "Run?",
+        "c2": "Run?",
+        "c20": "Run?",
+        "c21": "Run?",
+        "c22": "Run?",
+        "c23": "Run?",
+        "c24": "Run?",
+        "c25": "Run?",
+        "c26": "Run?",
+        "c27": "Run?",
+        "c28": "Run?",
+        "c29": "Run?",
+        "c3": "Run?",
+        "c30": "Run?",
+        "c31": "Run?",
+        "c32": "Run?",
+        "c33": "Run?",
+        "c34": "Run?",
+        "c35": "Run?",
+        "c36": "Run?",
+        "c37": "Run?",
+        "c38": "Run?",
+        "c39": "Run?",
+        "c4": "Run?",
+        "c40": "Run?",
+        "c41": "Run?",
+        "c42": "Run?",
+        "c43": "Run?",
+        "c44": "Run?",
+        "c45": "Run?",
+        "c46": "Run?",
+        "c47": "Run?",
+        "c48": "Run?",
+        "c49": "Run?",
+        "c5": "Run?",
+        "c50": "Run?",
+        "c6": "Run?",
+        "c7": "Run?",
+        "c8": "Run?",
+        "c9": "Run?"
+      },
+      "key": 12,
+      "links": {
+        "open": "/admin/items/12"
+      },
+      "selectable": true
+    }
+  ]
+}

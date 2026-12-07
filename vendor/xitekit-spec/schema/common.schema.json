@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.17/schema/common.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.18/schema/common.schema.json",
   "title": "Common",
   "description": "Container for shared definitions referenced by the other schemas. Validate against a `$defs` entry, not the root.",
   "$defs": {
@@ -286,7 +286,7 @@
     },
     "confirm": {
       "title": "Confirm",
-      "description": "Confirmation shown before a command runs or a confirmed `link` navigates. A string is the message. `\"\"` still shows the dialog (title only; D43). D87: an `action` command that runs without a form (every row and global `action`, and a bulk `action` without `fields`) is confirmed by default: without `confirm` the renderer shows the default dialog (`ui.confirm.title`, `ui.confirm.run` with the command title); only `confirm: false` runs it in one click. `false` on a `link` or `modal` command means the same as no `confirm`. A renderer drops a command whose `confirm` is malformed rather than run it unconfirmed (D43).",
+      "description": "Confirmation shown before a command runs or a confirmed `link` navigates. A string is the message. `\"\"` still shows the dialog (title only; D43). D87: an `action` command that runs without a form (every row and global `action`, and a bulk `action` without `fields`) is confirmed by default: without `confirm` the renderer shows the default dialog (`ui.confirm.title`, `ui.confirm.run` with the command title); only `confirm: false` runs it in one click. `false` on a `link` or `modal` command means the same as no `confirm`. A renderer drops a command whose `confirm` is malformed rather than run it unconfirmed (D43). D96: a `table-data` row may reword it for that row (`rows[].confirms`), never remove or weaken it.",
       "anyOf": [
         {
           "$ref": "#/$defs/plainText"
@@ -317,6 +317,74 @@
         },
         {
           "const": false
+        }
+      ]
+    },
+    "rowConfirm": {
+      "title": "RowConfirm",
+      "description": "D96: a row-specific confirmation (`table-data` `rows[].confirms`): a message, or `{title?, message, confirmLabel?, cancelLabel?, danger?}`; every text has a non-space character. It rewords, for one row, a confirmation the command already shows (its own `confirm` or the D87 default); it never adds or removes one. A `title` or label it leaves out comes from the command's `confirm`; `danger` is true when either the entry or the command's `confirm` says so, so a row cannot weaken it. `false` and blank text are not allowed.",
+      "anyOf": [
+        {
+          "type": "string",
+          "allOf": [
+            {
+              "$ref": "#/$defs/plainText"
+            }
+          ],
+          "pattern": "\\S",
+          "description": "Escaped plain text (`#/$defs/plainText`) with at least one non-space character."
+        },
+        {
+          "type": "object",
+          "required": [
+            "message"
+          ],
+          "properties": {
+            "title": {
+              "type": "string",
+              "allOf": [
+                {
+                  "$ref": "#/$defs/plainText"
+                }
+              ],
+              "pattern": "\\S",
+              "description": "Escaped plain text (`#/$defs/plainText`) with at least one non-space character."
+            },
+            "message": {
+              "type": "string",
+              "allOf": [
+                {
+                  "$ref": "#/$defs/plainText"
+                }
+              ],
+              "pattern": "\\S",
+              "description": "Escaped plain text (`#/$defs/plainText`) with at least one non-space character."
+            },
+            "confirmLabel": {
+              "type": "string",
+              "allOf": [
+                {
+                  "$ref": "#/$defs/plainText"
+                }
+              ],
+              "pattern": "\\S",
+              "description": "Escaped plain text (`#/$defs/plainText`) with at least one non-space character."
+            },
+            "cancelLabel": {
+              "type": "string",
+              "allOf": [
+                {
+                  "$ref": "#/$defs/plainText"
+                }
+              ],
+              "pattern": "\\S",
+              "description": "Escaped plain text (`#/$defs/plainText`) with at least one non-space character."
+            },
+            "danger": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
         }
       ]
     },

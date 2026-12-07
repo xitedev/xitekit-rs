@@ -1,0 +1,123 @@
+{
+  "meta": {
+    "filters": {
+      "brand_id": "3",
+      "createdAt": {
+        "from": "2026-01-01",
+        "to": "2026-01-31"
+      },
+      "tag": [
+        1,
+        2
+      ]
+    },
+    "ignored": [
+      {
+        "param": "filter[nope]",
+        "reason": "unknown"
+      },
+      {
+        "param": "sort",
+        "reason": "masked",
+        "value": "-phone"
+      }
+    ],
+    "lastPage": 1,
+    "page": 1,
+    "perPage": 25,
+    "search": {
+      "fields": {},
+      "strict": false,
+      "term": "al"
+    },
+    "selection": {
+      "count": 0,
+      "showSelected": false
+    },
+    "sort": "-id",
+    "total": 1
+  },
+  "rows": [
+    {
+      "buttons": [
+        "edit",
+        "archive"
+      ],
+      "cells": {
+        "brand": {
+          "filter": {
+            "name": "brand_id",
+            "value": 3
+          },
+          "href": "/admin/items?filter[brand_id]=3",
+          "id": 3,
+          "v": "Acme"
+        },
+        "createdAt": {
+          "format": "datetime",
+          "text": "02.11.2026 10:11",
+          "v": "2026-11-02T08:11:00Z"
+        },
+        "id": {
+          "href": null,
+          "v": 12
+        },
+        "logo": {
+          "media": [
+            {
+              "id": 5,
+              "thumbnail": "/media/5/thumb.png",
+              "url": "/media/5/logo.png"
+            }
+          ]
+        },
+        "models": {
+          "items": [
+            {
+              "color": "gray",
+              "href": "/admin/models/4",
+              "label": "A4"
+            }
+          ],
+          "more": 7
+        },
+        "name": {
+          "highlight": [
+            "Al"
+          ],
+          "v": "Alpha Widget"
+        },
+        "phone": {
+          "masked": true,
+          "v": "•••• •• 4567"
+        },
+        "price": {
+          "format": "money",
+          "formatted": "$12.50",
+          "v": {
+            "amount": "12.50",
+            "currency": "USD"
+          }
+        },
+        "progress": {
+          "props": {
+            "done": 2,
+            "steps": 4
+          }
+        }
+      },
+      "class": "",
+      "confirms": {
+        "archive": "Archive item Alpha Widget (#12)?",
+        "edit": {
+          "message": "Edit Alpha Widget (#12)?"
+        }
+      },
+      "key": 12,
+      "links": {
+        "open": "/admin/items/12"
+      },
+      "selectable": true
+    }
+  ]
+}

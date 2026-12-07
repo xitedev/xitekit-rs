@@ -1233,6 +1233,41 @@ impl From<String> for Confirm {
     }
 }
 
+impl ConfirmDialog {
+    /// A dialog with `message`.
+    pub fn new(message: impl Into<String>) -> Self {
+        Self {
+            title: None,
+            message: message.into(),
+            confirm_label: None,
+            cancel_label: None,
+            danger: None,
+        }
+    }
+
+    /// The title.
+    #[must_use]
+    pub fn title(mut self, title: impl Into<String>) -> Self {
+        self.title = Some(title.into());
+        self
+    }
+
+    /// The confirm and cancel button labels.
+    #[must_use]
+    pub fn labels(mut self, confirm: impl Into<String>, cancel: impl Into<String>) -> Self {
+        self.confirm_label = Some(confirm.into());
+        self.cancel_label = Some(cancel.into());
+        self
+    }
+
+    /// Destructive styling (focus starts on cancel, D87).
+    #[must_use]
+    pub fn danger(mut self) -> Self {
+        self.danger = Some(true);
+        self
+    }
+}
+
 impl From<ConfirmDialog> for Confirm {
     fn from(value: ConfirmDialog) -> Self {
         Self::Dialog(value)

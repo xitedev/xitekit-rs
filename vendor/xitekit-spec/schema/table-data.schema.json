@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.17/schema/table-data.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.6.0-alpha.18/schema/table-data.schema.json",
   "title": "TableData",
   "description": "Table data props `table.rows` and `table.meta` (§2.1), reloaded with Inertia partial reloads. Cells are structured JSON; there is no raw HTML anywhere (§8.2).",
   "type": "object",
@@ -58,6 +58,19 @@
           "type": "object",
           "additionalProperties": {
             "$ref": "common.schema.json#/$defs/localHref"
+          }
+        },
+        "confirms": {
+          "description": "D96: per-row wording of row commands' confirmations, by command key (`common.schema.json#/$defs/rowConfirm`). For this row it replaces the text of a confirmation the command already shows (its own `confirm` or the D87 default); `danger` and labels the entry leaves out come from the command's `confirm`. Ignored for a command that shows no confirmation (`confirm: false`, an unconfirmed `link` or `modal`) and for a key that names no row command of this row. Server-built plain text naming the row only with this row's key and values sent unmasked in this row's cells; no placeholders. A malformed entry drops that command for this row; a `confirms` that is not a valid object drops every confirmed row command of this row (D43). Send it only to renderers pinned on 0.6.0-alpha.18 or later.",
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z][a-zA-Z0-9_-]*$",
+            "maxLength": 64
+          },
+          "maxProperties": 50,
+          "additionalProperties": {
+            "$ref": "common.schema.json#/$defs/rowConfirm"
           }
         },
         "selectable": {
