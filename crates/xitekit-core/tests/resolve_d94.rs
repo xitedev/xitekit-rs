@@ -135,6 +135,54 @@ fn resolved_fields_never_name_a_field_the_actor_is_not_sent() {
     let json = serde_json::to_value(&answer).unwrap();
     assert_eq!(json["fields"][0]["dependsOn"], json!(["name"]));
     assert!(!json.to_string().contains("internal_code"));
+    // D103: a dependent with an input the actor does not see does not move at all.
+    let request = ResolveRequest::new(map(json!({"name": "x"})), "name");
+    let answer = request.answer(
+        &form,
+        ["review_note"],
+        [],
+        map(json!({"review_note": null})),
+    );
+    assert_eq!(answer, ResolveResponse::empty());
+}
+
+#[test]
+fn a_resolve_answer_fails_closed() {
+    let mut note = Field::text("note");
+    note.depends_on = Some(vec!["name".into(), "sku".into()]);
+    let mut shown = Field::text("shown");
+    shown.depends_on = Some(vec!["status".into()]);
+    shown.visible = Some(false);
+    let form = Form::new("items", "/items")
+        .field(Field::text("name"))
+        .field(Field::text("sku").readonly_unless(false))
+        .field(Field::text("status"))
+        .field(Field::text("phone").masked(Mask::phone(4)))
+        .field(note)
+        .field(shown)
+        .authorize(&Vec::<String>::new());
+    let patch = || map(json!({"note": null, "name": "y", "shown": null, "status": "z"}));
+    // A change the actor cannot write answers nothing, whatever the application listed.
+    for changed in ["sku", "phone", "nope"] {
+        let request = ResolveRequest::new(Map::new(), changed);
+        assert_eq!(
+            request.answer(&form, ["note"], ["shown"], patch()),
+            ResolveResponse::empty()
+        );
+    }
+    // A readonly input does not block; only listed dependents of the change are patched.
+    let request = ResolveRequest::new(map(json!({"name": "n"})), "name");
+    let json = serde_json::to_value(request.answer(&form, ["note", "name", "status"], [], patch()))
+        .unwrap();
+    assert_eq!(json["values"], json!({"note": null}));
+    assert_eq!(json["fields"].as_array().unwrap().len(), 1);
+    // A displayIf dependent of the change is listed with its visibility.
+    let request = ResolveRequest::new(map(json!({"status": "a"})), "status");
+    let json = serde_json::to_value(request.answer(&form, [], ["shown"], patch())).unwrap();
+    assert_eq!(json["fields"][0]["visible"], false);
+    assert_eq!(json["values"], json!({"shown": null}));
+    assert!(ResolveRequest::reads(&form, "sku"));
+    assert!(!ResolveRequest::reads(&form, "phone"));
 }
 
 #[test]

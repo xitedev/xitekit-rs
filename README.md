@@ -1212,8 +1212,12 @@ Dependent fields (`POST {endpoint}/resolve`, D94) read their body with
 ones, and nothing for a field the actor cannot see, so a rule that needs one keeps the outcome
 the load sent; a field hidden by `displayIf` keeps its sent value, so recompute `displayIf`
 from these values and let a field it hides feed no other rule), and
-`ResolveResponse::for_form(&form, changed, values)`, which drops patches of fields the actor
-cannot see. Still the handler's: locked values (D66) from the stored state for the record
+`resolve.answer(&form, listed, displayed, values)` (D103): empty for a change the actor cannot
+write, only dependents of the change whose other `dependsOn` inputs the actor reads
+(`ResolveRequest::reads`), `displayIf` dependents of the change (`displayed`) with their
+visibility on every call, patches only of listed fields. `ResolveResponse::for_form` is the
+lower-level answer: it drops patches of fields the actor cannot see and strips hidden names
+from the specs. Still the handler's: locked values (D66) from the stored state for the record
 (rules that depend on an ambiguous state skipped), never consuming an upload token, and in a
 child form the child ability and parent first (D73).
 

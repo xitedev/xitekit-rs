@@ -14,8 +14,8 @@ use laravel::routing::Params;
 use laravel::testing::{MakesHttpRequests, TestResponse};
 use serde_json::{Map, Value};
 use xitekit_core::{
-    Field, FieldType, Form, Key, Mask, OptionsResponse, ResolveResponse, SelectOption,
-    ValidationError,
+    Field, FieldType, Form, Key, Mask, OptionsResponse, ResolveRequest, ResolveResponse,
+    SelectOption, ValidationError,
 };
 use xitekit_laravel_rust::options::{ModelOptions, ValueType};
 use xitekit_laravel_rust::testing::cases::{
@@ -369,7 +369,9 @@ fn inputs(field: &CaseField) -> Vec<&str> {
         .flatten()
         .filter_map(Value::as_str)
         .collect();
-    if let Some((name, _)) = visible_when(field) {
+    if let Some((name, _)) = visible_when(field)
+        && !inputs.contains(&name)
+    {
         inputs.push(name);
     }
     inputs
@@ -408,43 +410,47 @@ async fn resolve(
         .record()
         .map(|record| record.record().clone())
         .unwrap_or_default();
+    let changed = resolve.changed.as_str();
+    if let Some(field) = spec.fields.iter().find(|field| field.name == changed) {
+        assert!(
+            visible_when(field).is_none(),
+            "a change of a field with its own `visibleWhen` is not modelled (D103)"
+        );
+    }
     let values = if adapter == Adapter::ResolvesAnything {
         resolve.values.clone()
     } else {
-        if resolve.changed_field(&form).is_none() {
-            return Ok(Json(ResolveResponse::empty()));
-        }
         resolve.values_for_rules(&form, &stored)
     };
-    let changed = resolve.changed.as_str();
     let mut listed = Vec::new();
+    let mut displayed = Vec::new();
     let mut cleared = Map::new();
     for dependent in &spec.fields {
-        let inputs = inputs(dependent);
-        if !inputs.contains(&changed)
-            || !inputs.iter().all(|input| values.contains_key(*input))
-            || !form
-                .fields
-                .iter()
-                .any(|field| field.name == dependent.name && field.is_visible())
-        {
+        if dependent.name == changed || !inputs(dependent).contains(&changed) {
             continue;
         }
-        if let Some((name, shown)) = visible_when(dependent)
-            && name == changed
-            && adapter != Adapter::NoVisibility
-        {
-            let visible = values.get(name).is_some_and(|value| shown.contains(value));
-            for field in &mut form.fields {
-                if field.name == dependent.name {
-                    field.visible = (!visible).then_some(false);
+        match visible_when(dependent) {
+            Some((name, shown)) if name == changed => {
+                if adapter != Adapter::NoVisibility {
+                    let visible = values.get(name).is_some_and(|value| shown.contains(value));
+                    for field in &mut form.fields {
+                        if field.name == dependent.name {
+                            field.visible = (!visible).then_some(false);
+                        }
+                    }
                 }
+                displayed.push(dependent.name.as_str());
             }
+            Some((name, _)) if !ResolveRequest::reads(&form, name) => continue,
+            _ => listed.push(dependent.name.as_str()),
         }
-        listed.push(dependent.name.as_str());
         cleared.insert(dependent.name.clone(), Value::Null);
     }
-    Ok(Json(ResolveResponse::for_form(&form, listed, cleared)))
+    if adapter == Adapter::ResolvesAnything {
+        listed.extend(displayed);
+        return Ok(Json(ResolveResponse::for_form(&form, listed, cleared)));
+    }
+    Ok(Json(resolve.answer(&form, listed, displayed, cleared)))
 }
 
 impl ResourceCaseBackend for Adapter {
@@ -621,7 +627,7 @@ async fn resolve_outside_the_scope_fails_the_case() {
 
 #[laravel::test]
 #[should_panic(expected = "manager: status-published: body")]
-async fn resolve_of_an_unwritable_change_fails_the_case() {
+async fn resolve_of_a_readonly_change_fails_the_case() {
     run_resource_case(&Adapter::ResolvesAnything, case("resolve-scope")).await;
 }
 
@@ -635,6 +641,46 @@ async fn resolve_without_visibility_fails_the_case() {
 #[should_panic(expected = "readonly: other-team: status 403, expected 404")]
 async fn resolve_checking_the_ability_first_fails_the_case() {
     run_resource_case(&Adapter::AbilityFirst, case("resolve-scope")).await;
+}
+
+/// D103 item 2, which the case has no dependent for: a dependent with a second input moves
+/// only for an actor who sees that input unmasked.
+#[laravel::test]
+async fn a_dependent_with_a_hidden_input_never_moves() {
+    let mut case = ResourceCase::load(case("resolve-scope"));
+    let form = case.form.as_mut().unwrap();
+    let audit: CaseField = serde_json::from_value(serde_json::json!({
+        "name": "review_note", "type": "text", "label": "Audit",
+        "dependsOn": ["name", "internal_code"], "update": "items.update"
+    }))
+    .unwrap();
+    form.fields.retain(|field| field.name != "review_note");
+    form.fields.push(audit);
+    for (actor, listed) in [("admin", true), ("manager", false)] {
+        let app = Adapter::Sound.application(&case).await;
+        let session = Adapter::Sound
+            .sign_in(&app, &case, &case.actors[actor])
+            .await
+            .remove(0);
+        let body = app
+            .post("/_xk/form/items.edit/resolve")
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .with_cookies_from(&session)
+            .json(serde_json::json!({
+                "changed": "name", "key": 1,
+                "values": {"name": "Alpha Prime", "internal_code": "AC-001"}
+            }))
+            .await
+            .assert_ok()
+            .json();
+        let fields = body["fields"].as_array().unwrap();
+        assert_eq!(fields.len(), usize::from(listed), "{actor}: {body}");
+        assert!(
+            !body.to_string().contains("internal_code") || listed,
+            "{body}"
+        );
+    }
 }
 
 /// The case cannot tell a hidden text field without rules from a shown one (both answer

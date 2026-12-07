@@ -1601,7 +1601,12 @@ impl<'a> HiddenFields<'a> {
     pub(crate) fn strip(&self, field: &Field) -> Field {
         let mut field = field.clone();
         if let Some(depends_on) = &mut field.depends_on {
+            let sent = depends_on.len();
             depends_on.retain(|name| self.sends(name));
+            // A list emptied here would still tell a hidden dependency from none.
+            if depends_on.is_empty() && sent > 0 {
+                field.depends_on = None;
+            }
         }
         if let Some(rules) = &mut field.rules {
             rules.retain(|rule| self.sends_rule(rule));

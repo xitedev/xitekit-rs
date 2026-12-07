@@ -153,6 +153,76 @@ impl ResolveRequest {
         values
     }
 
+    /// Whether the rules may read `name` (D94 item 3, D103 item 2): a field of `form` the actor
+    /// is sent and sees unmasked (not `masked`, `sensitive` or a password input). A readonly
+    /// field is read, from the stored record. A dependent with an input this refuses keeps the
+    /// outcome the load sent.
+    #[must_use]
+    pub fn reads(form: &Form, name: &str) -> bool {
+        form.fields
+            .iter()
+            .any(|field| field.name == name && seen(field))
+    }
+
+    /// The answer of this resolve (D103), failing closed:
+    ///
+    /// - [`ResolveResponse::empty`] when [`changed_field`](Self::changed_field) is `None` (a
+    ///   change the actor cannot write), whatever `listed` and `values` hold;
+    /// - of `listed`, only fields whose `dependsOn` names [`changed`](Self::changed) and whose
+    ///   every other `dependsOn` input the actor [`reads`](Self::reads), never the changed field
+    ///   itself (list a `displayIf` dependent of the change by its name in `displayed`; check
+    ///   that a dependent's own `displayIf` input is [`reads`](Self::reads) before listing it);
+    /// - `values` patches only listed fields, as [`ResolveResponse::for_form`] sends them.
+    ///
+    /// `displayed` names dependents whose `displayIf` reads `changed`: they are listed with the
+    /// visibility applied to `form` on every call when their `dependsOn` inputs are read too
+    /// (D103 item 2).
+    /// `form` is the form as built for this actor and record, with its `displayIf` outcome.
+    #[must_use]
+    pub fn answer<'n>(
+        &self,
+        form: &Form,
+        listed: impl IntoIterator<Item = &'n str>,
+        displayed: impl IntoIterator<Item = &'n str>,
+        values: Map<String, Value>,
+    ) -> ResolveResponse {
+        if self.changed_field(form).is_none() {
+            return ResolveResponse::empty();
+        }
+        let changed = self.changed.as_str();
+        let inputs_read = |field: &Field| {
+            field
+                .depends_on
+                .iter()
+                .flatten()
+                .all(|input| input == changed || Self::reads(form, input))
+        };
+        let depends = |field: &Field| {
+            field
+                .depends_on
+                .iter()
+                .flatten()
+                .any(|input| input == changed)
+        };
+        let field = |name: &str| form.fields.iter().find(|field| field.name == name);
+        let mut names: Vec<&str> = listed
+            .into_iter()
+            .filter(|name| {
+                *name != changed && field(name).is_some_and(|f| depends(f) && inputs_read(f))
+            })
+            .collect();
+        for name in displayed {
+            if name != changed && !names.contains(&name) && field(name).is_some_and(inputs_read) {
+                names.push(name);
+            }
+        }
+        let values = values
+            .into_iter()
+            .filter(|(name, _)| names.contains(&name.as_str()))
+            .collect();
+        ResolveResponse::for_form(form, names, values)
+    }
+
     /// Why this body breaks `resolveRequest`, if it does.
     #[must_use]
     pub fn problem(&self) -> Option<String> {
@@ -214,12 +284,25 @@ impl ResolveResponse {
         let changed: Vec<&str> = changed.into_iter().collect();
         let field = |name: &str| form.fields.iter().find(|field| field.name == name);
         let hidden = crate::field::HiddenFields::of(&form.fields);
+        let invisible: Vec<&str> = form
+            .fields
+            .iter()
+            .filter(|field| field.visible == Some(false))
+            .map(|field| field.name.as_str())
+            .collect();
         Self {
             fields: form
                 .fields
                 .iter()
                 .filter(|field| changed.contains(&field.name.as_str()) && field.is_visible())
-                .map(|field| hidden.strip(field))
+                .map(|field| {
+                    let mut field = hidden.strip(field);
+                    // D73: a `fillFrom` source hidden by displayIf is not sent, as in the form.
+                    crate::field::drop_fill_sources(&mut field, |source| {
+                        invisible.contains(&source)
+                    });
+                    field
+                })
                 .collect(),
             values: values
                 .into_iter()

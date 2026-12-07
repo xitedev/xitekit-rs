@@ -942,7 +942,9 @@ pub async fn validate_create_request(
 /// over [`values_for_rules`](xitekit_core::ResolveRequest::values_for_rules) (readonly values
 /// from the record; values the actor cannot see from nowhere, so rules that need them keep the
 /// load's outcome; locked values from the stored state for this record), and answer
-/// [`ResolveResponse::for_form`](xitekit_core::ResolveResponse::for_form) as JSON. Never consume
+/// [`ResolveRequest::answer`](xitekit_core::ResolveRequest::answer) as JSON: it answers nothing
+/// for a change the actor cannot write and never moves a dependent with an input the actor
+/// cannot see (D103). Never consume
 /// an upload token here (D69): all of this is the handler's. In a child form (D73 item 5) check
 /// the child form's ability and resolve `X-Xitekit-Parent` with [`resolve_parent`] first.
 ///
