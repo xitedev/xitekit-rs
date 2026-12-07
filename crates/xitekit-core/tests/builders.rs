@@ -4168,3 +4168,20 @@ fn lock_versions_follow_d67() {
         serde_json::from_value(json!({"values": {}, "locked": {"token": "short"}})).unwrap();
     assert!(save.locked.unwrap().problem().is_some());
 }
+
+/// D69 item 7: a `file` or `media_gallery` field starts without a value, so the client keeps
+/// its `existing` media; a value set explicitly still wins.
+#[test]
+fn upload_fields_start_without_a_value() {
+    let form = Form::new("items.edit", "/_xk/form/items.edit")
+        .field(Field::media_gallery("gallery", "photos"))
+        .field(Field::file("doc", ["application/pdf"]))
+        .field(Field::text("name"));
+    assert!(!form.values.contains_key("gallery"));
+    assert!(!form.values.contains_key("doc"));
+    assert_eq!(form.values["name"], json!(""));
+    let kept = Form::new("items.edit", "/_xk/form/items.edit")
+        .value("gallery", json!([{"id": 1}]))
+        .field(Field::media_gallery("gallery", "photos"));
+    assert_eq!(kept.values["gallery"], json!([{"id": 1}]));
+}

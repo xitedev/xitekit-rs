@@ -8,7 +8,7 @@ Related repositories: [xitekit-spec](https://github.com/xitedev/xitekit-spec), [
 
 | Pin | Value |
 | --- | --- |
-| Pinned spec | `0.7.0-alpha.28` at `6f88172` (`spec.lock`, D35–D133) |
+| Pinned spec | `0.7.0-alpha.29` at `2c432e7` (`spec.lock`, D35–D134) |
 | Toolchain | Edition 2024, MSRV 1.99, laravel-rust 0.2 |
 
 Done: RS-1 to RS-47 and RS-49 to RS-54 (see the task index; each row names its `XIT-NNN`). Earlier repins:
@@ -118,7 +118,7 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-55 | Repin 0.7.0-alpha.20 and pass every SEC-1 required case (XIT-251): two-factor `no-store` (batch 1), table cases `scoping` / `masked-sort-blocked` / `relation-counts` (batch 2), `dashboard-widgets` (batch 3), `detail-activity` (batch 4) in the demo case adapter | P1 | Spec 0.7.0-alpha.20 | Done (XIT-264) |
 | RS-56 | XIT-264 follow-up: older SEC-1 cases in the demo case adapter: table batch `column-hidden` / `table-query-rules` / `filter-invalid-422` / `action-per-row-policy`, then form batch `fill-ignores-masked` / `form-readonly` / `hidden-not-saved` / `page-form-errors` | P1 | RS-55 | Done (XIT-264 follow-up) |
 | RS-57 | SEC-2 duties (XIT-252): repin 0.7.0-alpha.27; leak declarations, upload tokens (D128), en/uk catalogs only (D129), media access (D130), child-form handles (D131), run polls and channels (D132) in the demo case adapter | P1 | Spec 0.7.0-alpha.27 | Done (XIT-274): rs main c94d9e4, a70dbcf, b2800f7, 57b8227 |
-| RS-58 | SEC-3 duties (XIT-253), part 1: repin 0.7.0-alpha.28; D133 security headers and CORS (`access/security-headers`): runner `headersLike`, `csp: "strict"`, `document`, `bodyValues`, `statusIn`; demo case adapter. Later SEC-3 parts join as the spec lands them | P1 | Spec 0.7.0-alpha.28 | In progress (XIT-275) |
+| RS-58 | SEC-3 duties (XIT-253), part 1: repin 0.7.0-alpha.28; D133 security headers and CORS (`access/security-headers`): runner `headersLike`, `csp: "strict"`, `document`, `bodyValues`, `statusIn`; demo case adapter (rs main cf0405d). Part 2: repin 0.7.0-alpha.29; D134 signed media URLs (`access/signed-media`): `SignedMedia`, `signed_media_answer`, runner `tamper`, `queryFrom`, `anonymous`. Later SEC-3 parts join as the spec lands them | P1 | Spec 0.7.0-alpha.29 | In progress (XIT-275) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.
 

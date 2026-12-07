@@ -1,0 +1,126 @@
+{
+  "steps": [
+    {
+      "id": "open",
+      "method": "GET",
+      "url": "/_xk/form/items.edit?key=1"
+    },
+    {
+      "headers": {
+        "Accept": "*/*"
+      },
+      "id": "signed-png",
+      "method": "GET",
+      "url": "{{png}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*"
+      },
+      "id": "signed-svg",
+      "method": "GET",
+      "url": "{{svg}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*"
+      },
+      "id": "signed-values",
+      "method": "GET",
+      "tamper": "values",
+      "url": "{{png}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*"
+      },
+      "id": "signed-truncate",
+      "method": "GET",
+      "tamper": "truncate",
+      "url": "{{png}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*"
+      },
+      "id": "signed-append",
+      "method": "GET",
+      "tamper": "append",
+      "url": "{{png}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*"
+      },
+      "id": "signed-repeat",
+      "method": "GET",
+      "tamper": "repeat",
+      "url": "{{png}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*"
+      },
+      "id": "signed-spliced",
+      "method": "GET",
+      "queryFrom": "svg",
+      "url": "{{png}}"
+    },
+    {
+      "anonymous": true,
+      "headers": {
+        "Accept": "*/*"
+      },
+      "id": "signed-guest",
+      "method": "GET",
+      "url": "{{png}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*"
+      },
+      "id": "signed-unknown",
+      "method": "GET",
+      "url": "{{unknown}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*"
+      },
+      "id": "signed-new-session",
+      "method": "GET",
+      "restart": true,
+      "url": "{{png}}"
+    },
+    {
+      "at": 60,
+      "id": "reopen",
+      "method": "GET",
+      "url": "/_xk/form/items.edit?key=1"
+    },
+    {
+      "at": 330,
+      "headers": {
+        "Accept": "*/*"
+      },
+      "id": "signed-late",
+      "method": "GET",
+      "url": "{{late}}"
+    },
+    {
+      "at": 361,
+      "headers": {
+        "Accept": "*/*"
+      },
+      "id": "signed-expired",
+      "method": "GET",
+      "url": "{{late}}"
+    }
+  ],
+  "vars": {
+    "late": "/media/1?expires=0&signature=never-issued",
+    "png": "/media/1?expires=0&signature=never-issued",
+    "svg": "/media/3?expires=0&signature=never-issued",
+    "unknown": "/media/999?expires=0&signature=never-issued"
+  }
+}

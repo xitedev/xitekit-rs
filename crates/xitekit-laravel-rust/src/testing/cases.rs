@@ -1114,6 +1114,65 @@ fn header_problems(id: &str, expected: &Value, response: &TestResponse) -> Vec<S
     problems
 }
 
+/// The `tamper` forms of a signed URL (D134, `case-request.schema.json`), on the raw query.
+fn tampered(url: &str, mode: &str) -> Vec<String> {
+    let (path, query) = url
+        .split_once('?')
+        .filter(|(_, query)| !query.is_empty())
+        .unwrap_or_else(|| panic!("`tamper` needs a URL with a query"));
+    let params: Vec<&str> = if query.is_empty() {
+        Vec::new()
+    } else {
+        query.split('&').collect()
+    };
+    let changed = |param: &str| -> String {
+        let (name, value) = param.split_once('=').unwrap_or((param, ""));
+        let mut chars = value.chars();
+        let first = match chars.next() {
+            Some(c @ '0'..='8') | Some(c @ 'a'..='y') | Some(c @ 'A'..='Y') => {
+                char::from(u8::try_from(c).unwrap_or(b'0') + 1)
+            }
+            Some('9') => '0',
+            Some('z') => 'a',
+            Some('Z') => 'A',
+            _ => '0',
+        };
+        format!("{name}={first}{}", chars.as_str())
+    };
+    let join = |params: &[String]| format!("{path}?{}", params.join("&"));
+    let owned: Vec<String> = params.iter().map(|param| (*param).to_owned()).collect();
+    match mode {
+        "values" => (0..owned.len())
+            .map(|at| {
+                let mut params = owned.clone();
+                params[at] = changed(&owned[at]);
+                join(&params)
+            })
+            .collect(),
+        "truncate" => {
+            let mut url = url.to_owned();
+            url.pop();
+            vec![url]
+        }
+        "append" => vec![format!("{url}&x=1")],
+        "repeat" => owned
+            .iter()
+            .enumerate()
+            .flat_map(|(at, param)| {
+                let copy = changed(param);
+                let mut after = owned.clone();
+                after.push(copy.clone());
+                let mut before = owned.clone();
+                before.insert(at, copy);
+                let mut exact = owned.clone();
+                exact.push(param.clone());
+                [join(&after), join(&before), join(&exact)]
+            })
+            .collect(),
+        other => panic!("unknown tamper mode `{other}`"),
+    }
+}
+
 /// The strict CSP rule of `docs/fixtures.md` (D133): comma-joined policies pass when one
 /// does; `cspStrictProblems` of the spec's `scripts/lib.mjs`, vectors `fixtures/csp/strict`.
 #[must_use]
@@ -1417,6 +1476,7 @@ async fn run_actor(backend: &impl CaseBackend, case: &AuthCase, actor: &CaseActo
         clock,
         restart: Restart::KeepPersistent,
         table_page: None,
+        signed_media: false,
     };
     let mut problems = replay.run(&app, actor, jar).await;
     let effects = read(
@@ -1664,6 +1724,15 @@ impl Placeholders {
         let id = step["id"].as_str().unwrap_or_default();
         let mut step = step.clone();
         let url = step["url"].as_str().unwrap_or_default().to_owned();
+        let changes = ["tamper", "queryFrom", "anonymous"]
+            .iter()
+            .filter(|key| step.get(**key).is_some())
+            .count();
+        assert!(
+            changes <= 1 && (changes == 0 || Self::whole(&url).is_some()),
+            "{}: {id}: one of tamper, queryFrom and anonymous, on a url that is one placeholder",
+            self.case_id
+        );
         let url = match Self::whole(&url) {
             Some(name) => {
                 let value = value_text(&self.value(name));
@@ -1682,6 +1751,18 @@ impl Placeholders {
             None => self.fill(&url, |value| {
                 xitekit_core::encode_uri_component(&value_text(value))
             }),
+        };
+        // D134: this URL's path with the grant of another captured URL.
+        let url = match step["queryFrom"].as_str() {
+            Some(other) => {
+                let other = value_text(&self.value(other));
+                let path = url.split('?').next().unwrap_or_default();
+                match other.split_once('?') {
+                    Some((_, query)) => format!("{path}?{query}"),
+                    None => path.to_owned(),
+                }
+            }
+            None => url,
         };
         step["url"] = Value::String(url);
         if let Some(headers) = step.get_mut("headers").and_then(Value::as_object_mut) {
@@ -1823,6 +1904,8 @@ struct Replay<'a> {
     /// The `table.url` of a table case: its `GET` steps are plain-JSON calls, and its Inertia
     /// page carries the schema of `expected.<actor>.schema.json`.
     table_page: Option<&'a str>,
+    /// D134: a case with `media.signed`, whose placeholder URL steps are signed media requests.
+    signed_media: bool,
 }
 
 impl Replay<'_> {
@@ -1855,7 +1938,7 @@ impl Replay<'_> {
             return vec![format!("page {page}: status {}", visit.status().as_u16())];
         }
         // The page carries the rows too: the case's leaks hold for it as for every step.
-        let mut problems: Vec<String> = leak_problems(&visit, needles)
+        let mut problems: Vec<String> = leak_problems(&visit, needles, needles)
             .into_iter()
             .map(|message| format!("page {page}: leak: {message}"))
             .collect();
@@ -1875,9 +1958,9 @@ impl Replay<'_> {
 
 /// What the case's `leaks` scan finds in `response` (`docs/fixtures.md`): every needle as a
 /// substring of the body (without `meta.ignored`) or a header, and a needle of 7 or more digits
-/// also by any 7 consecutive of its digits inside the digits of one string of a JSON body, which
+/// in `digit_needles` also by any 7 consecutive of its digits inside the digits of one string of a JSON body, which
 /// catches formatted forms of a number (`+1 202 555 0143`) and never a mask's 4-digit tail.
-fn leak_problems(response: &TestResponse, needles: &[&str]) -> Vec<String> {
+fn leak_problems(response: &TestResponse, needles: &[&str], digit_needles: &[&str]) -> Vec<String> {
     let mut problems = Vec::new();
     let body = scanned_body(response);
     let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -1893,7 +1976,7 @@ fn leak_problems(response: &TestResponse, needles: &[&str]) -> Vec<String> {
         );
     }
     if let Ok(json) = serde_json::from_str::<Value>(&body)
-        && let Some(needle) = digit_leak(&json, needles)
+        && let Some(needle) = digit_leak(&json, digit_needles)
     {
         problems.push(format!(
             "the body leaks the digits of `{needle}` (status {})",
@@ -2428,6 +2511,8 @@ impl Replay<'_> {
         let mut last_at = 0;
         // D104 security note: every refused inbox read answers the same bytes.
         let mut refused_reads: Vec<(String, RefusedRead)> = Vec::new();
+        // D134 item 3: every refused signed media request answers the same bytes.
+        let mut signed_refusals: Vec<(String, RefusedRead)> = Vec::new();
         // D95, D99: in a dashboard or detail case, the `404`s of URLs that differ only in their
         // last segment (an owner, a record) answer the same bytes: out of reach is unknown.
         let mut not_found: BTreeMap<String, Vec<(String, RefusedRead)>> = BTreeMap::new();
@@ -2486,14 +2571,63 @@ impl Replay<'_> {
             if let Some(fields) = step.pointer("/multipart/fields") {
                 submitted_secrets(fields, &mut always);
             }
-            let response = build(app, step, &jar, self.table_page).await;
-            if step["method"] != "OPTIONS" {
+            // D134: a cookieless step leaves the login session as it was.
+            let anonymous = step["anonymous"] == true;
+            let no_cookies = Jar::default();
+            let cookies = if anonymous { &no_cookies } else { &jar };
+            // D134: every altered form of the URL must get the expected answer.
+            let mut sent: Vec<Value> = match step["tamper"].as_str() {
+                Some(mode) => tampered(step["url"].as_str().unwrap_or_default(), mode)
+                    .into_iter()
+                    .map(|url| {
+                        let mut variant = step.clone();
+                        variant["url"] = Value::String(url);
+                        variant
+                    })
+                    .collect(),
+                None => vec![step.clone()],
+            };
+            let step = &sent.pop().expect("a request per step");
+            let mut needles: Vec<&str> = always.iter().map(String::as_str).collect();
+            for (steps, values) in &leaks {
+                if steps
+                    .as_ref()
+                    .is_none_or(|steps| steps.iter().any(|step| step == id))
+                {
+                    needles.extend(values.iter().map(String::as_str));
+                }
+            }
+            // Captured values are matched whole: a re-issued URL or token shares digit runs
+            // (a timestamp) with the earlier one.
+            let digit_needles = needles.clone();
+            let captured_now = captured_leaks.clone();
+            needles.extend(captured_now.iter().map(String::as_str));
+            // D134: a signed media request (`url` one placeholder) is refused with one bare `404`.
+            let signed_request = self.signed_media
+                && declared["url"]
+                    .as_str()
+                    .is_some_and(|url| Placeholders::whole(url).is_some());
+            for (index, variant) in sent.iter().enumerate() {
+                let response = build(app, variant, cookies, self.table_page).await;
+                let mut found = check_step(self.checks, self.dir, variant, expected, &response);
+                found.extend(leak_problems(&response, &needles, &digit_needles));
+                if signed_request {
+                    found.extend(signed_refusal_problem(expected, &response));
+                    signed_refusals.push((format!("{id} #{}", index + 1), refused_read(&response)));
+                }
+                problems.extend(
+                    found
+                        .into_iter()
+                        .map(|problem| format!("{id}: {problem} (altered form {})", index + 1)),
+                );
+            }
+            let response = build(app, step, cookies, self.table_page).await;
+            if step["method"] != "OPTIONS" && !anonymous {
                 jar.take(&response);
             }
             let step_problems = check_step(self.checks, self.dir, step, expected, &response);
             let answered = step_problems.is_empty();
             problems.extend(step_problems);
-            let leaks_now: Vec<String> = captured_leaks.clone();
             if answered {
                 match placeholders.capture(id, step, expected, &response) {
                     Ok(values) => captured_leaks.extend(
@@ -2570,18 +2704,18 @@ impl Replay<'_> {
                     ),
                 ));
             }
-            let mut needles: Vec<&str> = always.iter().map(String::as_str).collect();
-            needles.extend(leaks_now.iter().map(String::as_str));
-            for (steps, values) in &leaks {
-                if steps
-                    .as_ref()
-                    .is_none_or(|steps| steps.iter().any(|step| step == id))
-                {
-                    needles.extend(values.iter().map(String::as_str));
+            if signed_request {
+                problems.extend(
+                    signed_refusal_problem(expected, &response)
+                        .into_iter()
+                        .map(|problem| format!("{id}: {problem}")),
+                );
+                if expected["status"] == 404 {
+                    signed_refusals.push((id.to_owned(), refused_read(&response)));
                 }
             }
             problems.extend(
-                leak_problems(&response, &needles)
+                leak_problems(&response, &needles, &digit_needles)
                     .into_iter()
                     .map(|message| format!("{id}: leak: {message}")),
             );
@@ -2607,8 +2741,39 @@ impl Replay<'_> {
                 }
             }
         }
+        if let Some((first, answer)) = signed_refusals.first() {
+            for (id, other) in &signed_refusals[1..] {
+                if other != answer {
+                    problems.push(format!(
+                        "{id}: a refused signed media URL answers {other:?}, unlike {first} \
+                         ({answer:?})"
+                    ));
+                }
+            }
+        }
         problems
     }
+}
+
+/// D134 item 3: a refused signed media request is a bare `404` (no body, no type).
+fn signed_refusal_problem(expected: &Value, response: &TestResponse) -> Option<String> {
+    (expected["status"] == 404
+        && (!response.text().is_empty() || response.header("content-type").is_some()))
+    .then(|| {
+        format!(
+            "a refused signed media URL answers {:?} {:?}, not a bare 404",
+            response.header("content-type"),
+            response.text().chars().take(120).collect::<String>()
+        )
+    })
+}
+
+fn refused_read(response: &TestResponse) -> RefusedRead {
+    (
+        response.status().as_u16(),
+        response.header("content-type").map(str::to_owned),
+        response.text(),
+    )
 }
 
 /// Where an `async_select` field's options come from in a case (D101): the case resource's
@@ -3079,6 +3244,7 @@ pub async fn run_resource_case(backend: &impl ResourceCaseBackend, dir: impl AsR
             } else {
                 Restart::SignInAgain(&sign_in_again)
             },
+            signed_media: case.input["media"]["signed"].is_object(),
             table_page: (case.case["subject"] == "table")
                 .then(|| case.input["table"]["url"].as_str())
                 .flatten(),

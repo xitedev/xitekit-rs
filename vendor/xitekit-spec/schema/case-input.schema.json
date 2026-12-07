@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.28/schema/case-input.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.29/schema/case-input.schema.json",
   "title": "CaseInput",
   "description": "Language-neutral DSL `input.json` of a conformance case (§7): the resource, its row scope, and the table, form, dashboard, sign-in flow, notifications inbox and/or palette search as a backend would declare them, including server-only rules (abilities, masks, per-row policies) that never reach the client. Abilities are plain strings matched against `actor.json` abilities.",
   "type": "object",
@@ -559,7 +559,7 @@
     },
     "media": {
       "title": "CaseMedia",
-      "description": "D130 (`subject: \"media\"`): stored files of the case resource, served by `GET <url>` with `{id}` the media id, outside `/_xk/` (an `<img>` or a download link cannot send `X-Xitekit`). The seed `table` has the columns `id`, `<foreignKey>` (the record key), `name` (an ASCII file name without `\"` or `\\`), `mime` and `kind` (the synthetic file the test adapter stores, D126). A media is served only when its record is inside the actor's scope and the actor holds `see`; every other id, unknown ones included, is the same bare `404`.",
+      "description": "D130 (`subject: \"media\"`): stored files of the case resource, served by `GET <url>` with `{id}` the media id, outside `/_xk/` (an `<img>` or a download link cannot send `X-Xitekit`). The seed `table` has the columns `id`, `<foreignKey>` (the record key), `name` (an ASCII file name without `\"` or `\\`), `mime` and `kind` (the synthetic file the test adapter stores, D126). A media is served only when its record is inside the actor's scope and the actor holds `see`; every other id, unknown ones included, is the same bare `404`. D134: with `signed` the case is a form case (`subject: \"form\"`): the form load lists the record's media in the `existing` of `field` (a `file` or `media_gallery` field) as `{id, name, mime, url}` in id order, with no value for that field (D69 item 7) and `Cache-Control: no-store`, and `url` is a signed URL of at most `ttlMinutes` minutes, bound to the media and the login session, that serves the file like the endpoint above plus `Referrer-Policy: no-referrer`; the test adapter issues it with the server's own signer as a local path outside `/_xk/` whose path names the media and whose query carries the grant.",
       "type": "object",
       "required": [
         "table",
@@ -579,9 +579,34 @@
         },
         "see": {
           "type": "string"
+        },
+        "field": {
+          "$ref": "common.schema.json#/$defs/name"
+        },
+        "signed": {
+          "type": "object",
+          "required": [
+            "ttlMinutes"
+          ],
+          "properties": {
+            "ttlMinutes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 15
+            }
+          },
+          "additionalProperties": false
         }
       },
-      "additionalProperties": false
+      "additionalProperties": false,
+      "dependentRequired": {
+        "field": [
+          "signed"
+        ],
+        "signed": [
+          "field"
+        ]
+      }
     },
     "formField": {
       "title": "CaseFormField",

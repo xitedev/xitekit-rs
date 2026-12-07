@@ -1,0 +1,100 @@
+{
+  "steps": [
+    {
+      "bodyFile": "expected.readonly.schema.json",
+      "id": "open",
+      "schema": "form.schema.json",
+      "status": 200
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "signed-png",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "signed-svg",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "signed-values",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "signed-truncate",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "signed-append",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "signed-repeat",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "signed-spliced",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "signed-guest",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "signed-unknown",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "signed-new-session",
+      "status": 404
+    },
+    {
+      "bodyFile": "expected.readonly.schema.json",
+      "id": "reopen",
+      "schema": "form.schema.json",
+      "status": 200
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "signed-late",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "signed-expired",
+      "status": 404
+    }
+  ]
+}

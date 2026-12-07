@@ -499,10 +499,16 @@ impl Form {
     }
 
     /// Add a field. Its initial value is the field's empty value (`""`, `false`, `[]` or
-    /// `null`) unless [`value`](Self::value) sets one.
+    /// `null`) unless [`value`](Self::value) sets one. A `file` or `media_gallery` field gets
+    /// none: without a value the client keeps its `existing` media (D69 item 7), where `[]`
+    /// would remove them all.
     #[must_use]
     pub fn field(mut self, field: Field) -> Self {
-        if !self.values.contains_key(&field.name) {
+        let upload = matches!(
+            field.field_type,
+            crate::FieldType::File | crate::FieldType::MediaGallery
+        );
+        if !upload && !self.values.contains_key(&field.name) {
             // D113: a masked field starts without a value, so without a mask string.
             let empty = if field.masked == Some(true) {
                 serde_json::Value::Null

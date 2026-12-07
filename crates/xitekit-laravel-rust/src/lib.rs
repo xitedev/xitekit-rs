@@ -106,6 +106,7 @@ mod remember;
 mod scope;
 pub mod search;
 mod security;
+mod signed_media;
 #[cfg(any(
     feature = "spatie-permission",
     feature = "spatie-media",
@@ -154,6 +155,7 @@ pub use security::{
     DEFAULT_STATIC_PATHS, SecurityHeaders, UNTRUSTED_FILE_CSP, signed_in, signed_out,
     untrusted_file,
 };
+pub use signed_media::{MAX_SIGNED_MEDIA_MINUTES, SignedMedia, signed_media_answer};
 pub use upload::{
     MAX_PENDING_UPLOADS, PendingUpload, ResolvedFile, UPLOAD_DIRECTORY, UPLOAD_PARTS_MESSAGE,
     UPLOAD_PENDING_MESSAGE, UPLOAD_REFUSED_MESSAGE, UPLOAD_SIZE_MESSAGE, UPLOAD_TTL,

@@ -6,13 +6,14 @@
 use laravel::db::{self, Values, col};
 use laravel::http::{IntoResponse, Json, Request, Response};
 use serde_json::{Map, Value};
+use xitekit_core::Media;
 use xitekit_core::{
     ConflictResponse, Field, FieldType, FillValue, Form, FormMode, FormModel, FormPreset, Page,
     SaveResponse, SaveStatus, SavedModel, ValidationError,
 };
 use xitekit_laravel_rust::options::{ModelOptions, ValueType};
 use xitekit_laravel_rust::testing::cases::{CaseActor, CaseForm, ResourceCase};
-use xitekit_laravel_rust::{ParentCheck, ParentOf, Uploads};
+use xitekit_laravel_rust::{ParentCheck, ParentOf, SignedMedia, Uploads};
 
 use super::{
     Adapter, Records, actor, form, now, rule_errors, scope_conditions, scoped, visible_when,
@@ -136,7 +137,12 @@ pub(super) async fn load(
             .await?
             .ok_or_else(xitekit_laravel_rust::not_found)?;
         model = Some(FormModel::new(id).label(label).updated_at(updated_at));
-        for field in shape.fields.iter().filter(|field| field.is_visible()) {
+        // Stored media are listed in `existing`, never as the field's value (D69 item 7).
+        for field in shape
+            .fields
+            .iter()
+            .filter(|field| field.is_visible() && !is_upload(field))
+        {
             let stored = record
                 .record()
                 .get(&field.name)
@@ -155,7 +161,11 @@ pub(super) async fn load(
             values.insert(field.name.clone(), value);
         }
     } else {
-        for field in shape.fields.iter().filter(|field| field.is_visible()) {
+        for field in shape
+            .fields
+            .iter()
+            .filter(|field| field.is_visible() && !is_upload(field))
+        {
             values.insert(field.name.clone(), Value::Null);
         }
         for (name, fill) in load.fill_for(&shape) {
@@ -212,7 +222,66 @@ pub(super) async fn load(
     }
     // One handle per `create` ref, sealed to this actor, login session and record.
     xitekit_laravel_rust::issue_parent_handles(request, &actor.name_in_case, &mut built, None)?;
+    if signed_media(adapter, case, actor, request, &mut built).await?
+        && adapter != Adapter::SignedCacheable
+    {
+        return Ok(SignedMedia::answer(xitekit_laravel_rust::form_answer(
+            &built,
+        )));
+    }
     Ok(xitekit_laravel_rust::form_answer(&built).into_response())
+}
+
+/// D134: the record's media in the `existing` of `media.field`, each with a signed URL, when
+/// that field was sent (the actor holds its `see`, which the case shares with `media.see`).
+/// Whether any URL was issued: that answer is `no-store`.
+async fn signed_media(
+    adapter: Adapter,
+    case: &ResourceCase,
+    actor: &CaseActor,
+    request: &Request,
+    form: &mut Form,
+) -> laravel::Result<bool> {
+    let spec = &case.input["media"];
+    let (Some(name), Some(minutes)) = (
+        spec["field"].as_str(),
+        spec["signed"]["ttlMinutes"].as_u64(),
+    ) else {
+        return Ok(false);
+    };
+    let Some(key) = form.model.as_ref().map(|model| model.key.clone()) else {
+        return Ok(false);
+    };
+    let Some(field) = form
+        .fields
+        .iter_mut()
+        .find(|field| field.name == name && field.is_visible())
+    else {
+        return Ok(false);
+    };
+    let signer = super::media::signer(adapter, minutes);
+    let table = spec["table"].as_str().expect("media table");
+    let foreign_key = spec["foreignKey"].as_str().expect("media foreign key");
+    let rows = db::table(table)
+        .filter(col(foreign_key).eq(record_id(&key)))
+        .order_by(col("id"))
+        .into_query()
+        .select()
+        .await?;
+    let mut existing = Vec::new();
+    for row in &rows {
+        let id: i64 = row.try_get("id")?;
+        let mut media = Media::new(
+            id,
+            signer.url(request, &actor.name_in_case, &format!("/media/{id}"))?,
+        );
+        media.name = Some(row.try_get("name")?);
+        media.mime = Some(row.try_get("mime")?);
+        existing.push(media);
+    }
+    let issued = !existing.is_empty();
+    *field = field.clone().existing(existing);
+    Ok(issued)
 }
 
 /// A written value as a column value (`Some(None)` is NULL): a phone by its number, checked;

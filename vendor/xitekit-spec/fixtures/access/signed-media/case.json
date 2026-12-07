@@ -1,0 +1,17 @@
+{
+  "$v": 1,
+  "actors": [
+    "manager",
+    "readonly"
+  ],
+  "clock": "2026-12-04T12:00:00Z",
+  "contract": [
+    "8.15"
+  ],
+  "description": "Signed media URLs (D134). The form load lists the record's media with a signed URL only for an actor who may see the field; the URL serves the file with the D130 headers and Referrer-Policy: no-referrer within ttlMinutes, only in the login session it was issued in, with cookies, and only unaltered. An altered, truncated, extended or repeated query, the path of one media with the grant of another, a cookieless request, a URL used after a new sign-in, an expired URL and a URL never issued all answer the same bare 404 with no-store.",
+  "id": "access/signed-media",
+  "kind": "scenario",
+  "since": "1.0.0",
+  "subject": "form",
+  "title": "A signed media URL works only unaltered, in its login session and within its lifetime"
+}

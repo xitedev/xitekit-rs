@@ -7,6 +7,7 @@
 use laravel::db::{self, col};
 use laravel::http::{Request, Response};
 use serde_json::Value;
+use xitekit_laravel_rust::SignedMedia;
 use xitekit_laravel_rust::testing::cases::{ResourceCase, synthetic_file};
 
 use super::{Adapter, actor, scope_conditions, scoped};
@@ -28,8 +29,21 @@ pub(super) async fn show(
     request: &Request,
     segment: &str,
 ) -> laravel::Result<Response> {
-    let actor = actor(request, case)?;
     let spec = spec(case);
+    let Ok(actor) = actor(request, case) else {
+        return Ok(xitekit_laravel_rust::media_not_found());
+    };
+    // D134: a signed URL verifies first, then the scope and ability re-check as below.
+    let signed = spec["signed"]["ttlMinutes"].as_u64();
+    if let Some(minutes) = signed
+        && adapter != Adapter::SignedUnchecked
+        && !signer(adapter, minutes).verify(request, &actor.name_in_case)
+    {
+        if adapter == Adapter::SignedJsonRefusal {
+            return Err(xitekit_laravel_rust::not_found());
+        }
+        return Ok(xitekit_laravel_rust::media_not_found());
+    }
     let see = adapter == Adapter::MediaNoSee
         || spec["see"]
             .as_str()
@@ -73,13 +87,27 @@ pub(super) async fn show(
     );
     // The case's stored bytes; an application reads its disk here, and a file missing there
     // is `Ok(media_not_found())` too, never a `500`.
-    let mut answer = xitekit_laravel_rust::media_answer(synthetic_file(&kind, None), &mime, &name)?;
+    let bytes = synthetic_file(&kind, None);
+    let mut answer = if signed.is_some() && adapter != Adapter::SignedReferrer {
+        xitekit_laravel_rust::signed_media_answer(bytes, &mime, &name)?
+    } else {
+        xitekit_laravel_rust::media_answer(bytes, &mime, &name)?
+    };
     if adapter == Adapter::MediaInline {
         answer
             .headers_mut()
             .remove(laravel::http::header::CONTENT_DISPOSITION);
     }
     Ok(answer)
+}
+
+/// The signer of a case with `media.signed {ttlMinutes}`: the server's own, configured only in
+/// its lifetime.
+pub(super) fn signer(adapter: Adapter, minutes: u64) -> SignedMedia {
+    if adapter == Adapter::SignedLongLife {
+        return SignedMedia::minutes(15);
+    }
+    SignedMedia::minutes(u32::try_from(minutes).unwrap_or(u32::MAX))
 }
 
 #[laravel::test]
@@ -139,4 +167,94 @@ async fn head_requests_follow_the_same_checks() {
     assert!(served.text().is_empty());
     head("/media/2").await.assert_status(404);
     head("/media/01").await.assert_status(404);
+}
+
+#[laravel::test]
+async fn signed_media_d134() {
+    run_resource_case(&Adapter::Sound, case("signed-media")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: signed-values: status 200, expected 404")]
+async fn an_unchecked_signature_fails_the_case() {
+    run_resource_case(&Adapter::SignedUnchecked, case("signed-media")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: signed-expired: status 200, expected 404")]
+async fn a_longer_lifetime_fails_the_case() {
+    run_resource_case(&Adapter::SignedLongLife, case("signed-media")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: signed-png: header Referrer-Policy")]
+async fn a_signed_file_without_no_referrer_fails_the_case() {
+    run_resource_case(&Adapter::SignedReferrer, case("signed-media")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: open: header Cache-Control")]
+async fn a_cacheable_answer_with_signed_urls_fails_the_case() {
+    run_resource_case(&Adapter::SignedCacheable, case("signed-media")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "a refused signed media URL answers")]
+async fn a_signed_refusal_unlike_the_others_fails_the_case() {
+    run_resource_case(&Adapter::SignedJsonRefusal, case("signed-media")).await;
+}
+
+/// `verify` beyond the case: the URL works for `GET` and `HEAD`, and a padded `expires`, a
+/// percent-encoded path, another host and a missing session cookie are refused.
+#[laravel::test]
+async fn signed_urls_refuse_other_spellings() {
+    use laravel::testing::MakesHttpRequests;
+    use xitekit_laravel_rust::testing::cases::ResourceCaseBackend;
+
+    let case = ResourceCase::load(case("signed-media"));
+    let app = Adapter::Sound.application(&case).await;
+    let session = Adapter::Sound
+        .sign_in(&app, &case, &case.actors["manager"])
+        .await
+        .remove(0);
+    let load = app
+        .get("/_xk/form/items.edit?key=1")
+        .header("X-Xitekit", "1")
+        .with_cookies_from(&session)
+        .await;
+    load.assert_ok();
+    let url = load.json()["fields"][1]["existing"][0]["url"]
+        .as_str()
+        .expect("a signed URL")
+        .to_owned();
+    let get = |url: String| {
+        app.get(url)
+            .header("Accept", "*/*")
+            .with_cookies_from(&session)
+    };
+    get(url.clone()).await.assert_ok();
+    let head = app
+        .request(laravel::http::Method::HEAD, url.clone())
+        .header("Accept", "*/*")
+        .with_cookies_from(&session)
+        .await;
+    head.assert_ok();
+    assert!(head.text().is_empty());
+    for other in [
+        url.replace("expires=", "expires=0"),
+        url.replacen("/media/1", "/media/%31", 1),
+        url.replacen("/media/1", "/media//1", 1),
+    ] {
+        get(other).await.assert_status(404);
+    }
+    app.get(url.clone())
+        .header("Accept", "*/*")
+        .header("Host", "other.example.test")
+        .with_cookies_from(&session)
+        .await
+        .assert_status(404);
+    app.get(url)
+        .header("Accept", "*/*")
+        .await
+        .assert_status(404);
 }

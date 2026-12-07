@@ -1,0 +1,149 @@
+{
+  "steps": [
+    {
+      "bodyFile": "expected.manager.schema.json",
+      "capture": {
+        "png": "/fields/1/existing/0/url",
+        "svg": "/fields/1/existing/1/url"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "open",
+      "ignore": [
+        "/fields/1/existing/0/url",
+        "/fields/1/existing/1/url"
+      ],
+      "schema": "form.schema.json",
+      "status": 200
+    },
+    {
+      "file": {
+        "kind": "png"
+      },
+      "headers": {
+        "Access-Control-Allow-Origin": null,
+        "Cache-Control": "no-store",
+        "Content-Security-Policy": "sandbox; default-src 'none'",
+        "Content-Type": "image/png",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "Referrer-Policy": "no-referrer",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "id": "signed-png",
+      "status": 200
+    },
+    {
+      "file": {
+        "kind": "svg-script"
+      },
+      "headers": {
+        "Access-Control-Allow-Origin": null,
+        "Cache-Control": "no-store",
+        "Content-Disposition": "attachment; filename=\"logo.svg\"",
+        "Content-Security-Policy": "sandbox; default-src 'none'",
+        "Content-Type": "image/svg+xml",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "Referrer-Policy": "no-referrer",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "id": "signed-svg",
+      "status": 200
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "signed-values",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "signed-truncate",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "signed-append",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "signed-repeat",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "signed-spliced",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "signed-guest",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "signed-unknown",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "signed-new-session",
+      "status": 404
+    },
+    {
+      "bodyFile": "expected.manager.schema.json",
+      "capture": {
+        "late": "/fields/1/existing/0/url"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "reopen",
+      "ignore": [
+        "/fields/1/existing/0/url",
+        "/fields/1/existing/1/url"
+      ],
+      "schema": "form.schema.json",
+      "status": 200
+    },
+    {
+      "file": {
+        "kind": "png"
+      },
+      "headers": {
+        "Access-Control-Allow-Origin": null,
+        "Cache-Control": "no-store",
+        "Content-Security-Policy": "sandbox; default-src 'none'",
+        "Content-Type": "image/png",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "Referrer-Policy": "no-referrer",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "id": "signed-late",
+      "status": 200
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "signed-expired",
+      "status": 404
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.28/schema/case-request.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.29/schema/case-request.schema.json",
   "title": "CaseRequest",
   "description": "`request.json` of a scenario case: HTTP steps run in order, in one session, for each actor. Bodies are client input and may be deliberately malformed or forged; they are not validated against the protocol schemas.",
   "type": "object",
@@ -76,13 +76,31 @@
           "description": "Request body, sent as JSON. D126: string values may hold placeholders `{{name}}` (`vars`); a string that is exactly one placeholder takes the captured value with its JSON type (a key captured as a number is sent as a number). Not with `multipart`; an `OPTIONS` step has no body."
         },
         "at": {
-          "description": "Seconds after the case `clock` at which the step runs; the server clock stands still in between. Never smaller than the previous step's `at`; absent means the previous step's time (0 on the first step).",
+          "description": "Seconds after the case `clock` at which the step runs; the server clock stands still in between. Never smaller than the previous step's `at`; absent means the previous step's time (0 on the first step). Outside `subject: \"auth\"` only in cases with `media.signed` (D134).",
           "type": "integer",
           "minimum": 0,
           "maximum": 604800
         },
         "restart": {
           "description": "Before this step the runner ends the browser session: it drops every cookie without `Expires` or `Max-Age` and keeps the persistent ones (a remember-me or remember-device cookie). Tests that no persistent cookie signs an actor in who never passed the second factor (D76 item 2). D126: outside `subject: \"auth\"` the runner drops every cookie (persistent ones too), leaves the old server session alive (not logged out), and signs the same actor in again through its test adapter, so the next steps run in a new login session of the same actor (tests binding to the login session: upload tokens, handles, cursors). Captured values survive a restart.",
+          "const": true
+        },
+        "tamper": {
+          "description": "D134: the runner alters the substituted signed URL (its grant is in the query) before sending it, working on the raw query text (not percent-decoded; a parameter without `=` has an empty value; parameters are joined with `&`). `values`: the step is sent once per query parameter, with the first character of that parameter's value changed (a digit to the next digit, 9 to 0; a letter to the next letter of the same case, z to a; anything else, or an empty value, to `0`); `truncate`: the last character is dropped; `append`: `&x=1` is added; `repeat`: the step is sent three times per query parameter: with a changed copy of it (changed as for `values`) added at the end, with that copy put before the original, and with an exact copy added at the end. Every request of the step must get the expected answer. One of `tamper`, `queryFrom` and `anonymous` per step, only on a step whose `url` is exactly one placeholder, in a case with `media.signed`.",
+          "enum": [
+            "values",
+            "truncate",
+            "append",
+            "repeat"
+          ]
+        },
+        "queryFrom": {
+          "description": "D134: the runner sends the path of the substituted URL with the query of the placeholder named here (another media's signed URL), so a signature that does not cover the path is caught. Only on a step whose `url` is exactly one placeholder, in a case with `media.signed`.",
+          "type": "string",
+          "pattern": "^[a-z][a-zA-Z0-9]*$"
+        },
+        "anonymous": {
+          "description": "D134: the runner sends this step without any cookie (a URL that leaked from a log, history or proxy), and the login session stays as it was for the next steps. Only on a step whose `url` is exactly one placeholder, in a case with `media.signed`.",
           "const": true
         },
         "factor": {

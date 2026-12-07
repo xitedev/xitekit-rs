@@ -2,6 +2,32 @@
 
 ## [Unreleased]
 
+### Spec 0.7.0-alpha.29, SEC-3 part 2: signed media URLs (XIT-275)
+
+- Repinned to spec 0.7.0-alpha.29 (D134).
+- New `SignedMedia` (`minutes(n)` clamped to 1 to 15, `url(&request, actor, path)`,
+  `verify(&request, actor)`, `SignedMedia::answer(..)` for exactly `no-store`) and
+  `signed_media_answer(bytes, mime, name)` (the D130 answer plus `Referrer-Policy:
+  no-referrer`). The signature is HMAC-SHA-256 over the host with its port, the raw path and
+  `expires` under a key derived from `APP_KEY`, the actor and the login session's secret; a
+  query that is not exactly `expires` then `signature`, an expired URL, another actor, another
+  login session and a request without the session cookie are refused.
+- **Behaviour change:** `Form::field` gives a `file` or `media_gallery` field no initial value
+  (was `[]`/`null`): without one the client keeps the field's `existing` media (D69 item 7).
+- Case runner: request steps `tamper` (`values`, `truncate`, `append`, `repeat`, every altered
+  form must get the expected answer and passes the leak scan), `queryFrom` and `anonymous` (no
+  cookies, the session kept for later steps). In a case with `media.signed`, every refused
+  signed URL must be a bare `404` and all of them alike. Captured values are leak needles as
+  whole strings only, not by their digits, so a re-issued signed URL with a close timestamp
+  is no leak.
+- The demo case adapter passes `access/signed-media`; denial adapters skip the signature
+  check, keep URLs alive 15 minutes, drop `no-referrer`, answer a refusal with the error page,
+  or let the load that carries the URLs be stored. A direct test refuses a padded `expires`, a
+  percent-encoded path, another host and a request without the session cookie.
+- **Behaviour to adopt:** serve media that need a URL grant through `SignedMedia` as above,
+  re-check scope and ability after `verify`, answer every refusal with
+  `Ok(media_not_found())`, and keep the media query out of every log.
+
 ### Spec 0.7.0-alpha.28, SEC-3 part 1: security headers and CORS (XIT-275)
 
 - Repinned to spec 0.7.0-alpha.28 (D133).

@@ -7,8 +7,8 @@ them as git dependencies pinned to a commit. Security reports: [`SECURITY.md`](S
 contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md). Coding agents: [`AGENTS.md`](AGENTS.md) and
 [`docs/agents/building-apps.md`](docs/agents/building-apps.md).
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.7.0-alpha.28`, pinned in
-  [`spec.lock`](spec.lock) to commit `6f88172` on the spec's `main` (decisions D35–D133).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.7.0-alpha.29`, pinned in
+  [`spec.lock`](spec.lock) to commit `2c432e7` on the spec's `main` (decisions D35–D134).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -2050,7 +2050,25 @@ and money amounts allow longer strings (up to 40 characters), so a longer one, s
   would become the HTML error page or a `500`). Keep the route out of every CORS layer (the
   framework's covers `api/*` by default), out of `SecurityHeaders::static_paths` and away
   from ETag layers. The URLs of `spatie::media::MediaField::existing` come from the disk, not
-  this endpoint: they meet D130 only on a private disk with signed temporary URLs.
+  this endpoint: object-store presigned URLs bind no login session and do not meet D134.
+- Signed media URLs (D134), the one grant allowed in a URL: `SignedMedia::minutes(n)` (clamped
+  to 1 to 15) issues `signer.url(&request, actor_key, "/media/1")` (`?expires=…&signature=…`,
+  HMAC-SHA-256 over the host with its port, the raw path and `expires` under a key derived
+  from `APP_KEY`, the actor key and the login session's secret). The secret is renewed by
+  `signed_in` and `revoke_locked_states`: call one on every sign-in and actor change, or old
+  URLs keep verifying in that session (and a session without a secret mints one lazily, last
+  write wins). Give the path exactly as the browser sends it, and serve issue and media
+  requests on the same host and port. Issue URLs only in answers to actors who may see the
+  media and send those answers through `SignedMedia::answer(..)` (exactly `no-store`). The
+  media route calls `signer.verify(&request, actor_key)` first (exactly `expires` then
+  `signature`, live, same actor and session, constant-time compare), then re-checks scope and
+  ability as for D130, and
+  answers `signed_media_answer(..)` (the D130 headers plus `Referrer-Policy: no-referrer`) or
+  `Ok(media_not_found())` for every refusal. Never log the query of a media request (access
+  logs, traces, error reports). An edge host (CDN) that cannot read the session is the
+  application's to make conform (D134 item 5).
+- A `file` or `media_gallery` field gets no initial value from `Form::field` (D69 item 7): the
+  client then keeps its `existing` media. Set `.value(..)` only to list the media to keep.
 - Uploads (D69, D128): `Uploads` receives, resolves and consumes them. `receive(&request,
   &form, name, may_save)` answers `404` for an unknown or hidden field before the `403` for
   no save ability or a readonly field, then checks the type detected from the content, and

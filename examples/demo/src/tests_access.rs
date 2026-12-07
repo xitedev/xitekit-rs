@@ -123,6 +123,16 @@ enum Adapter {
     LooseCsp,
     /// Every answer grants CORS to the `Origin` that asked, with credentials.
     CorsGrant,
+    /// Signed media URLs are served without checking the signature.
+    SignedUnchecked,
+    /// Signed media URLs live 15 minutes whatever the case says.
+    SignedLongLife,
+    /// A signed media URL is served without `Referrer-Policy: no-referrer`.
+    SignedReferrer,
+    /// A refused signed media URL answers the application's error page.
+    SignedJsonRefusal,
+    /// The answer that carries signed URLs may be stored.
+    SignedCacheable,
     /// Only preflights grant CORS, to any origin (`null` included).
     PreflightGrant,
     /// `SecurityHeaders` and `DocumentHead` sit behind `RequireXitekitHeader`, so its `400`
@@ -176,6 +186,9 @@ fn form(case: &CaseForm, actor: &CaseActor, adapter: Adapter) -> Form {
                 let options: Vec<SelectOption> =
                     serde_json::from_value(field.rest["options"].clone()).expect("select options");
                 Field::select(field.name.clone(), options)
+            }
+            "media_gallery" => {
+                Field::new(xitekit_core::FieldType::MediaGallery, field.name.clone())
             }
             other => panic!("the adapter does not build `{other}` fields yet"),
         };
