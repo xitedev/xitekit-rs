@@ -98,6 +98,8 @@ pub struct DemoUsers {
     phones: RwLock<Vec<(i64, String)>>,
     /// The next id of an account a phone sign-up creates.
     next_id: std::sync::atomic::AtomicI64,
+    /// Held while a number is taken (sign-up, change), so two requests never both get one.
+    phone_lock: tokio::sync::Mutex<()>,
 }
 
 /// Ids of accounts that phone sign-ups create start here.
@@ -288,20 +290,12 @@ impl DemoUsers {
         password: &str,
     ) -> laravel::Result<Option<User>> {
         let hash = hash::make(password).await?;
-        if self.find_by_phone(phone).await?.is_some() {
-            return Ok(None);
-        }
+        let _taking = self.phone_lock.lock().await;
+        let taken = self.find_by_phone(phone).await?.is_some();
         let mut provisioned = self
             .provisioned
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        // Checked again under the lock, so two sign-ups never both get the number.
-        let taken = provisioned.iter().any(|(user, _)| {
-            self.changed_phone(user.id)
-                .or_else(|| user.phone.clone())
-                .as_deref()
-                == Some(phone)
-        });
         let offset = self.next_id.load(std::sync::atomic::Ordering::Relaxed);
         if taken || offset >= MAX_PHONE_ACCOUNTS {
             return Ok(None);
@@ -325,6 +319,7 @@ impl DemoUsers {
 
     /// Give `user` the number `phone`, unless another account has it.
     pub async fn change_phone(&self, user: &User, phone: &str) -> laravel::Result<bool> {
+        let _taking = self.phone_lock.lock().await;
         if self
             .find_by_phone(phone)
             .await?
@@ -339,6 +334,23 @@ impl DemoUsers {
         phones.retain(|(id, _)| *id != user.id);
         phones.push((user.id, phone.to_owned()));
         Ok(true)
+    }
+
+    /// The account with `phone` when `password` is its password; a miss costs one hash check
+    /// as well, so a known and an unknown number take comparable time.
+    pub async fn check_by_phone(
+        &self,
+        phone: &str,
+        password: &str,
+    ) -> laravel::Result<Option<User>> {
+        match self.find_by_phone(phone).await? {
+            Some(user) if hash::check(password, &user.password).await => Ok(Some(user)),
+            Some(_) => Ok(None),
+            None => {
+                let _ = hash::check(password, self.dummy_hash().await?).await;
+                Ok(None)
+            }
+        }
     }
 
     fn changed_password(&self, id: i64) -> Option<PasswordHash> {

@@ -21,8 +21,12 @@
   same shape; a silently refused re-request keeps the existing one. Sending limits: one code a
   minute and 5 a day per number, per-prefix and global budgets (silent), 3 numbers per guest
   session and a per-client cap (throttle under `phone`, or `429`). Every answer is `no-store`.
-- The demo offers sign-in by code (`/login/code`), phone sign-up (`/register/phone`), reset by
-  code (`/forgot-password/phone`) and number change (`/_xk/profile/phone`), with end-to-end tests.
+- `phone::NoStore` route middleware marks every answer of the phone routes `no-store`
+  (validation errors and code pages included). Numbers and client addresses appear in cache
+  keys only as an HMAC under `APP_KEY`; sender errors are logged without their text.
+- The demo offers password sign-in by phone (`/login/phone`, `auth.failed` under `phone`),
+  sign-in by code (`/login/code`), phone sign-up (`/register/phone`), reset by code
+  (`/forgot-password/phone`) and number change (`/_xk/profile/phone`), with end-to-end tests.
 
 ### Added: spec 0.6.0-alpha.30, D109 phone forms and the code page (XIT-215, part 1)
 

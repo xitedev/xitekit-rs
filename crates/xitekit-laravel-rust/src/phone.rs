@@ -22,8 +22,10 @@
 //! ```
 //!
 //! Put the code endpoints behind [`PageForm`](crate::PageForm) on their pages, so a `422` goes
-//! back to the page for an Inertia visit. Every answer of these flows carries
-//! `Cache-Control: no-store`; their request bodies must never be logged (D109 item 2).
+//! back to the page for an Inertia visit, and every number form, code page and endpoint behind
+//! [`NoStore`], so every answer (errors and pages included) carries `Cache-Control: no-store`.
+//! Their request bodies must never be logged (D109 item 2). Numbers and client addresses never
+//! appear in cache keys: they are keyed by an HMAC under `APP_KEY`.
 //!
 //! # Answers that name no number
 //!
@@ -37,7 +39,9 @@
 use std::sync::Arc;
 
 use laravel::cache;
-use laravel::http::{IntoResponse, Json, Redirect, Request, Response, StatusCode};
+use laravel::http::{
+    IntoResponse, Json, Middleware, Next, Redirect, Request, Response, StatusCode,
+};
 use laravel::time::ToSpan;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -47,6 +51,19 @@ use crate::Client;
 use crate::two_factor::{
     app_key, constant_time_eq, keyed_hex, no_store, now_seconds, random_token, read_values, text,
 };
+
+/// Route middleware that marks every answer `Cache-Control: no-store`: the number forms, the
+/// code pages and their endpoints (D109 item 2), refusals and validation errors included. Put
+/// it outermost on those routes (before `FormValues` and `PageForm`), so it sees the final
+/// answer.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NoStore;
+
+impl Middleware for NoStore {
+    async fn handle(&self, request: Request, next: Next) -> laravel::Result<Response> {
+        Ok(no_store(next.run(request).await))
+    }
+}
 
 /// `auth.otp.sent`: the answer of every accepted code request (D109).
 pub const OTP_SENT: &str = "If this number can receive a code, we have sent one.";
@@ -392,6 +409,12 @@ impl OtpLimits {
             && self.prefix_len >= 2
             && self.prefix_failures >= 1
             && self.global_failures >= 1
+            && self.send_interval_seconds >= 1
+            && self.sends_per_day >= 1
+            && self.prefix_sends >= 1
+            && self.global_sends >= 1
+            && self.numbers_per_session >= 1
+            && self.requests_per_client >= 1
     }
 }
 
@@ -689,6 +712,7 @@ where
             return Err(code_invalid());
         }
         request.session()?.forget(SESSION_RESET);
+        request.session()?.forget(SESSION_NUMBERS);
         let Some(user) = self.accounts.find(&pending.number).await? else {
             return Err(code_invalid());
         };
@@ -740,7 +764,10 @@ where
                 eligible,
             )
             .await?;
-        if sent && let Some(current) = current {
+        if sent
+            && let Some(current) = current
+            && self.number_schedule(current).await?
+        {
             self.deliver(request, current, None, Purpose::Change)
                 .await?;
         }
@@ -775,6 +802,7 @@ where
             return Err(code_invalid());
         }
         request.session()?.forget(SESSION_CHANGE);
+        request.session()?.forget(SESSION_NUMBERS);
         if !self.accounts.change_number(user, &pending.number).await? {
             return Err(code_invalid());
         }
@@ -824,20 +852,27 @@ where
         number: &PhoneNumber,
     ) -> laravel::Result<Option<laravel::Result<Response>>> {
         let session = request.session()?;
-        let mut numbers: Vec<String> = session.get(SESSION_NUMBERS).unwrap_or_default();
-        let known = numbers.iter().any(|seen| seen == number.as_str());
+        let now = now_seconds();
+        let mut numbers: Vec<(String, i64)> = session.get(SESSION_NUMBERS).unwrap_or_default();
+        numbers.retain(|(_, seen)| now - seen < HOUR_SECONDS);
+        let mine = number_key(number.as_str())?;
+        let known = numbers.iter().any(|(seen, _)| *seen == mine);
         if !known && numbers.len() >= self.limits.numbers_per_session {
-            return Ok(Some(throttled(request, HOUR_SECONDS)));
+            let oldest = numbers.iter().map(|(_, seen)| *seen).min().unwrap_or(now);
+            return Ok(Some(throttled(
+                request,
+                (oldest + HOUR_SECONDS - now).max(1),
+            )));
         }
-        let key = format!("xk_otp:client:{}", request.ip());
+        let key = format!("xk_otp:client:{}", number_key(&request.ip().to_string())?);
         let count = cache::increment_or_add(&key, 1, HOUR_SECONDS.seconds()).await?;
         if count > self.limits.requests_per_client {
             return Ok(Some(throttled(request, HOUR_SECONDS)));
         }
         if !known {
-            numbers.push(number.as_str().to_owned());
-            session.put(SESSION_NUMBERS, &numbers);
+            numbers.push((mine, now));
         }
+        session.put(SESSION_NUMBERS, &numbers);
         Ok(None)
     }
 
@@ -852,10 +887,13 @@ where
         actor: Option<String>,
         eligible: bool,
     ) -> laravel::Result<bool> {
-        let send = eligible && self.may_send(number).await?;
+        // The per-number schedule runs for every accepted request, so a known and an unknown
+        // number get a new pending request (new expiry, fresh tries) at the same moments.
+        let allowed = self.number_schedule(number).await?;
+        let send = allowed && eligible && self.wide_budgets(number).await?;
         let session = request.session()?;
         let key = purpose.session_key();
-        if !send
+        if !allowed
             && let Some((_, existing)) = self.pending(request, purpose).await?
             && existing.number == *number
             && existing.purpose == purpose
@@ -894,9 +932,10 @@ where
         Ok(send)
     }
 
-    /// The per-number, per-prefix and global sending limits; a refusal is silent.
-    async fn may_send(&self, number: &PhoneNumber) -> laravel::Result<bool> {
-        let n = number.as_str();
+    /// The per-number schedule (one request a minute, a daily cap), for every accepted request
+    /// whatever the number; a refusal is silent.
+    async fn number_schedule(&self, number: &PhoneNumber) -> laravel::Result<bool> {
+        let n = number_key(number.as_str())?;
         if !cache::add(
             &format!("xk_otp:sent:{n}"),
             1,
@@ -908,12 +947,15 @@ where
         }
         let day =
             cache::increment_or_add(&format!("xk_otp:day:{n}"), 1, DAY_SECONDS.seconds()).await?;
-        if day > self.limits.sends_per_day {
-            return Ok(false);
-        }
-        let prefix = prefix(n, self.limits.prefix_len).to_owned();
+        Ok(day <= self.limits.sends_per_day)
+    }
+
+    /// The per-prefix and global sending budgets, counted only for codes that go out.
+    async fn wide_budgets(&self, number: &PhoneNumber) -> laravel::Result<bool> {
+        let prefix = prefix(number.as_str(), self.limits.prefix_len).to_owned();
+        let prefix_key = number_key(&prefix)?;
         let in_prefix = cache::increment_or_add(
-            &format!("xk_otp:sends:prefix:{prefix}"),
+            &format!("xk_otp:sends:prefix:{prefix_key}"),
             1,
             HOUR_SECONDS.seconds(),
         )
@@ -949,8 +991,12 @@ where
             purpose,
             locale: self.accounts.locale(request),
         };
-        if let Err(error) = self.sender.send(message).await {
-            tracing::warn!(purpose = purpose.as_str(), %error, "a one-time code was not delivered");
+        // The provider's error may name the number: only the purpose is logged.
+        if self.sender.send(message).await.is_err() {
+            tracing::warn!(
+                purpose = purpose.as_str(),
+                "a one-time code was not delivered"
+            );
         }
         Ok(())
     }
@@ -985,9 +1031,10 @@ where
             forget_pending(id).await?;
             return Ok(false);
         }
-        let n = pending.number.as_str();
-        let prefix = prefix(n, limits.prefix_len).to_owned();
-        let reserved = self.reserve(n, &prefix).await?;
+        let n = number_key(pending.number.as_str())?;
+        let plain = prefix(pending.number.as_str(), limits.prefix_len);
+        let prefix = number_key(plain)?;
+        let (reserved, spent) = self.reserve(&n, &prefix, plain).await?;
         let expected = mac(&pending.number, pending.purpose, id, code)?;
         let matches = pending
             .mac
@@ -995,12 +1042,12 @@ where
             .is_some_and(|mac| constant_time_eq(mac.as_bytes(), expected.as_bytes()));
         let current = matches && generation(&pending.number).await? == pending.generation;
         if reserved && current && cache::add(&consumed_key(id), 1, lifetime).await? {
-            self.release(n, &prefix).await?;
+            self.release(&n, &prefix).await?;
             forget_pending(id).await?;
             return Ok(true);
         }
-        if reserved {
-            self.lock_out(n).await?;
+        if spent {
+            self.lock_out(&n).await?;
         }
         if tries >= limits.tries_per_code {
             forget_pending(id).await?;
@@ -1010,15 +1057,21 @@ where
 
     /// Count one evaluation toward the number, prefix and global failure budgets before it is
     /// made, so parallel submits never get more evaluations than the budgets; `false` when one
-    /// is spent (or the number is locked), and then the code is not accepted.
-    async fn reserve(&self, number: &str, prefix: &str) -> laravel::Result<bool> {
+    /// is spent (or the number is locked), and then the code is not accepted. The second value
+    /// is `true` for the one evaluation that spent the number's budget.
+    async fn reserve(
+        &self,
+        number: &str,
+        prefix: &str,
+        plain_prefix: &str,
+    ) -> laravel::Result<(bool, bool)> {
         let limits = &self.limits;
         let now = now_seconds();
         if cache::get::<i64>(&lock_key(number))
             .await?
             .is_some_and(|until| until > now)
         {
-            return Ok(false);
+            return Ok((false, false));
         }
         let window = limits.number_window_seconds.seconds();
         let mine = cache::increment_or_add(&fails_key(number), 1, window).await?;
@@ -1031,7 +1084,7 @@ where
         let all = cache::increment_or_add("xk_otp:fails:all", 1, HOUR_SECONDS.seconds()).await?;
         if in_prefix == limits.prefix_failures + 1 {
             self.accounts
-                .on_event(PhoneEvent::PrefixFailuresSpent(prefix.to_owned()))
+                .on_event(PhoneEvent::PrefixFailuresSpent(plain_prefix.to_owned()))
                 .await;
         }
         if all == limits.global_failures + 1 {
@@ -1039,9 +1092,10 @@ where
                 .on_event(PhoneEvent::GlobalFailuresSpent)
                 .await;
         }
-        Ok(mine <= limits.number_failures
+        let ok = mine <= limits.number_failures
             && in_prefix <= limits.prefix_failures
-            && all <= limits.global_failures)
+            && all <= limits.global_failures;
+        Ok((ok, mine == limits.number_failures))
     }
 
     /// Give back the evaluation of a correct code (only failures count).
@@ -1052,21 +1106,16 @@ where
         Ok(())
     }
 
-    /// Every `number_failures`th failure of a number locks its codes, each lock twice as long
-    /// as the one before, up to `number_lock_max_seconds`; the escalation is forgotten a day
-    /// after the last failure.
+    /// A number whose failure budget was spent in a window is locked for that window, each
+    /// further lock twice as long, up to `number_lock_max_seconds`; the escalation is forgotten
+    /// a day after the last lock.
     async fn lock_out(&self, number: &str) -> laravel::Result<()> {
         let limits = &self.limits;
         let memory = DAY_SECONDS.seconds();
         let strikes =
             cache::increment_or_add(&format!("xk_otp:strikes:{number}"), 1, memory).await?;
         cache::touch(&format!("xk_otp:strikes:{number}"), memory).await?;
-        if strikes % limits.number_failures != 0 {
-            return Ok(());
-        }
-        let level = u32::try_from(strikes / limits.number_failures - 1)
-            .unwrap_or(u32::MAX)
-            .min(16);
+        let level = u32::try_from(strikes - 1).unwrap_or(u32::MAX).min(16);
         let seconds = limits
             .number_window_seconds
             .saturating_mul(1_i64 << level)
@@ -1109,22 +1158,33 @@ fn generation_key(number: &str) -> String {
     format!("xk_otp:generation:{number}")
 }
 
+/// Forget a pending request. Its try counter stays until it expires, so a submit that loaded
+/// the request before it was forgotten still counts on top of the earlier tries.
 async fn forget_pending(id: &str) -> laravel::Result<()> {
     cache::forget(&pending_key(id)).await?;
-    cache::forget(&tries_key(id)).await?;
     Ok(())
 }
 
+/// The cache key part of a number, prefix or client address: an HMAC under `APP_KEY`, so cache
+/// keys, stores and their logs never hold one.
+fn number_key(text: &str) -> laravel::Result<String> {
+    let mut key = keyed_hex(&app_key()?, &[b"xitekit-otp-key", text.as_bytes()]);
+    key.truncate(32);
+    Ok(key)
+}
+
 async fn generation(number: &PhoneNumber) -> laravel::Result<i64> {
-    Ok(cache::get::<i64>(&generation_key(number.as_str()))
-        .await?
-        .unwrap_or(0))
+    Ok(
+        cache::get::<i64>(&generation_key(&number_key(number.as_str())?))
+            .await?
+            .unwrap_or(0),
+    )
 }
 
 /// Void every outstanding code of `number` (a reset, a number change).
 async fn void_codes(number: &PhoneNumber) -> laravel::Result<()> {
     cache::increment_or_add(
-        &generation_key(number.as_str()),
+        &generation_key(&number_key(number.as_str())?),
         1,
         GENERATION_SECONDS.seconds(),
     )

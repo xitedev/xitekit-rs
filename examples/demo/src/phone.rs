@@ -20,6 +20,10 @@ use crate::users::{DemoUsers, User};
 
 /// The sign-in-by-code page.
 pub const SIGN_IN_PAGE: &str = "/login/code";
+/// The password sign-in by phone page.
+pub const LOGIN_PAGE: &str = "/login/phone";
+/// The password sign-in by phone endpoint (the email login keeps `auth::LOGIN`).
+pub const LOGIN_ENDPOINT: &str = "/_xk/auth/phone/login";
 /// The `auth.otp` code page.
 pub const CODE_PAGE: &str = "/login/code/enter";
 /// The phone sign-up page.
@@ -97,15 +101,22 @@ impl PhoneAccounts<User> for DemoPhoneAccounts {
         let users = users().await?;
         let hash = laravel::hash::make(password).await?;
         users.update_password(user, &hash).await?;
-        // A new remember token ends every remembered browser; the two-factor guard signs out
-        // sessions opened under the old password.
-        users.update_remember_token(user, "").await?;
+        // A new remember token ends every remembered browser; laravel-rust's session guard ends
+        // sessions opened under the old password hash.
+        users.update_remember_token(user, &new_token()?).await?;
         let flows = laravel::container::resolve::<crate::two_factor::Flows>().await?;
         flows.store().forget_devices(user).await
     }
 
     async fn change_number(&self, user: &User, to: &PhoneNumber) -> laravel::Result<bool> {
-        users().await?.change_phone(user, to.as_str()).await
+        let users = users().await?;
+        if !users.change_phone(user, to.as_str()).await? {
+            return Ok(false);
+        }
+        // Remembered browsers end. Other live sessions would need a per-user session version,
+        // which the demo's in-memory users do not keep; an application ends them here.
+        users.update_remember_token(user, &new_token()?).await?;
+        Ok(true)
     }
 
     fn actor_key(&self, user: &User) -> String {
@@ -118,6 +129,12 @@ impl PhoneAccounts<User> for DemoPhoneAccounts {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .push(event);
     }
+}
+
+fn new_token() -> laravel::Result<String> {
+    let mut bytes = [0u8; 30];
+    getrandom::fill(&mut bytes).map_err(|_| laravel::Error::msg("no random bytes"))?;
+    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 
 fn href(path: &str) -> LocalHref {
@@ -156,6 +173,36 @@ fn at(mut form: xitekit_core::Form, endpoint: &str) -> xitekit_core::Form {
 
 fn page(form: xitekit_core::Form) -> Response {
     render(Page::form(form)).into_response()
+}
+
+/// `GET /login/phone`.
+pub async fn show_login() -> laravel::Result<Response> {
+    let form = at(
+        auth::login_phone(current().await?.phone_input()).without_remember(),
+        LOGIN_ENDPOINT,
+    );
+    Ok(page(form))
+}
+
+/// `POST /_xk/auth/phone/login`: number and password (D109 item 2). Never sends a code; a
+/// failure is `auth.failed` under `phone` for every number.
+pub async fn login(auth: Auth<User>, mut request: Request) -> laravel::Result<Response> {
+    let values = xitekit_laravel_rust::phone::submitted_values(&mut request).await?;
+    let number = current().await?.number(&values)?;
+    let password = values.get("password").and_then(Value::as_str).unwrap_or("");
+    let Some(user) = users()
+        .await?
+        .check_by_phone(number.as_str(), password)
+        .await?
+    else {
+        return Err(xitekit_laravel_rust::invalid(
+            &xitekit_core::validation_error(auth::PHONE, crate::pages::LOGIN_FAILED),
+        ));
+    };
+    let flows = laravel::container::resolve::<crate::two_factor::Flows>().await?;
+    flows
+        .sign_in(&request, &auth, &user, false, "/dashboard")
+        .await
 }
 
 /// `GET /login/code`.
@@ -292,7 +339,15 @@ pub async fn confirm(
         .await?
         .confirm_change(&mut request, &user, current_number(&user).as_ref())
         .await?;
+    let message = "Phone number changed.";
+    if xitekit_laravel_rust::Client::of(&request) == xitekit_laravel_rust::Client::Json {
+        let to = href("/profile");
+        return Ok(
+            laravel::http::Json(auth::AuthResponse::redirect(to).message(message)).into_response(),
+        );
+    }
     Ok(Redirect::to("/profile")
-        .with(TOAST, toast(ToastType::Success, "Phone number changed."))
+        .status(laravel::http::StatusCode::SEE_OTHER)
+        .with(TOAST, toast(ToastType::Success, message))
         .into_response())
 }

@@ -4,6 +4,7 @@
 
 use laravel::Application;
 use laravel::testing::{MakesHttpRequests, TestRequest, TestResponse};
+use laravel::time::ToSpan;
 use serde_json::{Value, json};
 use xitekit_core::auth;
 use xitekit_laravel_rust::phone::{OTP_INVALID, OTP_SENT, PASSWORD_RESET};
@@ -509,4 +510,110 @@ async fn an_inertia_visit_goes_to_the_code_page_with_one_toast() {
     assert_eq!(answer.headers()["location"], CODE_PAGE);
     let page = browser.send(inertia_visit(app.get(CODE_PAGE), "")).await;
     assert_eq!(page.json()["props"]["errors"]["code"], OTP_INVALID);
+}
+
+#[tokio::test]
+async fn pending_requests_live_alike_for_known_and_unknown_numbers() {
+    let app = demo();
+    let mut known = Browser::default();
+    let mut unknown = Browser::default();
+    for (browser, number) in [(&mut known, VIEWER), (&mut unknown, UNKNOWN)] {
+        post(
+            &app,
+            browser,
+            auth::LOGIN_CODE,
+            json!({"phone": phone(number)}),
+        )
+        .await;
+        for _ in 0..2 {
+            post(&app, browser, auth::OTP, json!({"code": "999999"})).await;
+        }
+    }
+    app.travel(61.seconds());
+    for (browser, number) in [(&mut known, VIEWER), (&mut unknown, UNKNOWN)] {
+        post(
+            &app,
+            browser,
+            auth::LOGIN_CODE,
+            json!({"phone": phone(number)}),
+        )
+        .await;
+        // Fresh tries after the re-request, in both sessions.
+        for _ in 0..2 {
+            post(&app, browser, auth::OTP, json!({"code": "999999"})).await;
+        }
+    }
+    app.travel(9.minutes());
+    let a = known
+        .send(inertia_visit(app.get(CODE_PAGE), ""))
+        .await
+        .status();
+    let b = unknown
+        .send(inertia_visit(app.get(CODE_PAGE), ""))
+        .await
+        .status();
+    assert_eq!((a.as_u16(), b.as_u16()), (200, 200));
+    app.travel(2.minutes());
+    let a = known
+        .send(inertia_visit(app.get(CODE_PAGE), ""))
+        .await
+        .status();
+    let b = unknown
+        .send(inertia_visit(app.get(CODE_PAGE), ""))
+        .await
+        .status();
+    assert_eq!((a.as_u16(), b.as_u16()), (303, 303));
+}
+
+#[tokio::test]
+async fn errors_and_code_pages_are_not_stored() {
+    let app = crate::app_with(Some(crate::DemoOptions {
+        security_headers: false,
+        ..crate::DemoOptions::default()
+    }))
+    .for_testing(env!("CARGO_MANIFEST_DIR"))
+    .with_envs([("APP_DEBUG", "false")])
+    .create();
+    let mut browser = Browser::default();
+    let (status, _, cache) = post(&app, &mut browser, auth::OTP, json!({"code": "1"})).await;
+    assert_eq!((status, cache.as_deref()), (422, Some("no-store")));
+    let (status, _, cache) = post(
+        &app,
+        &mut browser,
+        auth::LOGIN_CODE,
+        json!({"phone": {"number": "1", "country": "UA"}}),
+    )
+    .await;
+    assert_eq!((status, cache.as_deref()), (422, Some("no-store")));
+    let page = browser.send(inertia_visit(app.get(SIGN_IN_PAGE), "")).await;
+    page.assert_ok().assert_header("cache-control", "no-store");
+}
+
+#[tokio::test]
+async fn password_sign_in_by_phone_fails_alike_and_sends_no_code() {
+    let app = demo();
+    let failed = |body: &Value| body["errors"]["phone"] == json!([crate::pages::LOGIN_FAILED]);
+    for (number, password) in [(VIEWER, "wrong-password"), (UNKNOWN, DEMO_PASSWORD)] {
+        let mut browser = Browser::default();
+        let (status, body, _) = post(
+            &app,
+            &mut browser,
+            crate::phone::LOGIN_ENDPOINT,
+            json!({"phone": phone(number), "password": password}),
+        )
+        .await;
+        assert_eq!(status, 422);
+        assert!(failed(&body), "{body}");
+    }
+    let mut browser = Browser::default();
+    let (status, body, _) = post(
+        &app,
+        &mut browser,
+        crate::phone::LOGIN_ENDPOINT,
+        json!({"phone": phone(VIEWER), "password": DEMO_PASSWORD}),
+    )
+    .await;
+    assert_eq!((status, body), (200, json!({"redirect": "/dashboard"})));
+    assert!(signed_in(&app, &mut browser).await);
+    assert!(sent(&app).await.is_empty());
 }
