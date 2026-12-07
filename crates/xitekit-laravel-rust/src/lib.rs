@@ -96,6 +96,7 @@ mod locked;
 pub mod options;
 mod palette;
 mod parent;
+pub mod phone;
 mod protocol;
 mod realtime;
 mod remember;

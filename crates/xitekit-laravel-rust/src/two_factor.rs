@@ -307,7 +307,7 @@ fn hmac_bytes<M: Mac + KeyInit>(key: &[u8], message: &[u8]) -> Vec<u8> {
     mac.finalize().into_bytes().to_vec()
 }
 
-fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+pub(crate) fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
@@ -492,11 +492,11 @@ impl DeviceTokenHash {
     }
 }
 
-fn hex(bytes: &[u8]) -> String {
+pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-fn keyed_hex(key: &[u8], parts: &[&[u8]]) -> String {
+pub(crate) fn keyed_hex(key: &[u8], parts: &[&[u8]]) -> String {
     let mut mac = <Hmac<Sha256> as KeyInit>::new_from_slice(key).expect("any key length");
     for part in parts {
         mac.update(&u32::try_from(part.len()).unwrap_or(u32::MAX).to_be_bytes());
@@ -510,11 +510,11 @@ fn encrypter() -> laravel::Result<laravel::crypt::Encrypter> {
         .map_err(|error| laravel::Error::msg(format!("two-factor needs APP_KEY: {error}")))
 }
 
-fn app_key() -> laravel::Result<Vec<u8>> {
+pub(crate) fn app_key() -> laravel::Result<Vec<u8>> {
     Ok(encrypter()?.key().to_vec())
 }
 
-fn random_token() -> laravel::Result<String> {
+pub(crate) fn random_token() -> laravel::Result<String> {
     let mut bytes = [0u8; 32];
     getrandom::fill(&mut bytes).map_err(|_| laravel::Error::msg("no random bytes"))?;
     Ok(hex(&bytes))
@@ -529,7 +529,7 @@ pub fn actor_key<U: Authenticatable>(user: &U) -> laravel::Result<String> {
     Ok(serde_json::to_string(&user.auth_id())?)
 }
 
-fn now_seconds() -> i64 {
+pub(crate) fn now_seconds() -> i64 {
     laravel::now().timestamp().as_second()
 }
 
@@ -1910,7 +1910,7 @@ fn locked(request: &Request, seconds: u64) -> Refusal {
     Refusal::Answer(no_store(crate::too_many_attempts(seconds)))
 }
 
-async fn read_values(request: &mut Request) -> laravel::Result<Map<String, Value>> {
+pub(crate) async fn read_values(request: &mut Request) -> laravel::Result<Map<String, Value>> {
     request.load_input().await?;
     let body = request
         .content()
@@ -1925,7 +1925,7 @@ async fn read_values(request: &mut Request) -> laravel::Result<Map<String, Value
     })
 }
 
-fn text(values: &Map<String, Value>, name: &str) -> String {
+pub(crate) fn text(values: &Map<String, Value>, name: &str) -> String {
     values
         .get(name)
         .and_then(Value::as_str)
@@ -1949,7 +1949,7 @@ fn json_answer(answer: &TwoFactorResponse) -> Response {
     }
 }
 
-fn no_store(response: Response) -> Response {
+pub(crate) fn no_store(response: Response) -> Response {
     response.with_header("cache-control", "no-store")
 }
 
