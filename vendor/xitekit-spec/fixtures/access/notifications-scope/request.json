@@ -1,0 +1,49 @@
+{
+  "steps": [
+    {
+      "id": "list",
+      "method": "GET",
+      "url": "/_xk/notifications"
+    },
+    {
+      "id": "read-n1",
+      "method": "POST",
+      "url": "/_xk/notifications/n1/read"
+    },
+    {
+      "id": "read-n2",
+      "method": "POST",
+      "url": "/_xk/notifications/n2/read"
+    },
+    {
+      "id": "read-n3",
+      "method": "POST",
+      "url": "/_xk/notifications/n3/read"
+    },
+    {
+      "id": "read-n5",
+      "method": "POST",
+      "url": "/_xk/notifications/n5/read"
+    },
+    {
+      "id": "read-unknown",
+      "method": "POST",
+      "url": "/_xk/notifications/n9/read"
+    },
+    {
+      "id": "list-after-read",
+      "method": "GET",
+      "url": "/_xk/notifications"
+    },
+    {
+      "id": "read-all",
+      "method": "POST",
+      "url": "/_xk/notifications/read-all"
+    },
+    {
+      "id": "list-after-read-all",
+      "method": "GET",
+      "url": "/_xk/notifications"
+    }
+  ]
+}

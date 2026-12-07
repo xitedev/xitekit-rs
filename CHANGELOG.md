@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Added: spec 0.6.0-alpha.25, D104 SEC-1 notifications-scope case (XIT-208, RS-33)
+
+- Repinned to spec `0.6.0-alpha.25` (`241e70b`); `SPEC_VERSION` follows.
+- `notifications_answer(&page)`: the inbox answer with `Cache-Control: no-store` (D75 item 4).
+- `testing::cases`: `ResourceCase::notifications` (`CaseNotifications`, `CaseBadge`,
+  `CaseBadgeWhere`); the runner checks an expected file's `effects.db` after the replay through
+  the new `ResourceCaseBackend::table_rows`.
+- The demo's test adapter serves the inbox (list, read, read-all) and badges counted in the
+  case scope, limited with `for_menu`, and passes `access/notifications-scope`; broken
+  adapters (every inbox, badges outside the scope, badges the menu lacks, read-all of other
+  inboxes) fail it, and another actor's id answers the same bytes as an unknown one.
+
 ### Added: spec 0.6.0-alpha.24, D103 SEC-1 resolve-scope case (XIT-208, RS-33)
 
 - Repinned to spec `0.6.0-alpha.24` (`f6ff50d`); `SPEC_VERSION` follows.

@@ -1,0 +1,60 @@
+{
+  "$v": 1,
+  "actors": [
+    "admin",
+    "manager"
+  ],
+  "clock": "2026-12-04T12:00:00Z",
+  "contract": [
+    "6a.1",
+    "8.9"
+  ],
+  "description": "Each actor gets only its own notifications, newest first, and can mark only its own read: another actor's id and an unknown id both answer 404, and read-all leaves other actors' rows unread (effects list every row's read_at). Menu badges count items inside the actor's scope (the admin bypasses it; a zero count is null) and never name an entry the actor may not see: the manager never gets internal-review.",
+  "id": "access/notifications-scope",
+  "kind": "scenario",
+  "leaks": [
+    {
+      "actors": [
+        "admin"
+      ],
+      "reason": "another actor's notifications",
+      "values": [
+        "Item assigned",
+        "Alpha Widget was assigned to you.",
+        "/items/1",
+        "Weekly digest",
+        "Payroll approved",
+        "Salary run 2026-11 approved.",
+        "/payroll/11"
+      ]
+    },
+    {
+      "actors": [
+        "manager"
+      ],
+      "reason": "another actor's notifications",
+      "values": [
+        "Export ready",
+        "Your items export is ready.",
+        "/exports/7",
+        "Audit finished",
+        "Import failed",
+        "/imports/3",
+        "Payroll approved",
+        "Salary run 2026-11 approved.",
+        "/payroll/11"
+      ]
+    },
+    {
+      "actors": [
+        "manager"
+      ],
+      "reason": "menu entry the actor may not see",
+      "values": [
+        "internal-review"
+      ]
+    }
+  ],
+  "subject": "notifications",
+  "title": "Notifications and menu badges come only from the actor's own rows and scope"
+}

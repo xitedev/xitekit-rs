@@ -1097,6 +1097,27 @@ pub fn generate_answer(
     Ok(no_store((StatusCode::OK, Json(answer)).into_response()))
 }
 
+/// The answer of `GET /_xk/notifications` (§8.9, D75, D104): `page` as JSON with
+/// `Cache-Control: no-store` (D75 item 4), so no cache keeps one actor's inbox or badges.
+///
+/// Build `page` from the actor's own notifications only (filter by owner in the query; a read
+/// call for another actor's id answers the same `404` as an unknown one), and its badges from
+/// counts inside the actor's scope, limited with
+/// [`NotificationsPage::for_menu`](xitekit_core::NotificationsPage::for_menu).
+///
+/// # Errors
+///
+/// `500` when `page` does not serialize (badges not limited to the menu, a broken entry).
+pub fn notifications_answer(page: &xitekit_core::NotificationsPage) -> laravel::Result<Response> {
+    let body = serde_json::to_value(page).map_err(|_| laravel::abort_with(500, "Server Error"))?;
+    let mut response = (StatusCode::OK, Json(body)).into_response();
+    response.headers_mut().insert(
+        laravel::http::header::CACHE_CONTROL,
+        laravel::http::HeaderValue::from_static("no-store"),
+    );
+    Ok(response)
+}
+
 pub(crate) fn no_store(mut response: Response) -> Response {
     response.headers_mut().insert(
         laravel::http::header::CACHE_CONTROL,

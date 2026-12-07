@@ -5,8 +5,8 @@ Rust backend for xitekit: table and form builder for Laravel for Rust and Inerti
 Status: pre-alpha. The crates are not stable and are not published (`publish = false`); use them
 as git dependencies pinned to a commit.
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.6.0-alpha.24`, pinned in
-  [`spec.lock`](spec.lock) to commit `f6ff50d` on the spec's `main` (decisions D35–D103).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.6.0-alpha.25`, pinned in
+  [`spec.lock`](spec.lock) to commit `241e70b` on the spec's `main` (decisions D35–D104).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -1516,7 +1516,9 @@ through `TwoFactorStore::enable`.
   validation (`access/validate-scope`, D102) through `validate_request` with a `Scope` over the
   same rows, and resolve (`access/resolve-scope`, D103) through `resolve_request`; deliberately
   broken adapters (no scope, no `see` gate, no mask, the ability before the scope, resolving an
-  unwritable change, no visibility) must fail the cases.
+  unwritable change, no visibility) must fail the cases. The inbox case
+  (`access/notifications-scope`, D104) also checks `effects.db` through
+  `ResourceCaseBackend::table_rows`; the adapter answers with `notifications_answer` (`no-store`).
 
 ### App chrome, palette search and generators (D79–D90)
 

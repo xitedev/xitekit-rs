@@ -1,0 +1,67 @@
+{
+  "$v": 1,
+  "notifications": {
+    "badges": [
+      {
+        "id": "items-draft",
+        "see": "items.view",
+        "where": [
+          {
+            "column": "status",
+            "in": [
+              "draft"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "items-archived",
+        "see": "items.view",
+        "where": [
+          {
+            "column": "status",
+            "in": [
+              "archived"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "internal-review",
+        "see": "items.internal.view",
+        "where": [
+          {
+            "column": "status",
+            "in": [
+              "published"
+            ]
+          }
+        ]
+      }
+    ],
+    "createdAt": "created_at",
+    "key": "id",
+    "message": "message",
+    "owner": "user_id",
+    "readAt": "read_at",
+    "table": "notifications",
+    "title": "title",
+    "url": "url"
+  },
+  "resource": {
+    "key": "id",
+    "label": "name",
+    "name": "items",
+    "table": "items",
+    "updatedAt": "updated_at"
+  },
+  "scope": {
+    "bypass": "items.view_any",
+    "where": [
+      {
+        "actor": "team_id",
+        "column": "team_id"
+      }
+    ]
+  }
+}

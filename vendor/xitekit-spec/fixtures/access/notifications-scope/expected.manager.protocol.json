@@ -1,0 +1,163 @@
+{
+  "effects": {
+    "db": {
+      "notifications": [
+        {
+          "id": "n1",
+          "read_at": null
+        },
+        {
+          "id": "n2",
+          "read_at": "2026-12-03T09:00:00Z"
+        },
+        {
+          "id": "n3",
+          "read_at": "2026-12-04T12:00:00Z"
+        },
+        {
+          "id": "n4",
+          "read_at": "2026-12-04T12:00:00Z"
+        },
+        {
+          "id": "n5",
+          "read_at": null
+        },
+        {
+          "id": "n6",
+          "read_at": null
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "body": {
+        "hasMore": false,
+        "items": [
+          {
+            "createdAt": "2026-12-04T11:00:00Z",
+            "id": "n4",
+            "read": false,
+            "title": "Weekly digest",
+            "url": null
+          },
+          {
+            "createdAt": "2026-12-04T11:00:00Z",
+            "id": "n3",
+            "message": "Alpha Widget was assigned to you.",
+            "read": false,
+            "title": "Item assigned",
+            "url": "/items/1"
+          }
+        ],
+        "menuBadges": {
+          "items-archived": null,
+          "items-draft": {
+            "text": "1"
+          }
+        },
+        "unreadCount": 2
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "list",
+      "schema": "notifications.schema.json",
+      "status": 200
+    },
+    {
+      "id": "read-n1",
+      "status": 404
+    },
+    {
+      "id": "read-n2",
+      "status": 404
+    },
+    {
+      "id": "read-n3",
+      "status": 204
+    },
+    {
+      "id": "read-n5",
+      "status": 404
+    },
+    {
+      "id": "read-unknown",
+      "status": 404
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": [
+          {
+            "createdAt": "2026-12-04T11:00:00Z",
+            "id": "n4",
+            "read": false,
+            "title": "Weekly digest",
+            "url": null
+          },
+          {
+            "createdAt": "2026-12-04T11:00:00Z",
+            "id": "n3",
+            "message": "Alpha Widget was assigned to you.",
+            "read": true,
+            "title": "Item assigned",
+            "url": "/items/1"
+          }
+        ],
+        "menuBadges": {
+          "items-archived": null,
+          "items-draft": {
+            "text": "1"
+          }
+        },
+        "unreadCount": 1
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "list-after-read",
+      "schema": "notifications.schema.json",
+      "status": 200
+    },
+    {
+      "id": "read-all",
+      "status": 204
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": [
+          {
+            "createdAt": "2026-12-04T11:00:00Z",
+            "id": "n4",
+            "read": true,
+            "title": "Weekly digest",
+            "url": null
+          },
+          {
+            "createdAt": "2026-12-04T11:00:00Z",
+            "id": "n3",
+            "message": "Alpha Widget was assigned to you.",
+            "read": true,
+            "title": "Item assigned",
+            "url": "/items/1"
+          }
+        ],
+        "menuBadges": {
+          "items-archived": null,
+          "items-draft": {
+            "text": "1"
+          }
+        },
+        "unreadCount": 0
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "list-after-read-all",
+      "schema": "notifications.schema.json",
+      "status": 200
+    }
+  ]
+}

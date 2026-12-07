@@ -1008,6 +1008,61 @@ pub struct CaseScope {
     pub conditions: Vec<CaseScopeWhere>,
 }
 
+/// The inbox of a `notifications` case (D104, `case-input.schema.json#/$defs/notifications`):
+/// the table and its columns, and the menu badges counted over the case resource.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
+pub struct CaseNotifications {
+    /// The table.
+    pub table: String,
+    /// The key column.
+    pub key: String,
+    /// The column holding the owner's actor `id`.
+    pub owner: String,
+    /// The title column.
+    pub title: String,
+    /// The message column.
+    pub message: String,
+    /// The URL column.
+    pub url: String,
+    /// The read-at column (`NULL` when unread).
+    pub read_at: String,
+    /// The created-at column.
+    pub created_at: String,
+    /// The menu badges.
+    #[serde(default)]
+    pub badges: Vec<CaseBadge>,
+}
+
+/// A menu badge of a `notifications` case (D104): for an actor holding `see`, the number of
+/// rows of the case resource inside the actor's scope that meet every condition (`0` is no
+/// badge).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct CaseBadge {
+    /// The menu entry id.
+    pub id: String,
+    /// The ability that puts the entry in the actor's menu.
+    pub see: String,
+    /// The conditions, all of them.
+    #[serde(rename = "where", default)]
+    pub conditions: Vec<CaseBadgeWhere>,
+}
+
+/// One condition of a badge: the row's `column` is one of `values`.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct CaseBadgeWhere {
+    /// The row column.
+    pub column: String,
+    /// The accepted values.
+    #[serde(rename = "in")]
+    pub values: Vec<Value>,
+}
+
 /// A loaded resource case (a SEC-1 access case that is not about sign-in: options, forms,
 /// tables), replayed by [`run_resource_case`].
 #[derive(Debug, Clone)]
@@ -1033,6 +1088,8 @@ pub struct ResourceCase {
     pub seed: String,
     /// `request.json` `steps`.
     pub steps: Vec<Value>,
+    /// The inbox of a `notifications` case (D104).
+    pub notifications: Option<CaseNotifications>,
 }
 
 impl ResourceCase {
@@ -1076,6 +1133,11 @@ impl ResourceCase {
             .map(|scope| serde_json::from_value(scope.clone()))
             .transpose()
             .unwrap_or_else(|error| panic!("{id}: input.json scope: {error}"));
+        let notifications = input
+            .get("notifications")
+            .map(|notifications| serde_json::from_value(notifications.clone()))
+            .transpose()
+            .unwrap_or_else(|error| panic!("{id}: input.json notifications: {error}"));
         let seed = std::fs::read_to_string(dir.join("seed.sql"))
             .unwrap_or_else(|error| panic!("{id}: seed.sql: {error}"));
         let steps = read(&dir.join("request.json"))["steps"]
@@ -1100,6 +1162,7 @@ impl ResourceCase {
             scope,
             seed,
             steps,
+            notifications,
         }
     }
 
@@ -1162,6 +1225,20 @@ pub trait ResourceCaseBackend {
     fn origin(&self) -> Option<&str> {
         None
     }
+
+    /// The rows of `table` with exactly `columns`, each a JSON object (text, integer, real or
+    /// `null`), for a case whose expected files list `effects.db` (D104). The default panics:
+    /// a backend that runs such a case reads its own database.
+    fn table_rows(
+        &self,
+        app: &Application,
+        table: &str,
+        columns: &[String],
+    ) -> impl Future<Output = Vec<Value>> {
+        let _ = (app, columns);
+        let table = table.to_owned();
+        async move { panic!("the backend reads no effects (table `{table}`)") }
+    }
 }
 
 /// Replay the resource case in `dir` (D101 `access/options-scope` and later SEC-1 cases)
@@ -1197,15 +1274,64 @@ pub async fn run_resource_case(backend: &impl ResourceCaseBackend, dir: impl AsR
             expected: &expected,
             clock,
         };
+        let mut found = replay.run(&app, actor, jar).await;
+        found.extend(effects_problems(backend, &app, &case, &actor.name_in_case).await);
         problems.extend(
-            replay
-                .run(&app, actor, jar)
-                .await
+            found
                 .into_iter()
                 .map(|problem| format!("{}: {problem}", actor.name_in_case)),
         );
     }
     assert!(problems.is_empty(), "{}:\n{}", case.id, problems.join("\n"));
+}
+
+/// How the database after the replay differs from `effects.db` of the actor's expected file
+/// (D104): each listed table holds exactly the listed rows, with the listed columns, in any
+/// order.
+async fn effects_problems(
+    backend: &impl ResourceCaseBackend,
+    app: &Application,
+    case: &ResourceCase,
+    actor: &str,
+) -> Vec<String> {
+    let expected = read(&case.dir.join(format!("expected.{actor}.protocol.json")));
+    let Some(effects) = expected.get("effects") else {
+        return Vec::new();
+    };
+    let tables = effects["db"]
+        .as_object()
+        .unwrap_or_else(|| panic!("{}: effects without db", case.id));
+    assert!(
+        effects
+            .as_object()
+            .is_some_and(|effects| effects.len() == 1),
+        "{}: the runner supports only effects.db",
+        case.id
+    );
+    let mut problems = Vec::new();
+    for (table, rows) in tables {
+        let mut want: Vec<Value> = rows
+            .as_array()
+            .unwrap_or_else(|| panic!("{}: effects.db.{table} is not a list", case.id))
+            .clone();
+        let columns: Vec<String> = want
+            .first()
+            .and_then(Value::as_object)
+            .map(|row| row.keys().cloned().collect())
+            .unwrap_or_default();
+        let mut got = backend.table_rows(app, table, &columns).await;
+        let order = |rows: &mut Vec<Value>| rows.sort_by_key(Value::to_string);
+        order(&mut want);
+        order(&mut got);
+        if got != want {
+            problems.push(format!(
+                "effects: {table} {}, expected {}",
+                Value::from(got),
+                Value::from(want)
+            ));
+        }
+    }
+    problems
 }
 
 #[cfg(test)]
