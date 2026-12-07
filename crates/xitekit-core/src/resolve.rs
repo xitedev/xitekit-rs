@@ -138,6 +138,8 @@ impl ResolveRequest {
             } else {
                 stored.get(&field.name).cloned()
             };
+            // D121: rules read only the children the actor is sent.
+            let value = value.and_then(|value| crate::nested::visible_value(field, &value));
             if let Some(value) = value {
                 values.insert(field.name.clone(), value);
             }
@@ -377,7 +379,7 @@ impl ResolveResponse {
     ) -> Self {
         let changed: Vec<&str> = changed.into_iter().collect();
         let field = |name: &str| form.fields.iter().find(|field| field.name == name);
-        let hidden = crate::field::HiddenFields::of(&form.fields);
+        let hidden = crate::field::HiddenFields::of_form(&form.fields);
         let invisible: Vec<&str> = form
             .fields
             .iter()
@@ -389,8 +391,10 @@ impl ResolveResponse {
                 .fields
                 .iter()
                 .filter(|field| changed.contains(&field.name.as_str()) && field.is_visible())
+                // D121, D122: a group or repeater as the form sends it to this actor.
+                .filter_map(|field| crate::nested::settle(field).ok().flatten())
                 .map(|field| {
-                    let mut field = hidden.strip(field);
+                    let mut field = hidden.strip(&field);
                     // D73: a `fillFrom` source hidden by displayIf is not sent, as in the form.
                     crate::field::drop_fill_sources(&mut field, |source| {
                         invisible.contains(&source)
@@ -405,6 +409,7 @@ impl ResolveResponse {
                     // D114 item 2: a non-geographic number the field does not accept goes out
                     // as `null`.
                     let value = field.sendable_phone_value(value);
+                    let value = crate::nested::visible_value(field, &value)?;
                     Some((name, value))
                 })
                 .collect(),
@@ -415,7 +420,8 @@ impl ResolveResponse {
 /// Whether the actor may see the field's value at all (D94 items 3 and 4): sent, and not
 /// `masked`, `sensitive` or a password input.
 pub(crate) fn seen(field: &Field) -> bool {
-    field.is_visible()
+    crate::nested::sent_at_all(field)
+        && field.is_visible()
         && field.masked != Some(true)
         && field.sensitive != Some(true)
         && field.input_type != Some(InputType::Password)
@@ -423,7 +429,10 @@ pub(crate) fn seen(field: &Field) -> bool {
 
 /// Whether the actor may change the field's value: seen, not `readonly` or `disabled`.
 pub(crate) fn editable(field: &Field) -> bool {
-    seen(field) && field.readonly != Some(true) && field.disabled != Some(true)
+    seen(field)
+        && field.readonly != Some(true)
+        && field.disabled != Some(true)
+        && crate::nested::editable_as_sent(field)
 }
 
 fn merged(field: &Field, sent: Option<&Value>, stored: Option<&Value>) -> Option<Value> {
@@ -437,6 +446,9 @@ fn merged(field: &Field, sent: Option<&Value>, stored: Option<&Value>) -> Option
                 merged.insert(locale.clone(), value.clone());
             }
             Some(Value::Object(merged))
+        }
+        (Some(sent), stored, _) if field.is_nested() => {
+            Some(crate::nested::saved_value(field, sent, stored))
         }
         (Some(sent), _, _) => Some(sent.clone()),
         (None, stored, _) => stored.cloned(),

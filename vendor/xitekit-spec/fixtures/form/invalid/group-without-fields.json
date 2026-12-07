@@ -1,0 +1,86 @@
+{
+  "$v": 1,
+  "can": {
+    "save": true
+  },
+  "endpoint": "/_xk/form/admin.orders.create",
+  "fields": [
+    {
+      "label": "Customer",
+      "name": "customer",
+      "required": true,
+      "type": "text"
+    },
+    {
+      "fields": [],
+      "label": "Address",
+      "name": "address",
+      "type": "group"
+    },
+    {
+      "addLabel": "Add line",
+      "fields": [
+        {
+          "label": "SKU",
+          "name": "sku",
+          "required": true,
+          "type": "text"
+        },
+        {
+          "inputType": "number",
+          "label": "Qty",
+          "name": "qty",
+          "type": "text"
+        },
+        {
+          "currency": "USD",
+          "label": "Price",
+          "name": "price",
+          "type": "money"
+        }
+      ],
+      "label": "Lines",
+      "max": 20,
+      "min": 1,
+      "name": "lines",
+      "sortable": true,
+      "type": "repeater"
+    }
+  ],
+  "id": "admin.orders.create",
+  "kind": "form",
+  "mode": "page",
+  "page": {
+    "back": null,
+    "breadcrumbs": [
+      {
+        "href": "/",
+        "title": "Home"
+      },
+      {
+        "title": "New order"
+      }
+    ]
+  },
+  "submit": {
+    "label": "Save",
+    "method": "post"
+  },
+  "title": "Contact",
+  "values": {
+    "address": {
+      "city": "Springfield",
+      "street": "1 Main St"
+    },
+    "lines": [
+      {
+        "price": {
+          "amount": "9.90",
+          "currency": "USD"
+        },
+        "qty": 2,
+        "sku": "A-1"
+      }
+    ]
+  }
+}

@@ -25,6 +25,27 @@ use xitekit_core as xk;
 /// the ISO 4217 minor unit, the computed update target of a form (D25), and the dashboard and
 /// SearchSpec rules of a Xitekit page's `schema`.
 const SCHEMA_CANNOT_REJECT: &[&str] = &[
+    // D121–D123: nested-field rules, depth, nested values and wizard steps are `check:schema`
+    // rules.
+    "form/invalid/nested-child-depends-on.json",
+    "form/invalid/nested-child-one-time-code.json",
+    "form/invalid/nested-depth-4.json",
+    "form/invalid/nested-duplicate-name.json",
+    "form/invalid/nested-file.json",
+    "form/invalid/nested-generator.json",
+    "form/invalid/nested-hidden-input.json",
+    "form/invalid/nested-password.json",
+    "form/invalid/nested-repeater-in-repeater.json",
+    "form/invalid/repeater-invisible-child.json",
+    "form/invalid/repeater-min-over-max.json",
+    "form/invalid/repeater-readonly-child.json",
+    "form/invalid/values-group-not-object.json",
+    "form/invalid/values-repeater-too-many-rows.json",
+    "form/invalid/values-unknown-nested-key.json",
+    "form/invalid/wizard-duplicate-id.json",
+    "form/invalid/wizard-field-missing.json",
+    "form/invalid/wizard-field-twice.json",
+    "form/invalid/wizard-unknown-field.json",
     // D120 item 3: entries per row, one shape per name, key order and no applied name in
     // meta.ignored are `check:schema` rules.
     "table-data/invalid/included-also-ignored.json",

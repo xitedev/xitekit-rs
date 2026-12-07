@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.8/schema/form.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.9/schema/form.schema.json",
   "title": "Form",
   "description": "Form schema (§4, §8.6, §8.15). `model` is optional: without it the form creates or submits a standalone payload (auth, profile, filters). Auth and profile pages are ordinary `kind: \"form\"` forms with an optional `preset` (`auth.*`, `profile.*`); there is no separate auth kind. Values for fields the schema does not contain are ignored on fill and save (allowlist, §6a.6).",
   "type": "object",
@@ -246,6 +246,15 @@
         "i18n": {
           "type": "string",
           "pattern": "^[a-z][a-z0-9_-]*$"
+        },
+        "steps": {
+          "description": "D123: wizard steps, in order. Each step lists top-level field names; together they name every top-level field exactly once. The renderer keeps all values in memory (no server state), checks a step before moving on (client rules, D84, and the live `validate` call of D70 per field when it uses live validation) and saves all values with one submit; after a 422 it opens the first step with an error. Not on `auth.*` and `profile.*` presets.",
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 10,
+          "items": {
+            "$ref": "#/$defs/step"
+          }
         }
       }
     },
@@ -745,6 +754,53 @@
           }
         }
       }
+    },
+    "step": {
+      "title": "FormStep",
+      "type": "object",
+      "required": [
+        "id",
+        "title",
+        "fields"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "common.schema.json#/$defs/identifier"
+        },
+        "title": {
+          "allOf": [
+            {
+              "$ref": "common.schema.json#/$defs/plainText"
+            },
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          ]
+        },
+        "description": {
+          "allOf": [
+            {
+              "$ref": "common.schema.json#/$defs/plainText"
+            },
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            }
+          ]
+        },
+        "fields": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "common.schema.json#/$defs/name"
+          }
+        }
+      },
+      "additionalProperties": false
     }
   }
 }

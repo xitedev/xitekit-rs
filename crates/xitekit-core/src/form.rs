@@ -317,6 +317,89 @@ pub struct Form {
     /// D76: the actor's two-factor state, only on (and always on) a `profile.twofactor` form.
     #[serde(default)]
     pub two_factor: Option<crate::auth::TwoFactorState>,
+    /// D123: wizard steps ([`Form::step`]), in order.
+    #[serde(default)]
+    pub steps: Option<Vec<FormStep>>,
+}
+
+/// Most steps of a wizard form (D123).
+pub const MAX_FORM_STEPS: usize = 10;
+
+/// One step of a wizard form (`form.schema.json#/$defs/step`, D123): an identifier, a title
+/// (1 to 100 characters), an optional description (1 to 300) and the top-level fields it shows.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
+pub struct FormStep {
+    /// Identifier.
+    pub id: String,
+    /// Title.
+    pub title: String,
+    /// Description.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// Names of top-level fields, in order.
+    pub fields: Vec<String>,
+}
+
+impl FormStep {
+    /// Step `id` titled `title`, showing `fields`.
+    pub fn new(
+        id: impl Into<String>,
+        title: impl Into<String>,
+        fields: impl IntoIterator<Item = impl Into<String>>,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            title: title.into(),
+            description: None,
+            fields: fields.into_iter().map(Into::into).collect(),
+        }
+    }
+
+    /// Description.
+    #[must_use]
+    pub fn description(mut self, description: impl Into<String>) -> Self {
+        self.description = Some(description.into());
+        self
+    }
+
+    fn problem(&self) -> Option<String> {
+        let chars = |text: &str| text.chars().count();
+        if !crate::common::is_identifier(&self.id) {
+            return Some(format!(
+                "step id `{}` is not an identifier",
+                self.id.escape_debug()
+            ));
+        }
+        if !(1..=100).contains(&chars(&self.title)) {
+            return Some(format!(
+                "step `{}`: the title has 1 to 100 characters",
+                self.id
+            ));
+        }
+        if self
+            .description
+            .as_deref()
+            .is_some_and(|text| !(1..=300).contains(&chars(text)))
+        {
+            return Some(format!(
+                "step `{}`: the description has 1 to 300 characters",
+                self.id
+            ));
+        }
+        if self.fields.is_empty() {
+            return Some(format!("step `{}` lists no field", self.id));
+        }
+        if let Some(name) = self.fields.iter().find(|name| !crate::is_name(name)) {
+            return Some(format!(
+                "step `{}`: `{}` is not a field name",
+                self.id,
+                name.escape_debug()
+            ));
+        }
+        None
+    }
 }
 
 impl Form {
@@ -343,7 +426,19 @@ impl Form {
             i18n: None,
             links: None,
             two_factor: None,
+            steps: None,
         }
+    }
+
+    /// D123: add a wizard step. Steps (2 to 10) together name every top-level field exactly
+    /// once; the renderer keeps every value in memory and saves them with one submit, so the
+    /// server validates the whole form on save as always. Not on `auth.*` and `profile.*`
+    /// presets. A field the actor is not sent leaves its step, and a step left without fields
+    /// is not sent; fewer than two steps left send no steps.
+    #[must_use]
+    pub fn step(mut self, step: FormStep) -> Self {
+        self.steps.get_or_insert_with(Vec::new).push(step);
+        self
     }
 
     /// A preset page form (`mode: page`, no model). Prefer the builders in [`crate::auth`].
@@ -535,6 +630,8 @@ struct FormWire<'a> {
     links: Option<&'a crate::auth::AuthLinks>,
     #[serde(skip_serializing_if = "Option::is_none")]
     two_factor: Option<&'a crate::auth::TwoFactorState>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    steps: Option<Vec<FormStep>>,
 }
 
 impl Form {
@@ -784,8 +881,62 @@ impl Form {
         if let Some(problem) = self.identifier_problem() {
             return Some(format!("form `{}`: {problem}", self.id));
         }
+        if let Some(problem) = self.nested_problem() {
+            return Some(format!("form `{}`: {problem}", self.id));
+        }
         self.child_ref_problem(false)
             .map(|problem| format!("form `{}`: {problem}", self.id))
+    }
+
+    /// D121–D123: group and repeater values of the right shape, and wizard steps that name
+    /// every top-level field once.
+    fn nested_problem(&self) -> Option<String> {
+        if let Some(problem) = self.fields.iter().find_map(|field| {
+            self.values
+                .get(&field.name)
+                .and_then(|value| crate::nested::value_problem(field, value))
+        }) {
+            return Some(format!("{problem} (D121)"));
+        }
+        let Some(steps) = &self.steps else {
+            return None;
+        };
+        if self.is_auth_preset() || self.is_profile_preset() {
+            return Some("`auth.*` and `profile.*` forms have no steps (D123)".to_owned());
+        }
+        if !(2..=MAX_FORM_STEPS).contains(&steps.len()) {
+            return Some(format!(
+                "a wizard has 2 to {MAX_FORM_STEPS} steps, not {} (D123)",
+                steps.len()
+            ));
+        }
+        if let Some(problem) = steps.iter().find_map(FormStep::problem) {
+            return Some(format!("{problem} (D123)"));
+        }
+        let ids: Vec<String> = steps.iter().map(|step| step.id.clone()).collect();
+        if let Some(problem) = crate::serde_util::duplicate("step ids", &ids) {
+            return Some(format!("{problem} (D123)"));
+        }
+        let named: Vec<&String> = steps.iter().flat_map(|step| &step.fields).collect();
+        for field in &self.fields {
+            let times = named.iter().filter(|name| ***name == field.name).count();
+            if times != 1 {
+                return Some(format!(
+                    "the steps name field `{}` {times} times, not once (D123)",
+                    field.name
+                ));
+            }
+        }
+        if let Some(name) = named
+            .iter()
+            .find(|name| !self.fields.iter().any(|field| field.name == ***name))
+        {
+            return Some(format!(
+                "a step names `{}`, which is no top-level field (D123)",
+                name.escape_debug()
+            ));
+        }
+        None
     }
 
     /// D76: `twoFactor` only on, and always on, a `profile.twofactor` form, whose endpoint is
@@ -1187,7 +1338,32 @@ impl Serialize for Form {
         }
         // Values of fields that are not sent are not sent either (§6a.6), nor their client
         // rules, nor references to them from other fields (`dependsOn`, rule parameters).
-        let hidden = HiddenFields::of(&self.fields);
+        // D121, D122: groups and repeaters as this actor gets them (children the actor may not
+        // see left out, a repeater readonly unless every child is editable); one left without
+        // children is not sent, nor its value.
+        let mut settled: Vec<Option<Field>> = Vec::with_capacity(self.fields.len());
+        for field in &self.fields {
+            if field.is_nested() {
+                // The declared field is checked whole, so a broken one fails even when no
+                // child is left for this actor.
+                if let Some(problem) = field.problem() {
+                    return Err(serde::ser::Error::custom(problem));
+                }
+                settled.push(crate::nested::settle(field).map_err(serde::ser::Error::custom)?);
+            } else {
+                settled.push(Some(field.clone()));
+            }
+        }
+        let settled_field = |name: &str| {
+            self.fields
+                .iter()
+                .zip(&settled)
+                .find(|(field, _)| field.name == name)
+                .map(|(_, settled)| settled.as_ref())
+        };
+        // A group or repeater left without children counts as not sent (§6a.6): nothing names
+        // it.
+        let hidden = HiddenFields::of_form(&self.fields);
         if let Some(problem) = self.secret_problem(&hidden) {
             return Err(serde::ser::Error::custom(problem));
         }
@@ -1204,7 +1380,13 @@ impl Serialize for Form {
             .values
             .iter()
             .filter(|(name, _)| hidden.sends(name) && has_field(name))
-            .map(|(name, value)| (name.clone(), value.clone()))
+            .filter_map(|(name, value)| match settled_field(name) {
+                Some(None) => None,
+                Some(Some(field)) if field.is_nested() => {
+                    Some((name.clone(), crate::nested::sent_value(field, value)))
+                }
+                _ => Some((name.clone(), value.clone())),
+            })
             .collect();
         if let Some(problem) = self
             .rules_client
@@ -1227,11 +1409,31 @@ impl Serialize for Form {
                 .filter(|(_, rules)| !rules.is_empty())
                 .collect::<std::collections::BTreeMap<_, Vec<String>>>()
         });
-        let mut fields: Vec<Field> = self
-            .fields
+        let mut fields: Vec<Field> = settled
             .iter()
+            .flatten()
             .map(|field| hidden.strip(field))
             .collect();
+        // D123: steps name only fields that are sent; a step left empty goes, and a wizard
+        // left with fewer than two steps is sent as a plain form.
+        let sent_names: Vec<&str> = fields
+            .iter()
+            .filter(|field| field.is_visible())
+            .map(|field| field.name.as_str())
+            .collect();
+        let steps = self.steps.as_ref().and_then(|steps| {
+            let kept: Vec<FormStep> = steps
+                .iter()
+                .map(|step| {
+                    let mut step = step.clone();
+                    step.fields
+                        .retain(|name| sent_names.contains(&name.as_str()));
+                    step
+                })
+                .filter(|step| !step.fields.is_empty())
+                .collect();
+            (kept.len() >= 2).then_some(kept)
+        });
         // D73: a `fillFrom` source hidden by displayIf right now is not sent as fill.
         let invisible: Vec<String> = fields
             .iter()
@@ -1266,6 +1468,7 @@ impl Serialize for Form {
             i18n: self.i18n.as_ref(),
             links: self.links.as_ref(),
             two_factor: self.two_factor.as_ref(),
+            steps,
         }
         .serialize(serializer)
     }

@@ -1,0 +1,153 @@
+{
+  "$v": 1,
+  "can": {
+    "save": true
+  },
+  "endpoint": "/_xk/form/admin.orders.create",
+  "fields": [
+    {
+      "label": "Customer",
+      "name": "customer",
+      "required": true,
+      "type": "text"
+    },
+    {
+      "fields": [
+        {
+          "label": "Street",
+          "name": "street",
+          "required": true,
+          "type": "text"
+        },
+        {
+          "label": "City",
+          "name": "city",
+          "type": "text"
+        }
+      ],
+      "label": "Address",
+      "name": "address",
+      "type": "group"
+    },
+    {
+      "addLabel": "Add line",
+      "fields": [
+        {
+          "label": "SKU",
+          "name": "sku",
+          "required": true,
+          "type": "text"
+        },
+        {
+          "inputType": "number",
+          "label": "Qty",
+          "name": "qty",
+          "type": "text"
+        },
+        {
+          "currency": "USD",
+          "label": "Price",
+          "name": "price",
+          "type": "money"
+        }
+      ],
+      "label": "Lines",
+      "max": 20,
+      "min": 1,
+      "name": "lines",
+      "sortable": true,
+      "type": "repeater"
+    }
+  ],
+  "id": "admin.orders.create",
+  "kind": "form",
+  "mode": "page",
+  "page": {
+    "back": null,
+    "breadcrumbs": [
+      {
+        "href": "/",
+        "title": "Home"
+      },
+      {
+        "title": "New order"
+      }
+    ]
+  },
+  "submit": {
+    "label": "Save",
+    "method": "post"
+  },
+  "title": "Contact",
+  "values": {
+    "address": {
+      "city": "Springfield",
+      "street": "1 Main St"
+    },
+    "lines": [
+      {
+        "sku": "A-0"
+      },
+      {
+        "sku": "A-1"
+      },
+      {
+        "sku": "A-2"
+      },
+      {
+        "sku": "A-3"
+      },
+      {
+        "sku": "A-4"
+      },
+      {
+        "sku": "A-5"
+      },
+      {
+        "sku": "A-6"
+      },
+      {
+        "sku": "A-7"
+      },
+      {
+        "sku": "A-8"
+      },
+      {
+        "sku": "A-9"
+      },
+      {
+        "sku": "A-10"
+      },
+      {
+        "sku": "A-11"
+      },
+      {
+        "sku": "A-12"
+      },
+      {
+        "sku": "A-13"
+      },
+      {
+        "sku": "A-14"
+      },
+      {
+        "sku": "A-15"
+      },
+      {
+        "sku": "A-16"
+      },
+      {
+        "sku": "A-17"
+      },
+      {
+        "sku": "A-18"
+      },
+      {
+        "sku": "A-19"
+      },
+      {
+        "sku": "A-20"
+      }
+    ]
+  }
+}

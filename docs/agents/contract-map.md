@@ -101,4 +101,7 @@ Paths: `core/` is `crates/xitekit-core/`, `adapter/` is `crates/xitekit-laravel-
 | D118 | Release path | — | No rs code (process) | — |
 | D119 | List and progress widgets | `dashboard.schema.json` | `ListItem`, `ListWidget`, `ProgressReading`, `ProgressWidget` (`core/src/list_progress.rs`), `Widget::list`, `Widget::progress`; `list_answer`, `progress_answer` (`adapter/src/lib.rs`) | `core/tests/list_progress_d119.rs` |
 | D120 | Relation loading and `include=` | `table.schema.json`, `table-data.schema.json` | `TableInclude`, `Included`, `RelatedRow` (`core/src/include.rs`), `Table::include`, `Table::relations`, `TableQuery::parse_json`, `TableData::include`; `table_query` (`adapter/src/lib.rs`) | `core/tests/include_d120.rs`, `demo/tests.rs` |
+| D121 | Field groups and nested-field rules | `field.schema.json`, `form.schema.json` | `Field::group`, `Field::nested_errors` (`core/src/nested.rs`); `values_for_rules` (`core/src/validate.rs`) | `core/tests/nested_d121.rs` |
+| D122 | Repeater | `field.schema.json`, `command.schema.json` | `Field::repeater`, `min_rows`, `max_rows`, `sortable_rows`, `add_row_label` (`core/src/nested.rs`) | `core/tests/nested_d121.rs` |
+| D123 | Wizard forms | `form.schema.json` | `Form::step`, `FormStep` (`core/src/form.rs`) | `core/tests/nested_d121.rs` |
 | D125 | Document head metadata | `shared-props.schema.json` | `Head` (`core/src/head.rs`), `DocumentHead` (`adapter/src/document_head.rs`) | `core/tests/head_d125.rs`, `demo/tests.rs` |

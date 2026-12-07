@@ -169,6 +169,9 @@ pub(crate) fn values_as_saved(
                     }
                     Some(Value::Object(merged))
                 }
+                (Some(sent), stored, _) if field.is_nested() => {
+                    Some(crate::nested::saved_value(field, sent, stored))
+                }
                 (Some(sent), _, _) => Some(sent.clone()),
                 (None, stored, _) => stored.cloned(),
             };
@@ -197,6 +200,7 @@ pub(crate) fn writes(field: &Field) -> bool {
         && field.readonly != Some(true)
         && field.disabled != Some(true)
         && field.masked != Some(true)
+        && crate::nested::editable_as_sent(field)
 }
 
 impl Serialize for ValidateRequest {
@@ -234,8 +238,45 @@ impl ValidateResponse {
         Self::default()
     }
 
+    /// [`for_field`](Self::for_field) for a group or repeater `field` (D121): a key below a
+    /// child the save does not write (not sent to the actor, readonly, disabled, `visible:
+    /// false`) is left out too, so the answer never tells about a child the actor cannot see or
+    /// change, whatever the application's rules checked on its stored value.
+    #[must_use]
+    pub fn for_target(field: &Field, error: &ValidationError) -> Self {
+        let mut answer = Self::for_field(&field.name, error);
+        answer.errors.retain(|key, _| {
+            let mut current = field;
+            let Some(rest) = key.strip_prefix(&format!("{}.", field.name)) else {
+                return true;
+            };
+            for segment in rest.split('.') {
+                if current.field_type == crate::FieldType::Repeater
+                    && !segment.is_empty()
+                    && segment.bytes().all(|b| b.is_ascii_digit())
+                {
+                    continue;
+                }
+                let Some(child) = current
+                    .children()
+                    .iter()
+                    .find(|child| child.name == segment)
+                else {
+                    return current.children().is_empty();
+                };
+                if !writes(child) {
+                    return false;
+                }
+                current = child;
+            }
+            true
+        });
+        answer
+    }
+
     /// The errors of `error` that belong to `field` (D27): under `field` or `field.*`, so a
-    /// cross-field rule never reports another field's verdict.
+    /// cross-field rule never reports another field's verdict. For a group or repeater use
+    /// [`for_target`](Self::for_target).
     #[must_use]
     pub fn for_field(field: &str, error: &ValidationError) -> Self {
         let nested = format!("{field}.");

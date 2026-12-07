@@ -1,0 +1,52 @@
+{
+  "$v": 1,
+  "can": {
+    "save": true
+  },
+  "endpoint": "/_xk/form/admin.orders.create",
+  "fields": [
+    {
+      "fields": [
+        {
+          "fields": [
+            {
+              "fields": [
+                {
+                  "name": "d",
+                  "type": "text"
+                }
+              ],
+              "name": "c",
+              "type": "group"
+            }
+          ],
+          "name": "b",
+          "type": "repeater"
+        }
+      ],
+      "name": "a",
+      "type": "group"
+    }
+  ],
+  "id": "admin.orders.create",
+  "kind": "form",
+  "mode": "page",
+  "page": {
+    "back": null,
+    "breadcrumbs": [
+      {
+        "href": "/",
+        "title": "Home"
+      },
+      {
+        "title": "New order"
+      }
+    ]
+  },
+  "submit": {
+    "label": "Save",
+    "method": "post"
+  },
+  "title": "Contact",
+  "values": {}
+}

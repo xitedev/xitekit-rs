@@ -2,6 +2,27 @@
 
 ## [Unreleased]
 
+### Spec 0.7.0-alpha.9, D121 groups, D122 repeaters, D123 wizards (XIT-260)
+
+- Repinned to spec `0.7.0-alpha.9` (`4493bff`); `SPEC_VERSION` follows.
+- `FieldType::Group` / `Repeater`, `Field::group`, `Field::repeater` with `min_rows`,
+  `max_rows`, `sortable_rows`, `add_row_label`, and `Field::fields` (children). The D121 rules
+  (allowlisted child types and keys, unique names, 1 to 50 children, depth 3, no repeater in a
+  repeater, no secret-looking child name, row bounds, an editable repeater without readonly,
+  disabled or invisible children) fail the render and the read; bulk command fields refuse
+  both types.
+- Per actor: hidden children and their values are left out, a group without children is not
+  sent, and a repeater the actor cannot fully see or edit goes out `readonly` (and is not
+  written by `values_for_rules`). Form values must fit the template.
+- `Field::nested_errors` (dotted keys), and `values_for_rules` / resolve merging a group per
+  child and taking a writable repeater's list whole.
+- `Form::step` / `FormStep` (2 to 10 steps naming every top-level field once; not on presets);
+  steps follow the fields sent to the actor.
+
+**Behaviour to adopt.** Send groups, repeaters and steps only to a renderer pinned on a spec
+that has D121–D123. Validate every row in full on save, and resolve record keys carried in
+rows through the actor's scope.
+
 ### Spec 0.7.0-alpha.8, D120 relation loading and `include=` (XIT-258)
 
 - Repinned to spec `0.7.0-alpha.8` (`573f427`); `SPEC_VERSION` follows.

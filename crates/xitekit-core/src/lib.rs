@@ -67,6 +67,7 @@ mod list_progress;
 mod load;
 mod menu;
 mod money;
+mod nested;
 mod notifications;
 pub mod number;
 mod options;
@@ -147,7 +148,8 @@ pub use filter::{
 };
 pub use form::{
     ConflictResponse, CreatedSecret, Form, FormKind, FormMode, FormModel, FormPage, FormPreset,
-    SaveRequest, SaveResponse, SaveStatus, SavedModel, Submit, SubmitMethod, is_lock_version,
+    FormStep, MAX_FORM_STEPS, SaveRequest, SaveResponse, SaveStatus, SavedModel, Submit,
+    SubmitMethod, is_lock_version,
 };
 pub use include::{Included, MAX_INCLUDED, MAX_INCLUDES, RelatedRow, TableInclude};
 pub use layout::{
@@ -166,6 +168,7 @@ pub use money::{
     Currency, ISO_4217_EDITION, InvalidMoney, MAX_PRECISION, Money, MoneyErrorKind,
     NON_GEOGRAPHIC_CALLING_CODES, Phone, is_non_geographic,
 };
+pub use nested::{MAX_NESTED_DEPTH, MAX_NESTED_FIELDS, MAX_REPEATER_ROWS};
 pub use notifications::{
     MAX_MENU_BADGES, NOTIFICATIONS_CHANGED_EVENT, Notification, NotificationsChanged,
     NotificationsPage,
@@ -249,4 +252,4 @@ pub use upload::{
 pub use validate::{ValidateRefusal, ValidateRequest, ValidateResponse};
 
 /// Spec version these types implement (`spec.lock`).
-pub const SPEC_VERSION: &str = "0.7.0-alpha.8";
+pub const SPEC_VERSION: &str = "0.7.0-alpha.9";

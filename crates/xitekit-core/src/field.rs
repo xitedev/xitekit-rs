@@ -60,6 +60,10 @@ wire_enum! {
         Tags = "tags",
         /// Ordered short texts: an array of strings (D60).
         TextList = "text_list",
+        /// D121: a named group of fields; the value is an object keyed by the child names.
+        Group = "group",
+        /// D122: a list of rows built from the template fields; the value is a list of objects.
+        Repeater = "repeater",
     }
 }
 
@@ -511,6 +515,14 @@ pub struct Field {
     /// `tags`, `text_list`: most items, at least 1.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_items: Option<u32>,
+    /// `group`, `repeater` (D121, D122): the child fields, 1 to 50. Children the actor may not
+    /// see are left out when sent.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "crate::nested::visible_children"
+    )]
+    pub fields: Option<Vec<Field>>,
 
     #[serde(skip)]
     gate: Gate,
@@ -666,6 +678,9 @@ impl Field {
         if let Some(problem) = self.type_problem() {
             return Some(format!("field {:?}: {problem}", self.name));
         }
+        if let Some(problem) = crate::nested::field_problem(self) {
+            return Some(format!("field {:?}: {problem}", self.name));
+        }
         if [&self.create, &self.edit]
             .into_iter()
             .filter_map(|form_ref| form_ref.as_ref()?.as_ref())
@@ -725,6 +740,10 @@ impl Field {
         let bounds = [("min", &self.min), ("max", &self.max), ("step", &self.step)];
         for (key, bound) in bounds {
             let Some(bound) = bound else { continue };
+            // D122: a repeater's row bounds are checked with its other rules.
+            if self.field_type == FieldType::Repeater && key != "step" {
+                continue;
+            }
             let problem = match (self.field_type, bound) {
                 (FieldType::Money, Bound::Text(amount)) => match parse_amount(amount) {
                     Err(error) => Some(format!("`{key}` `{amount}` is not an amount: {error}")),
@@ -844,9 +863,14 @@ impl Field {
             return Some("`suggestions` and `allowCreate` belong to a `tags` field".into());
         }
         if self.add_label.is_some()
-            && !matches!(self.field_type, FieldType::KeyValue | FieldType::TextList)
+            && !matches!(
+                self.field_type,
+                FieldType::KeyValue | FieldType::TextList | FieldType::Repeater
+            )
         {
-            return Some("`addLabel` belongs to a `key_value` or `text_list` field".into());
+            return Some(
+                "`addLabel` belongs to a `key_value`, `text_list` or `repeater` field".into(),
+            );
         }
         if self.max_items.is_some() && !tags && self.field_type != FieldType::TextList {
             return Some("`maxItems` belongs to a `tags` or `text_list` field".into());
@@ -911,6 +935,18 @@ impl Serialize for Field {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         if let Some(problem) = self.problem() {
             return Err(serde::ser::Error::custom(problem));
+        }
+        // D121, D122: a group or repeater goes out as this actor gets it, wherever it is sent.
+        if self.is_nested() {
+            let settled = crate::nested::settle(self)
+                .map_err(serde::ser::Error::custom)?
+                .ok_or_else(|| {
+                    serde::ser::Error::custom(format!(
+                        "{} {:?} has no child left to send; leave it out (D121)",
+                        self.field_type, self.name
+                    ))
+                })?;
+            return Field::serialize(&settled, serializer);
         }
         Field::serialize(self, serializer)
     }
@@ -1003,6 +1039,7 @@ impl Field {
             key_placeholder: None,
             value_placeholder: None,
             add_label: None,
+            fields: None,
             accept: None,
             max_size: None,
             existing: None,
@@ -1641,6 +1678,14 @@ impl Field {
                 serde_json::Value::Array(vec![])
             }
             FieldType::KeyValue => serde_json::Value::Object(serde_json::Map::new()),
+            // D121: a group starts with its children's empty values.
+            FieldType::Group => serde_json::Value::Object(
+                self.children()
+                    .iter()
+                    .map(|child| (child.name.clone(), child.empty_value()))
+                    .collect(),
+            ),
+            FieldType::Repeater => serde_json::Value::Array(vec![]),
             FieldType::Select
             | FieldType::Radio
             | FieldType::AsyncSelect
@@ -1658,6 +1703,9 @@ impl Field {
 
     pub(crate) fn authorize<P: crate::Permissions + ?Sized>(&mut self, permissions: &P) {
         self.gate.authorize(permissions);
+        for child in self.fields.iter_mut().flatten() {
+            child.authorize(permissions);
+        }
     }
 }
 
@@ -1677,6 +1725,18 @@ impl<'a> HiddenFields<'a> {
                 .map(|field| field.name.as_str())
                 .collect(),
         )
+    }
+
+    /// [`of`](Self::of) for the top-level fields of a form: a group or repeater left without a
+    /// child for this actor counts as not sent too (D121), so nothing names it.
+    pub(crate) fn of_form(fields: &'a [Field]) -> Self {
+        let mut hidden = Self::of(fields);
+        for field in fields {
+            if field.is_visible() && !crate::nested::sent_at_all(field) {
+                hidden.0.push(&field.name);
+            }
+        }
+        hidden
     }
 
     /// Whether `name` is sent: not a hidden field nor the `_confirmation` input of one.

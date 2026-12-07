@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.8/schema/field.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.9/schema/field.schema.json",
   "title": "Field",
   "description": "Field primitive (FieldSpec, §4.1, §8.12, §8.15). `type` selects the registered client component. A field the actor may not see is absent from the form; a view-only field is `readonly: true`; a masked field carries the mask string in `values` and any value sent for it is ignored on save (§6a.6). `visible: false` (the result of displayIf) means the field is neither validated nor saved.",
   "oneOf": [
@@ -60,6 +60,12 @@
     },
     {
       "$ref": "#/$defs/component"
+    },
+    {
+      "$ref": "#/$defs/group"
+    },
+    {
+      "$ref": "#/$defs/repeater"
     }
   ],
   "$defs": {
@@ -91,7 +97,9 @@
             "media_gallery",
             "tags",
             "text_list",
-            "component"
+            "component",
+            "group",
+            "repeater"
           ]
         },
         "name": {
@@ -976,6 +984,111 @@
         "type": "string",
         "maxLength": 255
       }
+    },
+    "group": {
+      "title": "GroupField",
+      "description": "D121: a named group of fields whose value is an object keyed by the child names (`{\"street\": …, \"city\": …}`); errors at `group.child`. Children are fields (groups and repeaters included) up to a nesting depth of 3 counted from the form; `check:schema` enforces the nested-field rules of D121 item 3. `readonly` and `disabled` apply to every child.",
+      "type": "object",
+      "required": [
+        "fields"
+      ],
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "type": {
+          "const": "group"
+        },
+        "fields": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "items": {
+            "$ref": "#"
+          }
+        },
+        "placeholder": false,
+        "rules": false,
+        "dependsOn": false,
+        "disableUntilDependenciesSet": false,
+        "sensitive": false,
+        "masked": false,
+        "mask": false,
+        "revealable": false,
+        "translatable": false,
+        "prepend": false,
+        "append": false,
+        "autocomplete": false,
+        "attrs": false
+      },
+      "unevaluatedProperties": false
+    },
+    "repeater": {
+      "title": "RepeaterField",
+      "description": "D122: a list of rows built from the template `fields`; the value is an array of objects keyed by the child names, `[]` when empty; errors at `name.<index>.<child>` (`name` alone for list-level problems). The list is the whole set: a save replaces it. `min` and `max` bound the rows (`max` at most 100, the default). `sortable` lets the user reorder rows. `addLabel` names the add button (default `ui.form.add_item`; rows are removed with `ui.form.remove_item`).",
+      "type": "object",
+      "required": [
+        "fields"
+      ],
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "type": {
+          "const": "repeater"
+        },
+        "fields": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "items": {
+            "$ref": "#"
+          }
+        },
+        "min": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "max": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "sortable": {
+          "type": "boolean"
+        },
+        "addLabel": {
+          "allOf": [
+            {
+              "$ref": "common.schema.json#/$defs/plainText"
+            },
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          ]
+        },
+        "placeholder": false,
+        "rules": false,
+        "dependsOn": false,
+        "disableUntilDependenciesSet": false,
+        "sensitive": false,
+        "masked": false,
+        "mask": false,
+        "revealable": false,
+        "translatable": false,
+        "prepend": false,
+        "append": false,
+        "autocomplete": false,
+        "attrs": false
+      },
+      "unevaluatedProperties": false
     }
   }
 }

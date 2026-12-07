@@ -7,8 +7,8 @@ them as git dependencies pinned to a commit. Security reports: [`SECURITY.md`](S
 contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md). Coding agents: [`AGENTS.md`](AGENTS.md) and
 [`docs/agents/building-apps.md`](docs/agents/building-apps.md).
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.7.0-alpha.8`, pinned in
-  [`spec.lock`](spec.lock) to commit `573f427` on the spec's `main` (decisions D35–D120, D125).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.7.0-alpha.9`, pinned in
+  [`spec.lock`](spec.lock) to commit `4493bff` on the spec's `main` (decisions D35–D123, D125).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -1204,6 +1204,38 @@ hidden columns are dropped and a masked cell must be masked. Build the data's me
 a name the query applied or holds one it did not (an Inertia visit applies none), and drops
 names the actor is not offered. A database collation may order string keys differently from
 the contract's UTF-16 order, so cut a to-many list after `Included::many` sorted it.
+
+### Groups, repeaters and wizards (D121–D123)
+
+`Field::group("address", [Field::text("street").required(), Field::text("city")])` sends a
+group whose value is an object keyed by the child names; `Field::repeater("lines", [..])
+.min_rows(1).max_rows(20).sortable_rows().add_row_label("Add line")` a list of row objects
+(`max` 100 when absent) that a save replaces whole. Children are fields of the D121 allowlist
+(no upload, `async_select`, component, password, hidden, confirmation or one-time-code input,
+no `masked`, `sensitive`, `dependsOn` or `generator`, no secret-looking name), unique per level,
+at most 50 per container and 3 levels deep; no repeater inside a repeater and none in bulk
+command fields. Anything else fails the render and the read.
+
+Gate children with `.can(..)` like any field: a child the actor may not see is left out with
+its value, a group left without children is not sent, and a repeater with a child the actor
+may not see or edit goes out `readonly`, so a save cannot drop rows' hidden values. Form values
+must fit the template (an object, a list of at most `max` row objects, template keys only).
+On save and in live validation (`validate` names the top-level field), `values_for_rules`
+merges a group per child (readonly or hidden children keep their stored values) and takes a
+writable repeater's list whole; `field.nested_errors(&value)` gives the structural errors
+under dotted keys (`lines`, `lines.0`, `lines.0.sku`, `address.city`) before the
+application's own rules run under the same keys; run it before anything reads the
+value, since `values_for_rules` takes a repeater's list as sent. A group sent as anything but an
+object changes no child. Filter a live-validation answer for a group or repeater through
+`ValidateResponse::for_target(&field, &errors)` before `validate_answer`, so no key below a
+child the actor cannot see or change goes out. A row that maps to a record carries its key
+in an ordinary child: resolve it through the actor's scope.
+
+`Form::step(FormStep::new("who", "Who", ["name", "email"]).description(..))` makes a wizard:
+2 to 10 steps naming every top-level field once, not on `auth.*` or `profile.*` presets. The
+renderer keeps the values and submits once; the server validates the whole form as always.
+Steps lose fields the actor is not sent, empty steps go, and fewer than two left send a plain
+form. Send these only to a renderer that knows D121–D123 (D115 item 4).
 
 ### Compatibility of later minors (D115)
 

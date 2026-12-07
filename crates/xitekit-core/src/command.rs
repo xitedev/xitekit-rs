@@ -233,6 +233,12 @@ fn some_visible<S: serde::Serializer>(
     serializer: S,
 ) -> Result<S::Ok, S::Error> {
     let fields = fields.as_deref().unwrap_or_default();
+    // D121, D122: no group or repeater among bulk parameters.
+    if fields.iter().any(crate::Field::is_nested) {
+        return Err(serde::ser::Error::custom(
+            "a command's parameter `fields` have no group or repeater (D121, D122)",
+        ));
+    }
     // D69 item 12: bulk parameters have no upload endpoint.
     if fields.iter().any(|field| {
         matches!(
@@ -408,6 +414,11 @@ impl Command {
             ));
         }
         let fields = self.fields.as_deref().unwrap_or_default();
+        if fields.iter().any(crate::Field::is_nested) {
+            return Some(format!(
+                "command `{key}`: parameter `fields` have no group or repeater (D121, D122)"
+            ));
+        }
         let hidden = HiddenFields::of(fields);
         crate::field::current_password_problem(fields)
             .or_else(|| {
