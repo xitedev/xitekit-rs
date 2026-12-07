@@ -1,0 +1,51 @@
+{
+  "$v": 1,
+  "actors": [
+    "admin",
+    "manager",
+    "readonly"
+  ],
+  "clock": "2026-12-04T12:00:00Z",
+  "contract": [
+    "6a.2",
+    "6a.6",
+    "8.15"
+  ],
+  "description": "/resolve (D94, D103) re-evaluates only from values the actor may write, and lists every dependent whose visibility the changed value decides with its current visibility. The admin publishes item 1 (discount note shown), drafts item 2 (hidden), and a wrong or right guess of the internal code hides or shows the review note. The manager, for whom status is readonly, phone masked and internal_code absent, gets {fields: [], values: {}} for each, a right or wrong guess alike, and also when a change of name smuggles hidden and readonly values. Another team's record, an unknown and a malformed key answer 404 before the ability; the readonly actor gets 403 in scope and 404 outside it.",
+  "id": "access/resolve-scope",
+  "kind": "scenario",
+  "leaks": [
+    {
+      "actors": [
+        "manager",
+        "readonly"
+      ],
+      "reason": "masked and hidden form values",
+      "values": [
+        "+380501234567",
+        "internal_code",
+        "AC-001"
+      ]
+    },
+    {
+      "actors": [
+        "manager",
+        "readonly"
+      ],
+      "reason": "rows outside the actor's scope",
+      "values": [
+        "Gamma Tool",
+        "Delta Part",
+        "Zeta Set",
+        "AC-003",
+        "AC-004",
+        "AC-006",
+        "+12025550188",
+        "+12025550199",
+        "+12025550111"
+      ]
+    }
+  ],
+  "subject": "form",
+  "title": "Resolve never re-evaluates rules from values the actor cannot write"
+}

@@ -14,7 +14,8 @@ use laravel::routing::Params;
 use laravel::testing::{MakesHttpRequests, TestResponse};
 use serde_json::{Map, Value};
 use xitekit_core::{
-    Field, FieldType, Form, Key, Mask, OptionsResponse, SelectOption, ValidationError,
+    Field, FieldType, Form, Key, Mask, OptionsResponse, ResolveDependent, ResolveResponse,
+    SelectOption, ValidationError,
 };
 use xitekit_laravel_rust::options::{ModelOptions, ValueType};
 use xitekit_laravel_rust::testing::cases::{
@@ -44,6 +45,10 @@ enum Adapter {
     AbilityOnRecord,
     /// Live validation answers a `422` with a top-level `message` (Laravel's own rendering).
     WithMessage,
+    /// Resolve re-evaluates a dependent on every change, from the sent values.
+    ResolvesAnything,
+    /// Resolve lists a `visibleWhen` dependent without its visibility.
+    NoVisibility,
 }
 
 /// The signed-in case actor; `401` without one.
@@ -68,6 +73,7 @@ fn form(case: &CaseForm, actor: &CaseActor, adapter: Adapter) -> Form {
         let mut built = match field.field_type.as_str() {
             "async_select" => Field::async_select(field.name.clone(), field.name.clone()),
             "text" => Field::text(field.name.clone()),
+            "textarea" => Field::textarea(field.name.clone()),
             "phone" => Field::phone(field.name.clone()),
             "select" => {
                 let options: Vec<SelectOption> =
@@ -81,6 +87,10 @@ fn form(case: &CaseForm, actor: &CaseActor, adapter: Adapter) -> Form {
         }
         if field.required {
             built = built.required();
+        }
+        if let Some(depends_on) = field.rest.get("dependsOn") {
+            built.depends_on =
+                Some(serde_json::from_value(depends_on.clone()).expect("`dependsOn` names"));
         }
         if let Some(see) = field.see.as_ref().filter(|_| adapter != Adapter::NoSee) {
             built = built.can(see.clone());
@@ -339,6 +349,107 @@ async fn validate(
     xitekit_laravel_rust::validate_answer(&field.name, &errors)
 }
 
+/// A case field's `visibleWhen` (the case DSL's `displayIf`): the field it reads and the values
+/// that show it.
+fn visible_when(field: &CaseField) -> Option<(&str, &[Value])> {
+    let rule = field.rest.get("visibleWhen")?;
+    Some((
+        rule["field"].as_str().expect("`visibleWhen.field`"),
+        rule["in"].as_array().expect("`visibleWhen.in`"),
+    ))
+}
+
+/// The inputs of a case field's rules: its `dependsOn` and its `visibleWhen` field.
+fn inputs(field: &CaseField) -> Vec<&str> {
+    let mut inputs: Vec<&str> = field
+        .rest
+        .get("dependsOn")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    if let Some((name, _)) = visible_when(field)
+        && !inputs.contains(&name)
+    {
+        inputs.push(name);
+    }
+    inputs
+}
+
+/// `POST {form.endpoint}/resolve` (D94, D103): the key and ability order of live validation;
+/// then nothing for a change the actor cannot write; else every dependent of the change the
+/// actor is sent whose other inputs it sees unmasked (a readonly input reads the stored
+/// value), a `visibleWhen` dependent of the change with the visibility the sent value gives
+/// it, each cleared to `null`.
+async fn resolve(
+    adapter: Adapter,
+    case: &ResourceCase,
+    mut request: Request,
+) -> laravel::Result<Json<ResolveResponse>> {
+    let actor = actor(&request, case)?;
+    let spec = case.form.as_ref().expect("a form case");
+    let records = Records {
+        case,
+        conditions: scope_conditions(case, actor, adapter),
+    };
+    let may_save = spec
+        .save
+        .as_ref()
+        .is_none_or(|save| actor.abilities.contains(save));
+    if adapter == Adapter::AbilityFirst && !may_save {
+        return Err(laravel::abort_with(403, "Forbidden"));
+    }
+    let live = xitekit_laravel_rust::resolve_request(&mut request, &records).await?;
+    if !may_save {
+        return Err(laravel::abort_with(403, "Forbidden"));
+    }
+    let mut form = form(spec, actor, adapter);
+    let resolve = live.request();
+    let stored = live
+        .record()
+        .map(|record| record.record().clone())
+        .unwrap_or_default();
+    let changed = resolve.changed.as_str();
+    if let Some(field) = spec.fields.iter().find(|field| field.name == changed) {
+        assert!(
+            visible_when(field).is_none(),
+            "a change of a field with its own `visibleWhen` is not modelled (D103)"
+        );
+    }
+    if adapter != Adapter::ResolvesAnything && resolve.changed_field(&form).is_none() {
+        return Ok(Json(ResolveResponse::empty()));
+    }
+    let values = if adapter == Adapter::ResolvesAnything {
+        resolve.values.clone()
+    } else {
+        resolve.values_for_rules(&form, &stored)
+    };
+    let mut dependents = Vec::new();
+    for dependent in &spec.fields {
+        if dependent.name == changed || !inputs(dependent).contains(&changed) {
+            continue;
+        }
+        let mut moved = ResolveDependent::new(dependent.name.clone()).patch(Value::Null);
+        if let Some((name, shown)) = visible_when(dependent) {
+            let visible = adapter == Adapter::NoVisibility
+                || values.get(name).is_some_and(|value| shown.contains(value));
+            moved = moved.display_if(name, visible);
+        }
+        dependents.push(moved);
+    }
+    if adapter == Adapter::ResolvesAnything {
+        // Skips the request check: any change is treated as writable.
+        for field in &mut form.fields {
+            if field.name == changed {
+                field.readonly = None;
+                field.masked = None;
+            }
+        }
+    }
+    Ok(Json(resolve.answer(&form, dependents)))
+}
+
 impl ResourceCaseBackend for Adapter {
     async fn application(&self, case: &ResourceCase) -> Application {
         let directory = tempfile::TempDir::new().unwrap().keep();
@@ -373,6 +484,7 @@ impl ResourceCaseBackend for Adapter {
                     );
                     if let Some(form) = &case.form {
                         let validating = Arc::clone(&case);
+                        let resolving = Arc::clone(&case);
                         let case = Arc::clone(&case);
                         route.get(
                             format!("{}/options/{{name}}", form.endpoint).leak(),
@@ -386,6 +498,13 @@ impl ResourceCaseBackend for Adapter {
                             move |request: Request| {
                                 let case = Arc::clone(&validating);
                                 async move { validate(adapter, &case, request).await }
+                            },
+                        );
+                        route.post(
+                            format!("{}/resolve", form.endpoint).leak(),
+                            move |request: Request| {
+                                let case = Arc::clone(&resolving);
+                                async move { resolve(adapter, &case, request).await }
                             },
                         );
                     }
@@ -490,6 +609,75 @@ async fn validation_without_a_key_and_the_ability_fails_the_case() {
 #[should_panic(expected = "admin: status-invalid: body")]
 async fn a_validation_422_with_a_message_fails_the_case() {
     run_resource_case(&Adapter::WithMessage, case("validate-scope")).await;
+}
+
+#[laravel::test]
+async fn resolve_scope_d103() {
+    run_resource_case(&Adapter::Sound, case("resolve-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: other-team: status 200, expected 404")]
+async fn resolve_outside_the_scope_fails_the_case() {
+    run_resource_case(&Adapter::NoScope, case("resolve-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: status-published: body")]
+async fn resolve_of_a_readonly_change_fails_the_case() {
+    run_resource_case(&Adapter::ResolvesAnything, case("resolve-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "admin: status-draft: body")]
+async fn resolve_without_visibility_fails_the_case() {
+    run_resource_case(&Adapter::NoVisibility, case("resolve-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "readonly: other-team: status 403, expected 404")]
+async fn resolve_checking_the_ability_first_fails_the_case() {
+    run_resource_case(&Adapter::AbilityFirst, case("resolve-scope")).await;
+}
+
+/// D103 item 2, which the case has no dependent for: a dependent with a second input moves
+/// only for an actor who sees that input unmasked.
+#[laravel::test]
+async fn a_dependent_with_a_hidden_input_never_moves() {
+    let mut case = ResourceCase::load(case("resolve-scope"));
+    let form = case.form.as_mut().unwrap();
+    let audit: CaseField = serde_json::from_value(serde_json::json!({
+        "name": "review_note", "type": "text", "label": "Audit",
+        "dependsOn": ["name", "internal_code"], "update": "items.update"
+    }))
+    .unwrap();
+    form.fields.retain(|field| field.name != "review_note");
+    form.fields.push(audit);
+    for (actor, listed) in [("admin", true), ("manager", false)] {
+        let app = Adapter::Sound.application(&case).await;
+        let session = Adapter::Sound
+            .sign_in(&app, &case, &case.actors[actor])
+            .await
+            .remove(0);
+        let body = app
+            .post("/_xk/form/items.edit/resolve")
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .with_cookies_from(&session)
+            .json(serde_json::json!({
+                "changed": "name", "key": 1,
+                "values": {"name": "Alpha Prime", "internal_code": "AC-001"}
+            }))
+            .await
+            .assert_ok()
+            .json();
+        if listed {
+            assert_eq!(body["fields"][0]["name"], "review_note", "{body}");
+            assert_eq!(body["values"], serde_json::json!({"review_note": null}));
+        } else {
+            assert_eq!(body, serde_json::json!({"fields": [], "values": {}}));
+        }
+    }
 }
 
 /// The case cannot tell a hidden text field without rules from a shown one (both answer

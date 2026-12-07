@@ -1,0 +1,146 @@
+{
+  "steps": [
+    {
+      "body": {
+        "changed": "status",
+        "key": 1,
+        "values": {
+          "discount_note": null,
+          "name": "Alpha Widget",
+          "status": "published"
+        }
+      },
+      "id": "status-published",
+      "method": "POST",
+      "url": "/_xk/form/items.edit/resolve"
+    },
+    {
+      "body": {
+        "changed": "status",
+        "key": 2,
+        "values": {
+          "discount_note": null,
+          "status": "draft"
+        }
+      },
+      "id": "status-draft",
+      "method": "POST",
+      "url": "/_xk/form/items.edit/resolve"
+    },
+    {
+      "body": {
+        "changed": "internal_code",
+        "key": 1,
+        "values": {
+          "internal_code": "AC-999",
+          "review_note": null
+        }
+      },
+      "id": "internal-wrong-guess",
+      "method": "POST",
+      "url": "/_xk/form/items.edit/resolve"
+    },
+    {
+      "body": {
+        "changed": "internal_code",
+        "key": 1,
+        "values": {
+          "internal_code": "AC-001",
+          "review_note": null
+        }
+      },
+      "id": "internal-right-guess",
+      "method": "POST",
+      "url": "/_xk/form/items.edit/resolve"
+    },
+    {
+      "body": {
+        "changed": "phone",
+        "key": 1,
+        "values": {
+          "phone": {
+            "country": "US",
+            "number": "+12025550177"
+          }
+        }
+      },
+      "id": "phone",
+      "method": "POST",
+      "url": "/_xk/form/items.edit/resolve"
+    },
+    {
+      "body": {
+        "changed": "status",
+        "key": 3,
+        "values": {
+          "discount_note": null,
+          "status": "published"
+        }
+      },
+      "id": "other-team",
+      "method": "POST",
+      "url": "/_xk/form/items.edit/resolve"
+    },
+    {
+      "body": {
+        "changed": "status",
+        "key": 999,
+        "values": {
+          "status": "published"
+        }
+      },
+      "id": "unknown-key",
+      "method": "POST",
+      "url": "/_xk/form/items.edit/resolve"
+    },
+    {
+      "body": {
+        "changed": "status",
+        "key": "..",
+        "values": {
+          "status": "published"
+        }
+      },
+      "id": "bad-key",
+      "method": "POST",
+      "url": "/_xk/form/items.edit/resolve"
+    },
+    {
+      "body": {
+        "changed": "name",
+        "values": {
+          "name": "New item"
+        }
+      },
+      "id": "no-key",
+      "method": "POST",
+      "url": "/_xk/form/items.edit/resolve"
+    },
+    {
+      "body": {
+        "changed": "team_id",
+        "key": 1,
+        "values": {
+          "team_id": 20
+        }
+      },
+      "id": "unknown-field",
+      "method": "POST",
+      "url": "/_xk/form/items.edit/resolve"
+    },
+    {
+      "body": {
+        "changed": "name",
+        "key": 1,
+        "values": {
+          "internal_code": "AC-999",
+          "name": "Alpha Prime",
+          "status": "published"
+        }
+      },
+      "id": "smuggle",
+      "method": "POST",
+      "url": "/_xk/form/items.edit/resolve"
+    }
+  ]
+}

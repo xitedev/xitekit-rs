@@ -5,8 +5,8 @@ Rust backend for xitekit: table and form builder for Laravel for Rust and Inerti
 Status: pre-alpha. The crates are not stable and are not published (`publish = false`); use them
 as git dependencies pinned to a commit.
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.6.0-alpha.23`, pinned in
-  [`spec.lock`](spec.lock) to commit `658e8d0` on the spec's `main` (decisions D35–D102).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.6.0-alpha.24`, pinned in
+  [`spec.lock`](spec.lock) to commit `f6ff50d` on the spec's `main` (decisions D35–D103).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -1212,8 +1212,14 @@ Dependent fields (`POST {endpoint}/resolve`, D94) read their body with
 ones, and nothing for a field the actor cannot see, so a rule that needs one keeps the outcome
 the load sent; a field hidden by `displayIf` keeps its sent value, so recompute `displayIf`
 from these values and let a field it hides feed no other rule), and
-`ResolveResponse::for_form(&form, changed, values)`, which drops patches of fields the actor
-cannot see. Still the handler's: locked values (D66) from the stored state for the record
+`resolve.answer(&form, dependents)` (D103) with each dependent the handler computed as
+`ResolveDependent::new(name).patch(value)`, plus `.display_if(input, visible)` for a
+server-side `displayIf`: empty for a change the actor cannot write; only dependents of the
+change whose other inputs the actor reads (`ResolveRequest::reads`); a `displayIf` dependent of
+the change with its visibility on every call, patched only to `null`; others without
+`visible`; patches only of listed fields. `ResolveResponse::for_form` is the
+lower-level answer: it drops patches of fields the actor cannot see and strips hidden names
+from the specs. Still the handler's: locked values (D66) from the stored state for the record
 (rules that depend on an ambiguous state skipped), never consuming an upload token, and in a
 child form the child ability and parent first (D73).
 
@@ -1508,8 +1514,9 @@ through `TwoFactorStore::enable`.
   (`examples/demo/src/tests_access.rs`) builds the `async_select` fields as `ModelOptions` over
   the case resource and answers through `field_options` / `options_answer`, and serves live
   validation (`access/validate-scope`, D102) through `validate_request` with a `Scope` over the
-  same rows; deliberately broken adapters (no scope, no `see` gate, no mask, the ability before
-  the scope) must fail the cases.
+  same rows, and resolve (`access/resolve-scope`, D103) through `resolve_request`; deliberately
+  broken adapters (no scope, no `see` gate, no mask, the ability before the scope, resolving an
+  unwritable change, no visibility) must fail the cases.
 
 ### App chrome, palette search and generators (D79–D90)
 
