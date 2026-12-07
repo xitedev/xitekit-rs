@@ -61,6 +61,7 @@ mod filter;
 mod form;
 mod generate;
 mod head;
+mod include;
 mod layout;
 mod list_progress;
 mod load;
@@ -148,6 +149,7 @@ pub use form::{
     ConflictResponse, CreatedSecret, Form, FormKind, FormMode, FormModel, FormPage, FormPreset,
     SaveRequest, SaveResponse, SaveStatus, SavedModel, Submit, SubmitMethod, is_lock_version,
 };
+pub use include::{Included, MAX_INCLUDED, MAX_INCLUDES, RelatedRow, TableInclude};
 pub use layout::{
     Brand, Layout, LayoutKind, MAX_PAGE_TABS, PageChrome, PageTab, TopbarItem, is_brand_version,
 };
@@ -247,4 +249,4 @@ pub use upload::{
 pub use validate::{ValidateRefusal, ValidateRequest, ValidateResponse};
 
 /// Spec version these types implement (`spec.lock`).
-pub const SPEC_VERSION: &str = "0.7.0-alpha.7";
+pub const SPEC_VERSION: &str = "0.7.0-alpha.8";

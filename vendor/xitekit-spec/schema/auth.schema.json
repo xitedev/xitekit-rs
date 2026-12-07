@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.7/schema/auth.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.8/schema/auth.schema.json",
   "title": "AuthForm",
   "description": "Auth and profile pages (§8.6): an ordinary `kind: \"form\"` page form with a `preset` (`auth.*` or `profile.*`). This schema is the form schema plus a required `preset`; the preset rules (page mode, no model, `/_xk/auth|profile/*` endpoint, `autocomplete` on password and email inputs) live in form.schema.json and apply to every form that carries a preset.",
   "type": "object",

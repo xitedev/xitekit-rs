@@ -886,6 +886,10 @@ pub struct TableMeta {
     pub selection: Option<Selection>,
     /// Dropped parameters, in query-string order.
     pub ignored: Vec<IgnoredParam>,
+    /// D120: the names [`TableQuery::meta`](crate::TableQuery::meta) applied, which
+    /// [`Table::visible_data`](crate::Table::visible_data) holds `included` to. Never sent.
+    #[serde(skip)]
+    pub(crate) applied_includes: Option<Vec<String>>,
 }
 
 impl TableMeta {
@@ -921,6 +925,7 @@ impl TableMeta {
             filters: BTreeMap::new(),
             selection: None,
             ignored: Vec::new(),
+            applied_includes: None,
         }
     }
 
@@ -945,19 +950,29 @@ pub struct TableData {
     pub rows: Vec<Row>,
     /// Meta.
     pub meta: TableMeta,
+    /// D120: related records asked for with `include=`, by relation name, then by
+    /// `String(row key)` ([`TableData::include`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub included: Option<BTreeMap<String, BTreeMap<String, crate::Included>>>,
 }
 
 impl TableData {
     /// Data from rows and meta.
     #[must_use]
     pub fn new(rows: Vec<Row>, meta: TableMeta) -> Self {
-        Self { rows, meta }
+        Self {
+            rows,
+            meta,
+            included: None,
+        }
     }
 
     /// Why this data may not be sent, if it may not: a cell key or `meta.filters` key that is
     /// not a name, a row button that is not a command key or is listed twice, a `meta.search.fields` key that is
-    /// not a path, a `meta.sort` that is not a sort expression, or a `meta.ignored` entry
-    /// without its query key.
+    /// not a path, a `meta.sort` that is not a sort expression, a `meta.ignored` entry
+    /// without its query key, or an `included` that breaks D120 item 3 (an entry for every row
+    /// and no other, one shape per name, to-many lists ordered by key, each key once, at most
+    /// 100, no name also in `meta.ignored`, 1 to 10 names).
     #[must_use]
     pub fn problem(&self) -> Option<String> {
         use crate::common::{is_command_key, is_name, is_path, is_sort_expression};
@@ -1022,7 +1037,7 @@ impl TableData {
         if meta.ignored.iter().any(|ignored| ignored.param.is_empty()) {
             return Some("table data: an ignored parameter needs its query key".into());
         }
-        None
+        crate::include::included_problem(self)
     }
 }
 

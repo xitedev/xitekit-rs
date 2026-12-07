@@ -14,7 +14,12 @@ use laravel::auth::Authenticated;
 use laravel::db::{self, col};
 use laravel::inertia;
 use laravel::prelude::*;
-use xitekit_core::{Field, Form, FormPage, Key, OptionsResponse, Page, SearchSpec};
+use std::collections::BTreeMap;
+
+use xitekit_core::{
+    Cell, Column, Field, Form, FormPage, Included, Key, OptionsResponse, Page, RelatedRow, Row,
+    SearchSpec, Table, TableData,
+};
 use xitekit_laravel_rust::options::{ModelOptions, NestedSet};
 use xitekit_laravel_rust::render;
 
@@ -192,4 +197,123 @@ pub async fn category_options(
     user.authorize(ItemPolicy::manage, ()).await?;
     options.field(&category_form(id), &name)?;
     xitekit_laravel_rust::options_answer(&parents(&category), options.query()).await
+}
+
+/// D120: the models table's data endpoint, a plain-JSON call (`include=brand` asks for each
+/// model's brand record).
+pub const MODELS_ENDPOINT: &str = "/_xk/table/admin.models";
+
+/// The models table: a `brand` relation cell per row, and the brand record on request.
+pub fn models_table() -> Table {
+    Table::new("admin.models")
+        .column(Column::text("name").title("Name"))
+        .column(Column::text("code").title("Code"))
+        .column(Column::relation("brand").title("Brand"))
+        .per_page(4)
+        .per_page_options([1, 4])
+        .include("brand")
+}
+
+/// The brand table as the actor sees it: what a related brand record carries.
+fn brands_table() -> Table {
+    Table::new("admin.brands")
+        .column(Column::text("name").title("Name"))
+        .column(Column::text("country").title("Country"))
+}
+
+/// `GET /_xk/table/admin.models`: one page of models. Every relation the columns read is
+/// loaded for the whole page in one query (D120 item 1), so a page of 1 row and a page of 4
+/// run the same number of queries.
+pub async fn models_data(
+    Authenticated(user): Authenticated<User>,
+    request: Request,
+) -> laravel::Result<Json<TableData>> {
+    user.authorize(ItemPolicy::manage, ()).await?;
+    let table = models_table().authorize(&user);
+    let query = xitekit_laravel_rust::table_query(&request, &table)?;
+    let total = db::table("models").count().await?;
+    let models: Vec<(i64, i64, String, String)> = db::table("models")
+        .select(["id", "brand_id", "name", "code"])
+        .order_by(col("id").asc())
+        .for_page(query.page, query.per_page)
+        .get()
+        .await?;
+    // Every relation a column reads, for the whole page at once; a relation without a loader
+    // here is a bug, not an empty cell.
+    let mut brands: BTreeMap<i64, (String, String)> = BTreeMap::new();
+    for relation in table.relations() {
+        match relation.as_str() {
+            "brand" => brands = load_brands(&models).await?,
+            other => {
+                return Err(laravel::Error::new(
+                    500,
+                    std::io::Error::other(format!(
+                        "the models table has no loader for relation `{other}`"
+                    )),
+                ));
+            }
+        }
+    }
+    let rows = models
+        .iter()
+        .map(|(id, brand_id, name, code)| {
+            let brand = brands.get(brand_id).map_or_else(Cell::null, |(name, _)| {
+                let mut cell = Cell::relation(name.as_str(), None);
+                cell.id = Some(Key::from(*brand_id));
+                cell
+            });
+            Row::new(*id)
+                .cell("name", Cell::new(name.as_str()))
+                .cell("code", Cell::new(code.as_str()))
+                .cell("brand", brand)
+        })
+        .collect();
+    let mut data = TableData::new(rows, query.meta(total));
+    if query.includes.iter().any(|name| name == "brand") {
+        let related = brands_table().authorize(&user);
+        let mut entries = Vec::with_capacity(models.len());
+        for (id, brand_id, _, _) in &models {
+            let record = match brands.get(brand_id) {
+                Some((name, country)) => Some(
+                    RelatedRow::for_table(
+                        &related,
+                        *brand_id,
+                        [
+                            ("name".to_owned(), Cell::new(name.as_str())),
+                            ("country".to_owned(), Cell::new(country.as_str())),
+                        ],
+                    )
+                    .map_err(|error| laravel::Error::new(500, error))?,
+                ),
+                None => None,
+            };
+            entries.push((Key::from(*id), Included::one(record)));
+        }
+        data = data.include("brand", entries);
+    }
+    Ok(Json(
+        table
+            .visible_data(&data)
+            .map_err(|error| laravel::Error::new(500, error))?,
+    ))
+}
+
+/// The brands of a page of models, by id: one query whatever the page size (D120 item 1).
+async fn load_brands(
+    models: &[(i64, i64, String, String)],
+) -> laravel::Result<BTreeMap<i64, (String, String)>> {
+    let mut ids: Vec<i64> = models.iter().map(|model| model.1).collect();
+    ids.sort_unstable();
+    ids.dedup();
+    if ids.is_empty() {
+        return Ok(BTreeMap::new());
+    }
+    Ok(db::table("brands")
+        .filter(col("id").is_in(ids))
+        .select(["id", "name", "country"])
+        .get::<(i64, String, String)>()
+        .await?
+        .into_iter()
+        .map(|(id, name, country)| (id, (name, country)))
+        .collect())
 }

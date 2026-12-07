@@ -100,4 +100,5 @@ Paths: `core/` is `crates/xitekit-core/`, `adapter/` is `crates/xitekit-laravel-
 | D117 | Updates of CLDR, ICU, libphonenumber, ISO 4217 data | — | No rs code (process; `core/src/money.rs` holds the ISO 4217 table) | — |
 | D118 | Release path | — | No rs code (process) | — |
 | D119 | List and progress widgets | `dashboard.schema.json` | `ListItem`, `ListWidget`, `ProgressReading`, `ProgressWidget` (`core/src/list_progress.rs`), `Widget::list`, `Widget::progress`; `list_answer`, `progress_answer` (`adapter/src/lib.rs`) | `core/tests/list_progress_d119.rs` |
+| D120 | Relation loading and `include=` | `table.schema.json`, `table-data.schema.json` | `TableInclude`, `Included`, `RelatedRow` (`core/src/include.rs`), `Table::include`, `Table::relations`, `TableQuery::parse_json`, `TableData::include`; `table_query` (`adapter/src/lib.rs`) | `core/tests/include_d120.rs`, `demo/tests.rs` |
 | D125 | Document head metadata | `shared-props.schema.json` | `Head` (`core/src/head.rs`), `DocumentHead` (`adapter/src/document_head.rs`) | `core/tests/head_d125.rs`, `demo/tests.rs` |

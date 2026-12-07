@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.7/schema/table-data.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.8/schema/table-data.schema.json",
   "title": "TableData",
   "description": "Table data props `table.rows` and `table.meta` (§2.1), reloaded with Inertia partial reloads. Cells are structured JSON; there is no raw HTML anywhere (§8.2).",
   "type": "object",
@@ -17,6 +17,35 @@
     },
     "meta": {
       "$ref": "#/$defs/meta"
+    },
+    "included": {
+      "description": "D120: related records asked for with `include=` on a plain-JSON call, by relation name, then by row key (`String(key)`). A to-one relation is a `relatedRow` or `null`; a to-many relation is a list of the first 100 related records inside the actor's scope, ordered by key (integers numerically before strings, strings by UTF-16 code units), without a total. Related records pass the related resource's own scope, visibility and masks for the actor: a to-one record outside the scope is `null` exactly as when there is none, a to-many one is left out, a hidden column is absent, a masked cell is masked. Present only when at least one requested name was applied; every row of `rows` has an entry under each applied name, and each name is either to-one or to-many in every entry.",
+      "type": "object",
+      "propertyNames": {
+        "$ref": "common.schema.json#/$defs/name"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/relatedRow"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "type": "array",
+              "maxItems": 100,
+              "items": {
+                "$ref": "#/$defs/relatedRow"
+              }
+            }
+          ]
+        }
+      },
+      "minProperties": 1,
+      "maxProperties": 10
     }
   },
   "additionalProperties": false,
@@ -341,7 +370,7 @@
     },
     "ignored": {
       "title": "IgnoredParam",
-      "description": "A query parameter the server dropped instead of failing, in query-string order. `unknown`: not a visible column, filter or search key (a hidden column is reported exactly like a column that does not exist); `masked`: refers to a masked column; `not_allowed`: a visible, unmasked column that is not in `sort.allowed`, the filters or the SearchSpec allowlist (including `filter[k]` where `k` is a sort or filter field of a visible, unmasked column and the table sends no filter `k`, D41; the reasons are tried in this order: `unknown`, `masked`, `not_allowed`), or a value the table does not offer for this parameter (a `perPage` outside `perPageOptions`, D42); `disabled`: a feature switched off (e.g. `strict` without `strictToggle`, any `perPage`, the table's own size included, on a table without `perPageOptions` (a renderer SHOULD NOT send one there), or a control a dashboard table widget does not enable in `features`). An invalid filter value is never listed here: it is a 422 for a plain-JSON client and an error in `props.errors` for an Inertia visit (D41, D48); a blank one is no value and not listed either (D37). A renderer SHOULD show these in a small dismissible notice that is not `role=\"alert\"`: one line per entry (`param`, or `param=value` when echoed), at most 20, each cut at 120 characters, with the texts `ui.table.ignored.*` (D44). `param` and `value` are client input from the address: a renderer MUST render them as escaped plain text, never as HTML or through an HTML-interpolating i18n call (D44, D27).",
+      "description": "A query parameter the server dropped instead of failing, in query-string order. `unknown`: not a visible column, filter or search key (a hidden column is reported exactly like a column that does not exist); `masked`: refers to a masked column; `not_allowed`: a visible, unmasked column that is not in `sort.allowed`, the filters or the SearchSpec allowlist (including `filter[k]` where `k` is a sort or filter field of a visible, unmasked column and the table sends no filter `k`, D41; the reasons are tried in this order: `unknown`, `masked`, `not_allowed`), or a value the table does not offer for this parameter (a `perPage` outside `perPageOptions`, D42); `disabled`: a feature switched off (e.g. `strict` without `strictToggle`, any `perPage`, the table's own size included, on a table without `perPageOptions` (a renderer SHOULD NOT send one there), or a control a dashboard table widget does not enable in `features`). An invalid filter value is never listed here: it is a 422 for a plain-JSON client and an error in `props.errors` for an Inertia visit (D41, D48); a blank one is no value and not listed either (D37). An `include` name (D120) is `unknown` when it is not in the actor's `includes`, and `not_allowed` past the tenth distinct name. A renderer SHOULD show these in a small dismissible notice that is not `role=\"alert\"`: one line per entry (`param`, or `param=value` when echoed), at most 20, each cut at 120 characters, with the texts `ui.table.ignored.*` (D44). `param` and `value` are client input from the address: a renderer MUST render them as escaped plain text, never as HTML or through an HTML-interpolating i18n call (D44, D27).",
       "type": "object",
       "required": [
         "param",
@@ -349,12 +378,12 @@
       ],
       "properties": {
         "param": {
-          "description": "Query key as sent: `filter[status]`, `search[sku]`, `strict`, or `sort`; `perPage` (reason `not_allowed` for a size the table does not offer, `disabled` without `perPageOptions`, D42); on a lazy dashboard table widget also `page` and `perPage` (reason `disabled` when the widget has pagination off).",
+          "description": "Query key as sent: `filter[status]`, `search[sku]`, `strict`, or `sort`; `perPage` (reason `not_allowed` for a size the table does not offer, `disabled` without `perPageOptions`, D42); on a lazy dashboard table widget also `page` and `perPage` (reason `disabled` when the widget has pagination off). `include` for a refused relation name (D120).",
           "type": "string",
           "minLength": 1
         },
         "value": {
-          "description": "Echoed only for unbracketed parameters (`sort`, `strict`, `search`, `page`, `perPage`, the legacy `filter` string). For `sort`: the dropped sort key, e.g. `-phone`.",
+          "description": "Echoed only for unbracketed parameters (`sort`, `strict`, `search`, `page`, `perPage`, the legacy `filter` string, and one trimmed name per entry of `include`, D120, whose names that are no `common#/$defs/name` are listed without `value`). For `sort`: the dropped sort key, e.g. `-phone`.",
           "type": "string"
         },
         "reason": {
@@ -430,6 +459,30 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/ignored"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "relatedRow": {
+      "title": "RelatedRow",
+      "description": "D120: one related record: its key and the cells of the related resource's columns the actor may see (cell rules as `#/$defs/cell`).",
+      "type": "object",
+      "required": [
+        "key",
+        "cells"
+      ],
+      "properties": {
+        "key": {
+          "$ref": "common.schema.json#/$defs/key"
+        },
+        "cells": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "common.schema.json#/$defs/name"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/cell"
           }
         }
       },

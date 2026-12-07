@@ -7,8 +7,8 @@ them as git dependencies pinned to a commit. Security reports: [`SECURITY.md`](S
 contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md). Coding agents: [`AGENTS.md`](AGENTS.md) and
 [`docs/agents/building-apps.md`](docs/agents/building-apps.md).
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.7.0-alpha.7`, pinned in
-  [`spec.lock`](spec.lock) to commit `f876593` on the spec's `main` (decisions D35–D119, D125).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.7.0-alpha.8`, pinned in
+  [`spec.lock`](spec.lock) to commit `573f427` on the spec's `main` (decisions D35–D120, D125).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -1181,6 +1181,29 @@ ability and scope, and live with `.refresh_every(..)` as lazy stats (D110; list 
 
 Send them only to a renderer that knows D119 (spec D115 item 4): an older renderer shows a
 placeholder in their place.
+
+### Relation loading and `include=` (D120)
+
+Load every relation the declared columns read for the whole page, never per row: one query per
+relation, keyed by the page's foreign keys, so a page of 1 row and a page of `perPage` rows run
+the same number of queries. `Table::relations()` names the relation columns (stack children
+included); add the relations row links and confirms read yourself. The demo's
+`/_xk/table/admin.models` shows it, and its test counts queries with `laravel::db::listen`.
+
+A table may also offer up to 10 relations to API clients: `.include("brand")` or
+`.include(TableInclude::new("sellers").can("sellers.view"))`, gated per actor like columns
+(offer only relations the actor may see). `TableQuery::parse_json` (and `table_query` for a
+plain-JSON client, and the lazy widget readers) reads `include=a,b`; an Inertia visit never
+does. Answer the applied `query.includes` with `TableData::include(name, [(row key,
+Included::one(record) | Included::many(records))])`: an entry for every row, `None` for a
+to-one record that is missing or outside the actor's scope, and for to-many only records in
+scope (`Included::many` orders them by key and keeps the first 100). Build each record with
+`RelatedRow::for_table(&related_table.authorize(&actor), key, cells)`, so the related table's
+hidden columns are dropped and a masked cell must be masked. Build the data's meta with
+`query.meta(total)`: `Table::visible_data` (and so every answer) fails when `included` lacks
+a name the query applied or holds one it did not (an Inertia visit applies none), and drops
+names the actor is not offered. A database collation may order string keys differently from
+the contract's UTF-16 order, so cut a to-many list after `Included::many` sorted it.
 
 ### Compatibility of later minors (D115)
 

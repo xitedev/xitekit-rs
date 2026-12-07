@@ -59,5 +59,8 @@ Walk the whole diff from `origin/main` through this list.
 14. Secrets are compared in constant time.
 15. A server-side session driver, `SESSION_ENCRYPT`, and `Secure` / `HttpOnly` / `SameSite`
     cookies.
-16. Denial tests: 403 without permission, 404 out of scope or hidden, 400 without `X-Xitekit`,
+16. `include=` (D120): offer only relations the actor may see (gate with `.can(..)`), load
+    related records through the related resource's scope, and build them with
+    `RelatedRow::for_table` over its authorized table.
+17. Denial tests: 403 without permission, 404 out of scope or hidden, 400 without `X-Xitekit`,
     and `testing::assert_no_leak` with another actor's markers.

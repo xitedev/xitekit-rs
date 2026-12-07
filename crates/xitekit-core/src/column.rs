@@ -815,6 +815,11 @@ impl Column {
         }
     }
 
+    /// The relation a `relation` column reads (its name), for D120 eager loading.
+    pub(crate) fn relation_name(&self) -> Option<&str> {
+        (self.column_type == ColumnType::Relation).then_some(self.name.as_str())
+    }
+
     /// `relation` column: one related record (`cell.v`, `cell.href`).
     pub fn relation(name: impl Into<String>) -> Self {
         Self::new(ColumnType::Relation, name)

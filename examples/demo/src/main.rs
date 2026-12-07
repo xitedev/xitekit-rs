@@ -347,6 +347,7 @@ fn web(route: &mut Router, phone_only: bool) {
             catalog::catalog_options,
         );
         route.get("/admin/categories/{id}/edit", catalog::edit_category);
+        route.get(catalog::MODELS_ENDPOINT, catalog::models_data);
         route.get(
             "/_xk/form/admin.category/{id}/options/{name}",
             catalog::category_options,

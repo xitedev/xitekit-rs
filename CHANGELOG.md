@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+### Spec 0.7.0-alpha.8, D120 relation loading and `include=` (XIT-258)
+
+- Repinned to spec `0.7.0-alpha.8` (`573f427`); `SPEC_VERSION` follows.
+- Item 1: `Table::relations()` names the relations the declared columns read; the demo's
+  models table loads them per page and a test checks that 1 and `perPage` rows run the same
+  number of queries.
+- `Table::include(..)` / `TableInclude` (gated per actor, at most 10 sent, unique names),
+  `TableQuery::parse_json` / `from_json_pairs` read `include=` (the adapter's `table_query`
+  does for a plain-JSON client, the widget readers always), with refused names in
+  `meta.ignored` in query-string order. `TableData::include`, `Included`, `RelatedRow` and
+  `RelatedRow::for_table`; `TableData` checks the `included` rules (an entry per row, one
+  shape per name, key order, at most 100, no applied name also ignored) both ways, and
+  `Table::visible_data` drops names not offered to the actor.
+
+**Behaviour to adopt.** Eager-load relation columns per page. Offer `includes` only for
+relations the actor may see, and build related records with `RelatedRow::for_table` over the
+related resource's scope. Renderers ignore `included` (D115), so no renderer pin is needed.
+
 ### Spec 0.7.0-alpha.7, D119 list and progress widgets (XIT-256)
 
 - Repinned to spec `0.7.0-alpha.7` (`f876593`, D115–D119); `SPEC_VERSION` follows.

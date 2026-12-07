@@ -12,6 +12,7 @@ use crate::column::{Column, Decoration};
 use crate::command::{Command, CommandKind, CommandScope};
 use crate::common::{Breadcrumb, Can, Key, LocalHref, Mask, SchemaVersion, is_endpoint};
 use crate::filter::Filter;
+use crate::include::TableInclude;
 use crate::search::SearchSpec;
 use crate::serde_util::wire_enum;
 use crate::table_data::{IgnoreReason, IgnoredParam, Row, RowConfirm, TableData};
@@ -158,6 +159,9 @@ pub struct Table {
     /// from JSON has none and takes its default sort as the order column).
     #[serde(skip)]
     pub order_column_name: Option<String>,
+    /// D120: relations a plain-JSON client may ask for with `include=` ([`Table::include`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub includes: Option<Vec<TableInclude>>,
     /// Breadcrumbs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub breadcrumbs: Option<Vec<Breadcrumb>>,
@@ -248,9 +252,47 @@ impl Table {
             selectable: None,
             sortable_rows: None,
             order_column_name: None,
+            includes: None,
             breadcrumbs: None,
             i18n: None,
         }
+    }
+
+    /// D120: offer the relation `include` to plain-JSON clients (`include=name`), at most
+    /// [`MAX_INCLUDES`](crate::MAX_INCLUDES) per actor. Gate it like a column
+    /// (`TableInclude::new("brand").can("brands.view")`) when the actor may not see every
+    /// related record kind: a relation the actor may not see must not be offered.
+    #[must_use]
+    pub fn include(mut self, include: impl Into<TableInclude>) -> Self {
+        self.includes
+            .get_or_insert_with(Vec::new)
+            .push(include.into());
+        self
+    }
+
+    /// D120 item 1: the relations the visible columns of this authorized table read (relation
+    /// cells and counts, stack children's), each once, in column order. The application eager-loads each of
+    /// them for the whole page (one query per relation, keyed by the page's row keys) before it
+    /// builds the rows, so the number of queries does not grow with the number of rows. A
+    /// relation that only row links or confirms read is the application's to add.
+    #[must_use]
+    pub fn relations(&self) -> Vec<String> {
+        let mut relations: Vec<String> = Vec::new();
+        let mut pending: Vec<&Column> = self.columns.iter().rev().collect();
+        while let Some(column) = pending.pop() {
+            if !column.is_visible() {
+                continue;
+            }
+            if let Some(children) = &column.columns {
+                pending.extend(children.iter().rev());
+            }
+            if let Some(relation) = column.relation_name()
+                && !relations.iter().any(|seen| seen == relation)
+            {
+                relations.push(relation.to_owned());
+            }
+        }
+        relations
     }
 
     /// Endpoint path.
@@ -513,6 +555,9 @@ impl Table {
         for filter in self.filters.iter_mut().flatten() {
             filter.authorize(permissions);
         }
+        for include in self.includes.iter_mut().flatten() {
+            include.authorize(permissions);
+        }
         let buttons = self
             .buttons
             .iter_mut()
@@ -574,6 +619,8 @@ struct Sent {
     hidden_filters: BTreeSet<String>,
     /// Suffixes of the targets the client computes from the endpoint for what is sent (D25).
     targets: Vec<String>,
+    /// D120: the relation names offered to the actor, in table order.
+    includes: Vec<String>,
 }
 
 impl Sent {
@@ -692,7 +739,14 @@ impl Table {
                 }
             }
         }
+        let mut includes = Vec::new();
+        for include in self.includes.iter().flatten() {
+            if include.gate_check()? {
+                includes.push(include.name.clone());
+            }
+        }
         Ok(Sent {
+            includes,
             columns,
             masked,
             masks,
@@ -814,7 +868,9 @@ impl Table {
     /// [`authorize`](Self::authorize) first), and when the data would reveal a masked column
     /// (§6a.3): a cell of a masked column that is not [`masked`](crate::Cell::masked), or a meta
     /// sort, filter or search key that names a masked column (the server sorted or filtered by
-    /// the raw value).
+    /// the raw value). D120: `included` must answer exactly the names the query applied (its
+    /// meta from [`TableQuery::meta`](crate::TableQuery::meta)); names not offered to the actor
+    /// are dropped.
     pub fn visible_data(&self, data: &TableData) -> Result<TableData, InvalidTableData> {
         let sent = self.sent()?;
         let quick_filters = self.quick_filters(&sent)?;
@@ -916,11 +972,9 @@ impl Table {
         // does not exist (spec Q13), whatever key-dependent reason the server gave. `disabled`
         // (the control is off) does not depend on the key, so it stays: rewriting it would tell
         // a hidden key from a missing one.
-        for ignored in meta
-            .ignored
-            .iter_mut()
-            .filter(|ignored| ignored.reason != IgnoreReason::Disabled)
-        {
+        for ignored in meta.ignored.iter_mut().filter(|ignored| {
+            ignored.reason != IgnoreReason::Disabled && ignored.param != "include"
+        }) {
             // A hidden filter named by a key of a visible column (its name or its
             // `filterable_by` key) keeps the reason of that key (`not_allowed`), as if the
             // filter did not exist.
@@ -929,6 +983,32 @@ impl Table {
             });
             if hidden_filter || ignored_keys(ignored).any(|key| sent.hides(key)) {
                 ignored.reason = IgnoreReason::Unknown;
+            }
+        }
+        // D120: `included` answers exactly the names the query applied (none for a query that
+        // did not read `include`, or a meta not built by `TableQuery::meta`), and only names
+        // offered to this actor go out.
+        let applied = data.meta.applied_includes.as_deref().unwrap_or_default();
+        let answered: Vec<&String> = data.included.iter().flat_map(BTreeMap::keys).collect();
+        if let Some(name) = answered.iter().find(|name| !applied.contains(name)) {
+            return Err(InvalidTableData(format!(
+                "table `{}`: included `{name}` was not applied by the query (D120)",
+                self.id
+            )));
+        }
+        if let Some(name) = applied
+            .iter()
+            .find(|name| sent.includes.contains(name) && !answered.contains(name))
+        {
+            return Err(InvalidTableData(format!(
+                "table `{}`: the query applied include `{name}`, which has no `included` entry (D120)",
+                self.id
+            )));
+        }
+        if let Some(included) = &mut data.included {
+            included.retain(|name, _| sent.includes.contains(name));
+            if included.is_empty() {
+                data.included = None;
             }
         }
         Ok(data)
@@ -1150,6 +1230,30 @@ impl Table {
             return Some(format!(
                 "table `{id}` has no visible column; `columns` needs at least one"
             ));
+        }
+        if let Some(includes) = &self.includes {
+            let names: Vec<String> = includes
+                .iter()
+                .map(|include| include.name.clone())
+                .collect();
+            if names.is_empty() {
+                return Some(format!("table `{id}`: `includes` is empty (D120)"));
+            }
+            if let Some(name) = names.iter().find(|name| !is_name(name)) {
+                return Some(format!(
+                    "table `{id}`: include `{}` is not a name (D120)",
+                    name.escape_debug()
+                ));
+            }
+            if let Some(problem) = crate::serde_util::duplicate("`includes`", &names) {
+                return Some(format!("table `{id}`: {problem} (D120)"));
+            }
+            if sent.includes.len() > crate::MAX_INCLUDES {
+                return Some(format!(
+                    "table `{id}` offers more than {} includes to one actor (D120)",
+                    crate::MAX_INCLUDES
+                ));
+            }
         }
         // D90 item 2, D112 item 9: a cell name names one column, visible or not, stack
         // children included, so a hidden column's cell cannot ride on a visible stack child of
@@ -1413,6 +1517,8 @@ struct TableWire<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     sortable_rows: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    includes: Option<&'a [String]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     breadcrumbs: Option<&'a Vec<Breadcrumb>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     i18n: Option<&'a String>,
@@ -1608,6 +1714,7 @@ impl Serialize for Table {
             actions: self.actions.as_ref(),
             selectable: self.selectable,
             sortable_rows,
+            includes: Some(sent.includes.as_slice()).filter(|includes| !includes.is_empty()),
             breadcrumbs: self.breadcrumbs.as_ref(),
             i18n: self.i18n.as_ref(),
         }
@@ -1636,6 +1743,8 @@ pub(crate) struct QueryScope<'a> {
     pub(crate) search: Option<Vec<&'a str>>,
     /// `strict=1` is offered.
     pub(crate) strict_toggle: bool,
+    /// D120: relation names offered to the actor (`include=`); empty when none.
+    pub(crate) includes: Vec<&'a str>,
 }
 
 impl QueryScope<'_> {
@@ -1717,6 +1826,13 @@ impl Table {
             sort_default,
             search,
             strict_toggle: enabled.is_some_and(|search| search.strict_toggle == Some(true)),
+            includes: self
+                .includes
+                .iter()
+                .flatten()
+                .filter(|include| include.is_visible() && crate::common::is_name(&include.name))
+                .map(|include| include.name.as_str())
+                .collect(),
         }
     }
 }

@@ -375,6 +375,10 @@ pub struct TableQuery {
     /// Invalid filter values that were dropped: empty unless this query comes from
     /// [`InvalidFilters::query`] (D48).
     pub invalid: Vec<InvalidFilter>,
+    /// D120: the relations to answer in `included`, in the order asked; empty unless the call
+    /// reads `include` ([`parse_json`](Self::parse_json), a lazy widget) and the table offers
+    /// them ([`Table::include`](crate::Table::include)).
+    pub includes: Vec<String>,
 }
 
 /// The raw parts of one `filter[x]..` parameter family.
@@ -395,6 +399,21 @@ struct Features {
     sort: bool,
     filters: bool,
     search: bool,
+    /// D120: `include` is read (a plain-JSON call or a lazy widget URL).
+    includes: bool,
+}
+
+impl Features {
+    /// Every control of a table page; `include` only on a plain-JSON call.
+    fn page(includes: bool) -> Self {
+        Self {
+            pagination: true,
+            sort: true,
+            filters: true,
+            search: true,
+            includes,
+        }
+    }
 }
 
 impl TableQuery {
@@ -418,6 +437,7 @@ impl TableQuery {
             filters: BTreeMap::new(),
             ignored: Vec::new(),
             invalid: Vec::new(),
+            includes: Vec::new(),
         }
     }
 
@@ -439,17 +459,53 @@ impl TableQuery {
         table: &Table,
         pairs: impl IntoIterator<Item = (K, V)>,
     ) -> Result<Self, InvalidFilters> {
-        let all = Features {
-            pagination: true,
-            sort: true,
-            filters: true,
-            search: true,
-        };
-        Self::read(table, pairs, all)
+        Self::read(table, pairs, Features::page(false))
+    }
+
+    /// [`parse`](Self::parse) for a plain-JSON data call (D48: not an Inertia visit, not a
+    /// document request), which also reads `include=a,b` when the table offers
+    /// [`includes`](crate::Table::include) (D120): names are comma-separated and trimmed, blank
+    /// ones skipped, duplicates collapsed, the last `include` parameter counts, `include[]` is
+    /// not read. Of the first [`MAX_INCLUDES`](crate::MAX_INCLUDES) distinct names, those the
+    /// actor is offered go to [`includes`](Self::includes) and the rest to `ignored` as
+    /// `unknown`; later names are `not_allowed`.
+    ///
+    /// ```
+    /// use xitekit_core::{Column, IgnoreReason, Table, TableQuery};
+    ///
+    /// let table = Table::new("parts").column(Column::text("name")).include("brand");
+    /// let query = TableQuery::parse_json(&table, "include=brand,%20seller,brand").unwrap();
+    /// assert_eq!(query.includes, ["brand"]);
+    /// assert_eq!(query.ignored[0].reason, IgnoreReason::Unknown);
+    /// assert_eq!(query.ignored[0].value.as_deref(), Some("seller"));
+    ///
+    /// // An Inertia visit never reads it.
+    /// assert!(TableQuery::parse(&table, "include=brand").unwrap().includes.is_empty());
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// As [`parse`](Self::parse).
+    pub fn parse_json(table: &Table, query: &str) -> Result<Self, InvalidFilters> {
+        Self::from_json_pairs(table, split_query(query))
+    }
+
+    /// [`from_pairs`](Self::from_pairs) for a plain-JSON data call: reads `include` as
+    /// [`parse_json`](Self::parse_json) does.
+    ///
+    /// # Errors
+    ///
+    /// As [`parse`](Self::parse).
+    pub fn from_json_pairs<K: AsRef<str>, V: AsRef<str>>(
+        table: &Table,
+        pairs: impl IntoIterator<Item = (K, V)>,
+    ) -> Result<Self, InvalidFilters> {
+        Self::read(table, pairs, Features::page(true))
     }
 
     /// Reads the query of a lazy dashboard table widget: controls its `features` do not enable
-    /// are `disabled` (D14, D17).
+    /// are `disabled` (D14, D17). A lazy widget URL is a plain-JSON call, so `include` is read
+    /// as in [`parse_json`](Self::parse_json) (D120).
     ///
     /// # Errors
     ///
@@ -466,12 +522,14 @@ impl TableQuery {
                 sort: false,
                 filters: false,
                 search: false,
+                includes: true,
             },
             |f| Features {
                 pagination: on(f.pagination),
                 sort: on(f.sort),
                 filters: on(f.filters),
                 search: on(f.search),
+                includes: true,
             },
         );
         Self::read(table, split_query(query), features)
@@ -558,11 +616,16 @@ impl TableQuery {
         };
         // Relation keys searched (`search[brand.name]`) and where their `ignored` entry goes
         // if `strict` turns out on (S5); `strict` may come before or after them.
-        let mut relation_searches: Vec<(usize, String)> = Vec::new();
-        for (name, value) in pairs.into_iter().take(MAX_QUERY_PAIRS) {
+        let mut relation_searches: Vec<(usize, usize, String)> = Vec::new();
+        // D120: the last `include` parameter, where its `ignored` entries go, and its value.
+        let mut include: Option<(usize, usize, String)> = None;
+        for (at, (name, value)) in pairs.into_iter().take(MAX_QUERY_PAIRS).enumerate() {
             let (name, value) = (name.as_ref(), value.as_ref());
             let ignored = &mut read.ignored;
             match name {
+                "include" if features.includes && !scope.includes.is_empty() => {
+                    include = Some((ignored.len(), at, value.to_owned()));
+                }
                 "page" if !features.pagination => {
                     ignore(ignored, name, Some(value), IgnoreReason::Disabled);
                 }
@@ -650,7 +713,7 @@ impl TableQuery {
                                     read.search.fields.remove(key);
                                 } else {
                                     if key.contains('.') {
-                                        relation_searches.push((ignored.len(), truncate(name)));
+                                        relation_searches.push((ignored.len(), at, truncate(name)));
                                     }
                                     read.search.fields.insert(key.to_owned(), term);
                                 }
@@ -690,17 +753,31 @@ impl TableQuery {
             }
         }
 
+        // Entries known only once the whole query is read go in their place in query-string
+        // order: (position in `ignored`, pair index, entry).
+        let mut late: Vec<(usize, usize, IgnoredParam)> = Vec::new();
         // S5: strict searches root fields only; a relation key is dropped as `disabled` (it is
-        // in the allowlist, so not `unknown`), in its place in query-string order.
+        // in the allowlist, so not `unknown`).
         if read.search.strict {
             read.search.fields.retain(|key, _| !key.contains('.'));
-            for (at, param) in relation_searches.into_iter().rev() {
-                if read.ignored.len() < MAX_IGNORED {
-                    let entry = IgnoredParam::new(param, IgnoreReason::Disabled);
-                    read.ignored.insert(at, entry);
-                }
+            for (position, at, param) in relation_searches {
+                late.push((
+                    position,
+                    at,
+                    IgnoredParam::new(param, IgnoreReason::Disabled),
+                ));
             }
         }
+        if let Some((position, at, value)) = include {
+            let (applied, dropped) = read_includes(&scope.includes, &value);
+            read.includes = applied;
+            late.extend(dropped.into_iter().map(|entry| (position, at, entry)));
+        }
+        late.sort_by_key(|(position, at, _)| (*position, *at));
+        for (offset, (position, _, entry)) in late.into_iter().enumerate() {
+            read.ignored.insert(position + offset, entry);
+        }
+        read.ignored.truncate(MAX_IGNORED);
 
         let mut errors = Vec::new();
         for filter in &scope.filters {
@@ -834,6 +911,7 @@ impl TableQuery {
             .map(|(name, input)| (name.clone(), input.to_value()))
             .collect();
         meta.ignored = self.ignored.clone();
+        meta.applied_includes = Some(self.includes.clone());
         meta
     }
 }
@@ -1181,6 +1259,43 @@ fn search_term(value: &str) -> String {
 /// At most [`MAX_VALUE_CHARS`] characters.
 fn truncate(text: &str) -> String {
     text.chars().take(MAX_VALUE_CHARS).collect()
+}
+
+/// D120 item 5: the names of one `include` value the actor is offered, in order, and the
+/// `ignored` entries of the rest.
+fn read_includes(offered: &[&str], value: &str) -> (Vec<String>, Vec<IgnoredParam>) {
+    // Past this many distinct names nothing more can be reported (`MAX_IGNORED`).
+    let most = crate::MAX_INCLUDES + MAX_IGNORED;
+    let mut seen = std::collections::BTreeSet::new();
+    let mut distinct: Vec<&str> = Vec::new();
+    // Blank is D37's: Unicode White_Space, as `str::trim`.
+    for name in value.split(',').map(str::trim) {
+        if distinct.len() == most {
+            break;
+        }
+        if !name.is_empty() && seen.insert(name) {
+            distinct.push(name);
+        }
+    }
+    let mut applied = Vec::new();
+    let mut dropped = Vec::new();
+    for (index, name) in distinct.into_iter().enumerate() {
+        let reason = if index >= crate::MAX_INCLUDES {
+            IgnoreReason::NotAllowed
+        } else if offered.contains(&name) {
+            applied.push(name.to_owned());
+            continue;
+        } else {
+            IgnoreReason::Unknown
+        };
+        let entry = IgnoredParam::new("include", reason);
+        dropped.push(if crate::common::is_name(name) {
+            entry.value(truncate(name))
+        } else {
+            entry
+        });
+    }
+    (applied, dropped)
 }
 
 /// A page number or page size: decimal digits only, 1 to 2^53 − 1.

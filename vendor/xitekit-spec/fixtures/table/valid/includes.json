@@ -1,0 +1,16 @@
+{
+  "$v": 1,
+  "columns": [
+    {
+      "name": "name",
+      "type": "text"
+    }
+  ],
+  "endpoint": "/_xk/table/admin.tags",
+  "id": "admin.tags",
+  "includes": [
+    "brand",
+    "models"
+  ],
+  "kind": "table"
+}

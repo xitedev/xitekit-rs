@@ -1,0 +1,23 @@
+{
+  "meta": {
+    "filters": {},
+    "ignored": [
+      {
+        "param": "include",
+        "reason": "unknown",
+        "value": "secrets"
+      }
+    ],
+    "lastPage": 1,
+    "page": 1,
+    "perPage": 25,
+    "search": {
+      "fields": {},
+      "strict": false,
+      "term": ""
+    },
+    "sort": "",
+    "total": 0
+  },
+  "rows": []
+}

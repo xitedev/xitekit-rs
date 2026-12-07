@@ -25,6 +25,14 @@ use xitekit_core as xk;
 /// the ISO 4217 minor unit, the computed update target of a form (D25), and the dashboard and
 /// SearchSpec rules of a Xitekit page's `schema`.
 const SCHEMA_CANNOT_REJECT: &[&str] = &[
+    // D120 item 3: entries per row, one shape per name, key order and no applied name in
+    // meta.ignored are `check:schema` rules.
+    "table-data/invalid/included-also-ignored.json",
+    "table-data/invalid/included-duplicate-related.json",
+    "table-data/invalid/included-missing-row.json",
+    "table-data/invalid/included-mixed-shapes.json",
+    "table-data/invalid/included-unknown-row.json",
+    "table-data/invalid/included-unordered.json",
     // D119: money at its minor unit and `value <= max` (exact) are `check:schema` rules.
     "dashboard/defs/list/invalid/money-scale.json",
     "dashboard/defs/listWidgetResponse/invalid/money-scale.json",

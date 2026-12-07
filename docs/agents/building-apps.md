@@ -70,6 +70,9 @@ pub async fn invoices(
 }
 ```
 
+- Load relations for the whole page, never per row: `table.relations()` names what the
+  relation columns read; one query per relation keyed by the page's foreign keys (D120). An
+  optional `Table::include` offers relations to API clients (README "Relation loading").
 - Build each page in one function shared by the page and its protocol endpoints (buttons,
   options, lazy widgets), so both see the same commands and fields.
 - `authorize(&actor)` resolves every `.can("perm")` and `.visible_if(..)`; the actor

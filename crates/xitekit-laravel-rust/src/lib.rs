@@ -386,7 +386,11 @@ impl Client {
 /// The table query of `request` (its raw query string), read against `table` as the actor
 /// sees it ([`xitekit_core::TableQuery::parse`]): page, page size, sort, search and typed
 /// filter values (a filter's `default` applied when its parameter is missing, D36), with what
-/// was dropped in `ignored`.
+/// was dropped in `ignored`. A plain-JSON client's `include=` is read too, for a table that
+/// offers [`includes`](xitekit_core::Table::include) (D120,
+/// [`xitekit_core::TableQuery::parse_json`]); answer the applied
+/// [`includes`](xitekit_core::TableQuery::includes) with
+/// [`TableData::include`](xitekit_core::TableData::include).
 ///
 /// Invalid filter values are answered by client class (D48):
 ///
@@ -418,7 +422,14 @@ pub fn table_query(
     request: &Request,
     table: &xitekit_core::Table,
 ) -> laravel::Result<xitekit_core::TableQuery> {
-    match xitekit_core::TableQuery::parse(table, request.uri().query().unwrap_or_default()) {
+    let raw = request.uri().query().unwrap_or_default();
+    // D120: only a plain-JSON call reads `include`.
+    let parsed = if Client::of(request) == Client::Json {
+        xitekit_core::TableQuery::parse_json(table, raw)
+    } else {
+        xitekit_core::TableQuery::parse(table, raw)
+    };
+    match parsed {
         Ok(query) => Ok(query),
         Err(error) if Client::of(request) != Client::Json => Ok(*error.query),
         Err(error) => Err(laravel::Error::new(422, InvalidTableQuery::from(error))),

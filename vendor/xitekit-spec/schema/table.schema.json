@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.7/schema/table.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.8/schema/table.schema.json",
   "title": "Table",
-  "description": "Table schema (§2). Cached by the client; data comes separately (table-data.schema.json). Row scoping never appears here (§6a.1). Hidden columns are absent from `columns`, `sort.allowed`, `filters` and `search`; masked columns are not in `sort.allowed`, `filters` or `search`.",
+  "description": "Table schema (§2). Cached by the client; data comes separately (table-data.schema.json). Row scoping never appears here (§6a.1). Hidden columns are absent from `columns`, `includes`, `sort.allowed`, `filters` and `search`; masked columns are not in `sort.allowed`, `filters` or `search`.",
   "type": "object",
   "required": [
     "$v",
@@ -116,6 +116,16 @@
     "sortableRows": {
       "description": "The table accepts `POST {endpoint}/reorder` (`#/$defs/reorderRequest`). A declared property of the table, never derived from the actor's reorder ability: a reorder call to a table without it is 404, an actor without the ability gets 403 (D34, D52). A server sets it only when the table's default order (no `sort` parameter) is the order column ascending, then key, with distinct values; renderers enable reordering only in that default order (no filters, no search) and send every move as `{op: \"order\", keys}` naming only rows on screen (D92, D93).",
       "type": "boolean"
+    },
+    "includes": {
+      "description": "D120: relations a plain-JSON client MAY ask for with `include=a,b` on the table's data call (bare `include` also on a lazy widget `url`; never namespaced, D72), at most 10 names. Per actor: only relations the actor may see; absent when none remain. Optional extra for API clients; renderers do not send it, and the server loads what the declared columns need on its own (D120 item 1). Without `includes` the server does not read `include` at all.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 10,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "common.schema.json#/$defs/name"
+      }
     },
     "breadcrumbs": {
       "type": "array",

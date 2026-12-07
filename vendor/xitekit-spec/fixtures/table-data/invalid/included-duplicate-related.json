@@ -1,0 +1,49 @@
+{
+  "included": {
+    "models": {
+      "12": [
+        {
+          "cells": {},
+          "key": 4
+        },
+        {
+          "cells": {},
+          "key": "4"
+        }
+      ],
+      "13": []
+    }
+  },
+  "meta": {
+    "filters": {},
+    "ignored": [],
+    "lastPage": 1,
+    "page": 1,
+    "perPage": 25,
+    "search": {
+      "fields": {},
+      "strict": false,
+      "term": ""
+    },
+    "sort": "",
+    "total": 2
+  },
+  "rows": [
+    {
+      "cells": {
+        "name": {
+          "v": "Alpha Widget"
+        }
+      },
+      "key": 12
+    },
+    {
+      "cells": {
+        "name": {
+          "v": "Beta Widget"
+        }
+      },
+      "key": 13
+    }
+  ]
+}

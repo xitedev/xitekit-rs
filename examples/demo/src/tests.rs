@@ -2578,3 +2578,97 @@ async fn pages_render_their_head_and_are_not_indexed() {
         .await;
     assert_eq!(refused.header("x-robots-tag"), Some("noindex, nofollow"));
 }
+
+/// D120 item 1: the models table loads every brand of the page in one query, so a page of 1
+/// row and a page of 4 run the same number of queries, with and without `include=brand`.
+/// Item 2: only the plain-JSON call reads `include`; the brand record comes per row key and
+/// what is not offered lands in `meta.ignored`.
+#[laravel::test]
+async fn the_models_table_loads_relations_per_page_and_answers_include() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let directory = tempfile::TempDir::new().unwrap();
+    let app = catalog_demo(directory.path()).await;
+    let admin = user(&app, 1).await;
+    let viewer = user(&app, 2).await;
+    let queries = Arc::new(AtomicUsize::new(0));
+    let counter = Arc::clone(&queries);
+    app.scope(async move || {
+        laravel::db::listen(move |_| {
+            counter.fetch_add(1, Ordering::SeqCst);
+        });
+    })
+    .await;
+    let call = |url: String| {
+        app.get(format!("{}{url}", crate::catalog::MODELS_ENDPOINT))
+            .acting_as(&admin)
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+    };
+    let mut counts = Vec::new();
+    for query in [
+        "perPage=1",
+        "perPage=4",
+        "perPage=1&include=brand",
+        "perPage=4&include=brand",
+    ] {
+        let before = queries.load(Ordering::SeqCst);
+        let body = call(format!("?{query}")).await.assert_status(200).json();
+        counts.push(queries.load(Ordering::SeqCst) - before);
+        support::assert_valid("table-data", None, &body);
+        let rows = body["rows"].as_array().unwrap().len();
+        assert_eq!(
+            rows,
+            if query.contains("perPage=1") { 1 } else { 4 },
+            "{query}"
+        );
+    }
+    assert!(counts[0] > 0, "the listener counts queries");
+    assert_eq!(counts[0], counts[1], "queries: {counts:?}");
+    assert_eq!(counts[2], counts[3], "queries: {counts:?}");
+
+    let body = call("?perPage=4&include=seller,%20brand,brand,bad%20name".into())
+        .await
+        .json();
+    support::assert_valid("table-data", None, &body);
+    assert_eq!(
+        body["included"]["brand"]["3"],
+        json!({"key": 2, "cells": {"name": {"v": "Globex"}, "country": {"v": "Poland"}}})
+    );
+    assert_eq!(
+        body["rows"][2]["cells"]["brand"],
+        json!({"v": "Globex", "id": 2})
+    );
+    assert_eq!(body["included"]["brand"].as_object().unwrap().len(), 4);
+    assert_eq!(
+        body["meta"]["ignored"],
+        json!([
+            {"param": "include", "value": "seller", "reason": "unknown"},
+            {"param": "include", "reason": "unknown"},
+        ])
+    );
+    // No `include` read: an Inertia visit or a bare `include[]`.
+    let body = call("?include[]=brand".into())
+        .await
+        .assert_status(200)
+        .json();
+    assert!(body.get("included").is_none());
+    assert_eq!(body["meta"]["ignored"], json!([]));
+    let body = app
+        .get(format!("{}?include=brand", crate::catalog::MODELS_ENDPOINT))
+        .acting_as(&admin)
+        .header("X-Inertia", "true")
+        .header("X-Xitekit", "1")
+        .await
+        .assert_status(200)
+        .json();
+    assert!(body.get("included").is_none());
+    assert_eq!(body["meta"]["ignored"], json!([]));
+    app.get(crate::catalog::MODELS_ENDPOINT)
+        .acting_as(&viewer)
+        .header("Accept", "application/json")
+        .header("X-Xitekit", "1")
+        .await
+        .assert_status(403);
+}
