@@ -1458,9 +1458,10 @@ impl Widget {
     /// the axis (a bound never clips). Not with [`YScale::Zero`]; below [`Widget::y_max`].
     #[must_use]
     pub fn y_min(mut self, value: impl ChartValue) -> Self {
-        let figure = self.axis_bound("y_min", value);
-        if let Some(chart) = self.chart_mut("y_min") {
-            chart.y_min = figure;
+        if let Some(figure) = self.axis_bound("y_min", value)
+            && let Some(chart) = self.chart_mut("y_min")
+        {
+            chart.y_min = Some(figure);
         }
         self
     }
@@ -1472,21 +1473,18 @@ impl Widget {
     /// stays put across the refreshes of a live chart.
     #[must_use]
     pub fn y_max(mut self, value: impl ChartValue) -> Self {
-        let figure = self.axis_bound("y_max", value);
-        if let Some(chart) = self.chart_mut("y_max") {
-            chart.y_max = figure;
+        if let Some(figure) = self.axis_bound("y_max", value)
+            && let Some(chart) = self.chart_mut("y_max")
+        {
+            chart.y_max = Some(figure);
         }
         self
     }
 
     fn axis_bound(&mut self, what: &str, value: impl ChartValue) -> Option<Figure> {
-        match value.into_figure() {
-            Ok(Some(figure)) => Some(figure),
-            Ok(None) => {
-                self.misuse
-                    .get_or_insert(format!("`{what}` needs a value, not a gap"));
-                None
-            }
+        self.chart_mut(what)?;
+        match crate::chart::required(value, what) {
+            Ok(figure) => Some(figure),
             Err(error) => {
                 self.misuse.get_or_insert(format!("`{what}`: {error}"));
                 None

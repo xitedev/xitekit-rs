@@ -346,7 +346,7 @@ impl<T: ChartValue> ChartValue for Option<T> {
     }
 }
 
-fn required<T: ChartValue>(value: T, what: &str) -> Result<Figure, InvalidChart> {
+pub(crate) fn required<T: ChartValue>(value: T, what: &str) -> Result<Figure, InvalidChart> {
     value
         .into_figure()?
         .ok_or_else(|| invalid(format!("{what} may not be null")))
@@ -1499,7 +1499,7 @@ impl ChartWidget {
             )));
         }
         if let (Some(min), Some(max)) = (&self.y_min, &self.y_max)
-            && min.to_decimal() >= max.to_decimal()
+            && compare(min, max) != Ordering::Less
         {
             return Err(invalid("yMin is not below yMax"));
         }
@@ -1510,7 +1510,7 @@ impl ChartWidget {
             if self
                 .y_max
                 .as_ref()
-                .is_some_and(|max| max.to_decimal() <= Decimal::ZERO)
+                .is_some_and(|max| compare(max, &Figure::Int(0.into())) != Ordering::Greater)
             {
                 return Err(invalid("yMax with yScale zero is not above zero"));
             }

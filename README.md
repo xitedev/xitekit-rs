@@ -1138,8 +1138,8 @@ error. `ChartData::categories(labels).series_by_label(..)` does the same for cat
 `ChartData::gauge(value, min, max)` the rest. A broken chart fails to serialize.
 
 An unstacked `line` or a `scatter` chart may pin its value axis (D108): `.y_scale(YScale::Zero)`
-starts it at zero, `.y_min(..)` and `.y_max(..)` fix its ends (a bound never clips: data
-beyond it still extends the axis). A percent line is `.y_scale(YScale::Zero).y_max(100)`; a
+makes it include zero, `.y_min(..)` and `.y_max(..)` set its ends while the data lies within
+them (a bound never clips: data beyond it still extends the axis). A percent line is `.y_scale(YScale::Zero).y_max(100)`; a
 live rate chart that should not jump on refresh sends both bounds. Bounds on any other kind or
 a stacked line, `y_min` not below `y_max`, or `Zero` with a `y_min` or a `y_max` at or below
 zero fail to serialize. The bounds live on the widget, never in a lazy answer.
