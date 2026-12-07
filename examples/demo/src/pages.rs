@@ -87,7 +87,8 @@ pub fn login_throttle(seconds: u64) -> String {
 
 #[laravel::auth::page(login)]
 pub async fn show_login() -> laravel::Result<inertia::Page> {
-    // No `register` link: the demo has no registration, and an absent link is not rendered.
+    // No `register` link on the page: the demo's sign-up (D107) sends no mail and has no link
+    // page, so it is for the conformance case only; an absent link is not rendered.
     let form = auth::login().links(auth::AuthLinks::new().forgot("/forgot-password"));
     // Without remember-me (`DEMO_REMEMBER_ME=false`), the checkbox is not on the form.
     let form = if crate::DemoOptions::current().await?.remember {
@@ -173,9 +174,9 @@ pub async fn show_register() -> inertia::Page {
 #[laravel::input]
 #[validate(anyone)]
 pub struct Register {
-    #[validate(required)]
+    #[validate(required, max_length(255))]
     name: String,
-    #[validate(required, email)]
+    #[validate(required, email, max_length(255))]
     email: String,
     #[validate(required, password)]
     password: Password,
@@ -188,6 +189,13 @@ pub struct Register {
 /// with nothing flashed, an Inertia visit `303` to the login page with the message as a toast.
 /// A differing confirmation is the one refusal, the same for every email.
 pub async fn register(form: ValidRequest<Register>) -> laravel::Result<Response> {
+    // Per IP, never per email: the limit must not tell accounts apart (D26, D107).
+    if crate::DemoOptions::current().await?.submit_limits {
+        let limit = Limit::per_minute(5);
+        let key = format!("register:{}", form.request().ip());
+        rate_limit::check(&key, limit).await??;
+        rate_limit::hit(&key, limit).await?;
+    }
     if form.password.as_str() != form.password_confirmation.as_str() {
         return Err(xitekit_laravel_rust::invalid(
             &ValidationError::new().error("password", "New password confirmation does not match."),

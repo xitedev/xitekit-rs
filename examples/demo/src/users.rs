@@ -73,6 +73,9 @@ const RECORDS: &[Record] = &[
     },
 ];
 
+/// The most pending sign-ups kept at once.
+const MAX_PENDING: usize = 1_000;
+
 /// The user provider for the session guard: two fixed users, password hashes and remember
 /// tokens in memory (lost on restart, which also logs every remembered browser out).
 #[derive(Default)]
@@ -171,6 +174,8 @@ impl DemoUsers {
     /// notice); a new one becomes, or replaces, a pending sign-up that cannot sign in. The demo
     /// sends no mail and has no link page, so a pending sign-up never becomes an account here.
     pub async fn sign_up(&self, name: &str, email: &str) -> laravel::Result<()> {
+        // A fixed demo user's first lookup hashes the demo password once per process; the
+        // timing of sign-ups stays review-only (D107).
         if self.find_for_login(email).await?.is_some() {
             return Ok(());
         }
@@ -179,8 +184,21 @@ impl DemoUsers {
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         pending.retain(|(pending, _)| !pending.eq_ignore_ascii_case(email));
+        // Bounded: the oldest pending sign-up goes first (its link would have expired).
+        if pending.len() >= MAX_PENDING {
+            pending.remove(0);
+        }
         pending.push((email.to_owned(), name.to_owned()));
         Ok(())
+    }
+
+    /// The pending sign-ups, email and name.
+    #[cfg(test)]
+    pub fn pending(&self) -> Vec<(String, String)> {
+        self.pending
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
     }
 
     /// The users the spec's sign-in cases provisioned, as they stand now.

@@ -1491,10 +1491,12 @@ through `TwoFactorStore::enable`.
 - Primitives for an application that needs them: `TotpSecret`, `Totp` (RFC 6238, also
   SHA-256/512 and 8 digits), `RecoveryCodes::generate` / `candidates` (HMAC under the
   application key, bound to the actor, every key of `APP_PREVIOUS_KEYS` tried).
-- Conformance (D91, D106): `testing::cases::run_auth_case(&backend, dir)` replays the spec's
-  `access/two-factor-*` cases and `access/account-enumeration` (login, reset-link, reset and,
-  since D107, sign-up answer a known and an unknown email alike; a sign-up never signs in; each `sameAs` twin is compared with its known
-  twin, the unknown email replaced by the known one). The application implements `testing::cases::CaseBackend`: an
+- Conformance (D91, D106, D107): `testing::cases::run_auth_case(&backend, dir)` replays the
+  spec's `access/two-factor-*` cases and `access/account-enumeration` (login, reset-link,
+  reset and sign-up answer a known and an unknown email alike, and a sign-up never signs in:
+  each `sameAs` twin is compared with its known twin, the unknown email replaced by the known
+  one; the actor's row in `effects.db` is read through `CaseBackend::table_rows`, which such a
+  backend implements). The application implements `testing::cases::CaseBackend`: an
   application on the case's `input.json` `auth` (pages, endpoints, `AuthFlow::limits()`,
   `SESSION_EXPIRE_ON_CLOSE=true`), `provision` (password hash, reset token,
   `NewEnrollment::existing`, the policy flag) and `sign_in` for cases that start signed in.

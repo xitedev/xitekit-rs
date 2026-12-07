@@ -38,6 +38,10 @@ impl CaseBackend for Demo {
             assert_eq!(settings.url, SETTINGS_PAGE);
             assert_eq!(settings.endpoint, xitekit_core::auth::PROFILE_TWO_FACTOR);
         }
+        assert!(
+            flow.register.is_some() || case.id != "access/account-enumeration",
+            "the enumeration case declares the sign-up (D107)"
+        );
         if let Some(register) = &flow.register {
             assert_eq!(register.url, crate::pages::REGISTER_PAGE);
             assert_eq!(register.endpoint, xitekit_core::auth::REGISTER);
