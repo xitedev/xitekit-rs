@@ -1877,7 +1877,8 @@ pub struct Dashboard {
     /// Widgets in display order; hidden widgets are left out.
     pub widgets: Vec<Widget>,
     /// Page commands (D100): global `link` or `modal` commands in display order; hidden ones
-    /// are left out, and so is the list when none is left.
+    /// are left out, and so is the list when none is left (a read `[]` goes out absent, which
+    /// means the same).
     pub buttons: Vec<Command>,
 }
 
@@ -2045,37 +2046,65 @@ impl Dashboard {
     ) -> Result<(), InvalidDashboard> {
         check_identifier("dashboard id", &self.id)?;
         check_text("dashboard title", self.title.as_ref())?;
+        if self.buttons.len() > MAX_DASHBOARD_BUTTONS {
+            return Err(invalid(format!(
+                "a dashboard has {} commands, more than {MAX_DASHBOARD_BUTTONS}",
+                self.buttons.len()
+            )));
+        }
         for command in &self.buttons {
-            if let Some(problem) = command.problem() {
-                return Err(invalid(problem));
-            }
-            if command.scope != CommandScope::Global
-                || !matches!(command.kind, CommandKind::Link | CommandKind::Modal)
-            {
-                return Err(invalid(format!(
-                    "dashboard command `{}` is a {} {}; a dashboard takes only global link and \
-                     modal commands (D100)",
-                    command.key, command.scope, command.kind
-                )));
-            }
+            check_dashboard_command(command)?;
         }
         let mut keys = BTreeSet::new();
-        let mut count = 0;
         for command in buttons {
-            count += 1;
             if !keys.insert(command.key.as_str()) {
                 return Err(invalid(format!(
                     "duplicate dashboard command key `{}`",
-                    command.key
+                    command.key.escape_debug()
                 )));
             }
         }
-        if count > MAX_DASHBOARD_BUTTONS {
-            return Err(invalid(format!(
-                "a dashboard has {count} commands, more than {MAX_DASHBOARD_BUTTONS}"
-            )));
-        }
         check_widgets(self.grid, widgets)
+    }
+}
+
+/// A dashboard command's own rules (D100), checked for every command, sent or not: its key,
+/// [`Command::problem`], a global `link` with `href` or `modal` with its form, a title, and
+/// nothing of a bulk command.
+fn check_dashboard_command(command: &Command) -> Result<(), InvalidDashboard> {
+    let key = command.key.escape_debug();
+    if !crate::common::is_command_key(&command.key) {
+        return Err(invalid(format!(
+            "dashboard command key `{key}` is not a command key"
+        )));
+    }
+    if let Some(problem) = command.problem() {
+        return Err(invalid(problem));
+    }
+    let shape = match (command.scope, command.kind) {
+        (CommandScope::Global, CommandKind::Link) if command.href.is_none() => {
+            Some("a link without `href`")
+        }
+        (CommandScope::Global, CommandKind::Modal) if command.modal.is_none() => {
+            Some("a modal without its form")
+        }
+        (CommandScope::Global, CommandKind::Link | CommandKind::Modal) => None,
+        _ => Some("not a global link or modal command"),
+    };
+    let shape = shape
+        .or_else(|| command.title.is_none().then_some("without a title"))
+        .or_else(|| {
+            (command.fields.is_some()
+                || command.background_only.is_some()
+                || command.realtime.is_some())
+            .then_some("with bulk keys (`fields`, `backgroundOnly`, `realtime`)")
+        });
+    match shape {
+        Some(shape) => Err(invalid(format!(
+            "dashboard command `{key}` is {shape}; a dashboard takes only global link and \
+             modal commands (D100)"
+        ))),
+        None => Ok(()),
     }
 }
 

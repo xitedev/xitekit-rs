@@ -90,3 +90,76 @@ fn a_read_dashboard_checks_its_commands() {
         .is_err()
     );
 }
+
+#[test]
+fn every_command_is_checked_for_its_shape_hidden_or_not() {
+    use xitekit_core::Field;
+    let bulk = Command::new("export", CommandScope::Bulk, CommandKind::Action).title("Export");
+    let bare_link = Command::new("a", CommandScope::Global, CommandKind::Link).title("A");
+    let bare_modal = Command::new("m", CommandScope::Global, CommandKind::Modal).title("M");
+    let untitled = Command::new("u", CommandScope::Global, CommandKind::Link);
+    let with_fields = Command::link("f", "F", "/f").fields([Field::text("note")]);
+    let bad_key = Command::link("Bad Key", "Bad", "/bad");
+    let keyless_link =
+        Command::global_modal("k", "K", FormRef::new("orders").keyless()).visible_if(false);
+    for command in [bulk, bare_link, bare_modal, untitled, with_fields, bad_key] {
+        assert!(render(base().button(command.clone().visible_if(false))).is_err());
+        assert!(render(base().button(command)).is_err());
+    }
+    assert!(render(base().button(keyless_link)).is_ok());
+}
+
+#[test]
+fn an_unresolved_permission_fails_the_render() {
+    let dashboard = base().button(Command::link("audit", "Audit", "/audit").can("audit.view"));
+    assert!(serde_json::to_value(Page::dashboard(dashboard)).is_err());
+}
+
+#[test]
+fn more_than_fifty_built_commands_fail_for_every_actor() {
+    let many = (0..=MAX_DASHBOARD_BUTTONS).fold(base(), |page, n| {
+        page.button(Command::link(format!("k{n}"), "Go", "/go").visible_if(n == 0))
+    });
+    assert!(render(many).is_err());
+}
+
+#[test]
+fn a_modal_goes_out_without_a_key() {
+    let page = render(base().button(Command::global_modal(
+        "new",
+        "New",
+        FormRef::new("orders").endpoint("/_xk/form/orders"),
+    )))
+    .unwrap();
+    let modal = &page["schema"]["buttons"][0]["modal"];
+    assert_eq!(modal["endpoint"], "/_xk/form/orders");
+    assert!(modal.get("key").is_none());
+    assert!(modal.get("keyless").is_none());
+}
+
+#[test]
+fn a_read_dashboard_refuses_duplicates_and_too_many() {
+    let link = |key: String| serde_json::json!({"key": key, "scope": "global", "kind": "link", "title": "Go", "href": "/go"});
+    let read = |buttons: Vec<serde_json::Value>| {
+        serde_json::from_value::<Dashboard>(serde_json::json!({
+            "$v": 1, "kind": "dashboard", "id": "home", "widgets": [], "buttons": buttons
+        }))
+        .map_err(|error| error.to_string())
+    };
+    let duplicate = read(vec![link("a".into()), link("a".into())]).unwrap_err();
+    assert!(
+        duplicate.contains("duplicate dashboard command key"),
+        "{duplicate}"
+    );
+    let many = read(
+        (0..=MAX_DASHBOARD_BUTTONS)
+            .map(|n| link(format!("k{n}")))
+            .collect(),
+    )
+    .unwrap_err();
+    assert!(many.contains("more than 50"), "{many}");
+    let untitled = read(vec![serde_json::json!(
+        {"key": "go", "scope": "global", "kind": "link", "href": "/go"}
+    )]);
+    assert!(untitled.is_err());
+}
