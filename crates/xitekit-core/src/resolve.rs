@@ -203,7 +203,8 @@ impl ResolveResponse {
     /// `values` patches of fields the actor can see (D94 item 3): a patch of a name that is no
     /// field of `form`, or of a field not sent, `masked`, `sensitive` or a password input, is
     /// dropped, whatever the rules computed. Computed `readonly` values may be patched; a field
-    /// hidden by `displayIf` may be cleared.
+    /// hidden by `displayIf` may be cleared. Each field is sent as in the form: `dependsOn`,
+    /// rules and `fillFrom` never name a field the actor is not sent (D103).
     #[must_use]
     pub fn for_form<'n>(
         form: &Form,
@@ -212,12 +213,13 @@ impl ResolveResponse {
     ) -> Self {
         let changed: Vec<&str> = changed.into_iter().collect();
         let field = |name: &str| form.fields.iter().find(|field| field.name == name);
+        let hidden = crate::field::HiddenFields::of(&form.fields);
         Self {
             fields: form
                 .fields
                 .iter()
                 .filter(|field| changed.contains(&field.name.as_str()) && field.is_visible())
-                .cloned()
+                .map(|field| hidden.strip(field))
                 .collect(),
             values: values
                 .into_iter()

@@ -1,0 +1,153 @@
+{
+  "steps": [
+    {
+      "body": {
+        "fields": [
+          {
+            "dependsOn": [
+              "status"
+            ],
+            "label": "Discount note",
+            "name": "discount_note",
+            "required": true,
+            "type": "textarea"
+          }
+        ],
+        "values": {
+          "discount_note": null
+        }
+      },
+      "id": "status-published",
+      "schema": "form.schema.json#/$defs/resolveResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "fields": [
+          {
+            "dependsOn": [
+              "status"
+            ],
+            "label": "Discount note",
+            "name": "discount_note",
+            "required": true,
+            "type": "textarea",
+            "visible": false
+          }
+        ],
+        "values": {
+          "discount_note": null
+        }
+      },
+      "id": "status-draft",
+      "schema": "form.schema.json#/$defs/resolveResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "fields": [
+          {
+            "dependsOn": [
+              "internal_code"
+            ],
+            "label": "Review note",
+            "name": "review_note",
+            "type": "text",
+            "visible": false
+          }
+        ],
+        "values": {
+          "review_note": null
+        }
+      },
+      "id": "internal-wrong-guess",
+      "schema": "form.schema.json#/$defs/resolveResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "fields": [
+          {
+            "dependsOn": [
+              "internal_code"
+            ],
+            "label": "Review note",
+            "name": "review_note",
+            "type": "text"
+          }
+        ],
+        "values": {
+          "review_note": null
+        }
+      },
+      "id": "internal-right-guess",
+      "schema": "form.schema.json#/$defs/resolveResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "fields": [],
+        "values": {}
+      },
+      "id": "phone",
+      "schema": "form.schema.json#/$defs/resolveResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "fields": [
+          {
+            "dependsOn": [
+              "status"
+            ],
+            "label": "Discount note",
+            "name": "discount_note",
+            "required": true,
+            "type": "textarea"
+          }
+        ],
+        "values": {
+          "discount_note": null
+        }
+      },
+      "id": "other-team",
+      "schema": "form.schema.json#/$defs/resolveResponse",
+      "status": 200
+    },
+    {
+      "id": "unknown-key",
+      "status": 404
+    },
+    {
+      "id": "bad-key",
+      "status": 404
+    },
+    {
+      "body": {
+        "fields": [],
+        "values": {}
+      },
+      "id": "no-key",
+      "schema": "form.schema.json#/$defs/resolveResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "fields": [],
+        "values": {}
+      },
+      "id": "unknown-field",
+      "schema": "form.schema.json#/$defs/resolveResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "fields": [],
+        "values": {}
+      },
+      "id": "smuggle",
+      "schema": "form.schema.json#/$defs/resolveResponse",
+      "status": 200
+    }
+  ]
+}

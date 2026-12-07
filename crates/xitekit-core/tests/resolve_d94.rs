@@ -123,6 +123,21 @@ fn resolve_answers_patch_only_fields_the_actor_sees() {
 }
 
 #[test]
+fn resolved_fields_never_name_a_field_the_actor_is_not_sent() {
+    let mut dependent = Field::text("review_note");
+    dependent.depends_on = Some(vec!["internal_code".into(), "name".into()]);
+    let form = Form::new("items", "/items")
+        .field(Field::text("name"))
+        .field(Field::text("internal_code").can("items.internal.view"))
+        .field(dependent)
+        .authorize(&Vec::<String>::new());
+    let answer = ResolveResponse::for_form(&form, ["review_note"], Map::new());
+    let json = serde_json::to_value(&answer).unwrap();
+    assert_eq!(json["fields"][0]["dependsOn"], json!(["name"]));
+    assert!(!json.to_string().contains("internal_code"));
+}
+
+#[test]
 fn a_hidden_field_named_like_a_confirmation_never_leaks() {
     let mut email = Field::text("email");
     email.confirmation = Some(true);

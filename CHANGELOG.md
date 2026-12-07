@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Added: spec 0.6.0-alpha.24, D103 SEC-1 resolve-scope case (XIT-208, RS-33)
+
+- Repinned to spec `0.6.0-alpha.24` (`f6ff50d`); `SPEC_VERSION` follows.
+- Fixed: `ResolveResponse::for_form` sent fields unstripped, so a dependent's `dependsOn`,
+  rules or `fillFrom` could name a field the actor is not sent; it now sends each field as the
+  form does (D103 security note).
+- The demo's test adapter serves `POST {endpoint}/resolve` (scope, then save ability, then
+  `changed_field`, `values_for_rules`, `ResolveResponse::for_form`) with the case's
+  `dependsOn` and `visibleWhen` fields, and passes `access/resolve-scope`; broken adapters (no
+  scope, re-evaluating unwritable changes, no visibility, ability first) fail it.
+
 ### Added: spec 0.6.0-alpha.23, D102 SEC-1 validate-scope case (XIT-208, RS-33)
 
 - Repinned to spec `0.6.0-alpha.23` (`658e8d0`); `SPEC_VERSION` follows.

@@ -1,0 +1,107 @@
+{
+  "$v": 1,
+  "form": {
+    "endpoint": "/_xk/form/items.edit",
+    "fields": [
+      {
+        "label": "Name",
+        "name": "name",
+        "required": true,
+        "type": "text",
+        "update": "items.update"
+      },
+      {
+        "label": "Status",
+        "name": "status",
+        "options": [
+          {
+            "label": "Draft",
+            "value": "draft"
+          },
+          {
+            "label": "Published",
+            "value": "published"
+          },
+          {
+            "label": "Archived",
+            "value": "archived"
+          }
+        ],
+        "type": "select",
+        "update": "items.status.update"
+      },
+      {
+        "label": "Phone",
+        "name": "phone",
+        "sensitive": {
+          "mask": {
+            "keep": 4,
+            "kind": "phone"
+          },
+          "reveal": "items.phone.reveal",
+          "unmask": "items.phone.unmask"
+        },
+        "type": "phone",
+        "update": "items.update"
+      },
+      {
+        "label": "Internal code",
+        "name": "internal_code",
+        "see": "items.internal.view",
+        "type": "text",
+        "update": "items.update"
+      },
+      {
+        "dependsOn": [
+          "status"
+        ],
+        "label": "Discount note",
+        "name": "discount_note",
+        "required": true,
+        "type": "textarea",
+        "update": "items.update",
+        "visibleWhen": {
+          "field": "status",
+          "in": [
+            "published"
+          ]
+        }
+      },
+      {
+        "dependsOn": [
+          "internal_code"
+        ],
+        "label": "Review note",
+        "name": "review_note",
+        "type": "text",
+        "update": "items.update",
+        "visibleWhen": {
+          "field": "internal_code",
+          "in": [
+            "AC-001"
+          ]
+        }
+      }
+    ],
+    "id": "items.edit",
+    "mode": "modal",
+    "save": "items.update",
+    "title": "Item"
+  },
+  "resource": {
+    "key": "id",
+    "label": "name",
+    "name": "items",
+    "table": "items",
+    "updatedAt": "updated_at"
+  },
+  "scope": {
+    "bypass": "items.view_any",
+    "where": [
+      {
+        "actor": "team_id",
+        "column": "team_id"
+      }
+    ]
+  }
+}

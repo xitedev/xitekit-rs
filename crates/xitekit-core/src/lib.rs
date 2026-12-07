@@ -235,4 +235,4 @@ pub use upload::{
 pub use validate::{ValidateRefusal, ValidateRequest, ValidateResponse};
 
 /// Spec version these types implement (`spec.lock`).
-pub const SPEC_VERSION: &str = "0.6.0-alpha.23";
+pub const SPEC_VERSION: &str = "0.6.0-alpha.24";

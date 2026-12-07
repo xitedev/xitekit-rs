@@ -1,0 +1,88 @@
+{
+  "steps": [
+    {
+      "body": {
+        "fields": [],
+        "values": {}
+      },
+      "id": "status-published",
+      "schema": "form.schema.json#/$defs/resolveResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "fields": [],
+        "values": {}
+      },
+      "id": "status-draft",
+      "schema": "form.schema.json#/$defs/resolveResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "fields": [],
+        "values": {}
+      },
+      "id": "internal-wrong-guess",
+      "schema": "form.schema.json#/$defs/resolveResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "fields": [],
+        "values": {}
+      },
+      "id": "internal-right-guess",
+      "schema": "form.schema.json#/$defs/resolveResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "fields": [],
+        "values": {}
+      },
+      "id": "phone",
+      "schema": "form.schema.json#/$defs/resolveResponse",
+      "status": 200
+    },
+    {
+      "id": "other-team",
+      "status": 404
+    },
+    {
+      "id": "unknown-key",
+      "status": 404
+    },
+    {
+      "id": "bad-key",
+      "status": 404
+    },
+    {
+      "body": {
+        "fields": [],
+        "values": {}
+      },
+      "id": "no-key",
+      "schema": "form.schema.json#/$defs/resolveResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "fields": [],
+        "values": {}
+      },
+      "id": "unknown-field",
+      "schema": "form.schema.json#/$defs/resolveResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "fields": [],
+        "values": {}
+      },
+      "id": "smuggle",
+      "schema": "form.schema.json#/$defs/resolveResponse",
+      "status": 200
+    }
+  ]
+}
