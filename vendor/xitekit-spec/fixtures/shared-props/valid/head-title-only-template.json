@@ -1,0 +1,12 @@
+{
+  "head": {
+    "title": "Users",
+    "titleTemplate": "{title}"
+  },
+  "i18n": {},
+  "layout": {
+    "kind": "app"
+  },
+  "locale": "en",
+  "user": null
+}

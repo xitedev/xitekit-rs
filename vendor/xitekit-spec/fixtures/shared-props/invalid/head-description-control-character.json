@@ -1,0 +1,11 @@
+{
+  "head": {
+    "description": "Line one line two"
+  },
+  "i18n": {},
+  "layout": {
+    "kind": "app"
+  },
+  "locale": "en",
+  "user": null
+}

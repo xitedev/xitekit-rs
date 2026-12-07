@@ -30,11 +30,11 @@ use std::process::ExitCode;
 use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::inertia::{self, Props};
 use laravel::prelude::*;
-use xitekit_core::{Layout, SaveStatus, SharedProps, Toast};
+use xitekit_core::{Head, Layout, SaveStatus, SharedProps, Toast};
 use xitekit_laravel_rust::phone::NoStore;
 use xitekit_laravel_rust::{
-    CheckPageUrl, DropHeadProp, FormValues, IgnoreErrorBag, PageForm, RequireXitekitHeader,
-    SecurityHeaders,
+    CheckPageUrl, DocumentHead, DropHeadProp, FormValues, IgnoreErrorBag, PageForm,
+    RequireXitekitHeader, SecurityHeaders,
 };
 
 use crate::users::{DemoUsers, User};
@@ -128,7 +128,13 @@ impl inertia::Middleware for HandleInertiaRequests {
             )
             .layout(Layout::app().brand("xitekit demo", "/dashboard")),
             None => SharedProps::guest("en"),
-        };
+        }
+        // D125: the application name and theme colour once; pages add their title.
+        .head(
+            Head::new()
+                .app_name("xitekit demo")
+                .theme_colors("#ffffff", "#0b0b10"),
+        );
         // A toast flashed by the previous request (`Redirect::with(pages::TOAST, ..)`).
         if let Some(toast) = request.session()?.get::<Toast>(pages::TOAST) {
             shared = shared.toast(toast);
@@ -449,6 +455,9 @@ fn app_with(options: Option<DemoOptions>) -> laravel::foundation::ApplicationBui
             // Plain-JSON calls under `/_xk/` need `X-Xitekit: 1` (D24); checked before routing,
             // so a URL that does not exist gets the same 400 as one that does. Inertia visits
             // (the preset forms' submits) pass.
+            // D125: the head in the first visit's HTML and `X-Robots-Tag` on every app and auth
+            // page and every `/_xk/` answer, the D24 400 included, so global and in front.
+            middleware.append(DocumentHead::under(pages::XK_PREFIX));
             middleware.append(RequireXitekitHeader::under(pages::XK_PREFIX));
             middleware.web(|web| {
                 // laravel-rust shares its document head as the prop `head`, which

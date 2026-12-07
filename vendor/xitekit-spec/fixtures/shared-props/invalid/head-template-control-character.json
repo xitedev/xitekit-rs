@@ -1,0 +1,11 @@
+{
+  "head": {
+    "titleTemplate": "{title}\n{app}"
+  },
+  "i18n": {},
+  "layout": {
+    "kind": "app"
+  },
+  "locale": "en",
+  "user": null
+}

@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::common::Key;
+use crate::head::{Head, Robots};
 use crate::layout::{Layout, PageChrome};
 use crate::menu::{Menu, UserMenu};
 use crate::number::checked;
@@ -149,7 +150,8 @@ pub struct LocaleOption {
 /// `app` layout page only (D79, D86, D89): without a signed-in `user` or with another layout
 /// kind they are left out when serialized.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+// `remote = "Self"`: the derive becomes an inherent function wrapped by the checked impl below.
+#[serde(remote = "Self", rename_all = "camelCase", deny_unknown_fields)]
 #[non_exhaustive]
 pub struct SharedProps {
     /// Menu tree.
@@ -195,6 +197,11 @@ pub struct SharedProps {
     /// How instants are shown (D88): the app's or the actor's own time zone and hour cycle.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub datetime: Option<DatetimeSettings>,
+    /// The document head (D125): title, application name, template, description, theme
+    /// colour and robots. Without it a renderer manages no tag and no title on the page.
+    /// `robots: index` only with a `guest` layout (checked when serialized and read).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub head: Option<Head>,
 }
 
 wire_enum! {
@@ -349,6 +356,7 @@ impl SharedProps {
             user_menu: None,
             palette: None,
             datetime: None,
+            head: None,
         }
     }
 
@@ -413,6 +421,33 @@ impl SharedProps {
     pub fn datetime(mut self, datetime: DatetimeSettings) -> Self {
         self.datetime = Some(datetime);
         self
+    }
+
+    /// The document head (D125): set the application name, title template and theme colour
+    /// here once per app, and the title and description per page with
+    /// [`Page::head`](crate::Page::head).
+    #[must_use]
+    pub fn head(mut self, head: Head) -> Self {
+        self.head = Some(head);
+        self
+    }
+
+    /// Why these props may not be sent, if they may not: `head.robots: index` without a
+    /// `guest` layout (D125 item 3). A layout-less page is not indexed either.
+    #[must_use]
+    pub fn problem(&self) -> Option<String> {
+        let indexed = self
+            .head
+            .as_ref()
+            .is_some_and(|head| head.robots == Some(Robots::Index));
+        let guest = self
+            .layout
+            .as_ref()
+            .is_some_and(|layout| layout.kind == crate::LayoutKind::Guest);
+        (indexed && !guest).then(|| {
+            "head.robots `index` needs a `guest` layout; only public guest pages are indexed (D125)"
+                .to_owned()
+        })
     }
 
     /// Add a toast.
@@ -571,10 +606,15 @@ struct SharedPropsWire<'a> {
     palette: Option<&'a PaletteSettings>,
     #[serde(skip_serializing_if = "Option::is_none")]
     datetime: Option<&'a DatetimeSettings>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    head: Option<&'a Head>,
 }
 
 impl Serialize for SharedProps {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if let Some(problem) = self.problem() {
+            return Err(serde::ser::Error::custom(problem));
+        }
         let signed_in_app = matches!(self.user, Some(Some(_)))
             && self
                 .layout
@@ -608,7 +648,18 @@ impl Serialize for SharedProps {
             user: self.user.as_ref(),
             palette: self.palette.as_ref().filter(|_| signed_in_app),
             datetime: self.datetime.as_ref(),
+            head: self.head.as_ref(),
         }
         .serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for SharedProps {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let shared = SharedProps::deserialize(deserializer)?;
+        match shared.problem() {
+            Some(problem) => Err(serde::de::Error::custom(problem)),
+            None => Ok(shared),
+        }
     }
 }

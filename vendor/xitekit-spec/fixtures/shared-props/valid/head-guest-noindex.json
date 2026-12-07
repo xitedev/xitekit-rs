@@ -1,0 +1,13 @@
+{
+  "head": {
+    "appName": "Acme",
+    "robots": "noindex",
+    "title": "Invitation"
+  },
+  "i18n": {},
+  "layout": {
+    "kind": "guest"
+  },
+  "locale": "en",
+  "user": null
+}

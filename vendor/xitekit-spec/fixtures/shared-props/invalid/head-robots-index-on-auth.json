@@ -1,0 +1,12 @@
+{
+  "head": {
+    "robots": "index",
+    "title": "Sign in"
+  },
+  "i18n": {},
+  "layout": {
+    "kind": "auth"
+  },
+  "locale": "en",
+  "user": null
+}

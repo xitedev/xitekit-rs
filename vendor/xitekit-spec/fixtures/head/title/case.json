@@ -1,0 +1,231 @@
+{
+  "$v": 1,
+  "contract": [
+    "8.5"
+  ],
+  "description": "D125: the document title chain (head.title, last breadcrumb, payload title, dictionary title; head.appName, brand title), the template replaced in one pass, unsafe characters turned into spaces, fallbacks cut to 200 code points.",
+  "id": "head/title",
+  "kind": "documentTitle",
+  "title": "Document title chain",
+  "vectors": [
+    {
+      "expected": "Price requests · Acme",
+      "input": {
+        "head": {
+          "appName": "Acme",
+          "title": "Price requests"
+        }
+      },
+      "note": "default template",
+      "op": "title"
+    },
+    {
+      "expected": "Acme: Users",
+      "input": {
+        "head": {
+          "appName": "Acme",
+          "title": "Users",
+          "titleTemplate": "{app}: {title}"
+        }
+      },
+      "note": "app first",
+      "op": "title"
+    },
+    {
+      "expected": "Users",
+      "input": {
+        "head": {
+          "appName": "Acme",
+          "title": "Users",
+          "titleTemplate": "{title}"
+        }
+      },
+      "note": "title only template",
+      "op": "title"
+    },
+    {
+      "expected": "Order 17 · Acme",
+      "input": {
+        "breadcrumb": "Order 17",
+        "head": {
+          "appName": "Acme"
+        },
+        "payloadTitle": "Orders"
+      },
+      "note": "breadcrumb before payload title",
+      "op": "title"
+    },
+    {
+      "expected": "Orders · Acme",
+      "input": {
+        "dictionaryTitle": "Dashboard",
+        "head": {
+          "appName": "Acme"
+        },
+        "payloadTitle": "Orders"
+      },
+      "note": "payload title before dictionary title",
+      "op": "title"
+    },
+    {
+      "expected": "Sign in · Acme",
+      "input": {
+        "dictionaryTitle": "Sign in",
+        "head": {
+          "appName": "Acme"
+        }
+      },
+      "note": "dictionary title last",
+      "op": "title"
+    },
+    {
+      "expected": "Users · Acme",
+      "input": {
+        "brandTitle": "Acme",
+        "head": {
+          "title": "Users"
+        }
+      },
+      "note": "brand title when appName is absent",
+      "op": "title"
+    },
+    {
+      "expected": "Users",
+      "input": {
+        "head": {
+          "title": "Users",
+          "titleTemplate": "{app} - {title}"
+        }
+      },
+      "note": "no application name: the page title alone",
+      "op": "title"
+    },
+    {
+      "expected": "Acme",
+      "input": {
+        "head": {
+          "appName": "Acme"
+        }
+      },
+      "note": "no page title: the application name alone",
+      "op": "title"
+    },
+    {
+      "expected": "Acme",
+      "input": {
+        "defaultTitle": "Acme",
+        "head": {}
+      },
+      "note": "neither: the default title",
+      "op": "title"
+    },
+    {
+      "expected": "",
+      "input": {
+        "head": {}
+      },
+      "note": "neither and no default: empty",
+      "op": "title"
+    },
+    {
+      "expected": "Users · Acme",
+      "input": {
+        "breadcrumb": "Users",
+        "head": {
+          "appName": "Acme",
+          "title": "   "
+        }
+      },
+      "note": "whitespace-only title is absent",
+      "op": "title"
+    },
+    {
+      "expected": "Order 17 · Acme",
+      "input": {
+        "breadcrumb": "Order\u0007 17‮",
+        "head": {
+          "appName": "Acme"
+        }
+      },
+      "note": "control and bidi characters become spaces",
+      "op": "title"
+    },
+    {
+      "expected": "{app} settings · Acme",
+      "input": {
+        "head": {
+          "appName": "Acme",
+          "title": "{app} settings"
+        }
+      },
+      "note": "a title holding {app} is not rescanned",
+      "op": "title"
+    },
+    {
+      "expected": "Price $& tax · Acme",
+      "input": {
+        "head": {
+          "appName": "Acme",
+          "title": "Price $& tax"
+        }
+      },
+      "note": "a title holding $& is literal",
+      "op": "title"
+    },
+    {
+      "expected": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx · Acme",
+      "input": {
+        "breadcrumb": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx yz",
+        "head": {
+          "appName": "Acme"
+        }
+      },
+      "note": "a space left by the cut is removed",
+      "op": "title"
+    },
+    {
+      "expected": "Users · AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "input": {
+        "brandTitle": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "head": {
+          "title": "Users"
+        }
+      },
+      "note": "the application name is cut to 100 code points",
+      "op": "title"
+    },
+    {
+      "expected": "Users · Acme Corp",
+      "input": {
+        "brandTitle": "  Acme Corp  ",
+        "head": {
+          "title": "Users"
+        }
+      },
+      "note": "the brand title is cleaned like the application name",
+      "op": "title"
+    },
+    {
+      "expected": "Orders of May · Acme",
+      "input": {
+        "head": {
+          "appName": "Acme"
+        },
+        "payloadTitle": "Ordersof⁦May⁩"
+      },
+      "note": "C1, isolate and separator characters become spaces",
+      "op": "title"
+    },
+    {
+      "expected": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 · Acme",
+      "input": {
+        "head": {
+          "appName": "Acme"
+        },
+        "payloadTitle": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+      },
+      "note": "a fallback is cut to 200 code points",
+      "op": "title"
+    }
+  ]
+}

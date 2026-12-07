@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.2/schema/shared-props.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.3/schema/shared-props.schema.json",
   "title": "SharedProps",
   "description": "`props.xk` shared on every Inertia page (§6, §8.4-8.11). Everything here is already filtered for the current actor.",
   "type": "object",
@@ -22,6 +22,10 @@
     },
     "page": {
       "$ref": "layout.schema.json#/$defs/page"
+    },
+    "head": {
+      "description": "D125: document head metadata of this page (title, description, theme colour, robots). Sent on every page kind; the renderer applies it on the first load and after every full visit.",
+      "$ref": "#/$defs/head"
     },
     "notify": {
       "type": "array",
@@ -276,6 +280,75 @@
             "short",
             "medium",
             "long"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "head": {
+      "title": "HeadSettings",
+      "description": "D125: the document head. Absent: the renderer manages no tag and no title on that page (and on a full visit to it removes the tags it manages and restores the default title). The server renders the same title and tags, marked `data-xk-head`, into the initial HTML document; the renderer keeps them in step after every full visit (partial reloads and plain-JSON loads change nothing) and owns only the tags it marks. Texts are plain text without control, line-separator or bidi-override characters: set as `document.title` or an attribute value, never parsed as HTML.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "description": "The page's own title, without the application name (`Price requests`, `Sign in`). Whitespace-only counts as absent. Absent: the last breadcrumb title, the payload's title, then the dictionary title (D125 item 2). Never a masked, sensitive or reveal-only value, and on `auth` pages never the account name or identifier.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u2028\\u2029\\u202A-\\u202E\\u2066-\\u2069]*$"
+        },
+        "appName": {
+          "description": "The application name as the actor's locale shows it (`Acme`). Whitespace-only counts as absent. Absent: `layout.brand.title`, if any.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u2028\\u2029\\u202A-\\u202E\\u2066-\\u2069]*$"
+        },
+        "titleTemplate": {
+          "description": "How the page title and the application name combine into the document title: `{title}` exactly once, `{app}` at most once, no other braces. Default `{title} · {app}`. Placeholders are replaced in one pass; substituted text is never rescanned. Without a page title the document title is the application name; without an application name it is the page title (D125 item 2).",
+          "type": "string",
+          "maxLength": 100,
+          "pattern": "^[^{}\\u0000-\\u001F\\u007F-\\u009F\\u2028\\u2029\\u202A-\\u202E\\u2066-\\u2069]*(?:\\{title\\}[^{}\\u0000-\\u001F\\u007F-\\u009F\\u2028\\u2029\\u202A-\\u202E\\u2066-\\u2069]*(?:\\{app\\}[^{}\\u0000-\\u001F\\u007F-\\u009F\\u2028\\u2029\\u202A-\\u202E\\u2066-\\u2069]*)?|\\{app\\}[^{}\\u0000-\\u001F\\u007F-\\u009F\\u2028\\u2029\\u202A-\\u202E\\u2066-\\u2069]*\\{title\\}[^{}\\u0000-\\u001F\\u007F-\\u009F\\u2028\\u2029\\u202A-\\u202E\\u2066-\\u2069]*)$"
+        },
+        "description": {
+          "description": "`<meta name=\"description\">` and, where Open Graph tags are emitted, `og:description`. Absent: the renderer removes the tag.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u2028\\u2029\\u202A-\\u202E\\u2066-\\u2069]*$"
+        },
+        "themeColor": {
+          "description": "`<meta name=\"theme-color\">`: one colour, or one per colour scheme (`media=\"(prefers-color-scheme: …)\"`).",
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^#[0-9A-Fa-f]{6}$"
+            },
+            {
+              "type": "object",
+              "required": [
+                "light",
+                "dark"
+              ],
+              "properties": {
+                "light": {
+                  "type": "string",
+                  "pattern": "^#[0-9A-Fa-f]{6}$"
+                },
+                "dark": {
+                  "type": "string",
+                  "pattern": "^#[0-9A-Fa-f]{6}$"
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "robots": {
+          "description": "`noindex` emits `<meta name=\"robots\" content=\"noindex, nofollow\">`; `index` emits none and turns on Open Graph (`<meta property=\"og:title|og:site_name|og:description|og:type\">`). On `app` and `auth` pages (the effective layout kind, D18, D65) the renderer always emits `noindex, nofollow` and no Open Graph, whatever this says or when it is absent. On `guest` pages an absent `robots` leaves robots unmanaged. `index` is valid only with `layout.kind: \"guest\"` (`check:schema`), and servers send it only on pages that are public without a session and whose URL carries no token; a renderer treats `index` on any other page as `noindex`.",
+          "enum": [
+            "noindex",
+            "index"
           ]
         }
       },

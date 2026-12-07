@@ -32,6 +32,7 @@ use crate::detail::Detail;
 use crate::error::is_error_key;
 use crate::field::HiddenFields;
 use crate::form::{Form, FormPreset};
+use crate::head::{Head, Robots};
 use crate::layout::{Layout, LayoutKind, PageChrome};
 use crate::shared::SharedProps;
 use crate::table::Table;
@@ -140,6 +141,8 @@ pub struct Page {
     pub errors: Option<PageErrors>,
     /// Breadcrumbs and back link of this page (`xk.page`), set with [`Page::chrome`].
     pub chrome: Option<PageChrome>,
+    /// This page's document head fields (`xk.head`), set with [`Page::head`].
+    pub head: Option<Head>,
 }
 
 impl Page {
@@ -150,6 +153,7 @@ impl Page {
             xk: None,
             errors: None,
             chrome: None,
+            head: None,
         }
     }
 
@@ -189,6 +193,35 @@ impl Page {
     #[must_use]
     pub fn shared(mut self, shared: SharedProps) -> Self {
         self.xk = Some(shared.for_page(&self));
+        self
+    }
+
+    /// This page's document head (D125), usually its title and description. The fields it
+    /// sets replace those of the shared head ([`SharedProps::head`]), field by field: with
+    /// shared props on the page ([`Page::shared`]) they are merged into its `xk.head`; without
+    /// them the adapter sends them as page props (`xk.head.title`, ..), which Inertia merges
+    /// into the shared `xk` (`xitekit_laravel_rust::render`).
+    ///
+    /// `robots: index` on an `auth.*` or `profile.*` page fails the render, and with a shared
+    /// layout other than `guest` the page fails when serialized
+    /// ([`SharedProps::problem`]). Without shared props on the page the merged head is checked
+    /// only by `xitekit_laravel_rust::DocumentHead`, so install it. A page cannot unset a shared
+    /// field: share only the app-wide ones (application name, template, theme colour).
+    ///
+    /// ```
+    /// use xitekit_core::{Dashboard, Head, Page, SharedProps};
+    ///
+    /// let shared = SharedProps::guest("en").head(Head::new().app_name("Acme"));
+    /// let page = Page::dashboard(Dashboard::new("home"))
+    ///     .head(Head::new().title("Key figures"))
+    ///     .shared(shared);
+    /// let props = page.to_props().unwrap();
+    /// assert_eq!(props["xk"]["head"]["appName"], "Acme");
+    /// assert_eq!(props["xk"]["head"]["title"], "Key figures");
+    /// ```
+    #[must_use]
+    pub fn head(mut self, head: Head) -> Self {
+        self.head = Some(head);
         self
     }
 
@@ -399,6 +432,20 @@ impl Page {
         if !is_table && self.data.is_some() {
             return Some("only table pages carry `data`".into());
         }
+        if let Some(problem) = self.head.as_ref().and_then(Head::problem) {
+            return Some(problem);
+        }
+        // D125: `index` only on guest pages; an `auth.*` or `profile.*` page never is one.
+        let indexed =
+            |head: Option<&Head>| head.is_some_and(|head| head.robots == Some(Robots::Index));
+        if let Some(kind) = self.layout_kind().filter(|kind| *kind != LayoutKind::Guest)
+            && (indexed(self.head.as_ref())
+                || indexed(self.xk.as_ref().and_then(|xk| xk.head.as_ref())))
+        {
+            return Some(format!(
+                "head.robots `index` on an `{kind}` page; only public guest pages are indexed (D125)"
+            ));
+        }
         // D18: with the shared props on the page, an `auth.*` page names the `auth` layout.
         // Without `xk` the adapter's middleware adds it ([`Page::layout_kind`]).
         if self.layout_kind() == Some(LayoutKind::Auth)
@@ -452,13 +499,24 @@ impl Page {
             }
             _ => None,
         };
-        // The page's own chrome replaces the shared one.
-        let xk = match (&self.xk, &self.chrome) {
-            (Some(xk), Some(chrome)) => Some(std::borrow::Cow::Owned(SharedProps {
-                page: Some(chrome.clone()),
-                ..xk.clone()
-            })),
-            (xk, _) => xk.as_ref().map(std::borrow::Cow::Borrowed),
+        // The page's own chrome replaces the shared one; its head fields replace the shared
+        // ones.
+        let xk = match (&self.xk, &self.chrome, &self.head) {
+            (Some(xk), None, None) => Some(std::borrow::Cow::Borrowed(xk)),
+            (Some(xk), chrome, head) => {
+                let mut xk = xk.clone();
+                if let Some(chrome) = chrome {
+                    xk.page = Some(chrome.clone());
+                }
+                if let Some(head) = head {
+                    xk.head = Some(match xk.head.take() {
+                        Some(shared) => head.clone().over(&shared),
+                        None => head.clone(),
+                    });
+                }
+                Some(std::borrow::Cow::Owned(xk))
+            }
+            (None, ..) => None,
         };
         PageOut {
             schema: &self.schema,
@@ -492,6 +550,7 @@ impl<'de> Deserialize<'de> for Page {
             xk: wire.xk,
             errors: wire.errors,
             chrome: None,
+            head: None,
         };
         match page.problem() {
             Some(problem) => Err(D::Error::custom(problem)),

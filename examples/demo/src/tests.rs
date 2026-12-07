@@ -724,9 +724,9 @@ async fn every_page_follows_the_page_schema_as_sent() {
         first.assert_ok();
         first.assert_xitekit().kind(kind);
         let html = first.text();
-        // The framework's head is still in the document's `<head>`.
+        // The framework's title stays, marked with the default title (D125).
         assert!(
-            html.contains("<title data-inertia=\"title\">"),
+            html.contains("<title data-xk-default=\"xitekit demo\" data-inertia=\"title\">"),
             "{uri}: {html}"
         );
         let (_, rest) = html
@@ -1297,7 +1297,7 @@ async fn the_root_view_loads_only_the_app_entry() {
         "{html}"
     );
     assert!(html.contains("<html lang=\"en\">"), "{html}");
-    assert!(html.contains("<title data-inertia=\"title\">"), "{html}");
+    assert!(html.contains("data-inertia=\"title\">"), "{html}");
     assert!(!html.contains("Reports-91aa"), "{html}");
     assert!(!html.contains("pages/"), "{html}");
 
@@ -2517,4 +2517,66 @@ async fn a_sign_up_never_signs_in_or_changes_an_account() {
             .iter()
             .all(|(email, _)| email != "other@example.net")
     );
+}
+
+/// D125: the head of the first visit's HTML and `X-Robots-Tag`.
+#[laravel::test]
+async fn pages_render_their_head_and_are_not_indexed() {
+    let app = demo();
+    let admin = user(&app, 1).await;
+    let first = app
+        .get("/dashboard")
+        .acting_as(&admin)
+        .header("Accept", "text/html")
+        .await;
+    first.assert_ok();
+    assert_eq!(first.header("x-robots-tag"), Some("noindex, nofollow"));
+    let html = first.text();
+    for tag in [
+        "<title data-xk-default=\"xitekit demo\" data-inertia=\"title\">Dashboard · xitekit demo</title>",
+        "<meta name=\"description\" content=\"Key figures of the demo catalog.\" data-xk-head>",
+        "<meta name=\"theme-color\" content=\"#ffffff\" media=\"(prefers-color-scheme: light)\" data-xk-head>",
+        "<meta name=\"theme-color\" content=\"#0b0b10\" media=\"(prefers-color-scheme: dark)\" data-xk-head>",
+        "<meta name=\"robots\" content=\"noindex, nofollow\" data-xk-head>",
+    ] {
+        assert!(html.contains(tag), "{tag}: {html}");
+    }
+    assert!(!html.contains("og:"), "{html}");
+
+    // The Inertia visit carries the head in `xk`, and the header.
+    let visit = inertia_headers(app.get("/dashboard").acting_as(&admin)).await;
+    assert_eq!(visit.header("x-robots-tag"), Some("noindex, nofollow"));
+    let page = visit.json();
+    assert_eq!(
+        page["props"]["xk"]["head"],
+        json!({"title": "Dashboard", "appName": "xitekit demo", "description": "Key figures of the demo catalog.",
+               "themeColor": {"light": "#ffffff", "dark": "#0b0b10"}})
+    );
+    support::assert_valid("page", None, &page);
+
+    // A partial reload carries no `xk`, and is never indexed either.
+    let partial = inertia_headers(app.get(crate::pages::ITEMS_PAGE).acting_as(&admin))
+        .header("X-Inertia-Partial-Component", "Xitekit")
+        .header("X-Inertia-Partial-Data", "data")
+        .await;
+    partial.assert_ok();
+    assert!(partial.json()["props"].get("xk").is_none());
+    assert_eq!(partial.header("x-robots-tag"), Some("noindex, nofollow"));
+
+    // An auth page: noindex whatever the layout, title from the form.
+    let login = app.get("/login").header("Accept", "text/html").await;
+    login.assert_ok();
+    assert_eq!(login.header("x-robots-tag"), Some("noindex, nofollow"));
+    assert!(
+        login
+            .text()
+            .contains("<meta name=\"robots\" content=\"noindex, nofollow\" data-xk-head>")
+    );
+
+    // Every `/_xk/` answer, the D24 400 for a call without `X-Xitekit` included.
+    let refused = app
+        .get("/_xk/nothing-here")
+        .header("Accept", "application/json")
+        .await;
+    assert_eq!(refused.header("x-robots-tag"), Some("noindex, nofollow"));
 }

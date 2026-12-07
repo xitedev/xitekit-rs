@@ -1,0 +1,15 @@
+{
+  "head": {
+    "appName": "Acme",
+    "description": "Public price list.",
+    "robots": "index",
+    "themeColor": "#7c3aed",
+    "title": "Prices"
+  },
+  "i18n": {},
+  "layout": {
+    "kind": "guest"
+  },
+  "locale": "en",
+  "user": null
+}

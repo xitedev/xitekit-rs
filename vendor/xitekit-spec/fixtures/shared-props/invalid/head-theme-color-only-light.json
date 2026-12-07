@@ -1,0 +1,13 @@
+{
+  "head": {
+    "themeColor": {
+      "light": "#7c3aed"
+    }
+  },
+  "i18n": {},
+  "layout": {
+    "kind": "app"
+  },
+  "locale": "en",
+  "user": null
+}

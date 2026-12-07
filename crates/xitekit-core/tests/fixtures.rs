@@ -206,6 +206,12 @@ const SCHEMA_CANNOT_REJECT: &[&str] = &[
     "auth/invalid/profile-edit-phone-non-geographic.json",
     "form/defs/resolveResponse/invalid/phone-non-geographic-value-without-option.json",
     "form/invalid/phone-non-geographic-value-without-option.json",
+    // D125: `chromeProblems` (robots index only on guest pages).
+    "page/invalid/head-robots-index-on-app.json",
+    "page/invalid/head-robots-index-on-auth-login.json",
+    "shared-props/invalid/head-robots-index-on-app.json",
+    "shared-props/invalid/head-robots-index-on-auth.json",
+    "shared-props/invalid/head-robots-index-without-layout.json",
 ];
 
 #[test]

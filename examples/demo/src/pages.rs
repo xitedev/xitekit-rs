@@ -14,7 +14,7 @@ use xitekit_core::{
     ActivityBlock, ActivityEntry, Back, Badge, Breadcrumb, Breadcrumbs, Cell, ChartData, ChartKind,
     ChartWidgetResponse, Column, Command, CommandKind, CommandResponse, CommandScope, Currency,
     Dashboard, Detail, DetailItem, Field, FieldsBlock, Filter, FilterEnum, FilterInput, Form,
-    FormPage, FormRef, Key, Mask, Menu, MenuGroup, MenuItem, MenuMethod, Money, Page, Row,
+    FormPage, FormRef, Head, Key, Mask, Menu, MenuGroup, MenuItem, MenuMethod, Money, Page, Row,
     SaveResponse, SaveStatus, SavedModel, Scalar, SearchSpec, SortKey, StatContent, StatDelta,
     StatWidgetResponse, Table, TableData, TableQuery, TableWidgetResponse, TextFormat, TimeAxis,
     Toast, ToastType, Tone, ValidationError, ValueFormat, Widget, XType, XUnit, auth,
@@ -442,7 +442,13 @@ pub async fn dashboard(Authenticated(user): Authenticated<User>) -> laravel::Res
         )
         .widget(price_trend_widget().span(6).can(MANAGE_ITEMS))
         .authorize(&user);
-    Ok(render(Page::dashboard(dashboard)))
+    Ok(render(
+        Page::dashboard(dashboard).head(
+            Head::new()
+                .title("Dashboard")
+                .description("Key figures of the demo catalog."),
+        ),
+    ))
 }
 
 /// `GET /_xk/dashboard/dashboard/widgets/top-items`: the lazy widget's `{table, data}`. A URL on

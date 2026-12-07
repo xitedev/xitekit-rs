@@ -1,0 +1,13 @@
+{
+  "head": {
+    "appName": "Acme",
+    "title": "Users",
+    "titleTemplate": "{app}: {title}"
+  },
+  "i18n": {},
+  "layout": {
+    "kind": "app"
+  },
+  "locale": "en",
+  "user": null
+}

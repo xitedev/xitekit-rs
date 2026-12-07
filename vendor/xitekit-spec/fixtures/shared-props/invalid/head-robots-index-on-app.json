@@ -1,0 +1,12 @@
+{
+  "head": {
+    "robots": "index",
+    "title": "Users"
+  },
+  "i18n": {},
+  "layout": {
+    "kind": "app"
+  },
+  "locale": "en",
+  "user": null
+}

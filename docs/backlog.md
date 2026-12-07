@@ -8,10 +8,10 @@ Related repositories: [xitekit-spec](https://github.com/xitedev/xitekit-spec), [
 
 | Pin | Value |
 | --- | --- |
-| Pinned spec | `0.7.0-alpha.2` at `509603b` (`spec.lock`, D35–D114) |
+| Pinned spec | `0.7.0-alpha.3` at `7f79f0b` (`spec.lock`, D35–D114, D125) |
 | Toolchain | Edition 2024, MSRV 1.99, laravel-rust 0.2 |
 
-Done: RS-1 to RS-43 (see the task index; each row names its `XIT-NNN`). Earlier repins:
+Done: RS-1 to RS-44 (see the task index; each row names its `XIT-NNN`). Earlier repins:
 XIT-086 (D35–D53), XIT-095 (D54–D57), XIT-098 (D58–D59), XIT-111 (D60), XIT-112 (D61–D62),
 XIT-115 (D64), XIT-116 (D66–D67), XIT-117 (D68, breaking), XIT-124 (D69), XIT-141 (D70–D71).
 Since then: secure builder defaults (XIT-154), breadcrumbs (XIT-155), D72–D75 (XIT-156), data
@@ -20,8 +20,8 @@ XIT-184, D108 axis XIT-211), detail blocks (XIT-169), D79–D90 (XIT-186, XIT-18
 runner (XIT-190), D92–D96 (XIT-192, XIT-193, XIT-200, XIT-202), D99 (XIT-204), D100 (XIT-206),
 the SEC-1 access cases D101–D106 (XIT-208), D107 enumeration-safe registration (XIT-209), phone
 accounts D109 and D111 (XIT-215), live lazy stats D110 (XIT-221), the D112 breaking batch
-(XIT-224), D113 masks (XIT-226), D114 non-geographic numbers (XIT-229), CI (XIT-233) and repo
-hygiene (XIT-234). See `CHANGELOG.md`. Re-read `origin/main` and the pinned vendor before starting.
+(XIT-224), D113 masks (XIT-226), D114 non-geographic numbers (XIT-229), CI (XIT-233), repo
+hygiene (XIT-234) and the D125 document head (XIT-248). See `CHANGELOG.md`. Re-read `origin/main` and the pinned vendor before starting.
 
 ## How to run a task
 
@@ -112,6 +112,7 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-41 | Repin 0.7.0-alpha.2 and D114 non-geographic numbers: `Phone::country` optional, `Field::non_geographic`, stray-value checks on forms and resolve patches, no non-geographic phone accounts or code destinations | P1 | Spec 0.7.0-alpha.2 | Done (XIT-229) |
 | RS-42 | CI on self-hosted runners, started by hand: toolchain 1.99, pinned actions, `scripts/check-all.sh`, `docs/ci.md` runbook | P1 | — | Done (XIT-233) |
 | RS-43 | Repo hygiene: `SECURITY.md` (GitHub private vulnerability reporting), `CONTRIBUTING.md`, stale README and backlog lines | P1 | — | Done (XIT-234) |
+| RS-44 | Repin 0.7.0-alpha.3 and D125 document head: `Head` builder, title chain against the vectors, `DocumentHead` (title and `data-xk-head` tags in the first visit's HTML, `X-Robots-Tag`) | P1 | Spec 0.7.0-alpha.3 | Done (XIT-248) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.
 

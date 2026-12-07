@@ -1,5 +1,5 @@
 //! Serde types and fluent builders for the [xitekit](https://github.com/xitedev/xitekit-spec)
-//! JSON contract, pinned to spec `0.7.0-alpha.2` at commit `509603b` on the spec's `main`
+//! JSON contract, pinned to spec `0.7.0-alpha.3` at commit `7f79f0b` on the spec's `main`
 //! (see `spec.lock`).
 //!
 //! The crate has no web-framework dependency. It covers what a backend needs first:
@@ -60,6 +60,7 @@ mod field;
 mod filter;
 mod form;
 mod generate;
+mod head;
 mod layout;
 mod load;
 mod menu;
@@ -206,6 +207,11 @@ pub use table_data::{
 };
 
 pub use generate::{GenerateRequest, GenerateResponse, MAX_GENERATED_VALUE};
+pub use head::{
+    DEFAULT_TITLE_TEMPLATE, Head, MAX_HEAD_APP_NAME, MAX_HEAD_TITLE, Robots, ThemeColor,
+    ThemeColors, TitleSources, application_name, dictionary_title, document_title, head_text,
+    page_title, title_key,
+};
 pub use resolve::{ResolveDependent, ResolveRequest, ResolveResponse};
 /// The decimal type behind money, figures, stat values and number filters.
 ///
@@ -236,4 +242,4 @@ pub use upload::{
 pub use validate::{ValidateRefusal, ValidateRequest, ValidateResponse};
 
 /// Spec version these types implement (`spec.lock`).
-pub const SPEC_VERSION: &str = "0.7.0-alpha.2";
+pub const SPEC_VERSION: &str = "0.7.0-alpha.3";

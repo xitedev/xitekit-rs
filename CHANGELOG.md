@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+### Spec 0.7.0-alpha.3, D125 document head (XIT-248)
+
+- Repinned to spec `0.7.0-alpha.3` (`7f79f0b`); `SPEC_VERSION` follows.
+- `Head` (`shared.xk.head`): title, application name, title template, description, theme
+  colour (one or a light/dark pair) and robots, checked when serialized and read. Set the
+  app-wide fields with `SharedProps::head` and a page's with `Page::head`; `render` sends a
+  page's fields as `xk.head.*` page props, so the shared ones it leaves unset stay.
+  `robots: index` fails without a `guest` layout and on `auth.*` / `profile.*` pages.
+- `document_title`, `page_title`, `application_name`, `head_text`, `title_key`,
+  `dictionary_title` (en/uk preset and dashboard titles) and `TitleSources`: the D125 title
+  chain, run against the 20 vectors of `fixtures/head/title`.
+- `xitekit_laravel_rust::DocumentHead` middleware (`DocumentHead::under(prefix)`): marks the first visit's `<title>` with
+  `data-xk-default`, writes the document title and the head's tags (`data-xk-head`) into the
+  HTML, and sends `X-Robots-Tag: noindex, nofollow` on `app` and `auth` pages, `guest` pages
+  with `robots: noindex` and every `/_xk/` answer; a page with a broken head answers `500`.
+- **Breaking (Rust API):** `SharedProps` and `Page` have a new public field `head`.
+- The demo sets an app name, theme colours and a dashboard title and description.
+
 ### Repository hygiene (XIT-234)
 
 - `SECURITY.md` (private vulnerability reporting through GitHub, scope, response times) and

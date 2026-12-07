@@ -6,8 +6,8 @@ Status: alpha, pre-1.0. The crates are not stable and are not published (`publis
 them as git dependencies pinned to a commit. Security reports: [`SECURITY.md`](SECURITY.md);
 contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.7.0-alpha.2`, pinned in
-  [`spec.lock`](spec.lock) to commit `509603b` on the spec's `main` (decisions D35–D114).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.7.0-alpha.3`, pinned in
+  [`spec.lock`](spec.lock) to commit `7f79f0b` on the spec's `main` (decisions D35–D114, D125).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -1450,6 +1450,33 @@ sets a live badge and `menu_badge(id, None)` removes one; `for_menu(&menu)` keep
 of entries the actor's menu shows as sent (gates applied, empty groups absent, nested items
 included), so an answer never names an entry the actor may not see. Badges that did not pass
 `for_menu` fail to serialize. At most 200 badges.
+
+### Document head (D125)
+
+`SharedProps::head(Head::new().app_name("Acme").theme_colors("#ffffff", "#0b0b10"))` sets the
+app-wide head once; `Page::head(Head::new().title("Price requests").description(..))` adds a
+page's fields, which replace the shared ones field by field (`render` sends them as `xk.head.*`
+page props). Texts are plain, server-localized text: 1 to 200 characters for the title, 100 for
+the application name, 300 for the description, no control, line-separator or bidi characters;
+`title_template` holds `{title}` once and `{app}` at most once (default `{title} · {app}`).
+`robots(Robots::Index)` is for public `guest` pages whose URL carries no token only: with
+another layout, or on an `auth.*` or `profile.*` page, the page fails to serialize. Never put a
+masked, sensitive or reveal-only value, a token or the account's name in a title or description;
+a resource with sensitive record labels sends a generic title on its detail and edit pages.
+
+`document_title(&TitleSources)` is the title chain (`head.title`, last breadcrumb, payload title,
+dictionary title; `head.appName`, brand title), run against the spec's vectors.
+`xitekit_laravel_rust::DocumentHead` (`::under(prefix)` with the prefix of
+`RequireXitekitHeader`), installed globally in front of it and inside any compression layer,
+writes the document title into the first visit's `<title data-xk-default="…">`, adds the
+head's tags marked `data-xk-head` (description, theme colour, robots, Open Graph on indexed
+guest pages), and sends `X-Robots-Tag: noindex, nofollow` on `app` and `auth` pages, `guest`
+pages with `robots: noindex` and every `/_xk/` answer. A page whose head breaks a rule answers
+`500`; an Inertia answer it cannot read (compressed, SSR) gets the header and no tags. With a
+head, the app emits no description, robots, theme-color or `og:*` tag of its own. The
+dictionary title is the page's `xk.i18n` row, else the `en` / `uk` text of the shared
+dictionaries (`dictionary_title`); for other locales send `head.title` on preset pages. Share
+only the app-wide fields: a page cannot unset a shared description or robots.
 
 ### Non-geographic numbers (D114)
 

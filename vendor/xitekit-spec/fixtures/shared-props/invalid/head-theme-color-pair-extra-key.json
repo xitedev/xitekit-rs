@@ -1,0 +1,15 @@
+{
+  "head": {
+    "themeColor": {
+      "dark": "#1e1b4b",
+      "light": "#7c3aed",
+      "print": "#ffffff"
+    }
+  },
+  "i18n": {},
+  "layout": {
+    "kind": "app"
+  },
+  "locale": "en",
+  "user": null
+}

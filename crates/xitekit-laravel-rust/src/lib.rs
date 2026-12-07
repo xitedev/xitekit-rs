@@ -90,6 +90,7 @@ use serde_json::Value;
 mod activity;
 mod answer;
 mod button;
+mod document_head;
 mod idle;
 mod locked;
 #[cfg(feature = "model-options")]
@@ -119,6 +120,7 @@ pub use answer::{
     Answer, CONFLICT_MESSAGE, command_answer, form_answer, save_answer, save_conflict, save_lock,
 };
 pub use button::{Button, button_request, detail_button_request};
+pub use document_head::{DocumentHead, NOINDEX};
 pub use idle::{IDLE_SESSION_KEY, IdleTimeout, Passive};
 pub use locked::{
     LOCKED_STATE_GRACE, LOCKED_STATE_MESSAGE, LOCKED_STATE_TTL, LockScope, LockedStateCheck,
@@ -224,7 +226,9 @@ pub const SHARED_PROP: &str = "xk";
 /// instead of sending it.
 ///
 /// A page's own breadcrumbs and back link ([`Page::chrome`]) are sent the same way, as the page
-/// prop `xk.page`, replacing the shared `xk.page` when the page has no `xk` of its own.
+/// prop `xk.page`, replacing the shared `xk.page` when the page has no `xk` of its own. A page's
+/// head fields ([`Page::head`], D125) go out as one page prop each (`xk.head.title`,
+/// `xk.head.description`, ..), so the shared head keeps the fields the page leaves unset.
 ///
 /// `errors` is in every response, partial reloads included, `{}` when there are none (D33).
 /// The Inertia middleware shares the session's error bag as an always-prop
@@ -237,6 +241,13 @@ pub const SHARED_PROP: &str = "xk";
 pub fn render(page: Page) -> inertia::Page {
     let kind = page.layout_kind().filter(|_| page.xk.is_none());
     let chrome = page.chrome.clone().filter(|_| page.xk.is_none());
+    // A head that fails to serialize is dropped here only because `Page::problem` checks it
+    // too, which fails the render.
+    let head = page
+        .head
+        .as_ref()
+        .filter(|_| page.xk.is_none())
+        .and_then(|head| serde_json::to_value(head).ok());
     // The bag as sent (without the keys of hidden fields); a page that breaks a rule keeps its
     // bag, so serializing it fails the render as before.
     let errors = page
@@ -260,8 +271,16 @@ pub fn render(page: Page) -> inertia::Page {
     if let Some(chrome) = chrome {
         rendered = rendered.with(PAGE_CHROME_PROP, chrome);
     }
+    if let Some(serde_json::Value::Object(fields)) = head {
+        for (name, value) in fields {
+            rendered = rendered.with(format!("{HEAD_PROP}.{name}"), value);
+        }
+    }
     rendered
 }
+
+/// The prefix of the page props that carry a page's head fields: `xk.head`.
+pub const HEAD_PROP: &str = "xk.head";
 
 /// The Inertia error bag of a xitekit page, `{}` when there are no errors, in every response
 /// (D23, D33).
@@ -2238,18 +2257,10 @@ fn edit_json(body: &[u8], edit: &dyn Fn(&mut Value) -> Edit) -> Edited {
 /// The HTML document of a first visit, with its page data `<script data-page=".."
 /// type="application/json">` edited in place.
 fn edit_html(body: &[u8], edit: &dyn Fn(&mut Value) -> Edit) -> Edited {
-    const OPEN: &str = "<script data-page=\"";
-    const CLOSE: &str = "</script>";
-
-    let Some((html, tag_end, end)) = std::str::from_utf8(body).ok().and_then(|html| {
-        let start = html.find(OPEN)?;
-        let tag_end = start + html[start..].find('>')? + 1;
-        if !html[start..tag_end].contains("type=\"application/json\"") {
-            return None;
-        }
-        let end = tag_end + html[tag_end..].find(CLOSE)?;
-        Some((html, tag_end, end))
-    }) else {
+    let Some((html, tag_end, end)) = std::str::from_utf8(body)
+        .ok()
+        .and_then(|html| page_data(html).map(|(tag_end, end)| (html, tag_end, end)))
+    else {
         return Edited::Keep;
     };
     let Ok(mut page) = serde_json::from_str::<Value>(&html[tag_end..end]) else {
@@ -2271,16 +2282,41 @@ fn edit_html(body: &[u8], edit: &dyn Fn(&mut Value) -> Edit) -> Edited {
     }
 }
 
-/// `response` with `edit` applied to its page object: the JSON of an Inertia visit, or the page
-/// data of the HTML document of a first visit rendered on the client. Any other response, and a
-/// compressed one, passes unchanged. [`Edit::Refuse`] answers `404` ([`not_found`]).
-async fn edit_page(
-    response: Response,
-    edit: impl Fn(&mut Value) -> Edit,
-) -> laravel::Result<Response> {
-    use laravel::http::header::{CONTENT_ENCODING, CONTENT_LENGTH, CONTENT_TYPE, VARY};
+/// Where the page data `<script data-page=".." type="application/json">` of a first visit's
+/// HTML document is: the end of its opening tag and the start of `</script>`.
+fn page_data(html: &str) -> Option<(usize, usize)> {
+    const OPEN: &str = "<script data-page=\"";
+    const CLOSE: &str = "</script>";
 
-    let headers = response.headers();
+    let start = html.find(OPEN)?;
+    let tag_end = start + html[start..].find('>')? + 1;
+    if !html[start..tag_end].contains("type=\"application/json\"") {
+        return None;
+    }
+    let end = tag_end + html[tag_end..].find(CLOSE)?;
+    Some((tag_end, end))
+}
+
+/// What carries the page object of `headers`' response: the JSON of an Inertia visit, the HTML
+/// document of a first visit (which Inertia marks `Vary: X-Inertia`), or nothing. A compressed
+/// body counts as nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PageBody {
+    Json,
+    Html,
+}
+
+fn page_body(headers: &laravel::http::HeaderMap) -> Option<PageBody> {
+    if headers.contains_key(laravel::http::header::CONTENT_ENCODING) {
+        return None;
+    }
+    inertia_body(headers)
+}
+
+/// What carries the page object of `headers`' response, compressed or not.
+fn inertia_body(headers: &laravel::http::HeaderMap) -> Option<PageBody> {
+    use laravel::http::header::{CONTENT_TYPE, VARY};
+
     let header = |name: &str| {
         headers
             .get(name)
@@ -2288,18 +2324,32 @@ async fn edit_page(
             .unwrap_or_default()
             .to_ascii_lowercase()
     };
-    let json = header(XITEKIT_INERTIA_HEADER) == "true"
-        && header(CONTENT_TYPE.as_str()).starts_with("application/json");
-    // A first visit: the root view's document, which Inertia marks `Vary: X-Inertia`.
-    let html = !json
-        && header(CONTENT_TYPE.as_str()).starts_with("text/html")
+    if header(XITEKIT_INERTIA_HEADER) == "true"
+        && header(CONTENT_TYPE.as_str()).starts_with("application/json")
+    {
+        return Some(PageBody::Json);
+    }
+    let html = header(CONTENT_TYPE.as_str()).starts_with("text/html")
         && headers.get_all(VARY).iter().any(|vary| {
             vary.to_str()
                 .is_ok_and(|vary| vary.to_ascii_lowercase().contains("x-inertia"))
         });
-    if !(json || html) || headers.contains_key(CONTENT_ENCODING) {
+    html.then_some(PageBody::Html)
+}
+
+/// `response` with `edit` applied to its page object: the JSON of an Inertia visit, or the page
+/// data of the HTML document of a first visit rendered on the client. Any other response, and a
+/// compressed one, passes unchanged. [`Edit::Refuse`] answers `404` ([`not_found`]).
+async fn edit_page(
+    response: Response,
+    edit: impl Fn(&mut Value) -> Edit,
+) -> laravel::Result<Response> {
+    use laravel::http::header::CONTENT_LENGTH;
+
+    let Some(kind) = page_body(response.headers()) else {
         return Ok(response);
-    }
+    };
+    let json = kind == PageBody::Json;
 
     let (mut parts, body) = response.into_http().into_parts();
     let Ok(bytes) = laravel::axum::body::to_bytes(body, usize::MAX).await else {
