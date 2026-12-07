@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Documentation for coding agents (XIT-163)
+
+- `AGENTS.md` and `llms.txt` at the root; `docs/agents/` with `building-apps.md` (building an
+  application on the crates: setup, handlers, scopes, security defaults, auth flows, tests,
+  traps), `contract-map.md` (one row per decision D35+ of the pinned spec: schema, Rust types,
+  tests), `howto-add-field.md`, `howto-add-filter.md`, `howto-add-widget.md`, `commands.md`
+  and `security-checklist.md` (the pre-push list moved from `docs/backlog.md`, plus one for
+  application screens).
+- `scripts/check-agents.sh` (in `check-all.sh` and the CI `repo` job): the paths those files
+  name exist, `AGENTS.md` stays within 200 lines, and the contract map has exactly the
+  decisions of the pinned spec.
+
 ### PostgreSQL and MySQL tests (XIT-235)
 
 - The database tests (`ModelOptions` and its search, the demo's access cases and catalog) run on

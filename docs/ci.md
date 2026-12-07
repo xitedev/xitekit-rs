@@ -17,7 +17,7 @@ confirmation on the runner, never the only place a check lives.
 | test (MySQL 8.4) | `scripts/test-db.sh mysql` | yes |
 | test (stable, informational) | clippy and test with `--all-features` on the newest stable | no (`continue-on-error`) |
 | cargo-deny | `cargo deny check licenses bans sources` | yes |
-| spec, scrub, licence, links | `scripts/check-spec.sh`, `check-scrub.sh`, `check-license.sh`, `check-links.sh` | yes |
+| spec, scrub, licence, links, agents | `scripts/check-spec.sh`, `check-scrub.sh`, `check-license.sh`, `check-links.sh`, `check-agents.sh` | yes |
 | gitleaks | `gitleaks detect` and `gitleaks dir` (8.28.0) | yes |
 | canary (`canary.yml`) | the crates against laravel-rust's `0.x` branch (`scripts/canary.sh`) | no |
 
@@ -35,7 +35,7 @@ The job user has no `sudo`, so the image carries every tool; a job that misses o
 - `rustup` 1.28 or later with 1.99 and `stable` (profile minimal, `rustfmt`, `clippy`), with
   `~/.cargo/bin` on the PATH of the runner service;
 - `cargo-deny` (`cargo install --locked cargo-deny`);
-- `ripgrep`, `jq` (canary), `git`, `curl`, `bash`, a C toolchain (`cc`, `pkg-config`) for
+- `ripgrep`, `perl` (check-agents), `jq` (canary), `git`, `curl`, `bash`, a C toolchain (`cc`, `pkg-config`) for
   build scripts;
 - PostgreSQL 17 server binaries (`initdb`, `pg_ctl`) and MySQL 8.4 (`mysqld`, `mysql`,
   `mysqladmin`) on the PATH: the database jobs start a throwaway server as the job user in a

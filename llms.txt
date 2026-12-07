@@ -1,0 +1,41 @@
+# xitekit-rs
+
+> Rust backend of xitekit, a server-driven admin and cabinet UI toolkit for Laravel for Rust
+> and Inertia: wire types and builders (`xitekit-core`) and laravel-rust glue
+> (`xitekit-laravel-rust`) for the xitekit spec pinned in spec.lock. Pre-1.0, used as git
+> dependencies pinned to a commit.
+
+## Start here
+
+- [AGENTS.md](https://raw.githubusercontent.com/xitedev/xitekit-rs/main/AGENTS.md): rules, map and commands for agents
+- [Building an application](https://raw.githubusercontent.com/xitedev/xitekit-rs/main/docs/agents/building-apps.md): setup, handlers, scopes, security defaults, tests
+- [README](https://raw.githubusercontent.com/xitedev/xitekit-rs/main/README.md): the full API by topic
+
+## Contract
+
+- [Contract map](https://raw.githubusercontent.com/xitedev/xitekit-rs/main/docs/agents/contract-map.md): decision to schema to Rust type to tests
+- [Pinned spec](https://raw.githubusercontent.com/xitedev/xitekit-rs/main/spec.lock)
+- [Spec decisions](https://raw.githubusercontent.com/xitedev/xitekit-spec/main/docs/decisions.md) (spec `main` may be ahead of the pin in spec.lock)
+- [Spec contract overview](https://raw.githubusercontent.com/xitedev/xitekit-spec/main/docs/02-schema-contract.md)
+
+## Security
+
+- [Spec security model](https://raw.githubusercontent.com/xitedev/xitekit-spec/main/docs/security.md)
+- [Security checklist](https://raw.githubusercontent.com/xitedev/xitekit-rs/main/docs/agents/security-checklist.md)
+- [Data scoping and entry points](https://raw.githubusercontent.com/xitedev/xitekit-rs/main/docs/security.md)
+- [Security policy](https://raw.githubusercontent.com/xitedev/xitekit-rs/main/SECURITY.md)
+
+## How-to
+
+- [Add a field type](https://raw.githubusercontent.com/xitedev/xitekit-rs/main/docs/agents/howto-add-field.md)
+- [Add a filter type](https://raw.githubusercontent.com/xitedev/xitekit-rs/main/docs/agents/howto-add-filter.md)
+- [Add a widget kind](https://raw.githubusercontent.com/xitedev/xitekit-rs/main/docs/agents/howto-add-widget.md)
+- [Commands and failures](https://raw.githubusercontent.com/xitedev/xitekit-rs/main/docs/agents/commands.md)
+- [Consumer setup](https://raw.githubusercontent.com/xitedev/xitekit-rs/main/docs/consumer-setup.md)
+
+## Optional
+
+- [Backlog](https://raw.githubusercontent.com/xitedev/xitekit-rs/main/docs/backlog.md)
+- [CI](https://raw.githubusercontent.com/xitedev/xitekit-rs/main/docs/ci.md)
+- [laravel-rust gaps](https://raw.githubusercontent.com/xitedev/xitekit-rs/main/docs/laravel-rust-gaps.md)
+- [Changelog](https://raw.githubusercontent.com/xitedev/xitekit-rs/main/CHANGELOG.md)

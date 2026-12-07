@@ -1,0 +1,175 @@
+# Building an application on xitekit-rs
+
+For coding agents that build an admin or cabinet application on laravel-rust 0.2 with these
+crates. It is the short path through the API; `README.md` has every option, and
+`examples/demo/src` is a complete, tested application to copy from. All names below are
+synthetic.
+
+## 1. The split
+
+xitekit gives the wire contract, the page builders, the Inertia glue and the security
+primitives. The application gives its domain, data, actions, scopes, policies, routes and
+copy. Anything the builders do not cover goes into the application's own custom pages, never
+into a fork of these crates.
+
+## 2. Set up
+
+```toml
+[dependencies]
+xitekit-core = { git = "https://github.com/xitedev/xitekit-rs", rev = "<commit>" }
+xitekit-laravel-rust = { git = "https://github.com/xitedev/xitekit-rs", rev = "<commit>" }
+
+[dev-dependencies]
+xitekit-laravel-rust = { git = "https://github.com/xitedev/xitekit-rs", rev = "<commit>", features = ["testing"] }
+```
+
+Pin a commit, never a branch. `docs/consumer-setup.md` covers git fetch problems, the renderer
+from git, icons and laravel-rust from git (`[patch.crates-io]` before adding these crates).
+
+Middleware, in this order (copy `app_with` in `examples/demo/src/main.rs`):
+
+1. Global, first: `SecurityHeaders::new()` (CSP with nonce, `no-store`, framing, HSTS). The
+   root view passes the nonce to `vite(..)` and carries
+   `<meta property="csp-nonce" nonce="{{ csp_nonce() }}">`, or Vite's later chunks are blocked
+   (README, "Secure defaults" and "Root view").
+2. Global: `middleware.replace(xitekit_laravel_rust::trim_strings())` so posted passwords are
+   not trimmed (`trim_strings_for(&[&form])` when a password input has another name).
+3. Global: `DocumentHead::under("/_xk")`, then `RequireXitekitHeader::under("/_xk")` (plain
+   JSON calls under `/_xk/` need `X-Xitekit: 1`, checked before routing).
+4. `web` group: `DropHeadProp::default()`, `CheckPageUrl`, `IgnoreErrorBag`, then
+   `inertia::middleware(HandleInertiaRequests)`.
+5. Per route group: `FormValues`, then `PageForm::new("/page")`, then laravel-rust's
+   `Authenticate` (or `RedirectIfAuthenticated` for guest forms) on form save endpoints, in
+   that order, so `PageForm` also shapes the answers of the auth middleware
+   (`examples/demo/src/main.rs`, `fn web`). `Authenticate` alone on everything else that needs
+   a user.
+
+Error mappers in `with_errors`: `page_form_errors`, `table_query_errors`, `json_call_errors`.
+
+`HandleInertiaRequests::share` returns `xitekit_laravel_rust::share(&shared)` with
+`SharedProps::app(locale, user.shared(), menu.authorize(&user))` (or `SharedProps::guest`)
+plus `.layout(Layout::app().brand(..))` and an app-wide `.head(Head::new().app_name(..))`.
+`configure` returns `xitekit_laravel_rust::local_page_urls(config)`.
+
+## 3. A page handler
+
+Every handler has the same shape: check the policy, build, `authorize` the builder for the
+actor, read the client's input against what the actor sees, load data in the actor's scope,
+render.
+
+```rust
+pub async fn invoices(
+    Authenticated(user): Authenticated<User>,
+    request: Request,
+) -> laravel::Result<inertia::Page> {
+    user.authorize(InvoicePolicy::view_any, ()).await?;
+    let table = invoices_table().authorize(&user);          // gated parts drop out
+    let query = xitekit_laravel_rust::table_query(&request, &table)?; // typed, allowlisted
+    let data = load_invoices(&table, &query, &user).await?; // the app binds typed values
+    Ok(render(Page::table(table, data).query_errors(&query)))
+}
+```
+
+- Build each page in one function shared by the page and its protocol endpoints (buttons,
+  options, lazy widgets), so both see the same commands and fields.
+- `authorize(&actor)` resolves every `.can("perm")` and `.visible_if(..)`; the actor
+  implements `xitekit_core::Permissions`. An unresolved gate fails serialization.
+- Page kinds: `Page::form`, `Page::table`, `Page::dashboard`, `Page::detail`. Auth pages use
+  the presets in `xitekit_core::auth` (`login`, `register`, `forgot`, `reset`, `profile_edit`,
+  two-factor and phone presets).
+- `render` fails closed: a page that breaks the contract (a secret-looking unmasked value, a
+  bad link, a broken gate) answers 500 instead of sending a half-checked payload. Read the
+  error, fix the builder call; never post-process the JSON.
+
+## 4. Scopes: every key from the client
+
+A key the client sends (route parameter, row key, selection, reveal, modal load, option
+value) reaches a record only through the resource's `xitekit_core::Scope`:
+
+```rust
+struct TeamInvoices { team_id: i64 }
+
+impl Scope for TeamInvoices {
+    type Record = Invoice;
+    type Error = laravel::Error;
+    async fn reach(&self, key: &Key) -> laravel::Result<Option<Invoice>> {
+        let Key::Int(id) = key else { return Ok(None) };
+        Invoice::find_for_team(id.get(), self.team_id).await // the scope is in the query
+    }
+}
+```
+
+| Endpoint | Helper (adapter) |
+|---|---|
+| Route key (`/invoices/{id}`, detail, lazy stat of a record) | `reach_param(&request, "id", &scope)` |
+| Row and global buttons | `button_request(&mut req, &table, &key, page, &scope)`; on a detail page reach the record with `reach_param` first, then `detail_button_request(&mut req, &detail, &key, page)` |
+| Modal or page form load | `form_load(&request, &scope)` (`NoRecords` for create-only forms) |
+| Live validation, resolve, field options, generators | `validate_request`, `resolve_request`, `field_options_request`, `generate_request`; `validate_create_request` / `resolve_create_request` on create-only forms |
+| Selection, bulk runs, reveal, reorder | `selection_request`, `run_request` / `run_id`, `reach_selected`, `reveal_request`, `reorder_request`; override `Scope::reach_many` with one query for these |
+| Option lists and selected labels | an `OptionsScope` with `options_answer`, or `ModelOptions` over a table |
+
+A key outside the scope answers exactly like a key that does not exist (404); selections drop
+it silently and runs leave it out. Keep one scope per resource and put the restriction in the
+query. Never read a record key with the framework's `Params` extractor; build breadcrumbs from
+the reached record. `docs/security.md` lists every entry point
+and what is still the application's.
+
+## 5. Security defaults you get, and what stays yours
+
+You get, without setup: `Secret<T>` never serializes; secret-looking names (`api_key`,
+`token`, `password`...) fail the render unless masked (`.not_secret()` is only for a
+flag-style name that is not a secret, such as `has_password`, per entry);
+form `values` and table cells are allowlists of what is sent; `encryptHistory` on every page;
+`signed_in` / `signed_out` clear history and per-login state; created secrets only through
+`SaveResponse::secret(CreatedSecret::new(..))`; masks through `Mask` (never hand-written
+mask strings).
+
+Yours: a policy check on every endpoint (page, JSON call, lazy widget, options, download),
+scope queries, figures (stats, charts, `meta.total`, menu badges) computed in the actor's
+scope, uniqueness checks scoped to the tenant, notification content and custom page props in
+scope, realtime channels authorized (`authorize_run_channel`,
+`authorize_notifications_channel`), dependency values treated as untrusted and re-checked on
+save, uploads served with `untrusted_file`, a server-side session driver, `SESSION_ENCRYPT`,
+cookie flags, masks for every value an actor may not read raw, constant-time secret
+comparison, no secrets in URLs, filters or props, and no inline scripts or third-party
+origins. `docs/security.md`, "What a downstream app still does", is the full list. Walk
+`docs/agents/security-checklist.md` (part B) for every new screen.
+
+## 6. Auth flows
+
+- Email sign-in, reset and profile: the presets plus your handlers; `examples/demo/src/pages.rs`
+  shows answers that do not reveal whether an account exists (D106, D107).
+- Two-factor: `xitekit_laravel_rust::two_factor::TwoFactor` and a guard in the `web` group
+  (`examples/demo/src/two_factor.rs`).
+- Phone accounts: `xitekit_laravel_rust::phone::PhoneAuth` with your `PhoneAccounts` and
+  `OtpSender` (`examples/demo/src/phone.rs`); wrap the routes in `phone::NoStore`.
+- Idle sign-out: `IdleTimeout` after the Inertia middleware; list polled URLs in
+  `passive_paths`.
+
+## 7. Tests
+
+Write feature tests with laravel-rust's test client and the `testing` feature
+(`use xitekit_laravel_rust::testing::{AssertXitekit, inertia_visit};`):
+
+- `inertia_visit(app.get("/invoices"), "").await.assert_xitekit().kind("table")` checks the
+  page component, kind, preset and id.
+- Two actors per resource: `assert_same_answer(&denied, &unknown)` (out of scope equals
+  unknown, byte for byte) and `assert_no_leak(&response, &markers)`.
+- Denial tests for every endpoint: no permission (403), out of scope (404), a hidden command,
+  option source or generator (404), live validation or resolve of a hidden field (the empty
+  answer, as for any guess), missing `X-Xitekit` (400).
+- `testing::TestDatabase` (feature `model-options`) gives each test its own SQLite,
+  PostgreSQL or MySQL database (`XK_TEST_DATABASE_URL`).
+- The spec's access cases: `testing::cases::run_auth_case` and `run_resource_case` with a
+  backend for your application (`examples/demo/src/tests_cases.rs`, `tests_access.rs`).
+
+## 8. Traps
+
+- A page cannot unset a shared head field: share only app-wide `Head` fields.
+- `Table::sortable_rows_by("position")` needs `.sort("position", ..)` as the only default
+  sort; otherwise reorder answers 404 for everyone.
+- Every reorderable, refreshed or polled URL must be listed in `IdleTimeout::passive_paths`.
+- Live validation answers with `validate_answer`, not a framework `invalid()` (it adds a
+  `message` the contract does not allow).
+- Stored phone numbers must pass `phone.schema.json`; migrate lax data before upgrading.
+- The renderer pins the same spec version as these crates: repin both together.

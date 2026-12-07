@@ -4,7 +4,8 @@ Rust backend for xitekit: table and form builder for Laravel for Rust and Inerti
 
 Status: alpha, pre-1.0. The crates are not stable and are not published (`publish = false`); use
 them as git dependencies pinned to a commit. Security reports: [`SECURITY.md`](SECURITY.md);
-contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md).
+contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md). Coding agents: [`AGENTS.md`](AGENTS.md) and
+[`docs/agents/building-apps.md`](docs/agents/building-apps.md).
 
 - Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.7.0-alpha.3`, pinned in
   [`spec.lock`](spec.lock) to commit `7f79f0b` on the spec's `main` (decisions D35–D114, D125).

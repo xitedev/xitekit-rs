@@ -125,7 +125,7 @@ jobs:
       - run: cargo deny check licenses bans sources
 
   repo:
-    name: spec, scrub, licence, links
+    name: spec, scrub, licence, links, agents
     runs-on: [self-hosted, linux, x64]
     timeout-minutes: 10
     steps:
@@ -138,6 +138,7 @@ jobs:
       - run: bash scripts/check-scrub.sh
       - run: bash scripts/check-license.sh
       - run: bash scripts/check-links.sh
+      - run: bash scripts/check-agents.sh
 
   gitleaks:
     name: gitleaks

@@ -13,6 +13,7 @@ need() { command -v "$1" >/dev/null || { echo "check-all: tool \`$1\` is missing
 need rustup "install rustup 1.28 or later"
 need cargo "install rustup; rust-toolchain.toml selects 1.99"
 need rg "install ripgrep"
+need perl "install perl (check-agents)"
 need cargo-deny "cargo install --locked cargo-deny"
 
 cargo --version >/dev/null 2>&1 || rustup toolchain install
@@ -34,6 +35,8 @@ step license
 bash scripts/check-license.sh
 step links
 bash scripts/check-links.sh
+step agents
+bash scripts/check-agents.sh
 step trailers
 if ! git rev-parse --verify -q origin/main >/dev/null; then
   echo "trailers: origin/main not found, skipped"
