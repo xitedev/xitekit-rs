@@ -1043,13 +1043,15 @@ the same `activity_paging(&request, actor, record, block, url)`: on the page,
 newest entries and, when older ones exist, sets `url` and a cursor; in `GET {url}?cursor=` call
 `activity_page_request(&request)?` first (`400` without `X-Xitekit`), then check the page
 ability (`403`), reach the record through the scope (`404`) and the block the actor may see now
-(`404` like an unknown one), and answer with `paging.answer(&cursor, load).await`. The loader
-returns entries of the record older than the keyset value `after` (time and id, newest first),
-each with its keyset value; the cursor is that value sealed with AES-256-GCM under a key bound to
+(`404` like an unknown one: pass that as `block_visible` and `answer` refuses it itself), and
+answer with `paging.answer(&cursor, block_visible, load).await`. The loader returns up to
+`limit` entries of the record older than the keyset value `after` (time and id, newest first),
+each with its keyset value, and an empty list at the end; filter in the query. The cursor is that value sealed with AES-256-GCM under a key bound to
 the actor and the login session, with record, block and URL as associated data, so it opens only
 there and never shows the keyset. Entries still hidden after loading are skipped and loading goes
-on (ten loads at most), so a page is cut only after filtering and a page with a cursor is always
-full. A missing, malformed, too long, expired or foreign cursor answers `{items: [], cursor:
+on, so a page is cut only after filtering; after `MAX_ACTIVITY_LOADS` loads the page goes out
+short or empty with a cursor after the last entry scanned, and the list goes on in the next call
+(an embedded block left with no visible entry in that window is still left out). A missing, malformed, too long, expired or foreign cursor answers `{items: [], cursor:
 null}` with `200`; every answer is `no-store`. Paging needs the per-login secret of `signed_in`;
 without it the block carries its first page only. Send `url` and `cursor` only to renderers on
 0.6.0-alpha.20 or later.

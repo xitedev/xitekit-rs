@@ -111,7 +111,8 @@ pub mod spatie;
 pub mod two_factor;
 mod upload;
 pub use activity::{
-    ACTIVITY_PAGE_SIZE, ActivityCursor, ActivityPaging, activity_page_request, activity_paging,
+    ACTIVITY_PAGE_SIZE, ActivityCursor, ActivityPaging, MAX_ACTIVITY_LOADS, activity_page_request,
+    activity_paging,
 };
 pub use answer::{
     Answer, CONFLICT_MESSAGE, command_answer, form_answer, save_answer, save_conflict, save_lock,

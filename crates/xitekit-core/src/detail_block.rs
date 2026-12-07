@@ -203,7 +203,7 @@ impl DetailBlock {
                         .check()
                         .map_err(|error| invalid(error.to_string()))?
                     {
-                        entry.check(&block.id)?;
+                        entry.check(&format!("activity block `{}`", block.id))?;
                         entries.push(entry);
                     }
                 }
@@ -621,23 +621,23 @@ impl ActivityEntry {
     fn check(&self, block: &str) -> Result<(), InvalidDetail> {
         if !crate::form::is_instant(&self.at) {
             return Err(invalid(format!(
-                "activity block `{block}`: `{}` is not a UTC instant",
+                "{block}: `{}` is not a UTC instant",
                 self.at.escape_debug()
             )));
         }
-        check_label(&format!("activity block `{block}` entry text"), &self.text)?;
+        check_label(&format!("{block} entry text"), &self.text)?;
         if let Some(actor) = &self.actor {
-            check_label(&format!("activity block `{block}` entry actor"), actor)?;
+            check_label(&format!("{block} entry actor"), actor)?;
         }
         if let Some(icon) = self.icon.as_deref().filter(|icon| !is_icon(icon)) {
             return Err(invalid(format!(
-                "activity block `{block}`: icon `{}` is not an icon token",
+                "{block}: icon `{}` is not an icon token",
                 icon.escape_debug()
             )));
         }
         if let Some(color) = self.color.as_deref().filter(|color| !is_color_token(color)) {
             return Err(invalid(format!(
-                "activity block `{block}`: color `{}` is not a color token",
+                "{block}: color `{}` is not a color token",
                 color.escape_debug()
             )));
         }
@@ -799,7 +799,8 @@ impl ActivityBlock {
                 entries.len()
             )));
         }
-        entries.iter().try_for_each(|entry| entry.check(&self.id))
+        let context = format!("activity block `{}`", self.id);
+        entries.iter().try_for_each(|entry| entry.check(&context))
     }
 }
 
@@ -1228,7 +1229,7 @@ impl ActivityPage {
                 .is_sent()
                 .map_err(|error| invalid(error.to_string()))?
             {
-                entry.check("page")?;
+                entry.check("activity page")?;
                 entries.push(entry);
             }
         }

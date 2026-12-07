@@ -13,18 +13,21 @@ use xitekit_core::{
 use crate::parent::{login_secret, open_with, seal_with, sealing_key_for};
 
 const CURSOR_DOMAIN: &[u8] = b"xitekit activity cursor v1";
+const NO_SECRET: &str = "-";
 /// Default entries per page, embedded or loaded.
 pub const ACTIVITY_PAGE_SIZE: usize = 20;
 /// Most loader calls for one page: entries hidden from the actor are skipped by loading
-/// further, and a history this sparse for the actor ends the list rather than scanning it all.
-const MAX_LOADS: usize = 10;
+/// further. Past it the page goes out short (or empty) with a cursor after the last entry
+/// scanned, so a history sparse for the actor goes on in the next call instead of ending.
+pub const MAX_ACTIVITY_LOADS: usize = 10;
 
 /// One activity block's paging for one actor ([`activity_paging`]): fills the block's first
 /// page ([`block`](Self::block)) and answers `GET {url}?cursor=` ([`answer`](Self::answer)).
 #[derive(Clone)]
 #[must_use]
 pub struct ActivityPaging {
-    key: Option<[u8; 32]>,
+    key: [u8; 32],
+    can_page: bool,
     aad: Vec<u8>,
     url: String,
     size: usize,
@@ -80,10 +83,8 @@ pub fn activity_paging(
         )));
     }
     let secret = login_secret(request, false)?;
-    let key = match secret {
-        Some(secret) => Some(sealing_key_for(CURSOR_DOMAIN, actor, &secret)?),
-        None => None,
-    };
+    // Without the secret a key is still derived, so a cursor costs one decryption either way.
+    let key = sealing_key_for(CURSOR_DOMAIN, actor, secret.as_deref().unwrap_or(NO_SECRET))?;
     let mut aad = Vec::new();
     for part in [record, block, url] {
         aad.extend_from_slice(&u32::try_from(part.len()).unwrap_or(u32::MAX).to_be_bytes());
@@ -91,6 +92,7 @@ pub fn activity_paging(
     }
     Ok(ActivityPaging {
         key,
+        can_page: secret.is_some(),
         aad,
         url: url.to_owned(),
         size: ACTIVITY_PAGE_SIZE,
@@ -118,7 +120,7 @@ pub fn activity_paging(
 ///     let url = "/_xk/items/12/activity/history";
 ///     let paging = activity_paging(&request, "7", "12", "history", url)?;
 ///     paging
-///         .answer(&cursor, |after: Option<String>, limit: usize| async move {
+///         .answer(&cursor, true, |after: Option<String>, limit: usize| async move {
 ///             // the actor's entries of item 12 older than `after`, newest first,
 ///             // at most `limit`, each with its keyset value
 ///             let _ = (after, limit);
@@ -146,31 +148,26 @@ pub fn activity_page_request(request: &Request) -> laravel::Result<ActivityCurso
 }
 
 impl ActivityPaging {
-    /// Entries per page, embedded or loaded: 1 to [`MAX_ACTIVITY_ENTRIES`] (default
-    /// [`ACTIVITY_PAGE_SIZE`]). A page size carries no meaning for the renderer.
-    ///
-    /// # Panics
-    ///
-    /// When `size` is outside 1 to [`MAX_ACTIVITY_ENTRIES`].
+    /// Entries per page, embedded or loaded, clamped to 1 to [`MAX_ACTIVITY_ENTRIES`]
+    /// (default [`ACTIVITY_PAGE_SIZE`]). A page size carries no meaning for the renderer.
     pub fn page_size(mut self, size: usize) -> Self {
-        assert!(
-            (1..=MAX_ACTIVITY_ENTRIES).contains(&size),
-            "activity page size {size} is outside 1 to {MAX_ACTIVITY_ENTRIES}"
-        );
-        self.size = size;
+        self.size = size.clamp(1, MAX_ACTIVITY_ENTRIES);
         self
     }
 
     /// `block` with its newest entries in place of any it had, and, when older ones exist,
     /// `url` with a sealed cursor after the last of them.
     ///
-    /// `load(after, limit)` returns at most about `limit` entries of the record older than the
-    /// keyset value `after` (`None`: from the newest), newest first by a stable key (time and
-    /// id), each with its keyset value (not empty, at most about 350 bytes). Load only what the
-    /// actor may see, inside the actor's scope; an entry still hidden here (`visible_if(false)`
-    /// or a `.can(..)` resolved against the actor with [`ActivityEntry::authorize`]) is skipped
-    /// and the next one loaded in its place, so a page is cut only after filtering. A
-    /// `.can(..)` left unresolved is a server error.
+    /// `load(after, limit)` returns up to `limit` entries of the record older than the keyset
+    /// value `after` (`None`: from the newest), newest first by a stable key (time and id),
+    /// each with its keyset value (not empty, at most about 350 bytes); an empty answer is the
+    /// end. Filter in the query: load only what the actor may see, inside the actor's scope.
+    /// An entry still hidden here (`visible_if(false)`, or a `.can(..)` resolved against the
+    /// actor with [`ActivityEntry::authorize`]) is skipped and more are loaded in its place, so
+    /// a page is cut only after filtering; that backstop costs extra loads (at most
+    /// [`MAX_ACTIVITY_LOADS`]), which time could tell apart. A `.can(..)` left unresolved is a
+    /// server error. The loader runs even when the block's own gate hides it later; its cursor
+    /// then never goes out.
     ///
     /// # Errors
     ///
@@ -201,18 +198,26 @@ impl ActivityPaging {
     /// another actor, login session, record or block, is the end of the list (`{items: [],
     /// cursor: null}`), never a 4xx and never another record's entries.
     ///
+    /// `block_visible` is whether the actor may see the block now (its gate and the
+    /// conditions it is built under on the page): `false` is the `404` of an unknown block
+    /// (D99 item 4), before the cursor is looked at.
+    ///
     /// # Errors
     ///
-    /// As for [`block`](Self::block).
+    /// `404` for a hidden block; otherwise as for [`block`](Self::block).
     pub async fn answer<F, Fut>(
         &self,
         cursor: &ActivityCursor,
+        block_visible: bool,
         load: F,
     ) -> laravel::Result<Response>
     where
         F: FnMut(Option<String>, usize) -> Fut,
         Fut: Future<Output = laravel::Result<Vec<(String, ActivityEntry)>>>,
     {
+        if !block_visible {
+            return Err(crate::not_found());
+        }
         let page = match self.open(cursor) {
             Some(after) => {
                 let (entries, next) = self.collect(Some(after), load).await?;
@@ -227,18 +232,18 @@ impl ActivityPaging {
     }
 
     fn open(&self, cursor: &ActivityCursor) -> Option<String> {
-        let key = self.key.as_ref()?;
         let sealed = cursor.0.as_deref().unwrap_or_default();
-        open_with(key, &self.aad, sealed, is_activity_cursor(sealed))
+        open_with(&self.key, &self.aad, sealed, is_activity_cursor(sealed))
+            .filter(|_| self.can_page)
             .and_then(|bytes| String::from_utf8(bytes).ok())
             .filter(|after| !after.is_empty())
     }
 
     fn seal(&self, next: Option<String>) -> laravel::Result<Option<String>> {
-        let (Some(next), Some(key)) = (next, &self.key) else {
+        let Some(next) = next.filter(|_| self.can_page) else {
             return Ok(None);
         };
-        let sealed = seal_with(key, &self.aad, next.as_bytes())?;
+        let sealed = seal_with(&self.key, &self.aad, next.as_bytes())?;
         if !is_activity_cursor(&sealed) {
             return Err(laravel::Error::msg(
                 "activity cursor: over 512 characters once sealed; shorten the keyset value",
@@ -247,8 +252,9 @@ impl ActivityPaging {
         Ok(Some(sealed))
     }
 
-    /// Up to `size` visible entries after `after`, and the keyset value of the last of them
-    /// when a further visible entry exists.
+    /// Up to `size` visible entries after `after`, and where the next page starts: after the
+    /// last of them when a further visible entry exists, after the last entry scanned when the
+    /// load budget ran out first, `None` at the end.
     async fn collect<F, Fut>(
         &self,
         mut after: Option<String>,
@@ -260,9 +266,13 @@ impl ActivityPaging {
     {
         let limit = self.size + 1;
         let mut kept: Vec<(String, ActivityEntry)> = Vec::with_capacity(limit);
-        for _ in 0..MAX_LOADS {
+        let mut exhausted = false;
+        for _ in 0..MAX_ACTIVITY_LOADS {
             let batch = load(after.clone(), limit).await?;
-            let exhausted = batch.len() < limit;
+            if batch.is_empty() {
+                exhausted = true;
+                break;
+            }
             for (keyset, entry) in batch {
                 if keyset.is_empty() {
                     return Err(laravel::Error::msg("activity paging: empty keyset value"));
@@ -278,16 +288,17 @@ impl ActivityPaging {
                     break;
                 }
             }
-            if exhausted || kept.len() == limit {
+            if kept.len() == limit {
                 break;
             }
         }
-        let more = kept.len() > self.size;
-        kept.truncate(self.size);
-        let next = if more {
+        let next = if kept.len() > self.size {
+            kept.truncate(self.size);
             kept.last().map(|(keyset, _)| keyset.clone())
-        } else {
+        } else if exhausted {
             None
+        } else {
+            after
         };
         Ok((kept.into_iter().map(|(_, entry)| entry).collect(), next))
     }

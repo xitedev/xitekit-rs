@@ -16,7 +16,13 @@ use xitekit_laravel_rust::{ActivityPaging, activity_page_request, activity_pagin
 /// Items: id and team.
 const ITEMS: &[(u32, u32)] = &[(1, 1), (2, 2), (3, 1)];
 const PAGE: usize = 2;
-const BLOCKS: &[&str] = &["history", "notes"];
+/// `staff` is visible to actor "a" only; `sparse` hides all but its first and last of 300
+/// entries; `short`'s loader answers one entry per call whatever the limit.
+const BLOCKS: &[&str] = &["history", "notes", "staff", "sparse", "short"];
+
+fn block_visible(actor: &str, block: &str) -> bool {
+    block != "staff" || actor == "a"
+}
 
 fn actor(request: &Request) -> String {
     request.header("X-Actor").unwrap_or("a").to_owned()
@@ -49,11 +55,21 @@ fn entries(
     limit: usize,
 ) -> Vec<(String, ActivityEntry)> {
     let after: u32 = after.map_or(u32::MAX, |after| after.parse().unwrap());
-    (1..=10u32)
+    let (last, limit) = match block {
+        "sparse" => (300, limit),
+        "short" => (5, 1),
+        _ => (10, limit),
+    };
+    (1..=last)
         .rev()
         .filter(|id| *id < after)
         .take(limit)
         .map(|id| {
+            if block == "sparse" {
+                let entry = ActivityEntry::new("2026-12-01T09:00:00Z", format!("sparse {id}"))
+                    .visible_if(id == 1 || id == last);
+                return (format!("{id:04}"), entry);
+            }
             let text = if id == 7 || id == 5 {
                 format!("secret {block} {id} of item {item}")
             } else {
@@ -100,7 +116,7 @@ fn routes(route: &mut Router) {
             let actor = actor(&request);
             let item: u32 = param(&request, "item").parse().unwrap();
             let mut detail = Detail::new("items.show", "Item", format!("/_xk/items/{item}"), item);
-            for block in BLOCKS {
+            for block in BLOCKS.iter().filter(|block| block_visible(&actor, block)) {
                 let url = format!("/_xk/items/{item}/activity/{block}");
                 let paging = activity_paging(&request, &actor, &item.to_string(), block, &url)?
                     .page_size(PAGE);
@@ -123,11 +139,38 @@ fn routes(route: &mut Router) {
             let (item, paging) = paging(&request)?;
             let block = param(&request, "block");
             paging
-                .answer(&cursor, |after, limit| {
-                    let block = block.clone();
-                    async move { Ok(entries(item, &block, after, limit)) }
-                })
+                .answer(
+                    &cursor,
+                    block_visible(&actor(&request), &block),
+                    |after, limit| {
+                        let block = block.clone();
+                        async move { Ok(entries(item, &block, after, limit)) }
+                    },
+                )
                 .await
+        },
+    );
+    route.get(
+        "/broken/{kind}",
+        async |request: Request| -> laravel::Result<&'static str> {
+            let kind = param(&request, "kind");
+            let paging = activity_paging(&request, "a", "1", "h", "/_xk/h")?.page_size(1);
+            paging
+                .block(ActivityBlock::new("h"), |_, _| {
+                    let kind = kind.clone();
+                    async move {
+                        let entry = ActivityEntry::new("2026-12-01T09:00:00Z", "e");
+                        Ok(match kind.as_str() {
+                            "empty-keyset" => vec![(String::new(), entry)],
+                            "long-keyset" => {
+                                vec![("a".repeat(400), entry.clone()), ("b".repeat(400), entry)]
+                            }
+                            _ => vec![("1".to_owned(), entry.can("x"))],
+                        })
+                    }
+                })
+                .await?;
+            Ok("ok")
         },
     );
     route.post(
@@ -347,4 +390,139 @@ async fn without_a_login_secret_the_block_has_no_cursor() {
     assert_eq!(texts(&history["items"]).len(), PAGE);
     assert!(history.get("url").is_none());
     assert!(history.get("cursor").is_none());
+}
+
+async fn follow(
+    app: &Application,
+    session: &TestResponse,
+    url: &str,
+    first: &Value,
+) -> Vec<String> {
+    let mut seen = texts(&first["items"]);
+    let mut cursor = first["cursor"].as_str().map(str::to_owned);
+    let mut calls = 0;
+    while let Some(next) = cursor {
+        calls += 1;
+        assert!(calls < 100, "the list never ends");
+        let answer = more(app, url, &next).with_cookies_from(session).await;
+        answer.assert_ok();
+        let answer = answer.json();
+        seen.extend(texts(&answer["items"]));
+        cursor = answer["cursor"].as_str().map(str::to_owned);
+    }
+    seen
+}
+
+#[laravel::test]
+async fn a_sparse_history_goes_on_past_the_load_budget() {
+    let app = app();
+    let session = signed_in(&app).await;
+    let page = app.get("/items/1").with_cookies_from(&session).await.json();
+    let sparse = block(&page, "sparse");
+    assert_eq!(texts(&sparse["items"]), ["sparse 300"]);
+    let seen = follow(&app, &session, "/_xk/items/1/activity/sparse", sparse).await;
+    assert_eq!(seen, ["sparse 300", "sparse 1"]);
+}
+
+#[laravel::test]
+async fn a_loader_answering_short_batches_does_not_end_the_list() {
+    let app = app();
+    let session = signed_in(&app).await;
+    let page = app.get("/items/1").with_cookies_from(&session).await.json();
+    let short = block(&page, "short");
+    assert_eq!(texts(&short["items"]).len(), PAGE);
+    let seen = follow(&app, &session, "/_xk/items/1/activity/short", short).await;
+    // Entry 5 is hidden.
+    assert_eq!(
+        seen,
+        ["4", "3", "2", "1"].map(|id| format!("short {id} of item 1"))
+    );
+}
+
+#[laravel::test]
+async fn a_block_hidden_from_the_actor_answers_as_an_unknown_one() {
+    let app = app();
+    let session = signed_in(&app).await;
+    let page = app.get("/items/1").with_cookies_from(&session).await.json();
+    let cursor = block(&page, "staff")["cursor"].as_str().unwrap().to_owned();
+    let hidden = more(&app, "/_xk/items/1/activity/staff", &cursor)
+        .header("X-Actor", "a2")
+        .with_cookies_from(&session)
+        .await;
+    let unknown = more(&app, "/_xk/items/1/activity/nope", &cursor)
+        .header("X-Actor", "a2")
+        .with_cookies_from(&session)
+        .await;
+    hidden.assert_status(404);
+    assert_same_answer(&hidden, &unknown);
+    let other = app
+        .get("/items/1")
+        .header("X-Actor", "a2")
+        .with_cookies_from(&session)
+        .await
+        .json();
+    assert!(
+        other["schema"]["blocks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|b| b["id"] != "staff")
+    );
+}
+
+#[laravel::test]
+async fn a_next_page_cursor_is_bound_like_the_first() {
+    let app = app();
+    let session = signed_in(&app).await;
+    let page = app.get("/items/1").with_cookies_from(&session).await.json();
+    let first = block(&page, "history")["cursor"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let second = more(&app, "/_xk/items/1/activity/history", &first)
+        .with_cookies_from(&session)
+        .await
+        .json();
+    let next = second["cursor"].as_str().unwrap();
+    end(more(&app, "/_xk/items/1/activity/notes", next)
+        .with_cookies_from(&session)
+        .await)
+    .await;
+    end(more(&app, "/_xk/items/3/activity/history", next)
+        .with_cookies_from(&session)
+        .await)
+    .await;
+    more(&app, "/_xk/items/1/activity/history", next)
+        .with_cookies_from(&session)
+        .await
+        .assert_ok();
+}
+
+#[laravel::test]
+async fn without_a_login_secret_the_endpoint_answers_the_end() {
+    let app = app();
+    let session = signed_in(&app).await;
+    let page = app.get("/items/1").with_cookies_from(&session).await.json();
+    let cursor = block(&page, "history")["cursor"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    // A session that never signed in has no per-login secret.
+    let fresh = app.get("/items/1").await;
+    end(more(&app, "/_xk/items/1/activity/history", &cursor)
+        .with_cookies_from(&fresh)
+        .await)
+    .await;
+}
+
+#[laravel::test]
+async fn loader_mistakes_are_server_errors() {
+    let app = app();
+    let session = signed_in(&app).await;
+    for kind in ["empty-keyset", "long-keyset", "unresolved"] {
+        app.get(format!("/broken/{kind}"))
+            .with_cookies_from(&session)
+            .await
+            .assert_status(500);
+    }
 }

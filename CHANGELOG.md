@@ -11,9 +11,9 @@
   and `is_sent`; `activity_cursor`, `is_activity_cursor`, `is_widget_url`. A block with a cursor
   refuses more than 100 visible entries instead of dropping the ones its cursor would skip.
 - Adapter: `activity_paging` / `ActivityPaging::{page_size, block, answer}`,
-  `activity_page_request`, `ActivityCursor`, `ACTIVITY_PAGE_SIZE`: sealed cursors bound to actor,
-  login session, record, block and URL; filtering before the page is cut; lenient empty end;
-  `no-store`.
+  `activity_page_request`, `ActivityCursor`, `ACTIVITY_PAGE_SIZE`, `MAX_ACTIVITY_LOADS`: sealed
+  cursors bound to actor, login session, record, block and URL; `answer` refuses a hidden block
+  with `404`; filtering before the page is cut; lenient empty end; `no-store`.
 
 ### Added: spec 0.6.0-alpha.18, D96 row-specific confirmation text (XIT-202, RS-30)
 
