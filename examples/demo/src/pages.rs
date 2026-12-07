@@ -605,8 +605,7 @@ pub(crate) const ITEMS: &[Item] = &[
 
 /// The masked supplier phone: only its last four digits.
 fn supplier_cell(phone: &str) -> Cell {
-    let tail = &phone[phone.len().saturating_sub(4)..];
-    Cell::masked(format!("•••• {tail}"))
+    Mask::phone(4).cell(&phone.into())
 }
 
 fn price_cell(cents: i64) -> Cell {

@@ -1484,7 +1484,8 @@ impl Field {
     }
 
     /// The value in `values` is already masked with `mask` for this actor (§6a.6): the field
-    /// is read-only, and the form's value for it must be the mask string.
+    /// is read-only, and the form's value for it is `null` or a string of the mask's shape
+    /// ([`Mask::apply`]).
     #[must_use]
     pub fn masked(mut self, mask: Mask) -> Self {
         self.masked = Some(true);

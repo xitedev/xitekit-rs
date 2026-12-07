@@ -22,7 +22,7 @@ fn table() -> Table {
 fn row() -> Row {
     Row::new(1041)
         .cell("number", Cell::new("A-1041"))
-        .cell("phone", Cell::masked("+38050•••2233"))
+        .cell("phone", Cell::masked("•••• •• 2233"))
         .cell("margin", Cell::new("42%"))
 }
 

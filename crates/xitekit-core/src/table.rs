@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize, Serializer};
 use crate::access::{Gated, Permissions, UnresolvedPermission, visible};
 use crate::column::{Column, Decoration};
 use crate::command::{Command, CommandKind, CommandScope};
-use crate::common::{Breadcrumb, Can, Key, LocalHref, SchemaVersion, is_endpoint};
+use crate::common::{Breadcrumb, Can, Key, LocalHref, Mask, SchemaVersion, is_endpoint};
 use crate::filter::Filter;
 use crate::search::SearchSpec;
 use crate::serde_util::wire_enum;
@@ -560,6 +560,8 @@ impl From<UnresolvedPermission> for InvalidTableData {
 struct Sent {
     columns: BTreeSet<String>,
     masked: BTreeSet<String>,
+    /// The mask of each masked cell name.
+    masks: BTreeMap<String, Mask>,
     /// Every query key of a visible column (name, sort key, filter name).
     visible_keys: BTreeSet<String>,
     hidden_keys: BTreeSet<String>,
@@ -606,6 +608,7 @@ impl Table {
     fn sent(&self) -> Result<Sent, UnresolvedPermission> {
         let mut columns = BTreeSet::new();
         let mut masked = BTreeSet::new();
+        let mut masks = BTreeMap::new();
         let mut visible_keys = BTreeSet::new();
         let mut hidden_keys = BTreeSet::new();
         for column in &self.columns {
@@ -619,6 +622,9 @@ impl Table {
                     columns.insert(child.name.clone());
                     if child.is_masked() {
                         masked.insert(child.name.clone());
+                        if let Some(mask) = &child.mask {
+                            masks.insert(child.name.clone(), mask.clone());
+                        }
                     }
                 }
                 visible_keys.extend(column_keys(column));
@@ -689,6 +695,7 @@ impl Table {
         Ok(Sent {
             columns,
             masked,
+            masks,
             visible_keys,
             hidden_keys,
             row_commands,
@@ -823,14 +830,22 @@ impl Table {
                     cell.filter = None;
                 }
             }
+            // D113: a masked cell is `{v: null}` or a mask string its column's mask can produce.
             if let Some(name) = row
                 .cells
                 .iter()
-                .find(|(name, cell)| sent.masked.contains(*name) && !cell.is_masked())
+                .find(|(name, cell)| {
+                    sent.masked.contains(*name)
+                        && **cell != crate::Cell::null()
+                        && !sent
+                            .masks
+                            .get(*name)
+                            .is_some_and(|mask| cell.fits_mask(mask))
+                })
                 .map(|(name, _)| name)
             {
                 return Err(InvalidTableData(format!(
-                    "table `{}`: the cell of masked column `{name}` is not masked",
+                    "table `{}`: the cell of masked column `{name}` is not masked by its mask",
                     self.id
                 )));
             }

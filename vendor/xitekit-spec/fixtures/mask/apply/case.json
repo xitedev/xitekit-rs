@@ -1,0 +1,493 @@
+{
+  "$v": 1,
+  "contract": [
+    "6a.3"
+  ],
+  "description": "D113: the mask kinds `phone`, `full` and `partial` applied to the value an unmasked actor would receive. Prefixes are constant. `phone` keeps a tail only from an E.164 number with at least keep + 7 digits; `partial` only from a value trimmed of White_Space with at least 2 × keep + 4 code points whose last keep code points are all [0-9A-Za-z].",
+  "id": "mask/apply",
+  "kind": "mask",
+  "title": "Mask kinds applied to raw values",
+  "vectors": [
+    {
+      "expected": "•••• •• 4567",
+      "input": {
+        "mask": {
+          "keep": 4,
+          "kind": "phone"
+        },
+        "value": "+380501234567"
+      },
+      "op": "apply"
+    },
+    {
+      "expected": "•••• •• 4567",
+      "input": {
+        "mask": {
+          "keep": 4,
+          "kind": "phone"
+        },
+        "value": {
+          "country": "UA",
+          "number": "+380501234567"
+        }
+      },
+      "note": "a phone value is masked by its number",
+      "op": "apply"
+    },
+    {
+      "expected": "•••• ••",
+      "input": {
+        "mask": {
+          "kind": "phone"
+        },
+        "value": "+380501234567"
+      },
+      "note": "keep defaults to 0: no tail and no trailing space",
+      "op": "apply"
+    },
+    {
+      "expected": "•••• ••",
+      "input": {
+        "mask": {
+          "keep": 8,
+          "kind": "phone"
+        },
+        "value": "+380501234567"
+      },
+      "note": "12 digits, fewer than keep + 7",
+      "op": "apply"
+    },
+    {
+      "expected": "•••• ••",
+      "input": {
+        "mask": {
+          "keep": 4,
+          "kind": "phone"
+        },
+        "value": "+4712345678"
+      },
+      "note": "10 digits, fewer than keep + 7",
+      "op": "apply"
+    },
+    {
+      "expected": "•••• •• 8",
+      "input": {
+        "mask": {
+          "keep": 1,
+          "kind": "phone"
+        },
+        "value": "+12345678"
+      },
+      "note": "8 digits: exactly keep + 7",
+      "op": "apply"
+    },
+    {
+      "expected": "•••• ••",
+      "input": {
+        "mask": {
+          "keep": 1,
+          "kind": "phone"
+        },
+        "value": "+1234567"
+      },
+      "note": "7 digits",
+      "op": "apply"
+    },
+    {
+      "expected": "•••• ••",
+      "input": {
+        "mask": {
+          "keep": 4,
+          "kind": "phone"
+        },
+        "value": ""
+      },
+      "note": "not an E.164 string",
+      "op": "apply"
+    },
+    {
+      "expected": "•••• ••",
+      "input": {
+        "mask": {
+          "keep": 4,
+          "kind": "phone"
+        },
+        "value": "+380 50 123 45 67"
+      },
+      "note": "not an E.164 string: no formatting is stripped",
+      "op": "apply"
+    },
+    {
+      "expected": "•••• ••",
+      "input": {
+        "mask": {
+          "keep": 4,
+          "kind": "phone"
+        },
+        "value": "+3805012345678901"
+      },
+      "note": "16 digits: not E.164",
+      "op": "apply"
+    },
+    {
+      "expected": "•••• ••",
+      "input": {
+        "mask": {
+          "keep": 4,
+          "kind": "phone"
+        },
+        "value": 380501234567
+      },
+      "note": "not a string",
+      "op": "apply"
+    },
+    {
+      "expected": null,
+      "input": {
+        "mask": {
+          "keep": 4,
+          "kind": "phone"
+        },
+        "value": null
+      },
+      "note": "a null value stays null",
+      "op": "apply"
+    },
+    {
+      "expected": "••••••••",
+      "input": {
+        "mask": {
+          "kind": "full"
+        },
+        "value": "sk_live_51Hc0ffee"
+      },
+      "op": "apply"
+    },
+    {
+      "expected": "••••••••",
+      "input": {
+        "mask": {
+          "kind": "full"
+        },
+        "value": "x"
+      },
+      "note": "the length never leaks",
+      "op": "apply"
+    },
+    {
+      "expected": "••••••••",
+      "input": {
+        "mask": {
+          "kind": "full"
+        },
+        "value": ""
+      },
+      "note": "an empty string is a value",
+      "op": "apply"
+    },
+    {
+      "expected": "••••••••",
+      "input": {
+        "mask": {
+          "kind": "full"
+        },
+        "value": 0
+      },
+      "note": "0 is a value, not null",
+      "op": "apply"
+    },
+    {
+      "expected": "••••••••",
+      "input": {
+        "mask": {
+          "kind": "full"
+        },
+        "value": false
+      },
+      "note": "false is a value, not null",
+      "op": "apply"
+    },
+    {
+      "expected": "••••••••",
+      "input": {
+        "mask": {
+          "kind": "full"
+        },
+        "value": [
+          "a",
+          "b"
+        ]
+      },
+      "op": "apply"
+    },
+    {
+      "expected": "••••••••",
+      "input": {
+        "mask": {
+          "kind": "full"
+        },
+        "value": {
+          "en": "a"
+        }
+      },
+      "op": "apply"
+    },
+    {
+      "expected": null,
+      "input": {
+        "mask": {
+          "kind": "full"
+        },
+        "value": null
+      },
+      "op": "apply"
+    },
+    {
+      "expected": "•••• 6001",
+      "input": {
+        "mask": {
+          "keep": 4,
+          "kind": "partial"
+        },
+        "value": "UA213223130000026007233566001"
+      },
+      "op": "apply"
+    },
+    {
+      "expected": "•••• 90AB",
+      "input": {
+        "mask": {
+          "keep": 4,
+          "kind": "partial"
+        },
+        "value": "1234567890AB"
+      },
+      "note": "exactly 2 × keep + 4 code points",
+      "op": "apply"
+    },
+    {
+      "expected": "••••••••",
+      "input": {
+        "mask": {
+          "keep": 4,
+          "kind": "partial"
+        },
+        "value": "1234567890A"
+      },
+      "note": "fewer than 2 × keep + 4 code points",
+      "op": "apply"
+    },
+    {
+      "expected": "••••••••",
+      "input": {
+        "mask": {
+          "keep": 2,
+          "kind": "partial"
+        },
+        "value": "      abcd"
+      },
+      "note": "trimmed first: 4 code points",
+      "op": "apply"
+    },
+    {
+      "expected": "•••• 90AB",
+      "input": {
+        "mask": {
+          "keep": 4,
+          "kind": "partial"
+        },
+        "value": "    1234567890AB    "
+      },
+      "note": "trimmed of White_Space",
+      "op": "apply"
+    },
+    {
+      "expected": "•••• 90AB",
+      "input": {
+        "mask": {
+          "keep": 4,
+          "kind": "partial"
+        },
+        "value": " 1234567890AB　"
+      },
+      "note": "U+3000 is White_Space",
+      "op": "apply"
+    },
+    {
+      "expected": "•••• 90AB",
+      "input": {
+        "mask": {
+          "keep": 4,
+          "kind": "partial"
+        },
+        "value": "1234567890AB"
+      },
+      "note": "U+0085 is White_Space",
+      "op": "apply"
+    },
+    {
+      "expected": "••••••••",
+      "input": {
+        "mask": {
+          "keep": 4,
+          "kind": "partial"
+        },
+        "value": "1234567890AB﻿"
+      },
+      "note": "U+FEFF is not White_Space, so it stays in the tail",
+      "op": "apply"
+    },
+    {
+      "expected": "••••••••",
+      "input": {
+        "mask": {
+          "keep": 4,
+          "kind": "partial"
+        },
+        "value": "1234567890-78"
+      },
+      "note": "every kept code point must be [0-9A-Za-z]",
+      "op": "apply"
+    },
+    {
+      "expected": "••••••••",
+      "input": {
+        "mask": {
+          "keep": 4,
+          "kind": "partial"
+        },
+        "value": "1234567890 56-78"
+      },
+      "note": "the tail is the last keep code points, not the last keep alphanumerics",
+      "op": "apply"
+    },
+    {
+      "expected": "••••••••",
+      "input": {
+        "mask": {
+          "keep": 4,
+          "kind": "partial"
+        },
+        "value": "123456789012_"
+      },
+      "note": "_ is not [0-9A-Za-z]",
+      "op": "apply"
+    },
+    {
+      "expected": "••••••••",
+      "input": {
+        "mask": {
+          "keep": 4,
+          "kind": "partial"
+        },
+        "value": "١٢٣٤٥٦٧٨٩٠١٢"
+      },
+      "note": "only ASCII digits",
+      "op": "apply"
+    },
+    {
+      "expected": "•••• 1234",
+      "input": {
+        "mask": {
+          "keep": 4,
+          "kind": "partial"
+        },
+        "value": "éééé1234"
+      },
+      "note": "code points, not graphemes: 12",
+      "op": "apply"
+    },
+    {
+      "expected": "••••••••",
+      "input": {
+        "mask": {
+          "keep": 2,
+          "kind": "partial"
+        },
+        "value": "🔑🔑🔑🔑🔑12"
+      },
+      "note": "code points, not UTF-16 units: 7",
+      "op": "apply"
+    },
+    {
+      "expected": "•••• 4711",
+      "input": {
+        "mask": {
+          "keep": 4,
+          "kind": "partial"
+        },
+        "value": "Иван Петрович 4711"
+      },
+      "op": "apply"
+    },
+    {
+      "expected": "••••••••",
+      "input": {
+        "mask": {
+          "keep": 2,
+          "kind": "partial"
+        },
+        "value": "Иван Петрович"
+      },
+      "note": "a Cyrillic tail",
+      "op": "apply"
+    },
+    {
+      "expected": "•••• B",
+      "input": {
+        "mask": {
+          "keep": 1,
+          "kind": "partial"
+        },
+        "value": "A    B"
+      },
+      "note": "inner whitespace counts",
+      "op": "apply"
+    },
+    {
+      "expected": "••••••••",
+      "input": {
+        "mask": {
+          "keep": 1,
+          "kind": "partial"
+        },
+        "value": "ABCDE"
+      },
+      "op": "apply"
+    },
+    {
+      "expected": "••••••••",
+      "input": {
+        "mask": {
+          "keep": 4,
+          "kind": "partial"
+        },
+        "value": ""
+      },
+      "op": "apply"
+    },
+    {
+      "expected": "••••••••",
+      "input": {
+        "mask": {
+          "keep": 4,
+          "kind": "partial"
+        },
+        "value": 12345678901234
+      },
+      "note": "not a string",
+      "op": "apply"
+    },
+    {
+      "expected": null,
+      "input": {
+        "mask": {
+          "keep": 4,
+          "kind": "partial"
+        },
+        "value": null
+      },
+      "op": "apply"
+    }
+  ]
+}

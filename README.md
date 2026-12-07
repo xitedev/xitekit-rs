@@ -5,8 +5,8 @@ Rust backend for xitekit: table and form builder for Laravel for Rust and Inerti
 Status: pre-alpha. The crates are not stable and are not published (`publish = false`); use them
 as git dependencies pinned to a commit.
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.7.0-alpha.0`, pinned in
-  [`spec.lock`](spec.lock) to commit `21b983d` on the spec's `main` (decisions D35–D112).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.7.0-alpha.1`, pinned in
+  [`spec.lock`](spec.lock) to commit `ebb633a` on the spec's `main` (decisions D35–D113).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -1249,14 +1249,30 @@ changes nothing. `required` stays the application's rule.
 
 ### Masked values
 
+The server masks a value before it leaves (§6a.3, D113); the raw value never travels. Three
+masks exist, each with a constant prefix so the length does not leak:
+
+- `Mask::phone(keep)` (`keep` 0..=8): `•••• ••`, followed by a space and the last `keep` digits
+  only when `keep` ≥ 1 and the number is E.164 with at least `keep + 7` digits.
+- `Mask::full()`: always `••••••••`. The right kind for secrets, tokens and document numbers.
+- `Mask::partial(keep)` (`keep` 1..=4): `•••• ` plus the last `keep` code points of the value
+  trimmed of white space when it has at least `2 × keep + 4` of them and they are all ASCII
+  letters or digits, else `••••••••`. For IBANs, card and account numbers.
+
+`Mask::apply(&value)` turns the value an unmasked actor would receive (a phone value by its
+`number`) into the mask string, `None` for null; `Mask::cell(&value)` builds the cell. Send
+`full` and `partial` only to renderers pinned on spec 0.7.0-alpha.1 or later.
+
 A masked column (`Column::masked(Mask::phone(4))`) is never sortable, filterable or
 searchable, takes no `copy`, `link` or `quick_filter` decoration, and stays out of the table's
-`sort` and `search`. Each of its cells must be a `Cell::masked(mask)`: `{v: mask}` plus at most
-`class`, `color` and `icon`, because any other key could carry or rebuild the raw value.
-`Page::table`, table widgets and lazy widget responses fail instead of sending a raw cell for a
-masked column, or a `meta` that sorts, filters or searches by it. A masked field
-(`Field::masked`) is read-only and its form value is the mask string. These rules are checked
-when serialized and when read.
+`sort` and `search`. Each of its cells is `{v: null}` or a `Cell::masked(mask)` whose string
+has the shape its column's mask produces: `{v: mask}` plus at most `class`, `color` and
+`icon`, because any other key could carry or rebuild the raw value. `Page::table`, table
+widgets and lazy widget responses fail instead of sending a raw cell, or a string of another
+shape, for a masked column, or a `meta` that sorts, filters or searches by it (cells are checked
+when the data is sent, not when a page is read). A masked field (`Field::masked`) is
+read-only; its form value is `null` (the default) or a string of its mask's shape, checked when
+serialized and when read.
 
 ### Secure defaults (XIT-154)
 

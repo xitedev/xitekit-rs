@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.0/schema/case.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.1/schema/case.schema.json",
   "title": "ConformanceCase",
-  "description": "Manifest `case.json` of a conformance case (§7, docs/fixtures.md). `scenario` cases run requests per actor against `seed.sql` and `input.json`; `search` cases assert the set of matching ids; `money` and `phone` cases are codec vectors; `widgetQuery` cases are the D72 mapping between the page URL and the query of a lazy table widget.",
+  "description": "Manifest `case.json` of a conformance case (§7, docs/fixtures.md). `scenario` cases run requests per actor against `seed.sql` and `input.json`; `search` cases assert the set of matching ids; `money`, `phone` and `mask` cases are codec vectors; `widgetQuery` cases are the D72 mapping between the page URL and the query of a lazy table widget.",
   "oneOf": [
     {
       "$ref": "#/$defs/scenario"
@@ -18,6 +18,9 @@
     },
     {
       "$ref": "#/$defs/widgetQuery"
+    },
+    {
+      "$ref": "#/$defs/mask"
     }
   ],
   "$defs": {
@@ -46,7 +49,8 @@
             "search",
             "money",
             "phone",
-            "widgetQuery"
+            "widgetQuery",
+            "mask"
           ]
         },
         "title": {
@@ -740,6 +744,81 @@
           }
         }
       ]
+    },
+    "mask": {
+      "title": "MaskCase",
+      "description": "D113: vectors of the mask kinds; `check:vectors` applies each mask and compares.",
+      "type": "object",
+      "required": [
+        "vectors"
+      ],
+      "allOf": [
+        {
+          "$ref": "#/$defs/head"
+        }
+      ],
+      "properties": {
+        "kind": {
+          "const": "mask"
+        },
+        "vectors": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/maskVector"
+          }
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "maskVector": {
+      "title": "MaskVector",
+      "description": "`apply`: the value an unmasked actor would receive (for `phone`, the E.164 string) and the mask → the masked string on the wire, or null for a null value.",
+      "type": "object",
+      "required": [
+        "op",
+        "input",
+        "expected"
+      ],
+      "properties": {
+        "op": {
+          "const": "apply"
+        },
+        "note": {
+          "type": "string"
+        },
+        "input": {
+          "type": "object",
+          "required": [
+            "mask",
+            "value"
+          ],
+          "properties": {
+            "mask": {
+              "$ref": "common.schema.json#/$defs/mask"
+            },
+            "value": {
+              "description": "A cell's `v` or a form's `values[name]`.",
+              "type": [
+                "string",
+                "number",
+                "boolean",
+                "array",
+                "object",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "expected": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
     }
   }
 }

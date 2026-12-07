@@ -2,6 +2,32 @@
 
 ## [Unreleased]
 
+### Spec 0.7.0-alpha.1, D113 (XIT-226)
+
+- Repinned to spec `0.7.0-alpha.1` (`ebb633a`); `SPEC_VERSION` follows. Additive on the
+  schema, but **breaking in behaviour** for downstream apps: the phone tail and shape checks
+  below turn a hand-formatted mask string into a failed render (a 500, not a compile error).
+- **Added:** `Mask::full()` (always `••••••••`, no `keep`) and `Mask::partial(keep)` (`keep`
+  1..=4: `•••• ` plus an ASCII tail of a long enough value trimmed of White_Space, else the full
+  mask), `MaskKind::{Full, Partial}`, `Mask::apply(&value)` (the mask string, `None` for null),
+  `Mask::cell(&value)`, `Mask::fits(&str)` and `Mask::problem()`. They pass
+  `fixtures/mask/apply/case.json`. A mask whose `keep` does not fit its kind fails to serialize
+  and to read. Send `full` and `partial` only to renderers on 0.7.0-alpha.1 or later.
+- **Phone mask (narrows N8):** `Mask::apply` gives `•••• ••` (no trailing space) and adds the
+  last `keep` digits only when `keep` ≥ 1 and the number is E.164 with at least `keep + 7`
+  digits.
+- **Breaking (behaviour), checked shape:** a cell of a masked column is exactly `{v: null}` or
+  a masked cell whose string has the shape of the column's mask (checked when the table data is
+  sent: serialize and partial reloads), and a masked field's form value is `null` or such a
+  string (checked when serialized and read). A hand-formatted string such as `"•••• 4567"`,
+  `"+38050•••2233"` or `""` now fails. A masked column now accepts `{v: null}`, which was
+  refused before; a null cell with `class`, `color` or `icon` is still refused (stricter than
+  the spec). A masked field added by `Form::field` starts with `null` instead of its type's empty
+  value. A mask whose `keep` does not fit its kind keeps nothing in `apply` and fits no string.
+  Downstream: build masked cells and values with `Mask::cell` / `Mask::apply`.
+- **Breaking (behaviour), phone tail:** a number with fewer than `keep + 7` digits loses its
+  tail, for example a 10-digit number under `Mask::phone(4)`.
+
 ### Breaking: spec 0.7.0-alpha.0, D112 (XIT-224)
 
 - Repinned to spec `0.7.0-alpha.0` (`21b983d`), the breaking batch before 1.0; `SPEC_VERSION`

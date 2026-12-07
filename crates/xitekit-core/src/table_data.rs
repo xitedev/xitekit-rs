@@ -285,6 +285,16 @@ impl Cell {
         })
     }
 
+    /// Whether this is a masked cell whose `v` has a shape `mask` can produce (D113).
+    pub(crate) fn fits_mask(&self, mask: &crate::Mask) -> bool {
+        match &self.v {
+            Some(CellValue::Scalar(Scalar::String(masked))) => {
+                self.is_masked() && mask.fits(masked)
+            }
+            _ => false,
+        }
+    }
+
     /// Whether `v` is a mask (`masked: true`).
     #[must_use]
     pub fn is_masked(&self) -> bool {

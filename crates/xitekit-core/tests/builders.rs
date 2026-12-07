@@ -2714,10 +2714,26 @@ fn masked_cells_and_columns_never_reveal_the_raw_value() {
     assert_valid("table-data", None, &props["data"]);
     assert!(!props.to_string().contains(RAW));
 
-    // A masked column: a raw (or unmasked) cell is refused, not sent.
-    for raw in [Cell::new(RAW), Cell::null(), Cell::new(RAW).text(mask)] {
+    // A masked column: a raw (or unmasked) cell, or a mask string its mask cannot produce, is
+    // refused, not sent. A null value stays null (D113).
+    for raw in [
+        Cell::new(RAW),
+        Cell::new(RAW).text(mask),
+        Cell::masked(RAW),
+        Cell::masked("•••• 4567"),
+        Cell::masked("•••• •• 45a7"),
+        Cell::masked("••••••••"),
+        {
+            let mut cell = Cell::null();
+            cell.masked = Some(true);
+            cell
+        },
+    ] {
         assert!(page(raw).is_err());
     }
+    assert!(page(Cell::null()).is_ok());
+    assert!(page(Mask::phone(4).cell(&json!(RAW))).is_ok());
+    assert!(page(Mask::phone(4).cell(&Value::Null)).is_ok());
     let widget = Dashboard::new("d").widget(Widget::table("w", table(), data(Cell::new(RAW))));
     assert!(serde_json::to_value(&widget).is_err());
     assert!(serde_json::to_value(TableWidgetResponse::new(table(), data(Cell::new(RAW)))).is_err());
