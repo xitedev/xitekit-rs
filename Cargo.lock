@@ -5477,6 +5477,7 @@ dependencies = [
  "image",
  "jsonschema",
  "laravel-rust",
+ "regex",
  "serde",
  "serde_json",
  "sha1",

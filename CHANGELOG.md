@@ -2,6 +2,34 @@
 
 ## [Unreleased]
 
+### Spec 0.7.0-alpha.28, SEC-3 part 1: security headers and CORS (XIT-275)
+
+- Repinned to spec 0.7.0-alpha.28 (D133).
+- Case runner: `headersLike` (a regex over the whole value, case-insensitive, repeated
+  headers joined with `, `, a missing header fails), `csp: "strict"` (new
+  `testing::cases::csp_strict_problems`, checked against `fixtures/csp/strict`),
+  `document: true` (a full page load whose HTML is not compared), `bodyValues` (pointer to
+  exact value) and `statusIn` (an `OPTIONS` preflight answering any listed status).
+- Case runner: exact `headers` compare every value of a repeated header and a `null` header
+  must be absent; `headersLike` fails on a non-ASCII value; `document` steps must answer
+  `text/html`; misplaced `bodyValues` and `statusIn` keys fail the case.
+- `testing::assert_no_leak` searches a `Permissions-Policy` without its feature names
+  (`microphone=()` is not a leaked `phone`) and a CSP without its nonce.
+- **Behaviour change:** `SecurityHeaders::cache_control(..)` panics at start-up on a value
+  without `no-store`.
+- The demo case adapter passes `access/security-headers` with `SecurityHeaders` and
+  `DocumentHead` installed globally: the headers on pages, full loads, `/_xk/` answers and the
+  `400` without `X-Xitekit`, a strict CSP, `encryptHistory`, no CORS grant and empty
+  preflights for a foreign or `null` origin. Denial adapters drop `SecurityHeaders` or
+  `DocumentHead`, put them behind `RequireXitekitHeader`, allow inline scripts, or grant CORS
+  to the asking origin on every answer or on preflights only.
+- **Behaviour to adopt:** append `SecurityHeaders` (preferably `.strengthen()`, default CSP
+  or one that stays strict) and `DocumentHead` as global middleware before
+  `RequireXitekitHeader`, so the `400` and error answers carry the headers too; keep pages,
+  `/_xk/` and media out of `cors.paths` (the framework's default is `api/*`): never echo
+  `Origin` or send `Access-Control-Allow-Credentials` there.
+- The demo's test uploads are no longer tracked (they were committed by mistake in XIT-274).
+
 ### SEC-2 batch 4: child-form handles (XIT-274)
 
 - New `ChildCallNoStore`: global middleware that makes every answer to a call carrying

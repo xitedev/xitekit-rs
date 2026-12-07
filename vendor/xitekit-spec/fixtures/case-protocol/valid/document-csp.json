@@ -1,0 +1,13 @@
+{
+  "steps": [
+    {
+      "csp": "strict",
+      "document": true,
+      "headers": {
+        "X-Content-Type-Options": "nosniff"
+      },
+      "id": "doc",
+      "status": 200
+    }
+  ]
+}

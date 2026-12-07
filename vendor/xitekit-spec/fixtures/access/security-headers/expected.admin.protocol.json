@@ -1,0 +1,123 @@
+{
+  "steps": [
+    {
+      "bodyValues": {
+        "/encryptHistory": true
+      },
+      "csp": "strict",
+      "headers": {
+        "Access-Control-Allow-Credentials": null,
+        "Access-Control-Allow-Origin": null,
+        "X-Content-Type-Options": "nosniff"
+      },
+      "headersLike": {
+        "Cache-Control": "^(.*,\\s*)?no-store(\\s*,.*)?$",
+        "Referrer-Policy": "^((no-referrer|same-origin|strict-origin|strict-origin-when-cross-origin|origin|origin-when-cross-origin|no-referrer-when-downgrade|unsafe-url)\\s*,\\s*)*(no-referrer|same-origin|strict-origin|strict-origin-when-cross-origin)$",
+        "X-Robots-Tag": "^noindex,\\s*nofollow(,\\s*(noarchive|nosnippet|noimageindex))*$"
+      },
+      "id": "page",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "csp": "strict",
+      "document": true,
+      "headers": {
+        "Access-Control-Allow-Credentials": null,
+        "Access-Control-Allow-Origin": null,
+        "X-Content-Type-Options": "nosniff"
+      },
+      "headersLike": {
+        "Cache-Control": "^(.*,\\s*)?no-store(\\s*,.*)?$",
+        "Referrer-Policy": "^((no-referrer|same-origin|strict-origin|strict-origin-when-cross-origin|origin|origin-when-cross-origin|no-referrer-when-downgrade|unsafe-url)\\s*,\\s*)*(no-referrer|same-origin|strict-origin|strict-origin-when-cross-origin)$",
+        "X-Robots-Tag": "^noindex,\\s*nofollow(,\\s*(noarchive|nosnippet|noimageindex))*$"
+      },
+      "id": "document",
+      "status": 200
+    },
+    {
+      "body": {
+        "count": 6,
+        "showSelected": false
+      },
+      "headers": {
+        "Access-Control-Allow-Credentials": null,
+        "Access-Control-Allow-Origin": null,
+        "X-Content-Type-Options": "nosniff"
+      },
+      "headersLike": {
+        "Cache-Control": "^(.*,\\s*)?no-store(\\s*,.*)?$",
+        "Referrer-Policy": "^((no-referrer|same-origin|strict-origin|strict-origin-when-cross-origin|origin|origin-when-cross-origin|no-referrer-when-downgrade|unsafe-url)\\s*,\\s*)*(no-referrer|same-origin|strict-origin|strict-origin-when-cross-origin)$",
+        "X-Robots-Tag": "^noindex,\\s*nofollow(,\\s*(noarchive|nosnippet|noimageindex))*$"
+      },
+      "id": "json",
+      "schema": "selection.schema.json",
+      "status": 200
+    },
+    {
+      "headers": {
+        "Access-Control-Allow-Credentials": null,
+        "Access-Control-Allow-Origin": null,
+        "X-Content-Type-Options": "nosniff"
+      },
+      "headersLike": {
+        "Cache-Control": "^(.*,\\s*)?no-store(\\s*,.*)?$",
+        "Referrer-Policy": "^((no-referrer|same-origin|strict-origin|strict-origin-when-cross-origin|origin|origin-when-cross-origin|no-referrer-when-downgrade|unsafe-url)\\s*,\\s*)*(no-referrer|same-origin|strict-origin|strict-origin-when-cross-origin)$",
+        "X-Robots-Tag": "^noindex,\\s*nofollow(,\\s*(noarchive|nosnippet|noimageindex))*$"
+      },
+      "id": "json-no-header",
+      "status": 400
+    },
+    {
+      "headers": {
+        "Access-Control-Allow-Credentials": null,
+        "Access-Control-Allow-Headers": null,
+        "Access-Control-Allow-Methods": null,
+        "Access-Control-Allow-Origin": null
+      },
+      "id": "preflight-xk",
+      "statusIn": [
+        200,
+        204,
+        400,
+        403,
+        404,
+        405
+      ]
+    },
+    {
+      "headers": {
+        "Access-Control-Allow-Credentials": null,
+        "Access-Control-Allow-Headers": null,
+        "Access-Control-Allow-Methods": null,
+        "Access-Control-Allow-Origin": null
+      },
+      "id": "preflight-page",
+      "statusIn": [
+        200,
+        204,
+        400,
+        403,
+        404,
+        405
+      ]
+    },
+    {
+      "headers": {
+        "Access-Control-Allow-Credentials": null,
+        "Access-Control-Allow-Headers": null,
+        "Access-Control-Allow-Methods": null,
+        "Access-Control-Allow-Origin": null
+      },
+      "id": "preflight-null-origin",
+      "statusIn": [
+        200,
+        204,
+        400,
+        403,
+        404,
+        405
+      ]
+    }
+  ]
+}

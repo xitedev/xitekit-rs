@@ -1,0 +1,15 @@
+{
+  "steps": [
+    {
+      "body": {
+        "a": 1
+      },
+      "bodyValues": {
+        "/a": 1
+      },
+      "id": "page",
+      "schema": "page.schema.json",
+      "status": 200
+    }
+  ]
+}

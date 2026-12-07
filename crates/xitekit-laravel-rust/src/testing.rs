@@ -303,7 +303,8 @@ fn excerpt(text: &str) -> String {
 
 /// Assert that none of `needles` (a unique marker per record the actor must not see: another
 /// tenant's name, number or e-mail) appears anywhere in the response: the body and every header
-/// name and value. Each text is searched as sent and decoded: JSON string escapes (`\u0042`,
+/// name and value (a `Permissions-Policy` without its feature names, a CSP without its nonce).
+/// Each text is searched as sent and decoded: JSON string escapes (`\u0042`,
 /// `\/`), HTML entities (an Inertia first load embeds the page in an attribute) and percent
 /// encoding (a `Location`). Use it in the denial tests of every resource (XIT-158,
 /// `docs/security.md`): actor A asks for B's key, option, tag, upload or notification, and
@@ -332,13 +333,32 @@ pub fn assert_no_leak(response: &TestResponse, needles: &[&str]) {
     assert_no_leak_in(response, response.text(), needles);
 }
 
+/// The part of a header value the leak scan searches: the allowlists of a `Permissions-Policy`
+/// without its feature names (`microphone=()` is not a leaked `phone`), a CSP without its
+/// random `'nonce-…'` sources, any other header whole.
+fn scanned_header(name: &str, value: &str) -> String {
+    match name {
+        "permissions-policy" => value
+            .split(',')
+            .map(|entry| entry.split_once('=').map_or("", |(_, allowlist)| allowlist))
+            .collect::<Vec<_>>()
+            .join(", "),
+        "content-security-policy" | "content-security-policy-report-only" => value
+            .split(' ')
+            .filter(|token| !token.starts_with("'nonce-"))
+            .collect::<Vec<_>>()
+            .join(" "),
+        _ => value.to_owned(),
+    }
+}
+
 /// [`assert_no_leak`] over `body` in place of the response's own body (a case runner's view
 /// without the parts a case excludes), and the response's headers.
 #[track_caller]
 pub(crate) fn assert_no_leak_in(response: &TestResponse, body: String, needles: &[&str]) {
     let mut texts = vec![("the body".to_owned(), body)];
     for (name, value) in response.headers() {
-        let value = String::from_utf8_lossy(value.as_bytes()).into_owned();
+        let value = scanned_header(name.as_str(), &String::from_utf8_lossy(value.as_bytes()));
         texts.push((format!("the header `{name}`"), format!("{name}: {value}")));
     }
     let texts: Vec<(String, Vec<String>)> = texts
@@ -757,6 +777,22 @@ mod tests {
         assert!(shortened.len() < 4100);
         assert!(shortened.ends_with("(6000 more bytes)"));
         assert_eq!(excerpt("short"), "short");
+    }
+
+    #[test]
+    fn leak_search_reads_policy_values_but_not_their_names() {
+        let permissions = super::scanned_header(
+            "permissions-policy",
+            "camera=(), microphone=(), payment=(self \"https://tenant-b.example\")",
+        );
+        assert!(!permissions.contains("phone"));
+        assert!(permissions.contains("tenant-b"));
+        let csp = super::scanned_header(
+            "content-security-policy",
+            "default-src 'self'; script-src 'self' 'nonce-B0002xyz'; connect-src https://tenant-b.example",
+        );
+        assert!(!csp.contains("B0002"));
+        assert!(csp.contains("tenant-b"));
     }
 
     #[test]

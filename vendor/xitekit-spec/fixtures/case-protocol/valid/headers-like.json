@@ -1,0 +1,28 @@
+{
+  "steps": [
+    {
+      "bodyValues": {
+        "/encryptHistory": true
+      },
+      "headers": {
+        "X-Content-Type-Options": "nosniff"
+      },
+      "headersLike": {
+        "Cache-Control": "^(.*,\\s*)?no-store(\\s*,.*)?$"
+      },
+      "id": "page",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "headers": {
+        "Access-Control-Allow-Origin": null
+      },
+      "id": "preflight",
+      "statusIn": [
+        204,
+        405
+      ]
+    }
+  ]
+}

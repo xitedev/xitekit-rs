@@ -1,0 +1,10 @@
+{
+  "steps": [
+    {
+      "document": true,
+      "id": "doc",
+      "schema": "page.schema.json",
+      "status": 200
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "steps": [
+    {
+      "csp": "loose",
+      "document": true,
+      "id": "doc",
+      "status": 200
+    }
+  ]
+}

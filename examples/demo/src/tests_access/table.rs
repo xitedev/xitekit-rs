@@ -1333,3 +1333,44 @@ async fn a_new_sign_in_on_the_same_cookie_loses_the_run() {
         .await
         .assert_status(403);
 }
+
+#[laravel::test]
+async fn security_headers_d133() {
+    run_resource_case(&Adapter::Sound, case("security-headers")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "page: header Cache-Control None")]
+async fn security_headers_missing_fail_the_case() {
+    run_resource_case(&Adapter::NoSecurityHeaders, case("security-headers")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "page: the CSP is not strict: script-src has no wildcard")]
+async fn a_loose_csp_fails_the_case() {
+    run_resource_case(&Adapter::LooseCsp, case("security-headers")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "page: header Access-Control-Allow-Origin")]
+async fn a_cors_grant_fails_the_case() {
+    run_resource_case(&Adapter::CorsGrant, case("security-headers")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "admin: preflight-xk: header Access-Control-Allow-Credentials")]
+async fn a_preflight_grant_fails_the_case() {
+    run_resource_case(&Adapter::PreflightGrant, case("security-headers")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "admin: json-no-header: header Cache-Control None")]
+async fn a_bare_refusal_fails_the_case() {
+    run_resource_case(&Adapter::HeadersAfterGate, case("security-headers")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "page: header X-Robots-Tag None")]
+async fn pages_without_robots_rules_fail_the_case() {
+    run_resource_case(&Adapter::NoDocumentHead, case("security-headers")).await;
+}

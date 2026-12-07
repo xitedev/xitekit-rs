@@ -844,8 +844,22 @@ fn check_step(
     {
         assert!(
             [
-                "id", "status", "location", "headers", "schema", "body", "bodyFile", "ignore",
-                "has", "capture", "file"
+                "id",
+                "status",
+                "location",
+                "headers",
+                "schema",
+                "body",
+                "bodyFile",
+                "ignore",
+                "has",
+                "capture",
+                "file",
+                "headersLike",
+                "csp",
+                "document",
+                "bodyValues",
+                "statusIn"
             ]
             .contains(&key.as_str()),
             "{id}: the runner does not support `{key}`"
@@ -859,6 +873,58 @@ fn check_step(
     let expected_body = expected.get("body").or(body_file.as_ref());
     let mut problems = Vec::new();
     let status = response.status().as_u16();
+    if expected.get("bodyValues").is_some() {
+        assert!(
+            expected["status"] == 200
+                && expected["schema"].is_string()
+                && ["body", "bodyFile", "file", "document"]
+                    .iter()
+                    .all(|other| expected.get(*other).is_none()),
+            "{id}: `bodyValues` goes on a schema-only `200` step"
+        );
+    }
+    // `statusIn` (D133): an `OPTIONS` step whose status is the framework's, from a list.
+    if let Some(allowed) = expected.get("statusIn").and_then(Value::as_array) {
+        assert_eq!(
+            step["method"], "OPTIONS",
+            "{id}: `statusIn` goes on OPTIONS steps"
+        );
+        for other in [
+            "status",
+            "body",
+            "bodyFile",
+            "schema",
+            "has",
+            "capture",
+            "location",
+            "file",
+            "document",
+            "bodyValues",
+        ] {
+            assert!(
+                expected.get(other).is_none(),
+                "{id}: `statusIn` goes with no `{other}`"
+            );
+        }
+        assert!(
+            allowed.len() > 1
+                && allowed.iter().all(|want| {
+                    want.as_u64()
+                        .is_some_and(|want| [200, 204, 400, 403, 404, 405].contains(&want))
+                }),
+            "{id}: `statusIn` lists two or more of 200, 204, 400, 403, 404, 405"
+        );
+        if !allowed
+            .iter()
+            .any(|want| want.as_u64() == Some(u64::from(status)))
+        {
+            problems.push(format!(
+                "{id}: status {status}, expected one of {allowed:?}"
+            ));
+        }
+        problems.extend(header_problems(id, expected, response));
+        return problems;
+    }
     let want = expected["status"].as_u64().unwrap_or_default();
     let redirect_get = want == 302 && step["method"] == "GET" && status == 303;
     if u64::from(status) != want && !redirect_get {
@@ -879,18 +945,28 @@ fn check_step(
             response.header("location")
         ));
     }
-    for (name, value) in expected
-        .get("headers")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
-        if response.header(name) != value.as_str() {
+    problems.extend(header_problems(id, expected, response));
+    // `document: true` (D133): a full page load, its HTML not compared.
+    if expected["document"] == true {
+        assert_eq!(step["method"], "GET", "{id}: `document` goes on GET steps");
+        for other in ["body", "bodyFile", "schema", "has", "capture", "file"] {
+            assert!(
+                expected.get(other).is_none(),
+                "{id}: `document` goes with no `{other}`"
+            );
+        }
+        let html = response.header("content-type").is_some_and(|kind| {
+            kind.split(';')
+                .next()
+                .is_some_and(|kind| kind.trim().eq_ignore_ascii_case("text/html"))
+        });
+        if !html {
             problems.push(format!(
-                "{id}: header {name} {:?}, expected {value}",
-                response.header(name)
+                "{id}: not an HTML document ({:?})",
+                response.header("content-type")
             ));
         }
+        return problems;
     }
     // `file {kind}` (D130): the body is that synthetic file. The test response gives its body
     // as text only, so both sides are compared as lossy UTF-8.
@@ -921,6 +997,21 @@ fn check_step(
         problems.push(format!("{id}: the answer is not JSON"));
         return problems;
     };
+    // `bodyValues` (D133): exact values at pointers of the whole answer, an Inertia visit's
+    // `encryptHistory` for one.
+    for (pointer, want) in expected
+        .get("bodyValues")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+    {
+        if actual.pointer(pointer) != Some(want) {
+            problems.push(format!(
+                "{id}: {pointer} is {:?}, expected {want}",
+                actual.pointer(pointer)
+            ));
+        }
+    }
     // The page step of a dashboard or detail case is an Inertia visit compared on the page
     // payload, `props.schema` (D16; `docs/fixtures.md`).
     if compares_payload(step, schema) {
@@ -962,6 +1053,174 @@ fn check_step(
                 .map(|problem| format!("{id}: {problem}")),
         );
     }
+    problems
+}
+
+/// The expected `headers` (exact; `null` for absent), `headersLike` (D133: a case-insensitive
+/// pattern over the whole value, repeated headers joined with `, `, a missing header fails) and
+/// `csp: "strict"` of a step.
+fn header_problems(id: &str, expected: &Value, response: &TestResponse) -> Vec<String> {
+    let mut problems = Vec::new();
+    let joined = |name: &str| {
+        let values: Vec<String> = response
+            .headers()
+            .get_all(name)
+            .iter()
+            .map(|value| String::from_utf8_lossy(value.as_bytes()).into_owned())
+            .collect();
+        (!values.is_empty()).then(|| values.join(", "))
+    };
+    // Every value of a repeated header, unreadable bytes included: a `null` header is absent.
+    for (name, value) in expected
+        .get("headers")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+    {
+        let found = joined(name);
+        if found.as_deref() != value.as_str() {
+            problems.push(format!("{id}: header {name} {found:?}, expected {value}"));
+        }
+    }
+    for (name, pattern) in expected
+        .get("headersLike")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+    {
+        let pattern = pattern.as_str().expect("a headersLike pattern");
+        let regex = regex::RegexBuilder::new(&format!("^(?:{pattern})$"))
+            .case_insensitive(true)
+            .build()
+            .unwrap_or_else(|error| panic!("{id}: headersLike {name}: {error}"));
+        // ASCII only: a look-alike such as `no-ſtore` would match case-insensitively.
+        match joined(name) {
+            Some(value) if value.is_ascii() && regex.is_match(&value) => {}
+            found => problems.push(format!(
+                "{id}: header {name} {found:?}, expected to match {pattern}"
+            )),
+        }
+    }
+    if let Some(rule) = expected.get("csp") {
+        assert_eq!(
+            rule, "strict",
+            "{id}: the runner knows `csp: \"strict\"` only"
+        );
+        let policy = joined("content-security-policy").unwrap_or_default();
+        for problem in csp_strict_problems(&policy) {
+            problems.push(format!("{id}: the CSP is not strict: {problem}"));
+        }
+    }
+    problems
+}
+
+/// The strict CSP rule of `docs/fixtures.md` (D133): comma-joined policies pass when one
+/// does; `cspStrictProblems` of the spec's `scripts/lib.mjs`, vectors `fixtures/csp/strict`.
+#[must_use]
+pub fn csp_strict_problems(value: &str) -> Vec<String> {
+    let policies: Vec<&str> = value
+        .split(',')
+        .map(str::trim)
+        .filter(|policy| !policy.is_empty())
+        .collect();
+    if policies.is_empty() {
+        return vec!["no policy".to_owned()];
+    }
+    let results: Vec<Vec<String>> = policies
+        .iter()
+        .map(|policy| csp_policy_problems(policy))
+        .collect();
+    if results.iter().any(Vec::is_empty) {
+        Vec::new()
+    } else {
+        results.into_iter().next().unwrap_or_default()
+    }
+}
+
+fn csp_policy_problems(policy: &str) -> Vec<String> {
+    let mut directives: Vec<(String, Vec<String>)> = Vec::new();
+    // Directive tokens split on ASCII whitespace, as browsers parse them (the JS reference
+    // trims Unicode whitespace too; no vector tells them apart).
+    for part in policy.split(';') {
+        let mut tokens = part
+            .split(['\t', '\n', '\x0c', '\r', ' '])
+            .filter(|token| !token.is_empty())
+            .map(str::to_ascii_lowercase);
+        let Some(name) = tokens.next() else {
+            continue;
+        };
+        if !directives.iter().any(|(known, _)| *known == name) {
+            directives.push((name, tokens.collect()));
+        }
+    }
+    let get = |name: &str| {
+        directives
+            .iter()
+            .find(|(known, _)| known == name)
+            .map(|(_, sources)| sources.as_slice())
+    };
+    let mut problems = Vec::new();
+    let only = |problems: &mut Vec<String>, name: &str, allowed: &[&str]| {
+        let fits = get(name)
+            .is_some_and(|sources| sources.len() == 1 && allowed.contains(&sources[0].as_str()));
+        if !fits {
+            problems.push(format!("{name} is {}", allowed.join(" or ")));
+        }
+    };
+    let is_scheme = |token: &str| {
+        token.strip_suffix(':').is_some_and(|scheme| {
+            scheme.starts_with(|c: char| c.is_ascii_lowercase())
+                && scheme
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "+.-".contains(c))
+        })
+    };
+    let unsafe_script = |token: &String| {
+        token.contains('*')
+            || is_scheme(token)
+            || [
+                "'unsafe-inline'",
+                "'unsafe-eval'",
+                "'unsafe-hashes'",
+                "'wasm-unsafe-eval'",
+            ]
+            .contains(&token.as_str())
+    };
+    let default = get("default-src");
+    let default_none = default.is_some_and(|sources| sources.len() == 1 && sources[0] == "'none'");
+    match default {
+        None => problems.push("default-src is present".to_owned()),
+        Some(sources) if !sources.iter().any(|token| token == "'self'") && !default_none => {
+            problems.push("default-src holds 'self' (or is 'none')".to_owned());
+        }
+        Some(sources) if sources.iter().any(unsafe_script) => {
+            problems.push("default-src has no wildcard, scheme source or unsafe keyword".to_owned())
+        }
+        Some(_) => {}
+    }
+    for name in ["script-src", "script-src-elem", "script-src-attr"] {
+        if get(name).is_some_and(|sources| sources.iter().any(unsafe_script)) {
+            problems.push(format!(
+                "{name} has no wildcard, scheme source or unsafe keyword"
+            ));
+        }
+    }
+    if get("object-src").is_some() {
+        only(&mut problems, "object-src", &["'none'"]);
+    } else if !default_none {
+        problems.push("object-src is 'none'".to_owned());
+    }
+    only(&mut problems, "base-uri", &["'self'", "'none'"]);
+    let form_ok = get("form-action").is_some_and(|sources| {
+        sources.iter().any(|token| token == "'self'")
+            && !sources
+                .iter()
+                .any(|token| token.contains('*') || is_scheme(token))
+    });
+    if !form_ok {
+        problems.push("form-action holds 'self' and no wildcard or scheme source".to_owned());
+    }
+    only(&mut problems, "frame-ancestors", &["'none'", "'self'"]);
     problems
 }
 
@@ -3071,6 +3330,28 @@ mod tests {
     #[should_panic(expected = "malformed placeholder")]
     fn a_malformed_placeholder_breaks_the_case() {
         let _ = placeholders(&[]).step(&json!({"id": "s", "url": "/x?{{Bad}}"}));
+    }
+
+    /// D133: the spec's strict CSP vectors (`fixtures/csp/strict`).
+    #[test]
+    fn the_strict_csp_rule_follows_the_vectors() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../vendor/xitekit-spec/fixtures/csp/strict/case.json");
+        let case: Value =
+            serde_json::from_str(&std::fs::read_to_string(path).expect("the vectors"))
+                .expect("JSON");
+        let vectors = case["vectors"].as_array().expect("vectors");
+        assert!(vectors.len() > 10);
+        for vector in vectors {
+            let input = vector["input"].as_str().expect("input");
+            let problems = super::csp_strict_problems(input);
+            assert_eq!(
+                problems.is_empty(),
+                vector["expected"] == true,
+                "{input}: {problems:?} ({})",
+                vector["note"]
+            );
+        }
     }
 
     #[test]

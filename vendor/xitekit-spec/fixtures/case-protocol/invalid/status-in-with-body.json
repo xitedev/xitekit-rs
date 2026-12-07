@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "body": {
+        "count": 1
+      },
+      "id": "preflight",
+      "statusIn": [
+        204,
+        405
+      ]
+    }
+  ]
+}

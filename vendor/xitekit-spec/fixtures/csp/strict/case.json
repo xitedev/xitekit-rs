@@ -1,0 +1,137 @@
+{
+  "$v": 1,
+  "contract": [
+    "8.15"
+  ],
+  "description": "D133: the strict Content-Security-Policy rule that the required case access/security-headers applies to pages (expected `csp: \"strict\"`).",
+  "id": "csp/strict",
+  "kind": "cspStrict",
+  "title": "Strict Content-Security-Policy",
+  "vectors": [
+    {
+      "expected": true,
+      "input": "default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+      "note": "the minimum"
+    },
+    {
+      "expected": true,
+      "input": "default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; script-src 'self' 'nonce-r4nd0m' 'strict-dynamic'",
+      "note": "nonce script source"
+    },
+    {
+      "expected": true,
+      "input": "default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'",
+      "note": "data: images and inline styles are outside the rule"
+    },
+    {
+      "expected": true,
+      "input": "Default-Src 'SELF'; Object-Src 'None'; Base-Uri 'self'; Form-Action 'self' https://idp.example; Frame-Ancestors 'self';",
+      "note": "case-insensitive names and keywords, extra form target, trailing ;"
+    },
+    {
+      "expected": true,
+      "input": "default-src 'none'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+      "note": "default-src 'none' covers object-src"
+    },
+    {
+      "expected": false,
+      "input": "default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'",
+      "note": "unsafe-inline script"
+    },
+    {
+      "expected": false,
+      "input": "default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; script-src 'self' 'Unsafe-Eval'",
+      "note": "unsafe-eval in another case"
+    },
+    {
+      "expected": false,
+      "input": "default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; script-src-elem 'self' 'unsafe-inline'",
+      "note": "unsafe-inline in script-src-elem"
+    },
+    {
+      "expected": false,
+      "input": "default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; script-src *",
+      "note": "wildcard script source"
+    },
+    {
+      "expected": false,
+      "input": "default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; script-src 'self' https:",
+      "note": "scheme script source"
+    },
+    {
+      "expected": false,
+      "input": "default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; script-src 'self' data:",
+      "note": "data: script source"
+    },
+    {
+      "expected": false,
+      "input": "default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; script-src https://*.cdn.example",
+      "note": "wildcard host"
+    },
+    {
+      "expected": false,
+      "input": "default-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+      "note": "unsafe-inline through default-src"
+    },
+    {
+      "expected": false,
+      "input": "default-src *; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+      "note": "wildcard default-src"
+    },
+    {
+      "expected": false,
+      "input": "default-src https:; default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+      "note": "the first duplicate wins"
+    },
+    {
+      "expected": false,
+      "input": "default-src 'self'; object-src *; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+      "note": "the first object-src wins"
+    },
+    {
+      "expected": false,
+      "input": "default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+      "note": "object-src missing"
+    },
+    {
+      "expected": false,
+      "input": "default-src 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'none'",
+      "note": "base-uri missing"
+    },
+    {
+      "expected": false,
+      "input": "default-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
+      "note": "form-action missing"
+    },
+    {
+      "expected": false,
+      "input": "default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'",
+      "note": "frame-ancestors missing"
+    },
+    {
+      "expected": false,
+      "input": "default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors *",
+      "note": "frame-ancestors wildcard"
+    },
+    {
+      "expected": false,
+      "input": "default-src 'self'; object-src 'none'; base-uri 'self'; form-action *; frame-ancestors 'none'",
+      "note": "form-action wildcard"
+    },
+    {
+      "expected": false,
+      "input": "default-src x'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+      "note": "not the 'self' keyword"
+    },
+    {
+      "expected": true,
+      "input": "default-src *, default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+      "note": "two policies: the strict one decides"
+    },
+    {
+      "expected": false,
+      "input": "",
+      "note": "empty"
+    }
+  ]
+}

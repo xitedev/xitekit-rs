@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.27/schema/case-protocol.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.28/schema/case-protocol.schema.json",
   "title": "CaseProtocol",
   "description": "`expected.<actor>.protocol.json`: expected response of every request step for one actor, and the side effects after the last step. Bodies compare as canonical JSON, except values at the `ignore` JSON pointers (server-generated tokens, run ids, and the text of an error `{message}` that a step pins as a shape, D52), which only need to exist. A step without `body` and `bodyFile` expects no body: for 204, 302 and 303 the body is empty; for 400, 403 and 404 the body is empty or exactly `{message}` (common.schema.json#/$defs/errorBody), whose text is not compared; a 429 (a rate-limited plain-JSON call, docs/decisions.md D26, D50) always has that body, so a 429 step without a body expects exactly `{message}`. A 200 step with `schema: \"page.schema.json\"` and neither `body` nor `bodyFile` checks the body against that schema only, plus the pointers in `has` (a page whose content the backend chooses, such as the pages of a sign-in case). In a `subject: \"auth\"` case a step whose `schema` is `auth.schema.json#/$defs/response` compares only `/redirect` (the optional `message` is the server's) except on a step of an enumeration pair (a step with `sameAs` and the step it names, D106), which compares the whole body, and a runner accepts 302 or 303 for a `GET` step that expects 302 (D91); a `POST` redirect is always 303. Besides the case `leaks`, a runner of an `auth` case treats the actor's `password`, `resetToken`, TOTP `secret`, `recoveryCodes` and every submitted `code` or `recovery_code` of a `totp` or `recovery` factor as leak values (D91). A step compares the response headers it lists in `headers` (names case-insensitively, values exactly; `null` means the header must be absent) and `Location` through `location`; other headers are not compared (D47). Runners apply the case `leaks` to the actual responses of every step, error bodies included.",
   "type": "object",
@@ -25,8 +25,7 @@
       "title": "CaseProtocolStep",
       "type": "object",
       "required": [
-        "id",
-        "status"
+        "id"
       ],
       "properties": {
         "id": {
@@ -51,6 +50,22 @@
             422,
             429
           ]
+        },
+        "statusIn": {
+          "description": "D133: instead of `status`, the answer's status is any of these. Only on an `OPTIONS` step, which then pins no body.",
+          "type": "array",
+          "minItems": 2,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              200,
+              204,
+              400,
+              403,
+              404,
+              405
+            ]
+          }
         },
         "location": {
           "description": "Expected `Location` header of a 302 or 303 answer, compared exactly. A failed submit of a page-mode form answers 303 to the form's page URL (`case-input` `form.url`), and the next visit carries the errors (docs/decisions.md, D20).",
@@ -79,6 +94,27 @@
             ]
           }
         },
+        "headersLike": {
+          "description": "D133: expected response headers whose value the server chooses within a rule: header name (compared case-insensitively) → a regular expression matched case-insensitively against the whole header value (repeated headers joined with `, `); a missing header fails. Rules use only the syntax common to ECMAScript (flags `iu`) and the Rust `regex` crate: no lookaround and no backreferences. A name is not listed in both `headers` and `headersLike`.",
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9-]*$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "csp": {
+          "description": "D133: `strict`: the `Content-Security-Policy` header (repeated headers joined with `, `) passes the strict rule of `docs/fixtures.md` (vectors `fixtures/csp/strict`, `cspStrictProblems` in `scripts/lib.mjs`).",
+          "const": "strict"
+        },
+        "document": {
+          "description": "D133: the body is an HTML document (a full page load) that the runner does not compare. Only on a `200` `GET` step without `body`, `bodyFile` or `schema`.",
+          "const": true
+        },
         "schema": {
           "description": "Schema of the body, relative to `schema/`, e.g. `reveal.schema.json` or `command.schema.json#/$defs/runStarted`.",
           "type": "string",
@@ -106,6 +142,15 @@
           "minItems": 1,
           "uniqueItems": true,
           "items": {
+            "type": "string",
+            "pattern": "^(/[^/]+)+$"
+          }
+        },
+        "bodyValues": {
+          "description": "D133: JSON pointer → the exact JSON value the body holds there, on a schema-only `200` page step (like `has`), e.g. `{\"/encryptHistory\": true}`.",
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
             "type": "string",
             "pattern": "^(/[^/]+)+$"
           }
@@ -210,6 +255,80 @@
               "bodyFile": false
             }
           }
+        },
+        {
+          "description": "`statusIn` only on a bodiless step.",
+          "if": {
+            "required": [
+              "statusIn"
+            ]
+          },
+          "then": {
+            "properties": {
+              "body": false,
+              "bodyFile": false,
+              "schema": false,
+              "capture": false,
+              "location": false
+            }
+          }
+        },
+        {
+          "description": "`bodyValues` only on a schema-only 200 page step.",
+          "if": {
+            "required": [
+              "bodyValues"
+            ]
+          },
+          "then": {
+            "required": [
+              "status",
+              "schema"
+            ],
+            "properties": {
+              "status": {
+                "const": 200
+              },
+              "schema": {
+                "const": "page.schema.json"
+              },
+              "body": false,
+              "bodyFile": false
+            }
+          }
+        },
+        {
+          "description": "`document` only on a bodiless 200 step.",
+          "if": {
+            "required": [
+              "document"
+            ]
+          },
+          "then": {
+            "required": [
+              "status"
+            ],
+            "properties": {
+              "status": {
+                "const": 200
+              },
+              "body": false,
+              "bodyFile": false,
+              "schema": false
+            }
+          }
+        }
+      ],
+      "oneOf": [
+        {
+          "required": [
+            "status"
+          ]
+        },
+        {
+          "required": [
+            "statusIn"
+          ]
         }
       ]
     },

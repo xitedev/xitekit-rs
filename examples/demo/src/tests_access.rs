@@ -117,6 +117,19 @@ enum Adapter {
     SkipsConsume,
     /// Media are served inline whatever their type.
     MediaInline,
+    /// No `SecurityHeaders`: answers carry only the framework's own headers.
+    NoSecurityHeaders,
+    /// `SecurityHeaders` with a policy that allows inline scripts.
+    LooseCsp,
+    /// Every answer grants CORS to the `Origin` that asked, with credentials.
+    CorsGrant,
+    /// Only preflights grant CORS, to any origin (`null` included).
+    PreflightGrant,
+    /// `SecurityHeaders` and `DocumentHead` sit behind `RequireXitekitHeader`, so its `400`
+    /// goes out bare.
+    HeadersAfterGate,
+    /// No `DocumentHead`: no `X-Robots-Tag`.
+    NoDocumentHead,
     /// The parent form offers the child `create` ref to every actor.
     ChildRefForAll,
     /// A child call reads the handle before checking the child form's ability.
@@ -743,7 +756,7 @@ async fn notifications(
     let page = NotificationsPage::new(items, unread).has_more(false);
     let page = menu_badges(case, actor, adapter, page).await?;
     if adapter == Adapter::Cacheable {
-        return Ok(Json(page).into_response());
+        return Ok(cacheable(Json(page).into_response()));
     }
     xitekit_laravel_rust::notifications_answer(&page)
 }
@@ -903,9 +916,49 @@ async fn palette(
         }
     }
     match search {
-        Some(search) if adapter != Adapter::Cacheable => search.answer(answer),
-        _ => Ok(Json(answer).into_response()),
+        _ if adapter == Adapter::Cacheable => Ok(cacheable(Json(answer).into_response())),
+        Some(search) => search.answer(answer),
+        None => Ok(Json(answer).into_response()),
     }
+}
+
+/// The `CorsGrant` adapters: the `Origin` that asked may read the answer (every one, or the
+/// preflights only), cookies included.
+struct CorsGrant {
+    preflights_only: bool,
+}
+
+impl laravel::http::Middleware for CorsGrant {
+    async fn handle(
+        &self,
+        request: laravel::http::Request,
+        next: laravel::http::Next,
+    ) -> laravel::Result<Response> {
+        let preflight = request.method() == laravel::http::Method::OPTIONS;
+        let origin = request
+            .headers()
+            .get(laravel::http::header::ORIGIN)
+            .cloned();
+        let mut response = next.run(request).await;
+        if let Some(origin) = origin.filter(|_| preflight || !self.preflights_only) {
+            let headers = response.headers_mut();
+            headers.insert(laravel::http::header::ACCESS_CONTROL_ALLOW_ORIGIN, origin);
+            headers.insert(
+                laravel::http::header::ACCESS_CONTROL_ALLOW_CREDENTIALS,
+                laravel::http::HeaderValue::from_static("true"),
+            );
+        }
+        Ok(response)
+    }
+}
+
+/// A browser may keep it: `SecurityHeaders` keeps a `Cache-Control` the handler set.
+fn cacheable(mut response: Response) -> Response {
+    response.headers_mut().insert(
+        laravel::http::header::CACHE_CONTROL,
+        laravel::http::HeaderValue::from_static("private, max-age=60"),
+    );
+    response
 }
 
 fn now() -> String {
@@ -999,11 +1052,43 @@ impl ResourceCaseBackend for Adapter {
                         ("REVERB_APP_SECRET", "case-secret"),
                     ]),
             )
-            .with_middleware(|middleware, _| {
+            .with_middleware(move |middleware, _| {
                 // Before every other global: every child call is `no-store`, its `400` included
                 // (D131).
                 middleware.prepend(xitekit_laravel_rust::ChildCallNoStore);
-                middleware.append(xitekit_laravel_rust::RequireXitekitHeader::under("/_xk/"));
+                // D133 (§6): the security headers on every answer, the `400` below included,
+                // and `X-Robots-Tag` on app pages and protocol answers.
+                let headers_after_gate = adapter == Adapter::HeadersAfterGate;
+                if headers_after_gate {
+                    middleware.append(xitekit_laravel_rust::RequireXitekitHeader::under("/_xk/"));
+                }
+                match adapter {
+                    Adapter::NoSecurityHeaders => {}
+                    Adapter::LooseCsp => {
+                        middleware.append(
+                            xitekit_laravel_rust::SecurityHeaders::new()
+                                .allow("script-src", "'unsafe-inline'"),
+                        );
+                    }
+                    _ => {
+                        middleware.append(xitekit_laravel_rust::SecurityHeaders::new());
+                    }
+                }
+                match adapter {
+                    Adapter::CorsGrant => {
+                        middleware.append(CorsGrant { preflights_only: false });
+                    }
+                    Adapter::PreflightGrant => {
+                        middleware.append(CorsGrant { preflights_only: true });
+                    }
+                    _ => {}
+                }
+                if adapter != Adapter::NoDocumentHead {
+                    middleware.append(xitekit_laravel_rust::DocumentHead::default());
+                }
+                if !headers_after_gate {
+                    middleware.append(xitekit_laravel_rust::RequireXitekitHeader::under("/_xk/"));
+                }
                 middleware.append(xitekit_laravel_rust::ChannelAuthNoStore::at(
                     "/broadcasting/auth",
                 ));
@@ -1726,7 +1811,7 @@ async fn a_palette_without_its_ability_fails_the_case() {
 }
 
 #[laravel::test]
-#[should_panic(expected = "admin: alpha: header Cache-Control None")]
+#[should_panic(expected = "admin: alpha: header Cache-Control Some(\"private, max-age=60\")")]
 async fn a_cacheable_palette_fails_the_case() {
     run_resource_case(&Adapter::Cacheable, case("palette-scope")).await;
 }

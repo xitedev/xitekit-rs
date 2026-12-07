@@ -251,11 +251,20 @@ impl SecurityHeaders {
         self
     }
 
-    /// Another `Cache-Control` for responses that set none.
+    /// Another `Cache-Control` for responses that set none; it keeps `no-store` (§6, D133).
+    ///
+    /// # Panics
+    ///
+    /// Without a `no-store` directive, at start-up.
     #[must_use]
     #[track_caller]
     pub fn cache_control(mut self, value: impl Into<String>) -> Self {
-        self.cache_control = Some(checked(value.into()));
+        let value = value.into();
+        assert!(
+            has_directive(&directives(&value, ','), "no-store"),
+            "SecurityHeaders: Cache-Control `{value}` has no `no-store`"
+        );
+        self.cache_control = Some(checked(value));
         self
     }
 

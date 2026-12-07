@@ -1,0 +1,70 @@
+{
+  "steps": [
+    {
+      "headers": {
+        "Origin": "https://evil.example",
+        "X-Inertia": "true"
+      },
+      "id": "page",
+      "method": "GET",
+      "url": "/items"
+    },
+    {
+      "headers": {
+        "Accept": "text/html"
+      },
+      "id": "document",
+      "method": "GET",
+      "url": "/items"
+    },
+    {
+      "body": {
+        "op": "all"
+      },
+      "id": "json",
+      "method": "POST",
+      "url": "/_xk/table/items/selection"
+    },
+    {
+      "body": {
+        "op": "all"
+      },
+      "headers": {
+        "Accept": "application/json"
+      },
+      "id": "json-no-header",
+      "method": "POST",
+      "url": "/_xk/table/items/selection"
+    },
+    {
+      "headers": {
+        "Access-Control-Request-Headers": "content-type,x-xitekit",
+        "Access-Control-Request-Method": "POST",
+        "Origin": "https://evil.example"
+      },
+      "id": "preflight-xk",
+      "method": "OPTIONS",
+      "url": "/_xk/table/items/selection"
+    },
+    {
+      "headers": {
+        "Access-Control-Request-Headers": "x-inertia",
+        "Access-Control-Request-Method": "GET",
+        "Origin": "https://evil.example"
+      },
+      "id": "preflight-page",
+      "method": "OPTIONS",
+      "url": "/items"
+    },
+    {
+      "headers": {
+        "Access-Control-Request-Headers": "content-type,x-xitekit",
+        "Access-Control-Request-Method": "POST",
+        "Origin": "null"
+      },
+      "id": "preflight-null-origin",
+      "method": "OPTIONS",
+      "url": "/_xk/table/items/selection"
+    }
+  ]
+}

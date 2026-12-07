@@ -192,6 +192,10 @@ Conformance (D111, SEC-1): `access/phone-enumeration` runs through `run_auth_cas
 - Compute chart figures in the actor's scope (like `meta.total`) and leave out a chart whose
   figures derive from values the actor sees masked or not at all.
 - Check custom page props.
+- Install `SecurityHeaders` (preferably `.strengthen()`) and `DocumentHead` as global
+  middleware before `RequireXitekitHeader`, keep any custom CSP strict, and keep pages,
+  `/_xk/` and media out of `cors.paths` (D133): no `Access-Control-Allow-*` header for any
+  origin.
 - Add two-actor denial tests per resource: actor A asks for B's key, and the answer equals the
   answer for an unknown key (`testing::assert_same_answer`) with none of B's data in the body
   or headers (`testing::assert_no_leak`).

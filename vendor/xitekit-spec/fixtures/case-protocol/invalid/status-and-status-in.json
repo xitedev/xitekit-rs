@@ -1,0 +1,12 @@
+{
+  "steps": [
+    {
+      "id": "preflight",
+      "status": 204,
+      "statusIn": [
+        204,
+        405
+      ]
+    }
+  ]
+}

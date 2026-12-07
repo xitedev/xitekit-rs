@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.27/schema/case.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.28/schema/case.schema.json",
   "title": "ConformanceCase",
-  "description": "Manifest `case.json` of a conformance case (§7, docs/fixtures.md). `scenario` cases run requests per actor against `seed.sql` and `input.json`; `search` cases assert the set of matching ids; `money`, `phone` and `mask` cases are codec vectors; `widgetQuery` cases are the D72 mapping between the page URL and the query of a lazy table widget; `documentTitle` cases are the D125 title chain.",
+  "description": "Manifest `case.json` of a conformance case (§7, docs/fixtures.md). `scenario` cases run requests per actor against `seed.sql` and `input.json`; `search` cases assert the set of matching ids; `money`, `phone` and `mask` cases are codec vectors; `widgetQuery` cases are the D72 mapping between the page URL and the query of a lazy table widget; `documentTitle` cases are the D125 title chain. `cspStrict` cases are D133 vectors of the strict Content-Security-Policy rule.",
   "oneOf": [
     {
       "$ref": "#/$defs/scenario"
@@ -24,6 +24,9 @@
     },
     {
       "$ref": "#/$defs/documentTitle"
+    },
+    {
+      "$ref": "#/$defs/cspStrict"
     }
   ],
   "$defs": {
@@ -54,7 +57,8 @@
             "phone",
             "widgetQuery",
             "mask",
-            "documentTitle"
+            "documentTitle",
+            "cspStrict"
           ]
         },
         "title": {
@@ -909,6 +913,48 @@
         }
       },
       "additionalProperties": false
+    },
+    "cspStrict": {
+      "title": "CspStrictCase",
+      "description": "D133: vectors of the strict Content-Security-Policy rule (`docs/fixtures.md`); `check:vectors` runs `cspStrictProblems` and compares whether it passes.",
+      "type": "object",
+      "required": [
+        "vectors"
+      ],
+      "allOf": [
+        {
+          "$ref": "#/$defs/head"
+        }
+      ],
+      "properties": {
+        "kind": {
+          "const": "cspStrict"
+        },
+        "vectors": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "input",
+              "expected"
+            ],
+            "properties": {
+              "note": {
+                "type": "string"
+              },
+              "input": {
+                "type": "string"
+              },
+              "expected": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "unevaluatedProperties": false
     }
   }
 }

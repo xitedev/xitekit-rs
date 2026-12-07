@@ -7,8 +7,8 @@ them as git dependencies pinned to a commit. Security reports: [`SECURITY.md`](S
 contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md). Coding agents: [`AGENTS.md`](AGENTS.md) and
 [`docs/agents/building-apps.md`](docs/agents/building-apps.md).
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.7.0-alpha.27`, pinned in
-  [`spec.lock`](spec.lock) to commit `8a0bc18` on the spec's `main` (decisions D35–D132).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.7.0-alpha.28`, pinned in
+  [`spec.lock`](spec.lock) to commit `6f88172` on the spec's `main` (decisions D35–D133).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -1503,6 +1503,27 @@ These checks run when a page is serialized, not when one is read. What stays the
 application's: authorization on every endpoint, a server-side session driver,
 `SESSION_ENCRYPT`, `Secure` / `HttpOnly` / `SameSite` cookies, and masks for every value an
 actor may not see raw (see the renderer's "Security model").
+
+### Security headers and CORS (D133)
+
+Every page, full page load, `/_xk/` answer and refusal carries `no-store`, `nosniff`, a strict
+referrer rule, `X-Robots-Tag: noindex, nofollow` and a strict CSP; the case runner checks it
+(`access/security-headers`).
+
+- Append `SecurityHeaders` and `DocumentHead` as global middleware **before**
+  `RequireXitekitHeader` (and outside any compression layer), so its `400` and every error
+  answer go out with the headers too. `SecurityHeaders::new()` keeps a header a handler set;
+  `.strengthen()` replaces a weaker one, so prefer it when handlers set their own headers.
+- Keep the CSP strict (`testing::cases::csp_strict_problems` states the rule): `default-src`
+  holds `'self'` (or is `'none'`); no wildcard, scheme source or `unsafe-*` keyword in
+  `default-src` or `script-src`(`-elem`/`-attr`); `object-src 'none'` (or inherited from
+  `default-src 'none'`); `base-uri` and `frame-ancestors` `'self'` or `'none'`;
+  `form-action` holds `'self'` with no wildcard or scheme. `.csp(..)`,
+  `.allow("script-src", ..)` and `.without_csp()` can each break it.
+- `.cache_control(..)` must keep `no-store` (it panics at start-up otherwise).
+- No CORS for pages, `/_xk/` or media: never put them under the framework's `cors.paths`
+  (default `api/*`; with credentials and any origin it mirrors `Origin`). A preflight from a
+  foreign or `null` origin gets no `Access-Control-Allow-*` header.
 
 ### Data scoping (XIT-158)
 

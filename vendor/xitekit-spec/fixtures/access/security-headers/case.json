@@ -1,0 +1,18 @@
+{
+  "$v": 1,
+  "actors": [
+    "admin",
+    "manager",
+    "readonly"
+  ],
+  "clock": "2026-12-04T12:00:00Z",
+  "contract": [
+    "8.15"
+  ],
+  "description": "Response headers and CORS (docs/security.md §6, §7, D133). An authenticated page answers no-store, a Referrer-Policy that keeps paths on this origin, nosniff, noindex and a CSP with the required directives and no unsafe-inline or unsafe-eval scripts, and sets encryptHistory. A /_xk/ answer and its 400 carry the same caching, referrer, nosniff and robots headers. No answer grants a foreign origin: no Access-Control-Allow-Origin or -Credentials, and a preflight from another origin to /_xk/ or a page allows nothing.",
+  "id": "access/security-headers",
+  "kind": "scenario",
+  "since": "1.0.0",
+  "subject": "table",
+  "title": "Pages and protocol answers carry the security headers and grant no foreign origin"
+}
