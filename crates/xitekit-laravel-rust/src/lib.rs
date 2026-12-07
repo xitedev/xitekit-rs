@@ -784,7 +784,8 @@ impl<R> FormLoad<R> {
 /// [`target`](xitekit_core::ValidateRequest::target) is `None`, else run the field's rules on
 /// [`values_for_rules`](xitekit_core::ValidateRequest::values_for_rules) with the reached
 /// record's stored values and answer
-/// [`ValidateResponse::for_field`](xitekit_core::ValidateResponse::for_field) as JSON:
+/// [`ValidateResponse::for_field`](xitekit_core::ValidateResponse::for_field) as JSON, or use
+/// [`validate_answer`], which answers errors with `422` as the SEC-1 case pins (D102):
 ///
 /// ```no_run
 /// use laravel::prelude::*;
@@ -856,6 +857,29 @@ impl<R> LiveValidation<R> {
     pub fn request(&self) -> &xitekit_core::ValidateRequest {
         &self.live
     }
+}
+
+/// The answer of a live validation (D70, D102): `200` `{errors: {}}` when `errors` holds
+/// nothing for `field` (or `field.*`), else `422` with exactly `{errors}` for that field, never
+/// a top-level `message` and never another field's verdict. `no-store`.
+///
+/// ```
+/// use xitekit_core::ValidationError;
+///
+/// let errors = ValidationError::new().error("name", "Name is required.");
+/// let response = xitekit_laravel_rust::validate_answer("name", &errors);
+/// assert_eq!(response.status(), 422);
+/// let response = xitekit_laravel_rust::validate_answer("status", &errors);
+/// assert_eq!(response.status(), 200);
+/// ```
+pub fn validate_answer(field: &str, errors: &xitekit_core::ValidationError) -> Response {
+    let answer = xitekit_core::ValidateResponse::for_field(field, errors);
+    let status = if answer.errors.is_empty() {
+        StatusCode::OK
+    } else {
+        StatusCode::UNPROCESSABLE_ENTITY
+    };
+    no_store((status, Json(answer)).into_response())
 }
 
 /// [`validate_request`] for a form that cannot edit a record (a create-only form, the `auth.*`

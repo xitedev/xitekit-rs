@@ -8,17 +8,16 @@ use std::sync::Arc;
 
 use laravel::Application;
 use laravel::db::{self, Builder, Direction, col};
-use laravel::http::{Json, Request};
+use laravel::http::{Json, Request, Response};
 use laravel::routing::Params;
 use laravel::testing::{MakesHttpRequests, TestResponse};
 use serde_json::{Map, Value};
 use xitekit_core::{
-    Field, FieldType, Form, Key, Mask, OptionsResponse, SelectOption, ValidateResponse,
-    ValidationError,
+    Field, FieldType, Form, Key, Mask, OptionsResponse, SelectOption, ValidationError,
 };
 use xitekit_laravel_rust::options::{ModelOptions, ValueType};
 use xitekit_laravel_rust::testing::cases::{
-    CaseActor, CaseForm, ResourceCase, ResourceCaseBackend, run_resource_case,
+    CaseActor, CaseField, CaseForm, ResourceCase, ResourceCaseBackend, run_resource_case,
 };
 
 use crate::tests::support;
@@ -38,6 +37,10 @@ enum Adapter {
     Unmasked,
     /// Live validation checks the save ability before it reaches the record.
     AbilityFirst,
+    /// Fields are editable without their `update` ability.
+    NoUpdate,
+    /// Live validation checks the save ability only when a key reached a record.
+    AbilityOnRecord,
 }
 
 /// The signed-in case actor; `401` without one.
@@ -79,7 +82,11 @@ fn form(case: &CaseForm, actor: &CaseActor, adapter: Adapter) -> Form {
         if let Some(see) = field.see.as_ref().filter(|_| adapter != Adapter::NoSee) {
             built = built.can(see.clone());
         }
-        if let Some(update) = &field.update {
+        if let Some(update) = field
+            .update
+            .as_ref()
+            .filter(|_| adapter != Adapter::NoUpdate)
+        {
             built = built.readonly_unless(actor.abilities.contains(update));
         }
         if let Some(sensitive) = field.rest.get("sensitive")
@@ -137,7 +144,8 @@ fn scoped(table: &str, conditions: &[(String, Value)]) -> Builder {
     for (column, value) in conditions {
         query = match value {
             Value::Number(number) => query.filter(col(column.as_str()).eq(number.as_i64())),
-            other => query.filter(col(column.as_str()).eq(other.as_str().map(str::to_owned))),
+            Value::String(text) => query.filter(col(column.as_str()).eq(text.clone())),
+            other => panic!("unsupported scope value {other}"),
         };
     }
     query
@@ -153,8 +161,9 @@ fn source(case: &ResourceCase, actor: &CaseActor, label: &str, adapter: Adapter)
         .order(case.resource.key.clone(), Direction::Asc)
 }
 
-/// `GET {form.endpoint}/options/{name}`: the form ability (`403`) before any field lookup
-/// (D94), then the field the actor is sent (`404`), then options in the actor's scope.
+/// `GET {form.endpoint}/options/{name}`: a sent `key` through the actor's scope (`404`, D94,
+/// D102), the form ability (`403`) before any field lookup, then the field the actor is sent
+/// (`404`), then options in the actor's scope.
 async fn options(
     adapter: Adapter,
     case: &ResourceCase,
@@ -163,6 +172,11 @@ async fn options(
 ) -> laravel::Result<Json<OptionsResponse>> {
     let actor = actor(request, case)?;
     let spec = case.form.as_ref().expect("a form case");
+    let records = Records {
+        case,
+        conditions: scope_conditions(case, actor, adapter),
+    };
+    let options = xitekit_laravel_rust::field_options_request(request, &records).await?;
     if spec
         .save
         .as_ref()
@@ -171,7 +185,8 @@ async fn options(
         return Err(laravel::abort_with(403, "Forbidden"));
     }
     let form = form(spec, actor, adapter);
-    let (field, query) = xitekit_laravel_rust::field_options(request, &form, name)?;
+    let field = options.field(&form, name)?;
+    let query = options.query();
     let label = spec
         .fields
         .iter()
@@ -179,11 +194,12 @@ async fn options(
         .and_then(|case_field| case_field.source.as_ref())
         .map(|source| source.label.clone())
         .ok_or_else(xitekit_laravel_rust::not_found)?;
-    xitekit_laravel_rust::options_answer(&source(case, actor, &label, adapter), &query).await
+    xitekit_laravel_rust::options_answer(&source(case, actor, &label, adapter), query).await
 }
 
 /// The case resource's records in the actor's scope, with the stored values of the form's
-/// fields (D70, D102).
+/// fields (D70, D102). The key column is an integer one, as in the spec's dataset; a decimal
+/// string key reads as that integer, as `PUT {endpoint}/{key}` would.
 struct Records<'c> {
     case: &'c ResourceCase,
     conditions: Vec<(String, Value)>,
@@ -201,22 +217,15 @@ impl xitekit_core::Scope for Records<'_> {
                 _ => return Ok(None),
             },
         };
-        let columns: Vec<String> = self
+        let fields: Vec<&CaseField> = self
             .case
             .form
             .iter()
             .flat_map(|form| &form.fields)
-            .map(|field| field.name.clone())
             .collect();
         let key_column = self.case.resource.key.as_str();
         let rows = scoped(&self.case.resource.table, &self.conditions)
             .filter(col(key_column).eq(id))
-            .select(
-                columns
-                    .iter()
-                    .map(|column| col(column.as_str()))
-                    .collect::<Vec<_>>(),
-            )
             .limit(1)
             .into_query()
             .select()
@@ -225,9 +234,20 @@ impl xitekit_core::Scope for Records<'_> {
             return Ok(None);
         };
         let mut stored = Map::new();
-        for (index, column) in columns.iter().enumerate() {
-            let value = row.try_get::<Option<String>>(index)?;
-            stored.insert(column.clone(), value.map_or(Value::Null, Value::String));
+        let columns = row.column_names();
+        for field in fields {
+            let name = field.name.as_str();
+            if !columns.contains(&name) {
+                continue;
+            }
+            let value = match field.field_type.as_str() {
+                "async_select" => row.try_get::<Option<i64>>(name)?.map(Value::from),
+                "phone" => row
+                    .try_get::<Option<String>>(name)?
+                    .map(|number| serde_json::json!({"number": number})),
+                _ => row.try_get::<Option<String>>(name)?.map(Value::String),
+            };
+            stored.insert(field.name.clone(), value.unwrap_or(Value::Null));
         }
         Ok(Some(stored))
     }
@@ -278,7 +298,7 @@ async fn validate(
     adapter: Adapter,
     case: &ResourceCase,
     mut request: Request,
-) -> laravel::Result<Json<ValidateResponse>> {
+) -> laravel::Result<Response> {
     let actor = actor(&request, case)?;
     let spec = case.form.as_ref().expect("a form case");
     let may_save = spec
@@ -293,24 +313,26 @@ async fn validate(
         conditions: scope_conditions(case, actor, adapter),
     };
     let live = xitekit_laravel_rust::validate_request(&mut request, &records).await?;
-    if !may_save {
+    let checked = adapter != Adapter::AbilityOnRecord || live.record().is_some();
+    if checked && !may_save {
         return Err(laravel::abort_with(403, "Forbidden"));
     }
     let form = form(spec, actor, adapter);
     let Some(field) = live.request().target(&form) else {
-        return Ok(Json(ValidateResponse::valid()));
+        return Ok(xitekit_laravel_rust::validate_answer(
+            &live.request().field,
+            &ValidationError::new(),
+        ));
     };
     let stored = live
         .record()
         .map(|record| record.record().clone())
         .unwrap_or_default();
     let values = live.request().values_for_rules(&form, &stored);
-    let errors = rule_errors(field, &values);
-    if errors.is_empty() {
-        Ok(Json(ValidateResponse::valid()))
-    } else {
-        Err(xitekit_laravel_rust::invalid(&errors))
-    }
+    Ok(xitekit_laravel_rust::validate_answer(
+        &field.name,
+        &rule_errors(field, &values),
+    ))
 }
 
 impl ResourceCaseBackend for Adapter {
@@ -446,6 +468,61 @@ async fn validation_of_a_masked_field_fails_the_case() {
 #[should_panic(expected = "readonly: other-team: status 403, expected 404")]
 async fn validation_checking_the_ability_first_fails_the_case() {
     run_resource_case(&Adapter::AbilityFirst, case("validate-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: status-invalid: status 422, expected 200")]
+async fn validation_of_a_readonly_field_fails_the_case() {
+    run_resource_case(&Adapter::NoUpdate, case("validate-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "readonly: no-key: status 200, expected 403")]
+async fn validation_without_a_key_and_the_ability_fails_the_case() {
+    run_resource_case(&Adapter::AbilityOnRecord, case("validate-scope")).await;
+}
+
+/// The case cannot tell a hidden text field without rules from a shown one (both answer
+/// `{errors: {}}`), so the `see` gate of live validation is checked here: the field the
+/// manager is not sent is never a target.
+#[test]
+fn a_hidden_field_is_never_a_validation_target() {
+    let case = ResourceCase::load(case("validate-scope"));
+    let spec = case.form.as_ref().unwrap();
+    let request = |field: &str| {
+        xitekit_core::ValidateRequest::read(
+            format!(r#"{{"field": "{field}", "values": {{}}, "key": 1}}"#).as_bytes(),
+        )
+        .unwrap()
+    };
+    let manager = form(spec, &case.actors["manager"], Adapter::Sound);
+    assert!(request("internal_code").target(&manager).is_none());
+    assert!(request("name").target(&manager).is_some());
+    let admin = form(spec, &case.actors["admin"], Adapter::Sound);
+    assert!(request("internal_code").target(&admin).is_some());
+    let leaky = form(spec, &case.actors["manager"], Adapter::NoSee);
+    assert!(request("internal_code").target(&leaky).is_some());
+}
+
+/// A sent options `key` is reached through the scope (D102): another team's record is `404`
+/// for the manager, a record in scope answers.
+#[laravel::test]
+async fn options_with_a_key_outside_the_scope_are_not_found() {
+    let case = ResourceCase::load(case("options-scope"));
+    let manager = case.actors["manager"].clone();
+    let app = Adapter::Sound.application(&case).await;
+    let session = Adapter::Sound
+        .sign_in(&app, &case, &manager)
+        .await
+        .remove(0);
+    for (key, status) in [("1", 200), ("3", 404), ("999", 404), ("..", 404)] {
+        app.get(format!("/_xk/form/items.edit/options/related_id?key={key}"))
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .with_cookies_from(&session)
+            .await
+            .assert_status(status);
+    }
 }
 
 /// D94 order, which the case has no actor for: without the form ability every name is `403`

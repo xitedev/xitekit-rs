@@ -9,9 +9,15 @@
   record reaches every sent `key` through the scope. `validate_request`, `resolve_request` and
   `field_options_request` already did; their docs now say the key-ignoring variants are only
   for forms that cannot edit a record.
+- `validate_answer(field, &errors)`: `200` `{errors: {}}` or `422` with exactly `{errors}` for
+  that field, no top-level `message` (D102), `no-store`.
+- `testing::cases`: a live validation step's `422` must carry no `message` (the Laravel
+  leniency no longer applies on `/validate`).
+- The demo's test adapter reaches options `key` through the scope too (D102).
 - The demo's test adapter serves `POST {endpoint}/validate` (scope, then save ability, then
-  `ValidateRequest::target`) and passes `access/validate-scope`; three deliberately broken
-  adapters (no scope, no mask, ability before the scope) fail it.
+  `ValidateRequest::target`) and passes `access/validate-scope`; five deliberately broken
+  adapters (no scope, no mask, no `update` gate, ability before the scope, ability only with a
+  key) fail it.
 
 ### Added: spec 0.6.0-alpha.22, D101 SEC-1 options-scope case (XIT-208, RS-33)
 
