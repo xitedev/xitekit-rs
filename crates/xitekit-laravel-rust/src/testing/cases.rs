@@ -1038,6 +1038,52 @@ pub struct CaseScope {
     pub conditions: Vec<CaseScopeWhere>,
 }
 
+/// The palette of a `palette` case (D105, `case-input.schema.json#/$defs/palette`): who may
+/// search, the shortest term, and the modules over the case resource.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
+pub struct CasePalette {
+    /// The ability to use the palette (`403` without it).
+    pub ability: String,
+    /// The shortest term searched (default 2).
+    pub min_length: Option<u8>,
+    /// The modules, in answer order.
+    pub modules: Vec<CasePaletteModule>,
+}
+
+/// A palette module over the case resource (D105).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
+pub struct CasePaletteModule {
+    /// The module id.
+    pub id: String,
+    /// The module title.
+    pub title: String,
+    /// The ability to see the module.
+    pub see: String,
+    /// The columns searched.
+    pub search: Vec<CasePaletteColumn>,
+    /// The result title column.
+    pub title_column: String,
+    /// The result subtitle column.
+    pub subtitle_column: Option<String>,
+    /// The result URL, with `{key}`.
+    pub url: String,
+}
+
+/// A searched column of a palette module: with `unmask`, matched only for actors holding it.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct CasePaletteColumn {
+    /// The column.
+    pub column: String,
+    /// The ability to match the column's unmasked value.
+    pub unmask: Option<String>,
+}
+
 /// The inbox of a `notifications` case (D104, `case-input.schema.json#/$defs/notifications`):
 /// the table and its columns, and the menu badges counted over the case resource.
 #[derive(Debug, Clone, Deserialize)]
@@ -1121,6 +1167,8 @@ pub struct ResourceCase {
     pub steps: Vec<Value>,
     /// The inbox of a `notifications` case (D104).
     pub notifications: Option<CaseNotifications>,
+    /// The palette of a `palette` case (D105).
+    pub palette: Option<CasePalette>,
 }
 
 impl ResourceCase {
@@ -1178,6 +1226,16 @@ impl ResourceCase {
             notifications.is_none() || case["clock"].is_string(),
             "{id}: a notifications case needs a clock (D104)"
         );
+        let palette: Option<CasePalette> = input
+            .get("palette")
+            .map(|palette| serde_json::from_value(palette.clone()))
+            .transpose()
+            .unwrap_or_else(|error| panic!("{id}: input.json palette: {error}"));
+        assert_eq!(
+            palette.is_some(),
+            case["subject"] == "palette",
+            "{id}: input.json palette goes with the subject `palette` (D105)"
+        );
         let seed = std::fs::read_to_string(dir.join("seed.sql"))
             .unwrap_or_else(|error| panic!("{id}: seed.sql: {error}"));
         let steps = read(&dir.join("request.json"))["steps"]
@@ -1203,6 +1261,7 @@ impl ResourceCase {
             seed,
             steps,
             notifications,
+            palette,
         }
     }
 

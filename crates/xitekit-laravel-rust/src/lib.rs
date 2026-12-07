@@ -1120,7 +1120,7 @@ pub fn notifications_answer(page: &xitekit_core::NotificationsPage) -> laravel::
     ))
 }
 
-fn cache_control(mut response: Response, value: &'static str) -> Response {
+pub(crate) fn cache_control(mut response: Response, value: &'static str) -> Response {
     response.headers_mut().insert(
         laravel::http::header::CACHE_CONTROL,
         laravel::http::HeaderValue::from_static(value),
@@ -1934,6 +1934,10 @@ pub const XITEKIT_HEADER: &str = "x-xitekit";
 /// handler. Inertia visits (`X-Inertia`, e.g. the submit of a preset form) are let through:
 /// they carry a custom header of their own.
 ///
+/// A call that carries the header is a plain-JSON client whatever its `Accept` (D50, D105): when
+/// `Accept` does not prefer JSON it is read as `application/json`, so a refusal the handler
+/// raises (`abort_with(403, ..)`) answers `{"message": ..}`, never an HTML error page.
+///
 /// The spec wants that answer *before routing* and before any access check, the same for every
 /// actor and every URL, so it reveals nothing. Install it as **global** middleware with the
 /// `/_xk/` prefix, so it runs before the router and an unknown URL gets the same `400` as a
@@ -1992,13 +1996,18 @@ impl RequireXitekitHeader {
 }
 
 impl Middleware for RequireXitekitHeader {
-    async fn handle(&self, request: Request, next: Next) -> laravel::Result<Response> {
-        if self.guards(request.path())
-            && request.header("x-inertia").is_none()
-            && request.header(XITEKIT_HEADER).map(str::trim) != Some("1")
-        {
-            let body = serde_json::json!({ "message": "Bad Request" });
-            return Ok((StatusCode::BAD_REQUEST, Json(body)).into_response());
+    async fn handle(&self, mut request: Request, next: Next) -> laravel::Result<Response> {
+        if self.guards(request.path()) && request.header("x-inertia").is_none() {
+            if request.header(XITEKIT_HEADER).map(str::trim) != Some("1") {
+                let body = serde_json::json!({ "message": "Bad Request" });
+                return Ok((StatusCode::BAD_REQUEST, Json(body)).into_response());
+            }
+            if !request.wants_json() {
+                request.headers_mut().insert(
+                    laravel::http::header::ACCEPT,
+                    laravel::http::HeaderValue::from_static("application/json"),
+                );
+            }
         }
         Ok(next.run(request).await)
     }

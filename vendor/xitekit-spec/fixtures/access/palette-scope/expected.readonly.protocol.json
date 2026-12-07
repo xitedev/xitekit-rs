@@ -1,0 +1,92 @@
+{
+  "steps": [
+    {
+      "id": "alpha",
+      "status": 403
+    },
+    {
+      "id": "short",
+      "status": 403
+    },
+    {
+      "id": "gamma",
+      "status": 403
+    },
+    {
+      "id": "phone",
+      "status": 403
+    },
+    {
+      "id": "internal",
+      "status": 403
+    },
+    {
+      "id": "blank",
+      "status": 403
+    },
+    {
+      "id": "nothing",
+      "status": 403
+    },
+    {
+      "id": "forged-cursor",
+      "status": 403
+    },
+    {
+      "id": "module-only",
+      "status": 403
+    },
+    {
+      "id": "no-term",
+      "status": 403
+    },
+    {
+      "id": "long",
+      "status": 403
+    },
+    {
+      "id": "control",
+      "status": 403
+    },
+    {
+      "id": "wildcard",
+      "status": 403
+    },
+    {
+      "id": "unknown-module",
+      "status": 403
+    },
+    {
+      "id": "hidden-module-cursor",
+      "status": 403
+    },
+    {
+      "id": "cursor-only",
+      "status": 403
+    },
+    {
+      "id": "padded",
+      "status": 403
+    },
+    {
+      "id": "tab",
+      "status": 403
+    },
+    {
+      "id": "infix",
+      "status": 403
+    },
+    {
+      "id": "trim-short",
+      "status": 403
+    },
+    {
+      "id": "underscore",
+      "status": 403
+    },
+    {
+      "id": "partial",
+      "status": 403
+    }
+  ]
+}

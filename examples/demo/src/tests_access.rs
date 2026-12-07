@@ -15,8 +15,8 @@ use laravel::testing::{MakesHttpRequests, TestResponse};
 use serde_json::{Map, Value};
 use xitekit_core::{
     Badge, Field, FieldType, Form, Key, LocalHref, Mask, Menu, MenuItem, Notification,
-    NotificationsPage, OptionsResponse, ResolveDependent, ResolveResponse, SelectOption,
-    ValidationError,
+    NotificationsPage, OptionsResponse, PaletteModule, PaletteResponse, PaletteResult,
+    PaletteSettings, ResolveDependent, ResolveResponse, SelectOption, ValidationError,
 };
 use xitekit_laravel_rust::options::{ModelOptions, ValueType};
 use xitekit_laravel_rust::testing::cases::{
@@ -66,6 +66,10 @@ enum Adapter {
     Cacheable,
     /// Another actor's id answers a different `404` from an unknown one.
     TellsOwners,
+    /// The palette passes the term to `LIKE` unescaped.
+    Wildcards,
+    /// The palette is open to every signed-in actor.
+    NoPaletteAbility,
 }
 
 /// The signed-in case actor; `401` without one.
@@ -651,6 +655,103 @@ async fn read_all(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// `key` URL-encoded as a path segment.
+fn path_segment(key: &str) -> String {
+    key.bytes()
+        .map(|byte| {
+            if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
+                char::from(byte).to_string()
+            } else {
+                format!("%{byte:02X}")
+            }
+        })
+        .collect()
+}
+
+/// `GET /_xk/palette` (D79, D105): `403` without the palette ability, then for each module the
+/// actor may see, the rows in its scope where a column it may match contains the term, by key.
+async fn palette(
+    adapter: Adapter,
+    case: &ResourceCase,
+    request: &Request,
+) -> laravel::Result<Response> {
+    let actor = actor(request, case)?;
+    let spec = case.palette.as_ref().expect("a palette case");
+    if adapter != Adapter::NoPaletteAbility && !actor.abilities.contains(&spec.ability) {
+        return Err(laravel::abort_with(403, "Forbidden"));
+    }
+    let mut settings = PaletteSettings::search();
+    if let Some(length) = spec.min_length {
+        settings = settings.min_length(length);
+    }
+    let Some(search) =
+        xitekit_laravel_rust::palette_request(request, &actor.name_in_case, &settings)?
+    else {
+        return xitekit_laravel_rust::palette_answer(&PaletteResponse::empty());
+    };
+    let key = case.resource.key.as_str();
+    let mut answer = PaletteResponse::empty();
+    for module in &spec.modules {
+        let may_see = adapter == Adapter::NoSee || actor.abilities.contains(&module.see);
+        if !may_see || search.wants(&module.id) != Some(None) {
+            continue;
+        }
+        let matches: Vec<db::Condition> = module
+            .search
+            .iter()
+            .filter(|column| {
+                adapter == Adapter::Unmasked
+                    || column
+                        .unmask
+                        .as_ref()
+                        .is_none_or(|ability| actor.abilities.contains(ability))
+            })
+            .map(|column| {
+                let column = col(column.column.as_str());
+                if adapter == Adapter::Wildcards {
+                    column.like(format!("%{}%", search.q()))
+                } else {
+                    column.contains(search.q())
+                }
+            })
+            .collect();
+        let rows = scoped(
+            &case.resource.table,
+            &scope_conditions(case, actor, adapter),
+        )
+        .filter(db::any(matches))
+        .order_by(col(key).order(Direction::Asc))
+        .into_query()
+        .select()
+        .await?;
+        let mut items = Vec::new();
+        for row in &rows {
+            let id = text(row, key)?.expect("a row key");
+            let url = LocalHref::parse(module.url.replace("{key}", &path_segment(&id)))
+                .map_err(|_| laravel::abort_with(500, "Server Error"))?;
+            let title = text(row, &module.title_column)?.unwrap_or_default();
+            let mut item = PaletteResult::link(id, title, url);
+            if let Some(column) = &module.subtitle_column
+                && let Some(subtitle) = text(row, column)?
+            {
+                item = item.subtitle(subtitle);
+            }
+            items.push(item);
+        }
+        if !items.is_empty() {
+            answer = answer.module(PaletteModule::new(
+                module.id.clone(),
+                module.title.clone(),
+                items,
+            ));
+        }
+    }
+    if adapter == Adapter::Cacheable {
+        return Ok(Json(answer).into_response());
+    }
+    search.answer(answer)
+}
+
 fn now() -> String {
     laravel::now()
         .timestamp()
@@ -708,6 +809,13 @@ impl ResourceCaseBackend for Adapter {
                         route.post("/_xk/notifications/read-all", move |request: Request| {
                             let case = Arc::clone(&reading_all);
                             async move { read_all(adapter, &case, &request).await }
+                        });
+                    }
+                    if case.palette.is_some() {
+                        let searching = Arc::clone(&case);
+                        route.get("/_xk/palette", move |request: Request| {
+                            let case = Arc::clone(&searching);
+                            async move { palette(adapter, &case, &request).await }
                         });
                     }
                     if let Some(form) = &case.form {
@@ -1108,4 +1216,45 @@ fn every_resource_case_loads() {
         }
     }
     assert!(loaded >= 10, "{loaded}");
+}
+
+#[laravel::test]
+async fn palette_scope_d105() {
+    run_resource_case(&Adapter::Sound, case("palette-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: gamma: body")]
+async fn a_palette_outside_the_scope_fails_the_case() {
+    run_resource_case(&Adapter::NoScope, case("palette-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: internal: body")]
+async fn a_palette_module_the_actor_may_not_see_fails_the_case() {
+    run_resource_case(&Adapter::NoSee, case("palette-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: phone: body")]
+async fn a_palette_matching_masked_values_fails_the_case() {
+    run_resource_case(&Adapter::Unmasked, case("palette-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "admin: underscore: body")]
+async fn a_palette_term_as_a_like_pattern_fails_the_case() {
+    run_resource_case(&Adapter::Wildcards, case("palette-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "readonly: alpha: status 200, expected 403")]
+async fn a_palette_without_its_ability_fails_the_case() {
+    run_resource_case(&Adapter::NoPaletteAbility, case("palette-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "admin: alpha: header Cache-Control None")]
+async fn a_cacheable_palette_fails_the_case() {
+    run_resource_case(&Adapter::Cacheable, case("palette-scope")).await;
 }

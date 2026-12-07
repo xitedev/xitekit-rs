@@ -1,0 +1,180 @@
+{
+  "steps": [
+    {
+      "headers": {
+        "X-Xitekit": "1"
+      },
+      "id": "alpha",
+      "method": "GET",
+      "url": "/_xk/palette?q=alpha"
+    },
+    {
+      "headers": {
+        "X-Xitekit": "1"
+      },
+      "id": "short",
+      "method": "GET",
+      "url": "/_xk/palette?q=a"
+    },
+    {
+      "headers": {
+        "X-Xitekit": "1"
+      },
+      "id": "gamma",
+      "method": "GET",
+      "url": "/_xk/palette?q=gamma"
+    },
+    {
+      "headers": {
+        "X-Xitekit": "1"
+      },
+      "id": "phone",
+      "method": "GET",
+      "url": "/_xk/palette?q=%2B380501234567"
+    },
+    {
+      "headers": {
+        "X-Xitekit": "1"
+      },
+      "id": "internal",
+      "method": "GET",
+      "url": "/_xk/palette?q=AC-00"
+    },
+    {
+      "headers": {
+        "X-Xitekit": "1"
+      },
+      "id": "blank",
+      "method": "GET",
+      "url": "/_xk/palette?q=%20%20"
+    },
+    {
+      "headers": {
+        "X-Xitekit": "1"
+      },
+      "id": "nothing",
+      "method": "GET",
+      "url": "/_xk/palette?q=zzz"
+    },
+    {
+      "headers": {
+        "X-Xitekit": "1"
+      },
+      "id": "forged-cursor",
+      "method": "GET",
+      "url": "/_xk/palette?q=alpha&module=items&cursor=abc"
+    },
+    {
+      "headers": {
+        "X-Xitekit": "1"
+      },
+      "id": "module-only",
+      "method": "GET",
+      "url": "/_xk/palette?q=alpha&module=items"
+    },
+    {
+      "headers": {
+        "X-Xitekit": "1"
+      },
+      "id": "no-term",
+      "method": "GET",
+      "url": "/_xk/palette"
+    },
+    {
+      "headers": {
+        "X-Xitekit": "1"
+      },
+      "id": "long",
+      "method": "GET",
+      "url": "/_xk/palette?q=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "headers": {
+        "X-Xitekit": "1"
+      },
+      "id": "control",
+      "method": "GET",
+      "url": "/_xk/palette?q=%01alpha"
+    },
+    {
+      "headers": {
+        "X-Xitekit": "1"
+      },
+      "id": "wildcard",
+      "method": "GET",
+      "url": "/_xk/palette?q=%25%25"
+    },
+    {
+      "headers": {
+        "X-Xitekit": "1"
+      },
+      "id": "unknown-module",
+      "method": "GET",
+      "url": "/_xk/palette?q=alpha&module=nope&cursor=abc"
+    },
+    {
+      "headers": {
+        "X-Xitekit": "1"
+      },
+      "id": "hidden-module-cursor",
+      "method": "GET",
+      "url": "/_xk/palette?q=AC-00&module=internal-codes&cursor=abc"
+    },
+    {
+      "headers": {
+        "X-Xitekit": "1"
+      },
+      "id": "cursor-only",
+      "method": "GET",
+      "url": "/_xk/palette?q=alpha&cursor=abc"
+    },
+    {
+      "headers": {
+        "X-Xitekit": "1"
+      },
+      "id": "padded",
+      "method": "GET",
+      "url": "/_xk/palette?q=%20alpha%20"
+    },
+    {
+      "headers": {
+        "X-Xitekit": "1"
+      },
+      "id": "tab",
+      "method": "GET",
+      "url": "/_xk/palette?q=%09alpha%0A"
+    },
+    {
+      "headers": {
+        "X-Xitekit": "1"
+      },
+      "id": "infix",
+      "method": "GET",
+      "url": "/_xk/palette?q=widget"
+    },
+    {
+      "headers": {
+        "X-Xitekit": "1"
+      },
+      "id": "trim-short",
+      "method": "GET",
+      "url": "/_xk/palette?q=%20w"
+    },
+    {
+      "headers": {
+        "X-Xitekit": "1"
+      },
+      "id": "underscore",
+      "method": "GET",
+      "url": "/_xk/palette?q=a_pha"
+    },
+    {
+      "headers": {
+        "X-Xitekit": "1"
+      },
+      "id": "partial",
+      "method": "GET",
+      "url": "/_xk/palette?q=et"
+    }
+  ]
+}

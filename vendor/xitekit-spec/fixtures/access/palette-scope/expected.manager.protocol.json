@@ -1,0 +1,329 @@
+{
+  "steps": [
+    {
+      "body": {
+        "modules": [
+          {
+            "id": "items",
+            "items": [
+              {
+                "action": {
+                  "url": "/items/1"
+                },
+                "id": "1",
+                "subtitle": "draft",
+                "title": "Alpha Widget"
+              }
+            ],
+            "title": "Items"
+          }
+        ]
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "alpha",
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": []
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "short",
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": []
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "gamma",
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": []
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "phone",
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": []
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "internal",
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": []
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "blank",
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": []
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "nothing",
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": []
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "forged-cursor",
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": []
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "module-only",
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": []
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "no-term",
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": []
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "long",
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": []
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "control",
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": []
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "wildcard",
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": []
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "unknown-module",
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": []
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "hidden-module-cursor",
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": []
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "cursor-only",
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": [
+          {
+            "id": "items",
+            "items": [
+              {
+                "action": {
+                  "url": "/items/1"
+                },
+                "id": "1",
+                "subtitle": "draft",
+                "title": "Alpha Widget"
+              }
+            ],
+            "title": "Items"
+          }
+        ]
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "padded",
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": [
+          {
+            "id": "items",
+            "items": [
+              {
+                "action": {
+                  "url": "/items/1"
+                },
+                "id": "1",
+                "subtitle": "draft",
+                "title": "Alpha Widget"
+              }
+            ],
+            "title": "Items"
+          }
+        ]
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "tab",
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": [
+          {
+            "id": "items",
+            "items": [
+              {
+                "action": {
+                  "url": "/items/1"
+                },
+                "id": "1",
+                "subtitle": "draft",
+                "title": "Alpha Widget"
+              }
+            ],
+            "title": "Items"
+          }
+        ]
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "infix",
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": []
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "trim-short",
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": []
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "underscore",
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": [
+          {
+            "id": "items",
+            "items": [
+              {
+                "action": {
+                  "url": "/items/1"
+                },
+                "id": "1",
+                "subtitle": "draft",
+                "title": "Alpha Widget"
+              },
+              {
+                "action": {
+                  "url": "/items/2"
+                },
+                "id": "2",
+                "subtitle": "published",
+                "title": "Beta Gadget"
+              }
+            ],
+            "title": "Items"
+          }
+        ]
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "partial",
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    }
+  ]
+}

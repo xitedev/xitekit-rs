@@ -1132,6 +1132,41 @@ async fn inertia_visits_pass_the_header_guard() {
 
 fn widget_routes_under_api_xk(route: &mut Router) {
     route.post("/_xk/auth/login", async || Json(json!({"ok": true})));
+    route.get("/_xk/refused", async || -> laravel::Result<Json<Value>> {
+        Err(laravel::abort_with(403, "Forbidden"))
+    });
+}
+
+/// D50, D105: a call with `X-Xitekit: 1` is a plain-JSON client whatever its `Accept`, so a
+/// refusal raised in the handler is `{message}`, never an HTML error page.
+#[laravel::test]
+async fn a_refused_call_answers_json_whatever_its_accept() {
+    let app = test_app(
+        |middleware| {
+            middleware.append(xitekit_laravel_rust::RequireXitekitHeader::under(
+                "/api/_xk/",
+            ));
+        },
+        widget_routes_under_api_xk,
+    );
+    for accept in [
+        None,
+        Some("text/html"),
+        Some("*/*"),
+        Some("application/json"),
+    ] {
+        let mut request = app.get("/api/_xk/refused").header("X-Xitekit", "1");
+        if let Some(accept) = accept {
+            request = request.header("Accept", accept);
+        }
+        let response = request.await;
+        response.assert_status(403);
+        assert_eq!(
+            serde_json::from_str::<Value>(&response.text()).ok(),
+            Some(json!({"message": "Forbidden"})),
+            "{accept:?}"
+        );
+    }
 }
 
 /// A partial reload (`only: ["data"]`) answers `data` and `errors` only, and the rows still

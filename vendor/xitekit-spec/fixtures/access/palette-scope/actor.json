@@ -1,0 +1,61 @@
+{
+  "admin": {
+    "abilities": [
+      "items.archive",
+      "items.internal.view",
+      "items.phone.reveal",
+      "items.phone.unmask",
+      "items.publish",
+      "items.status.update",
+      "items.update",
+      "items.view",
+      "items.view_any",
+      "palette.use"
+    ],
+    "attributes": {
+      "team_id": 10
+    },
+    "email": "admin@example.com",
+    "id": 1,
+    "locale": "en",
+    "name": "Admin User",
+    "roles": [
+      "admin"
+    ]
+  },
+  "manager": {
+    "abilities": [
+      "items.archive",
+      "items.phone.reveal",
+      "items.publish",
+      "items.update",
+      "items.view",
+      "palette.use"
+    ],
+    "attributes": {
+      "team_id": 10
+    },
+    "email": "manager@example.com",
+    "id": 2,
+    "locale": "en",
+    "name": "Manager User",
+    "roles": [
+      "manager"
+    ]
+  },
+  "readonly": {
+    "abilities": [
+      "items.view"
+    ],
+    "attributes": {
+      "team_id": 10
+    },
+    "email": "readonly@example.com",
+    "id": 3,
+    "locale": "en",
+    "name": "Readonly User",
+    "roles": [
+      "viewer"
+    ]
+  }
+}

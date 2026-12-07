@@ -210,7 +210,7 @@ pub fn palette_request(
 }
 
 /// The `200` answer of a palette call without a [`PaletteSearch`] (usually
-/// [`PaletteResponse::empty`]), bare JSON with `Cache-Control: no-store, private`. Modules
+/// [`PaletteResponse::empty`]), bare JSON with `Cache-Control: no-store` exactly (D105). Modules
 /// without results are left out. Answer a search with [`PaletteSearch::answer`].
 ///
 /// # Errors
@@ -233,8 +233,9 @@ pub fn palette_answer(answer: &PaletteResponse) -> laravel::Result<Response> {
 
 fn json_no_store(answer: &PaletteResponse) -> laravel::Result<Response> {
     let body = serde_json::to_value(answer).map_err(|error| laravel::Error::new(500, error))?;
-    Ok(crate::no_store(
+    Ok(crate::cache_control(
         (StatusCode::OK, Json(body)).into_response(),
+        "no-store",
     ))
 }
 

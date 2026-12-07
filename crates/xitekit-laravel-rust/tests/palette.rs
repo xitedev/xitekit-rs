@@ -189,7 +189,7 @@ async fn a_search_pages_one_module_with_a_sealed_cursor() {
     let session = signed_in(&app).await;
     let first = search(&app, "q=alpha").with_cookies_from(&session).await;
     first.assert_ok();
-    assert_eq!(first.header("cache-control"), Some("no-store, private"));
+    assert_eq!(first.header("cache-control"), Some("no-store"));
     let answer = first.json();
     assert_eq!(ids(&answer, "orders"), ["o1", "o2"]);
     assert_eq!(ids(&answer, "pages"), ["alpha-settings"]);
