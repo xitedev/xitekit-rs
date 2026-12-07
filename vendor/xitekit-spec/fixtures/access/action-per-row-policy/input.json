@@ -1,5 +1,8 @@
 {
   "$v": 1,
+  "realtime": {
+    "auth": "/broadcasting/auth"
+  },
   "resource": {
     "key": "id",
     "label": "name",

@@ -1,0 +1,168 @@
+{
+  "steps": [
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "upload",
+      "method": "POST",
+      "multipart": {
+        "parts": [
+          {
+            "filename": "photo.png",
+            "kind": "png",
+            "mime": "image/png",
+            "name": "file"
+          }
+        ]
+      },
+      "url": "/_xk/form/items.edit/upload/photo"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "upload-svg-as-png",
+      "method": "POST",
+      "multipart": {
+        "parts": [
+          {
+            "filename": "photo.png",
+            "kind": "svg-script",
+            "mime": "image/png",
+            "name": "file"
+          }
+        ]
+      },
+      "url": "/_xk/form/items.edit/upload/photo"
+    },
+    {
+      "headers": {
+        "Accept": "application/json"
+      },
+      "id": "upload-no-header",
+      "method": "POST",
+      "multipart": {
+        "parts": [
+          {
+            "filename": "photo.png",
+            "kind": "png",
+            "mime": "image/png",
+            "name": "file"
+          }
+        ]
+      },
+      "url": "/_xk/form/items.edit/upload/photo"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "upload-unknown-field",
+      "method": "POST",
+      "multipart": {
+        "parts": [
+          {
+            "filename": "photo.png",
+            "kind": "png",
+            "mime": "image/png",
+            "name": "file"
+          }
+        ]
+      },
+      "url": "/_xk/form/items.edit/upload/nope"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "upload-second",
+      "method": "POST",
+      "multipart": {
+        "parts": [
+          {
+            "filename": "photo.png",
+            "kind": "png",
+            "mime": "image/png",
+            "name": "file"
+          }
+        ]
+      },
+      "url": "/_xk/form/items.edit/upload/photo"
+    },
+    {
+      "body": {
+        "updatedAt": "2026-12-01T09:00:00Z",
+        "values": {
+          "photo": {
+            "token": "{{token}}"
+          }
+        }
+      },
+      "id": "save",
+      "method": "PUT",
+      "url": "/_xk/form/items.edit/1"
+    },
+    {
+      "body": {
+        "updatedAt": "2026-12-01T09:00:00Z",
+        "values": {
+          "photo": {
+            "token": "{{token}}"
+          }
+        }
+      },
+      "id": "save-reused",
+      "method": "PUT",
+      "url": "/_xk/form/items.edit/2"
+    },
+    {
+      "body": {
+        "updatedAt": "2026-12-04T12:00:00Z",
+        "values": {
+          "photo": {
+            "token": "forged-token-AAAAAAAAAAAAAAAAAAAAAA"
+          }
+        }
+      },
+      "id": "save-forged",
+      "method": "PUT",
+      "url": "/_xk/form/items.edit/1"
+    },
+    {
+      "body": {
+        "updatedAt": "2026-12-04T12:00:00Z",
+        "values": {
+          "photo": {
+            "token": "x"
+          }
+        }
+      },
+      "id": "save-malformed",
+      "method": "PUT",
+      "url": "/_xk/form/items.edit/1"
+    },
+    {
+      "body": {
+        "updatedAt": "2026-12-04T12:00:00Z",
+        "values": {
+          "photo": {
+            "token": "{{second}}"
+          }
+        }
+      },
+      "id": "save-new-session",
+      "method": "PUT",
+      "restart": true,
+      "url": "/_xk/form/items.edit/1"
+    }
+  ],
+  "vars": {
+    "second": "never-issued-token-00000000",
+    "token": "never-issued-token-00000000"
+  }
+}

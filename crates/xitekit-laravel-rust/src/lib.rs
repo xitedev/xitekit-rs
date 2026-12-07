@@ -139,9 +139,9 @@ pub use parent::{
 pub use phone::NoStore;
 pub use protocol::{Reveal, reveal_request, run_id, run_request, selection_request};
 pub use realtime::{
-    MAX_BOUND_RUNS, MIN_CHANNEL_RUN_ID, authorize_notifications_channel, authorize_run_channel,
-    bind_run, broadcast_notifications_changed, broadcast_run_progress, is_channel_actor,
-    notification_channel, unbind_run,
+    ChannelAuthNoStore, MAX_BOUND_RUNS, MIN_CHANNEL_RUN_ID, authorize_notifications_channel,
+    authorize_run_channel, bind_run, broadcast_notifications_changed, broadcast_run_progress,
+    is_channel_actor, notification_channel, run_is_bound, unbind_run,
 };
 pub use remember::WithoutRememberTokens;
 pub use scope::{

@@ -1,0 +1,49 @@
+{
+  "steps": [
+    {
+      "bodyFile": "expected.editor.schema.json",
+      "id": "open",
+      "schema": "form.schema.json",
+      "status": 200
+    },
+    {
+      "id": "child-load",
+      "status": 403
+    },
+    {
+      "id": "child-save",
+      "status": 403
+    },
+    {
+      "id": "child-save-forged",
+      "status": 403
+    },
+    {
+      "id": "child-load-forged",
+      "status": 403
+    },
+    {
+      "id": "child-load-malformed",
+      "status": 403
+    },
+    {
+      "id": "child-load-with-key",
+      "status": 403
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "other-form",
+      "status": 404
+    },
+    {
+      "id": "child-load-no-xitekit",
+      "status": 400
+    },
+    {
+      "id": "child-load-new-session",
+      "status": 403
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "steps": [
+    {
+      "headers": {
+        "Accept": "*/*"
+      },
+      "id": "media-png",
+      "method": "GET",
+      "url": "/media/1"
+    },
+    {
+      "headers": {
+        "Accept": "*/*"
+      },
+      "id": "media-svg",
+      "method": "GET",
+      "url": "/media/3"
+    },
+    {
+      "headers": {
+        "Accept": "*/*"
+      },
+      "id": "media-html",
+      "method": "GET",
+      "url": "/media/4"
+    },
+    {
+      "headers": {
+        "Accept": "*/*"
+      },
+      "id": "media-text",
+      "method": "GET",
+      "url": "/media/5"
+    },
+    {
+      "headers": {
+        "Accept": "*/*"
+      },
+      "id": "media-other-team",
+      "method": "GET",
+      "url": "/media/2"
+    },
+    {
+      "headers": {
+        "Accept": "*/*"
+      },
+      "id": "media-unknown",
+      "method": "GET",
+      "url": "/media/999"
+    }
+  ]
+}

@@ -15,7 +15,8 @@ use xitekit_core::{
 };
 use xitekit_laravel_rust::{
     MAX_BOUND_RUNS, authorize_notifications_channel, authorize_run_channel, bind_run,
-    broadcast_notifications_changed, broadcast_run_progress, notification_channel, unbind_run,
+    broadcast_notifications_changed, broadcast_run_progress, notification_channel, run_is_bound,
+    unbind_run,
 };
 
 /// A run id of `actor` long enough to name a channel.
@@ -64,6 +65,18 @@ fn routes(route: &mut Router) {
             Ok("over")
         },
     );
+    route.get(
+        "/runs/{run}",
+        async |Params(run): Params<String>, request: Request| -> laravel::Result<&'static str> {
+            let run = RunId::new(run).ok_or_else(|| laravel::Error::msg("bad run id"))?;
+            let actor = actor(&request).unwrap_or_default();
+            Ok(if run_is_bound(&request, &actor, &run)? {
+                "bound"
+            } else {
+                "unbound"
+            })
+        },
+    );
     route.post(
         "/runs/{run}/progress",
         async |Params(run): Params<String>| -> laravel::Result<&'static str> {
@@ -110,6 +123,11 @@ fn app_with(connection: &'static str) -> Application {
             ("REVERB_APP_KEY", "key"),
             ("REVERB_APP_SECRET", "secret"),
         ])
+        .with_middleware(|middleware, _| {
+            middleware.append(xitekit_laravel_rust::ChannelAuthNoStore::at(
+                "/broadcasting/auth",
+            ));
+        })
         .with_routing(|routing, _| {
             routing.web(routes);
             routing.channels(channels);
@@ -224,6 +242,8 @@ async fn only_the_actor_and_session_that_started_a_run_may_follow_it() {
     let granted = subscribe(&app, Some(&started), Some("a"), &run_channel(&a1)).await;
     granted.assert_ok();
     assert!(granted.json()["auth"].as_str().unwrap().starts_with("key:"));
+    // D132: the grant is never cached (`ChannelAuthNoStore`).
+    assert_eq!(granted.header("cache-control"), Some("no-store"));
 
     // Another login session of the same actor, a guest session, no actor, a run never bound.
     let other = signed_in(&app).await;
@@ -401,4 +421,63 @@ async fn without_a_reverb_connection_nothing_is_granted() {
     )
     .await
     .assert_status(403);
+}
+
+#[laravel::test]
+async fn a_poll_sees_the_binding_of_its_actor_and_login_session() {
+    let app = app();
+    let session = signed_in(&app).await;
+    let a1 = run("a", 1);
+    let started = start(&app, &session, "a", &a1).await;
+    let bound = async |session: &TestResponse, actor: &str| {
+        app.get(format!("/runs/{a1}"))
+            .header("X-Actor", actor)
+            .with_cookies_from(session)
+            .await
+            .text()
+    };
+    assert_eq!(bound(&started, "a").await, "bound");
+    assert_eq!(bound(&started, "b").await, "unbound");
+    let again = app.post("/signin").with_cookies_from(&started).await;
+    again.assert_ok();
+    assert_eq!(bound(&again, "a").await, "unbound");
+}
+
+/// D132: every answer of the channel authorization endpoint is `no-store`, refusals and bad
+/// requests too; other paths keep their own headers.
+#[laravel::test]
+async fn channel_auth_answers_are_never_stored() {
+    let app = app();
+    let session = signed_in(&app).await;
+    let refused = subscribe(&app, Some(&session), Some("a"), &run_channel(&run("a", 1))).await;
+    refused.assert_status(403);
+    assert_eq!(refused.header("cache-control"), Some("no-store"));
+    let bad = app
+        .post("/broadcasting/auth")
+        .json(json!({"channel_name": run_channel(&run("a", 1))}))
+        .with_cookies_from(&session)
+        .await;
+    assert_eq!(bad.status().as_u16(), 400);
+    assert_eq!(bad.header("cache-control"), Some("no-store"));
+    let slash = app
+        .post("/broadcasting/auth/")
+        .json(json!({"socket_id": "123.456", "channel_name": "private-xk.nope"}))
+        .with_cookies_from(&session)
+        .await;
+    assert_eq!(slash.header("cache-control"), Some("no-store"));
+    assert_ne!(session.header("cache-control"), Some("no-store"));
+}
+
+#[test]
+fn channel_auth_no_store_drops_a_trailing_slash() {
+    assert_eq!(
+        format!(
+            "{:?}",
+            xitekit_laravel_rust::ChannelAuthNoStore::at("/broadcasting/auth/")
+        ),
+        format!(
+            "{:?}",
+            xitekit_laravel_rust::ChannelAuthNoStore::at("/broadcasting/auth")
+        ),
+    );
 }

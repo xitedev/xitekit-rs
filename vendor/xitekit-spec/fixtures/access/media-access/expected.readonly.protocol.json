@@ -1,0 +1,28 @@
+{
+  "steps": [
+    {
+      "id": "media-png",
+      "status": 404
+    },
+    {
+      "id": "media-svg",
+      "status": 404
+    },
+    {
+      "id": "media-html",
+      "status": 404
+    },
+    {
+      "id": "media-text",
+      "status": 404
+    },
+    {
+      "id": "media-other-team",
+      "status": 404
+    },
+    {
+      "id": "media-unknown",
+      "status": 404
+    }
+  ]
+}

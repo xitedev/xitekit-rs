@@ -538,6 +538,18 @@ line up, and what this repository does about each. Evidence paths are inside the
   (never queued), waits for the engine to apply it (Meilisearch task `succeeded`) and returns
   the error.
 
+## 21. The channel authorization endpoint answers `400` for a malformed channel name
+
+- **What.** D132: every refused run channel subscription is a bare `403`. laravel-rust 0.2
+  answers `400` ("Invalid broadcast channel name.") for a name that is not a valid channel name
+  (for example `private-xk.run.a/b`) before any authorizer runs.
+- **Evidence.** `laravel-rust-http-0.2.0/src/broadcast/channels.rs` (name validation before the match).
+- **Here.** Accepted: the `400` depends only on the name, never on whether a run exists, so it
+  tells nothing; the spec cases send only valid names. The answer is still `no-store`
+  (`ChannelAuthNoStore`).
+- **Upstream request** (not filed). Answer a malformed private or presence name with the same
+  `403` as a refused one.
+
 ## Behaviour this repository relies on
 
 Not gaps, but framework behaviour that `xitekit-laravel-rust` depends on; a change here would

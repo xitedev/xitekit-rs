@@ -98,6 +98,10 @@ enum Adapter {
     NoAbility,
     /// The global search term also reads columns the actor may not see.
     SearchesHidden,
+    /// Run progress is kept by run id alone, not by actor and login session.
+    GlobalRuns,
+    /// The run channel is granted to whoever names a run that exists.
+    GlobalRunChannels,
     /// A save writes every sent key that is a column, field or not.
     WritesSentKeys,
     /// A save never compares the lock.
@@ -950,10 +954,19 @@ impl ResourceCaseBackend for Adapter {
             .configure(
                 Application::configure()
                     .for_testing(env!("CARGO_MANIFEST_DIR"))
-                    .with_envs([("APP_DEBUG", "false")]),
+                    .with_envs([
+                        ("APP_DEBUG", "false"),
+                        ("BROADCAST_CONNECTION", "reverb"),
+                        ("REVERB_APP_ID", "case"),
+                        ("REVERB_APP_KEY", "case-key"),
+                        ("REVERB_APP_SECRET", "case-secret"),
+                    ]),
             )
             .with_middleware(|middleware, _| {
                 middleware.append(xitekit_laravel_rust::RequireXitekitHeader::under("/_xk/"));
+                middleware.append(xitekit_laravel_rust::ChannelAuthNoStore::at(
+                    "/broadcasting/auth",
+                ));
                 middleware.web(|web| {
                     web.append(xitekit_laravel_rust::DropHeadProp::default());
                     web.append(laravel::inertia::middleware(CasePages));
@@ -967,6 +980,21 @@ impl ResourceCaseBackend for Adapter {
             })
             .with_routing(move |routing, _| {
                 let case = Arc::clone(&routes);
+                if case.input.get("table").is_some() {
+                    let subscribing = Arc::clone(&case);
+                    routing.channels(move |channel| {
+                        let subscribing = Arc::clone(&subscribing);
+                        channel.private(
+                                "xk.run.{run}",
+                                move |Params(run): Params<String>, request: Request| {
+                                    let case = Arc::clone(&subscribing);
+                                    async move {
+                                        table::run_channel(adapter, &case, &request, &run).await
+                                    }
+                                },
+                            );
+                    });
+                }
                 routing.web(move |route| {
                     let signing_in = Arc::clone(&case);
                     route.post(
@@ -1098,6 +1126,14 @@ impl ResourceCaseBackend for Adapter {
                             move |Params(key): Params<String>, request: Request| {
                                 let case = Arc::clone(&running);
                                 async move { table::run(adapter, &case, request, &key).await }
+                            },
+                        );
+                        let polling = Arc::clone(&case);
+                        route.get(
+                            format!("{endpoint}/actions/runs/{{run}}").leak(),
+                            move |Params(run): Params<String>, request: Request| {
+                                let case = Arc::clone(&polling);
+                                async move { table::run_poll(adapter, &case, request, &run).await }
                             },
                         );
                         let reordering = Arc::clone(&case);

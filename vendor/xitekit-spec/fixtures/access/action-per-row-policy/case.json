@@ -14,6 +14,60 @@
   "description": "publish requires items.publish and status draft on each row. rows[].buttons only lists it for draft rows, a direct call on a published row is 403, a row outside the scope is 404, and a bulk run over the stored selection skips non-draft rows (reported as failed).",
   "id": "access/action-per-row-policy",
   "kind": "scenario",
+  "leaks": [
+    {
+      "actors": [
+        "manager",
+        "readonly"
+      ],
+      "reason": "rows of other teams",
+      "values": [
+        "Gamma Tool",
+        "Delta Part",
+        "Zeta Set"
+      ]
+    },
+    {
+      "actors": [
+        "admin",
+        "manager",
+        "readonly"
+      ],
+      "reason": "columns the table does not declare",
+      "values": [
+        "AC-001",
+        "AC-002",
+        "AC-003",
+        "AC-004",
+        "AC-005",
+        "AC-006",
+        "+380501234567",
+        "+12025550143",
+        "+12025550188",
+        "+12025550199",
+        "+12025550111",
+        "internal_code",
+        "cost_amount",
+        "cost_currency",
+        "discount_note",
+        "phone"
+      ]
+    },
+    {
+      "actors": [
+        "admin",
+        "manager",
+        "readonly"
+      ],
+      "reason": "the scope column and team names are never on the wire",
+      "values": [
+        "team_id",
+        "Team Ten",
+        "Team Twenty",
+        "Team Thirty"
+      ]
+    }
+  ],
   "since": "1.0.0",
   "subject": "table",
   "title": "Row and bulk commands are authorized per row on every call"

@@ -7,8 +7,8 @@ them as git dependencies pinned to a commit. Security reports: [`SECURITY.md`](S
 contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md). Coding agents: [`AGENTS.md`](AGENTS.md) and
 [`docs/agents/building-apps.md`](docs/agents/building-apps.md).
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.7.0-alpha.20`, pinned in
-  [`spec.lock`](spec.lock) to commit `10cb1f8` on the spec's `main` (decisions D35–D127).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.7.0-alpha.27`, pinned in
+  [`spec.lock`](spec.lock) to commit `8a0bc18` on the spec's `main` (decisions D35–D132).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -1910,7 +1910,14 @@ Since spec 0.6.0-alpha.10 to 0.6.0-alpha.12 (XIT-186):
   keeps the latest `MAX_BOUND_RUNS` (32) for one actor, and forgets them when another actor binds
   or on a new sign-in (`signed_in` / `revoke_locked_states`); `unbind_run` drops a finished
   run. Sign-out does not close a socket that already subscribed (no framework hook); payloads
-  carry nothing, so it learns only that something changed.
+  carry nothing, so it learns only that something changed. D132: install
+  `ChannelAuthNoStore::at("/broadcasting/auth")` as global middleware, so a channel grant is
+  `Cache-Control: no-store` exactly. Gate the run poll `GET {endpoint}/actions/runs/{runId}`
+  (`run_id`) on `run_is_bound(&request, actor, &run)` first, then look the run up by table,
+  actor and run id wherever the application keeps its progress (a queued run writes it to the
+  database, never to the session); answer it `no-store`, and both misses with the same bare
+  `404`. A run evicted past `MAX_BOUND_RUNS` or dropped with `unbind_run` then answers as an
+  unknown one (the demo's `tests_access/table.rs`).
 - **`rulesClient` (D84).** Only the vocabulary (`required`, `min`, `max`, `between`, `email`,
   `url`, `integer`, `numeric`) is sent; other rules are left out (`is_client_rule`). `in`,
   `not_in`, `regex`, `not_regex`, `unique` and `exists` (any case) fail the form, and so do

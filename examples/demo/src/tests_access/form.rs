@@ -234,12 +234,9 @@ pub(super) async fn save(
         )
         .into_response()
     };
-    // NOT for applications: call `save.conflicts(..)` on every update. The spec's
-    // `access/hidden-not-saved` saves without a lock after a load that sent one and expects
-    // `200` (reported upstream), so this adapter compares the lock only when the body sends one.
-    let locked = save.updated_at.is_some() || save.version.is_some();
+    // Every update compares the lock: a save without it is a conflict, never an unlocked write
+    // (D67).
     if adapter != Adapter::IgnoresLock
-        && locked
         && save.conflicts(&FormModel::new(id).updated_at(updated_at.clone()))
     {
         return Ok(conflict(&request, updated_at));
@@ -493,7 +490,8 @@ async fn a_required_field_left_out_is_still_required() {
         .header("Accept", "application/json")
         .header("X-Xitekit", "1")
         .with_cookies_from(&session)
-        .json(serde_json::json!({"values": {"status": "published"}}))
+        .json(serde_json::json!({"values": {"status": "published"},
+            "updatedAt": "2026-12-01T09:00:00Z"}))
         .await
         .assert_status(422)
         .json();

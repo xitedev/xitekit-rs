@@ -1,0 +1,146 @@
+{
+  "effects": {
+    "db": {
+      "items": [
+        {
+          "id": 1,
+          "updated_at": "2026-12-04T12:00:00Z"
+        },
+        {
+          "id": 2,
+          "updated_at": "2026-12-01T09:00:00Z"
+        },
+        {
+          "id": 5,
+          "updated_at": "2026-12-01T09:00:00Z"
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "body": {
+        "mime": "image/png",
+        "name": "photo.png",
+        "size": 70,
+        "token": "xxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "capture": {
+        "token": "/token"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "upload",
+      "ignore": [
+        "/token"
+      ],
+      "schema": "upload.schema.json",
+      "status": 201
+    },
+    {
+      "body": {
+        "errors": {
+          "photo": [
+            "The file type is not allowed."
+          ]
+        }
+      },
+      "id": "upload-svg-as-png",
+      "ignore": [
+        "/errors/photo/0"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "id": "upload-no-header",
+      "status": 400
+    },
+    {
+      "id": "upload-unknown-field",
+      "status": 404
+    },
+    {
+      "body": {
+        "mime": "image/png",
+        "name": "photo.png",
+        "size": 70,
+        "token": "xxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "capture": {
+        "second": "/token"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "upload-second",
+      "ignore": [
+        "/token"
+      ],
+      "schema": "upload.schema.json",
+      "status": 201
+    },
+    {
+      "body": {
+        "model": {
+          "key": 1,
+          "label": "Alpha Widget",
+          "updatedAt": "2026-12-04T12:00:00Z"
+        },
+        "status": "updated"
+      },
+      "id": "save",
+      "schema": "form.schema.json#/$defs/saveResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "errors": {
+          "photo": [
+            "The uploaded file is no longer available. Upload it again."
+          ]
+        }
+      },
+      "id": "save-reused",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "photo": [
+            "The uploaded file is no longer available. Upload it again."
+          ]
+        }
+      },
+      "id": "save-forged",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "photo": [
+            "The uploaded file is no longer available. Upload it again."
+          ]
+        }
+      },
+      "id": "save-malformed",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "photo": [
+            "The uploaded file is no longer available. Upload it again."
+          ]
+        }
+      },
+      "id": "save-new-session",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    }
+  ]
+}

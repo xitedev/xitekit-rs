@@ -1,0 +1,25 @@
+{
+  "$v": 1,
+  "media": {
+    "foreignKey": "item_id",
+    "see": "items.media.view",
+    "table": "item_media",
+    "url": "/media/{id}"
+  },
+  "resource": {
+    "key": "id",
+    "label": "name",
+    "name": "items",
+    "table": "items",
+    "updatedAt": "updated_at"
+  },
+  "scope": {
+    "bypass": "items.view_any",
+    "where": [
+      {
+        "actor": "team_id",
+        "column": "team_id"
+      }
+    ]
+  }
+}

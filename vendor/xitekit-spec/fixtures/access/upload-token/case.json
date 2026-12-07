@@ -1,0 +1,19 @@
+{
+  "$v": 1,
+  "actors": [
+    "admin",
+    "manager",
+    "readonly"
+  ],
+  "clock": "2026-12-04T12:00:00Z",
+  "contract": [
+    "6a.6",
+    "8.15"
+  ],
+  "description": "Upload tokens (D69, D128). The admin may write photo: a PNG upload answers 201 with a token and no-store, an SVG script sent as image/png is refused under photo (the type comes from the content), a call without X-Xitekit is 400 and an unknown field 404. The first save attaches the token. Reusing it on another record, a forged token, a malformed token and a token issued in an earlier login session all get the same 422 under photo with the catalog message form.validation.upload_invalid, and change nothing. The manager may save but photo is readonly: every upload is 403 and every save ignores the value. The readonly actor may not save: 403 everywhere after the 400 and 404 checks.",
+  "id": "access/upload-token",
+  "kind": "scenario",
+  "since": "1.0.0",
+  "subject": "form",
+  "title": "An upload token attaches once, in its own login session, and every unusable token gets the same answer"
+}

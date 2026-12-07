@@ -1,0 +1,112 @@
+{
+  "steps": [
+    {
+      "id": "open",
+      "method": "GET",
+      "url": "/_xk/form/items.edit?key=1"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{handle}}"
+      },
+      "id": "child-load",
+      "method": "GET",
+      "url": "/_xk/form/teams.create"
+    },
+    {
+      "body": {
+        "values": {
+          "name": "Team Forty"
+        }
+      },
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{handle}}"
+      },
+      "id": "child-save",
+      "method": "POST",
+      "url": "/_xk/form/teams.create"
+    },
+    {
+      "body": {
+        "values": {
+          "name": "Team Fifty"
+        }
+      },
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "forged-parent-handle-AAAAAAAAAAAA"
+      },
+      "id": "child-save-forged",
+      "method": "POST",
+      "url": "/_xk/form/teams.create"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "forged-parent-handle-AAAAAAAAAAAA"
+      },
+      "id": "child-load-forged",
+      "method": "GET",
+      "url": "/_xk/form/teams.create"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "x"
+      },
+      "id": "child-load-malformed",
+      "method": "GET",
+      "url": "/_xk/form/teams.create"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{handle}}"
+      },
+      "id": "child-load-with-key",
+      "method": "GET",
+      "url": "/_xk/form/teams.create?key=10"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{handle}}"
+      },
+      "id": "other-form",
+      "method": "GET",
+      "url": "/_xk/form/items.edit?key=2"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit-Parent": "{{handle}}"
+      },
+      "id": "child-load-no-xitekit",
+      "method": "GET",
+      "url": "/_xk/form/teams.create"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{handle}}"
+      },
+      "id": "child-load-new-session",
+      "method": "GET",
+      "restart": true,
+      "url": "/_xk/form/teams.create"
+    }
+  ],
+  "vars": {
+    "handle": "never-issued-parent-000000000"
+  }
+}

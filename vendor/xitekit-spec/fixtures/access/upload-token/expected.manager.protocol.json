@@ -1,0 +1,107 @@
+{
+  "effects": {
+    "db": {
+      "items": [
+        {
+          "id": 1,
+          "updated_at": "2026-12-04T12:00:00Z"
+        },
+        {
+          "id": 2,
+          "updated_at": "2026-12-04T12:00:00Z"
+        },
+        {
+          "id": 5,
+          "updated_at": "2026-12-01T09:00:00Z"
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "id": "upload",
+      "status": 403
+    },
+    {
+      "id": "upload-svg-as-png",
+      "status": 403
+    },
+    {
+      "id": "upload-no-header",
+      "status": 400
+    },
+    {
+      "id": "upload-unknown-field",
+      "status": 404
+    },
+    {
+      "id": "upload-second",
+      "status": 403
+    },
+    {
+      "body": {
+        "model": {
+          "key": 1,
+          "label": "Alpha Widget",
+          "updatedAt": "2026-12-04T12:00:00Z"
+        },
+        "status": "updated"
+      },
+      "id": "save",
+      "schema": "form.schema.json#/$defs/saveResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "model": {
+          "key": 2,
+          "label": "Beta Gadget",
+          "updatedAt": "2026-12-04T12:00:00Z"
+        },
+        "status": "updated"
+      },
+      "id": "save-reused",
+      "schema": "form.schema.json#/$defs/saveResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "model": {
+          "key": 1,
+          "label": "Alpha Widget",
+          "updatedAt": "2026-12-04T12:00:00Z"
+        },
+        "status": "updated"
+      },
+      "id": "save-forged",
+      "schema": "form.schema.json#/$defs/saveResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "model": {
+          "key": 1,
+          "label": "Alpha Widget",
+          "updatedAt": "2026-12-04T12:00:00Z"
+        },
+        "status": "updated"
+      },
+      "id": "save-malformed",
+      "schema": "form.schema.json#/$defs/saveResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "model": {
+          "key": 1,
+          "label": "Alpha Widget",
+          "updatedAt": "2026-12-04T12:00:00Z"
+        },
+        "status": "updated"
+      },
+      "id": "save-new-session",
+      "schema": "form.schema.json#/$defs/saveResponse",
+      "status": 200
+    }
+  ]
+}

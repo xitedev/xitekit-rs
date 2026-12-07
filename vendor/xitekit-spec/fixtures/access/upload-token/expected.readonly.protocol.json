@@ -1,0 +1,54 @@
+{
+  "effects": {
+    "db": {
+      "items": [
+        {
+          "id": 1,
+          "updated_at": "2026-12-01T09:00:00Z"
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "id": "upload",
+      "status": 403
+    },
+    {
+      "id": "upload-svg-as-png",
+      "status": 403
+    },
+    {
+      "id": "upload-no-header",
+      "status": 400
+    },
+    {
+      "id": "upload-unknown-field",
+      "status": 404
+    },
+    {
+      "id": "upload-second",
+      "status": 403
+    },
+    {
+      "id": "save",
+      "status": 403
+    },
+    {
+      "id": "save-reused",
+      "status": 403
+    },
+    {
+      "id": "save-forged",
+      "status": 403
+    },
+    {
+      "id": "save-malformed",
+      "status": 403
+    },
+    {
+      "id": "save-new-session",
+      "status": 403
+    }
+  ]
+}

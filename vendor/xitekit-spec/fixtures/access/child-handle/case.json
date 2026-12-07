@@ -1,0 +1,20 @@
+{
+  "$v": 1,
+  "actors": [
+    "admin",
+    "manager",
+    "creator",
+    "editor"
+  ],
+  "clock": "2026-12-04T12:00:00Z",
+  "contract": [
+    "5",
+    "8.15"
+  ],
+  "description": "Child forms (D73, D131). The item form offers a Team create child only to actors who may change the field and create teams (admin, manager), with a parent handle captured from the load; the creator may create teams but not change the field, the editor the reverse, and neither gets the ref. With the handle in X-Xitekit-Parent the child loads and saves (no-store, the answer names the created team). A forged or malformed handle, the create handle on a load with key, the handle on another form and the handle after a new login session all answer the same bare 404 with no-store; a save with a forged handle is a 422 and writes nothing. Without X-Xitekit the call is 400 first; the editor, who may not create teams, gets 403 on the child before any handle check.",
+  "id": "access/child-handle",
+  "kind": "scenario",
+  "since": "1.0.0",
+  "subject": "form",
+  "title": "A parent handle works only on its child form, in its own login session, and every unusable handle gets the same answer"
+}

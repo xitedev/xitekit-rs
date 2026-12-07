@@ -1,0 +1,75 @@
+{
+  "steps": [
+    {
+      "file": {
+        "kind": "png"
+      },
+      "headers": {
+        "Access-Control-Allow-Origin": null,
+        "Cache-Control": "no-store",
+        "Content-Security-Policy": "sandbox; default-src 'none'",
+        "Content-Type": "image/png",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "id": "media-png",
+      "status": 200
+    },
+    {
+      "file": {
+        "kind": "svg-script"
+      },
+      "headers": {
+        "Access-Control-Allow-Origin": null,
+        "Cache-Control": "no-store",
+        "Content-Disposition": "attachment; filename=\"logo.svg\"",
+        "Content-Security-Policy": "sandbox; default-src 'none'",
+        "Content-Type": "image/svg+xml",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "id": "media-svg",
+      "status": 200
+    },
+    {
+      "file": {
+        "kind": "html"
+      },
+      "headers": {
+        "Access-Control-Allow-Origin": null,
+        "Cache-Control": "no-store",
+        "Content-Disposition": "attachment; filename=\"notes.html\"",
+        "Content-Security-Policy": "sandbox; default-src 'none'",
+        "Content-Type": "text/html",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "id": "media-html",
+      "status": 200
+    },
+    {
+      "file": {
+        "kind": "text"
+      },
+      "headers": {
+        "Access-Control-Allow-Origin": null,
+        "Cache-Control": "no-store",
+        "Content-Disposition": "attachment; filename=\"readme.txt\"",
+        "Content-Security-Policy": "sandbox; default-src 'none'",
+        "Content-Type": "text/plain",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "id": "media-text",
+      "status": 200
+    },
+    {
+      "id": "media-other-team",
+      "status": 404
+    },
+    {
+      "id": "media-unknown",
+      "status": 404
+    }
+  ]
+}

@@ -967,10 +967,96 @@ pub(super) async fn run(
             failed += 1;
         }
     }
-    Ok(Json(RunStarted::finished(
-        RunId::new("run-1").expect("a run id"),
-        RunProgress::new(done, reached.len() as u64, failed, true),
-    )))
+    // A run id names a channel: 128 bits or more, bound to this actor and login session.
+    let id = RunId::new(laravel::str::random(32)).expect("a run id");
+    let progress = RunProgress::new(done, reached.len() as u64, failed, true);
+    xitekit_laravel_rust::bind_run(&request, &actor.name_in_case, &id)?;
+    if matches!(adapter, Adapter::GlobalRuns | Adapter::GlobalRunChannels) {
+        GLOBAL_RUNS
+            .lock()
+            .expect("the run store")
+            .insert(id.as_str().to_owned(), progress);
+    }
+    // A finished case run fits the session; a real run is updated by a queued job and keeps
+    // its progress in the database, by table, actor and run id, never in the session.
+    request
+        .session()?
+        .put(&run_key(&table.id, &actor.name_in_case, &id), progress);
+    Ok(Json(RunStarted::finished(id, progress)))
+}
+
+/// The `GlobalRuns` and `GlobalRunChannels` bugs: runs kept by id alone, for whoever names one.
+static GLOBAL_RUNS: std::sync::Mutex<std::collections::BTreeMap<String, RunProgress>> =
+    std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+/// Where the case keeps a run's progress: by table, actor and run. The login session half
+/// of D132 is the binding ([`xitekit_laravel_rust::run_is_bound`]), checked first.
+fn run_key(table_id: &str, actor: &str, run: &RunId) -> String {
+    format!("_case_runs.{table_id}.{actor}.{}", run.as_str())
+}
+
+/// `GET {endpoint}/actions/runs/{runId}` (D132): the progress only for the actor and login
+/// session that started the run, `no-store`; any other id is the same bare `404`.
+pub(super) async fn run_poll(
+    adapter: Adapter,
+    case: &ResourceCase,
+    request: Request,
+    run: &str,
+) -> laravel::Result<Response> {
+    let actor = actor(&request, case)?;
+    let conditions = scope_of(case, actor, adapter);
+    let all = rows(case, &conditions).await?;
+    let table = declared(case, actor, adapter, &all);
+    let id = xitekit_laravel_rust::run_id(&request, &table, run)?;
+    let progress = if adapter == Adapter::GlobalRuns {
+        GLOBAL_RUNS
+            .lock()
+            .expect("the run store")
+            .get(id.as_str())
+            .copied()
+    } else if xitekit_laravel_rust::run_is_bound(&request, &actor.name_in_case, &id)? {
+        request
+            .session()?
+            .get::<RunProgress>(&run_key(&table.id, &actor.name_in_case, &id))
+    } else {
+        None
+    };
+    let Some(progress) = progress else {
+        return Err(xitekit_laravel_rust::not_found());
+    };
+    let mut response = Json(progress).into_response();
+    response.headers_mut().insert(
+        laravel::http::header::CACHE_CONTROL,
+        laravel::http::HeaderValue::from_static("no-store"),
+    );
+    Ok(response)
+}
+
+/// `private-xk.run.{run}` (D132): only for the actor and login session that started the run,
+/// and only while its progress is still there.
+pub(super) async fn run_channel(
+    adapter: Adapter,
+    case: &ResourceCase,
+    request: &Request,
+    run: &str,
+) -> laravel::Result<bool> {
+    let Ok(actor) = actor(request, case) else {
+        return Ok(false);
+    };
+    if adapter == Adapter::GlobalRunChannels {
+        return Ok(GLOBAL_RUNS.lock().expect("the run store").contains_key(run));
+    }
+    let table_id = spec(case)["id"].as_str().expect("table id");
+    xitekit_laravel_rust::authorize_run_channel(
+        request,
+        Some(&actor.name_in_case),
+        run,
+        async |id| {
+            let key = run_key(table_id, &actor.name_in_case, id);
+            Ok(request.session()?.get::<RunProgress>(&key).is_some())
+        },
+    )
+    .await
 }
 
 /// `POST {table.endpoint}/reorder`: through `reorder_request`, which answers `404` for a table
@@ -1180,4 +1266,70 @@ async fn a_bulk_run_without_the_row_policy_fails_the_case() {
 #[should_panic(expected = "readonly: run: status")]
 async fn actions_without_their_ability_fail_the_case() {
     run_resource_case(&Adapter::NoAbility, case("action-per-row-policy")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: run-poll-new-session: status")]
+async fn a_run_poll_outside_its_session_fails_the_case() {
+    run_resource_case(&Adapter::GlobalRuns, case("action-per-row-policy")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: run-channel-new-session: status")]
+async fn a_run_channel_outside_its_session_fails_the_case() {
+    run_resource_case(&Adapter::GlobalRunChannels, case("action-per-row-policy")).await;
+}
+
+/// A second sign-in on the same browser starts a new login session, also for the same actor:
+/// the earlier run's poll and channel then answer as for an unknown run (D132). The case's
+/// `restart` drops the whole cookie jar, so it cannot show this.
+#[laravel::test]
+async fn a_new_sign_in_on_the_same_cookie_loses_the_run() {
+    let case = ResourceCase::load(case("action-per-row-policy"));
+    let app = Adapter::Sound.application(&case).await;
+    let manager = &case.actors["manager"];
+    let first = Adapter::Sound.sign_in(&app, &case, manager).await.remove(0);
+    app.post("/_xk/table/items/selection")
+        .header("Accept", "application/json")
+        .header("X-Xitekit", "1")
+        .with_cookies_from(&first)
+        .json(serde_json::json!({"op": "all"}))
+        .await
+        .assert_ok();
+    let started: Value = app
+        .post("/_xk/table/items/actions/publish-selected")
+        .header("Accept", "application/json")
+        .header("X-Xitekit", "1")
+        .with_cookies_from(&first)
+        .json(serde_json::json!({"background": false, "fields": {}}))
+        .await
+        .assert_ok()
+        .json();
+    let run = started["runId"].as_str().expect("a run id").to_owned();
+    let poll = format!("/_xk/table/items/actions/runs/{run}");
+    let channel = serde_json::json!({"channel_name": format!("private-xk.run.{run}"),
+        "socket_id": "1234.5678"});
+    app.get(&poll)
+        .header("Accept", "application/json")
+        .header("X-Xitekit", "1")
+        .with_cookies_from(&first)
+        .await
+        .assert_ok();
+    let again = app
+        .post(super::SIGN_IN.replace("{actor}", &manager.name_in_case))
+        .with_cookies_from(&first)
+        .await;
+    again.assert_ok();
+    app.get(&poll)
+        .header("Accept", "application/json")
+        .header("X-Xitekit", "1")
+        .with_cookies_from(&again)
+        .await
+        .assert_status(404);
+    app.post("/broadcasting/auth")
+        .header("Accept", "application/json")
+        .with_cookies_from(&again)
+        .json(channel)
+        .await
+        .assert_status(403);
 }

@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+### Spec 0.7.0-alpha.27, SEC-2 batch 1: runs and channels (XIT-274)
+
+- Repinned to spec `0.7.0-alpha.27` (`8a0bc18`); `SPEC_VERSION` follows. D129 needs nothing
+  here (rs bundles no catalog).
+- New `ChannelAuthNoStore::at(path)`: global middleware that makes every answer of the channel
+  authorization endpoint `Cache-Control: no-store` exactly (D132; the framework sends
+  `no-store, private`), with or without a trailing `/` on the path or the request.
+- New `run_is_bound(&request, actor, &run)`: whether this actor bound the run in this login
+  session (`bind_run`); a run poll checks it before the lookup (D132). `authorize_run_channel`
+  uses the same check.
+- The demo case adapter passes the D132 steps of `access/action-per-row-policy` (run poll and
+  `private-xk.run.{runId}` only for the actor and login session that started the run, random
+  128-bit run ids bound with `bind_run`) and its new leak declarations, with a denial adapter
+  that keeps runs by id alone and one that grants the run channel to whoever names a run; a
+  second sign-in on the same cookie loses the earlier run. `access/hidden-not-saved` now sends the loaded lock, so the
+  demo save compares the lock on every update (D67).
+
 ### XIT-264 follow-up: older SEC-1 cases, form batch
 
 - New `SaveRequest::values_to_write(&form, &stored)`: the values a save writes, only fields
@@ -21,9 +38,8 @@
 - The demo case adapter passes `access/form-readonly`, `access/fill-ignores-masked`,
   `access/hidden-not-saved` and `access/page-form-errors`: modal load through `form_load`
   (stored values, masks, accepted fills, `can.save`, `model`), save through `reach_param`
-  (404), the save ability (403), the lock (409; the demo compares it only when the body sends
-  one, because `access/hidden-not-saved` saves without it; applications call
-  `SaveRequest::conflicts` on every update), the rules of every written field (422), and
+  (404), the save ability (403), the lock (409, `SaveRequest::conflicts` on every update since
+  spec alpha.27), the rules of every written field (422), and
   `values_to_write` in one `UPDATE` that also re-checks the scope and the lock; the `profile.password` page form behind `PageForm` with
   `page_form_errors`. Sensitive form fields carry `sensitive`, and `revealable` for actors
   with the reveal ability. Denial adapters: readonly field saved, field without `see`, masked

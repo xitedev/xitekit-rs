@@ -48,17 +48,66 @@
 //! ```
 
 use laravel::broadcast;
-use laravel::http::Request;
+use laravel::http::{Middleware, Next, Request, Response};
 use serde::{Deserialize, Serialize};
 use xitekit_core::{
     NOTIFICATIONS_CHANGED_EVENT, NotificationSettings, NotificationsChanged, RUN_PROGRESS_EVENT,
     RunId, RunProgress,
 };
 
+/// Global middleware for the framework's channel authorization endpoint (`POST
+/// /broadcasting/auth` by default): every answer there gets `Cache-Control: no-store` exactly
+/// (D132), where the framework sends `no-store, private`. A signed channel grant is a
+/// credential, and no cache may keep it.
+///
+/// ```no_run
+/// use laravel::prelude::*;
+///
+/// Application::configure().with_middleware(|middleware, _| {
+///     middleware.append(xitekit_laravel_rust::ChannelAuthNoStore::at("/broadcasting/auth"));
+/// });
+/// ```
+#[derive(Debug, Clone)]
+pub struct ChannelAuthNoStore {
+    path: String,
+}
+
+impl ChannelAuthNoStore {
+    /// For the channel authorization endpoint at `path`, which starts with `/`. A trailing `/`
+    /// does not matter, on `path` or on the request: the router reaches the endpoint either way.
+    #[must_use]
+    pub fn at(path: impl Into<String>) -> Self {
+        let path = path.into();
+        debug_assert!(path.starts_with('/'), "a channel auth path starts with /");
+        let trimmed = path.trim_end_matches('/');
+        Self {
+            path: if trimmed.is_empty() {
+                "/".to_owned()
+            } else {
+                trimmed.to_owned()
+            },
+        }
+    }
+}
+
+impl Middleware for ChannelAuthNoStore {
+    async fn handle(&self, request: Request, next: Next) -> laravel::Result<Response> {
+        let path = request.uri().path();
+        let here = path == self.path || path.trim_end_matches('/') == self.path;
+        let response = next.run(request).await;
+        Ok(if here {
+            crate::two_factor::no_store(response)
+        } else {
+            response
+        })
+    }
+}
+
 /// Session key of the runs this login session started, with their actor.
 const RUNS_KEY: &str = "_xk_runs";
 
-/// Most run ids a session keeps for channel authorization; the oldest go first.
+/// Most run ids a session keeps for channel authorization; the oldest go first, and their
+/// polls and channels then answer as for an unknown run.
 pub const MAX_BOUND_RUNS: usize = 32;
 
 /// Shortest run id [`bind_run`] accepts: 22 URL-safe characters carry at least 128 bits, as D82
@@ -111,6 +160,9 @@ pub fn notification_channel(
 /// [`crate::run_request`]): only this actor in this session may then subscribe to its progress
 /// channel ([`authorize_run_channel`]). Binding for another actor than the one bound before
 /// forgets the earlier runs, and so does a new sign-in ([`crate::revoke_locked_states`]).
+///
+/// The id must come from a CSPRNG (`laravel::str::random(32)` or longer): the length check
+/// cannot tell a counter or a timestamp padded to 22 characters from a random one.
 ///
 /// # Errors
 ///
@@ -177,16 +229,27 @@ where
     let (Some(signed_in), Some(run)) = (signed_in, RunId::new(run)) else {
         return Ok(false);
     };
-    let bound = request
-        .session()?
-        .get::<BoundRuns>(RUNS_KEY)
-        .is_some_and(|bound| {
-            bound.actor == signed_in && bound.runs.iter().any(|id| id == run.as_str())
-        });
-    if !bound {
+    if !run_is_bound(request, signed_in, &run)? {
         return Ok(false);
     }
     still_allowed(&run).await
+}
+
+/// Whether `actor` bound `run` in this login session ([`bind_run`]). Gate a run poll on it
+/// before looking the run up (D132): a run another actor or an earlier sign-in started then
+/// gets the same `404` as an unknown one, wherever the application keeps the progress. Runs
+/// evicted past [`MAX_BOUND_RUNS`] and runs forgotten with [`unbind_run`] are no longer bound.
+///
+/// # Errors
+///
+/// A server error when the route runs without the session.
+pub fn run_is_bound(request: &Request, actor: &str, run: &RunId) -> laravel::Result<bool> {
+    Ok(request
+        .session()?
+        .get::<BoundRuns>(RUNS_KEY)
+        .is_some_and(|bound| {
+            bound.actor == actor && bound.runs.iter().any(|id| id == run.as_str())
+        }))
 }
 
 /// Authorize a subscription to `private-xk.notifications.{channel_actor}` (D82 item 4): only

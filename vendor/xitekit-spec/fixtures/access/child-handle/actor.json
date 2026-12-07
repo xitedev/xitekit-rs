@@ -1,0 +1,69 @@
+{
+  "admin": {
+    "abilities": [
+      "items.view",
+      "items.view_any",
+      "items.update",
+      "teams.create"
+    ],
+    "attributes": {
+      "team_id": 10
+    },
+    "email": "admin@example.com",
+    "id": 1,
+    "locale": "en",
+    "name": "Admin User",
+    "roles": [
+      "admin"
+    ]
+  },
+  "creator": {
+    "abilities": [
+      "items.view",
+      "teams.create"
+    ],
+    "attributes": {
+      "team_id": 10
+    },
+    "email": "creator@example.com",
+    "id": 3,
+    "locale": "en",
+    "name": "Creator User",
+    "roles": [
+      "creator"
+    ]
+  },
+  "editor": {
+    "abilities": [
+      "items.view",
+      "items.update"
+    ],
+    "attributes": {
+      "team_id": 10
+    },
+    "email": "editor@example.com",
+    "id": 4,
+    "locale": "en",
+    "name": "Editor User",
+    "roles": [
+      "editor"
+    ]
+  },
+  "manager": {
+    "abilities": [
+      "items.view",
+      "items.update",
+      "teams.create"
+    ],
+    "attributes": {
+      "team_id": 10
+    },
+    "email": "manager@example.com",
+    "id": 2,
+    "locale": "en",
+    "name": "Manager User",
+    "roles": [
+      "manager"
+    ]
+  }
+}

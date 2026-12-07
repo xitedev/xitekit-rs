@@ -63,12 +63,74 @@
         },
         "runId": "run-1"
       },
+      "capture": {
+        "run": "/runId"
+      },
       "id": "run",
       "ignore": [
         "/runId"
       ],
       "schema": "command.schema.json#/$defs/runStarted",
       "status": 200
+    },
+    {
+      "body": {
+        "done": 1,
+        "failed": 2,
+        "finished": true,
+        "total": 3
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "run-poll",
+      "schema": "command.schema.json#/$defs/runProgress",
+      "status": 200
+    },
+    {
+      "body": {
+        "auth": "x"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "run-channel",
+      "ignore": [
+        "/auth"
+      ],
+      "status": 200
+    },
+    {
+      "id": "run-poll-unknown",
+      "status": 404
+    },
+    {
+      "id": "run-channel-unknown",
+      "status": 403
+    },
+    {
+      "id": "run-poll-new-session",
+      "status": 404
+    },
+    {
+      "id": "run-channel-new-session",
+      "status": 403
+    },
+    {
+      "id": "run-channel-other-name",
+      "status": 403
+    },
+    {
+      "id": "run-channel-presence",
+      "status": 403
+    },
+    {
+      "id": "run-channel-public",
+      "status": 403
+    },
+    {
+      "id": "run-channel-suffix",
+      "status": 403
     }
   ]
 }
