@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+### SEC-1 cases batch 3: `access/dashboard-widgets` (XIT-264)
+
+- `run_resource_case` compares the page step of a dashboard or detail case (an Inertia visit
+  naming `dashboard.schema.json` or `detail.schema.json`) on the page's `props.schema`, and a
+  lazy table widget's `table` with the table defaults written out.
+  The whole visit must also be a valid `page.schema.json` page (no other props), and in a
+  dashboard or detail case the `404`s of URLs that differ only in their last segment (an owner
+  out of reach and an unknown one) must answer the same bytes.
+- The demo case adapter (`tests_access/dashboard.rs`) builds the case dashboard on
+  `Dashboard` per actor (gated widgets and page commands absent, embedded figures inside the
+  scope, lazy stat and chart without figures), serves the lazy widgets (`404` unknown, `403`
+  without `see`, figures inside the scope; `400` first through `RequireXitekitHeader`) and the
+  owner-scoped invite form (`404` for an owner out of reach, unknown or not in its canonical
+  form, then `403`; scoped answers `no-store`; another dashboard's widget URL `404`), and passes
+  the case, with no-`see`, no-scope, ability-first and owner-telling adapters failing it.
+
 ### SEC-1 cases batch 2: table cases (XIT-264)
 
 - `run_resource_case` runs `subject: "table"` cases: a `GET` of `table.url` without headers

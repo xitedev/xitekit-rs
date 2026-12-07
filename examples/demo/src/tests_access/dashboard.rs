@@ -1,0 +1,554 @@
+//! The SEC-1 dashboard case (subject `dashboard`: `access/dashboard-widgets`): the case's
+//! `input.dashboard` on xitekit's `Dashboard`, authorized for the signed-in actor, its figures
+//! counted inside the case scope, and its lazy widgets and the owner-scoped modal form served
+//! as an application serves them: the `X-Xitekit` check first (`RequireXitekitHeader`), then
+//! the widget or owner lookup (`404`), then the `see` ability (`403`), on every load.
+
+use std::time::Duration;
+
+use laravel::db::col;
+use laravel::http::{IntoResponse, Json, Request, Response};
+
+use laravel::testing::MakesHttpRequests;
+use serde_json::Value;
+use xitekit_core::{
+    ChartData, ChartKind, ChartWidgetResponse, Column, Command, Currency, Dashboard, Decimal, Form,
+    FormRef, Money, Page, Row, StatContent, Table, TableData, TableWidgetResponse, TextFormat,
+    Widget,
+};
+use xitekit_laravel_rust::testing::cases::{
+    CaseActor, ResourceCase, ResourceCaseBackend, run_resource_case,
+};
+
+use super::{Adapter, actor, case, scope_conditions, scoped};
+
+fn no_store(mut response: Response) -> Response {
+    response.headers_mut().insert(
+        laravel::http::header::CACHE_CONTROL,
+        laravel::http::HeaderValue::from_static("no-store"),
+    );
+    response
+}
+
+fn spec(case: &ResourceCase) -> &Value {
+    &case.input["dashboard"]
+}
+
+fn can(actor: &CaseActor, ability: Option<&str>) -> bool {
+    ability.is_none_or(|ability| actor.abilities.iter().any(|held| held == ability))
+}
+
+/// The case resource's rows in the actor's scope that meet a widget's `where`. The scope is in
+/// SQL; the case's few rows are then filtered in memory, where an application puts the `where`,
+/// order and limit in the query too.
+async fn scoped_rows(
+    case: &ResourceCase,
+    actor: &CaseActor,
+    adapter: Adapter,
+    conditions_of: &Value,
+) -> laravel::Result<Vec<serde_json::Map<String, Value>>> {
+    let mut rows = Vec::new();
+    let query = scoped(
+        &case.resource.table,
+        &scope_conditions(case, actor, adapter),
+    )
+    .order_by(col(case.resource.key.as_str()).asc())
+    .into_query()
+    .select()
+    .await?;
+    for row in &query {
+        let mut values = serde_json::Map::new();
+        for column in row.column_names() {
+            let value = match row.try_get::<Option<i64>>(column) {
+                Ok(number) => number.map_or(Value::Null, Value::from),
+                Err(_) => row
+                    .try_get::<Option<String>>(column)?
+                    .map_or(Value::Null, Value::String),
+            };
+            values.insert(column.to_owned(), value);
+        }
+        let meets = conditions_of
+            .as_array()
+            .into_iter()
+            .flatten()
+            .all(|condition| {
+                let column = condition["column"].as_str().expect("where column");
+                condition["in"]
+                    .as_array()
+                    .is_some_and(|allowed| allowed.contains(&values[column]))
+            });
+        if meets {
+            rows.push(values);
+        }
+    }
+    Ok(rows)
+}
+
+/// An embedded stat's figure: `count`, or `sum` of a decimal column in one currency.
+async fn stat_value(
+    case: &ResourceCase,
+    actor: &CaseActor,
+    adapter: Adapter,
+    value: &Value,
+) -> laravel::Result<StatContent> {
+    let rows = scoped_rows(case, actor, adapter, &value["where"]).await?;
+    Ok(match value["fn"].as_str() {
+        Some("count") => StatContent::number(rows.len()),
+        Some("sum") => {
+            let column = value["column"].as_str().expect("sum column");
+            let total: Decimal = rows
+                .iter()
+                .map(|row| {
+                    row[column]
+                        .as_str()
+                        .and_then(|amount| amount.parse::<Decimal>().ok())
+                        .expect("a decimal amount")
+                })
+                .sum();
+            let currency: Currency =
+                serde_json::from_value(value["currency"].clone()).expect("a sum currency");
+            StatContent::number(Money::new(total, currency).expect("a money total"))
+        }
+        other => panic!("the adapter does not compute `{other:?}`"),
+    })
+}
+
+fn refresh(widget: &Value) -> Option<Duration> {
+    widget["refreshMs"].as_u64().map(Duration::from_millis)
+}
+
+fn lazy_chart(widget: &Value) -> Widget {
+    let kind: ChartKind = serde_json::from_value(widget["chart"].clone()).expect("a chart kind");
+    let mut built = Widget::lazy_chart(
+        widget["id"].as_str().expect("widget id"),
+        widget["title"].as_str().expect("chart title"),
+        kind,
+        widget["url"].as_str().expect("chart url"),
+    );
+    if let Some(interval) = refresh(widget) {
+        built = built.refresh_every(interval);
+    }
+    built
+}
+
+/// The recent-items table of the table widget, with its id (`tableId`, D17).
+fn widget_table(case: &ResourceCase, widget: &Value) -> Table {
+    let input = &case.input["table"];
+    let mut table = Table::new(widget["tableId"].as_str().expect("tableId"))
+        .endpoint(widget["endpoint"].as_str().expect("widget table endpoint"))
+        .title(input["title"].as_str().expect("table title"));
+    for column in input["columns"].as_array().expect("table columns") {
+        let name = column["name"].as_str().expect("column name");
+        let mut built = match column["format"].as_str() {
+            Some(format) => Column::formatted(
+                name,
+                serde_json::from_value::<TextFormat>(Value::from(format)).expect("a text format"),
+            ),
+            None => Column::text(name),
+        };
+        if let Some(title) = column["title"].as_str() {
+            built = built.title(title);
+        }
+        if column["sortable"] == true {
+            built = built.sortable();
+        }
+        table = table.column(built);
+    }
+    let sort = &input["sort"];
+    let allowed: Vec<&str> = sort["allowed"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    table = table.sort(sort["default"].as_str().expect("sort default"), allowed);
+    table.per_page(u32::try_from(input["perPage"].as_u64().expect("perPage")).expect("perPage"))
+}
+
+fn widget_spec<'c>(case: &'c ResourceCase, id: &str) -> Option<&'c Value> {
+    spec(case)["widgets"]
+        .as_array()?
+        .iter()
+        .find(|widget| widget["id"] == id)
+}
+
+/// The page command of `button` (D100), gated by its `see`.
+fn command(button: &Value, adapter: Adapter) -> Command {
+    let declared = &button["button"];
+    let key = declared["key"].as_str().expect("button key");
+    let title = declared["title"].as_str().expect("button title");
+    let built = match declared["kind"].as_str() {
+        Some("link") => Command::link(key, title, declared["href"].as_str().expect("href")),
+        Some("modal") => {
+            let modal = &declared["modal"];
+            let mut form = FormRef::new(modal["form"].as_str().expect("modal form"))
+                .endpoint(modal["endpoint"].as_str().expect("modal endpoint"));
+            if modal["keyless"] == true {
+                form = form.keyless();
+            }
+            Command::global_modal(key, title, form)
+        }
+        other => panic!("the adapter does not build `{other:?}` page commands"),
+    };
+    match button["see"].as_str().filter(|_| adapter != Adapter::NoSee) {
+        Some(see) => built.can(see),
+        None => built,
+    }
+}
+
+/// `GET {dashboard.url}`: the dashboard for the actor. Gated widgets and commands are absent
+/// for an actor without their `see`; embedded figures are counted inside the actor's scope;
+/// lazy widgets carry only their URL.
+pub(super) async fn page(
+    adapter: Adapter,
+    case: &ResourceCase,
+    request: &Request,
+) -> laravel::Result<Response> {
+    let actor = actor(request, case)?;
+    let input = spec(case);
+    let mut dashboard = Dashboard::new(input["id"].as_str().expect("dashboard id"))
+        .title(input["title"].as_str().expect("dashboard title"))
+        .grid(u8::try_from(input["grid"]["cols"].as_u64().expect("grid cols")).expect("cols"));
+    for button in input["buttons"].as_array().into_iter().flatten() {
+        dashboard = dashboard.button(command(button, adapter));
+    }
+    for widget in input["widgets"].as_array().expect("widgets") {
+        let id = widget["id"].as_str().expect("widget id");
+        let mut built = match (widget["type"].as_str(), widget.get("url")) {
+            (Some("stat"), None) => {
+                // An embedded figure is computed only for an actor who may see it.
+                if !can(actor, widget["see"].as_str()) && adapter != Adapter::NoSee {
+                    continue;
+                }
+                Widget::stat_content(
+                    id,
+                    widget["label"].as_str().expect("stat label"),
+                    stat_value(case, actor, adapter, &widget["value"]).await?,
+                )
+            }
+            (Some("stat"), Some(url)) => {
+                let mut built = Widget::lazy_stat(
+                    id,
+                    widget["label"].as_str().expect("stat label"),
+                    url.as_str().expect("stat url"),
+                );
+                if let Some(interval) = refresh(widget) {
+                    built = built.refresh_every(interval);
+                }
+                built
+            }
+            (Some("chart"), Some(_)) => lazy_chart(widget),
+            (Some("table"), Some(url)) => Widget::lazy_table(id, url.as_str().expect("url"))
+                .title(widget["title"].as_str().expect("table title")),
+            other => panic!("the adapter does not build `{other:?}` widgets"),
+        };
+        if let Some(span) = widget["span"].as_u64() {
+            built = built.span(u8::try_from(span).expect("span"));
+        }
+        if let Some(see) = widget["see"].as_str().filter(|_| adapter != Adapter::NoSee) {
+            built = built.can(see);
+        }
+        dashboard = dashboard.widget(built);
+    }
+    let dashboard = dashboard.authorize(actor.abilities.as_slice());
+    Ok(xitekit_laravel_rust::render(Page::dashboard(dashboard)).into_response())
+}
+
+/// `GET /_xk/dashboard/{dashboard}/widgets/{id}`: a lazy widget's figures. An unknown widget
+/// is `404`, a widget the actor may not see `403` (a URL on the wire is not a grant), then the
+/// figures inside the actor's scope.
+pub(super) async fn widget(
+    adapter: Adapter,
+    case: &ResourceCase,
+    request: Request,
+    page: &str,
+    id: &str,
+) -> laravel::Result<Response> {
+    let actor = actor(&request, case)?;
+    // A widget belongs to its own dashboard: another dashboard's URL never reaches it (nor its
+    // gate).
+    if spec(case)["id"] != page {
+        return Err(xitekit_laravel_rust::not_found());
+    }
+    let Some(widget) = widget_spec(case, id).filter(|widget| widget.get("url").is_some()) else {
+        return Err(xitekit_laravel_rust::not_found());
+    };
+    if !can(actor, widget["see"].as_str()) && adapter != Adapter::NoSee {
+        return Err(laravel::abort_with(403, "Forbidden"));
+    }
+    match widget["type"].as_str() {
+        Some("stat") => {
+            let figure = stat_value(case, actor, adapter, &widget["value"]).await?;
+            xitekit_laravel_rust::stat_answer(&figure, refresh(widget).unwrap_or_default())
+        }
+        Some("chart") => {
+            let group = &widget["groupBy"];
+            let column = group["column"].as_str().expect("groupBy column");
+            let rows = scoped_rows(case, actor, adapter, &Value::Null).await?;
+            let labels: Vec<&str> = group["values"]
+                .as_array()
+                .expect("groupBy values")
+                .iter()
+                .filter_map(Value::as_str)
+                .collect();
+            let values: Vec<usize> = labels
+                .iter()
+                .map(|label| rows.iter().filter(|row| row[column] == *label).count())
+                .collect();
+            let series = &widget["series"];
+            let data = ChartData::categories(labels.clone()).values(
+                series["key"].as_str().expect("series key"),
+                series["label"].as_str().expect("series label"),
+                values,
+            );
+            let answer = ChartWidgetResponse::for_widget(&lazy_chart(widget), data);
+            xitekit_laravel_rust::chart_answer(&answer, refresh(widget).unwrap_or_default())
+        }
+        Some("table") => {
+            let table = widget_table(case, widget);
+            // The widget enables no features: every table parameter is ignored as `disabled`.
+            let query = xitekit_laravel_rust::table_widget_query(&request, &table, None)?;
+            // The case's widget sorts by `-id` only: newest key first.
+            let mut rows = scoped_rows(case, actor, adapter, &Value::Null).await?;
+            assert_eq!(
+                table.sort.as_ref().and_then(|sort| sort.default.as_deref()),
+                Some("-id")
+            );
+            rows.reverse();
+            let total = rows.len() as u64;
+            let built: Vec<Row> = rows
+                .iter()
+                .take(usize::try_from(query.per_page).unwrap_or(usize::MAX))
+                .map(|row| {
+                    let key = row[case.resource.key.as_str()]
+                        .as_i64()
+                        .expect("an integer key");
+                    Row::new(key).cell("id", xitekit_core::Cell::new(key)).cell(
+                        "name",
+                        xitekit_core::Cell::new(row["name"].as_str().expect("a name")),
+                    )
+                })
+                .collect();
+            // Rows of the actor's scope: never stored (docs/dashboard.md).
+            Ok(no_store(
+                Json(TableWidgetResponse::new(
+                    table,
+                    TableData::new(built, query.meta(total)),
+                ))
+                .into_response(),
+            ))
+        }
+        other => panic!("the adapter does not answer `{other:?}` widgets"),
+    }
+}
+
+/// `GET /_xk/form/{form}/{owner}`: the owner-scoped modal form of a page command (D95, D100).
+/// An owner the actor cannot reach is `404` (also an unknown one) before the command's `see`
+/// (`403`); then the form, its endpoint naming that owner.
+pub(super) async fn owner_form(
+    adapter: Adapter,
+    case: &ResourceCase,
+    request: &Request,
+    form: &str,
+    owner: &str,
+) -> laravel::Result<Response> {
+    let actor = actor(request, case)?;
+    let Some(button) = spec(case)["buttons"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|button| button["form"]["id"] == form && button.get("owner").is_some())
+    else {
+        return Err(xitekit_laravel_rust::not_found());
+    };
+    let may = can(actor, button["see"].as_str()) || adapter == Adapter::NoSee;
+    if adapter == Adapter::AbilityFirst && !may {
+        return Err(laravel::abort_with(403, "Forbidden"));
+    }
+    let declared = &button["owner"];
+    // Only the canonical form of an id names it (`010` and `+10` are not team 10).
+    let known = owner
+        .parse::<i64>()
+        .ok()
+        .filter(|id| id.to_string() == owner)
+        .filter(|id| {
+            declared["ids"]
+                .as_array()
+                .is_some_and(|ids| ids.contains(&Value::from(*id)))
+        });
+    let Some(owner) = known else {
+        return Err(xitekit_laravel_rust::not_found());
+    };
+    // An owner out of reach answers exactly like an unknown one.
+    if !reaches(case, actor, adapter, declared, owner) {
+        if adapter == Adapter::TellsOwners {
+            return Err(laravel::abort_with(404, "Not your team."));
+        }
+        return Err(xitekit_laravel_rust::not_found());
+    }
+    if !may {
+        return Err(laravel::abort_with(403, "Forbidden"));
+    }
+    let mut form: Form = serde_json::from_value(button["form"].clone()).expect("the case form");
+    let base = form
+        .endpoint
+        .rsplit_once('/')
+        .map(|(base, _)| base.to_owned())
+        .expect("an owner endpoint");
+    form.endpoint = format!("{base}/{owner}");
+    Ok(no_store(Json(form).into_response()))
+}
+
+/// Whether the actor reaches `owner`: the case scope's bypass ability, or the actor's own owner
+/// attribute.
+fn reaches(
+    case: &ResourceCase,
+    actor: &CaseActor,
+    adapter: Adapter,
+    declared: &Value,
+    owner: i64,
+) -> bool {
+    let scope = case
+        .scope
+        .as_ref()
+        .expect("an owner-scoped form needs a case scope");
+    if adapter == Adapter::NoScope || can_bypass(scope, actor) {
+        return true;
+    }
+    let attribute = declared["actor"].as_str().expect("owner actor attribute");
+    actor.attribute(attribute).and_then(Value::as_i64) == Some(owner)
+}
+
+fn can_bypass(scope: &xitekit_laravel_rust::testing::cases::CaseScope, actor: &CaseActor) -> bool {
+    scope
+        .bypass
+        .as_deref()
+        .is_some_and(|bypass| can(actor, Some(bypass)))
+}
+
+#[laravel::test]
+async fn dashboard_widgets_d100() {
+    run_resource_case(&Adapter::Sound, case("dashboard-widgets")).await;
+}
+
+/// A future's panic as a value, so one failing run can be checked for several problems.
+struct CatchUnwind<F>(std::pin::Pin<Box<F>>);
+
+impl<F: Future> Future for CatchUnwind<F> {
+    type Output = Result<F::Output, Box<dyn std::any::Any + Send>>;
+
+    fn poll(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Self::Output> {
+        let inner = self.0.as_mut();
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| inner.poll(cx))) {
+            Ok(std::task::Poll::Ready(output)) => std::task::Poll::Ready(Ok(output)),
+            Ok(std::task::Poll::Pending) => std::task::Poll::Pending,
+            Err(panic) => std::task::Poll::Ready(Err(panic)),
+        }
+    }
+}
+
+/// Run the case with `adapter` and require every `expected` problem in its failure.
+async fn fails_with(adapter: Adapter, expected: &[&str]) {
+    let failure = CatchUnwind(Box::pin(run_resource_case(
+        &adapter,
+        case("dashboard-widgets"),
+    )))
+    .await
+    .expect_err("the case must fail");
+    let message = failure
+        .downcast_ref::<String>()
+        .cloned()
+        .unwrap_or_default();
+    for problem in expected {
+        assert!(
+            message.contains(problem),
+            "`{problem}` missing from:\n{message}"
+        );
+    }
+}
+
+#[laravel::test]
+async fn dashboard_parts_without_their_see_fail_the_case() {
+    fails_with(
+        Adapter::NoSee,
+        &[
+            "readonly: page: body",
+            "readonly: widget: status 200",
+            "readonly: chart: status 200",
+            "readonly: invite-form: status 200",
+        ],
+    )
+    .await;
+}
+
+#[laravel::test]
+async fn dashboard_figures_outside_the_scope_fail_the_case() {
+    fails_with(
+        Adapter::NoScope,
+        &[
+            "manager: page: body",
+            "manager: widget: body",
+            "manager: stat: body",
+            "manager: chart: body",
+            "manager: invite-form-other-team: status 200",
+        ],
+    )
+    .await;
+}
+
+#[laravel::test]
+async fn an_owner_form_checking_the_ability_first_fails_the_case() {
+    fails_with(
+        Adapter::AbilityFirst,
+        &["readonly: invite-form-other-team: status 403"],
+    )
+    .await;
+}
+
+#[laravel::test]
+async fn an_owner_out_of_reach_unlike_an_unknown_one_fails_the_case() {
+    fails_with(
+        Adapter::TellsOwners,
+        &[
+            "invite-form-unknown-team: answers",
+            "out of reach must answer like unknown",
+        ],
+    )
+    .await;
+}
+
+/// Only the canonical form of an owner id names it, and every other form answers like an
+/// unknown owner; another dashboard's widget URL is not found.
+#[laravel::test]
+async fn owner_ids_and_widget_urls_are_exact() {
+    let case = ResourceCase::load(case("dashboard-widgets"));
+    let app = Adapter::Sound.application(&case).await;
+    let manager = Adapter::Sound
+        .sign_in(&app, &case, &case.actors["manager"])
+        .await
+        .remove(0);
+    let get = async |url: &str| {
+        app.get(url)
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .with_cookies_from(&manager)
+            .await
+    };
+    get("/_xk/form/admin.invitations.form/10").await.assert_ok();
+    let unknown = get("/_xk/form/admin.invitations.form/99").await;
+    unknown.assert_status(404);
+    for owner in ["010", "+10", "10.0", "-0", "%2010"] {
+        let answer = get(&format!("/_xk/form/admin.invitations.form/{owner}")).await;
+        answer.assert_status(404);
+        assert_eq!(answer.text(), unknown.text(), "{owner}");
+    }
+    get("/_xk/dashboard/admin.dashboard/widgets/open-items")
+        .await
+        .assert_ok();
+    get("/_xk/dashboard/other.dashboard/widgets/open-items")
+        .await
+        .assert_status(404);
+}

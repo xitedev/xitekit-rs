@@ -1792,7 +1792,9 @@ through `TwoFactorStore::enable`.
   table case a `GET` of `table.url` without headers is the plain-JSON data call, and when the
   case has `expected.<actor>.schema.json`, each actor's Inertia visit of that page (before the
   steps, leak-scanned) must carry it as `props.schema` (table defaults written out); the demo's `tests_access/table.rs` passes `access/scoping`,
-  `access/masked-sort-blocked` and `access/relation-counts`. The
+  `access/masked-sort-blocked` and `access/relation-counts`. The page step of a dashboard or
+  detail case is compared on `props.schema`; `tests_access/dashboard.rs` passes
+  `access/dashboard-widgets`. The
   application implements `testing::cases::ResourceCaseBackend`: `application` (a fresh
   database holding `seed.sql`, the case's form, table or page built on its own xitekit
   builders and served inside `input.json` `scope`), `sign_in` (a session that answers as the

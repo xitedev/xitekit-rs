@@ -26,6 +26,7 @@ use xitekit_laravel_rust::testing::cases::{
 
 use crate::tests::support;
 
+mod dashboard;
 mod table;
 
 const ACTOR_KEY: &str = "_case_actor";
@@ -47,7 +48,8 @@ enum Adapter {
     /// The table applies a sent `filter[..]` of a masked column to the raw values (its meta
     /// still reports it ignored).
     FiltersMasked,
-    /// Live validation checks the save ability before it reaches the record.
+    /// Live validation and the owner form check the ability before they reach the record or
+    /// owner.
     AbilityFirst,
     /// Fields are editable without their `update` ability.
     NoUpdate,
@@ -73,7 +75,8 @@ enum Adapter {
     ZeroBadge,
     /// The inbox or palette answer may be stored.
     Cacheable,
-    /// Another actor's id answers a different `404` from an unknown one.
+    /// Another actor's id (or an owner out of reach) answers a different `404` from an unknown
+    /// one.
     TellsOwners,
     /// The palette passes the term to `LIKE` unescaped.
     Wildcards,
@@ -881,6 +884,7 @@ impl ResourceCaseBackend for Adapter {
             .with_middleware(|middleware, _| {
                 middleware.append(xitekit_laravel_rust::RequireXitekitHeader::under("/_xk/"));
                 middleware.web(|web| {
+                    web.append(xitekit_laravel_rust::DropHeadProp::default());
                     web.append(laravel::inertia::middleware(CasePages));
                 });
             })
@@ -923,6 +927,47 @@ impl ResourceCaseBackend for Adapter {
                         route.get("/_xk/palette", move |request: Request| {
                             let case = Arc::clone(&searching);
                             async move { palette(adapter, &case, &request).await }
+                        });
+                    }
+                    if let Some(page) = case.input.get("dashboard") {
+                        let showing = Arc::clone(&case);
+                        route.get(
+                            page["url"]
+                                .as_str()
+                                .expect("dashboard url")
+                                .to_owned()
+                                .leak(),
+                            move |request: Request| {
+                                let case = Arc::clone(&showing);
+                                async move { dashboard::page(adapter, &case, &request).await }
+                            },
+                        );
+                        let loading = Arc::clone(&case);
+                        route.get(
+                            "/_xk/dashboard/{dashboard}/widgets/{id}",
+                            move |Params((page, id)): Params<(String, String)>,
+                                  request: Request| {
+                                let case = Arc::clone(&loading);
+                                async move {
+                                    dashboard::widget(adapter, &case, request, &page, &id).await
+                                }
+                            },
+                        );
+                        let forms = Arc::clone(&case);
+                        route.get(
+                            "/_xk/form/{form}/{owner}",
+                            move |Params((form, owner)): Params<(String, String)>,
+                                  request: Request| {
+                                let case = Arc::clone(&forms);
+                                async move {
+                                    dashboard::owner_form(adapter, &case, &request, &form, &owner)
+                                        .await
+                                }
+                            },
+                        );
+                        // A form load without an owner, or of an undeclared form: no such form.
+                        route.get("/_xk/form/{form}", async || -> laravel::Result<()> {
+                            Err(xitekit_laravel_rust::not_found())
                         });
                     }
                     if let Some(table) = case.input.get("table") {

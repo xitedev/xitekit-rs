@@ -70,8 +70,15 @@
 //! request and the expected steps, a key the runner does not support) panic. Every credential of the actor, the TOTP secret, its recovery codes and
 //! every submitted secret value are leak values of every step; the case's `leaks` add their
 //! values on their `steps`. Leak values are matched as text (also decoded from JSON, HTML and
-//! percent encoding); the spec linter's extra digits-only match of reformatted numbers is not
-//! ported yet.
+//! percent encoding), and a value of 7 or more digits also by any 7 consecutive of its digits
+//! inside one JSON string; the `ignored` list of any `meta` is not scanned (it echoes the
+//! client's input). A table case's `GET` of `table.url` without `headers` is the plain-JSON data
+//! call, and each actor's Inertia visit of that page must carry `expected.<actor>.schema.json`
+//! as `props.schema`; the page step of a dashboard or detail case is compared on `props.schema`.
+//! Table schemas (the table page's, a lazy table widget's `table`) are compared with absent
+//! `actions`, `buttons` lists and `filters` read as empty and absent `selectable` and column
+//! `sortable` / `filterable` / `searchable` as `false`: the schemas give these no default, the
+//! expected files write them out, and the builders leave them out, which means the same.
 //!
 //! The D126 steps work in both runners: `vars` and `{{name}}` placeholders (one pass per
 //! actor; percent-encoded in a URL; a whole-URL placeholder must be a page link outside
@@ -883,10 +890,25 @@ fn check_step(
         problems.extend(bare_body_problem(id, status, &response.text()));
         return problems;
     }
-    let Ok(actual) = serde_json::from_str::<Value>(&response.text()) else {
+    let Ok(mut actual) = serde_json::from_str::<Value>(&response.text()) else {
         problems.push(format!("{id}: the answer is not JSON"));
         return problems;
     };
+    // The page step of a dashboard or detail case is an Inertia visit compared on the page
+    // payload, `props.schema` (D16; `docs/fixtures.md`).
+    if matches!(schema, Some("dashboard.schema.json" | "detail.schema.json")) && is_page_visit(step)
+    {
+        if actual["component"] != "Xitekit" {
+            problems.push(format!("{id}: not a xitekit page"));
+            return problems;
+        }
+        // The whole visit too: `props` holds nothing else a page may not carry (no figures of
+        // lazy widgets or gated parts beside `schema`).
+        if let Err(error) = backend.validate("page.schema.json", &actual) {
+            problems.push(format!("{id}: not valid against page.schema.json: {error}"));
+        }
+        actual = actual["props"]["schema"].take();
+    }
     if let Some(schema) = schema {
         if schema == "page.schema.json" && actual["component"] != "Xitekit" {
             problems.push(format!("{id}: not a xitekit page"));
@@ -915,6 +937,16 @@ fn check_step(
         );
     }
     problems
+}
+
+/// Whether `step` is sent as an Inertia visit of a page: a `GET` outside `/_xk/` without its
+/// own headers ([`build`]).
+fn is_page_visit(step: &Value) -> bool {
+    step["method"].as_str().unwrap_or("GET") == "GET"
+        && step.get("headers").is_none()
+        && step["url"]
+            .as_str()
+            .is_some_and(|url| !url.starts_with("/_xk/"))
 }
 
 /// Whether a `422` must carry no top-level `message`: a live validation step, a `POST` to a
@@ -959,6 +991,15 @@ fn body_problems(
             problems.push(format!("{pointer} is missing"));
         }
         remove_pointer(&mut body, pointer);
+    }
+    // A table, alone or in a lazy table widget's answer, is compared with its defaults
+    // written out, as the expected files write them.
+    if schema == Some("dashboard.schema.json#/$defs/tableWidgetResponse") {
+        for value in [&mut actual, &mut body] {
+            if let Some(table) = value.get_mut("table") {
+                table_defaults(table);
+            }
+        }
     }
     // Laravel's 422 also carries `message` (the first error), which
     // `validation-error.schema.json` allows; it is not compared when the case has none.
@@ -2038,6 +2079,9 @@ impl Replay<'_> {
         let mut last_at = 0;
         // D104 security note: every refused inbox read answers the same bytes.
         let mut refused_reads: Vec<(String, RefusedRead)> = Vec::new();
+        // D95, D99: in a dashboard or detail case, the `404`s of URLs that differ only in their
+        // last segment (an owner, a record) answer the same bytes: out of reach is unknown.
+        let mut not_found: BTreeMap<String, Vec<(String, RefusedRead)>> = BTreeMap::new();
         // D106: each step's answer, for the unknown-account twins that repeat it.
         let mut answers: BTreeMap<String, Answer> = BTreeMap::new();
         let mut previous: Option<&Value> = None;
@@ -2148,6 +2192,22 @@ impl Replay<'_> {
                     ),
                 ));
             }
+            if matches!(self.case["subject"].as_str(), Some("dashboard" | "detail"))
+                && expected["status"] == 404
+                && let Some((path, _)) = step["url"]
+                    .as_str()
+                    .and_then(|url| url.split(['?', '#']).next())
+                    .and_then(|path| path.rsplit_once('/'))
+            {
+                not_found.entry(path.to_owned()).or_default().push((
+                    id.to_owned(),
+                    (
+                        response.status().as_u16(),
+                        response.header("content-type").map(str::to_owned),
+                        response.text(),
+                    ),
+                ));
+            }
             let mut needles: Vec<&str> = always.iter().map(String::as_str).collect();
             needles.extend(leaks_now.iter().map(String::as_str));
             for (steps, values) in &leaks {
@@ -2163,6 +2223,17 @@ impl Replay<'_> {
                     .into_iter()
                     .map(|message| format!("{id}: leak: {message}")),
             );
+        }
+        for answers in not_found.values() {
+            let (first, answer) = &answers[0];
+            for (id, other) in &answers[1..] {
+                if other != answer {
+                    problems.push(format!(
+                        "{id}: answers {other:?}, unlike {first} ({answer:?}): out of reach \
+                         must answer like unknown"
+                    ));
+                }
+            }
         }
         if let Some((first, answer)) = refused_reads.first() {
             for (id, other) in &refused_reads[1..] {
@@ -2744,8 +2815,8 @@ fn rows_problems(
 #[cfg(test)]
 mod tests {
     use super::{
-        Placeholders, captured_value, digit_leak, multipart_body, strip_ignored, synthetic_file,
-        table_defaults,
+        Placeholders, body_problems, captured_value, digit_leak, is_page_visit, multipart_body,
+        strip_ignored, synthetic_file, table_defaults,
     };
     use serde_json::{Value, json};
 
@@ -3416,5 +3487,40 @@ mod tests {
         );
         // Digits split over two strings are not one run.
         assert_eq!(digit_leak(&json!(["+1 202 5", "55 0143"]), &needles), None);
+    }
+
+    #[test]
+    fn only_page_gets_without_headers_are_page_visits() {
+        assert!(is_page_visit(
+            &json!({"method": "GET", "url": "/dashboard"})
+        ));
+        assert!(is_page_visit(&json!({"url": "/items/1"})));
+        assert!(!is_page_visit(
+            &json!({"method": "GET", "url": "/dashboard", "headers": {"X-Xitekit": "1"}})
+        ));
+        assert!(!is_page_visit(
+            &json!({"method": "GET", "url": "/_xk/dashboard/x/widgets/y"})
+        ));
+        assert!(!is_page_visit(
+            &json!({"method": "POST", "url": "/dashboard"})
+        ));
+    }
+
+    #[test]
+    fn a_table_widget_answer_reads_absent_table_lists_as_empty_and_nothing_else() {
+        let schema = Some("dashboard.schema.json#/$defs/tableWidgetResponse");
+        let expected = json!({"table": {"id": "t", "actions": [], "filters": [],
+            "selectable": false, "buttons": {"global": [], "row": []}, "columns": []},
+            "data": {"rows": []}});
+        let sent = json!({"table": {"id": "t", "columns": []}, "data": {"rows": []}});
+        assert!(body_problems(schema, &expected, &sent, &[], false).is_empty());
+        let selectable = json!({"table": {"id": "t", "columns": [], "selectable": true},
+            "data": {"rows": []}});
+        assert_eq!(
+            body_problems(schema, &expected, &selectable, &[], false).len(),
+            1
+        );
+        // Other answers are compared as sent.
+        assert_eq!(body_problems(None, &expected, &sent, &[], false).len(), 1);
     }
 }
