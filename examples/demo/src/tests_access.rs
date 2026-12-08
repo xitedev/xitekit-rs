@@ -50,6 +50,10 @@ enum Adapter {
     Unmasked,
     /// A masked table column is revealable for every actor, `reveal` or not.
     RevealsToAll,
+    /// A reveal answers its value without writing the audit entry.
+    NoAudit,
+    /// A throttled page form counts a submit only after its input passed validation.
+    ThrottlesLate,
     /// The table applies a sent `filter[..]` of a masked column to the raw values (its meta
     /// still reports it ignored).
     FiltersMasked,
@@ -982,6 +986,24 @@ fn cacheable(mut response: Response) -> Response {
     response
 }
 
+/// The demo's audit log of the cases: one JSON entry per row, in the order written.
+const AUDIT_LOG: &str = "xk_case_audit";
+
+async fn write_audit(entry: &xitekit_core::AuditEntry) -> laravel::Result<()> {
+    let seq = db::table(AUDIT_LOG).count().await?;
+    db::table(AUDIT_LOG)
+        .insert(
+            Values::new()
+                .set("seq", i64::try_from(seq).expect("a count") + 1)
+                .set(
+                    "entry",
+                    serde_json::to_string(entry).expect("an audit entry"),
+                ),
+        )
+        .await?;
+    Ok(())
+}
+
 fn now() -> String {
     laravel::now()
         .timestamp()
@@ -1339,6 +1361,15 @@ impl ResourceCaseBackend for Adapter {
                                 async move { table::run_poll(adapter, &case, request, &run).await }
                             },
                         );
+                        let revealing = Arc::clone(&case);
+                        route.post(
+                            format!("{}/reveal", table["endpoint"].as_str().expect("endpoint"))
+                                .leak(),
+                            move |request: Request| {
+                                let case = Arc::clone(&revealing);
+                                async move { table::reveal(adapter, &case, request).await }
+                            },
+                        );
                         let reordering = Arc::clone(&case);
                         route.post(
                             format!("{}/reorder", table["endpoint"].as_str().expect("endpoint"))
@@ -1413,8 +1444,13 @@ impl ResourceCaseBackend for Adapter {
                             });
                             let submitting = Arc::clone(&case);
                             let endpoint: &'static str = form.endpoint.clone().leak();
+                            let mut page_form = xitekit_laravel_rust::PageForm::new(url);
+                            if let Some(key) = form.rest.get("throttle").and_then(|throttle| throttle["key"].as_str()) {
+                                page_form = page_form
+                                    .on_throttle(key, xitekit_laravel_rust::throttle_message);
+                            }
                             route
-                                .middleware(xitekit_laravel_rust::PageForm::new(url))
+                                .middleware(page_form)
                                 .group(move |route| {
                                     let submitting = Arc::clone(&submitting);
                                     route.post(endpoint, move |request: Request| {
@@ -1459,6 +1495,17 @@ impl ResourceCaseBackend for Adapter {
         })
         .await
         .expect("the case seed");
+        app.scope(async || {
+            db::default_connection()?
+                .query(db::sqlx::AssertSqlSafe(format!(
+                    "CREATE TABLE {AUDIT_LOG} (seq INTEGER NOT NULL, entry TEXT NOT NULL)"
+                )))
+                .unprepared()
+                .await
+                .map(|_| ())
+        })
+        .await
+        .expect("the audit log");
         app
     }
 
@@ -1484,6 +1531,24 @@ impl ResourceCaseBackend for Adapter {
         } else {
             Err(errors.join("; "))
         }
+    }
+
+    async fn audit_entries(&self, app: &Application) -> Vec<Value> {
+        app.scope(async || {
+            db::table(AUDIT_LOG)
+                .order_by(col("seq").asc())
+                .into_query()
+                .select()
+                .await?
+                .iter()
+                .map(|row| {
+                    let entry: String = row.try_get("entry")?;
+                    Ok(serde_json::from_str(&entry).expect("an audit entry"))
+                })
+                .collect::<laravel::Result<Vec<Value>>>()
+        })
+        .await
+        .expect("the audit log")
     }
 
     async fn table_rows(&self, app: &Application, table: &str, columns: &[String]) -> Vec<Value> {
@@ -2069,4 +2134,134 @@ impl ResourceCaseBackend for SignsInOnce {
 async fn a_restart_drops_the_session_and_needs_a_new_sign_in() {
     let case = d126_case(d126_steps);
     run_resource_case(&SignsInOnce(std::cell::RefCell::default()), case.path()).await;
+}
+
+#[laravel::test]
+async fn locked_selection_d66() {
+    run_resource_case(&Adapter::Sound, case("locked-selection")).await;
+}
+
+#[laravel::test]
+async fn reveal_audit() {
+    run_resource_case(&Adapter::Sound, case("reveal-audit")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "effects: the audit log holds []")]
+async fn a_reveal_without_its_audit_entry_fails_the_case() {
+    run_resource_case(&Adapter::NoAudit, case("reveal-audit")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "member: after-throttled: /props/errors/current_password is missing")]
+async fn a_throttle_counted_after_validation_fails_the_case() {
+    run_resource_case(&Adapter::ThrottlesLate, case("rate-limited-submit")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: order-forged")]
+async fn a_page_table_reorder_outside_the_scope_fails_the_case() {
+    run_resource_case(&Adapter::NoScope, case("reorder-policy")).await;
+}
+
+#[laravel::test]
+async fn reorder_policy_d34() {
+    run_resource_case(&Adapter::Sound, case("reorder-policy")).await;
+}
+
+#[laravel::test]
+async fn reorder_invalid_d52() {
+    run_resource_case(&Adapter::Sound, case("reorder-invalid")).await;
+}
+
+#[laravel::test]
+async fn rate_limited_submit_d47() {
+    run_resource_case(&Adapter::Sound, case("rate-limited-submit")).await;
+}
+
+/// D139: the demo claims it runs the cases, so a sound backend runs every case under
+/// `fixtures/access` through the runner, every actor included; a case the spec adds fails here
+/// until a test runs it. It searches the sources, so keep each sound run a plain passing test.
+#[test]
+fn every_access_case_runs_d139() {
+    let sources = [
+        include_str!("tests_access.rs"),
+        include_str!("tests_access/table.rs"),
+        include_str!("tests_access/form.rs"),
+        include_str!("tests_access/dashboard.rs"),
+        include_str!("tests_access/detail.rs"),
+        include_str!("tests_access/media.rs"),
+        include_str!("tests_cases.rs"),
+    ];
+    let mut missing = Vec::new();
+    for entry in std::fs::read_dir(support::spec_dir().join("fixtures/access")).unwrap() {
+        let name = entry.unwrap().file_name().to_string_lossy().into_owned();
+        let runs = [
+            format!("run_resource_case(&Adapter::Sound, case(\"{name}\"))"),
+            format!("run_auth_case(&Demo, case(\"{name}\"))"),
+        ];
+        if !sources
+            .iter()
+            .any(|source| runs.iter().any(|run| source.contains(run.as_str())))
+        {
+            missing.push(name);
+        }
+    }
+    assert!(missing.is_empty(), "cases no sound test runs: {missing:?}");
+}
+
+/// D139: the schemas the runner validates every case file with are closed, so the spec's
+/// `unknown-*` negative controls are refused and its valid case files accepted.
+#[test]
+fn the_runner_refuses_invalid_case_files_d139() {
+    let fixtures = support::spec_dir().join("fixtures");
+    let mut checked_unknown = 0;
+    for kind in [
+        "case",
+        "case-input",
+        "case-actors",
+        "case-request",
+        "case-protocol",
+    ] {
+        let schema = format!("{kind}.schema.json");
+        for (folder, valid) in [("valid", true), ("invalid", false)] {
+            let Ok(files) = std::fs::read_dir(fixtures.join(kind).join(folder)) else {
+                continue;
+            };
+            for file in files {
+                let path = file.unwrap().path();
+                let value = support::read_json(&path);
+                let answer = ResourceCaseBackend::validate(&Adapter::Sound, &schema, &value);
+                let unknown = path
+                    .file_name()
+                    .is_some_and(|name| name.to_string_lossy().starts_with("unknown-"));
+                // Other invalid files break rules beyond the schema, which `check:cases` gates.
+                if valid || unknown {
+                    assert_eq!(answer.is_ok(), valid, "{}: {answer:?}", path.display());
+                }
+                checked_unknown += usize::from(unknown);
+            }
+        }
+    }
+    assert!(
+        checked_unknown >= 5,
+        "the unknown-* controls were not found"
+    );
+}
+
+/// D139: a case file with a key the DSL does not define fails the case before any request,
+/// instead of running with the key ignored.
+#[laravel::test]
+#[should_panic(expected = "input.json is not valid against case-input.schema.json")]
+async fn a_case_file_with_an_unknown_key_fails_d139() {
+    let copy = tempfile::TempDir::new().unwrap();
+    let source = case("scoping");
+    for entry in std::fs::read_dir(&source).unwrap() {
+        let path = entry.unwrap().path();
+        std::fs::copy(&path, copy.path().join(path.file_name().unwrap())).unwrap();
+    }
+    let mut input = support::read_json(&source.join("input.json"));
+    input["table"]["unknownOption"] = Value::Bool(true);
+    std::fs::write(copy.path().join("input.json"), input.to_string()).unwrap();
+    run_resource_case(&Adapter::Sound, copy.path()).await;
 }

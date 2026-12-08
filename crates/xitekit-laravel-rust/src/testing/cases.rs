@@ -42,6 +42,14 @@
 //! # }
 //! ```
 //!
+//! Before anything runs (D139, the runner profile of `docs/case-dsl.md`), each case file is
+//! validated against its schema through the backend's `validate` (`case.json`, `input.json`,
+//! `actor.json`, `request.json`, each `expected.<actor>.protocol.json`): the case objects are
+//! closed, so an unknown key fails the case instead of being ignored; the backend's `validate`
+//! must refuse an unknown key against each case schema, or every case fails. An expected file
+//! for an actor `case.json` does not list fails too. A failed check or replay names the case,
+//! its `since` and [`SPEC_VERSION`](xitekit_core::SPEC_VERSION), then each actor and step.
+//!
 //! What the runner does (D91, `docs/fixtures.md`): the server clock stands at `clock` and moves
 //! to `clock + at` on a step with `at`; `restart: true` drops every cookie without `Expires` or
 //! `Max-Age` first (so the backend must set `SESSION_EXPIRE_ON_CLOSE=true`); a step under `/_xk/`
@@ -1669,12 +1677,17 @@ fn body_problems(
 ///
 /// When an answer differs, a leak value comes back, or the case files are broken.
 pub async fn run_auth_case(backend: &impl CaseBackend, dir: impl AsRef<Path>) {
+    assert_case_files(&AuthChecks(backend), dir.as_ref());
     let case = AuthCase::load(dir);
     let mut problems = Vec::new();
     for actor in case.case_actors() {
         problems.extend(run_actor(backend, &case, actor).await);
     }
-    assert!(problems.is_empty(), "{}:\n{}", case.id, problems.join("\n"));
+    assert!(
+        problems.is_empty(),
+        "{}",
+        report(&case.id, &case.case, &problems)
+    );
 }
 
 /// Answer checks a backend provides: schema validation and its own origin.
@@ -1705,6 +1718,146 @@ impl<B: ResourceCaseBackend> Checks for ResourceChecks<'_, B> {
     fn origin(&self) -> Option<&str> {
         self.0.origin()
     }
+}
+
+/// The schema of each case file (D139), by file name; `expected.<actor>.protocol.json` is
+/// matched apart.
+const CASE_FILES: [(&str, &str); 4] = [
+    ("case.json", "case.schema.json"),
+    ("input.json", "case-input.schema.json"),
+    ("actor.json", "case-actors.schema.json"),
+    ("request.json", "case-request.schema.json"),
+];
+
+/// Every problem of the case files in `dir` before anything runs (D139): each file valid
+/// against its schema (closed objects, so an unknown key fails instead of being ignored), an
+/// expected file for every actor `case.json` lists and none for another, and the steps of each
+/// aligned one to one by `id` with `request.json`.
+fn case_files_problems(checks: &impl Checks, dir: &Path) -> Vec<String> {
+    let mut problems = Vec::new();
+    let mut files: Vec<Option<Value>> = CASE_FILES
+        .iter()
+        .map(|(name, schema)| valid_file(checks, dir, name, schema, &mut problems))
+        .collect();
+    let request = files.pop().flatten();
+    let case = files.swap_remove(0);
+    let actors: Vec<String> = case
+        .as_ref()
+        .and_then(|case| case["actors"].as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|actor| actor.as_str().map(str::to_owned))
+        .collect();
+    let request_ids: Vec<Value> = request
+        .as_ref()
+        .and_then(|request| request["steps"].as_array())
+        .into_iter()
+        .flatten()
+        .map(|step| step["id"].clone())
+        .collect();
+    for actor in &actors {
+        let name = format!("expected.{actor}.protocol.json");
+        if let Some(expected) = valid_file(
+            checks,
+            dir,
+            &name,
+            "case-protocol.schema.json",
+            &mut problems,
+        ) {
+            let ids: Vec<Value> = expected["steps"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|step| step["id"].clone())
+                .collect();
+            if ids != request_ids {
+                problems.push(format!(
+                    "{name}: the steps {} do not align with request.json {}",
+                    Value::from(ids),
+                    Value::from(request_ids.clone())
+                ));
+            }
+        }
+    }
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let file = entry.file_name().to_string_lossy().into_owned();
+        if let Some(actor) = file
+            .strip_prefix("expected.")
+            .and_then(|rest| rest.strip_suffix(".protocol.json"))
+            && !actors.iter().any(|listed| listed == actor)
+        {
+            problems.push(format!("{file}: `{actor}` is not an actor of case.json"));
+        }
+    }
+    problems
+}
+
+/// The case file `name` of `dir`, with its problems against `schema` added to `problems`.
+fn valid_file(
+    checks: &impl Checks,
+    dir: &Path,
+    name: &str,
+    schema: &str,
+    problems: &mut Vec<String>,
+) -> Option<Value> {
+    let Ok(text) = std::fs::read_to_string(dir.join(name)) else {
+        problems.push(format!("{name} is missing"));
+        return None;
+    };
+    let Ok(value) = serde_json::from_str::<Value>(&text) else {
+        problems.push(format!("{name} is not JSON"));
+        return None;
+    };
+    if let Err(error) = checks.validate(schema, &value) {
+        problems.push(format!("{name} is not valid against {schema}: {error}"));
+    }
+    Some(value)
+}
+
+/// Panics with every [`case_files_problems`]: a broken case never runs, and never passes.
+fn assert_case_files(checks: &impl Checks, dir: &Path) {
+    let mut problems = validator_problems(checks);
+    problems.extend(case_files_problems(checks, dir));
+    let case = std::fs::read_to_string(dir.join("case.json"))
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .unwrap_or(Value::Null);
+    assert!(
+        problems.is_empty(),
+        "{} (since {}; spec {}): the case files are not valid:\n{}",
+        dir.display(),
+        case["since"].as_str().unwrap_or("?"),
+        xitekit_core::SPEC_VERSION,
+        problems.join("\n")
+    );
+}
+
+/// The backend's `validate` must know the case schemas and keep their objects closed: a
+/// validator that accepts what it does not know would make the file checks vacuous (D139).
+fn validator_problems(checks: &impl Checks) -> Vec<String> {
+    let probe = serde_json::json!({"xkUnknownKey": true});
+    [
+        "case.schema.json",
+        "case-input.schema.json",
+        "case-actors.schema.json",
+        "case-request.schema.json",
+        "case-protocol.schema.json",
+    ]
+    .into_iter()
+    .filter(|schema| checks.validate(schema, &probe).is_ok())
+    .map(|schema| format!("the backend's validate accepts an unknown key against {schema}"))
+    .collect()
+}
+
+/// The failure report of a case (D139): the case, the spec minor it is required `since`, the
+/// spec version the runner runs, then every problem, each led by its actor and step.
+fn report(id: &str, case: &Value, problems: &[String]) -> String {
+    format!(
+        "{id} (since {}; spec {}):\n{}",
+        case["since"].as_str().unwrap_or("?"),
+        xitekit_core::SPEC_VERSION,
+        problems.join("\n")
+    )
 }
 
 fn expected_steps(id: &str, dir: &Path, actor: &str, steps: &[Value]) -> Vec<Value> {
@@ -1777,6 +1930,12 @@ async fn run_actor(backend: &impl CaseBackend, case: &AuthCase, actor: &CaseActo
             ));
         }
     }
+    if effects.pointer("/effects/audit").is_some() {
+        problems.push(format!(
+            "{}: effects.audit: the auth runner records no audit entries",
+            actor.name_in_case
+        ));
+    }
     let submitted_numbers: Vec<&str> = if case.flow.is_phone() {
         case.steps
             .iter()
@@ -1821,8 +1980,8 @@ async fn run_actor(backend: &impl CaseBackend, case: &AuthCase, actor: &CaseActo
     problems
 }
 
-/// `effects.db` of an expected file. `effects` holds `db`, and in a phone case `sms`, the only
-/// effects the runner supports.
+/// `effects.db` of an expected file. `effects` holds `db`, `audit` (resource cases) and `sms`
+/// (phone cases), the effects the case DSL defines (D139).
 fn db_effects<'a>(
     case_id: &str,
     expected: &'a Value,
@@ -1832,8 +1991,10 @@ fn db_effects<'a>(
         effects
             .as_object()
             .is_some_and(|effects| !effects.is_empty()
-                && effects.keys().all(|key| key == "db" || key == "sms")),
-        "{case_id}: the runner supports only effects.db and effects.sms"
+                && effects
+                    .keys()
+                    .all(|key| ["db", "audit", "sms"].contains(&key.as_str()))),
+        "{case_id}: effects holds a key the case DSL does not define"
     );
     effects.get("db").map(|db| {
         db.as_object()
@@ -3575,6 +3736,15 @@ pub trait ResourceCaseBackend {
         let table = table.to_owned();
         async move { panic!("the backend reads no effects (table `{table}`)") }
     }
+
+    /// Every audit entry the application wrote during the replay, oldest first, each as its
+    /// JSON object (`common.schema.json#/$defs/auditEntry`), for a case whose expected files
+    /// list `effects.audit` (D139: the complete list, in order). The default panics: a
+    /// backend that runs such a case reads its own audit log.
+    fn audit_entries(&self, app: &Application) -> impl Future<Output = Vec<Value>> {
+        let _ = app;
+        async { panic!("the backend reads no audit log") }
+    }
 }
 
 /// Replay the resource case in `dir` (D101 `access/options-scope` and later SEC-1 cases)
@@ -3587,6 +3757,7 @@ pub trait ResourceCaseBackend {
 ///
 /// When an answer differs, a leak value comes back, or the case files are broken.
 pub async fn run_resource_case(backend: &impl ResourceCaseBackend, dir: impl AsRef<Path>) {
+    assert_case_files(&ResourceChecks(backend), dir.as_ref());
     let case = ResourceCase::load(dir);
     let mut problems = Vec::new();
     for actor in case.case_actors() {
@@ -3635,7 +3806,11 @@ pub async fn run_resource_case(backend: &impl ResourceCaseBackend, dir: impl AsR
                 .map(|problem| format!("{}: {problem}", actor.name_in_case)),
         );
     }
-    assert!(problems.is_empty(), "{}:\n{}", case.id, problems.join("\n"));
+    assert!(
+        problems.is_empty(),
+        "{}",
+        report(&case.id, &case.case, &problems)
+    );
 }
 
 /// How the database after the replay differs from `effects.db` of the actor's expected file
@@ -3695,16 +3870,28 @@ async fn effects_problems(
     seeded: &BTreeMap<String, Vec<Value>>,
 ) -> Vec<String> {
     let expected = read(&case.dir.join(format!("expected.{actor}.protocol.json")));
+    let mut problems = Vec::new();
+    if expected.pointer("/effects/sms").is_some() {
+        problems.push("effects.sms: the resource runner records no messages".to_owned());
+    }
+    if let Some(audit) = expected.pointer("/effects/audit") {
+        let got = Value::from(backend.audit_entries(app).await);
+        if &got != audit {
+            problems.push(format!(
+                "effects: the audit log holds {got}, expected {audit}"
+            ));
+        }
+    }
     let Some(tables) = db_effects(&case.id, &expected) else {
-        return match &case.notifications {
+        problems.extend(match &case.notifications {
             Some(inbox) => vec![format!(
                 "{}: expected.{actor}.protocol.json lists no effects.db.{} (D104)",
                 case.id, inbox.table
             )],
             None => Vec::new(),
-        };
+        });
+        return problems;
     };
-    let mut problems = Vec::new();
     if let Some(inbox) = &case.notifications
         && (tables.len() != 1 || !tables.contains_key(&inbox.table))
     {
@@ -3778,10 +3965,122 @@ fn rows_problems(
 #[cfg(test)]
 mod tests {
     use super::{
-        Placeholders, body_problems, captured_value, digit_leak, is_page_visit, multipart_body,
-        strip_ignored, synthetic_file, table_defaults, unlisted_problems,
+        Checks, Placeholders, body_problems, captured_value, case_files_problems, digit_leak,
+        is_page_visit, multipart_body, strip_ignored, synthetic_file, table_defaults,
+        unlisted_problems, validator_problems,
     };
     use serde_json::{Value, json};
+
+    /// A validator that refuses only `{"unknown": ..}` documents.
+    struct Refuses;
+
+    impl Checks for Refuses {
+        fn validate(&self, _schema: &str, body: &Value) -> Result<(), String> {
+            if body.get("unknown").is_some() || body.get("xkUnknownKey").is_some() {
+                Err("unknown key".to_owned())
+            } else {
+                Ok(())
+            }
+        }
+
+        fn origin(&self) -> Option<&str> {
+            None
+        }
+    }
+
+    struct AcceptsAll;
+
+    impl Checks for AcceptsAll {
+        fn validate(&self, _schema: &str, _body: &Value) -> Result<(), String> {
+            Ok(())
+        }
+
+        fn origin(&self) -> Option<&str> {
+            None
+        }
+    }
+
+    fn case_dir(files: &[(&str, Value)]) -> tempfile::TempDir {
+        let dir = tempfile::TempDir::new().unwrap();
+        let mut all = vec![
+            ("case.json", json!({"actors": ["a"]})),
+            ("input.json", json!({})),
+            ("actor.json", json!({})),
+            (
+                "request.json",
+                json!({"steps": [{"id": "one"}, {"id": "two"}]}),
+            ),
+            (
+                "expected.a.protocol.json",
+                json!({"steps": [{"id": "one"}, {"id": "two"}]}),
+            ),
+        ];
+        for (name, value) in files {
+            all.retain(|(existing, _)| existing != name);
+            all.push((name, value.clone()));
+        }
+        for (name, value) in all {
+            std::fs::write(dir.path().join(name), value.to_string()).unwrap();
+        }
+        dir
+    }
+
+    #[test]
+    fn case_files_are_checked_before_running_d139() {
+        assert!(case_files_problems(&Refuses, case_dir(&[]).path()).is_empty());
+        for (name, bad) in [
+            ("case.json", json!({"actors": ["a"], "unknown": 1})),
+            ("actor.json", json!({"unknown": 1})),
+            (
+                "request.json",
+                json!({"steps": [{"id": "one"}, {"id": "two"}], "unknown": 1}),
+            ),
+            (
+                "expected.a.protocol.json",
+                json!({"steps": [], "unknown": 1}),
+            ),
+        ] {
+            let problems = case_files_problems(&Refuses, case_dir(&[(name, bad)]).path());
+            assert!(
+                problems.iter().any(|problem| problem.starts_with(name)),
+                "{name}: {problems:?}"
+            );
+        }
+        let misaligned = json!({"steps": [{"id": "two"}, {"id": "one"}]});
+        let problems = case_files_problems(
+            &Refuses,
+            case_dir(&[("expected.a.protocol.json", misaligned)]).path(),
+        );
+        assert!(
+            problems
+                .iter()
+                .any(|problem| problem.contains("do not align"))
+        );
+        let stray = json!({"steps": [{"id": "one"}, {"id": "two"}]});
+        let problems = case_files_problems(
+            &Refuses,
+            case_dir(&[("expected.b.protocol.json", stray)]).path(),
+        );
+        assert!(
+            problems
+                .iter()
+                .any(|problem| problem.contains("`b` is not an actor"))
+        );
+        let dir = case_dir(&[]);
+        std::fs::remove_file(dir.path().join("expected.a.protocol.json")).unwrap();
+        let problems = case_files_problems(&Refuses, dir.path());
+        assert!(
+            problems
+                .iter()
+                .any(|problem| problem.contains("is missing"))
+        );
+    }
+
+    #[test]
+    fn a_validator_that_accepts_unknown_keys_is_refused_d139() {
+        assert!(validator_problems(&Refuses).is_empty());
+        assert_eq!(validator_problems(&AcceptsAll).len(), 5);
+    }
 
     fn placeholders(captured: &[(&str, Value)]) -> Placeholders {
         let mut placeholders = Placeholders::new(

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.0/schema/notifications.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.1/schema/notifications.schema.json",
   "title": "NotificationsPage",
   "description": "`GET /_xk/notifications?page=` (§8.9). `POST /_xk/notifications/{id}/read` and `POST /_xk/notifications/read-all` answer 204. Updates arrive by polling every `pollMs`, or by refetching page 1 when event `xk.notifications.changed` arrives on `settings.channel` (D82). The answer MAY carry `menuBadges` (D75), live badge counts for the menu.",
   "type": "object",

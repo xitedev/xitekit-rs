@@ -8,10 +8,10 @@ Related repositories: [xitekit-spec](https://github.com/xitedev/xitekit-spec), [
 
 | Pin | Value |
 | --- | --- |
-| Pinned spec | `0.8.0-alpha.0` at `b441e5b` (`spec.lock`, D35–D138) |
+| Pinned spec | `0.8.0-alpha.1` at `43f2204` (`spec.lock`, D35–D139) |
 | Toolchain | Edition 2024, MSRV 1.99, laravel-rust 0.2 |
 
-Done: RS-1 to RS-47, RS-49 to RS-63 (see the task index; each row names its `XIT-NNN`). Earlier repins:
+Done: RS-1 to RS-64 (see the task index; each row names its `XIT-NNN`). Earlier repins:
 XIT-086 (D35–D53), XIT-095 (D54–D57), XIT-098 (D58–D59), XIT-111 (D60), XIT-112 (D61–D62),
 XIT-115 (D64), XIT-116 (D66–D67), XIT-117 (D68, breaking), XIT-124 (D69), XIT-141 (D70–D71).
 Since then: secure builder defaults (XIT-154), breadcrumbs (XIT-155), D72–D75 (XIT-156), data
@@ -108,7 +108,7 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-45 | Database tests on PostgreSQL and MySQL: `TestDatabase`, `scripts/test-db.sh`, CI jobs `db-postgres` / `db-mysql`, engine differences in `docs/ci.md` | P1 | — | Done (XIT-235) |
 | RS-46 | Documentation for coding agents: `AGENTS.md`, `llms.txt`, `docs/agents/` (building apps, contract map, how-tos, commands, security checklist), `scripts/check-agents.sh` | P2 | — | Done (XIT-163) |
 | RS-47 | Repin 0.7.0-alpha.7: D119 list and progress widgets (builders, lazy answers, checks), D115 consumer fixtures test, D116 `since` on cases | P1 | Spec 0.7.0-alpha.7 | Done (XIT-256) |
-| RS-48 | D116/D118 conformance statement: README names the spec minor this package conforms to and a package ↔ spec 1.x table; the case runner reports passes per `since` minor | P2 | Spec 1.0.0 | Deferred to the 1.0 release work |
+| RS-48 | D116/D118 conformance statement: README names the spec minor this package conforms to and a package ↔ spec 1.x table; the case runner reports passes per `since` minor | P2 | Spec 0.8.0-alpha.1 | Done (XIT-299): README statement and table; failures name `since`, and a pass of every demo case test with `since` ≤ 1.N is the 1.N claim; the table gains 1.x rows at the 1.0 release |
 | RS-49 | Repin 0.7.0-alpha.8: D120 relation loading (`Table::relations`, demo query-count test) and `include=` (`Table::include`, `TableQuery::parse_json`, `TableData::include`, `RelatedRow::for_table`) | P1 | Spec 0.7.0-alpha.8 | Done (XIT-258) |
 | RS-50 | Repin 0.7.0-alpha.9: D121 groups, D122 repeaters (per-actor children, readonly when partial, value shapes, `nested_errors`, `values_for_rules` merge), D123 wizard steps | P1 | Spec 0.7.0-alpha.9 | Done (XIT-260) |
 | RS-51 | Repin 0.7.0-alpha.10: D124 engine search driver (checked `SearchSpec`, engine index check, rank order, adapter two-phase `rank` / `rank_models`, `sql_condition` extracted from `ModelOptions`) | P1 | Spec 0.7.0-alpha.10 | Done (XIT-262) |
@@ -124,6 +124,7 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-61 | crates.io readiness without publishing: crate READMEs and `LICENSE` copies, `keywords` / `categories`, `include` (sources only), exact version on the `xitekit-core` path dependency, `scripts/check-package.sh` in `check-all.sh`, `docs/release.md` (steps and owner decisions); `publish = false` stays | P2 | — | Done (XIT-291) |
 | RS-62 | SEC-1 deferred cases: repin 0.7.0-alpha.35; D136 widget reorder (`access/widget-reorder`), D137 notifications channel per actor (`access/notifications-scope`: `ChannelAuthNoStore` answers a `400` as the bare `403`, `trim_strings()` keeps `channel_name` / `socket_id`), D138 remember-device cookie (`access/two-factor-remember-device`: `TwoFactor::device_cookie`, default `__Host-xk_2fa_device`; runner `rememberDevice`, `remember_device_problems`, kept device cookie) | P1 | Spec 0.7.0-alpha.35 | Done (XIT-294) |
 | RS-63 | Repin 0.8.0-alpha.0 (breaking, D137 amended): `NotificationSettings::channel` refuses `private-xk.run.…` and `private-encrypted-…` with a check equivalent to the schema's lookahead; golden tests read `notifications#/$defs/settings` fixtures | P1 | Spec 0.8.0-alpha.0 | Done (XIT-297) |
+| RS-64 | Repin 0.8.0-alpha.1 (D139 case DSL frozen): the runner validates every case file against its schema before running (unknown keys fail), refuses expected files of unlisted actors, compares `effects.audit` (complete, in order), and names `since` and the spec version in failures; the demo runs all 40 access cases (`reorder-policy`, `reorder-invalid`, `reveal-audit`, `rate-limited-submit`, `locked-selection` added) and checks the `unknown-*` controls | P1 | Spec 0.8.0-alpha.1 | Done (XIT-299) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.
 

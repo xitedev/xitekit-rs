@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.0/schema/case-request.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.1/schema/case-request.schema.json",
   "title": "CaseRequest",
   "description": "`request.json` of a scenario case: HTTP steps run in order, in one session, for each actor. Bodies are client input and may be deliberately malformed or forged; they are not validated against the protocol schemas.",
   "type": "object",
@@ -13,7 +13,8 @@
       "minItems": 1,
       "items": {
         "$ref": "#/$defs/step"
-      }
+      },
+      "description": "The steps one actor sends, in order. Each actor of the case runs all of them in its own session (D126)."
     },
     "vars": {
       "description": "D126: fallback values of the placeholders `{{name}}` that steps use. A placeholder takes the value the same actor captured earlier (`case-protocol` step `capture`), else this fallback (a value that was never issued, so a refused step stays testable). Every placeholder a step uses and every captured name is declared here (`check:cases`). Substitution is one pass: inserted text is not scanned again.",
@@ -44,7 +45,8 @@
       "properties": {
         "id": {
           "type": "string",
-          "pattern": "^[a-z][a-z0-9-]*$"
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "description": "Step id, unique in the file. The expected protocol file of every actor has a step with the same id at the same position."
         },
         "method": {
           "enum": [
@@ -53,7 +55,8 @@
             "PUT",
             "DELETE",
             "OPTIONS"
-          ]
+          ],
+          "description": "HTTP method. `OPTIONS` is a preflight: no body, only its `headers`, no cookie and no CSRF token (D126)."
         },
         "url": {
           "description": "Path and query. Brackets in Spatie-style keys are written literally for readability; clients may percent-encode them. D126: may hold placeholders `{{name}}` (`vars`), inserted as `encodeURIComponent(value)`; or be exactly one placeholder, inserted raw, whose value must be a `localHref` outside `/_xk/` (a captured page or media link), else the step fails. Default headers are chosen from the substituted URL.",
@@ -120,12 +123,14 @@
               ],
               "properties": {
                 "type": {
-                  "const": "totp"
+                  "const": "totp",
+                  "description": "`totp`: the body carries the RFC 6238 code of the actor at step `floor(time / 30) + offset`."
                 },
                 "offset": {
                   "type": "integer",
                   "minimum": -10,
-                  "maximum": 10
+                  "maximum": 10,
+                  "description": "Offset in 30-second steps from the step time, -10 to 10."
                 }
               },
               "additionalProperties": false
@@ -138,12 +143,14 @@
               ],
               "properties": {
                 "type": {
-                  "const": "recovery"
+                  "const": "recovery",
+                  "description": "`recovery`: the body carries the actor's recovery code at `index`."
                 },
                 "index": {
                   "type": "integer",
                   "minimum": 0,
-                  "maximum": 15
+                  "maximum": 15,
+                  "description": "Zero-based index into the actor's `twoFactor.recoveryCodes`."
                 }
               },
               "additionalProperties": false
@@ -155,7 +162,8 @@
               ],
               "properties": {
                 "type": {
-                  "const": "wrong"
+                  "const": "wrong",
+                  "description": "`wrong`: the body carries a code that is neither a valid TOTP code nor a recovery code of the actor."
                 }
               },
               "additionalProperties": false
@@ -184,7 +192,8 @@
               "additionalProperties": {
                 "type": "string",
                 "maxLength": 2048
-              }
+              },
+              "description": "Text fields by name, sent first as UTF-8 parts, in key order. Values may hold placeholders."
             },
             "parts": {
               "type": "array",
@@ -199,17 +208,20 @@
                 "properties": {
                   "name": {
                     "type": "string",
-                    "pattern": "^[a-z][a-zA-Z0-9_]*$"
+                    "pattern": "^[a-z][a-zA-Z0-9_]*$",
+                    "description": "Form field name of the part."
                   },
                   "filename": {
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 255,
-                    "pattern": "^[\\x20-\\x21\\x23-\\x5B\\x5D-\\x7E]*$"
+                    "pattern": "^[\\x20-\\x21\\x23-\\x5B\\x5D-\\x7E]*$",
+                    "description": "File name sent in the part's `Content-Disposition` as written; it may lie about the content."
                   },
                   "mime": {
                     "type": "string",
-                    "pattern": "^[a-z0-9.+-]+/[a-z0-9.+-]+$"
+                    "pattern": "^[a-z0-9.+-]+/[a-z0-9.+-]+$",
+                    "description": "Part `Content-Type` sent as written; it may lie about the content. Without it the part has no `Content-Type`."
                   },
                   "kind": {
                     "enum": [
@@ -217,17 +229,20 @@
                       "png",
                       "svg-script",
                       "html"
-                    ]
+                    ],
+                    "description": "The synthetic file whose bytes the part carries (`docs/fixtures.md`, \"Placeholders, multipart and preflight steps\")."
                   },
                   "size": {
                     "type": "integer",
                     "minimum": 0,
-                    "maximum": 104857600
+                    "maximum": 104857600,
+                    "description": "Byte length: the synthetic file is cut or padded to this size (`text` repeats its line)."
                   }
                 },
                 "additionalProperties": false
               },
-              "minItems": 1
+              "minItems": 1,
+              "description": "File parts (1 to 5), sent after the fields in this order, each built from its synthetic `kind`."
             }
           },
           "additionalProperties": false

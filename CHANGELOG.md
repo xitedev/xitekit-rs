@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+### Case DSL frozen, runner profile, conformance statement (XIT-299)
+
+- Spec repinned to `0.8.0-alpha.1` (D139: the case DSL is frozen at version 1, with a runner
+  profile).
+- Case runner: `run_resource_case` and `run_auth_case` validate every case file against its
+  schema before any request (`case.json`, `input.json`, `actor.json`, `request.json`, each
+  `expected.<actor>.protocol.json`), so an unknown key fails the case instead of being
+  ignored; an expected file for an actor `case.json` does not list fails too, and the steps
+  must align by `id`. The backend's `validate` must refuse an unknown key against each case
+  schema, or every case fails (a validator that accepts what it does not know would make the
+  check vacuous).
+- Case runner: `effects.audit` is compared as the complete ordered list through the new
+  `ResourceCaseBackend::audit_entries` (default panics). An auth case listing it fails, and so
+  does a resource case listing `effects.sms`.
+- Case runner: a failure report names the case's `since` and the spec version the runner runs
+  (`xitekit_core::SPEC_VERSION`).
+- Demo: runs every case under `fixtures/access` through the runner (`reorder-policy`,
+  `reorder-invalid`, `reveal-audit`, `rate-limited-submit` and `locked-selection` were only
+  replayed by the adapter's own tests), with a test that fails when a case has no sound run
+  and one that checks the `unknown-*` negative controls are refused.
+- README: a "Conformance" section with the package ↔ spec table (RS-48).
+
 ### Notifications channel outside the run namespace (XIT-297)
 
 - Spec repinned to `0.8.0-alpha.0` (D137 amended, breaking in the spec).

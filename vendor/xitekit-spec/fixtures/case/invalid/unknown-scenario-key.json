@@ -1,0 +1,39 @@
+{
+  "$v": 1,
+  "actors": [
+    "admin",
+    "manager",
+    "readonly"
+  ],
+  "clock": "2026-12-04T12:00:00Z",
+  "contract": [
+    "6a.1",
+    "8.1",
+    "8.3"
+  ],
+  "data": {
+    "cldr": "48.0",
+    "icu": "78.3"
+  },
+  "description": "Admin bypasses the team scope; manager and readonly see only team 10. The scope column is not exposed and a forged filter[team_id] is ignored as unknown. meta.total is counted inside the scope. The table declares no sortableRows, so POST {endpoint}/reorder is 404 for every actor, the admin included (D52 (3), D93).",
+  "id": "access/scoping",
+  "kind": "scenario",
+  "leaks": [
+    {
+      "actors": [
+        "admin",
+        "manager",
+        "readonly"
+      ],
+      "reason": "scope conditions never reach the client",
+      "values": [
+        "team_id",
+        "Team Ten"
+      ]
+    }
+  ],
+  "since": "1.0.0",
+  "skip": true,
+  "subject": "table",
+  "title": "Row scope is invisible and cannot be lifted by the client"
+}

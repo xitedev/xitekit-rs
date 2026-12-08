@@ -1,0 +1,54 @@
+{
+  "$v": 1,
+  "palette": {
+    "ability": "palette.use",
+    "minLength": 3,
+    "modules": [
+      {
+        "id": "items",
+        "search": [
+          {
+            "column": "name"
+          },
+          {
+            "column": "phone",
+            "unmask": "items.phone.unmask"
+          }
+        ],
+        "see": "items.view",
+        "subtitleColumn": "status",
+        "title": "Items",
+        "titleColumn": "name",
+        "url": "/items/{key}"
+      },
+      {
+        "id": "internal-codes",
+        "search": [
+          {
+            "column": "internal_code"
+          }
+        ],
+        "see": "items.internal.view",
+        "title": "Internal codes",
+        "titleColumn": "name",
+        "url": "/items/{key}/internal"
+      }
+    ]
+  },
+  "resource": {
+    "key": "id",
+    "label": "name",
+    "name": "items",
+    "table": "items",
+    "updatedAt": "updated_at"
+  },
+  "scope": {
+    "bypass": "items.view_any",
+    "where": [
+      {
+        "actor": "team_id",
+        "column": "team_id"
+      }
+    ]
+  }
+}

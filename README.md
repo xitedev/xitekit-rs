@@ -8,10 +8,31 @@ crates.io release needs). Security reports: [`SECURITY.md`](SECURITY.md);
 contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md). Coding agents: [`AGENTS.md`](AGENTS.md) and
 [`docs/agents/building-apps.md`](docs/agents/building-apps.md).
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.8.0-alpha.0`, pinned in
-  [`spec.lock`](spec.lock) to commit `b441e5b` on the spec's `main` (decisions D35–D138).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.8.0-alpha.1`, pinned in
+  [`spec.lock`](spec.lock) to commit `43f2204` on the spec's `main` (decisions D35–D139).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
+
+## Conformance
+
+xitekit-rs **runs the cases** of the spec it pins (D139): the case runner in
+`xitekit_laravel_rust::testing::cases` follows the spec's runner profile
+(`docs/case-dsl.md`), and the demo's tests run every case under `fixtures/access` through it
+with every actor the case lists; the adapter crate's own tests (feature `testing`) run the
+`cspStrict`, `cookieStrict` and `cookieRememberDevice` vectors. Before running, the runner validates each case file against
+its schema (an unknown key fails the case) and aligns the expected steps with the requests by
+`id`; a case or actor it cannot run fails, it is never skipped. A failed check or replay
+names the case, the spec minor that requires it (`since`), the spec version the runner runs,
+then each actor and step that differs. A pass is the passing test of that case: one test per
+case.
+
+| xitekit-rs | Spec | Conforms to |
+|------------|------|-------------|
+| unreleased (`main`) | `0.8.0-alpha.1` | every required case of the pinned pre-release (all `since: "1.0.0"`) |
+
+The spec has no 1.x release yet (D118). From spec 1.0.0 this table lists each xitekit-rs
+version against the spec 1.x minor it conforms to: a version conforms to 1.N when the demo
+passes every required case with `since` at most 1.N (D116).
 
 ## Crates
 
