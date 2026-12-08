@@ -1,0 +1,328 @@
+{
+  "steps": [
+    {
+      "id": "page",
+      "method": "GET",
+      "url": "/dashboard"
+    },
+    {
+      "id": "load-own",
+      "method": "GET",
+      "url": "/_xk/form/admin.invitations.form/10"
+    },
+    {
+      "id": "load-other",
+      "method": "GET",
+      "url": "/_xk/form/admin.invitations.form/20"
+    },
+    {
+      "headers": {
+        "Accept": "application/json"
+      },
+      "id": "load-other-no-header",
+      "method": "GET",
+      "url": "/_xk/form/admin.invitations.form/20"
+    },
+    {
+      "id": "options-own",
+      "method": "GET",
+      "url": "/_xk/form/admin.invitations.form/10/options/role?search=a"
+    },
+    {
+      "id": "options-other",
+      "method": "GET",
+      "url": "/_xk/form/admin.invitations.form/20/options/role?search="
+    },
+    {
+      "id": "options-unknown",
+      "method": "GET",
+      "url": "/_xk/form/admin.invitations.form/99/options/role?search=a"
+    },
+    {
+      "headers": {
+        "Accept": "application/json"
+      },
+      "id": "options-other-no-header",
+      "method": "GET",
+      "url": "/_xk/form/admin.invitations.form/20/options/role?search=a"
+    },
+    {
+      "body": {
+        "changed": "email",
+        "values": {
+          "email": "new@example.com"
+        }
+      },
+      "id": "resolve-own",
+      "method": "POST",
+      "url": "/_xk/form/admin.invitations.form/10/resolve"
+    },
+    {
+      "body": {
+        "changed": "nope",
+        "values": {}
+      },
+      "id": "resolve-other",
+      "method": "POST",
+      "url": "/_xk/form/admin.invitations.form/20/resolve"
+    },
+    {
+      "body": {
+        "changed": "email",
+        "values": {
+          "email": "new@example.com"
+        }
+      },
+      "id": "resolve-unknown",
+      "method": "POST",
+      "url": "/_xk/form/admin.invitations.form/99/resolve"
+    },
+    {
+      "body": {
+        "changed": "email",
+        "values": {
+          "email": "new@example.com"
+        }
+      },
+      "headers": {
+        "Accept": "application/json"
+      },
+      "id": "resolve-other-no-header",
+      "method": "POST",
+      "url": "/_xk/form/admin.invitations.form/20/resolve"
+    },
+    {
+      "body": {
+        "field": "email",
+        "values": {
+          "email": "new@example.com"
+        }
+      },
+      "id": "validate-own",
+      "method": "POST",
+      "url": "/_xk/form/admin.invitations.form/10/validate"
+    },
+    {
+      "body": {
+        "field": "email",
+        "values": {
+          "email": ""
+        }
+      },
+      "id": "validate-other",
+      "method": "POST",
+      "url": "/_xk/form/admin.invitations.form/20/validate"
+    },
+    {
+      "body": {
+        "field": "email",
+        "values": {
+          "email": "new@example.com"
+        }
+      },
+      "id": "validate-unknown",
+      "method": "POST",
+      "url": "/_xk/form/admin.invitations.form/99/validate"
+    },
+    {
+      "body": {
+        "field": "email",
+        "values": {
+          "email": "new@example.com"
+        }
+      },
+      "headers": {
+        "Accept": "application/json"
+      },
+      "id": "validate-other-no-header",
+      "method": "POST",
+      "url": "/_xk/form/admin.invitations.form/20/validate"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "new@example.com"
+        }
+      },
+      "id": "generate-own",
+      "method": "POST",
+      "url": "/_xk/form/admin.invitations.form/10/generate/code"
+    },
+    {
+      "body": {
+        "values": {}
+      },
+      "id": "generate-other",
+      "method": "POST",
+      "url": "/_xk/form/admin.invitations.form/20/generate/code"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "new@example.com"
+        }
+      },
+      "id": "generate-unknown",
+      "method": "POST",
+      "url": "/_xk/form/admin.invitations.form/99/generate/code"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "new@example.com"
+        }
+      },
+      "headers": {
+        "Accept": "application/json"
+      },
+      "id": "generate-other-no-header",
+      "method": "POST",
+      "url": "/_xk/form/admin.invitations.form/20/generate/code"
+    },
+    {
+      "id": "upload-own",
+      "method": "POST",
+      "multipart": {
+        "parts": [
+          {
+            "filename": "a.png",
+            "kind": "png",
+            "mime": "image/png",
+            "name": "file"
+          }
+        ]
+      },
+      "url": "/_xk/form/admin.invitations.form/10/upload/avatar"
+    },
+    {
+      "id": "upload-other",
+      "method": "POST",
+      "multipart": {
+        "parts": [
+          {
+            "filename": "a.png",
+            "kind": "svg-script",
+            "mime": "image/png",
+            "name": "file"
+          }
+        ]
+      },
+      "url": "/_xk/form/admin.invitations.form/20/upload/avatar"
+    },
+    {
+      "id": "upload-unknown",
+      "method": "POST",
+      "multipart": {
+        "parts": [
+          {
+            "filename": "a.png",
+            "kind": "png",
+            "mime": "image/png",
+            "name": "file"
+          }
+        ]
+      },
+      "url": "/_xk/form/admin.invitations.form/99/upload/avatar"
+    },
+    {
+      "headers": {
+        "Accept": "application/json"
+      },
+      "id": "upload-other-no-header",
+      "method": "POST",
+      "multipart": {
+        "parts": [
+          {
+            "filename": "a.png",
+            "kind": "png",
+            "mime": "image/png",
+            "name": "file"
+          }
+        ]
+      },
+      "url": "/_xk/form/admin.invitations.form/20/upload/avatar"
+    },
+    {
+      "body": {
+        "values": {
+          "avatar": null,
+          "code": "new",
+          "email": "new@example.com",
+          "role": null
+        }
+      },
+      "id": "save-own",
+      "method": "POST",
+      "url": "/_xk/form/admin.invitations.form/10"
+    },
+    {
+      "body": {
+        "values": {}
+      },
+      "id": "save-other",
+      "method": "POST",
+      "url": "/_xk/form/admin.invitations.form/20"
+    },
+    {
+      "body": {
+        "values": {
+          "avatar": null,
+          "code": "new",
+          "email": "new@example.com",
+          "role": null
+        }
+      },
+      "id": "save-unknown",
+      "method": "POST",
+      "url": "/_xk/form/admin.invitations.form/99"
+    },
+    {
+      "body": {
+        "values": {
+          "avatar": null,
+          "code": "new",
+          "email": "new@example.com",
+          "role": null
+        }
+      },
+      "headers": {
+        "Accept": "application/json"
+      },
+      "id": "save-other-no-header",
+      "method": "POST",
+      "url": "/_xk/form/admin.invitations.form/20"
+    },
+    {
+      "body": {
+        "values": {
+          "avatar": null,
+          "code": "forged",
+          "email": "forged@example.com",
+          "role": null,
+          "team_id": 20
+        }
+      },
+      "id": "save-own-forged",
+      "method": "POST",
+      "url": "/_xk/form/admin.invitations.form/10?owner=20"
+    },
+    {
+      "body": {
+        "values": {
+          "avatar": null,
+          "code": "new",
+          "email": "new@example.com",
+          "role": null
+        }
+      },
+      "id": "save-leading-zero",
+      "method": "POST",
+      "url": "/_xk/form/admin.invitations.form/010"
+    },
+    {
+      "id": "options-exponent",
+      "method": "GET",
+      "url": "/_xk/form/admin.invitations.form/1e1/options/role?search=a"
+    }
+  ]
+}

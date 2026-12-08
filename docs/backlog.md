@@ -8,7 +8,7 @@ Related repositories: [xitekit-spec](https://github.com/xitedev/xitekit-spec), [
 
 | Pin | Value |
 | --- | --- |
-| Pinned spec | `0.8.0-alpha.8` at `9632c73` (`spec.lock`, D35–D146) |
+| Pinned spec | `0.8.0-alpha.9` at `1def998` (`spec.lock`, D35–D147) |
 | Toolchain | Edition 2024, MSRV 1.99, laravel-rust 0.2 |
 
 Done: RS-1 to RS-65 (see the task index; each row names its `XIT-NNN`). Earlier repins:
@@ -131,6 +131,7 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-68 | Repin 0.8.0-alpha.6 (D144): the demo passes `access/detail-widget-reorder` (a detail page's table widget from `detail.widgets`; its reorder checks the record through the scope first, then every named row among that record's rows in the scope, one bare `404` for the whole call, then `see` and the reorder ability; `up` and `down` move among the record's rows only), with failing-adapter controls | P1 | Spec 0.8.0-alpha.6 | Done (XIT-312 part 1) |
 | RS-69 | Repin 0.8.0-alpha.7 (D145): the demo passes the grown `access/relation-counts` (many relations: the first `limit` related rows inside the relation's scope by key, `more` for the rest, the list link `filter[x][]=` with blank defaulted filters; single relations `{id, v, href?}` only when the related record is in scope, no cell otherwise), with failing-adapter controls | P1 | Spec 0.8.0-alpha.7 | Done (XIT-312 part 2) |
 | RS-70 | Repin 0.8.0-alpha.8 (D146): `GenerateRequest::input` (`422` under a missing or blank input after the scope, ability and field checks), adapter `generate_invalid`, `unique_value` (suffix over rows inside the actor's scope, the record left out); the demo passes the grown `access/generate-scope` with failing-adapter controls | P1 | Spec 0.8.0-alpha.8 | Done (XIT-312 part 3) |
+| RS-71 | Repin 0.8.0-alpha.9 (D147): the demo passes the required `access/owner-form-calls` (owner check on options, resolve, validate, generate, upload and save before the ability and any validation, canonical ids only, the owner stored from the path), with failing-adapter controls | P1 | Spec 0.8.0-alpha.9 | Done (XIT-312 part 4) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.
 

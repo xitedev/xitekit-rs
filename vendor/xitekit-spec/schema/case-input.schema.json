@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.8/schema/case-input.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.9/schema/case-input.schema.json",
   "title": "CaseInput",
   "description": "Language-neutral DSL `input.json` of a conformance case (§7): the resource, its row scope, and the table, form, dashboard, sign-in flow, notifications inbox and/or palette search as a backend would declare them, including server-only rules (abilities, masks, per-row policies) that never reach the client. Abilities are plain strings matched against `actor.json` abilities.",
   "type": "object",
@@ -1157,6 +1157,23 @@
                       "type": "integer",
                       "minimum": 1
                     }
+                  },
+                  "store": {
+                    "description": "D147: the save of the owner-scoped form inserts one row into `table` with the owner id from the path in `column` and every non-file form field in the column of the same name (absent values `null`), and answers exactly `{status: \"created\"}`; `effects.db.<table>` lists exactly those rows. Values and query parameters never choose the owner.",
+                    "type": "object",
+                    "required": [
+                      "table",
+                      "column"
+                    ],
+                    "properties": {
+                      "table": {
+                        "$ref": "common.schema.json#/$defs/name"
+                      },
+                      "column": {
+                        "$ref": "common.schema.json#/$defs/name"
+                      }
+                    },
+                    "additionalProperties": false
                   }
                 },
                 "additionalProperties": false

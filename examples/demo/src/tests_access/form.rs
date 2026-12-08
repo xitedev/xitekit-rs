@@ -287,7 +287,7 @@ async fn signed_media(
 
 /// A written value as a column value (`Some(None)` is NULL): a phone by its number, checked;
 /// a text or choice as a string. `None` when the value has another shape (`422`).
-fn column_value(value: &Value, phone: bool) -> Option<Option<String>> {
+pub(super) fn column_value(value: &Value, phone: bool) -> Option<Option<String>> {
     match value {
         Value::Null => Some(None),
         Value::Object(sent) if phone => sent["number"]
@@ -324,7 +324,7 @@ pub(super) async fn upload(
         .await
 }
 
-fn is_upload(field: &Field) -> bool {
+pub(super) fn is_upload(field: &Field) -> bool {
     matches!(field.field_type, FieldType::File | FieldType::MediaGallery)
 }
 
@@ -507,7 +507,7 @@ pub(super) async fn child_save(
 }
 
 /// The case actor's uploads, bound to its login session.
-fn uploads(actor: &CaseActor) -> Uploads {
+pub(super) fn uploads(actor: &CaseActor) -> Uploads {
     Uploads::new(actor.name_in_case.clone())
 }
 

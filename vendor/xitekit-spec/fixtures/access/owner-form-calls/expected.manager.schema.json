@@ -1,0 +1,23 @@
+{
+  "$v": 1,
+  "buttons": [
+    {
+      "key": "invite",
+      "kind": "modal",
+      "modal": {
+        "endpoint": "/_xk/form/admin.invitations.form/10",
+        "form": "admin.invitations.form",
+        "keyless": true
+      },
+      "scope": "global",
+      "title": "Invite member"
+    }
+  ],
+  "grid": {
+    "cols": 12
+  },
+  "id": "admin.dashboard",
+  "kind": "dashboard",
+  "title": "Dashboard",
+  "widgets": []
+}
