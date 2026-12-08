@@ -1,0 +1,149 @@
+{
+  "steps": [
+    {
+      "body": {
+        "keys": [
+          12,
+          11
+        ],
+        "op": "order"
+      },
+      "id": "order-own",
+      "method": "POST",
+      "url": "/_xk/detail/admin.items.show/1/widgets/children/reorder"
+    },
+    {
+      "body": {
+        "key": 11,
+        "op": "down"
+      },
+      "id": "down-own",
+      "method": "POST",
+      "url": "/_xk/detail/admin.items.show/1/widgets/children/reorder"
+    },
+    {
+      "body": {
+        "key": 11,
+        "op": "up"
+      },
+      "id": "up-own",
+      "method": "POST",
+      "url": "/_xk/detail/admin.items.show/1/widgets/children/reorder"
+    },
+    {
+      "body": {
+        "key": 12,
+        "op": "up"
+      },
+      "id": "up-edge",
+      "method": "POST",
+      "url": "/_xk/detail/admin.items.show/1/widgets/children/reorder"
+    },
+    {
+      "body": {
+        "key": 14,
+        "op": "down"
+      },
+      "id": "down-edge",
+      "method": "POST",
+      "url": "/_xk/detail/admin.items.show/1/widgets/children/reorder"
+    },
+    {
+      "body": {
+        "keys": [
+          22,
+          11
+        ],
+        "op": "order"
+      },
+      "id": "other-record-row",
+      "method": "POST",
+      "url": "/_xk/detail/admin.items.show/1/widgets/children/reorder"
+    },
+    {
+      "body": {
+        "key": 22,
+        "op": "down"
+      },
+      "id": "other-record-move",
+      "method": "POST",
+      "url": "/_xk/detail/admin.items.show/1/widgets/children/reorder"
+    },
+    {
+      "body": {
+        "keys": [
+          13,
+          11
+        ],
+        "op": "order"
+      },
+      "id": "foreign-team-row",
+      "method": "POST",
+      "url": "/_xk/detail/admin.items.show/1/widgets/children/reorder"
+    },
+    {
+      "body": {
+        "keys": [
+          34,
+          33
+        ],
+        "op": "order"
+      },
+      "id": "record-outside",
+      "method": "POST",
+      "url": "/_xk/detail/admin.items.show/3/widgets/children/reorder"
+    },
+    {
+      "body": {
+        "keys": [
+          22,
+          21
+        ],
+        "op": "order"
+      },
+      "id": "record-unknown",
+      "method": "POST",
+      "url": "/_xk/detail/admin.items.show/999/widgets/children/reorder"
+    },
+    {
+      "body": {
+        "keys": [
+          14,
+          11,
+          999
+        ],
+        "op": "order"
+      },
+      "id": "order-unknown",
+      "method": "POST",
+      "url": "/_xk/detail/admin.items.show/1/widgets/children/reorder"
+    },
+    {
+      "body": {
+        "keys": [
+          11,
+          11
+        ],
+        "op": "order"
+      },
+      "id": "order-duplicate",
+      "method": "POST",
+      "url": "/_xk/detail/admin.items.show/1/widgets/children/reorder"
+    },
+    {
+      "body": {
+        "keys": [
+          12,
+          11
+        ],
+        "op": "order"
+      },
+      "headers": {
+        "Accept": "application/json"
+      },
+      "id": "order-no-header",
+      "method": "POST",
+      "url": "/_xk/detail/admin.items.show/1/widgets/children/reorder"
+    }
+  ]
+}

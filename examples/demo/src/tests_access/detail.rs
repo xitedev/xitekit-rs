@@ -15,7 +15,7 @@ use xitekit_laravel_rust::testing::cases::{
     CaseActor, ResourceCase, ResourceCaseBackend, run_resource_case,
 };
 
-use super::{Adapter, actor, case, scope_conditions, scoped};
+use super::{Adapter, Records, actor, case, scope_conditions, scoped};
 
 fn spec(case: &ResourceCase) -> &Value {
     &case.input["detail"]
@@ -187,23 +187,26 @@ pub(super) async fn page(
         return Err(xitekit_laravel_rust::not_found());
     };
     let input = spec(case);
-    let block = activity(case);
-    let readable = readable(case, actor, adapter);
-    let history = paging(case, adapter, request, actor, record.id)?
-        .block(
-            ActivityBlock::new(block["id"].as_str().expect("activity id"))
-                .title(block["title"].as_str().expect("activity title")),
-            |after, limit| entries(case, &readable, record.id, after, limit),
-        )
-        .await?;
-    let detail = Detail::new(
+    let mut detail = Detail::new(
         input["id"].as_str().expect("detail id"),
         record.label,
         url(&input["endpoint"], record.id),
         record.id,
-    )
-    .block(history)
-    .authorize(actor.abilities.as_slice());
+    );
+    // `detail.activity` is optional (D144).
+    if input.get("activity").is_some() {
+        let block = activity(case);
+        let readable = readable(case, actor, adapter);
+        let history = paging(case, adapter, request, actor, record.id)?
+            .block(
+                ActivityBlock::new(block["id"].as_str().expect("activity id"))
+                    .title(block["title"].as_str().expect("activity title")),
+                |after, limit| entries(case, &readable, record.id, after, limit),
+            )
+            .await?;
+        detail = detail.block(history);
+    }
+    let detail = detail.authorize(actor.abilities.as_slice());
     Ok(xitekit_laravel_rust::render(Page::detail(detail)).into_response())
 }
 
@@ -231,6 +234,138 @@ pub(super) async fn older(
             entries(case, &readable, record.id, after, limit)
         })
         .await
+}
+
+/// The rows a detail widget's reorder may name: rows of the reached record inside the actor's
+/// scope; none at all when the record is out of reach, so that call is the same bare `404`.
+struct RecordRows<'c>(Option<Records<'c>>);
+
+impl xitekit_core::Scope for RecordRows<'_> {
+    type Record = serde_json::Map<String, Value>;
+    type Error = laravel::Error;
+
+    async fn reach(&self, key: &xitekit_core::Key) -> laravel::Result<Option<Self::Record>> {
+        match &self.0 {
+            Some(records) => records.reach(key).await,
+            None => Ok(None),
+        }
+    }
+}
+
+/// `POST {widget.endpoint}/reorder` of a detail page (D144): `reorder_request`'s `400`s, then
+/// the record through the actor's scope and every named row among that record's rows inside
+/// the scope (one bare `404` for the whole call), then the widget's `see` and the reorder
+/// ability (`403`); `up` and `down` move among the record's rows in the scope only.
+pub(super) async fn widget_reorder(
+    adapter: Adapter,
+    case: &ResourceCase,
+    mut request: Request,
+    widget_id: &str,
+    key: &str,
+) -> laravel::Result<laravel::http::StatusCode> {
+    let actor = actor(&request, case)?;
+    let widget = spec(case)["widgets"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|widget| widget["id"] == widget_id)
+        .ok_or_else(xitekit_laravel_rust::not_found)?;
+    let record = if adapter == Adapter::DetailRecordUnchecked {
+        key.parse::<i64>().ok().map(|id| Record {
+            id,
+            label: String::new(),
+        })
+    } else {
+        reach(case, actor, adapter, key).await?
+    };
+    let scope = scope_conditions(case, actor, adapter);
+    let mut conditions = scope.clone();
+    if let Some(record) = &record
+        && adapter != Adapter::DetailRowsAnyRecord
+    {
+        let foreign_key = widget["foreignKey"].as_str().expect("widget foreignKey");
+        conditions.push((foreign_key.to_owned(), Value::from(record.id)));
+    }
+    let endpoint = widget["endpoint"]
+        .as_str()
+        .expect("widget endpoint")
+        .replace("{key}", key);
+    let table = super::dashboard::widget_table_at(case, widget, &endpoint);
+    let rows = RecordRows(record.as_ref().map(|_| Records {
+        case,
+        conditions: conditions.clone(),
+    }));
+    let may_see =
+        adapter == Adapter::NoSee || widget["see"].as_str().is_none_or(|see| can(actor, see));
+    let ability = case.input["table"]["reorder"]["ability"].as_str();
+    let allowed = may_see && ability.is_some_and(|ability| can(actor, ability));
+    if adapter == Adapter::AbilityFirst && !allowed {
+        return Err(laravel::abort_with(403, "Forbidden"));
+    }
+    let reorder = xitekit_laravel_rust::reorder_request(&mut request, &table, &rows).await?;
+    let Some(record) = record else {
+        return Err(xitekit_laravel_rust::not_found());
+    };
+    if !allowed {
+        return Err(laravel::abort_with(403, "Forbidden"));
+    }
+    // The record is reached again in the transaction that moves its rows.
+    let (moved, guard) = match adapter {
+        Adapter::DetailMovesAcrossRecords => (&scope, Some((scope.as_slice(), record.id))),
+        Adapter::DetailRecordUnchecked => (&conditions, None),
+        _ => (&conditions, Some((scope.as_slice(), record.id))),
+    };
+    super::dashboard::move_rows(case, moved, &reorder, guard).await?;
+    Ok(laravel::http::StatusCode::NO_CONTENT)
+}
+
+#[laravel::test]
+async fn detail_widget_reorder_d144() {
+    run_resource_case(&Adapter::Sound, case("detail-widget-reorder")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: other-record-row: status 204, expected 404")]
+async fn a_widget_reorder_across_records_fails_the_case() {
+    run_resource_case(&Adapter::DetailRowsAnyRecord, case("detail-widget-reorder")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: foreign-team-row: status 204, expected 404")]
+async fn a_detail_widget_reorder_outside_the_scope_fails_the_case() {
+    run_resource_case(&Adapter::NoScope, case("detail-widget-reorder")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: record-outside: status 204, expected 404")]
+async fn a_detail_widget_reorder_without_the_record_check_fails_the_case() {
+    run_resource_case(
+        &Adapter::DetailRecordUnchecked,
+        case("detail-widget-reorder"),
+    )
+    .await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: effects: items row 14: position 21, expected 14")]
+async fn moving_among_other_records_rows_fails_the_case() {
+    run_resource_case(
+        &Adapter::DetailMovesAcrossRecords,
+        case("detail-widget-reorder"),
+    )
+    .await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "readonly: other-record-row: status 403, expected 404")]
+async fn a_detail_widget_reorder_checking_the_ability_first_fails_the_case() {
+    run_resource_case(&Adapter::AbilityFirst, case("detail-widget-reorder")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "outsider: order-own: status 204, expected 403")]
+async fn a_detail_widget_reorder_without_its_see_fails_the_case() {
+    run_resource_case(&Adapter::NoSee, case("detail-widget-reorder")).await;
 }
 
 #[laravel::test]

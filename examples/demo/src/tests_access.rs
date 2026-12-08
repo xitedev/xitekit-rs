@@ -43,6 +43,12 @@ enum Adapter {
     Sound,
     /// Options, badges, the palette, table rows and relation counters ignore the case scope.
     NoScope,
+    /// D144: a detail widget's reorder moves rows of any record, not only the page's.
+    DetailRowsAnyRecord,
+    /// D144: a detail widget's reorder takes the record from the URL without reaching it.
+    DetailRecordUnchecked,
+    /// D144: a detail widget's reorder reaches the record's rows but moves among the scope's.
+    DetailMovesAcrossRecords,
     /// Fields, palette modules and counter links are built without their `see` gate.
     NoSee,
     /// Sensitive fields and columns are never masked, so fields stay writable without
@@ -1409,18 +1415,40 @@ impl ResourceCaseBackend for Adapter {
                                 async move { detail::page(adapter, &case, &request, &key).await }
                             },
                         );
-                        let paging = Arc::clone(&case);
-                        route.get(
-                            page["activity"]["url"]
-                                .as_str()
-                                .expect("activity url")
-                                .to_owned()
-                                .leak(),
-                            move |Params(key): Params<String>, request: Request| {
-                                let case = Arc::clone(&paging);
-                                async move { detail::older(adapter, &case, &request, &key).await }
-                            },
-                        );
+                        if let Some(url) = page["activity"]["url"].as_str() {
+                            let paging = Arc::clone(&case);
+                            route.get(
+                                url.to_owned().leak(),
+                                move |Params(key): Params<String>, request: Request| {
+                                    let case = Arc::clone(&paging);
+                                    async move {
+                                        detail::older(adapter, &case, &request, &key).await
+                                    }
+                                },
+                            );
+                        }
+                        // D144: the reorder endpoint of each table widget scoped to the record.
+                        for widget in page["widgets"]
+                            .as_array()
+                            .into_iter()
+                            .flatten()
+                            .filter(|widget| widget["features"]["reorder"] == true)
+                        {
+                            let reordering = Arc::clone(&case);
+                            let id = widget["id"].as_str().expect("widget id").to_owned();
+                            let endpoint = widget["endpoint"].as_str().expect("widget endpoint");
+                            route.post(
+                                format!("{endpoint}/reorder").leak(),
+                                move |Params(key): Params<String>, request: Request| {
+                                    let case = Arc::clone(&reordering);
+                                    let id = id.clone();
+                                    async move {
+                                        detail::widget_reorder(adapter, &case, request, &id, &key)
+                                            .await
+                                    }
+                                },
+                            );
+                        }
                     }
                     if let Some(page) = case.input.get("dashboard") {
                         let showing = Arc::clone(&case);

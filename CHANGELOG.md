@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+### Detail widget reorder access case (XIT-312)
+
+- Spec repinned to `0.8.0-alpha.6` (D144: the required case `access/detail-widget-reorder`).
+- Demo: a detail page's table widgets come from `detail.widgets` (`detail.activity` is now
+  optional). The widget's `POST {endpoint}/reorder` runs `reorder_request` with a `Scope` of
+  the reached record's rows inside the actor's scope (none when the record is out of reach,
+  so the call is the same bare `404`), then the widget's `see` and the reorder ability
+  (`403`); `up` and `down` swap among the record's rows in the scope. Behaviour to adopt:
+  narrow a record-scoped widget's reorder rows to that record, the record reached first.
+  The record is reached again in the transaction that moves its rows (`move_rows` takes an
+  optional record guard). A widgets-only detail page renders without an activity block.
+  Controls fail the case for rows of any record, a record taken from the URL unchecked,
+  neighbours taken outside the record, the ability checked before the `404`s, an unscoped
+  call and an ungated widget. Not yet: the widget's own lazy list (`GET {endpoint}`), which
+  must narrow to the record and scope the same way when it is added.
+
 ### Signed media through a media library redirect (XIT-311)
 
 - Spec repinned to `0.8.0-alpha.5` (D143: signed media streamed through the media library or

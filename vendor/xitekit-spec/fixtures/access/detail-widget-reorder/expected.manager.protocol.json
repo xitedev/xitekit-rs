@@ -1,0 +1,121 @@
+{
+  "effects": {
+    "db": {
+      "items": [
+        {
+          "id": 1,
+          "position": 1
+        },
+        {
+          "id": 2,
+          "position": 2
+        },
+        {
+          "id": 3,
+          "position": 3
+        },
+        {
+          "id": 11,
+          "position": 12
+        },
+        {
+          "id": 12,
+          "position": 11
+        },
+        {
+          "id": 13,
+          "position": 13
+        },
+        {
+          "id": 14,
+          "position": 14
+        },
+        {
+          "id": 21,
+          "position": 21
+        },
+        {
+          "id": 22,
+          "position": 22
+        },
+        {
+          "id": 31,
+          "position": 31
+        },
+        {
+          "id": 32,
+          "position": 32
+        },
+        {
+          "id": 33,
+          "position": 33
+        },
+        {
+          "id": 34,
+          "position": 34
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "id": "order-own",
+      "status": 204
+    },
+    {
+      "id": "down-own",
+      "status": 204
+    },
+    {
+      "id": "up-own",
+      "status": 204
+    },
+    {
+      "id": "up-edge",
+      "status": 204
+    },
+    {
+      "id": "down-edge",
+      "status": 204
+    },
+    {
+      "id": "other-record-row",
+      "status": 404
+    },
+    {
+      "id": "other-record-move",
+      "status": 404
+    },
+    {
+      "id": "foreign-team-row",
+      "status": 404
+    },
+    {
+      "id": "record-outside",
+      "status": 404
+    },
+    {
+      "id": "record-unknown",
+      "status": 404
+    },
+    {
+      "id": "order-unknown",
+      "status": 404
+    },
+    {
+      "body": {
+        "message": "The reorder request is not valid."
+      },
+      "id": "order-duplicate",
+      "ignore": [
+        "/message"
+      ],
+      "schema": "common.schema.json#/$defs/errorBody",
+      "status": 400
+    },
+    {
+      "id": "order-no-header",
+      "status": 400
+    }
+  ]
+}
