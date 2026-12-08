@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+### Notifications pages and one 404 in the access case (XIT-312)
+
+- Spec repinned to `0.8.0-alpha.18` (D156: `access/notifications-scope` pages two rows at a
+  time, refuses malformed pages and pairs the unknown-id read with another actor's).
+- Core: `notifications_page(query)` reads `GET /_xk/notifications?page=`: `1` without `page`,
+  else a decimal from 1 without leading zeros (percent-decoded); `None` for `0`, `02`, `-1`,
+  `two`, an empty or a repeated `page`. Adapter: `notifications_page(&request)` answers those
+  with a bare `400`.
+- Testing: `CaseNotifications::per_page` (`notifications.perPage`). In a notifications case a
+  `sameAs` read must answer what its twin answered: status, headers but `Date`, `Set-Cookie` and
+  `X-Request-Id` (CSP nonces written alike), and body bytes. `sameAs` there
+  goes only on a read of another id than its earlier twin's.
+- Demo: the inbox pages with `perPage`, counts unread over every own row and sends the menu
+  badges on every page; controls fail the case for a loosely read page, a page off by one row
+  and a per-request value in a refused read.
+
 ### Two-factor setup with the server's own secret in the access cases (XIT-313)
 
 - Spec repinned to `0.8.0-alpha.17` (D155: request `factor.uri`; new required case

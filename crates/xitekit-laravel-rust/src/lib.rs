@@ -1231,11 +1231,25 @@ pub fn generate_answer(
     ))
 }
 
+/// The page `GET /_xk/notifications?page=` asks for (D156,
+/// [`xitekit_core::notifications_page`]): `1` without `page`.
+///
+/// # Errors
+///
+/// A bare `400` for a `page` that is no decimal from 1 without leading zeros (`0`, `02`, `-1`,
+/// `two`, empty) or a repeated one.
+pub fn notifications_page(request: &Request) -> laravel::Result<u32> {
+    xitekit_core::notifications_page(request.uri().query().unwrap_or_default())
+        .ok_or_else(|| laravel::abort_with(400, "Bad Request"))
+}
+
 /// The answer of `GET /_xk/notifications` (§8.9, D75, D104): `page` as JSON with
 /// `Cache-Control: no-store` (D75 item 4), so no cache keeps one actor's inbox or badges.
 ///
 /// Build `page` from the actor's own notifications only (filter by owner in the query; a read
-/// call for another actor's id answers the same `404` as an unknown one), and its badges from
+/// call for another actor's id answers the same `404` as an unknown one, the same bytes and
+/// headers, D156), page by page ([`notifications_page`]; send `hasMore`, the `unreadCount` of
+/// every own row and the badges on every page), and its badges from
 /// counts inside the actor's scope, limited with
 /// [`NotificationsPage::for_menu`](xitekit_core::NotificationsPage::for_menu).
 ///

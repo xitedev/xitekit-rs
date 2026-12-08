@@ -38,3 +38,6 @@ INSERT INTO notifications (id, user_id, title, message, url, read_at, created_at
 INSERT INTO notifications (id, user_id, title, message, url, read_at, created_at) VALUES ('n4', 2, 'Weekly digest', NULL, NULL, NULL, '2026-12-04T11:00:00Z');
 INSERT INTO notifications (id, user_id, title, message, url, read_at, created_at) VALUES ('n5', 3, 'Payroll approved', 'Salary run 2026-11 approved.', '/payroll/11', NULL, '2026-12-04T09:00:00Z');
 INSERT INTO notifications (id, user_id, title, message, url, read_at, created_at) VALUES ('n6', 1, 'Import failed', NULL, '/imports/3', NULL, '2026-12-04T07:00:00Z');
+INSERT INTO notifications (id, user_id, title, message, url, read_at, created_at) VALUES ('n7', 2, 'Stock low', NULL, '/items/2', NULL, '2026-12-02T08:00:00Z');
+INSERT INTO notifications (id, user_id, title, message, url, read_at, created_at) VALUES ('n8', 1, 'Backup done', NULL, '/backups/2', NULL, '2026-12-04T07:00:00Z');
+INSERT INTO notifications (id, user_id, title, message, url, read_at, created_at) VALUES ('n10', 2, 'Price updated', NULL, '/items/3', '2026-12-02T09:00:00Z', '2026-12-01T08:00:00Z');

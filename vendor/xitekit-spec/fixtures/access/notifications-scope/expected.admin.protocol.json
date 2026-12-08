@@ -7,6 +7,10 @@
           "read_at": "2026-12-04T12:00:00Z"
         },
         {
+          "id": "n10",
+          "read_at": "2026-12-02T09:00:00Z"
+        },
+        {
           "id": "n2",
           "read_at": "2026-12-03T09:00:00Z"
         },
@@ -25,6 +29,14 @@
         {
           "id": "n6",
           "read_at": "2026-12-04T12:00:00Z"
+        },
+        {
+          "id": "n7",
+          "read_at": null
+        },
+        {
+          "id": "n8",
+          "read_at": "2026-12-04T12:00:00Z"
         }
       ]
     }
@@ -32,7 +44,7 @@
   "steps": [
     {
       "body": {
-        "hasMore": false,
+        "hasMore": true,
         "items": [
           {
             "createdAt": "2026-12-04T10:00:00Z",
@@ -42,6 +54,38 @@
             "title": "Export ready",
             "url": "/exports/7"
           },
+          {
+            "createdAt": "2026-12-04T07:00:00Z",
+            "id": "n8",
+            "read": false,
+            "title": "Backup done",
+            "url": "/backups/2"
+          }
+        ],
+        "menuBadges": {
+          "internal-review": {
+            "text": "1"
+          },
+          "items-archived": {
+            "text": "2"
+          },
+          "items-draft": {
+            "text": "3"
+          }
+        },
+        "unreadCount": 3
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "list",
+      "schema": "notifications.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": [
           {
             "createdAt": "2026-12-04T07:00:00Z",
             "id": "n6",
@@ -68,14 +112,58 @@
             "text": "3"
           }
         },
-        "unreadCount": 2
+        "unreadCount": 3
       },
       "headers": {
         "Cache-Control": "no-store"
       },
-      "id": "list",
+      "id": "list-page-2",
       "schema": "notifications.schema.json",
       "status": 200
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": [],
+        "menuBadges": {
+          "internal-review": {
+            "text": "1"
+          },
+          "items-archived": {
+            "text": "2"
+          },
+          "items-draft": {
+            "text": "3"
+          }
+        },
+        "unreadCount": 3
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "list-page-3",
+      "schema": "notifications.schema.json",
+      "status": 200
+    },
+    {
+      "id": "list-page-zero",
+      "status": 400
+    },
+    {
+      "id": "list-page-padded",
+      "status": 400
+    },
+    {
+      "id": "list-page-text",
+      "status": 400
+    },
+    {
+      "id": "list-page-empty",
+      "status": 400
+    },
+    {
+      "id": "list-page-negative",
+      "status": 400
     },
     {
       "body": {
@@ -156,7 +244,7 @@
     },
     {
       "body": {
-        "hasMore": false,
+        "hasMore": true,
         "items": [
           {
             "createdAt": "2026-12-04T10:00:00Z",
@@ -168,17 +256,10 @@
           },
           {
             "createdAt": "2026-12-04T07:00:00Z",
-            "id": "n6",
+            "id": "n8",
             "read": false,
-            "title": "Import failed",
-            "url": "/imports/3"
-          },
-          {
-            "createdAt": "2026-12-03T08:00:00Z",
-            "id": "n2",
-            "read": true,
-            "title": "Audit finished",
-            "url": null
+            "title": "Backup done",
+            "url": "/backups/2"
           }
         ],
         "menuBadges": {
@@ -192,7 +273,7 @@
             "text": "3"
           }
         },
-        "unreadCount": 1
+        "unreadCount": 2
       },
       "headers": {
         "Cache-Control": "no-store"
@@ -207,7 +288,7 @@
     },
     {
       "body": {
-        "hasMore": false,
+        "hasMore": true,
         "items": [
           {
             "createdAt": "2026-12-04T10:00:00Z",
@@ -217,6 +298,38 @@
             "title": "Export ready",
             "url": "/exports/7"
           },
+          {
+            "createdAt": "2026-12-04T07:00:00Z",
+            "id": "n8",
+            "read": true,
+            "title": "Backup done",
+            "url": "/backups/2"
+          }
+        ],
+        "menuBadges": {
+          "internal-review": {
+            "text": "1"
+          },
+          "items-archived": {
+            "text": "2"
+          },
+          "items-draft": {
+            "text": "3"
+          }
+        },
+        "unreadCount": 0
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "list-after-read-all",
+      "schema": "notifications.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": [
           {
             "createdAt": "2026-12-04T07:00:00Z",
             "id": "n6",
@@ -248,7 +361,7 @@
       "headers": {
         "Cache-Control": "no-store"
       },
-      "id": "list-after-read-all",
+      "id": "list-page-2-after-read-all",
       "schema": "notifications.schema.json",
       "status": 200
     }

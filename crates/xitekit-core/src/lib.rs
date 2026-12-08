@@ -176,7 +176,7 @@ pub use money::{
 pub use nested::{MAX_NESTED_DEPTH, MAX_NESTED_FIELDS, MAX_REPEATER_ROWS};
 pub use notifications::{
     MAX_MENU_BADGES, NOTIFICATIONS_CHANGED_EVENT, Notification, NotificationsChanged,
-    NotificationsPage,
+    NotificationsPage, notifications_page,
 };
 pub use options::{
     DEFAULT_OPTIONS_LIMIT, MAX_CURSOR, MAX_OPTIONS_LIMIT, MAX_OPTIONS_SEARCH, MAX_OPTIONS_VALUES,
@@ -259,4 +259,4 @@ pub use upload::{
 pub use validate::{ValidateRefusal, ValidateRequest, ValidateResponse};
 
 /// Spec version these types implement (`spec.lock`).
-pub const SPEC_VERSION: &str = "0.8.0-alpha.17";
+pub const SPEC_VERSION: &str = "0.8.0-alpha.18";

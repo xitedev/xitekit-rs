@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.17/schema/case-input.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.18/schema/case-input.schema.json",
   "title": "CaseInput",
   "description": "Language-neutral DSL `input.json` of a conformance case (§7): the resource, its row scope, and the table, form, dashboard, sign-in flow, notifications inbox and/or palette search as a backend would declare them, including server-only rules (abilities, masks, per-row policies) that never reach the client. Abilities are plain strings matched against `actor.json` abilities.",
   "type": "object",
@@ -1770,6 +1770,12 @@
             },
             "additionalProperties": false
           }
+        },
+        "perPage": {
+          "description": "D156: the page size of `GET /_xk/notifications` the test adapter configures. Page `N` (`?page=N`, a decimal from 1 without leading zeros) holds the actor's rows `(N-1)*perPage` to `N*perPage - 1` newest first, `hasMore` tells whether more follow, and a page past the end is empty; `unreadCount` and `menuBadges` are the same on every page, and any other `page` is a bare `400`. Without it page 1 holds every row (20 or fewer per actor).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50
         }
       },
       "additionalProperties": false

@@ -114,6 +114,12 @@
 //! [`ResourceCaseBackend::change_access`] to give the running actor that profile's roles,
 //! abilities and attributes; its login session, cookies and CSRF token stay.
 //!
+//! D156: in a `notifications` case a `sameAs` read (of an unknown id) must answer exactly what
+//! its twin (an earlier read of another actor's id) answered: status, headers but `Date`,
+//! `Set-Cookie` and `X-Request-Id` (CSP nonces written alike: a divergence, as
+//! every answer carries fresh ones), and body bytes. `notifications.perPage` is the page size
+//! the test adapter configures.
+//!
 //! D155 `factor.uri`: a `totp` factor with `uri` names a value captured from
 //! `/setup/otpauthUri` of an `enable` answer. Every body value that is exactly `TOTP` becomes
 //! the RFC 6238 code of that URI's secret (its `algorithm` and `digits`) at step
@@ -3228,6 +3234,142 @@ fn check_pairs(case_id: &str, steps: &[Value]) {
     }
 }
 
+/// D156 item 2: in a resource case `sameAs` goes only in `notifications` cases, on a read of
+/// one id (`POST /_xk/notifications/{id}/read`) whose twin is an earlier read of another id
+/// that is no twin itself; pair steps carry no `at`, `restart`, `as` or `becomes`.
+fn check_read_twins(case_id: &str, case: &Value, steps: &[Value]) {
+    let read_of = |step: &Value| {
+        (step["method"] == "POST")
+            .then(|| step["url"].as_str())
+            .flatten()
+            .and_then(|url| url.strip_prefix("/_xk/notifications/"))
+            .and_then(|rest| rest.strip_suffix("/read"))
+            .filter(|id| !id.is_empty() && !id.contains('/'))
+            .map(str::to_owned)
+    };
+    for (at, step) in steps.iter().enumerate() {
+        let Some(twin_id) = step.get("sameAs") else {
+            continue;
+        };
+        let id = step["id"].as_str().unwrap_or_default();
+        assert_eq!(
+            case["subject"], "notifications",
+            "{case_id}: {id}: sameAs goes in auth and notifications cases"
+        );
+        let twin = steps[..at]
+            .iter()
+            .find(|earlier| &earlier["id"] == twin_id)
+            .unwrap_or_else(|| panic!("{case_id}: {id}: sameAs names no earlier step"));
+        assert!(
+            twin.get("sameAs").is_none(),
+            "{case_id}: {id}: sameAs names a twin"
+        );
+        let (read, twin_read) = (read_of(step), read_of(twin));
+        assert!(
+            read.is_some() && twin_read.is_some() && read != twin_read,
+            "{case_id}: {id}: sameAs pairs reads of two ids"
+        );
+        for pair in [step, twin] {
+            for key in ["at", "restart", "as", "becomes"] {
+                assert!(
+                    pair.get(key).is_none(),
+                    "{case_id}: {}: a pair step with `{key}`",
+                    pair["id"].as_str().unwrap_or_default()
+                );
+            }
+        }
+    }
+}
+
+/// An answer as a read twin compares it: status, headers, body bytes.
+type Wire = (u16, Vec<(String, Vec<u8>)>, Vec<u8>);
+
+/// D156 item 2: what a read twin compares: the status, every header but `Date` and
+/// `Set-Cookie` (in order), and the body bytes. Divergence from the decision text: the
+/// framework's `X-Request-Id` and the CSP nonce are left out too: every
+/// answer carries a fresh random one, whatever the request reads, so they tell nothing about
+/// the id (a per-request value in the body still fails).
+fn wire(response: &TestResponse) -> Wire {
+    let headers = response
+        .headers()
+        .iter()
+        .filter(|(name, _)| !matches!(name.as_str(), "date" | "set-cookie" | "x-request-id"))
+        .map(|(name, value)| {
+            let value = if name == "content-security-policy" {
+                csp_without_nonces(value.as_bytes())
+            } else {
+                value.as_bytes().to_vec()
+            };
+            (name.as_str().to_owned(), value)
+        })
+        .collect();
+    (
+        response.status().as_u16(),
+        headers,
+        response.text().into_bytes(),
+    )
+}
+
+/// A `Content-Security-Policy` value with every `'nonce-…'` source written `'nonce'`: the
+/// nonce is drawn per request whatever the request reads.
+fn csp_without_nonces(value: &[u8]) -> Vec<u8> {
+    let text = String::from_utf8_lossy(value);
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text.as_ref();
+    while let Some(start) = rest.find("'nonce-") {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + 1..];
+        match after.find('\'') {
+            Some(end) => {
+                out.push_str("'nonce'");
+                rest = &after[end + 1..];
+            }
+            None => {
+                out.push_str(&rest[start..]);
+                rest = "";
+            }
+        }
+    }
+    out.push_str(rest);
+    out.into_bytes()
+}
+
+/// What differs between two [`wire`] answers, for the failure report: the status, the header
+/// names whose values differ or that only one has, or the body.
+fn wire_difference(this: &Wire, twin: &Wire) -> String {
+    if this.0 != twin.0 {
+        return format!("status {}, its twin {}", this.0, twin.0);
+    }
+    if this.1 != twin.1 {
+        let names = |headers: &[(String, Vec<u8>)]| {
+            headers
+                .iter()
+                .map(|(name, _)| name.clone())
+                .collect::<std::collections::BTreeSet<_>>()
+        };
+        let differing: Vec<String> = names(&this.1)
+            .union(&names(&twin.1))
+            .filter(|name| {
+                let values = |headers: &[(String, Vec<u8>)]| {
+                    headers
+                        .iter()
+                        .filter(|(header, _)| header == *name)
+                        .map(|(_, value)| value.clone())
+                        .collect::<Vec<_>>()
+                };
+                values(&this.1) != values(&twin.1)
+            })
+            .cloned()
+            .collect();
+        return if differing.is_empty() {
+            "the headers come in another order".to_owned()
+        } else {
+            format!("header {}", differing.join(", "))
+        };
+    }
+    "the body".to_owned()
+}
+
 /// The account a submit body names, and where: `values.email`, or the number of
 /// `values.phone` (D111).
 fn identifier(body: &Value) -> Option<(&'static str, &str)> {
@@ -3430,7 +3572,7 @@ impl Replay<'_> {
         }
         let mut last_at = 0;
         // D104 security note: every refused inbox read answers the same bytes.
-        let mut refused_reads: Vec<(String, RefusedRead)> = Vec::new();
+        let mut refused_reads: Vec<(String, Wire)> = Vec::new();
         // D134 item 3: every refused signed media request answers the same bytes.
         let mut signed_refusals: Vec<(String, RefusedRead)> = Vec::new();
         // D95, D99: in a dashboard or detail case, the `404`s of URLs that differ only in their
@@ -3438,6 +3580,8 @@ impl Replay<'_> {
         let mut not_found: BTreeMap<String, Vec<(String, RefusedRead)>> = BTreeMap::new();
         // D106: each step's answer, for the unknown-account twins that repeat it.
         let mut answers: BTreeMap<String, Answer> = BTreeMap::new();
+        // D156: each step's answer on the wire, for the read twins of a notifications case.
+        let mut wires: BTreeMap<String, Wire> = BTreeMap::new();
         let mut previous: Option<&Value> = None;
         let mut last_named: Option<String> = None;
         let mut placeholders =
@@ -3745,7 +3889,20 @@ impl Replay<'_> {
             {
                 problems.push(format!("{id}: body {body}, expected exactly {want}"));
             }
-            if step.get("sameAs").is_some() {
+            if self.case["subject"] == "notifications" {
+                let this = wire(&response);
+                if let Some(twin) = step["sameAs"].as_str() {
+                    match wires.get(twin) {
+                        Some(known) if known == &this => {}
+                        Some(known) => problems.push(format!(
+                            "{id}: answers other bytes than its twin {twin}: {}",
+                            wire_difference(&this, known)
+                        )),
+                        None => problems.push(format!("{id}: its twin {twin} was not answered")),
+                    }
+                }
+                wires.insert(id.to_owned(), this);
+            } else if step.get("sameAs").is_some() {
                 problems.extend(self.pair_problems(id, step, &answer, &answers, previous));
             }
             answers.insert(id.to_owned(), answer);
@@ -3758,14 +3915,7 @@ impl Replay<'_> {
                     .as_str()
                     .is_some_and(|url| url.ends_with("/read"))
             {
-                refused_reads.push((
-                    id.to_owned(),
-                    (
-                        response.status().as_u16(),
-                        response.header("content-type").map(str::to_owned),
-                        response.text(),
-                    ),
-                ));
+                refused_reads.push((id.to_owned(), wire(&response)));
             }
             // D130: a media refusal is bare: no body and no type, whatever the cause.
             if self.case["subject"] == "media"
@@ -3832,8 +3982,9 @@ impl Replay<'_> {
             for (id, other) in &refused_reads[1..] {
                 if other != answer {
                     problems.push(format!(
-                        "{id}: answers {other:?}, unlike {first} ({answer:?}): another actor's \
-                         id must answer like an unknown one"
+                        "{id}: answers unlike {first} ({}): another actor's id must answer like \
+                         an unknown one",
+                        wire_difference(other, answer)
                     ));
                 }
             }
@@ -4051,6 +4202,9 @@ pub struct CaseNotifications {
     pub read_at: String,
     /// The created-at column.
     pub created_at: String,
+    /// The page size the test adapter configures (D156); `None` when the case pages nothing.
+    #[serde(default)]
+    pub per_page: Option<u32>,
     /// The menu badges.
     #[serde(default)]
     pub badges: Vec<CaseBadge>,
@@ -4219,6 +4373,7 @@ impl ResourceCase {
                 "{id}: a step without id"
             );
         }
+        check_read_twins(&id, &case, &steps);
         Self {
             dir,
             id,
@@ -5551,6 +5706,76 @@ mod tests {
             assert!(bare_body_problem("a", status, r#"{"message":"No.","id":1}"#).is_some());
             assert!(bare_body_problem("a", status, "<html>").is_some());
         }
+    }
+
+    #[test]
+    fn wire_differences_name_what_differs_d156() {
+        let header = |name: &str, value: &str| (name.to_owned(), value.as_bytes().to_vec());
+        let base: Wire = (
+            404,
+            vec![
+                header("content-type", "application/json"),
+                header("vary", "a"),
+            ],
+            b"{}".to_vec(),
+        );
+        let mut other = base.clone();
+        other.0 = 403;
+        assert_eq!(wire_difference(&other, &base), "status 403, its twin 404");
+        let mut other = base.clone();
+        other.1.push(header("x-reason", "owned"));
+        assert_eq!(wire_difference(&other, &base), "header x-reason");
+        let mut other = base.clone();
+        other.1.push(header("vary", "b"));
+        assert_eq!(wire_difference(&other, &base), "header vary");
+        let mut other = base.clone();
+        other.1.reverse();
+        assert_eq!(
+            wire_difference(&other, &base),
+            "the headers come in another order"
+        );
+        let mut other = base.clone();
+        other.2 = b"{ }".to_vec();
+        assert_eq!(wire_difference(&other, &base), "the body");
+    }
+
+    #[test]
+    fn csp_nonces_are_left_out_of_twin_headers_d156() {
+        assert_eq!(
+            csp_without_nonces(
+                b"script-src 'self' 'nonce-abc' 'strict-dynamic'; style-src 'nonce-x'"
+            ),
+            b"script-src 'self' 'nonce' 'strict-dynamic'; style-src 'nonce'"
+        );
+        assert_eq!(
+            csp_without_nonces(b"default-src 'none'"),
+            b"default-src 'none'"
+        );
+        assert_eq!(csp_without_nonces(b"a 'nonce-open"), b"a 'nonce-open");
+    }
+
+    #[test]
+    fn read_twins_pair_reads_of_two_ids_in_notifications_cases_d156() {
+        let case = serde_json::json!({"subject": "notifications"});
+        let read = |id: &str, of: &str| serde_json::json!({"id": id, "method": "POST", "url": format!("/_xk/notifications/{of}/read")});
+        let mut twin = read("unknown", "n9");
+        twin["sameAs"] = Value::from("other");
+        check_read_twins("c", &case, &[read("other", "n5"), twin.clone()]);
+        let refused = |steps: Vec<Value>, case: Value| {
+            std::panic::catch_unwind(move || check_read_twins("c", &case, &steps))
+                .expect_err("refused")
+        };
+        let list = serde_json::json!({"id": "other", "method": "GET", "url": "/_xk/notifications"});
+        refused(vec![list, twin.clone()], case.clone());
+        refused(vec![read("other", "n9"), twin.clone()], case.clone());
+        refused(vec![twin.clone(), read("other", "n5")], case.clone());
+        refused(
+            vec![read("other", "n5"), twin.clone()],
+            serde_json::json!({"subject": "table"}),
+        );
+        let mut late = twin;
+        late["at"] = Value::from(5);
+        refused(vec![read("other", "n5"), late], case);
     }
 
     #[test]
