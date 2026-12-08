@@ -33,8 +33,8 @@ use laravel::prelude::*;
 use xitekit_core::{Head, Layout, SaveStatus, SharedProps, Toast};
 use xitekit_laravel_rust::phone::NoStore;
 use xitekit_laravel_rust::{
-    CheckPageUrl, DocumentHead, DropHeadProp, FormValues, IgnoreErrorBag, PageForm,
-    RequireXitekitHeader, SecurityHeaders,
+    ChannelAuthNoStore, CheckPageUrl, DocumentHead, DropHeadProp, FormValues, IgnoreErrorBag,
+    PageForm, RequireXitekitHeader, SecurityHeaders,
 };
 
 use crate::users::{DemoUsers, User};
@@ -397,6 +397,12 @@ fn web(route: &mut Router, phone_only: bool) {
         route.post("/_xk/table/admin.items/reveal", protocol::reveal);
     });
 
+    // Media (D130, D134): outside `/_xk/`, outside `Authenticate` (a guest gets the same bare
+    // 404 as any refusal, never a redirect) and outside every CORS layer. The handler checks
+    // the signature, the policy and the scope on every request; the two-factor guard still
+    // runs first, as for every web route.
+    route.get("/media/item-manuals/{id}", pages::item_manual);
+
     route.fallback(async || -> laravel::Result<()> { Err(xitekit_laravel_rust::not_found()) });
 }
 
@@ -464,13 +470,17 @@ fn app_with(options: Option<DemoOptions>) -> laravel::foundation::ApplicationBui
         })
         .with_middleware(move |middleware, _| {
             // CSP with a per-request nonce, no-store, no framing, HSTS (XIT-154). Global and
-            // first, so answers of the middleware after it (the D24 400) carry them too.
+            // first, so answers of the middleware after it (the D24 400) carry them too (D133).
+            // `strengthen` replaces a weaker header a handler set instead of keeping it.
             if security_headers {
-                middleware.append(SecurityHeaders::new());
+                middleware.append(SecurityHeaders::new().strengthen());
             }
             // Keep passwords posted as `{values: {password}}` untrimmed (the default global
             // `TrimStrings` only spares top-level password inputs).
             middleware.replace(xitekit_laravel_rust::trim_strings());
+            // D132: every answer of the channel auth endpoint, refusals included, is exactly
+            // `no-store`, so no cache keeps a channel grant.
+            middleware.append(ChannelAuthNoStore::at("/broadcasting/auth"));
             // Plain-JSON calls under `/_xk/` need `X-Xitekit: 1` (D24); checked before routing,
             // so a URL that does not exist gets the same 400 as one that does. Inertia visits
             // (the preset forms' submits) pass.
@@ -497,6 +507,11 @@ fn app_with(options: Option<DemoOptions>) -> laravel::foundation::ApplicationBui
         .with_migrations(migrations())
         .with_routing(move |routing, _| {
             routing.web(move |route| web(route, phone_only));
+            // The items table's run channel (D82, D132), served at `POST /broadcasting/auth`
+            // when `BROADCAST_CONNECTION=reverb`.
+            routing.channels(|channel| {
+                channel.private("xk.run.{run}", protocol::run_channel);
+            });
         })
 }
 

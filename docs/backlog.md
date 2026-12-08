@@ -11,7 +11,7 @@ Related repositories: [xitekit-spec](https://github.com/xitedev/xitekit-spec), [
 | Pinned spec | `0.7.0-alpha.29` at `2c432e7` (`spec.lock`, D35–D134) |
 | Toolchain | Edition 2024, MSRV 1.99, laravel-rust 0.2 |
 
-Done: RS-1 to RS-47, RS-49 to RS-57 and RS-59 (see the task index; each row names its `XIT-NNN`). Earlier repins:
+Done: RS-1 to RS-47, RS-49 to RS-57, RS-59 and RS-60 (see the task index; each row names its `XIT-NNN`). Earlier repins:
 XIT-086 (D35–D53), XIT-095 (D54–D57), XIT-098 (D58–D59), XIT-111 (D60), XIT-112 (D61–D62),
 XIT-115 (D64), XIT-116 (D66–D67), XIT-117 (D68, breaking), XIT-124 (D69), XIT-141 (D70–D71).
 Since then: secure builder defaults (XIT-154), breadcrumbs (XIT-155), D72–D75 (XIT-156), data
@@ -120,6 +120,7 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-57 | SEC-2 duties (XIT-252): repin 0.7.0-alpha.27; leak declarations, upload tokens (D128), en/uk catalogs only (D129), media access (D130), child-form handles (D131), run polls and channels (D132) in the demo case adapter | P1 | Spec 0.7.0-alpha.27 | Done (XIT-274): rs main c94d9e4, a70dbcf, b2800f7, 57b8227 |
 | RS-58 | SEC-3 duties (XIT-253), part 1: repin 0.7.0-alpha.28; D133 security headers and CORS (`access/security-headers`): runner `headersLike`, `csp: "strict"`, `document`, `bodyValues`, `statusIn`; demo case adapter (rs main cf0405d). Part 2: repin 0.7.0-alpha.29; D134 signed media URLs (`access/signed-media`): `SignedMedia`, `signed_media_answer`, runner `tamper`, `queryFrom`, `anonymous`. Later SEC-3 parts join as the spec lands them | P1 | Spec 0.7.0-alpha.29 | In progress (XIT-275) |
 | RS-59 | Agent docs current through D134: `docs/agents/building-apps.md` (middleware order with `ChannelAuthNoStore`, `ErrorPages`, CORS; list/progress widgets; groups, repeaters, steps; uploads, media, signed media; child forms and run polls in the scope table; exactly `no-store` answers; access cases), security checklist parts A and B, `AGENTS.md` map, `llms.txt`, field how-to | P1 | — | Done (XIT-276) |
+| RS-60 | Demo as a copy-safe example: `SecurityHeaders::strengthen`, `ChannelAuthNoStore` and the run channel, random runs bound by `bind_run` / `run_is_bound`, signed manual URLs (D134) on the item detail page, docs caveat removed | P1 | — | Done (XIT-290) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.
 

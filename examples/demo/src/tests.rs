@@ -1756,19 +1756,34 @@ async fn selection_bulk_run_and_reveal_follow_the_protocol() {
     .await;
     run.assert_ok();
     support::assert_valid("command", Some("runStarted"), &run.json());
-    assert_eq!(
-        run.json(),
-        json!({"runId": crate::protocol::RUN,
-               "progress": {"done": 1, "total": 1, "failed": 0, "finished": true}})
+    let run_id = run.json()["runId"].as_str().unwrap().to_owned();
+    assert!(
+        run_id.len() >= 22,
+        "a run id has 128 bits or more: {run_id}"
     );
-    app.get(format!("{BASE}/actions/runs/{}", crate::protocol::RUN))
+    assert_eq!(
+        run.json()["progress"],
+        json!({"done": 1, "total": 1, "failed": 0, "finished": true})
+    );
+    let polled = app
+        .get(format!("{BASE}/actions/runs/{run_id}"))
         .acting_as(&admin)
         .header("Accept", "application/json")
         .header("X-Xitekit", "1")
         .with_cookies_from(&run)
-        .await
+        .await;
+    polled
         .assert_ok()
         .assert_exact_json(json!({"done": 1, "total": 1, "failed": 0, "finished": true}));
+    assert_eq!(polled.header("cache-control"), Some("no-store"));
+    // D132: another login session of the same actor did not bind the run: the same bare 404
+    // as an unknown run.
+    app.get(format!("{BASE}/actions/runs/{run_id}"))
+        .acting_as(&admin)
+        .header("Accept", "application/json")
+        .header("X-Xitekit", "1")
+        .await
+        .assert_status(404);
     for url in ["/actions/runs/other", "/actions/runs/a.b"] {
         app.get(format!("{BASE}{url}"))
             .acting_as(&admin)
@@ -2717,4 +2732,159 @@ async fn page_errors_are_the_error_page() {
         .await
         .assert_status(404)
         .assert_exact_json(json!({"message": "Not Found"}));
+}
+
+/// D132: the run channel only for the actor and login session that started the run; every
+/// answer of the channel auth endpoint is exactly `no-store` (`ChannelAuthNoStore`).
+#[laravel::test]
+async fn run_channels_are_bound_to_the_login_session() {
+    let app = crate::app_with(Some(crate::DemoOptions::default()))
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_envs([
+            ("BROADCAST_CONNECTION", "reverb"),
+            ("REVERB_APP_ID", "demo"),
+            ("REVERB_APP_KEY", "demo-key"),
+            ("REVERB_APP_SECRET", "demo-secret"),
+        ])
+        .create();
+    let admin = user(&app, 1).await;
+    const BASE: &str = "/_xk/table/admin.items";
+    let selected = app
+        .post(format!("{BASE}/selection"))
+        .acting_as(&admin)
+        .header("Accept", "application/json")
+        .header("X-Xitekit", "1")
+        .json(json!({"op": "add", "keys": [1]}))
+        .await;
+    let run = app
+        .post(format!("{BASE}/actions/publish"))
+        .acting_as(&admin)
+        .header("Accept", "application/json")
+        .header("X-Xitekit", "1")
+        .with_cookies_from(&selected)
+        .json(json!({"fields": {}}))
+        .await;
+    run.assert_ok();
+    let channel = format!("private-xk.run.{}", run.json()["runId"].as_str().unwrap());
+    let body = json!({"socket_id": "13.27", "channel_name": channel});
+
+    let granted = app
+        .post("/broadcasting/auth")
+        .acting_as(&admin)
+        .header("Accept", "application/json")
+        .with_cookies_from(&run)
+        .json(body.clone())
+        .await;
+    granted.assert_ok();
+    assert_eq!(granted.header("cache-control"), Some("no-store"));
+    for refused in [
+        // Another login session of the same actor.
+        app.post("/broadcasting/auth")
+            .acting_as(&admin)
+            .header("Accept", "application/json")
+            .json(body.clone())
+            .await,
+        // A run nobody started.
+        app.post("/broadcasting/auth")
+            .acting_as(&admin)
+            .header("Accept", "application/json")
+            .with_cookies_from(&run)
+            .json(json!({"socket_id": "13.27", "channel_name": "private-xk.run.AAAAAAAAAAAAAAAAAAAAAAAA"}))
+            .await,
+        // A guest.
+        app.post("/broadcasting/auth")
+            .header("Accept", "application/json")
+            .json(body.clone())
+            .await,
+    ] {
+        refused.assert_status(403);
+        assert_eq!(refused.header("cache-control"), Some("no-store"));
+    }
+}
+
+/// D134: the detail page carries a signed URL of the item's manual and goes out exactly
+/// `no-store`; the media route verifies the signature (actor, login session, lifetime) before
+/// the policy and the scope, and answers every refusal with the same bare 404.
+#[laravel::test]
+async fn item_manuals_are_served_through_signed_urls() {
+    let app = demo();
+    let admin = user(&app, 1).await;
+    let viewer = user(&app, 2).await;
+
+    let shown = inertia_headers(app.get("/admin/items/1"))
+        .acting_as(&admin)
+        .await;
+    shown.assert_ok();
+    assert_eq!(shown.header("cache-control"), Some("no-store"));
+    let page = shown.json();
+    support::assert_valid("page", None, &page);
+    let manual = &page["props"]["schema"]["blocks"][0]["items"][3];
+    assert_eq!(manual["name"], "manual");
+    let url = manual["value"]["href"].as_str().unwrap().to_owned();
+    assert!(url.starts_with("/media/item-manuals/1?expires="), "{url}");
+    assert!(url.contains("&signature="), "{url}");
+
+    let served = app
+        .get(&url)
+        .acting_as(&admin)
+        .with_cookies_from(&shown)
+        .await;
+    served.assert_ok();
+    assert_eq!(served.header("content-type"), Some("text/plain"));
+    assert_eq!(served.header("cache-control"), Some("no-store"));
+    assert_eq!(served.header("referrer-policy"), Some("no-referrer"));
+    assert_eq!(served.header("x-content-type-options"), Some("nosniff"));
+    assert_eq!(
+        served.header("content-disposition"),
+        Some("attachment; filename=\"item-1-manual.txt\"")
+    );
+    assert!(served.text().contains("synthetic demo file"));
+    let csp = served.header("content-security-policy").unwrap();
+    assert!(csp.contains("sandbox; default-src 'none'"), "{csp}");
+    assert_eq!(
+        served.header("cross-origin-resource-policy"),
+        Some("same-origin")
+    );
+    let head = app
+        .request(laravel::http::Method::HEAD, &url)
+        .acting_as(&admin)
+        .with_cookies_from(&shown)
+        .await;
+    head.assert_ok();
+    assert!(head.text().is_empty());
+
+    let tampered = url.replace("/item-manuals/1?", "/item-manuals/2?");
+    let refusals = [
+        // Another item under the same signature.
+        app.get(&tampered)
+            .acting_as(&admin)
+            .with_cookies_from(&shown)
+            .await,
+        // No signature.
+        app.get("/media/item-manuals/1")
+            .acting_as(&admin)
+            .with_cookies_from(&shown)
+            .await,
+        // An extra query parameter.
+        app.get(format!("{url}&x=1"))
+            .acting_as(&admin)
+            .with_cookies_from(&shown)
+            .await,
+        // Another login session of the same actor.
+        app.get(&url).acting_as(&admin).await,
+        // Another actor in the same session.
+        app.get(&url)
+            .acting_as(&viewer)
+            .with_cookies_from(&shown)
+            .await,
+        // Another actor.
+        app.get(&url).acting_as(&viewer).await,
+        // A guest: the same 404, never a redirect to the login page.
+        app.get(&url).await,
+    ];
+    for refused in refusals {
+        refused.assert_status(404);
+        assert_eq!(refused.header("cache-control"), Some("no-store"));
+        assert!(refused.text().is_empty(), "a bare 404");
+    }
 }
