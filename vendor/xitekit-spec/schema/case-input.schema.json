@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.5/schema/case-input.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.6/schema/case-input.schema.json",
   "title": "CaseInput",
   "description": "Language-neutral DSL `input.json` of a conformance case (§7): the resource, its row scope, and the table, form, dashboard, sign-in flow, notifications inbox and/or palette search as a backend would declare them, including server-only rules (abilities, masks, per-row policies) that never reach the client. Abilities are plain strings matched against `actor.json` abilities.",
   "type": "object",
@@ -910,14 +910,13 @@
     },
     "detail": {
       "title": "CaseDetail",
-      "description": "D77, D99 detail page of `resource` with one activity block (XIT-251 a). The page `url` and `endpoint` hold `{key}`. Activity entries come from `activity.table` (columns `id`, `<foreignKey>`, `at`, `text`, `field`), newest first (`at`, then `id`, descending); an entry whose `field` names a `table` column the actor does not get or gets masked is absent (D77 item 6). The page answers the newest `pageSize` visible entries, with `url` and `cursor` only when older ones exist; a JSON `GET {activity.url}?cursor=` with the page's cursor answers the next `pageSize`; a cursor from another record or not issued answers `{items: [], cursor: null}`; a record outside the scope `404`; `400` without `X-Xitekit` first (D99).",
+      "description": "D77, D99 detail page of `resource` with an activity block (XIT-251 a), table widgets (D144), or both. The page `url` and `endpoint` hold `{key}`. Activity entries come from `activity.table` (columns `id`, `<foreignKey>`, `at`, `text`, `field`), newest first (`at`, then `id`, descending); an entry whose `field` names a `table` column the actor does not get or gets masked is absent (D77 item 6). The page answers the newest `pageSize` visible entries, with `url` and `cursor` only when older ones exist; a JSON `GET {activity.url}?cursor=` with the page's cursor answers the next `pageSize`; a cursor from another record or not issued answers `{items: [], cursor: null}`; a record outside the scope `404`; `400` without `X-Xitekit` first (D99).",
       "type": "object",
       "required": [
         "id",
         "title",
         "url",
-        "endpoint",
-        "activity"
+        "endpoint"
       ],
       "properties": {
         "id": {
@@ -970,6 +969,57 @@
             }
           },
           "additionalProperties": false
+        },
+        "widgets": {
+          "description": "D92, D144: lazy table widgets of the page that list rows of `resource` whose `foreignKey` column holds the page's record key, ordered by `table.reorder.column` (the rows of `table`, inside the actor's scope). `POST {endpoint}/reorder` with the record key in place of `{key}` is checked like a dashboard widget's (D136): `400` without `X-Xitekit` first, then `400` for a malformed body; a bare `404` when the record is outside the actor's scope or unknown, or when a named row belongs to another record, is outside the scope or unknown; a bare `403` without `see` or the reorder ability; else `204`, `up` and `down` moving among the record's rows inside the scope.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "title",
+              "endpoint",
+              "foreignKey",
+              "features"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "common.schema.json#/$defs/identifier"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1
+              },
+              "see": {
+                "description": "Ability that shows the widget and allows calls to its endpoint.",
+                "$ref": "#/$defs/ability"
+              },
+              "endpoint": {
+                "description": "Widget table endpoint with `{key}` for the page's record.",
+                "type": "string",
+                "pattern": "^/_xk/[^?#]*\\{key\\}[^?#]*$"
+              },
+              "foreignKey": {
+                "description": "Column of `resource` that holds the parent record's key.",
+                "$ref": "common.schema.json#/$defs/name"
+              },
+              "features": {
+                "type": "object",
+                "required": [
+                  "reorder"
+                ],
+                "properties": {
+                  "reorder": {
+                    "const": true
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          }
         }
       },
       "additionalProperties": false

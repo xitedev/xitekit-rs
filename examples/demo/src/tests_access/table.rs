@@ -1498,7 +1498,7 @@ pub(super) async fn reorder(
     ) {
         return Err(laravel::abort_with(403, "Forbidden"));
     }
-    super::dashboard::move_rows(case, &scope, &reorder).await?;
+    super::dashboard::move_rows(case, &scope, &reorder, None).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

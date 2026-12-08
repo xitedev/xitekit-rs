@@ -1,0 +1,36 @@
+{
+  "$v": 1,
+  "actors": [
+    "admin",
+    "manager",
+    "readonly",
+    "outsider"
+  ],
+  "clock": "2026-12-04T12:00:00Z",
+  "contract": [
+    "8.3.2",
+    "6a.7"
+  ],
+  "description": "Reorder calls of a detail page's table widget (D92 item 2, D144) go to an endpoint scoped to the page's record: 400 without X-Xitekit or for a malformed body, then the record through the actor's scope (a bare 404 outside it or unknown), every named row through the scope and inside that record (a bare 404 for the whole call for a row of another record, another team or an unknown key), 403 without the widget's see or the reorder ability, else 204 with the order values reassigned (up and down swap with the neighbour among the record's rows inside the scope; up on the first row changes nothing). Every refused call names rows it would move, and effects.db holds the final positions.",
+  "id": "access/detail-widget-reorder",
+  "kind": "scenario",
+  "leaks": [
+    {
+      "actors": [
+        "manager",
+        "readonly",
+        "outsider"
+      ],
+      "reason": "foreign rows never reach the client",
+      "values": [
+        "Partner Link",
+        "Gamma Menu",
+        "Docs Link",
+        "Status Link"
+      ]
+    }
+  ],
+  "since": "1.0.0",
+  "subject": "detail",
+  "title": "A detail page's table widget reorders only its own record's rows"
+}

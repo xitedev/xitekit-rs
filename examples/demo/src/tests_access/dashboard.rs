@@ -131,11 +131,16 @@ fn lazy_chart(widget: &Value) -> Widget {
     built
 }
 
-/// The recent-items table of the table widget, with its id (`tableId`, D17).
-fn widget_table(case: &ResourceCase, widget: &Value) -> Table {
+/// The case table as the widget `widget` shows it at `endpoint` (a detail widget's, with the
+/// record key filled in), sortable when the widget enables `reorder`.
+pub(super) fn widget_table_at(case: &ResourceCase, widget: &Value, endpoint: &str) -> Table {
     let input = &case.input["table"];
-    let mut table = Table::new(widget["tableId"].as_str().expect("tableId"))
-        .endpoint(widget["endpoint"].as_str().expect("widget table endpoint"))
+    let id = widget["tableId"]
+        .as_str()
+        .or_else(|| widget["id"].as_str())
+        .expect("tableId");
+    let mut table = Table::new(id)
+        .endpoint(endpoint)
         .title(input["title"].as_str().expect("table title"));
     for column in input["columns"].as_array().expect("table columns") {
         let name = column["name"].as_str().expect("column name");
@@ -171,6 +176,15 @@ fn widget_table(case: &ResourceCase, widget: &Value) -> Table {
         table = table.sortable_rows_by(order);
     }
     table.per_page(u32::try_from(input["perPage"].as_u64().expect("perPage")).expect("perPage"))
+}
+
+/// The recent-items table of the table widget, with its id (`tableId`, D17).
+fn widget_table(case: &ResourceCase, widget: &Value) -> Table {
+    widget_table_at(
+        case,
+        widget,
+        widget["endpoint"].as_str().expect("widget table endpoint"),
+    )
 }
 
 fn order_column(case: &ResourceCase) -> Option<&str> {
@@ -393,15 +407,18 @@ pub(super) async fn reorder(
     if !may_see || !can(actor, ability) {
         return Err(laravel::abort_with(403, "Forbidden"));
     }
-    move_rows(case, &conditions, &reorder).await?;
+    move_rows(case, &conditions, &reorder, None).await?;
     Ok(laravel::http::StatusCode::NO_CONTENT)
 }
 
 /// Reassigns the order values of the rows a valid reorder call names, inside the actor's scope.
+/// With `record` (the actor's scope conditions and a record key), the record must still be in
+/// that scope inside the same transaction, or nothing moves (`404`).
 pub(super) async fn move_rows<R>(
     case: &ResourceCase,
     conditions: &[(String, serde_json::Value)],
     reorder: &xitekit_laravel_rust::Reorder<R>,
+    record: Option<(&[(String, serde_json::Value)], i64)>,
 ) -> laravel::Result<()> {
     let order = order_column(case).expect("a reorderable table");
     let key_column = case.resource.key.as_str();
@@ -416,6 +433,15 @@ pub(super) async fn move_rows<R>(
     // Read and move in one transaction, every statement inside the actor's scope: a row that
     // left the scope since `reorder_request` reached it is not moved.
     laravel::db::transaction(async |_| {
+        if let Some((scope, id)) = record
+            && scoped(table_name, scope)
+                .filter(col(key_column).eq(id))
+                .count()
+                .await?
+                == 0
+        {
+            return Err(xitekit_laravel_rust::not_found());
+        }
         // Every row of the scope by position, then key: the neighbours of `up` and `down`.
         let rows: Vec<(i64, i64)> = scoped(table_name, conditions)
             .order_by(col(order).asc())

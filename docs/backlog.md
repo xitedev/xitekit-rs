@@ -8,7 +8,7 @@ Related repositories: [xitekit-spec](https://github.com/xitedev/xitekit-spec), [
 
 | Pin | Value |
 | --- | --- |
-| Pinned spec | `0.8.0-alpha.5` at `88b6fa4` (`spec.lock`, D35–D143) |
+| Pinned spec | `0.8.0-alpha.6` at `6c0e78c` (`spec.lock`, D35–D144) |
 | Toolchain | Edition 2024, MSRV 1.99, laravel-rust 0.2 |
 
 Done: RS-1 to RS-65 (see the task index; each row names its `XIT-NNN`). Earlier repins:
@@ -128,6 +128,7 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-65 | Repin 0.8.0-alpha.3 (D140, D141): the demo passes `access/search-engine-scope` with an in-memory engine (index built from the seed by its indexer, `engine.stale` documents written over it, engine query filtered by the actor's scope, candidates re-checked through `rank` against the SQL read with the full scope, only columns without `see` or `sensitive` indexed) and `access/include-scope` (`include=` related rows in the relation's own scope, hidden related columns dropped, sensitive ones masked, includes gated by `see`), with failing-adapter controls | P1 | Spec 0.8.0-alpha.3 | Done (XIT-300) |
 | RS-66 | Repin 0.8.0-alpha.4 (D142): the demo passes `access/form-nested-scope` (group children in `<group>_<child>` columns, a repeater as JSON text; hidden children absent from the template and the values; a group child without its update ability readonly; a repeater readonly unless the actor sees and updates every child; stored values stand in for readonly and absent children before the rules; unknown row keys dropped; dotted `422` keys), the runner compares a repeater column in `effects.db` as parsed JSON; failing-adapter controls | P1 | Spec 0.8.0-alpha.4 | Done (XIT-302) |
 | RS-67 | Repin 0.8.0-alpha.5 (D143): `MediaRedirect` and `TemporaryOverrides` (a `302` to the media library's temporary URL after the D134 checks, at most 60 s and never past the signed URL, `no-store`, `no-referrer`, signed overrides, no grant forwarded), `SignedMedia::verified` (`VerifiedMedia`); runner `temporaryLocation`; the demo passes `access/signed-media-redirect` with a fake storage, with failing-adapter controls | P1 | Spec 0.8.0-alpha.5 | Done (XIT-311) |
+| RS-68 | Repin 0.8.0-alpha.6 (D144): the demo passes `access/detail-widget-reorder` (a detail page's table widget from `detail.widgets`; its reorder checks the record through the scope first, then every named row among that record's rows in the scope, one bare `404` for the whole call, then `see` and the reorder ability; `up` and `down` move among the record's rows only), with failing-adapter controls | P1 | Spec 0.8.0-alpha.6 | Done (XIT-312 part 1) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.
 
