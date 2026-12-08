@@ -28,23 +28,38 @@ from git, icons and laravel-rust from git (`[patch.crates-io]` before adding the
 
 Middleware, in this order (copy `app_with` in `examples/demo/src/main.rs`):
 
-1. Global, first: `SecurityHeaders::new()` (CSP with nonce, `no-store`, framing, HSTS). The
-   root view passes the nonce to `vite(..)` and carries
-   `<meta property="csp-nonce" nonce="{{ csp_nonce() }}">`, or Vite's later chunks are blocked
-   (README, "Secure defaults" and "Root view").
+1. Global, first: `SecurityHeaders::new()` (CSP with nonce, `Cache-Control: no-store,
+   private`, framing, HSTS, `nosniff`). The demo uses plain `new()`; add `.strengthen()` when
+   handlers set their own headers, so a weaker one is replaced instead of kept. It must
+   come before `RequireXitekitHeader` and outside any compression layer, so the `400` and every
+   error answer carry the headers (D133). The root view passes the nonce to `vite(..)` and
+   carries `<meta property="csp-nonce" nonce="{{ csp_nonce() }}">`, or Vite's later chunks are
+   blocked (README, "Secure defaults", "Security headers and CORS" and "Root view").
 2. Global: `middleware.replace(xitekit_laravel_rust::trim_strings())` so posted passwords are
    not trimmed (`trim_strings_for(&[&form])` when a password input has another name).
-3. Global: `DocumentHead::under("/_xk")`, then `RequireXitekitHeader::under("/_xk")` (plain
-   JSON calls under `/_xk/` need `X-Xitekit: 1`, checked before routing).
-4. `web` group: `DropHeadProp::default()`, `CheckPageUrl`, `IgnoreErrorBag`, then
-   `inertia::middleware(HandleInertiaRequests)`.
-5. Per route group: `FormValues`, then `PageForm::new("/page")`, then laravel-rust's
+3. Global, with realtime only: `ChannelAuthNoStore::at("/broadcasting/auth")`, so a channel
+   grant is exactly `no-store` (D132; the demo has no channel-auth route, see README
+   "Realtime helpers" and `docs/security.md`).
+4. Global: `DocumentHead::under("/_xk")`, then `RequireXitekitHeader::under("/_xk")` (plain
+   JSON calls under `/_xk/` need `X-Xitekit: 1`, checked before routing). Without
+   `SecurityHeaders`, prepend `ChildCallNoStore` before `RequireXitekitHeader` when the
+   application has child forms (D131).
+5. `web` group: `DropHeadProp::default()`, `CheckPageUrl`, `IgnoreErrorBag`, then
+   `inertia::middleware(HandleInertiaRequests)` (and the two-factor guard after it).
+6. Per route group: `FormValues`, then `PageForm::new("/page")`, then laravel-rust's
    `Authenticate` (or `RedirectIfAuthenticated` for guest forms) on form save endpoints, in
    that order, so `PageForm` also shapes the answers of the auth middleware
    (`examples/demo/src/main.rs`, `fn web`). `Authenticate` alone on everything else that needs
-   a user.
+   a user. Two-factor and phone routes sit inside `phone::NoStore`, outermost (D76 item 8).
 
-Error mappers in `with_errors`: `page_form_errors`, `table_query_errors`, `json_call_errors`.
+Error mappers in `with_errors`: `page_form_errors`, `table_query_errors`, `json_call_errors`,
+then `ErrorPages::new().register(errors)` last (D127: every HTTP error of a page `GET` becomes
+the `XitekitError` page with a generic message, never the error's text). End the web routes
+with `route.fallback(async || Err::<(), _>(xitekit_laravel_rust::not_found()))`, so an
+unknown URL gets that page too; a `405` and an error raised before the Inertia middleware keep
+the framework's page.
+
+Never put pages, `/_xk/` or media routes under the framework's `cors.paths` (D133).
 
 `HandleInertiaRequests::share` returns `xitekit_laravel_rust::share(&shared)` with
 `SharedProps::app(locale, user.shared(), menu.authorize(&user))` (or `SharedProps::guest`)
@@ -80,6 +95,17 @@ pub async fn invoices(
 - Page kinds: `Page::form`, `Page::table`, `Page::dashboard`, `Page::detail`. Auth pages use
   the presets in `xitekit_core::auth` (`login`, `register`, `forgot`, `reset`, `profile_edit`,
   two-factor and phone presets).
+- Widgets: stats, charts, tables, and since D119 `Widget::list` (more than 50 rows left after
+  the gates fails the render, so query at most 50; gate rows with `.can(..)`) and `Widget::progress` (`value <= max`, exact decimals); lazy ones
+  answer through `stat_answer`, `chart_answer`, `list_answer`, `progress_answer` after the
+  same policy and scope checks as the page. Lists and progress bars go in a detail page's
+  `widgets`, never its `blocks`.
+- Nested forms (D121–D123): `Field::group`, `Field::repeater` (replaced whole on save) and
+  `Form::step` (2 to 10 wizard steps; the server still validates the whole form). On save run
+  `field.nested_errors(&value)` before anything reads the value, build the values the rules
+  run on with `values_for_rules` (stored values for children the actor cannot see or change), and filter a live-validation answer through
+  `ValidateResponse::for_target`. A row key inside a repeater is an ordinary client key: reach
+  it through the scope.
 - `render` fails closed: a page that breaks the contract (a secret-looking unmasked value, a
   bad link, a broken gate) answers 500 instead of sending a half-checked payload. Read the
   error, fix the builder call; never post-process the JSON.
@@ -110,6 +136,10 @@ impl Scope for TeamInvoices {
 | Live validation, resolve, field options, generators | `validate_request`, `resolve_request`, `field_options_request`, `generate_request`; `validate_create_request` / `resolve_create_request` on create-only forms |
 | Selection, bulk runs, reveal, reorder | `selection_request`, `run_request` / `run_id`, `reach_selected`, `reveal_request`, `reorder_request`; override `Scope::reach_many` with one query for these |
 | Option lists and selected labels | an `OptionsScope` with `options_answer`, or `ModelOptions` over a table |
+| Uploads (D69, D128) | `Uploads::new(actor).receive(&request, &form, name, may_save)`; on save `sent` then `consume` the token bound to actor, session, form and field |
+| Child forms (D73, D131) | `issue_parent_handles` on the parent form; `resolve_parent(&request, actor, child_form, has_key, reach)` on every child call, after the child form's own ability check (`403`) |
+| Media files (D130, D134) | your own `GET` route outside `/_xk/`: scope and `see` ability on every request, then `media_answer`; `SignedMedia::verify` first for signed URLs |
+| Run polls and channels (D132) | `run_is_bound` before looking the run up; `bind_run` where it starts, `authorize_run_channel` for its channel |
 
 A key outside the scope answers exactly like a key that does not exist (404); selections drop
 it silently and runs leave it out. Keep one scope per resource and put the restriction in the
@@ -123,22 +153,58 @@ You get, without setup: `Secret<T>` never serializes; secret-looking names (`api
 `token`, `password`...) fail the render unless masked (`.not_secret()` is only for a
 flag-style name that is not a secret, such as `has_password`, per entry);
 form `values` and table cells are allowlists of what is sent; `encryptHistory` on every page;
-`signed_in` / `signed_out` clear history and per-login state; created secrets only through
-`SaveResponse::secret(CreatedSecret::new(..))`; masks through `Mask` (never hand-written
-mask strings).
+created secrets only through `SaveResponse::secret(CreatedSecret::new(..))`; masks through
+`Mask` (never hand-written mask strings); the security headers of `SecurityHeaders`; generic
+error pages (`ErrorPages`). `signed_in` / `signed_out` clear history and per-login state:
+`signed_in` renews the per-login secret, which ends the previous session's locked-state
+tokens, upload tokens, child-form handles, bound runs and signed media URLs.
 
-Yours: a policy check on every endpoint (page, JSON call, lazy widget, options, download),
-scope queries, figures (stats, charts, `meta.total`, menu badges) computed in the actor's
-scope, uniqueness checks scoped to the tenant, notification content and custom page props in
-scope, realtime channels authorized (`authorize_run_channel`,
+Answers that carry a grant are exactly `Cache-Control: no-store` (SEC-2): two-factor and
+phone flows (`phone::NoStore`), the upload `201` (`Uploads::receive`), child calls
+(`SecurityHeaders` or `ChildCallNoStore`), channel grants (`ChannelAuthNoStore`), answers
+carrying signed media URLs (`SignedMedia::answer`), generators (`generate_answer`), media
+(`media_answer`, `media_not_found`). Run polls are yours to answer `no-store`. A refusal
+carries the same headers as the answer to an unknown key.
+
+Yours: a policy check on every endpoint (page, JSON call, lazy widget, options, upload,
+media, download), scope queries, figures (stats, charts, `meta.total`, menu badges) computed
+in the actor's scope, uniqueness checks scoped to the tenant, notification content and custom
+page props in scope, realtime channels authorized (`authorize_run_channel`,
 `authorize_notifications_channel`), dependency values treated as untrusted and re-checked on
-save, uploads served with `untrusted_file`, a server-side session driver, `SESSION_ENCRYPT`,
-cookie flags, masks for every value an actor may not read raw, constant-time secret
-comparison, no secrets in URLs, filters or props, and no inline scripts or third-party
-origins. `docs/security.md`, "What a downstream app still does", is the full list. Walk
-`docs/agents/security-checklist.md` (part B) for every new screen.
+save, a call to `signed_in` (or `revoke_locked_states`) on every sign-in and actor change, a
+server-side session driver, `SESSION_ENCRYPT`, cookie flags, masks for every value an actor
+may not read raw, constant-time secret comparison, no secrets in URLs, filters or props, the
+`X-Xitekit-Parent` header and media query strings kept out of every log, and no inline
+scripts or third-party origins. `docs/security.md`, "What a downstream app still does", is the
+full list. Walk `docs/agents/security-checklist.md` (part B) for every new screen.
 
-## 6. Auth flows
+## 6. Files and media
+
+- Uploads (D69, D128): build `Uploads::new(actor)` (`.disk(..)`, `.allow_guests()` for guest
+  forms); the upload endpoint answers `receive(&request, &form, name, may_save)`: `404` for
+  an unknown or hidden field before `403` for no save ability or a readonly field, then the
+  type detected from the content, `201` with `no-store`. The save reads the tokens with
+  `sent` and takes the files with `consume`; every unusable token is the same `422` under the
+  field (`UPLOAD_REFUSED_MESSAGE`). Schedule `prune_uploads` for files never saved. Moving the file into storage is yours, or `spatie-media`'s
+  `spatie::media::MediaField` (`docs/spatie-packages.md`).
+- `Form::field` gives `file` and `media_gallery` fields no initial value (D69 item 7); set
+  `.value(..)` only to list the media to keep.
+- Serving media (D130): one `GET`/`HEAD` route outside `/_xk/` that checks session, record
+  scope and `see` ability on every request, then answers `media_answer(bytes, &stored_mime,
+  &stored_name)` (stored type, `nosniff`, `no-store`, sandbox CSP, `attachment` for anything
+  but a raster image). `media_answer` checks nothing. Every refusal and failure after the
+  decision, storage included, is `Ok(media_not_found())`, never an `Err`. `media_answer`
+  itself answers `500` for a stored mime that is not a lowercase `type/subtype`: validate it
+  when storing. Keep the route out
+  of CORS, `SecurityHeaders::static_paths` and ETag layers.
+- Signed media URLs (D134), the one grant allowed in a URL: `SignedMedia::minutes(n)` (at most
+  15) issues `signer.url(&request, actor_key, path)` only in answers to actors who may see the
+  media, sent through `SignedMedia::answer(..)`. The media route calls
+  `signer.verify(&request, actor_key)` first, then the scope and ability checks, and answers
+  `signed_media_answer(..)` or `Ok(media_not_found())`. Issue and serve on the same host.
+  Object-store presigned URLs bind no session and do not meet D134.
+
+## 7. Auth flows
 
 - Email sign-in, reset and profile: the presets plus your handlers; `examples/demo/src/pages.rs`
   shows answers that do not reveal whether an account exists (D106, D107).
@@ -146,10 +212,12 @@ origins. `docs/security.md`, "What a downstream app still does", is the full lis
   (`examples/demo/src/two_factor.rs`).
 - Phone accounts: `xitekit_laravel_rust::phone::PhoneAuth` with your `PhoneAccounts` and
   `OtpSender` (`examples/demo/src/phone.rs`); wrap the routes in `phone::NoStore`.
+- Every sign-in path (password, second factor, phone code, invitation, impersonation) ends
+  in `signed_in(&request, target)`, which renews the per-login secret (section 5).
 - Idle sign-out: `IdleTimeout` after the Inertia middleware; list polled URLs in
   `passive_paths`.
 
-## 7. Tests
+## 8. Tests
 
 Write feature tests with laravel-rust's test client and the `testing` feature
 (`use xitekit_laravel_rust::testing::{AssertXitekit, inertia_visit};`):
@@ -163,10 +231,18 @@ Write feature tests with laravel-rust's test client and the `testing` feature
   answer, as for any guess), missing `X-Xitekit` (400).
 - `testing::TestDatabase` (feature `model-options`) gives each test its own SQLite,
   PostgreSQL or MySQL database (`XK_TEST_DATABASE_URL`).
-- The spec's access cases: `testing::cases::run_auth_case` and `run_resource_case` with a
-  backend for your application (`examples/demo/src/tests_cases.rs`, `tests_access.rs`).
+- The spec's access cases (`vendor/xitekit-spec/fixtures/access/`): `testing::cases::run_auth_case`
+  and `run_resource_case` with a backend for your application
+  (`examples/demo/src/tests_cases.rs`, `examples/demo/src/tests_access.rs` and its
+  `tests_access/` files). Replay every case your screens touch, at least `scoping`,
+  `security-headers`, and `upload-token`, `child-handle`, `media-access`, `signed-media` when
+  you have uploads, child forms or media. The case DSL (D126) adds placeholders, `capture`,
+  `multipart`, `OPTIONS` and `restart` steps; the runner checks headers (`headersLike`) and
+  the strict CSP rule (`testing::cases::csp_strict_problems`).
+- Error pages: a test that a failing page `GET` answers `XitekitError` with the generic
+  message and no error text (`crates/xitekit-laravel-rust/tests/error_page.rs`).
 
-## 8. Traps
+## 9. Traps
 
 - A page cannot unset a shared head field: share only app-wide `Head` fields.
 - `Table::sortable_rows_by("position")` needs `.sort("position", ..)` as the only default
@@ -175,7 +251,17 @@ Write feature tests with laravel-rust's test client and the `testing` feature
 - Live validation answers with `validate_answer`, not a framework `invalid()` (it adds a
   `message` the contract does not allow).
 - Stored phone numbers must pass `phone.schema.json`; migrate lax data before upgrading.
-- The renderer pins the same spec version as these crates: repin both together.
+- The renderer pins the same spec version as these crates: repin both together. Send list
+  and progress widgets (D119) and groups, repeaters and steps (D121–D123) only to a renderer
+  that knows them (D115 item 4).
+- `SecurityHeaders::cache_control(..)` without `no-store` panics at start-up; `.csp(..)`,
+  `.allow("script-src", ..)` and `.without_csp()` can break the strict CSP rule.
+- A child call checks the child form's ability (`403`) before `resolve_parent`, passes
+  `LoadRequest::sent_key(query)` as `has_key`, and refuses with `refuse_parent_load()` (404) or
+  `refuse_parent_save(key)` (422, never 409).
+- A run poll checks `run_is_bound` first; an unbound and an unknown run get the same bare
+  `404`. Queued runs keep progress in the database, never the session.
+- `ErrorPages` takes `reference` only from an id the server or a trusted proxy sets.
 - An engine search (D124) is a candidate list, not an answer: filter the engine query by the
   actor's scope and pass every candidate through `search::rank`'s SQL re-check (scope,
   filters, related rows in reach, no held rows); hold a row when a searched value is hidden,
