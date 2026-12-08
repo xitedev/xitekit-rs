@@ -8,7 +8,7 @@ Related repositories: [xitekit-spec](https://github.com/xitedev/xitekit-spec), [
 
 | Pin | Value |
 | --- | --- |
-| Pinned spec | `0.8.0-alpha.21` at `c80853f` (`spec.lock`, D35–D159) |
+| Pinned spec | `0.8.0-alpha.22` at `1e35ff0` (`spec.lock`, D35–D160) |
 | Toolchain | Edition 2024, MSRV 1.99, laravel-rust 0.2 |
 
 Done: RS-1 to RS-65 (see the task index; each row names its `XIT-NNN`). Earlier repins:
@@ -144,6 +144,7 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-81 | Repin 0.8.0-alpha.19 (D157): adapter `bare_refusal` (403/404 with no body, no type, `Cache-Control: no-store`), `ActivityPaging::answer` answers a hidden block with it; runner requires bare refusals in a detail case with a page ability; the demo checks the page ability before the record and the block's `see` after it on the page and every activity call, serves the `notes` block of `access/detail-activity` and runs the outsider, with failing-adapter controls | P1 | Spec 0.8.0-alpha.19 | Done (XIT-312 part 11) |
 | RS-82 | Repin 0.8.0-alpha.20 (D158): runner reads the backend's mail fake after every step (`CaseBackend::sent_mail`, `SentMail`), compares `effects.mail`, captures each link as a `localHref`, fails a link off the application origin and any answer that echoes a mailed link or a link page's token, compares sign-up and reset-request answers whole; adapter `mail_link` (from `APP_URL`) and `link_page_answer` (`no-store`, `no-referrer`); the demo mails sign-up and reset links, finishes a sign-up on the reset page with the latest link only (single use, `linkMinutes`, bound to its email) and passes `access/sign-up-link`, with failing controls | P1 | Spec 0.8.0-alpha.20 | Done (XIT-313 part 4) |
 | RS-83 | Repin 0.8.0-alpha.21 (D159): the read-twin comparison compares header lines per name (case-insensitive names, trimmed values, order across names free), lets a fresh `X-Request-Id`/`X-Trace-Id` of one shape and CSP nonces of one length at one position differ, and keeps every other header; the D156 divergence ends; runner self-tests for each D159 case and a demo control with a request id of another shape | P1 | Spec 0.8.0-alpha.21 | Done (XIT-312 part 12) |
+| RS-84 | Repin 0.8.0-alpha.22 (D160): the runner compares the captured created secrets of a case (a string of 16 or more characters, never in its own answer's headers, equal to or inside an earlier one, a submitted value or the created key) and scans later answers, headers included, for them; the demo serves the `api-keys.create` form of `access/created-secret` (bare `403` without `keys.create` on the load and every create, `422` for a blank name, a hashed key answered once through `save_answer`), with failing controls | P1 | Spec 0.8.0-alpha.22 | Done (XIT-312 part 13) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.
 

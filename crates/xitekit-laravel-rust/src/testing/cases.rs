@@ -122,6 +122,15 @@
 //! captured from a link page (but that page). Sign-up and reset-request answers are compared
 //! whole.
 //!
+//! D160: a value captured from `/secret/value` is a leak value of the actor's later answers
+//! (headers included) whatever its length. It fails when it is not a string, is shorter than
+//! [`MIN_CREATED_SECRET`], sits in a header of its own answer, comes without `/model/key`,
+//! equals an earlier captured secret or holds one another with it, or holds a submitted value
+//! (of any step's body or multipart fields, also with whitespace removed) or the created key,
+//! ignoring ASCII case. Containment is looked for only with values of four or more characters,
+//! the D126 leak-value floor (a divergence: D160 states no floor, but a key such as `3` is in
+//! most random secrets). The minimum length is stricter than D160, which states none.
+//!
 //! D157: in a `detail` case that declares `detail.ability`, every `403` and `404` must be bare:
 //! no body, no `Content-Type`, `Cache-Control` exactly `no-store`.
 //!
@@ -2727,6 +2736,124 @@ impl Placeholders {
     }
 }
 
+/// D160: the values of `captured` (in `capture` order) taken from `/secret/value`.
+fn captured_secrets(expected: &Value, captured: &[Value]) -> Vec<Value> {
+    let Some(capture) = expected.get("capture").and_then(Value::as_object) else {
+        return Vec::new();
+    };
+    capture
+        .values()
+        .zip(captured)
+        .filter(|(from, _)| from.as_str() == Some("/secret/value"))
+        .map(|(_, value)| value.clone())
+        .collect()
+}
+
+/// The shortest created secret the runner accepts: a key shorter than this is guessable, and
+/// a value this short would match unrelated text in a leak scan.
+pub const MIN_CREATED_SECRET: usize = 16;
+
+/// D160 item 3 for one created secret, read from its create answer: a string of at least
+/// [`MIN_CREATED_SECRET`] characters, absent from the answer's headers (it goes in the body
+/// only), with a `/model/key`, and alike none of `earlier` or `submitted` nor the key
+/// ([`secret_capture_problems`]).
+fn created_secret_problems(
+    secret: &Value,
+    response: &TestResponse,
+    earlier: &[String],
+    submitted: &[String],
+) -> Vec<String> {
+    let Some(text) = secret.as_str() else {
+        return vec!["is not a string".to_owned()];
+    };
+    let mut problems = Vec::new();
+    if text.chars().count() < MIN_CREATED_SECRET {
+        problems.push(format!("is shorter than {MIN_CREATED_SECRET} characters"));
+    }
+    for (name, value) in response.headers() {
+        if value.to_str().is_ok_and(|value| value.contains(text)) {
+            problems.push(format!("is in the header `{name}` of its own answer"));
+        }
+    }
+    let created_key = serde_json::from_str::<Value>(&response.text())
+        .ok()
+        .and_then(|body| body.pointer("/model/key").map(value_text));
+    if created_key.is_none() {
+        problems.push("comes without /model/key".to_owned());
+    }
+    problems.extend(secret_capture_problems(
+        text,
+        created_key.as_deref(),
+        earlier,
+        submitted,
+    ));
+    problems
+}
+
+/// The submitted values of a step: the strings and numbers of its `body` and
+/// `multipart.fields`, trimmed and non-blank, at any depth.
+fn step_strings(step: &Value) -> Vec<String> {
+    let mut strings = body_strings(&step["body"]);
+    if let Some(fields) = step.pointer("/multipart/fields") {
+        strings.extend(body_strings(fields));
+    }
+    strings
+}
+
+/// The non-blank strings and the numbers of a step `body`, trimmed, at any depth.
+fn body_strings(body: &Value) -> Vec<String> {
+    match body {
+        Value::String(text) if !text.trim().is_empty() => vec![text.trim().to_owned()],
+        Value::Number(number) => vec![number.to_string()],
+        Value::Array(items) => items.iter().flat_map(body_strings).collect(),
+        Value::Object(map) => map.values().flat_map(body_strings).collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// D160 item 3: whether a created `secret` is alike an earlier secret of the case (equal, or
+/// one inside the other), holds a submitted value (equal or inside, also with its whitespace
+/// removed) or holds the key it was created under. Comparisons ignore ASCII case. A value is
+/// looked for inside another only from four characters, the floor of a leak value (D126): a
+/// short key such as `3` is in most random secrets; equality counts at any length.
+pub fn secret_capture_problems(
+    secret: &str,
+    created_key: Option<&str>,
+    earlier: &[String],
+    submitted: &[String],
+) -> Vec<String> {
+    let secret = secret.to_ascii_lowercase();
+    let holds = |outer: &str, inner: &str| {
+        outer == inner || (inner.chars().count() >= 4 && outer.contains(inner))
+    };
+    let mut problems = Vec::new();
+    if let Some(other) = earlier
+        .iter()
+        .map(|other| other.to_ascii_lowercase())
+        .find(|other| holds(&secret, other) || holds(other, &secret))
+    {
+        problems.push(if other == secret {
+            "equals an earlier created secret".to_owned()
+        } else {
+            "and an earlier created secret hold one another".to_owned()
+        });
+    }
+    let held = submitted.iter().any(|value| {
+        let value = value.to_ascii_lowercase();
+        let joined: String = value.split_whitespace().collect();
+        holds(&secret, &value) || holds(&secret, &joined)
+    });
+    if held {
+        problems.push("holds a submitted value".to_owned());
+    }
+    if let Some(key) = created_key
+        && holds(&secret, &key.to_ascii_lowercase())
+    {
+        problems.push("holds the created key".to_owned());
+    }
+    problems
+}
+
 /// Every string of `value` that is exactly `TOTP` becomes `code`; `count` counts them.
 fn replace_totp_marker(value: &mut Value, code: &str, count: &mut usize) {
     match value {
@@ -3925,6 +4052,9 @@ impl Replay<'_> {
         // D126: values the actor's answers issued are leak values of its later answers. Short
         // ones (a small key) are left out, as for submitted secrets: they match any answer.
         let mut captured_leaks: Vec<String> = Vec::new();
+        // D160: the secrets captured so far, and every string a step submits.
+        let mut secrets: Vec<String> = Vec::new();
+        let mut submitted: Vec<String> = self.steps.iter().flat_map(step_strings).collect();
         // D135: the cookies as they stood before each step, for a later `jarFrom`.
         let mut jars_before: BTreeMap<String, Jar> = BTreeMap::new();
         let mut kept_device: Option<String> = None;
@@ -3990,6 +4120,7 @@ impl Replay<'_> {
                 }
             };
             let step = &step;
+            submitted.extend(step_strings(step));
             if let Some(body) = step.get("body") {
                 submitted_secrets(body, &mut always);
             }
@@ -4207,12 +4338,28 @@ impl Replay<'_> {
             problems.extend(step_problems);
             if answered {
                 match placeholders.capture(id, step, expected, &response) {
-                    Ok(values) => captured_leaks.extend(
-                        values
-                            .iter()
-                            .map(value_text)
-                            .filter(|text| text.chars().count() >= 4),
-                    ),
+                    Ok(values) => {
+                        captured_leaks.extend(
+                            values
+                                .iter()
+                                .map(value_text)
+                                .filter(|text| text.chars().count() >= 4),
+                        );
+                        // D160: every created secret is a leak value, whatever its length.
+                        for secret in captured_secrets(expected, &values) {
+                            problems.extend(
+                                created_secret_problems(&secret, &response, &secrets, &submitted)
+                                    .into_iter()
+                                    .map(|problem| format!("{id}: created secret {problem}")),
+                            );
+                            if let Some(text) = secret.as_str()
+                                && !captured_leaks.iter().any(|leak| leak == text)
+                            {
+                                captured_leaks.push(text.to_owned());
+                            }
+                            secrets.push(value_text(&secret));
+                        }
+                    }
                     Err(problem) => problems.push(problem),
                 }
             } else if expected.get("capture").is_some() {
@@ -5419,6 +5566,85 @@ mod tests {
         // A header value must stay visible ASCII.
         let header = placeholders(&[("token", json!("caf\u{e9}"))]).step(&step);
         assert!(header.unwrap_err().contains("visible ASCII"));
+    }
+
+    #[test]
+    fn distinct_created_secrets_pass_d160() {
+        let earlier = vec!["k7Qx9mPa2LrTw4Vb".to_owned()];
+        let submitted = vec![
+            "Deploy key".to_owned(),
+            "Backup key".to_owned(),
+            "4".to_owned(),
+        ];
+        assert!(
+            secret_capture_problems("Zt4wNc8bVy1Hq0Ls", Some("4"), &earlier, &submitted).is_empty()
+        );
+        // A short key or value is not looked for inside a random secret.
+        assert!(
+            secret_capture_problems("a3b3c3d3e3f3g3h3", Some("3"), &[], &["ab".to_owned()])
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_repeated_or_derived_created_secret_fails_d160() {
+        let earlier = vec!["k7Qx9mPa2LrTw4Vb".to_owned()];
+        assert_eq!(
+            secret_capture_problems("k7Qx9mPa2LrTw4Vb", None, &earlier, &[]),
+            ["equals an earlier created secret"]
+        );
+        assert_eq!(
+            secret_capture_problems("K7QX9MPA2LRTW4VB", None, &earlier, &[]),
+            ["equals an earlier created secret"]
+        );
+        // One secret inside another, either way round.
+        for inside in ["pre-k7Qx9mPa2LrTw4Vb", "Qx9m"] {
+            assert_eq!(
+                secret_capture_problems(inside, None, &earlier, &[]),
+                ["and an earlier created secret hold one another"]
+            );
+        }
+        let submitted = vec!["Deploy key".to_owned()];
+        for derived in [
+            "Deploy key-0001aa",
+            "DEPLOY KEY-0001aa",
+            "deploykey0001aaaa",
+        ] {
+            let problems = secret_capture_problems(derived, None, &[], &submitted);
+            assert!(
+                problems.contains(&"holds a submitted value".to_owned()),
+                "{derived}: {problems:?}"
+            );
+        }
+        assert_eq!(
+            secret_capture_problems("1234", Some("1234"), &[], &[]),
+            ["holds the created key"]
+        );
+        assert_eq!(
+            secret_capture_problems("key-10045-xxxxxxx", Some("10045"), &[], &[]),
+            ["holds the created key"]
+        );
+    }
+
+    #[test]
+    fn submitted_values_come_from_body_and_multipart_d160() {
+        let step = serde_json::json!({
+            "body": {"values": {"name": " Deploy key ", "blank": " ", "n": 12345, "list": ["a"]}},
+            "multipart": {"fields": {"note": "Field text"}}
+        });
+        let mut strings = step_strings(&step);
+        strings.sort();
+        assert_eq!(strings, ["12345", "Deploy key", "Field text", "a"]);
+    }
+
+    #[test]
+    fn captured_secrets_follow_the_capture_order_d160() {
+        let expected = serde_json::json!({"capture": {"a": "/model/key", "b": "/secret/value"}});
+        let captured = [serde_json::json!(3), serde_json::json!("k7Qx9mPa2LrTw4Vb")];
+        assert_eq!(
+            captured_secrets(&expected, &captured),
+            [serde_json::json!("k7Qx9mPa2LrTw4Vb")]
+        );
     }
 
     #[test]

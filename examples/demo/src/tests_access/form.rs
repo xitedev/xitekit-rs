@@ -4,12 +4,15 @@
 //! application would.
 
 use laravel::db::{self, Values, col};
+use laravel::http::{HeaderValue, StatusCode};
 use laravel::http::{IntoResponse, Json, Request, Response};
 use serde_json::{Map, Value};
+use sha2::{Digest, Sha256};
+use std::fmt::Write as _;
 use xitekit_core::Media;
 use xitekit_core::{
-    ConflictResponse, Field, FieldType, FillValue, Form, FormMode, FormModel, FormPreset, Page,
-    SaveResponse, SaveStatus, SavedModel, ValidationError,
+    ConflictResponse, CreatedSecret, Field, FieldType, FillValue, Form, FormMode, FormModel,
+    FormPreset, Page, SaveResponse, SaveStatus, SavedModel, ValidationError,
 };
 use xitekit_laravel_rust::options::{ModelOptions, ValueType};
 use xitekit_laravel_rust::testing::cases::{CaseActor, CaseForm, ResourceCase};
@@ -546,6 +549,164 @@ pub(super) async fn child_save(
         SaveResponse::new(SaveStatus::Created).model(SavedModel::new(id, name)),
     )?;
     Ok(Json(answer).into_response())
+}
+
+/// `GET {form.endpoint}` of a form that creates a secret (D160): a bare `403` without the
+/// save ability, else the blank create form. A load never carries a secret.
+pub(super) async fn secret_load(
+    adapter: Adapter,
+    case: &ResourceCase,
+    request: &Request,
+) -> laravel::Result<Response> {
+    let access = actor(adapter, request, case).await?;
+    let actor = &*access;
+    let spec = case.form.as_ref().expect("a form case");
+    if !may_create(spec, actor) {
+        return Ok(xitekit_laravel_rust::bare_refusal(StatusCode::FORBIDDEN));
+    }
+    let mut values = Map::new();
+    for field in &spec.fields {
+        values.insert(field.name.clone(), Value::Null);
+    }
+    let mut built = modal(spec, actor, adapter, &values).can("save", true);
+    for (name, value) in values {
+        built = built.value(name, value);
+    }
+    let mut answer = xitekit_laravel_rust::form_answer(&built).into_response();
+    if adapter == Adapter::SecretOnLoad
+        && let Some(latest) = latest_plain_key(case).await?
+    {
+        answer.headers_mut().insert(
+            "x-last-key",
+            HeaderValue::from_str(&latest).expect("a header value"),
+        );
+    }
+    Ok(answer)
+}
+
+/// `POST {form.endpoint}` of a form that creates a secret (D160): the save ability (a bare
+/// `403`), the required fields (`422`), then a new row holding only a hash of a fresh key,
+/// which goes to the actor once, in this answer, with `no-store`.
+pub(super) async fn secret_create(
+    adapter: Adapter,
+    case: &ResourceCase,
+    request: Request,
+) -> laravel::Result<Response> {
+    let access = actor(adapter, &request, case).await?;
+    let actor = &*access;
+    let spec = case.form.as_ref().expect("a form case");
+    if !may_create(spec, actor) && adapter != Adapter::SecretToReadonly {
+        return Ok(xitekit_laravel_rust::bare_refusal(StatusCode::FORBIDDEN));
+    }
+    // D74: an Inertia visit could not show the key, so it fails before a key is made.
+    if xitekit_laravel_rust::Client::of(&request) != xitekit_laravel_rust::Client::Json {
+        return Err(laravel::Error::new(
+            500,
+            std::io::Error::other("a created secret is answered only to a JSON client"),
+        ));
+    }
+    let body: Value = request.json()?;
+    let mut row = Values::new();
+    let mut sent = Map::new();
+    for field in &spec.fields {
+        let value = body["values"][&field.name]
+            .as_str()
+            .map(str::trim)
+            .filter(|value| !value.is_empty());
+        match value {
+            Some(value) => {
+                row = row.set(&field.name, value.to_owned());
+                sent.insert(field.name.clone(), Value::String(value.to_owned()));
+            }
+            None if field.required && adapter == Adapter::SecretIn422 => {
+                let latest = latest_plain_key(case).await?.unwrap_or_default();
+                return Err(xitekit_laravel_rust::invalid(
+                    &xitekit_core::validation_error(
+                        &field.name,
+                        format!("Name is required (last key {latest})."),
+                    ),
+                ));
+            }
+            None if field.required => {
+                return Err(xitekit_laravel_rust::invalid(
+                    &xitekit_core::validation_error(
+                        &field.name,
+                        format!(
+                            "{} is required.",
+                            field.label.as_deref().unwrap_or(&field.name)
+                        ),
+                    ),
+                ));
+            }
+            None => {}
+        }
+    }
+    let resource = &case.resource;
+    let label_column = resource.label.as_deref().expect("a label column");
+    let label = sent
+        .get(label_column)
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned();
+    let key = match adapter {
+        Adapter::SecretReused => "demo-reused-api-key-value".to_owned(),
+        Adapter::SecretFromName => {
+            format!("{}-{}", label.replace(' ', ""), laravel::str::random(12))
+        }
+        _ => laravel::str::random(40),
+    };
+    let stored = if matches!(adapter, Adapter::SecretOnLoad | Adapter::SecretIn422) {
+        key.clone()
+    } else {
+        Sha256::digest(key.as_bytes())
+            .iter()
+            .fold(String::from("sha256:"), |mut hex, byte| {
+                let _ = write!(hex, "{byte:02x}");
+                hex
+            })
+    };
+    let id = db::table(resource.table.as_str())
+        .insert_get_id(
+            row.set("secret_hash", stored).set(
+                resource.updated_at.as_deref().expect("an updatedAt column"),
+                now(),
+            ),
+            "id",
+        )
+        .await?;
+    let label_of_secret = spec.rest["secret"]["label"]
+        .as_str()
+        .expect("a secret label");
+    let answer = SaveResponse::new(SaveStatus::Created)
+        .model(SavedModel::new(id, label))
+        .secret(CreatedSecret::new(label_of_secret, key));
+    if adapter == Adapter::SecretCacheable {
+        return Ok(Json(answer).into_response());
+    }
+    Ok(xitekit_laravel_rust::save_answer(&request, answer).into_response())
+}
+
+fn may_create(spec: &CaseForm, actor: &CaseActor) -> bool {
+    spec.save
+        .as_ref()
+        .is_some_and(|save| actor.abilities.contains(save))
+}
+
+/// `SecretOnLoad`, `SecretIn422`: the key of the latest row, which those adapters store in
+/// plain text.
+async fn latest_plain_key(case: &ResourceCase) -> laravel::Result<Option<String>> {
+    let resource = &case.resource;
+    let rows = db::table(resource.table.as_str())
+        .order_by(col(resource.key.as_str()).desc())
+        .limit(1)
+        .into_query()
+        .select()
+        .await?;
+    let Some(row) = rows.first() else {
+        return Ok(None);
+    };
+    let stored: String = row.try_get("secret_hash")?;
+    Ok((!stored.starts_with("sha256:")).then_some(stored))
 }
 
 /// The case actor's uploads, bound to its login session.
@@ -1163,4 +1324,45 @@ async fn a_handle_is_refused_wherever_it_does_not_belong() {
     child("/_xk/form/teams.create", &admin)
         .await
         .assert_status(404);
+}
+
+#[laravel::test]
+async fn created_secret_d160() {
+    run_resource_case(&Adapter::Sound, case("created-secret")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "admin: peer-save: header Cache-Control")]
+async fn a_cacheable_created_secret_fails_the_case() {
+    run_resource_case(&Adapter::SecretCacheable, case("created-secret")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "admin: open-again: leak: the header `x-last-key` leaks")]
+async fn a_secret_sent_back_on_a_load_fails_the_case() {
+    run_resource_case(&Adapter::SecretOnLoad, case("created-secret")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "readonly: save: status 200, expected 403")]
+async fn a_secret_to_an_actor_who_may_not_create_fails_the_case() {
+    run_resource_case(&Adapter::SecretToReadonly, case("created-secret")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "admin: save: created secret equals an earlier created secret")]
+async fn a_reused_secret_fails_the_case() {
+    run_resource_case(&Adapter::SecretReused, case("created-secret")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "created secret holds a submitted value")]
+async fn a_secret_made_from_the_name_fails_the_case() {
+    run_resource_case(&Adapter::SecretFromName, case("created-secret")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "admin: save-blank: leak:")]
+async fn a_secret_repeated_in_a_validation_error_fails_the_case() {
+    run_resource_case(&Adapter::SecretIn422, case("created-secret")).await;
 }

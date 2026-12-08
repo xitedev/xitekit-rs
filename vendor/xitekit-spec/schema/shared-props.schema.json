@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.21/schema/shared-props.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.22/schema/shared-props.schema.json",
   "title": "SharedProps",
   "description": "`props.xk` shared on every Inertia page (§6, §8.4-8.11). Everything here is already filtered for the current actor.",
   "type": "object",

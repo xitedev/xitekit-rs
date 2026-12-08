@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.21/schema/case-input.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.22/schema/case-input.schema.json",
   "title": "CaseInput",
   "description": "Language-neutral DSL `input.json` of a conformance case (§7): the resource, its row scope, and the table, form, dashboard, sign-in flow, notifications inbox and/or palette search as a backend would declare them, including server-only rules (abilities, masks, per-row policies) that never reach the client. Abilities are plain strings matched against `actor.json` abilities.",
   "type": "object",
@@ -997,6 +997,20 @@
         "twin": {
           "description": "D154: the endpoint of another form with the same fields and abilities. An upload there is issued for that form, and the case presents its token to this form's save, which refuses it like any unusable token (D69 item 5, D128).",
           "$ref": "common.schema.json#/$defs/endpoint"
+        },
+        "secret": {
+          "description": "D160: every create save of this plain-JSON form (`POST {endpoint}` without a key) creates a secret shown once: a valid create by an actor with `save` answers `200` `saveResponse` with `status: \"created\"`, the next key and `secret` `{label, value}` with this `label`; the value is the only ignored pointer and is captured, so the runner scans every later header and body for it (D126). No query on the create; only blank required fields are modelled as `422`. `400` without `X-Xitekit`, a bare `403` without `save`, a `422` for a blank required field, updates and loads carry no `secret`. Not on a page form.",
+          "type": "object",
+          "required": [
+            "label"
+          ],
+          "properties": {
+            "label": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false,

@@ -29,6 +29,8 @@ database-mysql = ["laravel-rust/database-mysql", "xitekit-laravel-rust/database-
 xitekit-laravel-rust = { workspace = true, features = ["testing", "model-options"] }
 jsonschema = { version = "0.64", default-features = false }
 tempfile = "3"
+# The demo key hash (already in the tree).
+sha2 = "0.11"
 
 [lints]
 workspace = true

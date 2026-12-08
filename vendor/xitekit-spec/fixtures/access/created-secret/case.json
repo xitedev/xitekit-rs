@@ -1,0 +1,18 @@
+{
+  "$v": 1,
+  "actors": [
+    "admin",
+    "readonly"
+  ],
+  "clock": "2026-12-04T12:00:00Z",
+  "contract": [
+    "5",
+    "8.15"
+  ],
+  "description": "A created secret is shown once (D74, D135 item 4, D160). The API key form creates a key with every create save. Another actor of the team creates one first (D151); its secret is captured, so the runner scans the running actor's later answers for it. The admin's two valid creates each answer exactly 200 with the next key and secret {label, value}, the value the only ignored pointer and captured, with Cache-Control: no-store; the runner then scans every later answer, headers included, so the second create, a blank-name 422 and a later load never repeat an earlier secret. A save without X-Xitekit is 400 first, and readonly, who may not create keys, gets a bare 403 on the load and every save, never a secret, and writes nothing.",
+  "id": "access/created-secret",
+  "kind": "scenario",
+  "since": "1.0.0",
+  "subject": "form",
+  "title": "A created secret is answered once, only to the create save, with no-store"
+}

@@ -1,0 +1,29 @@
+{
+  "$v": 1,
+  "form": {
+    "endpoint": "/_xk/form/api-keys.create",
+    "fields": [
+      {
+        "label": "Name",
+        "name": "name",
+        "required": true,
+        "type": "text",
+        "update": "keys.create"
+      }
+    ],
+    "id": "api-keys.create",
+    "mode": "modal",
+    "save": "keys.create",
+    "secret": {
+      "label": "API key"
+    },
+    "title": "API key"
+  },
+  "resource": {
+    "key": "id",
+    "label": "name",
+    "name": "api_keys",
+    "table": "api_keys",
+    "updatedAt": "updated_at"
+  }
+}
