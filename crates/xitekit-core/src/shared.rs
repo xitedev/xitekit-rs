@@ -123,8 +123,9 @@ pub struct NotificationSettings {
     /// Poll interval, at least 1000 ms (checked when serialized and read).
     #[serde(default, skip_serializing_if = "Option::is_none", with = "poll_ms")]
     pub poll_ms: Option<u64>,
-    /// Broadcast channel (D82), `private-` and `[a-z0-9_.-]+`; checked when serialized and
-    /// read. It carries no personal data beyond the actor's own key.
+    /// Broadcast channel (D82), `private-` and `[a-z0-9_.-]+`, never `private-xk.run.…` or
+    /// `private-encrypted-…` (D137 amended); checked when serialized and read. It carries no
+    /// personal data beyond the actor's own key.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -544,7 +545,8 @@ fn read_i18n<'de, D: Deserializer<'de>>(
 }
 
 crate::serde_util::checked_with! {
-    /// `notifications.schema.json#/$defs/settings/channel`: `^private-[a-z0-9_.-]+$`.
+    /// `notifications.schema.json#/$defs/settings/channel`:
+    /// `^private-(?!encrypted-|xk\.run\.)[a-z0-9_.-]+$`.
     mod channel_name: Option<String> = |channel| {
         channel
             .as_deref()
@@ -553,10 +555,14 @@ crate::serde_util::checked_with! {
     };
 }
 
-/// `^private-[a-z0-9_.-]+$` (D82).
+/// `^private-(?!encrypted-|xk\.run\.)[a-z0-9_.-]+$` (D82, D137 amended), without lookaround:
+/// never a run channel (`private-xk.run.…`, D132) nor an encrypted one, whose prefix a
+/// broadcast endpoint strips before matching its rules.
 fn is_private_channel(channel: &str) -> bool {
     channel.strip_prefix("private-").is_some_and(|rest| {
         !rest.is_empty()
+            && !rest.starts_with("encrypted-")
+            && !rest.starts_with("xk.run.")
             && rest.bytes().all(|b| {
                 b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'.' | b'-')
             })

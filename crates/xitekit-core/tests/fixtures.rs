@@ -467,6 +467,7 @@ fn covering_type(fixture: &UnitFixture) -> Option<Roundtrip> {
         ("form", Some("generateResponse")) => roundtrip::<xk::GenerateResponse>,
         ("menu", Some("userMenu")) => roundtrip::<xk::UserMenu>,
         ("notifications", Some("changedEvent")) => roundtrip::<xk::NotificationsChanged>,
+        ("notifications", Some("settings")) => roundtrip::<xk::NotificationSettings>,
         ("shared-props", Some("paletteSettings")) => roundtrip::<xk::PaletteSettings>,
         ("shared-props", Some("paletteRequest")) => roundtrip::<xk::PaletteRequest>,
         ("shared-props", Some("paletteResponse")) => roundtrip::<xk::PaletteResponse>,

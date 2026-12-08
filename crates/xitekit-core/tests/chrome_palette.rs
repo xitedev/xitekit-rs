@@ -2,6 +2,8 @@
 //! false` (D87), time zone settings (D88), brand version (D89), palette search (D79),
 //! generators (D81), realtime names (D82) and client rules (D84).
 
+mod support;
+
 use serde_json::{Value, json};
 use xitekit_core::{
     Command, CommandKind, CommandScope, DatetimeSettings, Field, Form, GenerateRequest,
@@ -133,9 +135,39 @@ fn notification_channels_are_private_names() {
         "xk.notifications.7",
         "private-",
         "private-A",
+        // D137 amended: never a run channel nor an encrypted one.
+        "private-xk.run.abc",
+        "private-encrypted-xk.notifications.7",
+        "private-encrypted-xk.run.abc",
+        "private-encrypted-",
+        "private-xk.run.",
     ] {
         settings.channel = Some(bad.into());
         assert!(serde_json::to_value(&settings).is_err(), "{bad}");
+        assert!(
+            serde_json::from_value::<NotificationSettings>(json!({ "channel": bad })).is_err(),
+            "{bad}"
+        );
+        assert!(
+            !support::errors(
+                "notifications",
+                Some("settings"),
+                &json!({ "channel": bad })
+            )
+            .is_empty(),
+            "{bad}"
+        );
+    }
+    // Only the exact prefixes are reserved, as the schema's lookahead reads them.
+    for good in ["private-xk.runs.7", "private-encrypted", "private-xk.run"] {
+        settings.channel = Some(good.into());
+        assert!(serde_json::to_value(&settings).is_ok(), "{good}");
+        let wire = json!({ "channel": good });
+        assert!(serde_json::from_value::<NotificationSettings>(wire.clone()).is_ok());
+        assert!(
+            support::errors("notifications", Some("settings"), &wire).is_empty(),
+            "{good}"
+        );
     }
     assert!(
         serde_json::from_value::<NotificationSettings>(json!({"channel": "public-x"})).is_err()

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.35/schema/notifications.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.0/schema/notifications.schema.json",
   "title": "NotificationsPage",
   "description": "`GET /_xk/notifications?page=` (§8.9). `POST /_xk/notifications/{id}/read` and `POST /_xk/notifications/read-all` answer 204. Updates arrive by polling every `pollMs`, or by refetching page 1 when event `xk.notifications.changed` arrives on `settings.channel` (D82). The answer MAY carry `menuBadges` (D75), live badge counts for the menu.",
   "type": "object",
@@ -137,8 +137,8 @@
         },
         "channel": {
           "type": "string",
-          "pattern": "^private-[a-z0-9_.-]+$",
-          "description": "D82: private channel of this actor's notifications (Pusher protocol: Reverb, Soketi, Pusher). Its only event is `xk.notifications.changed` with payload `changedEvent` (`{}`); the renderer then refetches page 1. Authorized only for this actor and login session."
+          "pattern": "^private-(?!encrypted-|xk\\.run\\.)[a-z0-9_.-]+$",
+          "description": "D82: private channel of this actor's notifications (Pusher protocol: Reverb, Soketi, Pusher). Never an encrypted channel (`private-encrypted-`) and never in the `private-xk.run.` namespace of run channels (D132; open question 33, resolved 0.8.0-alpha.0). Its only event is `xk.notifications.changed` with payload `changedEvent` (`{}`); the renderer then refetches page 1. Authorized only for this actor and login session."
         }
       },
       "additionalProperties": false
