@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Notifications channel outside the run namespace (XIT-297)
+
+- Spec repinned to `0.8.0-alpha.0` (D137 amended, breaking in the spec).
+- Breaking: `NotificationSettings::channel` now fails to serialize and to read a
+  `private-xk.run.…` (the D132 run channels) or `private-encrypted-…` name, the schema's
+  `^private-(?!encrypted-|xk\.run\.)[a-z0-9_.-]+$` checked without lookaround. Names built
+  from the actor key (`private-xk.notifications.{key}`) are unaffected.
+- The golden tests now read the `notifications#/$defs/settings` fixtures through the type,
+  the two new invalid ones included.
+
 ### SEC-1 deferred cases: widget reorder, notifications channel, remember-device (XIT-294)
 
 - Spec repinned to `0.7.0-alpha.35` (D136, D137, D138). The demo passes

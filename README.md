@@ -8,8 +8,8 @@ crates.io release needs). Security reports: [`SECURITY.md`](SECURITY.md);
 contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md). Coding agents: [`AGENTS.md`](AGENTS.md) and
 [`docs/agents/building-apps.md`](docs/agents/building-apps.md).
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.7.0-alpha.35`, pinned in
-  [`spec.lock`](spec.lock) to commit `a6752ff` on the spec's `main` (decisions D35–D138).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.8.0-alpha.0`, pinned in
+  [`spec.lock`](spec.lock) to commit `b441e5b` on the spec's `main` (decisions D35–D138).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -1961,7 +1961,8 @@ Since spec 0.6.0-alpha.10 to 0.6.0-alpha.12 (XIT-186):
   save ability (`403`), then the field rule (`404`).
 - **Realtime names (D82).** `RunId::channel()` (`private-xk.run.{id}`), `RUN_PROGRESS_EVENT`,
   `NOTIFICATIONS_CHANGED_EVENT` with the empty `NotificationsChanged` payload;
-  `NotificationSettings.channel` is checked (`private-[a-z0-9_.-]+`).
+  `NotificationSettings.channel` is checked (`private-[a-z0-9_.-]+`, never `private-xk.run.…`
+  or `private-encrypted-…`, D137 amended).
 - **Realtime helpers (D82).** `broadcast_run_progress(&run, &progress)` sends counts only on
   `private-xk.run.{id}`; `broadcast_notifications_changed(actor)` sends `{}` on
   `private-xk.notifications.{actor}`, and `notification_channel(settings, actor)` puts that

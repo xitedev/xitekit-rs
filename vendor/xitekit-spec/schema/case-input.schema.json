@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.35/schema/case-input.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.0/schema/case-input.schema.json",
   "title": "CaseInput",
   "description": "Language-neutral DSL `input.json` of a conformance case (§7): the resource, its row scope, and the table, form, dashboard, sign-in flow, notifications inbox and/or palette search as a backend would declare them, including server-only rules (abilities, masks, per-row policies) that never reach the client. Abilities are plain strings matched against `actor.json` abilities.",
   "type": "object",
@@ -44,7 +44,7 @@
         "notifications": {
           "description": "D137: the name of an actor's notifications channel (`settings.channel`, D82 item 3) with `{id}` standing for the actor's `id`, as the backend names it (for example `private-xk.notifications.{id}`). Only in a case with `notifications`: a step `POST <auth>` with that name for the signed-in actor answers `200 {auth}` (`/auth` ignored, `no-store`); the name of another actor of the case, or any other name (another id or id form, a suffix, a `presence-` or public form), a bare `403`. Not in the `private-xk.run.` namespace (D132).",
           "type": "string",
-          "pattern": "^private-(?!xk\\.run\\.)[a-z0-9_.-]*\\{id\\}[a-z0-9_.-]*$"
+          "pattern": "^private-(?!encrypted-|xk\\.run\\.)[a-z0-9_.-]*\\{id\\}[a-z0-9_.-]*$"
         }
       },
       "additionalProperties": false
