@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.19/schema/case-protocol.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.20/schema/case-protocol.schema.json",
   "title": "CaseProtocol",
-  "description": "`expected.<actor>.protocol.json`: expected response of every request step for one actor, and the side effects after the last step. Bodies compare as canonical JSON, except values at the `ignore` JSON pointers (server-generated tokens, run ids, and the text of an error `{message}` that a step pins as a shape, D52), which only need to exist. A step without `body` and `bodyFile` expects no body: for 204, 302 and 303 the body is empty; for 400, 403 and 404 the body is empty or exactly `{message}` (common.schema.json#/$defs/errorBody), whose text is not compared; a 429 (a rate-limited plain-JSON call, docs/decisions.md D26, D50) always has that body, so a 429 step without a body expects exactly `{message}`. A 200 step with `schema: \"page.schema.json\"` and neither `body` nor `bodyFile` checks the body against that schema only, plus the pointers in `has` (a page whose content the backend chooses, such as the pages of a sign-in case). In a `subject: \"auth\"` case a step whose `schema` is `auth.schema.json#/$defs/response` compares only `/redirect` (the optional `message` is the server's) except on a step of an enumeration pair (a step with `sameAs` and the step it names, D106), which compares the whole body, and a runner accepts 302 or 303 for a `GET` step that expects 302 (D91); a `POST` redirect is always 303. Besides the case `leaks`, a runner of an `auth` case treats the actor's `password`, `resetToken`, TOTP `secret`, `recoveryCodes` and every submitted `code` or `recovery_code` of a `totp` or `recovery` factor as leak values (D91). A step compares the response headers it lists in `headers` (names case-insensitively, values exactly; `null` means the header must be absent) and `Location` through `location`; other headers are not compared (D47). Runners apply the case `leaks` to the actual responses of every step, error bodies included.",
+  "description": "`expected.<actor>.protocol.json`: expected response of every request step for one actor, and the side effects after the last step. Bodies compare as canonical JSON, except values at the `ignore` JSON pointers (server-generated tokens, run ids, and the text of an error `{message}` that a step pins as a shape, D52), which only need to exist. A step without `body` and `bodyFile` expects no body: for 204, 302 and 303 the body is empty; for 400, 403 and 404 the body is empty or exactly `{message}` (common.schema.json#/$defs/errorBody), whose text is not compared; a 429 (a rate-limited plain-JSON call, docs/decisions.md D26, D50) always has that body, so a 429 step without a body expects exactly `{message}`. A 200 step with `schema: \"page.schema.json\"` and neither `body` nor `bodyFile` checks the body against that schema only, plus the pointers in `has` (a page whose content the backend chooses, such as the pages of a sign-in case). In a `subject: \"auth\"` case a step whose `schema` is `auth.schema.json#/$defs/response` compares only `/redirect` (the optional `message` is the server's) except on a step of an enumeration pair (a step with `sameAs` and the step it names, D106), or a sign-up or reset-request step of a case with `effects.mail` (D158), which compare the whole body, and a runner accepts 302 or 303 for a `GET` step that expects 302 (D91); a `POST` redirect is always 303. Besides the case `leaks`, a runner of an `auth` case treats the actor's `password`, `resetToken`, TOTP `secret`, `recoveryCodes` and every submitted `code` or `recovery_code` of a `totp` or `recovery` factor as leak values (D91). A step compares the response headers it lists in `headers` (names case-insensitively, values exactly; `null` means the header must be absent) and `Location` through `location`; other headers are not compared (D47). Runners apply the case `leaks` to the actual responses of every step, error bodies included.",
   "type": "object",
   "required": [
     "steps"
@@ -18,7 +18,7 @@
     },
     "effects": {
       "$ref": "#/$defs/effects",
-      "description": "State after the last step. `audit` and `sms` are compared as complete lists, `db` only on the listed rows and columns; an absent key asserts nothing."
+      "description": "State after the last step. `audit`, `sms` and `mail` are compared as complete lists, `db` only on the listed rows and columns; an absent key asserts nothing."
     }
   },
   "additionalProperties": false,
@@ -474,6 +474,44 @@
                   "reset"
                 ],
                 "description": "Why the code was sent: `sign-in`, `sign-up` or `reset` (D111)."
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "mail": {
+          "description": "D158: complete ordered list of the mails the backend's mail fake recorded during the case: the step that sent each one, the address, the purpose and the name of its link. After every step the runner compares the mails recorded during it with the entries naming that step, in order, and stores each mail's link under `capture` (made a `localHref`: path and query) for later steps. The runner fails a mail whose link is not on the application's own origin (also under a forged `X-Forwarded-Host`); and, at the end, any answer body or `Location` that carries a captured link, except the answer to the step whose `url` is that link, and any answer that carries a token captured from a link page, except that link page's own answer. `check:cases` predicts the list in cases that declare `auth.register.linkMinutes`.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "step",
+              "to",
+              "purpose",
+              "capture"
+            ],
+            "properties": {
+              "step": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]*$",
+                "description": "Id of the request step during which the mail was recorded."
+              },
+              "to": {
+                "description": "The address the mail was sent to.",
+                "type": "string",
+                "minLength": 3
+              },
+              "purpose": {
+                "enum": [
+                  "sign-up",
+                  "reset"
+                ],
+                "description": "`sign-up`: the link that finishes a sign-up of a new email (D107); `reset`: a password reset link (D106)."
+              },
+              "capture": {
+                "description": "Name under which the runner stores the mail's link, a `localHref` that a later step uses as its whole `url` (`{{name}}`). Every captured name is declared in `vars`; its fallback is a link never issued.",
+                "type": "string",
+                "pattern": "^[a-z][a-zA-Z0-9]*$"
               }
             },
             "additionalProperties": false

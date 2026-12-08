@@ -192,7 +192,8 @@ pub struct Register {
 /// `POST /_xk/auth/register` (D107): a sign-up never signs in, and an email that has an
 /// account answers exactly like a new one. A JSON client gets `{redirect: "/login", message}`
 /// with nothing flashed, an Inertia visit `303` to the login page with the message as a toast.
-/// A differing confirmation is the one refusal, the same for every email.
+/// A differing confirmation is the one refusal, the same for every email. A new email gets a
+/// mail with the link that finishes the sign-up (D158); the password sent here is never used.
 pub async fn register(form: ValidRequest<Register>) -> laravel::Result<Response> {
     // Per IP, never per email: the limit must not tell accounts apart (D26, D107).
     if crate::DemoOptions::current().await?.submit_limits {
@@ -207,19 +208,55 @@ pub async fn register(form: ValidRequest<Register>) -> laravel::Result<Response>
         ));
     }
     let users = laravel::container::resolve::<crate::users::DemoUsers>().await?;
-    users.sign_up(&form.name, &form.email).await?;
-    if xitekit_laravel_rust::Client::of(form.request()) == xitekit_laravel_rust::Client::Json {
+    #[cfg(test)]
+    let fault = crate::DemoOptions::current().await?.mail_fault;
+    #[cfg(test)]
+    let token = if fault == Some(crate::mail::MailFault::EveryLinkLive) {
+        users.sign_up_keeping_older(&form.name, &form.email).await?
+    } else {
+        users.sign_up(&form.name, &form.email).await?
+    };
+    #[cfg(not(test))]
+    let token = users.sign_up(&form.name, &form.email).await?;
+    #[cfg_attr(not(test), allow(unused_mut))]
+    let mut message = REGISTER_SENT.to_owned();
+    if let Some(token) = token {
+        let local = crate::mail::link_page(&token, &form.email)?;
+        #[cfg(test)]
+        if fault == Some(crate::mail::MailFault::RequestHost) {
+            let origin = form.request().origin();
+            crate::mail::send_url(
+                &form.email,
+                crate::mail::LinkPurpose::SignUp,
+                format!("{origin}{local}"),
+            )
+            .await?;
+            return sent(form.request(), &message);
+        }
+        #[cfg(test)]
+        if fault == Some(crate::mail::MailFault::EchoLink) {
+            message = format!("{REGISTER_SENT} {local}");
+        }
+        crate::mail::send(&form.email, crate::mail::LinkPurpose::SignUp, &local).await?;
+    }
+    sent(form.request(), &message)
+}
+
+/// The answer of an accepted sign-up: `{redirect: "/login", message}` to a JSON client, `303`
+/// to the login page with the message as a toast to an Inertia visit.
+fn sent(request: &Request, message: &str) -> laravel::Result<Response> {
+    if xitekit_laravel_rust::Client::of(request) == xitekit_laravel_rust::Client::Json {
         return Ok(Json(
             auth::AuthResponse::redirect(
                 xitekit_core::LocalHref::parse("/login")
                     .map_err(|error| laravel::Error::new(500, error))?,
             )
-            .message(REGISTER_SENT),
+            .message(message),
         )
         .into_response());
     }
     Ok(Redirect::to("/login")
-        .with(TOAST, toast(ToastType::Success, REGISTER_SENT))
+        .with(TOAST, toast(ToastType::Success, message))
         .into_response())
 }
 
@@ -238,10 +275,35 @@ pub struct Forgot {
 pub const FORGOT_SENT: &str =
     "If an account exists for this email, we have sent a password reset link.";
 
-/// Demo only: no mail is sent. Every well-formed request, for a known or an unknown email,
-/// answers the same (D106): a JSON client `{redirect: "/forgot-password", message}` with
-/// nothing flashed, an Inertia visit `303` back to the page with the message as a toast.
+/// Every well-formed request, for a known, a pending or an unknown email, answers the same
+/// (D106): a JSON client `{redirect: "/forgot-password", message}` with nothing flashed, an
+/// Inertia visit `303` back to the page with the message as a toast. Only an account gets a
+/// mail, with a new single-use reset link (D158); a pending sign-up gets none.
 pub async fn forgot(form: ValidRequest<Forgot>) -> laravel::Result<Response> {
+    let users = laravel::container::resolve::<crate::users::DemoUsers>().await?;
+    if let Some(user) = laravel::auth::UserProvider::find_for_login(&*users, &form.email).await? {
+        let token = users.issue_reset_token(&user).await?;
+        let local = crate::mail::link_page(&token, &user.email)?;
+        #[cfg(test)]
+        let url = if crate::DemoOptions::current().await?.mail_fault
+            == Some(crate::mail::MailFault::RequestHost)
+        {
+            format!("{}{local}", form.request().origin())
+        } else {
+            xitekit_laravel_rust::mail_link(&local)?
+        };
+        #[cfg(not(test))]
+        let url = xitekit_laravel_rust::mail_link(&local)?;
+        crate::mail::send_url(&user.email, crate::mail::LinkPurpose::Reset, url).await?;
+    }
+    #[cfg(test)]
+    if crate::DemoOptions::current().await?.mail_fault
+        == Some(crate::mail::MailFault::ResetForPending)
+        && users.is_pending(&form.email)
+    {
+        let local = crate::mail::link_page(&laravel::str::random(40), &form.email)?;
+        crate::mail::send(&form.email, crate::mail::LinkPurpose::Reset, &local).await?;
+    }
     if xitekit_laravel_rust::Client::of(form.request()) == xitekit_laravel_rust::Client::Json {
         return Ok(Json(
             auth::AuthResponse::redirect(
@@ -260,9 +322,23 @@ pub async fn forgot(form: ValidRequest<Forgot>) -> laravel::Result<Response> {
 /// The forgot-password page.
 pub const FORGOT_PAGE: &str = "/forgot-password";
 
+#[laravel::query]
+pub struct LinkEmail {
+    email: Option<String>,
+}
+
+/// `GET /reset-password/{token}?email=`: the page a mailed link opens (D158), for a reset or
+/// a sign-up alike, with the token and the email in its values. Opening it changes nothing; it
+/// is exactly `no-store` and sends no referrer.
 #[laravel::auth::page(reset_password)]
-pub async fn show_reset(Params(token): Params<String>) -> inertia::Page {
-    render(Page::form(auth::reset(token, "")))
+pub async fn show_reset(
+    Params(token): Params<String>,
+    Query(link): Query<LinkEmail>,
+) -> laravel::Result<Response> {
+    let email = link.email.unwrap_or_default();
+    Ok(xitekit_laravel_rust::link_page_answer(render(Page::form(
+        auth::reset(token, email),
+    ))))
 }
 
 /// The page a reset with a wrong token goes back to (D106): one address for every account and
@@ -279,18 +355,16 @@ pub const LOGIN_FAILED: &str = "These credentials do not match our records.";
 #[validate(anyone)]
 pub struct ResetToken {
     token: String,
+    email: Option<String>,
 }
 
 /// The page of a reset whose input is invalid (a weak password, a mismatched confirmation):
-/// `/reset-password/{token}` with the submitted token as one encoded path segment, so the user
-/// fixes the input without reopening the link; `None` (so `/forgot-password`) when there is no
-/// usable token. A wrong token never gets here: [`reset`] sends it to [`RESET_PAGE`].
+/// the link page (`/reset-password/{token}?email=`) with the submitted token and email, so the
+/// user fixes the input without reopening the link; `None` (so `/forgot-password`) when there
+/// is no usable token. A wrong token never gets here: [`reset`] sends it to [`RESET_PAGE`].
 pub fn reset_page(request: &Request) -> Option<String> {
-    let ResetToken { token } = request.parse().ok()?;
-    Some(format!(
-        "/reset-password/{}",
-        xitekit_core::path_segment(&token)?
-    ))
+    let ResetToken { token, email } = request.parse().ok()?;
+    crate::mail::link_page(&token, email.as_deref().unwrap_or_default()).ok()
 }
 
 /// `GET /reset-password`: the reset form without a token, the page of a wrong token.
@@ -309,25 +383,50 @@ pub struct Reset {
     password: Password,
 }
 
-/// Demo only: the demo users have no reset tokens, so their requests are rejected with a 422
-/// on `email`; users the sign-in cases provision have one (D91). Wrong tokens are limited to 5
-/// a minute per email and IP. A reset ends at the login page: the new hash ends every pending
-/// challenge and session (D76 item 2) and remembered devices go with the old password. The
-/// second-factor throttle stays: a reset proves the mailbox, not the second factor.
+/// The submit of the link page: a reset of an account with its live reset token, or (D158)
+/// the end of a pending sign-up with the token of its latest link, younger than the link
+/// lifetime: the account gets the password entered here and the latest sign-up's name. Any
+/// other token, email or an expired link is one `422` on `email` and changes nothing. Wrong
+/// tokens are limited to 5 a minute per email and IP. Both end at the login page, signed out:
+/// the new hash ends every pending challenge and session (D76 item 2) and remembered devices
+/// go with the old password. The second-factor throttle stays: a reset proves the mailbox,
+/// not the second factor.
 pub async fn reset(form: ValidRequest<Reset>) -> laravel::Result<Redirect> {
-    let limits = crate::DemoOptions::current().await?.submit_limits;
+    let options = crate::DemoOptions::current().await?;
     let limit = Limit::per_minute(5);
     let key = format!(
         "reset:{}|{}",
         form.email.to_lowercase(),
         form.request().ip()
     );
-    if limits {
+    if options.submit_limits {
         rate_limit::check(&key, limit).await??;
     }
     let users = laravel::container::resolve::<crate::users::DemoUsers>().await?;
-    let Some(user) = users.take_reset_token(&form.email, &form.token).await? else {
-        if limits {
+    let account = laravel::auth::UserProvider::find_for_login(&*users, &form.email).await?;
+    let done = match account {
+        Some(_) => match users.take_reset_token(&form.email, &form.token).await? {
+            Some(user) => {
+                let hash = laravel::hash::make(form.password.as_str()).await?;
+                laravel::auth::UserProvider::update_password(&*users, &user, &hash).await?;
+                let flows = laravel::container::resolve::<crate::two_factor::Flows>().await?;
+                flows.store().forget_devices(&user).await?;
+                Some("Your password has been reset.")
+            }
+            None => None,
+        },
+        None => users
+            .finish_sign_up(
+                &form.email,
+                &form.token,
+                form.password.as_str(),
+                link_lifetime(&options),
+            )
+            .await?
+            .map(|_| "Your account is ready. Sign in."),
+    };
+    let Some(done) = done else {
+        if options.submit_limits {
             rate_limit::hit(&key, limit).await?;
         }
         // One answer for every account and token (D106): an Inertia visit goes to the reset
@@ -346,14 +445,16 @@ pub async fn reset(form: ValidRequest<Reset>) -> laravel::Result<Redirect> {
         ));
     };
     rate_limit::clear(&key).await?;
-    let hash = laravel::hash::make(form.password.as_str()).await?;
-    laravel::auth::UserProvider::update_password(&*users, &user, &hash).await?;
-    let flows = laravel::container::resolve::<crate::two_factor::Flows>().await?;
-    flows.store().forget_devices(&user).await?;
-    Ok(Redirect::to("/login").with(
-        TOAST,
-        toast(ToastType::Success, "Your password has been reset."),
-    ))
+    Ok(Redirect::to("/login").with(TOAST, toast(ToastType::Success, done)))
+}
+
+/// How long a sign-up link lives, in seconds.
+fn link_lifetime(options: &crate::DemoOptions) -> i64 {
+    #[cfg(test)]
+    if options.mail_fault == Some(crate::mail::MailFault::NoExpiry) {
+        return i64::MAX;
+    }
+    i64::from(options.link_minutes) * 60
 }
 
 /// Dashboard id; lazy widget URLs live under `/_xk/dashboard/{id}/widgets/`.

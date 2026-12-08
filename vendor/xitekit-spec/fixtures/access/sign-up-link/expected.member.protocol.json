@@ -1,0 +1,486 @@
+{
+  "effects": {
+    "mail": [
+      {
+        "capture": "linkA1",
+        "purpose": "sign-up",
+        "step": "register-a1",
+        "to": "alice@example.net"
+      },
+      {
+        "capture": "linkA2",
+        "purpose": "sign-up",
+        "step": "register-a2",
+        "to": "alice@example.net"
+      },
+      {
+        "capture": "linkB",
+        "purpose": "sign-up",
+        "step": "register-b",
+        "to": "bob@example.net"
+      },
+      {
+        "capture": "linkC",
+        "purpose": "sign-up",
+        "step": "register-c",
+        "to": "carol@example.net"
+      },
+      {
+        "capture": "linkD",
+        "purpose": "sign-up",
+        "step": "register-d",
+        "to": "dan@example.net"
+      },
+      {
+        "capture": "linkR",
+        "purpose": "reset",
+        "step": "forgot-member",
+        "to": "member@example.com"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "body": {
+        "message": "Check your email to finish creating your account.",
+        "redirect": "/login"
+      },
+      "id": "register-a1",
+      "schema": "auth.schema.json#/$defs/response",
+      "status": 200
+    },
+    {
+      "body": {
+        "errors": {
+          "email": [
+            "These credentials do not match our records."
+          ]
+        }
+      },
+      "id": "login-pending",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "bodyValues": {
+        "/props/schema/preset": "auth.reset",
+        "/props/schema/values/email": "alice@example.net"
+      },
+      "capture": {
+        "tokenA1": "/props/schema/values/token"
+      },
+      "headers": {
+        "Cache-Control": "no-store",
+        "Referrer-Policy": "no-referrer"
+      },
+      "id": "open-a1",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "message": "Check your email to finish creating your account.",
+        "redirect": "/login"
+      },
+      "id": "register-a2",
+      "schema": "auth.schema.json#/$defs/response",
+      "status": 200
+    },
+    {
+      "body": {
+        "errors": {
+          "email": [
+            "These credentials do not match our records."
+          ]
+        }
+      },
+      "id": "login-replaced-password",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "message": "Check your email to finish creating your account.",
+        "redirect": "/login"
+      },
+      "id": "register-b",
+      "schema": "auth.schema.json#/$defs/response",
+      "status": 200
+    },
+    {
+      "body": {
+        "message": "Check your email to finish creating your account.",
+        "redirect": "/login"
+      },
+      "id": "register-c",
+      "schema": "auth.schema.json#/$defs/response",
+      "status": 200
+    },
+    {
+      "bodyValues": {
+        "/props/schema/preset": "auth.reset",
+        "/props/schema/values/email": "carol@example.net"
+      },
+      "capture": {
+        "tokenC": "/props/schema/values/token"
+      },
+      "headers": {
+        "Cache-Control": "no-store",
+        "Referrer-Policy": "no-referrer"
+      },
+      "id": "open-c",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "message": "Check your email to finish creating your account.",
+        "redirect": "/login"
+      },
+      "id": "register-d",
+      "schema": "auth.schema.json#/$defs/response",
+      "status": 200
+    },
+    {
+      "bodyValues": {
+        "/props/schema/preset": "auth.reset",
+        "/props/schema/values/email": "dan@example.net"
+      },
+      "capture": {
+        "tokenD": "/props/schema/values/token"
+      },
+      "headers": {
+        "Cache-Control": "no-store",
+        "Referrer-Policy": "no-referrer"
+      },
+      "id": "open-d",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "bodyValues": {
+        "/props/schema/preset": "auth.reset",
+        "/props/schema/values/email": "bob@example.net"
+      },
+      "capture": {
+        "tokenB": "/props/schema/values/token"
+      },
+      "headers": {
+        "Cache-Control": "no-store",
+        "Referrer-Policy": "no-referrer"
+      },
+      "id": "open-b",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "errors": {
+          "email": [
+            "This password reset link is invalid or has expired."
+          ]
+        }
+      },
+      "id": "finish-replaced",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "email": [
+            "These credentials do not match our records."
+          ]
+        }
+      },
+      "id": "login-after-replaced",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "bodyValues": {
+        "/props/schema/preset": "auth.reset",
+        "/props/schema/values/email": "alice@example.net"
+      },
+      "capture": {
+        "tokenA2": "/props/schema/values/token"
+      },
+      "headers": {
+        "Cache-Control": "no-store",
+        "Referrer-Policy": "no-referrer"
+      },
+      "id": "open-a2",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "errors": {
+          "email": [
+            "These credentials do not match our records."
+          ]
+        }
+      },
+      "id": "login-opened",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "email": [
+            "This password reset link is invalid or has expired."
+          ]
+        }
+      },
+      "id": "finish-other-email",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "email": [
+            "This password reset link is invalid or has expired."
+          ]
+        }
+      },
+      "id": "finish-other-account",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "redirect": "/login"
+      },
+      "id": "finish-a2",
+      "schema": "auth.schema.json#/$defs/response",
+      "status": 200
+    },
+    {
+      "id": "home-after-finish",
+      "location": "/login",
+      "status": 302
+    },
+    {
+      "body": {
+        "errors": {
+          "email": [
+            "This password reset link is invalid or has expired."
+          ]
+        }
+      },
+      "id": "finish-other-finished",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "email": [
+            "This password reset link is invalid or has expired."
+          ]
+        }
+      },
+      "id": "finish-a2-again",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "email": [
+            "These credentials do not match our records."
+          ]
+        }
+      },
+      "id": "login-sign-up-password",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "email": [
+            "These credentials do not match our records."
+          ]
+        }
+      },
+      "id": "login-replaced-after-finish",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "redirect": "/dashboard"
+      },
+      "id": "login-alice",
+      "schema": "auth.schema.json#/$defs/response",
+      "setCookies": "strict",
+      "status": 200
+    },
+    {
+      "bodyValues": {
+        "/clearHistory": true,
+        "/encryptHistory": true,
+        "/props/xk/user/name": "Alice Second"
+      },
+      "id": "home-alice",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "redirect": "/dashboard"
+      },
+      "id": "login-member-kept",
+      "schema": "auth.schema.json#/$defs/response",
+      "setCookies": "strict",
+      "status": 200
+    },
+    {
+      "bodyValues": {
+        "/clearHistory": true,
+        "/encryptHistory": true,
+        "/props/xk/user/name": "Member User"
+      },
+      "id": "home-member-kept",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "message": "If an account exists for this email, we have sent a password reset link.",
+        "redirect": "/forgot-password"
+      },
+      "id": "forgot-pending",
+      "schema": "auth.schema.json#/$defs/response",
+      "status": 200
+    },
+    {
+      "body": {
+        "message": "If an account exists for this email, we have sent a password reset link.",
+        "redirect": "/forgot-password"
+      },
+      "id": "forgot-member",
+      "schema": "auth.schema.json#/$defs/response",
+      "status": 200
+    },
+    {
+      "bodyValues": {
+        "/props/schema/preset": "auth.reset",
+        "/props/schema/values/email": "member@example.com"
+      },
+      "capture": {
+        "tokenR": "/props/schema/values/token"
+      },
+      "headers": {
+        "Cache-Control": "no-store",
+        "Referrer-Policy": "no-referrer"
+      },
+      "id": "open-reset",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "errors": {
+          "email": [
+            "This password reset link is invalid or has expired."
+          ]
+        }
+      },
+      "id": "finish-reset-other",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "redirect": "/login"
+      },
+      "id": "finish-reset",
+      "schema": "auth.schema.json#/$defs/response",
+      "status": 200
+    },
+    {
+      "id": "home-after-reset",
+      "location": "/login",
+      "status": 302
+    },
+    {
+      "body": {
+        "errors": {
+          "email": [
+            "This password reset link is invalid or has expired."
+          ]
+        }
+      },
+      "id": "finish-reset-again",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "redirect": "/dashboard"
+      },
+      "id": "login-member",
+      "schema": "auth.schema.json#/$defs/response",
+      "setCookies": "strict",
+      "status": 200
+    },
+    {
+      "bodyValues": {
+        "/clearHistory": true,
+        "/encryptHistory": true,
+        "/props/xk/user/name": "Member User"
+      },
+      "id": "home-member",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "redirect": "/login"
+      },
+      "id": "finish-late",
+      "schema": "auth.schema.json#/$defs/response",
+      "status": 200
+    },
+    {
+      "body": {
+        "errors": {
+          "email": [
+            "This password reset link is invalid or has expired."
+          ]
+        }
+      },
+      "id": "finish-expired",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "email": [
+            "These credentials do not match our records."
+          ]
+        }
+      },
+      "id": "login-expired",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "email": [
+            "These credentials do not match our records."
+          ]
+        }
+      },
+      "id": "login-expired-refused",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    }
+  ]
+}

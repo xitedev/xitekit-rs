@@ -2,6 +2,26 @@
 
 ## [Unreleased]
 
+### Recorded mail and the sign-up link in the access cases (XIT-313)
+
+- Spec repinned to `0.8.0-alpha.20` (D158: `effects.mail`, `auth.register.linkMinutes` and the
+  required case `access/sign-up-link`).
+- Adapter: `mail_link(local)` builds a mailed link from `APP_URL`, never the request's host;
+  `link_page_answer(response)` answers the page a link opens with exactly
+  `Cache-Control: no-store` and `Referrer-Policy: no-referrer`.
+- Testing: `CaseBackend::sent_mail` (`SentMail`, `MailPurpose`) reports the mail fake. In a case
+  with `effects.mail` the runner compares each step's mails, captures each link as a
+  `localHref`, fails a link off the backend's origin and any answer that carries a mailed link
+  or a link page's token, and compares sign-up and reset-request answers whole. `RegisterFlow`
+  gains `link_minutes`; a mail case no longer needs `effects.db`.
+- Demo: sign-up and reset requests mail one link (`AccountLink`) to `/reset-password/{token}?email=`;
+  a pending sign-up finishes there with the latest link only, once, for its email and within
+  `linkMinutes`, taking the password entered there and the latest name; no reset mail for a
+  pending email; reset tokens expire after an hour; a mail that fails to send is logged, never
+  answered; an invalid reset input returns to the link page with its email. Controls fail the case for links from the
+  forwarded host, replaced links that still work, links without expiry, a reset mail for a
+  pending email and an answer that repeats the link.
+
 ### Activity block re-checks in the access case (XIT-312)
 
 - Spec repinned to `0.8.0-alpha.19` (D157: `access/detail-activity` gains the page ability

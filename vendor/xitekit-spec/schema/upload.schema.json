@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.19/schema/upload.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.20/schema/upload.schema.json",
   "title": "UploadResponse",
   "description": "Answer (201) of `POST {endpoint}/upload/{name}` (exactly `endpoint + \"/upload/\" + encodeURIComponent(String(name))`, D25) for a `file` or `media_gallery` field (D69). The request is `multipart/form-data` with exactly one part, `file`, holding one file, and carries `X-Xitekit: 1` (D24). The server stores the file as a temporary upload bound to the actor's session, the form and the field, and answers its `token`; a later save turns the tokens it names into stored media. A refused file is a 422 (`validation-error.schema.json`, messages under the field `name`), a throttled call a 429 (D50).",
   "type": "object",

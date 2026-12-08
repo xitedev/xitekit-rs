@@ -1,0 +1,17 @@
+{
+  "$v": 1,
+  "actors": [
+    "member"
+  ],
+  "clock": "2026-12-06T12:00:00Z",
+  "contract": [
+    "8.6"
+  ],
+  "description": "The sign-up link (D107, D158), with the mails the backend records. A sign-up of a new email sends one link and never signs in; the pending account cannot sign in. A second sign-up of the same email replaces the first link, so the first link's token is refused; a link's token is refused for another email, after its use and after auth.register.linkMinutes. The link opens the auth.reset page, whose submit sets the password and ends at the login page, signed out, also shortly before the lifetime ends: the passwords sent with the sign-ups never work, the one set there does, and the account carries the latest sign-up's name. A reset request for a pending email sends no mail; one for the member sends a reset link that works the same way. Links sent for requests with a forged X-Forwarded-Host stay on the application's origin (the runner checks every link).",
+  "id": "access/sign-up-link",
+  "kind": "scenario",
+  "session": "guest",
+  "since": "1.0.0",
+  "subject": "auth",
+  "title": "Sign-up link: one live link per pending email, bound to it, single-use and expiring; a reset request for a pending email sends nothing"
+}

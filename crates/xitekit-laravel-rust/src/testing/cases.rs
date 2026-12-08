@@ -114,6 +114,14 @@
 //! [`ResourceCaseBackend::change_access`] to give the running actor that profile's roles,
 //! abilities and attributes; its login session, cookies and CSRF token stay.
 //!
+//! D158: in an auth case that lists `effects.mail`, the runner reads the backend's mail fake
+//! ([`CaseBackend::sent_mail`]) after every step and compares the new mails with the entries
+//! naming that step, in order; each link must be on [`CaseBackend::origin`] (also under a
+//! forged `X-Forwarded-Host`) and is captured as a `localHref` for later steps. At the end no
+//! answer body or `Location` may carry a mailed link (but the visit of that link) or a token
+//! captured from a link page (but that page). Sign-up and reset-request answers are compared
+//! whole.
+//!
 //! D157: in a `detail` case that declares `detail.ability`, every `403` and `404` must be bare:
 //! no body, no `Content-Type`, `Cache-Control` exactly `no-store`.
 //!
@@ -194,6 +202,9 @@ pub struct RegisterFlow {
     pub endpoint: String,
     /// The done page (default: the login page).
     pub done: Option<String>,
+    /// D158: the lifetime of the sign-up link in minutes. A case that declares it records mail
+    /// ([`CaseBackend::sent_mail`]).
+    pub link_minutes: Option<u32>,
 }
 
 fn login() -> String {
@@ -596,6 +607,61 @@ pub trait CaseBackend {
     fn sent_codes(&self, app: &Application) -> impl Future<Output = Vec<(String, Purpose)>> {
         let _ = app;
         async { panic!("the backend has no sender fake") }
+    }
+
+    /// Every mail the backend's mail fake recorded since the application started, oldest
+    /// first, for a case that lists `effects.mail` (D158). The runner reads it after every
+    /// step, compares the new mails with the entries naming the step and requires each link on
+    /// [`origin`](Self::origin). The default panics.
+    fn sent_mail(&self, app: &Application) -> impl Future<Output = Vec<SentMail>> {
+        let _ = app;
+        async { panic!("the backend has no mail fake") }
+    }
+}
+
+/// Why a mail was sent (D158 `effects.mail[].purpose`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum MailPurpose {
+    /// The link that finishes a sign-up of a new email (D107).
+    SignUp,
+    /// A password reset link (D106).
+    Reset,
+}
+
+impl MailPurpose {
+    /// `sign-up` or `reset`, as the case DSL writes it.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::SignUp => "sign-up",
+            Self::Reset => "reset",
+        }
+    }
+}
+
+/// A mail the backend's mail fake recorded (D158): the address, why it was sent and the one
+/// link it carries, absolute as the mail has it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct SentMail {
+    /// The address the mail went to.
+    pub to: String,
+    /// Why it was sent.
+    pub purpose: MailPurpose,
+    /// The link, absolute (`https://app.example/reset-password/..`).
+    pub link: String,
+}
+
+impl SentMail {
+    /// A recorded mail.
+    #[must_use]
+    pub fn new(to: impl Into<String>, purpose: MailPurpose, link: impl Into<String>) -> Self {
+        Self {
+            to: to.into(),
+            purpose,
+            link: link.into(),
+        }
     }
 }
 
@@ -2074,6 +2140,49 @@ async fn run_actor(backend: &impl CaseBackend, case: &AuthCase, actor: &CaseActo
         }
         app.travel_to(clock);
     }
+    let effects = read(
+        &case
+            .dir
+            .join(format!("expected.{}.protocol.json", actor.name_in_case)),
+    );
+    // D158: the mail fake, read after every step of a case that lists `effects.mail`.
+    let sent =
+        || Box::pin(backend.sent_mail(&app)) as Pin<Box<dyn Future<Output = Vec<SentMail>> + '_>>;
+    let mail = effects.pointer("/effects/mail").map(|mail| {
+        let expected = mail
+            .as_array()
+            .unwrap_or_else(|| panic!("{}: effects.mail is not a list", case.id));
+        for entry in expected {
+            assert!(
+                entry["capture"].as_str().is_some_and(is_var_name),
+                "{}: an effects.mail entry without a capture name",
+                case.id
+            );
+            assert!(
+                case.steps.iter().any(|step| step["id"] == entry["step"]),
+                "{}: effects.mail names no step {}",
+                case.id,
+                entry["step"]
+            );
+        }
+        MailRecord {
+            expected,
+            origin: backend
+                .origin()
+                .unwrap_or_else(|| panic!("{}: a mail case needs the backend's origin", case.id)),
+            whole: [
+                case.flow
+                    .register
+                    .as_ref()
+                    .map(|flow| flow.endpoint.as_str()),
+                case.flow.forgot.as_ref().map(|flow| flow.endpoint.as_str()),
+            ]
+            .into_iter()
+            .flatten()
+            .collect(),
+            sent: &sent,
+        }
+    });
     let replay = Replay {
         checks: &AuthChecks(backend),
         dir: &case.dir,
@@ -2088,13 +2197,9 @@ async fn run_actor(backend: &impl CaseBackend, case: &AuthCase, actor: &CaseActo
         remember_device: case.flow.remember_device.as_ref(),
         sign_in_as: None,
         change_access: None,
+        mail,
     };
     let mut problems = replay.run(&app, actor, jar).await;
-    let effects = read(
-        &case
-            .dir
-            .join(format!("expected.{}.protocol.json", actor.name_in_case)),
-    );
     // D111: a phone case without `effects.sms` expects no code at all.
     let sms = sms_effects(&case.id, &effects)
         .cloned()
@@ -2158,17 +2263,20 @@ async fn run_actor(backend: &impl CaseBackend, case: &AuthCase, actor: &CaseActo
             })
             .await,
         ),
-        None if case.flow.register.is_some() => problems.push(format!(
-            "{}: a sign-up case lists the actor's row in effects.db (D107)",
-            actor.name_in_case
-        )),
+        // D158: a mail case pins the sign-up through its mail and the sign-ins after it.
+        None if case.flow.register.is_some() && effects.pointer("/effects/mail").is_none() => {
+            problems.push(format!(
+                "{}: a sign-up case lists the actor's row in effects.db (D107)",
+                actor.name_in_case
+            ))
+        }
         None => {}
     }
     problems
 }
 
-/// `effects.db` of an expected file. `effects` holds `db`, `audit` (resource cases) and `sms`
-/// (phone cases), the effects the case DSL defines (D139).
+/// `effects.db` of an expected file. `effects` holds `db`, `audit` (resource cases), `sms`
+/// (phone cases) and `mail` (D158), the effects the case DSL defines (D139).
 fn db_effects<'a>(
     case_id: &str,
     expected: &'a Value,
@@ -2180,7 +2288,7 @@ fn db_effects<'a>(
             .is_some_and(|effects| !effects.is_empty()
                 && effects
                     .keys()
-                    .all(|key| ["db", "audit", "sms"].contains(&key.as_str()))),
+                    .all(|key| ["db", "audit", "sms", "mail"].contains(&key.as_str()))),
         "{case_id}: effects holds a key the case DSL does not define"
     );
     effects.get("db").map(|db| {
@@ -2247,6 +2355,56 @@ type SignInAs<'a> = &'a dyn Fn(&str) -> Pin<Box<dyn Future<Output = Vec<TestResp
 
 /// D153: changes the running actor's access to that of another actor of `actor.json`.
 type ChangeAccess<'a> = &'a dyn Fn(&str) -> Pin<Box<dyn Future<Output = ()> + 'a>>;
+
+/// D158: the mail an auth case expects and the backend's mail fake.
+struct MailRecord<'a> {
+    /// `effects.mail`.
+    expected: &'a [Value],
+    /// The application's own origin, every link's.
+    origin: &'a str,
+    /// The sign-up and reset-request endpoints, whose answers are compared whole.
+    whole: Vec<&'a str>,
+    /// Every mail recorded so far.
+    sent: &'a dyn Fn() -> Pin<Box<dyn Future<Output = Vec<SentMail>> + 'a>>,
+}
+
+/// D158: the `localHref` (path and query) of a mailed `link`, or why it is not a page link
+/// on the application's own `origin`.
+fn mail_link_local(link: &str, origin: &str) -> Result<String, String> {
+    let local = link
+        .strip_prefix(origin)
+        .filter(|rest| rest.starts_with('/'))
+        .map(|rest| rest.split('#').next().unwrap_or_default())
+        .ok_or_else(|| format!("the link {link} is not on the application's origin {origin}"))?;
+    xitekit_core::check_local_href(local)
+        .map_err(|_| format!("the link {link} is no page link on {origin}"))?;
+    Ok(local.to_owned())
+}
+
+/// D158: what identifies a mailed link in an answer: the link itself and each path segment
+/// and decoded query value of 16 characters or more (its token), but the address it was sent
+/// to, which pages of that account show.
+fn link_parts(local: &str, to: &str) -> Vec<String> {
+    let (path, query) = local.split_once('?').unwrap_or((local, ""));
+    let values = query
+        .split('&')
+        .map(|pair| percent_decoded(pair.split_once('=').map_or("", |(_, value)| value)));
+    let mut parts = vec![local.to_owned()];
+    for part in path.split('/').map(percent_decoded).chain(values) {
+        if part.chars().count() >= 16 && !part.eq_ignore_ascii_case(to) && !parts.contains(&part) {
+            parts.push(part);
+        }
+    }
+    parts
+}
+
+/// D158: whether `text` carries `value` as it is or as JSON or HTML write a `&`.
+fn carries(text: &str, value: &str) -> bool {
+    text.contains(value)
+        || (value.contains('&')
+            && (text.contains(&value.replace('&', "&amp;"))
+                || text.contains(&value.replace('&', "\\u0026"))))
+}
 
 /// D151 item 1: the step keys an `as` step never carries.
 const NOT_WITH_AS: [&str; 8] = [
@@ -2709,6 +2867,8 @@ struct Replay<'a> {
     sign_in_as: Option<SignInAs<'a>>,
     /// D153: gives the running actor another profile's access (resource cases only).
     change_access: Option<ChangeAccess<'a>>,
+    /// D158: the recorded mail of an auth case that lists `effects.mail`.
+    mail: Option<MailRecord<'a>>,
 }
 
 impl Replay<'_> {
@@ -3629,6 +3789,16 @@ impl Replay<'_> {
         // D135: the cookies as they stood before each step, for a later `jarFrom`.
         let mut jars_before: BTreeMap<String, Jar> = BTreeMap::new();
         let mut kept_device: Option<String> = None;
+        // D158: how many mails the fake held before the step, each captured link with its
+        // name, each token captured from a link page with that page's step, and every answer
+        // (step, body, `Location`) for the echo check at the end.
+        let mut mails_seen = match &self.mail {
+            Some(mail) => (mail.sent)().await.len(),
+            None => 0,
+        };
+        let mut mail_links: Vec<(String, String, String)> = Vec::new();
+        let mut link_tokens: Vec<(String, String)> = Vec::new();
+        let mut echoes: Vec<(String, String, Option<String>)> = Vec::new();
         for declared in self.steps {
             let id = declared["id"].as_str().unwrap_or_default();
             let Some(expected) = self.expected.iter().find(|expected| expected["id"] == id) else {
@@ -3909,14 +4079,95 @@ impl Replay<'_> {
             } else if expected.get("capture").is_some() {
                 problems.push(format!("{id}: nothing captured from a failed step"));
             }
+            if let Some(mail) = &self.mail {
+                let sent = (mail.sent)().await;
+                if sent.len() < mails_seen {
+                    problems.push(format!("{id}: effects.mail: the mail fake lost mails"));
+                }
+                let recorded: Vec<&SentMail> = sent.iter().skip(mails_seen).collect();
+                mails_seen = sent.len();
+                let listed: Vec<&Value> = mail
+                    .expected
+                    .iter()
+                    .filter(|entry| entry["step"] == id)
+                    .collect();
+                let got: Vec<(&str, &str)> = recorded
+                    .iter()
+                    .map(|sent| (sent.to.as_str(), sent.purpose.as_str()))
+                    .collect();
+                let want: Vec<(&str, &str)> = listed
+                    .iter()
+                    .map(|entry| {
+                        (
+                            entry["to"].as_str().unwrap_or_default(),
+                            entry["purpose"].as_str().unwrap_or_default(),
+                        )
+                    })
+                    .collect();
+                if got == want {
+                    for (sent, entry) in recorded.iter().zip(&listed) {
+                        let name = entry["capture"].as_str().unwrap_or_default();
+                        assert!(
+                            placeholders.vars.contains_key(name),
+                            "{}: captured {name} is not in vars",
+                            self.case_id
+                        );
+                        match mail_link_local(&sent.link, mail.origin) {
+                            Ok(local) => {
+                                placeholders
+                                    .captured
+                                    .insert(name.to_owned(), Value::String(local.clone()));
+                                mail_links.push((name.to_owned(), local, sent.to.clone()));
+                            }
+                            Err(problem) => problems.push(format!("{id}: effects.mail: {problem}")),
+                        }
+                    }
+                } else {
+                    problems.push(format!(
+                        "{id}: effects.mail: the fake recorded {got:?}, expected {want:?}"
+                    ));
+                }
+                // A link page: what it gave to capture is its own token.
+                if let Some(name) = declared["url"].as_str().and_then(Placeholders::whole)
+                    && mail.expected.iter().any(|entry| entry["capture"] == name)
+                {
+                    for from in expected
+                        .get("capture")
+                        .and_then(Value::as_object)
+                        .into_iter()
+                        .flat_map(|capture| capture.keys())
+                    {
+                        if let Some(token) = placeholders.captured.get(from) {
+                            link_tokens.push((id.to_owned(), value_text(token)));
+                        }
+                    }
+                }
+                // Every header too: a `Location`, `Refresh` or `Link` may carry a link.
+                let headers: Vec<String> = response
+                    .headers()
+                    .iter()
+                    .map(|(name, value)| {
+                        format!("{name}: {}", String::from_utf8_lossy(value.as_bytes()))
+                    })
+                    .collect();
+                echoes.push((id.to_owned(), response.text(), Some(headers.join("\n"))));
+            }
             if let Some((_, named)) = step.get("body").and_then(identifier) {
                 last_named = Some(named.to_owned());
             }
             let answer = Answer::of(&response, last_named.clone());
             let paired = step.get("sameAs").is_some()
                 || self.steps.iter().any(|other| other["sameAs"] == step["id"]);
+            // D158: so are the sign-up and reset-request answers of a mail case, so that a
+            // pending email answers like a new one.
+            let whole = self.mail.as_ref().is_some_and(|mail| {
+                step["method"] == "POST"
+                    && step["url"]
+                        .as_str()
+                        .is_some_and(|url| mail.whole.contains(&url))
+            });
             // D106 item 3: on pair steps an auth response is compared whole, `message` included.
-            if paired
+            if (paired || whole)
                 && expected["schema"] == "auth.schema.json#/$defs/response"
                 && let (Some(want), Ok(body)) = (expected.get("body"), &answer.body)
                 && body != want
@@ -4004,6 +4255,34 @@ impl Replay<'_> {
                         .into_iter()
                         .map(|message| format!("{id}: leak: {message}")),
                 );
+            }
+        }
+        // D158: no answer (body or header) carries a mailed link but the visit of that link,
+        // nor a token of a link page but that page. A link is also found by its long path
+        // segments and query values (a token re-encoded or alone).
+        for (step, body, location) in &echoes {
+            let visited = self
+                .steps
+                .iter()
+                .find(|declared| declared["id"] == step.as_str())
+                .and_then(|declared| declared["url"].as_str())
+                .and_then(Placeholders::whole);
+            let text = [body.as_str(), location.as_deref().unwrap_or_default()];
+            for (name, local, to) in &mail_links {
+                if visited != Some(name.as_str())
+                    && link_parts(local, to)
+                        .iter()
+                        .any(|part| text.iter().any(|text| carries(text, part)))
+                {
+                    problems.push(format!("{step}: the answer carries the mailed link {name}"));
+                }
+            }
+            for (page, token) in &link_tokens {
+                if page != step && text.iter().any(|text| carries(text, token)) {
+                    problems.push(format!(
+                        "{step}: the answer carries the token of link page {page}"
+                    ));
+                }
             }
         }
         for answers in not_found.values() {
@@ -4609,6 +4888,7 @@ pub async fn run_resource_case(backend: &impl ResourceCaseBackend, dir: impl AsR
             remember_device: None,
             sign_in_as: Some(&sign_in_as),
             change_access: Some(&change_access),
+            mail: None,
         };
         let mut found = replay.run(&app, actor, jar).await;
         found.extend(effects_problems(backend, &app, &case, &actor.name_in_case, &seeded).await);
@@ -4685,6 +4965,9 @@ async fn effects_problems(
     let mut problems = Vec::new();
     if expected.pointer("/effects/sms").is_some() {
         problems.push("effects.sms: the resource runner records no messages".to_owned());
+    }
+    if expected.pointer("/effects/mail").is_some() {
+        problems.push("effects.mail: the resource runner records no mail".to_owned());
     }
     if let Some(audit) = expected.pointer("/effects/audit") {
         let got = Value::from(backend.audit_entries(app).await);
@@ -5745,6 +6028,57 @@ mod tests {
             assert!(bare_body_problem("a", status, r#"{"message":"No.","id":1}"#).is_some());
             assert!(bare_body_problem("a", status, "<html>").is_some());
         }
+    }
+
+    #[test]
+    fn a_mailed_link_must_be_on_the_application_origin_d158() {
+        let origin = "https://localhost";
+        assert_eq!(
+            mail_link_local(
+                "https://localhost/reset-password/t0k?email=a%40b.c#x",
+                origin
+            ),
+            Ok("/reset-password/t0k?email=a%40b.c".to_owned())
+        );
+        for link in [
+            "https://evil.example/reset-password/t0k",
+            "http://localhost/reset-password/t0k",
+            "https://localhost.evil.example/reset-password/t0k",
+            "https://localhost@evil.example/reset-password/t0k",
+            "https://localhost:8443/reset-password/t0k",
+            "https://localhost//evil.example/reset-password",
+            "https://localhost",
+            "/reset-password/t0k",
+        ] {
+            assert!(
+                mail_link_local(link, origin).is_err(),
+                "{link} was accepted"
+            );
+        }
+    }
+
+    #[test]
+    fn an_echoed_link_is_found_as_json_and_html_write_it_d158() {
+        let link = "/reset-password/t0k?email=a%40b.c&x=1";
+        assert!(carries(&format!("{{\"url\":\"{link}\"}}"), link));
+        assert!(carries(
+            "href=\"/reset-password/t0k?email=a%40b.c&amp;x=1\"",
+            link
+        ));
+        assert!(carries(
+            "\"/reset-password/t0k?email=a%40b.c\\u0026x=1\"",
+            link
+        ));
+        assert!(!carries("/reset-password/t0k?email=other", link));
+    }
+
+    #[test]
+    fn a_link_is_also_known_by_its_token_d158() {
+        let link = "/reset-password/AbCdEfGhIjKlMnOpQrSt?email=someone%40example.net";
+        assert_eq!(
+            link_parts(link, "someone@example.net"),
+            [link, "AbCdEfGhIjKlMnOpQrSt"]
+        );
     }
 
     #[test]

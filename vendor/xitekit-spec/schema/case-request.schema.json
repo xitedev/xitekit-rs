@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.19/schema/case-request.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.20/schema/case-request.schema.json",
   "title": "CaseRequest",
   "description": "`request.json` of a scenario case: HTTP steps run in order, in one session, for each actor. Bodies are client input and may be deliberately malformed or forged; they are not validated against the protocol schemas.",
   "type": "object",
@@ -59,7 +59,7 @@
           "description": "HTTP method. `OPTIONS` is a preflight: no body, only its `headers`, no cookie and no CSRF token (D126)."
         },
         "url": {
-          "description": "Path and query. Brackets in Spatie-style keys are written literally for readability; clients may percent-encode them. D126: may hold placeholders `{{name}}` (`vars`), inserted as `encodeURIComponent(value)`; or be exactly one placeholder, inserted raw, whose value must be a `localHref` outside `/_xk/` (a captured page or media link), else the step fails. Default headers are chosen from the substituted URL.",
+          "description": "Path and query. Brackets in Spatie-style keys are written literally for readability; clients may percent-encode them. D126: may hold placeholders `{{name}}` (`vars`), inserted as `encodeURIComponent(value)`; or be exactly one placeholder, inserted raw, whose value must be a `localHref` outside `/_xk/` (a captured page, media or mail link), else the step fails. Default headers are chosen from the substituted URL.",
           "type": "string",
           "pattern": "^(/[^\\s#]*|\\{\\{[a-z][a-zA-Z0-9]*\\}\\})$"
         },

@@ -9,6 +9,7 @@
 //! ```
 
 mod catalog;
+mod mail;
 mod pages;
 mod phone;
 mod protocol;
@@ -70,6 +71,11 @@ pub struct DemoOptions {
     pub phone_only: bool,
     /// Other phone limits (the spec's phone case sets them from `input.json`).
     pub otp_limits: Option<xitekit_laravel_rust::phone::OtpLimits>,
+    /// How long a sign-up link lives, in minutes (D158; the spec's case sets 45).
+    pub link_minutes: u16,
+    /// Broken link handling, for the controls of the spec's sign-up-link case.
+    #[cfg(test)]
+    pub mail_fault: Option<mail::MailFault>,
 }
 
 impl Default for DemoOptions {
@@ -85,6 +91,9 @@ impl Default for DemoOptions {
             submit_limits: true,
             phone_only: false,
             otp_limits: None,
+            link_minutes: 60,
+            #[cfg(test)]
+            mail_fault: None,
         }
     }
 }
@@ -104,6 +113,9 @@ impl DemoOptions {
             submit_limits: true,
             phone_only: false,
             otp_limits: None,
+            link_minutes: 60,
+            #[cfg(test)]
+            mail_fault: None,
         }
     }
 
@@ -427,6 +439,8 @@ fn app() -> laravel::foundation::ApplicationBuilder {
 fn app_with(options: Option<DemoOptions>) -> laravel::foundation::ApplicationBuilder {
     let security_headers = options.is_none_or(|options| options.security_headers);
     let phone_only = options.is_some_and(|options| options.phone_only);
+    #[cfg(test)]
+    let mail_fault = options.and_then(|options| options.mail_fault);
     Application::configure()
         .with_services(move |app| {
             app.instance(DemoUsers::default());
@@ -481,6 +495,12 @@ fn app_with(options: Option<DemoOptions>) -> laravel::foundation::ApplicationBui
                 .register(errors);
         })
         .with_middleware(move |middleware, _| {
+            // A control of the sign-up-link case (D158) trusts every proxy, so a forwarded
+            // host reaches the request; the demo itself trusts none.
+            #[cfg(test)]
+            if mail_fault == Some(mail::MailFault::RequestHost) {
+                middleware.trust_proxies(["*"]);
+            }
             // CSP with a per-request nonce, no-store, no framing, HSTS (XIT-154). Global and
             // first, so answers of the middleware after it (the D24 400) carry them too (D133).
             // `strengthen` replaces a weaker header a handler set instead of keeping it.

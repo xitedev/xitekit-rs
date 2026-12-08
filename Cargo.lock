@@ -5461,6 +5461,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
+ "tracing",
  "xitekit-core",
  "xitekit-laravel-rust",
 ]
