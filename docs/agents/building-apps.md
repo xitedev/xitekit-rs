@@ -28,9 +28,9 @@ from git, icons and laravel-rust from git (`[patch.crates-io]` before adding the
 
 Middleware, in this order (copy `app_with` in `examples/demo/src/main.rs`):
 
-1. Global, first: `SecurityHeaders::new()` (CSP with nonce, `Cache-Control: no-store,
-   private`, framing, HSTS, `nosniff`). The demo uses plain `new()`; add `.strengthen()` when
-   handlers set their own headers, so a weaker one is replaced instead of kept. It must
+1. Global, first: `SecurityHeaders::new().strengthen()` (CSP with nonce, `Cache-Control:
+   no-store, private`, framing, HSTS, `nosniff`; `.strengthen()` replaces a weaker header a
+   handler set instead of keeping it). It must
    come before `RequireXitekitHeader` and outside any compression layer, so the `400` and every
    error answer carry the headers (D133). The root view passes the nonce to `vite(..)` and
    carries `<meta property="csp-nonce" nonce="{{ csp_nonce() }}">`, or Vite's later chunks are
@@ -38,8 +38,8 @@ Middleware, in this order (copy `app_with` in `examples/demo/src/main.rs`):
 2. Global: `middleware.replace(xitekit_laravel_rust::trim_strings())` so posted passwords are
    not trimmed (`trim_strings_for(&[&form])` when a password input has another name).
 3. Global, with realtime only: `ChannelAuthNoStore::at("/broadcasting/auth")`, so a channel
-   grant is exactly `no-store` (D132; the demo has no channel-auth route, see README
-   "Realtime helpers" and `docs/security.md`).
+   grant is exactly `no-store` (D132), and the run channel in `routing.channels` with
+   `authorize_run_channel` (`run_channel` in `examples/demo/src/protocol.rs`).
 4. Global: `DocumentHead::under("/_xk")`, then `RequireXitekitHeader::under("/_xk")` (plain
    JSON calls under `/_xk/` need `X-Xitekit: 1`, checked before routing). Without
    `SecurityHeaders`, prepend `ChildCallNoStore` before `RequireXitekitHeader` when the
@@ -139,7 +139,7 @@ impl Scope for TeamInvoices {
 | Uploads (D69, D128) | `Uploads::new(actor).receive(&request, &form, name, may_save)`; on save `sent` then `consume` the token bound to actor, session, form and field |
 | Child forms (D73, D131) | `issue_parent_handles` on the parent form; `resolve_parent(&request, actor, child_form, has_key, reach)` on every child call, after the child form's own ability check (`403`) |
 | Media files (D130, D134) | your own `GET` route outside `/_xk/`: scope and `see` ability on every request, then `media_answer`; `SignedMedia::verify` first for signed URLs |
-| Run polls and channels (D132) | `run_is_bound` before looking the run up; `bind_run` where it starts, `authorize_run_channel` for its channel |
+| Run polls and channels (D132) | `run_is_bound` before looking the run up; `bind_run` where it starts, `authorize_run_channel` for its channel (`examples/demo/src/protocol.rs`) |
 
 A key outside the scope answers exactly like a key that does not exist (404); selections drop
 it silently and runs leave it out. Keep one scope per resource and put the restriction in the
@@ -201,8 +201,11 @@ full list. Walk `docs/agents/security-checklist.md` (part B) for every new scree
   15) issues `signer.url(&request, actor_key, path)` only in answers to actors who may see the
   media, sent through `SignedMedia::answer(..)`. The media route calls
   `signer.verify(&request, actor_key)` first, then the scope and ability checks, and answers
-  `signed_media_answer(..)` or `Ok(media_not_found())`. Issue and serve on the same host.
-  Object-store presigned URLs bind no session and do not meet D134.
+  `signed_media_answer(..)` or `Ok(media_not_found())`. Issue and serve on the same host. The
+  demo's item manuals (`show_item` and `item_manual` in `examples/demo/src/pages.rs`) show the
+  whole path.
+  Object-store presigned URLs bind no session and do not meet D134. Keep media queries out of
+  every log: access logs, reverse proxies, traces and error reports.
 
 ## 7. Auth flows
 

@@ -21,10 +21,14 @@ use crate::users::User;
 /// Session key of the items table's selection: the session belongs to one actor, so this is
 /// the selection of (table id, actor), never keyed by `Referer`.
 const SELECTION: &str = "xk.selection.admin.items";
-/// Session key of the last run's progress.
-const LAST_RUN: &str = "xk.run.admin.items";
-/// The demo's one run id.
-pub const RUN: &str = "demo-run";
+/// Session key prefix of a run's progress, by run id. The demo's runs finish at once, so the
+/// progress fits the session; a queued run writes it to the database, by table, actor and run
+/// id, never to the session.
+const RUN_PROGRESS: &str = "xk.run.admin.items";
+
+fn progress_key(actor: &str, run: &RunId) -> String {
+    format!("{RUN_PROGRESS}.{actor}.{}", run.as_str())
+}
 
 /// The reveal audit log (in memory; an application writes it to durable storage).
 pub static AUDIT_LOG: Mutex<Vec<AuditEntry>> = Mutex::new(Vec::new());
@@ -77,24 +81,64 @@ pub async fn run_action(
         .await?
         .len() as u64;
     let progress = RunProgress::new(chosen, chosen, 0, true);
-    session.put(LAST_RUN, progress);
-    let id = RunId::new(RUN).expect("a run id");
+    // A run id names a poll URL and a channel (D132): 128 bits or more from a CSPRNG, bound to
+    // this actor and login session.
+    let id = RunId::new(laravel::str::random(32)).expect("a run id");
+    let actor = user.id.to_string();
+    xitekit_laravel_rust::bind_run(&request, &actor, &id)?;
+    session.put(&progress_key(&actor, &id), progress);
     Ok(Json(RunStarted::finished(id, progress)))
 }
 
-/// `GET {endpoint}/actions/runs/{runId}`: the progress of this actor's last run.
+/// `GET {endpoint}/actions/runs/{runId}` (D132): the progress only for the actor and login
+/// session that started the run, exactly `no-store`; an unbound run and an unknown one get the
+/// same bare `404`.
 pub async fn run_progress(
     Params(run): Params<String>,
     Authenticated(user): Authenticated<User>,
     request: Request,
-) -> laravel::Result<Json<RunProgress>> {
+) -> laravel::Result<Response> {
     user.authorize(ItemPolicy::manage, ()).await?;
     let id = xitekit_laravel_rust::run_id(&request, &items_table(), &run)?;
-    let progress: Option<RunProgress> = request.session()?.get(LAST_RUN);
-    match progress {
-        Some(progress) if id.as_str() == RUN => Ok(Json(progress)),
-        _ => Err(xitekit_laravel_rust::not_found()),
-    }
+    let actor = user.id.to_string();
+    let session = request.session()?;
+    let key = progress_key(&actor, &id);
+    let progress = if xitekit_laravel_rust::run_is_bound(&request, &actor, &id)? {
+        session.get::<RunProgress>(&key)
+    } else {
+        // Evicted past `MAX_BOUND_RUNS` or from an older login: drop what it left behind.
+        session.forget(&key);
+        None
+    };
+    let Some(progress) = progress else {
+        return Err(xitekit_laravel_rust::not_found());
+    };
+    let mut response = Json(progress).into_response();
+    response.headers_mut().insert(
+        laravel::http::header::CACHE_CONTROL,
+        laravel::http::HeaderValue::from_static("no-store"),
+    );
+    Ok(response)
+}
+
+/// `private-xk.run.{run}` (D132): only for the signed-in actor and login session that bound
+/// the run, and only while the actor still holds the table's ability and the run's progress is
+/// still there (the application's re-check). Guests get the framework's `403` from
+/// `Authenticated`.
+pub async fn run_channel(
+    Params(run): Params<String>,
+    Authenticated(user): Authenticated<User>,
+    request: Request,
+) -> laravel::Result<bool> {
+    let actor = user.id.to_string();
+    xitekit_laravel_rust::authorize_run_channel(&request, Some(&actor), &run, async |id| {
+        Ok(ItemPolicy::manage(&user)
+            && request
+                .session()?
+                .get::<RunProgress>(&progress_key(&actor, id))
+                .is_some())
+    })
+    .await
 }
 
 /// `POST {endpoint}/reveal`: the supplier phone of one item, audited.

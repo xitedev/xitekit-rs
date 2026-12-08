@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+### Demo as a copy-safe example (XIT-290)
+
+- No library change. The demo installs `SecurityHeaders::new().strengthen()` and
+  `ChannelAuthNoStore::at("/broadcasting/auth")`, and registers the items table's run channel
+  with `authorize_run_channel`.
+- Bulk runs get a random 32-character id bound to the actor and login session (`bind_run`);
+  the poll checks `run_is_bound` first and answers exactly `no-store`, another session gets
+  the same bare `404` as an unknown run. The fixed `protocol::RUN` id is gone.
+- An item's detail page links the item's manual through a signed URL (D134) and goes out
+  exactly `no-store` (`SignedMedia::answer`); `/media/item-manuals/{id}` verifies the
+  signature, then the policy and the scope, and answers `signed_media_answer` or the same
+  bare `404` for every refusal it makes, a guest's included. The run channel's re-check
+  includes the table's ability; run progress is kept by actor and run id.
+- The agent docs drop their caveat about the demo and point at these handlers.
+
 ### Agent docs through D134 (XIT-276)
 
 - Docs only, no API change. `docs/agents/building-apps.md` covers what landed since XIT-163:

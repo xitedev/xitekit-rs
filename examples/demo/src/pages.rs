@@ -21,7 +21,8 @@ use xitekit_core::{
 };
 use xitekit_laravel_rust::two_factor::TwoFactorStore as _;
 use xitekit_laravel_rust::{
-    Answer, ResolvedFile, Uploads, button_request, detail_button_request, render, save_answer,
+    Answer, ResolvedFile, SignedMedia, Uploads, button_request, detail_button_request,
+    media_not_found, render, save_answer, signed_media_answer,
 };
 
 use crate::users::User;
@@ -1148,13 +1149,40 @@ impl xitekit_core::Scope for Items {
 /// header, the values, two stats (one loaded lazily, D56), a price chart (D78) and the history.
 /// The cost history is behind a permission the demo grants nobody, so it is absent. Built per
 /// request, so the action handler sees the same commands.
-fn item_detail(item: &Item, user: &User) -> Detail {
+///
+/// `manual` is the signed URL of the item's manual (D134), given only by the page answer that
+/// goes out exactly `no-store`; the button endpoint builds the page without it.
+fn item_detail(item: &Item, user: &User, manual: Option<String>) -> Detail {
     let color = match item.status {
         ItemStatus::Active => "success",
         ItemStatus::Draft => "gray",
     };
     let prices =
         [item.cents * 9 / 10, item.cents * 19 / 20, item.cents].map(|cents| Decimal::new(cents, 2));
+    let mut main = FieldsBlock::new("main")
+        .title("Item")
+        .columns(2)
+        .span(8)
+        .item(DetailItem::new("name", "Name", Cell::new(item.name)))
+        .item(DetailItem::new(
+            "status",
+            "Status",
+            Cell::new(item.status.key())
+                .text(item.status.label())
+                .color(color),
+        ))
+        .item(DetailItem::new(
+            "supplier",
+            "Supplier phone",
+            supplier_cell(item.supplier),
+        ));
+    if let Some(url) = manual {
+        main = main.item(DetailItem::new(
+            "manual",
+            "Manual",
+            Cell::new("Download").href(url),
+        ));
+    }
     Detail::new(
         "admin.items.show",
         item.name,
@@ -1167,25 +1195,7 @@ fn item_detail(item: &Item, user: &User) -> Detail {
     .meta(DetailItem::new("price", "Price", price_cell(item.cents)))
     .button(Command::new("archive", CommandScope::Global, CommandKind::Action).title("Archive"))
     .grid(12)
-    .block(
-        FieldsBlock::new("main")
-            .title("Item")
-            .columns(2)
-            .span(8)
-            .item(DetailItem::new("name", "Name", Cell::new(item.name)))
-            .item(DetailItem::new(
-                "status",
-                "Status",
-                Cell::new(item.status.key())
-                    .text(item.status.label())
-                    .color(color),
-            ))
-            .item(DetailItem::new(
-                "supplier",
-                "Supplier phone",
-                supplier_cell(item.supplier),
-            )),
-    )
+    .block(main)
     .block(
         Widget::stat_content(
             "listed",
@@ -1235,12 +1245,54 @@ fn item_detail(item: &Item, user: &User) -> Detail {
 pub async fn show_item(
     Authenticated(user): Authenticated<User>,
     request: Request,
-) -> laravel::Result<inertia::Page> {
+) -> laravel::Result<Response> {
     user.authorize(ItemPolicy::manage, ()).await?;
     let item = *xitekit_laravel_rust::reach_param(&request, "id", &Items).await?;
     let crumbs = laravel::container::resolve::<Breadcrumbs>().await?;
-    let detail = item_detail(item, &user).breadcrumbs(crumbs.trail("admin.items.show", item)?);
-    Ok(render(Page::detail(detail)))
+    let manual = manual_signer().url(&request, &user.id.to_string(), &manual_path(item.id))?;
+    let detail =
+        item_detail(item, &user, Some(manual)).breadcrumbs(crumbs.trail("admin.items.show", item)?);
+    // The page carries a signed URL: exactly `no-store` (D134 item 4).
+    Ok(SignedMedia::answer(render(Page::detail(detail))))
+}
+
+/// The item manuals' media route (D130, D134), outside `/_xk/` and outside every CORS layer.
+pub const MANUALS: &str = "/media/item-manuals";
+
+fn manual_path(id: i64) -> String {
+    format!("{MANUALS}/{id}")
+}
+
+/// Signed manual URLs live five minutes. The key is derived from `APP_KEY`, the actor and the
+/// login session's secret. Every sign-in must renew that secret: the demo's logins go through
+/// the two-factor flows, which call `signed_in`; a login of your own calls `signed_in` (or
+/// `revoke_locked_states`) itself.
+fn manual_signer() -> SignedMedia {
+    SignedMedia::minutes(5)
+}
+
+/// `GET /media/item-manuals/{id}` (and `HEAD`): the item's manual, a synthetic text file.
+/// The signature first (same actor, same login session, still live), then the same policy and
+/// scope as the detail page, on every request: a URL is never the only grant. Every refusal
+/// this handler makes, a guest's included, is the same bare `404` (`media_not_found`); the
+/// two-factor guard of the `web` group answers a session it confines or signs out before
+/// that. Never log this route's query (it holds the signature), in proxies and traces too.
+pub async fn item_manual(auth: Auth<User>, request: Request) -> laravel::Result<Response> {
+    let Some(user) = auth.user().await? else {
+        return Ok(media_not_found());
+    };
+    if !manual_signer().verify(&request, &user.id.to_string()) || !ItemPolicy::manage(&user) {
+        return Ok(media_not_found());
+    }
+    let Ok(item) = xitekit_laravel_rust::reach_param(&request, "id", &Items).await else {
+        return Ok(media_not_found());
+    };
+    let text = format!("Manual of {} (synthetic demo file).\n", item.name);
+    signed_media_answer(
+        text.into_bytes(),
+        "text/plain",
+        &format!("item-{}-manual.txt", item.id),
+    )
 }
 
 /// `POST /_xk/items/{id}/buttons/{key}`: the detail page's actions (D54), answered as the
@@ -1253,7 +1305,7 @@ pub async fn item_button(
 ) -> Result<Answer, Answer> {
     user.authorize(ItemPolicy::manage, ()).await?;
     let item = *xitekit_laravel_rust::reach_param(&request, "id", &Items).await?;
-    let detail = item_detail(item, &user);
+    let detail = item_detail(item, &user, None);
     let button = detail_button_request(&mut request, &detail, &key, &item_page(item.id)).await?;
     if item.status == ItemStatus::Draft {
         return Err(button.refuse(format!("“{}” is a draft: publish it first.", item.name)));
