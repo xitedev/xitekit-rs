@@ -1418,8 +1418,10 @@ impl Table {
     /// D124 item 4: an engine indexes only what every actor of the table may search, so neither
     /// a match nor the rank proves a value an actor cannot see. Checked on the declared table
     /// (whatever this actor resolved to): every searched field and relation path names a
-    /// declared column, which is never gated (itself or through its stack), masked, revealable
-    /// or derived from sensitive columns. The related fields themselves are the related
+    /// declared column, which is never gated (itself or through its stack), masked, revealable,
+    /// marked [`Column::sensitive`] or derived from sensitive columns. A mask alone is per actor:
+    /// mark sensitive columns with `.sensitive()` for every actor, or an actor who may unmask
+    /// one passes this check. The related fields themselves are the related
     /// resource's: the re-check reaches them through its scope (`EXISTS`).
     fn engine_problem(&self, search: &SearchSpec) -> Option<String> {
         if !search.is_engine() {
@@ -1448,6 +1450,8 @@ impl Table {
                     Some("is gated (`.can` or `visible_if`)")
                 } else if column.is_masked() || column.revealable == Some(true) {
                     Some("is masked")
+                } else if column.sensitive {
+                    Some("is sensitive")
                 } else if column
                     .depends_on_sensitive
                     .as_ref()

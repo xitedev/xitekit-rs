@@ -1,0 +1,44 @@
+{
+  "steps": [
+    {
+      "id": "match",
+      "method": "GET",
+      "url": "/items?search=widget&sort=id"
+    },
+    {
+      "id": "scope",
+      "method": "GET",
+      "url": "/items?search=tool&sort=id"
+    },
+    {
+      "id": "stale-scope",
+      "method": "GET",
+      "url": "/items?search=part&sort=id"
+    },
+    {
+      "id": "stale-in",
+      "method": "GET",
+      "url": "/items?search=epsilon&sort=id"
+    },
+    {
+      "id": "stale-value",
+      "method": "GET",
+      "url": "/items?search=gizmo&sort=id"
+    },
+    {
+      "id": "deleted",
+      "method": "GET",
+      "url": "/items?search=crate&sort=id"
+    },
+    {
+      "id": "see-only",
+      "method": "GET",
+      "url": "/items?search=001&sort=id"
+    },
+    {
+      "id": "sensitive-only",
+      "method": "GET",
+      "url": "/items?search=380501234567&sort=id"
+    }
+  ]
+}

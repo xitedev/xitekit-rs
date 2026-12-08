@@ -153,6 +153,10 @@ fn build(
         if let Some(title) = column["title"].as_str() {
             built = built.title(title);
         }
+        // Sensitive for every actor, also one who may unmask it (D124 item 4).
+        if column.get("sensitive").is_some() {
+            built = built.sensitive();
+        }
         if let Some(see) = column["see"].as_str()
             && adapter != Adapter::NoSee
         {
@@ -172,7 +176,11 @@ fn build(
             if column["filterable"] == true {
                 built = built.filterable();
             }
-            if column["searchable"] == true {
+            // On an engine table only the engine fields are searchable (D124 item 4).
+            let engine = input["search"]["driver"] == "engine";
+            if column["searchable"] == true
+                && (!engine || engine_fields(case).iter().any(|field| field == name))
+            {
                 built = built.searchable();
             }
         }
@@ -223,7 +231,16 @@ fn build(
         .get("search")
         .filter(|search| search["enabled"] == true)
     {
-        let mut built = SearchSpec::fields(open(texts(&search["fields"])));
+        let engine = search["driver"] == "engine";
+        let mut built = if engine {
+            let mut built = SearchSpec::fields(engine_fields(case)).engine();
+            if let Some(mode) = search.get("mode") {
+                built.mode = Some(serde_json::from_value(mode.clone()).expect("a search mode"));
+            }
+            built
+        } else {
+            SearchSpec::fields(open(texts(&search["fields"])))
+        };
         if search.get("allowlist").is_some() {
             built = built.allowlist(open(texts(&search["allowlist"])));
         }
@@ -266,6 +283,16 @@ fn build(
     }
     if input["selectable"] == true {
         table = table.selectable();
+    }
+    for include in input["includes"].as_array().into_iter().flatten() {
+        let mut offered =
+            xitekit_core::TableInclude::new(include["name"].as_str().expect("include name"));
+        if let Some(see) = include["see"].as_str()
+            && adapter != Adapter::NoSee
+        {
+            offered = offered.can(see);
+        }
+        table = table.include(offered);
     }
     for command in input["commands"].as_array().into_iter().flatten() {
         let key = command["key"].as_str().expect("command key");
@@ -421,6 +448,249 @@ fn matches(
         .iter()
         .all(|(field, term)| contains(case, row, field, term, digits_only(field)));
     filters && term_matches && fields_match
+}
+
+/// The related records of relation `name` for the row `parent` (D120 items 3 and 4): only those
+/// inside the relation's own scope for `actor`, ordered by key, their cells as the related
+/// columns are authorized for the actor (hidden ones dropped, sensitive ones masked).
+async fn related_rows(
+    case: &ResourceCase,
+    name: &str,
+    actor: &CaseActor,
+    adapter: Adapter,
+    parent: i64,
+) -> laravel::Result<Vec<xitekit_core::RelatedRow>> {
+    let relation = &case.resource.rest["relations"][name];
+    assert_eq!(
+        relation["kind"], "has_many",
+        "the adapter includes has_many relations"
+    );
+    let include = spec(case)["includes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|include| include["name"] == name)
+        .expect("a declared include");
+    let related_scope: CaseScope =
+        serde_json::from_value(relation["scope"].clone()).expect("the relation scope");
+    let conditions = if adapter == Adapter::NoScope {
+        Vec::new()
+    } else {
+        conditions(&related_scope, actor, adapter)
+    };
+    let columns = include["columns"].as_array().expect("include columns");
+    let mut related = Table::new(name);
+    for column in columns {
+        let column_name = column["name"].as_str().expect("column name");
+        let mut built = match column["format"].as_str() {
+            Some(format) => Column::formatted(
+                column_name,
+                serde_json::from_value::<TextFormat>(Value::from(format)).expect("a text format"),
+            ),
+            None => Column::text(column_name),
+        };
+        if let Some(see) = column["see"].as_str()
+            && adapter != Adapter::NoSee
+        {
+            built = built.can(see);
+        }
+        if let Some(mask) = masked_for(column, actor, adapter) {
+            built = built.masked(mask);
+        }
+        related = related.column(built);
+    }
+    let related = related.authorize(actor.abilities.as_slice());
+    let rows = scoped(
+        relation["table"].as_str().expect("relation table"),
+        &conditions,
+    )
+    .filter(
+        col(relation["foreignKey"]
+            .as_str()
+            .expect("relation foreignKey"))
+        .eq(parent),
+    )
+    .order_by(col("id").asc())
+    .into_query()
+    .select()
+    .await?;
+    let mut out = Vec::new();
+    for row in &rows {
+        let row = values(row)?;
+        let id = row["id"].as_i64().expect("an integer key");
+        let cells = columns.iter().map(|column| {
+            let column_name = column["name"].as_str().expect("column name");
+            let stored = row.get(column_name).cloned().unwrap_or(Value::Null);
+            let cell = if let Some(mask) = masked_for(column, actor, adapter) {
+                mask.cell(&stored)
+            } else {
+                match stored {
+                    Value::Null => Cell::null(),
+                    Value::String(number) if column["format"] == "phone" => phone_cell(&number),
+                    Value::String(text) => Cell::new(text),
+                    Value::Number(number) => Cell::new(number.as_i64().expect("an integer")),
+                    other => panic!("unsupported stored value {other}"),
+                }
+            };
+            (column_name.to_owned(), cell)
+        });
+        out.push(
+            xitekit_core::RelatedRow::for_table(&related, id, cells)
+                .map_err(|error| laravel::Error::new(500, error))?,
+        );
+    }
+    Ok(out)
+}
+
+/// The engine fields of the case table (D124 item 4, D140): the declared search fields that
+/// are columns without `see` or `sensitive`, whoever asks, so no actor's match or rank proves a
+/// value another actor may not see.
+fn engine_fields(case: &ResourceCase) -> Vec<String> {
+    texts(&spec(case)["search"]["fields"])
+        .into_iter()
+        .filter(|field| {
+            column_spec(case, field).is_some_and(|column| {
+                column.get("see").is_none() && column.get("sensitive").is_none()
+            })
+        })
+        .collect()
+}
+
+/// The demo's in-memory search engine of the cases (D140 allows a conforming one): one JSON
+/// document per row in this table of the case database, which the case rows never join.
+pub(super) const ENGINE_INDEX: &str = "xk_case_engine";
+
+/// The document the demo's indexer writes for `row`: its key, the scope columns as engine
+/// filter attributes (D124 item 2), and the text of the engine fields only.
+fn engine_document(case: &ResourceCase, adapter: Adapter, row: &Map<String, Value>) -> Value {
+    let scope: Map<String, Value> = case
+        .scope
+        .iter()
+        .flat_map(|scope| &scope.conditions)
+        .map(|condition| {
+            (
+                condition.column.clone(),
+                row.get(&condition.column).cloned().unwrap_or(Value::Null),
+            )
+        })
+        .collect();
+    let fields = if adapter == Adapter::EngineIndexesAll {
+        texts(&spec(case)["search"]["fields"])
+    } else {
+        engine_fields(case)
+    };
+    let text: Map<String, Value> = fields
+        .into_iter()
+        .map(|field| {
+            let value = row.get(&field).cloned().unwrap_or(Value::Null);
+            (field, value)
+        })
+        .collect();
+    serde_json::json!({
+        "key": row[case.resource.key.as_str()],
+        "scope": scope,
+        "text": text,
+    })
+}
+
+/// Index the seed through the demo's indexer, then write the document of each `engine.stale`
+/// row as the indexer would, replacing the one with its key or adding it, without touching the
+/// rows (D140 item 1).
+pub(super) async fn build_engine_index(
+    case: &ResourceCase,
+    adapter: Adapter,
+) -> laravel::Result<()> {
+    db::default_connection()?
+        .query(db::sqlx::AssertSqlSafe(format!(
+            "CREATE TABLE {ENGINE_INDEX} (doc_key INTEGER NOT NULL, doc TEXT NOT NULL)"
+        )))
+        .unprepared()
+        .await?;
+    let key = case.resource.key.as_str();
+    let seeded = rows(case, &[]).await?;
+    let stale = case.input["engine"]["stale"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|row| row.as_object().cloned().expect("a stale row"));
+    for row in seeded.into_iter().chain(stale) {
+        let id = row[key].as_i64().expect("an integer key");
+        db::table(ENGINE_INDEX)
+            .filter(col("doc_key").eq(id))
+            .delete()
+            .await?;
+        db::table(ENGINE_INDEX)
+            .insert(
+                Values::new()
+                    .set("doc_key", id)
+                    .set("doc", engine_document(case, adapter, &row).to_string()),
+            )
+            .await?;
+    }
+    Ok(())
+}
+
+/// `rows` with the text the index holds for them (the `EngineCells` control).
+async fn from_index(rows: Vec<Map<String, Value>>) -> laravel::Result<Vec<Map<String, Value>>> {
+    let mut docs = Vec::new();
+    for row in db::table(ENGINE_INDEX).into_query().select().await? {
+        let doc: Value =
+            serde_json::from_str(&row.try_get::<String>("doc")?).expect("an engine document");
+        docs.push(doc);
+    }
+    Ok(rows
+        .into_iter()
+        .map(|mut row| {
+            if let Some(doc) = docs.iter().find(|doc| Some(&doc["key"]) == row.get("id")) {
+                for (field, value) in doc["text"].as_object().into_iter().flatten() {
+                    row.insert(field.clone(), value.clone());
+                }
+            }
+            row
+        })
+        .collect())
+}
+
+/// The engine's answer to `term`: up to `limit` keys whose document has a word (letters and
+/// digits) the term prefixes, case-insensitively, among the documents whose scope attributes
+/// hold the actor's scope values; best first, here by key.
+async fn engine_query(
+    adapter: Adapter,
+    conditions: &[(String, Value)],
+    term: &str,
+    limit: u64,
+) -> laravel::Result<Vec<i64>> {
+    let conditions = if adapter == Adapter::EngineUnscoped {
+        &[][..]
+    } else {
+        conditions
+    };
+    let term = term.to_lowercase();
+    let mut keys: Vec<i64> = Vec::new();
+    for row in db::table(ENGINE_INDEX).into_query().select().await? {
+        let doc: Value =
+            serde_json::from_str(&row.try_get::<String>("doc")?).expect("an engine document");
+        let in_scope = conditions
+            .iter()
+            .all(|(column, value)| doc["scope"].get(column) == Some(value));
+        let found = doc["text"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .any(|(_, value)| {
+                value.as_str().is_some_and(|text| {
+                    text.to_lowercase()
+                        .split(|c: char| !c.is_alphanumeric())
+                        .any(|word| word.starts_with(&term))
+                })
+            });
+        if in_scope && found {
+            keys.push(doc["key"].as_i64().expect("an integer key"));
+        }
+    }
+    keys.sort_unstable();
+    keys.truncate(usize::try_from(limit).unwrap_or(usize::MAX));
+    Ok(keys)
 }
 
 /// Whether `table` sends the column `name` to its actor.
@@ -714,9 +984,66 @@ pub(super) async fn index(
     let all = rows(case, &scope).await?;
     let table = table(case, actor, adapter, &all);
     let query = xitekit_laravel_rust::table_query(request, &table)?;
+    let key = case.resource.key.as_str();
+    // D124, D140: an engine only proposes keys, filtered by the actor's scope on the engine
+    // side; `all` is this request's SQL read with the full scope, so a candidate outside it is
+    // dropped, and the cells and `meta.total` come from it, never from the index.
+    let mut candidates = 0;
+    let engine = match table.search.as_ref().filter(|search| search.is_engine()) {
+        Some(_) => match xitekit_laravel_rust::search::engine_term(&table, &query)? {
+            Some(term) => {
+                let reached: Vec<i64> = all.iter().filter_map(|row| row[key].as_i64()).collect();
+                let trusted = adapter == Adapter::EngineTrusted;
+                if adapter == Adapter::EngineCountsEarly {
+                    candidates = engine_query(adapter, &scope, term, 1000).await?.len();
+                }
+                let ranked = xitekit_laravel_rust::search::rank(
+                    xitekit_laravel_rust::search::MAX_ENGINE_CAP,
+                    |limit| engine_query(adapter, &scope, term, limit),
+                    |keys: Vec<i64>| {
+                        let kept = keys
+                            .into_iter()
+                            .filter(|key| trusted || reached.contains(key))
+                            .collect();
+                        async move { Ok(kept) }
+                    },
+                )
+                .await?;
+                Some(ranked)
+            }
+            None => None,
+        },
+        None => None,
+    };
+    let unscoped;
+    let all = if adapter == Adapter::EngineTrusted && engine.is_some() {
+        unscoped = rows(case, &[]).await?;
+        &unscoped
+    } else if adapter == Adapter::EngineCells && engine.is_some() {
+        unscoped = from_index(all).await?;
+        &unscoped
+    } else {
+        &all
+    };
+    let mut unsearched = query.clone();
+    // An engine table never searches in SQL, a term below `minLength` included.
+    if table
+        .search
+        .as_ref()
+        .is_some_and(|search| search.is_engine())
+    {
+        unsearched.search.term.clear();
+    }
     let mut listed: Vec<&Map<String, Value>> = all
         .iter()
-        .filter(|row| matches(case, adapter, &table, &query, row))
+        .filter(|row| {
+            engine.as_ref().is_none_or(|ranked| {
+                row[key]
+                    .as_i64()
+                    .is_some_and(|id| ranked.keys().contains(&id))
+            })
+        })
+        .filter(|row| matches(case, adapter, &table, &unsearched, row))
         .collect();
     if adapter == Adapter::FiltersMasked {
         for (column, value) in raw_filters(request) {
@@ -727,7 +1054,6 @@ pub(super) async fn index(
             }
         }
     }
-    let key = case.resource.key.as_str();
     for sort in query.sort.iter().rev() {
         let source = column_spec(case, &sort.key).map_or(sort.key.as_str(), source);
         listed.sort_by(|a, b| {
@@ -739,7 +1065,11 @@ pub(super) async fn index(
             }
         });
     }
-    let total = listed.len() as u64;
+    let total = if adapter == Adapter::EngineCountsEarly && engine.is_some() {
+        candidates as u64
+    } else {
+        listed.len() as u64
+    };
     let buttons = table.row_button_keys();
     let mut built = Vec::new();
     for row in listed
@@ -779,7 +1109,20 @@ pub(super) async fn index(
     if table.has_selection() {
         meta.selection = Some(stored_selection(request, &table, actor)?.selection(total));
     }
-    let data = TableData::new(built, meta);
+    let mut data = TableData::new(built, meta);
+    // D120, D141: `query.includes` holds only relations this actor is offered, read on a
+    // plain-JSON call only.
+    for name in &query.includes {
+        let mut entries = Vec::new();
+        for row in &data.rows {
+            let Key::Int(parent) = &row.key else {
+                panic!("the adapter includes for integer keys only");
+            };
+            let related = related_rows(case, name, actor, adapter, parent.get()).await?;
+            entries.push((row.key.clone(), xitekit_core::Included::many(related)));
+        }
+        data = data.include(name.clone(), entries);
+    }
     // Only a plain-JSON call gets the data alone; a visit or a document gets the page.
     if Client::of(request) != Client::Json {
         return Ok(

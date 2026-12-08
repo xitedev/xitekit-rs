@@ -1,0 +1,22 @@
+{
+  "steps": [
+    {
+      "bodyFile": "expected.admin.include.rows.json",
+      "id": "include",
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.admin.repeat.rows.json",
+      "id": "repeat",
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.admin.eleventh.rows.json",
+      "id": "eleventh",
+      "schema": "table-data.schema.json",
+      "status": 200
+    }
+  ]
+}

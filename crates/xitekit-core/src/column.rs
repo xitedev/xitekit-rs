@@ -268,6 +268,10 @@ pub struct Column {
     /// Sensitive columns this one derives from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub depends_on_sensitive: Option<Vec<String>>,
+    /// Server-side marker ([`Column::sensitive`]): the column holds a sensitive value, also for
+    /// an actor who may see it unmasked. Never on the wire.
+    #[serde(skip)]
+    pub sensitive: bool,
     /// `text`: format.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub format: Option<TextFormat>,
@@ -629,6 +633,7 @@ impl Column {
             mask: None,
             revealable: None,
             depends_on_sensitive: None,
+            sensitive: false,
             format: None,
             format_options: None,
             paint_over_text: None,
@@ -782,6 +787,16 @@ impl Column {
     pub fn masked(mut self, mask: Mask) -> Self {
         self.masked = Some(true);
         self.mask = Some(mask);
+        self
+    }
+
+    /// Mark the column as holding a sensitive value whoever the table is built for: build it
+    /// so for every actor, also one who may unmask it. Never sent; an `engine` search refuses
+    /// the column (D124 item 4), because one index serves every actor and a match would prove
+    /// the value to actors who see it masked.
+    #[must_use]
+    pub fn sensitive(mut self) -> Self {
+        self.sensitive = true;
         self
     }
 

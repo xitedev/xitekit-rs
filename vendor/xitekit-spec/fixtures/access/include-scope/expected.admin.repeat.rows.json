@@ -1,0 +1,272 @@
+{
+  "included": {
+    "audited_items": {
+      "10": [
+        {
+          "cells": {
+            "id": {
+              "v": 1
+            },
+            "name": {
+              "v": "Alpha Widget"
+            }
+          },
+          "key": 1
+        },
+        {
+          "cells": {
+            "id": {
+              "v": 2
+            },
+            "name": {
+              "v": "Beta Gadget"
+            }
+          },
+          "key": 2
+        },
+        {
+          "cells": {
+            "id": {
+              "v": 5
+            },
+            "name": {
+              "v": "Epsilon Kit"
+            }
+          },
+          "key": 5
+        }
+      ],
+      "20": [
+        {
+          "cells": {
+            "id": {
+              "v": 3
+            },
+            "name": {
+              "v": "Gamma Tool"
+            }
+          },
+          "key": 3
+        },
+        {
+          "cells": {
+            "id": {
+              "v": 4
+            },
+            "name": {
+              "v": "Delta Part"
+            }
+          },
+          "key": 4
+        }
+      ],
+      "30": [
+        {
+          "cells": {
+            "id": {
+              "v": 6
+            },
+            "name": {
+              "v": "Zeta Set"
+            }
+          },
+          "key": 6
+        }
+      ]
+    },
+    "items": {
+      "10": [
+        {
+          "cells": {
+            "id": {
+              "v": 1
+            },
+            "internal_code": {
+              "v": "AC-001"
+            },
+            "name": {
+              "v": "Alpha Widget"
+            },
+            "phone": {
+              "format": "phone",
+              "formatted": "+380 50 123 4567",
+              "v": {
+                "country": "UA",
+                "number": "+380501234567"
+              }
+            }
+          },
+          "key": 1
+        },
+        {
+          "cells": {
+            "id": {
+              "v": 2
+            },
+            "internal_code": {
+              "v": "AC-002"
+            },
+            "name": {
+              "v": "Beta Gadget"
+            },
+            "phone": {
+              "format": "phone",
+              "formatted": "+1 202 555 0143",
+              "v": {
+                "country": "US",
+                "number": "+12025550143"
+              }
+            }
+          },
+          "key": 2
+        },
+        {
+          "cells": {
+            "id": {
+              "v": 5
+            },
+            "internal_code": {
+              "v": "AC-005"
+            },
+            "name": {
+              "v": "Epsilon Kit"
+            },
+            "phone": {
+              "v": null
+            }
+          },
+          "key": 5
+        }
+      ],
+      "20": [
+        {
+          "cells": {
+            "id": {
+              "v": 3
+            },
+            "internal_code": {
+              "v": "AC-003"
+            },
+            "name": {
+              "v": "Gamma Tool"
+            },
+            "phone": {
+              "format": "phone",
+              "formatted": "+1 202 555 0188",
+              "v": {
+                "country": "US",
+                "number": "+12025550188"
+              }
+            }
+          },
+          "key": 3
+        },
+        {
+          "cells": {
+            "id": {
+              "v": 4
+            },
+            "internal_code": {
+              "v": "AC-004"
+            },
+            "name": {
+              "v": "Delta Part"
+            },
+            "phone": {
+              "format": "phone",
+              "formatted": "+1 202 555 0199",
+              "v": {
+                "country": "US",
+                "number": "+12025550199"
+              }
+            }
+          },
+          "key": 4
+        }
+      ],
+      "30": [
+        {
+          "cells": {
+            "id": {
+              "v": 6
+            },
+            "internal_code": {
+              "v": "AC-006"
+            },
+            "name": {
+              "v": "Zeta Set"
+            },
+            "phone": {
+              "format": "phone",
+              "formatted": "+1 202 555 0111",
+              "v": {
+                "country": "US",
+                "number": "+12025550111"
+              }
+            }
+          },
+          "key": 6
+        }
+      ]
+    }
+  },
+  "meta": {
+    "filters": {},
+    "ignored": [
+      {
+        "param": "include",
+        "reason": "unknown",
+        "value": "secrets"
+      },
+      {
+        "param": "include",
+        "reason": "unknown"
+      }
+    ],
+    "lastPage": 1,
+    "page": 1,
+    "perPage": 25,
+    "search": {
+      "fields": {},
+      "strict": false,
+      "term": ""
+    },
+    "sort": "id",
+    "total": 3
+  },
+  "rows": [
+    {
+      "cells": {
+        "id": {
+          "v": 10
+        },
+        "name": {
+          "v": "Team Ten"
+        }
+      },
+      "key": 10
+    },
+    {
+      "cells": {
+        "id": {
+          "v": 20
+        },
+        "name": {
+          "v": "Team Twenty"
+        }
+      },
+      "key": 20
+    },
+    {
+      "cells": {
+        "id": {
+          "v": 30
+        },
+        "name": {
+          "v": "Team Thirty"
+        }
+      },
+      "key": 30
+    }
+  ]
+}

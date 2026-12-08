@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "filters": {},
+    "ignored": [],
+    "lastPage": 1,
+    "page": 1,
+    "perPage": 25,
+    "search": {
+      "fields": {},
+      "strict": false,
+      "term": "epsilon"
+    },
+    "sort": "id",
+    "total": 0
+  },
+  "rows": []
+}

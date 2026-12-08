@@ -99,6 +99,24 @@ fn an_engine_never_searches_a_column_some_actor_cannot_see() {
         .search(SearchSpec::fields(["phone"]).engine());
     assert!(serde_json::to_value(&masked).is_err());
 
+    // An actor who may unmask the phone gets it unmasked, so only the marker refuses it.
+    let unmasked = Table::new("parts")
+        .column(Column::text("name"))
+        .column(Column::text("phone").sensitive())
+        .search(SearchSpec::fields(["phone"]).engine());
+    let error = serde_json::to_value(&unmasked).unwrap_err();
+    assert!(
+        error.to_string().contains("`phone`, which is sensitive"),
+        "{error}"
+    );
+    let wire = serde_json::to_value(
+        Table::new("parts")
+            .column(Column::text("name"))
+            .column(Column::text("phone").sensitive()),
+    )
+    .unwrap();
+    assert!(wire["columns"][1].get("sensitive").is_none());
+
     let undeclared = Table::new("parts")
         .column(Column::text("name"))
         .search(SearchSpec::fields(["name", "internal_code"]).engine());

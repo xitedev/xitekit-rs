@@ -1,0 +1,33 @@
+{
+  "meta": {
+    "filters": {},
+    "ignored": [],
+    "lastPage": 1,
+    "page": 1,
+    "perPage": 25,
+    "search": {
+      "fields": {},
+      "strict": false,
+      "term": "gizmo"
+    },
+    "sort": "id",
+    "total": 1
+  },
+  "rows": [
+    {
+      "cells": {
+        "id": {
+          "v": 2
+        },
+        "name": {
+          "v": "Beta Gadget"
+        },
+        "phone": {
+          "masked": true,
+          "v": "•••• •• 0143"
+        }
+      },
+      "key": 2
+    }
+  ]
+}

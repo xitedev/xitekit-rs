@@ -52,6 +52,17 @@ enum Adapter {
     RevealsToAll,
     /// A reveal answers its value without writing the audit entry.
     NoAudit,
+    /// The engine query is not filtered by the actor's scope.
+    EngineUnscoped,
+    /// The indexer also indexes the declared search fields an engine must not (`see`,
+    /// `sensitive`).
+    EngineIndexesAll,
+    /// The engine's candidates are answered without the SQL re-check.
+    EngineTrusted,
+    /// Cells of an engine search are rendered from the index.
+    EngineCells,
+    /// `meta.total` of an engine search counts the candidates before the re-check.
+    EngineCountsEarly,
     /// A throttled page form counts a submit only after its input passed validation.
     ThrottlesLate,
     /// The table applies a sent `filter[..]` of a masked column to the raw values (its meta
@@ -1506,6 +1517,11 @@ impl ResourceCaseBackend for Adapter {
         })
         .await
         .expect("the audit log");
+        if case.input.pointer("/table/search/driver") == Some(&Value::from("engine")) {
+            app.scope(async || table::build_engine_index(&case, adapter).await)
+                .await
+                .expect("the engine index");
+        }
         app
     }
 
@@ -2264,4 +2280,62 @@ async fn a_case_file_with_an_unknown_key_fails_d139() {
     input["table"]["unknownOption"] = Value::Bool(true);
     std::fs::write(copy.path().join("input.json"), input.to_string()).unwrap();
     run_resource_case(&Adapter::Sound, copy.path()).await;
+}
+
+#[laravel::test]
+async fn search_engine_scope_d140() {
+    run_resource_case(&Adapter::Sound, case("search-engine-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: stale-in: body")]
+async fn an_unscoped_engine_query_fails_the_case() {
+    run_resource_case(&Adapter::EngineUnscoped, case("search-engine-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "admin: see-only: body")]
+async fn an_engine_indexing_hidden_columns_fails_the_case() {
+    run_resource_case(&Adapter::EngineIndexesAll, case("search-engine-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: stale-scope: body")]
+async fn trusting_the_engine_candidates_fails_the_case() {
+    run_resource_case(&Adapter::EngineTrusted, case("search-engine-scope")).await;
+}
+
+#[laravel::test]
+async fn include_scope_d141() {
+    run_resource_case(&Adapter::Sound, case("include-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: include: body")]
+async fn included_rows_outside_the_relation_scope_fail_the_case() {
+    run_resource_case(&Adapter::NoScope, case("include-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "readonly: include: body")]
+async fn an_ungated_include_fails_the_case() {
+    run_resource_case(&Adapter::NoSee, case("include-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "admin: stale-value: body")]
+async fn engine_cells_from_the_index_fail_the_case() {
+    run_resource_case(&Adapter::EngineCells, case("search-engine-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "admin: deleted: body")]
+async fn an_engine_total_before_the_recheck_fails_the_case() {
+    run_resource_case(&Adapter::EngineCountsEarly, case("search-engine-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: include: leak")]
+async fn unmasked_included_cells_fail_the_case() {
+    run_resource_case(&Adapter::Unmasked, case("include-scope")).await;
 }

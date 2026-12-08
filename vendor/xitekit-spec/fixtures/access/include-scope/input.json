@@ -1,0 +1,124 @@
+{
+  "$v": 1,
+  "resource": {
+    "key": "id",
+    "label": "name",
+    "name": "teams",
+    "relations": {
+      "audited_items": {
+        "foreignKey": "team_id",
+        "kind": "has_many",
+        "scope": {
+          "bypass": "items.view_any",
+          "where": [
+            {
+              "actor": "id",
+              "column": "owner_id"
+            }
+          ]
+        },
+        "table": "items"
+      },
+      "items": {
+        "foreignKey": "team_id",
+        "kind": "has_many",
+        "scope": {
+          "bypass": "items.view_any",
+          "where": [
+            {
+              "actor": "id",
+              "column": "owner_id"
+            }
+          ]
+        },
+        "table": "items"
+      }
+    },
+    "table": "teams"
+  },
+  "table": {
+    "columns": [
+      {
+        "format": "id",
+        "name": "id",
+        "sortable": true,
+        "title": "ID",
+        "type": "text"
+      },
+      {
+        "name": "name",
+        "sortable": true,
+        "title": "Name",
+        "type": "text"
+      }
+    ],
+    "endpoint": "/_xk/table/teams",
+    "id": "teams",
+    "includes": [
+      {
+        "columns": [
+          {
+            "format": "id",
+            "name": "id",
+            "title": "ID",
+            "type": "text"
+          },
+          {
+            "name": "name",
+            "title": "Name",
+            "type": "text"
+          },
+          {
+            "name": "internal_code",
+            "see": "items.internal.view",
+            "title": "Internal code",
+            "type": "text"
+          },
+          {
+            "format": "phone",
+            "name": "phone",
+            "sensitive": {
+              "mask": {
+                "keep": 4,
+                "kind": "phone"
+              },
+              "reveal": "items.phone.reveal",
+              "unmask": "items.phone.unmask"
+            },
+            "title": "Phone",
+            "type": "text"
+          }
+        ],
+        "name": "items",
+        "see": "items.view"
+      },
+      {
+        "columns": [
+          {
+            "format": "id",
+            "name": "id",
+            "title": "ID",
+            "type": "text"
+          },
+          {
+            "name": "name",
+            "title": "Name",
+            "type": "text"
+          }
+        ],
+        "name": "audited_items",
+        "see": "items.internal.view"
+      }
+    ],
+    "perPage": 25,
+    "sort": {
+      "allowed": [
+        "id",
+        "name"
+      ],
+      "default": "id"
+    },
+    "title": "Teams",
+    "url": "/teams"
+  }
+}
