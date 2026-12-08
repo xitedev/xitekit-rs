@@ -6,6 +6,7 @@
       },
       "id": "login",
       "schema": "auth.schema.json#/$defs/response",
+      "setCookies": "strict",
       "status": 200
     },
     {
@@ -48,12 +49,22 @@
       },
       "id": "code-accepted",
       "schema": "auth.schema.json#/$defs/response",
+      "setCookies": "strict",
       "status": 200
     },
     {
+      "bodyValues": {
+        "/clearHistory": true,
+        "/encryptHistory": true
+      },
       "id": "home-signed-in",
       "schema": "page.schema.json",
       "status": 200
+    },
+    {
+      "id": "home-old-jar",
+      "location": "/login",
+      "status": 302
     },
     {
       "body": {
@@ -61,6 +72,7 @@
       },
       "id": "login-again",
       "schema": "auth.schema.json#/$defs/response",
+      "setCookies": "strict",
       "status": 200
     },
     {
@@ -108,6 +120,16 @@
       },
       "id": "recovery-accepted",
       "schema": "auth.schema.json#/$defs/response",
+      "setCookies": "strict",
+      "status": 200
+    },
+    {
+      "bodyValues": {
+        "/clearHistory": true,
+        "/encryptHistory": true
+      },
+      "id": "home-after-recovery",
+      "schema": "page.schema.json",
       "status": 200
     },
     {
@@ -116,6 +138,7 @@
       },
       "id": "login-third",
       "schema": "auth.schema.json#/$defs/response",
+      "setCookies": "strict",
       "status": 200
     },
     {

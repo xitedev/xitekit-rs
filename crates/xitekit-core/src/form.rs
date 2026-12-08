@@ -1617,8 +1617,8 @@ impl SaveResponse {
     }
 
     /// D74: a secret this save created (an API key, a signing secret), shown to the user once.
-    /// Send it only in the JSON answer of a modal or drawer save, with
-    /// `Cache-Control: no-store` (the adapter's `SecurityHeaders` default), and never again:
+    /// Send it only in the JSON answer of a modal or drawer save, through the adapter's
+    /// `save_answer` (exactly `Cache-Control: no-store`, D135; never a bare `Json`), and never again:
     /// keep a hash (or the value encrypted at rest), never this answer.
     #[must_use]
     pub fn secret(mut self, secret: CreatedSecret) -> Self {

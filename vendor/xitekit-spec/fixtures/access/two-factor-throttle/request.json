@@ -289,6 +289,14 @@
       "id": "valid-after-window",
       "method": "POST",
       "url": "/_xk/auth/two-factor"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-signed-in",
+      "method": "GET",
+      "url": "/dashboard"
     }
   ]
 }

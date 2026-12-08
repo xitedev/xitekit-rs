@@ -79,6 +79,7 @@
       },
       "id": "login-after-restart",
       "schema": "auth.schema.json#/$defs/response",
+      "setCookies": "strict",
       "status": 200
     },
     {

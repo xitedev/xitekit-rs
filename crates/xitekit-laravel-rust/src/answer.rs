@@ -121,8 +121,8 @@ fn is_inertia(request: &Request) -> bool {
 /// A `redirect` that is not a same-origin `localHref` is a `500` for both.
 ///
 /// A [`SaveResponse::secret`](xitekit_core::SaveResponse::secret) goes only to a JSON client
-/// (a modal or drawer form); on an Inertia visit the answer is a server error, never a key the
-/// user cannot see.
+/// (a modal or drawer form), in an answer that is exactly `Cache-Control: no-store` (D135); on
+/// an Inertia visit the answer is a server error, never a key the user cannot see.
 ///
 /// ```no_run
 /// use laravel::http::Request;
@@ -152,7 +152,14 @@ pub fn save_answer(request: &Request, answer: SaveResponse) -> Answer {
             .map(|page_form| &page_form.page);
         return Answer::visit(answer.redirect.as_ref().or(page));
     }
-    Answer::json(&answer)
+    let secret = answer.secret.is_some();
+    match Answer::json(&answer) {
+        // D135: the one answer that carries a created secret is never stored.
+        Answer(Kind::Json(response)) if secret => {
+            Answer(Kind::Json(crate::cache_control(response, "no-store")))
+        }
+        other => other,
+    }
 }
 
 /// The answer of an update whose lock does not match the stored record

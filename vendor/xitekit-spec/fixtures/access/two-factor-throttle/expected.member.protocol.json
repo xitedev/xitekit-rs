@@ -6,6 +6,7 @@
       },
       "id": "login",
       "schema": "auth.schema.json#/$defs/response",
+      "setCookies": "strict",
       "status": 200
     },
     {
@@ -86,6 +87,7 @@
       },
       "id": "login-second",
       "schema": "auth.schema.json#/$defs/response",
+      "setCookies": "strict",
       "status": 200
     },
     {
@@ -166,6 +168,7 @@
       },
       "id": "login-third",
       "schema": "auth.schema.json#/$defs/response",
+      "setCookies": "strict",
       "status": 200
     },
     {
@@ -217,6 +220,7 @@
       },
       "id": "login-while-locked",
       "schema": "auth.schema.json#/$defs/response",
+      "setCookies": "strict",
       "status": 200
     },
     {
@@ -252,6 +256,7 @@
       },
       "id": "login-after-window",
       "schema": "auth.schema.json#/$defs/response",
+      "setCookies": "strict",
       "status": 200
     },
     {
@@ -263,6 +268,16 @@
       },
       "id": "valid-after-window",
       "schema": "auth.schema.json#/$defs/response",
+      "setCookies": "strict",
+      "status": 200
+    },
+    {
+      "bodyValues": {
+        "/clearHistory": true,
+        "/encryptHistory": true
+      },
+      "id": "home-signed-in",
+      "schema": "page.schema.json",
       "status": 200
     }
   ]

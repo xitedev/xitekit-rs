@@ -118,6 +118,14 @@
       "headers": {
         "X-Inertia": "true"
       },
+      "id": "home-signed-in",
+      "method": "GET",
+      "url": "/dashboard"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
       "id": "home-after-second-restart",
       "method": "GET",
       "restart": true,

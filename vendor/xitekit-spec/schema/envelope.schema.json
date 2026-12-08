@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.29/schema/envelope.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.32/schema/envelope.schema.json",
   "title": "Inertia page envelope",
   "description": "Minimal Inertia page object. The four core keys are required; additional protocol fields are allowed so later optional keys can be added without a breaking bump.",
   "type": "object",
