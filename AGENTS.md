@@ -29,6 +29,7 @@ use the crates as git dependencies pinned to a commit.
 | `docs/ci.md` | CI jobs, runner image, database matrix |
 | `docs/laravel-rust-gaps.md` | Where laravel-rust 0.2 and the contract differ |
 | `scripts/` | `check-all.sh` and the checks it runs, `sync-spec.sh`, `test-db.sh`, `canary.sh` |
+| `docs/release.md` | What a crates.io release needs; nothing is published without the owner's word |
 | `spec.lock`, `vendor/xitekit-spec/` | The pinned spec |
 | `CHANGELOG.md` | Every change, with Breaking and Behaviour-to-adopt notes |
 

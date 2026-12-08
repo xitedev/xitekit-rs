@@ -3,7 +3,8 @@
 Rust backend for xitekit: table and form builder for Laravel for Rust and Inertia.
 
 Status: alpha, pre-1.0. The crates are not stable and are not published (`publish = false`); use
-them as git dependencies pinned to a commit. Security reports: [`SECURITY.md`](SECURITY.md);
+them as git dependencies pinned to a commit ([`docs/release.md`](docs/release.md) lists what a
+crates.io release needs). Security reports: [`SECURITY.md`](SECURITY.md);
 contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md). Coding agents: [`AGENTS.md`](AGENTS.md) and
 [`docs/agents/building-apps.md`](docs/agents/building-apps.md).
 
