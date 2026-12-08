@@ -1,0 +1,39 @@
+{
+  "$v": 1,
+  "actions": [],
+  "buttons": {
+    "global": [],
+    "row": []
+  },
+  "columns": [
+    {
+      "format": "id",
+      "name": "id",
+      "sortable": true,
+      "title": "ID",
+      "type": "text"
+    },
+    {
+      "name": "name",
+      "sortable": true,
+      "title": "Name",
+      "type": "text"
+    }
+  ],
+  "endpoint": "/_xk/table/teams",
+  "filters": [],
+  "id": "teams",
+  "kind": "table",
+  "pagination": {
+    "perPage": 25
+  },
+  "selectable": false,
+  "sort": {
+    "allowed": [
+      "id",
+      "name"
+    ],
+    "default": "id"
+  },
+  "title": "Teams"
+}

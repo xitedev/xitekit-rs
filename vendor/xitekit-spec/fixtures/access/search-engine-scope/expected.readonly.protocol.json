@@ -1,0 +1,52 @@
+{
+  "steps": [
+    {
+      "bodyFile": "expected.readonly.match.rows.json",
+      "id": "match",
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.readonly.scope.rows.json",
+      "id": "scope",
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.readonly.stale-scope.rows.json",
+      "id": "stale-scope",
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.readonly.stale-in.rows.json",
+      "id": "stale-in",
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.readonly.stale-value.rows.json",
+      "id": "stale-value",
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.readonly.deleted.rows.json",
+      "id": "deleted",
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.readonly.see-only.rows.json",
+      "id": "see-only",
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.readonly.sensitive-only.rows.json",
+      "id": "sensitive-only",
+      "schema": "table-data.schema.json",
+      "status": 200
+    }
+  ]
+}

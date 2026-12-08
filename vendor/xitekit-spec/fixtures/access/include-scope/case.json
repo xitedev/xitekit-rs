@@ -1,0 +1,66 @@
+{
+  "$v": 1,
+  "actors": [
+    "admin",
+    "manager",
+    "readonly"
+  ],
+  "clock": "2026-12-04T12:00:00Z",
+  "contract": [
+    "6a.1",
+    "8.1"
+  ],
+  "data": {
+    "cldr": "48.0",
+    "icu": "78.3",
+    "libphonenumber": "1.13.18"
+  },
+  "description": "include= on a plain-JSON table call (D120, D141). The teams table offers the items relation to actors with items.view and audited_items to actors with items.internal.view. Related items pass their own scope (items owned by the actor; the admin bypasses it), hide internal_code without items.internal.view and mask the phone without items.phone.unmask. The manager may not see audited_items, so it is reported unknown, exactly like a relation that does not exist; readonly may see no relation, so its table has no includes and include is not read or reported at all. The last include parameter counts, names are trimmed, blanks dropped and duplicates collapsed; after ten distinct names every further one is not_allowed, even a relation the actor may see.",
+  "id": "access/include-scope",
+  "kind": "scenario",
+  "leaks": [
+    {
+      "actors": [
+        "manager"
+      ],
+      "reason": "items outside the manager's scope, the hidden column and raw phones",
+      "values": [
+        "Beta Gadget",
+        "Delta Part",
+        "Epsilon Kit",
+        "Zeta Set",
+        "AC-00",
+        "Internal code",
+        "+380501234567",
+        "+12025550188",
+        "+12025550143",
+        "+12025550199",
+        "+12025550111"
+      ]
+    },
+    {
+      "actors": [
+        "readonly"
+      ],
+      "reason": "relations the actor may not see",
+      "values": [
+        "Alpha Widget",
+        "Beta Gadget",
+        "Gamma Tool",
+        "Delta Part",
+        "Epsilon Kit",
+        "Zeta Set",
+        "AC-00",
+        "Internal code",
+        "+380501234567",
+        "+12025550143",
+        "+12025550188",
+        "+12025550199",
+        "+12025550111"
+      ]
+    }
+  ],
+  "since": "1.0.0",
+  "subject": "table",
+  "title": "Related records asked for with include= pass their own scope, visibility and masks"
+}

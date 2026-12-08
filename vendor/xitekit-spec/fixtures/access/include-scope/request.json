@@ -1,0 +1,19 @@
+{
+  "steps": [
+    {
+      "id": "include",
+      "method": "GET",
+      "url": "/teams?include=items"
+    },
+    {
+      "id": "repeat",
+      "method": "GET",
+      "url": "/teams?include=owner&include=items,%20items,,audited_items,secrets,a.b"
+    },
+    {
+      "id": "eleventh",
+      "method": "GET",
+      "url": "/teams?include=n1,n2,n3,n4,n5,n6,n7,n8,n9,n10,items"
+    }
+  ]
+}

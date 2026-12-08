@@ -1,0 +1,105 @@
+{
+  "included": {
+    "items": {
+      "10": [
+        {
+          "cells": {
+            "id": {
+              "v": 1
+            },
+            "name": {
+              "v": "Alpha Widget"
+            },
+            "phone": {
+              "masked": true,
+              "v": "•••• •• 4567"
+            }
+          },
+          "key": 1
+        }
+      ],
+      "20": [
+        {
+          "cells": {
+            "id": {
+              "v": 3
+            },
+            "name": {
+              "v": "Gamma Tool"
+            },
+            "phone": {
+              "masked": true,
+              "v": "•••• •• 0188"
+            }
+          },
+          "key": 3
+        }
+      ],
+      "30": []
+    }
+  },
+  "meta": {
+    "filters": {},
+    "ignored": [
+      {
+        "param": "include",
+        "reason": "unknown",
+        "value": "audited_items"
+      },
+      {
+        "param": "include",
+        "reason": "unknown",
+        "value": "secrets"
+      },
+      {
+        "param": "include",
+        "reason": "unknown"
+      }
+    ],
+    "lastPage": 1,
+    "page": 1,
+    "perPage": 25,
+    "search": {
+      "fields": {},
+      "strict": false,
+      "term": ""
+    },
+    "sort": "id",
+    "total": 3
+  },
+  "rows": [
+    {
+      "cells": {
+        "id": {
+          "v": 10
+        },
+        "name": {
+          "v": "Team Ten"
+        }
+      },
+      "key": 10
+    },
+    {
+      "cells": {
+        "id": {
+          "v": 20
+        },
+        "name": {
+          "v": "Team Twenty"
+        }
+      },
+      "key": 20
+    },
+    {
+      "cells": {
+        "id": {
+          "v": 30
+        },
+        "name": {
+          "v": "Team Thirty"
+        }
+      },
+      "key": 30
+    }
+  ]
+}

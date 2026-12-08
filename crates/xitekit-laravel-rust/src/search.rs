@@ -12,7 +12,9 @@
 //! The engine never widens what the actor sees: a key the re-check does not return is dropped,
 //! whatever the engine said. What the table may declare for an engine is checked by the core
 //! (`Table` refuses an `engine` search over a column that is not declared, or is gated, masked,
-//! revealable or derived from sensitive columns).
+//! revealable, marked `Column::sensitive` or derived from sensitive columns). A mask is per
+//! actor, so mark every sensitive column `.sensitive()` for every actor, also one who may
+//! unmask it: otherwise the table built for that actor passes the check.
 //!
 //! The re-check is the application's SQL and carries three duties:
 //!
@@ -269,7 +271,7 @@ where
 /// D124 item 4 for a laravel-rust model: the engine matches on the model's `#[search]` text,
 /// so every text field must be one the table declares searchable (a root `fields` name, or
 /// `<path>_<field>` for a related value denormalized onto the model), which the core checked
-/// is visible unmasked to every actor. Embeddings are refused: their input is not a declared
+/// is ungated and unmasked, and not marked sensitive, for the actor the table was built for. Embeddings are refused: their input is not a declared
 /// field.
 #[cfg(feature = "search-engine")]
 fn index_problem<M: laravel::search::Searchable>(table: &Table) -> Option<String> {

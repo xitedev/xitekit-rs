@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+### Search engine and include access cases (XIT-300)
+
+- Spec repinned to `0.8.0-alpha.3` (D140: the required case `access/search-engine-scope`;
+  D141: the required case `access/include-scope`).
+- Demo: passes `access/include-scope`. Each `include` is offered gated by its `see`; the
+  related rows of each applied name are read inside the relation's own scope, ordered by key,
+  and built with `RelatedRow::for_table` against the related columns authorized for the actor
+  (hidden ones dropped, sensitive ones masked). Controls fail the case for related rows read
+  without their scope and for an ungated include.
+- Demo: passes the case with an in-memory engine. The index is built from the seed by the
+  demo's indexer and the case's stale documents are written over it; the engine query is
+  filtered by the actor's scope; candidates go through `search::rank` and are kept only when
+  the SQL read with the full scope holds them; cells and `meta.total` come from that read. Only
+  search fields that are columns without `see` or `sensitive` are engine fields (and the only
+  searchable columns of an engine table), whoever asks. Controls fail the case for an unscoped
+  engine query, an index of hidden columns, and candidates answered without the re-check.
+- New: `Column::sensitive()`, a server-side marker (never sent) for a column that holds a
+  sensitive value, also when the actor may see it unmasked. An `engine` search refuses a
+  marked column: a mask is per actor, so before this a table built for an actor who may
+  unmask a column passed the D124 item 4 check. Behaviour to adopt: mark every sensitive
+  column `.sensitive()` for every actor.
+
 ### Case DSL frozen, runner profile, conformance statement (XIT-299)
 
 - Spec repinned to `0.8.0-alpha.1` (D139: the case DSL is frozen at version 1, with a runner

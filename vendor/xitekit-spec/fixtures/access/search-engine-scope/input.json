@@ -1,0 +1,135 @@
+{
+  "$v": 1,
+  "engine": {
+    "stale": [
+      {
+        "cost_amount": "99.00",
+        "cost_currency": "USD",
+        "discount_note": null,
+        "id": 2,
+        "internal_code": "AC-002",
+        "name": "Beta Gizmo",
+        "phone": "+12025550143",
+        "status": "published",
+        "team_id": 10,
+        "updated_at": "2026-12-01T09:00:00Z"
+      },
+      {
+        "cost_amount": "0.99",
+        "cost_currency": "USD",
+        "discount_note": null,
+        "id": 4,
+        "internal_code": "AC-004",
+        "name": "Delta Part",
+        "phone": "+12025550199",
+        "status": "archived",
+        "team_id": 10,
+        "updated_at": "2026-12-01T09:00:00Z"
+      },
+      {
+        "cost_amount": "1200",
+        "cost_currency": "JPY",
+        "discount_note": null,
+        "id": 5,
+        "internal_code": "AC-005",
+        "name": "Epsilon Kit",
+        "phone": null,
+        "status": "archived",
+        "team_id": 20,
+        "updated_at": "2026-12-01T09:00:00Z"
+      },
+      {
+        "cost_amount": "3.00",
+        "cost_currency": "USD",
+        "discount_note": null,
+        "id": 7,
+        "internal_code": "AC-007",
+        "name": "Omicron Crate",
+        "phone": null,
+        "status": "draft",
+        "team_id": 10,
+        "updated_at": "2026-12-01T09:00:00Z"
+      }
+    ]
+  },
+  "resource": {
+    "key": "id",
+    "label": "name",
+    "name": "items",
+    "table": "items",
+    "updatedAt": "updated_at"
+  },
+  "scope": {
+    "bypass": "items.view_any",
+    "where": [
+      {
+        "actor": "team_id",
+        "column": "team_id"
+      }
+    ]
+  },
+  "table": {
+    "columns": [
+      {
+        "format": "id",
+        "name": "id",
+        "sortable": true,
+        "title": "ID",
+        "type": "text"
+      },
+      {
+        "name": "name",
+        "sortable": true,
+        "title": "Name",
+        "type": "text"
+      },
+      {
+        "name": "internal_code",
+        "searchable": true,
+        "see": "items.internal.view",
+        "sortable": true,
+        "title": "Internal code",
+        "type": "text"
+      },
+      {
+        "format": "phone",
+        "name": "phone",
+        "searchable": true,
+        "sensitive": {
+          "mask": {
+            "keep": 4,
+            "kind": "phone"
+          },
+          "reveal": "items.phone.reveal",
+          "unmask": "items.phone.unmask"
+        },
+        "sortable": false,
+        "title": "Phone",
+        "type": "text"
+      }
+    ],
+    "endpoint": "/_xk/table/items",
+    "filters": [],
+    "id": "items",
+    "perPage": 25,
+    "search": {
+      "driver": "engine",
+      "enabled": true,
+      "fields": [
+        "name",
+        "internal_code",
+        "phone"
+      ],
+      "mode": "hybrid"
+    },
+    "sort": {
+      "allowed": [
+        "id",
+        "name"
+      ],
+      "default": "id"
+    },
+    "title": "Items",
+    "url": "/items"
+  }
+}

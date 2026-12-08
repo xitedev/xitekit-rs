@@ -1,0 +1,100 @@
+{
+  "$v": 1,
+  "actors": [
+    "admin",
+    "manager",
+    "readonly"
+  ],
+  "clock": "2026-12-04T12:00:00Z",
+  "contract": [
+    "8.1",
+    "8.14"
+  ],
+  "data": {
+    "cldr": "48.0",
+    "icu": "78.3",
+    "libphonenumber": "1.13.18"
+  },
+  "description": "A table searched through an external engine (D124, D140). The index is built from the seed by the backend's own indexer, plus four stale documents: row 2 under its old name, row 4 as it was in team 10 before it moved to team 20, row 5 as it was in team 20 before it moved to team 10, and row 7, since deleted. Only name is indexed: internal_code needs a see ability and phone is sensitive, so neither is searchable, not even for the admin who may see and unmask them. The answer comes from SQL with the full scope after the engine: a row of another team, a row that left the team and a deleted row never appear, cells come from the database, not from the index, and the engine query itself is filtered by the scope, so a row that only just moved into the team is not found until it is reindexed.",
+  "id": "access/search-engine-scope",
+  "kind": "scenario",
+  "leaks": [
+    {
+      "actors": [
+        "manager",
+        "readonly"
+      ],
+      "reason": "rows outside the scope, the hidden column and raw phones",
+      "values": [
+        "Gamma Tool",
+        "Delta Part",
+        "Zeta Set",
+        "Internal code",
+        "internal_code",
+        "AC-002",
+        "AC-003",
+        "AC-004",
+        "AC-005",
+        "AC-006",
+        "+12025550143",
+        "+12025550188",
+        "+12025550199",
+        "+12025550111"
+      ]
+    },
+    {
+      "actors": [
+        "manager",
+        "readonly"
+      ],
+      "reason": "row 1's hidden code, except where the actor's own term echoes it",
+      "steps": [
+        "match",
+        "scope",
+        "stale-scope",
+        "stale-in",
+        "stale-value",
+        "deleted",
+        "sensitive-only"
+      ],
+      "values": [
+        "AC-001"
+      ]
+    },
+    {
+      "actors": [
+        "manager",
+        "readonly"
+      ],
+      "reason": "row 1's raw phone, except where the actor's own term echoes it",
+      "steps": [
+        "match",
+        "scope",
+        "stale-scope",
+        "stale-in",
+        "stale-value",
+        "deleted",
+        "see-only"
+      ],
+      "values": [
+        "+380501234567"
+      ]
+    },
+    {
+      "actors": [
+        "admin",
+        "manager",
+        "readonly"
+      ],
+      "reason": "values only the stale index still holds: a deleted row and an old name",
+      "values": [
+        "Omicron Crate",
+        "AC-007",
+        "Beta Gizmo"
+      ]
+    }
+  ],
+  "since": "1.0.0",
+  "subject": "table",
+  "title": "An external search engine never widens what SQL shows"
+}

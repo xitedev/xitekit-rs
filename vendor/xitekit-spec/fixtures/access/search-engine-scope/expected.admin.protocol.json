@@ -1,0 +1,52 @@
+{
+  "steps": [
+    {
+      "bodyFile": "expected.admin.match.rows.json",
+      "id": "match",
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.admin.scope.rows.json",
+      "id": "scope",
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.admin.stale-scope.rows.json",
+      "id": "stale-scope",
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.admin.stale-in.rows.json",
+      "id": "stale-in",
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.admin.stale-value.rows.json",
+      "id": "stale-value",
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.admin.deleted.rows.json",
+      "id": "deleted",
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.admin.see-only.rows.json",
+      "id": "see-only",
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.admin.sensitive-only.rows.json",
+      "id": "sensitive-only",
+      "schema": "table-data.schema.json",
+      "status": 200
+    }
+  ]
+}

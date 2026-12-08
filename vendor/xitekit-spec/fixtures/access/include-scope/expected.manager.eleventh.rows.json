@@ -1,0 +1,107 @@
+{
+  "meta": {
+    "filters": {},
+    "ignored": [
+      {
+        "param": "include",
+        "reason": "unknown",
+        "value": "n1"
+      },
+      {
+        "param": "include",
+        "reason": "unknown",
+        "value": "n2"
+      },
+      {
+        "param": "include",
+        "reason": "unknown",
+        "value": "n3"
+      },
+      {
+        "param": "include",
+        "reason": "unknown",
+        "value": "n4"
+      },
+      {
+        "param": "include",
+        "reason": "unknown",
+        "value": "n5"
+      },
+      {
+        "param": "include",
+        "reason": "unknown",
+        "value": "n6"
+      },
+      {
+        "param": "include",
+        "reason": "unknown",
+        "value": "n7"
+      },
+      {
+        "param": "include",
+        "reason": "unknown",
+        "value": "n8"
+      },
+      {
+        "param": "include",
+        "reason": "unknown",
+        "value": "n9"
+      },
+      {
+        "param": "include",
+        "reason": "unknown",
+        "value": "n10"
+      },
+      {
+        "param": "include",
+        "reason": "not_allowed",
+        "value": "items"
+      }
+    ],
+    "lastPage": 1,
+    "page": 1,
+    "perPage": 25,
+    "search": {
+      "fields": {},
+      "strict": false,
+      "term": ""
+    },
+    "sort": "id",
+    "total": 3
+  },
+  "rows": [
+    {
+      "cells": {
+        "id": {
+          "v": 10
+        },
+        "name": {
+          "v": "Team Ten"
+        }
+      },
+      "key": 10
+    },
+    {
+      "cells": {
+        "id": {
+          "v": 20
+        },
+        "name": {
+          "v": "Team Twenty"
+        }
+      },
+      "key": 20
+    },
+    {
+      "cells": {
+        "id": {
+          "v": 30
+        },
+        "name": {
+          "v": "Team Thirty"
+        }
+      },
+      "key": 30
+    }
+  ]
+}
