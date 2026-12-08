@@ -178,6 +178,14 @@ impl TotpSecret {
             .map(Self)
     }
 
+    /// Any whole, non-empty base32 secret, whatever its length: a runner reads a server's
+    /// secret as it is (D155).
+    pub(crate) fn from_base32_any(text: &str) -> Option<Self> {
+        base32_decode(text)
+            .filter(|bytes| !bytes.is_empty())
+            .map(Self)
+    }
+
     fn bytes(&self) -> &[u8] {
         &self.0
     }
@@ -785,6 +793,10 @@ struct Challenge {
 struct PendingSetup {
     user: Value,
     secret: String,
+    /// The actor's sign-in mark when the setup was issued: a later sign-in of the actor, in
+    /// any session, ends the setup (D155).
+    #[serde(default)]
+    signed_in: Option<String>,
 }
 
 /// A second-factor code that was accepted.
@@ -1062,6 +1074,14 @@ where
         target: &LocalHref,
         enrollment: Option<&Enrollment>,
     ) -> laravel::Result<Response> {
+        // A pending setup of any session ends with this sign-in (D155). Before the login: a
+        // failed rotation leaves no session signed in under the old mark.
+        cache::put(
+            &signed_in_key(&actor_key(user)?),
+            &random_token()?,
+            SIGNED_IN_MARK_SECONDS.seconds(),
+        )
+        .await?;
         auth.login(user).remember(remember).await?;
         let version = self.version(user, enrollment)?;
         let session = request.session()?;
@@ -1420,7 +1440,9 @@ where
     /// - `422` under `current_password` (or `code`) when the re-authentication fails;
     ///   `429` with `Retry-After` beyond the throttles.
     /// - `enable` → `{setup}`: a pending setup bound to the actor and this session, 15
-    ///   minutes, 5 failed confirms; a new `enable` replaces it.
+    ///   minutes, 5 failed confirms; a new `enable` replaces it, and the actor's next sign-in
+    ///   through [`sign_in`](Self::sign_in) or the challenge ends it in every session (D155; a
+    ///   session restored by remember-me is no sign-in here).
     /// - `confirm` with `{values: {code}}` → `{recoveryCodes}`: two-factor on, devices
     ///   revoked, the actor's other sessions signed out (the guard), `409` without a live
     ///   setup, `422` under `code` for a wrong code (throttled per actor).
@@ -1568,6 +1590,7 @@ where
         let pending = PendingSetup {
             user: serde_json::to_value(user.auth_id())?,
             secret: laravel::crypt::encrypt_string(&secret.to_base32())?,
+            signed_in: Some(self.signed_in_mark(&actor_key(user)?).await?),
         };
         cache::put(
             &setup_key(&id),
@@ -1577,6 +1600,21 @@ where
         .await?;
         session.put(SESSION_SETUP, &id);
         Ok(json_answer(&TwoFactorResponse::Setup(setup)))
+    }
+
+    /// The actor's sign-in mark, made now when there is none, its lifetime renewed (never
+    /// its value, so a concurrent sign-in's new mark is never undone): a setup confirms only
+    /// while the mark is unchanged.
+    async fn signed_in_mark(&self, actor: &str) -> laravel::Result<String> {
+        let key = signed_in_key(actor);
+        for _ in 0..2 {
+            cache::add(&key, random_token()?, SIGNED_IN_MARK_SECONDS.seconds()).await?;
+            cache::touch(&key, SIGNED_IN_MARK_SECONDS.seconds()).await?;
+            if let Some(mark) = cache::get::<String>(&key).await? {
+                return Ok(mark);
+            }
+        }
+        Err(laravel::Error::msg("the sign-in mark is gone"))
     }
 
     async fn confirm(
@@ -1590,14 +1628,20 @@ where
         let Some(id) = session.get::<String>(SESSION_SETUP) else {
             return Ok(conflict());
         };
+        let actor = actor_key(user)?;
         let pending = cache::get::<PendingSetup>(&setup_key(&id)).await?;
+        let signed_in = cache::get::<String>(&signed_in_key(&actor)).await?;
         let secret = pending
             .filter(|pending| {
                 pending.user == serde_json::to_value(user.auth_id()).unwrap_or(Value::Null)
+                    && pending.signed_in.is_some()
+                    && pending.signed_in == signed_in
             })
             .and_then(|pending| laravel::crypt::decrypt_string(&pending.secret).ok())
             .and_then(|base32| TotpSecret::from_base32(&base32));
         let Some(secret) = secret else {
+            cache::forget(&setup_key(&id)).await?;
+            cache::forget(&setup_tries_key(&id)).await?;
             session.forget(SESSION_SETUP);
             return Ok(conflict());
         };
@@ -1617,7 +1661,6 @@ where
             drop_setup().await?;
             return Ok(conflict());
         }
-        let actor = actor_key(user)?;
         if let Some(seconds) = reserve_attempt(&self.limits, &actor).await? {
             return Ok(crate::too_many_attempts(seconds));
         }
@@ -1852,6 +1895,14 @@ fn setup_key(id: &str) -> String {
 
 fn setup_tries_key(id: &str) -> String {
     format!("xk2fa:setup:{id}:tries")
+}
+
+/// How long an actor's sign-in mark lives without a sign-in or `enable` renewing it.
+const SIGNED_IN_MARK_SECONDS: i64 = 400 * 24 * 60 * 60;
+
+/// A random mark of the actor's latest sign-in (D155).
+fn signed_in_key(actor: &str) -> String {
+    format!("xk2fa:signed-in:{actor}")
 }
 
 fn actor_fails_key(actor: &str) -> String {

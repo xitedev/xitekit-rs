@@ -52,9 +52,11 @@ impl CaseBackend for Demo {
             assert_eq!(forgot.url, crate::pages::FORGOT_PAGE);
             assert_eq!(forgot.endpoint, xitekit_core::auth::FORGOT);
         }
-        let reset = flow.reset.as_ref().expect("a reset");
-        assert_eq!(reset.url, "/reset-password");
-        assert_eq!(reset.endpoint, xitekit_core::auth::RESET);
+        if let Some(reset) = &flow.reset {
+            assert_eq!(reset.url, "/reset-password");
+            assert_eq!(reset.endpoint, xitekit_core::auth::RESET);
+            assert_eq!(reset.ends_at, "login");
+        }
         // The guard lets the demo's sign-out through; a case may not ask for more.
         for path in &flow.exempt {
             assert!(
@@ -62,7 +64,6 @@ impl CaseBackend for Demo {
                 "exempt path {path} is not configured in the demo"
             );
         }
-        assert_eq!(reset.ends_at, "login");
         assert_eq!(flow.home, "/dashboard");
         // D111: a phone case runs the demo with phone accounts only, on its code pages.
         if flow.is_phone() {
@@ -266,6 +267,64 @@ async fn two_factor_enrollment_guard_d91() {
 #[laravel::test]
 async fn two_factor_remember_device_d138() {
     run_auth_case(&Demo, case("two-factor-remember-device")).await;
+}
+
+#[laravel::test]
+async fn two_factor_setup_d155() {
+    run_auth_case(&Demo, case("two-factor-setup")).await;
+}
+
+/// `two-factor-setup` with `edit` applied to its request and expected steps.
+fn d155_case(edit: impl Fn(&mut Value, &mut Value)) -> tempfile::TempDir {
+    let copy = tempfile::TempDir::new().expect("a case directory");
+    let source = case("two-factor-setup");
+    for entry in std::fs::read_dir(&source).unwrap() {
+        let path = entry.unwrap().path();
+        std::fs::copy(&path, copy.path().join(path.file_name().unwrap())).unwrap();
+    }
+    let mut request = support::read_json(&source.join("request.json"));
+    let mut expected = support::read_json(&source.join("expected.member.protocol.json"));
+    edit(&mut request, &mut expected);
+    std::fs::write(copy.path().join("request.json"), request.to_string()).unwrap();
+    std::fs::write(
+        copy.path().join("expected.member.protocol.json"),
+        expected.to_string(),
+    )
+    .unwrap();
+    copy
+}
+
+fn step_mut<'v>(steps: &'v mut Value, id: &str) -> &'v mut Value {
+    steps["steps"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|step| step["id"] == id)
+        .unwrap()
+}
+
+/// D155: a URI that was never captured fails its step; its `vars` fallback is never used.
+#[laravel::test]
+#[should_panic(expected = "confirm-d: factor.uri uriD was never captured from /setup/otpauthUri")]
+async fn a_setup_code_without_its_capture_fails_d155() {
+    let copy = d155_case(|_, expected| {
+        step_mut(expected, "enable-d")
+            .as_object_mut()
+            .unwrap()
+            .remove("capture");
+    });
+    run_auth_case(&Demo, copy.path()).await;
+}
+
+/// D155 control: the code of the replaced setup C2 is refused where the case expects the
+/// code of D to confirm, so the runner computes each code from its own URI.
+#[laravel::test]
+#[should_panic(expected = "confirm-d: status 422")]
+async fn a_code_of_a_replaced_setup_is_refused_d155() {
+    let copy = d155_case(|request, _| {
+        step_mut(request, "confirm-d")["factor"]["uri"] = Value::from("uriC2");
+    });
+    run_auth_case(&Demo, copy.path()).await;
 }
 
 #[laravel::test]

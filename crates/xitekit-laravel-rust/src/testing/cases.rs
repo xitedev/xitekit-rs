@@ -114,6 +114,14 @@
 //! [`ResourceCaseBackend::change_access`] to give the running actor that profile's roles,
 //! abilities and attributes; its login session, cookies and CSRF token stay.
 //!
+//! D155 `factor.uri`: a `totp` factor with `uri` names a value captured from
+//! `/setup/otpauthUri` of an `enable` answer. Every body value that is exactly `TOTP` becomes
+//! the RFC 6238 code of that URI's secret (its `algorithm` and `digits`) at step
+//! `floor(time / 30) + offset`. The step fails when the name was never captured from
+//! `/setup/otpauthUri` (its `vars` fallback is never used), the URI's `secret` differs from
+//! `/setup/secret` of the same answer or is not base32, the URI names a `period` other than
+//! 30, an unknown `algorithm` or `digits` other than 6 and 8, or the body holds no marker.
+//!
 //! The D135 steps of an `auth` case: `setCookies: "strict"` checks every `Set-Cookie` line of
 //! the answer with [`set_cookies_strict_problems`] at the case's clock plus the step's `at`
 //! (`Secure`; `HttpOnly` except on `XSRF-TOKEN`; `SameSite` `Lax` or `Strict`; `Path=/`; no
@@ -2251,6 +2259,9 @@ struct Placeholders {
     captured: BTreeMap<String, Value>,
     /// D151 item 2: names an `as` step captures, whose `vars` fallback is never sent.
     from_others: std::collections::BTreeSet<String>,
+    /// D155: for each name captured from `/setup/otpauthUri`, the `/setup/secret` of the same
+    /// answer.
+    setup_secrets: BTreeMap<String, Option<String>>,
 }
 
 /// How a captured or fallback value reads as text: a string as it is, a number in decimal.
@@ -2279,7 +2290,54 @@ impl Placeholders {
             vars,
             captured: BTreeMap::new(),
             from_others: std::collections::BTreeSet::new(),
+            setup_secrets: BTreeMap::new(),
         }
+    }
+
+    /// D155: `step` with each whole `TOTP` body value replaced by the code of the setup its
+    /// `factor.uri` names, at the step `floor(unix_seconds / 30) + offset`; or why it cannot
+    /// be sent. Any other step is returned as it is.
+    fn totp(&self, mut step: Value, unix_seconds: i64) -> Result<Value, String> {
+        let id = step["id"].as_str().unwrap_or_default().to_owned();
+        let factor = &step["factor"];
+        let Some(name) = factor["uri"]
+            .as_str()
+            .filter(|_| factor["type"] == "totp")
+            .map(str::to_owned)
+        else {
+            return Ok(step);
+        };
+        let name = name.as_str();
+        let offset = factor["offset"].as_i64().unwrap_or(0);
+        if !(-1..=1).contains(&offset) {
+            return Err(format!(
+                "{id}: factor.offset {offset} is not -1 to 1 with `uri`"
+            ));
+        }
+        let (Some(uri), Some(answer_secret)) =
+            (self.captured.get(name), self.setup_secrets.get(name))
+        else {
+            return Err(format!(
+                "{id}: factor.uri {name} was never captured from /setup/otpauthUri"
+            ));
+        };
+        let code = setup_totp_code(
+            &value_text(uri),
+            answer_secret.as_deref(),
+            unix_seconds,
+            offset,
+        )
+        .map_err(|problem| format!("{id}: factor.uri {name}: {problem}"))?;
+        let mut replaced = 0;
+        if let Some(body) = step.get_mut("body") {
+            replace_totp_marker(body, &code, &mut replaced);
+        }
+        if replaced == 0 {
+            return Err(format!(
+                "{id}: factor.uri {name} but no `TOTP` value in the body"
+            ));
+        }
+        Ok(step)
     }
 
     /// The placeholder names `step` uses: in its text and as its `queryFrom`.
@@ -2479,10 +2537,93 @@ impl Placeholders {
                 return Err(format!("{id}: nothing to capture as {name} at {from}"));
             };
             self.captured.insert(name.clone(), value.clone());
+            if from == "/setup/otpauthUri" {
+                let secret = body
+                    .as_ref()
+                    .and_then(|body| body.pointer("/setup/secret"))
+                    .and_then(Value::as_str)
+                    .map(str::to_owned);
+                self.setup_secrets.insert(name.clone(), secret);
+            } else {
+                self.setup_secrets.remove(name);
+            }
             kept.push(value);
         }
         Ok(kept)
     }
+}
+
+/// Every string of `value` that is exactly `TOTP` becomes `code`; `count` counts them.
+fn replace_totp_marker(value: &mut Value, code: &str, count: &mut usize) {
+    match value {
+        Value::String(text) if text == "TOTP" => {
+            *text = code.to_owned();
+            *count += 1;
+        }
+        Value::Array(items) => items
+            .iter_mut()
+            .for_each(|item| replace_totp_marker(item, code, count)),
+        Value::Object(map) => map
+            .values_mut()
+            .for_each(|item| replace_totp_marker(item, code, count)),
+        _ => {}
+    }
+}
+
+/// D155: the RFC 6238 code of the `otpauth://totp/` URI of a setup at the step
+/// `floor(unix_seconds / 30) + offset`, with the URI's `algorithm` and `digits`; or why the
+/// URI fails: its `secret` is missing, not base32 or not `answer_secret` (`/setup/secret` of
+/// the same answer), or it names a `period` other than 30, an unknown `algorithm` or `digits`
+/// other than 6 and 8. Parameters are read once each, percent-decoded.
+fn setup_totp_code(
+    uri: &str,
+    answer_secret: Option<&str>,
+    unix_seconds: i64,
+    offset: i64,
+) -> Result<String, String> {
+    use crate::two_factor::{TOTP_PERIOD, Totp, TotpAlgorithm, TotpSecret};
+    let Some(rest) = uri.strip_prefix("otpauth://totp/") else {
+        return Err("is not an otpauth://totp/ URI".to_owned());
+    };
+    let rest = rest.split('#').next().unwrap_or_default();
+    let query = rest.split_once('?').map_or("", |(_, query)| query);
+    let mut params: BTreeMap<String, String> = BTreeMap::new();
+    for pair in query.split('&').filter(|pair| !pair.is_empty()) {
+        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+        // Keys are matched in lower case, so `Period=60` is never left out as unknown.
+        let key = percent_decoded(key).to_ascii_lowercase();
+        if params.insert(key.clone(), percent_decoded(value)).is_some() {
+            return Err(format!("names `{key}` twice"));
+        }
+    }
+    let Some(secret) = params.get("secret") else {
+        return Err("names no secret".to_owned());
+    };
+    if answer_secret != Some(secret.as_str()) {
+        return Err("its secret is not /setup/secret of its answer".to_owned());
+    }
+    let Some(secret) = TotpSecret::from_base32_any(secret) else {
+        return Err("its secret is not base32".to_owned());
+    };
+    if let Some(period) = params.get("period")
+        && period != &TOTP_PERIOD.to_string()
+    {
+        return Err(format!("period {period} is not {TOTP_PERIOD}"));
+    }
+    let mut totp = Totp::new().algorithm(match params.get("algorithm").map(String::as_str) {
+        None | Some("SHA1") => TotpAlgorithm::Sha1,
+        Some("SHA256") => TotpAlgorithm::Sha256,
+        Some("SHA512") => TotpAlgorithm::Sha512,
+        Some(other) => return Err(format!("algorithm {other} is unknown")),
+    });
+    match params.get("digits").map(String::as_str) {
+        None | Some("6") => {}
+        Some("8") => totp = totp.eight_digits(),
+        Some(other) => return Err(format!("digits {other} is neither 6 nor 8")),
+    }
+    let step = unix_seconds.div_euclid(TOTP_PERIOD) + offset;
+    let step = u64::try_from(step).map_err(|_| "the step is before 1970".to_owned())?;
+    Ok(totp.code(&secret, step))
 }
 
 /// `text` with every `%XX` escape decoded (bytes read as Latin-1: enough for a prefix test).
@@ -2494,6 +2635,7 @@ fn percent_decoded(text: &str) -> String {
         let escape = (bytes[index] == b'%')
             .then(|| text.get(index + 1..index + 3))
             .flatten()
+            .filter(|hex| hex.bytes().all(|byte| byte.is_ascii_hexdigit()))
             .and_then(|hex| u8::from_str_radix(hex, 16).ok());
         match escape {
             Some(byte) => {
@@ -3350,7 +3492,10 @@ impl Replay<'_> {
                 });
                 change(profile).await;
             }
-            let step = match placeholders.step(declared) {
+            let step = match placeholders
+                .step(declared)
+                .and_then(|step| placeholders.totp(step, case_now))
+            {
                 Ok(step) => step,
                 Err(problem) => {
                     problems.push(problem);
@@ -5406,6 +5551,132 @@ mod tests {
             assert!(bare_body_problem("a", status, r#"{"message":"No.","id":1}"#).is_some());
             assert!(bare_body_problem("a", status, "<html>").is_some());
         }
+    }
+
+    #[test]
+    fn setup_codes_follow_the_captured_uri_d155() {
+        // RFC 6238 appendix B: the ASCII secret "12345678901234567890" at T = 59.
+        let secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+        let uri =
+            |query: &str| format!("otpauth://totp/Example%20App:a%40b.c?secret={secret}{query}");
+        let code = |query: &str, offset| setup_totp_code(&uri(query), Some(secret), 59, offset);
+        assert_eq!(code("&issuer=Example%20App", 0).unwrap(), "287082");
+        assert_eq!(
+            code("&algorithm=SHA1&digits=8&period=30", 0).unwrap(),
+            "94287082"
+        );
+        assert_eq!(
+            code("&digits=8", 1).unwrap(),
+            setup_totp_code(&uri("&digits=8"), Some(secret), 89, 0).unwrap()
+        );
+        // RFC 6238 appendix B with the 32- and 64-byte seeds at T = 59.
+        let sha256 = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZA";
+        assert_eq!(
+            setup_totp_code(
+                &format!("otpauth://totp/x?secret={sha256}&algorithm=SHA256&digits=8"),
+                Some(sha256),
+                59,
+                0
+            )
+            .unwrap(),
+            "46119246"
+        );
+        // RFC 6238 appendix B, SHA512 at T = 59; a negative offset is the step before.
+        let sha512 = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNA";
+        let sha512_uri = format!("otpauth://totp/x?secret={sha512}&algorithm=SHA512&digits=8");
+        assert_eq!(
+            setup_totp_code(&sha512_uri, Some(sha512), 59, 0).unwrap(),
+            "90693936"
+        );
+        assert_eq!(
+            setup_totp_code(&sha512_uri, Some(sha512), 89, -1).unwrap(),
+            "90693936"
+        );
+        // An escaped key is the key; a fragment is no query.
+        assert_eq!(
+            setup_totp_code(
+                &format!("otpauth://totp/x?%73ecret={secret}"),
+                Some(secret),
+                59,
+                0
+            )
+            .unwrap(),
+            "287082"
+        );
+        assert_eq!(
+            setup_totp_code(
+                &format!("otpauth://totp/x#?secret={secret}"),
+                Some(secret),
+                59,
+                0
+            )
+            .unwrap_err(),
+            "names no secret"
+        );
+        for (query, problem) in [
+            ("&period=60", "period 60 is not 30"),
+            ("&Period=60", "period 60 is not 30"),
+            ("&algorithm=MD5", "algorithm MD5 is unknown"),
+            ("&algorithm=sha1", "algorithm sha1 is unknown"),
+            ("&digits=7", "digits 7 is neither 6 nor 8"),
+            ("&secret=AAAA", "names `secret` twice"),
+        ] {
+            assert_eq!(code(query, 0).unwrap_err(), problem, "{query}");
+        }
+        assert_eq!(
+            setup_totp_code(&uri(""), Some("JBSWY3DPEHPK3PXP"), 59, 0).unwrap_err(),
+            "its secret is not /setup/secret of its answer"
+        );
+        assert_eq!(
+            setup_totp_code(&uri(""), None, 59, 0).unwrap_err(),
+            "its secret is not /setup/secret of its answer"
+        );
+        assert_eq!(
+            setup_totp_code("otpauth://totp/x?secret=abc1", Some("abc1"), 59, 0).unwrap_err(),
+            "its secret is not base32"
+        );
+        assert_eq!(
+            setup_totp_code("otpauth://hotp/x?secret=AAAA", Some("AAAA"), 59, 0).unwrap_err(),
+            "is not an otpauth://totp/ URI"
+        );
+    }
+
+    #[test]
+    fn a_setup_code_needs_its_captured_uri_d155() {
+        let request = serde_json::json!({"vars": {"uria": "otpauth://totp/x?secret=AAAAAAAA"}});
+        let mut placeholders = Placeholders::new("case", &request);
+        let step = serde_json::json!({
+            "id": "confirm",
+            "factor": {"type": "totp", "uri": "uria", "offset": 0},
+            "body": {"values": {"code": "TOTP"}}
+        });
+        assert_eq!(
+            placeholders.totp(step.clone(), 59).unwrap_err(),
+            "confirm: factor.uri uria was never captured from /setup/otpauthUri"
+        );
+        let secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+        placeholders.captured.insert(
+            "uria".to_owned(),
+            Value::String(format!("otpauth://totp/x?secret={secret}")),
+        );
+        assert!(
+            placeholders.totp(step.clone(), 59).is_err(),
+            "captured elsewhere"
+        );
+        placeholders
+            .setup_secrets
+            .insert("uria".to_owned(), Some(secret.to_owned()));
+        let sent = placeholders.totp(step.clone(), 59).unwrap();
+        assert_eq!(sent["body"]["values"]["code"], "287082");
+        let mut no_marker = step.clone();
+        no_marker["body"]["values"]["code"] = Value::from("123456");
+        assert!(placeholders.totp(no_marker, 59).is_err());
+        let wrong = serde_json::json!({"id": "w", "factor": {"type": "wrong"},
+            "body": {"values": {"code": "TOTP"}}});
+        assert_eq!(placeholders.totp(wrong.clone(), 59).unwrap(), wrong);
+        let mut far = step.clone();
+        far["factor"]["offset"] = Value::from(2);
+        assert!(placeholders.totp(far, 59).is_err());
     }
 
     #[test]

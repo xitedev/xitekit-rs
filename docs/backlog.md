@@ -8,7 +8,7 @@ Related repositories: [xitekit-spec](https://github.com/xitedev/xitekit-spec), [
 
 | Pin | Value |
 | --- | --- |
-| Pinned spec | `0.8.0-alpha.16` at `d2072ce` (`spec.lock`, D35–D154) |
+| Pinned spec | `0.8.0-alpha.17` at `bcacdd7` (`spec.lock`, D35–D155) |
 | Toolchain | Edition 2024, MSRV 1.99, laravel-rust 0.2 |
 
 Done: RS-1 to RS-65 (see the task index; each row names its `XIT-NNN`). Earlier repins:
@@ -139,6 +139,7 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-76 | Repin 0.8.0-alpha.14 (D152): `ModelOptions::engine_hits` (engine candidates re-checked in the scope, labels from rows, no/blank term in SQL); runner reads `source.engine`; the demo builds `related_id` of `access/search-engine-scope` on its engine, with failing-adapter controls | P1 | Spec 0.8.0-alpha.14 | Done (XIT-312 part 8) |
 | RS-77 | Repin 0.8.0-alpha.15 (D153): runner applies `becomes` through `ResourceCaseBackend::change_access` before the step (session kept); the demo reads access from its user store on every request and passes the grown dashboard-widgets, signed-media, signed-media-redirect, child-handle and search-engine-scope cases, with runner self-tests and an `AccessFromSignIn` controls on all five cases | P1 | Spec 0.8.0-alpha.15 | Done (XIT-313 part 2) |
 | RS-78 | Repin 0.8.0-alpha.16 (D154): `Uploads::max_pending`; the demo builds `maxSize`, `multiple`, `maxFiles` file fields, configures `maxPending`, serves the twin form's uploads and the stored media of a list field, and passes the grown `access/upload-token`, with failing-adapter controls (cap, size, kept ids of another record or field) | P1 | Spec 0.8.0-alpha.16 | Done (XIT-312 part 9) |
+| RS-79 | Repin 0.8.0-alpha.17 (D155): runner replaces the `TOTP` marker of a `totp` factor with `uri` by the RFC 6238 code of the captured setup URI (its `algorithm` and `digits`, step time plus `offset`), failing the step on a missing capture, a secret unlike `/setup/secret` or not base32, a `period` other than 30, an unknown `algorithm`; `TwoFactor` ends a pending setup at the actor's next sign-in in any session; the demo passes `access/two-factor-setup`, with controls | P1 | Spec 0.8.0-alpha.17 | Done (XIT-313 part 3) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.
 

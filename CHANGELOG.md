@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+### Two-factor setup with the server's own secret in the access cases (XIT-313)
+
+- Spec repinned to `0.8.0-alpha.17` (D155: request `factor.uri`; new required case
+  `access/two-factor-setup`).
+- Testing: a `totp` factor with `uri` names a value captured from `/setup/otpauthUri`; the
+  runner replaces every body value that is exactly `TOTP` with the RFC 6238 code of that
+  URI's secret (its `algorithm` and `digits`) at step `floor(time / 30) + offset`. The step
+  fails when the name was never captured from `/setup/otpauthUri` (no `vars` fallback), the
+  URI's `secret` differs from `/setup/secret` of the same answer or is not base32, it names a
+  `period` other than 30, an unknown `algorithm` or `digits` other than 6 and 8, or the body
+  holds no marker.
+- Two-factor: a pending setup now also ends at the actor's next sign-in in any session
+  (`TwoFactor::sign_in` and the challenge mark each sign-in; `confirm` answers `409` for a
+  setup issued before the latest one). Setups pending across an upgrade answer `409` once.
+- Demo: passes `access/two-factor-setup`; controls fail the case for a URI that was never
+  captured and for the code of a replaced setup.
+
 ### Upload caps, twin form and list values in the access case (XIT-312)
 
 - Spec repinned to `0.8.0-alpha.16` (D154: `access/upload-token` gains `photo.maxSize`, a twin
