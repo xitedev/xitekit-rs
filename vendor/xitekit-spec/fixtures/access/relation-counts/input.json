@@ -8,6 +8,23 @@
       "items": {
         "foreignKey": "team_id",
         "kind": "has_many",
+        "label": "name",
+        "scope": {
+          "bypass": "items.view_any",
+          "where": [
+            {
+              "actor": "id",
+              "column": "owner_id"
+            }
+          ]
+        },
+        "table": "items"
+      },
+      "lead": {
+        "foreignKey": "lead_item_id",
+        "kind": "belongs_to",
+        "label": "name",
+        "ownerKey": "id",
         "scope": {
           "bypass": "items.view_any",
           "where": [
@@ -47,6 +64,37 @@
         "name": "items_count",
         "relation": "items",
         "title": "Items",
+        "type": "relation"
+      },
+      {
+        "item": {
+          "page": "/items/{key}",
+          "see": "items.view"
+        },
+        "limit": 1,
+        "link": {
+          "blank": [
+            "status"
+          ],
+          "filter": "team",
+          "list": true,
+          "page": "/items",
+          "see": "items.view"
+        },
+        "many": true,
+        "name": "items_list",
+        "relation": "items",
+        "title": "Items list",
+        "type": "relation"
+      },
+      {
+        "item": {
+          "page": "/items/{key}",
+          "see": "items.view"
+        },
+        "name": "lead",
+        "relation": "lead",
+        "title": "Lead item",
         "type": "relation"
       }
     ],

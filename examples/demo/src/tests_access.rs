@@ -43,6 +43,14 @@ enum Adapter {
     Sound,
     /// Options, badges, the palette, table rows and relation counters ignore the case scope.
     NoScope,
+    /// D145: a single relation outside the scope sends a neutral cell instead of none.
+    RelationNeutralCell,
+    /// D145: related-table links ignore `link.list`.
+    RelationLinkScalar,
+    /// D145: related-table links ignore `link.blank`.
+    RelationLinkNoBlank,
+    /// D145: a many relation's `more` counts related rows outside the scope.
+    RelationMoreUnscoped,
     /// D144: a detail widget's reorder moves rows of any record, not only the page's.
     DetailRowsAnyRecord,
     /// D144: a detail widget's reorder takes the record from the URL without reaching it.

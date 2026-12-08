@@ -146,6 +146,10 @@ fn build(
             (Some("text"), None) => Column::text(name),
             (Some("badge"), _) => Column::badge(name),
             (Some("relation"), _) if column["count"] == true => Column::relation_count(name),
+            (Some("relation"), _) if column["many"] == true => {
+                Column::relation_many(name, many_limit(column))
+            }
+            (Some("relation"), _) => Column::relation(name),
             (Some("actions"), _) => Column::actions(name),
             (Some("drag_handle"), _) => Column::drag_handle(name),
             (other, _) => panic!("the adapter does not build `{other:?}` columns yet"),
@@ -807,26 +811,211 @@ async fn count_cell(
     .filter(col(foreign_key).eq(key))
     .count()
     .await?;
-    let link = &column["link"];
-    let see = link["see"].as_str();
-    let href = if see.is_none_or(|see| actor.can(see)) || adapter == Adapter::NoSee {
-        let page = LocalHref::new(link["page"].as_str().expect("link page"));
-        let filter = link["filter"].as_str().expect("link filter");
-        // The case declares no table for the related page, so this stands in for it. An
-        // application passes its real related table, built and authorized for the actor:
-        // that drops the link when the actor is not sent the filter.
-        Table::new("related")
-            .filter(Filter::number(filter))
-            .authorize(actor.abilities.as_slice())
-            .related_href(&page, filter, key)
-            .map_err(|error| laravel::Error::new(500, error))?
-    } else {
-        None
-    };
+    let href = related_link(column, actor, adapter, key)?;
     Ok(Cell::count(
         u32::try_from(count).expect("a small count"),
         href,
     ))
+}
+
+/// The related-table link of a counter or many relation for record `key` (D90 item 4, D145):
+/// `filter[x]=key` (`filter[x][]=key` for a list filter) plus a blank `filter[name]=` for each
+/// defaulted filter in `link.blank`, on every row, for actors with the link's `see`.
+fn related_link(
+    column: &Value,
+    actor: &CaseActor,
+    adapter: Adapter,
+    key: i64,
+) -> laravel::Result<Option<LocalHref>> {
+    let link = &column["link"];
+    if link.is_null() {
+        return Ok(None);
+    }
+    let see = link["see"].as_str();
+    if !(see.is_none_or(|see| actor.can(see)) || adapter == Adapter::NoSee) {
+        return Ok(None);
+    }
+    let page = LocalHref::new(link["page"].as_str().expect("link page"));
+    let filter = link["filter"].as_str().expect("link filter");
+    // The case declares no table for the related page, so this stands in for it. An
+    // application passes its real related table, built and authorized for the actor: that
+    // drops the link when the actor is not sent the filter, and adds its defaulted filters.
+    let scalar = adapter == Adapter::RelationLinkScalar;
+    let mut related = Table::new("related").filter(if link["list"] == true && !scalar {
+        Filter::async_select(filter, format!("/_xk/options/{filter}")).multiple()
+    } else {
+        Filter::number(filter)
+    });
+    for blank in link["blank"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|_| adapter != Adapter::RelationLinkNoBlank)
+    {
+        let name = blank.as_str().expect("a blank filter name");
+        related = related.filter(
+            Filter::select(name)
+                .option("any", "Any")
+                .default_value(xitekit_core::FilterValue::Scalar("any".into())),
+        );
+    }
+    related
+        .authorize(actor.abilities.as_slice())
+        .related_href(&page, filter, key)
+        .map_err(|error| laravel::Error::new(500, error))
+}
+
+/// The rows of relation `name` that `actor` may see, by key: the query, inside the related
+/// resource's own scope, and the related key column. For a `has_many` relation those of record
+/// `key` (the case DSL keys related rows by `id`), for a `belongs_to` the one whose `ownerKey`
+/// is `key`.
+fn relation_query(
+    case: &ResourceCase,
+    name: &str,
+    actor: &CaseActor,
+    adapter: Adapter,
+    key: i64,
+) -> (laravel::db::Builder, String) {
+    let relation = &case.resource.rest["relations"][name];
+    let related_scope: CaseScope =
+        serde_json::from_value(relation["scope"].clone()).expect("the relation scope");
+    let (column, related_key) = match relation["kind"].as_str() {
+        Some("has_many") => (
+            relation["foreignKey"]
+                .as_str()
+                .expect("relation foreignKey"),
+            "id".to_owned(),
+        ),
+        Some("belongs_to") => {
+            let owner = relation["ownerKey"].as_str().expect("relation ownerKey");
+            (owner, owner.to_owned())
+        }
+        other => panic!("the adapter does not read `{other:?}` relations"),
+    };
+    let query = scoped(
+        relation["table"].as_str().expect("relation table"),
+        &conditions(&related_scope, actor, adapter),
+    )
+    .filter(col(column).eq(key))
+    .order_by(col(related_key.as_str()).asc());
+    (query, related_key)
+}
+
+/// At most `limit` rows of [`relation_query`] as `(key, label)`; a row without a label gets
+/// an empty one.
+async fn relation_rows(
+    case: &ResourceCase,
+    name: &str,
+    actor: &CaseActor,
+    adapter: Adapter,
+    key: i64,
+    limit: u32,
+) -> laravel::Result<Vec<(i64, String)>> {
+    let label = case.resource.rest["relations"][name]["label"]
+        .as_str()
+        .expect("relation label");
+    let (query, related_key) = relation_query(case, name, actor, adapter, key);
+    query
+        .limit(u64::from(limit))
+        .into_query()
+        .select()
+        .await?
+        .iter()
+        .map(|row| {
+            Ok((
+                row.try_get::<i64>(related_key.as_str())?,
+                row.try_get::<Option<String>>(label)?.unwrap_or_default(),
+            ))
+        })
+        .collect()
+}
+
+/// The items a many relation lists (default 5).
+fn many_limit(column: &Value) -> u32 {
+    u32::try_from(column["limit"].as_u64().unwrap_or(5)).expect("a small limit")
+}
+
+/// The related record's page for actors with the column's `item.see` (D90 item 3).
+fn item_page(column: &Value, actor: &CaseActor, adapter: Adapter, id: i64) -> Option<LocalHref> {
+    let item = &column["item"];
+    let page = item["page"].as_str()?;
+    let may = item["see"].as_str().is_none_or(|see| actor.can(see)) || adapter == Adapter::NoSee;
+    may.then(|| LocalHref::new(page.replace("{key}", &id.to_string())))
+}
+
+/// A many relation of record `key` (D145): the first `limit` related rows inside the relation's
+/// scope by key, the rest counted in `more`, linked to the related table.
+async fn many_cell(
+    case: &ResourceCase,
+    column: &Value,
+    actor: &CaseActor,
+    adapter: Adapter,
+    key: i64,
+) -> laravel::Result<Cell> {
+    let name = column["relation"].as_str().expect("relation name");
+    // One page of parents reads this per row; an application loads it per page (D120).
+    let limit = many_limit(column);
+    let rows = relation_rows(case, name, actor, adapter, key, limit).await?;
+    let (query, _) = relation_query(case, name, actor, adapter, key);
+    let total = if adapter == Adapter::RelationMoreUnscoped {
+        let relation = &case.resource.rest["relations"][name];
+        db::table(relation["table"].as_str().expect("relation table"))
+            .filter(col(relation["foreignKey"].as_str().expect("foreignKey")).eq(key))
+            .count()
+            .await?
+    } else {
+        query.count().await?
+    };
+    let items = rows.iter().map(|(id, label)| {
+        let item = xitekit_core::CellItem::new(label.clone()).id(*id);
+        match item_page(column, actor, adapter, *id) {
+            Some(page) => item.href(page),
+            None => item,
+        }
+    });
+    let shown = u64::try_from(rows.len()).expect("a small count");
+    let more = u32::try_from(total.saturating_sub(shown)).expect("a small count");
+    Ok(Cell::items(
+        items,
+        more,
+        related_link(column, actor, adapter, key)?,
+    ))
+}
+
+/// A single relation (D145): `{id, v: label, href?}` when the related record is inside the
+/// actor's scope; `None` (no cell at all) when it is outside or there is none, alike.
+async fn single_cell(
+    case: &ResourceCase,
+    column: &Value,
+    actor: &CaseActor,
+    adapter: Adapter,
+    row: &Map<String, Value>,
+) -> laravel::Result<Option<Cell>> {
+    let name = column["relation"].as_str().expect("relation name");
+    let relation = &case.resource.rest["relations"][name];
+    assert_eq!(
+        relation["kind"], "belongs_to",
+        "a single relation reads a belongs_to relation"
+    );
+    let foreign_key = relation["foreignKey"]
+        .as_str()
+        .expect("relation foreignKey");
+    // No integer key (null or other) is no related record: the same absent cell.
+    let Some(related) = row.get(foreign_key).and_then(Value::as_i64) else {
+        return Ok(None);
+    };
+    let neutral = (adapter == Adapter::RelationNeutralCell)
+        .then(|| Cell::relation_outside_scope("Not available"));
+    let Some((id, label)) = relation_rows(case, name, actor, adapter, related, 1)
+        .await?
+        .into_iter()
+        .next()
+    else {
+        return Ok(neutral);
+    };
+    let mut cell = Cell::relation(label, item_page(column, actor, adapter, id));
+    cell.id = Some(xitekit_core::Key::from(id));
+    Ok(Some(cell))
 }
 
 async fn cells(
@@ -848,6 +1037,13 @@ async fn cells(
             mask.cell(&stored)
         } else if column["count"] == true {
             count_cell(case, column, actor, adapter, key).await?
+        } else if column["type"] == "relation" && column["many"] == true {
+            many_cell(case, column, actor, adapter, key).await?
+        } else if column["type"] == "relation" {
+            match single_cell(case, column, actor, adapter, row).await? {
+                Some(cell) => cell,
+                None => continue,
+            }
         } else if stored.is_null() {
             Cell::null()
         } else {
@@ -1533,6 +1729,30 @@ async fn relation_counts_d90() {
 #[should_panic(expected = "readonly: teams: body")]
 async fn a_counter_link_without_see_fails_the_case() {
     run_resource_case(&Adapter::NoSee, case("relation-counts")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "\"lead\":{\"v\":\"Not available\"}")]
+async fn a_neutral_cell_for_a_hidden_relation_fails_the_case() {
+    run_resource_case(&Adapter::RelationNeutralCell, case("relation-counts")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "\"href\":\"/items?filter%5Bteam%5D=10&filter%5Bstatus%5D=\"")]
+async fn a_related_link_without_its_list_form_fails_the_case() {
+    run_resource_case(&Adapter::RelationLinkScalar, case("relation-counts")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "\"href\":\"/items?filter%5Bteam%5D%5B%5D=10\"")]
+async fn a_related_link_without_its_blank_filters_fails_the_case() {
+    run_resource_case(&Adapter::RelationLinkNoBlank, case("relation-counts")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "\"more\":4")]
+async fn more_counted_outside_the_related_scope_fails_the_case() {
+    run_resource_case(&Adapter::RelationMoreUnscoped, case("relation-counts")).await;
 }
 
 #[laravel::test]

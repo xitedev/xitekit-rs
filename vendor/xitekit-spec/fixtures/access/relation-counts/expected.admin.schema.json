@@ -24,6 +24,18 @@
       "name": "items_count",
       "title": "Items",
       "type": "relation"
+    },
+    {
+      "limit": 1,
+      "many": true,
+      "name": "items_list",
+      "title": "Items list",
+      "type": "relation"
+    },
+    {
+      "name": "lead",
+      "title": "Lead item",
+      "type": "relation"
     }
   ],
   "endpoint": "/_xk/table/teams",

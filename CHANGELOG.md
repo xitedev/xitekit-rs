@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### Relation lists and single relations in the access cases (XIT-312)
+
+- Spec repinned to `0.8.0-alpha.7` (D145: `access/relation-counts` grows a many relation and
+  a single relation).
+- Demo: a many relation lists the first `limit` related rows inside the relation's scope by
+  key (`CellItem` with `id`, and `href` for actors with `item.see`), counts the rest in
+  `more`, and links the related table in list form (`filter[x][]=`) with each defaulted
+  filter sent blank, on every row. A single relation is `{id, v, href?}` only when the
+  related record is inside the actor's scope, and no cell at all otherwise. Controls fail
+  the case for a neutral cell on a hidden relation and a link without its list form.
+- Docs: `Cell::relation` and `Cell::relation_outside_scope` say to send no cell for a related
+  record outside the scope (D145). Behaviour to adopt.
+
 ### Detail widget reorder access case (XIT-312)
 
 - Spec repinned to `0.8.0-alpha.6` (D144: the required case `access/detail-widget-reorder`).

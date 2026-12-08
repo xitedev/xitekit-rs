@@ -10,10 +10,50 @@
     "6a.1",
     "8.1"
   ],
-  "description": "Relation counters (D90). The teams table is not scoped, but its items counter counts only the items inside the actor's scope of the related resource (items owned by the actor, a column other than the foreign key): the admin's bypass counts every item (3, 2, 1), the manager counts 1, 1, 0 and readonly 1, 0, 0, so a count never reveals items the actor cannot see, and team 10 shows a partial count rather than all or nothing. Every row links to the items page filtered by the team for actors who may open that page (items.view), also where the count is 0, so whether the link is sent never depends on related rows existing (D90 item 4); readonly lacks items.view and gets no link.",
+  "description": "Relation counters, lists and single relations (D90, D145). The teams table is not scoped, but its relation columns read only items inside the actor's scope of the related resource (items owned by the actor, a column other than the foreign key). The counter counts admin 5, 2, 1, 0, manager 2, 1, 0, 0 and readonly 2, 0, 0, 0, so a count never reveals items the actor cannot see, and team 10 is a partial count rather than all or nothing. The many relation lists the first item by key inside the scope and counts the rest of the scope in \"+N\". Counter and list link to the items page filtered by the team (the list one in the list form, with the blank form of the defaulted status filter) for actors who may open that page (items.view), also where nothing is counted, including team 40 with no items at all, so whether a link is sent never depends on related rows existing (D90 item 4); readonly lacks items.view and gets no links. The single relation (each team's lead item) is {id, v, href} when the lead is inside the actor's scope (without href for readonly) and absent when it is outside the scope or there is none (team 40), so a hidden lead and no lead answer alike. Every item label and item page outside an actor's scope is a declared leak.",
   "id": "access/relation-counts",
   "kind": "scenario",
+  "leaks": [
+    {
+      "actors": [
+        "manager"
+      ],
+      "reason": "related rows and records outside the scope never reach the client: labels and record links (D90, D145)",
+      "values": [
+        "/items/2",
+        "/items/4",
+        "/items/5",
+        "/items/6",
+        "/items/8",
+        "Beta Gadget",
+        "Delta Part",
+        "Epsilon Kit",
+        "Theta Lamp",
+        "Zeta Set"
+      ]
+    },
+    {
+      "actors": [
+        "readonly"
+      ],
+      "reason": "related rows and records outside the scope never reach the client: labels and record links (D90, D145)",
+      "values": [
+        "/items/1",
+        "/items/2",
+        "/items/3",
+        "/items/4",
+        "/items/6",
+        "/items/7",
+        "Alpha Widget",
+        "Beta Gadget",
+        "Delta Part",
+        "Eta Board",
+        "Gamma Tool",
+        "Zeta Set"
+      ]
+    }
+  ],
   "since": "1.0.0",
   "subject": "table",
-  "title": "Relation counters count only related rows inside the actor's scope, and their links never depend on rows existing"
+  "title": "Relation counters, lists and single relations show only related rows inside the actor's scope, and their links never depend on rows existing"
 }
