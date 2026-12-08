@@ -134,6 +134,11 @@ impl<'a> MediaField<'a> {
 
     /// Signed temporary URLs that expire after `ttl` (use [`TEMPORARY_URL_TTL`]), for a
     /// collection on a private disk.
+    ///
+    /// These URLs bind no login session, so they do not meet D134 item 5 or D143 item 1 for
+    /// media an actor must be allowed to see: put [`SignedMedia`](crate::SignedMedia) URLs in
+    /// the payload instead, and stream or redirect with [`MediaRedirect`](crate::MediaRedirect)
+    /// on the media route.
     #[must_use]
     pub fn temporary_urls(mut self, ttl: Duration) -> Self {
         self.temporary = Some(ttl);

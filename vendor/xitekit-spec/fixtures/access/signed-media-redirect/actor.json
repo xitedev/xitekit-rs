@@ -1,0 +1,35 @@
+{
+  "manager": {
+    "abilities": [
+      "items.view",
+      "items.update",
+      "items.media.view",
+      "items.media.update"
+    ],
+    "attributes": {
+      "team_id": 10
+    },
+    "email": "manager@example.com",
+    "id": 2,
+    "locale": "en",
+    "name": "Manager User",
+    "roles": [
+      "manager"
+    ]
+  },
+  "readonly": {
+    "abilities": [
+      "items.view"
+    ],
+    "attributes": {
+      "team_id": 10
+    },
+    "email": "readonly@example.com",
+    "id": 3,
+    "locale": "en",
+    "name": "Readonly User",
+    "roles": [
+      "viewer"
+    ]
+  }
+}

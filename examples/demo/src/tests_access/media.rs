@@ -5,10 +5,10 @@
 //! synthetic file of its `kind`; an application reads the bytes from its media disk.
 
 use laravel::db::{self, col};
-use laravel::http::{Request, Response};
+use laravel::http::{IntoResponse, Request, Response};
 use serde_json::Value;
-use xitekit_laravel_rust::SignedMedia;
 use xitekit_laravel_rust::testing::cases::{ResourceCase, synthetic_file};
+use xitekit_laravel_rust::{MediaRedirect, SignedMedia, TemporaryOverrides};
 
 use super::{Adapter, actor, scope_conditions, scoped};
 
@@ -30,19 +30,37 @@ pub(super) async fn show(
     segment: &str,
 ) -> laravel::Result<Response> {
     let spec = spec(case);
+    let redirect = spec["signed"].get("redirect");
+    let refused = || {
+        if adapter == Adapter::RedirectRefusals
+            && let Some(redirect) = redirect
+        {
+            let mut answer = laravel::http::StatusCode::FOUND.into_response();
+            let origin = redirect["origin"].as_str().expect("a storage origin");
+            answer.headers_mut().insert(
+                laravel::http::header::LOCATION,
+                laravel::http::header::HeaderValue::from_str(origin).expect("an origin"),
+            );
+            return answer;
+        }
+        xitekit_laravel_rust::media_not_found()
+    };
     let Ok(actor) = actor(request, case) else {
-        return Ok(xitekit_laravel_rust::media_not_found());
+        return Ok(refused());
     };
     // D134: a signed URL verifies first, then the scope and ability re-check as below.
     let signed = spec["signed"]["ttlMinutes"].as_u64();
+    let mut verified = None;
     if let Some(minutes) = signed
         && adapter != Adapter::SignedUnchecked
-        && !signer(adapter, minutes).verify(request, &actor.name_in_case)
     {
-        if adapter == Adapter::SignedJsonRefusal {
-            return Err(xitekit_laravel_rust::not_found());
+        verified = signer(adapter, minutes).verified(request, &actor.name_in_case);
+        if verified.is_none() {
+            if adapter == Adapter::SignedJsonRefusal {
+                return Err(xitekit_laravel_rust::not_found());
+            }
+            return Ok(refused());
         }
-        return Ok(xitekit_laravel_rust::media_not_found());
     }
     let see = adapter == Adapter::MediaNoSee
         || spec["see"]
@@ -78,13 +96,53 @@ pub(super) async fn show(
         if adapter == Adapter::MediaJsonRefusal && row.is_none() {
             return Err(xitekit_laravel_rust::not_found());
         }
-        return Ok(xitekit_laravel_rust::media_not_found());
+        return Ok(refused());
     };
     let (name, mime, kind): (String, String, String) = (
         row.try_get("name")?,
         row.try_get("mime")?,
         row.try_get("kind")?,
     );
+    // D143: a `GET` goes to the storage's temporary URL of this very file; `HEAD` streams.
+    if let (Some(redirect), Some(verified)) = (redirect, &verified) {
+        let seconds = redirect["maxSeconds"]
+            .as_u64()
+            .expect("redirect `maxSeconds`");
+        let answer = MediaRedirect::seconds(u32::try_from(seconds).unwrap_or(u32::MAX))
+            .answer(
+                request,
+                verified,
+                &mime,
+                &name,
+                async |expires, overrides| {
+                    Ok(storage_url(
+                        adapter, redirect, table, id, &name, expires, overrides, request,
+                    ))
+                },
+            )
+            .await;
+        // After the access decision every failure is the same refusal (D143 item 6).
+        let Ok(answer) = answer else {
+            return Ok(xitekit_laravel_rust::media_not_found());
+        };
+        if let Some(mut answer) = answer {
+            let headers = answer.headers_mut();
+            if adapter == Adapter::RedirectCacheable {
+                headers.remove(laravel::http::header::CACHE_CONTROL);
+            }
+            if adapter == Adapter::RedirectForwardsGrant
+                && let Some(query) = request.uri().query()
+                && let Some(location) = headers.get(laravel::http::header::LOCATION)
+            {
+                let forwarded = format!("{}&{query}", location.to_str().unwrap_or_default());
+                headers.insert(
+                    laravel::http::header::LOCATION,
+                    laravel::http::header::HeaderValue::from_str(&forwarded).expect("a URL"),
+                );
+            }
+            return Ok(answer);
+        }
+    }
     // The case's stored bytes; an application reads its disk here, and a file missing there
     // is `Ok(media_not_found())` too, never a `500`.
     let bytes = synthetic_file(&kind, None);
@@ -99,6 +157,75 @@ pub(super) async fn show(
             .remove(laravel::http::header::CONTENT_DISPOSITION);
     }
     Ok(answer)
+}
+
+/// The temporary URL of the case's fake storage on `redirect.origin` for media `id` of `table`:
+/// `<origin>/<table>/<id>/<name>` with the expiry and the signed overrides in its query. An
+/// application asks its object store for a presigned `GET` of the file's path here, with the
+/// same overrides (on S3 `response-content-disposition`, `response-content-type`,
+/// `response-cache-control`).
+#[allow(clippy::too_many_arguments)]
+fn storage_url(
+    adapter: Adapter,
+    redirect: &Value,
+    table: &str,
+    id: i64,
+    name: &str,
+    expires: i64,
+    overrides: TemporaryOverrides,
+    request: &Request,
+) -> String {
+    let text = |key: &str| redirect[key].as_str().expect("a redirect parameter");
+    let expires = if adapter == Adapter::RedirectLongLife {
+        laravel::now().timestamp().as_second() + 60
+    } else {
+        expires
+    };
+    let id = if adapter == Adapter::RedirectOtherFile {
+        id + 1
+    } else {
+        id
+    };
+    let mut url = format!(
+        "{}/{table}/{id}/{}?{}={expires}",
+        text("origin"),
+        encoded(name),
+        encoded(text("expiresParam")),
+    );
+    if let Some(disposition) = overrides
+        .content_disposition
+        .filter(|_| adapter != Adapter::RedirectNoDisposition)
+    {
+        url.push_str(&format!(
+            "&{}={}",
+            encoded(text("dispositionParam")),
+            encoded(&disposition)
+        ));
+    }
+    url.push_str(&format!(
+        "&response-content-type={}&response-cache-control={}&signature=fake",
+        encoded(&overrides.content_type),
+        encoded(overrides.cache_control)
+    ));
+    if adapter == Adapter::RedirectGrantToStorage
+        && let Some(query) = request.uri().query()
+    {
+        url.push('&');
+        url.push_str(query);
+    }
+    url
+}
+
+/// `text` percent-encoded but for RFC 3986 unreserved characters.
+fn encoded(text: &str) -> String {
+    text.bytes()
+        .map(|byte| match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                char::from(byte).to_string()
+            }
+            _ => format!("%{byte:02X}"),
+        })
+        .collect()
 }
 
 /// The signer of a case with `media.signed {ttlMinutes}`: the server's own, configured only in
@@ -167,6 +294,65 @@ async fn head_requests_follow_the_same_checks() {
     assert!(served.text().is_empty());
     head("/media/2").await.assert_status(404);
     head("/media/01").await.assert_status(404);
+}
+
+#[laravel::test]
+async fn signed_media_redirect_d143() {
+    run_resource_case(&Adapter::Sound, case("signed-media-redirect")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: signed-late: Location expires")]
+async fn a_redirect_outliving_the_signed_url_fails_the_case() {
+    run_resource_case(&Adapter::RedirectLongLife, case("signed-media-redirect")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: signed-svg: Location response-content-disposition")]
+async fn a_redirect_without_the_attachment_override_fails_the_case() {
+    run_resource_case(
+        &Adapter::RedirectNoDisposition,
+        case("signed-media-redirect"),
+    )
+    .await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: signed-png: status 404, expected 302")]
+async fn a_storage_url_carrying_the_grant_is_refused() {
+    run_resource_case(
+        &Adapter::RedirectGrantToStorage,
+        case("signed-media-redirect"),
+    )
+    .await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: signed-png: Location repeats")]
+async fn a_redirect_forwarding_the_grant_fails_the_case() {
+    run_resource_case(
+        &Adapter::RedirectForwardsGrant,
+        case("signed-media-redirect"),
+    )
+    .await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: signed-png: Location path \"/item_media/2/photo.png\"")]
+async fn a_redirect_to_another_file_fails_the_case() {
+    run_resource_case(&Adapter::RedirectOtherFile, case("signed-media-redirect")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: signed-png: header Cache-Control")]
+async fn a_cacheable_redirect_fails_the_case() {
+    run_resource_case(&Adapter::RedirectCacheable, case("signed-media-redirect")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: signed-values: status 302, expected 404")]
+async fn a_redirected_refusal_fails_the_case() {
+    run_resource_case(&Adapter::RedirectRefusals, case("signed-media-redirect")).await;
 }
 
 #[laravel::test]

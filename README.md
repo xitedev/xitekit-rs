@@ -8,8 +8,8 @@ crates.io release needs). Security reports: [`SECURITY.md`](SECURITY.md);
 contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md). Coding agents: [`AGENTS.md`](AGENTS.md) and
 [`docs/agents/building-apps.md`](docs/agents/building-apps.md).
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.8.0-alpha.4`, pinned in
-  [`spec.lock`](spec.lock) to commit `690be70` on the spec's `main` (decisions D35–D142).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.8.0-alpha.5`, pinned in
+  [`spec.lock`](spec.lock) to commit `88b6fa4` on the spec's `main` (decisions D35–D143).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -28,7 +28,7 @@ case.
 
 | xitekit-rs | Spec | Conforms to |
 |------------|------|-------------|
-| unreleased (`main`) | `0.8.0-alpha.4` | every required case of the pinned pre-release (all `since: "1.0.0"`) |
+| unreleased (`main`) | `0.8.0-alpha.5` | every required case of the pinned pre-release (all `since: "1.0.0"`) |
 
 The spec has no 1.x release yet (D118). From spec 1.0.0 this table lists each xitekit-rs
 version against the spec 1.x minor it conforms to: a version conforms to 1.N when the demo
@@ -2130,6 +2130,19 @@ and money amounts allow longer strings (up to 40 characters), so a longer one, s
   `Ok(media_not_found())` for every refusal. Never log the query of a media request (access
   logs, traces, error reports). An edge host (CDN) that cannot read the session is the
   application's to make conform (D134 item 5).
+- Media library redirect (D143): payloads always carry the D134 URL. After `verified`
+  (the signed URL checked) and the scope and ability re-check, the route streams the file
+  through the media library (the default) or, for `GET`, answers
+  `MediaRedirect::seconds(60).answer(&request, &verified, mime, name, issue)`: a `302` with no
+  body, `no-store` and `no-referrer` to the temporary URL `issue` gets from the storage's
+  presigned `GET` of that file, signing the `TemporaryOverrides` (type, `no-store`, and
+  `attachment` for everything but raster images). The lifetime is the shorter of 60 seconds
+  and what the signed URL has left (a second less); the URL must be `https`, on another host,
+  without the grant. Keep the storage on another registrable domain with private objects, no
+  app cookies, no CORS reads and no cache unless keyed on the full URL after verifying the signature;
+  list it in the CSP's `img-src` and `media-src` only; never log the `Location`. Refusals,
+  and every failure of `answer`, stay `media_not_found()`. `HEAD` and the signed URL's last
+  second still stream, so keep the stream path working.
 - A `file` or `media_gallery` field gets no initial value from `Form::field` (D69 item 7): the
   client then keeps its `existing` media. Set `.value(..)` only to list the media to keep.
 - Uploads (D69, D128): `Uploads` receives, resolves and consumes them. `receive(&request,

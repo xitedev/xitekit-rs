@@ -89,7 +89,9 @@ Walk the whole diff from `origin/main` through this list.
     out of CORS, `static_paths` and ETag layers.
 20. Signed media (D134): `SignedMedia` URLs issued only to actors who may see the media, in
     `SignedMedia::answer` answers; `verify` before scope and ability; same host for issue and
-    serve; the query never logged.
+    serve; the query never logged. Redirect mode (D143): `MediaRedirect` only after
+    `verified` and the scope and ability checks, the storage URL never in a payload or a
+    log, the storage on another site with private objects, refusals never redirected.
 21. Child forms (D131): a `create` ref only for an actor who may write the field and holds
     the child form's ability; the child call checks that ability before `resolve_parent`;
     refusals are `refuse_parent_load()` / `refuse_parent_save(..)`; the header never logged.

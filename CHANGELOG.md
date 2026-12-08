@@ -2,6 +2,29 @@
 
 ## [Unreleased]
 
+### Signed media through a media library redirect (XIT-311)
+
+- Spec repinned to `0.8.0-alpha.5` (D143: signed media streamed through the media library or
+  redirected to its temporary URL; the required case `access/signed-media-redirect`).
+- New: `MediaRedirect::seconds(n).answer(&request, &verified, mime, name, issue)`, the
+  `302` of D143 item 3 to the temporary URL `issue` gets from the storage, with the
+  `TemporaryOverrides` it must sign. The expiry is clamped to 60 seconds from now and to a
+  second before the signed URL's; the answer has no body, `no-store` and `no-referrer`; a
+  URL that is not `https`, is on the app's host, carries userinfo or a fragment, or repeats
+  a value of the request's query (raw or decoded) is an error, as is a failed `issue`
+  (with a fixed message). `None` for any method but `GET`: stream.
+- New: `SignedMedia::verified`, a `VerifiedMedia` proof (with its expiry) that only a
+  verified signed URL gives; `verify` is unchanged.
+- Runner: the expected step key `temporaryLocation` (origin, path, expiry window,
+  disposition override, no request query value, canonical expiry, names as sent) and an
+  empty `302` body; `check_step` reads the step's case time.
+- Demo: passes `access/signed-media-redirect` with a fake storage on the case's origin.
+  Controls fail the case for a redirect outliving the signed URL, a dropped attachment
+  override, a redirected refusal, a forwarded grant, another file and a cacheable `302`; a
+  storage URL carrying the grant is refused by `MediaRedirect`.
+- Docs: `spatie::media::MediaField::temporary_urls` puts storage URLs in payloads, which
+  D134 item 5 and D143 item 1 forbid for private media; prefer D134 URLs and `MediaRedirect`.
+
 ### Nested form access case (XIT-302)
 
 - Spec repinned to `0.8.0-alpha.4` (D142: the required case `access/form-nested-scope`).
