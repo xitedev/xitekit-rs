@@ -57,6 +57,12 @@ enum Adapter {
     GeneratorUniqueUnscoped,
     /// D146: the uniqueness suffix counts the edited record's own value.
     GeneratorUniqueSelf,
+    /// D147: an owner-scoped form re-checks its owner on the load only, the ability elsewhere.
+    OwnerLoadOnly,
+    /// D147: an owner-scoped save stores the owner sent in its values.
+    OwnerFromValues,
+    /// D147: an owner id in a non-canonical form (`010`) names the owner.
+    OwnerAnyForm,
     /// D144: a detail widget's reorder moves rows of any record, not only the page's.
     DetailRowsAnyRecord,
     /// D144: a detail widget's reorder takes the record from the URL without reaching it.
@@ -1553,6 +1559,93 @@ impl ResourceCaseBackend for Adapter {
                                 let case = Arc::clone(&forms);
                                 async move {
                                     dashboard::owner_form(adapter, &case, &request, &form, &owner)
+                                        .await
+                                }
+                            },
+                        );
+                        let calls = Arc::clone(&case);
+                        route.get(
+                            "/_xk/form/{form}/{owner}/options/{field}",
+                            move |Params((form, owner, field)): Params<(String, String, String)>,
+                                  request: Request| {
+                                let case = Arc::clone(&calls);
+                                async move {
+                                    dashboard::owner_options(
+                                        adapter,
+                                        &case,
+                                        &request,
+                                        (&form, &owner, &field),
+                                    )
+                                    .await
+                                }
+                            },
+                        );
+                        let calls = Arc::clone(&case);
+                        route.post(
+                            "/_xk/form/{form}/{owner}/resolve",
+                            move |Params((form, owner)): Params<(String, String)>,
+                                  request: Request| {
+                                let case = Arc::clone(&calls);
+                                async move {
+                                    dashboard::owner_resolve(adapter, &case, request, (&form, &owner))
+                                        .await
+                                }
+                            },
+                        );
+                        let calls = Arc::clone(&case);
+                        route.post(
+                            "/_xk/form/{form}/{owner}/validate",
+                            move |Params((form, owner)): Params<(String, String)>,
+                                  request: Request| {
+                                let case = Arc::clone(&calls);
+                                async move {
+                                    dashboard::owner_validate(adapter, &case, request, (&form, &owner))
+                                        .await
+                                }
+                            },
+                        );
+                        let calls = Arc::clone(&case);
+                        route.post(
+                            "/_xk/form/{form}/{owner}/generate/{field}",
+                            move |Params((form, owner, field)): Params<(String, String, String)>,
+                                  request: Request| {
+                                let case = Arc::clone(&calls);
+                                async move {
+                                    dashboard::owner_generate(
+                                        adapter,
+                                        &case,
+                                        request,
+                                        (&form, &owner, &field),
+                                    )
+                                    .await
+                                }
+                            },
+                        );
+                        let calls = Arc::clone(&case);
+                        route.post(
+                            "/_xk/form/{form}/{owner}/upload/{field}",
+                            move |Params((form, owner, field)): Params<(String, String, String)>,
+                                  request: Request| {
+                                let case = Arc::clone(&calls);
+                                async move {
+                                    dashboard::owner_upload(
+                                        adapter,
+                                        &case,
+                                        request,
+                                        (&form, &owner, &field),
+                                    )
+                                    .await
+                                }
+                            },
+                        );
+                        let calls = Arc::clone(&case);
+                        route.post(
+                            "/_xk/form/{form}/{owner}",
+                            move |Params((form, owner)): Params<(String, String)>,
+                                  request: Request| {
+                                let case = Arc::clone(&calls);
+                                async move {
+                                    dashboard::owner_save(adapter, &case, request, (&form, &owner))
                                         .await
                                 }
                             },

@@ -6,21 +6,23 @@
 
 use std::time::Duration;
 
-use laravel::db::col;
+use laravel::db::{self, Values, col};
 use laravel::http::{IntoResponse, Json, Request, Response};
 
 use laravel::testing::MakesHttpRequests;
-use serde_json::Value;
+use serde_json::{Map, Value};
 use xitekit_core::{
-    ChartData, ChartKind, ChartWidgetResponse, Column, Command, Currency, Dashboard, Decimal, Form,
-    FormRef, Money, Page, Row, StatContent, Table, TableData, TableWidgetResponse, TextFormat,
-    Widget,
+    ChartData, ChartKind, ChartWidgetResponse, Column, Command, Currency, Dashboard, Decimal,
+    FieldType, Form, FormRef, Money, NoRecords, OptionsResponse, Page, ResolveResponse, Row,
+    SaveResponse, SaveStatus, SelectOption, StatContent, Table, TableData, TableWidgetResponse,
+    TextFormat, ValidationError, Widget,
 };
 use xitekit_laravel_rust::testing::cases::{
     CaseActor, ResourceCase, ResourceCaseBackend, run_resource_case,
 };
 
-use super::{Adapter, actor, case, scope_conditions, scoped};
+use super::form::{column_value, is_upload, uploads};
+use super::{Adapter, actor, case, rule_errors, scope_conditions, scoped, sent_shape_error, slug};
 
 fn no_store(mut response: Response) -> Response {
     response.headers_mut().insert(
@@ -496,9 +498,8 @@ pub(super) async fn move_rows<R>(
     Ok(())
 }
 
-/// `GET /_xk/form/{form}/{owner}`: the owner-scoped modal form of a page command (D95, D100).
-/// An owner the actor cannot reach is `404` (also an unknown one) before the command's `see`
-/// (`403`); then the form, its endpoint naming that owner.
+/// `GET /_xk/form/{form}/{owner}`: the owner-scoped modal form of a page command (D95, D100),
+/// its endpoint naming that owner.
 pub(super) async fn owner_form(
     adapter: Adapter,
     case: &ResourceCase,
@@ -507,6 +508,21 @@ pub(super) async fn owner_form(
     owner: &str,
 ) -> laravel::Result<Response> {
     let actor = actor(request, case)?;
+    let (button, owner) = owner_button(adapter, case, actor, form, owner)?;
+    Ok(no_store(Json(owner_built(button, owner)).into_response()))
+}
+
+/// The owner-scoped button of `form` and the owner `owner` names, checked the same way on every
+/// call of the form (D95 item 5, D147): an unknown owner, a non-canonical id (`010`, `1e1`) or
+/// one the actor cannot reach is a bare `404`, before the command's `see` (`403`). The owner
+/// comes from the path only, never from values or the query.
+fn owner_button<'c>(
+    adapter: Adapter,
+    case: &'c ResourceCase,
+    actor: &CaseActor,
+    form: &str,
+    owner: &str,
+) -> laravel::Result<(&'c Value, i64)> {
     let Some(button) = spec(case)["buttons"]
         .as_array()
         .into_iter()
@@ -524,7 +540,7 @@ pub(super) async fn owner_form(
     let known = owner
         .parse::<i64>()
         .ok()
-        .filter(|id| id.to_string() == owner)
+        .filter(|id| id.to_string() == owner || adapter == Adapter::OwnerAnyForm)
         .filter(|id| {
             declared["ids"]
                 .as_array()
@@ -543,6 +559,38 @@ pub(super) async fn owner_form(
     if !may {
         return Err(laravel::abort_with(403, "Forbidden"));
     }
+    Ok((button, owner))
+}
+
+/// The owner check of a call other than the load: skipped by [`Adapter::OwnerLoadOnly`], which
+/// re-checks only the ability there.
+fn owner_call<'c>(
+    adapter: Adapter,
+    case: &'c ResourceCase,
+    actor: &CaseActor,
+    form: &str,
+    owner: &str,
+) -> laravel::Result<(&'c Value, i64)> {
+    if adapter != Adapter::OwnerLoadOnly {
+        return owner_button(adapter, case, actor, form, owner);
+    }
+    let button = spec(case)["buttons"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|button| button["form"]["id"] == form && button.get("owner").is_some())
+        .ok_or_else(xitekit_laravel_rust::not_found)?;
+    if !can(actor, button["see"].as_str()) {
+        return Err(laravel::abort_with(403, "Forbidden"));
+    }
+    let owner = owner
+        .parse()
+        .map_err(|_| xitekit_laravel_rust::not_found())?;
+    Ok((button, owner))
+}
+
+/// The button's form for `owner`: the case form, its endpoint naming the owner.
+fn owner_built(button: &Value, owner: i64) -> Form {
     let mut form: Form = serde_json::from_value(button["form"].clone()).expect("the case form");
     let base = form
         .endpoint
@@ -550,7 +598,178 @@ pub(super) async fn owner_form(
         .map(|(base, _)| base.to_owned())
         .expect("an owner endpoint");
     form.endpoint = format!("{base}/{owner}");
-    Ok(no_store(Json(form).into_response()))
+    form
+}
+
+/// `GET {base}/{owner}/options/{field}` (D147): an `async_select` of the form, no options here.
+pub(super) async fn owner_options(
+    adapter: Adapter,
+    case: &ResourceCase,
+    request: &Request,
+    (form, owner, field): (&str, &str, &str),
+) -> laravel::Result<Response> {
+    let actor = actor(request, case)?;
+    let (button, owner) = owner_call(adapter, case, actor, form, owner)?;
+    let built = owner_built(button, owner);
+    if !built
+        .fields
+        .iter()
+        .any(|candidate| candidate.name == field && candidate.field_type == FieldType::AsyncSelect)
+    {
+        return Err(xitekit_laravel_rust::not_found());
+    }
+    Ok(no_store(
+        Json(OptionsResponse::last(Vec::<SelectOption>::new())).into_response(),
+    ))
+}
+
+/// `POST {base}/{owner}/resolve` (D147): no field of this form depends on another.
+pub(super) async fn owner_resolve(
+    adapter: Adapter,
+    case: &ResourceCase,
+    mut request: Request,
+    (form, owner): (&str, &str),
+) -> laravel::Result<Response> {
+    let actor = actor(&request, case)?;
+    owner_call(adapter, case, actor, form, owner)?;
+    xitekit_laravel_rust::resolve_create_request(&mut request).await?;
+    Ok(no_store(Json(ResolveResponse::empty()).into_response()))
+}
+
+/// `POST {base}/{owner}/validate` (D147): the field's rules, after the owner and the ability.
+pub(super) async fn owner_validate(
+    adapter: Adapter,
+    case: &ResourceCase,
+    mut request: Request,
+    (form, owner): (&str, &str),
+) -> laravel::Result<Response> {
+    let actor = actor(&request, case)?;
+    let (button, owner) = owner_call(adapter, case, actor, form, owner)?;
+    let built = owner_built(button, owner);
+    let live = xitekit_laravel_rust::validate_create_request(&mut request).await?;
+    let Some(field) = live.target(&built) else {
+        return xitekit_laravel_rust::validate_answer(&live.field, &ValidationError::new());
+    };
+    let values = live.values_for_rules(&built, &Map::new());
+    xitekit_laravel_rust::validate_answer(&field.name, &rule_errors(field, &values))
+}
+
+/// `POST {base}/{owner}/generate/{field}` (D147): a slug of the email.
+pub(super) async fn owner_generate(
+    adapter: Adapter,
+    case: &ResourceCase,
+    mut request: Request,
+    (form, owner, name): (&str, &str, &str),
+) -> laravel::Result<Response> {
+    let actor = actor(&request, case)?;
+    let (button, owner) = owner_call(adapter, case, actor, form, owner)?;
+    let built = owner_built(button, owner);
+    let generation = xitekit_laravel_rust::generate_request(&mut request, &NoRecords).await?;
+    let field = generation
+        .request()
+        .target(&built, name)
+        .ok_or_else(xitekit_laravel_rust::not_found)?;
+    let values = generation
+        .request()
+        .values_for_generator(&built, &Map::new());
+    match generation.request().input(&built, &values, "email") {
+        Ok(email) => xitekit_laravel_rust::generate_answer(field, slug(email)),
+        Err(errors) => xitekit_laravel_rust::generate_invalid("email", &errors),
+    }
+}
+
+/// `POST {base}/{owner}/upload/{field}` (D147): `Uploads::receive` after the owner and the
+/// ability.
+pub(super) async fn owner_upload(
+    adapter: Adapter,
+    case: &ResourceCase,
+    request: Request,
+    (form, owner, name): (&str, &str, &str),
+) -> laravel::Result<Response> {
+    let actor = actor(&request, case)?;
+    let (button, owner) = owner_call(adapter, case, actor, form, owner)?;
+    let built = owner_built(button, owner);
+    let may_save = can(actor, button["see"].as_str());
+    uploads(actor)
+        .receive(&request, &built, name, may_save)
+        .await
+}
+
+/// `POST {base}/{owner}` (D147): the rules of the written fields and the upload tokens
+/// (`422`), then one row in `owner.store` with the owner from the path, answered exactly
+/// `{status: "created"}`.
+pub(super) async fn owner_save(
+    adapter: Adapter,
+    case: &ResourceCase,
+    mut request: Request,
+    (form, owner): (&str, &str),
+) -> laravel::Result<Response> {
+    let actor = actor(&request, case)?;
+    let (button, owner) = owner_call(adapter, case, actor, form, owner)?;
+    let built = owner_built(button, owner);
+    let save = xitekit_laravel_rust::save_lock(&mut request).await?;
+    let values = save.values_for_rules(&built, &Map::new());
+    let mut errors = ValidationError::new();
+    let uploads = uploads(actor);
+    let mut files = Vec::new();
+    for field in built.fields.iter().filter(|field| field.is_written()) {
+        let field_errors = if is_upload(field) {
+            match uploads
+                .sent(&request, &built, &field.name, &save.values)
+                .await
+            {
+                Ok(sent) => {
+                    files.extend(sent.into_iter().flatten());
+                    ValidationError::new()
+                }
+                Err(refused) => refused,
+            }
+        } else {
+            sent_shape_error(field, save.values.get(&field.name))
+                .unwrap_or_else(|| rule_errors(field, &values))
+        };
+        for (name, messages) in field_errors.errors {
+            for message in messages {
+                errors = errors.error(name.clone(), message);
+            }
+        }
+    }
+    let store = &button["owner"]["store"];
+    let column = store["column"].as_str().expect("owner.store.column");
+    let written = save.values_to_write(&built, &Map::new());
+    let mut row = Values::new();
+    // The owner column is never a form value: the path names the owner (D147).
+    for field in built
+        .fields
+        .iter()
+        .filter(|field| field.is_written() && !is_upload(field) && field.name != column)
+    {
+        match column_value(written.get(&field.name).unwrap_or(&Value::Null), false) {
+            Some(value) => row = row.set(field.name.as_str(), value),
+            None if !errors.errors.contains_key(&field.name) => {
+                let label = field.label.clone().unwrap_or_else(|| field.name.clone());
+                errors = errors.error(field.name.clone(), format!("{label} is invalid."));
+            }
+            None => {}
+        }
+    }
+    if !errors.is_empty() {
+        return Err(xitekit_laravel_rust::invalid(&errors));
+    }
+    let owner = match save.values.get(column).and_then(Value::as_i64) {
+        Some(sent) if adapter == Adapter::OwnerFromValues => sent,
+        _ => owner,
+    };
+    let row = row.set(column, owner);
+    let table = store["table"].as_str().expect("owner.store.table");
+    // The row and the single use of its upload tokens commit together (D69 item 5).
+    laravel::db::transaction(async |_| {
+        db::table(table).insert(row).await?;
+        uploads.consume(&request, &files).await?;
+        Ok(())
+    })
+    .await?;
+    Ok(Json(SaveResponse::new(SaveStatus::Created)).into_response())
 }
 
 /// Whether the actor reaches `owner`: the case scope's bypass ability, or the actor's own owner
@@ -602,6 +821,48 @@ async fn a_widget_reorder_outside_the_scope_fails_the_case() {
     run_resource_case(&Adapter::NoScope, case("widget-reorder")).await;
 }
 
+#[laravel::test]
+async fn owner_form_calls_d147() {
+    run_resource_case(&Adapter::Sound, case("owner-form-calls")).await;
+}
+
+/// Every call but the load is caught, not only the first one the run reaches.
+#[laravel::test]
+async fn owner_form_calls_checking_the_owner_on_the_load_only_fail_the_case() {
+    fails_in(
+        Adapter::OwnerLoadOnly,
+        "owner-form-calls",
+        &[
+            "manager: options-other: status 200, expected 404",
+            "manager: resolve-other: status 200, expected 404",
+            "manager: validate-other: status 422, expected 404",
+            "manager: generate-other: status 422, expected 404",
+            "manager: upload-other: status 422, expected 404",
+            "manager: save-other: status 422, expected 404",
+            "manager: save-unknown: status 200, expected 404",
+        ],
+    )
+    .await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: save-leading-zero: status 200, expected 404")]
+async fn an_owner_named_in_another_form_of_its_id_fails_the_case() {
+    run_resource_case(&Adapter::OwnerAnyForm, case("owner-form-calls")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: effects: invitations row 2: team_id 20, expected 10")]
+async fn an_owner_taken_from_the_saved_values_fails_the_case() {
+    run_resource_case(&Adapter::OwnerFromValues, case("owner-form-calls")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "readonly: options-other: status 403, expected 404")]
+async fn owner_form_calls_checking_the_ability_first_fail_the_case() {
+    run_resource_case(&Adapter::AbilityFirst, case("owner-form-calls")).await;
+}
+
 /// A future's panic as a value, so one failing run can be checked for several problems.
 struct CatchUnwind<F>(std::pin::Pin<Box<F>>);
 
@@ -623,12 +884,14 @@ impl<F: Future> Future for CatchUnwind<F> {
 
 /// Run the case with `adapter` and require every `expected` problem in its failure.
 async fn fails_with(adapter: Adapter, expected: &[&str]) {
-    let failure = CatchUnwind(Box::pin(run_resource_case(
-        &adapter,
-        case("dashboard-widgets"),
-    )))
-    .await
-    .expect_err("the case must fail");
+    fails_in(adapter, "dashboard-widgets", expected).await;
+}
+
+/// Run case `name` with `adapter` and require every `expected` problem in its failure.
+async fn fails_in(adapter: Adapter, name: &str, expected: &[&str]) {
+    let failure = CatchUnwind(Box::pin(run_resource_case(&adapter, case(name))))
+        .await
+        .expect_err("the case must fail");
     let message = failure
         .downcast_ref::<String>()
         .cloned()

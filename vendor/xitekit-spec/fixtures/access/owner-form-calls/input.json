@@ -1,0 +1,112 @@
+{
+  "$v": 1,
+  "dashboard": {
+    "buttons": [
+      {
+        "button": {
+          "key": "invite",
+          "kind": "modal",
+          "modal": {
+            "endpoint": "/_xk/form/admin.invitations.form/10",
+            "form": "admin.invitations.form",
+            "keyless": true
+          },
+          "scope": "global",
+          "title": "Invite member"
+        },
+        "form": {
+          "$v": 1,
+          "can": {
+            "save": true
+          },
+          "endpoint": "/_xk/form/admin.invitations.form/10",
+          "fields": [
+            {
+              "autocomplete": "email",
+              "inputType": "email",
+              "label": "Email",
+              "name": "email",
+              "required": true,
+              "type": "text"
+            },
+            {
+              "label": "Role",
+              "limit": 20,
+              "minInputLength": 0,
+              "multiple": false,
+              "name": "role",
+              "nullable": true,
+              "required": false,
+              "searchable": true,
+              "source": {
+                "options": "role"
+              },
+              "tree": false,
+              "type": "async_select"
+            },
+            {
+              "generator": "slug",
+              "label": "Code",
+              "maxLength": 60,
+              "name": "code",
+              "type": "text"
+            },
+            {
+              "accept": [
+                "image/png"
+              ],
+              "label": "Avatar",
+              "maxSize": 1048576,
+              "name": "avatar",
+              "type": "file"
+            }
+          ],
+          "id": "admin.invitations.form",
+          "kind": "form",
+          "mode": "modal",
+          "submit": {
+            "label": "Invite",
+            "method": "post"
+          },
+          "title": "Invite member",
+          "values": {}
+        },
+        "owner": {
+          "actor": "team_id",
+          "ids": [
+            10,
+            20
+          ],
+          "store": {
+            "column": "team_id",
+            "table": "invitations"
+          }
+        },
+        "see": "members.invite"
+      }
+    ],
+    "grid": {
+      "cols": 12
+    },
+    "id": "admin.dashboard",
+    "title": "Dashboard",
+    "url": "/dashboard",
+    "widgets": []
+  },
+  "resource": {
+    "key": "id",
+    "label": "name",
+    "name": "items",
+    "table": "items",
+    "updatedAt": "updated_at"
+  },
+  "scope": {
+    "bypass": "items.view_any",
+    "where": [
+      {
+        "actor": "team_id",
+        "column": "team_id"
+      }
+    ]
+  }
+}

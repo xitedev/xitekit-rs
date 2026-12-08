@@ -1,0 +1,17 @@
+{
+  "$v": 1,
+  "actors": [
+    "manager",
+    "readonly"
+  ],
+  "clock": "2026-12-04T12:00:00Z",
+  "contract": [
+    "6a.7"
+  ],
+  "description": "An owner-scoped create form (D95) opened from a dashboard's keyless command re-checks the owner in its endpoint on every call, not only the load (D147). Options, resolve, validate, generate, upload and the save each answer 400 without X-Xitekit first; under another team's endpoint (sent with invalid bodies, so validation never comes first), an unknown owner's or a malformed one (010, 1e1) a bare 404 to actors scoped to team 10, before the create ability, so the manager (who may invite) and readonly (who may not) get the same 404; under the own team's endpoint each call works for the manager and is a bare 403 for readonly. Saves insert into invitations with the owner from the path only: a save on team 10 that sends team_id 20 in its values and ?owner=20 stores team 10, and refused calls store nothing.",
+  "id": "access/owner-form-calls",
+  "kind": "scenario",
+  "since": "1.0.0",
+  "subject": "dashboard",
+  "title": "An owner-scoped create form re-checks its owner on every call"
+}

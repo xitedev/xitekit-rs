@@ -1,0 +1,135 @@
+{
+  "effects": {
+    "db": {
+      "invitations": []
+    }
+  },
+  "steps": [
+    {
+      "bodyFile": "expected.readonly.schema.json",
+      "id": "page",
+      "schema": "dashboard.schema.json",
+      "status": 200
+    },
+    {
+      "id": "load-own",
+      "status": 403
+    },
+    {
+      "id": "load-other",
+      "status": 404
+    },
+    {
+      "id": "load-other-no-header",
+      "status": 400
+    },
+    {
+      "id": "options-own",
+      "status": 403
+    },
+    {
+      "id": "options-other",
+      "status": 404
+    },
+    {
+      "id": "options-unknown",
+      "status": 404
+    },
+    {
+      "id": "options-other-no-header",
+      "status": 400
+    },
+    {
+      "id": "resolve-own",
+      "status": 403
+    },
+    {
+      "id": "resolve-other",
+      "status": 404
+    },
+    {
+      "id": "resolve-unknown",
+      "status": 404
+    },
+    {
+      "id": "resolve-other-no-header",
+      "status": 400
+    },
+    {
+      "id": "validate-own",
+      "status": 403
+    },
+    {
+      "id": "validate-other",
+      "status": 404
+    },
+    {
+      "id": "validate-unknown",
+      "status": 404
+    },
+    {
+      "id": "validate-other-no-header",
+      "status": 400
+    },
+    {
+      "id": "generate-own",
+      "status": 403
+    },
+    {
+      "id": "generate-other",
+      "status": 404
+    },
+    {
+      "id": "generate-unknown",
+      "status": 404
+    },
+    {
+      "id": "generate-other-no-header",
+      "status": 400
+    },
+    {
+      "id": "upload-own",
+      "status": 403
+    },
+    {
+      "id": "upload-other",
+      "status": 404
+    },
+    {
+      "id": "upload-unknown",
+      "status": 404
+    },
+    {
+      "id": "upload-other-no-header",
+      "status": 400
+    },
+    {
+      "id": "save-own",
+      "status": 403
+    },
+    {
+      "id": "save-other",
+      "status": 404
+    },
+    {
+      "id": "save-unknown",
+      "status": 404
+    },
+    {
+      "id": "save-other-no-header",
+      "status": 400
+    },
+    {
+      "id": "save-own-forged",
+      "status": 403
+    },
+    {
+      "id": "save-leading-zero",
+      "status": 404
+    },
+    {
+      "id": "options-exponent",
+      "status": 404
+    }
+  ]
+}

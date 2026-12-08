@@ -8,8 +8,8 @@ crates.io release needs). Security reports: [`SECURITY.md`](SECURITY.md);
 contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md). Coding agents: [`AGENTS.md`](AGENTS.md) and
 [`docs/agents/building-apps.md`](docs/agents/building-apps.md).
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.8.0-alpha.8`, pinned in
-  [`spec.lock`](spec.lock) to commit `9632c73` on the spec's `main` (decisions D35–D146).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.8.0-alpha.9`, pinned in
+  [`spec.lock`](spec.lock) to commit `1def998` on the spec's `main` (decisions D35–D147).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -28,7 +28,7 @@ case.
 
 | xitekit-rs | Spec | Conforms to |
 |------------|------|-------------|
-| unreleased (`main`) | `0.8.0-alpha.8` | every required case of the pinned pre-release (all `since: "1.0.0"`) |
+| unreleased (`main`) | `0.8.0-alpha.9` | every required case of the pinned pre-release (all `since: "1.0.0"`) |
 
 The spec has no 1.x release yet (D118). From spec 1.0.0 this table lists each xitekit-rs
 version against the spec 1.x minor it conforms to: a version conforms to 1.N when the demo
@@ -774,7 +774,13 @@ and the `create` / `edit` refs of a field. Serve the
 endpoint create-only: on every call of the form (load, options, resolve, validate, generate,
 upload, save) reach the owner with `reach_param(&request, "org", &scope)` (`404`), check the
 create ability (`403`), and load with `form_load(&request, &NoRecords)`, so a stray `key` is
-`404` and never opens a record. Sending `keyless` only to renderers on 0.6.0-alpha.17 or later is
+`404` and never opens a record. Every call runs that same owner check before its body is read
+(D147): `400` without `X-Xitekit`, then a bare `404` for an owner out of scope, unknown or not
+in canonical form (`010`, `1e1`), then a bare `403`, and only then validation; the save stores
+the owner from the path, never one sent in its values or query. `reach_param` hands `010` to the
+scope as `Key::Str`: an integer-keyed owner's scope refuses every `Key::Str`, or a database
+that coerces `'010'` to 10 reaches team 10. The demo's `tests_access/dashboard.rs` passes
+`access/owner-form-calls` on options, resolve, validate, generate, upload and the save. Sending `keyless` only to renderers on 0.6.0-alpha.17 or later is
 the application's job (nothing checks the renderer's pin); an older renderer sends the page's
 key, which the create-only endpoint answers `404`.
 

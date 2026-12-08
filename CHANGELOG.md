@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Owner re-check on every owner-scoped form call (XIT-312)
+
+- Spec repinned to `0.8.0-alpha.9` (D147: the required case `access/owner-form-calls`).
+- Demo: the dashboard's owner-scoped invitation form serves options, resolve, validate,
+  generate, upload and the save under `<base>/<owner>`, each through the load's owner check
+  (bare `404` for an owner out of scope, unknown or not canonical, then bare `403`, then the
+  body); the save inserts into `owner.store` with the owner from the path and answers exactly
+  `{status: "created"}`. Controls fail the case for an owner checked on the load only (on each
+  of the six calls), an owner taken from the saved values and a non-canonical owner id; the
+  existing `AbilityFirst` control fails it too. Behaviour to adopt.
+
 ### Generator 422 and scoped uniqueness suffix (XIT-312)
 
 - Spec repinned to `0.8.0-alpha.8` (D146: `access/generate-scope` grows an editor, blank
