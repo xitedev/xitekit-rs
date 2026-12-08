@@ -74,9 +74,18 @@ impl CaseBackend for Demo {
             assert_eq!(code.endpoint, xitekit_core::auth::OTP);
         }
         crate::app_with(Some(crate::DemoOptions {
-            // The cases never ask to remember a device; the challenge page then offers no
-            // checkbox, as D91's model assumes.
-            remember_device: false,
+            // D138: only a case that declares remember-device gets the box, with its cookie
+            // and lifetime; otherwise the challenge page offers no checkbox, as D91's model
+            // assumes.
+            remember_device: flow.remember_device.is_some(),
+            remember_device_days: flow
+                .remember_device
+                .as_ref()
+                .map_or(30, |device| u16::try_from(device.max_days).expect("days")),
+            device_cookie: flow
+                .remember_device
+                .as_ref()
+                .map(|device| &*device.cookie.clone().leak()),
             two_factor_limits: Some(flow.limits()),
             // D106: an enumeration case's pairs must never meet a submit limit.
             submit_limits: !case.has_pairs(),
@@ -255,6 +264,11 @@ async fn two_factor_enrollment_guard_d91() {
 }
 
 #[laravel::test]
+async fn two_factor_remember_device_d138() {
+    run_auth_case(&Demo, case("two-factor-remember-device")).await;
+}
+
+#[laravel::test]
 async fn account_enumeration_d106_d107() {
     run_auth_case(&Demo, case("account-enumeration")).await;
 }
@@ -262,4 +276,40 @@ async fn account_enumeration_d106_d107() {
 #[laravel::test]
 async fn phone_enumeration_d111() {
     run_auth_case(&Demo, case("phone-enumeration")).await;
+}
+
+/// [`Demo`] that remembers devices for 30 days where the case allows one: the cookie outlives
+/// the declared lifetime and the server still honours it after a day.
+struct LongDeviceLifetime;
+
+impl CaseBackend for LongDeviceLifetime {
+    fn application(&self, case: &AuthCase) -> Application {
+        let mut case = case.clone();
+        if let Some(device) = case.flow.remember_device.as_mut() {
+            device.max_days = 30;
+        }
+        Demo.application(&case)
+    }
+
+    async fn provision(&self, actor: &CaseActor) -> laravel::Result<()> {
+        Demo.provision(actor).await
+    }
+
+    async fn sign_in(&self, app: &Application, actor: &CaseActor) -> Vec<TestResponse> {
+        Demo.sign_in(app, actor).await
+    }
+
+    fn origin(&self) -> Option<&str> {
+        Demo.origin()
+    }
+
+    fn validate(&self, schema: &str, body: &Value) -> Result<(), String> {
+        Demo.validate(schema, body)
+    }
+}
+
+#[laravel::test]
+#[should_panic(expected = "code-remember: remember-device cookie: Max-Age above 86400")]
+async fn a_device_cookie_past_its_lifetime_fails_the_case() {
+    run_auth_case(&LongDeviceLifetime, case("two-factor-remember-device")).await;
 }

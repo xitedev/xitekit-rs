@@ -1,0 +1,82 @@
+{
+  "steps": [
+    {
+      "id": "page",
+      "method": "GET",
+      "url": "/dashboard"
+    },
+    {
+      "body": {
+        "keys": [
+          2,
+          1
+        ],
+        "op": "order"
+      },
+      "id": "order-own",
+      "method": "POST",
+      "url": "/_xk/table/admin.dashboard.sorted-items/reorder"
+    },
+    {
+      "body": {
+        "keys": [
+          4,
+          1
+        ],
+        "op": "order"
+      },
+      "id": "order-forged",
+      "method": "POST",
+      "url": "/_xk/table/admin.dashboard.sorted-items/reorder"
+    },
+    {
+      "body": {
+        "keys": [
+          5,
+          1,
+          999
+        ],
+        "op": "order"
+      },
+      "id": "order-unknown",
+      "method": "POST",
+      "url": "/_xk/table/admin.dashboard.sorted-items/reorder"
+    },
+    {
+      "body": {
+        "keys": [
+          1,
+          1
+        ],
+        "op": "order"
+      },
+      "id": "order-duplicate",
+      "method": "POST",
+      "url": "/_xk/table/admin.dashboard.sorted-items/reorder"
+    },
+    {
+      "body": {
+        "key": 1,
+        "op": "down"
+      },
+      "id": "down-own",
+      "method": "POST",
+      "url": "/_xk/table/admin.dashboard.sorted-items/reorder"
+    },
+    {
+      "body": {
+        "keys": [
+          5,
+          1
+        ],
+        "op": "order"
+      },
+      "headers": {
+        "Accept": "application/json"
+      },
+      "id": "order-no-header",
+      "method": "POST",
+      "url": "/_xk/table/admin.dashboard.sorted-items/reorder"
+    }
+  ]
+}

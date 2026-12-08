@@ -310,6 +310,17 @@
         ]
       },
       "note": "a quoted empty value is empty"
+    },
+    {
+      "expected": false,
+      "input": {
+        "deviceCookie": "__Host-xk_device",
+        "now": "2026-12-04T12:00:00Z",
+        "setCookie": [
+          "__Host-xk_device=q7Zr2mVb8Kx4Lp9Wd3Ns6Ty1; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=2592000"
+        ]
+      },
+      "note": "only the remember-device cookie: no live session cookie (D138)"
     }
   ]
 }

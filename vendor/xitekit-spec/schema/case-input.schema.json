@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.32/schema/case-input.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.7.0-alpha.35/schema/case-input.schema.json",
   "title": "CaseInput",
   "description": "Language-neutral DSL `input.json` of a conformance case (§7): the resource, its row scope, and the table, form, dashboard, sign-in flow, notifications inbox and/or palette search as a backend would declare them, including server-only rules (abilities, masks, per-row policies) that never reach the client. Abilities are plain strings matched against `actor.json` abilities.",
   "type": "object",
@@ -31,7 +31,7 @@
       "$ref": "#/$defs/media"
     },
     "realtime": {
-      "description": "D132: the backend's broadcast auth endpoint (D82 item 1; Laravel `/broadcasting/auth`), outside `/_xk/`. A step `POST <auth>` with `{socket_id, channel_name}` subscribes to a private channel: `private-xk.run.{runId}` answers `200 {auth}` (`/auth` ignored) only to the actor and login session that started the run, else `403`.",
+      "description": "D132: the backend's broadcast auth endpoint (D82 item 1; Laravel `/broadcasting/auth`), outside `/_xk/`. A step `POST <auth>` with `{socket_id, channel_name}` subscribes to a private channel: `private-xk.run.{runId}` answers `200 {auth}` (`/auth` ignored) only to the actor and login session that started the run, else `403`. `notifications` names the notifications channel (D137).",
       "type": "object",
       "required": [
         "auth"
@@ -40,6 +40,11 @@
         "auth": {
           "type": "string",
           "pattern": "^/(?!_xk(/|$))[A-Za-z0-9._~/-]+$"
+        },
+        "notifications": {
+          "description": "D137: the name of an actor's notifications channel (`settings.channel`, D82 item 3) with `{id}` standing for the actor's `id`, as the backend names it (for example `private-xk.notifications.{id}`). Only in a case with `notifications`: a step `POST <auth>` with that name for the signed-in actor answers `200 {auth}` (`/auth` ignored, `no-store`); the name of another actor of the case, or any other name (another id or id form, a suffix, a `presence-` or public form), a bare `403`. Not in the `private-xk.run.` namespace (D132).",
+          "type": "string",
+          "pattern": "^private-(?!xk\\.run\\.)[a-z0-9_.-]*\\{id\\}[a-z0-9_.-]*$"
         }
       },
       "additionalProperties": false
@@ -1260,6 +1265,26 @@
         "settings": {
           "description": "The `profile.twofactor` page and its form endpoint; its actions are `{endpoint}/enable`, `/confirm`, `/recovery-codes` and `/disable`.",
           "$ref": "#/$defs/authPage"
+        },
+        "rememberDevice": {
+          "description": "D138: the app offers remember-device on the challenge (D76 item 5). A valid TOTP code with `remember_device: true` sets the cookie `cookie` (expected `rememberDevice: \"issued\"`), a recovery code or a code without it sets none; a correct password with a token issued under the current credentials and not revoked (password reset, `disable`, `recovery-codes`) skips only the challenge. `maxDays` is the lifetime the test configuration sets, 30 at most. Not in phone cases.",
+          "type": "object",
+          "required": [
+            "cookie",
+            "maxDays"
+          ],
+          "properties": {
+            "cookie": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]+$"
+            },
+            "maxDays": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 30
+            }
+          },
+          "additionalProperties": false
         },
         "home": {
           "description": "Intended URL after sign-in, an authenticated page: a signed-in visit answers 200, any other visit redirects to `login.url` (to `settings.url` while the session must enroll).",

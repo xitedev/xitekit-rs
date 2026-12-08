@@ -1,0 +1,412 @@
+{
+  "$v": 1,
+  "contract": [
+    "8.6"
+  ],
+  "description": "D138: the remember-device cookie rule that auth cases with `auth.rememberDevice` apply to every accepted code (expected `rememberDevice`).",
+  "id": "cookies/remember-device",
+  "kind": "cookieRememberDevice",
+  "title": "Remember-device cookie",
+  "vectors": [
+    {
+      "expected": true,
+      "input": {
+        "device": {
+          "cookie": "__Host-xk_device",
+          "issued": true,
+          "maxDays": 30
+        },
+        "now": "2026-12-06T12:00:00Z",
+        "setCookie": [
+          "laravel_session=eyJpdiI6IjEifQ; Path=/; Secure; HttpOnly; SameSite=Lax",
+          "__Host-xk_device=q7Zr2mVb8Kx4Lp9Wd3Ns6Ty1; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=2592000"
+        ]
+      },
+      "note": "issued with Max-Age of 30 days"
+    },
+    {
+      "expected": true,
+      "input": {
+        "device": {
+          "cookie": "__Host-xk_device",
+          "issued": true,
+          "maxDays": 30
+        },
+        "now": "2026-12-06T12:00:00Z",
+        "setCookie": [
+          "laravel_session=eyJpdiI6IjEifQ; Path=/; Secure; HttpOnly; SameSite=Lax",
+          "__Host-xk_device=q7Zr2mVb8Kx4Lp9Wd3Ns6Ty1; path=/; secure; httponly; samesite=strict; expires=Tue, 05 Jan 2027 12:00:00 GMT"
+        ]
+      },
+      "note": "Expires exactly 30 days ahead, attributes in any case"
+    },
+    {
+      "expected": true,
+      "input": {
+        "device": {
+          "cookie": "__Host-xk_device",
+          "issued": false,
+          "maxDays": 30
+        },
+        "now": "2026-12-06T12:00:00Z",
+        "setCookie": [
+          "laravel_session=eyJpdiI6IjEifQ; Path=/; Secure; HttpOnly; SameSite=Lax"
+        ]
+      },
+      "note": "not issued"
+    },
+    {
+      "expected": true,
+      "input": {
+        "device": {
+          "cookie": "__Host-xk_device",
+          "issued": false,
+          "maxDays": 30
+        },
+        "now": "2026-12-06T12:00:00Z",
+        "setCookie": [
+          "laravel_session=eyJpdiI6IjEifQ; Path=/; Secure; HttpOnly; SameSite=Lax",
+          "__Host-xk_device=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0"
+        ]
+      },
+      "note": "a cleared line is not an issue"
+    },
+    {
+      "expected": false,
+      "input": {
+        "device": {
+          "cookie": "__Host-xk_device",
+          "issued": false,
+          "maxDays": 30
+        },
+        "now": "2026-12-06T12:00:00Z",
+        "setCookie": [
+          "laravel_session=eyJpdiI6IjEifQ; Path=/; Secure; HttpOnly; SameSite=Lax",
+          "__Host-xk_device=q7Zr2mVb8Kx4Lp9Wd3Ns6Ty1; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=2592000"
+        ]
+      },
+      "note": "issued where none is expected"
+    },
+    {
+      "expected": false,
+      "input": {
+        "device": {
+          "cookie": "__Host-xk_device",
+          "issued": true,
+          "maxDays": 30
+        },
+        "now": "2026-12-06T12:00:00Z",
+        "setCookie": [
+          "laravel_session=eyJpdiI6IjEifQ; Path=/; Secure; HttpOnly; SameSite=Lax"
+        ]
+      },
+      "note": "missing"
+    },
+    {
+      "expected": false,
+      "input": {
+        "device": {
+          "cookie": "__Host-xk_device",
+          "issued": true,
+          "maxDays": 30
+        },
+        "now": "2026-12-06T12:00:00Z",
+        "setCookie": [
+          "laravel_session=eyJpdiI6IjEifQ; Path=/; Secure; HttpOnly; SameSite=Lax",
+          "__Host-xk_device=q7Zr2mVb8Kx4Lp9Wd3Ns6Ty1; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=2592000",
+          "__Host-xk_device=q7Zr2mVb8Kx4Lp9Wd3Ns6Ty1; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=2592000"
+        ]
+      },
+      "note": "two lines"
+    },
+    {
+      "expected": false,
+      "input": {
+        "device": {
+          "cookie": "__Host-xk_device",
+          "issued": true,
+          "maxDays": 30
+        },
+        "now": "2026-12-06T12:00:00Z",
+        "setCookie": [
+          "laravel_session=eyJpdiI6IjEifQ; Path=/; Secure; HttpOnly; SameSite=Lax",
+          "__Host-xk_device=q7Zr2mVb8Kx4Lp9Wd3Ns6Ty1; Path=/; Secure; HttpOnly; SameSite=Lax"
+        ]
+      },
+      "note": "a session cookie, not persistent"
+    },
+    {
+      "expected": false,
+      "input": {
+        "device": {
+          "cookie": "__Host-xk_device",
+          "issued": true,
+          "maxDays": 30
+        },
+        "now": "2026-12-06T12:00:00Z",
+        "setCookie": [
+          "laravel_session=eyJpdiI6IjEifQ; Path=/; Secure; HttpOnly; SameSite=Lax",
+          "__Host-xk_device=q7Zr2mVb8Kx4Lp9Wd3Ns6Ty1; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=2592001"
+        ]
+      },
+      "note": "one second longer than 30 days"
+    },
+    {
+      "expected": false,
+      "input": {
+        "device": {
+          "cookie": "__Host-xk_device",
+          "issued": true,
+          "maxDays": 30
+        },
+        "now": "2026-12-06T12:00:00Z",
+        "setCookie": [
+          "laravel_session=eyJpdiI6IjEifQ; Path=/; Secure; HttpOnly; SameSite=Lax",
+          "__Host-xk_device=q7Zr2mVb8Kx4Lp9Wd3Ns6Ty1; Path=/; Secure; HttpOnly; SameSite=Lax; Expires=Wed, 06 Jan 2027 12:00:00 GMT"
+        ]
+      },
+      "note": "Expires 31 days ahead"
+    },
+    {
+      "expected": false,
+      "input": {
+        "device": {
+          "cookie": "__Host-xk_device",
+          "issued": true,
+          "maxDays": 30
+        },
+        "now": "2026-12-06T12:00:00Z",
+        "setCookie": [
+          "laravel_session=eyJpdiI6IjEifQ; Path=/; Secure; HttpOnly; SameSite=Lax",
+          "__Host-xk_device=q7Zr2mVb8Kx4Lp9Wd3Ns6Ty1; Path=/; Secure; SameSite=Lax; Max-Age=2592000"
+        ]
+      },
+      "note": "readable by scripts"
+    },
+    {
+      "expected": false,
+      "input": {
+        "device": {
+          "cookie": "__Host-xk_device",
+          "issued": true,
+          "maxDays": 30
+        },
+        "now": "2026-12-06T12:00:00Z",
+        "setCookie": [
+          "laravel_session=eyJpdiI6IjEifQ; Path=/; Secure; HttpOnly; SameSite=Lax",
+          "__Host-xk_device=q7Zr2mVb8Kx4Lp9Wd3Ns6Ty1; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000"
+        ]
+      },
+      "note": "no Secure"
+    },
+    {
+      "expected": false,
+      "input": {
+        "device": {
+          "cookie": "__Host-xk_device",
+          "issued": true,
+          "maxDays": 30
+        },
+        "now": "2026-12-06T12:00:00Z",
+        "setCookie": [
+          "laravel_session=eyJpdiI6IjEifQ; Path=/; Secure; HttpOnly; SameSite=Lax",
+          "__Host-xk_device=q7Zr2mVb8Kx4Lp9Wd3Ns6Ty1; Path=/; Secure; HttpOnly; SameSite=None; Max-Age=2592000"
+        ]
+      },
+      "note": "SameSite=None"
+    },
+    {
+      "expected": false,
+      "input": {
+        "device": {
+          "cookie": "__Host-xk_device",
+          "issued": true,
+          "maxDays": 30
+        },
+        "now": "2026-12-06T12:00:00Z",
+        "setCookie": [
+          "laravel_session=eyJpdiI6IjEifQ; Path=/; Secure; HttpOnly; SameSite=Lax",
+          "__Host-xk_device=q7Zr2mVb8Kx4Lp9Wd3Ns6Ty1; Path=/account; Secure; HttpOnly; SameSite=Lax; Max-Age=2592000"
+        ]
+      },
+      "note": "a narrower Path"
+    },
+    {
+      "expected": false,
+      "input": {
+        "device": {
+          "cookie": "__Host-xk_device",
+          "issued": true,
+          "maxDays": 30
+        },
+        "now": "2026-12-06T12:00:00Z",
+        "setCookie": [
+          "laravel_session=eyJpdiI6IjEifQ; Path=/; Secure; HttpOnly; SameSite=Lax",
+          "__Host-xk_device=q7Zr2mVb8Kx4Lp9Wd3Ns6Ty1; Path=/; Domain=example.com; Secure; HttpOnly; SameSite=Lax; Max-Age=2592000"
+        ]
+      },
+      "note": "a Domain"
+    },
+    {
+      "expected": false,
+      "input": {
+        "device": {
+          "cookie": "__Host-xk_device",
+          "issued": true,
+          "maxDays": 30
+        },
+        "now": "2026-12-06T12:00:00Z",
+        "setCookie": [
+          "laravel_session=eyJpdiI6IjEifQ; Path=/; Secure; HttpOnly; SameSite=Lax",
+          "__Host-xk_device=3; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=2592000"
+        ]
+      },
+      "note": "a guessable value (an id)"
+    },
+    {
+      "expected": false,
+      "input": {
+        "device": {
+          "cookie": "__Host-xk_device",
+          "issued": true,
+          "maxDays": 30
+        },
+        "now": "2026-12-06T12:00:00Z",
+        "setCookie": [
+          "laravel_session=eyJpdiI6IjEifQ; Path=/; Secure; HttpOnly; SameSite=Lax",
+          "__Host-xk_device=q7Zr2mVb8Kx4Lp9Wd3Ns6Ty1; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=2592000; Max-Age=0"
+        ]
+      },
+      "note": "a second Max-Age clears it"
+    },
+    {
+      "expected": true,
+      "input": {
+        "device": {
+          "cookie": "__Host-xk_device",
+          "issued": true,
+          "maxDays": 30
+        },
+        "now": "2026-12-06T12:00:00Z",
+        "setCookie": [
+          "laravel_session=eyJpdiI6IjEifQ; Path=/; Secure; HttpOnly; SameSite=Lax",
+          "__Host-xk_device=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0",
+          "__Host-xk_device=q7Zr2mVb8Kx4Lp9Wd3Ns6Ty1; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=2592000"
+        ]
+      },
+      "note": "a clear before the new value"
+    },
+    {
+      "expected": true,
+      "input": {
+        "device": {
+          "cookie": "__Host-xk_device",
+          "issued": true,
+          "maxDays": 30
+        },
+        "now": "2026-12-06T12:00:00Z",
+        "setCookie": [
+          "laravel_session=eyJpdiI6IjEifQ; Path=/; Secure; HttpOnly; SameSite=Lax",
+          "__Host-xk_device=3|q7Zr2mVb8Kx4Lp9Wd3Ns6Ty1:sig; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=2592000"
+        ]
+      },
+      "note": "any cookie octets"
+    },
+    {
+      "expected": true,
+      "input": {
+        "device": {
+          "cookie": "__Host-xk_device",
+          "issued": true,
+          "maxDays": 30
+        },
+        "now": "2026-12-06T12:00:00Z",
+        "setCookie": [
+          "laravel_session=eyJpdiI6IjEifQ; Path=/; Secure; HttpOnly; SameSite=Lax",
+          "__Host-xk_device=q7Zr2mVb8Kx4Lp9Wd3Ns6T; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=2592000"
+        ]
+      },
+      "note": "22 characters"
+    },
+    {
+      "expected": false,
+      "input": {
+        "device": {
+          "cookie": "__Host-xk_device",
+          "issued": true,
+          "maxDays": 30
+        },
+        "now": "2026-12-06T12:00:00Z",
+        "setCookie": [
+          "laravel_session=eyJpdiI6IjEifQ; Path=/; Secure; HttpOnly; SameSite=Lax",
+          "__Host-xk_device=q7Zr2mVb8Kx4Lp9Wd3Ns6; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=2592000"
+        ]
+      },
+      "note": "21 characters"
+    },
+    {
+      "expected": true,
+      "input": {
+        "device": {
+          "cookie": "__Host-xk_device",
+          "issued": true,
+          "maxDays": 30
+        },
+        "now": "2026-12-06T12:00:00Z",
+        "setCookie": [
+          "laravel_session=eyJpdiI6IjEifQ; Path=/; Secure; HttpOnly; SameSite=Lax",
+          "__Host-xk_device=q7Zr2mVb8Kx4Lp9Wd3Ns6Ty1; Path=/; Secure; HttpOnly; SameSite=Lax; Expires=Tue, 05 Jan 2027 12:00:30 GMT"
+        ]
+      },
+      "note": "Expires within 60 s of slack"
+    },
+    {
+      "expected": false,
+      "input": {
+        "device": {
+          "cookie": "__Host-xk_device",
+          "issued": false,
+          "maxDays": 30
+        },
+        "now": "2026-12-06T12:00:00Z",
+        "setCookie": [
+          "laravel_session=eyJpdiI6IjEifQ; Path=/; Secure; HttpOnly; SameSite=Lax",
+          "__Host-xk_device=q7Zr2mVb8Kx4Lp9Wd3Ns6Ty1; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=abc"
+        ]
+      },
+      "note": "an unparseable Max-Age is no clear"
+    },
+    {
+      "expected": false,
+      "input": {
+        "device": {
+          "cookie": "__Host-xk_device",
+          "issued": false,
+          "maxDays": 30
+        },
+        "now": "2026-12-06T12:00:00Z",
+        "setCookie": [
+          "laravel_session=eyJpdiI6IjEifQ; Path=/; Secure; HttpOnly; SameSite=Lax",
+          "__Host-xk_device=q7Zr2mVb8Kx4Lp9Wd3Ns6Ty1; Path=/; Secure; HttpOnly; SameSite=Lax; Expires=Tue, 05 Jan 2027 12:00:00 UTC"
+        ]
+      },
+      "note": "a non-GMT Expires is no clear"
+    },
+    {
+      "expected": true,
+      "input": {
+        "device": {
+          "cookie": "__Host-xk_device",
+          "issued": false,
+          "maxDays": 30
+        },
+        "now": "2026-12-06T12:00:00Z",
+        "setCookie": [
+          "laravel_session=eyJpdiI6IjEifQ; Path=/; Secure; HttpOnly; SameSite=Lax",
+          "__Host-xk_device=q7Zr2mVb8Kx4Lp9Wd3Ns6Ty1; Path=/; Secure; HttpOnly; SameSite=Lax; Expires=Sat, 05 Dec 2026 12:00:00 GMT"
+        ]
+      },
+      "note": "an Expires in the past clears"
+    }
+  ]
+}

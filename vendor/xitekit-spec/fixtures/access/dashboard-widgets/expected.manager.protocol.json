@@ -343,6 +343,10 @@
     {
       "id": "unknown-form",
       "status": 404
+    },
+    {
+      "id": "widget-reorder-absent",
+      "status": 404
     }
   ]
 }

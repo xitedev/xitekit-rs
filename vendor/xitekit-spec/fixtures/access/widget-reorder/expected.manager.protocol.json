@@ -1,0 +1,71 @@
+{
+  "effects": {
+    "db": {
+      "items": [
+        {
+          "id": 1,
+          "position": 5
+        },
+        {
+          "id": 2,
+          "position": 1
+        },
+        {
+          "id": 3,
+          "position": 2
+        },
+        {
+          "id": 4,
+          "position": 4
+        },
+        {
+          "id": 5,
+          "position": 3
+        },
+        {
+          "id": 6,
+          "position": 6
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "bodyFile": "expected.manager.schema.json",
+      "id": "page",
+      "schema": "dashboard.schema.json",
+      "status": 200
+    },
+    {
+      "id": "order-own",
+      "status": 204
+    },
+    {
+      "id": "order-forged",
+      "status": 404
+    },
+    {
+      "id": "order-unknown",
+      "status": 404
+    },
+    {
+      "body": {
+        "message": "The reorder request is not valid."
+      },
+      "id": "order-duplicate",
+      "ignore": [
+        "/message"
+      ],
+      "schema": "common.schema.json#/$defs/errorBody",
+      "status": 400
+    },
+    {
+      "id": "down-own",
+      "status": 204
+    },
+    {
+      "id": "order-no-header",
+      "status": 400
+    }
+  ]
+}

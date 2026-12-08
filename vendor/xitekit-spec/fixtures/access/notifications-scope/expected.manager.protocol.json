@@ -66,6 +66,63 @@
       "status": 200
     },
     {
+      "id": "channel-admin",
+      "status": 403
+    },
+    {
+      "body": {
+        "auth": "x"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "channel-manager",
+      "ignore": [
+        "/auth"
+      ],
+      "status": 200
+    },
+    {
+      "id": "channel-unknown",
+      "status": 403
+    },
+    {
+      "id": "channel-other-user",
+      "status": 403
+    },
+    {
+      "id": "channel-longer-12",
+      "status": 403
+    },
+    {
+      "id": "channel-longer-21",
+      "status": 403
+    },
+    {
+      "id": "channel-zero-padded",
+      "status": 403
+    },
+    {
+      "id": "channel-trailing-space",
+      "status": 403
+    },
+    {
+      "id": "channel-suffix",
+      "status": 403
+    },
+    {
+      "id": "channel-upper",
+      "status": 403
+    },
+    {
+      "id": "channel-presence",
+      "status": 403
+    },
+    {
+      "id": "channel-public",
+      "status": 403
+    },
+    {
       "id": "read-n1",
       "status": 404
     },

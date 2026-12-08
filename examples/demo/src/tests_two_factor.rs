@@ -376,7 +376,7 @@ async fn a_recovery_code_works_once_and_never_remembers_the_device() {
         .await;
     answer.assert_ok();
     assert!(
-        answer.cookie("xk_2fa_device").is_none(),
+        answer.cookie("__Host-xk_2fa_device").is_none(),
         "no device after a recovery code"
     );
 
@@ -542,14 +542,16 @@ async fn a_remembered_device_skips_only_the_challenge() {
         )
         .await;
     passed.assert_ok();
-    let device = passed.cookie("xk_2fa_device").expect("a device cookie");
+    let device = passed
+        .cookie("__Host-xk_2fa_device")
+        .expect("a device cookie");
 
     // The same device and the right password: signed in without a code.
     let mut later = Browser::default();
     let answer = later
         .send(
             json_client(app.post(xitekit_core::auth::LOGIN))
-                .cookie("xk_2fa_device", &device)
+                .cookie("__Host-xk_2fa_device", &device)
                 .json(json!({"values": {"email": VIEWER, "password": DEMO_PASSWORD}})),
         )
         .await;
@@ -559,7 +561,7 @@ async fn a_remembered_device_skips_only_the_challenge() {
     wrong
         .send(
             json_client(app.post(xitekit_core::auth::LOGIN))
-                .cookie("xk_2fa_device", &device)
+                .cookie("__Host-xk_2fa_device", &device)
                 .json(json!({"values": {"email": VIEWER, "password": "Synthetic-Wrong-3"}})),
         )
         .await
@@ -578,7 +580,7 @@ async fn a_remembered_device_skips_only_the_challenge() {
     let answer = revoked
         .send(
             json_client(app.post(xitekit_core::auth::LOGIN))
-                .cookie("xk_2fa_device", &device)
+                .cookie("__Host-xk_2fa_device", &device)
                 .json(json!({"values": {"email": VIEWER, "password": DEMO_PASSWORD}})),
         )
         .await;
@@ -1015,7 +1017,7 @@ async fn a_password_change_forgets_remembered_devices() {
             })),
         )
         .await;
-    let device = plain_cookie(passed, "xk_2fa_device");
+    let device = plain_cookie(passed, "__Host-xk_2fa_device");
     setup
         .send(
             json_client(app.post(xitekit_core::auth::PROFILE_PASSWORD)).json(json!({
@@ -1031,7 +1033,7 @@ async fn a_password_change_forgets_remembered_devices() {
     let answer = Browser::default()
         .send(
             json_client(app.post(xitekit_core::auth::LOGIN))
-                .cookie("xk_2fa_device", &device)
+                .cookie("__Host-xk_2fa_device", &device)
                 .json(json!({"values": {"email": VIEWER, "password": DEMO_PASSWORD}})),
         )
         .await

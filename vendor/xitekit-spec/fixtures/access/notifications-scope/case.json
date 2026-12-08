@@ -9,7 +9,7 @@
     "6a.1",
     "8.9"
   ],
-  "description": "Each actor gets only its own notifications, newest first, and can mark only its own read: another actor's id and an unknown id both answer 404, and read-all leaves other actors' rows unread (effects list every row's read_at). Menu badges count items inside the actor's scope (the admin bypasses it; a zero count is null) and never name an entry the actor may not see: the manager never gets internal-review.",
+  "description": "Each actor gets only its own notifications, newest first, and can mark only its own read: another actor's id and an unknown id both answer 404, and read-all leaves other actors' rows unread (effects list every row's read_at). Menu badges count items inside the actor's scope (the admin bypasses it; a zero count is null) and never name an entry the actor may not see: the manager never gets internal-review. The notifications channel (D137) is authorized only for its own actor: another actor's channel, another id or id form, a suffix and a presence or public form answer a bare 403.",
   "id": "access/notifications-scope",
   "kind": "scenario",
   "leaks": [

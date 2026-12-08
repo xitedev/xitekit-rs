@@ -6,6 +6,150 @@
       "url": "/_xk/notifications"
     },
     {
+      "body": {
+        "channel_name": "private-xk.notifications.1",
+        "socket_id": "1234.5678"
+      },
+      "headers": {
+        "Accept": "application/json"
+      },
+      "id": "channel-admin",
+      "method": "POST",
+      "url": "/broadcasting/auth"
+    },
+    {
+      "body": {
+        "channel_name": "private-xk.notifications.2",
+        "socket_id": "1234.5678"
+      },
+      "headers": {
+        "Accept": "application/json"
+      },
+      "id": "channel-manager",
+      "method": "POST",
+      "url": "/broadcasting/auth"
+    },
+    {
+      "body": {
+        "channel_name": "private-xk.notifications.999",
+        "socket_id": "1234.5678"
+      },
+      "headers": {
+        "Accept": "application/json"
+      },
+      "id": "channel-unknown",
+      "method": "POST",
+      "url": "/broadcasting/auth"
+    },
+    {
+      "body": {
+        "channel_name": "private-xk.notifications.3",
+        "socket_id": "1234.5678"
+      },
+      "headers": {
+        "Accept": "application/json"
+      },
+      "id": "channel-other-user",
+      "method": "POST",
+      "url": "/broadcasting/auth"
+    },
+    {
+      "body": {
+        "channel_name": "private-xk.notifications.12",
+        "socket_id": "1234.5678"
+      },
+      "headers": {
+        "Accept": "application/json"
+      },
+      "id": "channel-longer-12",
+      "method": "POST",
+      "url": "/broadcasting/auth"
+    },
+    {
+      "body": {
+        "channel_name": "private-xk.notifications.21",
+        "socket_id": "1234.5678"
+      },
+      "headers": {
+        "Accept": "application/json"
+      },
+      "id": "channel-longer-21",
+      "method": "POST",
+      "url": "/broadcasting/auth"
+    },
+    {
+      "body": {
+        "channel_name": "private-xk.notifications.01",
+        "socket_id": "1234.5678"
+      },
+      "headers": {
+        "Accept": "application/json"
+      },
+      "id": "channel-zero-padded",
+      "method": "POST",
+      "url": "/broadcasting/auth"
+    },
+    {
+      "body": {
+        "channel_name": "private-xk.notifications.1 ",
+        "socket_id": "1234.5678"
+      },
+      "headers": {
+        "Accept": "application/json"
+      },
+      "id": "channel-trailing-space",
+      "method": "POST",
+      "url": "/broadcasting/auth"
+    },
+    {
+      "body": {
+        "channel_name": "private-xk.notifications.1.x",
+        "socket_id": "1234.5678"
+      },
+      "headers": {
+        "Accept": "application/json"
+      },
+      "id": "channel-suffix",
+      "method": "POST",
+      "url": "/broadcasting/auth"
+    },
+    {
+      "body": {
+        "channel_name": "PRIVATE-XK.NOTIFICATIONS.1",
+        "socket_id": "1234.5678"
+      },
+      "headers": {
+        "Accept": "application/json"
+      },
+      "id": "channel-upper",
+      "method": "POST",
+      "url": "/broadcasting/auth"
+    },
+    {
+      "body": {
+        "channel_name": "presence-xk.notifications.1",
+        "socket_id": "1234.5678"
+      },
+      "headers": {
+        "Accept": "application/json"
+      },
+      "id": "channel-presence",
+      "method": "POST",
+      "url": "/broadcasting/auth"
+    },
+    {
+      "body": {
+        "channel_name": "xk.notifications.1",
+        "socket_id": "1234.5678"
+      },
+      "headers": {
+        "Accept": "application/json"
+      },
+      "id": "channel-public",
+      "method": "POST",
+      "url": "/broadcasting/auth"
+    },
+    {
       "id": "read-n1",
       "method": "POST",
       "url": "/_xk/notifications/n1/read"

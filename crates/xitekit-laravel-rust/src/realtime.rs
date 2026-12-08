@@ -55,10 +55,16 @@ use xitekit_core::{
     RunId, RunProgress,
 };
 
+/// The fields of a channel authorization request (`channel_name`, `socket_id`), which
+/// [`trim_strings`](crate::trim_strings) never trims: a name with a trailing space is refused,
+/// not trimmed into the actor's own channel and granted (D137).
+pub const CHANNEL_AUTH_FIELDS: [&str; 2] = ["channel_name", "socket_id"];
+
 /// Global middleware for the framework's channel authorization endpoint (`POST
 /// /broadcasting/auth` by default): every answer there gets `Cache-Control: no-store` exactly
 /// (D132), where the framework sends `no-store, private`. A signed channel grant is a
-/// credential, and no cache may keep it.
+/// credential, and no cache may keep it. The framework's `400` for a malformed channel name
+/// becomes the same bare `403` as every refused name (D137).
 ///
 /// ```no_run
 /// use laravel::prelude::*;
@@ -95,11 +101,32 @@ impl Middleware for ChannelAuthNoStore {
         let path = request.uri().path();
         let here = path == self.path || path.trim_end_matches('/') == self.path;
         let response = next.run(request).await;
-        Ok(if here {
-            crate::two_factor::no_store(response)
+        if !here {
+            return Ok(response);
+        }
+        // D137: a name the framework cannot read (a trailing space) is refused like any other
+        // name, with the bare `403`, never a `400` that tells malformed from foreign.
+        let response = if response.status() == laravel::http::StatusCode::BAD_REQUEST {
+            // Status and body of the framework's own refusal; the other headers the inner
+            // layers set (session, `XSRF-TOKEN`) stay.
+            let mut refusal = laravel::http::IntoResponse::into_response((
+                laravel::http::StatusCode::FORBIDDEN,
+                laravel::http::Json(serde_json::json!({"message": "Forbidden"})),
+            ));
+            let body_headers = [
+                laravel::http::header::CONTENT_TYPE,
+                laravel::http::header::CONTENT_LENGTH,
+            ];
+            for (name, value) in response.headers() {
+                if !body_headers.contains(name) {
+                    refusal.headers_mut().append(name.clone(), value.clone());
+                }
+            }
+            refusal
         } else {
             response
-        })
+        };
+        Ok(crate::two_factor::no_store(response))
     }
 }
 

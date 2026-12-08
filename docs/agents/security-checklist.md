@@ -62,9 +62,12 @@ Walk the whole diff from `origin/main` through this list.
 11. Palette search matches with `col(..).contains(q)`, never the raw term as a `LIKE`
     pattern.
 12. Realtime channels are authorized (`authorize_run_channel`,
-    `authorize_notifications_channel`).
+    `authorize_notifications_channel`, the actor's key compared exactly; `trim_strings()` so
+    channel names are refused as sent, D137).
 13. Two-factor stores keep the secret encrypted and recovery codes hashed, and every sign-in
-    goes through `TwoFactor::sign_in`.
+    goes through `TwoFactor::sign_in`; remembered devices expire and are revoked on the server
+    (`forget_devices` on a password change or reset), never only by clearing the cookie
+    (D138).
 14. Secrets are compared in constant time.
 15. A server-side session driver, `SESSION_ENCRYPT`, and strict cookies (D135): HTTPS
     `APP_URL` or `SESSION_SECURE_COOKIE=true` (never `false`), no `SESSION_DOMAIN`, `Path=/`,

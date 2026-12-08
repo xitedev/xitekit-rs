@@ -129,7 +129,7 @@ const SESSION_CHALLENGE: &str = "_xk_2fa.challenge";
 const SESSION_DEAD_CHALLENGE: &str = "_xk_2fa.expired";
 const SESSION_SETUP: &str = "_xk_2fa.setup";
 const SESSION_VERSION: &str = "_xk_2fa.version";
-const DEVICE_COOKIE: &str = "xk_2fa_device";
+const DEVICE_COOKIE: &str = "__Host-xk_2fa_device";
 pub(crate) const REMEMBER_COOKIE: &str = "xk_2fa_remember";
 /// The session guard's remember-me cookie (laravel-rust's `web` guard).
 pub(crate) const REMEMBER_WEB_COOKIE: &str = "remember_web";
@@ -759,6 +759,7 @@ pub struct TwoFactor<U, S> {
     settings_endpoint: String,
     allowed: Vec<String>,
     limits: TwoFactorLimits,
+    device_cookie: String,
     user: PhantomData<fn() -> U>,
 }
 
@@ -817,6 +818,7 @@ where
             settings_endpoint: auth::PROFILE_TWO_FACTOR.to_owned(),
             allowed: Vec::new(),
             limits: TwoFactorLimits::default(),
+            device_cookie: DEVICE_COOKIE.to_owned(),
             user: PhantomData,
         }
     }
@@ -854,6 +856,41 @@ where
             "TwoFactor::limits: {limits:?} is looser than D76 allows"
         );
         self.limits = limits;
+        self
+    }
+
+    /// Another name for the remember-device cookie than `__Host-xk_2fa_device`. Keep a `__Host-`
+    /// name (`__Host-xk_device`): the browser then keeps it host-only, `Secure` and on `/`
+    /// (D138).
+    ///
+    /// # Panics
+    ///
+    /// When `name` is not a cookie name (`[A-Za-z0-9_-]`, an optional `__Host-` or `__Secure-`
+    /// prefix), is a bare prefix, or is one of the framework's own cookies (`XSRF-TOKEN`,
+    /// `laravel_session`, `remember_web`): it is configuration.
+    #[must_use]
+    #[track_caller]
+    pub fn device_cookie(mut self, name: impl Into<String>) -> Self {
+        let name = name.into();
+        let bare = name
+            .strip_prefix("__Host-")
+            .or_else(|| name.strip_prefix("__Secure-"))
+            .unwrap_or(&name);
+        assert!(
+            !bare.is_empty()
+                && name
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+                && ![
+                    "XSRF-TOKEN",
+                    "laravel_session",
+                    REMEMBER_WEB_COOKIE,
+                    REMEMBER_COOKIE
+                ]
+                .contains(&bare),
+            "TwoFactor::device_cookie: `{name}` is not a cookie name of its own"
+        );
+        self.device_cookie = name;
         self
     }
 
@@ -968,7 +1005,7 @@ where
                 .complete(request, auth, user, remember, &target, Some(&enrollment))
                 .await;
         }
-        let stale_device = request.cookie(DEVICE_COOKIE).is_some();
+        let stale_device = request.cookie(&self.device_cookie).is_some();
         let session = request.session()?;
         session.regenerate()?;
         let id = random_token()?;
@@ -992,7 +1029,13 @@ where
                 .into_response(),
         );
         Ok(if stale_device {
-            response.without_cookie(Cookie::new(DEVICE_COOKIE, "").path("/"))
+            response.without_cookie(
+                Cookie::new(self.device_cookie.clone(), "")
+                    .path("/")
+                    .secure(true)
+                    .http_only(true)
+                    .same_site(SameSite::Lax),
+            )
         } else {
             response
         })
@@ -1002,7 +1045,7 @@ where
         if self.store.remember_device_for().is_none() {
             return Ok(false);
         }
-        let Some(token) = request.cookie(DEVICE_COOKIE) else {
+        let Some(token) = request.cookie(&self.device_cookie) else {
             return Ok(false);
         };
         self.store
@@ -1245,7 +1288,7 @@ where
                 .await?;
             self.notify(&user, TwoFactorEvent::DeviceRemembered).await;
             response = response.with_cookie(
-                Cookie::new(DEVICE_COOKIE, token)
+                Cookie::new(self.device_cookie.clone(), token)
                     .max_age(seconds.seconds())
                     .path("/")
                     .secure(true)

@@ -142,9 +142,10 @@ pub use parent::{
 pub use phone::NoStore;
 pub use protocol::{Reveal, reveal_request, run_id, run_request, selection_request};
 pub use realtime::{
-    ChannelAuthNoStore, MAX_BOUND_RUNS, MIN_CHANNEL_RUN_ID, authorize_notifications_channel,
-    authorize_run_channel, bind_run, broadcast_notifications_changed, broadcast_run_progress,
-    is_channel_actor, notification_channel, run_is_bound, unbind_run,
+    CHANNEL_AUTH_FIELDS, ChannelAuthNoStore, MAX_BOUND_RUNS, MIN_CHANNEL_RUN_ID,
+    authorize_notifications_channel, authorize_run_channel, bind_run,
+    broadcast_notifications_changed, broadcast_run_progress, is_channel_actor,
+    notification_channel, run_is_bound, unbind_run,
 };
 pub use remember::WithoutRememberTokens;
 pub use scope::{
@@ -1397,7 +1398,8 @@ pub const PASSWORD_VALUES: [&str; 5] = [
 ];
 
 /// laravel-rust's `TrimStrings`, configured for xitekit forms: passwords posted inside `values`
-/// are never trimmed ([`PASSWORD_VALUES`]).
+/// are never trimmed ([`PASSWORD_VALUES`]), nor the fields of a channel authorization
+/// ([`CHANNEL_AUTH_FIELDS`], D137).
 ///
 /// The global `TrimStrings` runs before route middleware and only spares the top-level
 /// `password`, `password_confirmation` and `current_password`. A xitekit form posts
@@ -1457,6 +1459,7 @@ where
     TrimStrings::except(
         PASSWORD_VALUES
             .into_iter()
+            .chain(CHANNEL_AUTH_FIELDS)
             .map(str::to_owned)
             .chain(fields.into_iter().map(Into::into)),
     )
