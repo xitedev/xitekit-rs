@@ -104,10 +104,12 @@ pub fn activity_paging(
 /// cursor is only read here; it is opened by [`ActivityPaging::answer`] after the handler's
 /// checks.
 ///
-/// The handler then answers in the spec's order (`docs/security.md` §3): `401`/`419` and
-/// `429` from the middleware, `403` when the actor may not view the record's page, `404` for
-/// the record outside the actor's scope ([`crate::reach_param`]), `404` for a block the actor
-/// may not see now (as for an unknown block), and only then [`ActivityPaging::answer`].
+/// The handler then answers in the spec's order (`docs/security.md` §3, D157): `401`/`419` and
+/// `429` from the middleware, a bare `403` when the actor may not view the record's page
+/// (before the record, so a record outside the scope answers the same), a bare `404` for the
+/// record outside the actor's scope ([`crate::reach_param`]), a bare `404` for a block the
+/// actor may not see now and for an unknown block, and only then [`ActivityPaging::answer`]
+/// ([`crate::bare_refusal`] for each refusal).
 ///
 /// ```no_run
 /// use laravel::prelude::*;
@@ -199,12 +201,13 @@ impl ActivityPaging {
     /// cursor: null}`), never a 4xx and never another record's entries.
     ///
     /// `block_visible` is whether the actor may see the block now (its gate and the
-    /// conditions it is built under on the page): `false` is the `404` of an unknown block
-    /// (D99 item 4), before the cursor is looked at.
+    /// conditions it is built under on the page): `false` is the bare `404` of an unknown block
+    /// ([`crate::bare_refusal`], D99 item 4, D157), before the cursor is looked at. Answer an
+    /// unknown block id under the same prefix with the same `bare_refusal(404)`.
     ///
     /// # Errors
     ///
-    /// `404` for a hidden block; otherwise as for [`block`](Self::block).
+    /// As for [`block`](Self::block).
     pub async fn answer<F, Fut>(
         &self,
         cursor: &ActivityCursor,
@@ -216,7 +219,7 @@ impl ActivityPaging {
         Fut: Future<Output = laravel::Result<Vec<(String, ActivityEntry)>>>,
     {
         if !block_visible {
-            return Err(crate::not_found());
+            return Ok(crate::bare_refusal(StatusCode::NOT_FOUND));
         }
         let page = match self.open(cursor) {
             Some(after) => {

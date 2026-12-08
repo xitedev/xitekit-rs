@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Activity block re-checks in the access case (XIT-312)
+
+- Spec repinned to `0.8.0-alpha.19` (D157: `access/detail-activity` gains the page ability
+  `items.view`, a second block `notes` behind `items.notes.view` and the actor `outsider`).
+- Adapter: new `bare_refusal(status)`: an empty body, no `Content-Type` and `Cache-Control:
+  no-store`. **Breaking** (behaviour): `ActivityPaging::answer` answers a hidden block with
+  `Ok(bare_refusal(404))` instead of the `{message}` error; answer an unknown block the same.
+- Testing: in a detail case that declares `detail.ability`, every `403` and `404` must be bare.
+- Demo: the detail page and every activity call check the page ability (bare `403`, before the
+  record), then the record (bare `404`), then the block's `see` (bare `404`, like an unknown
+  block); one route serves every block under the activity prefix. Controls fail the case for
+  the ability after the record, a block served without its `see`, a cursor of another block,
+  a refusal with a body and an unknown block answered with one.
+
 ### Notifications pages and one 404 in the access case (XIT-312)
 
 - Spec repinned to `0.8.0-alpha.18` (D156: `access/notifications-scope` pages two rows at a

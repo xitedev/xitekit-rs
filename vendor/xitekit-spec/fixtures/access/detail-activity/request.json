@@ -19,6 +19,33 @@
         "Accept": "application/json",
         "X-Xitekit": "1"
       },
+      "id": "notes-more",
+      "method": "GET",
+      "url": "/_xk/detail/admin.items.show/1/activity/notes?cursor={{notes}}"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "history-cross",
+      "method": "GET",
+      "url": "/_xk/detail/admin.items.show/1/activity/history?cursor={{notes}}"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "unknown-block",
+      "method": "GET",
+      "url": "/_xk/detail/admin.items.show/1/activity/nope"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
       "id": "bogus",
       "method": "GET",
       "url": "/_xk/detail/admin.items.show/1/activity/history?cursor=v1.forged0000000000"
@@ -48,6 +75,11 @@
       "id": "no-header",
       "method": "GET",
       "url": "/_xk/detail/admin.items.show/3/activity/history?cursor={{history}}"
+    },
+    {
+      "id": "page-outside",
+      "method": "GET",
+      "url": "/items/3"
     },
     {
       "as": "peer",
@@ -87,6 +119,7 @@
   ],
   "vars": {
     "history": "not-issued",
+    "notes": "not-issued",
     "peerHistory": "not-issued"
   }
 }

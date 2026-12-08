@@ -114,6 +114,9 @@
 //! [`ResourceCaseBackend::change_access`] to give the running actor that profile's roles,
 //! abilities and attributes; its login session, cookies and CSRF token stay.
 //!
+//! D157: in a `detail` case that declares `detail.ability`, every `403` and `404` must be bare:
+//! no body, no `Content-Type`, `Cache-Control` exactly `no-store`.
+//!
 //! D156: in a `notifications` case a `sameAs` read (of an unknown id) must answer exactly what
 //! its twin (an earlier read of another actor's id) answered: status, headers but `Date`,
 //! `Set-Cookie` and `X-Request-Id` (CSP nonces written alike: a divergence, as
@@ -3234,6 +3237,34 @@ fn check_pairs(case_id: &str, steps: &[Value]) {
     }
 }
 
+/// D157: what keeps a refusal from being bare: a body, a `Content-Type`, or a `Cache-Control`
+/// other than exactly `no-store`.
+fn bare_refusal_problems(response: &TestResponse) -> Vec<String> {
+    let mut problems = Vec::new();
+    let body = response.text();
+    if !body.is_empty() {
+        problems.push(format!(
+            "body {:?}",
+            body.chars().take(120).collect::<String>()
+        ));
+    }
+    if let Some(kind) = response.header("content-type") {
+        problems.push(format!("Content-Type {kind}"));
+    }
+    let cache: Vec<&str> = response
+        .headers()
+        .get_all("cache-control")
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .collect();
+    if cache != ["no-store"] {
+        problems.push(format!(
+            "Cache-Control {cache:?}, expected exactly no-store"
+        ));
+    }
+    problems
+}
+
 /// D156 item 2: in a resource case `sameAs` goes only in `notifications` cases, on a read of
 /// one id (`POST /_xk/notifications/{id}/read`) whose twin is an earlier read of another id
 /// that is no twin itself; pair steps carry no `at`, `restart`, `as` or `becomes`.
@@ -3571,13 +3602,16 @@ impl Replay<'_> {
             problems.extend(self.schema_problems(app, actor, &jar, page, &needles).await);
         }
         let mut last_at = 0;
+        // D157: refusals of a detail case with a page ability are bare.
+        let bare_refusals = self.case["subject"] == "detail"
+            && read(&self.dir.join("input.json"))["detail"]["ability"].is_string();
         // D104 security note: every refused inbox read answers the same bytes.
         let mut refused_reads: Vec<(String, Wire)> = Vec::new();
         // D134 item 3: every refused signed media request answers the same bytes.
         let mut signed_refusals: Vec<(String, RefusedRead)> = Vec::new();
         // D95, D99: in a dashboard or detail case, the `404`s of URLs that differ only in their
         // last segment (an owner, a record) answer the same bytes: out of reach is unknown.
-        let mut not_found: BTreeMap<String, Vec<(String, RefusedRead)>> = BTreeMap::new();
+        let mut not_found: BTreeMap<String, Vec<(String, Wire)>> = BTreeMap::new();
         // D106: each step's answer, for the unknown-account twins that repeat it.
         let mut answers: BTreeMap<String, Answer> = BTreeMap::new();
         // D156: each step's answer on the wire, for the read twins of a notifications case.
@@ -3917,6 +3951,15 @@ impl Replay<'_> {
             {
                 refused_reads.push((id.to_owned(), wire(&response)));
             }
+            // D157: in a detail case with a page ability, a refusal of the page or an activity
+            // call is bare: no body, no type, `Cache-Control: no-store`.
+            if bare_refusals && matches!(expected["status"].as_u64(), Some(403 | 404)) {
+                problems.extend(
+                    bare_refusal_problems(&response)
+                        .into_iter()
+                        .map(|problem| format!("{id}: a refusal is not bare: {problem}")),
+                );
+            }
             // D130: a media refusal is bare: no body and no type, whatever the cause.
             if self.case["subject"] == "media"
                 && expected["status"] == 404
@@ -3939,14 +3982,10 @@ impl Replay<'_> {
                     .and_then(|url| url.split(['?', '#']).next())
                     .and_then(|path| path.rsplit_once('/'))
             {
-                not_found.entry(path.to_owned()).or_default().push((
-                    id.to_owned(),
-                    (
-                        response.status().as_u16(),
-                        response.header("content-type").map(str::to_owned),
-                        response.text(),
-                    ),
-                ));
+                not_found
+                    .entry(path.to_owned())
+                    .or_default()
+                    .push((id.to_owned(), wire(&response)));
             }
             if signed_request {
                 problems.extend(
@@ -3972,8 +4011,8 @@ impl Replay<'_> {
             for (id, other) in &answers[1..] {
                 if other != answer {
                     problems.push(format!(
-                        "{id}: answers {other:?}, unlike {first} ({answer:?}): out of reach \
-                         must answer like unknown"
+                        "{id}: answers unlike {first} ({}): out of reach must answer like unknown",
+                        wire_difference(other, answer)
                     ));
                 }
             }

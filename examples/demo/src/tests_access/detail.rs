@@ -1,12 +1,14 @@
 //! The SEC-1 detail case (subject `detail`: `access/detail-activity`): the case's
-//! `input.detail` on xitekit's `Detail` with one activity block paged by `activity_paging`
-//! (D99). The record is reached inside the case scope (`404` outside it); entries about a
-//! column the actor does not get (`see`) or gets masked (`sensitive` without `unmask`) are
-//! filtered in the loader, so the embedded page and every older page leave them out; the
-//! cursor is sealed to the actor, the login session, the record and the block.
+//! `input.detail` on xitekit's `Detail` with its activity blocks paged by `activity_paging`
+//! (D99, D157). The page ability comes first (a bare `403`, before the record), then the record
+//! inside the case scope (a bare `404` outside it), then the block's `see` (a bare `404`, as for
+//! an unknown block); entries about a column the actor does not get (`see`) or gets masked
+//! (`sensitive` without `unmask`) are filtered in the loader, so the embedded page and every
+//! older page leave them out; the cursor is sealed to the actor, the login session, the record
+//! and the block.
 
 use laravel::db::col;
-use laravel::http::{IntoResponse, Request, Response};
+use laravel::http::{IntoResponse, Request, Response, StatusCode};
 use laravel::testing::MakesHttpRequests;
 use serde_json::Value;
 use xitekit_core::{ActivityBlock, ActivityEntry, Detail, Page};
@@ -21,8 +23,35 @@ fn spec(case: &ResourceCase) -> &Value {
     &case.input["detail"]
 }
 
-fn activity(case: &ResourceCase) -> &Value {
-    &spec(case)["activity"]
+/// The activity blocks of the page: `activity`, then `activities` (D157).
+fn blocks(case: &ResourceCase) -> Vec<&Value> {
+    let input = spec(case);
+    input
+        .get("activity")
+        .into_iter()
+        .chain(input["activities"].as_array().into_iter().flatten())
+        .collect()
+}
+
+/// Whether the actor may see `block` (D157 `see`).
+fn sees(actor: &CaseActor, adapter: Adapter, block: &Value) -> bool {
+    adapter == Adapter::EveryBlock || block["see"].as_str().is_none_or(|see| can(actor, see))
+}
+
+/// Whether the actor holds the page ability (D157 `ability`; none declared: every actor).
+fn may_open(case: &ResourceCase, actor: &CaseActor) -> bool {
+    spec(case)["ability"]
+        .as_str()
+        .is_none_or(|ability| can(actor, ability))
+}
+
+/// A refusal of the page or an activity call: bare (D157), or the framework's `{message}` for
+/// the control that renders it.
+fn refuse(adapter: Adapter, status: StatusCode) -> laravel::Result<Response> {
+    if adapter == Adapter::RefusalWithBody {
+        return Err(laravel::abort_with(status.as_u16(), "Refused"));
+    }
+    Ok(xitekit_laravel_rust::bare_refusal(status))
 }
 
 fn can(actor: &CaseActor, ability: &str) -> bool {
@@ -96,13 +125,12 @@ fn url(template: &Value, key: i64) -> String {
 /// only those about readable columns (or none), at most `limit`. The case's few events are read in
 /// one query and cut here; an application puts the filter, the keyset and the limit in SQL.
 async fn entries(
-    case: &ResourceCase,
+    block: &Value,
     readable: &[String],
     id: i64,
     after: Option<String>,
     limit: usize,
 ) -> laravel::Result<Vec<(String, ActivityEntry)>> {
-    let block = activity(case);
     let rows = laravel::db::table(block["table"].as_str().expect("activity table"))
         .filter(col(block["foreignKey"].as_str().expect("activity foreignKey")).eq(id))
         .order_by(col("at").desc())
@@ -150,13 +178,12 @@ async fn entries(
 }
 
 fn paging(
-    case: &ResourceCase,
     adapter: Adapter,
     request: &Request,
     actor: &CaseActor,
     id: i64,
+    block: &Value,
 ) -> laravel::Result<xitekit_laravel_rust::ActivityPaging> {
-    let block = activity(case);
     // The record (and the URL naming it) is associated data of the cursor: a cursor of one
     // record never opens for another. The broken adapter seals every record as record 1.
     let id = if adapter == Adapter::CursorAnyRecord {
@@ -175,7 +202,9 @@ fn paging(
     .page_size(usize::try_from(block["pageSize"].as_u64().expect("pageSize")).expect("pageSize")))
 }
 
-/// `GET {detail.url}`: the record's detail page with the newest readable entries and a cursor.
+/// `GET {detail.url}`: the record's detail page with the newest readable entries of each block
+/// the actor may see, and a cursor. A bare `403` without the page ability (before the record),
+/// a bare `404` outside the scope.
 pub(super) async fn page(
     adapter: Adapter,
     case: &ResourceCase,
@@ -184,9 +213,15 @@ pub(super) async fn page(
 ) -> laravel::Result<Response> {
     let access = actor(adapter, request, case).await?;
     let actor = &*access;
+    if adapter != Adapter::AbilityAfterRecord && !may_open(case, actor) {
+        return refuse(adapter, StatusCode::FORBIDDEN);
+    }
     let Some(record) = reach(case, actor, adapter, key).await? else {
-        return Err(xitekit_laravel_rust::not_found());
+        return refuse(adapter, StatusCode::NOT_FOUND);
     };
+    if adapter == Adapter::AbilityAfterRecord && !may_open(case, actor) {
+        return refuse(adapter, StatusCode::FORBIDDEN);
+    }
     let input = spec(case);
     let mut detail = Detail::new(
         input["id"].as_str().expect("detail id"),
@@ -195,45 +230,79 @@ pub(super) async fn page(
         record.id,
     );
     // `detail.activity` is optional (D144).
-    if input.get("activity").is_some() {
-        let block = activity(case);
-        let readable = readable(case, actor, adapter);
-        let history = paging(case, adapter, request, actor, record.id)?
+    let readable = readable(case, actor, adapter);
+    for block in blocks(case)
+        .into_iter()
+        .filter(|block| sees(actor, adapter, block))
+    {
+        let filled = paging(adapter, request, actor, record.id, block)?
             .block(
                 ActivityBlock::new(block["id"].as_str().expect("activity id"))
                     .title(block["title"].as_str().expect("activity title")),
-                |after, limit| entries(case, &readable, record.id, after, limit),
+                |after, limit| entries(block, &readable, record.id, after, limit),
             )
             .await?;
-        detail = detail.block(history);
+        detail = detail.block(filled);
     }
     let detail = detail.authorize(actor.abilities.as_slice());
     Ok(xitekit_laravel_rust::render(Page::detail(detail)).into_response())
 }
 
-/// `GET {activity.url}?cursor=`: older entries. `400` without `X-Xitekit` comes first (also for
-/// a record out of reach), then `404` outside the scope, then the page; a cursor that does not
-/// open for this actor, login session, record and block ends the list.
+/// `GET {activity.url}?cursor=`: older entries of block `block_id`. `400` without `X-Xitekit`
+/// comes first (also for a record out of reach), then a bare `403` without the page ability,
+/// a bare `404` outside the scope, a bare `404` for a block the actor may not see or an unknown
+/// one, then the page; a cursor that does not open for this actor, login session, record and
+/// block ends the list.
 pub(super) async fn older(
     adapter: Adapter,
     case: &ResourceCase,
     request: &Request,
     key: &str,
+    block_id: &str,
 ) -> laravel::Result<Response> {
     // `RequireXitekitHeader` answers `400` before any handler; `activity_page_request` repeats
     // it for an endpoint outside its prefix.
     let cursor = xitekit_laravel_rust::activity_page_request(request)?;
     let access = actor(adapter, request, case).await?;
     let actor = &*access;
-    // An application checks the page's ability here (`403`); every case actor may open it.
+    if adapter != Adapter::AbilityAfterRecord && !may_open(case, actor) {
+        return refuse(adapter, StatusCode::FORBIDDEN);
+    }
     let Some(record) = reach(case, actor, adapter, key).await? else {
+        return refuse(adapter, StatusCode::NOT_FOUND);
+    };
+    if adapter == Adapter::AbilityAfterRecord && !may_open(case, actor) {
+        return refuse(adapter, StatusCode::FORBIDDEN);
+    }
+    let known = blocks(case)
+        .into_iter()
+        .find(|block| block["id"] == block_id);
+    if known.is_none() && adapter == Adapter::UnknownBlockNotFound {
         return Err(xitekit_laravel_rust::not_found());
+    }
+    let Some(block) = known.filter(|block| sees(actor, adapter, block)) else {
+        return refuse(adapter, StatusCode::NOT_FOUND);
     };
     let readable = readable(case, actor, adapter);
-    paging(case, adapter, request, actor, record.id)?
-        // `true`: the block's gate as on the page (this block has none).
+    if adapter == Adapter::CursorAnyBlock {
+        // Broken: a cursor that opens for any block of the record continues this block's list
+        // from its keyset.
+        for issuer in blocks(case) {
+            let opened = std::sync::atomic::AtomicBool::new(false);
+            let answer = paging(adapter, request, actor, record.id, issuer)?
+                .answer(&cursor, true, |after, limit| {
+                    opened.store(true, std::sync::atomic::Ordering::Relaxed);
+                    entries(block, &readable, record.id, after, limit)
+                })
+                .await?;
+            if opened.load(std::sync::atomic::Ordering::Relaxed) {
+                return Ok(answer);
+            }
+        }
+    }
+    paging(adapter, request, actor, record.id, block)?
         .answer(&cursor, true, |after, limit| {
-            entries(case, &readable, record.id, after, limit)
+            entries(block, &readable, record.id, after, limit)
         })
         .await
 }
@@ -392,6 +461,36 @@ async fn entries_about_hidden_columns_fail_the_case() {
 #[should_panic(expected = "manager: out-of-scope: status 200")]
 async fn a_record_outside_the_scope_fails_the_case() {
     run_resource_case(&Adapter::NoScope, case("detail-activity")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: history-cross: body")]
+async fn a_cursor_for_any_block_fails_the_case_d157() {
+    run_resource_case(&Adapter::CursorAnyBlock, case("detail-activity")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "outsider: out-of-scope: status 404")]
+async fn the_page_ability_after_the_record_fails_the_case_d157() {
+    run_resource_case(&Adapter::AbilityAfterRecord, case("detail-activity")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "readonly: notes-more: status 200")]
+async fn a_block_served_without_its_see_fails_the_case_d157() {
+    run_resource_case(&Adapter::EveryBlock, case("detail-activity")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "outsider: page: a refusal is not bare: body")]
+async fn a_refusal_with_a_body_fails_the_case_d157() {
+    run_resource_case(&Adapter::RefusalWithBody, case("detail-activity")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: unknown-block: a refusal is not bare")]
+async fn an_unknown_block_with_a_body_fails_the_case_d157() {
+    run_resource_case(&Adapter::UnknownBlockNotFound, case("detail-activity")).await;
 }
 
 #[laravel::test]

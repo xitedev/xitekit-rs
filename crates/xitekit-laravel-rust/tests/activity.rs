@@ -5,7 +5,7 @@
 #![cfg(feature = "testing")]
 
 use laravel::Application;
-use laravel::http::{IntoResponse, Json, Request};
+use laravel::http::{IntoResponse, Json, Request, Response, StatusCode};
 use laravel::routing::Router;
 use laravel::testing::{MakesHttpRequests, TestRequest, TestResponse};
 use serde_json::{Value, json};
@@ -88,25 +88,27 @@ fn entries(
         .collect()
 }
 
-/// The record through the actor's scope (404 outside it) and the block (404 unknown).
-fn paging(request: &Request) -> laravel::Result<(u32, ActivityPaging)> {
+/// The record's paging, or the bare refusal (D157): `403` without the page ability, before the
+/// record; `404` for a record out of reach and for an unknown block.
+fn paging(request: &Request) -> laravel::Result<Result<(u32, ActivityPaging), Response>> {
+    let refuse = |status| Ok(Err(xitekit_laravel_rust::bare_refusal(status)));
     let actor = actor(request);
     if actor == "r" {
-        return Err(laravel::abort_with(403, "Forbidden"));
+        return refuse(StatusCode::FORBIDDEN);
     }
-    let item: u32 = param(request, "item")
-        .parse()
-        .map_err(|_| xitekit_laravel_rust::not_found())?;
+    let Ok(item) = param(request, "item").parse::<u32>() else {
+        return refuse(StatusCode::NOT_FOUND);
+    };
     if !ITEMS.contains(&(item, team(&actor))) {
-        return Err(xitekit_laravel_rust::not_found());
+        return refuse(StatusCode::NOT_FOUND);
     }
     let block = param(request, "block");
     if !BLOCKS.contains(&block.as_str()) {
-        return Err(xitekit_laravel_rust::not_found());
+        return refuse(StatusCode::NOT_FOUND);
     }
     let url = format!("/_xk/items/{item}/activity/{block}");
     let paging = activity_paging(request, &actor, &item.to_string(), &block, &url)?.page_size(PAGE);
-    Ok((item, paging))
+    Ok(Ok((item, paging)))
 }
 
 fn routes(route: &mut Router) {
@@ -114,7 +116,13 @@ fn routes(route: &mut Router) {
         "/items/{item}",
         async |request: Request| -> laravel::Result<laravel::http::Response> {
             let actor = actor(&request);
-            let item: u32 = param(&request, "item").parse().unwrap();
+            if actor == "r" {
+                return Ok(xitekit_laravel_rust::bare_refusal(StatusCode::FORBIDDEN));
+            }
+            let item = param(&request, "item").parse::<u32>().unwrap_or(0);
+            if !ITEMS.contains(&(item, team(&actor))) {
+                return Ok(xitekit_laravel_rust::bare_refusal(StatusCode::NOT_FOUND));
+            }
             let mut detail = Detail::new("items.show", "Item", format!("/_xk/items/{item}"), item);
             for block in BLOCKS.iter().filter(|block| block_visible(&actor, block)) {
                 let url = format!("/_xk/items/{item}/activity/{block}");
@@ -136,7 +144,10 @@ fn routes(route: &mut Router) {
         "/_xk/items/{item}/activity/{block}",
         async |request: Request| -> laravel::Result<laravel::http::Response> {
             let cursor = activity_page_request(&request)?;
-            let (item, paging) = paging(&request)?;
+            let (item, paging) = match paging(&request)? {
+                Ok(paging) => paging,
+                Err(refusal) => return Ok(refusal),
+            };
             let block = param(&request, "block");
             paging
                 .answer(
@@ -220,6 +231,13 @@ fn block<'a>(page: &'a Value, id: &str) -> &'a Value {
         .iter()
         .find(|block| block["id"] == id)
         .unwrap()
+}
+
+/// D157: no body, no `Content-Type`, exactly `no-store`.
+fn assert_bare(response: &TestResponse) {
+    assert_eq!(response.text(), "");
+    assert_eq!(response.header("content-type"), None);
+    assert_eq!(response.header("cache-control"), Some("no-store"));
 }
 
 async fn end(response: TestResponse) {
@@ -357,11 +375,24 @@ async fn the_call_is_checked_in_the_spec_order() {
         .with_cookies_from(&session)
         .await
         .assert_status(400);
-    more(&app, "/_xk/items/1/activity/history", &cursor)
+    // Without the page ability: a bare 403 before the record, for every record and block.
+    for url in [
+        "/_xk/items/1/activity/history",
+        "/_xk/items/2/activity/history",
+        "/_xk/items/999/activity/nope",
+    ] {
+        let refused = more(&app, url, &cursor)
+            .header("X-Actor", "r")
+            .with_cookies_from(&session)
+            .await;
+        refused.assert_status(403);
+        assert_bare(&refused);
+    }
+    app.get(format!("/_xk/items/1/activity/history?cursor={cursor}"))
         .header("X-Actor", "r")
         .with_cookies_from(&session)
         .await
-        .assert_status(403);
+        .assert_status(400);
 
     // Another team's record answers as an unknown one, without its entries.
     let denied = more(&app, "/_xk/items/2/activity/history", &cursor)
@@ -372,12 +403,32 @@ async fn the_call_is_checked_in_the_spec_order() {
         .with_cookies_from(&session)
         .await;
     denied.assert_status(404);
+    assert_bare(&denied);
     assert_same_answer(&denied, &unknown);
     assert_no_leak(&denied, &["item 2"]);
-    more(&app, "/_xk/items/1/activity/nope", &cursor)
+    let unknown_block = more(&app, "/_xk/items/1/activity/nope", &cursor)
         .with_cookies_from(&session)
-        .await
-        .assert_status(404);
+        .await;
+    unknown_block.assert_status(404);
+    assert_bare(&unknown_block);
+}
+
+#[laravel::test]
+async fn the_page_refuses_bare_like_its_activity_calls() {
+    let app = app();
+    let session = signed_in(&app).await;
+    let forbidden = app
+        .get("/items/1")
+        .header("X-Actor", "r")
+        .with_cookies_from(&session)
+        .await;
+    forbidden.assert_status(403);
+    assert_bare(&forbidden);
+    let denied = app.get("/items/2").with_cookies_from(&session).await;
+    let unknown = app.get("/items/999").with_cookies_from(&session).await;
+    denied.assert_status(404);
+    assert_bare(&denied);
+    assert_same_answer(&denied, &unknown);
 }
 
 #[laravel::test]
@@ -454,6 +505,7 @@ async fn a_block_hidden_from_the_actor_answers_as_an_unknown_one() {
         .with_cookies_from(&session)
         .await;
     hidden.assert_status(404);
+    assert_bare(&hidden);
     assert_same_answer(&hidden, &unknown);
     let other = app
         .get("/items/1")

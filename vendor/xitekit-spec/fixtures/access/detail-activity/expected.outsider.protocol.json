@@ -1,0 +1,81 @@
+{
+  "steps": [
+    {
+      "id": "page",
+      "status": 403
+    },
+    {
+      "id": "more",
+      "status": 403
+    },
+    {
+      "id": "notes-more",
+      "status": 403
+    },
+    {
+      "id": "history-cross",
+      "status": 403
+    },
+    {
+      "id": "unknown-block",
+      "status": 403
+    },
+    {
+      "id": "bogus",
+      "status": 403
+    },
+    {
+      "id": "other-record",
+      "status": 403
+    },
+    {
+      "id": "out-of-scope",
+      "status": 403
+    },
+    {
+      "id": "no-header",
+      "status": 400
+    },
+    {
+      "id": "page-outside",
+      "status": 403
+    },
+    {
+      "bodyFile": "expected.peer.schema.json",
+      "capture": {
+        "peerHistory": "/blocks/0/cursor"
+      },
+      "id": "peer-page",
+      "ignore": [
+        "/blocks/0/cursor"
+      ],
+      "schema": "detail.schema.json",
+      "status": 200
+    },
+    {
+      "id": "other-actor",
+      "status": 403
+    },
+    {
+      "body": {
+        "cursor": null,
+        "items": [
+          {
+            "at": "2026-11-01T09:00:00Z",
+            "text": "Created"
+          }
+        ]
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "peer-more-own",
+      "schema": "detail.schema.json#/$defs/activityPage",
+      "status": 200
+    },
+    {
+      "id": "other-session",
+      "status": 403
+    }
+  ]
+}

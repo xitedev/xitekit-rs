@@ -30,6 +30,26 @@
       "status": 200
     },
     {
+      "id": "notes-more",
+      "status": 404
+    },
+    {
+      "body": {
+        "cursor": null,
+        "items": []
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "history-cross",
+      "schema": "detail.schema.json#/$defs/activityPage",
+      "status": 200
+    },
+    {
+      "id": "unknown-block",
+      "status": 404
+    },
+    {
       "body": {
         "cursor": null,
         "items": []
@@ -60,6 +80,10 @@
     {
       "id": "no-header",
       "status": 400
+    },
+    {
+      "id": "page-outside",
+      "status": 404
     },
     {
       "bodyFile": "expected.peer.schema.json",

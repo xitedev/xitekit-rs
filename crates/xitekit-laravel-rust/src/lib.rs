@@ -318,6 +318,15 @@ pub fn forbidden() -> laravel::Error {
     laravel::abort_with(403, xitekit_core::forbidden().message)
 }
 
+/// A bare refusal (D157): `status` with an empty body, no `Content-Type` and `Cache-Control:
+/// no-store`, so an answer carries nothing that tells one cause from another. Return it as the
+/// answer (`Ok`): an error would be rendered with a `{message}` body. The detail page and its
+/// activity calls answer `403` and `404` this way.
+pub fn bare_refusal(status: StatusCode) -> Response {
+    debug_assert!(status.is_client_error(), "a refusal is a 4xx status");
+    cache_control(status.into_response(), "no-store")
+}
+
 /// A 404 error; see [`forbidden`].
 pub fn not_found() -> laravel::Error {
     laravel::abort_with(404, xitekit_core::not_found().message)
