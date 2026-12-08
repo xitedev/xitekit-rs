@@ -76,6 +76,38 @@
     {
       "id": "other-session",
       "status": 403
+    },
+    {
+      "id": "fresh-page",
+      "status": 403
+    },
+    {
+      "id": "fresh-more",
+      "status": 403
+    },
+    {
+      "id": "late-more",
+      "status": 403
+    },
+    {
+      "id": "expired-more",
+      "status": 403
+    },
+    {
+      "id": "second-page",
+      "status": 403
+    },
+    {
+      "id": "second-more",
+      "status": 403
+    },
+    {
+      "id": "second-late",
+      "status": 403
+    },
+    {
+      "id": "second-expired",
+      "status": 403
     }
   ]
 }

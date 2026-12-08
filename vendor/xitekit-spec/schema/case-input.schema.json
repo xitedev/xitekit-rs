@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.22/schema/case-input.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.23/schema/case-input.schema.json",
   "title": "CaseInput",
   "description": "Language-neutral DSL `input.json` of a conformance case (§7): the resource, its row scope, and the table, form, dashboard, sign-in flow, notifications inbox and/or palette search as a backend would declare them, including server-only rules (abilities, masks, per-row policies) that never reach the client. Abilities are plain strings matched against `actor.json` abilities.",
   "type": "object",
@@ -64,6 +64,9 @@
     },
     "engine": {
       "$ref": "#/$defs/engine"
+    },
+    "idleSession": {
+      "$ref": "#/$defs/idleSession"
     }
   },
   "additionalProperties": false,
@@ -1126,6 +1129,12 @@
             },
             "additionalProperties": false
           }
+        },
+        "cursorMinutes": {
+          "description": "D161: the lifetime of activity cursors in minutes, as the test adapter configures it on the server. A cursor answers its next page only before `cursorMinutes` have passed since the answer that issued it (step times, `clock` plus `at`); at or after that it is expired and answers `{items: [], cursor: null}`, like a forged one. `check:cases` refuses a step within 60 seconds of an expiry (the server's clock reading is not pinned that closely). Only with `activity`. Required in `access/detail-activity`, which presents a cursor right after issue, again at least half its lifetime after issue (both still answer, so a single-use cursor cannot pass) and then after its expiry, and does so with a cursor issued after a lifetime has passed since the sign-in (the age runs from the issue, not the sign-in).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1440
         }
       },
       "additionalProperties": false
@@ -1900,6 +1909,12 @@
             },
             "additionalProperties": false
           }
+        },
+        "cursorMinutes": {
+          "description": "D161: the lifetime of palette cursors in minutes, as the test adapter configures it on the server. A cursor answers its next page only before `cursorMinutes` have passed since the answer that issued it (step times, `clock` plus `at`); at or after that it is expired and answers `{modules: []}`, like a forged one. `check:cases` refuses a step within 60 seconds of an expiry (the server's clock reading is not pinned that closely). Required in `access/palette-scope`, which presents a cursor right after issue, again at least half its lifetime after issue (both still answer, so a single-use cursor cannot pass) and then after its expiry, and does so with a cursor issued after a lifetime has passed since the sign-in (the age runs from the issue, not the sign-in).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1440
         }
       },
       "additionalProperties": false
@@ -2018,6 +2033,28 @@
               ]
             }
           }
+        }
+      },
+      "additionalProperties": false
+    },
+    "idleSession": {
+      "title": "CaseIdleSession",
+      "description": "D161: the idle lifetime of a login session as the test adapter configures it on the server. A session ends once `minutes` have passed since its last request that extends it: its sign-in (the adapter's at the case `clock`, or a `restart`) and every request but a `GET` of the `url` of a lazy widget declared with `refreshMs` (stat, chart, list or progress; D78, D110, D119), which never extends it; the case pins stats and charts. The server enforces the end itself, not only through the cookie's expiry: the runner keeps and sends the session cookie whatever its `Expires` or `Max-Age` says and ignores a line that clears it. Once ended, a page visit redirects (`302` or `303`) to `login`, and a plain-JSON call under `/_xk/` answers `401` (no body or exactly `{message}`); the session stays ended until a `restart`. `check:cases` refuses a step within 60 seconds of an end. Only in `access/idle-session` (`subject: \"dashboard\"`), whose steps are page visits of the dashboard and loads of its lazy widgets. In a case without it the adapter keeps every login session alive across the case's gaps.",
+      "type": "object",
+      "required": [
+        "minutes",
+        "login"
+      ],
+      "properties": {
+        "minutes": {
+          "description": "Idle lifetime in minutes.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1440
+        },
+        "login": {
+          "description": "The sign-in page an ended session's page visit is redirected to.",
+          "$ref": "common.schema.json#/$defs/localHref"
         }
       },
       "additionalProperties": false

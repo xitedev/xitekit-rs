@@ -231,6 +231,11 @@ full list. Walk `docs/agents/security-checklist.md` (part B) for every new scree
   in `signed_in(&request, target)`, which renews the per-login secret (section 5).
 - Idle sign-out: `IdleTimeout` after the Inertia middleware; list polled URLs in
   `passive_paths`.
+- Cursor lifetime (D161): `ActivityPaging::cursor_lifetime` and `palette_request_within` with
+  one `CursorLifetime` (at most 24 hours).
+- Revoke remembered devices with `TwoFactor::revoke_devices` on a password change or reset,
+  "log out other sessions" and an administrator's reset; check `unique` rules with
+  `ScopedUnique` over the actor's scope.
 
 ## 8. Tests
 

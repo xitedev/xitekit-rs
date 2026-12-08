@@ -1,0 +1,19 @@
+{
+  "$v": 1,
+  "actors": [
+    "admin",
+    "manager"
+  ],
+  "clock": "2026-12-04T12:00:00Z",
+  "contract": [
+    "6a.1",
+    "6a.2",
+    "8.4"
+  ],
+  "description": "Idle login sessions (D78, D110, D161). The adapter sets a 30-minute idle lifetime. Loads of the refreshing open-items stat and items-by-status chart answer figures inside the actor's scope but never extend the session: 31 minutes after the dashboard visit the session has ended although both widgets loaded two minutes earlier, so the next visit redirects to /login and each widget load answers 401. After a new sign-in (restart), a stat load 9 minutes later still answers; a dashboard visit 19 minutes after the sign-in extends the session, so widget loads 31 minutes after the sign-in answer figures; 31 minutes after that visit the chart answers 401. A load without X-Xitekit is 400 first.",
+  "id": "access/idle-session",
+  "kind": "scenario",
+  "since": "1.0.0",
+  "subject": "dashboard",
+  "title": "Lazy widget refreshes never keep an idle session alive"
+}

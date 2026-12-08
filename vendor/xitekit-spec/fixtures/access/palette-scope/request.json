@@ -312,12 +312,66 @@
       "id": "seven",
       "method": "GET",
       "url": "/_xk/palette?q=seven"
+    },
+    {
+      "at": 1740,
+      "headers": {
+        "X-Xitekit": "1"
+      },
+      "id": "bolt-late",
+      "method": "GET",
+      "url": "/_xk/palette?q=bolt&module=items&cursor={{c1}}"
+    },
+    {
+      "at": 1860,
+      "headers": {
+        "X-Xitekit": "1"
+      },
+      "id": "bolt-expired",
+      "method": "GET",
+      "url": "/_xk/palette?q=bolt&module=items&cursor={{c1}}"
+    },
+    {
+      "at": 1860,
+      "headers": {
+        "X-Xitekit": "1"
+      },
+      "id": "bolt-again",
+      "method": "GET",
+      "url": "/_xk/palette?q=bolt"
+    },
+    {
+      "headers": {
+        "X-Xitekit": "1"
+      },
+      "id": "bolt-again-next",
+      "method": "GET",
+      "url": "/_xk/palette?q=bolt&module=items&cursor={{cA}}"
+    },
+    {
+      "at": 3600,
+      "headers": {
+        "X-Xitekit": "1"
+      },
+      "id": "bolt-again-late",
+      "method": "GET",
+      "url": "/_xk/palette?q=bolt&module=items&cursor={{cA}}"
+    },
+    {
+      "at": 3720,
+      "headers": {
+        "X-Xitekit": "1"
+      },
+      "id": "bolt-again-expired",
+      "method": "GET",
+      "url": "/_xk/palette?q=bolt&module=items&cursor={{cA}}"
     }
   ],
   "vars": {
     "c1": "forged-cursor-one",
     "c2": "forged-cursor-two",
     "c3": "forged-cursor-three",
+    "cA": "forged-cursor-again",
     "cI": "forged-cursor-internal",
     "p1": "forged-cursor-pin",
     "pc1": "never-issued-cursor"

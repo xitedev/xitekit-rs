@@ -90,6 +90,7 @@ use serde_json::Value;
 mod activity;
 mod answer;
 mod button;
+mod cursor;
 mod document_head;
 mod error_page;
 mod idle;
@@ -115,6 +116,7 @@ mod signed_media;
 ))]
 pub mod spatie;
 pub mod two_factor;
+mod unique;
 mod upload;
 pub use activity::{
     ACTIVITY_PAGE_SIZE, ActivityCursor, ActivityPaging, MAX_ACTIVITY_LOADS, activity_page_request,
@@ -124,6 +126,7 @@ pub use answer::{
     Answer, CONFLICT_MESSAGE, command_answer, form_answer, save_answer, save_conflict, save_lock,
 };
 pub use button::{Button, button_request, detail_button_request};
+pub use cursor::{CLOCK_SKEW_SECONDS, CursorLifetime, DEFAULT_CURSOR_MINUTES, MAX_CURSOR_MINUTES};
 pub use document_head::{DocumentHead, NOINDEX};
 pub use error_page::ErrorPages;
 pub use idle::{IDLE_SESSION_KEY, IdleTimeout, Passive};
@@ -133,7 +136,7 @@ pub use locked::{
     refuse_locked_state, revoke_locked_states,
 };
 pub use media::{INLINE_MEDIA_TYPES, content_disposition, media_answer, media_not_found};
-pub use palette::{PaletteSearch, palette_answer, palette_request};
+pub use palette::{PaletteSearch, palette_answer, palette_request, palette_request_within};
 pub use parent::{
     ChildCallNoStore, ChildRef, MAX_CHILD_DEPTH, PARENT_HEADER, PARENT_REFUSED_MESSAGE,
     ParentCheck, ParentContext, ParentOf, child_saved, issue_parent_handles, refuse_parent_load,
@@ -160,6 +163,7 @@ pub use signed_media::{
     MAX_MEDIA_REDIRECT_SECONDS, MAX_SIGNED_MEDIA_MINUTES, MediaRedirect, SignedMedia,
     TemporaryOverrides, VerifiedMedia, signed_media_answer,
 };
+pub use unique::ScopedUnique;
 pub use upload::{
     MAX_PENDING_UPLOADS, PendingUpload, ResolvedFile, UPLOAD_DIRECTORY, UPLOAD_PARTS_MESSAGE,
     UPLOAD_PENDING_MESSAGE, UPLOAD_REFUSED_MESSAGE, UPLOAD_SIZE_MESSAGE, UPLOAD_TTL,

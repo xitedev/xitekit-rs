@@ -115,11 +115,82 @@
       "method": "GET",
       "restart": true,
       "url": "/_xk/detail/admin.items.show/1/activity/history?cursor={{history}}"
+    },
+    {
+      "id": "fresh-page",
+      "method": "GET",
+      "url": "/items/1"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "fresh-more",
+      "method": "GET",
+      "url": "/_xk/detail/admin.items.show/1/activity/history?cursor={{fresh}}"
+    },
+    {
+      "at": 1740,
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "late-more",
+      "method": "GET",
+      "url": "/_xk/detail/admin.items.show/1/activity/history?cursor={{fresh}}"
+    },
+    {
+      "at": 1860,
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "expired-more",
+      "method": "GET",
+      "url": "/_xk/detail/admin.items.show/1/activity/history?cursor={{fresh}}"
+    },
+    {
+      "at": 1860,
+      "id": "second-page",
+      "method": "GET",
+      "url": "/items/1"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "second-more",
+      "method": "GET",
+      "url": "/_xk/detail/admin.items.show/1/activity/history?cursor={{second}}"
+    },
+    {
+      "at": 3600,
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "second-late",
+      "method": "GET",
+      "url": "/_xk/detail/admin.items.show/1/activity/history?cursor={{second}}"
+    },
+    {
+      "at": 3720,
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "second-expired",
+      "method": "GET",
+      "url": "/_xk/detail/admin.items.show/1/activity/history?cursor={{second}}"
     }
   ],
   "vars": {
+    "fresh": "not-issued",
     "history": "not-issued",
     "notes": "not-issued",
-    "peerHistory": "not-issued"
+    "peerHistory": "not-issued",
+    "second": "not-issued"
   }
 }

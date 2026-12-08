@@ -2,6 +2,7 @@
   "$v": 1,
   "palette": {
     "ability": "palette.use",
+    "cursorMinutes": 30,
     "modules": [
       {
         "id": "items",

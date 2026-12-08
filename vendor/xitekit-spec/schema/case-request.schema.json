@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.22/schema/case-request.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.23/schema/case-request.schema.json",
   "title": "CaseRequest",
   "description": "`request.json` of a scenario case: HTTP steps run in order, in one session, for each actor. Bodies are client input and may be deliberately malformed or forged; they are not validated against the protocol schemas.",
   "type": "object",
@@ -79,7 +79,7 @@
           "description": "Request body, sent as JSON. D126: string values may hold placeholders `{{name}}` (`vars`); a string that is exactly one placeholder takes the captured value with its JSON type (a key captured as a number is sent as a number). Not with `multipart`; an `OPTIONS` step has no body."
         },
         "at": {
-          "description": "Seconds after the case `clock` at which the step runs; the server clock stands still in between. Never smaller than the previous step's `at`; absent means the previous step's time (0 on the first step). Outside `subject: \"auth\"` only in cases with `media.signed` (D134).",
+          "description": "Seconds after the case `clock` at which the step runs; the server clock stands still in between. Never smaller than the previous step's `at`; absent means the previous step's time (0 on the first step). Outside `subject: \"auth\"` only in cases with `media.signed` (D134), `detail.cursorMinutes`, `palette.cursorMinutes` or `idleSession` (D161).",
           "type": "integer",
           "minimum": 0,
           "maximum": 604800

@@ -8,8 +8,8 @@ crates.io release needs). Security reports: [`SECURITY.md`](SECURITY.md);
 contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md). Coding agents: [`AGENTS.md`](AGENTS.md) and
 [`docs/agents/building-apps.md`](docs/agents/building-apps.md).
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.8.0-alpha.22`, pinned in
-  [`spec.lock`](spec.lock) to commit `1e35ff0` on the spec's `main` (decisions D35–D160).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.8.0-alpha.23`, pinned in
+  [`spec.lock`](spec.lock) to commit `f52fc9c` on the spec's `main` (decisions D35–D161).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -28,7 +28,7 @@ case.
 
 | xitekit-rs | Spec | Conforms to |
 |------------|------|-------------|
-| unreleased (`main`) | `0.8.0-alpha.22` | every required case of the pinned pre-release (all `since: "1.0.0"`) |
+| unreleased (`main`) | `0.8.0-alpha.23` | every required case of the pinned pre-release (all `since: "1.0.0"`) |
 
 The spec has no 1.x release yet (D118). From spec 1.0.0 this table lists each xitekit-rs
 version against the spec 1.x minor it conforms to: a version conforms to 1.N when the demo
@@ -1110,7 +1110,9 @@ through the scope (`404`) and the block the actor may see now (`404`, byte-ident
 block id: pass that as `block_visible` and `answer` refuses it itself), and answer with
 `paging.answer(&cursor, block_visible, load).await`. Serve every block from one
 `GET {page}/{block}` route and answer each refusal with `Ok(bare_refusal(status))`: no body and
-no header but `Cache-Control: no-store` (D157); the cursor opens only for the block that issued it. The loader returns up to
+no header but `Cache-Control: no-store` (D157); the cursor opens only for the block that issued it,
+and only within its lifetime (D161: `.cursor_lifetime(CursorLifetime::minutes(30))` on the page
+and in the endpoint, default 60 minutes, at most a day; an expired cursor ends the list). The loader returns up to
 `limit` entries of the record older than the keyset value `after` (time and id, newest first),
 each with its keyset value, and an empty list at the end; filter in the query. The cursor is that value sealed with AES-256-GCM under a key bound to
 the actor and the login session, with record, block and URL as associated data, so it opens only
@@ -1167,8 +1169,10 @@ route.get("/_xk/notifications", notifications).middleware(Passive);
 ```
 
 Past the window, a plain-JSON call gets `401` (the renderer drops the chart's data and hands
-over to session expiry), an Inertia visit the `signed_out` full load of the login page, a
-document a redirect; remember-me cookies go too unless `.keep_remember_me()`. Two limits: Inertia
+over to session expiry), and a page visit, Inertia or not, a redirect to the login page (D161:
+`302`, `303` after a write; an Inertia visit also clears the history on the next page, so the
+login page must be an Inertia route), with
+`Clear-Site-Data: "cache"`; remember-me cookies go too unless `.keep_remember_me()`. Two limits: Inertia
 polling, prefetch and timer-driven partial reloads are activity unless their path is passive;
 and a remember-me cookie outlives a session that expires on its own (no request between the
 end of the window and `SESSION_LIFETIME`), so the next active request signs the user in again.
@@ -1860,8 +1864,10 @@ through `TwoFactorStore::enable`.
 - Remember device: only when the store returns `remember_device_for`, only after a TOTP code
   (never a recovery code), a 256-bit token stored as a SHA-256 hash; regenerating codes,
   enabling or disabling forget the devices. It skips the challenge, never the password. The
-  application must also call `forget_devices` when the password changes or is reset and on
-  "log out other sessions" (D76 item 5). The cookie is `__Host-xk_2fa_device`
+  application must also call `TwoFactor::revoke_devices` when the password changes or is
+  reset, on "log out other sessions" and on an administrator's reset (D76 item 5, D138):
+  `PasswordChanged` (lifts the lockout) only for a change that asked for the current password
+  in a session that passed the second factor, `PasswordReplaced` for any other new password. The cookie is `__Host-xk_2fa_device`
   (`TwoFactor::device_cookie` names another; keep the `__Host-` prefix): persistent for the
   store's lifetime, `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`. Leave `SESSION_DOMAIN`
   unset (D135): the framework would add it as `Domain`, and browsers drop a `__Host-` cookie
@@ -1988,7 +1994,9 @@ Since spec 0.6.0-alpha.10 to 0.6.0-alpha.12 (XIT-186):
   `app` layouts only (`for_auth` and `with_kind` drop it). Leave it out where the build should
   not be public.
 - **Palette search (D79).** Opt in with `SharedProps::palette(PaletteSettings::search())` and
-  answer `GET /_xk/palette` with `palette_request(&request, actor, &settings)` and
+  answer `GET /_xk/palette` with `palette_request(&request, actor, &settings)` (or
+  `palette_request_within(.., CursorLifetime::minutes(n))`, D161: a cursor opens for that long
+  after its issue, default 60 minutes) and
   `PaletteSearch::answer` (`palette_answer` for the no-search case). A request outside the contract, or a cursor that does not open, is
   `Ok(None)`: answer `PaletteResponse::empty()`, never a 4xx. Search only modules the actor
   may open (`search.wants("orders")`), inside the actor's scope, matching only values the

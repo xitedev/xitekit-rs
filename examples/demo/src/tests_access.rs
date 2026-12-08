@@ -250,6 +250,12 @@ enum Adapter {
     SecretOnLoad,
     /// D160: a create skips the save ability, so readonly gets a secret.
     SecretToReadonly,
+    /// D161: activity and palette cursors open for a day, whatever the case declares.
+    CursorNoExpiry,
+    /// D161: no `IdleTimeout`: an idle session lives on.
+    NoIdleTimeout,
+    /// D161: the app counts every widget load as activity.
+    WidgetsExtendIdle,
     /// D160: every create hands out the same key.
     SecretReused,
     /// D160: the key starts with the name the actor submitted.
@@ -1371,7 +1377,12 @@ async fn palette(
     if let Some(length) = spec.min_length {
         settings = settings.min_length(length);
     }
-    let search = xitekit_laravel_rust::palette_request(request, &actor.name_in_case, &settings)?;
+    let search = xitekit_laravel_rust::palette_request_within(
+        request,
+        &actor.name_in_case,
+        &settings,
+        cursor_lifetime(adapter, spec.cursor_minutes.map(u64::from)),
+    )?;
     let own = (adapter == Adapter::OwnTerm)
         .then(|| PaletteRequest::parse(request.uri().query().unwrap_or_default(), 1))
         .flatten();
@@ -1549,6 +1560,22 @@ async fn write_audit(entry: &xitekit_core::AuditEntry) -> laravel::Result<()> {
     Ok(())
 }
 
+/// D161: the cursor lifetime a case declares (`detail.cursorMinutes`, `palette.cursorMinutes`),
+/// else the default.
+fn cursor_lifetime(adapter: Adapter, minutes: Option<u64>) -> xitekit_laravel_rust::CursorLifetime {
+    if adapter == Adapter::CursorNoExpiry {
+        return xitekit_laravel_rust::CursorLifetime::minutes(
+            xitekit_laravel_rust::MAX_CURSOR_MINUTES,
+        );
+    }
+    minutes
+        .and_then(|minutes| u32::try_from(minutes).ok())
+        .map_or_else(
+            xitekit_laravel_rust::CursorLifetime::default,
+            xitekit_laravel_rust::CursorLifetime::minutes,
+        )
+}
+
 fn now() -> String {
     laravel::now()
         .timestamp()
@@ -1581,10 +1608,67 @@ fn sign_in(
     session.regenerate()?;
     session.put(ACTOR_KEY, name);
     session.put(USER_KEY, (&actor.id, &actor.name));
+    if case.input.get("idleSession").is_some() {
+        // What `auth.login` stores, which `IdleTimeout` reads as signed in.
+        session.put("_auth.web.id", &actor.id);
+    }
     if adapter != Adapter::NoLoginSecret {
         xitekit_laravel_rust::revoke_locked_states(request)?;
     }
     Ok("ok")
+}
+
+/// D161: `IdleTimeout` for a case with `idleSession`, every refreshing widget URL passive.
+fn idle_timeout(
+    adapter: Adapter,
+    case: &ResourceCase,
+) -> Option<xitekit_laravel_rust::IdleTimeout> {
+    let idle = case.input.get("idleSession")?;
+    if adapter == Adapter::NoIdleTimeout {
+        return None;
+    }
+    let minutes = idle["minutes"].as_u64().expect("idleSession.minutes");
+    let refreshing = case.input["dashboard"]["widgets"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|widget| widget.get("refreshMs").is_some())
+        .filter_map(|widget| widget["url"].as_str())
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
+    let refreshing = if adapter == Adapter::WidgetsExtendIdle {
+        Vec::new()
+    } else {
+        refreshing
+    };
+    Some(
+        xitekit_laravel_rust::IdleTimeout::new(std::time::Duration::from_secs(minutes * 60))
+            .login_page(idle["login"].as_str().expect("idleSession.login"))
+            .passive_paths(refreshing),
+    )
+}
+
+/// `WidgetsExtendIdle`: an activity tracker of its own that counts every widget load, after
+/// `IdleTimeout` has passed it.
+struct WidgetsExtendIdle;
+
+impl laravel::http::Middleware for WidgetsExtendIdle {
+    async fn handle(
+        &self,
+        request: Request,
+        next: laravel::http::Next,
+    ) -> laravel::Result<Response> {
+        let session = request.session()?.clone();
+        let widget = request.path().contains("/widgets/");
+        let response = next.run(request).await;
+        if widget && session.has(xitekit_laravel_rust::IDLE_SESSION_KEY) {
+            session.put(
+                xitekit_laravel_rust::IDLE_SESSION_KEY,
+                laravel::now().timestamp().as_second(),
+            );
+        }
+        Ok(response)
+    }
 }
 
 /// The Inertia middleware of the case application: table pages render through it.
@@ -1627,6 +1711,7 @@ impl ResourceCaseBackend for Adapter {
         let database = xitekit_laravel_rust::testing::TestDatabase::create(&directory).await;
         let case = Arc::new(case.clone());
         let routes = Arc::clone(&case);
+        let idle_case = Arc::clone(&case);
         let adapter = *self;
         let app = database
             .configure(
@@ -1638,6 +1723,8 @@ impl ResourceCaseBackend for Adapter {
                         ("REVERB_APP_ID", "case"),
                         ("REVERB_APP_KEY", "case-key"),
                         ("REVERB_APP_SECRET", "case-secret"),
+                        // D161: without `idleSession` a login session outlives the case's gaps.
+                        ("SESSION_LIFETIME", "1440"),
                     ]),
             )
             .with_middleware(move |middleware, _| {
@@ -1682,9 +1769,17 @@ impl ResourceCaseBackend for Adapter {
                 ));
                 // D137: a channel name is authorized exactly as sent, never trimmed.
                 middleware.replace(xitekit_laravel_rust::trim_strings());
+                let idle = idle_timeout(adapter, &idle_case);
                 middleware.web(|web| {
                     web.append(xitekit_laravel_rust::DropHeadProp::default());
                     web.append(laravel::inertia::middleware(CasePages));
+                    // D161: after Inertia's middleware, which answers its sign-out visits.
+                    if let Some(idle) = idle {
+                        web.append(idle);
+                    }
+                    if adapter == Adapter::WidgetsExtendIdle {
+                        web.append(WidgetsExtendIdle);
+                    }
                 });
             })
             .with_errors(move |errors, _| {
@@ -3443,4 +3538,10 @@ async fn an_engine_total_before_the_recheck_fails_the_case() {
 #[should_panic(expected = "manager: include: leak")]
 async fn unmasked_included_cells_fail_the_case() {
     run_resource_case(&Adapter::Unmasked, case("include-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "admin: bolt-expired: body")]
+async fn a_palette_cursor_that_never_expires_fails_the_case_d161() {
+    run_resource_case(&Adapter::CursorNoExpiry, case("palette-scope")).await;
 }

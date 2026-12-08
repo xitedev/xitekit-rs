@@ -10,9 +10,10 @@ use xitekit_core::{
     ActivityBlock, ActivityEntry, ActivityPage, MAX_ACTIVITY_ENTRIES, is_activity_cursor,
 };
 
-use crate::parent::{login_secret, open_with, seal_with, sealing_key_for};
+use crate::CursorLifetime;
+use crate::parent::{login_secret, sealing_key_for};
 
-const CURSOR_DOMAIN: &[u8] = b"xitekit activity cursor v1";
+const CURSOR_DOMAIN: &[u8] = b"xitekit activity cursor v2";
 const NO_SECRET: &str = "-";
 /// Default entries per page, embedded or loaded.
 pub const ACTIVITY_PAGE_SIZE: usize = 20;
@@ -31,6 +32,7 @@ pub struct ActivityPaging {
     aad: Vec<u8>,
     url: String,
     size: usize,
+    lifetime: CursorLifetime,
 }
 
 impl std::fmt::Debug for ActivityPaging {
@@ -96,6 +98,7 @@ pub fn activity_paging(
         aad,
         url: url.to_owned(),
         size: ACTIVITY_PAGE_SIZE,
+        lifetime: CursorLifetime::default(),
     })
 }
 
@@ -157,12 +160,20 @@ impl ActivityPaging {
         self
     }
 
+    /// How long a cursor this paging seals opens (D161; default
+    /// [`DEFAULT_CURSOR_MINUTES`](crate::DEFAULT_CURSOR_MINUTES)): an older one is the end of
+    /// the list, like a forged one. Set the same lifetime on the page and in the endpoint.
+    pub fn cursor_lifetime(mut self, lifetime: CursorLifetime) -> Self {
+        self.lifetime = lifetime;
+        self
+    }
+
     /// `block` with its newest entries in place of any it had, and, when older ones exist,
     /// `url` with a sealed cursor after the last of them.
     ///
     /// `load(after, limit)` returns up to `limit` entries of the record older than the keyset
     /// value `after` (`None`: from the newest), newest first by a stable key (time and id),
-    /// each with its keyset value (not empty, at most about 350 bytes); an empty answer is the
+    /// each with its keyset value (not empty, at most about 340 bytes); an empty answer is the
     /// end. Filter in the query: load only what the actor may see, inside the actor's scope.
     /// An entry still hidden here (`visible_if(false)`, or a `.can(..)` resolved against the
     /// actor with [`ActivityEntry::authorize`]) is skipped and more are loaded in its place, so
@@ -238,7 +249,14 @@ impl ActivityPaging {
 
     fn open(&self, cursor: &ActivityCursor) -> Option<String> {
         let sealed = cursor.0.as_deref().unwrap_or_default();
-        open_with(&self.key, &self.aad, sealed, is_activity_cursor(sealed))
+        self.lifetime
+            .open(
+                &self.key,
+                &self.aad,
+                sealed,
+                is_activity_cursor(sealed),
+                crate::cursor::now(),
+            )
             .filter(|_| self.can_page)
             .and_then(|bytes| String::from_utf8(bytes).ok())
             .filter(|after| !after.is_empty())
@@ -248,7 +266,8 @@ impl ActivityPaging {
         let Some(next) = next.filter(|_| self.can_page) else {
             return Ok(None);
         };
-        let sealed = seal_with(&self.key, &self.aad, next.as_bytes())?;
+        let sealed =
+            CursorLifetime::seal(&self.key, &self.aad, next.as_bytes(), crate::cursor::now())?;
         if !is_activity_cursor(&sealed) {
             return Err(laravel::Error::msg(
                 "activity cursor: over 512 characters once sealed; shorten the keyset value",

@@ -144,6 +144,7 @@ fn routes(route: &mut Router) {
         .middleware(laravel::auth::Authenticate)
         .group(|route| {
             route.get("/me", me);
+            route.post("/me", me);
             route.get("/chart", chart);
             route.get("/stat", stat);
             route.get("/poll", me).middleware(Passive);
@@ -369,6 +370,8 @@ async fn passive_routes_do_not_extend_the_idle_window() {
 #[laravel::test]
 async fn an_active_request_just_inside_the_window_passes() {
     let app = app(idle());
+    // On a whole second: the mark is in seconds, so a running clock could cross one.
+    app.freeze_second();
     let mut browser = signed_in(&app, false).await;
     app.travel(IDLE - Duration::from_secs(1));
     browser.send(json_call(app.get("/me"))).await.assert_ok();
@@ -381,10 +384,17 @@ async fn inertia_visits_and_documents_go_to_the_login_page() {
     let app = app(idle().login_page("/sign-in"));
     let mut browser = signed_in(&app, false).await;
     app.travel(IDLE);
+    // D161: a page visit is redirected, `302` on a read, which Inertia follows.
     let visit = browser.send(inertia_visit(app.get("/me"), "")).await;
-    visit.assert_status(409);
-    assert_eq!(visit.headers()["x-inertia-location"], "/sign-in");
+    visit.assert_status(302);
+    assert_eq!(visit.headers()["location"], "/sign-in");
     assert_eq!(visit.headers()["clear-site-data"], "\"cache\"");
+
+    let mut browser = signed_in(&app, false).await;
+    app.travel(IDLE);
+    let write = browser.send(inertia_visit(app.post("/me"), "")).await;
+    write.assert_status(303);
+    assert_eq!(write.headers()["location"], "/sign-in");
 
     let mut browser = signed_in(&app, false).await;
     app.travel(IDLE);
@@ -520,8 +530,8 @@ async fn a_passive_sign_in_answers_inertia_and_documents_like_an_idle_one() {
     let visit = inertia_visit(app.get("/poll"), "")
         .cookie("remember_web", &cookie)
         .await;
-    visit.assert_status(409);
-    assert_eq!(visit.headers()["x-inertia-location"], "/login");
+    visit.assert_status(302);
+    assert_eq!(visit.headers()["location"], "/login");
     app.get("/poll")
         .cookie("remember_web", &cookie)
         .await

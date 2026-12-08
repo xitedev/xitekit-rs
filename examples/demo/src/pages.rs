@@ -19,6 +19,7 @@ use xitekit_core::{
     StatWidgetResponse, Table, TableData, TableQuery, TableWidgetResponse, TextFormat, TimeAxis,
     Toast, ToastType, Tone, ValidationError, ValueFormat, Widget, XType, XUnit, auth,
 };
+use xitekit_laravel_rust::two_factor::DeviceRevocation;
 use xitekit_laravel_rust::two_factor::TwoFactorStore as _;
 use xitekit_laravel_rust::{
     Answer, ResolvedFile, SignedMedia, Uploads, button_request, detail_button_request,
@@ -410,7 +411,9 @@ pub async fn reset(form: ValidRequest<Reset>) -> laravel::Result<Redirect> {
                 let hash = laravel::hash::make(form.password.as_str()).await?;
                 laravel::auth::UserProvider::update_password(&*users, &user, &hash).await?;
                 let flows = laravel::container::resolve::<crate::two_factor::Flows>().await?;
-                flows.store().forget_devices(&user).await?;
+                flows
+                    .revoke_devices(&user, DeviceRevocation::PasswordReplaced)
+                    .await?;
                 Some("Your password has been reset.")
             }
             None => None,
@@ -1481,8 +1484,9 @@ pub async fn update_password(
     // someone with the old password may have caused.
     if let Some(user) = auth.user().await? {
         let flows = laravel::container::resolve::<crate::two_factor::Flows>().await?;
-        flows.store().forget_devices(&user).await?;
-        flows.reset_lockout(&user).await?;
+        flows
+            .revoke_devices(&user, DeviceRevocation::PasswordChanged)
+            .await?;
     }
     Ok(Redirect::to("/profile/password")
         .with(TOAST, toast(ToastType::Success, "Password updated.")))
