@@ -82,6 +82,9 @@ use xitekit_core::{OptionsRequest, OptionsResponse, OptionsScope, SearchSpec, Se
 /// cursor past it is ever issued.
 pub const MAX_OPTIONS_OFFSET: u64 = 5000;
 
+/// The most engine candidates [`ModelOptions::engine_hits`] takes for one term (D152).
+pub const MAX_ENGINE_HITS: usize = 1000;
+
 /// The longest label or description, in characters; longer ones are cut.
 const MAX_TEXT: usize = 255;
 
@@ -234,6 +237,8 @@ pub struct ModelOptions {
     columns: Vec<String>,
     search: Option<SearchSpec>,
     search_with: Option<SearchFn>,
+    /// The engine's candidates for the term (D152).
+    engine_hits: Option<Vec<Value>>,
     integers: Vec<String>,
     min_search: usize,
     order: Vec<(String, Direction)>,
@@ -283,6 +288,7 @@ impl ModelOptions {
             columns: Vec::new(),
             search: None,
             search_with: None,
+            engine_hits: None,
             integers: Vec::new(),
             min_search: 0,
             order: Vec::new(),
@@ -420,6 +426,23 @@ impl ModelOptions {
         search: impl Fn(Builder, &str) -> Builder + Send + Sync + 'static,
     ) -> Self {
         self.search_with = Some(Arc::new(search));
+        self
+    }
+
+    /// Back the search with a search engine (D152): `keys` are the engine's candidates for this
+    /// request's term (build the source per request, never reuse it for another term). A
+    /// non-empty term (at least [`min_search`](Self::min_search) characters) matches exactly
+    /// those keys whose current row is inside this source's scope, dependencies and
+    /// exclusions, labelled from the row, never from the engine document, in this source's
+    /// order (the engine's relevance is not kept); `enabled` and `minLength` of a
+    /// [`search_spec`](Self::search_spec) and a [`search_with`](Self::search_with) closure do
+    /// not apply. Without a term, or with a blank one, the options are the SQL ones; a `key`
+    /// is reached through the scope before (D94). Ask the engine for the label column only,
+    /// filtered by the actor's scope attributes, and pass every candidate (at most
+    /// [`MAX_ENGINE_HITS`], each of the source's [`ValueType`], or the source is a
+    /// [`problem`](Self::problem)): a stale, deleted or out-of-scope one drops out here.
+    pub fn engine_hits(mut self, keys: impl IntoIterator<Item = impl Into<Value>>) -> Self {
+        self.engine_hits = Some(keys.into_iter().map(Into::into).collect());
         self
     }
 
@@ -609,7 +632,10 @@ impl ModelOptions {
         if let Some(problem) = self.problems.first() {
             return Some(problem.clone());
         }
-        if let Some(problem) = self.search.as_ref().and_then(search_problem) {
+        // With engine hits the SearchSpec only documents the field: it is not run in SQL.
+        if self.engine_hits.is_none()
+            && let Some(problem) = self.search.as_ref().and_then(search_problem)
+        {
             return Some(problem);
         }
         if let Some(problem) = self.tree_problem() {
@@ -628,6 +654,23 @@ impl ModelOptions {
             .chain(self.columns.iter())
             .map(String::as_str)
             .chain(self.order.iter().map(|(column, _)| column.as_str()));
+        if let Some(hits) = &self.engine_hits {
+            if hits.len() > MAX_ENGINE_HITS {
+                return Some(format!(
+                    "model options: {} engine hits, more than {MAX_ENGINE_HITS}",
+                    hits.len()
+                ));
+            }
+            if let Some(value) = hits
+                .iter()
+                .find(|value| Typed::of(self.value_type, std::slice::from_ref(value)).is_empty())
+            {
+                return Some(format!(
+                    "model options: engine hit `{value}` is not a {:?} value like the value column `{}`",
+                    self.value_type, self.value
+                ));
+            }
+        }
         if let Some(value) = self
             .exclude
             .iter()
@@ -846,7 +889,10 @@ impl ModelOptions {
             let long_enough = spec
                 .and_then(|spec| spec.min_length)
                 .is_none_or(|min| length >= usize::try_from(min).unwrap_or(usize::MAX));
-            if enabled && long_enough {
+            if let Some(hits) = &self.engine_hits {
+                // D152: the engine's candidates, re-checked by this scoped query.
+                query = query.filter(Typed::of(self.value_type, hits).is_in(&self.value));
+            } else if enabled && long_enough {
                 if let Some(search) = &self.search_with {
                     query = search(query, term);
                 } else if let Some(spec) = spec {

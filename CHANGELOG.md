@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Engine-backed options in the access case (XIT-312)
+
+- Spec repinned to `0.8.0-alpha.14` (D152: `access/search-engine-scope` gains a form whose
+  `related_id` picker searches through the engine).
+- Adapter: `ModelOptions::engine_hits(keys)` backs a non-empty term with the engine's
+  candidates: only those whose current row is inside the source's scope are offered,
+  labelled from the row; no or a blank term stays the SQL list.
+- Testing: `CaseSource::engine` reads `source.engine`.
+- Demo: the picker asks its engine for the label only, in the actor's scope attributes, and
+  answers through `engine_hits`. Controls fail the case for candidates answered without the
+  scope re-check and for a picker matching every indexed field.
+
 ### Values obtained by another actor in the access cases (XIT-313)
 
 - Spec repinned to `0.8.0-alpha.13` (D151: request step key `as`; a `peer` actor in

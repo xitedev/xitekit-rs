@@ -47,6 +47,54 @@
       "id": "sensitive-only",
       "schema": "table-data.schema.json",
       "status": 200
+    },
+    {
+      "id": "options-widget",
+      "status": 403
+    },
+    {
+      "id": "options-tool",
+      "status": 403
+    },
+    {
+      "id": "options-part",
+      "status": 403
+    },
+    {
+      "id": "options-epsilon",
+      "status": 403
+    },
+    {
+      "id": "options-gizmo",
+      "status": 403
+    },
+    {
+      "id": "options-crate",
+      "status": 403
+    },
+    {
+      "id": "options-code",
+      "status": 403
+    },
+    {
+      "id": "options-phone",
+      "status": 403
+    },
+    {
+      "id": "options-all",
+      "status": 403
+    },
+    {
+      "id": "options-blank",
+      "status": 403
+    },
+    {
+      "id": "options-key-scope",
+      "status": 404
+    },
+    {
+      "id": "options-key",
+      "status": 403
     }
   ]
 }

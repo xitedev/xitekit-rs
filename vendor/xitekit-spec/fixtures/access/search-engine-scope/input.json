@@ -52,6 +52,25 @@
       }
     ]
   },
+  "form": {
+    "endpoint": "/_xk/form/items.edit",
+    "fields": [
+      {
+        "label": "Related item",
+        "name": "related_id",
+        "source": {
+          "engine": true,
+          "label": "name"
+        },
+        "type": "async_select",
+        "update": "items.update"
+      }
+    ],
+    "id": "items.edit",
+    "mode": "modal",
+    "save": "items.update",
+    "title": "Item"
+  },
   "resource": {
     "key": "id",
     "label": "name",
