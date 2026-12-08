@@ -1,0 +1,92 @@
+{
+  "$v": 1,
+  "blocks": [
+    {
+      "id": "facts",
+      "items": [
+        {
+          "label": "Status",
+          "name": "status",
+          "value": {
+            "v": "draft"
+          }
+        },
+        {
+          "label": "Phone",
+          "name": "phone",
+          "value": {
+            "v": "+12025550188"
+          }
+        },
+        {
+          "label": "Internal code",
+          "name": "internal_code",
+          "value": {
+            "v": "AC-003"
+          }
+        }
+      ],
+      "title": "Facts",
+      "type": "fields"
+    },
+    {
+      "id": "costs",
+      "items": [
+        {
+          "label": "Cost",
+          "name": "cost_amount",
+          "value": {
+            "v": "5.25"
+          }
+        }
+      ],
+      "title": "Costs",
+      "type": "fields"
+    },
+    {
+      "id": "audit",
+      "items": [
+        {
+          "label": "Name",
+          "name": "name",
+          "value": {
+            "v": "Gamma Tool"
+          }
+        }
+      ],
+      "title": "Audit",
+      "type": "fields"
+    },
+    {
+      "id": "files",
+      "items": [
+        {
+          "id": 2,
+          "mime": "image/png",
+          "name": "gamma.png",
+          "url": "/media/2"
+        }
+      ],
+      "title": "Files",
+      "type": "media"
+    },
+    {
+      "component": "ItemCard",
+      "id": "card",
+      "props": {
+        "code": "AC-003",
+        "name": "Gamma Tool",
+        "phone": "+12025550188"
+      },
+      "title": "Card",
+      "type": "component"
+    }
+  ],
+  "endpoint": "/_xk/items/3",
+  "id": "admin.items.show",
+  "kind": "detail",
+  "model": {
+    "key": 3
+  },
+  "title": "Gamma Tool"
+}

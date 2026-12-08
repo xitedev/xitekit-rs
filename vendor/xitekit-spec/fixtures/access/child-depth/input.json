@@ -1,0 +1,39 @@
+{
+  "$v": 1,
+  "form": {
+    "endpoint": "/_xk/form/categories.create",
+    "fields": [
+      {
+        "label": "Name",
+        "name": "name",
+        "required": true,
+        "type": "text",
+        "update": "categories.create"
+      },
+      {
+        "child": {
+          "ability": "categories.create",
+          "endpoint": "/_xk/form/categories.create",
+          "form": "categories.create",
+          "label": "name",
+          "nested": true,
+          "table": "categories"
+        },
+        "label": "Parent",
+        "name": "parent_id",
+        "type": "async_select",
+        "update": "categories.create"
+      }
+    ],
+    "id": "categories.create",
+    "mode": "modal",
+    "save": "categories.create",
+    "title": "Category"
+  },
+  "resource": {
+    "key": "id",
+    "label": "name",
+    "name": "categories",
+    "table": "categories"
+  }
+}

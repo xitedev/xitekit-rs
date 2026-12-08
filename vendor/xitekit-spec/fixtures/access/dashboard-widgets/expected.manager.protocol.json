@@ -223,6 +223,9 @@
       "body": {
         "value": 1
       },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
       "id": "stat",
       "schema": "dashboard.schema.json#/$defs/statWidgetResponse",
       "status": 200
@@ -230,6 +233,9 @@
     {
       "body": {
         "value": 1
+      },
+      "headers": {
+        "Cache-Control": "no-store"
       },
       "id": "stat-refresh",
       "schema": "dashboard.schema.json#/$defs/statWidgetResponse",
@@ -258,6 +264,9 @@
           }
         ]
       },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
       "id": "chart",
       "schema": "dashboard.schema.json#/$defs/chartWidgetResponse",
       "status": 200
@@ -281,12 +290,54 @@
           }
         ]
       },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
       "id": "chart-refresh",
       "schema": "dashboard.schema.json#/$defs/chartWidgetResponse",
       "status": 200
     },
     {
       "id": "chart-no-header",
+      "status": 400
+    },
+    {
+      "body": {
+        "value": 2
+      },
+      "id": "coded",
+      "schema": "dashboard.schema.json#/$defs/statWidgetResponse",
+      "status": 200
+    },
+    {
+      "id": "coded-no-header",
+      "status": 400
+    },
+    {
+      "body": {
+        "labels": [
+          "USD",
+          "EUR",
+          "JPY"
+        ],
+        "series": [
+          {
+            "key": "items",
+            "label": "Items",
+            "values": [
+              2,
+              0,
+              1
+            ]
+          }
+        ]
+      },
+      "id": "currency",
+      "schema": "dashboard.schema.json#/$defs/chartWidgetResponse",
+      "status": 200
+    },
+    {
+      "id": "currency-no-header",
       "status": 400
     },
     {
@@ -367,6 +418,9 @@
           }
         ]
       },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
       "id": "chart-moved",
       "schema": "dashboard.schema.json#/$defs/chartWidgetResponse",
       "status": 200
@@ -375,8 +429,42 @@
       "body": {
         "value": 2
       },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
       "id": "stat-moved",
       "schema": "dashboard.schema.json#/$defs/statWidgetResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "value": 1
+      },
+      "id": "coded-moved",
+      "schema": "dashboard.schema.json#/$defs/statWidgetResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "labels": [
+          "USD",
+          "EUR",
+          "JPY"
+        ],
+        "series": [
+          {
+            "key": "items",
+            "label": "Items",
+            "values": [
+              2,
+              1,
+              0
+            ]
+          }
+        ]
+      },
+      "id": "currency-moved",
+      "schema": "dashboard.schema.json#/$defs/chartWidgetResponse",
       "status": 200
     },
     {
@@ -387,9 +475,20 @@
       "body": {
         "value": 1
       },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
       "id": "stat-blind",
       "schema": "dashboard.schema.json#/$defs/statWidgetResponse",
       "status": 200
+    },
+    {
+      "id": "coded-blind",
+      "status": 403
+    },
+    {
+      "id": "currency-blind",
+      "status": 403
     }
   ]
 }

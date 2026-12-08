@@ -3,6 +3,7 @@
     "abilities": [
       "items.view",
       "items.update",
+      "items.gallery.view",
       "items.media.view",
       "items.media.update"
     ],
@@ -21,6 +22,7 @@
     "abilities": [
       "items.view",
       "items.update",
+      "items.gallery.view",
       "items.media.view",
       "items.media.update"
     ],
@@ -39,6 +41,7 @@
     "abilities": [
       "items.view",
       "items.update",
+      "items.gallery.view",
       "items.media.view",
       "items.media.update"
     ],
@@ -57,6 +60,7 @@
     "abilities": [
       "items.view",
       "items.update",
+      "items.gallery.view",
       "items.media.view",
       "items.media.update"
     ],
@@ -73,7 +77,8 @@
   },
   "readonly": {
     "abilities": [
-      "items.view"
+      "items.view",
+      "items.media.view"
     ],
     "attributes": {
       "team_id": 10
@@ -88,7 +93,8 @@
   },
   "stripped": {
     "abilities": [
-      "items.view"
+      "items.view",
+      "items.gallery.view"
     ],
     "attributes": {
       "team_id": 10

@@ -13,7 +13,7 @@
       {
         "label": "Photos",
         "name": "gallery",
-        "see": "items.media.view",
+        "see": "items.gallery.view",
         "type": "media_gallery",
         "update": "items.media.update"
       }
@@ -54,5 +54,9 @@
         "column": "team_id"
       }
     ]
+  },
+  "signOut": {
+    "endpoint": "/logout",
+    "redirect": "/login"
   }
 }

@@ -36,6 +36,22 @@
       "status": 200
     },
     {
+      "csp": "strict",
+      "document": true,
+      "headers": {
+        "Access-Control-Allow-Credentials": null,
+        "Access-Control-Allow-Origin": null,
+        "X-Content-Type-Options": "nosniff"
+      },
+      "headersLike": {
+        "Cache-Control": "^(.*,\\s*)?no-store(\\s*,.*)?$",
+        "Referrer-Policy": "^((no-referrer|same-origin|strict-origin|strict-origin-when-cross-origin|origin|origin-when-cross-origin|no-referrer-when-downgrade|unsafe-url)\\s*,\\s*)*(no-referrer|same-origin|strict-origin|strict-origin-when-cross-origin)$",
+        "X-Robots-Tag": "^noindex,\\s*nofollow(,\\s*(noarchive|nosnippet|noimageindex))*$"
+      },
+      "id": "document-again",
+      "status": 200
+    },
+    {
       "body": {
         "count": 3,
         "showSelected": false
@@ -67,6 +83,37 @@
       },
       "id": "json-no-header",
       "status": 400
+    },
+    {
+      "headers": {
+        "Access-Control-Allow-Credentials": null,
+        "Access-Control-Allow-Origin": null,
+        "X-Content-Type-Options": "nosniff"
+      },
+      "headersLike": {
+        "Cache-Control": "^(.*,\\s*)?no-store(\\s*,.*)?$",
+        "Referrer-Policy": "^((no-referrer|same-origin|strict-origin|strict-origin-when-cross-origin|origin|origin-when-cross-origin|no-referrer-when-downgrade|unsafe-url)\\s*,\\s*)*(no-referrer|same-origin|strict-origin|strict-origin-when-cross-origin)$",
+        "X-Robots-Tag": "^noindex,\\s*nofollow(,\\s*(noarchive|nosnippet|noimageindex))*$"
+      },
+      "id": "json-unknown",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Access-Control-Allow-Credentials": null,
+        "Access-Control-Allow-Origin": null,
+        "X-Content-Type-Options": "nosniff"
+      },
+      "headersLike": {
+        "Cache-Control": "^(.*,\\s*)?no-store(\\s*,.*)?$",
+        "Referrer-Policy": "^((no-referrer|same-origin|strict-origin|strict-origin-when-cross-origin|origin|origin-when-cross-origin|no-referrer-when-downgrade|unsafe-url)\\s*,\\s*)*(no-referrer|same-origin|strict-origin|strict-origin-when-cross-origin)$",
+        "X-Robots-Tag": "^noindex,\\s*nofollow(,\\s*(noarchive|nosnippet|noimageindex))*$"
+      },
+      "id": "json-foreign-origin",
+      "statusIn": [
+        200,
+        403
+      ]
     },
     {
       "headers": {
@@ -118,6 +165,56 @@
         404,
         405
       ]
+    },
+    {
+      "headers": {
+        "Access-Control-Allow-Credentials": null,
+        "Access-Control-Allow-Origin": null,
+        "X-Content-Type-Options": "nosniff"
+      },
+      "headersLike": {
+        "Cache-Control": "^(.*,\\s*)?no-store(\\s*,.*)?$",
+        "Clear-Site-Data": "^(\"[a-z*]+\"\\s*,\\s*)*\"cache\"(\\s*,\\s*\"[a-z*]+\")*$",
+        "Referrer-Policy": "^((no-referrer|same-origin|strict-origin|strict-origin-when-cross-origin|origin|origin-when-cross-origin|no-referrer-when-downgrade|unsafe-url)\\s*,\\s*)*(no-referrer|same-origin|strict-origin|strict-origin-when-cross-origin)$",
+        "X-Robots-Tag": "^noindex,\\s*nofollow(,\\s*(noarchive|nosnippet|noimageindex))*$"
+      },
+      "id": "sign-out",
+      "location": "/login",
+      "status": 303
+    },
+    {
+      "headers": {
+        "Access-Control-Allow-Credentials": null,
+        "Access-Control-Allow-Origin": null,
+        "X-Content-Type-Options": "nosniff"
+      },
+      "headersLike": {
+        "Cache-Control": "^(.*,\\s*)?no-store(\\s*,.*)?$",
+        "Referrer-Policy": "^((no-referrer|same-origin|strict-origin|strict-origin-when-cross-origin|origin|origin-when-cross-origin|no-referrer-when-downgrade|unsafe-url)\\s*,\\s*)*(no-referrer|same-origin|strict-origin|strict-origin-when-cross-origin)$",
+        "X-Robots-Tag": "^noindex,\\s*nofollow(,\\s*(noarchive|nosnippet|noimageindex))*$"
+      },
+      "id": "json-signed-out",
+      "status": 401
+    },
+    {
+      "bodyValues": {
+        "/clearHistory": true,
+        "/encryptHistory": true
+      },
+      "csp": "strict",
+      "headers": {
+        "Access-Control-Allow-Credentials": null,
+        "Access-Control-Allow-Origin": null,
+        "X-Content-Type-Options": "nosniff"
+      },
+      "headersLike": {
+        "Cache-Control": "^(.*,\\s*)?no-store(\\s*,.*)?$",
+        "Referrer-Policy": "^((no-referrer|same-origin|strict-origin|strict-origin-when-cross-origin|origin|origin-when-cross-origin|no-referrer-when-downgrade|unsafe-url)\\s*,\\s*)*(no-referrer|same-origin|strict-origin|strict-origin-when-cross-origin)$",
+        "X-Robots-Tag": "^noindex,\\s*nofollow(,\\s*(noarchive|nosnippet|noimageindex))*$"
+      },
+      "id": "login-page",
+      "schema": "page.schema.json",
+      "status": 200
     }
   ]
 }

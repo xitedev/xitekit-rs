@@ -180,6 +180,7 @@ impl TotpSecret {
 
     /// Any whole, non-empty base32 secret, whatever its length: a runner reads a server's
     /// secret as it is (D155).
+    #[cfg(feature = "testing")]
     pub(crate) fn from_base32_any(text: &str) -> Option<Self> {
         base32_decode(text)
             .filter(|bytes| !bytes.is_empty())

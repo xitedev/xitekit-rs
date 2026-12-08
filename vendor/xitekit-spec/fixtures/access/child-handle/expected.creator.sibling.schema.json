@@ -1,0 +1,22 @@
+{
+  "$v": 1,
+  "can": {
+    "save": true
+  },
+  "endpoint": "/_xk/form/regions.create",
+  "fields": [
+    {
+      "label": "Name",
+      "name": "name",
+      "required": true,
+      "type": "text"
+    }
+  ],
+  "id": "regions.create",
+  "kind": "form",
+  "mode": "modal",
+  "title": "Region",
+  "values": {
+    "name": null
+  }
+}

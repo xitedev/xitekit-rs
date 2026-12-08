@@ -1,0 +1,20 @@
+{
+  "steps": [
+    {
+      "bodyFile": "expected.manager.schema.json",
+      "id": "page",
+      "schema": "detail.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.manager.five.schema.json",
+      "id": "page-five",
+      "schema": "detail.schema.json",
+      "status": 200
+    },
+    {
+      "id": "page-outside",
+      "status": 404
+    }
+  ]
+}

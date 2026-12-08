@@ -159,8 +159,8 @@ pub async fn login(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Res
         .await
 }
 
-/// `POST /_xk/auth/logout`: an action, not a preset form. An Inertia visit gets `409` with
-/// `X-Inertia-Location: /login`, a full page load (D74); behind `PageForm` (see `web`) a JSON
+/// `POST /_xk/auth/logout`: an action, not a preset form. An Inertia visit gets `303` to
+/// `/login` (D162), whose page clears the history; behind `PageForm` (see `web`) a JSON
 /// client gets `{"redirect": "/login"}` (D22). Both carry `Clear-Site-Data: "cache"`.
 pub async fn logout(auth: Auth<User>) -> laravel::Result<inertia::HttpResponse> {
     auth.logout().await?;

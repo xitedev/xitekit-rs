@@ -16,6 +16,10 @@
       }
     ]
   },
+  "signOut": {
+    "endpoint": "/logout",
+    "redirect": "/login"
+  },
   "table": {
     "columns": [
       {

@@ -13,10 +13,15 @@
       {
         "child": {
           "ability": "teams.create",
+          "edit": true,
           "endpoint": "/_xk/form/teams.create",
           "form": "teams.create",
+          "generate": "slug",
           "label": "name",
-          "table": "teams"
+          "options": "region",
+          "sibling": "/_xk/form/regions.create",
+          "table": "teams",
+          "upload": "logo"
         },
         "label": "Team",
         "name": "team_id",

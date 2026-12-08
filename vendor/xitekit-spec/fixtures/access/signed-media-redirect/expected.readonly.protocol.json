@@ -24,6 +24,20 @@
       "headers": {
         "Cache-Control": "no-store"
       },
+      "id": "head-png",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "range-truncate",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
       "id": "signed-values",
       "status": 404
     },
@@ -60,6 +74,13 @@
         "Cache-Control": "no-store"
       },
       "id": "signed-guest",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "head-guest",
       "status": 404
     },
     {
@@ -116,6 +137,13 @@
       "status": 404
     },
     {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "head-new-session",
+      "status": 404
+    },
+    {
       "bodyFile": "expected.readonly.schema.json",
       "id": "reopen",
       "schema": "form.schema.json",
@@ -134,6 +162,35 @@
       },
       "id": "signed-expired",
       "status": 404
+    },
+    {
+      "bodyFile": "expected.readonly.schema.json",
+      "id": "open-out",
+      "schema": "form.schema.json",
+      "status": 200
+    },
+    {
+      "headersLike": {
+        "Clear-Site-Data": "^(\"[a-z*]+\"\\s*,\\s*)*\"cache\"(\\s*,\\s*\"[a-z*]+\")*$"
+      },
+      "id": "sign-out",
+      "location": "/login",
+      "status": 303
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "signed-out",
+      "status": 404
+    },
+    {
+      "bodyValues": {
+        "/clearHistory": true
+      },
+      "id": "login-page",
+      "schema": "page.schema.json",
+      "status": 200
     },
     {
       "bodyFile": "expected.readonly.schema.json",
@@ -168,6 +225,12 @@
       },
       "id": "signed-stripped",
       "status": 404
+    },
+    {
+      "bodyFile": "expected.readonly.schema.json",
+      "id": "open-stripped",
+      "schema": "form.schema.json",
+      "status": 200
     },
     {
       "headers": {

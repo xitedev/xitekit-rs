@@ -13,11 +13,13 @@
     {
       "bodyFile": "expected.manager.schema.json",
       "capture": {
+        "editHandle": "/fields/1/edit/parent",
         "handle": "/fields/1/create/parent"
       },
       "id": "open",
       "ignore": [
-        "/fields/1/create/parent"
+        "/fields/1/create/parent",
+        "/fields/1/edit/parent"
       ],
       "schema": "form.schema.json",
       "status": 200
@@ -97,13 +99,166 @@
       "status": 400
     },
     {
+      "body": {
+        "hasMore": false,
+        "items": []
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-options",
+      "ignore": [
+        "/hasMore",
+        "/items"
+      ],
+      "schema": "options.schema.json",
+      "status": 200
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-options-forged",
+      "status": 404
+    },
+    {
+      "body": {
+        "fields": [],
+        "values": {}
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-resolve",
+      "schema": "form.schema.json#/$defs/resolveResponse",
+      "status": 200
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-resolve-forged",
+      "status": 404
+    },
+    {
+      "body": {
+        "errors": {}
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-validate",
+      "schema": "form.schema.json#/$defs/validateResponse",
+      "status": 200
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-validate-forged",
+      "status": 404
+    },
+    {
+      "body": {
+        "value": "team-x"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-generate",
+      "ignore": [
+        "/value"
+      ],
+      "schema": "form.schema.json#/$defs/generateResponse",
+      "status": 200
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-generate-forged",
+      "status": 404
+    },
+    {
+      "body": {
+        "mime": "image/png",
+        "name": "logo.png",
+        "size": 70,
+        "token": "xxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-upload",
+      "ignore": [
+        "/token"
+      ],
+      "schema": "upload.schema.json",
+      "status": 201
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-upload-forged",
+      "status": 404
+    },
+    {
+      "bodyFile": "expected.manager.edit.schema.json",
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-edit-load",
+      "schema": "form.schema.json",
+      "status": 200
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-edit-no-key",
+      "status": 404
+    },
+    {
+      "body": {
+        "errors": {
+          "name": [
+            "x"
+          ]
+        }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-save-edit",
+      "ignore": [
+        "/errors"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "bodyFile": "expected.manager.sibling.schema.json",
+      "id": "sibling-load",
+      "schema": "form.schema.json",
+      "status": 200
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "sibling-handle",
+      "status": 404
+    },
+    {
       "bodyFile": "expected.peer.schema.json",
       "capture": {
         "peerHandle": "/fields/1/create/parent"
       },
       "id": "peer-open",
       "ignore": [
-        "/fields/1/create/parent"
+        "/fields/1/create/parent",
+        "/fields/1/edit/parent"
       ],
       "schema": "form.schema.json",
       "status": 200
@@ -156,7 +311,8 @@
       },
       "id": "reopen",
       "ignore": [
-        "/fields/1/create/parent"
+        "/fields/1/create/parent",
+        "/fields/1/edit/parent"
       ],
       "schema": "form.schema.json",
       "status": 200

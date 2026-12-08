@@ -1,0 +1,31 @@
+{
+  "$v": 1,
+  "can": {
+    "save": true
+  },
+  "endpoint": "/_xk/form/categories.create",
+  "fields": [
+    {
+      "label": "Name",
+      "name": "name",
+      "required": true,
+      "type": "text"
+    },
+    {
+      "label": "Parent",
+      "name": "parent_id",
+      "source": {
+        "options": "parent_id"
+      },
+      "type": "async_select"
+    }
+  ],
+  "id": "categories.create",
+  "kind": "form",
+  "mode": "modal",
+  "title": "Category",
+  "values": {
+    "name": null,
+    "parent_id": null
+  }
+}

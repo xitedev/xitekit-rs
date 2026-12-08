@@ -121,11 +121,14 @@ pub(super) async fn load(
     let actor = &*access;
     let spec = case.form.as_ref().expect("a form case");
     // This form is nobody's child: a handle sent to any of its calls never resolves (D73
-    // item 7, D131).
+    // item 7, D131); a form that nests itself (D166 item 4) loads as its own child.
     if request
         .headers()
         .contains_key(xitekit_laravel_rust::PARENT_HEADER)
     {
+        if nested_child(case).is_some() {
+            return child_load(adapter, case, request, &spec.endpoint).await;
+        }
         return Err(xitekit_laravel_rust::refuse_parent_load());
     }
     let records = Records {
@@ -204,6 +207,10 @@ pub(super) async fn load(
             continue;
         };
         let value = values.get(&spec_field.name).cloned().unwrap_or(Value::Null);
+        // The nested case pins no `selected` for a blank value.
+        if value.is_null() && nested_child(case).is_some() {
+            continue;
+        }
         let labels = xitekit_laravel_rust::selected(&child_options(child), &value).await?;
         if let Some(field) = built
             .fields
@@ -219,14 +226,23 @@ pub(super) async fn load(
     for (name, value) in values {
         built = built.value(name, value);
     }
-    // A child created before its parent exists has nowhere to go: no ref on a create load.
-    if built.model.is_none() {
+    // A child created before its parent exists has nowhere to go: no ref on a create load,
+    // but for a form that nests itself (D166 item 4).
+    if built.model.is_none() && nested_child(case).is_none() {
         for field in &mut built.fields {
             field.create = None;
+            field.edit = None;
         }
     }
-    // One handle per `create` ref, sealed to this actor, login session and record.
+    // One handle per `create` and `edit` ref, sealed to this actor, login session and record.
     xitekit_laravel_rust::issue_parent_handles(request, &actor.name_in_case, &mut built, None)?;
+    if adapter == Adapter::ChildSharedHandle {
+        for field in &mut built.fields {
+            if let (Some(Some(create)), Some(Some(edit))) = (&field.create, &mut field.edit) {
+                edit.parent.clone_from(&create.parent);
+            }
+        }
+    }
     if signed_media(adapter, case, actor, request, &mut built).await?
         && adapter != Adapter::SignedCacheable
     {
@@ -238,7 +254,7 @@ pub(super) async fn load(
 }
 
 /// D134: the record's media in the `existing` of `media.field`, each with a signed URL, when
-/// that field was sent (the actor holds its `see`, which the case shares with `media.see`).
+/// that field was sent and the actor holds `media.see` too (D164 item 4).
 /// Whether any URL was issued: that answer is `no-store`.
 async fn signed_media(
     adapter: Adapter,
@@ -257,6 +273,15 @@ async fn signed_media(
     let Some(key) = form.model.as_ref().map(|model| model.key.clone()) else {
         return Ok(false);
     };
+    // D164 item 4: the field's own `see` and `media.see` both; either alone sends no field.
+    let media_see = spec["see"]
+        .as_str()
+        .is_none_or(|see| actor.abilities.iter().any(|held| held == see));
+    if !media_see && adapter != Adapter::MediaSeeAlone {
+        form.fields.retain(|field| field.name != name);
+        form.values.remove(name);
+        return Ok(false);
+    }
     let Some(field) = form
         .fields
         .iter_mut()
@@ -371,7 +396,7 @@ fn child_options(child: &Value) -> ModelOptions {
 }
 
 /// The case field whose `child.endpoint` is `endpoint`, and its child.
-fn child_of<'c>(case: &'c ResourceCase, endpoint: &str) -> &'c Value {
+pub(super) fn child_of<'c>(case: &'c ResourceCase, endpoint: &str) -> &'c Value {
     case.form
         .as_ref()
         .expect("a form case")
@@ -386,8 +411,38 @@ fn child_of<'c>(case: &'c ResourceCase, endpoint: &str) -> &'c Value {
         .expect("a child form")
 }
 
-/// The child form: one required text field named after the child's label column.
-fn child_form(child: &Value) -> Form {
+/// D166 item 4: the child of a form that nests itself (its endpoint is the form's own).
+pub(super) fn nested_child(case: &ResourceCase) -> Option<&Value> {
+    let spec = case.form.as_ref()?;
+    spec.fields
+        .iter()
+        .filter_map(|field| field.rest.get("child"))
+        .find(|child| child["nested"] == true && child["endpoint"] == spec.endpoint.as_str())
+}
+
+/// The child form: for a nested child the case form itself; else a team form with a required
+/// name and the declared options, generated and upload fields (D166 item 1), each value blank
+/// or, with `stored`, the child record's.
+fn child_form(
+    case: &ResourceCase,
+    child: &Value,
+    actor: &CaseActor,
+    adapter: Adapter,
+    stored: Option<&str>,
+) -> Form {
+    if child["nested"] == true {
+        let spec = case.form.as_ref().expect("a form case");
+        let values: Map<String, Value> = spec
+            .fields
+            .iter()
+            .map(|field| (field.name.clone(), Value::Null))
+            .collect();
+        let mut form = modal(spec, actor, adapter, &values).can("save", true);
+        for (name, value) in values {
+            form = form.value(name, value);
+        }
+        return form;
+    }
     let label = child["label"].as_str().expect("child label");
     let mut form = Form::new(
         child["form"].as_str().expect("child form").to_owned(),
@@ -397,9 +452,31 @@ fn child_form(child: &Value) -> Form {
             .to_owned(),
     )
     .title("Team")
-    .field(Field::text(label.to_owned()).label("Name").required());
+    .field(Field::text(label.to_owned()).label("Name").required())
+    .can("save", true)
+    .value(label, stored.map_or(Value::Null, Value::from));
+    if let Some(name) = child["options"].as_str() {
+        form = form
+            .field(Field::async_select(name, name).label(title_case(name)))
+            .value(name, Value::Null);
+    }
+    if let Some(name) = child["generate"].as_str() {
+        let mut field = Field::text(name).label(title_case(name));
+        field.generator = Some(name.to_owned());
+        form = form.field(field).value(name, Value::Null);
+    }
+    if let Some(name) = child["upload"].as_str() {
+        form = form.field(Field::file(name, ["image/png"]).label(title_case(name)));
+    }
     form.mode = FormMode::Modal;
     form
+}
+
+fn title_case(name: &str) -> String {
+    let mut chars = name.chars();
+    chars.next().map_or_else(String::new, |first| {
+        first.to_uppercase().chain(chars).collect()
+    })
 }
 
 /// D73 item 5, D131: `400` without `X-Xitekit` (middleware), session and CSRF, the throttle in
@@ -413,6 +490,7 @@ async fn child_check(
     case: &ResourceCase,
     request: &Request,
     child: &Value,
+    call: bool,
 ) -> laravel::Result<ParentCheck> {
     let access = actor(adapter, request, case).await?;
     let actor = &*access;
@@ -422,56 +500,57 @@ async fn child_check(
     if !may_open && adapter != Adapter::ChildHandleFirst {
         return Err(xitekit_laravel_rust::forbidden());
     }
-    let check = xitekit_laravel_rust::resolve_parent(
-        request,
-        &actor.name_in_case,
-        child["form"].as_str().expect("child form"),
-        request
+    // Re-checked on every call (D73 item 5, D153): the parent form's save ability, its field
+    // that offers this child and that the actor may still see and write, and the parent
+    // record in the actor's scope (a parent that creates has none, D166 item 4).
+    let reach = |parent: &xitekit_laravel_rust::ParentContext| {
+        let parent = parent.clone();
+        async move {
+            let spec = case.form.as_ref().expect("a form case");
+            let may_save = spec
+                .save
+                .as_ref()
+                .is_none_or(|save| actor.abilities.contains(save));
+            let offers = may_save
+                && spec.fields.iter().any(|field| {
+                    field.name == parent.field
+                        && field
+                            .rest
+                            .get("child")
+                            .is_some_and(|offered| offered["form"] == child["form"])
+                        && field
+                            .update
+                            .as_ref()
+                            .is_none_or(|update| actor.abilities.contains(update))
+                        && field
+                            .see
+                            .as_ref()
+                            .is_none_or(|see| actor.abilities.contains(see))
+                });
+            if parent.parent_form != spec.id || !offers {
+                return Ok(false);
+            }
+            let ParentOf::Record(key) = &parent.parent else {
+                return Ok(child["nested"] == true);
+            };
+            let records = Records {
+                case,
+                conditions: scope_conditions(case, actor, adapter),
+            };
+            Ok(xitekit_core::reach(&records, key).await?.is_some())
+        }
+    };
+    let form = child["form"].as_str().expect("child form");
+    let check = if call {
+        xitekit_laravel_rust::resolve_parent_call(request, &actor.name_in_case, form, reach).await?
+    } else {
+        let has_key = request
             .uri()
             .query()
-            .is_some_and(xitekit_core::LoadRequest::sent_key),
-        // Re-checked on every call (D73 item 5, D153): the parent form's save ability, its
-        // field that offers this child and that the actor may still see and write, and the
-        // parent record in the actor's scope.
-        |parent| {
-            let parent = parent.clone();
-            async move {
-                let spec = case.form.as_ref().expect("a form case");
-                let ParentOf::Record(key) = &parent.parent else {
-                    return Ok(false);
-                };
-                let may_save = spec
-                    .save
-                    .as_ref()
-                    .is_none_or(|save| actor.abilities.contains(save));
-                let offers = may_save
-                    && spec.fields.iter().any(|field| {
-                        field.name == parent.field
-                            && field
-                                .rest
-                                .get("child")
-                                .is_some_and(|offered| offered["form"] == child["form"])
-                            && field
-                                .update
-                                .as_ref()
-                                .is_none_or(|update| actor.abilities.contains(update))
-                            && field
-                                .see
-                                .as_ref()
-                                .is_none_or(|see| actor.abilities.contains(see))
-                    });
-                if parent.parent_form != spec.id || !offers {
-                    return Ok(false);
-                }
-                let records = Records {
-                    case,
-                    conditions: scope_conditions(case, actor, adapter),
-                };
-                Ok(xitekit_core::reach(&records, key).await?.is_some())
-            }
-        },
-    )
-    .await?;
+            .is_some_and(xitekit_core::LoadRequest::sent_key);
+        xitekit_laravel_rust::resolve_parent(request, &actor.name_in_case, form, has_key, reach)
+            .await?
+    };
     // Only the `ChildHandleFirst` denial adapter gets here without the ability.
     if !may_open && matches!(check, ParentCheck::Resolved(_)) {
         return Err(xitekit_laravel_rust::forbidden());
@@ -483,26 +562,162 @@ async fn child_check(
 pub(super) async fn child_load(
     adapter: Adapter,
     case: &ResourceCase,
-    request: Request,
+    request: &Request,
     endpoint: &str,
 ) -> laravel::Result<Response> {
     let child = child_of(case, endpoint);
-    let ParentCheck::Resolved(opened_by) = child_check(adapter, case, &request, child).await?
+    let ParentCheck::Resolved(opened_by) =
+        child_check(adapter, case, request, child, false).await?
     else {
         return Err(xitekit_laravel_rust::refuse_parent_load());
     };
-    let access = actor(adapter, &request, case).await?;
+    let access = actor(adapter, request, case).await?;
     let actor = &*access;
-    let label = child["label"].as_str().expect("child label");
-    let mut form = child_form(child)
-        .can("save", true)
-        .value(label, Value::Null);
+    // D166 item 2: an edit handle loads the child record by `key`.
+    let mut stored = None;
+    if opened_by.child_ref == xitekit_laravel_rust::ChildRef::Edit {
+        let key = match request.uri().query().map(xitekit_core::LoadRequest::parse) {
+            Some(xitekit_core::LoadRequest {
+                key: Some(xitekit_core::Key::Int(id)),
+                ..
+            }) => id.get(),
+            _ => return Err(xitekit_laravel_rust::refuse_parent_load()),
+        };
+        // The handle authorizes the parent side only: the edit load reaches the child record
+        // the parent record points at, never any other `key`.
+        let xitekit_laravel_rust::ParentOf::Record(parent) = &opened_by.parent else {
+            return Err(xitekit_laravel_rust::refuse_parent_load());
+        };
+        let pointed = db::table(
+            case.input["resource"]["table"]
+                .as_str()
+                .expect("resource table"),
+        )
+        .filter(col("id").eq(record_id(parent)))
+        .into_query()
+        .select()
+        .await?
+        .first()
+        .map(|row| row.try_get::<Option<i64>>(opened_by.field.as_str()))
+        .transpose()?
+        .flatten();
+        if pointed != Some(key) {
+            return Err(xitekit_laravel_rust::refuse_parent_load());
+        }
+        let label = child["label"].as_str().expect("child label");
+        let rows = db::table(child["table"].as_str().expect("child table"))
+            .filter(col("id").eq(key))
+            .into_query()
+            .select()
+            .await?;
+        let row = rows
+            .first()
+            .ok_or_else(xitekit_laravel_rust::refuse_parent_load)?;
+        let name: String = row.try_get(label)?;
+        stored = Some((key, name));
+    }
+    let mut form = child_form(
+        case,
+        child,
+        actor,
+        adapter,
+        stored.as_ref().map(|(_, name)| name.as_str()),
+    );
+    if let Some((key, name)) = stored {
+        form = form.model(FormModel::new(key).label(name));
+    }
     xitekit_laravel_rust::issue_parent_handles(
-        &request,
+        request,
         &actor.name_in_case,
         &mut form,
         Some(&opened_by),
     )?;
+    Ok(xitekit_laravel_rust::form_answer(&form).into_response())
+}
+
+/// D166 item 1: `GET {child.endpoint}/options/{name}` and `POST {child.endpoint}/resolve`,
+/// `/validate`, `/generate/{name}`, `/upload/{name}`: the child form's ability (`403`), then a
+/// live `create` or `edit` handle (the bare `404`), then the call of a standalone form. A name
+/// the child does not declare for that call is `404`. The case does not model the child's
+/// options, rules or generator beyond their shapes.
+pub(super) async fn child_call(
+    adapter: Adapter,
+    case: &ResourceCase,
+    request: Request,
+    endpoint: &str,
+    call: &str,
+    name: &str,
+) -> laravel::Result<Response> {
+    let child = child_of(case, endpoint);
+    match child_check(adapter, case, &request, child, true).await? {
+        ParentCheck::Resolved(_) => {}
+        ParentCheck::Absent => return Err(xitekit_laravel_rust::not_found()),
+        ParentCheck::Refused => return Err(xitekit_laravel_rust::refuse_parent_load()),
+    }
+    let access = actor(adapter, &request, case).await?;
+    let actor = &*access;
+    let declared = |key: &str| child[key].as_str() == Some(name);
+    match call {
+        "options" if declared("options") => {
+            Ok(Json(serde_json::json!({"items": [], "hasMore": false})).into_response())
+        }
+        "resolve" => Ok(Json(serde_json::json!({"fields": [], "values": {}})).into_response()),
+        "validate" => Ok(Json(serde_json::json!({"errors": {}})).into_response()),
+        "generate" if declared("generate") => {
+            let body: Value = request.json()?;
+            let label = child["label"].as_str().expect("child label");
+            let source = body["values"][label].as_str().unwrap_or_default();
+            let mut field = Field::text(name.to_owned());
+            field.generator = Some(name.to_owned());
+            xitekit_laravel_rust::generate_answer(&field, super::slug(source))
+        }
+        "upload" if declared("upload") => {
+            let form = child_form(case, child, actor, adapter, None);
+            uploads(actor).receive(&request, &form, name, true).await
+        }
+        _ => Err(xitekit_laravel_rust::not_found()),
+    }
+}
+
+/// D166 item 3: another child form of the same parent works standalone (the child's ability,
+/// `403`) and refuses any handle with the bare `404`: a handle names one child form.
+pub(super) async fn sibling_load(
+    adapter: Adapter,
+    case: &ResourceCase,
+    request: &Request,
+    endpoint: &str,
+) -> laravel::Result<Response> {
+    let access = actor(adapter, request, case).await?;
+    let actor = &*access;
+    let child = case
+        .form
+        .as_ref()
+        .expect("a form case")
+        .fields
+        .iter()
+        .filter_map(|field| field.rest.get("child"))
+        .find(|child| child["sibling"] == endpoint)
+        .expect("a sibling form");
+    let may_open = child["ability"]
+        .as_str()
+        .is_some_and(|ability| actor.abilities.iter().any(|held| held == ability));
+    if !may_open {
+        return Err(xitekit_laravel_rust::forbidden());
+    }
+    if request
+        .headers()
+        .contains_key(xitekit_laravel_rust::PARENT_HEADER)
+        && adapter != Adapter::SiblingTakesHandle
+    {
+        return Err(xitekit_laravel_rust::refuse_parent_load());
+    }
+    let id = endpoint.rsplit('/').next().expect("a form id");
+    let mut form = Form::new(id.to_owned(), endpoint.to_owned())
+        .title("Region")
+        .field(Field::text("name").label("Name").required())
+        .can("save", true)
+        .value("name", Value::Null);
+    form.mode = FormMode::Modal;
     Ok(xitekit_laravel_rust::form_answer(&form).into_response())
 }
 
@@ -516,7 +731,7 @@ pub(super) async fn child_save(
 ) -> laravel::Result<Response> {
     let child = child_of(case, endpoint);
     let label = child["label"].as_str().expect("child label");
-    let opened_by = match child_check(adapter, case, &request, child).await? {
+    let opened_by = match child_check(adapter, case, &request, child, false).await? {
         ParentCheck::Resolved(context) => context,
         // The case's child form exists only under its parent.
         ParentCheck::Absent => return Err(xitekit_laravel_rust::not_found()),
@@ -1253,6 +1468,26 @@ async fn kept_media_of_another_field_fail_the_case_d154() {
 #[laravel::test]
 async fn child_handle_d131() {
     run_resource_case(&Adapter::Sound, case("child-handle")).await;
+}
+
+/// D166 item 4: a form that nests itself hands a fresh handle down to depth 3, none below.
+#[laravel::test]
+async fn child_depth_d166() {
+    run_resource_case(&Adapter::Sound, case("child-depth")).await;
+}
+
+/// D166 item 2: the `edit` ref carries a handle of its own.
+#[laravel::test]
+#[should_panic(expected = "child-edit-load")]
+async fn one_handle_for_both_refs_fails_the_case_d166() {
+    run_resource_case(&Adapter::ChildSharedHandle, case("child-handle")).await;
+}
+
+/// D166 item 3: a sibling child form refuses the handle.
+#[laravel::test]
+#[should_panic(expected = "sibling-handle: status 200, expected 404")]
+async fn a_sibling_taking_the_handle_fails_the_case_d166() {
+    run_resource_case(&Adapter::SiblingTakesHandle, case("child-handle")).await;
 }
 
 #[laravel::test]

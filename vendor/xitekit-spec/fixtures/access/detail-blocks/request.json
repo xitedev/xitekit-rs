@@ -1,0 +1,19 @@
+{
+  "steps": [
+    {
+      "id": "page",
+      "method": "GET",
+      "url": "/items/1"
+    },
+    {
+      "id": "page-five",
+      "method": "GET",
+      "url": "/items/5"
+    },
+    {
+      "id": "page-outside",
+      "method": "GET",
+      "url": "/items/3"
+    }
+  ]
+}

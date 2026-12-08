@@ -9,7 +9,7 @@
   "contract": [
     "8.15"
   ],
-  "description": "Response headers and CORS (docs/security.md §6, §7, D133). An authenticated page answers no-store, a Referrer-Policy that keeps paths on this origin, nosniff, noindex and a CSP with the required directives and no unsafe-inline or unsafe-eval scripts, and sets encryptHistory. A /_xk/ answer and its 400 carry the same caching, referrer, nosniff and robots headers. No answer grants a foreign origin: no Access-Control-Allow-Origin or -Credentials, and a preflight from another origin to /_xk/ or a page allows nothing.",
+  "description": "Response headers and CORS (docs/security.md §6, §7, D133). An authenticated page answers no-store, a Referrer-Policy that keeps paths on this origin, nosniff, noindex and a CSP with the required directives and no unsafe-inline or unsafe-eval scripts, and sets encryptHistory. A /_xk/ answer and its 400 carry the same caching, referrer, nosniff and robots headers. No answer grants a foreign origin: no Access-Control-Allow-Origin or -Credentials, and a preflight from another origin to /_xk/ or a page allows nothing. D163: the same headers on a second full page load (a fresh CSP nonce), an unknown endpoint's 404, a credentialed POST from a foreign origin (200 or 403, no grant), the sign-out redirect, the signed-out session's 401 and the page after sign-out.",
   "id": "access/security-headers",
   "kind": "scenario",
   "since": "1.0.0",

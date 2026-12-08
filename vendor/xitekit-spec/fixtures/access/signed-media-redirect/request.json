@@ -25,6 +25,24 @@
       "headers": {
         "Accept": "*/*"
       },
+      "id": "head-png",
+      "method": "HEAD",
+      "url": "{{png}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=0-3"
+      },
+      "id": "range-truncate",
+      "method": "GET",
+      "tamper": "truncate",
+      "url": "{{png}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*"
+      },
       "id": "signed-values",
       "method": "GET",
       "tamper": "values",
@@ -76,6 +94,15 @@
       "url": "{{png}}"
     },
     {
+      "anonymous": true,
+      "headers": {
+        "Accept": "*/*"
+      },
+      "id": "head-guest",
+      "method": "HEAD",
+      "url": "{{png}}"
+    },
+    {
       "headers": {
         "Accept": "*/*"
       },
@@ -116,6 +143,14 @@
       "url": "{{png}}"
     },
     {
+      "headers": {
+        "Accept": "*/*"
+      },
+      "id": "head-new-session",
+      "method": "HEAD",
+      "url": "{{png}}"
+    },
+    {
       "at": 60,
       "id": "reopen",
       "method": "GET",
@@ -140,8 +175,43 @@
       "url": "{{late}}"
     },
     {
+      "id": "open-out",
+      "method": "GET",
+      "url": "/_xk/form/items.edit?key=1"
+    },
+    {
+      "headers": {
+        "Accept": "text/html, application/xhtml+xml",
+        "X-Inertia": "true",
+        "X-Requested-With": "XMLHttpRequest"
+      },
+      "id": "sign-out",
+      "method": "POST",
+      "url": "/logout"
+    },
+    {
+      "headers": {
+        "Accept": "*/*"
+      },
+      "id": "signed-out",
+      "jarFrom": "sign-out",
+      "method": "GET",
+      "url": "{{out}}"
+    },
+    {
+      "headers": {
+        "Accept": "text/html, application/xhtml+xml",
+        "X-Inertia": "true",
+        "X-Requested-With": "XMLHttpRequest"
+      },
+      "id": "login-page",
+      "method": "GET",
+      "url": "/login"
+    },
+    {
       "id": "open-change",
       "method": "GET",
+      "restart": true,
       "url": "/_xk/form/items.edit?key=1"
     },
     {
@@ -180,6 +250,11 @@
       "url": "{{kept}}"
     },
     {
+      "id": "open-stripped",
+      "method": "GET",
+      "url": "/_xk/form/items.edit?key=1"
+    },
+    {
       "becomes": "kept",
       "headers": {
         "Accept": "*/*"
@@ -192,6 +267,7 @@
   "vars": {
     "kept": "/media/1?expires=0&signature=never-issued",
     "late": "/media/1?expires=0&signature=never-issued",
+    "out": "/media/1?expires=0&signature=never-issued",
     "peerPng": "/media/1?expires=0&signature=never-issued",
     "png": "/media/1?expires=0&signature=never-issued",
     "svg": "/media/3?expires=0&signature=never-issued",

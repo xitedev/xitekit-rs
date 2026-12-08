@@ -116,6 +116,7 @@ mod signed_media;
 ))]
 pub mod spatie;
 pub mod two_factor;
+#[cfg(feature = "model-options")]
 mod unique;
 mod upload;
 pub use activity::{
@@ -140,7 +141,7 @@ pub use palette::{PaletteSearch, palette_answer, palette_request, palette_reques
 pub use parent::{
     ChildCallNoStore, ChildRef, MAX_CHILD_DEPTH, PARENT_HEADER, PARENT_REFUSED_MESSAGE,
     ParentCheck, ParentContext, ParentOf, child_saved, issue_parent_handles, refuse_parent_load,
-    refuse_parent_save, resolve_parent,
+    refuse_parent_save, resolve_parent, resolve_parent_call,
 };
 pub use phone::NoStore;
 pub use protocol::{Reveal, reveal_request, run_id, run_request, selection_request};
@@ -163,6 +164,7 @@ pub use signed_media::{
     MAX_MEDIA_REDIRECT_SECONDS, MAX_SIGNED_MEDIA_MINUTES, MediaRedirect, SignedMedia,
     TemporaryOverrides, VerifiedMedia, signed_media_answer,
 };
+#[cfg(feature = "model-options")]
 pub use unique::ScopedUnique;
 pub use upload::{
     MAX_PENDING_UPLOADS, PendingUpload, ResolvedFile, UPLOAD_DIRECTORY, UPLOAD_PARTS_MESSAGE,
@@ -550,13 +552,11 @@ pub fn table_widget_query_sorted(
 }
 
 /// The answer of a lazy chart's `GET {url}` (D78): the [`xitekit_core::ChartWidgetResponse`]
-/// as bare JSON, cached privately for one second less than `refresh`
-/// (`Cache-Control: private, max-age`, with `Vary: Cookie`), so a refresh always reaches the
-/// server and is re-authorized (D110: `max-age` below `refreshMs`). Pass the chart's refresh
-/// interval, or for a chart without one how long its figures may be stale. A refresh of one
-/// second or less, `Duration::ZERO` included, answers `no-store`. To spare the database when
-/// several tabs refresh, cache the figures on the server, after the access check, keyed by
-/// actor and scope.
+/// as bare JSON with `Cache-Control: no-store` (D167: the figures are per actor at a URL every
+/// actor shares, so even a private cache could hand one actor's figure to the next one signed
+/// in on the same browser). `refresh` is the chart's refresh interval; it no longer sets a
+/// `max-age`. To spare the database when several tabs refresh, cache the figures on the
+/// server, after the access check, keyed by actor and scope (D110 item 3).
 ///
 /// The handler re-checks the widget's ability and scope on every request, refreshes included,
 /// before it computes the figures: a URL on the wire is not a grant (D78 item 8).
@@ -590,13 +590,14 @@ pub fn chart_answer(
 }
 
 /// The answer of a lazy stat's `GET {url}` (D56, D110): the
-/// [`xitekit_core::StatWidgetResponse`] as bare JSON, cached as [`chart_answer`] caches (one
-/// second less than `refresh`, so below `refreshMs`), and [passive](Passive) when it succeeds.
+/// [`xitekit_core::StatWidgetResponse`] as bare JSON, `no-store` as [`chart_answer`] (D167),
+/// and [passive](Passive) when it succeeds.
 /// A failed refresh (`403`, `429`, `500`) is retried by the renderer and must not count as
 /// activity either: list the stat's URL in [`IdleTimeout::passive_paths`]. Passive also with
-/// `Duration::ZERO`, so even a first load is no activity. Pass the stat's refresh interval
-/// ([`Widget::refresh_every`](xitekit_core::Widget::refresh_every)), or `Duration::ZERO` for
-/// `no-store`. Re-check the widget's ability and scope on every request before computing the
+/// `Duration::ZERO`, so even a first load is no activity. `refresh` no longer changes the
+/// answer (always `no-store`, D167); it stays so callers keep passing the stat's interval
+/// ([`Widget::refresh_every`](xitekit_core::Widget::refresh_every)).
+/// Re-check the widget's ability and scope on every request before computing the
 /// figure.
 ///
 /// # Errors
@@ -610,7 +611,7 @@ pub fn stat_answer(
 }
 
 /// The answer of a lazy list's `GET {url}` (D119): the [`xitekit_core::ListWidgetResponse`]
-/// as bare JSON, cached and [passive](Passive) as [`stat_answer`]. Re-check the widget's ability
+/// as bare JSON, `no-store` and [passive](Passive) as [`stat_answer`]. Re-check the widget's ability
 /// and scope on every request, gate rows with `.can(..)` and call
 /// [`authorize`](xitekit_core::ListWidgetResponse::authorize) for the actor first. List a live
 /// list's URL in [`IdleTimeout::passive_paths`].
@@ -627,7 +628,7 @@ pub fn list_answer(
 }
 
 /// The answer of a lazy progress widget's `GET {url}` (D119): the
-/// [`xitekit_core::ProgressWidgetResponse`] as bare JSON, cached and [passive](Passive) as
+/// [`xitekit_core::ProgressWidgetResponse`] as bare JSON, `no-store` and [passive](Passive) as
 /// [`stat_answer`]. Re-check the widget's ability and scope on every request. List a live bar's
 /// URL in [`IdleTimeout::passive_paths`].
 ///
@@ -644,28 +645,15 @@ pub fn progress_answer(
 
 fn live_answer(
     answer: &impl serde::Serialize,
-    refresh: std::time::Duration,
+    _refresh: std::time::Duration,
 ) -> laravel::Result<Response> {
     let body = serde_json::to_value(answer).map_err(|error| laravel::Error::new(500, error))?;
     let mut response = (StatusCode::OK, Json(body)).into_response();
-    // Strictly below the refresh interval (D110), rounded down.
-    let seconds = refresh.as_secs().saturating_sub(1);
-    let value = if seconds == 0 {
-        "no-store, private".to_owned()
-    } else {
-        format!("private, max-age={seconds}")
-    };
+    // D167: never a private `max-age`; every refresh reaches the server.
     response.headers_mut().insert(
         laravel::http::header::CACHE_CONTROL,
-        laravel::http::HeaderValue::from_str(&value)
-            .map_err(|error| laravel::Error::new(500, error))?,
+        laravel::http::HeaderValue::from_static("no-store"),
     );
-    if seconds > 0 {
-        response.headers_mut().insert(
-            laravel::http::header::VARY,
-            laravel::http::HeaderValue::from_static("Cookie"),
-        );
-    }
     idle::mark_passive(&mut response);
     Ok(response)
 }
@@ -775,7 +763,7 @@ pub fn field_options<'f>(
 /// read from the record and an unseen one never used (D150).
 /// A form that cannot edit a record uses [`field_options`], which ignores `key`. In a child
 /// form (D73 item 5) check the child form's ability and resolve `X-Xitekit-Parent` with
-/// [`resolve_parent`] first (`403`, then `404`), then call this for the child record.
+/// [`resolve_parent_call`] first (`403`, then `404`), then call this for the child record.
 ///
 /// ```no_run
 /// use laravel::prelude::*;
@@ -1092,7 +1080,7 @@ pub async fn validate_create_request(
 /// for a change the actor cannot write and never moves a dependent with an input the actor
 /// cannot see (D103). Never consume
 /// an upload token here (D69): all of this is the handler's. In a child form (D73 item 5) check
-/// the child form's ability and resolve `X-Xitekit-Parent` with [`resolve_parent`] first.
+/// the child form's ability and resolve `X-Xitekit-Parent` with [`resolve_parent_call`] first.
 ///
 /// # Errors
 ///
@@ -1168,7 +1156,7 @@ pub async fn resolve_create_request(
 /// 2. a `key` that breaks the key rule, or that the actor's `scope` does not reach, is `404`,
 ///    the same answer as an unknown record.
 ///
-/// In a child form (D73) resolve `X-Xitekit-Parent` with [`resolve_parent`] first (`404` when
+/// In a child form (D73) resolve `X-Xitekit-Parent` with [`resolve_parent_call`] first (`404` when
 /// refused). Then the handler checks the form's save ability for the reached record (or,
 /// without a key, authorizes against the form as D70 item 4 says, never the create ability
 /// alone; a form that can only edit answers `404`), builds the form for this actor and record,
@@ -2683,7 +2671,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn chart_answers_are_cached_privately_or_refused() {
+    fn chart_answers_are_never_cached_or_refused() {
         use std::time::Duration;
         use xitekit_core::{ChartData, ChartKind, ChartWidgetResponse};
 
@@ -2691,21 +2679,18 @@ mod tests {
             ChartKind::Bar,
             ChartData::categories(["a"]).values("s", "S", [1]),
         );
-        // Below the refresh interval, so every refresh reaches the server (D110).
-        let cached = chart_answer(&answer, Duration::from_millis(15_500)).unwrap();
-        assert_eq!(cached.headers()["cache-control"], "private, max-age=14");
-        let second = chart_answer(&answer, Duration::from_millis(1_999)).unwrap();
-        assert_eq!(second.headers()["cache-control"], "no-store, private");
+        // D167: per-actor figures at a shared URL are never cached, whatever the refresh.
+        for refresh in [Duration::from_millis(15_500), Duration::ZERO] {
+            let answer = chart_answer(&answer, refresh).unwrap();
+            assert_eq!(answer.headers()["cache-control"], "no-store");
+            assert!(answer.headers().get("vary").is_none());
+        }
         let stat = stat_answer(
             &xitekit_core::StatContent::number(3),
             Duration::from_secs(30),
         )
         .unwrap();
-        assert_eq!(stat.headers()["cache-control"], "private, max-age=29");
-        assert_eq!(cached.headers()["vary"], "Cookie");
-        let fresh = chart_answer(&answer, Duration::ZERO).unwrap();
-        assert_eq!(fresh.headers()["cache-control"], "no-store, private");
-        assert!(fresh.headers().get("vary").is_none());
+        assert_eq!(stat.headers()["cache-control"], "no-store");
         // An answer that does not fit its widget is never sent.
         let pie = ChartWidgetResponse::new(
             ChartKind::Pie,
@@ -2715,7 +2700,7 @@ mod tests {
     }
 
     #[test]
-    fn list_and_progress_answers_are_checked_and_cached_privately() {
+    fn list_and_progress_answers_are_checked_and_never_cached() {
         use std::time::Duration;
         use xitekit_core::{ListItem, ListWidgetResponse, ProgressReading};
 
@@ -2734,11 +2719,11 @@ mod tests {
         // An unresolved row gate is never sent; a resolved hidden row is absent (D119 item 4).
         assert!(list_answer(&rows(), Duration::ZERO).is_err());
         let list = list_answer(&rows().authorize(&Nobody), Duration::from_secs(30)).unwrap();
-        assert_eq!(list.headers()["cache-control"], "private, max-age=29");
+        assert_eq!(list.headers()["cache-control"], "no-store");
         let body = serde_json::to_value(rows().authorize(&Nobody)).unwrap();
         assert_eq!(body, json!({"items": [{"label": "Order A-1042"}]}));
         let bar = progress_answer(&ProgressReading::new(3, 5), Duration::ZERO).unwrap();
-        assert_eq!(bar.headers()["cache-control"], "no-store, private");
+        assert_eq!(bar.headers()["cache-control"], "no-store");
         assert!(progress_answer(&ProgressReading::new(6, 5), Duration::ZERO).is_err());
     }
 

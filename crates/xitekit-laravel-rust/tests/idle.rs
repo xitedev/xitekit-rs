@@ -349,7 +349,7 @@ async fn live_stat_refreshes_do_not_extend_the_idle_window() {
         app.travel(minutes(3));
         let answer = browser.send(json_call(app.get("/stat"))).await;
         answer.assert_ok();
-        assert_eq!(answer.header("cache-control"), Some("private, max-age=29"));
+        assert_eq!(answer.header("cache-control"), Some("no-store"));
     }
     let after = browser.send(json_call(app.get("/mark"))).await.json()["mark"].clone();
     assert_eq!(after, mark);

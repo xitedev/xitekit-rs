@@ -483,6 +483,47 @@ where
     F: FnOnce(&ParentContext) -> Fut,
     Fut: Future<Output = laravel::Result<bool>>,
 {
+    resolve(request, actor, child_form, Some(has_key), reach).await
+}
+
+/// [`resolve_parent`] for the child form's other calls (D166 item 1): `GET
+/// {endpoint}/options/{field}` and `POST {endpoint}/resolve`, `/validate`,
+/// `/generate/{field}` and `/upload/{field}`. A live `create` or `edit` handle is accepted
+/// alike (both name the same actor, parent and field), with or without `key`; every other
+/// check is [`resolve_parent`]'s. Answer a refused handle with [`refuse_parent_load`].
+///
+/// The handle authorizes the parent side only: it says the actor may open this child form from
+/// that parent field. A call that carries a child `key` still reaches that record through the
+/// child form's own scope, as a standalone call would (D166 leaves an edit handle with another
+/// `key` to 1.1).
+///
+/// # Errors
+///
+/// As [`resolve_parent`].
+pub async fn resolve_parent_call<F, Fut>(
+    request: &Request,
+    actor: &str,
+    child_form: &str,
+    reach: F,
+) -> laravel::Result<ParentCheck>
+where
+    F: FnOnce(&ParentContext) -> Fut,
+    Fut: Future<Output = laravel::Result<bool>>,
+{
+    resolve(request, actor, child_form, None, reach).await
+}
+
+async fn resolve<F, Fut>(
+    request: &Request,
+    actor: &str,
+    child_form: &str,
+    has_key: Option<bool>,
+    reach: F,
+) -> laravel::Result<ParentCheck>
+where
+    F: FnOnce(&ParentContext) -> Fut,
+    Fut: Future<Output = laravel::Result<bool>>,
+{
     let mut headers = request.headers().get_all(PARENT_HEADER).iter();
     let Some(first) = headers.next() else {
         return Ok(ParentCheck::Absent);
@@ -498,7 +539,7 @@ where
         single
             && context.child_form == child_form
             && (1..=MAX_CHILD_DEPTH).contains(&context.depth)
-            && (context.child_ref == ChildRef::Edit) == has_key
+            && has_key.is_none_or(|has_key| (context.child_ref == ChildRef::Edit) == has_key)
     }) else {
         return Ok(ParentCheck::Refused);
     };
@@ -510,7 +551,8 @@ where
 }
 
 /// The answer to a child load, options, resolve, validate or upload call whose handle does not
-/// resolve: `404` with `{message}`, the same for every reason (D73 item 7).
+/// resolve: `404` with `{message}`, the same for every reason (D73 item 7). With
+/// [`ChildCallNoStore`] or [`SecurityHeaders`](crate::SecurityHeaders) it is `no-store`.
 pub fn refuse_parent_load() -> laravel::Error {
     crate::not_found()
 }

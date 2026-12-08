@@ -8,7 +8,7 @@ Related repositories: [xitekit-spec](https://github.com/xitedev/xitekit-spec), [
 
 | Pin | Value |
 | --- | --- |
-| Pinned spec | `0.8.0-alpha.23` at `f52fc9c` (`spec.lock`, D35–D161) |
+| Pinned spec | `0.8.0-alpha.24` at `5789bc6` (`spec.lock`, D35–D167) |
 | Toolchain | Edition 2024, MSRV 1.99, laravel-rust 0.2 |
 
 Done: RS-1 to RS-65 (see the task index; each row names its `XIT-NNN`). Earlier repins:
@@ -146,6 +146,7 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-83 | Repin 0.8.0-alpha.21 (D159): the read-twin comparison compares header lines per name (case-insensitive names, trimmed values, order across names free), lets a fresh `X-Request-Id`/`X-Trace-Id` of one shape and CSP nonces of one length at one position differ, and keeps every other header; the D156 divergence ends; runner self-tests for each D159 case and a demo control with a request id of another shape | P1 | Spec 0.8.0-alpha.21 | Done (XIT-312 part 12) |
 | RS-84 | Repin 0.8.0-alpha.22 (D160): the runner compares the captured created secrets of a case (a string of 16 or more characters, never in its own answer's headers, equal to or inside an earlier one, a submitted value or the created key) and scans later answers, headers included, for them; the demo serves the `api-keys.create` form of `access/created-secret` (bare `403` without `keys.create` on the load and every create, `422` for a blank name, a hashed key answered once through `save_answer`), with failing controls | P1 | Spec 0.8.0-alpha.22 | Done (XIT-312 part 13) |
 | RS-85 | Repin 0.8.0-alpha.23 (D161, SEC-5): `CursorLifetime` (issue time under the MAC of activity and palette cursors, `ActivityPaging::cursor_lifetime`, `palette_request_within`); `IdleTimeout` redirects an ended session's page visits (`302`/`303`); runner keeps cleared cookies in `idleSession` cases and lifts submit limits in mail cases (`AuthCase::lifts_submit_limits`); the demo passes `access/idle-session` and the grown `detail-activity` and `palette-scope`; compensating tests with `TwoFactor::revoke_devices` (`DeviceRevocation`) and `ScopedUnique` | P1 | Spec 0.8.0-alpha.23 | Done (XIT-313 part 5) |
+| RS-86 | Repin 0.8.0-alpha.24 (D162–D167, the frozen 1.0 set): `signed_out` answers `303` (D162); `DocumentHead` marks every redirect and error `noindex` (D163); `MediaRedirect` redirects `HEAD` (D164); refreshing figures `no-store` (D167); `resolve_parent_call` takes a field's `create` or `edit` handle (D166); runner sends `HEAD`, `jarFrom` after a sign-out, `anonymous` media steps, `statusIn` on a foreign-origin `POST`, and fails a repeated CSP nonce; the demo passes `detail-blocks`, `media-cells`, `child-depth` and the grown cases | P1 | Spec 0.8.0-alpha.24 | Done (XIT-312 part 14) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.
 

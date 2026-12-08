@@ -134,9 +134,16 @@
 //! [`MIN_CREATED_SECRET`], sits in a header of its own answer, comes without `/model/key`,
 //! equals an earlier captured secret or holds one another with it, or holds a submitted value
 //! (of any step's body or multipart fields, also with whitespace removed) or the created key,
-//! ignoring ASCII case. Containment is looked for only with values of four or more characters,
-//! the D126 leak-value floor (a divergence: D160 states no floor, but a key such as `3` is in
-//! most random secrets). The minimum length is stricter than D160, which states none.
+//! ignoring ASCII case. Containment is looked for only with values of four or more characters
+//! (D160 item 3 as amended in 0.8.0-alpha.24); equality at any length. The minimum length is
+//! stricter than D160, which states none.
+//!
+//! D162: in a case with `signOut`, a `jarFrom` step names the sign-out step (`POST` to its
+//! endpoint), is sent with the cookies from just before it, keeps its answer's cookies out of
+//! the jar and fails when answered `2xx`. D163 item 3: a CSP nonce that two answers of one
+//! actor's run share fails the later step (a stricter reading than the two documents D163
+//! names). D164: `HEAD` steps are sent as such; `anonymous` also goes on a media endpoint
+//! step.
 //!
 //! D157: in a `detail` case that declares `detail.ability`, every `403` and `404` must be bare:
 //! no body, no `Content-Type`, `Cache-Control` exactly `no-store`.
@@ -822,6 +829,8 @@ fn build(app: &Application, step: &Value, jar: &Jar, table_page: Option<&str>) -
         "PUT" => app.put(url),
         "PATCH" => app.patch(url),
         "DELETE" => app.delete(url),
+        // D164: a media `HEAD`, with the step's headers as a `GET` would carry them.
+        "HEAD" => app.request(laravel::http::Method::HEAD, url),
         // D126: a preflight sends exactly its headers, without body or cookie.
         "OPTIONS" => {
             assert!(
@@ -1077,9 +1086,21 @@ fn check_step(
     }
     // `statusIn` (D133): an `OPTIONS` step whose status is the framework's, from a list.
     if let Some(allowed) = expected.get("statusIn").and_then(Value::as_array) {
-        assert_eq!(
-            step["method"], "OPTIONS",
-            "{id}: `statusIn` goes on OPTIONS steps"
+        // D163 item 2: also `[200, 403]` on a credentialed `POST` from a foreign `Origin`.
+        let foreign_post = step["method"] == "POST"
+            && step["headers"]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .any(|(name, value)| {
+                    name.eq_ignore_ascii_case("origin")
+                        && value
+                            .as_str()
+                            .is_some_and(|value| value != "null" && Some(value) != backend.origin())
+                });
+        assert!(
+            step["method"] == "OPTIONS" || foreign_post,
+            "{id}: `statusIn` goes on OPTIONS steps and foreign-origin POSTs"
         );
         for other in [
             "status",
@@ -1106,6 +1127,14 @@ fn check_step(
                 }),
             "{id}: `statusIn` lists two or more of 200, 204, 400, 403, 404, 405"
         );
+        if foreign_post {
+            let mut listed: Vec<u64> = allowed.iter().filter_map(Value::as_u64).collect();
+            listed.sort_unstable();
+            assert!(
+                listed == [200, 403],
+                "{id}: `statusIn` on a foreign-origin POST is exactly [200, 403]"
+            );
+        }
         if !allowed
             .iter()
             .any(|want| want.as_u64() == Some(u64::from(status)))
@@ -1139,8 +1168,10 @@ fn check_step(
     }
     if let Some(rule) = expected.get("temporaryLocation") {
         assert!(
-            want == 302 && step["method"] == "GET" && expected.get("location").is_none(),
-            "{id}: `temporaryLocation` goes on a GET step expecting 302, without `location`"
+            want == 302
+                && (step["method"] == "GET" || step["method"] == "HEAD")
+                && expected.get("location").is_none(),
+            "{id}: `temporaryLocation` goes on a GET or HEAD step expecting 302, without `location`"
         );
         problems.extend(temporary_location_problems(
             id,
@@ -2257,6 +2288,7 @@ async fn run_actor(backend: &impl CaseBackend, case: &AuthCase, actor: &CaseActo
         change_access: None,
         mail,
         idle_session: false,
+        sign_out: None,
     };
     let mut problems = replay.run(&app, actor, jar).await;
     // D111: a phone case without `effects.sms` expects no code at all.
@@ -2658,9 +2690,11 @@ impl Placeholders {
             .iter()
             .filter(|key| step.get(**key).is_some())
             .count();
+        // D164: `anonymous` also goes on a media endpoint step, whose url is a plain path.
+        let altered = step.get("tamper").is_some() || step.get("queryFrom").is_some();
         assert!(
-            changes <= 1 && (changes == 0 || Self::whole(&url).is_some()),
-            "{}: {id}: one of tamper, queryFrom and anonymous, on a url that is one placeholder",
+            changes <= 1 && (!altered || Self::whole(&url).is_some()),
+            "{}: {id}: one of tamper, queryFrom and anonymous; tamper and queryFrom on a url that is one placeholder",
             self.case_id
         );
         let url = match Self::whole(&url) {
@@ -2852,6 +2886,32 @@ fn body_strings(body: &Value) -> Vec<String> {
         Value::Object(map) => map.values().flat_map(body_strings).collect(),
         _ => Vec::new(),
     }
+}
+
+/// D163 item 3: the values of the `'nonce-…'` sources of an answer's CSP lines (enforced and
+/// report-only).
+fn csp_nonces(response: &TestResponse) -> std::collections::BTreeSet<String> {
+    nonces_in(
+        [
+            "content-security-policy",
+            "content-security-policy-report-only",
+        ]
+        .into_iter()
+        .flat_map(|name| response.headers().get_all(name).iter())
+        .filter_map(|line| line.to_str().ok()),
+    )
+}
+
+/// The distinct `'nonce-…'` values of CSP lines (the prefix in any ASCII case).
+fn nonces_in<'a>(lines: impl Iterator<Item = &'a str>) -> std::collections::BTreeSet<String> {
+    lines
+        .flat_map(|line| line.split([';', ' ', ',']))
+        .filter_map(|source| {
+            let inner = source.trim().strip_prefix('\'')?.strip_suffix('\'')?;
+            (inner.len() > 6 && inner[..6].eq_ignore_ascii_case("nonce-"))
+                .then(|| inner[6..].to_owned())
+        })
+        .collect()
 }
 
 /// D160 item 3: whether a created `secret` is alike an earlier secret of the case (equal, or
@@ -3048,6 +3108,9 @@ struct Replay<'a> {
     mail: Option<MailRecord<'a>>,
     /// D161: a case with `idleSession`, whose jar keeps cookies that a line clears.
     idle_session: bool,
+    /// D162: the `signOut.endpoint` of a case outside `auth`, whose `jarFrom` steps send the
+    /// signed-out session's cookies.
+    sign_out: Option<&'a str>,
 }
 
 impl Replay<'_> {
@@ -4102,6 +4165,8 @@ impl Replay<'_> {
         let mut submitted: Vec<String> = self.steps.iter().flat_map(step_strings).collect();
         // D135: the cookies as they stood before each step, for a later `jarFrom`.
         let mut jars_before: BTreeMap<String, Jar> = BTreeMap::new();
+        // D163 item 3: the CSP nonces of the answers so far.
+        let mut seen_nonces: Vec<String> = Vec::new();
         let mut kept_device: Option<String> = None;
         // D158: how many mails the fake held before the step, each captured link with its
         // name, each token captured from a link page with that page's step, and every answer
@@ -4213,12 +4278,26 @@ impl Replay<'_> {
             let no_cookies = Jar::default();
             // D135: the cookies from before an earlier sign-in step; the answer's cookies are
             // discarded, so neither jar changes.
+            // D162: outside `auth` cases the named step is the sign-out, and the snapshot is
+            // the signed-out session's cookies.
+            let signed_out = self.case["subject"] != "auth";
             let earlier = step["jarFrom"].as_str().map(|from| {
-                assert_eq!(
-                    self.case["subject"], "auth",
-                    "{}: {id}: `jarFrom` goes in `auth` cases",
-                    self.case_id
-                );
+                if signed_out {
+                    let endpoint = self.sign_out.unwrap_or_else(|| {
+                        panic!(
+                            "{}: {id}: `jarFrom` goes in `auth` cases and cases with `signOut`",
+                            self.case_id
+                        )
+                    });
+                    let named = self.steps.iter().find(|other| other["id"] == from);
+                    assert!(
+                        named.is_some_and(
+                            |named| named["method"] == "POST" && named["url"] == endpoint
+                        ),
+                        "{}: {id}: `jarFrom` names no sign-out step",
+                        self.case_id
+                    );
+                }
                 jars_before.get(from).unwrap_or_else(|| {
                     panic!("{}: {id}: `jarFrom` names no earlier step", self.case_id)
                 })
@@ -4226,7 +4305,7 @@ impl Replay<'_> {
             // The replay proves the session id changed only when the snapshot holds the
             // session cookie the sign-in replaced: a cookie other than `XSRF-TOKEN` that the
             // jar still holds under the same name with another value.
-            if let Some(earlier) = earlier {
+            if let Some(earlier) = earlier.filter(|_| !signed_out) {
                 let replaced = earlier.cookies.iter().any(|old| {
                     old.name != "XSRF-TOKEN"
                         && jar
@@ -4300,6 +4379,20 @@ impl Replay<'_> {
                 );
             }
             let response = build(app, step, cookies, self.table_page).await;
+            if earlier.is_some() && signed_out && response.status().is_success() {
+                problems.push(format!(
+                    "{id}: the signed-out session's cookies were served ({})",
+                    response.status()
+                ));
+            }
+            // D163 item 3: every answer draws its own CSP nonces.
+            for nonce in csp_nonces(&response) {
+                if seen_nonces.contains(&nonce) {
+                    problems.push(format!("{id}: CSP nonce repeated from an earlier answer"));
+                } else {
+                    seen_nonces.push(nonce);
+                }
+            }
             if let Some(other) = other {
                 if step["method"] != "OPTIONS" {
                     let other_jar = other_jars.get_mut(other).expect("a signed-in other actor");
@@ -5243,6 +5336,10 @@ pub async fn run_resource_case(backend: &impl ResourceCaseBackend, dir: impl AsR
             change_access: Some(&change_access),
             mail: None,
             idle_session: case.input.get("idleSession").is_some(),
+            sign_out: case
+                .input
+                .pointer("/signOut/endpoint")
+                .and_then(Value::as_str),
         };
         let mut found = replay.run(&app, actor, jar).await;
         found.extend(effects_problems(backend, &app, &case, &actor.name_in_case, &seeded).await);
@@ -5451,10 +5548,20 @@ fn rows_problems(
 mod tests {
     use super::{
         Checks, Placeholders, body_problems, captured_value, case_files_problems, digit_leak,
-        is_page_visit, multipart_body, strip_ignored, synthetic_file, table_defaults,
+        is_page_visit, multipart_body, nonces_in, strip_ignored, synthetic_file, table_defaults,
         unlisted_problems, validator_problems,
     };
     use serde_json::{Value, json};
+
+    #[test]
+    fn nonces_are_read_once_per_answer_from_every_csp_line() {
+        let lines = [
+            "script-src 'self' 'nonce-abc123'; style-src 'NONCE-abc123' 'nonce-def456'",
+            "default-src 'self'; script-src 'nonce-ghi789', 'nonce-'",
+        ];
+        let nonces: Vec<String> = nonces_in(lines.into_iter()).into_iter().collect();
+        assert_eq!(nonces, ["abc123", "def456", "ghi789"]);
+    }
 
     /// A validator that refuses only `{"unknown": ..}` documents.
     struct Refuses;

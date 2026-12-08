@@ -619,13 +619,15 @@ impl Middleware for SecurityHeaders {
     }
 }
 
-/// The answer after signing out (D74): a full page load of `to`, a same-origin
+/// The answer after signing out (D74, D162): a redirect to `to`, a same-origin
 /// [`LocalHref`] such as `/login`, that clears the browser history (Inertia `clearHistory`, so
 /// the encrypted pages of the old session cannot be restored with back) and sends
-/// `Clear-Site-Data: "cache"`, so the browser drops what it cached for the old actor. An
-/// Inertia visit gets `409` with `X-Inertia-Location`, a plain request a redirect.
+/// `Clear-Site-Data: "cache"`, so the browser drops what it cached for the old actor. Every
+/// visit, Inertia or not, gets a `303` to `to` (D162), whose next page carries
+/// `clearHistory: true`.
 ///
-/// Call it after `auth.logout()`, which ends the session:
+/// Call it after `auth.logout()`, which ends the session (its channels and signed media URLs
+/// with it):
 ///
 /// ```no_run
 /// use laravel::auth::Auth;
@@ -648,8 +650,22 @@ impl Middleware for SecurityHeaders {
 /// same-origin `localHref` (never an open redirect).
 #[track_caller]
 pub fn signed_out(to: impl Into<LocalHref>) -> laravel::Result<HttpResponse> {
-    let mut response = full_load(to.into(), "signed_out")?;
-    response.headers_mut().insert(
+    let to = to.into();
+    xitekit_core::check_local_href(&to).map_err(|error| {
+        laravel::Error::msg(format!(
+            "signed_out: the target is not a localHref: {error}"
+        ))
+    })?;
+    laravel::inertia::clear_history()?;
+    let mut response = HttpResponse::new(String::new());
+    *response.status_mut() = laravel::http::StatusCode::SEE_OTHER;
+    let headers = response.headers_mut();
+    headers.insert(
+        laravel::http::header::LOCATION,
+        HeaderValue::from_str(to.as_str())
+            .map_err(|error| laravel::Error::msg(error.to_string()))?,
+    );
+    headers.insert(
         HeaderName::from_static("clear-site-data"),
         HeaderValue::from_static("\"cache\""),
     );

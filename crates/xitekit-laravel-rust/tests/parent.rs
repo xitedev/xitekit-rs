@@ -8,7 +8,8 @@ use serde_json::{Value, json};
 use xitekit_core::{Field, Form, FormModel, FormRef};
 use xitekit_laravel_rust::{
     ChildRef, MAX_CHILD_DEPTH, ParentCheck, ParentContext, ParentOf, issue_parent_handles,
-    refuse_parent_load, refuse_parent_save, resolve_parent, revoke_locked_states,
+    refuse_parent_load, refuse_parent_save, resolve_parent, resolve_parent_call,
+    revoke_locked_states,
 };
 
 fn order_form(record: Option<i64>) -> Form {
@@ -104,6 +105,25 @@ fn routes(route: &mut Router) {
                 check => Ok(Json(
                     json!({ "resolved": matches!(check, ParentCheck::Resolved(_)) }),
                 )),
+            }
+        },
+    );
+    // D166 item 1: a child call takes the field's `create` or `edit` handle alike.
+    route.post(
+        "/_xk/form/customers/validate",
+        async |request: Request| -> laravel::Result<Json<Value>> {
+            let reach = reachable(&request);
+            let check =
+                resolve_parent_call(&request, &actor(&request), "customers", |_| async move {
+                    Ok(reach)
+                })
+                .await?;
+            match check {
+                ParentCheck::Refused => Err(refuse_parent_load()),
+                ParentCheck::Resolved(context) => {
+                    Ok(Json(json!({"ref": describe(&context)["ref"]})))
+                }
+                ParentCheck::Absent => Ok(Json(json!({}))),
             }
         },
     );
@@ -476,4 +496,33 @@ async fn child_calls_are_never_stored_without_security_headers() {
     let refused = child_load(&app, "forged-parent-handle-AAAAAAAAAAAA", false, &parent).await;
     refused.assert_status(404);
     assert_eq!(refused.header("cache-control"), Some("no-store"));
+}
+
+/// D166 item 1: the child's other calls accept a live `create` or `edit` handle, with or
+/// without `key`, and refuse a handle of another child form.
+#[laravel::test]
+async fn child_calls_take_either_handle_of_the_field() {
+    let app = app();
+    let parent = json_get(&app, "/orders/12/edit").await;
+    let (create, edit) = handles(&parent.json());
+    for (handle, which) in [(create.unwrap(), "create"), (edit.unwrap(), "edit")] {
+        let answer = app
+            .post("/_xk/form/customers/validate")
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .header("X-Xitekit-Parent", handle.as_str())
+            .with_cookies_from(&parent)
+            .await;
+        answer.assert_ok();
+        assert_eq!(answer.json()["ref"], which);
+        assert_eq!(answer.header("cache-control"), Some("no-store"));
+    }
+    let forged = app
+        .post("/_xk/form/customers/validate")
+        .header("Accept", "application/json")
+        .header("X-Xitekit", "1")
+        .header("X-Xitekit-Parent", "forged-parent-handle-AAAAAAAAAAAA")
+        .with_cookies_from(&parent)
+        .await;
+    assert_eq!(forged.status().as_u16(), 404);
 }

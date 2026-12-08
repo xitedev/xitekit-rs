@@ -1,0 +1,47 @@
+{
+  "$v": 1,
+  "actors": [
+    "admin",
+    "manager",
+    "readonly"
+  ],
+  "clock": "2026-12-04T12:00:00Z",
+  "contract": [
+    "6a.2",
+    "8.3"
+  ],
+  "description": "Detail blocks other than activity (D77 items 2 and 6, D165): a fields block lists only the columns the actor may see, masked ones masked, and is absent when none is left; a media block lists the record's own files with the checked endpoint URL, only to an actor holding media.see, and is absent when the record has none; a component block's props drop every column the actor may not see or gets masked; a block whose see the actor lacks is absent; a record outside the scope is 404.",
+  "id": "access/detail-blocks",
+  "kind": "scenario",
+  "leaks": [
+    {
+      "actors": [
+        "manager",
+        "readonly"
+      ],
+      "reason": "hidden and masked columns, and another team's record",
+      "values": [
+        "AC-001",
+        "AC-005",
+        "+380501234567",
+        "Gamma Tool",
+        "items.internal.view"
+      ]
+    },
+    {
+      "actors": [
+        "readonly"
+      ],
+      "reason": "costs, and files of an actor without media.see",
+      "values": [
+        "12.50",
+        "1200",
+        "photo.png",
+        "logo.svg"
+      ]
+    }
+  ],
+  "since": "1.0.0",
+  "subject": "detail",
+  "title": "Detail blocks carry only what the actor may see"
+}

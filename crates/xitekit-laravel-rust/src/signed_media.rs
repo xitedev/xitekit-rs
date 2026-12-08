@@ -181,7 +181,7 @@ pub struct TemporaryOverrides {
 /// after verifying the signature; list its origin in the CSP's `img-src` and `media-src` only.
 /// That the storage is on another registrable domain is the application's to ensure: the
 /// check here only refuses the app's own host. Redirect mode still needs the stream path:
-/// `HEAD` and the signed URL's last second stream.
+/// the signed URL's last second streams.
 /// Never log the `Location` of these answers (drop it from access logs as the query of a
 /// signed URL), and never put a storage URL in a payload: payloads carry the signed URL only
 /// (D143 item 1). Every refusal stays `Ok(media_not_found())`, never a redirect.
@@ -232,8 +232,9 @@ impl MediaRedirect {
     /// repeats its `expires`. The answer has no body, `Cache-Control: no-store`,
     /// `Referrer-Policy: no-referrer` and no `Access-Control-Allow-Origin`.
     ///
-    /// `None` (stream the file instead) for any method but `GET`, `HEAD` included, and when
-    /// the signed URL has a second or less left.
+    /// A `HEAD` gets the same `302` (D164: the same status and headers as the `GET`). `None`
+    /// (stream the file instead) for any other method and when the signed URL has a second or
+    /// less left.
     ///
     /// # Errors
     ///
@@ -253,7 +254,8 @@ impl MediaRedirect {
     ) -> laravel::Result<Option<Response>> {
         let now = crate::two_factor::now_seconds();
         let expires = (now + i64::from(self.seconds)).min(signed.until - 1);
-        if request.method() != Method::GET || expires <= now {
+        let read = request.method() == Method::GET || request.method() == Method::HEAD;
+        if !read || expires <= now {
             return Ok(None);
         }
         if !xitekit_core::is_upload_mime(mime) {

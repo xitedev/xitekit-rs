@@ -1,0 +1,56 @@
+{
+  "$v": 1,
+  "blocks": [
+    {
+      "id": "facts",
+      "items": [
+        {
+          "label": "Status",
+          "name": "status",
+          "value": {
+            "v": "archived"
+          }
+        },
+        {
+          "label": "Phone",
+          "name": "phone",
+          "value": {
+            "v": null
+          }
+        }
+      ],
+      "title": "Facts",
+      "type": "fields"
+    },
+    {
+      "id": "costs",
+      "items": [
+        {
+          "label": "Cost",
+          "name": "cost_amount",
+          "value": {
+            "v": "1200"
+          }
+        }
+      ],
+      "title": "Costs",
+      "type": "fields"
+    },
+    {
+      "component": "ItemCard",
+      "id": "card",
+      "props": {
+        "name": "Epsilon Kit"
+      },
+      "title": "Card",
+      "type": "component"
+    }
+  ],
+  "endpoint": "/_xk/items/5",
+  "id": "admin.items.show",
+  "kind": "detail",
+  "model": {
+    "key": 5
+  },
+  "title": "Epsilon Kit"
+}

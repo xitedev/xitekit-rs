@@ -649,7 +649,7 @@ async fn the_guard_confines_an_actor_who_must_enroll() {
     browser
         .send(inertia(app.post(xitekit_core::auth::LOGOUT)))
         .await
-        .assert_status(409);
+        .assert_status(303);
 }
 
 #[laravel::test]

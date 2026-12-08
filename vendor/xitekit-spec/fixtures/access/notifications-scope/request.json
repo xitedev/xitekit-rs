@@ -229,6 +229,52 @@
       "id": "list-page-2-after-read-all",
       "method": "GET",
       "url": "/_xk/notifications?page=2"
+    },
+    {
+      "headers": {
+        "Accept": "text/html, application/xhtml+xml",
+        "X-Inertia": "true",
+        "X-Requested-With": "XMLHttpRequest"
+      },
+      "id": "sign-out",
+      "method": "POST",
+      "url": "/logout"
+    },
+    {
+      "body": {
+        "channel_name": "private-xk.notifications.1",
+        "socket_id": "1234.5678"
+      },
+      "headers": {
+        "Accept": "application/json"
+      },
+      "id": "channel-out-admin",
+      "jarFrom": "sign-out",
+      "method": "POST",
+      "url": "/broadcasting/auth"
+    },
+    {
+      "body": {
+        "channel_name": "private-xk.notifications.2",
+        "socket_id": "1234.5678"
+      },
+      "headers": {
+        "Accept": "application/json"
+      },
+      "id": "channel-out-manager",
+      "jarFrom": "sign-out",
+      "method": "POST",
+      "url": "/broadcasting/auth"
+    },
+    {
+      "headers": {
+        "Accept": "text/html, application/xhtml+xml",
+        "X-Inertia": "true",
+        "X-Requested-With": "XMLHttpRequest"
+      },
+      "id": "login-page",
+      "method": "GET",
+      "url": "/login"
     }
   ]
 }

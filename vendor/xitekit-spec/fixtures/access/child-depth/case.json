@@ -1,0 +1,17 @@
+{
+  "$v": 1,
+  "actors": [
+    "admin"
+  ],
+  "clock": "2026-12-04T12:00:00Z",
+  "contract": [
+    "5",
+    "8.15"
+  ],
+  "description": "Nested child forms (D73 item 2, D166). A category form whose parent field creates a category in the same form: the root load and the child loads at depth 1 and 2 carry the create ref with a fresh handle one level deeper, the child load at depth 3 carries none, and a save at depth 3 still creates the category.",
+  "id": "access/child-depth",
+  "kind": "scenario",
+  "since": "1.0.0",
+  "subject": "form",
+  "title": "Child forms stop offering a child at depth 3"
+}

@@ -518,8 +518,9 @@ async fn preset_endpoints_answer_json_clients_with_a_body() {
     let logout = inertia_headers(app.post(xitekit_core::auth::LOGOUT))
         .with_cookies_from(&visit)
         .await;
-    logout.assert_status(409);
-    assert_eq!(logout.header("x-inertia-location"), Some("/login"));
+    // D162: a `303` to the sign-in page.
+    logout.assert_status(303);
+    assert_eq!(logout.header("location"), Some("/login"));
     assert_eq!(logout.header("clear-site-data"), Some("\"cache\""));
     // XIT-154: the sign-in page after it clears the encrypted history of the old session.
     let after = inertia_headers(app.get("/login"))
@@ -646,7 +647,7 @@ async fn guards_in_front_of_page_forms_answer_like_the_forms() {
 }
 
 /// Round 3 N1: logout lives under `/_xk/auth/`, so a JSON client gets `{redirect}` (D22), and
-/// an Inertia visit still gets `303 /login`.
+/// an Inertia visit gets `303 /login` (D162).
 #[laravel::test]
 async fn logout_answers_json_clients_with_a_body() {
     let app = demo();
@@ -669,12 +670,8 @@ async fn logout_answers_json_clients_with_a_body() {
             "{endpoint}"
         );
         let visit = inertia_headers(app.post(endpoint).acting_as(&admin)).await;
-        visit.assert_status(409);
-        assert_eq!(
-            visit.header("x-inertia-location"),
-            Some("/login"),
-            "{endpoint}"
-        );
+        visit.assert_status(303);
+        assert_eq!(visit.header("location"), Some("/login"), "{endpoint}");
     }
 }
 
@@ -2397,14 +2394,7 @@ async fn charts_follow_access_on_the_page_and_on_every_refresh() {
         support::assert_valid("dashboard", Some("chartWidgetResponse"), &body);
         assert_eq!(body["labels"].as_array().unwrap().len(), 7);
         assert_eq!(body["series"][0]["values"][0], 42);
-        assert_eq!(answer.header("cache-control"), Some("private, max-age=59"));
-        assert!(
-            answer
-                .header("vary")
-                .is_some_and(|vary| vary.to_ascii_lowercase().contains("cookie")),
-            "{:?}",
-            answer.header("vary")
-        );
+        assert_eq!(answer.header("cache-control"), Some("no-store"));
     }
 }
 

@@ -1,0 +1,59 @@
+{
+  "steps": [
+    {
+      "id": "open",
+      "method": "GET",
+      "url": "/_xk/form/categories.create"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{depth1}}"
+      },
+      "id": "depth-1",
+      "method": "GET",
+      "url": "/_xk/form/categories.create"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{depth2}}"
+      },
+      "id": "depth-2",
+      "method": "GET",
+      "url": "/_xk/form/categories.create"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{depth3}}"
+      },
+      "id": "depth-3",
+      "method": "GET",
+      "url": "/_xk/form/categories.create"
+    },
+    {
+      "body": {
+        "values": {
+          "name": "Leaf"
+        }
+      },
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{depth3}}"
+      },
+      "id": "save-depth-3",
+      "method": "POST",
+      "url": "/_xk/form/categories.create"
+    }
+  ],
+  "vars": {
+    "depth1": "never-issued-parent-000000000",
+    "depth2": "never-issued-parent-000000000",
+    "depth3": "never-issued-parent-000000000"
+  }
+}

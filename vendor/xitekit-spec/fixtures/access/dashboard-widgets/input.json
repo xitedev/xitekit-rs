@@ -146,6 +146,46 @@
         "title": "Recent items",
         "type": "table",
         "url": "/_xk/dashboard/admin.dashboard/widgets/recent-items"
+      },
+      {
+        "id": "coded-items",
+        "label": "Coded items",
+        "span": 4,
+        "type": "stat",
+        "url": "/_xk/dashboard/admin.dashboard/widgets/coded-items",
+        "value": {
+          "fn": "count",
+          "where": [
+            {
+              "column": "internal_code",
+              "in": [
+                "AC-001",
+                "AC-003",
+                "AC-005"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "chart": "bar",
+        "groupBy": {
+          "column": "cost_currency",
+          "values": [
+            "USD",
+            "EUR",
+            "JPY"
+          ]
+        },
+        "id": "items-by-currency",
+        "series": {
+          "key": "items",
+          "label": "Items"
+        },
+        "span": 8,
+        "title": "Items by currency",
+        "type": "chart",
+        "url": "/_xk/dashboard/admin.dashboard/widgets/items-by-currency"
       }
     ]
   },
@@ -178,6 +218,23 @@
         "name": "name",
         "sortable": true,
         "title": "Name",
+        "type": "text"
+      },
+      {
+        "name": "internal_code",
+        "see": "items.internal.view",
+        "title": "Internal code",
+        "type": "text"
+      },
+      {
+        "name": "cost_currency",
+        "sensitive": {
+          "mask": {
+            "kind": "full"
+          },
+          "unmask": "items.cost.unmask"
+        },
+        "title": "Currency",
         "type": "text"
       }
     ],

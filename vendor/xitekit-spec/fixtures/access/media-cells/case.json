@@ -1,0 +1,47 @@
+{
+  "$v": 1,
+  "actors": [
+    "admin",
+    "manager",
+    "readonly",
+    "viewer"
+  ],
+  "clock": "2026-12-04T12:00:00Z",
+  "contract": [
+    "6a.2",
+    "8.3"
+  ],
+  "description": "Media cells (D130, D165): a media column lists each row's own files in id order with the checked endpoint URL, and only to an actor holding the column's see and media.see; an actor with one of them alone gets no column and no cells.",
+  "id": "access/media-cells",
+  "kind": "scenario",
+  "leaks": [
+    {
+      "actors": [
+        "readonly",
+        "viewer"
+      ],
+      "reason": "the media column and its files",
+      "values": [
+        "photo.png",
+        "logo.svg",
+        "notes.html",
+        "Photos",
+        "/media/"
+      ]
+    },
+    {
+      "actors": [
+        "manager",
+        "readonly",
+        "viewer"
+      ],
+      "reason": "another team's file",
+      "values": [
+        "gamma.png"
+      ]
+    }
+  ],
+  "since": "1.0.0",
+  "subject": "table",
+  "title": "Media cells list only the row's own files, with both abilities"
+}

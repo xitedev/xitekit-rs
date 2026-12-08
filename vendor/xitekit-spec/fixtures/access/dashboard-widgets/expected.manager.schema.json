@@ -57,6 +57,21 @@
       "title": "Recent items",
       "type": "table",
       "url": "/_xk/dashboard/admin.dashboard/widgets/recent-items"
+    },
+    {
+      "id": "coded-items",
+      "label": "Coded items",
+      "span": 4,
+      "type": "stat",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/coded-items"
+    },
+    {
+      "chart": "bar",
+      "id": "items-by-currency",
+      "span": 8,
+      "title": "Items by currency",
+      "type": "chart",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/items-by-currency"
     }
   ]
 }

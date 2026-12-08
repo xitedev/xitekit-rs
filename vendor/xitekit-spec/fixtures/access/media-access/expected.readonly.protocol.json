@@ -23,6 +23,26 @@
     {
       "id": "media-unknown",
       "status": 404
+    },
+    {
+      "id": "head-png",
+      "status": 404
+    },
+    {
+      "id": "head-other-team",
+      "status": 404
+    },
+    {
+      "id": "head-unknown",
+      "status": 404
+    },
+    {
+      "id": "range-unknown",
+      "status": 404
+    },
+    {
+      "id": "anonymous-png",
+      "status": 404
     }
   ]
 }

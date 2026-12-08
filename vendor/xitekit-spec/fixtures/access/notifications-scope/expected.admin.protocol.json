@@ -179,46 +179,79 @@
       "status": 200
     },
     {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
       "id": "channel-manager",
       "status": 403
     },
     {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
       "id": "channel-unknown",
       "status": 403
     },
     {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
       "id": "channel-other-user",
       "status": 403
     },
     {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
       "id": "channel-longer-12",
       "status": 403
     },
     {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
       "id": "channel-longer-21",
       "status": 403
     },
     {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
       "id": "channel-zero-padded",
       "status": 403
     },
     {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
       "id": "channel-trailing-space",
       "status": 403
     },
     {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
       "id": "channel-suffix",
       "status": 403
     },
     {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
       "id": "channel-upper",
       "status": 403
     },
     {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
       "id": "channel-presence",
       "status": 403
     },
     {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
       "id": "channel-public",
       "status": 403
     },
@@ -363,6 +396,36 @@
       },
       "id": "list-page-2-after-read-all",
       "schema": "notifications.schema.json",
+      "status": 200
+    },
+    {
+      "headersLike": {
+        "Clear-Site-Data": "^(\"[a-z*]+\"\\s*,\\s*)*\"cache\"(\\s*,\\s*\"[a-z*]+\")*$"
+      },
+      "id": "sign-out",
+      "location": "/login",
+      "status": 303
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "channel-out-admin",
+      "status": 403
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "channel-out-manager",
+      "status": 403
+    },
+    {
+      "bodyValues": {
+        "/clearHistory": true
+      },
+      "id": "login-page",
+      "schema": "page.schema.json",
       "status": 200
     }
   ]

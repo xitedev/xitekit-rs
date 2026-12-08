@@ -1,0 +1,17 @@
+{
+  "admin": {
+    "abilities": [
+      "categories.create"
+    ],
+    "attributes": {
+      "team_id": 10
+    },
+    "email": "admin@example.com",
+    "id": 1,
+    "locale": "en",
+    "name": "Admin User",
+    "roles": [
+      "admin"
+    ]
+  }
+}

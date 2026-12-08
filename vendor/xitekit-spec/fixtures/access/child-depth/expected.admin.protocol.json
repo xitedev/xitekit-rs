@@ -1,0 +1,80 @@
+{
+  "effects": {
+    "db": {
+      "categories": [
+        {
+          "id": 2,
+          "name": "Leaf"
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "bodyFile": "expected.admin.schema.json",
+      "capture": {
+        "depth1": "/fields/1/create/parent"
+      },
+      "id": "open",
+      "ignore": [
+        "/fields/1/create/parent"
+      ],
+      "schema": "form.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.admin.nested.schema.json",
+      "capture": {
+        "depth2": "/fields/1/create/parent"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "depth-1",
+      "ignore": [
+        "/fields/1/create/parent"
+      ],
+      "schema": "form.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.admin.nested.schema.json",
+      "capture": {
+        "depth3": "/fields/1/create/parent"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "depth-2",
+      "ignore": [
+        "/fields/1/create/parent"
+      ],
+      "schema": "form.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.admin.limit.schema.json",
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "depth-3",
+      "schema": "form.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "model": {
+          "key": 2,
+          "label": "Leaf"
+        },
+        "status": "created"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "save-depth-3",
+      "schema": "form.schema.json#/$defs/saveResponse",
+      "status": 200
+    }
+  ]
+}

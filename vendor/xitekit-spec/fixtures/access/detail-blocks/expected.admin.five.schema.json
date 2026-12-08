@@ -1,0 +1,79 @@
+{
+  "$v": 1,
+  "blocks": [
+    {
+      "id": "facts",
+      "items": [
+        {
+          "label": "Status",
+          "name": "status",
+          "value": {
+            "v": "archived"
+          }
+        },
+        {
+          "label": "Phone",
+          "name": "phone",
+          "value": {
+            "v": null
+          }
+        },
+        {
+          "label": "Internal code",
+          "name": "internal_code",
+          "value": {
+            "v": "AC-005"
+          }
+        }
+      ],
+      "title": "Facts",
+      "type": "fields"
+    },
+    {
+      "id": "costs",
+      "items": [
+        {
+          "label": "Cost",
+          "name": "cost_amount",
+          "value": {
+            "v": "1200"
+          }
+        }
+      ],
+      "title": "Costs",
+      "type": "fields"
+    },
+    {
+      "id": "audit",
+      "items": [
+        {
+          "label": "Name",
+          "name": "name",
+          "value": {
+            "v": "Epsilon Kit"
+          }
+        }
+      ],
+      "title": "Audit",
+      "type": "fields"
+    },
+    {
+      "component": "ItemCard",
+      "id": "card",
+      "props": {
+        "code": "AC-005",
+        "name": "Epsilon Kit",
+        "phone": null
+      },
+      "title": "Card",
+      "type": "component"
+    }
+  ],
+  "endpoint": "/_xk/items/5",
+  "id": "admin.items.show",
+  "kind": "detail",
+  "model": {
+    "key": 5
+  },
+  "title": "Epsilon Kit"
+}
