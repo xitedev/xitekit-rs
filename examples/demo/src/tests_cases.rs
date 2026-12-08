@@ -5,9 +5,12 @@ use laravel::Application;
 use laravel::testing::{MakesHttpRequests, TestResponse};
 use serde_json::{Value, json};
 use xitekit_laravel_rust::phone::Purpose;
-use xitekit_laravel_rust::testing::cases::{AuthCase, CaseActor, CaseBackend, run_auth_case};
+use xitekit_laravel_rust::testing::cases::{
+    AuthCase, CaseActor, CaseBackend, MailPurpose, SentMail, run_auth_case,
+};
 use xitekit_laravel_rust::two_factor::{NewEnrollment, Totp, TotpSecret, TwoFactorStore};
 
+use crate::mail::{AccountLink, LinkPurpose, MailFault};
 use crate::tests::support;
 use crate::two_factor::{CHALLENGE_PAGE, Flows, SETTINGS_PAGE};
 use crate::users::DemoUsers;
@@ -25,83 +28,96 @@ fn json_post(app: &Application, url: &str, values: Value) -> laravel::testing::T
         .json(json!({ "values": values }))
 }
 
+/// The demo on `case.flow`, with the link handling of `fault` (D158 controls).
+fn demo_app(case: &AuthCase, fault: Option<crate::mail::MailFault>) -> Application {
+    let flow = &case.flow;
+    let link_minutes = flow
+        .register
+        .as_ref()
+        .and_then(|register| register.link_minutes)
+        .map(|minutes| u16::try_from(minutes).expect("minutes"));
+    // The demo's pages are the ones the spec's cases name.
+    assert_eq!(flow.login.url, "/login");
+    assert_eq!(flow.login.endpoint, xitekit_core::auth::LOGIN);
+    if let Some(challenge) = &flow.challenge {
+        assert_eq!(challenge.url, CHALLENGE_PAGE);
+        assert_eq!(challenge.endpoint, xitekit_core::auth::TWO_FACTOR);
+    }
+    if let Some(settings) = &flow.settings {
+        assert_eq!(settings.url, SETTINGS_PAGE);
+        assert_eq!(settings.endpoint, xitekit_core::auth::PROFILE_TWO_FACTOR);
+    }
+    assert!(
+        flow.register.is_some() || case.id != "access/account-enumeration",
+        "the enumeration case declares the sign-up (D107)"
+    );
+    if let Some(register) = &flow.register {
+        assert_eq!(register.url, crate::pages::REGISTER_PAGE);
+        assert_eq!(register.endpoint, xitekit_core::auth::REGISTER);
+        assert!(register.done.as_deref().is_none_or(|done| done == "/login"));
+    }
+    if let Some(forgot) = &flow.forgot {
+        assert_eq!(forgot.url, crate::pages::FORGOT_PAGE);
+        assert_eq!(forgot.endpoint, xitekit_core::auth::FORGOT);
+    }
+    if let Some(reset) = &flow.reset {
+        assert_eq!(reset.url, "/reset-password");
+        assert_eq!(reset.endpoint, xitekit_core::auth::RESET);
+        assert_eq!(reset.ends_at, "login");
+    }
+    // The guard lets the demo's sign-out through; a case may not ask for more.
+    for path in &flow.exempt {
+        assert!(
+            ["/logout", xitekit_core::auth::LOGOUT].contains(&path.as_str()),
+            "exempt path {path} is not configured in the demo"
+        );
+    }
+    assert_eq!(flow.home, "/dashboard");
+    // D111: a phone case runs the demo with phone accounts only, on its code pages.
+    if flow.is_phone() {
+        let code_login = flow.code_login.as_ref().expect("a code login");
+        assert_eq!(code_login.url, crate::phone::SIGN_IN_PAGE);
+        assert_eq!(code_login.endpoint, xitekit_core::auth::LOGIN_CODE);
+        let code = flow.code.as_ref().expect("a code page");
+        assert_eq!(code.url, crate::phone::CODE_PAGE);
+        assert_eq!(code.endpoint, xitekit_core::auth::OTP);
+    }
+    crate::app_with(Some(crate::DemoOptions {
+        // D138: only a case that declares remember-device gets the box, with its cookie
+        // and lifetime; otherwise the challenge page offers no checkbox, as D91's model
+        // assumes.
+        remember_device: flow.remember_device.is_some(),
+        remember_device_days: flow
+            .remember_device
+            .as_ref()
+            .map_or(30, |device| u16::try_from(device.max_days).expect("days")),
+        device_cookie: flow
+            .remember_device
+            .as_ref()
+            .map(|device| &*device.cookie.clone().leak()),
+        two_factor_limits: Some(flow.limits()),
+        // D106: an enumeration case's pairs must never meet a submit limit. A mail case
+        // (D158) fails one password six times within a minute, past the demo's five.
+        submit_limits: !case.has_pairs() && link_minutes.is_none(),
+        link_minutes: link_minutes.unwrap_or(60),
+        mail_fault: fault,
+        phone_only: flow.is_phone(),
+        otp_limits: flow.otp_limits(),
+        ..crate::DemoOptions::default()
+    }))
+    .for_testing(env!("CARGO_MANIFEST_DIR"))
+    .with_envs([
+        ("APP_DEBUG", "false"),
+        ("SESSION_EXPIRE_ON_CLOSE", "true"),
+        // D135: the cases see the answers a deployment behind HTTPS sends.
+        ("APP_URL", "https://localhost"),
+    ])
+    .create()
+}
+
 impl CaseBackend for Demo {
     fn application(&self, case: &AuthCase) -> Application {
-        let flow = &case.flow;
-        // The demo's pages are the ones the spec's cases name.
-        assert_eq!(flow.login.url, "/login");
-        assert_eq!(flow.login.endpoint, xitekit_core::auth::LOGIN);
-        if let Some(challenge) = &flow.challenge {
-            assert_eq!(challenge.url, CHALLENGE_PAGE);
-            assert_eq!(challenge.endpoint, xitekit_core::auth::TWO_FACTOR);
-        }
-        if let Some(settings) = &flow.settings {
-            assert_eq!(settings.url, SETTINGS_PAGE);
-            assert_eq!(settings.endpoint, xitekit_core::auth::PROFILE_TWO_FACTOR);
-        }
-        assert!(
-            flow.register.is_some() || case.id != "access/account-enumeration",
-            "the enumeration case declares the sign-up (D107)"
-        );
-        if let Some(register) = &flow.register {
-            assert_eq!(register.url, crate::pages::REGISTER_PAGE);
-            assert_eq!(register.endpoint, xitekit_core::auth::REGISTER);
-            assert!(register.done.as_deref().is_none_or(|done| done == "/login"));
-        }
-        if let Some(forgot) = &flow.forgot {
-            assert_eq!(forgot.url, crate::pages::FORGOT_PAGE);
-            assert_eq!(forgot.endpoint, xitekit_core::auth::FORGOT);
-        }
-        if let Some(reset) = &flow.reset {
-            assert_eq!(reset.url, "/reset-password");
-            assert_eq!(reset.endpoint, xitekit_core::auth::RESET);
-            assert_eq!(reset.ends_at, "login");
-        }
-        // The guard lets the demo's sign-out through; a case may not ask for more.
-        for path in &flow.exempt {
-            assert!(
-                ["/logout", xitekit_core::auth::LOGOUT].contains(&path.as_str()),
-                "exempt path {path} is not configured in the demo"
-            );
-        }
-        assert_eq!(flow.home, "/dashboard");
-        // D111: a phone case runs the demo with phone accounts only, on its code pages.
-        if flow.is_phone() {
-            let code_login = flow.code_login.as_ref().expect("a code login");
-            assert_eq!(code_login.url, crate::phone::SIGN_IN_PAGE);
-            assert_eq!(code_login.endpoint, xitekit_core::auth::LOGIN_CODE);
-            let code = flow.code.as_ref().expect("a code page");
-            assert_eq!(code.url, crate::phone::CODE_PAGE);
-            assert_eq!(code.endpoint, xitekit_core::auth::OTP);
-        }
-        crate::app_with(Some(crate::DemoOptions {
-            // D138: only a case that declares remember-device gets the box, with its cookie
-            // and lifetime; otherwise the challenge page offers no checkbox, as D91's model
-            // assumes.
-            remember_device: flow.remember_device.is_some(),
-            remember_device_days: flow
-                .remember_device
-                .as_ref()
-                .map_or(30, |device| u16::try_from(device.max_days).expect("days")),
-            device_cookie: flow
-                .remember_device
-                .as_ref()
-                .map(|device| &*device.cookie.clone().leak()),
-            two_factor_limits: Some(flow.limits()),
-            // D106: an enumeration case's pairs must never meet a submit limit.
-            submit_limits: !case.has_pairs(),
-            phone_only: flow.is_phone(),
-            otp_limits: flow.otp_limits(),
-            ..crate::DemoOptions::default()
-        }))
-        .for_testing(env!("CARGO_MANIFEST_DIR"))
-        .with_envs([
-            ("APP_DEBUG", "false"),
-            ("SESSION_EXPIRE_ON_CLOSE", "true"),
-            // D135: the cases see the answers a deployment behind HTTPS sends.
-            ("APP_URL", "https://localhost"),
-        ])
-        .create()
+        demo_app(case, None)
     }
 
     async fn provision(&self, actor: &CaseActor) -> laravel::Result<()> {
@@ -371,4 +387,122 @@ impl CaseBackend for LongDeviceLifetime {
 #[should_panic(expected = "code-remember: remember-device cookie: Max-Age above 86400")]
 async fn a_device_cookie_past_its_lifetime_fails_the_case() {
     run_auth_case(&LongDeviceLifetime, case("two-factor-remember-device")).await;
+}
+
+/// [`Demo`] with its mail recorded (D158): the fake goes in when the actor is provisioned,
+/// inside the application, and stays until the case ends.
+struct Mailing {
+    fault: Option<MailFault>,
+    fake: std::sync::Mutex<Option<laravel::mail::MailFake>>,
+}
+
+impl Mailing {
+    fn new(fault: Option<MailFault>) -> Self {
+        Self {
+            fault,
+            fake: std::sync::Mutex::new(None),
+        }
+    }
+}
+
+impl CaseBackend for Mailing {
+    fn application(&self, case: &AuthCase) -> Application {
+        demo_app(case, self.fault)
+    }
+
+    async fn provision(&self, actor: &CaseActor) -> laravel::Result<()> {
+        *self.fake.lock().expect("the mail fake") = Some(laravel::mail::fake());
+        Demo.provision(actor).await
+    }
+
+    async fn sign_in(&self, app: &Application, actor: &CaseActor) -> Vec<TestResponse> {
+        Demo.sign_in(app, actor).await
+    }
+
+    fn origin(&self) -> Option<&str> {
+        Demo.origin()
+    }
+
+    fn validate(&self, schema: &str, body: &Value) -> Result<(), String> {
+        Demo.validate(schema, body)
+    }
+
+    async fn sent_mail(&self, _app: &Application) -> Vec<SentMail> {
+        let fake = self.fake.lock().expect("the mail fake");
+        let fake = fake.as_ref().expect("a provisioned actor");
+        // The demo's one mailable, sent at once: any other mail would be missing here.
+        assert!(
+            fake.sent::<laravel::mail::Message>().is_empty()
+                && fake.queued::<laravel::mail::Message>().is_empty()
+                && fake.queued::<AccountLink>().is_empty(),
+            "the demo sent a mail that is not an AccountLink"
+        );
+        fake.sent::<AccountLink>()
+            .iter()
+            .map(|sent| {
+                let to: Vec<&str> = sent.to().iter().map(|address| address.email()).collect();
+                assert_eq!(to.len(), 1, "one address per mail");
+                let purpose = match sent.mailable().purpose {
+                    LinkPurpose::SignUp => MailPurpose::SignUp,
+                    LinkPurpose::Reset => MailPurpose::Reset,
+                };
+                SentMail::new(to[0], purpose, sent.mailable().url.clone())
+            })
+            .collect()
+    }
+}
+
+#[laravel::test]
+async fn sign_up_link_d158() {
+    run_auth_case(&Mailing::new(None), case("sign-up-link")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "register-a2: effects.mail: the link https://evil.example/")]
+async fn a_link_from_the_request_host_fails_d158() {
+    run_auth_case(
+        &Mailing::new(Some(MailFault::RequestHost)),
+        case("sign-up-link"),
+    )
+    .await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "finish-replaced: status 200, expected 422")]
+async fn a_replaced_link_that_still_works_fails_d158() {
+    run_auth_case(
+        &Mailing::new(Some(MailFault::EveryLinkLive)),
+        case("sign-up-link"),
+    )
+    .await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "finish-expired: status 200, expected 422")]
+async fn a_link_without_expiry_fails_d158() {
+    run_auth_case(
+        &Mailing::new(Some(MailFault::NoExpiry)),
+        case("sign-up-link"),
+    )
+    .await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "forgot-pending: effects.mail: the fake recorded")]
+async fn a_reset_mail_for_a_pending_email_fails_d158() {
+    run_auth_case(
+        &Mailing::new(Some(MailFault::ResetForPending)),
+        case("sign-up-link"),
+    )
+    .await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "register-a1: the answer carries the mailed link linkA1")]
+async fn an_answer_carrying_the_link_fails_d158() {
+    run_auth_case(
+        &Mailing::new(Some(MailFault::EchoLink)),
+        case("sign-up-link"),
+    )
+    .await;
 }

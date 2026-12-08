@@ -3271,6 +3271,8 @@ fn every_access_case_runs_d139() {
         let runs = [
             format!("run_resource_case(&Adapter::Sound, case(\"{name}\"))"),
             format!("run_auth_case(&Demo, case(\"{name}\"))"),
+            // D158: the mail case runs on the demo with its mail recorded.
+            format!("run_auth_case(&Mailing::new(None), case(\"{name}\"))"),
         ];
         if !sources
             .iter()

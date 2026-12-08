@@ -90,10 +90,10 @@ pub struct DemoUsers {
     remember_tokens: RwLock<Vec<(i64, String)>>,
     /// Users the spec's sign-in cases provision (D91), with their password hash.
     provisioned: RwLock<Vec<(User, PasswordHash)>>,
-    /// Password reset tokens (hashed) of provisioned users.
-    reset_tokens: RwLock<Vec<(i64, PasswordHash)>>,
-    /// Pending sign-ups (D107): email and name; no password until the link page sets one.
-    pending: RwLock<Vec<(String, String)>>,
+    /// Password reset tokens (hashed) of provisioned users, with their expiry (Unix seconds).
+    reset_tokens: RwLock<Vec<(i64, PasswordHash, i64)>>,
+    /// Pending sign-ups (D107): no password until the link page sets one (D158).
+    pending: RwLock<Vec<Pending>>,
     /// Numbers changed since start (D109): user id and number.
     phones: RwLock<Vec<(i64, String)>>,
     /// The next id of an account a phone sign-up creates.
@@ -102,7 +102,19 @@ pub struct DemoUsers {
     phone_lock: tokio::sync::Mutex<()>,
 }
 
-/// Ids of accounts that phone sign-ups create start here.
+/// A pending sign-up (D107, D158): the latest name and the hash of the one live link token,
+/// issued at `issued` (Unix seconds).
+struct Pending {
+    email: String,
+    name: String,
+    token: PasswordHash,
+    issued: i64,
+}
+
+/// How long a reset link lives (D158 leaves it to the application).
+pub const RESET_LINK_SECONDS: i64 = 60 * 60;
+
+/// Ids of accounts that phone and email sign-ups create start here.
 const FIRST_PHONE_ID: i64 = 10_000;
 /// The most accounts phone sign-ups create in the demo.
 const MAX_PHONE_ACCOUNTS: i64 = 1_000;
@@ -148,14 +160,15 @@ impl DemoUsers {
                 .reset_tokens
                 .write()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            tokens.retain(|(user, _)| *user != id);
-            tokens.push((id, token));
+            tokens.retain(|(user, ..)| *user != id);
+            // A case actor's token lives as long as the case (D91).
+            tokens.push((id, token, i64::MAX));
         }
         Ok(())
     }
 
-    /// The user `token` resets the password of, for `email`; the token is spent, once even
-    /// under concurrent requests. A miss costs one hash check as well.
+    /// The user `token` resets the password of, for `email`, before its expiry; the token is
+    /// spent, once even under concurrent requests. A miss costs one hash check as well.
     pub async fn take_reset_token(
         &self,
         email: &str,
@@ -165,13 +178,14 @@ impl DemoUsers {
             let _ = hash::check(token, self.dummy_hash().await?).await;
             return Ok(None);
         };
+        let now = laravel::now().timestamp().as_second();
         let stored = self
             .reset_tokens
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .iter()
-            .find(|(id, _)| *id == user.id)
-            .map(|(_, hash)| hash.clone());
+            .find(|(id, _, expires)| *id == user.id && now < *expires)
+            .map(|(_, hash, _)| hash.clone());
         let Some(stored) = stored else {
             let _ = hash::check(token, self.dummy_hash().await?).await;
             return Ok(None);
@@ -184,30 +198,160 @@ impl DemoUsers {
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let before = tokens.len();
-        tokens.retain(|(id, hash)| !(*id == user.id && hash == &stored));
+        tokens.retain(|(id, hash, _)| !(*id == user.id && hash == &stored));
         Ok((tokens.len() < before).then_some(user))
     }
 
+    /// A new reset token of `user`, replacing the one it had; the mail carries it (D158).
+    pub async fn issue_reset_token(&self, user: &User) -> laravel::Result<String> {
+        let token = laravel::str::random(40);
+        let hash = hash::make(&token).await?;
+        let expires = laravel::now().timestamp().as_second() + RESET_LINK_SECONDS;
+        let mut tokens = self
+            .reset_tokens
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        tokens.retain(|(id, ..)| *id != user.id);
+        tokens.push((user.id, hash, expires));
+        Ok(token)
+    }
+
     /// A sign-up (D107): an email that has an account changes nothing (its owner would get a
-    /// notice); a new one becomes, or replaces, a pending sign-up that cannot sign in. The demo
-    /// sends no mail and has no link page, so a pending sign-up never becomes an account here.
-    pub async fn sign_up(&self, name: &str, email: &str) -> laravel::Result<()> {
+    /// notice); a new one becomes, or replaces, a pending sign-up that cannot sign in. The
+    /// token of its link, for a new email: a later sign-up of the same email replaces it, so
+    /// only the latest link works (D158).
+    pub async fn sign_up(&self, name: &str, email: &str) -> laravel::Result<Option<String>> {
+        self.sign_up_keeping(name, email, false).await
+    }
+
+    /// A sign-up that leaves the earlier links of `email` working (a control, D158).
+    #[cfg(test)]
+    pub async fn sign_up_keeping_older(
+        &self,
+        name: &str,
+        email: &str,
+    ) -> laravel::Result<Option<String>> {
+        self.sign_up_keeping(name, email, true).await
+    }
+
+    async fn sign_up_keeping(
+        &self,
+        name: &str,
+        email: &str,
+        keep_older: bool,
+    ) -> laravel::Result<Option<String>> {
         // A fixed demo user's first lookup hashes the demo password once per process; the
         // timing of sign-ups stays review-only (D107).
         if self.find_for_login(email).await?.is_some() {
-            return Ok(());
+            return Ok(None);
         }
+        let token = laravel::str::random(40);
+        let hash = hash::make(&token).await?;
         let mut pending = self
             .pending
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        pending.retain(|(pending, _)| !pending.eq_ignore_ascii_case(email));
+        if !keep_older {
+            pending.retain(|pending| !pending.email.eq_ignore_ascii_case(email));
+        }
         // Bounded: the oldest pending sign-up goes first (its link would have expired).
         if pending.len() >= MAX_PENDING {
             pending.remove(0);
         }
-        pending.push((email.to_owned(), name.to_owned()));
-        Ok(())
+        pending.push(Pending {
+            email: email.to_owned(),
+            name: name.to_owned(),
+            token: hash,
+            issued: laravel::now().timestamp().as_second(),
+        });
+        Ok(Some(token))
+    }
+
+    /// Whether `email` has a pending sign-up and no account (a control mails it, D158).
+    #[cfg(test)]
+    pub fn is_pending(&self, email: &str) -> bool {
+        self.pending
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+            .any(|pending| pending.email.eq_ignore_ascii_case(email))
+    }
+
+    /// Finish the pending sign-up of `email` with the token of its latest link, issued less
+    /// than `lifetime` seconds ago (D158): the account gets `password` and the latest name, and
+    /// the link is spent. `None` for any other token, email or a link past its lifetime, which
+    /// changes nothing. A miss costs one hash check as well.
+    pub async fn finish_sign_up(
+        &self,
+        email: &str,
+        token: &str,
+        password: &str,
+        lifetime: i64,
+    ) -> laravel::Result<Option<User>> {
+        let now = laravel::now().timestamp().as_second();
+        let live: Vec<PasswordHash> = self
+            .pending
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+            .filter(|pending| {
+                pending.email.eq_ignore_ascii_case(email)
+                    && now < pending.issued.saturating_add(lifetime)
+            })
+            .map(|pending| pending.token.clone())
+            .collect();
+        if live.is_empty() {
+            let _ = hash::check(token, self.dummy_hash().await?).await;
+            return Ok(None);
+        }
+        let mut matched = None;
+        for stored in live {
+            if hash::check(token, &stored).await {
+                matched = Some(stored);
+                break;
+            }
+        }
+        let Some(stored) = matched else {
+            return Ok(None);
+        };
+        let hash = hash::make(password).await?;
+        let _taking = self.phone_lock.lock().await;
+        // Full: the link stays, as it would once accounts can be added again.
+        if self.next_id.load(std::sync::atomic::Ordering::Relaxed) >= MAX_PHONE_ACCOUNTS {
+            return Ok(None);
+        }
+        let finished = {
+            let mut pending = self
+                .pending
+                .write()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            // Spent once, even under concurrent requests.
+            let Some(index) = pending.iter().position(|pending| pending.token == stored) else {
+                return Ok(None);
+            };
+            pending.remove(index)
+        };
+        if self.find_for_login(&finished.email).await?.is_some() {
+            return Ok(None);
+        }
+        let id = FIRST_PHONE_ID
+            + self
+                .next_id
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let user = User {
+            id,
+            name: finished.name,
+            email: finished.email,
+            phone: None,
+            permissions: Vec::new(),
+            password: hash.clone(),
+            remember_token: None,
+        };
+        self.provisioned
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push((user.clone(), hash));
+        Ok(Some(user))
     }
 
     /// The pending sign-ups, email and name.
@@ -216,7 +360,9 @@ impl DemoUsers {
         self.pending
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone()
+            .iter()
+            .map(|pending| (pending.email.clone(), pending.name.clone()))
+            .collect()
     }
 
     /// The users the spec's sign-in cases provisioned, as they stand now.
@@ -283,7 +429,7 @@ impl DemoUsers {
     }
 
     /// Create the account of a phone sign-up, unless `phone` is taken meanwhile (D109). Bounded:
-    /// the demo keeps at most [`MAX_PHONE_ACCOUNTS`] of them.
+    /// the demo keeps at most [`MAX_PHONE_ACCOUNTS`] accounts from sign-ups.
     pub async fn create_phone_user(
         &self,
         phone: &str,

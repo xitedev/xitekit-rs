@@ -2440,7 +2440,7 @@ async fn a_json_reset_link_request_flashes_nothing() {
     assert_eq!(notify[0]["message"], json!(crate::pages::FORGOT_SENT));
 }
 
-/// A reset whose input is invalid keeps its link (`/reset-password/{token}`), so the user fixes
+/// A reset whose input is invalid keeps its link (`/reset-password/{token}?email=`), so the user fixes
 /// the password without reopening the mail; a wrong token goes to the token-less page (D106).
 #[laravel::test]
 async fn an_invalid_reset_input_keeps_the_link() {
@@ -2453,7 +2453,7 @@ async fn an_invalid_reset_input_keeps_the_link() {
     mismatched.assert_status(303);
     assert_eq!(
         mismatched.header("location"),
-        Some("/reset-password/tok-123")
+        Some("/reset-password/tok-123?email=viewer%40example.test")
     );
     let wrong = inertia_headers(app.post(xitekit_core::auth::RESET).json(json!({
         "values": {"token": "tok-123", "email": "viewer@example.test",

@@ -1,0 +1,482 @@
+{
+  "steps": [
+    {
+      "at": 0,
+      "body": {
+        "values": {
+          "email": "alice@example.net",
+          "name": "Alice First",
+          "password": "Join-Pass-7154",
+          "password_confirmation": "Join-Pass-7154"
+        }
+      },
+      "id": "register-a1",
+      "method": "POST",
+      "url": "/_xk/auth/register"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "alice@example.net",
+          "password": "Join-Pass-7154",
+          "remember": false
+        }
+      },
+      "id": "login-pending",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "open-a1",
+      "method": "GET",
+      "url": "{{linkA1}}"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "alice@example.net",
+          "name": "Alice Second",
+          "password": "Join-Pass-8265",
+          "password_confirmation": "Join-Pass-8265"
+        }
+      },
+      "headers": {
+        "Accept": "application/json",
+        "X-Forwarded-Host": "evil.example",
+        "X-Xitekit": "1"
+      },
+      "id": "register-a2",
+      "method": "POST",
+      "url": "/_xk/auth/register"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "alice@example.net",
+          "password": "Join-Pass-7154",
+          "remember": false
+        }
+      },
+      "id": "login-replaced-password",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "bob@example.net",
+          "name": "Bob Brown",
+          "password": "Join-Pass-9376",
+          "password_confirmation": "Join-Pass-9376"
+        }
+      },
+      "id": "register-b",
+      "method": "POST",
+      "url": "/_xk/auth/register"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "carol@example.net",
+          "name": "Carol Grey",
+          "password": "Join-Pass-4371",
+          "password_confirmation": "Join-Pass-4371"
+        }
+      },
+      "id": "register-c",
+      "method": "POST",
+      "url": "/_xk/auth/register"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "open-c",
+      "method": "GET",
+      "url": "{{linkC}}"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "dan@example.net",
+          "name": "Dan Stone",
+          "password": "Join-Pass-1593",
+          "password_confirmation": "Join-Pass-1593"
+        }
+      },
+      "id": "register-d",
+      "method": "POST",
+      "url": "/_xk/auth/register"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "open-d",
+      "method": "GET",
+      "url": "{{linkD}}"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "open-b",
+      "method": "GET",
+      "url": "{{linkB}}"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "alice@example.net",
+          "password": "Own-Pass-1048",
+          "password_confirmation": "Own-Pass-1048",
+          "token": "{{tokenA1}}"
+        }
+      },
+      "id": "finish-replaced",
+      "method": "POST",
+      "url": "/_xk/auth/reset-password"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "alice@example.net",
+          "password": "Own-Pass-1048",
+          "remember": false
+        }
+      },
+      "id": "login-after-replaced",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "open-a2",
+      "method": "GET",
+      "url": "{{linkA2}}"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "alice@example.net",
+          "password": "Join-Pass-8265",
+          "remember": false
+        }
+      },
+      "id": "login-opened",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "alice@example.net",
+          "password": "Own-Pass-1048",
+          "password_confirmation": "Own-Pass-1048",
+          "token": "{{tokenB}}"
+        }
+      },
+      "id": "finish-other-email",
+      "method": "POST",
+      "url": "/_xk/auth/reset-password"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Own-Pass-1048",
+          "password_confirmation": "Own-Pass-1048",
+          "token": "{{tokenA2}}"
+        }
+      },
+      "id": "finish-other-account",
+      "method": "POST",
+      "url": "/_xk/auth/reset-password"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "alice@example.net",
+          "password": "Own-Pass-1048",
+          "password_confirmation": "Own-Pass-1048",
+          "token": "{{tokenA2}}"
+        }
+      },
+      "id": "finish-a2",
+      "method": "POST",
+      "url": "/_xk/auth/reset-password"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-after-finish",
+      "method": "GET",
+      "url": "/dashboard"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "alice@example.net",
+          "password": "Own-Pass-6593",
+          "password_confirmation": "Own-Pass-6593",
+          "token": "{{tokenC}}"
+        }
+      },
+      "id": "finish-other-finished",
+      "method": "POST",
+      "url": "/_xk/auth/reset-password"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "alice@example.net",
+          "password": "Own-Pass-2159",
+          "password_confirmation": "Own-Pass-2159",
+          "token": "{{tokenA2}}"
+        }
+      },
+      "id": "finish-a2-again",
+      "method": "POST",
+      "url": "/_xk/auth/reset-password"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "alice@example.net",
+          "password": "Join-Pass-8265",
+          "remember": false
+        }
+      },
+      "id": "login-sign-up-password",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "alice@example.net",
+          "password": "Join-Pass-7154",
+          "remember": false
+        }
+      },
+      "id": "login-replaced-after-finish",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "alice@example.net",
+          "password": "Own-Pass-1048",
+          "remember": false
+        }
+      },
+      "id": "login-alice",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-alice",
+      "method": "GET",
+      "url": "/dashboard"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-4821",
+          "remember": false
+        }
+      },
+      "id": "login-member-kept",
+      "method": "POST",
+      "restart": true,
+      "url": "/_xk/auth/login"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-member-kept",
+      "method": "GET",
+      "url": "/dashboard"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "bob@example.net"
+        }
+      },
+      "id": "forgot-pending",
+      "method": "POST",
+      "restart": true,
+      "url": "/_xk/auth/forgot-password"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "member@example.com"
+        }
+      },
+      "headers": {
+        "Accept": "application/json",
+        "X-Forwarded-Host": "evil.example",
+        "X-Xitekit": "1"
+      },
+      "id": "forgot-member",
+      "method": "POST",
+      "url": "/_xk/auth/forgot-password"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "open-reset",
+      "method": "GET",
+      "url": "{{linkR}}"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "bob@example.net",
+          "password": "Fresh-Pass-6390",
+          "password_confirmation": "Fresh-Pass-6390",
+          "token": "{{tokenR}}"
+        }
+      },
+      "id": "finish-reset-other",
+      "method": "POST",
+      "url": "/_xk/auth/reset-password"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Fresh-Pass-6390",
+          "password_confirmation": "Fresh-Pass-6390",
+          "token": "{{tokenR}}"
+        }
+      },
+      "id": "finish-reset",
+      "method": "POST",
+      "url": "/_xk/auth/reset-password"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-after-reset",
+      "method": "GET",
+      "url": "/dashboard"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Other-Pass-7704",
+          "password_confirmation": "Other-Pass-7704",
+          "token": "{{tokenR}}"
+        }
+      },
+      "id": "finish-reset-again",
+      "method": "POST",
+      "url": "/_xk/auth/reset-password"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Fresh-Pass-6390",
+          "remember": false
+        }
+      },
+      "id": "login-member",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-member",
+      "method": "GET",
+      "url": "/dashboard"
+    },
+    {
+      "at": 2580,
+      "body": {
+        "values": {
+          "email": "carol@example.net",
+          "password": "Own-Pass-5482",
+          "password_confirmation": "Own-Pass-5482",
+          "token": "{{tokenC}}"
+        }
+      },
+      "id": "finish-late",
+      "method": "POST",
+      "restart": true,
+      "url": "/_xk/auth/reset-password"
+    },
+    {
+      "at": 2760,
+      "body": {
+        "values": {
+          "email": "dan@example.net",
+          "password": "Own-Pass-3260",
+          "password_confirmation": "Own-Pass-3260",
+          "token": "{{tokenD}}"
+        }
+      },
+      "id": "finish-expired",
+      "method": "POST",
+      "url": "/_xk/auth/reset-password"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "dan@example.net",
+          "password": "Join-Pass-1593",
+          "remember": false
+        }
+      },
+      "id": "login-expired",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "dan@example.net",
+          "password": "Own-Pass-3260",
+          "remember": false
+        }
+      },
+      "id": "login-expired-refused",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    }
+  ],
+  "vars": {
+    "linkA1": "/reset-password?token=never-issued-linka1",
+    "linkA2": "/reset-password?token=never-issued-linka2",
+    "linkB": "/reset-password?token=never-issued-linkb",
+    "linkC": "/reset-password?token=never-issued-linkc",
+    "linkD": "/reset-password?token=never-issued-linkd",
+    "linkR": "/reset-password?token=never-issued-linkr",
+    "tokenA1": "never-issued-tokena1",
+    "tokenA2": "never-issued-tokena2",
+    "tokenB": "never-issued-tokenb",
+    "tokenC": "never-issued-tokenc",
+    "tokenD": "never-issued-tokend",
+    "tokenR": "never-issued-tokenr"
+  }
+}

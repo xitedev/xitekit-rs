@@ -106,5 +106,8 @@ Walk the whole diff from `origin/main` through this list.
 26. Activity blocks (D157): every older-entries call checks the page ability, then the record,
     then the block's `see`; each refusal is `bare_refusal(..)` and an unknown block id answers
     the same bytes as a hidden one.
-27. Denial tests: 403 without permission, 404 out of scope or hidden, 400 without `X-Xitekit`,
+27. Mailed links (D158): `mail_link` from `APP_URL`; the link page through `link_page_answer`;
+    only the latest sign-up link of an email works, once, bound to it and expiring; no reset
+    mail for a pending email; a sign-up password never becomes active.
+28. Denial tests: 403 without permission, 404 out of scope or hidden, 400 without `X-Xitekit`,
     and `testing::assert_no_leak` with another actor's markers.

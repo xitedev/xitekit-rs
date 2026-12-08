@@ -327,6 +327,29 @@ pub fn bare_refusal(status: StatusCode) -> Response {
     cache_control(status.into_response(), "no-store")
 }
 
+/// The absolute URL of a link a mail carries (D158): the configured `APP_URL` followed by
+/// `local`, a `localHref` (path and query). Never built from the request: a forged `Host` or
+/// `X-Forwarded-Host` would point a sign-up or reset link at another site.
+///
+/// # Errors
+///
+/// A `500` when `local` is not a `localHref`.
+pub fn mail_link(local: &str) -> laravel::Result<String> {
+    xitekit_core::check_local_href(local).map_err(|error| laravel::Error::new(500, error))?;
+    Ok(format!("{}{local}", laravel::config().app.url))
+}
+
+/// The answer of a page opened from a mailed link (D158): its URL carries a grant and its form
+/// a token, so it is exactly `Cache-Control: no-store` and `Referrer-Policy: no-referrer`.
+pub fn link_page_answer(response: impl IntoResponse) -> Response {
+    let mut response = cache_control(response.into_response(), "no-store");
+    response.headers_mut().insert(
+        laravel::http::header::REFERRER_POLICY,
+        laravel::http::HeaderValue::from_static("no-referrer"),
+    );
+    response
+}
+
 /// A 404 error; see [`forbidden`].
 pub fn not_found() -> laravel::Error {
     laravel::abort_with(404, xitekit_core::not_found().message)
