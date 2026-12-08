@@ -99,6 +99,17 @@
       "id": "options-key",
       "method": "GET",
       "url": "/_xk/form/items.edit/options/related_id?key=1&search=widget"
+    },
+    {
+      "becomes": "moved",
+      "id": "match-moved",
+      "method": "GET",
+      "url": "/items?search=widget&sort=id"
+    },
+    {
+      "id": "stale-moved",
+      "method": "GET",
+      "url": "/items?search=epsilon&sort=id"
     }
   ]
 }

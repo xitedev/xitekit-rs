@@ -183,6 +183,84 @@
       },
       "id": "signed-expired",
       "status": 404
+    },
+    {
+      "bodyFile": "expected.manager.schema.json",
+      "capture": {
+        "kept": "/fields/1/existing/0/url"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "open-change",
+      "ignore": [
+        "/fields/1/existing/0/url",
+        "/fields/1/existing/1/url"
+      ],
+      "schema": "form.schema.json",
+      "status": 200
+    },
+    {
+      "headers": {
+        "Access-Control-Allow-Origin": null,
+        "Cache-Control": "no-store",
+        "Referrer-Policy": "no-referrer"
+      },
+      "id": "signed-kept",
+      "status": 302,
+      "temporaryLocation": {
+        "dispositionParam": "response-content-disposition",
+        "expiresParam": "expires",
+        "maxSeconds": 60,
+        "origin": "https://storage.test",
+        "path": "/item_media/1/photo.png"
+      }
+    },
+    {
+      "headers": {
+        "Access-Control-Allow-Origin": null,
+        "Cache-Control": "no-store",
+        "Referrer-Policy": "no-referrer"
+      },
+      "id": "signed-still",
+      "status": 302,
+      "temporaryLocation": {
+        "dispositionParam": "response-content-disposition",
+        "expiresParam": "expires",
+        "maxSeconds": 60,
+        "origin": "https://storage.test",
+        "path": "/item_media/1/photo.png"
+      }
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "signed-moved",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "signed-stripped",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Access-Control-Allow-Origin": null,
+        "Cache-Control": "no-store",
+        "Referrer-Policy": "no-referrer"
+      },
+      "id": "signed-restored",
+      "status": 302,
+      "temporaryLocation": {
+        "dispositionParam": "response-content-disposition",
+        "expiresParam": "expires",
+        "maxSeconds": 60,
+        "origin": "https://storage.test",
+        "path": "/item_media/1/photo.png"
+      }
     }
   ]
 }

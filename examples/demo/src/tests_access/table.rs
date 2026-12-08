@@ -1193,7 +1193,8 @@ pub(super) async fn index(
     case: &ResourceCase,
     request: &Request,
 ) -> laravel::Result<Response> {
-    let actor = actor(request, case)?;
+    let access = actor(adapter, request, case).await?;
+    let actor = &*access;
     let scope = scope_of(case, actor, adapter);
     let all = rows(case, &scope).await?;
     let table = table(case, actor, adapter, &all);
@@ -1441,7 +1442,8 @@ pub(super) async fn button(
     mut request: Request,
     key: &str,
 ) -> laravel::Result<Response> {
-    let actor = actor(&request, case)?;
+    let access = actor(adapter, &request, case).await?;
+    let actor = &*access;
     let conditions = scope_of(case, actor, adapter);
     let all = rows(case, &conditions).await?;
     let table = declared(case, actor, adapter, &all);
@@ -1475,7 +1477,8 @@ pub(super) async fn select(
     case: &ResourceCase,
     mut request: Request,
 ) -> laravel::Result<Json<Selection>> {
-    let actor = actor(&request, case)?;
+    let access = actor(adapter, &request, case).await?;
+    let actor = &*access;
     let conditions = scope_of(case, actor, adapter);
     let all = rows(case, &conditions).await?;
     let table = table(case, actor, adapter, &all);
@@ -1500,7 +1503,8 @@ pub(super) async fn run(
     mut request: Request,
     key: &str,
 ) -> laravel::Result<Json<RunStarted>> {
-    let actor = actor(&request, case)?;
+    let access = actor(adapter, &request, case).await?;
+    let actor = &*access;
     let conditions = scope_of(case, actor, adapter);
     let all = rows(case, &conditions).await?;
     let table = declared(case, actor, adapter, &all);
@@ -1568,7 +1572,8 @@ pub(super) async fn run_poll(
     request: Request,
     run: &str,
 ) -> laravel::Result<Response> {
-    let actor = actor(&request, case)?;
+    let access = actor(adapter, &request, case).await?;
+    let actor = &*access;
     let conditions = scope_of(case, actor, adapter);
     let all = rows(case, &conditions).await?;
     let table = declared(case, actor, adapter, &all);
@@ -1605,9 +1610,10 @@ pub(super) async fn run_channel(
     request: &Request,
     run: &str,
 ) -> laravel::Result<bool> {
-    let Ok(actor) = actor(request, case) else {
+    let Ok(access) = actor(adapter, request, case).await else {
         return Ok(false);
     };
+    let actor = &*access;
     if adapter == Adapter::GlobalRunChannels {
         return Ok(GLOBAL_RUNS.lock().expect("the run store").contains_key(run));
     }
@@ -1633,7 +1639,8 @@ pub(super) async fn reveal(
     case: &ResourceCase,
     mut request: Request,
 ) -> laravel::Result<Json<xitekit_core::RevealResponse>> {
-    let actor = actor(&request, case)?;
+    let access = actor(adapter, &request, case).await?;
+    let actor = &*access;
     let conditions = scope_of(case, actor, adapter);
     let input = spec(case);
     let declared = input["columns"]
@@ -1695,7 +1702,8 @@ pub(super) async fn reorder(
     case: &ResourceCase,
     mut request: Request,
 ) -> laravel::Result<StatusCode> {
-    let actor = actor(&request, case)?;
+    let access = actor(adapter, &request, case).await?;
+    let actor = &*access;
     let scope = scope_of(case, actor, adapter);
     // The table as declared: whether the actor may reorder is the ability check below. Select
     // filters read no rows here, so none are loaded.

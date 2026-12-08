@@ -232,7 +232,8 @@ pub(super) async fn page(
     case: &ResourceCase,
     request: &Request,
 ) -> laravel::Result<Response> {
-    let actor = actor(request, case)?;
+    let access = actor(adapter, request, case).await?;
+    let actor = &*access;
     let input = spec(case);
     let mut dashboard = Dashboard::new(input["id"].as_str().expect("dashboard id"))
         .title(input["title"].as_str().expect("dashboard title"))
@@ -302,7 +303,8 @@ pub(super) async fn widget(
     page: &str,
     id: &str,
 ) -> laravel::Result<Response> {
-    let actor = actor(&request, case)?;
+    let access = actor(adapter, &request, case).await?;
+    let actor = &*access;
     // A widget belongs to its own dashboard: another dashboard's URL never reaches it (nor its
     // gate).
     if spec(case)["id"] != page {
@@ -390,7 +392,8 @@ pub(super) async fn reorder(
     mut request: Request,
     endpoint: &str,
 ) -> laravel::Result<laravel::http::StatusCode> {
-    let actor = actor(&request, case)?;
+    let access = actor(adapter, &request, case).await?;
+    let actor = &*access;
     let widget = spec(case)["widgets"]
         .as_array()
         .into_iter()
@@ -507,7 +510,8 @@ pub(super) async fn owner_form(
     form: &str,
     owner: &str,
 ) -> laravel::Result<Response> {
-    let actor = actor(request, case)?;
+    let access = actor(adapter, request, case).await?;
+    let actor = &*access;
     let (button, owner) = owner_button(adapter, case, actor, form, owner)?;
     Ok(no_store(Json(owner_built(button, owner)).into_response()))
 }
@@ -608,7 +612,8 @@ pub(super) async fn owner_options(
     request: &Request,
     (form, owner, field): (&str, &str, &str),
 ) -> laravel::Result<Response> {
-    let actor = actor(request, case)?;
+    let access = actor(adapter, request, case).await?;
+    let actor = &*access;
     let (button, owner) = owner_call(adapter, case, actor, form, owner)?;
     let built = owner_built(button, owner);
     if !built
@@ -630,7 +635,8 @@ pub(super) async fn owner_resolve(
     mut request: Request,
     (form, owner): (&str, &str),
 ) -> laravel::Result<Response> {
-    let actor = actor(&request, case)?;
+    let access = actor(adapter, &request, case).await?;
+    let actor = &*access;
     owner_call(adapter, case, actor, form, owner)?;
     xitekit_laravel_rust::resolve_create_request(&mut request).await?;
     Ok(no_store(Json(ResolveResponse::empty()).into_response()))
@@ -643,7 +649,8 @@ pub(super) async fn owner_validate(
     mut request: Request,
     (form, owner): (&str, &str),
 ) -> laravel::Result<Response> {
-    let actor = actor(&request, case)?;
+    let access = actor(adapter, &request, case).await?;
+    let actor = &*access;
     let (button, owner) = owner_call(adapter, case, actor, form, owner)?;
     let built = owner_built(button, owner);
     let live = xitekit_laravel_rust::validate_create_request(&mut request).await?;
@@ -661,7 +668,8 @@ pub(super) async fn owner_generate(
     mut request: Request,
     (form, owner, name): (&str, &str, &str),
 ) -> laravel::Result<Response> {
-    let actor = actor(&request, case)?;
+    let access = actor(adapter, &request, case).await?;
+    let actor = &*access;
     let (button, owner) = owner_call(adapter, case, actor, form, owner)?;
     let built = owner_built(button, owner);
     let generation = xitekit_laravel_rust::generate_request(&mut request, &NoRecords).await?;
@@ -686,7 +694,8 @@ pub(super) async fn owner_upload(
     request: Request,
     (form, owner, name): (&str, &str, &str),
 ) -> laravel::Result<Response> {
-    let actor = actor(&request, case)?;
+    let access = actor(adapter, &request, case).await?;
+    let actor = &*access;
     let (button, owner) = owner_call(adapter, case, actor, form, owner)?;
     let built = owner_built(button, owner);
     let may_save = can(actor, button["see"].as_str());
@@ -704,7 +713,8 @@ pub(super) async fn owner_save(
     mut request: Request,
     (form, owner): (&str, &str),
 ) -> laravel::Result<Response> {
-    let actor = actor(&request, case)?;
+    let access = actor(adapter, &request, case).await?;
+    let actor = &*access;
     let (button, owner) = owner_call(adapter, case, actor, form, owner)?;
     let built = owner_built(button, owner);
     let save = xitekit_laravel_rust::save_lock(&mut request).await?;

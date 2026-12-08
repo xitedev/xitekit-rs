@@ -85,6 +85,49 @@
     {
       "id": "widget-reorder-absent",
       "status": 404
+    },
+    {
+      "body": {
+        "labels": [
+          "draft",
+          "published",
+          "archived"
+        ],
+        "series": [
+          {
+            "key": "items",
+            "label": "Items",
+            "values": [
+              2,
+              0,
+              1
+            ]
+          }
+        ]
+      },
+      "id": "chart-moved",
+      "schema": "dashboard.schema.json#/$defs/chartWidgetResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "value": 2
+      },
+      "id": "stat-moved",
+      "schema": "dashboard.schema.json#/$defs/statWidgetResponse",
+      "status": 200
+    },
+    {
+      "id": "chart-blind",
+      "status": 403
+    },
+    {
+      "body": {
+        "value": 1
+      },
+      "id": "stat-blind",
+      "schema": "dashboard.schema.json#/$defs/statWidgetResponse",
+      "status": 200
     }
   ]
 }

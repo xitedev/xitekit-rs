@@ -110,6 +110,10 @@
 //! name, a step that would send that name's `vars` fallback fails. Its answer is not scanned
 //! for leaks (the running actor never receives it); `effects` hold after every step.
 //!
+//! D153 `becomes` steps (resource cases): before the step the runner calls
+//! [`ResourceCaseBackend::change_access`] to give the running actor that profile's roles,
+//! abilities and attributes; its login session, cookies and CSRF token stay.
+//!
 //! The D135 steps of an `auth` case: `setCookies: "strict"` checks every `Set-Cookie` line of
 //! the answer with [`set_cookies_strict_problems`] at the case's clock plus the step's `at`
 //! (`Secure`; `HttpOnly` except on `XSRF-TOKEN`; `SameSite` `Lax` or `Strict`; `Path=/`; no
@@ -2066,6 +2070,7 @@ async fn run_actor(backend: &impl CaseBackend, case: &AuthCase, actor: &CaseActo
         signed_media: false,
         remember_device: case.flow.remember_device.as_ref(),
         sign_in_as: None,
+        change_access: None,
     };
     let mut problems = replay.run(&app, actor, jar).await;
     let effects = read(
@@ -2222,6 +2227,9 @@ type SignInAgain<'a> = &'a dyn Fn() -> Pin<Box<dyn Future<Output = Vec<TestRespo
 
 /// D151: signs another actor of `actor.json` in, in a login session of its own, for `as` steps.
 type SignInAs<'a> = &'a dyn Fn(&str) -> Pin<Box<dyn Future<Output = Vec<TestResponse>> + 'a>>;
+
+/// D153: changes the running actor's access to that of another actor of `actor.json`.
+type ChangeAccess<'a> = &'a dyn Fn(&str) -> Pin<Box<dyn Future<Output = ()> + 'a>>;
 
 /// D151 item 1: the step keys an `as` step never carries.
 const NOT_WITH_AS: [&str; 8] = [
@@ -2548,6 +2556,8 @@ struct Replay<'a> {
     remember_device: Option<&'a FlowRememberDevice>,
     /// D151: signs another actor in for `as` steps (resource cases only).
     sign_in_as: Option<SignInAs<'a>>,
+    /// D153: gives the running actor another profile's access (resource cases only).
+    change_access: Option<ChangeAccess<'a>>,
 }
 
 impl Replay<'_> {
@@ -3119,6 +3129,9 @@ impl Replay<'_> {
         for step in self.steps {
             let id = step["id"].as_str().unwrap_or_default();
             used.extend(Placeholders::names(step));
+            if let Some(profile) = step.get("becomes") {
+                self.check_becomes(step, profile);
+            }
             let Some(other) = step.get("as") else {
                 continue;
             };
@@ -3182,6 +3195,55 @@ impl Replay<'_> {
             );
         }
         names
+    }
+
+    /// D153 item 1: `becomes` names an actor the case neither runs nor sends `as` steps as,
+    /// outside `auth` cases, without `as` or the keys of [`NOT_WITH_AS`].
+    fn check_becomes(&self, step: &Value, profile: &Value) {
+        let id = step["id"].as_str().unwrap_or_default();
+        let profile = profile
+            .as_str()
+            .unwrap_or_else(|| panic!("{}: {id}: `becomes` is not an actor name", self.case_id));
+        assert_ne!(
+            self.case["subject"], "auth",
+            "{}: {id}: `becomes` goes in resource cases",
+            self.case_id
+        );
+        assert!(
+            self.case["actors"]
+                .as_array()
+                .is_some_and(|running| running.iter().all(|name| name != profile)),
+            "{}: {id}: `becomes` names an actor the case runs",
+            self.case_id
+        );
+        assert!(
+            self.steps.iter().all(|step| step["as"] != profile),
+            "{}: {id}: `becomes` names an actor that `as` steps send as",
+            self.case_id
+        );
+        for key in std::iter::once("as").chain(NOT_WITH_AS) {
+            assert!(
+                step.get(key).is_none(),
+                "{}: {id}: `becomes` goes without `{key}`",
+                self.case_id
+            );
+        }
+        // D153 item 2: after the first change only re-checked calls follow, so a refusal has
+        // one cause.
+        let after = self
+            .steps
+            .iter()
+            .skip_while(|other| other.get("becomes").is_none());
+        for later in after {
+            for key in ["as", "restart", "at", "jarFrom"] {
+                assert!(
+                    later.get(key).is_none(),
+                    "{}: {}: no `{key}` after a `becomes`",
+                    self.case_id,
+                    later["id"].as_str().unwrap_or_default()
+                );
+            }
+        }
     }
 
     async fn run(&self, app: &Application, actor: &CaseActor, mut jar: Jar) -> Vec<String> {
@@ -3280,6 +3342,13 @@ impl Replay<'_> {
                     Restart::DropAll => jar = Jar::default(),
                     Restart::KeepPersistent => jar.restart(),
                 }
+            }
+            // D153: the access changes before the step; the session, cookies and CSRF token stay.
+            if let Some(profile) = declared["becomes"].as_str() {
+                let change = self.change_access.unwrap_or_else(|| {
+                    panic!("{}: {id}: `becomes` goes in resource cases", self.case_id)
+                });
+                change(profile).await;
             }
             let step = match placeholders.step(declared) {
                 Ok(step) => step,
@@ -4071,6 +4140,28 @@ pub trait ResourceCaseBackend {
         actor: &CaseActor,
     ) -> impl Future<Output = Vec<TestResponse>>;
 
+    /// D153: give `actor` (running, signed in) the roles, abilities and attributes of
+    /// `profile`, through the application's own path for such a change (the call an
+    /// administrator's change makes), writing the user store only: keep the actor's id, login
+    /// session, cookies and CSRF token, and never touch sessions, signed-URL or handle stores
+    /// or figure caches (a cache goes only where that path drops it in production). An
+    /// application that ends a user's sessions on such a change has that switched off here.
+    /// The default panics: a backend that runs such a case implements it.
+    fn change_access(
+        &self,
+        app: &Application,
+        case: &ResourceCase,
+        actor: &CaseActor,
+        profile: &CaseActor,
+    ) -> impl Future<Output = ()> {
+        let _ = (app, case);
+        let message = format!(
+            "the backend changes no access ({} becomes {})",
+            actor.name_in_case, profile.name_in_case
+        );
+        async move { panic!("{message}") }
+    }
+
     /// Validate `body` against `schema` (`options.schema.json` ...) with the spec's schemas at
     /// the pinned version.
     ///
@@ -4144,6 +4235,15 @@ pub async fn run_resource_case(backend: &impl ResourceCaseBackend, dir: impl AsR
             Box::pin(backend.sign_in(&app, &case, other))
                 as Pin<Box<dyn Future<Output = Vec<TestResponse>> + '_>>
         };
+        // D153: the running actor's access becomes another profile's; its session stays.
+        let change_access = |name: &str| {
+            let profile = case
+                .actors
+                .get(name)
+                .unwrap_or_else(|| panic!("{}: `becomes` names no actor `{name}`", case.id));
+            Box::pin(backend.change_access(&app, &case, actor, profile))
+                as Pin<Box<dyn Future<Output = ()> + '_>>
+        };
         // D126 item 4: a new login session of the same actor; the old one stays alive.
         let sign_in_again = || {
             Box::pin(backend.sign_in(&app, &case, actor))
@@ -4169,6 +4269,7 @@ pub async fn run_resource_case(backend: &impl ResourceCaseBackend, dir: impl AsR
                 .flatten(),
             remember_device: None,
             sign_in_as: Some(&sign_in_as),
+            change_access: Some(&change_access),
         };
         let mut found = replay.run(&app, actor, jar).await;
         found.extend(effects_problems(backend, &app, &case, &actor.name_in_case, &seeded).await);

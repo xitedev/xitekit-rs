@@ -182,7 +182,8 @@ pub(super) async fn page(
     request: &Request,
     key: &str,
 ) -> laravel::Result<Response> {
-    let actor = actor(request, case)?;
+    let access = actor(adapter, request, case).await?;
+    let actor = &*access;
     let Some(record) = reach(case, actor, adapter, key).await? else {
         return Err(xitekit_laravel_rust::not_found());
     };
@@ -222,7 +223,8 @@ pub(super) async fn older(
     // `RequireXitekitHeader` answers `400` before any handler; `activity_page_request` repeats
     // it for an endpoint outside its prefix.
     let cursor = xitekit_laravel_rust::activity_page_request(request)?;
-    let actor = actor(request, case)?;
+    let access = actor(adapter, request, case).await?;
+    let actor = &*access;
     // An application checks the page's ability here (`403`); every case actor may open it.
     let Some(record) = reach(case, actor, adapter, key).await? else {
         return Err(xitekit_laravel_rust::not_found());
@@ -263,7 +265,8 @@ pub(super) async fn widget_reorder(
     widget_id: &str,
     key: &str,
 ) -> laravel::Result<laravel::http::StatusCode> {
-    let actor = actor(&request, case)?;
+    let access = actor(adapter, &request, case).await?;
+    let actor = &*access;
     let widget = spec(case)["widgets"]
         .as_array()
         .into_iter()

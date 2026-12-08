@@ -240,6 +240,18 @@
       "id": "options-key",
       "schema": "options.schema.json",
       "status": 200
+    },
+    {
+      "bodyFile": "expected.admin.match-moved.rows.json",
+      "id": "match-moved",
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.admin.stale-moved.rows.json",
+      "id": "stale-moved",
+      "schema": "table-data.schema.json",
+      "status": 200
     }
   ]
 }

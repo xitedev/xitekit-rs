@@ -95,6 +95,18 @@
     {
       "id": "options-key",
       "status": 403
+    },
+    {
+      "bodyFile": "expected.readonly.match-moved.rows.json",
+      "id": "match-moved",
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.readonly.stale-moved.rows.json",
+      "id": "stale-moved",
+      "schema": "table-data.schema.json",
+      "status": 200
     }
   ]
 }

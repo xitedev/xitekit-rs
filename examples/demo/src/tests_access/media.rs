@@ -45,9 +45,10 @@ pub(super) async fn show(
         }
         xitekit_laravel_rust::media_not_found()
     };
-    let Ok(actor) = actor(request, case) else {
+    let Ok(access) = actor(adapter, request, case).await else {
         return Ok(refused());
     };
+    let actor = &*access;
     // D134: a signed URL verifies first, then the scope and ability re-check as below.
     let signed = spec["signed"]["ttlMinutes"].as_u64();
     let mut verified = None;

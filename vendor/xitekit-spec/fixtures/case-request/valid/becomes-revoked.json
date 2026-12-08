@@ -1,0 +1,23 @@
+{
+  "steps": [
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "chart",
+      "method": "GET",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/items-by-status"
+    },
+    {
+      "becomes": "blind",
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "chart-blind",
+      "method": "GET",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/items-by-status"
+    }
+  ]
+}

@@ -87,6 +87,8 @@ enum Adapter {
     OptionsEngineUnchecked,
     /// D152: an engine-backed picker matches every indexed field, not its label.
     OptionsEngineAnyField,
+    /// D153: the access decided at sign-in is kept for the session, never read again.
+    AccessFromSignIn,
     /// D144: a detail widget's reorder moves rows of any record, not only the page's.
     DetailRowsAnyRecord,
     /// D144: a detail widget's reorder takes the record from the URL without reaching it.
@@ -234,15 +236,46 @@ enum Adapter {
 }
 
 /// The signed-in case actor; `401` without one.
-fn actor<'c>(request: &Request, case: &'c ResourceCase) -> laravel::Result<&'c CaseActor> {
+async fn actor<'c>(
+    adapter: Adapter,
+    request: &Request,
+    case: &'c ResourceCase,
+) -> laravel::Result<std::borrow::Cow<'c, CaseActor>> {
     let name = request
         .session()?
         .get::<String>(ACTOR_KEY)
         .ok_or_else(|| laravel::abort_with(401, "Unauthenticated."))?;
-    case.actors
+    let actor = case
+        .actors
         .get(&name)
-        .ok_or_else(|| laravel::abort_with(401, "Unauthenticated."))
+        .ok_or_else(|| laravel::abort_with(401, "Unauthenticated."))?;
+    if adapter == Adapter::AccessFromSignIn {
+        return Ok(std::borrow::Cow::Borrowed(actor));
+    }
+    // D153: the user store holds the actor's current access, read on every request.
+    let changed = db::table(ACCESS_STORE)
+        .filter(col("actor").eq(name.as_str()))
+        .limit(1)
+        .into_query()
+        .select()
+        .await?;
+    let Some(row) = changed.first() else {
+        return Ok(std::borrow::Cow::Borrowed(actor));
+    };
+    let profile = case
+        .actors
+        .get(&row.try_get::<String>("profile")?)
+        .ok_or_else(|| laravel::Error::msg("an unknown access profile"))?;
+    let mut current = actor.clone();
+    current.roles.clone_from(&profile.roles);
+    current.abilities.clone_from(&profile.abilities);
+    current.attributes.clone_from(&profile.attributes);
+    Ok(std::borrow::Cow::Owned(current))
 }
+
+/// The case application's user store of access changes (D153): actor name → the profile of
+/// `actor.json` whose roles, abilities and attributes it now has. Sessions are not touched.
+const ACCESS_STORE: &str = "xk_case_access";
 
 /// The actor's notifications channel key: its case `id` as a string (D137).
 fn channel_key(actor: &CaseActor) -> String {
@@ -476,7 +509,8 @@ async fn options(
     request: &Request,
     name: &str,
 ) -> laravel::Result<Json<OptionsResponse>> {
-    let actor = actor(request, case)?;
+    let access = actor(adapter, request, case).await?;
+    let actor = &*access;
     let spec = case.form.as_ref().expect("a form case");
     let records = Records {
         case,
@@ -753,7 +787,8 @@ async fn validate(
     case: &ResourceCase,
     mut request: Request,
 ) -> laravel::Result<Response> {
-    let actor = actor(&request, case)?;
+    let access = actor(adapter, &request, case).await?;
+    let actor = &*access;
     let spec = case.form.as_ref().expect("a form case");
     let may_save = spec
         .save
@@ -811,7 +846,8 @@ async fn generate(
     mut request: Request,
     name: &str,
 ) -> laravel::Result<Response> {
-    let actor = actor(&request, case)?;
+    let access = actor(adapter, &request, case).await?;
+    let actor = &*access;
     let spec = case.form.as_ref().expect("a form case");
     let records = Records {
         case,
@@ -939,7 +975,8 @@ async fn resolve(
     case: &ResourceCase,
     mut request: Request,
 ) -> laravel::Result<Json<ResolveResponse>> {
-    let actor = actor(&request, case)?;
+    let access = actor(adapter, &request, case).await?;
+    let actor = &*access;
     let spec = case.form.as_ref().expect("a form case");
     let records = Records {
         case,
@@ -1077,7 +1114,8 @@ async fn notifications(
     case: &ResourceCase,
     request: &Request,
 ) -> laravel::Result<Response> {
-    let actor = actor(request, case)?;
+    let access = actor(adapter, request, case).await?;
+    let actor = &*access;
     let inbox = case.notifications.as_ref().expect("a notifications case");
     let rows = own_notifications(case, actor, adapter)
         .select([
@@ -1135,7 +1173,8 @@ async fn read_notification(
     request: &Request,
     id: String,
 ) -> laravel::Result<StatusCode> {
-    let actor = actor(request, case)?;
+    let access = actor(adapter, request, case).await?;
+    let actor = &*access;
     let inbox = case.notifications.as_ref().expect("a notifications case");
     let own =
         own_notifications(case, actor, adapter).filter(col(inbox.key.as_str()).eq(id.clone()));
@@ -1173,7 +1212,8 @@ async fn read_all(
     case: &ResourceCase,
     request: &Request,
 ) -> laravel::Result<StatusCode> {
-    let actor = actor(request, case)?;
+    let access = actor(adapter, request, case).await?;
+    let actor = &*access;
     let inbox = case.notifications.as_ref().expect("a notifications case");
     let rows = if adapter == Adapter::ReadAllEveryone {
         db::table(inbox.table.as_str())
@@ -1197,7 +1237,8 @@ async fn palette(
     case: &ResourceCase,
     request: &Request,
 ) -> laravel::Result<Response> {
-    let actor = actor(request, case)?;
+    let access = actor(adapter, request, case).await?;
+    let actor = &*access;
     let spec = case.palette.as_ref().expect("a palette case");
     if adapter != Adapter::NoPaletteAbility && !actor.abilities.contains(&spec.ability) {
         return Err(laravel::abort_with(403, "Forbidden"));
@@ -1556,7 +1597,7 @@ impl ResourceCaseBackend for Adapter {
                                     let case = Arc::clone(&subscribing);
                                     async move {
                                         let signed_in =
-                                            actor(&request, &case).ok().map(channel_key);
+                                            actor(adapter, &request, &case).await.ok().map(|actor| channel_key(&actor));
                                         Ok::<_, laravel::Error>(
                                             xitekit_laravel_rust::authorize_notifications_channel(
                                                 &id,
@@ -1929,7 +1970,7 @@ impl ResourceCaseBackend for Adapter {
                             let showing = Arc::clone(&case);
                             route.get(url.to_owned().leak(), move |request: Request| {
                                 let case = Arc::clone(&showing);
-                                async move { form::page(&case, &request).await }
+                                async move { form::page(adapter, &case, &request).await }
                             });
                             let submitting = Arc::clone(&case);
                             let endpoint: &'static str = form.endpoint.clone().leak();
@@ -1995,6 +2036,17 @@ impl ResourceCaseBackend for Adapter {
         })
         .await
         .expect("the audit log");
+        app.scope(async || {
+            db::default_connection()?
+                .query(db::sqlx::AssertSqlSafe(format!(
+                    "CREATE TABLE {ACCESS_STORE} (actor TEXT NOT NULL PRIMARY KEY, profile TEXT NOT NULL)"
+                )))
+                .unprepared()
+                .await
+                .map(|_| ())
+        })
+        .await
+        .expect("the user store");
         let engine_picker = case
             .form
             .iter()
@@ -2008,6 +2060,35 @@ impl ResourceCaseBackend for Adapter {
                 .expect("the engine index");
         }
         app
+    }
+
+    /// D153: the demo's path for an administrator's access change writes the user store
+    /// only; every request reads it, so no session, signed URL, handle or cache is touched.
+    async fn change_access(
+        &self,
+        app: &Application,
+        _case: &ResourceCase,
+        actor: &CaseActor,
+        profile: &CaseActor,
+    ) {
+        let actor = actor.name_in_case.clone();
+        let profile = profile.name_in_case.clone();
+        app.scope(async || {
+            db::table(ACCESS_STORE)
+                .filter(col("actor").eq(actor.as_str()))
+                .delete()
+                .await?;
+            db::table(ACCESS_STORE)
+                .insert(
+                    Values::new()
+                        .set("actor", actor.as_str())
+                        .set("profile", profile.as_str()),
+                )
+                .await
+                .map(|_| ())
+        })
+        .await
+        .expect("an access change");
     }
 
     async fn sign_in(
@@ -2795,6 +2876,152 @@ async fn the_runner_sends_what_an_as_step_captured_d151() {
 #[should_panic(expected = "keyed: {{peerKey}} has no value from its `as` step")]
 async fn a_name_an_as_step_did_not_capture_never_falls_back_d151() {
     let case = d151_case("/items/9/value");
+    run_resource_case(&Adapter::Sound, case.path()).await;
+}
+
+/// D153: the admin's access becomes the manager's (fewer options) and then the viewer's
+/// (`403`) in the same login session: a lost session would answer `401`.
+fn d153_case() -> tempfile::TempDir {
+    let manager_related = {
+        let answers: Value = serde_json::from_slice(
+            &std::fs::read(case("options-scope").join("expected.manager.protocol.json"))
+                .expect("the manager's answers"),
+        )
+        .expect("JSON");
+        answers["steps"]
+            .as_array()
+            .expect("steps")
+            .iter()
+            .find(|step| step["id"] == "related")
+            .expect("a step")
+            .clone()
+    };
+    let directory = d126_case(move |request, admin, _| {
+        for (id, profile) in [("as-manager", "manager"), ("as-viewer", "viewer")] {
+            push(
+                request,
+                serde_json::json!({"id": id, "becomes": profile, "method": "GET",
+                    "url": "/_xk/form/items.edit/options/related_id"}),
+            );
+        }
+        let mut managed = manager_related.clone();
+        managed["id"] = Value::from("as-manager");
+        push(admin, managed);
+        push(admin, serde_json::json!({"id": "as-viewer", "status": 403}));
+    });
+    let path = directory.path();
+    let mut described: Value =
+        serde_json::from_slice(&std::fs::read(path.join("case.json")).expect("case.json"))
+            .expect("JSON");
+    described["actors"] = serde_json::json!(["admin"]);
+    std::fs::write(path.join("case.json"), described.to_string()).expect("case.json");
+    std::fs::remove_file(path.join("expected.manager.protocol.json")).expect("the manager's");
+    directory
+}
+
+/// D153: `becomes` changes the access before its step and keeps the login session.
+#[laravel::test]
+async fn the_runner_changes_access_and_keeps_the_session_d153() {
+    let case = d153_case();
+    run_resource_case(&Adapter::Sound, case.path()).await;
+}
+
+/// D153: the runner's case sees a backend that does not apply the change.
+#[laravel::test]
+#[should_panic(expected = "as-manager: body")]
+async fn an_access_change_left_unapplied_fails_d153() {
+    let case = d153_case();
+    run_resource_case(&IgnoresAccessChanges, case.path()).await;
+}
+
+/// [`Adapter::Sound`] whose access change writes nothing.
+struct IgnoresAccessChanges;
+
+impl ResourceCaseBackend for IgnoresAccessChanges {
+    async fn application(&self, case: &ResourceCase) -> Application {
+        Adapter::Sound.application(case).await
+    }
+
+    async fn sign_in(
+        &self,
+        app: &Application,
+        case: &ResourceCase,
+        actor: &CaseActor,
+    ) -> Vec<TestResponse> {
+        Adapter::Sound.sign_in(app, case, actor).await
+    }
+
+    async fn change_access(
+        &self,
+        app: &Application,
+        case: &ResourceCase,
+        actor: &CaseActor,
+        profile: &CaseActor,
+    ) {
+        let _ = (app, case, actor, profile);
+    }
+
+    fn validate(&self, schema: &str, body: &Value) -> Result<(), String> {
+        Adapter::Sound.validate(schema, body)
+    }
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: signed-moved: status 200, expected 404")]
+async fn access_kept_from_sign_in_fails_the_signed_media_case_d153() {
+    run_resource_case(&Adapter::AccessFromSignIn, case("signed-media")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "admin: chart-moved: body")]
+async fn access_kept_from_sign_in_fails_the_dashboard_case_d153() {
+    run_resource_case(&Adapter::AccessFromSignIn, case("dashboard-widgets")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: signed-moved: status 302, expected 404")]
+async fn access_kept_from_sign_in_fails_the_signed_media_redirect_case_d153() {
+    run_resource_case(&Adapter::AccessFromSignIn, case("signed-media-redirect")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "admin: child-load-demoted: status 200, expected 404")]
+async fn access_kept_from_sign_in_fails_the_child_handle_case_d153() {
+    run_resource_case(&Adapter::AccessFromSignIn, case("child-handle")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "admin: match-moved: body")]
+async fn access_kept_from_sign_in_fails_the_search_engine_case_d153() {
+    run_resource_case(&Adapter::AccessFromSignIn, case("search-engine-scope")).await;
+}
+
+/// D153: `becomes` names a profile the case does not run, without `as` or `restart`.
+#[laravel::test]
+#[should_panic(expected = "`becomes` names an actor the case runs")]
+async fn becomes_a_running_actor_breaks_the_case_d153() {
+    let case = d153_case();
+    let path = case.path().join("request.json");
+    let mut request: Value =
+        serde_json::from_slice(&std::fs::read(&path).expect("request")).expect("JSON");
+    let steps = request["steps"].as_array_mut().expect("steps");
+    let last = steps.len() - 1;
+    steps[last]["becomes"] = Value::from("admin");
+    std::fs::write(&path, request.to_string()).expect("request");
+    run_resource_case(&Adapter::Sound, case.path()).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "as-viewer: no `restart` after a `becomes`")]
+async fn a_restart_after_becomes_breaks_the_case_d153() {
+    let case = d153_case();
+    let path = case.path().join("request.json");
+    let mut request: Value =
+        serde_json::from_slice(&std::fs::read(&path).expect("request")).expect("JSON");
+    let steps = request["steps"].as_array_mut().expect("steps");
+    let last = steps.len() - 1;
+    steps[last]["restart"] = Value::Bool(true);
+    std::fs::write(&path, request.to_string()).expect("request");
     run_resource_case(&Adapter::Sound, case.path()).await;
 }
 

@@ -191,6 +191,18 @@
       "id": "options-key",
       "schema": "options.schema.json",
       "status": 200
+    },
+    {
+      "bodyFile": "expected.manager.match-moved.rows.json",
+      "id": "match-moved",
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.manager.stale-moved.rows.json",
+      "id": "stale-moved",
+      "schema": "table-data.schema.json",
+      "status": 200
     }
   ]
 }
