@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Agent docs through D134 (XIT-276)
+
+- Docs only, no API change. `docs/agents/building-apps.md` covers what landed since XIT-163:
+  the global middleware order (`SecurityHeaders::strengthen`, `ChannelAuthNoStore`,
+  `DocumentHead`, `RequireXitekitHeader`), `ErrorPages` and the 404 fallback, list and
+  progress widgets, groups, repeaters and wizard steps, uploads, media and signed media URLs,
+  child-form handles and run polls in the scope table, the answers that must be exactly
+  `no-store`, and the spec access cases to replay. The security checklist gains caching,
+  per-login state, uploads, media, signed media, child forms, runs, error pages and nested
+  fields; `AGENTS.md`, `llms.txt` and the field how-to follow.
+
 ### Spec 0.7.0-alpha.29, SEC-3 part 2: signed media URLs (XIT-275)
 
 - Repinned to spec 0.7.0-alpha.29 (D134).

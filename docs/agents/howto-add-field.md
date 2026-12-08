@@ -57,3 +57,9 @@ Component, registry entry, unit tests and e2e, after its own repin.
 - Masked values come from `Mask::apply` / `Mask::cell`, never a hand-written string.
 - A password, masked, `sensitive` or secret-looking field is never a `dependsOn` target.
 - Field names are unique in a form, including stack children and command parameter fields.
+- Groups and repeaters (D121) take only the field types of their allowlist, checked in
+  `crates/xitekit-core/src/nested.rs`: the spec decides whether the new type may be a child;
+  cover the answer in `crates/xitekit-core/tests/nested_d121.rs` either way.
+- An endpoint answer that carries a grant (an upload token, a handle, a generated secret) is
+  exactly `Cache-Control: no-store` and has a spec access case under
+  `vendor/xitekit-spec/fixtures/access/` replayed by the demo.

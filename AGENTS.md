@@ -17,13 +17,14 @@ use the crates as git dependencies pinned to a commit.
 
 | Path | What |
 |---|---|
-| `crates/xitekit-core/src/` | Wire types and builders (serde only): `page.rs`, `form.rs`, `field.rs`, `table.rs`, `table_data.rs`, `column.rs`, `filter.rs`, `query.rs`, `dashboard.rs`, `chart.rs`, `detail.rs`, `detail_block.rs`, `auth.rs`, `shared.rs`, `head.rs`, `scope.rs`, `secret.rs`, ... |
+| `crates/xitekit-core/src/` | Wire types and builders (serde only): `page.rs`, `form.rs`, `field.rs`, `table.rs`, `table_data.rs`, `column.rs`, `filter.rs`, `query.rs`, `dashboard.rs`, `chart.rs`, `detail.rs`, `detail_block.rs`, `auth.rs`, `shared.rs`, `head.rs`, `scope.rs`, `secret.rs`, `list_progress.rs` (D119), `include.rs` (D120), `nested.rs` (D121–D123), `search.rs` (D124), `error_page.rs` (D127), `upload.rs`, ... |
 | `crates/xitekit-core/tests/` | Golden tests (`fixtures.rs`) and one file per decision (`head_d125.rs`, `mask_d113.rs`, ...) |
-| `crates/xitekit-laravel-rust/src/` | laravel-rust glue: `lib.rs` (render, share, request helpers, answers), `scope.rs`, `button.rs`, `protocol.rs`, `security.rs`, `options.rs`, `search.rs`, `upload.rs`, `two_factor.rs`, `phone.rs`, `document_head.rs`, `idle.rs`, `spatie/` |
+| `crates/xitekit-laravel-rust/src/` | laravel-rust glue: `lib.rs` (render, share, request helpers, answers), `scope.rs`, `button.rs`, `protocol.rs`, `security.rs`, `options.rs`, `search.rs`, `upload.rs`, `two_factor.rs`, `phone.rs`, `document_head.rs`, `idle.rs`, `error_page.rs` (D127), `media.rs` (D130), `parent.rs` (D73, D131), `realtime.rs` (D82, D132), `signed_media.rs` (D134), `locked.rs`, `spatie/` |
 | `crates/xitekit-laravel-rust/src/testing.rs`, `crates/xitekit-laravel-rust/src/testing/` | Test helpers (feature `testing`), the spec case runner, `TestDatabase` |
 | `examples/demo/src/` | A complete application with feature tests; copy patterns from it |
 | `docs/agents/` | Agent docs: contract map, how-tos, commands, security checklist |
 | `docs/security.md` | Every entry point, its scope owner and guard |
+| `docs/spatie-packages.md` | The spatie bridges (permission, media, translatable, tags) |
 | `docs/backlog.md` | Task briefs and the task index (RS-n with XIT-NNN) |
 | `docs/ci.md` | CI jobs, runner image, database matrix |
 | `docs/laravel-rust-gaps.md` | Where laravel-rust 0.2 and the contract differ |
@@ -95,3 +96,4 @@ What each check does and what its failure means: `docs/agents/commands.md`.
   `docs/agents/howto-add-widget.md`: a new contract type end to end.
 - `docs/agents/security-checklist.md`: before a push here (part A) and for every
   application screen (part B).
+- Uploads, media and signed media URLs: `docs/agents/building-apps.md`, "Files and media".

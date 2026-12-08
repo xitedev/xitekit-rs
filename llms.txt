@@ -8,7 +8,7 @@
 ## Start here
 
 - [AGENTS.md](https://raw.githubusercontent.com/xitedev/xitekit-rs/main/AGENTS.md): rules, map and commands for agents
-- [Building an application](https://raw.githubusercontent.com/xitedev/xitekit-rs/main/docs/agents/building-apps.md): setup, handlers, scopes, security defaults, tests
+- [Building an application](https://raw.githubusercontent.com/xitedev/xitekit-rs/main/docs/agents/building-apps.md): setup and middleware order, handlers, scopes, security defaults, uploads and media, auth, tests, traps
 - [README](https://raw.githubusercontent.com/xitedev/xitekit-rs/main/README.md): the full API by topic
 
 ## Contract
@@ -21,7 +21,7 @@
 ## Security
 
 - [Spec security model](https://raw.githubusercontent.com/xitedev/xitekit-spec/main/docs/security.md)
-- [Security checklist](https://raw.githubusercontent.com/xitedev/xitekit-rs/main/docs/agents/security-checklist.md)
+- [Security checklist](https://raw.githubusercontent.com/xitedev/xitekit-rs/main/docs/agents/security-checklist.md): before a push here, and for every application screen (headers, uploads, media, child forms, runs)
 - [Data scoping and entry points](https://raw.githubusercontent.com/xitedev/xitekit-rs/main/docs/security.md)
 - [Security policy](https://raw.githubusercontent.com/xitedev/xitekit-rs/main/SECURITY.md)
 
@@ -32,6 +32,7 @@
 - [Add a widget kind](https://raw.githubusercontent.com/xitedev/xitekit-rs/main/docs/agents/howto-add-widget.md)
 - [Commands and failures](https://raw.githubusercontent.com/xitedev/xitekit-rs/main/docs/agents/commands.md)
 - [Consumer setup](https://raw.githubusercontent.com/xitedev/xitekit-rs/main/docs/consumer-setup.md)
+- [Spatie bridges](https://raw.githubusercontent.com/xitedev/xitekit-rs/main/docs/spatie-packages.md): permission with teams, media, translatable, tags
 
 ## Optional
 

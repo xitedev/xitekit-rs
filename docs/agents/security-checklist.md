@@ -25,10 +25,16 @@ Walk the whole diff from `origin/main` through this list.
    merged D35+ rule says so.
 6. **Scope.** Every helper that takes a key from the client takes a `Scope`; out of scope
    answers exactly like unknown. New entry points are listed in `docs/security.md`.
-7. **Names.** No private application, company, host, or person names in this public
+7. **Caching and headers.** An answer that carries a grant (a token, a handle, a secret, a
+   signed URL, a channel grant) stays exactly `Cache-Control: no-store`; a refusal answers
+   the same as an unknown key, also in its headers. `SecurityHeaders` keeps its strict CSP and
+   `no-store` defaults (`.cache_control(..)` without `no-store` keeps panicking at start-up).
+8. **Per-login state.** Tokens, handles, bound runs and signed URLs stay bound to actor and
+   login session, and `signed_in` / `revoke_locked_states` keep ending them.
+9. **Names.** No private application, company, host, or person names in this public
    repository or a commit message.
-8. **Checks.** `scripts/check-all.sh` (`docs/agents/commands.md`), then an independent review
-   of the diff; fix or decline each finding and record the outcome in the commit body.
+10. **Checks.** `scripts/check-all.sh` (`docs/agents/commands.md`), then an independent review
+    of the diff; fix or decline each finding and record the outcome in the commit body.
 
 ## B. Every application screen, form, command or endpoint
 
@@ -44,14 +50,17 @@ Walk the whole diff from `origin/main` through this list.
    actor before rendering; a hidden command, option source or generator answers 404, live
    validation or resolve of a hidden field the empty answer.
 6. Messages do not reveal whether an account, a record or a unique value exists.
-7. No inline scripts, no third-party origins; `SecurityHeaders` stays first.
+7. No inline scripts, no third-party origins; `SecurityHeaders` (prefer `.strengthen()`) and
+   `DocumentHead` are global and before `RequireXitekitHeader`; a custom CSP passes
+   `testing::cases::csp_strict_problems`; pages, `/_xk/` and media are outside `cors.paths`
+   (D133).
 8. Record keys never come from the framework's `Params` extractor; breadcrumbs, media owners
    (`MediaField`) and tag suggestions (`TagScope`) come from reached records and scopes.
 9. Figures (stats, charts, `meta.total`, menu badges), notification content and custom page
    props are computed in the actor's scope.
 10. Dependency values (`dependsOn`, resolve, options) are untrusted: re-check them on save.
-11. Uploads are served with `untrusted_file`; palette search matches with
-    `col(..).contains(q)`, never the raw term as a `LIKE` pattern.
+11. Palette search matches with `col(..).contains(q)`, never the raw term as a `LIKE`
+    pattern.
 12. Realtime channels are authorized (`authorize_run_channel`,
     `authorize_notifications_channel`).
 13. Two-factor stores keep the secret encrypted and recovery codes hashed, and every sign-in
@@ -66,5 +75,25 @@ Walk the whole diff from `origin/main` through this list.
     candidate goes through `search::rank`'s SQL re-check (scope, filters, `EXISTS` with scope
     per searched relation, no held rows), a row is held in the transaction that hides a
     searched value, and nothing gated, masked, revealable or sensitive is indexed.
-18. Denial tests: 403 without permission, 404 out of scope or hidden, 400 without `X-Xitekit`,
+18. Uploads (D128): the endpoint answers `Uploads::receive` (404 hidden field before 403, type
+    from the content, `no-store`); the save consumes the token and every unusable one is the
+    same `422`.
+19. Media (D130): one route outside `/_xk/`, checking session, scope and `see` on every
+    request, answering `media_answer` or `Ok(media_not_found())` for every refusal and failure;
+    out of CORS, `static_paths` and ETag layers.
+20. Signed media (D134): `SignedMedia` URLs issued only to actors who may see the media, in
+    `SignedMedia::answer` answers; `verify` before scope and ability; same host for issue and
+    serve; the query never logged.
+21. Child forms (D131): a `create` ref only for an actor who may write the field and holds
+    the child form's ability; the child call checks that ability before `resolve_parent`;
+    refusals are `refuse_parent_load()` / `refuse_parent_save(..)`; the header never logged.
+22. Runs (D132): `bind_run` where a run starts, `run_is_bound` before a poll looks it up, the
+    same bare `404` for unbound and unknown, `ChannelAuthNoStore` on the channel auth route.
+23. Every sign-in and actor change calls `signed_in` (or `revoke_locked_states`).
+24. Error pages (D127): `ErrorPages` last in `with_errors`, a 404 fallback route, and
+    `reference` only from a server-set id.
+25. Groups and repeaters (D121, D122): `nested_errors` before reading the value,
+    `values_for_rules` on save, `ValidateResponse::for_target` on live validation, row keys
+    reached through the scope.
+26. Denial tests: 403 without permission, 404 out of scope or hidden, 400 without `X-Xitekit`,
     and `testing::assert_no_leak` with another actor's markers.
