@@ -1,0 +1,49 @@
+{
+  "$v": 1,
+  "actors": [
+    "admin",
+    "editor",
+    "manager"
+  ],
+  "clock": "2026-12-04T12:00:00Z",
+  "contract": [
+    "5",
+    "6a.6"
+  ],
+  "description": "A form with a group and a repeater (D121, D122, D142). The admin sees and edits every child. The editor sees every child but may not edit line prices, so the whole repeater is readonly. The manager may not see the gate code or the line prices and may not edit the courier note: the code is absent from the template and the values, the note is readonly, and the repeater is readonly, so a save can never drop prices the manager cannot see. Values sent for absent or readonly children, and the whole readonly repeater, are ignored and stored values kept; stored values stand in for them before the rules run, so a blank sent for a readonly required child is no error; a blank required child the actor writes is a 422 under its dotted path. An order of another team is 404 to load and to save.",
+  "id": "access/form-nested-scope",
+  "kind": "scenario",
+  "leaks": [
+    {
+      "actors": [
+        "admin",
+        "editor",
+        "manager"
+      ],
+      "reason": "an order of another team",
+      "values": [
+        "GATE-4410",
+        "Order Two",
+        "Odesa",
+        "Ring twice",
+        "7.77"
+      ]
+    },
+    {
+      "actors": [
+        "manager"
+      ],
+      "reason": "a group child and a repeater child the manager may not see",
+      "values": [
+        "GATE-7731",
+        "19.99",
+        "5.55",
+        "Gate code",
+        "Price"
+      ]
+    }
+  ],
+  "since": "1.0.0",
+  "subject": "form",
+  "title": "Hidden and readonly children of groups and repeaters are never shown or written"
+}

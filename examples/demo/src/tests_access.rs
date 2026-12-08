@@ -213,6 +213,7 @@ fn form(case: &CaseForm, actor: &CaseActor, adapter: Adapter) -> Form {
             "media_gallery" => {
                 Field::new(xitekit_core::FieldType::MediaGallery, field.name.clone())
             }
+            "group" | "repeater" => nested(field, actor, adapter),
             other => panic!("the adapter does not build `{other}` fields yet"),
         };
         if let Some(label) = &field.label {
@@ -280,6 +281,64 @@ fn form(case: &CaseForm, actor: &CaseActor, adapter: Adapter) -> Form {
         form = form.field(built);
     }
     form.authorize(&actor.abilities)
+}
+
+/// The children a case group or repeater declares.
+fn case_children(field: &CaseField) -> Vec<CaseField> {
+    serde_json::from_value(field.rest["fields"].clone()).expect("nested `fields`")
+}
+
+/// A case group or repeater (D121, D122, D142). A child with `see` is gated; a group child the
+/// actor may not update is readonly. A repeater carries no readonly child: it goes readonly
+/// whole unless the actor sees and updates every child, so a save never drops values the
+/// actor cannot see or change.
+fn nested(field: &CaseField, actor: &CaseActor, adapter: Adapter) -> Field {
+    let repeater = field.field_type == "repeater";
+    let held = |ability: &Option<String>| {
+        ability
+            .as_ref()
+            .is_none_or(|ability| actor.abilities.contains(ability))
+    };
+    let declared = case_children(field);
+    let children: Vec<Field> = declared
+        .iter()
+        .map(|child| {
+            let mut built = match child.field_type.as_str() {
+                "text" => Field::text(child.name.clone()),
+                "textarea" => Field::textarea(child.name.clone()),
+                other => panic!("the adapter does not build `{other}` children yet"),
+            };
+            if let Some(label) = &child.label {
+                built = built.label(label.clone());
+            }
+            if child.required {
+                built = built.required();
+            }
+            if let Some(see) = child.see.as_ref().filter(|_| adapter != Adapter::NoSee) {
+                built = built.can(see.clone());
+            }
+            if !repeater && adapter != Adapter::NoUpdate && child.update.is_some() {
+                built = built.readonly_unless(held(&child.update));
+            }
+            built
+        })
+        .collect();
+    if !repeater {
+        return Field::group(field.name.clone(), children);
+    }
+    let mut built = Field::repeater(field.name.clone(), children);
+    if let Some(max) = field.rest.get("max").and_then(Value::as_u64) {
+        built = built.max_rows(u32::try_from(max).expect("a repeater `max`"));
+    }
+    let edits_all = declared
+        .iter()
+        .all(|child| held(&child.see) && held(&child.update));
+    // Core's `settle` already locks a repeater with a child the actor may not see; the check is
+    // repeated so the rule reads whole here.
+    if adapter != Adapter::NoUpdate && !edits_all {
+        built = built.readonly_unless(false);
+    }
+    built
 }
 
 /// The case scope's conditions for `actor`: none when the actor bypasses the scope.
@@ -419,11 +478,25 @@ impl xitekit_core::Scope for Records<'_> {
         let columns = row.column_names();
         for field in fields {
             let name = field.name.as_str();
+            // A group child is stored in column `<group>_<child>`.
+            if field.field_type == "group" {
+                let mut group = Map::new();
+                for child in case_children(field) {
+                    let column = format!("{name}_{}", child.name);
+                    let value = row.try_get::<Option<String>>(column.as_str())?;
+                    group.insert(child.name, value.map_or(Value::Null, Value::String));
+                }
+                stored.insert(field.name.clone(), Value::Object(group));
+                continue;
+            }
             if !columns.contains(&name) {
                 continue;
             }
             let value = match field.field_type.as_str() {
                 "async_select" => row.try_get::<Option<i64>>(name)?.map(Value::from),
+                "repeater" => row
+                    .try_get::<Option<String>>(name)?
+                    .map(|text| serde_json::from_str(&text).unwrap_or(Value::Null)),
                 "phone" => row
                     .try_get::<Option<String>>(name)?
                     .map(|number| serde_json::json!({"number": number})),
@@ -440,6 +513,9 @@ impl xitekit_core::Scope for Records<'_> {
 fn rule_errors(field: &Field, values: &Map<String, Value>) -> ValidationError {
     let label = field.label.clone().unwrap_or_else(|| field.name.clone());
     let value = values.get(&field.name).unwrap_or(&Value::Null);
+    if field.is_nested() {
+        return nested_errors(field, value, &field.name, ValidationError::new());
+    }
     let blank = match value {
         Value::Null => true,
         Value::String(text) => text.trim().is_empty(),
@@ -471,6 +547,68 @@ fn rule_errors(field: &Field, values: &Map<String, Value>) -> ValidationError {
     } else {
         errors.error(field.name.clone(), format!("{label} is invalid."))
     }
+}
+
+/// The rules of a group or repeater as saved (stored values stand in for the children it does
+/// not write): each written child under its dotted path (`address.city`, `lines.0.sku`), a
+/// repeater that is no list or has more than `max` rows under the field's own. The shape of the
+/// value as sent is checked first ([`sent_shape_error`]): the saved value of a group is always
+/// an object.
+fn nested_errors(
+    field: &Field,
+    value: &Value,
+    key: &str,
+    mut errors: ValidationError,
+) -> ValidationError {
+    let label = field.label.clone().unwrap_or_else(|| field.name.clone());
+    let rows: Vec<(String, &Map<String, Value>)> = match (field.field_type, value) {
+        (FieldType::Group, Value::Null) => Vec::new(),
+        (FieldType::Group, Value::Object(object)) => vec![(key.to_owned(), object)],
+        (FieldType::Repeater, Value::Array(rows))
+            if rows.len() <= field.row_bounds().1 as usize =>
+        {
+            let mut objects = Vec::new();
+            for (index, row) in rows.iter().enumerate() {
+                let Value::Object(object) = row else {
+                    return errors.error(key.to_owned(), format!("{label} is invalid."));
+                };
+                objects.push((format!("{key}.{index}"), object));
+            }
+            objects
+        }
+        _ => return errors.error(key.to_owned(), format!("{label} is invalid.")),
+    };
+    for (row_key, object) in rows {
+        for child in field.children().iter().filter(|child| child.is_written()) {
+            let child_key = format!("{row_key}.{}", child.name);
+            let child_label = child.label.clone().unwrap_or_else(|| child.name.clone());
+            match object.get(&child.name).unwrap_or(&Value::Null) {
+                Value::Null if child.required == Some(true) => {
+                    errors = errors.error(child_key, format!("{child_label} is required."));
+                }
+                Value::String(text) if text.trim().is_empty() && child.required == Some(true) => {
+                    errors = errors.error(child_key, format!("{child_label} is required."));
+                }
+                Value::Null | Value::String(_) => {}
+                _ => errors = errors.error(child_key, format!("{child_label} is invalid.")),
+            }
+        }
+    }
+    errors
+}
+
+/// `field` as sent in a shape it cannot take: a group that is no object, a repeater that is no
+/// list (`null` only for a group).
+pub(super) fn sent_shape_error(field: &Field, sent: Option<&Value>) -> Option<ValidationError> {
+    let fits = match (field.field_type, sent) {
+        (_, None) | (FieldType::Group, Some(Value::Null | Value::Object(_))) => true,
+        (FieldType::Repeater, Some(Value::Array(_))) => true,
+        (FieldType::Group | FieldType::Repeater, Some(_)) => false,
+        _ => true,
+    };
+    let label = field.label.clone().unwrap_or_else(|| field.name.clone());
+    (!fits)
+        .then(|| ValidationError::new().error(field.name.clone(), format!("{label} is invalid.")))
 }
 
 /// `POST {form.endpoint}/validate` (D70, D102): a sent key is reached through the actor's
@@ -511,7 +649,8 @@ async fn validate(
         .map(|record| record.record().clone())
         .unwrap_or_default();
     let values = live.request().values_for_rules(&form, &stored);
-    let errors = rule_errors(field, &values);
+    let errors = sent_shape_error(field, live.request().values.get(&field.name))
+        .unwrap_or_else(|| rule_errors(field, &values));
     if adapter == Adapter::WithMessage && !errors.is_empty() {
         return Err(xitekit_laravel_rust::invalid(&errors));
     }

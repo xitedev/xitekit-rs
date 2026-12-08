@@ -1,0 +1,93 @@
+{
+  "$v": 1,
+  "can": {
+    "save": true
+  },
+  "endpoint": "/_xk/form/orders.edit",
+  "fields": [
+    {
+      "label": "Name",
+      "name": "name",
+      "required": true,
+      "type": "text"
+    },
+    {
+      "fields": [
+        {
+          "label": "City",
+          "name": "city",
+          "required": true,
+          "type": "text"
+        },
+        {
+          "label": "Gate code",
+          "name": "code",
+          "type": "text"
+        },
+        {
+          "label": "Courier note",
+          "name": "note",
+          "required": true,
+          "type": "textarea"
+        }
+      ],
+      "label": "Address",
+      "name": "address",
+      "type": "group"
+    },
+    {
+      "fields": [
+        {
+          "label": "SKU",
+          "name": "sku",
+          "required": true,
+          "type": "text"
+        },
+        {
+          "label": "Qty",
+          "name": "qty",
+          "type": "text"
+        },
+        {
+          "label": "Price",
+          "name": "price",
+          "type": "text"
+        }
+      ],
+      "label": "Lines",
+      "max": 20,
+      "name": "lines",
+      "readonly": true,
+      "type": "repeater"
+    }
+  ],
+  "id": "orders.edit",
+  "kind": "form",
+  "mode": "modal",
+  "model": {
+    "key": 1,
+    "label": "Order One",
+    "updatedAt": "2026-12-01T09:00:00Z"
+  },
+  "title": "Order",
+  "values": {
+    "address": {
+      "city": "Kyiv",
+      "code": "GATE-7731",
+      "note": "Leave at the door"
+    },
+    "lines": [
+      {
+        "price": "19.99",
+        "qty": "2",
+        "sku": "A-1"
+      },
+      {
+        "price": "5.55",
+        "qty": "1",
+        "sku": "B-2"
+      }
+    ],
+    "name": "Order One"
+  }
+}

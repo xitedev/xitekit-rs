@@ -16,7 +16,8 @@ use xitekit_laravel_rust::testing::cases::{CaseActor, CaseForm, ResourceCase};
 use xitekit_laravel_rust::{ParentCheck, ParentOf, SignedMedia, Uploads};
 
 use super::{
-    Adapter, Records, actor, form, now, rule_errors, scope_conditions, scoped, visible_when,
+    Adapter, Records, actor, form, now, rule_errors, scope_conditions, scoped, sent_shape_error,
+    visible_when,
 };
 
 #[cfg(test)]
@@ -575,7 +576,9 @@ pub(super) async fn save(
     let values = save.values_for_rules(&built, stored);
     let mut errors = ValidationError::new();
     for field in built.fields.iter().filter(|field| field.is_written()) {
-        for (name, messages) in rule_errors(field, &values).errors {
+        let field_errors = sent_shape_error(field, save.values.get(&field.name))
+            .unwrap_or_else(|| rule_errors(field, &values));
+        for (name, messages) in field_errors.errors {
             for message in messages {
                 errors = errors.error(name.clone(), message);
             }
@@ -635,6 +638,42 @@ pub(super) async fn save(
     }
     let mut columns = Vec::new();
     for (name, value) in &written {
+        // A group child goes to column `<group>_<child>`, a repeater to its column as JSON
+        // text; the saved value holds template children only (D121 item 5).
+        match built.fields.iter().find(|field| field.name == *name) {
+            // Only the children the save writes, by template name: hidden and readonly ones
+            // keep their columns untouched.
+            Some(field) if field.field_type == FieldType::Group => {
+                let sent = value.as_object();
+                for child in field.children().iter().filter(|child| child.is_written()) {
+                    match sent.and_then(|sent| sent.get(&child.name)) {
+                        None => {}
+                        Some(Value::Null) => columns.push((format!("{name}_{}", child.name), None)),
+                        Some(Value::String(text)) => {
+                            columns.push((format!("{name}_{}", child.name), Some(text.clone())));
+                        }
+                        Some(_) => {
+                            let label = child.label.clone().unwrap_or_else(|| child.name.clone());
+                            errors = errors.error(
+                                format!("{name}.{}", child.name),
+                                format!("{label} is invalid."),
+                            );
+                        }
+                    }
+                }
+                continue;
+            }
+            Some(field) if field.field_type == FieldType::Repeater => {
+                if value.is_array() {
+                    columns.push((name.clone(), Some(value.to_string())));
+                } else if !errors.errors.contains_key(name) {
+                    let label = field.label.clone().unwrap_or_else(|| name.clone());
+                    errors = errors.error(name.clone(), format!("{label} is invalid."));
+                }
+                continue;
+            }
+            _ => {}
+        }
         let is_phone = built
             .fields
             .iter()
@@ -834,6 +873,35 @@ async fn form_readonly_6a6() {
 #[laravel::test]
 async fn fill_ignores_masked_6a6() {
     run_resource_case(&Adapter::Sound, case("fill-ignores-masked")).await;
+}
+
+#[laravel::test]
+async fn form_nested_scope_d142() {
+    run_resource_case(&Adapter::Sound, case("form-nested-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "editor: effects: orders row 1: lines")]
+async fn writing_readonly_children_fails_the_nested_case() {
+    run_resource_case(&Adapter::NoUpdate, case("form-nested-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: effects: orders row 1: address_note")]
+async fn writing_a_readonly_group_child_fails_the_nested_case() {
+    run_resource_case(&Adapter::NoUpdate, case("form-nested-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "admin: open-other-team: status 200")]
+async fn an_unscoped_nested_form_fails_the_case() {
+    run_resource_case(&Adapter::NoScope, case("form-nested-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: open: leak: the body leaks `GATE-7731`")]
+async fn sending_hidden_children_fails_the_nested_case() {
+    run_resource_case(&Adapter::NoSee, case("form-nested-scope")).await;
 }
 
 #[laravel::test]
