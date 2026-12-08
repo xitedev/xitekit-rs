@@ -871,6 +871,49 @@ async fn challenges_and_setups_expire() {
         .assert_status(409);
 }
 
+/// D155: a pending setup ends at the actor's next sign-in, in any session; a sign-in of
+/// another actor leaves it alone.
+#[laravel::test]
+async fn a_later_sign_in_ends_a_pending_setup_d155() {
+    let app = demo();
+    let enable = async |browser: &mut Browser| {
+        let setup = browser
+            .send(
+                json_client(app.post(format!("{SETTINGS}/enable"))).json(json!({
+                    "values": {"current_password": DEMO_PASSWORD}
+                })),
+            )
+            .await
+            .json();
+        TotpSecret::from_base32(setup["setup"]["secret"].as_str().unwrap()).unwrap()
+    };
+    let mut first = Browser::default();
+    log_in(&app, &mut first, VIEWER, false).await;
+    let secret = enable(&mut first).await;
+    log_in(&app, &mut Browser::default(), ADMIN, false).await;
+    log_in(&app, &mut Browser::default(), VIEWER, false).await;
+    first
+        .send(
+            json_client(app.post(format!("{SETTINGS}/confirm"))).json(json!({
+                "values": {"code": code(&secret, 0)}
+            })),
+        )
+        .await
+        .assert_status(409);
+
+    // A setup issued after that sign-in confirms, despite the other actor signing in.
+    let secret = enable(&mut first).await;
+    log_in(&app, &mut Browser::default(), ADMIN, false).await;
+    first
+        .send(
+            json_client(app.post(format!("{SETTINGS}/confirm"))).json(json!({
+                "values": {"code": code(&secret, 0)}
+            })),
+        )
+        .await
+        .assert_ok();
+}
+
 #[laravel::test]
 async fn five_wrong_confirms_discard_the_setup_and_confirms_share_the_actor_throttle() {
     let app = demo();

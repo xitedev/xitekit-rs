@@ -1,0 +1,17 @@
+{
+  "$v": 1,
+  "actors": [
+    "member"
+  ],
+  "clock": "2026-12-06T12:00:00Z",
+  "contract": [
+    "8.6"
+  ],
+  "description": "Two-factor setup with the server's own secret (D76 item 3, D91, D155). The member signs in without two-factor. confirm without a pending setup answers 409, also after an enable refused for a wrong current_password, which issued nothing. Five wrong codes end setup A, so a valid code of A answers 409. In a second login session five wrong codes of setup B lock the member, as failures count per actor, so a valid code of setup C answers 429. After the window, setup G ends with its login session and setup F with its lifetime: a valid code of either answers 409. Setup D survives a wrong code of the replaced setup C2, still inside its lifetime (422), and a refused enable; a valid code of D turns two-factor on with new recovery codes. A refused disable changes nothing: the next sign-in opens the challenge, where the time step the confirm used is not accepted again and a code of the replaced setup C2 is wrong; a code of D signs in and remembers the device, which then skips the challenge. disable turns two-factor off, so the next sign-in needs no challenge; after enabling again with setup E, the remembered device no longer skips the challenge, a code of the disabled setup D is wrong and a code of E signs in. The runner computes every code of a captured setup from its otpauthUri at the step time.",
+  "id": "access/two-factor-setup",
+  "kind": "scenario",
+  "session": "guest",
+  "since": "1.0.0",
+  "subject": "auth",
+  "title": "Two-factor setup with a server-generated secret: caps, throttle, session and lifetime, disable and re-enabling"
+}

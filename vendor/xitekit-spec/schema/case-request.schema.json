@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.16/schema/case-request.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.17/schema/case-request.schema.json",
   "title": "CaseRequest",
   "description": "`request.json` of a scenario case: HTTP steps run in order, in one session, for each actor. Bodies are client input and may be deliberately malformed or forged; they are not validated against the protocol schemas.",
   "type": "object",
@@ -121,7 +121,7 @@
         },
         "factor": {
           "title": "CaseFactor",
-          "description": "What the second-factor value of the step body is (`values.code`, or `values.recovery_code`), so `check:cases` can verify it against the actor's `twoFactor` and the step time: `totp` with `offset` is the RFC 6238 code (HMAC-SHA1, 6 digits, 30-second steps) of the step `floor(time / 30) + offset`; `recovery` is the actor's recovery code at `index`; `wrong` is a code that is none of these. Runners send the body as written and ignore this key.",
+          "description": "What the second-factor value of the step body is (`values.code`, or `values.recovery_code`), so `check:cases` can verify it against the actor's `twoFactor` and the step time: `totp` with `offset` is the RFC 6238 code (HMAC-SHA1, 6 digits, 30-second steps) of the step `floor(time / 30) + offset`; `recovery` is the actor's recovery code at `index`; `wrong` is a code that is none of these. Runners send the body as written and ignore this key, except a `totp` with `uri` (D155), whose `TOTP` marker they replace with the code of the captured secret.",
           "oneOf": [
             {
               "type": "object",
@@ -132,13 +132,17 @@
               "properties": {
                 "type": {
                   "const": "totp",
-                  "description": "`totp`: the body carries the RFC 6238 code of the actor at step `floor(time / 30) + offset`."
+                  "description": "`totp`: the body carries the RFC 6238 code of the actor at step `floor(time / 30) + offset`, or, with `uri`, the marker `TOTP` that the runner replaces with the code of a server-generated secret (D155)."
                 },
                 "offset": {
                   "type": "integer",
                   "minimum": -10,
                   "maximum": 10,
                   "description": "Offset in 30-second steps from the step time, -10 to 10."
+                },
+                "uri": {
+                  "description": "D155: the name of a value captured from `/setup/otpauthUri` of an earlier `enable` answer (D76 item 3), so the factor is the server-generated secret of that setup, not the actor's `twoFactor`. The step writes the code as the marker `TOTP`; the runner replaces that whole value with the RFC 6238 code of the captured URI's secret (its `algorithm` and `digits`, 30-second steps) at step `floor(time / 30) + offset`, and fails the step if the name was never captured, the URI's `secret` differs from `/setup/secret` of its answer or is not base32, or the URI names a `period` other than 30 or an unknown `algorithm`. `offset` is -1 to 1 with `uri`. `check:cases` models which setup the URI belongs to: the live pending one for `confirm` (its login session, `lifetimeSeconds`, cap), the confirmed one for the challenge (never at the confirm's time step); any other is a wrong code.",
+                  "$ref": "common.schema.json#/$defs/name"
                 }
               },
               "additionalProperties": false

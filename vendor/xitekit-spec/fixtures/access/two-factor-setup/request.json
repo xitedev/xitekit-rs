@@ -1,0 +1,653 @@
+{
+  "steps": [
+    {
+      "at": 0,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-4821",
+          "remember": false
+        }
+      },
+      "id": "login",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-signed-in",
+      "method": "GET",
+      "url": "/dashboard"
+    },
+    {
+      "body": {
+        "values": {
+          "code": "000000"
+        }
+      },
+      "factor": {
+        "type": "wrong"
+      },
+      "id": "confirm-before-enable",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/confirm"
+    },
+    {
+      "body": {
+        "values": {
+          "current_password": "Synthetic-Wrong-1111"
+        }
+      },
+      "id": "enable-wrong-password",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/enable"
+    },
+    {
+      "body": {
+        "values": {
+          "code": "000000"
+        }
+      },
+      "factor": {
+        "type": "wrong"
+      },
+      "id": "confirm-after-refused-enable",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/confirm"
+    },
+    {
+      "body": {
+        "values": {
+          "current_password": "Synthetic-Pass-4821"
+        }
+      },
+      "id": "enable-a",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/enable"
+    },
+    {
+      "body": {
+        "values": {
+          "code": "000000"
+        }
+      },
+      "factor": {
+        "type": "wrong"
+      },
+      "id": "confirm-a-wrong-1",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/confirm"
+    },
+    {
+      "body": {
+        "values": {
+          "code": "000000"
+        }
+      },
+      "factor": {
+        "type": "wrong"
+      },
+      "id": "confirm-a-wrong-2",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/confirm"
+    },
+    {
+      "body": {
+        "values": {
+          "code": "000000"
+        }
+      },
+      "factor": {
+        "type": "wrong"
+      },
+      "id": "confirm-a-wrong-3",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/confirm"
+    },
+    {
+      "body": {
+        "values": {
+          "code": "000000"
+        }
+      },
+      "factor": {
+        "type": "wrong"
+      },
+      "id": "confirm-a-wrong-4",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/confirm"
+    },
+    {
+      "body": {
+        "values": {
+          "code": "000000"
+        }
+      },
+      "factor": {
+        "type": "wrong"
+      },
+      "id": "confirm-a-wrong-5",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/confirm"
+    },
+    {
+      "body": {
+        "values": {
+          "code": "TOTP"
+        }
+      },
+      "factor": {
+        "offset": 0,
+        "type": "totp",
+        "uri": "uriA"
+      },
+      "id": "confirm-a-capped",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/confirm"
+    },
+    {
+      "at": 0,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-4821",
+          "remember": false
+        }
+      },
+      "id": "login-second-session",
+      "method": "POST",
+      "restart": true,
+      "url": "/_xk/auth/login"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-second-session",
+      "method": "GET",
+      "url": "/dashboard"
+    },
+    {
+      "body": {
+        "values": {
+          "current_password": "Synthetic-Pass-4821"
+        }
+      },
+      "id": "enable-b",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/enable"
+    },
+    {
+      "body": {
+        "values": {
+          "code": "000000"
+        }
+      },
+      "factor": {
+        "type": "wrong"
+      },
+      "id": "confirm-b-wrong-1",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/confirm"
+    },
+    {
+      "body": {
+        "values": {
+          "code": "000000"
+        }
+      },
+      "factor": {
+        "type": "wrong"
+      },
+      "id": "confirm-b-wrong-2",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/confirm"
+    },
+    {
+      "body": {
+        "values": {
+          "code": "000000"
+        }
+      },
+      "factor": {
+        "type": "wrong"
+      },
+      "id": "confirm-b-wrong-3",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/confirm"
+    },
+    {
+      "body": {
+        "values": {
+          "code": "000000"
+        }
+      },
+      "factor": {
+        "type": "wrong"
+      },
+      "id": "confirm-b-wrong-4",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/confirm"
+    },
+    {
+      "body": {
+        "values": {
+          "code": "000000"
+        }
+      },
+      "factor": {
+        "type": "wrong"
+      },
+      "id": "confirm-b-wrong-5",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/confirm"
+    },
+    {
+      "body": {
+        "values": {
+          "current_password": "Synthetic-Pass-4821"
+        }
+      },
+      "id": "enable-c",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/enable"
+    },
+    {
+      "body": {
+        "values": {
+          "code": "TOTP"
+        }
+      },
+      "factor": {
+        "offset": 0,
+        "type": "totp",
+        "uri": "uriC"
+      },
+      "id": "confirm-c-throttled",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/confirm"
+    },
+    {
+      "at": 930,
+      "body": {
+        "values": {
+          "current_password": "Synthetic-Pass-4821"
+        }
+      },
+      "id": "enable-g",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/enable"
+    },
+    {
+      "at": 930,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-4821",
+          "remember": false
+        }
+      },
+      "id": "login-third-session",
+      "method": "POST",
+      "restart": true,
+      "url": "/_xk/auth/login"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-third-session",
+      "method": "GET",
+      "url": "/dashboard"
+    },
+    {
+      "body": {
+        "values": {
+          "code": "TOTP"
+        }
+      },
+      "factor": {
+        "offset": 0,
+        "type": "totp",
+        "uri": "uriG"
+      },
+      "id": "confirm-other-session",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/confirm"
+    },
+    {
+      "body": {
+        "values": {
+          "current_password": "Synthetic-Pass-4821"
+        }
+      },
+      "id": "enable-f",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/enable"
+    },
+    {
+      "at": 1240,
+      "body": {
+        "values": {
+          "code": "TOTP"
+        }
+      },
+      "factor": {
+        "offset": 0,
+        "type": "totp",
+        "uri": "uriF"
+      },
+      "id": "confirm-expired",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/confirm"
+    },
+    {
+      "body": {
+        "values": {
+          "current_password": "Synthetic-Pass-4821"
+        }
+      },
+      "id": "enable-c2",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/enable"
+    },
+    {
+      "body": {
+        "values": {
+          "current_password": "Synthetic-Pass-4821"
+        }
+      },
+      "id": "enable-d",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/enable"
+    },
+    {
+      "body": {
+        "values": {
+          "code": "TOTP"
+        }
+      },
+      "factor": {
+        "offset": 0,
+        "type": "totp",
+        "uri": "uriC2"
+      },
+      "id": "confirm-other-setup",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/confirm"
+    },
+    {
+      "body": {
+        "values": {
+          "current_password": "Synthetic-Wrong-1111"
+        }
+      },
+      "id": "enable-wrong-password-again",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/enable"
+    },
+    {
+      "body": {
+        "values": {
+          "code": "TOTP"
+        }
+      },
+      "factor": {
+        "offset": 0,
+        "type": "totp",
+        "uri": "uriD"
+      },
+      "id": "confirm-d",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/confirm"
+    },
+    {
+      "body": {
+        "values": {
+          "current_password": "Synthetic-Wrong-1111"
+        }
+      },
+      "id": "disable-wrong-password",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/disable"
+    },
+    {
+      "at": 1250,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-4821",
+          "remember": false
+        }
+      },
+      "id": "login-after-setup",
+      "method": "POST",
+      "restart": true,
+      "url": "/_xk/auth/login"
+    },
+    {
+      "at": 1250,
+      "body": {
+        "values": {
+          "code": "TOTP",
+          "recovery_code": "",
+          "remember_device": false
+        }
+      },
+      "factor": {
+        "offset": 0,
+        "type": "totp",
+        "uri": "uriD"
+      },
+      "id": "challenge-replayed-step",
+      "method": "POST",
+      "url": "/_xk/auth/two-factor"
+    },
+    {
+      "at": 1300,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-4821",
+          "remember": false
+        }
+      },
+      "id": "login-remember-device",
+      "method": "POST",
+      "restart": true,
+      "url": "/_xk/auth/login"
+    },
+    {
+      "at": 1300,
+      "body": {
+        "values": {
+          "code": "TOTP",
+          "recovery_code": "",
+          "remember_device": true
+        }
+      },
+      "factor": {
+        "offset": 0,
+        "type": "totp",
+        "uri": "uriC2"
+      },
+      "id": "challenge-other-setup",
+      "method": "POST",
+      "url": "/_xk/auth/two-factor"
+    },
+    {
+      "at": 1300,
+      "body": {
+        "values": {
+          "code": "TOTP",
+          "recovery_code": "",
+          "remember_device": true
+        }
+      },
+      "factor": {
+        "offset": 0,
+        "type": "totp",
+        "uri": "uriD"
+      },
+      "id": "challenge-setup-secret",
+      "method": "POST",
+      "url": "/_xk/auth/two-factor"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-after-challenge",
+      "method": "GET",
+      "url": "/dashboard"
+    },
+    {
+      "at": 1330,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-4821",
+          "remember": false
+        }
+      },
+      "id": "login-device-skips",
+      "method": "POST",
+      "restart": true,
+      "url": "/_xk/auth/login"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-device-skips",
+      "method": "GET",
+      "url": "/dashboard"
+    },
+    {
+      "body": {
+        "values": {
+          "current_password": "Synthetic-Pass-4821"
+        }
+      },
+      "id": "disable",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/disable"
+    },
+    {
+      "at": 1360,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-4821",
+          "remember": false
+        }
+      },
+      "id": "login-after-disable",
+      "method": "POST",
+      "restart": true,
+      "url": "/_xk/auth/login"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-after-disable",
+      "method": "GET",
+      "url": "/dashboard"
+    },
+    {
+      "body": {
+        "values": {
+          "current_password": "Synthetic-Pass-4821"
+        }
+      },
+      "id": "enable-e",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/enable"
+    },
+    {
+      "body": {
+        "values": {
+          "code": "TOTP"
+        }
+      },
+      "factor": {
+        "offset": 0,
+        "type": "totp",
+        "uri": "uriE"
+      },
+      "id": "confirm-e",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/confirm"
+    },
+    {
+      "at": 1420,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-4821",
+          "remember": false
+        }
+      },
+      "id": "login-after-reenable",
+      "method": "POST",
+      "restart": true,
+      "url": "/_xk/auth/login"
+    },
+    {
+      "at": 1420,
+      "body": {
+        "values": {
+          "code": "TOTP",
+          "recovery_code": "",
+          "remember_device": false
+        }
+      },
+      "factor": {
+        "offset": 0,
+        "type": "totp",
+        "uri": "uriD"
+      },
+      "id": "challenge-disabled-secret",
+      "method": "POST",
+      "url": "/_xk/auth/two-factor"
+    },
+    {
+      "at": 1420,
+      "body": {
+        "values": {
+          "code": "TOTP",
+          "recovery_code": "",
+          "remember_device": false
+        }
+      },
+      "factor": {
+        "offset": 0,
+        "type": "totp",
+        "uri": "uriE"
+      },
+      "id": "challenge-reenabled",
+      "method": "POST",
+      "url": "/_xk/auth/two-factor"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-after-reenable",
+      "method": "GET",
+      "url": "/dashboard"
+    }
+  ],
+  "vars": {
+    "uriA": "otpauth://totp/Example%20App:none?secret=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&issuer=Example%20App",
+    "uriC": "otpauth://totp/Example%20App:none?secret=BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB&issuer=Example%20App",
+    "uriC2": "otpauth://totp/Example%20App:none?secret=CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC&issuer=Example%20App",
+    "uriD": "otpauth://totp/Example%20App:none?secret=DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD&issuer=Example%20App",
+    "uriE": "otpauth://totp/Example%20App:none?secret=EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE&issuer=Example%20App",
+    "uriF": "otpauth://totp/Example%20App:none?secret=FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF&issuer=Example%20App",
+    "uriG": "otpauth://totp/Example%20App:none?secret=GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG&issuer=Example%20App"
+  }
+}
