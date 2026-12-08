@@ -42,13 +42,74 @@
       "status": 400
     },
     {
+      "id": "child-options",
+      "status": 403
+    },
+    {
+      "id": "child-options-forged",
+      "status": 403
+    },
+    {
+      "id": "child-resolve",
+      "status": 403
+    },
+    {
+      "id": "child-resolve-forged",
+      "status": 403
+    },
+    {
+      "id": "child-validate",
+      "status": 403
+    },
+    {
+      "id": "child-validate-forged",
+      "status": 403
+    },
+    {
+      "id": "child-generate",
+      "status": 403
+    },
+    {
+      "id": "child-generate-forged",
+      "status": 403
+    },
+    {
+      "id": "child-upload",
+      "status": 403
+    },
+    {
+      "id": "child-upload-forged",
+      "status": 403
+    },
+    {
+      "id": "child-edit-load",
+      "status": 403
+    },
+    {
+      "id": "child-edit-no-key",
+      "status": 403
+    },
+    {
+      "id": "child-save-edit",
+      "status": 403
+    },
+    {
+      "id": "sibling-load",
+      "status": 403
+    },
+    {
+      "id": "sibling-handle",
+      "status": 403
+    },
+    {
       "bodyFile": "expected.peer.schema.json",
       "capture": {
         "peerHandle": "/fields/1/create/parent"
       },
       "id": "peer-open",
       "ignore": [
-        "/fields/1/create/parent"
+        "/fields/1/create/parent",
+        "/fields/1/edit/parent"
       ],
       "schema": "form.schema.json",
       "status": 200

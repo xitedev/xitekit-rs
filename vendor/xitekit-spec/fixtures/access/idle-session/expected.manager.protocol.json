@@ -18,6 +18,9 @@
       "body": {
         "value": 1
       },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
       "id": "stat",
       "schema": "dashboard.schema.json#/$defs/statWidgetResponse",
       "status": 200
@@ -41,6 +44,9 @@
           }
         ]
       },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
       "id": "chart",
       "schema": "dashboard.schema.json#/$defs/chartWidgetResponse",
       "status": 200
@@ -48,6 +54,9 @@
     {
       "body": {
         "value": 1
+      },
+      "headers": {
+        "Cache-Control": "no-store"
       },
       "id": "stat-refresh",
       "schema": "dashboard.schema.json#/$defs/statWidgetResponse",
@@ -71,6 +80,9 @@
             ]
           }
         ]
+      },
+      "headers": {
+        "Cache-Control": "no-store"
       },
       "id": "chart-refresh",
       "schema": "dashboard.schema.json#/$defs/chartWidgetResponse",
@@ -99,6 +111,9 @@
       "body": {
         "value": 1
       },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
       "id": "stat-live",
       "schema": "dashboard.schema.json#/$defs/statWidgetResponse",
       "status": 200
@@ -112,6 +127,9 @@
     {
       "body": {
         "value": 1
+      },
+      "headers": {
+        "Cache-Control": "no-store"
       },
       "id": "stat-after-visit",
       "schema": "dashboard.schema.json#/$defs/statWidgetResponse",
@@ -135,6 +153,9 @@
             ]
           }
         ]
+      },
+      "headers": {
+        "Cache-Control": "no-store"
       },
       "id": "chart-after-visit",
       "schema": "dashboard.schema.json#/$defs/chartWidgetResponse",

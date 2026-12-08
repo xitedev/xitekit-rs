@@ -144,7 +144,14 @@ pub(super) fn widget_table_at(case: &ResourceCase, widget: &Value, endpoint: &st
     let mut table = Table::new(id)
         .endpoint(endpoint)
         .title(input["title"].as_str().expect("table title"));
-    for column in input["columns"].as_array().expect("table columns") {
+    // The widget lists the table's plain columns, as the cases pin its answer.
+    let plain = |column: &&Value| column.get("see").is_none() && column.get("sensitive").is_none();
+    for column in input["columns"]
+        .as_array()
+        .expect("table columns")
+        .iter()
+        .filter(plain)
+    {
         let name = column["name"].as_str().expect("column name");
         if column["type"] == "drag_handle" {
             table = table.column(Column::drag_handle(name));
@@ -243,6 +250,9 @@ pub(super) async fn page(
     }
     for widget in input["widgets"].as_array().expect("widgets") {
         let id = widget["id"].as_str().expect("widget id");
+        if !columns_visible(case, actor, adapter, widget) {
+            continue;
+        }
         let mut built = match (widget["type"].as_str(), widget.get("url")) {
             (Some("stat"), None) => {
                 // An embedded figure is computed only for an actor who may see it.
@@ -293,6 +303,48 @@ pub(super) async fn page(
     Ok(xitekit_laravel_rust::render(Page::dashboard(dashboard)).into_response())
 }
 
+/// D78 item 8, D167: whether the actor may see, unmasked, every column the widget's figures
+/// read (its `groupBy`, `where` and summed columns).
+fn columns_visible(
+    case: &ResourceCase,
+    actor: &CaseActor,
+    adapter: Adapter,
+    widget: &Value,
+) -> bool {
+    if adapter == Adapter::WidgetsIgnoreColumns {
+        return true;
+    }
+    let value = &widget["value"];
+    let read = std::iter::once(&widget["groupBy"]["column"])
+        .chain(
+            value["where"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|condition| &condition["column"]),
+        )
+        .chain(std::iter::once(&value["column"]))
+        .filter_map(Value::as_str);
+    let columns = case.input["table"]["columns"].as_array();
+    read.into_iter().all(|name| {
+        let Some(column) = columns
+            .into_iter()
+            .flatten()
+            .find(|column| column["name"] == name)
+        else {
+            // Not a table column (the scope or key column a figure filters on): no `see` or
+            // mask to inherit.
+            return true;
+        };
+        can(actor, column["see"].as_str())
+            && column.get("sensitive").is_none_or(|sensitive| {
+                sensitive["unmask"]
+                    .as_str()
+                    .is_some_and(|unmask| can(actor, Some(unmask)))
+            })
+    })
+}
+
 /// `GET /_xk/dashboard/{dashboard}/widgets/{id}`: a lazy widget's figures. An unknown widget
 /// is `404`, a widget the actor may not see `403` (a URL on the wire is not a grant), then the
 /// figures inside the actor's scope.
@@ -313,13 +365,23 @@ pub(super) async fn widget(
     let Some(widget) = widget_spec(case, id).filter(|widget| widget.get("url").is_some()) else {
         return Err(xitekit_laravel_rust::not_found());
     };
-    if !can(actor, widget["see"].as_str()) && adapter != Adapter::NoSee {
+    if (!can(actor, widget["see"].as_str()) && adapter != Adapter::NoSee)
+        || !columns_visible(case, actor, adapter, widget)
+    {
         return Err(laravel::abort_with(403, "Forbidden"));
     }
     match widget["type"].as_str() {
         Some("stat") => {
             let figure = stat_value(case, actor, adapter, &widget["value"]).await?;
-            xitekit_laravel_rust::stat_answer(&figure, refresh(widget).unwrap_or_default())
+            let mut answer =
+                xitekit_laravel_rust::stat_answer(&figure, refresh(widget).unwrap_or_default())?;
+            if adapter == Adapter::FiguresCachedPrivately {
+                answer.headers_mut().insert(
+                    laravel::http::header::CACHE_CONTROL,
+                    laravel::http::HeaderValue::from_static("private, max-age=59"),
+                );
+            }
+            Ok(answer)
         }
         Some("chart") => {
             let group = &widget["groupBy"];
@@ -1012,4 +1074,20 @@ async fn an_idle_session_that_never_ends_fails_the_case_d161() {
 #[should_panic(expected = "admin: page-ended: status 200, expected 302")]
 async fn widget_loads_that_extend_the_session_fail_the_case_d161() {
     run_resource_case(&Adapter::WidgetsExtendIdle, case("idle-session")).await;
+}
+
+/// D167: a widget over a hidden or masked column must be absent and refused.
+#[laravel::test]
+#[should_panic(expected = "readonly: coded: status 200, expected 403")]
+async fn widgets_over_hidden_columns_fail_the_case_d167() {
+    run_resource_case(&Adapter::WidgetsIgnoreColumns, case("dashboard-widgets")).await;
+}
+
+/// D167: a refreshing figure cached privately below its refresh still fails: `no-store` only.
+#[laravel::test]
+#[should_panic(
+    expected = "admin: stat: header Cache-Control Some(\"private, max-age=59\"), expected \"no-store\""
+)]
+async fn refreshing_figures_cached_privately_fail_the_case_d167() {
+    run_resource_case(&Adapter::FiguresCachedPrivately, case("dashboard-widgets")).await;
 }

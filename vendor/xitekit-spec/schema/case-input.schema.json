@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.23/schema/case-input.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.24/schema/case-input.schema.json",
   "title": "CaseInput",
-  "description": "Language-neutral DSL `input.json` of a conformance case (§7): the resource, its row scope, and the table, form, dashboard, sign-in flow, notifications inbox and/or palette search as a backend would declare them, including server-only rules (abilities, masks, per-row policies) that never reach the client. Abilities are plain strings matched against `actor.json` abilities.",
+  "description": "Language-neutral DSL `input.json` of a conformance case (\u00a77): the resource, its row scope, and the table, form, dashboard, sign-in flow, notifications inbox and/or palette search as a backend would declare them, including server-only rules (abilities, masks, per-row policies) that never reach the client. Abilities are plain strings matched against `actor.json` abilities.",
   "type": "object",
   "required": [
     "$v",
@@ -13,23 +13,29 @@
       "description": "D139: the case DSL version, `1` for the whole 1.x line (`docs/case-dsl.md`).",
       "$ref": "common.schema.json#/$defs/schemaVersion"
     },
-    "resource": {
-      "$ref": "#/$defs/resource"
-    },
-    "scope": {
-      "$ref": "#/$defs/scope"
-    },
-    "table": {
-      "$ref": "#/$defs/table"
-    },
-    "form": {
-      "$ref": "#/$defs/form"
+    "auth": {
+      "$ref": "#/$defs/auth"
     },
     "dashboard": {
       "$ref": "#/$defs/dashboard"
     },
+    "detail": {
+      "$ref": "#/$defs/detail"
+    },
+    "engine": {
+      "$ref": "#/$defs/engine"
+    },
+    "form": {
+      "$ref": "#/$defs/form"
+    },
     "media": {
       "$ref": "#/$defs/media"
+    },
+    "notifications": {
+      "$ref": "#/$defs/notifications"
+    },
+    "palette": {
+      "$ref": "#/$defs/palette"
     },
     "realtime": {
       "description": "D132: the backend's broadcast auth endpoint (D82 item 1; Laravel `/broadcasting/auth`), outside `/_xk/`. A step `POST <auth>` with `{socket_id, channel_name}` subscribes to a private channel: `private-xk.run.{runId}` answers `200 {auth}` (`/auth` ignored) only to the actor and login session that started the run, else `403`. `notifications` names the notifications channel (D137).",
@@ -50,14 +56,32 @@
       },
       "additionalProperties": false
     },
-    "detail": {
-      "$ref": "#/$defs/detail"
+    "resource": {
+      "$ref": "#/$defs/resource"
     },
-    "auth": {
-      "$ref": "#/$defs/auth"
+    "scope": {
+      "$ref": "#/$defs/scope"
     },
-    "notifications": {
-      "$ref": "#/$defs/notifications"
+    "signOut": {
+      "description": "D162: the host's sign-out route, for cases outside subject `auth` (whose sign-in the test adapter does). A step `POST {endpoint}` sent as an Inertia visit signs the actor out; it answers `303` to `redirect` with `Clear-Site-Data` naming `\"cache\"`. Until the next `restart` only steps with the signed-out session's cookies (`jarFrom` naming the sign-out step), which are refused, and Inertia visits of `redirect` as a guest, which carry `clearHistory: true`, follow.",
+      "type": "object",
+      "required": [
+        "endpoint",
+        "redirect"
+      ],
+      "properties": {
+        "endpoint": {
+          "description": "Sign-out route, a same-origin path without query.",
+          "type": "string",
+          "pattern": "^/[^?#]*$"
+        },
+        "redirect": {
+          "description": "Where sign-out sends the visitor (the sign-in page), a same-origin path.",
+          "type": "string",
+          "pattern": "^/[^?#]*$"
+        }
+      },
+      "additionalProperties": false
     },
     "palette": {
       "$ref": "#/$defs/palette"
@@ -67,6 +91,9 @@
     },
     "idleSession": {
       "$ref": "#/$defs/idleSession"
+    },
+    "table": {
+      "$ref": "#/$defs/table"
     }
   },
   "additionalProperties": false,
@@ -451,7 +478,7 @@
     },
     "command": {
       "title": "CaseCommand",
-      "description": "Command with its server policy. `ability` is checked on every call; `rows` must hold for each affected row (per-row policy, §8.3.2); `effect` is the update applied to each allowed row.",
+      "description": "Command with its server policy. `ability` is checked on every call; `rows` must hold for each affected row (per-row policy, \u00a78.3.2); `effect` is the update applied to each allowed row.",
       "type": "object",
       "required": [
         "key",
@@ -594,7 +621,7 @@
           }
         },
         "reorder": {
-          "description": "Row reordering (`drag_handle`, moveUp, moveDown): the integer `column` that holds the order and the `ability` checked on every reorder call. Calls are authorized per model and scope (§8.3.2).",
+          "description": "Row reordering (`drag_handle`, moveUp, moveDown): the integer `column` that holds the order and the `ability` checked on every reorder call. Calls are authorized per model and scope (\u00a78.3.2).",
           "type": "object",
           "required": [
             "column",
@@ -644,7 +671,7 @@
     },
     "media": {
       "title": "CaseMedia",
-      "description": "D130 (`subject: \"media\"`): stored files of the case resource, served by `GET <url>` with `{id}` the media id, outside `/_xk/` (an `<img>` or a download link cannot send `X-Xitekit`). The seed `table` has the columns `id`, `<foreignKey>` (the record key), `name` (an ASCII file name without `\"` or `\\`), `mime` and `kind` (the synthetic file the test adapter stores, D126). A media is served only when its record is inside the actor's scope and the actor holds `see`; every other id, unknown ones included, is the same bare `404`. D134: with `signed` the case is a form case (`subject: \"form\"`): the form load lists the record's media in the `existing` of `field` (a `file` or `media_gallery` field) as `{id, name, mime, url}` in id order, with no value for that field (D69 item 7) and `Cache-Control: no-store`, and `url` is a signed URL of at most `ttlMinutes` minutes, bound to the media and the login session, that serves the file like the endpoint above plus `Referrer-Policy: no-referrer`; the test adapter issues it with the server's own signer as a local path outside `/_xk/` whose path names the media and whose query carries the grant.",
+      "description": "D130 (`subject: \"media\"`): stored files of the case resource, served by `GET <url>` with `{id}` the media id, outside `/_xk/` (an `<img>` or a download link cannot send `X-Xitekit`). The seed `table` has the columns `id`, `<foreignKey>` (the record key), `name` (an ASCII file name without `\"` or `\\`), `mime` and `kind` (the synthetic file the test adapter stores, D126). A media is served only when its record is inside the actor's scope and the actor holds `see`; every other id, unknown ones included, is the same bare `404`. D134: with `signed` the case is a form case (`subject: \"form\"`): the form load lists the record's media in the `existing` of `field` (a `file` or `media_gallery` field) as `{id, name, mime, url}` in id order, with no value for that field (D69 item 7) and `Cache-Control: no-store`, and `url` is a signed URL of at most `ttlMinutes` minutes, bound to the media and the login session, that serves the file like the endpoint above plus `Referrer-Policy: no-referrer`; the test adapter issues it with the server's own signer as a local path outside `/_xk/` whose path names the media and whose query carries the grant. D165: without `signed`, a `subject: \"table\"` case with a `media` column and a `subject: \"detail\"` case with a `media` block read the same rows: each media cell and block item is `{id, mime, name, url}` with `url` the endpoint above, only for actors holding `see` and the column's or block's own `see`.",
       "type": "object",
       "required": [
         "table",
@@ -803,7 +830,7 @@
           }
         },
         "child": {
-          "description": "D131: the `create` child form of an `async_select` field (D73). The parent form's load sends `create {form, mode, parent}` on this field exactly to actors who may write the field (`update`) and hold `ability`, with a fresh `parent` handle. The child form `form` lives at `endpoint`; its save creates a row in `table` with the `label` column from the sent value and answers `{model: {key, label}, status: \"created\"}`. Calls that carry `X-Xitekit-Parent` answer `400` without `X-Xitekit`, `403` without `ability`, then `404` (load) for every handle that cannot be resolved for that call, and `no-store` on every answer.",
+          "description": "D131: the `create` child form of an `async_select` field (D73). The parent form's load sends `create {form, mode, parent}` on this field exactly to actors who may write the field (`update`) and hold `ability`, with a fresh `parent` handle. The child form `form` lives at `endpoint`; its save creates a row in `table` with the `label` column from the sent value and answers `{model: {key, label}, status: \"created\"}`. Calls that carry `X-Xitekit-Parent` answer `400` without `X-Xitekit`, `403` without `ability`, then `404` (load) for every handle that cannot be resolved for that call, and `no-store` on every answer. D166: the child's options, resolve, validate, generate and upload calls carry the handle too: with a live handle they answer as for a standalone form (`no-store`), with a refused one the bare `404` with `no-store`.",
           "type": "object",
           "required": [
             "form",
@@ -828,6 +855,30 @@
             },
             "label": {
               "$ref": "common.schema.json#/$defs/name"
+            },
+            "options": {
+              "description": "D166: an `async_select` field of the child form; `GET {endpoint}/options/{options}` with a live handle answers `200` (`options.schema.json`, `no-store`).",
+              "$ref": "common.schema.json#/$defs/name"
+            },
+            "generate": {
+              "description": "D166: a field of the child form with a value generator (D81); `POST {endpoint}/generate/{generate}` with a live handle answers `200` (`form.schema.json#/$defs/generateResponse`, `no-store`).",
+              "$ref": "common.schema.json#/$defs/name"
+            },
+            "upload": {
+              "description": "D166: a `file` field of the child form taking PNG images; `POST {endpoint}/upload/{upload}` (multipart) with a live handle answers `201` (`upload.schema.json`, `no-store`).",
+              "$ref": "common.schema.json#/$defs/name"
+            },
+            "edit": {
+              "description": "D166: the field also has an `edit` ref to the same child form. A keyed parent load sends `edit {form, mode, parent}` beside `create` to the same actors, with its own handle; that handle loads the child with `key` (`200`), and is refused (the `404` of item 7, the `422` on a save) on a load without `key` and on the create save.",
+              "const": true
+            },
+            "sibling": {
+              "description": "D166: the endpoint of another child form of the same parent form, loaded with the same `ability`: without `X-Xitekit-Parent` it answers `200` (a standalone form), with any handle of this field a bare `404` with `no-store`.",
+              "$ref": "common.schema.json#/$defs/endpoint"
+            },
+            "nested": {
+              "description": "D166: the child form is the parent form itself (`form` and `endpoint` equal the parent's): a child load with a live handle of depth 1 or 2 carries the field's `create` ref with a fresh handle one level deeper, and at depth 3 none (D73 item 2).",
+              "const": true
             }
           },
           "additionalProperties": false
@@ -857,7 +908,7 @@
               "type": "boolean"
             },
             "filter": {
-              "description": "D150: dependency field name → the column of the case resource its value must equal. Names exactly the field's `dependsOn`; each dependency is a `text` or `select` field of the form, stored in the column of its own name.",
+              "description": "D150: dependency field name \u2192 the column of the case resource its value must equal. Names exactly the field's `dependsOn`; each dependency is a `text` or `select` field of the form, stored in the column of its own name.",
               "type": "object",
               "minProperties": 1,
               "propertyNames": {
@@ -1039,7 +1090,7 @@
     },
     "detail": {
       "title": "CaseDetail",
-      "description": "D77, D99 detail page of `resource` with an activity block (XIT-251 a), table widgets (D144), or both. The page `url` and `endpoint` hold `{key}`. Activity entries come from `activity.table` (columns `id`, `<foreignKey>`, `at`, `text`, `field`), newest first (`at`, then `id`, descending); an entry whose `field` names a `table` column the actor does not get or gets masked is absent (D77 item 6). The page answers the newest `pageSize` visible entries, with `url` and `cursor` only when older ones exist; a JSON `GET {activity.url}?cursor=` with the page's cursor answers the next `pageSize`; a cursor from another record or not issued answers `{items: [], cursor: null}`; a record outside the scope `404`; `400` without `X-Xitekit` first (D99); then a bare `403` to an actor without the page `ability`, before the record, and a bare `404` for a block the actor may not `see` or an unknown block, after the record check (D157).",
+      "description": "D77, D99 detail page of `resource` with an activity block (XIT-251 a), table widgets (D144), other blocks (D165), or several of them. The page `url` and `endpoint` hold `{key}`. Activity entries come from `activity.table` (columns `id`, `<foreignKey>`, `at`, `text`, `field`), newest first (`at`, then `id`, descending); an entry whose `field` names a `table` column the actor does not get or gets masked is absent (D77 item 6). The page answers the newest `pageSize` visible entries, with `url` and `cursor` only when older ones exist; a JSON `GET {activity.url}?cursor=` with the page's cursor answers the next `pageSize`; a cursor from another record or not issued answers `{items: [], cursor: null}`; a record outside the scope `404`; `400` without `X-Xitekit` first (D99); then a bare `403` to an actor without the page `ability`, before the record, and a bare `404` for a block the actor may not `see` or an unknown block, after the record check (D157).",
       "type": "object",
       "required": [
         "id",
@@ -1135,6 +1186,117 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 1440
+        },
+        "blocks": {
+          "description": "D165: further blocks of the page, in page order among themselves (activity blocks and widgets aside). `fields` lists `table` columns (`fields`, text columns without `format`): an item `{name, label: title, value}` per column the actor may see, `value` `{v: raw}` or, for a column masked for the actor, `{masked: true, v: <mask>}` (D113); the block is absent when no item is left. `media` lists the record's rows of `input.media` as `{id, mime, name, url}` (`url` the endpoint with the id) in id order, only to an actor holding `see` and `media.see`, and is absent when the record has none. `component` carries `{component, props}`, `props` mapping each prop to the raw value of its `table` column, a prop absent when the actor may not see the column or gets it masked. A block whose `see` the actor lacks is absent, and the page holds no block the case does not declare.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "type"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "common.schema.json#/$defs/identifier"
+              },
+              "type": {
+                "enum": [
+                  "fields",
+                  "media",
+                  "component"
+                ]
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1
+              },
+              "see": {
+                "$ref": "#/$defs/ability"
+              },
+              "fields": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 8,
+                "uniqueItems": true,
+                "items": {
+                  "$ref": "common.schema.json#/$defs/name"
+                }
+              },
+              "component": {
+                "type": "string",
+                "pattern": "^[A-Z][A-Za-z0-9]*$"
+              },
+              "props": {
+                "type": "object",
+                "minProperties": 1,
+                "maxProperties": 8,
+                "propertyNames": {
+                  "pattern": "^[a-z][A-Za-z0-9]*$"
+                },
+                "additionalProperties": {
+                  "$ref": "common.schema.json#/$defs/name"
+                }
+              }
+            },
+            "additionalProperties": false,
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "type": {
+                      "const": "fields"
+                    }
+                  }
+                },
+                "then": {
+                  "required": [
+                    "fields"
+                  ],
+                  "properties": {
+                    "component": false,
+                    "props": false
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "type": {
+                      "const": "media"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "fields": false,
+                    "component": false,
+                    "props": false
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "type": {
+                      "const": "component"
+                    }
+                  }
+                },
+                "then": {
+                  "required": [
+                    "component",
+                    "props"
+                  ],
+                  "properties": {
+                    "fields": false
+                  }
+                }
+              }
+            ]
+          }
         }
       },
       "additionalProperties": false
@@ -1735,7 +1897,7 @@
     },
     "notifications": {
       "title": "CaseNotifications",
-      "description": "D104: the notifications inbox of `GET /_xk/notifications` (§8.9) as a backend would declare it. Rows of `table` whose `owner` column equals the actor's `id` are the actor's notifications, newest first (`createdAt` descending, then `key` descending), all on page 1 (a case keeps 20 or fewer per actor). Each item is `{id: String(key), title, message (omitted when NULL), url, read: readAt IS NOT NULL, createdAt}`; `unreadCount` counts the actor's unread rows; `hasMore` is `false`. `POST /_xk/notifications/{id}/read` marks the actor's own row read (`204`) and answers `404` for any other id; `POST /_xk/notifications/read-all` marks only the actor's own rows (`204`). `badges`, when present, make every answer carry `menuBadges` (D75).",
+      "description": "D104: the notifications inbox of `GET /_xk/notifications` (\u00a78.9) as a backend would declare it. Rows of `table` whose `owner` column equals the actor's `id` are the actor's notifications, newest first (`createdAt` descending, then `key` descending), all on page 1 (a case keeps 20 or fewer per actor). Each item is `{id: String(key), title, message (omitted when NULL), url, read: readAt IS NOT NULL, createdAt}`; `unreadCount` counts the actor's unread rows; `hasMore` is `false`. `POST /_xk/notifications/{id}/read` marks the actor's own row read (`204`) and answers `404` for any other id; `POST /_xk/notifications/read-all` marks only the actor's own rows (`204`). `badges`, when present, make every answer carry `menuBadges` (D75).",
       "type": "object",
       "required": [
         "table",

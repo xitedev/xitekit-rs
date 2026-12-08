@@ -77,6 +77,10 @@ name = "model_options"
 required-features = ["model-options"]
 
 [[test]]
+name = "unique"
+required-features = ["model-options", "testing"]
+
+[[test]]
 name = "search_engine"
 required-features = ["search-engine", "model-options", "testing"]
 

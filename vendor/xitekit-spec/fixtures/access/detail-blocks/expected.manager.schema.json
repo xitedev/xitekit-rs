@@ -1,0 +1,76 @@
+{
+  "$v": 1,
+  "blocks": [
+    {
+      "id": "facts",
+      "items": [
+        {
+          "label": "Status",
+          "name": "status",
+          "value": {
+            "v": "draft"
+          }
+        },
+        {
+          "label": "Phone",
+          "name": "phone",
+          "value": {
+            "masked": true,
+            "v": "•••• •• 4567"
+          }
+        }
+      ],
+      "title": "Facts",
+      "type": "fields"
+    },
+    {
+      "id": "costs",
+      "items": [
+        {
+          "label": "Cost",
+          "name": "cost_amount",
+          "value": {
+            "v": "12.50"
+          }
+        }
+      ],
+      "title": "Costs",
+      "type": "fields"
+    },
+    {
+      "id": "files",
+      "items": [
+        {
+          "id": 1,
+          "mime": "image/png",
+          "name": "photo.png",
+          "url": "/media/1"
+        },
+        {
+          "id": 3,
+          "mime": "image/svg+xml",
+          "name": "logo.svg",
+          "url": "/media/3"
+        }
+      ],
+      "title": "Files",
+      "type": "media"
+    },
+    {
+      "component": "ItemCard",
+      "id": "card",
+      "props": {
+        "name": "Alpha Widget"
+      },
+      "title": "Card",
+      "type": "component"
+    }
+  ],
+  "endpoint": "/_xk/items/1",
+  "id": "admin.items.show",
+  "kind": "detail",
+  "model": {
+    "key": 1
+  },
+  "title": "Alpha Widget"
+}

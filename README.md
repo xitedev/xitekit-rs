@@ -8,8 +8,8 @@ crates.io release needs). Security reports: [`SECURITY.md`](SECURITY.md);
 contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md). Coding agents: [`AGENTS.md`](AGENTS.md) and
 [`docs/agents/building-apps.md`](docs/agents/building-apps.md).
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.8.0-alpha.23`, pinned in
-  [`spec.lock`](spec.lock) to commit `f52fc9c` on the spec's `main` (decisions D35–D161).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.8.0-alpha.24`, pinned in
+  [`spec.lock`](spec.lock) to commit `5789bc6` on the spec's `main` (decisions D35–D167).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -28,7 +28,7 @@ case.
 
 | xitekit-rs | Spec | Conforms to |
 |------------|------|-------------|
-| unreleased (`main`) | `0.8.0-alpha.23` | every required case of the pinned pre-release (all `since: "1.0.0"`) |
+| unreleased (`main`) | `0.8.0-alpha.24` | every required case of the pinned pre-release (all `since: "1.0.0"`), the frozen 1.0 set |
 
 The spec has no 1.x release yet (D118). From spec 1.0.0 this table lists each xitekit-rs
 version against the spec 1.x minor it conforms to: a version conforms to 1.N when the demo
@@ -1504,12 +1504,14 @@ without any setup:
   (columns, filters, fields, detail items); the opt-out is per entry, never global. A masked
   field's value is trusted to be the mask string, as a masked cell's is.
 - `render` sets Inertia's `encryptHistory` on every xitekit page; `render(page)
-  .encrypt_history(false)` opts one out. `signed_out("/login")` (after `auth.logout()`) and
-  `signed_in(&request, target)` (after `auth.login(..)` or an impersonation change) clear the
-  history and end in a full page load of a checked `LocalHref` (D74; an Inertia visit gets
-  `409` + `X-Inertia-Location`, other clients a redirect, `{"redirect"}` behind `PageForm`).
-  `signed_in` also ends the locked-state tokens, upload tokens and child-form handles of the
-  previous login session; `signed_out` sends `Clear-Site-Data: "cache"`.
+  .encrypt_history(false)` opts one out. `signed_out("/login")` (after `auth.logout()`)
+  clears the history and answers every visit `303` to a checked `LocalHref` (D162;
+  `{"redirect"}` behind `PageForm`); `signed_in(&request, target)` (after `auth.login(..)` or
+  an impersonation change) clears it and ends in a full page load (D74; an Inertia visit gets
+  `409` + `X-Inertia-Location`, other clients a redirect). `signed_in` also ends the locked-state tokens, upload tokens and child-form handles of the
+  previous login session; `signed_out` sends `Clear-Site-Data: "cache"`. The sign-in target
+  must be an Inertia route, the renderer drops its client caches and channel subscriptions,
+  and refusing the ended session's channels and signed URLs needs a server-side session store.
 - `SecurityHeaders` (a global middleware, first) sends a CSP with a per-request nonce (handed to
   `vite(..)` and `{{ csp_nonce() }}`; add `<meta property="csp-nonce" nonce="{{ csp_nonce() }}">`
   to the root view for Vite's later chunks), `Cache-Control: no-store, private`,

@@ -68,5 +68,9 @@
         "column": "team_id"
       }
     ]
+  },
+  "signOut": {
+    "endpoint": "/logout",
+    "redirect": "/login"
   }
 }

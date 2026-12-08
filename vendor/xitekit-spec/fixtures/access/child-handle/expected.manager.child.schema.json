@@ -10,6 +10,28 @@
       "name": "name",
       "required": true,
       "type": "text"
+    },
+    {
+      "label": "Region",
+      "name": "region",
+      "source": {
+        "options": "region"
+      },
+      "type": "async_select"
+    },
+    {
+      "generator": "slug",
+      "label": "Slug",
+      "name": "slug",
+      "type": "text"
+    },
+    {
+      "accept": [
+        "image/png"
+      ],
+      "label": "Logo",
+      "name": "logo",
+      "type": "file"
     }
   ],
   "id": "teams.create",
@@ -17,6 +39,8 @@
   "mode": "modal",
   "title": "Team",
   "values": {
-    "name": null
+    "name": null,
+    "region": null,
+    "slug": null
   }
 }

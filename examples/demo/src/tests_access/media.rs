@@ -104,7 +104,7 @@ pub(super) async fn show(
         row.try_get("mime")?,
         row.try_get("kind")?,
     );
-    // D143: a `GET` goes to the storage's temporary URL of this very file; `HEAD` streams.
+    // D143, D164: a `GET` or `HEAD` goes to the storage's temporary URL of this very file.
     if let (Some(redirect), Some(verified)) = (redirect, &verified) {
         let seconds = redirect["maxSeconds"]
             .as_u64()
@@ -354,6 +354,13 @@ async fn a_cacheable_redirect_fails_the_case() {
 #[should_panic(expected = "manager: signed-values: status 302, expected 404")]
 async fn a_redirected_refusal_fails_the_case() {
     run_resource_case(&Adapter::RedirectRefusals, case("signed-media-redirect")).await;
+}
+
+/// D164 item 4: the field's `see` alone (the `stripped` profile) must give no field and no URL.
+#[laravel::test]
+#[should_panic(expected = "open-stripped: body")]
+async fn signed_urls_on_the_field_see_alone_fail_the_case_d164() {
+    run_resource_case(&Adapter::MediaSeeAlone, case("signed-media")).await;
 }
 
 #[laravel::test]

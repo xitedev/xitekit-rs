@@ -18,6 +18,14 @@
       "url": "/items"
     },
     {
+      "headers": {
+        "Accept": "text/html"
+      },
+      "id": "document-again",
+      "method": "GET",
+      "url": "/items"
+    },
+    {
       "body": {
         "op": "all"
       },
@@ -33,6 +41,27 @@
         "Accept": "application/json"
       },
       "id": "json-no-header",
+      "method": "POST",
+      "url": "/_xk/table/items/selection"
+    },
+    {
+      "body": {
+        "op": "all"
+      },
+      "id": "json-unknown",
+      "method": "POST",
+      "url": "/_xk/table/unknown/selection"
+    },
+    {
+      "body": {
+        "op": "all"
+      },
+      "headers": {
+        "Accept": "application/json",
+        "Origin": "https://evil.example",
+        "X-Xitekit": "1"
+      },
+      "id": "json-foreign-origin",
       "method": "POST",
       "url": "/_xk/table/items/selection"
     },
@@ -65,6 +94,32 @@
       "id": "preflight-null-origin",
       "method": "OPTIONS",
       "url": "/_xk/table/items/selection"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "sign-out",
+      "method": "POST",
+      "url": "/logout"
+    },
+    {
+      "body": {
+        "op": "all"
+      },
+      "id": "json-signed-out",
+      "jarFrom": "sign-out",
+      "method": "POST",
+      "url": "/_xk/table/items/selection"
+    },
+    {
+      "headers": {
+        "Origin": "https://evil.example",
+        "X-Inertia": "true"
+      },
+      "id": "login-page",
+      "method": "GET",
+      "url": "/login"
     }
   ]
 }

@@ -2,6 +2,32 @@
 
 ## [Unreleased]
 
+### The frozen 1.0 set of access cases (XIT-312)
+
+- Spec repinned to `0.8.0-alpha.24` (D162–D167: `signOut`, `HEAD` media steps, `anonymous`
+  media steps, `detail.blocks`, media cells, grown child forms; the required cases
+  `access/detail-blocks`, `access/media-cells` and `access/child-depth`).
+- Adapter: **behaviour change**: `signed_out` answers every visit `303` to the sign-in page
+  (D162) instead of the `409` full load; the page after it still clears the history. The
+  target must be an Inertia route. `Clear-Site-Data: "cache"` covers HTTP caches only: the
+  renderer drops its own client caches and channel subscriptions, and the D162 refusals of
+  the ended session's channels and signed URLs need a server-side session store.
+- Adapter: **behaviour change**: `chart_answer`, `stat_answer`, `list_answer` and
+  `progress_answer` answer exactly `Cache-Control: no-store` (D167); `refresh` no longer sets
+  a private `max-age`.
+- Adapter: `DocumentHead` marks every redirect and error that is not a page `noindex,
+  nofollow` (D163) unless the app set `X-Robots-Tag` itself; `MediaRedirect::answer` redirects `HEAD` as `GET` (D164);
+  `resolve_parent_call` accepts a field's `create` or `edit` handle on a child form's
+  options, resolve, validate, generate and upload calls (D166); the handle authorizes the
+  parent side only, so a keyed call still reaches the child record through its own scope.
+- Adapter: `ScopedUnique` now needs the `model-options` feature (it reads the database), and
+  the crate builds again without features.
+- Testing: the runner sends `HEAD` steps, `jarFrom` steps after a sign-out (refused, never
+  `2xx`), `anonymous` media endpoint steps and `statusIn` on a foreign-origin `POST`, fails a
+  CSP nonce two answers share, and follows the amended D160 item 3 (containment from four
+  characters; the divergence note is gone).
+- Demo: passes the frozen set, with controls for each new rule.
+
 ### Cursor and idle-session lifetimes in the access cases (XIT-313)
 
 - Spec repinned to `0.8.0-alpha.23` (D161: `detail.cursorMinutes`, `palette.cursorMinutes`,

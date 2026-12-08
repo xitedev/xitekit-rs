@@ -207,6 +207,169 @@ fn paging(
     )))
 }
 
+/// How the actor gets a column of the case table (D165): hidden (`None`), masked with the
+/// column's mask, or plain.
+enum Shown {
+    Plain,
+    Masked(xitekit_core::Mask),
+}
+
+fn shown(case: &ResourceCase, actor: &CaseActor, adapter: Adapter, name: &str) -> Option<Shown> {
+    let column = case.input["table"]["columns"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|column| column["name"] == name)?;
+    if adapter == Adapter::BlocksUnfiltered {
+        return Some(Shown::Plain);
+    }
+    if !column["see"].as_str().is_none_or(|see| can(actor, see)) {
+        return None;
+    }
+    match column.get("sensitive") {
+        Some(sensitive)
+            if !sensitive["unmask"]
+                .as_str()
+                .is_some_and(|unmask| can(actor, unmask)) =>
+        {
+            Some(Shown::Masked(
+                serde_json::from_value(sensitive["mask"].clone()).expect("a mask"),
+            ))
+        }
+        _ => Some(Shown::Plain),
+    }
+}
+
+/// D165: the `fields`, `media` and `component` blocks of `detail.blocks`, from the values the
+/// actor may see: a fields block lists its visible columns (masked ones masked) and is absent
+/// when none is left; a media block lists the record's own files to an actor holding
+/// `media.see` and is absent when there are none; a component block's props leave out hidden
+/// and masked columns. A block whose `see` the actor lacks is absent.
+async fn declared_blocks(
+    case: &ResourceCase,
+    actor: &CaseActor,
+    adapter: Adapter,
+    id: i64,
+) -> laravel::Result<Vec<xitekit_core::DetailBlock>> {
+    let declared = spec(case)["blocks"].as_array().cloned().unwrap_or_default();
+    if declared.is_empty() {
+        return Ok(Vec::new());
+    }
+    let rows = laravel::db::table(case.resource.table.as_str())
+        .filter(col(case.resource.key.as_str()).eq(id))
+        .into_query()
+        .select()
+        .await?;
+    let row = rows.first().ok_or_else(xitekit_laravel_rust::not_found)?;
+    let stored = |name: &str| -> Value {
+        row.try_get::<Option<String>>(name)
+            .ok()
+            .flatten()
+            .map_or(Value::Null, Value::String)
+    };
+    let label = |name: &str| -> String {
+        case.input["table"]["columns"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|column| column["name"] == name)
+            .and_then(|column| column["title"].as_str())
+            .unwrap_or(name)
+            .to_owned()
+    };
+    let mut blocks = Vec::new();
+    for block in &declared {
+        if !sees(actor, adapter, block) {
+            continue;
+        }
+        let block_id = block["id"].as_str().expect("block id");
+        let title = block["title"].as_str().expect("block title");
+        match block["type"].as_str() {
+            Some("fields") => {
+                let mut built = xitekit_core::FieldsBlock::new(block_id).title(title);
+                let mut any = false;
+                for name in block["fields"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                {
+                    let Some(how) = shown(case, actor, adapter, name) else {
+                        continue;
+                    };
+                    let value = stored(name);
+                    let cell = match how {
+                        Shown::Masked(mask) if !value.is_null() => {
+                            xitekit_core::Cell::masked(mask.apply(&value).unwrap_or_default())
+                        }
+                        _ if value.is_null() => xitekit_core::Cell::null(),
+                        _ => xitekit_core::Cell::new(value.as_str().unwrap_or_default().to_owned()),
+                    };
+                    built = built.item(xitekit_core::DetailItem::new(name, label(name), cell));
+                    any = true;
+                }
+                if any {
+                    blocks.push(built.into());
+                }
+            }
+            Some("media") => {
+                let media = &case.input["media"];
+                let may = adapter == Adapter::BlocksUnfiltered
+                    || media["see"].as_str().is_none_or(|see| can(actor, see));
+                if !may {
+                    continue;
+                }
+                let files = laravel::db::table(media["table"].as_str().expect("media table"))
+                    .filter(col(media["foreignKey"].as_str().expect("media foreign key")).eq(id))
+                    .order_by(col("id"))
+                    .into_query()
+                    .select()
+                    .await?;
+                let url = media["url"].as_str().expect("media url");
+                let mut items = Vec::new();
+                for file in &files {
+                    let file_id: i64 = file.try_get("id")?;
+                    let mut item = xitekit_core::Media::new(
+                        file_id,
+                        url.replace("{id}", &file_id.to_string()),
+                    );
+                    item.name = Some(file.try_get("name")?);
+                    item.mime = Some(file.try_get("mime")?);
+                    items.push(item);
+                }
+                if !items.is_empty() {
+                    blocks.push(
+                        xitekit_core::MediaBlock::new(block_id)
+                            .title(title)
+                            .items(items)
+                            .into(),
+                    );
+                }
+            }
+            Some("component") => {
+                let mut props = serde_json::Map::new();
+                for (prop, column) in block["props"].as_object().into_iter().flatten() {
+                    let column = column.as_str().expect("a prop column");
+                    if matches!(shown(case, actor, adapter, column), Some(Shown::Plain)) {
+                        props.insert(prop.clone(), stored(column));
+                    }
+                }
+                blocks.push(
+                    xitekit_core::ComponentBlock::new(
+                        block_id,
+                        block["component"].as_str().expect("component"),
+                    )
+                    .title(title)
+                    .props(props)
+                    .into(),
+                );
+            }
+            other => panic!("the adapter does not build `{other:?}` detail blocks"),
+        }
+    }
+    Ok(blocks)
+}
+
 /// `GET {detail.url}`: the record's detail page with the newest readable entries of each block
 /// the actor may see, and a cursor. A bare `403` without the page ability (before the record),
 /// a bare `404` outside the scope.
@@ -234,6 +397,9 @@ pub(super) async fn page(
         url(&input["endpoint"], record.id),
         record.id,
     );
+    for block in declared_blocks(case, actor, adapter, record.id).await? {
+        detail = detail.block(block);
+    }
     // `detail.activity` is optional (D144).
     let readable = readable(case, actor, adapter);
     for block in blocks(case)
@@ -555,4 +721,16 @@ async fn records_out_of_reach_answer_like_unknown_ones() {
 #[should_panic(expected = "admin: expired-more: body")]
 async fn an_activity_cursor_that_never_expires_fails_the_case_d161() {
     run_resource_case(&Adapter::CursorNoExpiry, case("detail-activity")).await;
+}
+
+#[laravel::test]
+async fn detail_blocks_d165() {
+    run_resource_case(&Adapter::Sound, case("detail-blocks")).await;
+}
+
+/// D165: blocks built from every column, hidden and masked ones raw, fail the case.
+#[laravel::test]
+#[should_panic(expected = "manager: page: body")]
+async fn unfiltered_detail_blocks_fail_the_case_d165() {
+    run_resource_case(&Adapter::BlocksUnfiltered, case("detail-blocks")).await;
 }

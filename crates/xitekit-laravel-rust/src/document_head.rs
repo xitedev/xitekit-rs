@@ -38,7 +38,8 @@ pub const NOINDEX: &str = "noindex, nofollow";
 /// script is added, so the CSP holds. The kind of a page is its effective layout kind: an
 /// `auth.*` preset is `auth`, a `profile.*` preset `app`, a page without a layout `guest`.
 ///
-/// `X-Robots-Tag: noindex, nofollow` goes on every answer under `/_xk/`, every `app` and `auth`
+/// `X-Robots-Tag: noindex, nofollow` goes on every answer under `/_xk/`, every redirect and
+/// error that is not a page and carries none (D163), every `app` and `auth`
 /// page (first visit or Inertia visit, a partial reload without `xk` included) and every
 /// `guest` page whose head says `robots: noindex`. A `guest` page without `head` or without
 /// `robots` keeps whatever the app sent. An Inertia answer whose page object cannot be read (a
@@ -103,7 +104,16 @@ impl Middleware for DocumentHead {
             .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'));
         let mut response = next.run(request).await;
         // A page answer this middleware cannot read (compressed) is never indexed.
-        if page_body(response.headers()).is_none() && inertia_body(response.headers()).is_some() {
+        let page = page_body(response.headers()).is_some();
+        if !page && inertia_body(response.headers()).is_some() {
+            noindex(&mut response);
+        }
+        // D163: a redirect or an error is never an indexed document, whatever its route. An app
+        // that wants another value sets the header itself.
+        if !page
+            && !response.status().is_success()
+            && !response.headers().contains_key("x-robots-tag")
+        {
             noindex(&mut response);
         }
         if let Some(body) = page_body(response.headers()) {

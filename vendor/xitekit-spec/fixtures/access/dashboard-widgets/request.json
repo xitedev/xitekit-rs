@@ -97,6 +97,40 @@
         "Accept": "application/json",
         "X-Xitekit": "1"
       },
+      "id": "coded",
+      "method": "GET",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/coded-items"
+    },
+    {
+      "headers": {
+        "Accept": "application/json"
+      },
+      "id": "coded-no-header",
+      "method": "GET",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/coded-items"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "currency",
+      "method": "GET",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/items-by-currency"
+    },
+    {
+      "headers": {
+        "Accept": "application/json"
+      },
+      "id": "currency-no-header",
+      "method": "GET",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/items-by-currency"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
       "id": "invite-form",
       "method": "GET",
       "url": "/_xk/form/admin.invitations.form/10"
@@ -185,6 +219,24 @@
       "url": "/_xk/dashboard/admin.dashboard/widgets/open-items"
     },
     {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "coded-moved",
+      "method": "GET",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/coded-items"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "currency-moved",
+      "method": "GET",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/items-by-currency"
+    },
+    {
       "becomes": "blind",
       "headers": {
         "Accept": "application/json",
@@ -202,6 +254,24 @@
       "id": "stat-blind",
       "method": "GET",
       "url": "/_xk/dashboard/admin.dashboard/widgets/open-items"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "coded-blind",
+      "method": "GET",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/coded-items"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "currency-blind",
+      "method": "GET",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/items-by-currency"
     }
   ]
 }

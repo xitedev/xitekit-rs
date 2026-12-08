@@ -152,6 +152,15 @@ fn build(
             (Some("relation"), _) => Column::relation(name),
             (Some("actions"), _) => Column::actions(name),
             (Some("drag_handle"), _) => Column::drag_handle(name),
+            // D165 item 2: only with `media.see` too; the column's own `see` gates it below.
+            (Some("media"), _) => {
+                if !media_see(case, actor, adapter) {
+                    continue;
+                }
+                let mut column = Column::media(name, xitekit_core::MediaDisplay::Gallery);
+                column.display = None;
+                column
+            }
             (other, _) => panic!("the adapter does not build `{other:?}` columns yet"),
         };
         if let Some(title) = column["title"].as_str() {
@@ -1036,6 +1045,40 @@ async fn single_cell(
     Ok(Some(cell))
 }
 
+/// D165 item 2: whether the actor holds the case's `media.see`.
+fn media_see(case: &ResourceCase, actor: &CaseActor, adapter: Adapter) -> bool {
+    adapter == Adapter::BlocksUnfiltered
+        || case.input["media"]["see"]
+            .as_str()
+            .is_none_or(|see| actor.abilities.iter().any(|held| held == see))
+}
+
+/// D165 item 2: the row's own media in id order at the checked endpoint; none is no cell.
+async fn media_cell(case: &ResourceCase, key: i64) -> laravel::Result<Option<Cell>> {
+    let media = &case.input["media"];
+    let files = db::table(media["table"].as_str().expect("media table"))
+        .filter(col(media["foreignKey"].as_str().expect("media foreign key")).eq(key))
+        .order_by(col("id"))
+        .into_query()
+        .select()
+        .await?;
+    let url = media["url"].as_str().expect("media url");
+    let mut items = Vec::new();
+    for file in &files {
+        let id: i64 = file.try_get("id")?;
+        let mut item = xitekit_core::Media::new(id, url.replace("{id}", &id.to_string()));
+        item.name = Some(file.try_get("name")?);
+        item.mime = Some(file.try_get("mime")?);
+        items.push(item);
+    }
+    if items.is_empty() {
+        return Ok(None);
+    }
+    let mut cell = Cell::default();
+    cell.media = Some(items);
+    Ok(Some(cell))
+}
+
 async fn cells(
     case: &ResourceCase,
     table: &Table,
@@ -1048,6 +1091,12 @@ async fn cells(
     for column in spec(case)["columns"].as_array().expect("table columns") {
         let name = column["name"].as_str().expect("column name");
         if !sent(table, name) || column["type"] == "actions" {
+            continue;
+        }
+        if column["type"] == "media" {
+            if let Some(cell) = media_cell(case, key).await? {
+                built = built.cell(name, cell);
+            }
             continue;
         }
         let stored = row.get(source(column)).cloned().unwrap_or(Value::Null);
@@ -2042,4 +2091,16 @@ async fn a_bare_refusal_fails_the_case() {
 #[should_panic(expected = "page: header X-Robots-Tag None")]
 async fn pages_without_robots_rules_fail_the_case() {
     run_resource_case(&Adapter::NoDocumentHead, case("security-headers")).await;
+}
+
+#[laravel::test]
+async fn media_cells_d165() {
+    run_resource_case(&Adapter::Sound, case("media-cells")).await;
+}
+
+/// D165 item 2: a media column for an actor with the column's `see` alone fails the case.
+#[laravel::test]
+#[should_panic(expected = "viewer: page /items: leak")]
+async fn media_cells_without_both_abilities_fail_the_case_d165() {
+    run_resource_case(&Adapter::BlocksUnfiltered, case("media-cells")).await;
 }

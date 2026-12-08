@@ -5,7 +5,9 @@
       "items.view_any",
       "items.update",
       "dashboard.revenue.view",
-      "members.invite"
+      "members.invite",
+      "items.internal.view",
+      "items.cost.unmask"
     ],
     "attributes": {
       "team_id": 10
@@ -37,7 +39,9 @@
     "abilities": [
       "items.view",
       "items.update",
-      "members.invite"
+      "members.invite",
+      "items.internal.view",
+      "items.cost.unmask"
     ],
     "attributes": {
       "team_id": 10
@@ -53,7 +57,9 @@
   "moved": {
     "abilities": [
       "items.view",
-      "items.update"
+      "items.update",
+      "items.internal.view",
+      "items.cost.unmask"
     ],
     "attributes": {
       "team_id": 20

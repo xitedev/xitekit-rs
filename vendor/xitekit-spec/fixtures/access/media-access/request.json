@@ -47,6 +47,48 @@
       "id": "media-unknown",
       "method": "GET",
       "url": "/media/999"
+    },
+    {
+      "headers": {
+        "Accept": "*/*"
+      },
+      "id": "head-png",
+      "method": "HEAD",
+      "url": "/media/1"
+    },
+    {
+      "headers": {
+        "Accept": "*/*"
+      },
+      "id": "head-other-team",
+      "method": "HEAD",
+      "url": "/media/2"
+    },
+    {
+      "headers": {
+        "Accept": "*/*"
+      },
+      "id": "head-unknown",
+      "method": "HEAD",
+      "url": "/media/999"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=0-3"
+      },
+      "id": "range-unknown",
+      "method": "GET",
+      "url": "/media/999"
+    },
+    {
+      "anonymous": true,
+      "headers": {
+        "Accept": "*/*"
+      },
+      "id": "anonymous-png",
+      "method": "GET",
+      "url": "/media/1"
     }
   ]
 }

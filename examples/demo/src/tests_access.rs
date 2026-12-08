@@ -273,8 +273,21 @@ enum Adapter {
     ChildRefForAll,
     /// A child call reads the handle before checking the child form's ability.
     ChildHandleFirst,
+    /// The parent offers one handle for both of a field's refs (D166 item 2).
+    ChildSharedHandle,
+    /// A sibling child form accepts the handle of another child form (D166 item 3).
+    SiblingTakesHandle,
+
     /// Media are served without checking the ability.
     MediaNoSee,
+    /// Widgets ignore the columns their figures read (D167).
+    WidgetsIgnoreColumns,
+    /// Detail blocks and media cells ignore `see`, masks and `media.see` (D165).
+    BlocksUnfiltered,
+    /// Refreshing stats are cached privately below their refresh (D110 before D167).
+    FiguresCachedPrivately,
+    /// The signed media field goes out with signed URLs on its own `see`, without `media.see`.
+    MediaSeeAlone,
     /// An unknown media id gets the framework's error answer, unlike a refused one.
     MediaJsonRefusal,
     /// Invalid filter values get no errors: no `table_query_errors` renderer and no
@@ -422,6 +435,10 @@ fn form(case: &CaseForm, actor: &CaseActor, adapter: Adapter) -> Form {
             let mut child_ref =
                 xitekit_core::FormRef::new(child["form"].as_str().expect("child form").to_owned());
             child_ref.mode = Some(xitekit_core::FormRefMode::Modal);
+            // D166 item 2: the `edit` ref goes to the same actors, with a handle of its own.
+            if child["edit"] == true {
+                built = built.edit(child_ref.clone());
+            }
             built = built.create(child_ref);
         }
         if let Some(sensitive) = field.rest.get("sensitive")
@@ -511,7 +528,10 @@ fn scope_conditions(
     actor: &CaseActor,
     adapter: Adapter,
 ) -> Vec<(String, Value)> {
-    conditions(case.scope.as_ref().expect("a scoped case"), actor, adapter)
+    // A case without `scope` (a form over its whole table) has no conditions.
+    case.scope
+        .as_ref()
+        .map_or_else(Vec::new, |scope| conditions(scope, actor, adapter))
 }
 
 /// `scope`'s conditions for `actor`: none when the actor bypasses it.
@@ -1830,6 +1850,28 @@ impl ResourceCaseBackend for Adapter {
                     });
                 }
                 routing.web(move |route| {
+                    // D162: the host's sign-out route and the sign-in page it sends to.
+                    if let Some(sign_out) = case.input.get("signOut") {
+                        let endpoint: &'static str = sign_out["endpoint"]
+                            .as_str()
+                            .expect("signOut.endpoint")
+                            .to_owned()
+                            .leak();
+                        let redirect: &'static str = sign_out["redirect"]
+                            .as_str()
+                            .expect("signOut.redirect")
+                            .to_owned()
+                            .leak();
+                        route.post(endpoint, move |request: Request| async move {
+                            request.session()?.invalidate()?;
+                            xitekit_laravel_rust::signed_out(redirect)
+                        });
+                        route.get(redirect, || async {
+                            xitekit_laravel_rust::render(xitekit_core::Page::form(
+                                xitekit_core::auth::login(),
+                            ))
+                        });
+                    }
                     let signing_in = Arc::clone(&case);
                     route.post(
                         SIGN_IN,
@@ -2211,13 +2253,68 @@ impl ResourceCaseBackend for Adapter {
                                     continue;
                                 };
                                 let endpoint: &'static str = endpoint.to_owned().leak();
-                                let loading = Arc::clone(&case);
-                                route.get(endpoint, move |request: Request| {
-                                    let case = Arc::clone(&loading);
-                                    async move {
-                                        form::child_load(adapter, &case, request, endpoint).await
-                                    }
-                                });
+                                // A form that nests itself serves its child at its own endpoint.
+                                if endpoint != form.endpoint {
+                                    let loading = Arc::clone(&case);
+                                    route.get(endpoint, move |request: Request| {
+                                        let case = Arc::clone(&loading);
+                                        async move {
+                                            form::child_load(adapter, &case, &request, endpoint)
+                                                .await
+                                        }
+                                    });
+                                    // D166 item 1: the child's other calls (a form that
+                                    // nests itself serves them as the parent).
+                                let calling = Arc::clone(&case);
+                                route.get(
+                                    format!("{endpoint}/options/{{name}}").leak(),
+                                    move |Params(name): Params<String>, request: Request| {
+                                        let case = Arc::clone(&calling);
+                                        async move {
+                                            form::child_call(adapter, &case, request, endpoint, "options", &name).await
+                                        }
+                                    },
+                                );
+                                for call in ["resolve", "validate"] {
+                                    let calling = Arc::clone(&case);
+                                    route.post(
+                                        format!("{endpoint}/{call}").leak(),
+                                        move |request: Request| {
+                                            let case = Arc::clone(&calling);
+                                            async move {
+                                                form::child_call(adapter, &case, request, endpoint, call, "").await
+                                            }
+                                        },
+                                    );
+                                }
+                                for call in ["generate", "upload"] {
+                                    let calling = Arc::clone(&case);
+                                    route.post(
+                                        format!("{endpoint}/{call}/{{name}}").leak(),
+                                        move |Params(name): Params<String>, request: Request| {
+                                            let case = Arc::clone(&calling);
+                                            async move {
+                                                form::child_call(adapter, &case, request, endpoint, call, &name).await
+                                            }
+                                        },
+                                    );
+                                }
+                                }
+                                // D166 item 3: another child form of the same parent.
+                                let sibling = field
+                                    .rest
+                                    .get("child")
+                                    .and_then(|child| child["sibling"].as_str());
+                                if let Some(sibling) = sibling {
+                                    let sibling: &'static str = sibling.to_owned().leak();
+                                    let loading = Arc::clone(&case);
+                                    route.get(sibling, move |request: Request| {
+                                        let case = Arc::clone(&loading);
+                                        async move {
+                                            form::sibling_load(adapter, &case, &request, sibling).await
+                                        }
+                                    });
+                                }
                                 let saving = Arc::clone(&case);
                                 route.post(endpoint, move |request: Request| {
                                     let case = Arc::clone(&saving);

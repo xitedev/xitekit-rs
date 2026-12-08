@@ -233,6 +233,15 @@ full list. Walk `docs/agents/security-checklist.md` (part B) for every new scree
   `passive_paths`.
 - Cursor lifetime (D161): `ActivityPaging::cursor_lifetime` and `palette_request_within` with
   one `CursorLifetime` (at most 24 hours).
+- Sign-out (D162): `auth.logout()` then `signed_out("/login")`, a `303` with
+  `Clear-Site-Data: "cache"`; the sign-in page is an Inertia route.
+- Refreshing figures answer `no-store` (D167); a widget whose figures read a column the
+  actor may not see unmasked is absent and its URL a bare `403`.
+- Child forms (D166): resolve the handle on every child call with `resolve_parent_call`
+  (options, resolve, validate, generate, upload); a sibling child form refuses any handle.
+- Media (D164): route `HEAD` through the checked `GET` handler, answer a cookieless media
+  request with the bare `404`, and issue a signed URL only with the field's `see` and
+  `media.see`. Detail blocks and media cells carry only visible, unmasked values (D165).
 - Revoke remembered devices with `TwoFactor::revoke_devices` on a password change or reset,
   "log out other sessions" and an administrator's reset; check `unique` rules with
   `ScopedUnique` over the actor's scope.
