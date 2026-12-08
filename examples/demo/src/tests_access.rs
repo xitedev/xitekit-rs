@@ -71,6 +71,12 @@ enum Adapter {
     PaletteNextUnscoped,
     /// D148: a palette cursor's next page matches masked columns.
     PaletteNextUnmasked,
+    /// D149: options ignore `search`.
+    OptionsSearchIgnored,
+    /// D149: options with `excludeSelf` keep the loaded record.
+    OptionsKeepSelf,
+    /// D149: options search a hidden column besides the label.
+    OptionsSearchAnyColumn,
     /// D144: a detail widget's reorder moves rows of any record, not only the page's.
     DetailRowsAnyRecord,
     /// D144: a detail widget's reorder takes the record from the URL without reaching it.
@@ -466,25 +472,43 @@ async fn options(
         case,
         conditions: scope_conditions(case, actor, adapter),
     };
-    let options = xitekit_laravel_rust::field_options_request(request, &records).await?;
-    if spec
+    let may_save = spec
         .save
         .as_ref()
-        .is_some_and(|save| !actor.abilities.contains(save))
-    {
+        .is_none_or(|save| actor.abilities.contains(save));
+    if adapter == Adapter::AbilityFirst && !may_save {
+        return Err(laravel::abort_with(403, "Forbidden"));
+    }
+    let options_request = xitekit_laravel_rust::field_options_request(request, &records).await?;
+    if !may_save {
         return Err(laravel::abort_with(403, "Forbidden"));
     }
     let form = form(spec, actor, adapter);
-    let field = options.field(&form, name)?;
-    let query = options.query();
-    let label = spec
+    let field = options_request.field(&form, name)?;
+    let query = options_request.query();
+    let case_source = spec
         .fields
         .iter()
         .find(|case_field| case_field.name == field.name)
         .and_then(|case_field| case_field.source.as_ref())
-        .map(|source| source.label.clone())
         .ok_or_else(xitekit_laravel_rust::not_found)?;
-    xitekit_laravel_rust::options_answer(&source(case, actor, &label, adapter), query).await
+    // The search matches the label only (D149); the excluded record comes from the scope's
+    // reach, never from the request.
+    let mut options = source(case, actor, &case_source.label, adapter);
+    if adapter != Adapter::OptionsSearchIgnored {
+        options = if adapter == Adapter::OptionsSearchAnyColumn {
+            options.search([case_source.label.clone(), "internal_code".to_owned()])
+        } else {
+            options.search([case_source.label.clone()])
+        };
+    }
+    if case_source.exclude_self
+        && adapter != Adapter::OptionsKeepSelf
+        && let Some(record) = options_request.record()
+    {
+        options = options.exclude([form::record_id(record.key())]);
+    }
+    xitekit_laravel_rust::options_answer(&options, query).await
 }
 
 /// The case resource's records in the actor's scope, with the stored values of the form's
@@ -2009,6 +2033,30 @@ async fn options_outside_the_scope_fail_the_case() {
 }
 
 #[laravel::test]
+#[should_panic(expected = "manager: search-hit: body")]
+async fn options_ignoring_the_search_fail_the_case() {
+    run_resource_case(&Adapter::OptionsSearchIgnored, case("options-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: search-hidden: body")]
+async fn options_searching_a_hidden_column_fail_the_case() {
+    run_resource_case(&Adapter::OptionsSearchAnyColumn, case("options-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: key-self: body")]
+async fn options_offering_the_record_itself_fail_the_case() {
+    run_resource_case(&Adapter::OptionsKeepSelf, case("options-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "viewer: key-unknown: status 403, expected 404")]
+async fn options_checking_the_ability_before_the_key_fail_the_case() {
+    run_resource_case(&Adapter::AbilityFirst, case("options-scope")).await;
+}
+
+#[laravel::test]
 #[should_panic(expected = "manager: internal: status 200, expected 404")]
 async fn options_of_a_hidden_field_fail_the_case() {
     run_resource_case(&Adapter::NoSee, case("options-scope")).await;
@@ -2419,9 +2467,29 @@ fn d126_case(edit: impl Fn(&mut Value, &mut Value, &mut Value)) -> tempfile::Tem
         serde_json::from_slice(&std::fs::read(directory.path().join(name)).expect(name))
             .expect(name)
     };
-    let mut request = read("request.json");
-    let mut admin = read("expected.admin.protocol.json");
-    let mut manager = read("expected.manager.protocol.json");
+    // Only the admin and the manager play the D101 steps these tests grow: the viewer and the
+    // search and key steps of D149 are left out.
+    let mut described = read("case.json");
+    described["actors"]
+        .as_array_mut()
+        .expect("actors")
+        .retain(|actor| actor != "viewer");
+    std::fs::write(directory.path().join("case.json"), described.to_string()).expect("case.json");
+    std::fs::remove_file(directory.path().join("expected.viewer.protocol.json"))
+        .expect("the viewer's answers");
+    let d101 = |mut steps: Value| {
+        steps["steps"]
+            .as_array_mut()
+            .expect("steps")
+            .retain(|step| {
+                ["related", "internal", "unknown"]
+                    .contains(&step["id"].as_str().unwrap_or_default())
+            });
+        steps
+    };
+    let mut request = d101(read("request.json"));
+    let mut admin = d101(read("expected.admin.protocol.json"));
+    let mut manager = d101(read("expected.manager.protocol.json"));
     edit(&mut request, &mut admin, &mut manager);
     for (name, value) in [
         ("request.json", &request),
@@ -2496,7 +2564,8 @@ async fn a_missing_capture_fails_the_case() {
 }
 
 /// A captured key feeds a later URL: the fallback (`999999`) reaches no record and would
-/// answer 404, the captured one is reachable and answers the options again.
+/// answer 404, the captured one is reachable and answers the options again (on
+/// `replacement_id`, whose options keep the record itself, D149).
 #[laravel::test]
 async fn a_captured_value_fills_a_later_step() {
     let case = d126_case(|request, admin, manager| {
@@ -2504,7 +2573,7 @@ async fn a_captured_value_fills_a_later_step() {
         push(
             request,
             serde_json::json!({"id": "keyed", "method": "GET",
-                "url": "/_xk/form/items.edit/options/related_id?key={{firstKey}}"}),
+                "url": "/_xk/form/items.edit/options/replacement_id?key={{firstKey}}"}),
         );
         for expected in [admin, manager] {
             expected["steps"][0]["capture"] = serde_json::json!({"firstKey": "/items/0/value"});

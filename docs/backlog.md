@@ -8,7 +8,7 @@ Related repositories: [xitekit-spec](https://github.com/xitedev/xitekit-spec), [
 
 | Pin | Value |
 | --- | --- |
-| Pinned spec | `0.8.0-alpha.10` at `7fee12a` (`spec.lock`, D35–D148) |
+| Pinned spec | `0.8.0-alpha.11` at `be26655` (`spec.lock`, D35–D149) |
 | Toolchain | Edition 2024, MSRV 1.99, laravel-rust 0.2 |
 
 Done: RS-1 to RS-65 (see the task index; each row names its `XIT-NNN`). Earlier repins:
@@ -133,6 +133,7 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-70 | Repin 0.8.0-alpha.8 (D146): `GenerateRequest::input` (`422` under a missing or blank input after the scope, ability and field checks), adapter `generate_invalid`, `unique_value` (suffix over rows inside the actor's scope, the record left out); the demo passes the grown `access/generate-scope` with failing-adapter controls | P1 | Spec 0.8.0-alpha.8 | Done (XIT-312 part 3) |
 | RS-71 | Repin 0.8.0-alpha.9 (D147): the demo passes the required `access/owner-form-calls` (owner check on options, resolve, validate, generate, upload and save before the ability and any validation, canonical ids only, the owner stored from the path), with failing-adapter controls | P1 | Spec 0.8.0-alpha.9 | Done (XIT-312 part 4) |
 | RS-72 | Repin 0.8.0-alpha.10 (D148): runner reads `palette.pageSize`; the demo pages palette modules with sealed cursors (last key, `pageSize + 1` rows inside the scope, every page re-scoped) and passes the grown `access/palette-scope`, with failing-adapter controls | P1 | Spec 0.8.0-alpha.10 | Done (XIT-312 part 5) |
+| RS-73 | Repin 0.8.0-alpha.11 (D149): runner reads `source.excludeSelf`; the demo options search the label only (`ModelOptions::search`), leave the reached record out under `excludeSelf` (`ModelOptions::exclude`) and pass the grown `access/options-scope` with its `viewer`, with failing-adapter controls | P1 | Spec 0.8.0-alpha.11 | Done (XIT-312 part 6) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.
 

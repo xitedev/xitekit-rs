@@ -14,6 +14,7 @@
         "label": "Related item",
         "name": "related_id",
         "source": {
+          "excludeSelf": true,
           "label": "name"
         },
         "type": "async_select",
@@ -25,6 +26,15 @@
         "see": "items.internal.view",
         "source": {
           "label": "internal_code"
+        },
+        "type": "async_select",
+        "update": "items.update"
+      },
+      {
+        "label": "Replacement",
+        "name": "replacement_id",
+        "source": {
+          "label": "name"
         },
         "type": "async_select",
         "update": "items.update"

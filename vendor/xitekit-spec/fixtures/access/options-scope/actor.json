@@ -40,5 +40,20 @@
     "roles": [
       "manager"
     ]
+  },
+  "viewer": {
+    "abilities": [
+      "items.view"
+    ],
+    "attributes": {
+      "team_id": 10
+    },
+    "email": "viewer@example.com",
+    "id": 3,
+    "locale": "en",
+    "name": "Viewer User",
+    "roles": [
+      "viewer"
+    ]
   }
 }

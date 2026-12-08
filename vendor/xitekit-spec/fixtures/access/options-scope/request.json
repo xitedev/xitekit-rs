@@ -14,6 +14,106 @@
       "id": "unknown",
       "method": "GET",
       "url": "/_xk/form/items.edit/options/team_id"
+    },
+    {
+      "id": "replacement",
+      "method": "GET",
+      "url": "/_xk/form/items.edit/options/replacement_id"
+    },
+    {
+      "id": "search-hit",
+      "method": "GET",
+      "url": "/_xk/form/items.edit/options/related_id?search=gad"
+    },
+    {
+      "id": "search-scope",
+      "method": "GET",
+      "url": "/_xk/form/items.edit/options/related_id?search=tool"
+    },
+    {
+      "id": "search-miss",
+      "method": "GET",
+      "url": "/_xk/form/items.edit/options/related_id?search=zzz"
+    },
+    {
+      "id": "search-blank",
+      "method": "GET",
+      "url": "/_xk/form/items.edit/options/related_id?search=%20%20"
+    },
+    {
+      "id": "search-cleaned",
+      "method": "GET",
+      "url": "/_xk/form/items.edit/options/related_id?search=%00beta%C2%80"
+    },
+    {
+      "id": "search-hidden",
+      "method": "GET",
+      "url": "/_xk/form/items.edit/options/related_id?search=ac"
+    },
+    {
+      "id": "key-ok",
+      "method": "GET",
+      "url": "/_xk/form/items.edit/options/replacement_id?key=1"
+    },
+    {
+      "id": "key-self",
+      "method": "GET",
+      "url": "/_xk/form/items.edit/options/related_id?key=1"
+    },
+    {
+      "id": "key-search",
+      "method": "GET",
+      "url": "/_xk/form/items.edit/options/related_id?search=gad&key=1"
+    },
+    {
+      "id": "key-search-scope",
+      "method": "GET",
+      "url": "/_xk/form/items.edit/options/related_id?search=tool&key=1"
+    },
+    {
+      "id": "key-unknown",
+      "method": "GET",
+      "url": "/_xk/form/items.edit/options/related_id?key=99"
+    },
+    {
+      "id": "key-padded",
+      "method": "GET",
+      "url": "/_xk/form/items.edit/options/related_id?key=01"
+    },
+    {
+      "id": "key-junk",
+      "method": "GET",
+      "url": "/_xk/form/items.edit/options/related_id?key=1abc"
+    },
+    {
+      "id": "key-dots",
+      "method": "GET",
+      "url": "/_xk/form/items.edit/options/related_id?key=.."
+    },
+    {
+      "id": "key-repeated",
+      "method": "GET",
+      "url": "/_xk/form/items.edit/options/related_id?key=1&key=2"
+    },
+    {
+      "id": "key-bracket",
+      "method": "GET",
+      "url": "/_xk/form/items.edit/options/related_id?key%5B0%5D=1"
+    },
+    {
+      "id": "key-scope",
+      "method": "GET",
+      "url": "/_xk/form/items.edit/options/related_id?key=3"
+    },
+    {
+      "id": "key-hidden-field",
+      "method": "GET",
+      "url": "/_xk/form/items.edit/options/internal_ref_id?key=1"
+    },
+    {
+      "id": "key-unknown-field",
+      "method": "GET",
+      "url": "/_xk/form/items.edit/options/team_id?key=1"
     }
   ]
 }

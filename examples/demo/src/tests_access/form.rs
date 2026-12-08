@@ -96,7 +96,7 @@ async fn stored_model(case: &ResourceCase, id: i64) -> laravel::Result<Option<(S
     Ok(Some((row.try_get(updated_at)?, row.try_get(label)?)))
 }
 
-fn record_id(key: &xitekit_core::Key) -> i64 {
+pub(super) fn record_id(key: &xitekit_core::Key) -> i64 {
     match key {
         xitekit_core::Key::Int(id) => id.get(),
         xitekit_core::Key::Str(text) => match xitekit_core::Key::from_url(text) {

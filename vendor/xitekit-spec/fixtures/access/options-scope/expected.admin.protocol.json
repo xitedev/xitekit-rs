@@ -71,6 +71,318 @@
     {
       "id": "unknown",
       "status": 404
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": [
+          {
+            "label": "Alpha Widget",
+            "value": 1
+          },
+          {
+            "label": "Beta Gadget",
+            "value": 2
+          },
+          {
+            "label": "Gamma Tool",
+            "value": 3
+          },
+          {
+            "label": "Delta Part",
+            "value": 4
+          },
+          {
+            "label": "Epsilon Kit",
+            "value": 5
+          },
+          {
+            "label": "Zeta Set",
+            "value": 6
+          }
+        ]
+      },
+      "id": "replacement",
+      "schema": "options.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": [
+          {
+            "label": "Beta Gadget",
+            "value": 2
+          }
+        ]
+      },
+      "id": "search-hit",
+      "schema": "options.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": [
+          {
+            "label": "Gamma Tool",
+            "value": 3
+          }
+        ]
+      },
+      "id": "search-scope",
+      "schema": "options.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": []
+      },
+      "id": "search-miss",
+      "schema": "options.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": [
+          {
+            "label": "Alpha Widget",
+            "value": 1
+          },
+          {
+            "label": "Beta Gadget",
+            "value": 2
+          },
+          {
+            "label": "Gamma Tool",
+            "value": 3
+          },
+          {
+            "label": "Delta Part",
+            "value": 4
+          },
+          {
+            "label": "Epsilon Kit",
+            "value": 5
+          },
+          {
+            "label": "Zeta Set",
+            "value": 6
+          }
+        ]
+      },
+      "id": "search-blank",
+      "schema": "options.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": [
+          {
+            "label": "Beta Gadget",
+            "value": 2
+          }
+        ]
+      },
+      "id": "search-cleaned",
+      "schema": "options.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": []
+      },
+      "id": "search-hidden",
+      "schema": "options.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": [
+          {
+            "label": "Alpha Widget",
+            "value": 1
+          },
+          {
+            "label": "Beta Gadget",
+            "value": 2
+          },
+          {
+            "label": "Gamma Tool",
+            "value": 3
+          },
+          {
+            "label": "Delta Part",
+            "value": 4
+          },
+          {
+            "label": "Epsilon Kit",
+            "value": 5
+          },
+          {
+            "label": "Zeta Set",
+            "value": 6
+          }
+        ]
+      },
+      "id": "key-ok",
+      "schema": "options.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": [
+          {
+            "label": "Beta Gadget",
+            "value": 2
+          },
+          {
+            "label": "Gamma Tool",
+            "value": 3
+          },
+          {
+            "label": "Delta Part",
+            "value": 4
+          },
+          {
+            "label": "Epsilon Kit",
+            "value": 5
+          },
+          {
+            "label": "Zeta Set",
+            "value": 6
+          }
+        ]
+      },
+      "id": "key-self",
+      "schema": "options.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": [
+          {
+            "label": "Beta Gadget",
+            "value": 2
+          }
+        ]
+      },
+      "id": "key-search",
+      "schema": "options.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": [
+          {
+            "label": "Gamma Tool",
+            "value": 3
+          }
+        ]
+      },
+      "id": "key-search-scope",
+      "schema": "options.schema.json",
+      "status": 200
+    },
+    {
+      "id": "key-unknown",
+      "status": 404
+    },
+    {
+      "id": "key-padded",
+      "status": 404
+    },
+    {
+      "id": "key-junk",
+      "status": 404
+    },
+    {
+      "id": "key-dots",
+      "status": 404
+    },
+    {
+      "id": "key-repeated",
+      "status": 404
+    },
+    {
+      "id": "key-bracket",
+      "status": 404
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": [
+          {
+            "label": "Alpha Widget",
+            "value": 1
+          },
+          {
+            "label": "Beta Gadget",
+            "value": 2
+          },
+          {
+            "label": "Delta Part",
+            "value": 4
+          },
+          {
+            "label": "Epsilon Kit",
+            "value": 5
+          },
+          {
+            "label": "Zeta Set",
+            "value": 6
+          }
+        ]
+      },
+      "id": "key-scope",
+      "schema": "options.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": [
+          {
+            "label": "AC-001",
+            "value": 1
+          },
+          {
+            "label": "AC-002",
+            "value": 2
+          },
+          {
+            "label": "AC-003",
+            "value": 3
+          },
+          {
+            "label": "AC-004",
+            "value": 4
+          },
+          {
+            "label": "AC-005",
+            "value": 5
+          },
+          {
+            "label": "AC-006",
+            "value": 6
+          }
+        ]
+      },
+      "id": "key-hidden-field",
+      "schema": "options.schema.json",
+      "status": 200
+    },
+    {
+      "id": "key-unknown-field",
+      "status": 404
     }
   ]
 }
