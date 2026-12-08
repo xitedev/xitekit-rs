@@ -93,6 +93,7 @@
       "body": {
         "modules": [
           {
+            "cursor": "opaque-cursor",
             "id": "internal-codes",
             "items": [
               {
@@ -108,34 +109,6 @@
                 },
                 "id": "2",
                 "title": "Beta Gadget"
-              },
-              {
-                "action": {
-                  "url": "/items/3/internal"
-                },
-                "id": "3",
-                "title": "Gamma Tool"
-              },
-              {
-                "action": {
-                  "url": "/items/4/internal"
-                },
-                "id": "4",
-                "title": "Delta Part"
-              },
-              {
-                "action": {
-                  "url": "/items/5/internal"
-                },
-                "id": "5",
-                "title": "Epsilon Kit"
-              },
-              {
-                "action": {
-                  "url": "/items/6/internal"
-                },
-                "id": "6",
-                "title": "Zeta Set"
               }
             ],
             "title": "Internal codes"
@@ -146,6 +119,9 @@
         "Cache-Control": "no-store"
       },
       "id": "internal",
+      "ignore": [
+        "/modules/0/cursor"
+      ],
       "schema": "shared-props.schema.json#/$defs/paletteResponse",
       "status": 200
     },
@@ -374,6 +350,7 @@
       "body": {
         "modules": [
           {
+            "cursor": "opaque-cursor",
             "id": "items",
             "items": [
               {
@@ -391,14 +368,6 @@
                 "id": "2",
                 "subtitle": "published",
                 "title": "Beta Gadget"
-              },
-              {
-                "action": {
-                  "url": "/items/6"
-                },
-                "id": "6",
-                "subtitle": "draft",
-                "title": "Zeta Set"
               }
             ],
             "title": "Items"
@@ -409,6 +378,9 @@
         "Cache-Control": "no-store"
       },
       "id": "partial",
+      "ignore": [
+        "/modules/0/cursor"
+      ],
       "schema": "shared-props.schema.json#/$defs/paletteResponse",
       "status": 200
     },
@@ -435,6 +407,405 @@
         "Cache-Control": "no-store"
       },
       "id": "unicode-padded",
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": [
+          {
+            "cursor": "opaque-cursor",
+            "id": "items",
+            "items": [
+              {
+                "action": {
+                  "url": "/items/7"
+                },
+                "id": "7",
+                "subtitle": "draft",
+                "title": "Bolt Seven"
+              },
+              {
+                "action": {
+                  "url": "/items/8"
+                },
+                "id": "8",
+                "subtitle": "draft",
+                "title": "Bolt Eight"
+              }
+            ],
+            "title": "Items"
+          },
+          {
+            "cursor": "opaque-cursor",
+            "id": "internal-codes",
+            "items": [
+              {
+                "action": {
+                  "url": "/items/7/internal"
+                },
+                "id": "7",
+                "title": "Bolt Seven"
+              },
+              {
+                "action": {
+                  "url": "/items/8/internal"
+                },
+                "id": "8",
+                "title": "Bolt Eight"
+              }
+            ],
+            "title": "Internal codes"
+          }
+        ]
+      },
+      "capture": {
+        "c1": "/modules/0/cursor",
+        "cI": "/modules/1/cursor"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "bolt",
+      "ignore": [
+        "/modules/0/cursor",
+        "/modules/1/cursor"
+      ],
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": []
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "bolt-other-q",
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": []
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "bolt-other-module",
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": [
+          {
+            "cursor": "opaque-cursor",
+            "id": "internal-codes",
+            "items": [
+              {
+                "action": {
+                  "url": "/items/9/internal"
+                },
+                "id": "9",
+                "title": "Bolt Nine"
+              },
+              {
+                "action": {
+                  "url": "/items/10/internal"
+                },
+                "id": "10",
+                "title": "Bolt Ten"
+              }
+            ],
+            "title": "Internal codes"
+          }
+        ]
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "internal-next",
+      "ignore": [
+        "/modules/0/cursor"
+      ],
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": []
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "bolt-tampered",
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": [
+          {
+            "cursor": "opaque-cursor",
+            "id": "items",
+            "items": [
+              {
+                "action": {
+                  "url": "/items/9"
+                },
+                "id": "9",
+                "subtitle": "draft",
+                "title": "Bolt Nine"
+              },
+              {
+                "action": {
+                  "url": "/items/10"
+                },
+                "id": "10",
+                "subtitle": "draft",
+                "title": "Bolt Ten"
+              }
+            ],
+            "title": "Items"
+          }
+        ]
+      },
+      "capture": {
+        "c2": "/modules/0/cursor"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "bolt-next",
+      "ignore": [
+        "/modules/0/cursor"
+      ],
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": []
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "bolt-other-q-later",
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": []
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "bolt-module-later",
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": [
+          {
+            "cursor": "opaque-cursor",
+            "id": "items",
+            "items": [
+              {
+                "action": {
+                  "url": "/items/11"
+                },
+                "id": "11",
+                "subtitle": "draft",
+                "title": "Bolt Eleven"
+              },
+              {
+                "action": {
+                  "url": "/items/12"
+                },
+                "id": "12",
+                "subtitle": "draft",
+                "title": "Bolt Twelve"
+              }
+            ],
+            "title": "Items"
+          }
+        ]
+      },
+      "capture": {
+        "c3": "/modules/0/cursor"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "bolt-page3",
+      "ignore": [
+        "/modules/0/cursor"
+      ],
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": [
+          {
+            "id": "items",
+            "items": [
+              {
+                "action": {
+                  "url": "/items/13"
+                },
+                "id": "13",
+                "subtitle": "draft",
+                "title": "Bolt Thirteen"
+              },
+              {
+                "action": {
+                  "url": "/items/14"
+                },
+                "id": "14",
+                "subtitle": "draft",
+                "title": "Bolt Fourteen"
+              }
+            ],
+            "title": "Items"
+          }
+        ]
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "bolt-last",
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": []
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "bolt-other-q-after",
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": [
+          {
+            "cursor": "opaque-cursor",
+            "id": "items",
+            "items": [
+              {
+                "action": {
+                  "url": "/items/1"
+                },
+                "id": "1",
+                "subtitle": "draft",
+                "title": "Alpha Widget"
+              },
+              {
+                "action": {
+                  "url": "/items/2"
+                },
+                "id": "2",
+                "subtitle": "published",
+                "title": "Beta Gadget"
+              }
+            ],
+            "title": "Items"
+          }
+        ]
+      },
+      "capture": {
+        "p1": "/modules/0/cursor"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "pin",
+      "ignore": [
+        "/modules/0/cursor"
+      ],
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": [
+          {
+            "cursor": "opaque-cursor",
+            "id": "items",
+            "items": [
+              {
+                "action": {
+                  "url": "/items/3"
+                },
+                "id": "3",
+                "subtitle": "draft",
+                "title": "Gamma Tool"
+              },
+              {
+                "action": {
+                  "url": "/items/4"
+                },
+                "id": "4",
+                "subtitle": "archived",
+                "title": "Delta Part"
+              }
+            ],
+            "title": "Items"
+          }
+        ]
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "pin-next",
+      "ignore": [
+        "/modules/0/cursor"
+      ],
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": [
+          {
+            "cursor": "opaque-cursor",
+            "id": "items",
+            "items": [
+              {
+                "action": {
+                  "url": "/items/7"
+                },
+                "id": "7",
+                "subtitle": "draft",
+                "title": "Bolt Seven"
+              },
+              {
+                "action": {
+                  "url": "/items/17"
+                },
+                "id": "17",
+                "subtitle": "draft",
+                "title": "Pin 501 Seventeen"
+              }
+            ],
+            "title": "Items"
+          }
+        ]
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "seven",
+      "ignore": [
+        "/modules/0/cursor"
+      ],
       "schema": "shared-props.schema.json#/$defs/paletteResponse",
       "status": 200
     }

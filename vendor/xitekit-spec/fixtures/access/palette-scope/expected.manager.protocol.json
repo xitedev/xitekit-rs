@@ -350,6 +350,303 @@
       "id": "unicode-padded",
       "schema": "shared-props.schema.json#/$defs/paletteResponse",
       "status": 200
+    },
+    {
+      "body": {
+        "modules": [
+          {
+            "cursor": "opaque-cursor",
+            "id": "items",
+            "items": [
+              {
+                "action": {
+                  "url": "/items/7"
+                },
+                "id": "7",
+                "subtitle": "draft",
+                "title": "Bolt Seven"
+              },
+              {
+                "action": {
+                  "url": "/items/9"
+                },
+                "id": "9",
+                "subtitle": "draft",
+                "title": "Bolt Nine"
+              }
+            ],
+            "title": "Items"
+          }
+        ]
+      },
+      "capture": {
+        "c1": "/modules/0/cursor"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "bolt",
+      "ignore": [
+        "/modules/0/cursor"
+      ],
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": []
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "bolt-other-q",
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": []
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "bolt-other-module",
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": []
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "internal-next",
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": []
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "bolt-tampered",
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": [
+          {
+            "cursor": "opaque-cursor",
+            "id": "items",
+            "items": [
+              {
+                "action": {
+                  "url": "/items/11"
+                },
+                "id": "11",
+                "subtitle": "draft",
+                "title": "Bolt Eleven"
+              },
+              {
+                "action": {
+                  "url": "/items/12"
+                },
+                "id": "12",
+                "subtitle": "draft",
+                "title": "Bolt Twelve"
+              }
+            ],
+            "title": "Items"
+          }
+        ]
+      },
+      "capture": {
+        "c2": "/modules/0/cursor"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "bolt-next",
+      "ignore": [
+        "/modules/0/cursor"
+      ],
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": []
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "bolt-other-q-later",
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": []
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "bolt-module-later",
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": [
+          {
+            "id": "items",
+            "items": [
+              {
+                "action": {
+                  "url": "/items/13"
+                },
+                "id": "13",
+                "subtitle": "draft",
+                "title": "Bolt Thirteen"
+              }
+            ],
+            "title": "Items"
+          }
+        ]
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "bolt-page3",
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": []
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "bolt-last",
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": []
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "bolt-other-q-after",
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": [
+          {
+            "cursor": "opaque-cursor",
+            "id": "items",
+            "items": [
+              {
+                "action": {
+                  "url": "/items/15"
+                },
+                "id": "15",
+                "subtitle": "draft",
+                "title": "Pin 501 Fifteen"
+              },
+              {
+                "action": {
+                  "url": "/items/16"
+                },
+                "id": "16",
+                "subtitle": "draft",
+                "title": "Pin 501 Sixteen"
+              }
+            ],
+            "title": "Items"
+          }
+        ]
+      },
+      "capture": {
+        "p1": "/modules/0/cursor"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "pin",
+      "ignore": [
+        "/modules/0/cursor"
+      ],
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": [
+          {
+            "id": "items",
+            "items": [
+              {
+                "action": {
+                  "url": "/items/17"
+                },
+                "id": "17",
+                "subtitle": "draft",
+                "title": "Pin 501 Seventeen"
+              }
+            ],
+            "title": "Items"
+          }
+        ]
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "pin-next",
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": [
+          {
+            "id": "items",
+            "items": [
+              {
+                "action": {
+                  "url": "/items/7"
+                },
+                "id": "7",
+                "subtitle": "draft",
+                "title": "Bolt Seven"
+              },
+              {
+                "action": {
+                  "url": "/items/17"
+                },
+                "id": "17",
+                "subtitle": "draft",
+                "title": "Pin 501 Seventeen"
+              }
+            ],
+            "title": "Items"
+          }
+        ]
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "seven",
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
     }
   ]
 }

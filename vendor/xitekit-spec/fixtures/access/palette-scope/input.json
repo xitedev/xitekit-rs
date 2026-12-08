@@ -32,7 +32,8 @@
         "titleColumn": "name",
         "url": "/items/{key}/internal"
       }
-    ]
+    ],
+    "pageSize": 2
   },
   "resource": {
     "key": "id",

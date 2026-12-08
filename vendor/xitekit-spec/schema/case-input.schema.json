@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.9/schema/case-input.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.10/schema/case-input.schema.json",
   "title": "CaseInput",
   "description": "Language-neutral DSL `input.json` of a conformance case (§7): the resource, its row scope, and the table, form, dashboard, sign-in flow, notifications inbox and/or palette search as a backend would declare them, including server-only rules (abilities, masks, per-row policies) that never reach the client. Abilities are plain strings matched against `actor.json` abilities.",
   "type": "object",
@@ -1712,7 +1712,7 @@
     },
     "palette": {
       "title": "CasePalette",
-      "description": "D105: the server search of the command palette (`GET /_xk/palette`, D79) as a backend would declare it, over the case resource. An actor without `ability` gets `403`. A term is `q` trimmed of Unicode White_Space first (the N3 and D37 set, not U+FEFF; D41 order); a missing `q`, or a trimmed term shorter than `minLength` code points (default 2), longer than 200 or with a control character, answers `{modules: []}`. Each module the actor holds `see` for lists the rows of the case resource inside the actor's scope where any `search` column the actor may match contains the term anywhere (case-insensitive for ASCII letters; `%` and `_` are plain characters, never wildcards), ordered by key ascending, each `{id: String(key), title: <title column>, subtitle: <subtitle column, omitted when NULL>, action: {url: <url with {key} replaced by the URL-encoded key>}}`; a module without results is omitted. A `search` column with `unmask` is matched only for actors holding that ability (a masked value is never an oracle). A case keeps 50 or fewer results per module and issues no cursor, so every `module` or `cursor` request answers `{modules: []}`.",
+      "description": "D105: the server search of the command palette (`GET /_xk/palette`, D79) as a backend would declare it, over the case resource. An actor without `ability` gets `403`. A term is `q` trimmed of Unicode White_Space first (the N3 and D37 set, not U+FEFF; D41 order); a missing `q`, or a trimmed term shorter than `minLength` code points (default 2), longer than 200 or with a control character, answers `{modules: []}`. Each module the actor holds `see` for lists the rows of the case resource inside the actor's scope where any `search` column the actor may match contains the term anywhere (case-insensitive for ASCII letters; `%` and `_` are plain characters, never wildcards), ordered by key ascending, each `{id: String(key), title: <title column>, subtitle: <subtitle column, omitted when NULL>, action: {url: <url with {key} replaced by the URL-encoded key>}}`; a module without results is omitted. A `search` column with `unmask` is matched only for actors holding that ability (a masked value is never an oracle). D148: a module page holds the first `pageSize` results (default 50, the most D79 allows); a module with more carries an opaque `cursor` (ignored, and captured for a later step). `module=<id>&cursor={{name}}` with a cursor this actor captured, for the same module and the same `q`, answers that module's next page, re-scoped (the scope and masks apply again, so the page is the next slice of the actor's own results) with its own cursor while more remain; any other `module` or `cursor` request (another usable `q`, another or hidden module, a captured cursor with a character appended, a cursor never issued, one half of the pair) answers `{modules: []}`. A `q` differing from the cursor's only in case or white space is not used. A palette case does not `restart`: a cursor is bound to the actor, not the login session.",
       "type": "object",
       "required": [
         "ability",
@@ -1726,6 +1726,12 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 10
+        },
+        "pageSize": {
+          "description": "D148: results per module page the test adapter configures (1 to 50; default 50).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50
         },
         "modules": {
           "type": "array",

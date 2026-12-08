@@ -183,6 +183,125 @@
       "id": "unicode-padded",
       "method": "GET",
       "url": "/_xk/palette?q=%C2%A0alpha%E3%80%80"
+    },
+    {
+      "headers": {
+        "X-Xitekit": "1"
+      },
+      "id": "bolt",
+      "method": "GET",
+      "url": "/_xk/palette?q=bolt"
+    },
+    {
+      "headers": {
+        "X-Xitekit": "1"
+      },
+      "id": "bolt-other-q",
+      "method": "GET",
+      "url": "/_xk/palette?q=olt&module=items&cursor={{c1}}"
+    },
+    {
+      "headers": {
+        "X-Xitekit": "1"
+      },
+      "id": "bolt-other-module",
+      "method": "GET",
+      "url": "/_xk/palette?q=bolt&module=internal-codes&cursor={{c1}}"
+    },
+    {
+      "headers": {
+        "X-Xitekit": "1"
+      },
+      "id": "internal-next",
+      "method": "GET",
+      "url": "/_xk/palette?q=bolt&module=internal-codes&cursor={{cI}}"
+    },
+    {
+      "headers": {
+        "X-Xitekit": "1"
+      },
+      "id": "bolt-tampered",
+      "method": "GET",
+      "url": "/_xk/palette?q=bolt&module=items&cursor={{c1}}x"
+    },
+    {
+      "headers": {
+        "X-Xitekit": "1"
+      },
+      "id": "bolt-next",
+      "method": "GET",
+      "url": "/_xk/palette?q=bolt&module=items&cursor={{c1}}"
+    },
+    {
+      "headers": {
+        "X-Xitekit": "1"
+      },
+      "id": "bolt-other-q-later",
+      "method": "GET",
+      "url": "/_xk/palette?q=olt&module=items&cursor={{c2}}"
+    },
+    {
+      "headers": {
+        "X-Xitekit": "1"
+      },
+      "id": "bolt-module-later",
+      "method": "GET",
+      "url": "/_xk/palette?q=bolt&module=internal-codes&cursor={{c2}}"
+    },
+    {
+      "headers": {
+        "X-Xitekit": "1"
+      },
+      "id": "bolt-page3",
+      "method": "GET",
+      "url": "/_xk/palette?q=bolt&module=items&cursor={{c2}}"
+    },
+    {
+      "headers": {
+        "X-Xitekit": "1"
+      },
+      "id": "bolt-last",
+      "method": "GET",
+      "url": "/_xk/palette?q=bolt&module=items&cursor={{c3}}"
+    },
+    {
+      "headers": {
+        "X-Xitekit": "1"
+      },
+      "id": "bolt-other-q-after",
+      "method": "GET",
+      "url": "/_xk/palette?q=olt&module=items&cursor={{c1}}"
+    },
+    {
+      "headers": {
+        "X-Xitekit": "1"
+      },
+      "id": "pin",
+      "method": "GET",
+      "url": "/_xk/palette?q=501"
+    },
+    {
+      "headers": {
+        "X-Xitekit": "1"
+      },
+      "id": "pin-next",
+      "method": "GET",
+      "url": "/_xk/palette?q=501&module=items&cursor={{p1}}"
+    },
+    {
+      "headers": {
+        "X-Xitekit": "1"
+      },
+      "id": "seven",
+      "method": "GET",
+      "url": "/_xk/palette?q=seven"
     }
-  ]
+  ],
+  "vars": {
+    "c1": "forged-cursor-one",
+    "c2": "forged-cursor-two",
+    "c3": "forged-cursor-three",
+    "cI": "forged-cursor-internal",
+    "p1": "forged-cursor-pin"
+  }
 }

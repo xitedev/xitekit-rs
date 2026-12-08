@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Real palette cursors in the access case (XIT-312)
+
+- Spec repinned to `0.8.0-alpha.10` (D148: `access/palette-scope` pages with real cursors).
+- Testing: `CasePalette::page_size` reads `palette.pageSize` (1 to 50).
+- Demo: palette modules answer `pageSize` results and, when more remain inside the scope, a
+  cursor sealed by `PaletteSearch::next_page` holding the last key; a next page runs the
+  scoped, unmasked search again after that key. Controls fail the case for an ignored
+  `pageSize`, a cursor counted over rows outside the scope, a next page not scoped again and
+  a next page matching masked columns. Servers adopt the same paging (D148).
+
 ### Owner re-check on every owner-scoped form call (XIT-312)
 
 - Spec repinned to `0.8.0-alpha.9` (D147: the required case `access/owner-form-calls`).

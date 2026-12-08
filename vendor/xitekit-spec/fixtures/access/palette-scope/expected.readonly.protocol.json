@@ -91,6 +91,62 @@
     {
       "id": "unicode-padded",
       "status": 403
+    },
+    {
+      "id": "bolt",
+      "status": 403
+    },
+    {
+      "id": "bolt-other-q",
+      "status": 403
+    },
+    {
+      "id": "bolt-other-module",
+      "status": 403
+    },
+    {
+      "id": "internal-next",
+      "status": 403
+    },
+    {
+      "id": "bolt-tampered",
+      "status": 403
+    },
+    {
+      "id": "bolt-next",
+      "status": 403
+    },
+    {
+      "id": "bolt-other-q-later",
+      "status": 403
+    },
+    {
+      "id": "bolt-module-later",
+      "status": 403
+    },
+    {
+      "id": "bolt-page3",
+      "status": 403
+    },
+    {
+      "id": "bolt-last",
+      "status": 403
+    },
+    {
+      "id": "bolt-other-q-after",
+      "status": 403
+    },
+    {
+      "id": "pin",
+      "status": 403
+    },
+    {
+      "id": "pin-next",
+      "status": 403
+    },
+    {
+      "id": "seven",
+      "status": 403
     }
   ]
 }

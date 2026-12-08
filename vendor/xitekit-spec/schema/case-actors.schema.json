@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.9/schema/case-actors.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.10/schema/case-actors.schema.json",
   "title": "CaseActors",
   "description": "`actor.json` of a conformance case: the users a case runs as, keyed by actor name (`admin`, `manager`, `readonly`, ...). Synthetic data only.",
   "type": "object",
