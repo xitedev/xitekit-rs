@@ -166,6 +166,8 @@ enum Adapter {
     TracedRefusal,
     /// A refused read of an existing row carries a header an unknown id does not.
     HeaderTellsOwners,
+    /// A refused read of an existing row carries a request id of another shape (D159).
+    RequestIdTellsOwners,
     /// The palette passes the term to `LIKE` unescaped.
     Wildcards,
     /// The palette is open to every signed-in actor.
@@ -1278,6 +1280,22 @@ async fn read_notification(
             response
                 .headers_mut()
                 .insert("x-reason", laravel::http::HeaderValue::from_static("owned"));
+            return Ok(response);
+        }
+        if adapter == Adapter::RequestIdTellsOwners
+            && db::table(inbox.table.as_str())
+                .filter(col(inbox.key.as_str()).eq(id.clone()))
+                .count()
+                .await?
+                > 0
+        {
+            // Fresh, but its shape says the id exists.
+            let id = format!("own-{}", laravel::str::random(8));
+            let mut response = xitekit_laravel_rust::not_found().into_response();
+            response.headers_mut().insert(
+                "x-request-id",
+                laravel::http::HeaderValue::from_str(&id).expect("an id"),
+            );
             return Ok(response);
         }
         if adapter == Adapter::TracedRefusal {
@@ -2540,17 +2558,23 @@ async fn telling_another_inbox_from_an_unknown_id_fails_the_case() {
 }
 
 #[laravel::test]
-#[should_panic(expected = "admin: read-unknown: answers other bytes than its twin read-n5")]
+#[should_panic(expected = "admin: read-unknown: answers unlike its twin read-n5")]
 async fn a_per_request_value_in_a_refused_read_fails_the_case_d156() {
     run_resource_case(&Adapter::TracedRefusal, case("notifications-scope")).await;
 }
 
 #[laravel::test]
-#[should_panic(
-    expected = "admin: read-unknown: answers other bytes than its twin read-n5: header x-reason"
-)]
+#[should_panic(expected = "admin: read-unknown: answers unlike its twin read-n5: header x-reason")]
 async fn a_header_only_on_another_actors_read_fails_the_case_d156() {
     run_resource_case(&Adapter::HeaderTellsOwners, case("notifications-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(
+    expected = "admin: read-unknown: answers unlike its twin read-n5: header x-request-id"
+)]
+async fn a_request_id_of_another_shape_fails_the_case_d159() {
+    run_resource_case(&Adapter::RequestIdTellsOwners, case("notifications-scope")).await;
 }
 
 #[laravel::test]

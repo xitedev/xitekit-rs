@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Fresh request ids and CSP nonces in read twins (XIT-312)
+
+- Spec repinned to `0.8.0-alpha.21` (D159 amends the D156 twin comparison).
+- Testing: read twins (and the refused-read and `404` groups) compare header lines per name,
+  names case-insensitively and values trimmed, the order across names free. `X-Request-Id`
+  and `X-Trace-Id` pass only as one fresh value each, 1 to 128 characters of
+  `[A-Za-z0-9._:-]`, of the same length and skeleton in both answers (or absent from both); a
+  CSP `'nonce-…'` source passes against a nonce of the same length at the same position. The
+  runner's D156 divergence (dropping `X-Request-Id`, every nonce) ends: an equal or misshapen
+  id, a duplicate line, a nonce of another length, prefix or padding, or a nonce outside a
+  source list now fails, and so does a request id that two compared answers share. The
+  refused-read and `404` groups compare the same way. Other per-request headers stay compared.
+- Demo: a control fails the notifications case with a request id whose shape tells owned ids.
+
 ### Recorded mail and the sign-up link in the access cases (XIT-313)
 
 - Spec repinned to `0.8.0-alpha.20` (D158: `effects.mail`, `auth.register.linkMinutes` and the
