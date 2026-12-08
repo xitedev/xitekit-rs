@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+### A created secret in the access cases (XIT-312)
+
+- Spec repinned to `0.8.0-alpha.22` (D160: form `secret` in case inputs and the required case
+  `access/created-secret`).
+- Testing: a value captured from `/secret/value` is a leak value of later answers whatever its
+  length, and fails when it is not a string, is shorter than `MIN_CREATED_SECRET` (16), sits
+  in a header of its own answer, comes without `/model/key`, equals an earlier created secret
+  of the case or holds one another with it, or holds a submitted value or the created key
+  (ASCII case ignored, containment from four characters, the leak-value floor);
+  `secret_capture_problems` is public for backends' own tests.
+- Demo: the `api-keys.create` form answers a bare `403` without `keys.create` on the load and
+  every create, `422` for a blank name, and a hashed, random key once through `save_answer`;
+  a client that is not JSON fails before a key is made; controls fail the case for a storable
+  answer, a key sent back on a load or in a `422`, a create for readonly, a reused key and a
+  key built from the name.
+
 ### Fresh request ids and CSP nonces in read twins (XIT-312)
 
 - Spec repinned to `0.8.0-alpha.21` (D159 amends the D156 twin comparison).

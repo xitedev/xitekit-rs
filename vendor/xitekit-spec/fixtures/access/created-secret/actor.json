@@ -1,0 +1,43 @@
+{
+  "admin": {
+    "abilities": [
+      "keys.view",
+      "keys.create"
+    ],
+    "attributes": {},
+    "email": "admin@example.com",
+    "id": 1,
+    "locale": "en",
+    "name": "Admin User",
+    "roles": [
+      "admin"
+    ]
+  },
+  "peer": {
+    "abilities": [
+      "keys.view",
+      "keys.create"
+    ],
+    "attributes": {},
+    "email": "peer@example.com",
+    "id": 4,
+    "locale": "en",
+    "name": "Peer User",
+    "roles": [
+      "admin"
+    ]
+  },
+  "readonly": {
+    "abilities": [
+      "keys.view"
+    ],
+    "attributes": {},
+    "email": "readonly@example.com",
+    "id": 3,
+    "locale": "en",
+    "name": "Readonly User",
+    "roles": [
+      "viewer"
+    ]
+  }
+}

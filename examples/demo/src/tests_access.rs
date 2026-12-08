@@ -244,6 +244,18 @@ enum Adapter {
     RedirectRefusals,
     /// The answer that carries signed URLs may be stored.
     SignedCacheable,
+    /// D160: the answer that carries a created secret may be stored.
+    SecretCacheable,
+    /// D160: the key is stored in plain text and the next load sends the latest one back.
+    SecretOnLoad,
+    /// D160: a create skips the save ability, so readonly gets a secret.
+    SecretToReadonly,
+    /// D160: every create hands out the same key.
+    SecretReused,
+    /// D160: the key starts with the name the actor submitted.
+    SecretFromName,
+    /// D160: the key is stored in plain text and a `422` names the latest one.
+    SecretIn422,
     /// Only preflights grant CORS, to any origin (`null` included).
     PreflightGrant,
     /// `SecurityHeaders` and `DocumentHead` sit behind `RequireXitekitHeader`, so its `400`
@@ -2050,7 +2062,18 @@ impl ResourceCaseBackend for Adapter {
                                 async move { generate(adapter, &case, request, &name).await }
                             },
                         );
-                        if form.rest.get("mode").and_then(Value::as_str) == Some("modal") {
+                        if form.rest.get("secret").is_some_and(Value::is_object) {
+                            let loading = Arc::clone(&case);
+                            route.get(form.endpoint.clone().leak(), move |request: Request| {
+                                let case = Arc::clone(&loading);
+                                async move { form::secret_load(adapter, &case, &request).await }
+                            });
+                            let creating = Arc::clone(&case);
+                            route.post(form.endpoint.clone().leak(), move |request: Request| {
+                                let case = Arc::clone(&creating);
+                                async move { form::secret_create(adapter, &case, request).await }
+                            });
+                        } else if form.rest.get("mode").and_then(Value::as_str) == Some("modal") {
                             let loading = Arc::clone(&case);
                             route.get(form.endpoint.clone().leak(), move |request: Request| {
                                 let case = Arc::clone(&loading);

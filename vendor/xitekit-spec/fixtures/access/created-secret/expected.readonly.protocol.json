@@ -1,0 +1,63 @@
+{
+  "effects": {
+    "db": {
+      "api_keys": [
+        {
+          "id": 3,
+          "name": "Peer key"
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "id": "open",
+      "status": 403
+    },
+    {
+      "body": {
+        "model": {
+          "key": 3,
+          "label": "Peer key"
+        },
+        "secret": {
+          "label": "API key",
+          "value": "x"
+        },
+        "status": "created"
+      },
+      "capture": {
+        "peerKey": "/secret/value"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "peer-save",
+      "ignore": [
+        "/secret/value"
+      ],
+      "schema": "form.schema.json#/$defs/saveResponse",
+      "status": 200
+    },
+    {
+      "id": "save",
+      "status": 403
+    },
+    {
+      "id": "save-again",
+      "status": 403
+    },
+    {
+      "id": "save-blank",
+      "status": 403
+    },
+    {
+      "id": "open-again",
+      "status": 403
+    },
+    {
+      "id": "save-no-header",
+      "status": 400
+    }
+  ]
+}

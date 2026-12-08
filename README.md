@@ -8,8 +8,8 @@ crates.io release needs). Security reports: [`SECURITY.md`](SECURITY.md);
 contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md). Coding agents: [`AGENTS.md`](AGENTS.md) and
 [`docs/agents/building-apps.md`](docs/agents/building-apps.md).
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.8.0-alpha.21`, pinned in
-  [`spec.lock`](spec.lock) to commit `c80853f` on the spec's `main` (decisions D35–D159).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.8.0-alpha.22`, pinned in
+  [`spec.lock`](spec.lock) to commit `1e35ff0` on the spec's `main` (decisions D35–D160).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -28,7 +28,7 @@ case.
 
 | xitekit-rs | Spec | Conforms to |
 |------------|------|-------------|
-| unreleased (`main`) | `0.8.0-alpha.21` | every required case of the pinned pre-release (all `since: "1.0.0"`) |
+| unreleased (`main`) | `0.8.0-alpha.22` | every required case of the pinned pre-release (all `since: "1.0.0"`) |
 
 The spec has no 1.x release yet (D118). From spec 1.0.0 this table lists each xitekit-rs
 version against the spec 1.x minor it conforms to: a version conforms to 1.N when the demo
@@ -1590,7 +1590,14 @@ clearing (`access/two-factor-*`, `access/account-enumeration`, `access/phone-enu
   (`laravel::inertia::clear_history()`) on the first request of a session that the remember-me
   cookie signed in.
 - A save answer that carries a created secret goes out exactly `no-store` through
-  `save_answer`; never send a `SaveResponse` with a secret as a bare `Json`.
+  `save_answer`; never send a `SaveResponse` with a secret as a bare `Json`. After the
+  `X-Xitekit` check (`400`), check the save ability before reading the body (a bare `403`, D160);
+  refuse a client that is not JSON before the key is made (`save_answer` fails an Inertia
+  visit, which would leave a key nobody saw); store only a hash; never send the secret again,
+  on a load, a `422`, a later page or in a header. A plain SHA-256 is enough only for a key of
+  128 or more random bits from the OS source (`laravel::str::random(40)` gives about 238);
+  anything shorter or chosen by a person needs a password hash or a keyed HMAC, and lookups
+  compare hashes in constant time.
 
 ### Data scoping (XIT-158)
 

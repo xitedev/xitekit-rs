@@ -1,0 +1,97 @@
+{
+  "steps": [
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "open",
+      "method": "GET",
+      "url": "/_xk/form/api-keys.create"
+    },
+    {
+      "as": "peer",
+      "body": {
+        "values": {
+          "name": "Peer key"
+        }
+      },
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "peer-save",
+      "method": "POST",
+      "url": "/_xk/form/api-keys.create"
+    },
+    {
+      "body": {
+        "values": {
+          "name": "Deploy key"
+        }
+      },
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "save",
+      "method": "POST",
+      "url": "/_xk/form/api-keys.create"
+    },
+    {
+      "body": {
+        "values": {
+          "name": "Backup key"
+        }
+      },
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "save-again",
+      "method": "POST",
+      "url": "/_xk/form/api-keys.create"
+    },
+    {
+      "body": {
+        "values": {
+          "name": " "
+        }
+      },
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "save-blank",
+      "method": "POST",
+      "url": "/_xk/form/api-keys.create"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "open-again",
+      "method": "GET",
+      "url": "/_xk/form/api-keys.create"
+    },
+    {
+      "body": {
+        "values": {
+          "name": "Header key"
+        }
+      },
+      "headers": {
+        "Accept": "application/json"
+      },
+      "id": "save-no-header",
+      "method": "POST",
+      "url": "/_xk/form/api-keys.create"
+    }
+  ],
+  "vars": {
+    "firstKey": "not-issued",
+    "peerKey": "not-issued",
+    "secondKey": "not-issued"
+  }
+}

@@ -1,0 +1,128 @@
+{
+  "effects": {
+    "db": {
+      "api_keys": [
+        {
+          "id": 3,
+          "name": "Peer key"
+        },
+        {
+          "id": 4,
+          "name": "Deploy key"
+        },
+        {
+          "id": 5,
+          "name": "Backup key"
+        }
+      ]
+    }
+  },
+  "steps": [
+    {
+      "bodyFile": "expected.admin.schema.json",
+      "id": "open",
+      "schema": "form.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "model": {
+          "key": 3,
+          "label": "Peer key"
+        },
+        "secret": {
+          "label": "API key",
+          "value": "x"
+        },
+        "status": "created"
+      },
+      "capture": {
+        "peerKey": "/secret/value"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "peer-save",
+      "ignore": [
+        "/secret/value"
+      ],
+      "schema": "form.schema.json#/$defs/saveResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "model": {
+          "key": 4,
+          "label": "Deploy key"
+        },
+        "secret": {
+          "label": "API key",
+          "value": "x"
+        },
+        "status": "created"
+      },
+      "capture": {
+        "firstKey": "/secret/value"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "save",
+      "ignore": [
+        "/secret/value"
+      ],
+      "schema": "form.schema.json#/$defs/saveResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "model": {
+          "key": 5,
+          "label": "Backup key"
+        },
+        "secret": {
+          "label": "API key",
+          "value": "x"
+        },
+        "status": "created"
+      },
+      "capture": {
+        "secondKey": "/secret/value"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "save-again",
+      "ignore": [
+        "/secret/value"
+      ],
+      "schema": "form.schema.json#/$defs/saveResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "errors": {
+          "name": [
+            "x"
+          ]
+        }
+      },
+      "id": "save-blank",
+      "ignore": [
+        "/errors"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "bodyFile": "expected.admin.schema.json",
+      "id": "open-again",
+      "schema": "form.schema.json",
+      "status": 200
+    },
+    {
+      "id": "save-no-header",
+      "status": 400
+    }
+  ]
+}
