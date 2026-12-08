@@ -289,3 +289,42 @@ pub const NOTIFICATIONS_CHANGED_EVENT: &str = "xk.notifications.changed";
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct NotificationsChanged {}
+
+/// D156: the page of `GET /_xk/notifications?page=` that the raw `query` asks for: `1` without
+/// `page`, else a decimal from 1 without leading zeros, read after percent-decoding (a number
+/// beyond `u32` is `u32::MAX`, a page past the end). `None` for any other value (`0`, `02`,
+/// `-1`, `two`, empty) and for a repeated `page`: answer those with a bare `400`.
+///
+/// Page `N` holds the actor's rows `(N - 1) * size` to `N * size - 1`, newest first (compute
+/// the offset in `u64`, saturating: `N` may be `u32::MAX`); fetch `size + 1` rows from that
+/// offset to tell whether more follow (`hasMore`). A page past the
+/// end is empty with the same `unreadCount`.
+///
+/// ```
+/// use xitekit_core::notifications_page;
+///
+/// assert_eq!(notifications_page(""), Some(1));
+/// assert_eq!(notifications_page("page=2"), Some(2));
+/// assert_eq!(notifications_page("page=%32"), Some(2));
+/// for refused in ["page=0", "page=02", "page=-1", "page=two", "page=", "page=1&page=2"] {
+///     assert_eq!(notifications_page(refused), None, "{refused}");
+/// }
+/// ```
+#[must_use]
+pub fn notifications_page(query: &str) -> Option<u32> {
+    // Every pair is scanned: a `page` past the usual pair cap is still read (and refused).
+    let mut pages = crate::query::split_query(query)
+        .filter(|(name, _)| name == "page")
+        .map(|(_, value)| value);
+    let Some(page) = pages.next() else {
+        return Some(1);
+    };
+    if pages.next().is_some()
+        || page.is_empty()
+        || page.starts_with('0')
+        || !page.bytes().all(|byte| byte.is_ascii_digit())
+    {
+        return None;
+    }
+    Some(page.parse().unwrap_or(u32::MAX))
+}

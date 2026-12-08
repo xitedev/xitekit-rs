@@ -6,6 +6,41 @@
       "url": "/_xk/notifications"
     },
     {
+      "id": "list-page-2",
+      "method": "GET",
+      "url": "/_xk/notifications?page=2"
+    },
+    {
+      "id": "list-page-3",
+      "method": "GET",
+      "url": "/_xk/notifications?page=3"
+    },
+    {
+      "id": "list-page-zero",
+      "method": "GET",
+      "url": "/_xk/notifications?page=0"
+    },
+    {
+      "id": "list-page-padded",
+      "method": "GET",
+      "url": "/_xk/notifications?page=02"
+    },
+    {
+      "id": "list-page-text",
+      "method": "GET",
+      "url": "/_xk/notifications?page=two"
+    },
+    {
+      "id": "list-page-empty",
+      "method": "GET",
+      "url": "/_xk/notifications?page="
+    },
+    {
+      "id": "list-page-negative",
+      "method": "GET",
+      "url": "/_xk/notifications?page=-1"
+    },
+    {
       "body": {
         "channel_name": "private-xk.notifications.1",
         "socket_id": "1234.5678"
@@ -172,6 +207,7 @@
     {
       "id": "read-unknown",
       "method": "POST",
+      "sameAs": "read-n5",
       "url": "/_xk/notifications/n9/read"
     },
     {
@@ -188,6 +224,11 @@
       "id": "list-after-read-all",
       "method": "GET",
       "url": "/_xk/notifications"
+    },
+    {
+      "id": "list-page-2-after-read-all",
+      "method": "GET",
+      "url": "/_xk/notifications?page=2"
     }
   ]
 }

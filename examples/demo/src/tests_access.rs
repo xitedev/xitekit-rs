@@ -158,6 +158,14 @@ enum Adapter {
     /// Another actor's id (or an owner out of reach) answers a different `404` from an unknown
     /// one.
     TellsOwners,
+    /// The inbox reads `page` loosely (`02` is 2, `0` and `two` are 1) instead of a bare `400`.
+    AnyPage,
+    /// Later inbox pages start one row early.
+    PageOffByOne,
+    /// A refused read carries a per-request value in its body.
+    TracedRefusal,
+    /// A refused read of an existing row carries a header an unknown id does not.
+    HeaderTellsOwners,
     /// The palette passes the term to `LIKE` unescaped.
     Wildcards,
     /// The palette is open to every signed-in actor.
@@ -1134,8 +1142,10 @@ async fn menu_badges(
     Ok(page.for_menu(&menu.authorize(&actor.abilities)))
 }
 
-/// `GET /_xk/notifications` (§8.9, D75, D104): the actor's own rows, newest first, and the
-/// badges of its menu, `no-store`.
+/// `GET /_xk/notifications?page=` (§8.9, D75, D104, D156): page `N` of the actor's own rows,
+/// newest first, `perPage` rows each (all rows on page 1 without it), whether more follow, the
+/// unread count of every own row and the badges of its menu on every page, `no-store`; a bare
+/// `400` for a malformed page.
 async fn notifications(
     adapter: Adapter,
     case: &ResourceCase,
@@ -1144,7 +1154,18 @@ async fn notifications(
     let access = actor(adapter, request, case).await?;
     let actor = &*access;
     let inbox = case.notifications.as_ref().expect("a notifications case");
-    let rows = own_notifications(case, actor, adapter)
+    let page_number = if adapter == Adapter::AnyPage {
+        request
+            .uri()
+            .query()
+            .and_then(|query| query.strip_prefix("page="))
+            .and_then(|page| page.parse::<i64>().ok())
+            .map_or(1, |page| u32::try_from(page.max(1)).unwrap_or(1))
+    } else {
+        xitekit_laravel_rust::notifications_page(request)?
+    };
+    let per_page = inbox.per_page.map(u64::from);
+    let mut rows = own_notifications(case, actor, adapter)
         .select([
             col(inbox.key.as_str()),
             col(inbox.title.as_str()),
@@ -1154,12 +1175,24 @@ async fn notifications(
             col(inbox.created_at.as_str()),
         ])
         .order_by(col(inbox.created_at.as_str()).order(Direction::Desc))
-        .order_by(col(inbox.key.as_str()).order(Direction::Desc))
-        .into_query()
-        .select()
-        .await?;
+        .order_by(col(inbox.key.as_str()).order(Direction::Desc));
+    if let Some(size) = per_page {
+        let offset = (u64::from(page_number) - 1).saturating_mul(size);
+        let offset = if adapter == Adapter::PageOffByOne {
+            offset.saturating_sub(1)
+        } else {
+            offset
+        };
+        rows = rows.offset(offset).limit(size + 1);
+    } else if page_number > 1 {
+        rows = rows.limit(0);
+    }
+    let mut rows = rows.into_query().select().await?;
+    let has_more = per_page.is_some_and(|size| rows.len() as u64 > size);
+    if let Some(size) = per_page {
+        rows.truncate(usize::try_from(size).expect("a page size"));
+    }
     let mut items = Vec::new();
-    let mut unread = 0;
     for row in &rows {
         let id = text(row, &inbox.key)?.expect("a notification key");
         let title = text(row, &inbox.title)?.unwrap_or_default();
@@ -1178,13 +1211,15 @@ async fn notifications(
         );
         if text(row, &inbox.read_at)?.is_some() {
             item = item.read();
-        } else {
-            unread += 1;
         }
         items.push(item);
     }
-    // Page 1 holds every row in the case (D104), so the listed rows count every unread one.
-    let page = NotificationsPage::new(items, unread).has_more(false);
+    let unread = own_notifications(case, actor, adapter)
+        .filter(col(inbox.read_at.as_str()).is_null())
+        .count()
+        .await?;
+    let page = NotificationsPage::new(items, u32::try_from(unread).expect("an unread count"))
+        .has_more(has_more);
     let page = menu_badges(case, actor, adapter, page).await?;
     if adapter == Adapter::Cacheable {
         return Ok(cacheable(Json(page).into_response()));
@@ -1199,7 +1234,7 @@ async fn read_notification(
     case: &ResourceCase,
     request: &Request,
     id: String,
-) -> laravel::Result<StatusCode> {
+) -> laravel::Result<Response> {
     let access = actor(adapter, request, case).await?;
     let actor = &*access;
     let inbox = case.notifications.as_ref().expect("a notifications case");
@@ -1221,6 +1256,27 @@ async fn read_notification(
         {
             return Err(laravel::abort_with(404, "Not yours."));
         }
+        if adapter == Adapter::HeaderTellsOwners
+            && db::table(inbox.table.as_str())
+                .filter(col(inbox.key.as_str()).eq(id.clone()))
+                .count()
+                .await?
+                > 0
+        {
+            let mut response = xitekit_laravel_rust::not_found().into_response();
+            response
+                .headers_mut()
+                .insert("x-reason", laravel::http::HeaderValue::from_static("owned"));
+            return Ok(response);
+        }
+        if adapter == Adapter::TracedRefusal {
+            static TRACE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            let trace = TRACE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            return Err(laravel::abort_with(
+                404,
+                format!("Not found (trace {trace})."),
+            ));
+        }
         return Err(xitekit_laravel_rust::not_found());
     }
     let own = if adapter == Adapter::Restamps {
@@ -1230,7 +1286,7 @@ async fn read_notification(
     };
     own.update(Values::new().set(inbox.read_at.as_str(), now()))
         .await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(StatusCode::NO_CONTENT.into_response())
 }
 
 /// `POST /_xk/notifications/read-all` (D104): stamps only the actor's own unread rows.
@@ -2453,6 +2509,32 @@ async fn a_cacheable_inbox_fails_the_case() {
 #[should_panic(expected = "admin: read-unknown: answers")]
 async fn telling_another_inbox_from_an_unknown_id_fails_the_case() {
     run_resource_case(&Adapter::TellsOwners, case("notifications-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "admin: read-unknown: answers other bytes than its twin read-n5")]
+async fn a_per_request_value_in_a_refused_read_fails_the_case_d156() {
+    run_resource_case(&Adapter::TracedRefusal, case("notifications-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(
+    expected = "admin: read-unknown: answers other bytes than its twin read-n5: header x-reason"
+)]
+async fn a_header_only_on_another_actors_read_fails_the_case_d156() {
+    run_resource_case(&Adapter::HeaderTellsOwners, case("notifications-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "admin: list-page-zero: status 200")]
+async fn a_loosely_read_page_fails_the_case_d156() {
+    run_resource_case(&Adapter::AnyPage, case("notifications-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "admin: list-page-2: body")]
+async fn a_page_off_by_one_fails_the_case_d156() {
+    run_resource_case(&Adapter::PageOffByOne, case("notifications-scope")).await;
 }
 
 /// D104 security note: another actor's id answers the same bytes as an unknown one.

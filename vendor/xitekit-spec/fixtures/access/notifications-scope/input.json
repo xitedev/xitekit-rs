@@ -43,6 +43,7 @@
     "key": "id",
     "message": "message",
     "owner": "user_id",
+    "perPage": 2,
     "readAt": "read_at",
     "table": "notifications",
     "title": "title",

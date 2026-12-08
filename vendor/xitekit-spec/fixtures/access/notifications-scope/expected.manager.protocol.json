@@ -7,6 +7,10 @@
           "read_at": null
         },
         {
+          "id": "n10",
+          "read_at": "2026-12-02T09:00:00Z"
+        },
+        {
           "id": "n2",
           "read_at": "2026-12-03T09:00:00Z"
         },
@@ -25,6 +29,14 @@
         {
           "id": "n6",
           "read_at": null
+        },
+        {
+          "id": "n7",
+          "read_at": "2026-12-04T12:00:00Z"
+        },
+        {
+          "id": "n8",
+          "read_at": null
         }
       ]
     }
@@ -32,7 +44,7 @@
   "steps": [
     {
       "body": {
-        "hasMore": false,
+        "hasMore": true,
         "items": [
           {
             "createdAt": "2026-12-04T11:00:00Z",
@@ -56,7 +68,7 @@
             "text": "1"
           }
         },
-        "unreadCount": 2
+        "unreadCount": 3
       },
       "headers": {
         "Cache-Control": "no-store"
@@ -64,6 +76,79 @@
       "id": "list",
       "schema": "notifications.schema.json",
       "status": 200
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": [
+          {
+            "createdAt": "2026-12-02T08:00:00Z",
+            "id": "n7",
+            "read": false,
+            "title": "Stock low",
+            "url": "/items/2"
+          },
+          {
+            "createdAt": "2026-12-01T08:00:00Z",
+            "id": "n10",
+            "read": true,
+            "title": "Price updated",
+            "url": "/items/3"
+          }
+        ],
+        "menuBadges": {
+          "items-archived": null,
+          "items-draft": {
+            "text": "1"
+          }
+        },
+        "unreadCount": 3
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "list-page-2",
+      "schema": "notifications.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": [],
+        "menuBadges": {
+          "items-archived": null,
+          "items-draft": {
+            "text": "1"
+          }
+        },
+        "unreadCount": 3
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "list-page-3",
+      "schema": "notifications.schema.json",
+      "status": 200
+    },
+    {
+      "id": "list-page-zero",
+      "status": 400
+    },
+    {
+      "id": "list-page-padded",
+      "status": 400
+    },
+    {
+      "id": "list-page-text",
+      "status": 400
+    },
+    {
+      "id": "list-page-empty",
+      "status": 400
+    },
+    {
+      "id": "list-page-negative",
+      "status": 400
     },
     {
       "id": "channel-admin",
@@ -144,7 +229,7 @@
     },
     {
       "body": {
-        "hasMore": false,
+        "hasMore": true,
         "items": [
           {
             "createdAt": "2026-12-04T11:00:00Z",
@@ -168,7 +253,7 @@
             "text": "1"
           }
         },
-        "unreadCount": 1
+        "unreadCount": 2
       },
       "headers": {
         "Cache-Control": "no-store"
@@ -183,7 +268,7 @@
     },
     {
       "body": {
-        "hasMore": false,
+        "hasMore": true,
         "items": [
           {
             "createdAt": "2026-12-04T11:00:00Z",
@@ -213,6 +298,40 @@
         "Cache-Control": "no-store"
       },
       "id": "list-after-read-all",
+      "schema": "notifications.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": [
+          {
+            "createdAt": "2026-12-02T08:00:00Z",
+            "id": "n7",
+            "read": true,
+            "title": "Stock low",
+            "url": "/items/2"
+          },
+          {
+            "createdAt": "2026-12-01T08:00:00Z",
+            "id": "n10",
+            "read": true,
+            "title": "Price updated",
+            "url": "/items/3"
+          }
+        ],
+        "menuBadges": {
+          "items-archived": null,
+          "items-draft": {
+            "text": "1"
+          }
+        },
+        "unreadCount": 0
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "list-page-2-after-read-all",
       "schema": "notifications.schema.json",
       "status": 200
     }
