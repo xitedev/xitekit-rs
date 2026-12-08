@@ -18,6 +18,23 @@
           "id": 7,
           "updated_at": "2026-12-04T12:00:00Z"
         }
+      ],
+      "media": [
+        {
+          "field": "gallery",
+          "id": 11,
+          "model_id": 1
+        },
+        {
+          "field": "gallery",
+          "id": 12,
+          "model_id": 2
+        },
+        {
+          "field": "photo",
+          "id": 13,
+          "model_id": 1
+        }
       ]
     }
   },
@@ -137,6 +154,303 @@
         "status": "updated"
       },
       "id": "peer-save-own",
+      "schema": "form.schema.json#/$defs/saveResponse",
+      "status": 200
+    },
+    {
+      "id": "upload-too-large",
+      "status": 403
+    },
+    {
+      "id": "upload-at-limit",
+      "status": 403
+    },
+    {
+      "body": {
+        "model": {
+          "key": 1,
+          "label": "Alpha Widget",
+          "updatedAt": "2026-12-04T12:00:00Z"
+        },
+        "status": "updated"
+      },
+      "id": "save-limit",
+      "schema": "form.schema.json#/$defs/saveResponse",
+      "status": 200
+    },
+    {
+      "id": "upload-hidden",
+      "status": 404
+    },
+    {
+      "id": "upload-probe",
+      "status": 403
+    },
+    {
+      "body": {
+        "model": {
+          "key": 1,
+          "label": "Alpha Widget",
+          "updatedAt": "2026-12-04T12:00:00Z"
+        },
+        "status": "updated"
+      },
+      "id": "save-hidden",
+      "schema": "form.schema.json#/$defs/saveResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "model": {
+          "key": 1,
+          "label": "Alpha Widget",
+          "updatedAt": "2026-12-04T12:00:00Z"
+        },
+        "status": "updated"
+      },
+      "id": "save-probe",
+      "schema": "form.schema.json#/$defs/saveResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "mime": "image/png",
+        "name": "peer-contract.png",
+        "size": 70,
+        "token": "xxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "capture": {
+        "peerContract": "/token"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "peer-upload-contract",
+      "ignore": [
+        "/token"
+      ],
+      "schema": "upload.schema.json",
+      "status": 201
+    },
+    {
+      "body": {
+        "model": {
+          "key": 7,
+          "label": "Eta Pack",
+          "updatedAt": "2026-12-04T12:00:00Z"
+        },
+        "status": "updated"
+      },
+      "id": "peer-save-contract",
+      "schema": "form.schema.json#/$defs/saveResponse",
+      "status": 200
+    },
+    {
+      "id": "upload-twin",
+      "status": 403
+    },
+    {
+      "body": {
+        "model": {
+          "key": 1,
+          "label": "Alpha Widget",
+          "updatedAt": "2026-12-04T12:00:00Z"
+        },
+        "status": "updated"
+      },
+      "id": "save-twin-token",
+      "schema": "form.schema.json#/$defs/saveResponse",
+      "status": 200
+    },
+    {
+      "id": "upload-field",
+      "status": 403
+    },
+    {
+      "id": "upload-g1",
+      "status": 403
+    },
+    {
+      "id": "upload-g2",
+      "status": 403
+    },
+    {
+      "id": "upload-g3",
+      "status": 403
+    },
+    {
+      "id": "upload-g4",
+      "status": 403
+    },
+    {
+      "body": {
+        "model": {
+          "key": 1,
+          "label": "Alpha Widget",
+          "updatedAt": "2026-12-04T12:00:00Z"
+        },
+        "status": "updated"
+      },
+      "id": "save-gallery-null",
+      "schema": "form.schema.json#/$defs/saveResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "model": {
+          "key": 1,
+          "label": "Alpha Widget",
+          "updatedAt": "2026-12-04T12:00:00Z"
+        },
+        "status": "updated"
+      },
+      "id": "save-gallery-repeated",
+      "schema": "form.schema.json#/$defs/saveResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "model": {
+          "key": 1,
+          "label": "Alpha Widget",
+          "updatedAt": "2026-12-04T12:00:00Z"
+        },
+        "status": "updated"
+      },
+      "id": "save-gallery-too-many",
+      "schema": "form.schema.json#/$defs/saveResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "model": {
+          "key": 1,
+          "label": "Alpha Widget",
+          "updatedAt": "2026-12-04T12:00:00Z"
+        },
+        "status": "updated"
+      },
+      "id": "save-gallery-item",
+      "schema": "form.schema.json#/$defs/saveResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "model": {
+          "key": 1,
+          "label": "Alpha Widget",
+          "updatedAt": "2026-12-04T12:00:00Z"
+        },
+        "status": "updated"
+      },
+      "id": "save-gallery-foreign-id",
+      "schema": "form.schema.json#/$defs/saveResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "model": {
+          "key": 1,
+          "label": "Alpha Widget",
+          "updatedAt": "2026-12-04T12:00:00Z"
+        },
+        "status": "updated"
+      },
+      "id": "save-gallery-foreign-field",
+      "schema": "form.schema.json#/$defs/saveResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "model": {
+          "key": 1,
+          "label": "Alpha Widget",
+          "updatedAt": "2026-12-04T12:00:00Z"
+        },
+        "status": "updated"
+      },
+      "id": "save-gallery-unknown-id",
+      "schema": "form.schema.json#/$defs/saveResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "model": {
+          "key": 1,
+          "label": "Alpha Widget",
+          "updatedAt": "2026-12-04T12:00:00Z"
+        },
+        "status": "updated"
+      },
+      "id": "save-gallery-forged",
+      "schema": "form.schema.json#/$defs/saveResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "model": {
+          "key": 1,
+          "label": "Alpha Widget",
+          "updatedAt": "2026-12-04T12:00:00Z"
+        },
+        "status": "updated"
+      },
+      "id": "save-gallery-field",
+      "schema": "form.schema.json#/$defs/saveResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "model": {
+          "key": 1,
+          "label": "Alpha Widget",
+          "updatedAt": "2026-12-04T12:00:00Z"
+        },
+        "status": "updated"
+      },
+      "id": "save-gallery-reused",
+      "schema": "form.schema.json#/$defs/saveResponse",
+      "status": 200
+    },
+    {
+      "id": "upload-g4-held",
+      "status": 403
+    },
+    {
+      "body": {
+        "model": {
+          "key": 1,
+          "label": "Alpha Widget",
+          "updatedAt": "2026-12-04T12:00:00Z"
+        },
+        "status": "updated"
+      },
+      "id": "save-gallery",
+      "schema": "form.schema.json#/$defs/saveResponse",
+      "status": 200
+    },
+    {
+      "id": "upload-g5",
+      "status": 403
+    },
+    {
+      "id": "upload-g6",
+      "status": 403
+    },
+    {
+      "id": "upload-g7",
+      "status": 403
+    },
+    {
+      "body": {
+        "model": {
+          "key": 1,
+          "label": "Alpha Widget",
+          "updatedAt": "2026-12-04T12:00:00Z"
+        },
+        "status": "updated"
+      },
+      "id": "save-gallery-after",
       "schema": "form.schema.json#/$defs/saveResponse",
       "status": 200
     },

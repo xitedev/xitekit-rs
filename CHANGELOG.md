@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Upload caps, twin form and list values in the access case (XIT-312)
+
+- Spec repinned to `0.8.0-alpha.16` (D154: `access/upload-token` gains `photo.maxSize`, a twin
+  form, a capped `multiple` gallery with stored media and a hidden `contract` field).
+- Adapter: `Uploads::max_pending(most)` sets the pending cap per actor, login session, form
+  and field (at most `MAX_PENDING_UPLOADS`, the default).
+- Demo: file fields read `maxSize`, `multiple` and `maxFiles`; uploads use the field's
+  `maxPending`; the twin form's uploads are bound to the twin's own id; a save offers the
+  record's own stored media of the field as the only keepable ids. Controls fail the case
+  for an uncapped field and for kept ids of any record or field.
+
 ### A change of the running actor's access in the access cases (XIT-313)
 
 - Spec repinned to `0.8.0-alpha.15` (D153: request step key `becomes`; profiles `moved`,

@@ -37,7 +37,8 @@
     "abilities": [
       "items.view",
       "items.update",
-      "items.media.update"
+      "items.media.update",
+      "items.contract.view"
     ],
     "attributes": {
       "team_id": 10

@@ -89,6 +89,14 @@ enum Adapter {
     OptionsEngineAnyField,
     /// D153: the access decided at sign-in is kept for the session, never read again.
     AccessFromSignIn,
+    /// D154: the field's pending cap is not configured (the library default applies).
+    UploadsUncapped,
+    /// D154: a kept `{id}` may name any stored media, of any record or field.
+    KeptAnyMedia,
+    /// D154: a kept `{id}` may name the record's stored media of any field.
+    KeptAnyField,
+    /// D154: a file field's `maxSize` is not declared.
+    UploadsUnsized,
     /// D144: a detail widget's reorder moves rows of any record, not only the page's.
     DetailRowsAnyRecord,
     /// D144: a detail widget's reorder takes the record from the URL without reaching it.
@@ -299,9 +307,28 @@ fn form(case: &CaseForm, actor: &CaseActor, adapter: Adapter) -> Form {
             "textarea" => Field::textarea(field.name.clone()),
             "phone" => Field::phone(field.name.clone()),
             "file" => {
-                let accept: Vec<String> =
-                    serde_json::from_value(field.rest["accept"].clone()).expect("file `accept`");
-                Field::file(field.name.clone(), accept)
+                let accept: Vec<String> = field
+                    .rest
+                    .get("accept")
+                    .map(|accept| serde_json::from_value(accept.clone()).expect("file `accept`"))
+                    .unwrap_or_default();
+                let mut file = Field::file(field.name.clone(), accept);
+                // D154: the size cap and a list of files.
+                if let Some(bytes) = field
+                    .rest
+                    .get("maxSize")
+                    .and_then(Value::as_u64)
+                    .filter(|_| adapter != Adapter::UploadsUnsized)
+                {
+                    file = file.max_size(bytes);
+                }
+                if field.rest.get("multiple") == Some(&Value::Bool(true)) {
+                    file.multiple = Some(true);
+                }
+                if let Some(most) = field.rest.get("maxFiles").and_then(Value::as_u64) {
+                    file = file.max_files(u32::try_from(most).expect("maxFiles"));
+                }
+                file
             }
             "select" => {
                 let options: Vec<SelectOption> =
@@ -1927,6 +1954,20 @@ impl ResourceCaseBackend for Adapter {
                                 let case = Arc::clone(&loading);
                                 async move { form::load(adapter, &case, &request).await }
                             });
+                            // D154: the twin form shares the fields under its own id and
+                            // endpoint; its tokens are bound to it.
+                            if let Some(twin) = form.rest.get("twin").and_then(Value::as_str) {
+                                let uploading = Arc::clone(&case);
+                                route.post(
+                                    format!("{twin}/upload/{{name}}").leak(),
+                                    move |Params(name): Params<String>, request: Request| {
+                                        let case = Arc::clone(&uploading);
+                                        async move {
+                                            form::upload_twin(adapter, &case, request, &name).await
+                                        }
+                                    },
+                                );
+                            }
                             let uploading = Arc::clone(&case);
                             route.post(
                                 format!("{}/upload/{{name}}", form.endpoint).leak(),

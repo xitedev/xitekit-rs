@@ -15,7 +15,31 @@
           "image/png"
         ],
         "label": "Photo",
+        "maxSize": 1024,
         "name": "photo",
+        "type": "file",
+        "update": "items.media.update"
+      },
+      {
+        "accept": [
+          "image/png"
+        ],
+        "label": "Gallery",
+        "maxFiles": 3,
+        "maxPending": 3,
+        "multiple": true,
+        "name": "gallery",
+        "stored": {
+          "foreignKey": "model_id",
+          "table": "media"
+        },
+        "type": "file",
+        "update": "items.media.update"
+      },
+      {
+        "label": "Contract",
+        "name": "contract",
+        "see": "items.contract.view",
         "type": "file",
         "update": "items.media.update"
       }
@@ -23,7 +47,8 @@
     "id": "items.edit",
     "mode": "modal",
     "save": "items.update",
-    "title": "Item"
+    "title": "Item",
+    "twin": "/_xk/form/items.create"
   },
   "resource": {
     "key": "id",

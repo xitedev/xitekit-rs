@@ -23,3 +23,11 @@ INSERT INTO items (id, team_id, name, status, phone, cost_amount, cost_currency,
 INSERT INTO items (id, team_id, name, status, phone, cost_amount, cost_currency, internal_code, discount_note, updated_at) VALUES (5, 10, 'Epsilon Kit', 'archived', NULL, '1200', 'JPY', 'AC-005', NULL, '2026-12-01T09:00:00Z');
 INSERT INTO items (id, team_id, name, status, phone, cost_amount, cost_currency, internal_code, discount_note, updated_at) VALUES (6, 30, 'Zeta Set', 'draft', '+12025550111', '40.00', 'EUR', 'AC-006', NULL, '2026-12-01T09:00:00Z');
 INSERT INTO items (id, team_id, name, status, phone, cost_amount, cost_currency, internal_code, discount_note, updated_at) VALUES (7, 10, 'Eta Pack', 'draft', NULL, '3.00', 'USD', 'AC-007', NULL, '2026-12-01T09:00:00Z');
+CREATE TABLE media (
+  id INTEGER PRIMARY KEY,
+  model_id INTEGER NOT NULL REFERENCES items (id),
+  field TEXT NOT NULL,
+  name TEXT NOT NULL,
+  mime TEXT NOT NULL
+);
+INSERT INTO media (id, model_id, field, name, mime) VALUES (11, 1, 'gallery', 'front.png', 'image/png'), (12, 2, 'gallery', 'side.png', 'image/png'), (13, 1, 'photo', 'photo.png', 'image/png');
