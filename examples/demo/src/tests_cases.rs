@@ -96,9 +96,8 @@ fn demo_app(case: &AuthCase, fault: Option<crate::mail::MailFault>) -> Applicati
             .as_ref()
             .map(|device| &*device.cookie.clone().leak()),
         two_factor_limits: Some(flow.limits()),
-        // D106: an enumeration case's pairs must never meet a submit limit. A mail case
-        // (D158) fails one password six times within a minute, past the demo's five.
-        submit_limits: !case.has_pairs() && link_minutes.is_none(),
+        // D106, D161 item 3: enumeration pairs and recorded mail lift the submit limits.
+        submit_limits: !case.lifts_submit_limits(),
         link_minutes: link_minutes.unwrap_or(60),
         mail_fault: fault,
         phone_only: flow.is_phone(),

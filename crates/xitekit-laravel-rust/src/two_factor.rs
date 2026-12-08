@@ -495,7 +495,9 @@ impl DeviceTokenHash {
         &self.0
     }
 
-    fn of(token: &str) -> Self {
+    /// The hash of `token`, the value the device cookie carries.
+    #[must_use]
+    pub fn of(token: &str) -> Self {
         Self(hex(&Sha256::digest(token.as_bytes())))
     }
 }
@@ -633,6 +635,24 @@ pub enum TwoFactorEvent {
     LockedOut,
     /// A device was remembered after the challenge.
     DeviceRemembered,
+}
+
+/// Why an actor's remembered devices are revoked ([`TwoFactor::revoke_devices`], D138).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum DeviceRevocation {
+    /// A password change that proved the actor (it asked for the current password in a session
+    /// that passed the second factor): devices forgotten and the lockout lifted. Use it only
+    /// then: lifting the lockout hands whoever holds the session a fresh set of guesses.
+    PasswordChanged,
+    /// Any other new password (a reset by mail or phone code, one an administrator set):
+    /// devices forgotten, the lockout kept.
+    PasswordReplaced,
+    /// "Log out other sessions": devices forgotten, the lockout kept.
+    OtherSessionsEnded,
+    /// An administrator reset the actor's two-factor: it is turned off, devices forgotten and
+    /// the lockout lifted; the actor enrolls again.
+    AdminReset,
 }
 
 /// Storage and policy of two-factor authentication: the application's side (D76 item 1).
@@ -930,6 +950,33 @@ where
             actor_strikes_key(&actor),
         ] {
             cache::forget(&key).await?;
+        }
+        Ok(())
+    }
+
+    /// Revoke every remembered device of `user` for `reason` (D76 item 5, D138), with what that
+    /// reason also needs: [`reset_lockout`](Self::reset_lockout) after a proved password change
+    /// or an administrator's reset, and turning two-factor off (with [`TwoFactorEvent::Disabled`])
+    /// on an administrator's reset. Call it from those flows instead of
+    /// [`TwoFactorStore::forget_devices`] alone; enabling, disabling and regenerating codes
+    /// through [`action`](Self::action) already revoke them.
+    ///
+    /// # Errors
+    ///
+    /// Store and cache failures.
+    pub async fn revoke_devices(&self, user: &U, reason: DeviceRevocation) -> laravel::Result<()> {
+        if reason == DeviceRevocation::AdminReset {
+            self.store.disable(user).await?;
+        }
+        self.store.forget_devices(user).await?;
+        if matches!(
+            reason,
+            DeviceRevocation::PasswordChanged | DeviceRevocation::AdminReset
+        ) {
+            self.reset_lockout(user).await?;
+        }
+        if reason == DeviceRevocation::AdminReset {
+            self.notify(user, TwoFactorEvent::Disabled).await;
         }
         Ok(())
     }

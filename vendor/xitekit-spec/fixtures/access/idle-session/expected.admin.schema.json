@@ -1,0 +1,28 @@
+{
+  "$v": 1,
+  "grid": {
+    "cols": 12
+  },
+  "id": "admin.dashboard",
+  "kind": "dashboard",
+  "title": "Dashboard",
+  "widgets": [
+    {
+      "id": "open-items",
+      "label": "Open items",
+      "refreshMs": 60000,
+      "span": 4,
+      "type": "stat",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/open-items"
+    },
+    {
+      "chart": "bar",
+      "id": "items-by-status",
+      "refreshMs": 30000,
+      "span": 8,
+      "title": "Items by status",
+      "type": "chart",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/items-by-status"
+    }
+  ]
+}

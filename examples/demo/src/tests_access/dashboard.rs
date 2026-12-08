@@ -996,3 +996,20 @@ async fn owner_ids_and_widget_urls_are_exact() {
         .await
         .assert_status(404);
 }
+
+#[laravel::test]
+async fn idle_session_d161() {
+    run_resource_case(&Adapter::Sound, case("idle-session")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "admin: page-ended: status 200, expected 302")]
+async fn an_idle_session_that_never_ends_fails_the_case_d161() {
+    run_resource_case(&Adapter::NoIdleTimeout, case("idle-session")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "admin: page-ended: status 200, expected 302")]
+async fn widget_loads_that_extend_the_session_fail_the_case_d161() {
+    run_resource_case(&Adapter::WidgetsExtendIdle, case("idle-session")).await;
+}

@@ -1,0 +1,148 @@
+{
+  "steps": [
+    {
+      "bodyFile": "expected.admin.schema.json",
+      "id": "page",
+      "schema": "dashboard.schema.json",
+      "status": 200
+    },
+    {
+      "id": "stat-no-header",
+      "status": 400
+    },
+    {
+      "id": "chart-no-header",
+      "status": 400
+    },
+    {
+      "body": {
+        "value": 4
+      },
+      "id": "stat",
+      "schema": "dashboard.schema.json#/$defs/statWidgetResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "labels": [
+          "draft",
+          "published",
+          "archived"
+        ],
+        "series": [
+          {
+            "key": "items",
+            "label": "Items",
+            "values": [
+              4,
+              1,
+              2
+            ]
+          }
+        ]
+      },
+      "id": "chart",
+      "schema": "dashboard.schema.json#/$defs/chartWidgetResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "value": 4
+      },
+      "id": "stat-refresh",
+      "schema": "dashboard.schema.json#/$defs/statWidgetResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "labels": [
+          "draft",
+          "published",
+          "archived"
+        ],
+        "series": [
+          {
+            "key": "items",
+            "label": "Items",
+            "values": [
+              4,
+              1,
+              2
+            ]
+          }
+        ]
+      },
+      "id": "chart-refresh",
+      "schema": "dashboard.schema.json#/$defs/chartWidgetResponse",
+      "status": 200
+    },
+    {
+      "id": "page-ended",
+      "location": "/login",
+      "status": 302
+    },
+    {
+      "id": "stat-ended",
+      "status": 401
+    },
+    {
+      "id": "chart-ended",
+      "status": 401
+    },
+    {
+      "bodyFile": "expected.admin.schema.json",
+      "id": "page-again",
+      "schema": "dashboard.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "value": 4
+      },
+      "id": "stat-live",
+      "schema": "dashboard.schema.json#/$defs/statWidgetResponse",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.admin.schema.json",
+      "id": "page-late",
+      "schema": "dashboard.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "value": 4
+      },
+      "id": "stat-after-visit",
+      "schema": "dashboard.schema.json#/$defs/statWidgetResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "labels": [
+          "draft",
+          "published",
+          "archived"
+        ],
+        "series": [
+          {
+            "key": "items",
+            "label": "Items",
+            "values": [
+              4,
+              1,
+              2
+            ]
+          }
+        ]
+      },
+      "id": "chart-after-visit",
+      "schema": "dashboard.schema.json#/$defs/chartWidgetResponse",
+      "status": 200
+    },
+    {
+      "id": "chart-ended-late",
+      "status": 401
+    }
+  ]
+}

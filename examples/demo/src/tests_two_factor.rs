@@ -7,7 +7,8 @@ use laravel::time::ToSpan;
 use serde_json::{Value, json};
 use xitekit_laravel_rust::testing::inertia_visit;
 use xitekit_laravel_rust::two_factor::{
-    CHALLENGE_EXPIRED, CODE_INVALID, Totp, TotpSecret, TwoFactorEvent,
+    CHALLENGE_EXPIRED, CODE_INVALID, DeviceRevocation, DeviceTokenHash, Totp, TotpSecret,
+    TwoFactorEvent, TwoFactorStore as _,
 };
 
 use crate::tests::support;
@@ -1322,5 +1323,100 @@ async fn two_factor_redirects_are_not_stored() {
         let answer = inertia(app.get(url)).await;
         assert!(answer.status().is_redirection(), "{url}");
         assert_eq!(answer.header("cache-control"), Some("no-store"), "{url}");
+    }
+}
+
+/// The viewer's remembered device: enrolled, signed in with the box, the device cookie.
+async fn remembered_viewer(app: &Application) -> (TotpSecret, String) {
+    let (secret, _) = enroll(app, &mut Browser::default(), VIEWER).await;
+    let mut browser = Browser::default();
+    log_in(app, &mut browser, VIEWER, false).await;
+    let passed = browser
+        .send(
+            json_client(app.post(xitekit_core::auth::TWO_FACTOR)).json(json!({
+                "values": {"code": code(&secret, 1), "remember_device": true}
+            })),
+        )
+        .await;
+    passed.assert_ok();
+    let device = plain_cookie(passed, "__Host-xk_2fa_device");
+    (secret, device)
+}
+
+/// Where a sign-in of `email` with the right password and `device` goes.
+async fn sign_in_with_device(app: &Application, email: &str, device: &str) -> Value {
+    Browser::default()
+        .send(
+            json_client(app.post(xitekit_core::auth::LOGIN))
+                .cookie("__Host-xk_2fa_device", device)
+                .json(json!({"values": {"email": email, "password": DEMO_PASSWORD}})),
+        )
+        .await
+        .json()
+}
+
+#[laravel::test]
+async fn a_device_skips_the_challenge_only_for_its_own_actor_d138() {
+    let app = demo();
+    let (_, device) = remembered_viewer(&app).await;
+    enroll(&app, &mut Browser::default(), ADMIN).await;
+    assert_eq!(
+        sign_in_with_device(&app, VIEWER, &device).await,
+        json!({"redirect": "/dashboard"})
+    );
+    // SEC-5 compensating control (D138): the viewer's cookie with the admin's password.
+    assert_eq!(
+        sign_in_with_device(&app, ADMIN, &device).await,
+        json!({"redirect": CHALLENGE_PAGE})
+    );
+}
+
+#[laravel::test]
+async fn every_revocation_ends_a_remembered_device_d138() {
+    for reason in [
+        DeviceRevocation::PasswordChanged,
+        DeviceRevocation::PasswordReplaced,
+        DeviceRevocation::OtherSessionsEnded,
+        DeviceRevocation::AdminReset,
+    ] {
+        let app = demo();
+        let (_, device) = remembered_viewer(&app).await;
+        assert_eq!(
+            sign_in_with_device(&app, VIEWER, &device).await,
+            json!({"redirect": "/dashboard"}),
+            "{reason:?}"
+        );
+        app.scope(async || {
+            let flows = laravel::container::resolve::<crate::two_factor::Flows>()
+                .await
+                .unwrap();
+            let users = laravel::container::resolve::<crate::users::DemoUsers>()
+                .await
+                .unwrap();
+            let viewer = laravel::auth::UserProvider::find_for_login(&*users, VIEWER)
+                .await
+                .unwrap()
+                .unwrap();
+            flows.revoke_devices(&viewer, reason).await.unwrap();
+            // The device itself is gone, whatever re-enrolling does afterwards.
+            assert!(
+                !flows
+                    .store()
+                    .device_remembered(&viewer, &DeviceTokenHash::of(&device))
+                    .await
+                    .unwrap(),
+                "{reason:?}"
+            );
+        })
+        .await;
+        if reason == DeviceRevocation::AdminReset {
+            // Turned off: the actor enrolls again, and the old device still does not count.
+            enroll(&app, &mut Browser::default(), VIEWER).await;
+        }
+        assert_eq!(
+            sign_in_with_device(&app, VIEWER, &device).await,
+            json!({"redirect": CHALLENGE_PAGE}),
+            "{reason:?}"
+        );
     }
 }

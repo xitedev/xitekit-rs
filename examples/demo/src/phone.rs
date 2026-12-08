@@ -13,7 +13,6 @@ use xitekit_laravel_rust::phone::{
     Verified,
 };
 use xitekit_laravel_rust::render;
-use xitekit_laravel_rust::two_factor::TwoFactorStore as _;
 
 use crate::pages::{TOAST, toast};
 use crate::users::{DemoUsers, User};
@@ -146,7 +145,12 @@ impl PhoneAccounts<User> for DemoPhoneAccounts {
         // sessions opened under the old password hash.
         users.update_remember_token(user, &new_token()?).await?;
         let flows = laravel::container::resolve::<crate::two_factor::Flows>().await?;
-        flows.store().forget_devices(user).await
+        flows
+            .revoke_devices(
+                user,
+                xitekit_laravel_rust::two_factor::DeviceRevocation::PasswordReplaced,
+            )
+            .await
     }
 
     async fn change_number(&self, user: &User, to: &PhoneNumber) -> laravel::Result<bool> {

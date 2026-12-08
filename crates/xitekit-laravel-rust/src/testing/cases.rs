@@ -122,6 +122,13 @@
 //! captured from a link page (but that page). Sign-up and reset-request answers are compared
 //! whole.
 //!
+//! D161: `at` and `restart` run in cursor and `idleSession` cases as in any other (the clock
+//! moves first, then a restart signs in again); in an `idleSession` case the jars keep every
+//! cookie that a line clears (stricter than D161, which names the session cookie), so it goes
+//! on being sent whatever its `Expires`, until a new value replaces it. A `401` with no expected body accepts no body or
+//! exactly `{message}`. [`AuthCase::lifts_submit_limits`] tells the backend to lift the D26
+//! submit limits in mail cases too.
+//!
 //! D160: a value captured from `/secret/value` is a leak value of the actor's later answers
 //! (headers included) whatever its length. It fails when it is not a string, is shorter than
 //! [`MIN_CREATED_SECRET`], sits in a header of its own answer, comes without `/model/key`,
@@ -540,6 +547,26 @@ impl AuthCase {
         self.steps.iter().any(|step| step.get("sameAs").is_some())
     }
 
+    /// Whether an actor's expected answers list `effects.mail` (D158).
+    ///
+    /// # Panics
+    ///
+    /// When an `expected.<actor>.protocol.json` of the case cannot be read.
+    #[must_use]
+    pub fn records_mail(&self) -> bool {
+        self.actors.keys().any(|name| {
+            let path = self.dir.join(format!("expected.{name}.protocol.json"));
+            path.exists() && read(&path).pointer("/effects/mail").is_some()
+        })
+    }
+
+    /// Whether the backend lifts the D26 login and reset submit limits for the case: one with
+    /// enumeration pairs (D106) or recorded mail (D161 item 3; per-address mail limits stay).
+    #[must_use]
+    pub fn lifts_submit_limits(&self) -> bool {
+        self.has_pairs() || self.records_mail()
+    }
+
     /// `guest` or `actor` (the default).
     #[must_use]
     pub fn starts_as_guest(&self) -> bool {
@@ -569,7 +596,7 @@ impl AuthCase {
 pub trait CaseBackend {
     /// A test application on `case.flow`: its pages and endpoints, `limits()`, the reset end
     /// and the exempt paths, with `SESSION_EXPIRE_ON_CLOSE=true`; without the submit limits
-    /// (D26) when [`AuthCase::has_pairs`] (D106).
+    /// (D26) when [`AuthCase::lifts_submit_limits`] (D106, D161).
     fn application(&self, case: &AuthCase) -> Application;
 
     /// Store `actor` as the application keeps it: the password hash, the reset token, the
@@ -696,6 +723,18 @@ struct Jar {
 
 impl Jar {
     fn take(&mut self, response: &TestResponse) {
+        self.take_lines(response, false);
+    }
+
+    /// D161: in an `idleSession` case a line that clears a cookie leaves it in the jar, so the
+    /// session cookie is sent whatever its `Expires` or `Max-Age` says until a new value
+    /// replaces it: the server must end an idle session itself. Stricter than D161 names: it
+    /// holds for every cookie (a cleared remember-me cookie is sent again too).
+    fn take_keeping_cleared(&mut self, response: &TestResponse) {
+        self.take_lines(response, true);
+    }
+
+    fn take_lines(&mut self, response: &TestResponse, keep_cleared: bool) {
         for header in response.headers().get_all("set-cookie") {
             let Ok(header) = header.to_str() else {
                 continue;
@@ -715,6 +754,9 @@ impl Jar {
                     persistent = true;
                     removed |= val.contains("1970");
                 }
+            }
+            if removed && keep_cleared {
+                continue;
             }
             self.cookies.retain(|cookie| cookie.name != name);
             if !removed {
@@ -2214,6 +2256,7 @@ async fn run_actor(backend: &impl CaseBackend, case: &AuthCase, actor: &CaseActo
         sign_in_as: None,
         change_access: None,
         mail,
+        idle_session: false,
     };
     let mut problems = replay.run(&app, actor, jar).await;
     // D111: a phone case without `effects.sms` expects no code at all.
@@ -3003,6 +3046,8 @@ struct Replay<'a> {
     change_access: Option<ChangeAccess<'a>>,
     /// D158: the recorded mail of an auth case that lists `effects.mail`.
     mail: Option<MailRecord<'a>>,
+    /// D161: a case with `idleSession`, whose jar keeps cookies that a line clears.
+    idle_session: bool,
 }
 
 impl Replay<'_> {
@@ -4257,13 +4302,19 @@ impl Replay<'_> {
             let response = build(app, step, cookies, self.table_page).await;
             if let Some(other) = other {
                 if step["method"] != "OPTIONS" {
-                    other_jars
-                        .get_mut(other)
-                        .expect("a signed-in other actor")
-                        .take(&response);
+                    let other_jar = other_jars.get_mut(other).expect("a signed-in other actor");
+                    if self.idle_session {
+                        other_jar.take_keeping_cleared(&response);
+                    } else {
+                        other_jar.take(&response);
+                    }
                 }
             } else if step["method"] != "OPTIONS" && !anonymous && earlier.is_none() {
-                jar.take(&response);
+                if self.idle_session {
+                    jar.take_keeping_cleared(&response);
+                } else {
+                    jar.take(&response);
+                }
             }
             // The answer's `Set-Cookie` lines, one cookie each, at the step's case time.
             let lines: Vec<String> = response
@@ -4763,6 +4814,8 @@ pub struct CasePalette {
     pub modules: Vec<CasePaletteModule>,
     /// The results per module page (1 to 50, default 50, D148).
     pub page_size: Option<u8>,
+    /// The lifetime of a palette cursor the test adapter configures (1 to 1440, D161).
+    pub cursor_minutes: Option<u32>,
 }
 
 /// A palette module over the case resource (D105).
@@ -5189,6 +5242,7 @@ pub async fn run_resource_case(backend: &impl ResourceCaseBackend, dir: impl AsR
             sign_in_as: Some(&sign_in_as),
             change_access: Some(&change_access),
             mail: None,
+            idle_session: case.input.get("idleSession").is_some(),
         };
         let mut found = replay.run(&app, actor, jar).await;
         found.extend(effects_problems(backend, &app, &case, &actor.name_in_case, &seeded).await);

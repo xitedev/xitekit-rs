@@ -17,7 +17,7 @@ use xitekit_laravel_rust::testing::cases::{
     CaseActor, ResourceCase, ResourceCaseBackend, run_resource_case,
 };
 
-use super::{Adapter, Records, actor, case, scope_conditions, scoped};
+use super::{Adapter, Records, actor, case, cursor_lifetime, scope_conditions, scoped};
 
 fn spec(case: &ResourceCase) -> &Value {
     &case.input["detail"]
@@ -179,6 +179,7 @@ async fn entries(
 
 fn paging(
     adapter: Adapter,
+    case: &ResourceCase,
     request: &Request,
     actor: &CaseActor,
     id: i64,
@@ -199,7 +200,11 @@ fn paging(
         block["id"].as_str().expect("activity id"),
         &url(&block["url"], id),
     )?
-    .page_size(usize::try_from(block["pageSize"].as_u64().expect("pageSize")).expect("pageSize")))
+    .page_size(usize::try_from(block["pageSize"].as_u64().expect("pageSize")).expect("pageSize"))
+    .cursor_lifetime(cursor_lifetime(
+        adapter,
+        spec(case)["cursorMinutes"].as_u64(),
+    )))
 }
 
 /// `GET {detail.url}`: the record's detail page with the newest readable entries of each block
@@ -235,7 +240,7 @@ pub(super) async fn page(
         .into_iter()
         .filter(|block| sees(actor, adapter, block))
     {
-        let filled = paging(adapter, request, actor, record.id, block)?
+        let filled = paging(adapter, case, request, actor, record.id, block)?
             .block(
                 ActivityBlock::new(block["id"].as_str().expect("activity id"))
                     .title(block["title"].as_str().expect("activity title")),
@@ -289,7 +294,7 @@ pub(super) async fn older(
         // from its keyset.
         for issuer in blocks(case) {
             let opened = std::sync::atomic::AtomicBool::new(false);
-            let answer = paging(adapter, request, actor, record.id, issuer)?
+            let answer = paging(adapter, case, request, actor, record.id, issuer)?
                 .answer(&cursor, true, |after, limit| {
                     opened.store(true, std::sync::atomic::Ordering::Relaxed);
                     entries(block, &readable, record.id, after, limit)
@@ -300,7 +305,7 @@ pub(super) async fn older(
             }
         }
     }
-    paging(adapter, request, actor, record.id, block)?
+    paging(adapter, case, request, actor, record.id, block)?
         .answer(&cursor, true, |after, limit| {
             entries(block, &readable, record.id, after, limit)
         })
@@ -544,4 +549,10 @@ async fn records_out_of_reach_answer_like_unknown_ones() {
     let outside = older("3").await;
     outside.assert_status(404);
     assert_eq!(outside.text(), unknown.text());
+}
+
+#[laravel::test]
+#[should_panic(expected = "admin: expired-more: body")]
+async fn an_activity_cursor_that_never_expires_fails_the_case_d161() {
+    run_resource_case(&Adapter::CursorNoExpiry, case("detail-activity")).await;
 }

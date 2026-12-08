@@ -2,6 +2,32 @@
 
 ## [Unreleased]
 
+### Cursor and idle-session lifetimes in the access cases (XIT-313)
+
+- Spec repinned to `0.8.0-alpha.23` (D161: `detail.cursorMinutes`, `palette.cursorMinutes`,
+  `idleSession`, the required case `access/idle-session`; `detail-activity` and
+  `palette-scope` grown).
+- Adapter: `CursorLifetime` (1 to 1440 minutes, default 60); activity and palette cursors
+  carry their issue time under the MAC and open only within it (`ActivityPaging::
+  cursor_lifetime`, `palette_request_within`). **Breaking:** cursors sealed before this
+  release no longer open (they end the list, as an expired one does).
+- Adapter: **behaviour change**: `IdleTimeout` answers an ended session's Inertia visit with
+  a redirect to the login page (`302`, `303` after a write) and `Clear-Site-Data: "cache"`,
+  clearing the history on the next page, instead of the `409` full load (D161). The login
+  page must be an Inertia route. Activity and palette cursors accept an issue time up to
+  `CLOCK_SKEW_SECONDS` (30) ahead, for servers whose clocks differ.
+- Adapter: `TwoFactor::revoke_devices(user, DeviceRevocation)` for a password change or reset,
+  "log out other sessions" and an administrator's reset (`PasswordChanged` also lifts the
+  lockout, only for a change that proved the actor; `PasswordReplaced` keeps it);
+  `DeviceTokenHash::of` is public; `ScopedUnique` checks a `unique`
+  rule over the actor's scope only. Both carry SEC-5 compensating tests.
+- Testing: in an `idleSession` case the jar keeps a cookie that a line clears, so only the
+  server can end the session; `AuthCase::lifts_submit_limits` (enumeration pairs or recorded
+  mail, D161 item 3) replaces the demo's own mail-case workaround.
+- Demo: passes `access/idle-session` with `IdleTimeout` (refreshing widget URLs passive) and
+  the grown cursor cases; controls fail them for cursors that never expire, no idle sign-out
+  and widget loads that extend the session.
+
 ### A created secret in the access cases (XIT-312)
 
 - Spec repinned to `0.8.0-alpha.22` (D160: form `secret` in case inputs and the required case

@@ -1,0 +1,139 @@
+{
+  "steps": [
+    {
+      "id": "page",
+      "method": "GET",
+      "url": "/dashboard"
+    },
+    {
+      "headers": {
+        "Accept": "application/json"
+      },
+      "id": "stat-no-header",
+      "method": "GET",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/open-items"
+    },
+    {
+      "headers": {
+        "Accept": "application/json"
+      },
+      "id": "chart-no-header",
+      "method": "GET",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/items-by-status"
+    },
+    {
+      "at": 900,
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "stat",
+      "method": "GET",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/open-items"
+    },
+    {
+      "at": 1200,
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "chart",
+      "method": "GET",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/items-by-status"
+    },
+    {
+      "at": 1740,
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "stat-refresh",
+      "method": "GET",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/open-items"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "chart-refresh",
+      "method": "GET",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/items-by-status"
+    },
+    {
+      "at": 1860,
+      "id": "page-ended",
+      "method": "GET",
+      "url": "/dashboard"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "stat-ended",
+      "method": "GET",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/open-items"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "chart-ended",
+      "method": "GET",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/items-by-status"
+    },
+    {
+      "id": "page-again",
+      "method": "GET",
+      "restart": true,
+      "url": "/dashboard"
+    },
+    {
+      "at": 2400,
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "stat-live",
+      "method": "GET",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/open-items"
+    },
+    {
+      "at": 3000,
+      "id": "page-late",
+      "method": "GET",
+      "url": "/dashboard"
+    },
+    {
+      "at": 3720,
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "stat-after-visit",
+      "method": "GET",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/open-items"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "chart-after-visit",
+      "method": "GET",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/items-by-status"
+    },
+    {
+      "at": 4860,
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "chart-ended-late",
+      "method": "GET",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/items-by-status"
+    }
+  ]
+}

@@ -21,6 +21,7 @@
       "title": "History",
       "url": "/_xk/detail/admin.items.show/{key}/activity/history"
     },
+    "cursorMinutes": 30,
     "endpoint": "/_xk/items/{key}",
     "id": "admin.items.show",
     "title": "name",

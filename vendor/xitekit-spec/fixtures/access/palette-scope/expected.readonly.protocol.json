@@ -230,6 +230,30 @@
     {
       "id": "seven",
       "status": 403
+    },
+    {
+      "id": "bolt-late",
+      "status": 403
+    },
+    {
+      "id": "bolt-expired",
+      "status": 403
+    },
+    {
+      "id": "bolt-again",
+      "status": 403
+    },
+    {
+      "id": "bolt-again-next",
+      "status": 403
+    },
+    {
+      "id": "bolt-again-late",
+      "status": 403
+    },
+    {
+      "id": "bolt-again-expired",
+      "status": 403
     }
   ]
 }

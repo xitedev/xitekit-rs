@@ -496,8 +496,8 @@ line up, and what this repository does about each. Evidence paths are inside the
   lifetime but a last-activity mark of our own: `IdleTimeout` (`web` group, after Inertia's
   middleware) stamps `_xk_idle` in the session after every active request of a signed-in
   session and signs the session out once the mark is older than the configured window (`401`
-  `errorBody` for plain-JSON calls, the `signed_out` full load for Inertia, a redirect for
-  documents; remember-me cookies removed unless `keep_remember_me`). Requests to
+  `errorBody` for plain-JSON calls, a redirect to the login page for Inertia visits and
+  documents, D161; remember-me cookies removed unless `keep_remember_me`). Requests to
   `passive_paths` (decided before the route runs, so failed refreshes count too) and answers of
   `chart_answer`, `stat_answer` (live lazy stats, D110) or the `Passive` route middleware never
   move the mark, and a passive request

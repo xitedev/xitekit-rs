@@ -898,6 +898,205 @@
       ],
       "schema": "shared-props.schema.json#/$defs/paletteResponse",
       "status": 200
+    },
+    {
+      "body": {
+        "modules": [
+          {
+            "cursor": "opaque-cursor",
+            "id": "items",
+            "items": [
+              {
+                "action": {
+                  "url": "/items/9"
+                },
+                "id": "9",
+                "subtitle": "draft",
+                "title": "Bolt Nine"
+              },
+              {
+                "action": {
+                  "url": "/items/10"
+                },
+                "id": "10",
+                "subtitle": "draft",
+                "title": "Bolt Ten"
+              }
+            ],
+            "title": "Items"
+          }
+        ]
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "bolt-late",
+      "ignore": [
+        "/modules/0/cursor"
+      ],
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": []
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "bolt-expired",
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": [
+          {
+            "cursor": "opaque-cursor",
+            "id": "items",
+            "items": [
+              {
+                "action": {
+                  "url": "/items/7"
+                },
+                "id": "7",
+                "subtitle": "draft",
+                "title": "Bolt Seven"
+              },
+              {
+                "action": {
+                  "url": "/items/8"
+                },
+                "id": "8",
+                "subtitle": "draft",
+                "title": "Bolt Eight"
+              }
+            ],
+            "title": "Items"
+          },
+          {
+            "cursor": "opaque-cursor",
+            "id": "internal-codes",
+            "items": [
+              {
+                "action": {
+                  "url": "/items/7/internal"
+                },
+                "id": "7",
+                "title": "Bolt Seven"
+              },
+              {
+                "action": {
+                  "url": "/items/8/internal"
+                },
+                "id": "8",
+                "title": "Bolt Eight"
+              }
+            ],
+            "title": "Internal codes"
+          }
+        ]
+      },
+      "capture": {
+        "cA": "/modules/0/cursor"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "bolt-again",
+      "ignore": [
+        "/modules/0/cursor",
+        "/modules/1/cursor"
+      ],
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": [
+          {
+            "cursor": "opaque-cursor",
+            "id": "items",
+            "items": [
+              {
+                "action": {
+                  "url": "/items/9"
+                },
+                "id": "9",
+                "subtitle": "draft",
+                "title": "Bolt Nine"
+              },
+              {
+                "action": {
+                  "url": "/items/10"
+                },
+                "id": "10",
+                "subtitle": "draft",
+                "title": "Bolt Ten"
+              }
+            ],
+            "title": "Items"
+          }
+        ]
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "bolt-again-next",
+      "ignore": [
+        "/modules/0/cursor"
+      ],
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": [
+          {
+            "cursor": "opaque-cursor",
+            "id": "items",
+            "items": [
+              {
+                "action": {
+                  "url": "/items/9"
+                },
+                "id": "9",
+                "subtitle": "draft",
+                "title": "Bolt Nine"
+              },
+              {
+                "action": {
+                  "url": "/items/10"
+                },
+                "id": "10",
+                "subtitle": "draft",
+                "title": "Bolt Ten"
+              }
+            ],
+            "title": "Items"
+          }
+        ]
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "bolt-again-late",
+      "ignore": [
+        "/modules/0/cursor"
+      ],
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": []
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "bolt-again-expired",
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
     }
   ]
 }

@@ -1,0 +1,74 @@
+{
+  "$v": 1,
+  "dashboard": {
+    "grid": {
+      "cols": 12
+    },
+    "id": "admin.dashboard",
+    "title": "Dashboard",
+    "url": "/dashboard",
+    "widgets": [
+      {
+        "id": "open-items",
+        "label": "Open items",
+        "refreshMs": 60000,
+        "span": 4,
+        "type": "stat",
+        "url": "/_xk/dashboard/admin.dashboard/widgets/open-items",
+        "value": {
+          "fn": "count",
+          "where": [
+            {
+              "column": "status",
+              "in": [
+                "draft"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "chart": "bar",
+        "groupBy": {
+          "column": "status",
+          "values": [
+            "draft",
+            "published",
+            "archived"
+          ]
+        },
+        "id": "items-by-status",
+        "refreshMs": 30000,
+        "see": "items.update",
+        "series": {
+          "key": "items",
+          "label": "Items"
+        },
+        "span": 8,
+        "title": "Items by status",
+        "type": "chart",
+        "url": "/_xk/dashboard/admin.dashboard/widgets/items-by-status"
+      }
+    ]
+  },
+  "idleSession": {
+    "login": "/login",
+    "minutes": 30
+  },
+  "resource": {
+    "key": "id",
+    "label": "name",
+    "name": "items",
+    "table": "items",
+    "updatedAt": "updated_at"
+  },
+  "scope": {
+    "bypass": "items.view_any",
+    "where": [
+      {
+        "actor": "team_id",
+        "column": "team_id"
+      }
+    ]
+  }
+}

@@ -737,6 +737,183 @@
       "id": "seven",
       "schema": "shared-props.schema.json#/$defs/paletteResponse",
       "status": 200
+    },
+    {
+      "body": {
+        "modules": [
+          {
+            "cursor": "opaque-cursor",
+            "id": "items",
+            "items": [
+              {
+                "action": {
+                  "url": "/items/11"
+                },
+                "id": "11",
+                "subtitle": "draft",
+                "title": "Bolt Eleven"
+              },
+              {
+                "action": {
+                  "url": "/items/12"
+                },
+                "id": "12",
+                "subtitle": "draft",
+                "title": "Bolt Twelve"
+              }
+            ],
+            "title": "Items"
+          }
+        ]
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "bolt-late",
+      "ignore": [
+        "/modules/0/cursor"
+      ],
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": []
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "bolt-expired",
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": [
+          {
+            "cursor": "opaque-cursor",
+            "id": "items",
+            "items": [
+              {
+                "action": {
+                  "url": "/items/7"
+                },
+                "id": "7",
+                "subtitle": "draft",
+                "title": "Bolt Seven"
+              },
+              {
+                "action": {
+                  "url": "/items/9"
+                },
+                "id": "9",
+                "subtitle": "draft",
+                "title": "Bolt Nine"
+              }
+            ],
+            "title": "Items"
+          }
+        ]
+      },
+      "capture": {
+        "cA": "/modules/0/cursor"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "bolt-again",
+      "ignore": [
+        "/modules/0/cursor"
+      ],
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": [
+          {
+            "cursor": "opaque-cursor",
+            "id": "items",
+            "items": [
+              {
+                "action": {
+                  "url": "/items/11"
+                },
+                "id": "11",
+                "subtitle": "draft",
+                "title": "Bolt Eleven"
+              },
+              {
+                "action": {
+                  "url": "/items/12"
+                },
+                "id": "12",
+                "subtitle": "draft",
+                "title": "Bolt Twelve"
+              }
+            ],
+            "title": "Items"
+          }
+        ]
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "bolt-again-next",
+      "ignore": [
+        "/modules/0/cursor"
+      ],
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": [
+          {
+            "cursor": "opaque-cursor",
+            "id": "items",
+            "items": [
+              {
+                "action": {
+                  "url": "/items/11"
+                },
+                "id": "11",
+                "subtitle": "draft",
+                "title": "Bolt Eleven"
+              },
+              {
+                "action": {
+                  "url": "/items/12"
+                },
+                "id": "12",
+                "subtitle": "draft",
+                "title": "Bolt Twelve"
+              }
+            ],
+            "title": "Items"
+          }
+        ]
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "bolt-again-late",
+      "ignore": [
+        "/modules/0/cursor"
+      ],
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "modules": []
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "bolt-again-expired",
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
     }
   ]
 }

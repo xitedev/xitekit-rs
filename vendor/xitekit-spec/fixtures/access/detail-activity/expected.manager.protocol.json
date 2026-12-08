@@ -152,6 +152,124 @@
       "id": "other-session",
       "schema": "detail.schema.json#/$defs/activityPage",
       "status": 200
+    },
+    {
+      "bodyFile": "expected.manager.schema.json",
+      "capture": {
+        "fresh": "/blocks/0/cursor"
+      },
+      "id": "fresh-page",
+      "ignore": [
+        "/blocks/0/cursor",
+        "/blocks/1/cursor"
+      ],
+      "schema": "detail.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "cursor": null,
+        "items": [
+          {
+            "at": "2026-11-01T09:00:00Z",
+            "text": "Created"
+          }
+        ]
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "fresh-more",
+      "schema": "detail.schema.json#/$defs/activityPage",
+      "status": 200
+    },
+    {
+      "body": {
+        "cursor": null,
+        "items": [
+          {
+            "at": "2026-11-01T09:00:00Z",
+            "text": "Created"
+          }
+        ]
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "late-more",
+      "schema": "detail.schema.json#/$defs/activityPage",
+      "status": 200
+    },
+    {
+      "body": {
+        "cursor": null,
+        "items": []
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "expired-more",
+      "schema": "detail.schema.json#/$defs/activityPage",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.manager.schema.json",
+      "capture": {
+        "second": "/blocks/0/cursor"
+      },
+      "id": "second-page",
+      "ignore": [
+        "/blocks/0/cursor",
+        "/blocks/1/cursor"
+      ],
+      "schema": "detail.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "cursor": null,
+        "items": [
+          {
+            "at": "2026-11-01T09:00:00Z",
+            "text": "Created"
+          }
+        ]
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "second-more",
+      "schema": "detail.schema.json#/$defs/activityPage",
+      "status": 200
+    },
+    {
+      "body": {
+        "cursor": null,
+        "items": [
+          {
+            "at": "2026-11-01T09:00:00Z",
+            "text": "Created"
+          }
+        ]
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "second-late",
+      "schema": "detail.schema.json#/$defs/activityPage",
+      "status": 200
+    },
+    {
+      "body": {
+        "cursor": null,
+        "items": []
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "second-expired",
+      "schema": "detail.schema.json#/$defs/activityPage",
+      "status": 200
     }
   ]
 }

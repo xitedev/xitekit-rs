@@ -194,13 +194,14 @@ async fn a_search_pages_one_module_with_a_sealed_cursor() {
     assert_eq!(ids(&answer, "orders"), ["o1", "o2"]);
     assert_eq!(ids(&answer, "pages"), ["alpha-settings"]);
     let sealed = cursor(&answer);
-    // Nonce, the sealed offset and the tag: the offset is not in it in clear.
+    // Nonce, the sealed issue time and offset (D161), and the tag: the offset is not in it in
+    // clear.
     use base64::Engine as _;
     let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
         .decode(&sealed)
         .unwrap();
-    assert_eq!(bytes.len(), 12 + 1 + 16);
-    assert_ne!(bytes[12], b'2', "{sealed}");
+    assert_eq!(bytes.len(), 12 + 8 + 1 + 16);
+    assert_ne!(bytes[12 + 8], b'2', "{sealed}");
 
     let next = search(&app, &format!("q=alpha&module=orders&cursor={sealed}"))
         .with_cookies_from(&session)

@@ -3,9 +3,10 @@
 use laravel::http::{IntoResponse, Json, Request, Response, StatusCode};
 use xitekit_core::{PaletteModule, PaletteRequest, PaletteResponse, PaletteSettings};
 
-use crate::parent::{login_secret, open_with, seal_with, sealing_key_for};
+use crate::CursorLifetime;
+use crate::parent::{login_secret, sealing_key_for};
 
-const CURSOR_DOMAIN: &[u8] = b"xitekit palette cursor v1";
+const CURSOR_DOMAIN: &[u8] = b"xitekit palette cursor v2";
 const NO_SECRET: &str = "-";
 
 /// A palette search the actor may run ([`palette_request`]): the trimmed term and, for the next
@@ -17,6 +18,7 @@ pub struct PaletteSearch {
     q: String,
     page: Option<(String, String)>,
     key: Option<[u8; 32]>,
+    lifetime: CursorLifetime,
 }
 
 impl std::fmt::Debug for PaletteSearch {
@@ -61,7 +63,7 @@ impl PaletteSearch {
     /// # Errors
     ///
     /// A server error for an empty `cursor`, when the sealed cursor is over 512 characters
-    /// (keep `cursor` under about 350 bytes) or the cursor cannot be sealed.
+    /// (keep `cursor` under about 340 bytes) or the cursor cannot be sealed.
     pub fn next_page(
         &self,
         module: PaletteModule,
@@ -73,10 +75,11 @@ impl PaletteSearch {
         let Some(key) = &self.key else {
             return Ok(module);
         };
-        let sealed = seal_with(
+        let sealed = CursorLifetime::seal(
             key,
             &associated_data(&module.id, &self.q),
             cursor.as_ref().as_bytes(),
+            crate::cursor::now(),
         )?;
         if !xitekit_core::is_palette_cursor(&sealed) {
             return Err(laravel::Error::msg(
@@ -103,7 +106,15 @@ impl PaletteSearch {
                 continue;
             };
             let sealed_here = self.key.as_ref().is_some_and(|key| {
-                open_with(key, &associated_data(&module.id, &self.q), cursor, true).is_some()
+                self.lifetime
+                    .open(
+                        key,
+                        &associated_data(&module.id, &self.q),
+                        cursor,
+                        true,
+                        crate::cursor::now(),
+                    )
+                    .is_some()
             });
             if !sealed_here {
                 return Err(laravel::Error::msg(
@@ -174,6 +185,22 @@ pub fn palette_request(
     actor: &str,
     settings: &PaletteSettings,
 ) -> laravel::Result<Option<PaletteSearch>> {
+    palette_request_within(request, actor, settings, CursorLifetime::default())
+}
+
+/// [`palette_request`] with cursors that open for `lifetime` after their issue (D161; the
+/// default is [`DEFAULT_CURSOR_MINUTES`](crate::DEFAULT_CURSOR_MINUTES)): an older cursor is
+/// `Ok(None)`, like a forged one, and a cursor may be used again within its lifetime.
+///
+/// # Errors
+///
+/// As [`palette_request`].
+pub fn palette_request_within(
+    request: &Request,
+    actor: &str,
+    settings: &PaletteSettings,
+    lifetime: CursorLifetime,
+) -> laravel::Result<Option<PaletteSearch>> {
     if request.header(crate::XITEKIT_HEADER).map(str::trim) != Some("1")
         || request.header("x-inertia").is_some()
     {
@@ -192,7 +219,14 @@ pub fn palette_request(
     let key = sealing_key_for(CURSOR_DOMAIN, actor, secret.as_deref().unwrap_or(NO_SECRET))?;
     let page = match (parsed.module, parsed.cursor) {
         (Some(module), Some(sealed)) => {
-            let opened = open_with(&key, &associated_data(&module, &parsed.q), &sealed, true)
+            let opened = lifetime
+                .open(
+                    &key,
+                    &associated_data(&module, &parsed.q),
+                    &sealed,
+                    true,
+                    crate::cursor::now(),
+                )
                 .and_then(|bytes| String::from_utf8(bytes).ok());
             match opened {
                 Some(cursor) if secret.is_some() => Some((module, cursor)),
@@ -206,6 +240,7 @@ pub fn palette_request(
         q: parsed.q,
         page,
         key,
+        lifetime,
     }))
 }
 
@@ -249,6 +284,7 @@ mod tests {
             q: "ada@example.com".into(),
             page: Some(("orders".into(), "offset-40".into())),
             key: Some([7; 32]),
+            lifetime: CursorLifetime::default(),
         };
         let text = format!("{search:?}");
         assert!(text.contains("orders"), "{text}");

@@ -9,7 +9,7 @@
 use std::time::Duration;
 
 use laravel::http::{
-    IntoResponse, Json, Middleware, Next, Redirect, Request, Response, StatusCode,
+    IntoResponse, Json, Method, Middleware, Next, Redirect, Request, Response, StatusCode,
 };
 use laravel::session::Session;
 use xitekit_core::LocalHref;
@@ -37,9 +37,9 @@ struct PassiveMark;
 ///
 /// - a plain-JSON call ([`Client::Json`]) gets `401` with `errorBody` `Unauthenticated.`, which
 ///   the renderer hands over to session expiry (a refreshed chart drops its data);
-/// - an Inertia visit gets the full page load of the login page that [`crate::signed_out`]
-///   answers (history cleared, `Clear-Site-Data: "cache"`);
-/// - a document request is redirected to the login page.
+/// - a page visit, Inertia or not, is redirected to the login page (D161: `302`, `303` after
+///   a write), with `Clear-Site-Data: "cache"`; an Inertia visit also clears the history on the
+///   next page.
 ///
 /// **Passive requests** never move the mark and may not start one. A request is passive when
 ///
@@ -122,7 +122,9 @@ impl IdleTimeout {
         }
     }
 
-    /// The login page that Inertia visits and documents are sent to after a sign-out.
+    /// The login page that Inertia visits and documents are sent to after a sign-out. It must
+    /// answer an Inertia visit (the browser follows the redirect with the Inertia header): a
+    /// route rendered through Inertia, not a bare HTML page.
     #[must_use]
     pub fn login_page(mut self, page: impl Into<LocalHref>) -> Self {
         self.login_page = page.into();
@@ -177,7 +179,12 @@ impl IdleTimeout {
             .is_some_and(|last| last > now || now.saturating_sub(last) >= window)
     }
 
-    fn sign_out(&self, session: &Session, client: Client) -> laravel::Result<Response> {
+    fn sign_out(
+        &self,
+        session: &Session,
+        client: Client,
+        read_only: bool,
+    ) -> laravel::Result<Response> {
         session.invalidate()?;
         let response = match client {
             Client::Json => {
@@ -192,8 +199,27 @@ impl IdleTimeout {
                 );
                 response
             }
-            Client::Inertia => crate::signed_out(self.login_page.clone())?.into_response(),
-            Client::Document => Redirect::to(self.login_page.as_str()).into_response(),
+            // D161: a page visit of an ended session is redirected (`302`, `303` after a
+            // write) to the login page, which Inertia follows; the next page clears the
+            // history, and the browser drops what it cached for the old session.
+            Client::Inertia | Client::Document => {
+                if client == Client::Inertia {
+                    laravel::inertia::clear_history()?;
+                }
+                let status = if read_only {
+                    StatusCode::FOUND
+                } else {
+                    StatusCode::SEE_OTHER
+                };
+                let mut response = Redirect::to(self.login_page.as_str())
+                    .status(status)
+                    .into_response();
+                response.headers_mut().insert(
+                    laravel::http::header::HeaderName::from_static("clear-site-data"),
+                    laravel::http::HeaderValue::from_static("\"cache\""),
+                );
+                response
+            }
         };
         Ok(if self.keep_remember_me {
             response
@@ -209,10 +235,11 @@ impl Middleware for IdleTimeout {
     async fn handle(&self, request: Request, next: Next) -> laravel::Result<Response> {
         let session = request.session()?.clone();
         let client = Client::of(&request);
+        let read_only = matches!(*request.method(), Method::GET | Method::HEAD);
         let now = laravel::now().timestamp().as_second();
         let was_signed_in = signed_in(&session);
         if was_signed_in && self.expired(&session, now) {
-            return self.sign_out(&session, client);
+            return self.sign_out(&session, client, read_only);
         }
         let passive_path = self.is_passive_path(request.path());
         let response = next.run(request).await;
@@ -223,7 +250,7 @@ impl Middleware for IdleTimeout {
         if !passive {
             session.put(IDLE_SESSION_KEY, now);
         } else if !was_signed_in || !session.has(IDLE_SESSION_KEY) || self.expired(&session, now) {
-            return self.sign_out(&session, client);
+            return self.sign_out(&session, client, read_only);
         }
         Ok(response)
     }
