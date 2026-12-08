@@ -1,0 +1,96 @@
+{
+  "steps": [
+    {
+      "id": "related",
+      "status": 403
+    },
+    {
+      "id": "internal",
+      "status": 403
+    },
+    {
+      "id": "unknown",
+      "status": 403
+    },
+    {
+      "id": "replacement",
+      "status": 403
+    },
+    {
+      "id": "search-hit",
+      "status": 403
+    },
+    {
+      "id": "search-scope",
+      "status": 403
+    },
+    {
+      "id": "search-miss",
+      "status": 403
+    },
+    {
+      "id": "search-blank",
+      "status": 403
+    },
+    {
+      "id": "search-cleaned",
+      "status": 403
+    },
+    {
+      "id": "search-hidden",
+      "status": 403
+    },
+    {
+      "id": "key-ok",
+      "status": 403
+    },
+    {
+      "id": "key-self",
+      "status": 403
+    },
+    {
+      "id": "key-search",
+      "status": 403
+    },
+    {
+      "id": "key-search-scope",
+      "status": 403
+    },
+    {
+      "id": "key-unknown",
+      "status": 404
+    },
+    {
+      "id": "key-padded",
+      "status": 404
+    },
+    {
+      "id": "key-junk",
+      "status": 404
+    },
+    {
+      "id": "key-dots",
+      "status": 404
+    },
+    {
+      "id": "key-repeated",
+      "status": 404
+    },
+    {
+      "id": "key-bracket",
+      "status": 404
+    },
+    {
+      "id": "key-scope",
+      "status": 404
+    },
+    {
+      "id": "key-hidden-field",
+      "status": 403
+    },
+    {
+      "id": "key-unknown-field",
+      "status": 403
+    }
+  ]
+}

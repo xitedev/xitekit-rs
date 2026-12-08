@@ -3484,11 +3484,14 @@ fn refused_read(response: &TestResponse) -> RefusedRead {
 /// Where an `async_select` field's options come from in a case (D101): the case resource's
 /// own rows in the actor's scope, ordered by the resource key, labelled by `label`.
 #[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct CaseSource {
     /// The label column.
     pub label: String,
+    /// With a `key`, the record itself is not an option (D149).
+    #[serde(default)]
+    pub exclude_self: bool,
 }
 
 /// A form field of a case's `input.json` (`case-input.schema.json#/$defs/formField`). Keys the

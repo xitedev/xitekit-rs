@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Options search and record key in the access case (XIT-312)
+
+- Spec repinned to `0.8.0-alpha.11` (D149: `access/options-scope` grows `search`, `key`, a
+  `viewer` without the form ability and a `replacement_id` picker).
+- Testing: `CaseSource::exclude_self` reads `source.excludeSelf`.
+- Demo: options search the label column only and, under `excludeSelf`, leave the record the
+  key reached out with the existing `ModelOptions::exclude`. Controls fail the case for an
+  ignored search, a search of a hidden column, the record kept under `excludeSelf` and the
+  ability checked before the key. `ModelOptions::exclude` docs: a tree needs
+  `exclude_subtree` to leave the record out entirely. The D126 runner
+  tests keep playing the D101 steps only.
+
 ### Real palette cursors in the access case (XIT-312)
 
 - Spec repinned to `0.8.0-alpha.10` (D148: `access/palette-scope` pages with real cursors).

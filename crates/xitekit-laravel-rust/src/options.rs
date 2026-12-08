@@ -513,7 +513,10 @@ impl ModelOptions {
     /// the server (a `Reached` record), never from the options request. The labels still name
     /// them: a stored value that is excluded keeps its label. Each value must have the source's
     /// [`ValueType`] (`10` for `Int`, `"10"` for `Str`); another type is a [`problem`](Self::problem),
-    /// never a silently ignored exclusion.
+    /// never a silently ignored exclusion. On a [`tree`](Self::tree) an excluded row with an
+    /// offered descendant is still sent as a disabled ancestor: use
+    /// [`exclude_subtree`](Self::exclude_subtree) where the record must not appear at all
+    /// (D149 `excludeSelf`).
     pub fn exclude(mut self, values: impl IntoIterator<Item = impl Into<Value>>) -> Self {
         self.exclude.extend(values.into_iter().map(Into::into));
         self

@@ -2,14 +2,15 @@
   "$v": 1,
   "actors": [
     "admin",
-    "manager"
+    "manager",
+    "viewer"
   ],
   "clock": "2026-12-04T12:00:00Z",
   "contract": [
     "6a.2",
     "8.14"
   ],
-  "description": "Options of an async_select field come only from rows inside the actor's scope: the manager (team 10) gets items 1, 2 and 5 and never the names of team 20 and 30 items; the admin (bypass) gets all six. A field the actor may not see (internal reference, needs items.internal.view) and an unknown field both answer 404, never options.",
+  "description": "Options of an async_select field come only from rows inside the actor's scope: the manager (team 10) gets items 1, 2 and 5 and never the names of team 20 and 30 items; the admin (bypass) gets all six. A field the actor may not see (internal reference, needs items.internal.view) and an unknown field both answer 404, never options. D149: search narrows inside the scope after D41 cleaning; a key loads the record through the scope first (unknown, out-of-scope, malformed, repeated or bracketed keys answer a bare 404, before the 403 of the viewer, who lacks items.update) and the related item picker leaves the record itself out.",
   "id": "access/options-scope",
   "kind": "scenario",
   "leaks": [
