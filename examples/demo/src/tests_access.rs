@@ -17,7 +17,7 @@ use xitekit_core::{
     Badge, Field, FieldType, Form, Key, LocalHref, Mask, Menu, MenuItem, Notification,
     NotificationsPage, OptionsResponse, PaletteModule, PaletteRequest, PaletteResponse,
     PaletteResult, PaletteSettings, ResolveDependent, ResolveResponse, SelectOption,
-    ValidationError,
+    ValidationError, unique_value,
 };
 use xitekit_laravel_rust::options::{ModelOptions, ValueType};
 use xitekit_laravel_rust::testing::cases::{
@@ -51,6 +51,12 @@ enum Adapter {
     RelationLinkNoBlank,
     /// D145: a many relation's `more` counts related rows outside the scope.
     RelationMoreUnscoped,
+    /// D146: a generate call without its input slugs an empty text instead of a `422`.
+    GeneratorBlankSlug,
+    /// D146: the uniqueness suffix counts rows outside the actor's scope.
+    GeneratorUniqueUnscoped,
+    /// D146: the uniqueness suffix counts the edited record's own value.
+    GeneratorUniqueSelf,
     /// D144: a detail widget's reorder moves rows of any record, not only the page's.
     DetailRowsAnyRecord,
     /// D144: a detail widget's reorder takes the record from the URL without reaching it.
@@ -698,7 +704,8 @@ fn slug(text: &str) -> String {
 /// `POST {form.endpoint}/generate/{name}` (D81): the key reached through the actor's scope
 /// (`404`) before the save ability (`403`), then only a field the save would write (`404`
 /// otherwise); the slug comes from the values the save would use, so a name the actor may not
-/// write comes from the stored record.
+/// write comes from the stored record, and a missing or blank sent name is a `422` under it
+/// (D146). A unique generator suffixes past values of rows inside the actor's scope only.
 async fn generate(
     adapter: Adapter,
     case: &ResourceCase,
@@ -729,14 +736,70 @@ async fn generate(
         .map(|record| record.record().clone())
         .unwrap_or_default();
     let values = generation.request().values_for_generator(&form, &stored);
-    let from = spec
+    let generator = &spec
         .fields
         .iter()
         .find(|case_field| case_field.name == name)
-        .and_then(|case_field| case_field.rest["generator"]["from"].as_str())
-        .expect("a generator input");
-    let source = values.get(from).and_then(Value::as_str).unwrap_or_default();
-    xitekit_laravel_rust::generate_answer(field, slug(source))
+        .expect("a generator field")
+        .rest["generator"];
+    let from = generator["from"].as_str().expect("a generator input");
+    let source = match generation.request().input(&form, &values, from) {
+        Ok(source) => source,
+        Err(_) if adapter == Adapter::GeneratorBlankSlug => "",
+        Err(errors) => return xitekit_laravel_rust::generate_invalid(from, &errors),
+    };
+    let mut value = slug(source);
+    if generator["unique"] == true {
+        value = unique_value(
+            &value,
+            taken_values(
+                case,
+                actor,
+                adapter,
+                name,
+                &value,
+                generation.record().map(xitekit_core::Reached::key),
+            )
+            .await?,
+        );
+    }
+    xitekit_laravel_rust::generate_answer(field, value)
+}
+
+/// The values of column `name` starting with `base` on rows inside the actor's scope, the
+/// reached record left out by its key as the scope read it (D146 item 2).
+async fn taken_values(
+    case: &ResourceCase,
+    actor: &CaseActor,
+    adapter: Adapter,
+    name: &str,
+    base: &str,
+    key: Option<&Key>,
+) -> laravel::Result<Vec<String>> {
+    let conditions = if adapter == Adapter::GeneratorUniqueUnscoped {
+        Vec::new()
+    } else {
+        scope_conditions(case, actor, adapter)
+    };
+    let mut query = scoped(&case.resource.table, &conditions).filter(col(name).starts_with(base));
+    let id = match key.filter(|_| adapter != Adapter::GeneratorUniqueSelf) {
+        Some(Key::Int(id)) => Some(id.get()),
+        Some(Key::Str(text)) => match Key::from_url(text) {
+            Some(Key::Int(id)) => Some(id.get()),
+            _ => None,
+        },
+        None => None,
+    };
+    if let Some(id) = id {
+        query = query.filter(col(case.resource.key.as_str()).ne(id));
+    }
+    let mut taken = Vec::new();
+    for row in query.into_query().select().await? {
+        if let Some(value) = row.try_get::<Option<String>>(name)? {
+            taken.push(value);
+        }
+    }
+    Ok(taken)
 }
 
 /// A case field's `visibleWhen` (the case DSL's `displayIf`): the field it reads and the values
@@ -2112,6 +2175,24 @@ async fn a_generator_on_a_hidden_field_fails_the_case() {
 #[should_panic(expected = "gen-out-of-scope")]
 async fn a_generator_outside_the_scope_fails_the_case() {
     run_resource_case(&Adapter::NoScope, case("generate-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "admin: gen-code-blank: status 200, expected 422")]
+async fn a_generator_without_its_input_answering_200_fails_the_case() {
+    run_resource_case(&Adapter::GeneratorBlankSlug, case("generate-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "forged-name-3")]
+async fn a_uniqueness_suffix_over_hidden_rows_fails_the_case() {
+    run_resource_case(&Adapter::GeneratorUniqueUnscoped, case("generate-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "epsilon-kit-2")]
+async fn a_uniqueness_suffix_counting_the_record_fails_the_case() {
+    run_resource_case(&Adapter::GeneratorUniqueSelf, case("generate-scope")).await;
 }
 
 #[laravel::test]

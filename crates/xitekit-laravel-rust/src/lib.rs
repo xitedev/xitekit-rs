@@ -1137,7 +1137,9 @@ pub async fn resolve_create_request(
 /// the field's name). It runs the
 /// allowlisted generator over
 /// [`values_for_generator`](xitekit_core::GenerateRequest::values_for_generator) (a `422`
-/// keyed by the missing input when it lacks one) and answers [`generate_answer`]. Generated
+/// keyed by the missing input when it lacks one: [`GenerateRequest::input`](xitekit_core::GenerateRequest::input) then
+/// [`generate_invalid`], D146), adds a uniqueness suffix over the actor's scope only
+/// ([`unique_value`](xitekit_core::unique_value)) and answers [`generate_answer`]. Generated
 /// secrets come from a CSPRNG; never log the body or the answer, and throttle per actor.
 ///
 /// # Errors
@@ -1184,6 +1186,24 @@ impl<R> Generation<R> {
     pub fn request(&self) -> &xitekit_core::GenerateRequest {
         &self.generate
     }
+}
+
+/// The `422` answer of a generate call that lacks its input (D146 item 1): exactly
+/// `{errors}` under `input` with `Cache-Control: no-store`, from
+/// [`GenerateRequest::input`](xitekit_core::GenerateRequest::input).
+///
+/// # Errors
+///
+/// A `500` when `errors` holds nothing under `input` or breaks the 422 body rules.
+pub fn generate_invalid(
+    input: &str,
+    errors: &xitekit_core::ValidationError,
+) -> laravel::Result<Response> {
+    let answer = validate_answer(input, errors)?;
+    if answer.status() != StatusCode::UNPROCESSABLE_ENTITY {
+        return Err(laravel::abort_with(500, "Server Error"));
+    }
+    Ok(answer)
 }
 
 /// The `200` answer of a generate call (D81 item 3): `{value}` as bare JSON with

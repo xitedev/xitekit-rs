@@ -13,7 +13,8 @@
       {
         "generator": {
           "from": "name",
-          "kind": "slug"
+          "kind": "slug",
+          "unique": true
         },
         "label": "Code",
         "name": "internal_code",

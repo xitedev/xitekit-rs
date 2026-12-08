@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Generator 422 and scoped uniqueness suffix (XIT-312)
+
+- Spec repinned to `0.8.0-alpha.8` (D146: `access/generate-scope` grows an editor, blank
+  calls and a unique generator).
+- Core: `GenerateRequest::input(&form, &values, from)` reads the generator's input only from
+  a field the actor sees in clear (sent when the save writes it, stored otherwise) and gives
+  a `422` under it with `"{label} is required."` when it is missing, blank or not seen; `unique_value(base, taken)` adds the
+  first free `-2`, `-3` suffix.
+- Adapter: `generate_invalid(input, &errors)` answers that `422` as exactly `{errors}`,
+  `no-store`.
+- Demo: the case adapter counts taken values only on rows inside the actor's scope, the
+  record left out. Controls fail the case for a blank call answered `200`, a suffix over
+  hidden rows and a suffix counting the record's own value. Behaviour to adopt.
+
 ### Relation lists and single relations in the access cases (XIT-312)
 
 - Spec repinned to `0.8.0-alpha.7` (D145: `access/relation-counts` grows a many relation and

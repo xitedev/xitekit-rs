@@ -8,8 +8,8 @@ crates.io release needs). Security reports: [`SECURITY.md`](SECURITY.md);
 contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md). Coding agents: [`AGENTS.md`](AGENTS.md) and
 [`docs/agents/building-apps.md`](docs/agents/building-apps.md).
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.8.0-alpha.7`, pinned in
-  [`spec.lock`](spec.lock) to commit `7679ab5` on the spec's `main` (decisions D35–D145).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.8.0-alpha.8`, pinned in
+  [`spec.lock`](spec.lock) to commit `9632c73` on the spec's `main` (decisions D35–D146).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -28,7 +28,7 @@ case.
 
 | xitekit-rs | Spec | Conforms to |
 |------------|------|-------------|
-| unreleased (`main`) | `0.8.0-alpha.7` | every required case of the pinned pre-release (all `since: "1.0.0"`) |
+| unreleased (`main`) | `0.8.0-alpha.8` | every required case of the pinned pre-release (all `since: "1.0.0"`) |
 
 The spec has no 1.x release yet (D118). From spec 1.0.0 this table lists each xitekit-rs
 version against the spec 1.x minor it conforms to: a version conforms to 1.N when the demo
@@ -1978,9 +1978,15 @@ Since spec 0.6.0-alpha.10 to 0.6.0-alpha.12 (XIT-186):
   outside the scope), `request().target(&form, name)` (`404` for a field the save would not
   write, and on `auth.*` presets), the allowlisted generator over
   `request().values_for_generator(&form, &stored)` (only values the actor sees in clear), and
-  `generate_answer(field, value)` (exactly `no-store`). Secrets come from a CSPRNG. The demo's
-  case adapter passes `access/generate-scope`: the record through the scope (`404`) before the
-  save ability (`403`), then the field rule (`404`).
+  `generate_answer(field, value)` (exactly `no-store`). Read the input with
+  `request().input(&form, &values, from)` (only a field the actor sees in clear): a missing
+  or blank one answers
+  `generate_invalid(from, &errors)`, `422` under the input (D146). A unique generator suffixes
+  with `unique_value(base, taken)`, `taken` being the column's values on rows inside the
+  actor's scope other than the record, never all rows (D146). Secrets come from a CSPRNG. The
+  demo's case adapter passes `access/generate-scope`: the record through the scope (`404`)
+  before the save ability (`403`), then the field rule (`404`), the `422` and the scoped
+  suffix.
 - **Realtime names (D82).** `RunId::channel()` (`private-xk.run.{id}`), `RUN_PROGRESS_EVENT`,
   `NOTIFICATIONS_CHANGED_EVENT` with the empty `NotificationsChanged` payload;
   `NotificationSettings.channel` is checked (`private-[a-z0-9_.-]+`, never `private-xk.run.…`

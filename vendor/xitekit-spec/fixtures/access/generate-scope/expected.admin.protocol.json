@@ -2,7 +2,7 @@
   "steps": [
     {
       "body": {
-        "value": "forged-name"
+        "value": "forged-name-3"
       },
       "headers": {
         "Cache-Control": "no-store"
@@ -10,6 +10,64 @@
       "id": "gen-code",
       "schema": "form.schema.json#/$defs/generateResponse",
       "status": 200
+    },
+    {
+      "body": {
+        "errors": {
+          "name": [
+            "Name is required."
+          ]
+        }
+      },
+      "id": "gen-code-blank",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "value": "beta-gadget-2"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "gen-code-2",
+      "schema": "form.schema.json#/$defs/generateResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "value": "epsilon-kit"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "gen-code-self",
+      "schema": "form.schema.json#/$defs/generateResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "errors": {
+          "name": [
+            "Name is required."
+          ]
+        }
+      },
+      "id": "gen-blank-out-of-scope",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "name": [
+            "Name is required."
+          ]
+        }
+      },
+      "id": "gen-note-blank",
+      "schema": "validation-error.schema.json",
+      "status": 422
     },
     {
       "body": {
@@ -54,7 +112,7 @@
     },
     {
       "body": {
-        "value": "forged-name"
+        "value": "forged-name-3"
       },
       "headers": {
         "Cache-Control": "no-store"

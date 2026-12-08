@@ -23,6 +23,26 @@
       "admin"
     ]
   },
+  "editor": {
+    "abilities": [
+      "items.view",
+      "items.update",
+      "items.publish",
+      "items.archive",
+      "items.phone.reveal",
+      "items.rename"
+    ],
+    "attributes": {
+      "team_id": 10
+    },
+    "email": "editor@example.com",
+    "id": 4,
+    "locale": "en",
+    "name": "Editor User",
+    "roles": [
+      "editor"
+    ]
+  },
   "manager": {
     "abilities": [
       "items.view",

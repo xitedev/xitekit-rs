@@ -4,6 +4,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use crate::ValidationError;
 use crate::common::Key;
 use crate::validate::{ValidateRefusal, values_as_saved, writes};
 use crate::{Field, FieldType, Form, InputType};
@@ -111,6 +112,89 @@ impl GenerateRequest {
         }
         values
     }
+
+    /// The text of the generator's input `from` (D146 item 1), only from a field of `form`
+    /// the actor sees in clear: the sent value when this actor's save writes `from`, else the
+    /// one in `values` (as [`values_for_generator`](Self::values_for_generator) returned them,
+    /// the stored value of a readonly input). A D66-locked input is built readonly and its
+    /// stored value added to `values`, so a sent value never stands in for it. A missing,
+    /// `null`, non-text or whitespace-only input, or one the actor does not see in clear
+    /// (masked, `sensitive`, password, hidden, not visible, not on the form) is a `422` under
+    /// `from` with the catalogued `form.validation.required` message, `"{label} is required."`
+    /// in English, `label` being the field's label on this form. Call it only after the scope,
+    /// ability and [`target`](Self::target) checks.
+    ///
+    /// ```
+    /// use serde_json::json;
+    /// use xitekit_core::{Field, Form, GenerateRequest};
+    ///
+    /// let form = Form::new("items", "/_xk/form/items")
+    ///     .field(Field::text("name").label("Name"))
+    ///     .field(Field::text("code").generator("slug"));
+    /// let request = GenerateRequest::read(br#"{"values": {"name": "  "}}"#).unwrap();
+    /// let stored = json!({"name": "Alpha"}).as_object().unwrap().clone();
+    /// let values = request.values_for_generator(&form, &stored);
+    /// let errors = request.input(&form, &values, "name").unwrap_err();
+    /// assert_eq!(errors.errors["name"], ["Name is required."]);
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// The `422` body to answer.
+    pub fn input<'v>(
+        &'v self,
+        form: &Form,
+        values: &'v Map<String, Value>,
+        from: &str,
+    ) -> Result<&'v str, ValidationError> {
+        let field = form.fields.iter().find(|field| field.name == from);
+        let value = match field {
+            Some(field) if seen_in_clear(field) && writes(field) => self.values.get(from),
+            Some(field) if seen_in_clear(field) => values.get(from),
+            _ => None,
+        };
+        match value {
+            Some(Value::String(text)) if !text.trim().is_empty() => Ok(text),
+            _ => {
+                let label = field
+                    .and_then(|field| field.label.clone())
+                    .unwrap_or_else(|| from.to_owned());
+                Err(ValidationError::new().error(from, format!("{label} is required.")))
+            }
+        }
+    }
+}
+
+/// A uniqueness suffix (D81 item 4, D146 item 2): `base` when no value in `taken` equals it,
+/// else the first free `<base>-2`, `<base>-3` and so on.
+///
+/// `taken` holds the values of the field's column on rows **inside the actor's scope**, the
+/// edited record left out: a row the actor cannot see never moves the suffix, so the answer
+/// tells nothing about it (narrow the query to values starting with `base`). A save under a
+/// uniqueness rule must count the same rows, or the offered value is refused there. Values
+/// are compared exactly: normalise `base` and `taken` as the column's unique index compares
+/// them. The suffix may push the value past the field's `maxLength` (then
+/// [`GenerateResponse::for_field`] refuses it): shorten `base` first where that can happen.
+///
+/// ```
+/// use xitekit_core::unique_value;
+///
+/// assert_eq!(unique_value("alpha", ["beta"]), "alpha");
+/// assert_eq!(unique_value("alpha", ["alpha", "alpha-2", "alpha-4"]), "alpha-3");
+/// ```
+#[must_use]
+pub fn unique_value<T: AsRef<str>>(base: &str, taken: impl IntoIterator<Item = T>) -> String {
+    let taken: std::collections::HashSet<String> = taken
+        .into_iter()
+        .map(|value| value.as_ref().to_owned())
+        .collect();
+    if !taken.contains(base) {
+        return base.to_owned();
+    }
+    (2_u64..)
+        .map(|suffix| format!("{base}-{suffix}"))
+        .find(|value| !taken.contains(value))
+        .expect("a free suffix")
 }
 
 /// Whether the actor sees `field`'s value in clear on this form.
@@ -191,5 +275,66 @@ impl std::fmt::Debug for GenerateResponse {
         f.debug_struct("GenerateResponse")
             .field("value", &"<redacted>")
             .finish()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn form() -> Form {
+        let mut secret = Field::text("secret");
+        secret.sensitive = Some(true);
+        Form::new("items", "/_xk/form/items")
+            .field(Field::text("name").label("Name"))
+            .field(Field::text("locked").readonly_unless(false))
+            .field(secret)
+            .field(Field::text("code").generator("slug"))
+    }
+
+    fn input(sent: Value, from: &str) -> Result<String, ValidationError> {
+        let request = GenerateRequest::read(json!({ "values": sent }).to_string().as_bytes())
+            .expect("a generate request");
+        let stored = json!({"name": "Stored", "locked": "Kept", "secret": "s3cret"});
+        let values = request.values_for_generator(&form(), stored.as_object().expect("stored"));
+        request.input(&form(), &values, from).map(str::to_owned)
+    }
+
+    #[test]
+    fn a_written_input_is_the_sent_one_and_never_the_stored_one() {
+        assert_eq!(input(json!({"name": "Sent"}), "name").unwrap(), "Sent");
+        for sent in [
+            json!({}),
+            json!({"name": null}),
+            json!({"name": " \t"}),
+            json!({"name": 3}),
+        ] {
+            let errors = input(sent, "name").unwrap_err();
+            assert_eq!(errors.errors["name"], ["Name is required."]);
+        }
+    }
+
+    #[test]
+    fn a_readonly_input_is_the_stored_one() {
+        assert_eq!(
+            input(json!({"locked": "Forged"}), "locked").unwrap(),
+            "Kept"
+        );
+    }
+
+    #[test]
+    fn an_input_not_seen_in_clear_is_never_read() {
+        let errors = input(json!({"secret": "sent"}), "secret").unwrap_err();
+        assert_eq!(errors.errors["secret"], ["secret is required."]);
+        assert!(input(json!({"other": "x"}), "other").is_err());
+    }
+
+    #[test]
+    fn unique_values_skip_taken_suffixes() {
+        assert_eq!(unique_value("a", Vec::<String>::new()), "a");
+        assert_eq!(unique_value("a", ["a", "a-2", "a-3"]), "a-4");
+        assert_eq!(unique_value("a", ["a-2"]), "a");
     }
 }
