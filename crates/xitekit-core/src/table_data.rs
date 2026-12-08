@@ -380,8 +380,9 @@ impl Cell {
     }
 
     /// A single relation (D90): the related record's label, linked to its page when the actor
-    /// may open it. A related record outside the actor's scope gets
-    /// [`relation_outside_scope`](Self::relation_outside_scope) instead.
+    /// may open it; set `id` to the related key. Only for a related record inside the actor's
+    /// scope: for one outside it, or none, send no cell at all (D145), so a hidden and a
+    /// missing record answer alike.
     pub fn relation(label: impl Into<String>, page: Option<LocalHref>) -> Self {
         let mut cell = Self::new(label.into());
         cell.href = page.map(|page| Some(Href::new(page.as_str())));
@@ -389,8 +390,9 @@ impl Cell {
     }
 
     /// A single relation whose related record is outside the actor's scope (D90): no `id`,
-    /// `href` or `filter`, only `label`, a neutral text of the application's policy (or
-    /// [`Cell::null`] to leave it blank).
+    /// `href` or `filter`, only `label`, a neutral text of the application's policy. Prefer
+    /// sending no cell (D145): a neutral or blank cell tells a hidden record from a missing
+    /// one unless a missing record gets the same, and the access cases expect none.
     pub fn relation_outside_scope(label: impl Into<String>) -> Self {
         Self::new(label.into())
     }

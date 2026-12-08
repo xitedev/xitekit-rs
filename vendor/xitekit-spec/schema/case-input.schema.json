@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.6/schema/case-input.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.7/schema/case-input.schema.json",
   "title": "CaseInput",
   "description": "Language-neutral DSL `input.json` of a conformance case (§7): the resource, its row scope, and the table, form, dashboard, sign-in flow, notifications inbox and/or palette search as a backend would declare them, including server-only rules (abilities, masks, per-row policies) that never reach the client. Abilities are plain strings matched against `actor.json` abilities.",
   "type": "object",
@@ -166,6 +166,10 @@
         },
         "ownerKey": {
           "$ref": "common.schema.json#/$defs/name"
+        },
+        "label": {
+          "description": "Column of the related table shown as the label of a single relation and of many-relation items (D90 item 3).",
+          "$ref": "common.schema.json#/$defs/name"
         }
       },
       "additionalProperties": false
@@ -318,12 +322,39 @@
           "description": "`relation` counter (D90): `cell.v` is the number of related rows inside the relation's scope.",
           "type": "boolean"
         },
+        "many": {
+          "description": "`relation` many relation (D90 item 3, D145): `cell.items` are the first `limit` related rows inside the relation's scope by key (`{id, label}` plus `href` from `item`), `cell.more` counts the rest inside the scope (absent when none), and `cell.href` is the `link` as for a counter.",
+          "type": "boolean"
+        },
+        "limit": {
+          "description": "Items listed by a many relation (default 5).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50
+        },
+        "item": {
+          "description": "D90 item 3: the related record's page, `href` of a single relation and of many-relation items for actors holding `see`, absent otherwise. A single relation (a `belongs_to` relation, D145) is `{id, v: <label>, href?}` when the related record is inside the actor's scope; when it is outside the scope or there is none the cell is absent.",
+          "type": "object",
+          "required": [
+            "page"
+          ],
+          "properties": {
+            "page": {
+              "type": "string",
+              "pattern": "^/[^?#]*\\{key\\}[^?#]*$"
+            },
+            "see": {
+              "$ref": "#/$defs/ability"
+            }
+          },
+          "additionalProperties": false
+        },
         "relation": {
           "description": "`relation` column: the name of a `resource.relations` entry it reads.",
           "$ref": "common.schema.json#/$defs/name"
         },
         "link": {
-          "description": "D90 item 4 related-table link of a counter: `cell.href` is `<page>?filter%5B<filter>%5D=<key>` on every row, zero counts included, for actors holding `see` (the ability that opens the page; every actor when absent), and absent otherwise. The target is a page table of the related resource with one scalar filter `filter` on the relation's `foreignKey` and no filter with a `default`; list filters and the blank defaulted filters of D90 item 4 stay review-only.",
+          "description": "D90 item 4 related-table link of a counter or many relation: `cell.href` is `<page>?filter%5B<filter>%5D=<key>` (with `list`, `filter%5B<filter>%5D%5B%5D=<key>`), followed by `&filter%5B<name>%5D=` for every name in `blank` (the target page's filters with a `default`, D36, D37), on every row, zero counts included, for actors holding `see` (the ability that opens the page; every actor when absent), and absent otherwise.",
           "type": "object",
           "required": [
             "page",
@@ -338,6 +369,19 @@
             },
             "see": {
               "$ref": "#/$defs/ability"
+            },
+            "list": {
+              "description": "The target filter takes a list (D90 item 4).",
+              "type": "boolean"
+            },
+            "blank": {
+              "description": "Filters of the target page with a `default`, sent blank so the page lists what the cell counted (D90 item 4), in this order.",
+              "type": "array",
+              "items": {
+                "$ref": "common.schema.json#/$defs/name"
+              },
+              "uniqueItems": true,
+              "maxItems": 10
             }
           },
           "additionalProperties": false

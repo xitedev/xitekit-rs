@@ -8,8 +8,8 @@ crates.io release needs). Security reports: [`SECURITY.md`](SECURITY.md);
 contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md). Coding agents: [`AGENTS.md`](AGENTS.md) and
 [`docs/agents/building-apps.md`](docs/agents/building-apps.md).
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.8.0-alpha.6`, pinned in
-  [`spec.lock`](spec.lock) to commit `6c0e78c` on the spec's `main` (decisions D35–D144).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.8.0-alpha.7`, pinned in
+  [`spec.lock`](spec.lock) to commit `7679ab5` on the spec's `main` (decisions D35–D145).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -28,7 +28,7 @@ case.
 
 | xitekit-rs | Spec | Conforms to |
 |------------|------|-------------|
-| unreleased (`main`) | `0.8.0-alpha.6` | every required case of the pinned pre-release (all `since: "1.0.0"`) |
+| unreleased (`main`) | `0.8.0-alpha.7` | every required case of the pinned pre-release (all `since: "1.0.0"`) |
 
 The spec has no 1.x release yet (D118). From spec 1.0.0 this table lists each xitekit-rs
 version against the spec 1.x minor it conforms to: a version conforms to 1.N when the demo
@@ -1936,8 +1936,9 @@ Since spec 0.6.0-alpha.10 to 0.6.0-alpha.12 (XIT-186):
 - **Column variants (D90).** `Column::badge(..).variant(BadgeVariant::Dot)`,
   `Column::relation_many(..).relation_display(MediaDisplay::Text).variant(..)`,
   `Column::relation_count(name)`, `Column::stack(..).as_row()`. Cells: `Cell::relation(label,
-  page)` (and `relation_outside_scope(label)` for a related record the actor may not reach:
-  no id, link or filter), `Cell::count(n, related)`, `Cell::items(items, more, related)` with
+  page)` for a related record inside the actor's scope (set `cell.id`; send no cell at all
+  for one outside it or none, D145; `relation_outside_scope(label)` is kept but tells hidden
+  from missing), `Cell::count(n, related)`, `Cell::items(items, more, related)` with
   `CellItem`, and `Cell::quick_filter(name, value)`. `Table::related_href(&page, filter, key)`
   builds the counter / "+N" link on the related page's table as authorized for the actor:
   `None` unless that table sends the filter and the key is a valid value of it; blank

@@ -11,7 +11,7 @@
       "term": ""
     },
     "sort": "id",
-    "total": 3
+    "total": 4
   },
   "rows": [
     {
@@ -20,7 +20,16 @@
           "v": 10
         },
         "items_count": {
-          "v": 1
+          "v": 2
+        },
+        "items_list": {
+          "items": [
+            {
+              "id": 5,
+              "label": "Epsilon Kit"
+            }
+          ],
+          "more": 1
         },
         "name": {
           "v": "Team Ten"
@@ -36,6 +45,9 @@
         "items_count": {
           "v": 0
         },
+        "items_list": {
+          "items": []
+        },
         "name": {
           "v": "Team Twenty"
         }
@@ -50,11 +62,35 @@
         "items_count": {
           "v": 0
         },
+        "items_list": {
+          "items": []
+        },
+        "lead": {
+          "id": 5,
+          "v": "Epsilon Kit"
+        },
         "name": {
           "v": "Team Thirty"
         }
       },
       "key": 30
+    },
+    {
+      "cells": {
+        "id": {
+          "v": 40
+        },
+        "items_count": {
+          "v": 0
+        },
+        "items_list": {
+          "items": []
+        },
+        "name": {
+          "v": "Team Forty"
+        }
+      },
+      "key": 40
     }
   ]
 }
