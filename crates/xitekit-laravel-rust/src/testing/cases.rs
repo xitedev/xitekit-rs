@@ -3670,6 +3670,9 @@ pub struct CaseSource {
     /// With a `key`, the record itself is not an option (D149).
     #[serde(default)]
     pub exclude_self: bool,
+    /// The search runs through the case's engine, not SQL (D152).
+    #[serde(default)]
+    pub engine: bool,
     /// Dependency field name → the column its value must equal (D150).
     #[serde(default)]
     pub filter: std::collections::BTreeMap<String, String>,

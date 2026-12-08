@@ -11,7 +11,7 @@ use tempfile::TempDir;
 use xitekit_core::{
     Field, Form, OptionsRequest, OptionsResponse, SearchSpec, SearchStrategy, SelectOption,
 };
-use xitekit_laravel_rust::options::{MAX_OPTIONS_OFFSET, ModelOptions, ValueType};
+use xitekit_laravel_rust::options::{MAX_ENGINE_HITS, MAX_OPTIONS_OFFSET, ModelOptions, ValueType};
 use xitekit_laravel_rust::testing::{
     TestDatabase, TestEngine, assert_field_source, assert_filter_source, assert_no_leak,
     assert_same_answer,
@@ -1361,4 +1361,42 @@ fn the_sql_condition_refuses_what_it_does_not_implement() {
         );
     }
     assert!(sql_condition(&SearchSpec::fields(["brands.name", "code"]), "brake", never).is_ok());
+}
+
+/// D152: engine candidates are re-checked by the scoped query and labelled from the rows; no
+/// or a blank term is the SQL list.
+#[laravel::test]
+async fn engine_hits_stay_in_scope_and_label_from_rows() {
+    run(async || {
+        // 50 is another team's, 7 deleted, 99 unknown.
+        let source = brands(1).engine_hits([1, 50, 7, 99]);
+        assert_eq!(source.problem(), None);
+        assert_eq!(labels(&page(&source, "search=anything").await), ["Acme"]);
+        assert_eq!(
+            page(&source, "search=").await.items.len(),
+            page(&brands(1), "").await.items.len()
+        );
+        assert_eq!(
+            page(&source, "").await.items.len(),
+            page(&brands(1), "").await.items.len()
+        );
+        // The SearchSpec's gates do not widen a term to the whole list.
+        let disabled = brands(1)
+            .search_spec(&xitekit_core::SearchSpec::fields(["name"]).disabled())
+            .engine_hits([2]);
+        assert_eq!(labels(&page(&disabled, "search=zz").await), ["Acme Pro"]);
+        let short = brands(1).min_search(3).engine_hits([1]);
+        assert!(page(&short, "search=ab").await.items.is_empty());
+        let excluded = brands(1).engine_hits([1]).exclude([1]);
+        assert!(page(&excluded, "search=acme").await.items.is_empty());
+        assert!(brands(1).engine_hits(["1"]).problem().is_some());
+        assert!(
+            brands(1)
+                .engine_hits(vec![1; MAX_ENGINE_HITS + 1])
+                .problem()
+                .is_some()
+        );
+        Ok(())
+    })
+    .await;
 }

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.13/schema/case-input.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.14/schema/case-input.schema.json",
   "title": "CaseInput",
   "description": "Language-neutral DSL `input.json` of a conformance case (§7): the resource, its row scope, and the table, form, dashboard, sign-in flow, notifications inbox and/or palette search as a backend would declare them, including server-only rules (abilities, masks, per-row policies) that never reach the client. Abilities are plain strings matched against `actor.json` abilities.",
   "type": "object",
@@ -840,7 +840,7 @@
           }
         },
         "source": {
-          "description": "D101: the options of an `async_select` field are the case resource's own rows inside the actor's scope (`scope`), ordered by `resource.key` ascending, each `{value: <key>, label: <this column>}`; `GET {form.endpoint}/options/{name}` answers them all with `hasMore: false` (a case keeps them at 20 or fewer). Without the field's `see` ability, or for a name that is not such a field, the request answers `404`. D149: an options step may send `search` (D41 cleaning: control characters to spaces, trimmed, cut at 255; a blank term lists everything) matched as an ASCII case-insensitive substring of the label, with case terms chosen so that a word-prefix match gives the same rows, and `key` (D94): the record is loaded through the actor's scope first (a bare `404` for an unknown, out-of-scope, malformed, repeated or bracketed key, before the `403` of an actor without the form's `save` ability), and with `excludeSelf` the record itself is left out of the options. D150: with `filter` the options are only the rows whose column equals the value of each dependency (`values[<field>]=`, D58); an empty or missing value, a value outside a `select` dependency's options, or a dependency the actor may not see (whatever was sent) gives no options; a dependency the actor may see but not write reads the record's stored value when a `key` is sent (D94 item 4); names the field does not depend on are ignored.",
+          "description": "D101: the options of an `async_select` field are the case resource's own rows inside the actor's scope (`scope`), ordered by `resource.key` ascending, each `{value: <key>, label: <this column>}`; `GET {form.endpoint}/options/{name}` answers them all with `hasMore: false` (a case keeps them at 20 or fewer). Without the field's `see` ability, or for a name that is not such a field, the request answers `404`. D149: an options step may send `search` (D41 cleaning: control characters to spaces, trimmed, cut at 255; a blank term lists everything) matched as an ASCII case-insensitive substring of the label, with case terms chosen so that a word-prefix match gives the same rows, and `key` (D94): the record is loaded through the actor's scope first (a bare `404` for an unknown, out-of-scope, malformed, repeated or bracketed key, before the `403` of an actor without the form's `save` ability), and with `excludeSelf` the record itself is left out of the options. D150: with `filter` the options are only the rows whose column equals the value of each dependency (`values[<field>]=`, D58); an empty or missing value, a value outside a `select` dependency's options, or a dependency the actor may not see (whatever was sent) gives no options; a dependency the actor may see but not write reads the record's stored value when a `key` is sent (D94 item 4); names the field does not depend on are ignored. D152: with `engine` a `search` runs through the case's search engine (D124 item 6): candidates are the engine documents (the seed with `engine.stale` laid over it) whose label has a word starting with the term and whose own scope values fit the actor; only keys whose current row is inside the scope are listed, with the current label, by key. Terms keep more than 2 edits away from every other indexed label word.",
           "type": "object",
           "required": [
             "label"
@@ -863,6 +863,10 @@
               "additionalProperties": {
                 "$ref": "common.schema.json#/$defs/name"
               }
+            },
+            "engine": {
+              "description": "D152: the picker's `search` runs through the case's search engine (`engine`), not SQL. Not with `filter` or `excludeSelf`.",
+              "type": "boolean"
             }
           },
           "additionalProperties": false

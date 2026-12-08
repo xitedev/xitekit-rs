@@ -8,8 +8,8 @@ crates.io release needs). Security reports: [`SECURITY.md`](SECURITY.md);
 contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md). Coding agents: [`AGENTS.md`](AGENTS.md) and
 [`docs/agents/building-apps.md`](docs/agents/building-apps.md).
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.8.0-alpha.13`, pinned in
-  [`spec.lock`](spec.lock) to commit `2995e91` on the spec's `main` (decisions D35–D151).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.8.0-alpha.14`, pinned in
+  [`spec.lock`](spec.lock) to commit `98ed32b` on the spec's `main` (decisions D35–D152).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -28,7 +28,7 @@ case.
 
 | xitekit-rs | Spec | Conforms to |
 |------------|------|-------------|
-| unreleased (`main`) | `0.8.0-alpha.13` | every required case of the pinned pre-release (all `since: "1.0.0"`) |
+| unreleased (`main`) | `0.8.0-alpha.14` | every required case of the pinned pre-release (all `since: "1.0.0"`) |
 
 The spec has no 1.x release yet (D118). From spec 1.0.0 this table lists each xitekit-rs
 version against the spec 1.x minor it conforms to: a version conforms to 1.N when the demo
@@ -675,7 +675,13 @@ let contacts = ModelOptions::scoped(move || db::table("contacts").filter(col("te
   per column with `%`, `_` and `\` literal; `exact` columns with `=`, integer ones listed in
   `integers([..])`; `minLength` adds no constraint below it; `enabled: false` ignores the
   term). A filter has no SearchSpec: use `search([columns])`. `search_with(|query, term| ..)`
-  replaces the column match with bound conditions of your own. Any other SearchSpec feature
+  replaces the column match with bound conditions of your own. `engine_hits(keys)` (D152)
+  backs a non-empty term with a search engine: pass every candidate the engine returns for
+  the label column inside the actor's scope attributes; only those whose current row is in the
+  source's scope are offered, labelled from the row (stale, deleted and out-of-scope hits
+  drop out), in the source's order (set `.order(key)` for key order), while no or a blank term
+  stays the SQL list and a `key` is reached through the scope first. Build the source per
+  request; at most `MAX_ENGINE_HITS` keys of the value type. Any other SearchSpec feature
   (`strict`, `exact` mode, `relations`, `splitByComma`, `keyExact`, `normalize`, `allowlist`)
   fails the source closed. Case folding is the driver's case-insensitive `LIKE`: `ILIKE` on
   PostgreSQL (non-ASCII letters fold only under a non-`C` ctype or an ICU collation, spec Q9;

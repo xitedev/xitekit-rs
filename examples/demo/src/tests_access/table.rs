@@ -578,7 +578,12 @@ fn engine_document(case: &ResourceCase, adapter: Adapter, row: &Map<String, Valu
             )
         })
         .collect();
-    let fields = if adapter == Adapter::EngineIndexesAll {
+    // `OptionsEngineAnyField` indexes every search field too, so a picker matching beyond its
+    // label has other text to match.
+    let fields = if matches!(
+        adapter,
+        Adapter::EngineIndexesAll | Adapter::OptionsEngineAnyField
+    ) {
         texts(&spec(case)["search"]["fields"])
     } else {
         engine_fields(case)
@@ -658,9 +663,21 @@ async fn from_index(rows: Vec<Map<String, Value>>) -> laravel::Result<Vec<Map<St
 /// The engine's answer to `term`: up to `limit` keys whose document has a word (letters and
 /// digits) the term prefixes, case-insensitively, among the documents whose scope attributes
 /// hold the actor's scope values; best first, here by key.
-async fn engine_query(
+pub(super) async fn engine_query(
     adapter: Adapter,
     conditions: &[(String, Value)],
+    term: &str,
+    limit: u64,
+) -> laravel::Result<Vec<i64>> {
+    engine_query_in(adapter, conditions, None, term, limit).await
+}
+
+/// [`engine_query`] over the document field `only` (an options picker searches its label,
+/// D152), or every indexed field.
+pub(super) async fn engine_query_in(
+    adapter: Adapter,
+    conditions: &[(String, Value)],
+    only: Option<&str>,
     term: &str,
     limit: u64,
 ) -> laravel::Result<Vec<i64>> {
@@ -681,6 +698,7 @@ async fn engine_query(
             .as_object()
             .into_iter()
             .flatten()
+            .filter(|(field, _)| only.is_none_or(|only| only == field.as_str()))
             .any(|(_, value)| {
                 value.as_str().is_some_and(|text| {
                     text.to_lowercase()

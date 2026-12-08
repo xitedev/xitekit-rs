@@ -83,6 +83,10 @@ enum Adapter {
     OptionsDependencySent,
     /// D150: options use the value of a dependency the actor may not see.
     OptionsDependencyUnseen,
+    /// D152: engine-backed options answer the engine's candidates without the scope re-check.
+    OptionsEngineUnchecked,
+    /// D152: an engine-backed picker matches every indexed field, not its label.
+    OptionsEngineAnyField,
     /// D144: a detail widget's reorder moves rows of any record, not only the page's.
     DetailRowsAnyRecord,
     /// D144: a detail widget's reorder takes the record from the URL without reaching it.
@@ -518,8 +522,31 @@ async fn options(
         .ok_or_else(xitekit_laravel_rust::not_found)?;
     // The search matches the label only (D149); the excluded record comes from the scope's
     // reach, never from the request.
-    let mut options = source(case, actor, &case_source.label, adapter);
-    if adapter != Adapter::OptionsSearchIgnored {
+    let term = query.search.as_deref().map(str::trim).unwrap_or_default();
+    let mut options =
+        if adapter == Adapter::OptionsEngineUnchecked && case_source.engine && !term.is_empty() {
+            source(case, actor, &case_source.label, Adapter::NoScope)
+        } else {
+            source(case, actor, &case_source.label, adapter)
+        };
+    if case_source.engine {
+        // D152: the engine proposes keys for the label only, inside the actor's scope
+        // attributes; `engine_hits` keeps those whose current row is in the scope, labelled
+        // from the row. No or a blank term is the SQL list.
+        if !term.is_empty() {
+            let only =
+                (adapter != Adapter::OptionsEngineAnyField).then_some(case_source.label.as_str());
+            let hits = table::engine_query_in(
+                adapter,
+                &scope_conditions(case, actor, adapter),
+                only,
+                term,
+                1000,
+            )
+            .await?;
+            options = options.engine_hits(hits);
+        }
+    } else if adapter != Adapter::OptionsSearchIgnored {
         options = if adapter == Adapter::OptionsSearchAnyColumn {
             options.search([case_source.label.clone(), "internal_code".to_owned()])
         } else {
@@ -1968,7 +1995,14 @@ impl ResourceCaseBackend for Adapter {
         })
         .await
         .expect("the audit log");
-        if case.input.pointer("/table/search/driver") == Some(&Value::from("engine")) {
+        let engine_picker = case
+            .form
+            .iter()
+            .flat_map(|form| &form.fields)
+            .any(|field| field.source.as_ref().is_some_and(|source| source.engine));
+        if engine_picker
+            || case.input.pointer("/table/search/driver") == Some(&Value::from("engine"))
+        {
             app.scope(async || table::build_engine_index(&case, adapter).await)
                 .await
                 .expect("the engine index");
@@ -2088,6 +2122,22 @@ async fn options_ignoring_their_dependencies_fail_the_case() {
 #[should_panic(expected = "manager: dep-readonly: body")]
 async fn options_trusting_sent_dependency_values_fail_the_case() {
     run_resource_case(&Adapter::OptionsDependencySent, case("options-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: options-part: body")]
+async fn engine_options_without_the_scope_recheck_fail_the_case() {
+    run_resource_case(
+        &Adapter::OptionsEngineUnchecked,
+        case("search-engine-scope"),
+    )
+    .await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "admin: options-code: body")]
+async fn engine_options_matching_other_fields_fail_the_case() {
+    run_resource_case(&Adapter::OptionsEngineAnyField, case("search-engine-scope")).await;
 }
 
 #[laravel::test]

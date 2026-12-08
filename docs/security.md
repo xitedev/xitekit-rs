@@ -194,6 +194,10 @@ Conformance (D111, SEC-1): `access/phone-enumeration` runs through `run_auth_cas
 - Compute chart figures in the actor's scope (like `meta.total`) and leave out a chart whose
   figures derive from values the actor sees masked or not at all.
 - Check custom page props.
+- Back an engine-searched picker with `ModelOptions::engine_hits` (D152): ask the engine for
+  the label column only, inside the actor's scope attributes, pass every candidate, and let
+  the source re-check each against its current row in the scope and label it from the row;
+  never answer from engine documents, and keep no or a blank term and `key` lookups in SQL.
 - Bind every upload token, child-form handle, run id, signed media URL and activity or
   palette cursor to the actor and login session that obtained it (D151): the access cases
   now present a peer's value on the same team and expect the refusal, then the peer's own use
