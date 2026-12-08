@@ -1,0 +1,10 @@
+{
+  "$v": 1,
+  "grid": {
+    "cols": 12
+  },
+  "id": "admin.dashboard",
+  "kind": "dashboard",
+  "title": "Dashboard",
+  "widgets": []
+}

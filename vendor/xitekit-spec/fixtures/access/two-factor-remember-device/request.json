@@ -1,0 +1,304 @@
+{
+  "steps": [
+    {
+      "at": 0,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-4821",
+          "remember": false
+        }
+      },
+      "id": "login",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "at": 0,
+      "body": {
+        "values": {
+          "code": "000000",
+          "recovery_code": "",
+          "remember_device": true
+        }
+      },
+      "factor": {
+        "type": "wrong"
+      },
+      "id": "code-wrong-remember",
+      "method": "POST",
+      "url": "/_xk/auth/two-factor"
+    },
+    {
+      "at": 0,
+      "body": {
+        "values": {
+          "code": "568115",
+          "recovery_code": "",
+          "remember_device": true
+        }
+      },
+      "factor": {
+        "offset": 0,
+        "type": "totp"
+      },
+      "id": "code-remember",
+      "method": "POST",
+      "url": "/_xk/auth/two-factor"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-signed-in",
+      "method": "GET",
+      "url": "/dashboard"
+    },
+    {
+      "at": 60,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-4821",
+          "remember": false
+        }
+      },
+      "id": "login-device",
+      "method": "POST",
+      "restart": true,
+      "url": "/_xk/auth/login"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-device",
+      "method": "GET",
+      "url": "/dashboard"
+    },
+    {
+      "at": 60,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-0000",
+          "remember": false
+        }
+      },
+      "id": "login-device-wrong-password",
+      "method": "POST",
+      "restart": true,
+      "url": "/_xk/auth/login"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-after-wrong-password",
+      "method": "GET",
+      "url": "/dashboard"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-7390",
+          "password_confirmation": "Synthetic-Pass-7390",
+          "token": "synthetic-reset-token-5f2c9a71"
+        }
+      },
+      "id": "reset-password",
+      "method": "POST",
+      "url": "/_xk/auth/reset-password"
+    },
+    {
+      "at": 90,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-7390",
+          "remember": false
+        }
+      },
+      "id": "login-after-reset",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "at": 90,
+      "body": {
+        "values": {
+          "code": "",
+          "recovery_code": "q4w8e-r2t6y",
+          "remember_device": true
+        }
+      },
+      "factor": {
+        "index": 0,
+        "type": "recovery"
+      },
+      "id": "recovery-remember",
+      "method": "POST",
+      "url": "/_xk/auth/two-factor"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-after-recovery",
+      "method": "GET",
+      "url": "/dashboard"
+    },
+    {
+      "at": 120,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-7390",
+          "remember": false
+        }
+      },
+      "id": "login-after-recovery",
+      "method": "POST",
+      "restart": true,
+      "url": "/_xk/auth/login"
+    },
+    {
+      "at": 120,
+      "body": {
+        "values": {
+          "code": "482575",
+          "recovery_code": "",
+          "remember_device": false
+        }
+      },
+      "factor": {
+        "offset": 0,
+        "type": "totp"
+      },
+      "id": "code-plain",
+      "method": "POST",
+      "url": "/_xk/auth/two-factor"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-after-plain",
+      "method": "GET",
+      "url": "/dashboard"
+    },
+    {
+      "at": 150,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-7390",
+          "remember": false
+        }
+      },
+      "id": "login-after-plain",
+      "method": "POST",
+      "restart": true,
+      "url": "/_xk/auth/login"
+    },
+    {
+      "at": 150,
+      "body": {
+        "values": {
+          "code": "005749",
+          "recovery_code": "",
+          "remember_device": true
+        }
+      },
+      "factor": {
+        "offset": 0,
+        "type": "totp"
+      },
+      "id": "code-remember-again",
+      "method": "POST",
+      "url": "/_xk/auth/two-factor"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-before-codes",
+      "method": "GET",
+      "url": "/dashboard"
+    },
+    {
+      "at": 150,
+      "body": {
+        "values": {
+          "current_password": "Synthetic-Pass-7390"
+        }
+      },
+      "id": "codes-regenerated",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/recovery-codes"
+    },
+    {
+      "at": 180,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-7390",
+          "remember": false
+        }
+      },
+      "id": "login-after-codes",
+      "method": "POST",
+      "restart": true,
+      "url": "/_xk/auth/login"
+    },
+    {
+      "at": 180,
+      "body": {
+        "values": {
+          "code": "029209",
+          "recovery_code": "",
+          "remember_device": true
+        }
+      },
+      "factor": {
+        "offset": 0,
+        "type": "totp"
+      },
+      "id": "code-remember-last",
+      "method": "POST",
+      "url": "/_xk/auth/two-factor"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-before-expiry",
+      "method": "GET",
+      "url": "/dashboard"
+    },
+    {
+      "at": 86640,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-7390",
+          "remember": false
+        }
+      },
+      "id": "login-expired",
+      "method": "POST",
+      "restart": true,
+      "url": "/_xk/auth/login"
+    },
+    {
+      "at": 86640,
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-pending",
+      "method": "GET",
+      "url": "/dashboard"
+    }
+  ]
+}

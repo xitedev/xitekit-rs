@@ -1,0 +1,21 @@
+{
+  "$v": 1,
+  "grid": {
+    "cols": 12
+  },
+  "id": "admin.dashboard",
+  "kind": "dashboard",
+  "title": "Dashboard",
+  "widgets": [
+    {
+      "features": {
+        "reorder": true
+      },
+      "id": "sorted-items",
+      "span": 12,
+      "title": "Sorted items",
+      "type": "table",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/sorted-items"
+    }
+  ]
+}

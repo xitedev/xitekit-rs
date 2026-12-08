@@ -53,6 +53,10 @@ pub struct DemoOptions {
     /// Offer "remember this device" for 30 days on the two-factor challenge
     /// (`DEMO_REMEMBER_DEVICE`, default `true`).
     pub remember_device: bool,
+    /// How many days a remembered device skips the challenge (default 30).
+    pub remember_device_days: u16,
+    /// Another remember-device cookie name (the spec's case names its own, D138).
+    pub device_cookie: Option<&'static str>,
     /// The global `SecurityHeaders` (always on; tests turn it off to see the headers the
     /// library sets itself).
     pub security_headers: bool,
@@ -74,6 +78,8 @@ impl Default for DemoOptions {
             remember: true,
             require_two_factor: false,
             remember_device: true,
+            remember_device_days: 30,
+            device_cookie: None,
             security_headers: true,
             two_factor_limits: None,
             submit_limits: true,
@@ -91,6 +97,8 @@ impl DemoOptions {
             require_two_factor: std::env::var("DEMO_REQUIRE_2FA")
                 .is_ok_and(|value| Self::switch(Some(&value))),
             remember_device: Self::switch(std::env::var("DEMO_REMEMBER_DEVICE").ok().as_deref()),
+            remember_device_days: 30,
+            device_cookie: None,
             security_headers: true,
             two_factor_limits: None,
             submit_limits: true,
@@ -431,11 +439,15 @@ fn app_with(options: Option<DemoOptions>) -> laravel::foundation::ApplicationBui
                 } else {
                     Vec::new()
                 },
-                remember_device: options
-                    .remember_device
-                    .then(|| std::time::Duration::from_secs(30 * 24 * 60 * 60)),
+                remember_device: options.remember_device.then(|| {
+                    std::time::Duration::from_secs(u64::from(options.remember_device_days) * 86_400)
+                }),
                 ..Default::default()
             });
+            let flows = match options.device_cookie {
+                Some(name) => flows.device_cookie(name),
+                None => flows,
+            };
             let paths = if options.phone_only {
                 phone::Paths::ONLY
             } else {

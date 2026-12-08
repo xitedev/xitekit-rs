@@ -102,6 +102,12 @@
 //! jar held before the named step (the pre-sign-in session) and keeps the answer's cookies out
 //! of the jar, so a page visit with them proves the sign-in changed the session id. A backend
 //! whose answers must pass these presents its requests as HTTPS (`APP_URL=https://...`).
+//!
+//! D138: in an `auth` case with `auth.rememberDevice`, `rememberDevice` (`issued` or `none`)
+//! checks the challenge submit's lines with [`remember_device_problems`], that cookie never
+//! counts as the live session cookie of `setCookies`, and the jar keeps the last issued device
+//! cookie until the case ends, past its expiry and every line that clears it (a stolen copy):
+//! revocation and expiry must happen on the server.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -183,6 +189,18 @@ pub struct FlowCodes {
     pub failure_budget: i64,
 }
 
+/// `input.json` `auth.rememberDevice` (D138): the challenge offers to remember the device, with
+/// this cookie for this many days in the backend's test configuration.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
+pub struct FlowRememberDevice {
+    /// The cookie's name (`__Host-xk_device` in the spec's cases).
+    pub cookie: String,
+    /// The lifetime in days (1 to 30).
+    pub max_days: u32,
+}
+
 /// `input.json` `auth` (D91 item 4): the flow a backend is configured with.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -219,6 +237,8 @@ pub struct AuthFlow {
     pub code: Option<FlowPage>,
     /// The per-number limits of a phone case (D111).
     pub codes: Option<FlowCodes>,
+    /// Remember-device on the challenge (D138); `None`: no box.
+    pub remember_device: Option<FlowRememberDevice>,
 }
 
 impl AuthFlow {
@@ -868,7 +888,8 @@ fn check_step(
                 "document",
                 "bodyValues",
                 "statusIn",
-                "setCookies"
+                "setCookies",
+                "rememberDevice"
             ]
             .contains(&key.as_str()),
             "{id}: the runner does not support `{key}`"
@@ -1182,20 +1203,16 @@ fn tampered(url: &str, mode: &str) -> Vec<String> {
     }
 }
 
-/// The strict `Set-Cookie` rule of `docs/fixtures.md` (D135) over one answer's `Set-Cookie`
-/// lines as sent (one cookie each, never joined) at the case time `now`:
-/// `setCookiesStrictProblems` of the spec's `scripts/lib.mjs`, vectors `fixtures/cookies/strict`.
-/// Every cookie, cleared ones included, has `Secure`, `SameSite=Lax` or `Strict`, `Path=/`, no
-/// `Domain` (every occurrence counts, names in any case) and `HttpOnly` unless its name is
-/// exactly `XSRF-TOKEN`; at least one is a live session cookie.
-#[must_use]
-pub fn set_cookies_strict_problems(lines: &[String], now: Timestamp) -> Vec<String> {
-    if lines.is_empty() {
-        return vec!["no Set-Cookie".to_owned()];
-    }
-    let mut problems = Vec::new();
-    let mut live = false;
-    for (index, line) in lines.iter().enumerate() {
+/// One `Set-Cookie` line, split as the spec's `scripts/lib.mjs` splits it: the name, the value
+/// without surrounding quotes, and the attributes with lower-case names.
+struct SetCookie<'l> {
+    name: &'l str,
+    value: &'l str,
+    attributes: Vec<(String, Option<&'l str>)>,
+}
+
+impl<'l> SetCookie<'l> {
+    fn parse(line: &'l str) -> Self {
         let mut parts = line.split(';');
         let pair = parts.next().unwrap_or_default();
         let (name, raw) = match pair.split_once('=') {
@@ -1207,33 +1224,83 @@ pub fn set_cookies_strict_problems(lines: &[String], now: Timestamp) -> Vec<Stri
         } else {
             raw
         };
-        let label = if name.is_empty() { "unnamed" } else { name };
-        let at = format!("cookie {index} ({label})");
-        if name.is_empty() {
-            problems.push(format!("{at}: no name"));
-        }
-        let attributes: Vec<(String, Option<&str>)> = parts
+        let attributes = parts
             .map(|attribute| match attribute.split_once('=') {
                 Some((key, value)) => (key.trim().to_ascii_lowercase(), Some(value.trim())),
                 None => (attribute.trim().to_ascii_lowercase(), None),
             })
             .collect();
-        let all = |key: &str| -> Vec<Option<&str>> {
-            attributes
+        Self {
+            name,
+            value,
+            attributes,
+        }
+    }
+
+    fn all(&self, key: &str) -> Vec<Option<&'l str>> {
+        self.attributes
+            .iter()
+            .filter(|(found, _)| found == key)
+            .map(|(_, value)| *value)
+            .collect()
+    }
+
+    /// Each `Max-Age` as a number of seconds, `None` when it is not an integer.
+    fn max_ages(&self) -> Vec<Option<i64>> {
+        self.all("max-age")
+            .into_iter()
+            .map(|value| {
+                let value = value.unwrap_or_default();
+                let digits = value.strip_prefix('-').unwrap_or(value);
+                (!digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())).then(
+                    || {
+                        value.parse::<i64>().unwrap_or(if value.starts_with('-') {
+                            i64::MIN
+                        } else {
+                            i64::MAX
+                        })
+                    },
+                )
+            })
+            .collect()
+    }
+
+    /// Each `Expires` as a time, `None` when it is not an HTTP-date in GMT. Stricter than the
+    /// reference's `Date.parse`: a date RFC 2822 cannot read (dashed, a wrong weekday) is
+    /// `None`, which can only fail a backend.
+    fn expiries(&self) -> Vec<Option<Timestamp>> {
+        self.all("expires")
+            .into_iter()
+            .map(|value| {
+                let value = value.unwrap_or_default();
+                value
+                    .ends_with(" GMT")
+                    .then(|| laravel::time::fmt::rfc2822::parse(value).ok())
+                    .flatten()
+                    .map(|expires| expires.timestamp())
+            })
+            .collect()
+    }
+
+    /// An unambiguous clear (D138): an empty value, a `Max-Age` of 0 or less, or a valid
+    /// `Expires` at or before `now`.
+    fn clears(&self, now: Timestamp) -> bool {
+        self.value.is_empty()
+            || self
+                .max_ages()
                 .iter()
-                .filter(|(found, _)| found == key)
-                .map(|(_, value)| *value)
-                .collect()
-        };
-        if all("secure").is_empty() {
+                .any(|age| age.is_some_and(|age| age <= 0))
+            || self
+                .expiries()
+                .iter()
+                .any(|expires| expires.is_some_and(|expires| expires <= now))
+    }
+
+    fn secure_problems(&self, at: &str, problems: &mut Vec<String>) {
+        if self.all("secure").is_empty() {
             problems.push(format!("{at}: no Secure"));
         }
-        let http_only = !all("httponly").is_empty();
-        let csrf = name == "XSRF-TOKEN";
-        if !http_only && !csrf {
-            problems.push(format!("{at}: no HttpOnly"));
-        }
-        let same_site = all("samesite");
+        let same_site = self.all("samesite");
         if same_site.is_empty()
             || same_site.iter().any(|value| {
                 !value.is_some_and(|value| {
@@ -1243,32 +1310,59 @@ pub fn set_cookies_strict_problems(lines: &[String], now: Timestamp) -> Vec<Stri
         {
             problems.push(format!("{at}: SameSite is not Lax or Strict"));
         }
-        let path = all("path");
+        let path = self.all("path");
         if path.is_empty() || path.iter().any(|value| *value != Some("/")) {
             problems.push(format!("{at}: Path is not /"));
         }
-        if !all("domain").is_empty() {
+        if !self.all("domain").is_empty() {
             problems.push(format!("{at}: has Domain"));
         }
+    }
+}
+
+/// The strict `Set-Cookie` rule of `docs/fixtures.md` (D135) over one answer's `Set-Cookie`
+/// lines as sent (one cookie each, never joined) at the case time `now`:
+/// `setCookiesStrictProblems` of the spec's `scripts/lib.mjs`, vectors `fixtures/cookies/strict`.
+/// Every cookie, cleared ones included, has `Secure`, `SameSite=Lax` or `Strict`, `Path=/`, no
+/// `Domain` (every occurrence counts, names in any case) and `HttpOnly` unless its name is
+/// exactly `XSRF-TOKEN`; at least one is a live session cookie, which the remember-device
+/// cookie `device_cookie` never is (D138).
+#[must_use]
+pub fn set_cookies_strict_problems(
+    lines: &[String],
+    now: Timestamp,
+    device_cookie: Option<&str>,
+) -> Vec<String> {
+    if lines.is_empty() {
+        return vec!["no Set-Cookie".to_owned()];
+    }
+    let mut problems = Vec::new();
+    let mut live = false;
+    for (index, line) in lines.iter().enumerate() {
+        let cookie = SetCookie::parse(line);
+        let name = cookie.name;
+        let label = if name.is_empty() { "unnamed" } else { name };
+        let at = format!("cookie {index} ({label})");
+        if name.is_empty() {
+            problems.push(format!("{at}: no name"));
+        }
+        cookie.secure_problems(&at, &mut problems);
+        let http_only = !cookie.all("httponly").is_empty();
+        let csrf = name == "XSRF-TOKEN";
+        if !http_only && !csrf {
+            problems.push(format!("{at}: no HttpOnly"));
+        }
         // Conservative: an occurrence that clears, or one that does not parse, clears.
-        let max_age_clears = all("max-age").iter().any(|value| {
-            let value = value.unwrap_or_default();
-            let digits = value.strip_prefix('-').unwrap_or(value);
-            digits.is_empty()
-                || !digits.bytes().all(|byte| byte.is_ascii_digit())
-                || value.starts_with('-')
-                || digits.bytes().all(|byte| byte == b'0')
-        });
-        // Stricter than the reference's `Date.parse`: an `Expires` RFC 2822 cannot read (a
-        // dashed date, a wrong weekday) counts as clearing, so it can only fail a backend.
-        let expires_clears = all("expires").iter().any(|value| {
-            let value = value.unwrap_or_default();
-            let live = value.ends_with(" GMT")
-                && laravel::time::fmt::rfc2822::parse(value)
-                    .is_ok_and(|expires| expires.timestamp() > now);
-            !live
-        });
-        if http_only && !csrf && !value.is_empty() && !max_age_clears && !expires_clears {
+        let cleared = cookie
+            .max_ages()
+            .iter()
+            .any(|age| age.is_none_or(|age| age <= 0))
+            || cookie
+                .expiries()
+                .iter()
+                .any(|expires| expires.is_none_or(|expires| expires <= now));
+        if http_only && !csrf && Some(name) != device_cookie && !cookie.value.is_empty() && !cleared
+        {
             live = true;
         }
     }
@@ -1277,6 +1371,75 @@ pub fn set_cookies_strict_problems(lines: &[String], now: Timestamp) -> Vec<Stri
             "no live session cookie (HttpOnly, not XSRF-TOKEN, a value, not cleared)".to_owned(),
         );
     }
+    problems
+}
+
+/// The remember-device rule of `docs/fixtures.md` (D138) over one answer's `Set-Cookie` lines
+/// at the case time `now`: `rememberDeviceProblems` of the spec's `scripts/lib.mjs`, vectors
+/// `fixtures/cookies/remember-device`. When `issued`: exactly one line sets `cookie` (others of
+/// that name only clear it), persistent for at most `max_days` (`Expires` with 60 s of slack), a
+/// value of 22 or more cookie octets, `Secure`, `HttpOnly`, `SameSite=Lax` or `Strict`,
+/// `Path=/`, no `Domain`. Otherwise every line of that name is an unambiguous clear.
+#[must_use]
+pub fn remember_device_problems(
+    lines: &[String],
+    now: Timestamp,
+    cookie: &str,
+    max_days: u32,
+    issued: bool,
+) -> Vec<String> {
+    let parsed: Vec<SetCookie<'_>> = lines.iter().map(|line| SetCookie::parse(line)).collect();
+    let set: Vec<&SetCookie<'_>> = parsed
+        .iter()
+        .filter(|c| c.name == cookie && !c.clears(now))
+        .collect();
+    if !issued {
+        return if set.is_empty() {
+            Vec::new()
+        } else {
+            vec![format!("{cookie} is set")]
+        };
+    }
+    let [c] = set.as_slice() else {
+        return vec![format!("{} lines set {cookie}, not one", set.len())];
+    };
+    let mut problems = Vec::new();
+    let ages = c.max_ages();
+    let expiries = c.expiries();
+    if ages.iter().any(Option::is_none) || expiries.iter().any(Option::is_none) {
+        problems.push("an unparseable Max-Age or Expires".to_owned());
+    }
+    let octet =
+        |byte: u8| matches!(byte, 0x21 | 0x23..=0x2B | 0x2D..=0x3A | 0x3C..=0x5B | 0x5D..=0x7E);
+    if c.value.len() < 22 || !c.value.bytes().all(octet) {
+        problems.push("the value is not 22 or more cookie octets".to_owned());
+    }
+    if ages.is_empty() && expiries.is_empty() {
+        problems.push("no Max-Age or Expires (a session cookie)".to_owned());
+    }
+    let limit = i64::from(max_days) * 86_400;
+    if ages.iter().flatten().any(|age| *age > limit) {
+        problems.push(format!("Max-Age above {limit}"));
+    }
+    let latest = now
+        .checked_add(laravel::time::SignedDuration::from_secs(limit + 60))
+        .unwrap_or(Timestamp::MAX);
+    if expiries
+        .iter()
+        .any(|expires| expires.is_none_or(|expires| expires > latest))
+    {
+        problems.push(format!("Expires later than {max_days} days"));
+    }
+    if c.all("httponly").is_empty() {
+        problems.push("no HttpOnly".to_owned());
+    }
+    let mut attributes = Vec::new();
+    c.secure_problems("the cookie", &mut attributes);
+    problems.extend(
+        attributes
+            .into_iter()
+            .map(|problem| problem.trim_start_matches("the cookie: ").to_owned()),
+    );
     problems
 }
 
@@ -1584,6 +1747,7 @@ async fn run_actor(backend: &impl CaseBackend, case: &AuthCase, actor: &CaseActo
         restart: Restart::KeepPersistent,
         table_page: None,
         signed_media: false,
+        remember_device: case.flow.remember_device.as_ref(),
     };
     let mut problems = replay.run(&app, actor, jar).await;
     let effects = read(
@@ -2013,6 +2177,8 @@ struct Replay<'a> {
     table_page: Option<&'a str>,
     /// D134: a case with `media.signed`, whose placeholder URL steps are signed media requests.
     signed_media: bool,
+    /// D138: the remember-device cookie of an auth case.
+    remember_device: Option<&'a FlowRememberDevice>,
 }
 
 impl Replay<'_> {
@@ -2634,6 +2800,7 @@ impl Replay<'_> {
         let mut captured_leaks: Vec<String> = Vec::new();
         // D135: the cookies as they stood before each step, for a later `jarFrom`.
         let mut jars_before: BTreeMap<String, Jar> = BTreeMap::new();
+        let mut kept_device: Option<String> = None;
         for declared in self.steps {
             let id = declared["id"].as_str().unwrap_or_default();
             let Some(expected) = self.expected.iter().find(|expected| expected["id"] == id) else {
@@ -2768,26 +2935,71 @@ impl Replay<'_> {
             if step["method"] != "OPTIONS" && !anonymous && earlier.is_none() {
                 jar.take(&response);
             }
-            // D135: the answer's `Set-Cookie` lines, one cookie each, at the step's case time.
+            // The answer's `Set-Cookie` lines, one cookie each, at the step's case time.
+            let lines: Vec<String> = response
+                .headers()
+                .get_all("set-cookie")
+                .iter()
+                .map(|line| String::from_utf8_lossy(line.as_bytes()).into_owned())
+                .collect();
+            let now = self
+                .clock
+                .checked_add(laravel::time::SignedDuration::from_secs(last_at))
+                .expect("a step time");
+            let device = self.remember_device.map(|device| device.cookie.as_str());
+            // D138: the jar keeps the last issued device cookie until the case ends, past its
+            // expiry and every line that clears it, as a stolen copy would: revocation and
+            // expiry must happen on the server.
+            if let Some(device) = device {
+                for line in &lines {
+                    let cookie = SetCookie::parse(line);
+                    // A clear with a placeholder value (`deleted; Max-Age=0`) never replaces
+                    // the copy.
+                    if cookie.name == device && !cookie.clears(now) {
+                        kept_device = Some(cookie.value.to_owned());
+                    }
+                }
+                if let Some(kept) = &kept_device {
+                    jar.cookies.retain(|cookie| cookie.name != device);
+                    jar.cookies.push(JarCookie {
+                        name: device.to_owned(),
+                        value: kept.clone(),
+                        persistent: true,
+                    });
+                }
+            }
+            // D135: strict session cookies.
             if let Some(rule) = expected.get("setCookies") {
                 assert_eq!(
                     rule, "strict",
                     "{id}: the runner knows `setCookies: \"strict\"` only"
                 );
-                let lines: Vec<String> = response
-                    .headers()
-                    .get_all("set-cookie")
-                    .iter()
-                    .map(|line| String::from_utf8_lossy(line.as_bytes()).into_owned())
-                    .collect();
-                let now = self
-                    .clock
-                    .checked_add(laravel::time::SignedDuration::from_secs(last_at))
-                    .expect("a step time");
                 problems.extend(
-                    set_cookies_strict_problems(&lines, now)
+                    set_cookies_strict_problems(&lines, now, device)
                         .into_iter()
                         .map(|problem| format!("{id}: Set-Cookie is not strict: {problem}")),
+                );
+            }
+            // D138: the remember-device cookie of a challenge submit.
+            if let Some(want) = expected.get("rememberDevice") {
+                let remembered = self
+                    .remember_device
+                    .unwrap_or_else(|| panic!("{id}: `rememberDevice` needs auth.rememberDevice"));
+                let issued = match want.as_str() {
+                    Some("issued") => true,
+                    Some("none") => false,
+                    other => panic!("{id}: rememberDevice {other:?}"),
+                };
+                problems.extend(
+                    remember_device_problems(
+                        &lines,
+                        now,
+                        &remembered.cookie,
+                        remembered.max_days,
+                        issued,
+                    )
+                    .into_iter()
+                    .map(|problem| format!("{id}: remember-device cookie: {problem}")),
                 );
             }
             let step_problems = check_step(self.checks, self.dir, step, expected, &response);
@@ -3413,6 +3625,7 @@ pub async fn run_resource_case(backend: &impl ResourceCaseBackend, dir: impl AsR
             table_page: (case.case["subject"] == "table")
                 .then(|| case.input["table"]["url"].as_str())
                 .flatten(),
+            remember_device: None,
         };
         let mut found = replay.run(&app, actor, jar).await;
         found.extend(effects_problems(backend, &app, &case, &actor.name_in_case, &seeded).await);
@@ -3706,7 +3919,65 @@ mod tests {
                 .as_str()
                 .and_then(|now| now.parse().ok())
                 .expect("now");
-            let problems = super::set_cookies_strict_problems(&lines, now);
+            let problems = super::set_cookies_strict_problems(
+                &lines,
+                now,
+                vector["input"]["deviceCookie"].as_str(),
+            );
+            assert_eq!(
+                problems.is_empty(),
+                vector["expected"] == true,
+                "{lines:?}: {problems:?} ({})",
+                vector["note"]
+            );
+        }
+    }
+
+    /// A placeholder clear (`deleted; Max-Age=0`) is a clear, so it never replaces the device
+    /// cookie the runner keeps.
+    #[test]
+    fn a_placeholder_clear_is_a_clear() {
+        let now: Timestamp = "2026-12-06T12:00:00Z".parse().unwrap();
+        for line in [
+            "__Host-xk_device=deleted; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0",
+            "__Host-xk_device=deleted; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT",
+            "__Host-xk_device=; Path=/",
+        ] {
+            assert!(super::SetCookie::parse(line).clears(now), "{line}");
+        }
+        let issued = "__Host-xk_device=q7Zr2mVb8Kx4Lp9Wd3Ns6Ty1; Path=/; Max-Age=86400";
+        assert!(!super::SetCookie::parse(issued).clears(now));
+    }
+
+    #[test]
+    fn the_remember_device_rule_follows_the_vectors() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../vendor/xitekit-spec/fixtures/cookies/remember-device/case.json");
+        let case: Value =
+            serde_json::from_str(&std::fs::read_to_string(path).expect("the vectors"))
+                .expect("JSON");
+        let vectors = case["vectors"].as_array().expect("vectors");
+        assert!(vectors.len() > 10);
+        for vector in vectors {
+            let input = &vector["input"];
+            let lines: Vec<String> = input["setCookie"]
+                .as_array()
+                .expect("setCookie")
+                .iter()
+                .map(|line| line.as_str().expect("a line").to_owned())
+                .collect();
+            let now: Timestamp = input["now"]
+                .as_str()
+                .and_then(|now| now.parse().ok())
+                .expect("now");
+            let device = &input["device"];
+            let problems = super::remember_device_problems(
+                &lines,
+                now,
+                device["cookie"].as_str().expect("cookie"),
+                u32::try_from(device["maxDays"].as_u64().expect("maxDays")).expect("days"),
+                device["issued"] == true,
+            );
             assert_eq!(
                 problems.is_empty(),
                 vector["expected"] == true,

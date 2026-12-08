@@ -139,6 +139,10 @@ fn widget_table(case: &ResourceCase, widget: &Value) -> Table {
         .title(input["title"].as_str().expect("table title"));
     for column in input["columns"].as_array().expect("table columns") {
         let name = column["name"].as_str().expect("column name");
+        if column["type"] == "drag_handle" {
+            table = table.column(Column::drag_handle(name));
+            continue;
+        }
         let mut built = match column["format"].as_str() {
             Some(format) => Column::formatted(
                 name,
@@ -162,7 +166,15 @@ fn widget_table(case: &ResourceCase, widget: &Value) -> Table {
         .filter_map(Value::as_str)
         .collect();
     table = table.sort(sort["default"].as_str().expect("sort default"), allowed);
+    // As declared for the resource, whatever the actor may do (D93).
+    if let Some(order) = order_column(case).filter(|_| widget["features"]["reorder"] == true) {
+        table = table.sortable_rows_by(order);
+    }
     table.per_page(u32::try_from(input["perPage"].as_u64().expect("perPage")).expect("perPage"))
+}
+
+fn order_column(case: &ResourceCase) -> Option<&str> {
+    case.input["table"]["reorder"]["column"].as_str()
 }
 
 fn widget_spec<'c>(case: &'c ResourceCase, id: &str) -> Option<&'c Value> {
@@ -238,8 +250,18 @@ pub(super) async fn page(
                 built
             }
             (Some("chart"), Some(_)) => lazy_chart(widget),
-            (Some("table"), Some(url)) => Widget::lazy_table(id, url.as_str().expect("url"))
-                .title(widget["title"].as_str().expect("table title")),
+            (Some("table"), Some(url)) => {
+                let mut built = Widget::lazy_table(id, url.as_str().expect("url"))
+                    .title(widget["title"].as_str().expect("table title"));
+                if widget["features"]["reorder"] == true {
+                    let order = order_column(case).expect("a reorderable table");
+                    built = built.features(
+                        xitekit_core::TableFeatures::new()
+                            .reorder_for(&widget_table(case, widget), order),
+                    );
+                }
+                built
+            }
             other => panic!("the adapter does not build `{other:?}` widgets"),
         };
         if let Some(span) = widget["span"].as_u64() {
@@ -342,6 +364,102 @@ pub(super) async fn widget(
     }
 }
 
+/// `POST {widget.endpoint}/reorder` (D92, D136): checked like a page table's reorder
+/// (`reorder_request`: `400`s, `404` without `sortableRows`, `404` for the whole call when a
+/// key is outside the actor's scope), then the widget's `see` and the reorder ability (`403`),
+/// then the order values of the named rows reassigned inside the scope.
+pub(super) async fn reorder(
+    adapter: Adapter,
+    case: &ResourceCase,
+    mut request: Request,
+    endpoint: &str,
+) -> laravel::Result<laravel::http::StatusCode> {
+    let actor = actor(&request, case)?;
+    let widget = spec(case)["widgets"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|widget| widget["endpoint"] == endpoint)
+        .ok_or_else(xitekit_laravel_rust::not_found)?;
+    let table = widget_table(case, widget);
+    let conditions = scope_conditions(case, actor, adapter);
+    let records = super::Records {
+        case,
+        conditions: conditions.clone(),
+    };
+    let reorder = xitekit_laravel_rust::reorder_request(&mut request, &table, &records).await?;
+    let ability = case.input["table"]["reorder"]["ability"].as_str();
+    let may_see = can(actor, widget["see"].as_str()) || adapter == Adapter::NoSee;
+    if !may_see || !can(actor, ability) {
+        return Err(laravel::abort_with(403, "Forbidden"));
+    }
+    let order = order_column(case).expect("a reorderable table");
+    let key_column = case.resource.key.as_str();
+    let table_name = case.resource.table.as_str();
+    let key_of = |key: &xitekit_core::Key| match key {
+        xitekit_core::Key::Int(id) => Some(id.get()),
+        xitekit_core::Key::Str(text) => match xitekit_core::Key::from_url(text) {
+            Some(xitekit_core::Key::Int(id)) => Some(id.get()),
+            _ => None,
+        },
+    };
+    // Read and move in one transaction, every statement inside the actor's scope: a row that
+    // left the scope since `reorder_request` reached it is not moved.
+    laravel::db::transaction(async |_| {
+        // Every row of the scope by position, then key: the neighbours of `up` and `down`.
+        let rows: Vec<(i64, i64)> = scoped(table_name, &conditions)
+            .order_by(col(order).asc())
+            .order_by(col(key_column).asc())
+            .into_query()
+            .select()
+            .await?
+            .iter()
+            .map(|row| Ok((row.try_get::<i64>(key_column)?, row.try_get::<i64>(order)?)))
+            .collect::<laravel::Result<_>>()?;
+        let mut moves: Vec<(i64, i64)> = Vec::new();
+        match reorder.request() {
+            xitekit_core::ReorderRequest::Order(keys) => {
+                let keys: Vec<i64> = keys.iter().filter_map(key_of).collect();
+                let mut positions: Vec<i64> = rows
+                    .iter()
+                    .filter(|(key, _)| keys.contains(key))
+                    .map(|(_, position)| *position)
+                    .collect();
+                if positions.len() != keys.len() {
+                    return Err(xitekit_laravel_rust::not_found());
+                }
+                positions.sort_unstable();
+                moves.extend(keys.into_iter().zip(positions));
+            }
+            xitekit_core::ReorderRequest::Up(key) | xitekit_core::ReorderRequest::Down(key) => {
+                let at = key_of(key)
+                    .and_then(|key| rows.iter().position(|(row, _)| *row == key))
+                    .ok_or_else(xitekit_laravel_rust::not_found)?;
+                let up = matches!(reorder.request(), xitekit_core::ReorderRequest::Up(_));
+                let neighbour = if up {
+                    at.checked_sub(1)
+                } else {
+                    Some(at + 1).filter(|next| *next < rows.len())
+                };
+                if let Some(neighbour) = neighbour {
+                    moves.push((rows[at].0, rows[neighbour].1));
+                    moves.push((rows[neighbour].0, rows[at].1));
+                }
+            }
+            other => panic!("the adapter does not move `{other:?}`"),
+        }
+        for (key, position) in &moves {
+            scoped(table_name, &conditions)
+                .filter(col(key_column).eq(*key))
+                .update(laravel::db::Values::new().set(order, *position))
+                .await?;
+        }
+        Ok(())
+    })
+    .await?;
+    Ok(laravel::http::StatusCode::NO_CONTENT)
+}
+
 /// `GET /_xk/form/{form}/{owner}`: the owner-scoped modal form of a page command (D95, D100).
 /// An owner the actor cannot reach is `404` (also an unknown one) before the command's `see`
 /// (`403`); then the form, its endpoint naming that owner.
@@ -429,6 +547,23 @@ fn can_bypass(scope: &xitekit_laravel_rust::testing::cases::CaseScope, actor: &C
 #[laravel::test]
 async fn dashboard_widgets_d100() {
     run_resource_case(&Adapter::Sound, case("dashboard-widgets")).await;
+}
+
+#[laravel::test]
+async fn widget_reorder_d136() {
+    run_resource_case(&Adapter::Sound, case("widget-reorder")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "outsider: order-own: status 204, expected 403")]
+async fn a_widget_reorder_without_the_widgets_see_fails_the_case() {
+    run_resource_case(&Adapter::NoSee, case("widget-reorder")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: order-forged: status 204, expected 404")]
+async fn a_widget_reorder_outside_the_scope_fails_the_case() {
+    run_resource_case(&Adapter::NoScope, case("widget-reorder")).await;
 }
 
 /// A future's panic as a value, so one failing run can be checked for several problems.

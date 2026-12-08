@@ -164,6 +164,14 @@ fn actor<'c>(request: &Request, case: &'c ResourceCase) -> laravel::Result<&'c C
         .ok_or_else(|| laravel::abort_with(401, "Unauthenticated."))
 }
 
+/// The actor's notifications channel key: its case `id` as a string (D137).
+fn channel_key(actor: &CaseActor) -> String {
+    match &actor.id {
+        Value::String(id) => id.clone(),
+        id => id.to_string(),
+    }
+}
+
 /// The case form on xitekit's builders, authorized for `actor`: a field with `see` is gated
 /// with `.can(see)`, so it is not sent to an actor without it.
 fn form(case: &CaseForm, actor: &CaseActor, adapter: Adapter) -> Form {
@@ -1105,6 +1113,8 @@ impl ResourceCaseBackend for Adapter {
                 middleware.append(xitekit_laravel_rust::ChannelAuthNoStore::at(
                     "/broadcasting/auth",
                 ));
+                // D137: a channel name is authorized exactly as sent, never trimmed.
+                middleware.replace(xitekit_laravel_rust::trim_strings());
                 middleware.web(|web| {
                     web.append(xitekit_laravel_rust::DropHeadProp::default());
                     web.append(laravel::inertia::middleware(CasePages));
@@ -1118,11 +1128,14 @@ impl ResourceCaseBackend for Adapter {
             })
             .with_routing(move |routing, _| {
                 let case = Arc::clone(&routes);
-                if case.input.get("table").is_some() {
+                let runs = case.input.get("table").is_some();
+                let notification_channels = case.input.pointer("/realtime/notifications").is_some();
+                if runs || notification_channels {
                     let subscribing = Arc::clone(&case);
                     routing.channels(move |channel| {
-                        let subscribing = Arc::clone(&subscribing);
-                        channel.private(
+                        if runs {
+                            let subscribing = Arc::clone(&subscribing);
+                            channel.private(
                                 "xk.run.{run}",
                                 move |Params(run): Params<String>, request: Request| {
                                     let case = Arc::clone(&subscribing);
@@ -1131,6 +1144,27 @@ impl ResourceCaseBackend for Adapter {
                                     }
                                 },
                             );
+                        }
+                        if notification_channels {
+                            let subscribing = Arc::clone(&subscribing);
+                            // D137: the channel of exactly the signed-in actor's key.
+                            channel.private(
+                                "xk.notifications.{id}",
+                                move |Params(id): Params<String>, request: Request| {
+                                    let case = Arc::clone(&subscribing);
+                                    async move {
+                                        let signed_in =
+                                            actor(&request, &case).ok().map(channel_key);
+                                        Ok::<_, laravel::Error>(
+                                            xitekit_laravel_rust::authorize_notifications_channel(
+                                                &id,
+                                                signed_in.as_deref(),
+                                            ),
+                                        )
+                                    }
+                                },
+                            );
+                        }
                     });
                 }
                 routing.web(move |route| {
@@ -1237,6 +1271,27 @@ impl ResourceCaseBackend for Adapter {
                                 }
                             },
                         );
+                        for endpoint in page["widgets"]
+                            .as_array()
+                            .into_iter()
+                            .flatten()
+                            .filter(|widget| widget["type"] == "table")
+                            .filter_map(|widget| widget["endpoint"].as_str())
+                        {
+                            let reordering = Arc::clone(&case);
+                            let endpoint = endpoint.to_owned();
+                            route.post(
+                                format!("{endpoint}/reorder").leak(),
+                                move |request: Request| {
+                                    let case = Arc::clone(&reordering);
+                                    let endpoint = endpoint.clone();
+                                    async move {
+                                        dashboard::reorder(adapter, &case, request, &endpoint)
+                                            .await
+                                    }
+                                },
+                            );
+                        }
                         // A form load without an owner, or of an undeclared form: no such form.
                         route.get("/_xk/form/{form}", async || -> laravel::Result<()> {
                             Err(xitekit_laravel_rust::not_found())

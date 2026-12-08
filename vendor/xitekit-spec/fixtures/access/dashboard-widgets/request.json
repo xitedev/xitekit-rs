@@ -152,6 +152,18 @@
       "id": "unknown-form",
       "method": "GET",
       "url": "/_xk/form/admin.unknown.form"
+    },
+    {
+      "body": {
+        "keys": [
+          2,
+          1
+        ],
+        "op": "order"
+      },
+      "id": "widget-reorder-absent",
+      "method": "POST",
+      "url": "/_xk/table/admin.dashboard.recent-items/reorder"
     }
   ]
 }

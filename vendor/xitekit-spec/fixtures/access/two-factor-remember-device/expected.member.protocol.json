@@ -1,0 +1,261 @@
+{
+  "steps": [
+    {
+      "body": {
+        "redirect": "/two-factor-challenge"
+      },
+      "id": "login",
+      "schema": "auth.schema.json#/$defs/response",
+      "setCookies": "strict",
+      "status": 200
+    },
+    {
+      "body": {
+        "errors": {
+          "code": [
+            "The code is not valid."
+          ]
+        }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "code-wrong-remember",
+      "ignore": [
+        "/errors/code/0"
+      ],
+      "rememberDevice": "none",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "redirect": "/dashboard"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "code-remember",
+      "rememberDevice": "issued",
+      "schema": "auth.schema.json#/$defs/response",
+      "setCookies": "strict",
+      "status": 200
+    },
+    {
+      "bodyValues": {
+        "/clearHistory": true,
+        "/encryptHistory": true
+      },
+      "id": "home-signed-in",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "redirect": "/dashboard"
+      },
+      "id": "login-device",
+      "schema": "auth.schema.json#/$defs/response",
+      "setCookies": "strict",
+      "status": 200
+    },
+    {
+      "bodyValues": {
+        "/clearHistory": true,
+        "/encryptHistory": true
+      },
+      "id": "home-device",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "errors": {
+          "email": [
+            "These credentials do not match our records."
+          ]
+        }
+      },
+      "id": "login-device-wrong-password",
+      "ignore": [
+        "/errors/email/0"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "id": "home-after-wrong-password",
+      "location": "/login",
+      "status": 302
+    },
+    {
+      "body": {
+        "redirect": "/login"
+      },
+      "id": "reset-password",
+      "schema": "auth.schema.json#/$defs/response",
+      "status": 200
+    },
+    {
+      "body": {
+        "redirect": "/two-factor-challenge"
+      },
+      "id": "login-after-reset",
+      "schema": "auth.schema.json#/$defs/response",
+      "setCookies": "strict",
+      "status": 200
+    },
+    {
+      "body": {
+        "redirect": "/dashboard"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "recovery-remember",
+      "rememberDevice": "none",
+      "schema": "auth.schema.json#/$defs/response",
+      "setCookies": "strict",
+      "status": 200
+    },
+    {
+      "bodyValues": {
+        "/clearHistory": true,
+        "/encryptHistory": true
+      },
+      "id": "home-after-recovery",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "redirect": "/two-factor-challenge"
+      },
+      "id": "login-after-recovery",
+      "schema": "auth.schema.json#/$defs/response",
+      "setCookies": "strict",
+      "status": 200
+    },
+    {
+      "body": {
+        "redirect": "/dashboard"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "code-plain",
+      "rememberDevice": "none",
+      "schema": "auth.schema.json#/$defs/response",
+      "setCookies": "strict",
+      "status": 200
+    },
+    {
+      "bodyValues": {
+        "/clearHistory": true,
+        "/encryptHistory": true
+      },
+      "id": "home-after-plain",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "redirect": "/two-factor-challenge"
+      },
+      "id": "login-after-plain",
+      "schema": "auth.schema.json#/$defs/response",
+      "setCookies": "strict",
+      "status": 200
+    },
+    {
+      "body": {
+        "redirect": "/dashboard"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "code-remember-again",
+      "rememberDevice": "issued",
+      "schema": "auth.schema.json#/$defs/response",
+      "setCookies": "strict",
+      "status": 200
+    },
+    {
+      "bodyValues": {
+        "/clearHistory": true,
+        "/encryptHistory": true
+      },
+      "id": "home-before-codes",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "recoveryCodes": [
+          "k7m2q-x9p4t",
+          "b3n8r-w5c2h",
+          "d4f6j-t8v3m",
+          "g2h5k-p9q7r",
+          "m8n3p-c4x6w",
+          "r5t7v-h2j8k",
+          "w9x4y-f3g6n",
+          "z2c8d-m5b7q"
+        ]
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "codes-regenerated",
+      "ignore": [
+        "/recoveryCodes"
+      ],
+      "schema": "auth.schema.json#/$defs/twoFactorResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "redirect": "/two-factor-challenge"
+      },
+      "id": "login-after-codes",
+      "schema": "auth.schema.json#/$defs/response",
+      "setCookies": "strict",
+      "status": 200
+    },
+    {
+      "body": {
+        "redirect": "/dashboard"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "code-remember-last",
+      "rememberDevice": "issued",
+      "schema": "auth.schema.json#/$defs/response",
+      "setCookies": "strict",
+      "status": 200
+    },
+    {
+      "bodyValues": {
+        "/clearHistory": true,
+        "/encryptHistory": true
+      },
+      "id": "home-before-expiry",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "redirect": "/two-factor-challenge"
+      },
+      "id": "login-expired",
+      "schema": "auth.schema.json#/$defs/response",
+      "setCookies": "strict",
+      "status": 200
+    },
+    {
+      "id": "home-pending",
+      "location": "/login",
+      "status": 302
+    }
+  ]
+}

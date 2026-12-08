@@ -8,8 +8,8 @@ crates.io release needs). Security reports: [`SECURITY.md`](SECURITY.md);
 contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md). Coding agents: [`AGENTS.md`](AGENTS.md) and
 [`docs/agents/building-apps.md`](docs/agents/building-apps.md).
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.7.0-alpha.32`, pinned in
-  [`spec.lock`](spec.lock) to commit `045b151` on the spec's `main` (decisions D35–D135).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.7.0-alpha.35`, pinned in
+  [`spec.lock`](spec.lock) to commit `a6752ff` on the spec's `main` (decisions D35–D138).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -825,6 +825,11 @@ ability (even when the page shows drag handles only to actors who may reorder): 
 the ability must reach the handler's `403`, as the spec's `access/reorder-policy` expects for its
 `readonly` actor, not the helper's `404`. The tests replay `access/reorder-policy` and
 `access/reorder-invalid`.
+
+A lazy table widget with `TableFeatures::reorder_for` posts to `{widget.endpoint}/reorder`
+(D92, D136): route it through the same `reorder_request` with the widget's table, then answer
+`403` without the widget's `see` or the reorder ability, and move inside the widget rows'
+scope (the demo's `tests_access/dashboard.rs`, `access/widget-reorder`).
 
 Default order only (D93): a table reorders only in its default order, so
 `sortable_rows_by("position")` names the order column and the table declares it as its default
@@ -1811,7 +1816,13 @@ through `TwoFactorStore::enable`.
   (never a recovery code), a 256-bit token stored as a SHA-256 hash; regenerating codes,
   enabling or disabling forget the devices. It skips the challenge, never the password. The
   application must also call `forget_devices` when the password changes or is reset and on
-  "log out other sessions" (D76 item 5).
+  "log out other sessions" (D76 item 5). The cookie is `__Host-xk_2fa_device`
+  (`TwoFactor::device_cookie` names another; keep the `__Host-` prefix): persistent for the
+  store's lifetime, `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`. Leave `SESSION_DOMAIN`
+  unset (D135): the framework would add it as `Domain`, and browsers drop a `__Host-` cookie
+  that carries one. Revocation and expiry are
+  checked on the server: a copy of the cookie kept past either never skips the challenge
+  (D138, `access/two-factor-remember-device`).
 - Throttle: 5 wrong codes discard a challenge or a setup; 10 per actor per 15 minutes lock
   every second-factor check of the actor (challenge, `confirm`, `code` re-authentication)
   until the window passes. On top of that every 10th failed code of the actor locks the
@@ -1966,7 +1977,13 @@ Since spec 0.6.0-alpha.10 to 0.6.0-alpha.12 (XIT-186):
   run. Sign-out does not close a socket that already subscribed (no framework hook); payloads
   carry nothing, so it learns only that something changed. D132: install
   `ChannelAuthNoStore::at("/broadcasting/auth")` as global middleware, so a channel grant is
-  `Cache-Control: no-store` exactly. Gate the run poll `GET {endpoint}/actions/runs/{runId}`
+  `Cache-Control: no-store` exactly; it also turns the framework's `400` for a name it cannot
+  read into the same bare `403` as a refused name. D137: name the notifications channel
+  `private-xk.notifications.{key}` with the actor's key exactly as a string, compare it
+  exactly (never trimmed, never as a number), and replace the global `TrimStrings` with
+  `trim_strings()`, which leaves `channel_name` and `socket_id` as sent (`CHANNEL_AUTH_FIELDS`),
+  so `...1 ` is refused as the case expects, not trimmed into the actor's own channel (a
+  conformance matter: the trimmed grant is still only the actor's own). Gate the run poll `GET {endpoint}/actions/runs/{runId}`
   (`run_id`) on `run_is_bound(&request, actor, &run)` first, then look the run up by table,
   actor and run id wherever the application keeps its progress (a queued run writes it to the
   database, never to the session); answer it `no-store`, and both misses with the same bare

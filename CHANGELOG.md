@@ -2,6 +2,31 @@
 
 ## [Unreleased]
 
+### SEC-1 deferred cases: widget reorder, notifications channel, remember-device (XIT-294)
+
+- Spec repinned to `0.7.0-alpha.35` (D136, D137, D138). The demo passes
+  `access/widget-reorder`, `access/notifications-scope` with its channel steps, and
+  `access/two-factor-remember-device`.
+- Breaking: `testing::cases::set_cookies_strict_problems` takes a third argument, the
+  remember-device cookie name, which never counts as the live session cookie (D138).
+- Case runner: `auth.rememberDevice` (`AuthFlow::remember_device`), expected `rememberDevice`
+  checked with the new `testing::cases::remember_device_problems` (vectors
+  `fixtures/cookies/remember-device`); the jar keeps the last issued device cookie until the
+  case ends, past its expiry and every clear, so revocation must happen on the server.
+- Behaviour change: the remember-device cookie is now `__Host-xk_2fa_device` (was
+  `xk_2fa_device`; devices remembered under the old name meet the challenge once).
+  `TwoFactor::device_cookie(name)` names another.
+- Behaviour change: `ChannelAuthNoStore` answers the framework's `400` at the channel auth
+  endpoint (a name it cannot read, a missing `socket_id`) with the same bare `403
+  {"message":"Forbidden"}` as a refused name (D137).
+- `trim_strings()` (and `trim_strings_for`, `trim_strings_except`) leaves `channel_name` and
+  `socket_id` untrimmed (`CHANNEL_AUTH_FIELDS`): `private-xk.notifications.1 ` is refused,
+  not trimmed into the actor's own channel.
+- Behaviour to adopt: route `{widget.endpoint}/reorder` of a reorderable table widget through
+  `reorder_request` with the widget's table, then the widget's `see` and the reorder ability
+  (D136); authorize `xk.notifications.{id}` only for exactly the actor's key and install
+  `trim_strings()` (D137); call `forget_devices` on a password change or reset (D138).
+
 ### Strict session cookies and sign-in history clearing (XIT-292)
 
 - Spec repinned to `0.7.0-alpha.32` (D135). Every SEC-3 case passes.

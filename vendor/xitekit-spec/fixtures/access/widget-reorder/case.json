@@ -1,0 +1,35 @@
+{
+  "$v": 1,
+  "actors": [
+    "admin",
+    "manager",
+    "readonly",
+    "outsider"
+  ],
+  "clock": "2026-12-04T12:00:00Z",
+  "contract": [
+    "8.3.2",
+    "6a.7"
+  ],
+  "description": "Reorder calls of a lazy table widget (D92, D136) go to the widget table's own endpoint and are checked there like a page table's: 400 without X-Xitekit or for a malformed body, every key through the actor's scope first (a bare 404 for the whole call, unknown keys included), 403 without the reorder ability or without the widget's see, else 204 with the existing order values reassigned to the keys in the order sent (down swaps with the next row inside the scope). Every refused call names rows it would move, and effects.db holds the final positions.",
+  "id": "access/widget-reorder",
+  "kind": "scenario",
+  "leaks": [
+    {
+      "actors": [
+        "manager",
+        "readonly",
+        "outsider"
+      ],
+      "reason": "foreign rows never reach the client",
+      "values": [
+        "Gamma Tool",
+        "Delta Part",
+        "Zeta Set"
+      ]
+    }
+  ],
+  "since": "1.0.0",
+  "subject": "dashboard",
+  "title": "A table widget's reorder endpoint checks scope and ability on every call"
+}

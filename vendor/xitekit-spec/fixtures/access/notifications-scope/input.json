@@ -48,6 +48,10 @@
     "title": "title",
     "url": "url"
   },
+  "realtime": {
+    "auth": "/broadcasting/auth",
+    "notifications": "private-xk.notifications.{id}"
+  },
   "resource": {
     "key": "id",
     "label": "name",

@@ -11,7 +11,7 @@ Related repositories: [xitekit-spec](https://github.com/xitedev/xitekit-spec), [
 | Pinned spec | `0.7.0-alpha.29` at `2c432e7` (`spec.lock`, D35–D134) |
 | Toolchain | Edition 2024, MSRV 1.99, laravel-rust 0.2 |
 
-Done: RS-1 to RS-47, RS-49 to RS-61 (see the task index; each row names its `XIT-NNN`). Earlier repins:
+Done: RS-1 to RS-47, RS-49 to RS-62 (see the task index; each row names its `XIT-NNN`). Earlier repins:
 XIT-086 (D35–D53), XIT-095 (D54–D57), XIT-098 (D58–D59), XIT-111 (D60), XIT-112 (D61–D62),
 XIT-115 (D64), XIT-116 (D66–D67), XIT-117 (D68, breaking), XIT-124 (D69), XIT-141 (D70–D71).
 Since then: secure builder defaults (XIT-154), breadcrumbs (XIT-155), D72–D75 (XIT-156), data
@@ -122,6 +122,7 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-59 | Agent docs current through D134: `docs/agents/building-apps.md` (middleware order with `ChannelAuthNoStore`, `ErrorPages`, CORS; list/progress widgets; groups, repeaters, steps; uploads, media, signed media; child forms and run polls in the scope table; exactly `no-store` answers; access cases), security checklist parts A and B, `AGENTS.md` map, `llms.txt`, field how-to | P1 | — | Done (XIT-276) |
 | RS-60 | Demo as a copy-safe example: `SecurityHeaders::strengthen`, `ChannelAuthNoStore` and the run channel, random runs bound by `bind_run` / `run_is_bound`, signed manual URLs (D134) on the item detail page, docs caveat removed | P1 | — | Done (XIT-290) |
 | RS-61 | crates.io readiness without publishing: crate READMEs and `LICENSE` copies, `keywords` / `categories`, `include` (sources only), exact version on the `xitekit-core` path dependency, `scripts/check-package.sh` in `check-all.sh`, `docs/release.md` (steps and owner decisions); `publish = false` stays | P2 | — | Done (XIT-291) |
+| RS-62 | SEC-1 deferred cases: repin 0.7.0-alpha.35; D136 widget reorder (`access/widget-reorder`), D137 notifications channel per actor (`access/notifications-scope`: `ChannelAuthNoStore` answers a `400` as the bare `403`, `trim_strings()` keeps `channel_name` / `socket_id`), D138 remember-device cookie (`access/two-factor-remember-device`: `TwoFactor::device_cookie`, default `__Host-xk_2fa_device`; runner `rememberDevice`, `remember_device_problems`, kept device cookie) | P1 | Spec 0.7.0-alpha.35 | Done (XIT-294) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.
 

@@ -1,0 +1,48 @@
+{
+  "$v": 1,
+  "actors": [
+    "member"
+  ],
+  "clock": "2026-12-06T12:00:00Z",
+  "contract": [
+    "8.6"
+  ],
+  "description": "The member has two-factor and the app offers remember-device (input auth.rememberDevice). A wrong code with remember_device sets nothing. A valid TOTP code with remember_device sets the __Host-xk_device cookie (Secure, HttpOnly, SameSite Lax or Strict, Path=/, no Domain, persistent for at most the declared day, an opaque value). After the browser session ends (restart), the correct password alone signs in (the token skips only the challenge); a wrong password is still refused. The runner keeps the issued cookie as a stolen copy would: a password reset, a recovery-code regeneration and the end of its one-day test lifetime each make the server refuse it, so the next login opens the challenge. A recovery code with remember_device sets no cookie, and neither does a code without it (D76 item 5).",
+  "id": "access/two-factor-remember-device",
+  "kind": "scenario",
+  "leaks": [
+    {
+      "actors": [
+        "member"
+      ],
+      "reason": "D76 item 2: the challenge and the answers before sign-in show nothing about the account",
+      "steps": [
+        "login",
+        "code-wrong-remember",
+        "code-remember",
+        "login-device",
+        "login-device-wrong-password",
+        "home-after-wrong-password",
+        "reset-password",
+        "login-after-reset",
+        "recovery-remember",
+        "login-after-recovery",
+        "code-plain",
+        "login-after-plain",
+        "code-remember-again",
+        "login-after-codes",
+        "code-remember-last",
+        "login-expired",
+        "home-pending"
+      ],
+      "values": [
+        "Member User",
+        "member@example.com"
+      ]
+    }
+  ],
+  "session": "guest",
+  "since": "1.0.0",
+  "subject": "auth",
+  "title": "Remember-device skips only the challenge, after a TOTP code only, until the password changes"
+}

@@ -444,7 +444,8 @@ async fn a_poll_sees_the_binding_of_its_actor_and_login_session() {
 }
 
 /// D132: every answer of the channel authorization endpoint is `no-store`, refusals and bad
-/// requests too; other paths keep their own headers.
+/// requests too; other paths keep their own headers. D137: a request the framework cannot read
+/// is the same bare `403` as a refused name.
 #[laravel::test]
 async fn channel_auth_answers_are_never_stored() {
     let app = app();
@@ -457,7 +458,18 @@ async fn channel_auth_answers_are_never_stored() {
         .json(json!({"channel_name": run_channel(&run("a", 1))}))
         .with_cookies_from(&session)
         .await;
-    assert_eq!(bad.status().as_u16(), 400);
+    assert_eq!(bad.status().as_u16(), 403);
+    assert_eq!(bad.text(), refused.text());
+    let cookie_names = |response: &TestResponse| -> Vec<String> {
+        response
+            .headers()
+            .get_all("set-cookie")
+            .iter()
+            .filter_map(|line| line.to_str().ok()?.split('=').next().map(str::to_owned))
+            .collect()
+    };
+    assert_eq!(cookie_names(&bad), cookie_names(&refused));
+    assert_eq!(bad.header("content-type"), refused.header("content-type"));
     assert_eq!(bad.header("cache-control"), Some("no-store"));
     let slash = app
         .post("/broadcasting/auth/")

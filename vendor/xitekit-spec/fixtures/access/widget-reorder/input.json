@@ -1,0 +1,74 @@
+{
+  "$v": 1,
+  "dashboard": {
+    "grid": {
+      "cols": 12
+    },
+    "id": "admin.dashboard",
+    "title": "Dashboard",
+    "url": "/dashboard",
+    "widgets": [
+      {
+        "endpoint": "/_xk/table/admin.dashboard.sorted-items",
+        "features": {
+          "reorder": true
+        },
+        "id": "sorted-items",
+        "see": "items.view",
+        "span": 12,
+        "tableId": "admin.dashboard.sorted-items",
+        "title": "Sorted items",
+        "type": "table",
+        "url": "/_xk/dashboard/admin.dashboard/widgets/sorted-items"
+      }
+    ]
+  },
+  "resource": {
+    "key": "id",
+    "label": "name",
+    "name": "items",
+    "table": "items"
+  },
+  "scope": {
+    "bypass": "items.view_any",
+    "where": [
+      {
+        "actor": "team_id",
+        "column": "team_id"
+      }
+    ]
+  },
+  "table": {
+    "columns": [
+      {
+        "name": "handle",
+        "title": "",
+        "type": "drag_handle"
+      },
+      {
+        "format": "id",
+        "name": "id",
+        "title": "ID",
+        "type": "text"
+      },
+      {
+        "name": "name",
+        "title": "Name",
+        "type": "text"
+      }
+    ],
+    "endpoint": "/_xk/table/items",
+    "id": "items",
+    "perPage": 25,
+    "reorder": {
+      "ability": "items.reorder",
+      "column": "position"
+    },
+    "sort": {
+      "allowed": [],
+      "default": "position"
+    },
+    "title": "Items",
+    "url": "/items"
+  }
+}
