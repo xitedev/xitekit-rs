@@ -65,5 +65,22 @@
     "roles": [
       "manager"
     ]
+  },
+  "peer": {
+    "abilities": [
+      "items.view",
+      "items.update",
+      "teams.create"
+    ],
+    "attributes": {
+      "team_id": 10
+    },
+    "email": "peer@example.com",
+    "id": 5,
+    "locale": "en",
+    "name": "Peer User",
+    "roles": [
+      "manager"
+    ]
   }
 }

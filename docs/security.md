@@ -194,6 +194,11 @@ Conformance (D111, SEC-1): `access/phone-enumeration` runs through `run_auth_cas
 - Compute chart figures in the actor's scope (like `meta.total`) and leave out a chart whose
   figures derive from values the actor sees masked or not at all.
 - Check custom page props.
+- Bind every upload token, child-form handle, run id, signed media URL and activity or
+  palette cursor to the actor and login session that obtained it (D151): the access cases
+  now present a peer's value on the same team and expect the refusal, then the peer's own use
+  to succeed. The adapter's token store, handles, `bind_run`, `SignedMedia`,
+  `activity_paging` and `PaletteSearch::next_page` do this when given the actor's key.
 - Install `SecurityHeaders` (preferably `.strengthen()`) and `DocumentHead` as global
   middleware before `RequireXitekitHeader`, keep any custom CSP strict, and keep pages,
   `/_xk/` and media out of `cors.paths` (D133): no `Access-Control-Allow-*` header for any

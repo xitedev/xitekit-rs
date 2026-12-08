@@ -73,6 +73,55 @@
       "url": "/broadcasting/auth"
     },
     {
+      "as": "peer",
+      "body": {
+        "op": "all"
+      },
+      "id": "peer-select-all",
+      "method": "POST",
+      "url": "/_xk/table/items/selection"
+    },
+    {
+      "as": "peer",
+      "body": {
+        "background": false,
+        "fields": {}
+      },
+      "id": "peer-run",
+      "method": "POST",
+      "url": "/_xk/table/items/actions/publish-selected"
+    },
+    {
+      "id": "run-poll-peer",
+      "method": "GET",
+      "url": "/_xk/table/items/actions/runs/{{peerRun}}"
+    },
+    {
+      "body": {
+        "channel_name": "private-xk.run.{{peerRun}}",
+        "socket_id": "1234.5678"
+      },
+      "headers": {
+        "Accept": "application/json"
+      },
+      "id": "run-channel-peer",
+      "method": "POST",
+      "url": "/broadcasting/auth"
+    },
+    {
+      "as": "peer",
+      "body": {
+        "channel_name": "private-xk.run.{{peerRun}}",
+        "socket_id": "1234.5678"
+      },
+      "headers": {
+        "Accept": "application/json"
+      },
+      "id": "peer-channel-own",
+      "method": "POST",
+      "url": "/broadcasting/auth"
+    },
+    {
       "id": "run-poll-new-session",
       "method": "GET",
       "restart": true,
@@ -140,6 +189,7 @@
     }
   ],
   "vars": {
+    "peerRun": "never-issued-run-0000000000000000",
     "run": "never-issued-run-0000000000000000"
   }
 }

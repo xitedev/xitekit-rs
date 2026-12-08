@@ -8,7 +8,7 @@
   "contract": [
     "8.15"
   ],
-  "description": "Signed media URLs in redirect mode (D134, D143). The app issues the same session-bound signed URL as in stream mode; a live, unaltered URL in its login session answers 302 to a temporary storage URL that expires within 60 seconds, with no-store and Referrer-Policy: no-referrer, after the scope and see re-check. The storage URL never appears in a payload. Every refusal (altered, truncated, extended or repeated query, spliced grant, cookieless, another login session, expired, never issued) is the same bare 404 with no-store as in stream mode.",
+  "description": "Signed media URLs in redirect mode (D134, D143). The app issues the same session-bound signed URL as in stream mode; a live, unaltered URL in its login session answers 302 to a temporary storage URL that expires within 60 seconds, with no-store and Referrer-Policy: no-referrer, after the scope and see re-check. The storage URL never appears in a payload. Every refusal (altered, truncated, extended or repeated query, spliced grant, cookieless, another login session, expired, never issued) is the same bare 404 with no-store as in stream mode. A signed URL issued to a peer on the same team answers the bare 404 with no-store to every actor. The peer then fetches its own URL (D151).",
   "id": "access/signed-media-redirect",
   "kind": "scenario",
   "leaks": [
@@ -27,6 +27,7 @@
         "signed-spliced",
         "signed-guest",
         "signed-unknown",
+        "signed-peer",
         "signed-new-session",
         "reopen",
         "signed-expired"

@@ -147,6 +147,53 @@
       "url": "/_xk/form/items.edit/1"
     },
     {
+      "as": "peer",
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "peer-upload",
+      "method": "POST",
+      "multipart": {
+        "parts": [
+          {
+            "filename": "peer.png",
+            "kind": "png",
+            "mime": "image/png",
+            "name": "file"
+          }
+        ]
+      },
+      "url": "/_xk/form/items.edit/upload/photo"
+    },
+    {
+      "body": {
+        "updatedAt": "2026-12-01T09:00:00Z",
+        "values": {
+          "photo": {
+            "token": "{{peerToken}}"
+          }
+        }
+      },
+      "id": "save-peer-token",
+      "method": "PUT",
+      "url": "/_xk/form/items.edit/5"
+    },
+    {
+      "as": "peer",
+      "body": {
+        "updatedAt": "2026-12-01T09:00:00Z",
+        "values": {
+          "photo": {
+            "token": "{{peerToken}}"
+          }
+        }
+      },
+      "id": "peer-save-own",
+      "method": "PUT",
+      "url": "/_xk/form/items.edit/7"
+    },
+    {
       "body": {
         "updatedAt": "2026-12-04T12:00:00Z",
         "values": {
@@ -162,6 +209,7 @@
     }
   ],
   "vars": {
+    "peerToken": "never-issued-token-00000000",
     "second": "never-issued-token-00000000",
     "token": "never-issued-token-00000000"
   }

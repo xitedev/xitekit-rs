@@ -78,6 +78,47 @@
       "status": 400
     },
     {
+      "bodyFile": "expected.peer.schema.json",
+      "capture": {
+        "peerHistory": "/blocks/0/cursor"
+      },
+      "id": "peer-page",
+      "ignore": [
+        "/blocks/0/cursor"
+      ],
+      "schema": "detail.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "cursor": null,
+        "items": []
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "other-actor",
+      "schema": "detail.schema.json#/$defs/activityPage",
+      "status": 200
+    },
+    {
+      "body": {
+        "cursor": null,
+        "items": [
+          {
+            "at": "2026-11-01T09:00:00Z",
+            "text": "Created"
+          }
+        ]
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "peer-more-own",
+      "schema": "detail.schema.json#/$defs/activityPage",
+      "status": 200
+    },
+    {
       "body": {
         "cursor": null,
         "items": []

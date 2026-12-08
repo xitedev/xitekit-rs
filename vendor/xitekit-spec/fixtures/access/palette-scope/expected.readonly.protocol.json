@@ -137,6 +137,89 @@
       "status": 403
     },
     {
+      "body": {
+        "modules": [
+          {
+            "cursor": "opaque-cursor",
+            "id": "items",
+            "items": [
+              {
+                "action": {
+                  "url": "/items/7"
+                },
+                "id": "7",
+                "subtitle": "draft",
+                "title": "Bolt Seven"
+              },
+              {
+                "action": {
+                  "url": "/items/9"
+                },
+                "id": "9",
+                "subtitle": "draft",
+                "title": "Bolt Nine"
+              }
+            ],
+            "title": "Items"
+          }
+        ]
+      },
+      "capture": {
+        "pc1": "/modules/0/cursor"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "peer-bolt",
+      "ignore": [
+        "/modules/0/cursor"
+      ],
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
+      "id": "bolt-peer",
+      "status": 403
+    },
+    {
+      "body": {
+        "modules": [
+          {
+            "cursor": "opaque-cursor",
+            "id": "items",
+            "items": [
+              {
+                "action": {
+                  "url": "/items/11"
+                },
+                "id": "11",
+                "subtitle": "draft",
+                "title": "Bolt Eleven"
+              },
+              {
+                "action": {
+                  "url": "/items/12"
+                },
+                "id": "12",
+                "subtitle": "draft",
+                "title": "Bolt Twelve"
+              }
+            ],
+            "title": "Items"
+          }
+        ]
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "peer-bolt-next",
+      "ignore": [
+        "/modules/0/cursor"
+      ],
+      "schema": "shared-props.schema.json#/$defs/paletteResponse",
+      "status": 200
+    },
+    {
       "id": "pin",
       "status": 403
     },

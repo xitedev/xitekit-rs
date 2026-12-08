@@ -2677,6 +2677,77 @@ async fn a_whole_url_placeholder_into_xk_fails_the_case() {
     run_resource_case(&Adapter::Sound, case.path()).await;
 }
 
+/// D151: a copy of the D126 case run by the admin alone, where `manager` and `viewer` steps
+/// go `as` those actors. `capture` is the pointer of the manager's answer kept as `peerKey`.
+fn d151_case(capture: &'static str) -> tempfile::TempDir {
+    let manager_answer = |id: &str| -> Value {
+        let answers: Value = serde_json::from_slice(
+            &std::fs::read(case("options-scope").join("expected.manager.protocol.json"))
+                .expect("the manager's answers"),
+        )
+        .expect("JSON");
+        answers["steps"]
+            .as_array()
+            .expect("steps")
+            .iter()
+            .find(|step| step["id"] == id)
+            .expect("a step")
+            .clone()
+    };
+    let related = manager_answer("related");
+    let directory = d126_case(move |request, admin, _| {
+        request["vars"] = serde_json::json!({"peerKey": "999999"});
+        // The viewer may not use the form: its 403 shows the step went in its own session.
+        push(
+            request,
+            serde_json::json!({"id": "as-viewer", "as": "viewer", "method": "GET",
+                "url": "/_xk/form/items.edit/options/related_id"}),
+        );
+        // The manager's answer (fewer items than the admin's) shows its session too.
+        push(
+            request,
+            serde_json::json!({"id": "as-manager", "as": "manager", "method": "GET",
+                "url": "/_xk/form/items.edit/options/related_id"}),
+        );
+        // The fallback (`999999`) reaches no record and would answer 404.
+        push(
+            request,
+            serde_json::json!({"id": "keyed", "method": "GET",
+                "url": "/_xk/form/items.edit/options/replacement_id?key={{peerKey}}"}),
+        );
+        push(admin, serde_json::json!({"id": "as-viewer", "status": 403}));
+        let mut peer = related.clone();
+        peer["id"] = Value::from("as-manager");
+        peer["capture"] = serde_json::json!({ "peerKey": capture });
+        push(admin, peer);
+        push(admin, serde_json::json!({"id": "keyed", "status": 200}));
+    });
+    let path = directory.path();
+    let mut described: Value =
+        serde_json::from_slice(&std::fs::read(path.join("case.json")).expect("case.json"))
+            .expect("JSON");
+    described["actors"] = serde_json::json!(["admin"]);
+    std::fs::write(path.join("case.json"), described.to_string()).expect("case.json");
+    std::fs::remove_file(path.join("expected.manager.protocol.json")).expect("the manager's");
+    directory
+}
+
+/// D151: `as` steps go in the other actor's own login session, and the running actor sends the
+/// value such a step captured.
+#[laravel::test]
+async fn the_runner_sends_what_an_as_step_captured_d151() {
+    let case = d151_case("/items/2/value");
+    run_resource_case(&Adapter::Sound, case.path()).await;
+}
+
+/// D151: a name an `as` step failed to capture never falls back to `vars`.
+#[laravel::test]
+#[should_panic(expected = "keyed: {{peerKey}} has no value from its `as` step")]
+async fn a_name_an_as_step_did_not_capture_never_falls_back_d151() {
+    let case = d151_case("/items/9/value");
+    run_resource_case(&Adapter::Sound, case.path()).await;
+}
+
 /// [`Adapter::Sound`] that signs each actor in only once: a restart then leaves a guest.
 struct SignsInOnce(std::cell::RefCell<std::collections::BTreeSet<String>>);
 

@@ -97,6 +97,52 @@
       "status": 400
     },
     {
+      "bodyFile": "expected.peer.schema.json",
+      "capture": {
+        "peerHandle": "/fields/1/create/parent"
+      },
+      "id": "peer-open",
+      "ignore": [
+        "/fields/1/create/parent"
+      ],
+      "schema": "form.schema.json",
+      "status": 200
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-load-peer",
+      "status": 404
+    },
+    {
+      "body": {
+        "errors": {
+          "name": [
+            "x"
+          ]
+        }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-save-peer",
+      "ignore": [
+        "/errors"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "bodyFile": "expected.peer.child.schema.json",
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "peer-child-load-own",
+      "schema": "form.schema.json",
+      "status": 200
+    },
+    {
       "headers": {
         "Cache-Control": "no-store"
       },

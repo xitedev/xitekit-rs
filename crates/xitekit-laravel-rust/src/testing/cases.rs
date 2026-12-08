@@ -103,6 +103,13 @@
 //! schema text: captured values under 4 characters are not leak values (a small key would
 //! match any answer, as with submitted secrets), and an empty string or a float is no capture.
 //!
+//! D151 `as` steps (resource cases): the step goes out as that other actor of `actor.json`, in
+//! a login session of its own ([`ResourceCaseBackend::sign_in`] before its first `as` step, its
+//! own cookie jar, never restarted, set up afresh for each running actor), at the current case
+//! time. Its captures fill the running actor's placeholders; once an `as` step captures a
+//! name, a step that would send that name's `vars` fallback fails. Its answer is not scanned
+//! for leaks (the running actor never receives it); `effects` hold after every step.
+//!
 //! The D135 steps of an `auth` case: `setCookies: "strict"` checks every `Set-Cookie` line of
 //! the answer with [`set_cookies_strict_problems`] at the case's clock plus the step's `at`
 //! (`Secure`; `HttpOnly` except on `XSRF-TOKEN`; `SameSite` `Lax` or `Strict`; `Path=/`; no
@@ -2058,6 +2065,7 @@ async fn run_actor(backend: &impl CaseBackend, case: &AuthCase, actor: &CaseActo
         table_page: None,
         signed_media: false,
         remember_device: case.flow.remember_device.as_ref(),
+        sign_in_as: None,
     };
     let mut problems = replay.run(&app, actor, jar).await;
     let effects = read(
@@ -2212,12 +2220,29 @@ async fn tables_problems(
 /// D126 item 4: signs the same actor in again after a `restart` outside `auth` cases.
 type SignInAgain<'a> = &'a dyn Fn() -> Pin<Box<dyn Future<Output = Vec<TestResponse>> + 'a>>;
 
+/// D151: signs another actor of `actor.json` in, in a login session of its own, for `as` steps.
+type SignInAs<'a> = &'a dyn Fn(&str) -> Pin<Box<dyn Future<Output = Vec<TestResponse>> + 'a>>;
+
+/// D151 item 1: the step keys an `as` step never carries.
+const NOT_WITH_AS: [&str; 8] = [
+    "restart",
+    "at",
+    "jarFrom",
+    "tamper",
+    "queryFrom",
+    "anonymous",
+    "factor",
+    "sameAs",
+];
+
 /// D126 placeholders of one actor: the case's fallbacks (`vars`) and the values the actor's
 /// earlier answers issued (`capture`).
 struct Placeholders {
     case_id: String,
     vars: BTreeMap<String, String>,
     captured: BTreeMap<String, Value>,
+    /// D151 item 2: names an `as` step captures, whose `vars` fallback is never sent.
+    from_others: std::collections::BTreeSet<String>,
 }
 
 /// How a captured or fallback value reads as text: a string as it is, a number in decimal.
@@ -2245,7 +2270,22 @@ impl Placeholders {
             case_id: case_id.to_owned(),
             vars,
             captured: BTreeMap::new(),
+            from_others: std::collections::BTreeSet::new(),
         }
+    }
+
+    /// The placeholder names `step` uses: in its text and as its `queryFrom`.
+    fn names(step: &Value) -> Vec<String> {
+        let text = step.to_string();
+        let mut names: Vec<String> = text
+            .split("{{")
+            .skip(1)
+            .filter_map(|rest| rest.split_once("}}"))
+            .map(|(name, _)| name.to_owned())
+            .filter(|name| is_var_name(name))
+            .collect();
+        names.extend(step["queryFrom"].as_str().map(str::to_owned));
+        names
     }
 
     /// The value of `name`: the captured one, else the fallback.
@@ -2311,6 +2351,15 @@ impl Placeholders {
     /// The step with its placeholders filled (D126 item 1), or why it cannot be sent.
     fn step(&self, step: &Value) -> Result<Value, String> {
         let id = step["id"].as_str().unwrap_or_default();
+        // D151 item 2: the refusal of a fallback looks exactly like the refusal under test.
+        if let Some(name) = Self::names(step)
+            .into_iter()
+            .find(|name| self.from_others.contains(name) && !self.captured.contains_key(name))
+        {
+            return Err(format!(
+                "{id}: {{{{{name}}}}} has no value from its `as` step (not run, failed or captured nothing); its fallback is never sent"
+            ));
+        }
         let mut step = step.clone();
         let url = step["url"].as_str().unwrap_or_default().to_owned();
         let changes = ["tamper", "queryFrom", "anonymous"]
@@ -2497,6 +2546,8 @@ struct Replay<'a> {
     signed_media: bool,
     /// D138: the remember-device cookie of an auth case.
     remember_device: Option<&'a FlowRememberDevice>,
+    /// D151: signs another actor in for `as` steps (resource cases only).
+    sign_in_as: Option<SignInAs<'a>>,
 }
 
 impl Replay<'_> {
@@ -3059,6 +3110,80 @@ impl Replay<'_> {
         problems
     }
 
+    /// The names `as` steps capture (D151), after checking each `as` step: another actor than
+    /// the running ones, outside `auth` cases, without the keys of [`NOT_WITH_AS`], and no step
+    /// using a name before the `as` step that captures it.
+    fn captured_by_others(&self) -> std::collections::BTreeSet<String> {
+        let mut names = std::collections::BTreeSet::new();
+        let mut used = std::collections::BTreeSet::new();
+        for step in self.steps {
+            let id = step["id"].as_str().unwrap_or_default();
+            used.extend(Placeholders::names(step));
+            let Some(other) = step.get("as") else {
+                continue;
+            };
+            let other = other
+                .as_str()
+                .unwrap_or_else(|| panic!("{}: {id}: `as` is not an actor name", self.case_id));
+            assert_ne!(
+                self.case["subject"], "auth",
+                "{}: {id}: `as` goes in resource cases",
+                self.case_id
+            );
+            assert!(
+                self.case["actors"]
+                    .as_array()
+                    .is_some_and(|running| running.iter().all(|name| name != other)),
+                "{}: {id}: `as` names an actor the case runs",
+                self.case_id
+            );
+            for key in NOT_WITH_AS {
+                assert!(
+                    step.get(key).is_none(),
+                    "{}: {id}: `as` goes without `{key}`",
+                    self.case_id
+                );
+            }
+            for name in self
+                .expected
+                .iter()
+                .find(|expected| expected["id"] == step["id"])
+                .and_then(|expected| expected["capture"].as_object())
+                .into_iter()
+                .flatten()
+                .map(|(name, _)| name)
+            {
+                assert!(
+                    !used.contains(name),
+                    "{}: {id}: {name} is used before the `as` step that captures it",
+                    self.case_id
+                );
+                names.insert(name.clone());
+            }
+        }
+        // A name both actors capture would let the running actor's own value stand in for the
+        // other's (and a later own capture overwrite it).
+        let own: std::collections::BTreeSet<&String> = self
+            .steps
+            .iter()
+            .filter(|step| step.get("as").is_none())
+            .filter_map(|step| {
+                self.expected
+                    .iter()
+                    .find(|expected| expected["id"] == step["id"])
+            })
+            .filter_map(|expected| expected["capture"].as_object())
+            .flat_map(|capture| capture.keys())
+            .collect();
+        if let Some(name) = names.iter().find(|name| own.contains(name)) {
+            panic!(
+                "{}: {name} is captured both by an `as` step and by the running actor",
+                self.case_id
+            );
+        }
+        names
+    }
+
     async fn run(&self, app: &Application, actor: &CaseActor, mut jar: Jar) -> Vec<String> {
         let mut always = actor.secrets();
         let leaks: Vec<(Option<Vec<String>>, Vec<String>)> = self.case["leaks"]
@@ -3113,6 +3238,9 @@ impl Replay<'_> {
         let mut last_named: Option<String> = None;
         let mut placeholders =
             Placeholders::new(self.case_id, &read(&self.dir.join("request.json")));
+        placeholders.from_others = self.captured_by_others();
+        // D151: each other actor's login session, signed in before its first `as` step.
+        let mut other_jars: BTreeMap<String, Jar> = BTreeMap::new();
         // D126: values the actor's answers issued are leak values of its later answers. Short
         // ones (a small key) are left out, as for submitted secrets: they match any answer.
         let mut captured_leaks: Vec<String> = Vec::new();
@@ -3168,6 +3296,41 @@ impl Replay<'_> {
                 submitted_secrets(fields, &mut always);
             }
             jars_before.insert(id.to_owned(), jar.clone());
+            let other = match step["as"].as_str() {
+                Some(name) => {
+                    if !other_jars.contains_key(name) {
+                        let sign_in = self.sign_in_as.unwrap_or_else(|| {
+                            panic!("{}: {id}: `as` goes in resource cases", self.case_id)
+                        });
+                        let mut other_jar = Jar::default();
+                        for response in sign_in(name).await {
+                            other_jar.take(&response);
+                        }
+                        // A login session of its own: a session cookie unlike the running
+                        // actor's.
+                        let own_session = other_jar.cookies.iter().any(|cookie| {
+                            cookie.name != "XSRF-TOKEN"
+                                && !jar.cookies.iter().any(|mine| {
+                                    mine.name == cookie.name && mine.value == cookie.value
+                                })
+                        });
+                        if !own_session {
+                            problems.push(format!(
+                                "{id}: signing `{name}` in gave no session cookie of its own"
+                            ));
+                        }
+                        // The sign-in may move the clock: the step runs at the case time.
+                        let now = self
+                            .clock
+                            .checked_add(laravel::time::SignedDuration::from_secs(last_at))
+                            .expect("a step time");
+                        app.travel_to(now);
+                        other_jars.insert(name.to_owned(), other_jar);
+                    }
+                    Some(name)
+                }
+                None => None,
+            };
             // D134: a cookieless step leaves the login session as it was.
             let anonymous = step["anonymous"] == true;
             let no_cookies = Jar::default();
@@ -3200,10 +3363,11 @@ impl Replay<'_> {
                     ));
                 }
             }
-            let cookies = match earlier {
-                Some(earlier) => earlier,
-                None if anonymous => &no_cookies,
-                None => &jar,
+            let cookies = match (earlier, other) {
+                (_, Some(other)) => &other_jars[other],
+                (Some(earlier), None) => earlier,
+                (None, None) if anonymous => &no_cookies,
+                (None, None) => &jar,
             };
             // D134: every altered form of the URL must get the expected answer.
             let mut sent: Vec<Value> = match step["tamper"].as_str() {
@@ -3259,7 +3423,14 @@ impl Replay<'_> {
                 );
             }
             let response = build(app, step, cookies, self.table_page).await;
-            if step["method"] != "OPTIONS" && !anonymous && earlier.is_none() {
+            if let Some(other) = other {
+                if step["method"] != "OPTIONS" {
+                    other_jars
+                        .get_mut(other)
+                        .expect("a signed-in other actor")
+                        .take(&response);
+                }
+            } else if step["method"] != "OPTIONS" && !anonymous && earlier.is_none() {
                 jar.take(&response);
             }
             // The answer's `Set-Cookie` lines, one cookie each, at the step's case time.
@@ -3365,7 +3536,9 @@ impl Replay<'_> {
             }
             answers.insert(id.to_owned(), answer);
             previous = Some(declared);
-            if self.case["subject"] == "notifications"
+            // D151: another actor's answer joins none of the running actor's same-bytes groups.
+            if other.is_none()
+                && self.case["subject"] == "notifications"
                 && expected["status"] == 404
                 && step["url"]
                     .as_str()
@@ -3391,10 +3564,12 @@ impl Replay<'_> {
                     response.text().chars().take(120).collect::<String>()
                 ));
             }
-            if matches!(
-                self.case["subject"].as_str(),
-                Some("dashboard" | "detail" | "media")
-            ) && expected["status"] == 404
+            if other.is_none()
+                && matches!(
+                    self.case["subject"].as_str(),
+                    Some("dashboard" | "detail" | "media")
+                )
+                && expected["status"] == 404
                 && let Some((path, _)) = step["url"]
                     .as_str()
                     .and_then(|url| url.split(['?', '#']).next())
@@ -3415,15 +3590,18 @@ impl Replay<'_> {
                         .into_iter()
                         .map(|problem| format!("{id}: {problem}")),
                 );
-                if expected["status"] == 404 {
+                if expected["status"] == 404 && other.is_none() {
                     signed_refusals.push((id.to_owned(), refused_read(&response)));
                 }
             }
-            problems.extend(
-                leak_problems(&response, &needles, &digit_needles)
-                    .into_iter()
-                    .map(|message| format!("{id}: leak: {message}")),
-            );
+            // D151 item 2: the running actor never receives another actor's answer.
+            if other.is_none() {
+                problems.extend(
+                    leak_problems(&response, &needles, &digit_needles)
+                        .into_iter()
+                        .map(|message| format!("{id}: leak: {message}")),
+                );
+            }
         }
         for answers in not_found.values() {
             let (first, answer) = &answers[0];
@@ -3954,6 +4132,15 @@ pub async fn run_resource_case(backend: &impl ResourceCaseBackend, dir: impl AsR
             }
             app.travel_to(clock);
         }
+        // D151: another actor's own login session, set up afresh for each running actor.
+        let sign_in_as = |name: &str| {
+            let other = case
+                .actors
+                .get(name)
+                .unwrap_or_else(|| panic!("{}: `as` names no actor `{name}`", case.id));
+            Box::pin(backend.sign_in(&app, &case, other))
+                as Pin<Box<dyn Future<Output = Vec<TestResponse>> + '_>>
+        };
         // D126 item 4: a new login session of the same actor; the old one stays alive.
         let sign_in_again = || {
             Box::pin(backend.sign_in(&app, &case, actor))
@@ -3978,6 +4165,7 @@ pub async fn run_resource_case(backend: &impl ResourceCaseBackend, dir: impl AsR
                 .then(|| case.input["table"]["url"].as_str())
                 .flatten(),
             remember_device: None,
+            sign_in_as: Some(&sign_in_as),
         };
         let mut found = replay.run(&app, actor, jar).await;
         found.extend(effects_problems(backend, &app, &case, &actor.name_in_case, &seeded).await);
@@ -4378,6 +4566,28 @@ mod tests {
         );
         assert_eq!(captured_value("header:X-K", None, &[None]), None);
         assert_eq!(captured_value("header:X-K", None, &[Some("")]), None);
+    }
+
+    /// D151: the running actor sends the value an `as` step captured into the shared store,
+    /// and never the `vars` fallback of such a name.
+    #[test]
+    fn a_value_captured_by_an_as_step_is_sent_never_its_fallback_d151() {
+        let step = json!({"id": "use", "method": "POST", "url": "/_xk/x",
+            "body": {"token": "{{token}}"}});
+        let mut store = placeholders(&[]);
+        store.from_others.insert("token".to_owned());
+        let refused = store.step(&step).unwrap_err();
+        assert!(refused.contains("fallback is never sent"), "{refused}");
+        store
+            .captured
+            .insert("token".to_owned(), json!("issued-to-peer"));
+        assert_eq!(
+            store.step(&step).unwrap()["body"]["token"],
+            "issued-to-peer"
+        );
+        // A name no `as` step captures still falls back.
+        let own = json!({"id": "own", "method": "GET", "url": "/_xk/x?k={{key}}"});
+        assert_eq!(store.step(&own).unwrap()["url"], "/_xk/x?k=0");
     }
 
     #[test]

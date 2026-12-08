@@ -8,7 +8,7 @@
   "contract": [
     "8.15"
   ],
-  "description": "Signed media URLs (D134). The form load lists the record's media with a signed URL only for an actor who may see the field; the URL serves the file with the D130 headers and Referrer-Policy: no-referrer within ttlMinutes, only in the login session it was issued in, with cookies, and only unaltered. An altered, truncated, extended or repeated query, the path of one media with the grant of another, a cookieless request, a URL used after a new sign-in, an expired URL and a URL never issued all answer the same bare 404 with no-store.",
+  "description": "Signed media URLs (D134). The form load lists the record's media with a signed URL only for an actor who may see the field; the URL serves the file with the D130 headers and Referrer-Policy: no-referrer within ttlMinutes, only in the login session it was issued in, with cookies, and only unaltered. An altered, truncated, extended or repeated query, the path of one media with the grant of another, a cookieless request, a URL used after a new sign-in, an expired URL and a URL never issued all answer the same bare 404 with no-store. A signed URL issued to a peer on the same team answers the bare 404 with no-store to every actor. The peer then fetches its own URL (D151).",
   "id": "access/signed-media",
   "kind": "scenario",
   "since": "1.0.0",

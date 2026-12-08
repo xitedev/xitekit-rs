@@ -273,6 +273,23 @@
       "url": "/_xk/palette?q=olt&module=items&cursor={{c1}}"
     },
     {
+      "as": "peer",
+      "id": "peer-bolt",
+      "method": "GET",
+      "url": "/_xk/palette?q=bolt"
+    },
+    {
+      "id": "bolt-peer",
+      "method": "GET",
+      "url": "/_xk/palette?q=bolt&module=items&cursor={{pc1}}"
+    },
+    {
+      "as": "peer",
+      "id": "peer-bolt-next",
+      "method": "GET",
+      "url": "/_xk/palette?q=bolt&module=items&cursor={{pc1}}"
+    },
+    {
       "headers": {
         "X-Xitekit": "1"
       },
@@ -302,6 +319,7 @@
     "c2": "forged-cursor-two",
     "c3": "forged-cursor-three",
     "cI": "forged-cursor-internal",
-    "p1": "forged-cursor-pin"
+    "p1": "forged-cursor-pin",
+    "pc1": "never-issued-cursor"
   }
 }

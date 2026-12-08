@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+### Values obtained by another actor in the access cases (XIT-313)
+
+- Spec repinned to `0.8.0-alpha.13` (D151: request step key `as`; a `peer` actor in
+  `access/upload-token`, `child-handle`, `action-per-row-policy`, `signed-media`,
+  `signed-media-redirect`, `detail-activity` and `palette-scope`).
+- Testing: `run_resource_case` sends an `as` step as that other actor of `actor.json` in a
+  login session of its own (`ResourceCaseBackend::sign_in` before its first `as` step, its own
+  cookie jar, never restarted, set up afresh for each running actor, at the current case
+  time). Its captures go into the running actor's placeholder store; a step that would send
+  the `vars` fallback of such a name fails; its answer skips the leak scan and the
+  same-bytes refusal groups. An `as` step in an `auth` case, naming a running actor, with a
+  name both it and the running actor capture, or with `restart`, `at`, `jarFrom`, `tamper`,
+  `queryFrom`, `anonymous`, `factor` or `sameAs` breaks the case up front; an unknown actor
+  breaks it at the step. A sign-in that gives no session cookie of its own fails the step.
+  Runner self-tests in the demo send a value a manager `as` step captured and refuse the
+  fallback when it captured nothing.
+- Demo: passes the grown cases with no backend change (tokens, handles, run ids, signed URLs
+  and cursors were already bound to the actor and login session).
+
 ### Options dependency values in the access case (XIT-312)
 
 - Spec repinned to `0.8.0-alpha.12` (D150: `access/options-scope` grows `same_status_id` and
