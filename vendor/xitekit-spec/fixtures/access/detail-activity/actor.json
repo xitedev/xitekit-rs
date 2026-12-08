@@ -41,6 +41,25 @@
       "manager"
     ]
   },
+  "peer": {
+    "abilities": [
+      "items.view",
+      "items.update",
+      "items.publish",
+      "items.archive",
+      "items.phone.reveal"
+    ],
+    "attributes": {
+      "team_id": 10
+    },
+    "email": "peer@example.com",
+    "id": 4,
+    "locale": "en",
+    "name": "Peer User",
+    "roles": [
+      "manager"
+    ]
+  },
   "readonly": {
     "abilities": [
       "items.view"

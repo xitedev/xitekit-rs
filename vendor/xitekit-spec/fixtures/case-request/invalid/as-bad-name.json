@@ -1,0 +1,10 @@
+{
+  "steps": [
+    {
+      "as": "Peer User",
+      "id": "a",
+      "method": "GET",
+      "url": "/x"
+    }
+  ]
+}

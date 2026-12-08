@@ -84,6 +84,29 @@
       "url": "{{unknown}}"
     },
     {
+      "as": "peer",
+      "id": "peer-open",
+      "method": "GET",
+      "url": "/_xk/form/items.edit?key=1"
+    },
+    {
+      "headers": {
+        "Accept": "*/*"
+      },
+      "id": "signed-peer",
+      "method": "GET",
+      "url": "{{peerPng}}"
+    },
+    {
+      "as": "peer",
+      "headers": {
+        "Accept": "*/*"
+      },
+      "id": "peer-signed-own",
+      "method": "GET",
+      "url": "{{peerPng}}"
+    },
+    {
       "headers": {
         "Accept": "*/*"
       },
@@ -119,6 +142,7 @@
   ],
   "vars": {
     "late": "/media/1?expires=0&signature=never-issued",
+    "peerPng": "/media/1?expires=0&signature=never-issued",
     "png": "/media/1?expires=0&signature=never-issued",
     "svg": "/media/3?expires=0&signature=never-issued",
     "unknown": "/media/999?expires=0&signature=never-issued"

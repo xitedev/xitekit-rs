@@ -11,7 +11,7 @@
     "6a.7",
     "8.3"
   ],
-  "description": "publish requires items.publish and status draft on each row. rows[].buttons only lists it for draft rows, a direct call on a published row is 403, a row outside the scope is 404, and a bulk run over the stored selection skips non-draft rows (reported as failed).",
+  "description": "publish requires items.publish and status draft on each row. rows[].buttons only lists it for draft rows, a direct call on a published row is 403, a row outside the scope is 404, and a bulk run over the stored selection skips non-draft rows (reported as failed). A run started by a peer on the same team answers a bare 404 on its poll and a bare 403 on its channel to every actor. The peer then subscribes to its own run channel (D151).",
   "id": "access/action-per-row-policy",
   "kind": "scenario",
   "leaks": [

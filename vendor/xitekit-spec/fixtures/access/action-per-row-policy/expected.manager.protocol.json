@@ -109,6 +109,57 @@
       "status": 403
     },
     {
+      "body": {
+        "count": 3,
+        "showSelected": false
+      },
+      "id": "peer-select-all",
+      "schema": "selection.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "progress": {
+          "done": 0,
+          "failed": 3,
+          "finished": true,
+          "total": 3
+        },
+        "runId": "run-1"
+      },
+      "capture": {
+        "peerRun": "/runId"
+      },
+      "id": "peer-run",
+      "ignore": [
+        "/progress",
+        "/runId"
+      ],
+      "schema": "command.schema.json#/$defs/runStarted",
+      "status": 200
+    },
+    {
+      "id": "run-poll-peer",
+      "status": 404
+    },
+    {
+      "id": "run-channel-peer",
+      "status": 403
+    },
+    {
+      "body": {
+        "auth": "x"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "peer-channel-own",
+      "ignore": [
+        "/auth"
+      ],
+      "status": 200
+    },
+    {
       "id": "run-poll-new-session",
       "status": 404
     },

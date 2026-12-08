@@ -1,0 +1,39 @@
+{
+  "steps": [
+    {
+      "as": "peer",
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "peer-upload",
+      "method": "POST",
+      "multipart": {
+        "parts": [
+          {
+            "filename": "photo.png",
+            "kind": "png",
+            "mime": "image/png",
+            "name": "file"
+          }
+        ]
+      },
+      "url": "/_xk/form/items.edit/upload/photo"
+    },
+    {
+      "body": {
+        "values": {
+          "photo": {
+            "token": "{{peerToken}}"
+          }
+        }
+      },
+      "id": "save",
+      "method": "PUT",
+      "url": "/_xk/form/items.edit/1"
+    }
+  ],
+  "vars": {
+    "peerToken": "never-issued-token-00000000"
+  }
+}

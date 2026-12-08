@@ -1,0 +1,33 @@
+{
+  "$v": 1,
+  "blocks": [
+    {
+      "cursor": "v1.opaque-cursor-0000",
+      "id": "history",
+      "items": [
+        {
+          "at": "2026-11-05T09:00:00Z",
+          "text": "Status changed to published"
+        },
+        {
+          "at": "2026-11-04T09:00:00Z",
+          "text": "Renamed to Alpha Widget"
+        },
+        {
+          "at": "2026-11-03T09:00:00Z",
+          "text": "Status changed to draft"
+        }
+      ],
+      "title": "History",
+      "type": "activity",
+      "url": "/_xk/detail/admin.items.show/1/activity/history"
+    }
+  ],
+  "endpoint": "/_xk/items/1",
+  "id": "admin.items.show",
+  "kind": "detail",
+  "model": {
+    "key": 1
+  },
+  "title": "Alpha Widget"
+}

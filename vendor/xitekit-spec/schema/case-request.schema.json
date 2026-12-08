@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.12/schema/case-request.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.13/schema/case-request.schema.json",
   "title": "CaseRequest",
   "description": "`request.json` of a scenario case: HTTP steps run in order, in one session, for each actor. Bodies are client input and may be deliberately malformed or forged; they are not validated against the protocol schemas.",
   "type": "object",
@@ -17,7 +17,7 @@
       "description": "The steps one actor sends, in order. Each actor of the case runs all of them in its own session (D126)."
     },
     "vars": {
-      "description": "D126: fallback values of the placeholders `{{name}}` that steps use. A placeholder takes the value the same actor captured earlier (`case-protocol` step `capture`), else this fallback (a value that was never issued, so a refused step stays testable). Every placeholder a step uses and every captured name is declared here (`check:cases`). Substitution is one pass: inserted text is not scanned again.",
+      "description": "D126: fallback values of the placeholders `{{name}}` that steps use. A placeholder takes the value the same actor captured earlier (`case-protocol` step `capture`, including the captures of its `as` steps, D151), else this fallback (never for a name an `as` step captured) (a value that was never issued, so a refused step stays testable). Every placeholder a step uses and every captured name is declared here (`check:cases`). Substitution is one pass: inserted text is not scanned again.",
       "type": "object",
       "propertyNames": {
         "pattern": "^[a-z][a-zA-Z0-9]*$"
@@ -83,6 +83,10 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 604800
+        },
+        "as": {
+          "description": "D151: the step is sent by this other actor, not by the actor running the case, in a separate login session of its own: a real server sign-in through the test adapter before its first such step, with its own cookie jar and CSRF token, never restarted (the running actor's `restart` does not touch it), set up afresh with the database for each running actor, at the current case time. It gets the default headers of its URL, or exactly its `headers` plus that session's cookies and CSRF token. It names an actor of `actor.json` that is not in `case.json` `actors`, and is not used in `subject: \"auth\"` cases. Its expected answer is that actor's, the same in every running actor's protocol file (a body file is `expected.<that actor>.…`). Its captures become placeholders of the running actor; once an `as` step captured a name, the runner never sends that name's `vars` fallback (it fails the step instead). The running actor never receives the answer, so its leak scan skips the step and treats the captured values as leak values of its later answers (D126). An `as` step obtains a value (an upload token, a child-form handle, a run id, a signed media URL, an activity or palette cursor) that the running actor then presents, or uses that actor's own value afterwards as the positive control; `check:cases` models it with that actor's abilities and scope. Not with `restart`, `at`, `jarFrom`, `tamper`, `queryFrom`, `anonymous`, `factor` or `sameAs`.",
+          "$ref": "common.schema.json#/$defs/name"
         },
         "restart": {
           "description": "Before this step the runner ends the browser session: it drops every cookie without `Expires` or `Max-Age` and keeps the persistent ones (a remember-me or remember-device cookie). Tests that no persistent cookie signs an actor in who never passed the second factor (D76 item 2). D126: outside `subject: \"auth\"` the runner drops every cookie (persistent ones too), leaves the old server session alive (not logged out), and signs the same actor in again through its test adapter, so the next steps run in a new login session of the same actor (tests binding to the login session: upload tokens, handles, cursors). Captured values survive a restart.",

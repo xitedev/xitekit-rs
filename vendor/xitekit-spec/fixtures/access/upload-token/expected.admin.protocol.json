@@ -13,6 +13,10 @@
         {
           "id": 5,
           "updated_at": "2026-12-01T09:00:00Z"
+        },
+        {
+          "id": 7,
+          "updated_at": "2026-12-04T12:00:00Z"
         }
       ]
     }
@@ -129,6 +133,51 @@
       "id": "save-malformed",
       "schema": "validation-error.schema.json",
       "status": 422
+    },
+    {
+      "body": {
+        "mime": "image/png",
+        "name": "peer.png",
+        "size": 70,
+        "token": "xxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "capture": {
+        "peerToken": "/token"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "peer-upload",
+      "ignore": [
+        "/token"
+      ],
+      "schema": "upload.schema.json",
+      "status": 201
+    },
+    {
+      "body": {
+        "errors": {
+          "photo": [
+            "The uploaded file is no longer available. Upload it again."
+          ]
+        }
+      },
+      "id": "save-peer-token",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "model": {
+          "key": 7,
+          "label": "Eta Pack",
+          "updatedAt": "2026-12-04T12:00:00Z"
+        },
+        "status": "updated"
+      },
+      "id": "peer-save-own",
+      "schema": "form.schema.json#/$defs/saveResponse",
+      "status": 200
     },
     {
       "body": {

@@ -1,0 +1,46 @@
+{
+  "$v": 1,
+  "can": {
+    "save": true
+  },
+  "endpoint": "/_xk/form/items.edit",
+  "fields": [
+    {
+      "label": "Name",
+      "name": "name",
+      "required": true,
+      "type": "text"
+    },
+    {
+      "existing": [
+        {
+          "id": 1,
+          "mime": "image/png",
+          "name": "photo.png",
+          "url": "/media/signed"
+        },
+        {
+          "id": 3,
+          "mime": "image/svg+xml",
+          "name": "logo.svg",
+          "url": "/media/signed"
+        }
+      ],
+      "label": "Photos",
+      "name": "gallery",
+      "type": "media_gallery"
+    }
+  ],
+  "id": "items.edit",
+  "kind": "form",
+  "mode": "modal",
+  "model": {
+    "key": 1,
+    "label": "Alpha Widget",
+    "updatedAt": "2026-12-01T09:00:00Z"
+  },
+  "title": "Item",
+  "values": {
+    "name": "Alpha Widget"
+  }
+}

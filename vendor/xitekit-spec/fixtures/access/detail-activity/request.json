@@ -50,6 +50,31 @@
       "url": "/_xk/detail/admin.items.show/3/activity/history?cursor={{history}}"
     },
     {
+      "as": "peer",
+      "id": "peer-page",
+      "method": "GET",
+      "url": "/items/1"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "other-actor",
+      "method": "GET",
+      "url": "/_xk/detail/admin.items.show/1/activity/history?cursor={{peerHistory}}"
+    },
+    {
+      "as": "peer",
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "peer-more-own",
+      "method": "GET",
+      "url": "/_xk/detail/admin.items.show/1/activity/history?cursor={{peerHistory}}"
+    },
+    {
       "headers": {
         "Accept": "application/json",
         "X-Xitekit": "1"
@@ -61,6 +86,7 @@
     }
   ],
   "vars": {
-    "history": "not-issued"
+    "history": "not-issued",
+    "peerHistory": "not-issued"
   }
 }

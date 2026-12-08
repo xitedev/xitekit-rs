@@ -8,7 +8,7 @@ Related repositories: [xitekit-spec](https://github.com/xitedev/xitekit-spec), [
 
 | Pin | Value |
 | --- | --- |
-| Pinned spec | `0.8.0-alpha.12` at `5852ed0` (`spec.lock`, D35–D150) |
+| Pinned spec | `0.8.0-alpha.13` at `2995e91` (`spec.lock`, D35–D151) |
 | Toolchain | Edition 2024, MSRV 1.99, laravel-rust 0.2 |
 
 Done: RS-1 to RS-65 (see the task index; each row names its `XIT-NNN`). Earlier repins:
@@ -135,6 +135,7 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-72 | Repin 0.8.0-alpha.10 (D148): runner reads `palette.pageSize`; the demo pages palette modules with sealed cursors (last key, `pageSize + 1` rows inside the scope, every page re-scoped) and passes the grown `access/palette-scope`, with failing-adapter controls | P1 | Spec 0.8.0-alpha.10 | Done (XIT-312 part 5) |
 | RS-73 | Repin 0.8.0-alpha.11 (D149): runner reads `source.excludeSelf`; the demo options search the label only (`ModelOptions::search`), leave the reached record out under `excludeSelf` (`ModelOptions::exclude`) and pass the grown `access/options-scope` with its `viewer`, with failing-adapter controls | P1 | Spec 0.8.0-alpha.11 | Done (XIT-312 part 6) |
 | RS-74 | Repin 0.8.0-alpha.12 (D150): core `OptionsRequest::for_field` (only the field's dependencies, select values checked, readonly from the record, unseen never) and `values_for_options` checking select values; runner reads `source.filter`; the demo passes the grown `access/options-scope`, with failing-adapter controls | P1 | Spec 0.8.0-alpha.12 | Done (XIT-312 part 7) |
+| RS-75 | Repin 0.8.0-alpha.13 (D151): runner sends `as` steps in another actor's own login session (signed in before its first `as` step, never restarted, shared placeholder store, no `vars` fallback for its captures, answer out of the leak scan); the demo passes the grown upload-token, child-handle, action-per-row-policy, signed-media, signed-media-redirect, detail-activity and palette-scope cases | P1 | Spec 0.8.0-alpha.13 | Done (XIT-313 part 1) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.
 

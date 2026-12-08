@@ -42,6 +42,35 @@
       "status": 400
     },
     {
+      "bodyFile": "expected.peer.schema.json",
+      "capture": {
+        "peerHandle": "/fields/1/create/parent"
+      },
+      "id": "peer-open",
+      "ignore": [
+        "/fields/1/create/parent"
+      ],
+      "schema": "form.schema.json",
+      "status": 200
+    },
+    {
+      "id": "child-load-peer",
+      "status": 403
+    },
+    {
+      "id": "child-save-peer",
+      "status": 403
+    },
+    {
+      "bodyFile": "expected.peer.child.schema.json",
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "peer-child-load-own",
+      "schema": "form.schema.json",
+      "status": 200
+    },
+    {
       "id": "child-load-new-session",
       "status": 403
     }

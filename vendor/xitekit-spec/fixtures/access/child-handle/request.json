@@ -95,6 +95,48 @@
       "url": "/_xk/form/teams.create"
     },
     {
+      "as": "peer",
+      "id": "peer-open",
+      "method": "GET",
+      "url": "/_xk/form/items.edit?key=1"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{peerHandle}}"
+      },
+      "id": "child-load-peer",
+      "method": "GET",
+      "url": "/_xk/form/teams.create"
+    },
+    {
+      "body": {
+        "values": {
+          "name": "Team Peer"
+        }
+      },
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{peerHandle}}"
+      },
+      "id": "child-save-peer",
+      "method": "POST",
+      "url": "/_xk/form/teams.create"
+    },
+    {
+      "as": "peer",
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{peerHandle}}"
+      },
+      "id": "peer-child-load-own",
+      "method": "GET",
+      "url": "/_xk/form/teams.create"
+    },
+    {
       "headers": {
         "Accept": "application/json",
         "X-Xitekit": "1",
@@ -107,6 +149,7 @@
     }
   ],
   "vars": {
-    "handle": "never-issued-parent-000000000"
+    "handle": "never-issued-parent-000000000",
+    "peerHandle": "never-issued-parent-000000000"
   }
 }
