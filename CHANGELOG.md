@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### crates.io readiness, nothing published (XIT-291)
+
+- Both library crates gain a README, a `LICENSE` copy (kept identical by
+  `scripts/check-license.sh`), `keywords`, `categories` and `include` (sources, README and
+  licence only). The `xitekit-core` dependency names an exact version next to its path.
+  `publish = false` stays.
+- New `scripts/check-package.sh` (in `check-all.sh`) checks what each package would hold and
+  builds `xitekit-core` from its package; `docs/release.md` lists the release steps and the
+  owner's decisions.
+
 ### Demo as a copy-safe example (XIT-290)
 
 - No library change. The demo installs `SecurityHeaders::new().strengthen()` and

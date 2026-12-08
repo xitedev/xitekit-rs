@@ -37,6 +37,8 @@ step links
 bash scripts/check-links.sh
 step agents
 bash scripts/check-agents.sh
+step package
+bash scripts/check-package.sh
 step trailers
 if ! git rev-parse --verify -q origin/main >/dev/null; then
   echo "trailers: origin/main not found, skipped"

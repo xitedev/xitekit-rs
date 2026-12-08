@@ -17,7 +17,7 @@ confirmation on the runner, never the only place a check lives.
 | test (MySQL 8.4) | `scripts/test-db.sh mysql` | yes |
 | test (stable, informational) | clippy and test with `--all-features` on the newest stable | no (`continue-on-error`) |
 | cargo-deny | `cargo deny check licenses bans sources` | yes |
-| spec, scrub, licence, links, agents | `scripts/check-spec.sh`, `check-scrub.sh`, `check-license.sh`, `check-links.sh`, `check-agents.sh` | yes |
+| spec, scrub, licence, links, agents | `scripts/check-spec.sh`, `check-scrub.sh`, `check-license.sh`, `check-links.sh`, `check-agents.sh`, `check-package.sh` | yes |
 | gitleaks | `gitleaks detect` and `gitleaks dir` (8.28.0) | yes |
 | canary (`canary.yml`) | the crates against laravel-rust's `0.x` branch (`scripts/canary.sh`) | no |
 

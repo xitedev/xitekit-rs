@@ -127,7 +127,8 @@ jobs:
   repo:
     name: spec, scrub, licence, links, agents
     runs-on: [self-hosted, linux, x64]
-    timeout-minutes: 10
+    # check-package builds xitekit-core from its package (crates.io dependencies, cold cache).
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
@@ -139,6 +140,9 @@ jobs:
       - run: bash scripts/check-license.sh
       - run: bash scripts/check-links.sh
       - run: bash scripts/check-agents.sh
+      - name: Toolchain from rust-toolchain.toml
+        run: rustup toolchain install
+      - run: bash scripts/check-package.sh
 
   gitleaks:
     name: gitleaks
