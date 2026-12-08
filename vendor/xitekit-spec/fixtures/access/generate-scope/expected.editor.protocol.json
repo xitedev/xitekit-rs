@@ -1,0 +1,89 @@
+{
+  "steps": [
+    {
+      "body": {
+        "value": "forged-name-2"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "gen-code",
+      "schema": "form.schema.json#/$defs/generateResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "errors": {
+          "name": [
+            "Name is required."
+          ]
+        }
+      },
+      "id": "gen-code-blank",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "value": "beta-gadget"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "gen-code-2",
+      "schema": "form.schema.json#/$defs/generateResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "value": "epsilon-kit"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "gen-code-self",
+      "schema": "form.schema.json#/$defs/generateResponse",
+      "status": 200
+    },
+    {
+      "id": "gen-blank-out-of-scope",
+      "status": 404
+    },
+    {
+      "id": "gen-note-blank",
+      "status": 404
+    },
+    {
+      "id": "gen-note",
+      "status": 404
+    },
+    {
+      "id": "gen-status",
+      "status": 404
+    },
+    {
+      "id": "gen-phone",
+      "status": 404
+    },
+    {
+      "id": "gen-name",
+      "status": 404
+    },
+    {
+      "id": "gen-unknown-field",
+      "status": 404
+    },
+    {
+      "id": "gen-out-of-scope",
+      "status": 404
+    },
+    {
+      "id": "gen-unknown-key",
+      "status": 404
+    },
+    {
+      "id": "no-header",
+      "status": 400
+    }
+  ]
+}

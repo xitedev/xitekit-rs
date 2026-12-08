@@ -3,6 +3,7 @@
   "actors": [
     "admin",
     "manager",
+    "editor",
     "readonly"
   ],
   "clock": "2026-12-04T12:00:00Z",
@@ -10,13 +11,14 @@
     "6a.2",
     "8.15"
   ],
-  "description": "Server value generators (D81). Code, note, status and phone generate a slug from the name. The admin may write them all and rename, so every slug comes from the sent name (forged-name). The manager may write code but not rename, so its slug comes from the stored name (alpha-widget) whatever was sent; note (hidden, items.internal.view), status (readonly, items.status.update) and phone (masked) answer 404 like a field without a generator or an unknown field. The readonly actor, who may not save, gets 403 in scope. Record 3 is 404 for actors scoped to team 10 and an unknown key for everyone, before the ability; a call without X-Xitekit is 400 first, also on record 3. Answers are no-store.",
+  "description": "Server value generators (D81, D146). Code, note, status and phone generate a slug from the name; the code generator is unique. The admin may write them all and rename, so every slug comes from the sent name; the editor may write code and rename; the manager may write code but not rename, so its slug comes from the stored name whatever was sent. Note (hidden, items.internal.view), status (readonly, items.status.update) and phone (masked) answer 404 like a field without a generator or an unknown field. A call without the name answers 422 under name for actors who may rename, after the scope and field checks. The uniqueness suffix counts only rows inside the actor's scope, the record itself left out: forged-name is taken in team 10 and forged-name-2 in team 20, alpha-widget in team 10 and alpha-widget-2 in team 20, beta-gadget only in team 20, and record 5 holds its own epsilon-kit, so the admin gets forged-name-3, beta-gadget-2 and epsilon-kit, the editor forged-name-2, beta-gadget and epsilon-kit, the manager alpha-widget-2, beta-gadget and epsilon-kit. The readonly actor, who may not save, gets 403 in scope. Record 3 is 404 for actors scoped to team 10 and an unknown key for everyone, before the ability; a call without X-Xitekit is 400 first, also on record 3. Answers are no-store.",
   "id": "access/generate-scope",
   "kind": "scenario",
   "leaks": [
     {
       "actors": [
         "manager",
+        "editor",
         "readonly"
       ],
       "reason": "the note field needs items.internal.view",

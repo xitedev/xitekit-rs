@@ -18,6 +18,55 @@
     {
       "body": {
         "key": 1,
+        "values": {}
+      },
+      "id": "gen-code-blank",
+      "method": "POST",
+      "url": "/_xk/form/items.edit/generate/internal_code"
+    },
+    {
+      "body": {
+        "key": 2,
+        "values": {
+          "name": "Beta Gadget"
+        }
+      },
+      "id": "gen-code-2",
+      "method": "POST",
+      "url": "/_xk/form/items.edit/generate/internal_code"
+    },
+    {
+      "body": {
+        "key": 5,
+        "values": {
+          "name": "Epsilon Kit"
+        }
+      },
+      "id": "gen-code-self",
+      "method": "POST",
+      "url": "/_xk/form/items.edit/generate/internal_code"
+    },
+    {
+      "body": {
+        "key": 3,
+        "values": {}
+      },
+      "id": "gen-blank-out-of-scope",
+      "method": "POST",
+      "url": "/_xk/form/items.edit/generate/internal_code"
+    },
+    {
+      "body": {
+        "key": 1,
+        "values": {}
+      },
+      "id": "gen-note-blank",
+      "method": "POST",
+      "url": "/_xk/form/items.edit/generate/discount_note"
+    },
+    {
+      "body": {
+        "key": 1,
         "values": {
           "name": "Forged Name!"
         }

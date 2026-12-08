@@ -223,7 +223,7 @@ pub use table_data::{
     TableMeta,
 };
 
-pub use generate::{GenerateRequest, GenerateResponse, MAX_GENERATED_VALUE};
+pub use generate::{GenerateRequest, GenerateResponse, MAX_GENERATED_VALUE, unique_value};
 pub use head::{
     DEFAULT_TITLE_TEMPLATE, Head, MAX_HEAD_APP_NAME, MAX_HEAD_TITLE, Robots, ThemeColor,
     ThemeColors, TitleSources, application_name, dictionary_title, document_title, head_text,
@@ -259,4 +259,4 @@ pub use upload::{
 pub use validate::{ValidateRefusal, ValidateRequest, ValidateResponse};
 
 /// Spec version these types implement (`spec.lock`).
-pub const SPEC_VERSION: &str = "0.8.0-alpha.7";
+pub const SPEC_VERSION: &str = "0.8.0-alpha.8";

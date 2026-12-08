@@ -2,7 +2,7 @@
   "steps": [
     {
       "body": {
-        "value": "alpha-widget"
+        "value": "alpha-widget-2"
       },
       "headers": {
         "Cache-Control": "no-store"
@@ -10,6 +10,47 @@
       "id": "gen-code",
       "schema": "form.schema.json#/$defs/generateResponse",
       "status": 200
+    },
+    {
+      "body": {
+        "value": "alpha-widget-2"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "gen-code-blank",
+      "schema": "form.schema.json#/$defs/generateResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "value": "beta-gadget"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "gen-code-2",
+      "schema": "form.schema.json#/$defs/generateResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "value": "epsilon-kit"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "gen-code-self",
+      "schema": "form.schema.json#/$defs/generateResponse",
+      "status": 200
+    },
+    {
+      "id": "gen-blank-out-of-scope",
+      "status": 404
+    },
+    {
+      "id": "gen-note-blank",
+      "status": 404
     },
     {
       "id": "gen-note",

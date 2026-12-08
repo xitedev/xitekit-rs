@@ -5,6 +5,26 @@
       "status": 403
     },
     {
+      "id": "gen-code-blank",
+      "status": 403
+    },
+    {
+      "id": "gen-code-2",
+      "status": 403
+    },
+    {
+      "id": "gen-code-self",
+      "status": 403
+    },
+    {
+      "id": "gen-blank-out-of-scope",
+      "status": 404
+    },
+    {
+      "id": "gen-note-blank",
+      "status": 403
+    },
+    {
       "id": "gen-note",
       "status": 403
     },
