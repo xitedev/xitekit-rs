@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.9/schema/i18n.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.10/schema/i18n.schema.json",
   "title": "I18nDictionary",
   "description": "`shared.xk.i18n` and the shared dictionaries in `i18n/<locale>.json` (§8.10). Flat dotted keys in the `ui`, `table`, `form` and `auth` namespaces. Placeholders are `{name}`; every locale must use the same keys and placeholders as `i18n/en.json`.",
   "type": "object",

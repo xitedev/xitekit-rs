@@ -63,6 +63,14 @@ enum Adapter {
     OwnerFromValues,
     /// D147: an owner id in a non-canonical form (`010`) names the owner.
     OwnerAnyForm,
+    /// D148: palette modules ignore `pageSize` (50 results a page).
+    PalettePageSizeIgnored,
+    /// D148: a palette module tells whether more remain by rows outside the scope too.
+    PaletteMoreUnscoped,
+    /// D148: a palette cursor's next page is not scoped again.
+    PaletteNextUnscoped,
+    /// D148: a palette cursor's next page matches masked columns.
+    PaletteNextUnmasked,
     /// D144: a detail widget's reorder moves rows of any record, not only the page's.
     DetailRowsAnyRecord,
     /// D144: a detail widget's reorder takes the record from the URL without reaching it.
@@ -1093,8 +1101,12 @@ async fn read_all(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// `GET /_xk/palette` (D79, D105): after the header check (`400`, `RequireXitekitHeader`),
-/// `403` without the palette ability, then for each module the actor may see (at most 50 rows), the rows in its scope where a column it may match contains the term, by key.
+/// `GET /_xk/palette` (D79, D105, D148): after the header check (`400`,
+/// `RequireXitekitHeader`), `403` without the palette ability, then for each module the actor
+/// may see, the first `pageSize` rows in its scope where a column it may match contains the
+/// term, by key. A module with more rows in scope gets a sealed cursor holding the last key (the
+/// case key is an integer); a next-page call re-runs the same scoped, unmasked search after
+/// that key.
 async fn palette(
     adapter: Adapter,
     case: &ResourceCase,
@@ -1121,14 +1133,23 @@ async fn palette(
         }
     };
     let key = case.resource.key.as_str();
+    let page_size: u8 = match spec.page_size {
+        Some(size) if adapter != Adapter::PalettePageSizeIgnored => size,
+        _ => 50,
+    };
     let mut answer = PaletteResponse::empty();
     for module in &spec.modules {
         let may_see = adapter == Adapter::NoSee || actor.abilities.contains(&module.see);
-        if !may_see
-            || search
-                .as_ref()
-                .is_some_and(|search| search.wants(&module.id) != Some(None))
-        {
+        let after = match search.as_ref().map(|search| search.wants(&module.id)) {
+            None | Some(Some(None)) => None,
+            Some(Some(Some(cursor))) => Some(
+                cursor
+                    .parse::<i64>()
+                    .map_err(|_| laravel::abort_with(500, "Server Error"))?,
+            ),
+            Some(None) => continue,
+        };
+        if !may_see {
             continue;
         }
         let matches: Vec<db::Condition> = module
@@ -1136,6 +1157,7 @@ async fn palette(
             .iter()
             .filter(|column| {
                 adapter == Adapter::Unmasked
+                    || (adapter == Adapter::PaletteNextUnmasked && after.is_some())
                     || column
                         .unmask
                         .as_ref()
@@ -1150,19 +1172,44 @@ async fn palette(
                 }
             })
             .collect();
-        let rows = scoped(
-            &case.resource.table,
-            &scope_conditions(case, actor, adapter),
-        )
-        .filter(db::any(matches))
-        .order_by(col(key).order(Direction::Asc))
-        .limit(50)
-        .into_query()
-        .select()
-        .await?;
+        let unscoped_page = adapter == Adapter::PaletteNextUnscoped && after.is_some();
+        let conditions = if unscoped_page {
+            Vec::new()
+        } else {
+            scope_conditions(case, actor, adapter)
+        };
+        let mut query = scoped(&case.resource.table, &conditions).filter(db::any(matches.clone()));
+        if let Some(after) = after {
+            query = query.filter(col(key).gt(after));
+        }
+        // One row past the page tells whether more remain inside the scope.
+        let mut rows = query
+            .order_by(col(key).order(Direction::Asc))
+            .limit(u64::from(page_size) + 1)
+            .into_query()
+            .select()
+            .await?;
+        let mut more = rows.len() > usize::from(page_size);
+        rows.truncate(usize::from(page_size));
+        if adapter == Adapter::PaletteMoreUnscoped {
+            let last: Option<i64> = match rows.last() {
+                Some(row) => text(row, key)?.and_then(|id| id.parse().ok()),
+                None => None,
+            };
+            if let Some(last) = last {
+                more = db::table(case.resource.table.as_str())
+                    .filter(db::any(matches))
+                    .filter(col(key).gt(last))
+                    .count()
+                    .await?
+                    > 0;
+            }
+        }
         let mut items = Vec::new();
+        let mut last = None;
         for row in &rows {
             let id = text(row, key)?.expect("a row key");
+            last = Some(id.clone());
             let url = LocalHref::parse(
                 module.url.replace(
                     "{key}",
@@ -1181,11 +1228,11 @@ async fn palette(
             items.push(item);
         }
         if !items.is_empty() {
-            answer = answer.module(PaletteModule::new(
-                module.id.clone(),
-                module.title.clone(),
-                items,
-            ));
+            let page = PaletteModule::new(module.id.clone(), module.title.clone(), items);
+            answer = answer.module(match (&search, last) {
+                (Some(search), Some(last)) if more => search.next_page(page, last)?,
+                _ => page,
+            });
         }
     }
     match search {
@@ -2288,6 +2335,7 @@ async fn a_uniqueness_suffix_counting_the_record_fails_the_case() {
     run_resource_case(&Adapter::GeneratorUniqueSelf, case("generate-scope")).await;
 }
 
+/// D105 and the real cursors of D148.
 #[laravel::test]
 async fn palette_scope_d105() {
     run_resource_case(&Adapter::Sound, case("palette-scope")).await;
@@ -2321,6 +2369,30 @@ async fn a_palette_term_as_a_like_pattern_fails_the_case() {
 #[should_panic(expected = "readonly: alpha: status 200, expected 403")]
 async fn a_palette_without_its_ability_fails_the_case() {
     run_resource_case(&Adapter::NoPaletteAbility, case("palette-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "admin: bolt: /modules/0/cursor is missing")]
+async fn palette_pages_ignoring_their_size_fail_the_case() {
+    run_resource_case(&Adapter::PalettePageSizeIgnored, case("palette-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: bolt-page3: body")]
+async fn a_palette_cursor_after_the_last_page_in_scope_fails_the_case() {
+    run_resource_case(&Adapter::PaletteMoreUnscoped, case("palette-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: pin-next: body")]
+async fn a_palette_page_matching_masked_values_fails_the_case() {
+    run_resource_case(&Adapter::PaletteNextUnmasked, case("palette-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: bolt-next: leak: the body leaks `Bolt Ten`")]
+async fn a_palette_page_not_scoped_again_fails_the_case() {
+    run_resource_case(&Adapter::PaletteNextUnscoped, case("palette-scope")).await;
 }
 
 #[laravel::test]

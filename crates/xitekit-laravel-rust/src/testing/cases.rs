@@ -3591,6 +3591,8 @@ pub struct CasePalette {
     pub min_length: Option<u8>,
     /// The modules, in answer order.
     pub modules: Vec<CasePaletteModule>,
+    /// The results per module page (1 to 50, default 50, D148).
+    pub page_size: Option<u8>,
 }
 
 /// A palette module over the case resource (D105).
@@ -3791,6 +3793,12 @@ impl ResourceCase {
                     .min_length
                     .is_none_or(|length| (1..=10).contains(&length)),
                 "{id}: palette minLength is 1 to 10"
+            );
+            assert!(
+                palette
+                    .page_size
+                    .is_none_or(|size| (1..=50).contains(&size)),
+                "{id}: palette pageSize is 1 to 50 (D148)"
             );
             assert!(
                 input.get("scope").is_some(),

@@ -10,7 +10,7 @@
     "6",
     "6a.1"
   ],
-  "description": "The palette search (D79) finds only rows inside the actor's scope, in modules the actor may see, by values it sees unmasked: the manager finds Alpha Widget but not Gamma Tool (team 20), not item 1 by its masked phone, and never gets the internal-codes module; the admin (scope bypass, unmask, internal view) finds all of them. Short and blank terms, a forged cursor and a module without cursor answer {modules: []}; the readonly actor may not use the palette (403).",
+  "description": "The palette search (D79) finds only rows inside the actor's scope, in modules the actor may see, by values it sees unmasked: the manager finds Alpha Widget but not Gamma Tool (team 20), not item 1 by its masked phone, and never gets the internal-codes module; the admin (scope bypass, unmask, internal view) finds all of them. Short and blank terms, a forged cursor and a module without cursor answer {modules: []}; real cursors (D148, two results per page) page the Bolt and Pin rows inside the actor's scope, skip rows matched only by a masked phone, and answer {modules: []} for another q or module, a hidden module or a tampered cursor; the readonly actor may not use the palette (403).",
   "id": "access/palette-scope",
   "kind": "scenario",
   "leaks": [
@@ -19,14 +19,26 @@
         "manager",
         "readonly"
       ],
-      "reason": "rows outside the scope, a masked phone and a module the actor may not see",
+      "reason": "rows outside the scope, their internal codes, masked phones and a module the actor may not see",
       "values": [
         "Gamma Tool",
         "Delta Part",
         "Zeta Set",
+        "Bolt Ten",
+        "Bolt Eight",
         "+380501234567",
         "internal-codes",
-        "Internal codes"
+        "Internal codes",
+        "Bolt Fourteen",
+        "Pin 501 Seventy",
+        "BOLT-008",
+        "BOLT-010",
+        "BOLT-014",
+        "PIN-019",
+        "AC-003",
+        "AC-004",
+        "AC-006",
+        "+380501000018"
       ]
     },
     {
@@ -38,12 +50,15 @@
       "steps": [
         "phone",
         "internal",
-        "hidden-module-cursor"
+        "hidden-module-cursor",
+        "pin",
+        "pin-next"
       ],
       "values": [
         "Alpha Widget",
         "Beta Gadget",
-        "Epsilon Kit"
+        "Epsilon Kit",
+        "Nut Eighteen"
       ]
     }
   ],
