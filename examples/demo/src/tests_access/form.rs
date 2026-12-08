@@ -762,8 +762,23 @@ pub(super) async fn submit(
     case: &ResourceCase,
     mut request: Request,
 ) -> laravel::Result<Response> {
-    actor(&request, case)?;
+    let actor = actor(&request, case)?;
     let spec = case.form.as_ref().expect("a form case");
+    // D47: the submit is counted before its input is read, so a failed one counts too.
+    let throttle = spec.rest.get("throttle");
+    if let Some(throttle) = throttle.filter(|_| adapter != Adapter::ThrottlesLate) {
+        let max = throttle["maxAttempts"]
+            .as_u64()
+            .expect("throttle maxAttempts");
+        let decay = throttle["decaySeconds"]
+            .as_i64()
+            .expect("throttle decaySeconds");
+        let limit = laravel::rate_limit::Limit::per(
+            u32::try_from(max).expect("maxAttempts"),
+            laravel::time::SignedDuration::from_secs(decay),
+        );
+        laravel::rate_limit::attempt(&format!("{}:{}", spec.id, actor.id), limit).await??;
+    }
     let form = page_form(spec);
     request.load_input().await?;
     let body = request.json().unwrap_or(Value::Null);
@@ -780,6 +795,18 @@ pub(super) async fn submit(
         && let Some(sent) = values.get("current_password").and_then(Value::as_str)
     {
         errors = errors.error("current_password", format!("`{sent}` was checked."));
+    }
+    if adapter == Adapter::ThrottlesLate
+        && errors.is_empty()
+        && let Some(throttle) = throttle
+    {
+        let limit = laravel::rate_limit::Limit::per(
+            u32::try_from(throttle["maxAttempts"].as_u64().expect("maxAttempts")).expect("u32"),
+            laravel::time::SignedDuration::from_secs(
+                throttle["decaySeconds"].as_i64().expect("decaySeconds"),
+            ),
+        );
+        laravel::rate_limit::attempt(&format!("{}:{}", spec.id, actor.id), limit).await??;
     }
     if errors.is_empty() {
         // The case's stored hash is a placeholder: no current password matches it.

@@ -147,6 +147,7 @@ fn build(
             (Some("badge"), _) => Column::badge(name),
             (Some("relation"), _) if column["count"] == true => Column::relation_count(name),
             (Some("actions"), _) => Column::actions(name),
+            (Some("drag_handle"), _) => Column::drag_handle(name),
             (other, _) => panic!("the adapter does not build `{other:?}` columns yet"),
         };
         if let Some(title) = column["title"].as_str() {
@@ -250,6 +251,9 @@ fn build(
         sort["default"].as_str().expect("sort default"),
         open(texts(&sort["allowed"])),
     );
+    if let Some(order) = input["reorder"]["column"].as_str() {
+        table = table.sortable_rows_by(order);
+    }
     if let Some(per_page) = input["perPage"].as_u64() {
         table = table.per_page(u32::try_from(per_page).expect("perPage"));
     }
@@ -472,34 +476,38 @@ fn money_text(amount: &str, currency: &str) -> String {
 /// A phone cell for the numbers of the spec's dataset: NANP (`+1 202 555 0199`) and Ukrainian
 /// mobile (`+380 50 123 4567`) ones.
 fn phone_cell(number: &str) -> Cell {
-    let (country, formatted) =
-        if let Some(national) = number.strip_prefix("+1").filter(|rest| rest.len() == 10) {
-            (
-                "US",
-                format!(
-                    "+1 {} {} {}",
-                    &national[..3],
-                    &national[3..6],
-                    &national[6..]
-                ),
-            )
-        } else if let Some(national) = number.strip_prefix("+380").filter(|rest| rest.len() == 9) {
-            (
-                "UA",
-                format!(
-                    "+380 {} {} {}",
-                    &national[..2],
-                    &national[2..5],
-                    &national[5..]
-                ),
-            )
-        } else {
-            panic!("the adapter does not format {number}")
-        };
+    let (country, formatted) = phone_parts(number);
     let mut cell =
         Cell::new(CellValue::Phone(Phone::new(number, country))).format(TextFormat::Phone);
     cell.formatted = Some(formatted);
     cell
+}
+
+/// The country and the formatted number of a phone number of the spec's dataset.
+fn phone_parts(number: &str) -> (&'static str, String) {
+    if let Some(national) = number.strip_prefix("+1").filter(|rest| rest.len() == 10) {
+        (
+            "US",
+            format!(
+                "+1 {} {} {}",
+                &national[..3],
+                &national[3..6],
+                &national[6..]
+            ),
+        )
+    } else if let Some(national) = number.strip_prefix("+380").filter(|rest| rest.len() == 9) {
+        (
+            "UA",
+            format!(
+                "+380 {} {} {}",
+                &national[..2],
+                &national[2..5],
+                &national[5..]
+            ),
+        )
+    } else {
+        panic!("the adapter does not format {number}")
+    }
 }
 
 /// The related rows' count of the `relation` column for record `key`, inside the actor's
@@ -1059,8 +1067,72 @@ pub(super) async fn run_channel(
     .await
 }
 
-/// `POST {table.endpoint}/reorder`: through `reorder_request`, which answers `404` for a table
-/// without `sortableRows` (D93) whoever asks.
+/// `POST {table.endpoint}/reveal` (contract 6a.5, 8.16): `reveal_request` against the table as declared (every
+/// sensitive column with a `reveal` ability masked and revealable whoever asks) answers its
+/// `400`s and the `404`s (column, then the row through the scope); then the column's reveal
+/// ability (`403`); then the value, after its audit entry is written.
+pub(super) async fn reveal(
+    adapter: Adapter,
+    case: &ResourceCase,
+    mut request: Request,
+) -> laravel::Result<Json<xitekit_core::RevealResponse>> {
+    let actor = actor(&request, case)?;
+    let conditions = scope_of(case, actor, adapter);
+    let input = spec(case);
+    let declared = input["columns"]
+        .as_array()
+        .expect("table columns")
+        .iter()
+        .filter(|column| ability(column, "reveal").is_some())
+        .fold(
+            Table::new(input["id"].as_str().expect("table id")),
+            |table, column| {
+                let mask: Mask = serde_json::from_value(column["sensitive"]["mask"].clone())
+                    .expect("a sensitive mask");
+                table.column(
+                    Column::text(column["name"].as_str().expect("column name"))
+                        .masked(mask)
+                        .revealable(),
+                )
+            },
+        );
+    let records = ScopedRows {
+        case,
+        conditions: &conditions,
+    };
+    let reveal = xitekit_laravel_rust::reveal_request(&mut request, &declared, &records).await?;
+    let name = reveal.request().column.clone();
+    let column = column_spec(case, &name).expect("a declared column");
+    if !ability(column, "reveal").is_some_and(|reveal| actor.can(reveal)) {
+        return Err(xitekit_laravel_rust::forbidden());
+    }
+    let value = match &reveal.row().record()[&name] {
+        Value::String(number) if column["format"] == "phone" => {
+            Phone::new(number.as_str(), phone_parts(number).0).into()
+        }
+        Value::String(text) => xitekit_core::RevealValue::from(text.clone()),
+        _ => xitekit_core::RevealValue::Null,
+    };
+    let actor_key = actor.id.as_i64().expect("an integer actor id");
+    reveal
+        .answer(
+            actor_key,
+            &case.resource.name,
+            &super::now(),
+            value,
+            async |entry| {
+                if adapter == Adapter::NoAudit {
+                    return Ok(());
+                }
+                super::write_audit(&entry).await
+            },
+        )
+        .await
+}
+
+/// `POST {table.endpoint}/reorder` (D52, D93): `reorder_request` answers its `400`s, the `404`
+/// without `sortableRows` and the `404` for a key outside the scope; then the reorder ability
+/// (`403`), then the move inside the scope.
 pub(super) async fn reorder(
     adapter: Adapter,
     case: &ResourceCase,
@@ -1068,15 +1140,23 @@ pub(super) async fn reorder(
 ) -> laravel::Result<StatusCode> {
     let actor = actor(&request, case)?;
     let scope = scope_of(case, actor, adapter);
-    let all = rows(case, &scope).await?;
-    let table = table(case, actor, adapter, &all);
+    // The table as declared: whether the actor may reorder is the ability check below. Select
+    // filters read no rows here, so none are loaded.
+    let declared = declared(case, actor, adapter, &[]);
     let records = Records {
         case,
-        conditions: scope,
+        conditions: scope.clone(),
     };
-    // The cases' tables declare no order column, so this is never reached.
-    let _reorder = xitekit_laravel_rust::reorder_request(&mut request, &table, &records).await?;
-    Err(laravel::abort_with(403, "Forbidden"))
+    let reorder = xitekit_laravel_rust::reorder_request(&mut request, &declared, &records).await?;
+    if !actor.can(
+        case.input["table"]["reorder"]["ability"]
+            .as_str()
+            .unwrap_or(""),
+    ) {
+        return Err(laravel::abort_with(403, "Forbidden"));
+    }
+    super::dashboard::move_rows(case, &scope, &reorder).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[laravel::test]

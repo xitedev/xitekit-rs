@@ -393,6 +393,16 @@ pub(super) async fn reorder(
     if !may_see || !can(actor, ability) {
         return Err(laravel::abort_with(403, "Forbidden"));
     }
+    move_rows(case, &conditions, &reorder).await?;
+    Ok(laravel::http::StatusCode::NO_CONTENT)
+}
+
+/// Reassigns the order values of the rows a valid reorder call names, inside the actor's scope.
+pub(super) async fn move_rows<R>(
+    case: &ResourceCase,
+    conditions: &[(String, serde_json::Value)],
+    reorder: &xitekit_laravel_rust::Reorder<R>,
+) -> laravel::Result<()> {
     let order = order_column(case).expect("a reorderable table");
     let key_column = case.resource.key.as_str();
     let table_name = case.resource.table.as_str();
@@ -407,7 +417,7 @@ pub(super) async fn reorder(
     // left the scope since `reorder_request` reached it is not moved.
     laravel::db::transaction(async |_| {
         // Every row of the scope by position, then key: the neighbours of `up` and `down`.
-        let rows: Vec<(i64, i64)> = scoped(table_name, &conditions)
+        let rows: Vec<(i64, i64)> = scoped(table_name, conditions)
             .order_by(col(order).asc())
             .order_by(col(key_column).asc())
             .into_query()
@@ -449,7 +459,7 @@ pub(super) async fn reorder(
             other => panic!("the adapter does not move `{other:?}`"),
         }
         for (key, position) in &moves {
-            scoped(table_name, &conditions)
+            scoped(table_name, conditions)
                 .filter(col(key_column).eq(*key))
                 .update(laravel::db::Values::new().set(order, *position))
                 .await?;
@@ -457,7 +467,7 @@ pub(super) async fn reorder(
         Ok(())
     })
     .await?;
-    Ok(laravel::http::StatusCode::NO_CONTENT)
+    Ok(())
 }
 
 /// `GET /_xk/form/{form}/{owner}`: the owner-scoped modal form of a page command (D95, D100).
