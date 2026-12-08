@@ -302,3 +302,84 @@ fn option_dependencies_take_stored_readonly_values_and_never_hidden_ones() {
         json!({"name": "n", "sku": "stored"})
     );
 }
+
+/// D150: the request to answer a field's options with keeps only its own dependencies, a
+/// select's value only when the select offers it, a readonly one from the record (sent
+/// without a key), never an unseen one.
+#[test]
+fn options_for_a_field_keep_only_checked_dependency_values() {
+    let mut picker = Field::async_select("model_id", "models");
+    picker.depends_on = Some(vec!["status".into(), "sku".into(), "note".into()]);
+    let status = Field::select(
+        "status",
+        [
+            xitekit_core::SelectOption::new("draft", "Draft"),
+            xitekit_core::SelectOption::new("archived", "Archived"),
+        ],
+    );
+    let form = form().field(status).field(picker.clone());
+    let stored = map(json!({"status": "draft", "sku": "stored", "note": "kept"}));
+    let request = OptionsRequest::parse(
+        "values[status]=archived&values[sku]=sent&values[note]=x&values[name]=n",
+    );
+    let keyless = request.for_field(&form, &picker, None);
+    assert_eq!(keyless.value("status"), Some("archived"));
+    assert_eq!(keyless.value("sku"), Some("sent"));
+    assert_eq!(keyless.value("note"), None);
+    assert_eq!(keyless.value("name"), None);
+    let keyed = request.for_field(&form, &picker, Some(&stored));
+    assert_eq!(keyed.value("sku"), Some("stored"));
+    assert_eq!(keyed.value("note"), None);
+    let unknown = OptionsRequest::parse("values[status]=review").for_field(&form, &picker, None);
+    assert_eq!(unknown.value("status"), None);
+    assert!(
+        keyless.has_invalid_values(),
+        "the unseen `note` answers empty"
+    );
+    let mut by_status = Field::async_select("model_id", "models");
+    by_status.depends_on = Some(vec!["status".into()]);
+    let ignored = OptionsRequest::parse("values[name]=%00").for_field(&form, &by_status, None);
+    assert!(!ignored.has_invalid_values());
+}
+
+/// D150: dependency values compare as text with the field's options, stored numbers and
+/// booleans read as their wire text, and a refused value answers empty even when optional.
+#[test]
+fn dependency_values_compare_as_text_and_refusals_stay_refused() {
+    let mut picker = Field::async_select("model_id", "models");
+    picker.depends_on = Some(vec!["size".into(), "flag".into(), "note".into()]);
+    let size = Field::select(
+        "size",
+        [
+            xitekit_core::SelectOption::new(10, "Ten"),
+            xitekit_core::SelectOption::new(20, "Twenty"),
+        ],
+    );
+    let flag = Field::text("flag").readonly_unless(false);
+    let picker_form = form().field(size).field(flag).field(picker.clone());
+    let sent = OptionsRequest::parse("values[size]=10&values[flag]=0");
+    let keyless = sent.for_field(&picker_form, &picker, None);
+    assert_eq!(keyless.value("size"), Some("10"));
+    assert!(
+        keyless.has_invalid_values(),
+        "the sensitive `note` is refused"
+    );
+    let stored = map(json!({"flag": true}));
+    let keyed = sent.for_field(&picker_form, &picker, Some(&stored));
+    assert_eq!(keyed.value("flag"), Some("1"));
+    let mut open = Field::async_select("model_id", "models");
+    open.depends_on = Some(vec!["size".into()]);
+    let form = form()
+        .field(Field::select(
+            "size",
+            [xitekit_core::SelectOption::new(10, "Ten")],
+        ))
+        .field(open.clone());
+    let unoffered = OptionsRequest::parse("values[size]=30").for_field(&form, &open, None);
+    assert_eq!(unoffered.value("size"), None);
+    assert!(unoffered.has_invalid_values());
+    let list = OptionsRequest::parse("values[size][]=10").for_field(&form, &open, None);
+    assert!(list.has_invalid_values(), "a list for a single select");
+    let missing = OptionsRequest::parse("").for_field(&form, &open, None);
+    assert!(!missing.has_invalid_values());
+}

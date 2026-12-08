@@ -27,6 +27,10 @@
           {
             "label": "Zeta Set",
             "value": 6
+          },
+          {
+            "label": "Eta Gear",
+            "value": 7
           }
         ]
       },
@@ -61,6 +65,10 @@
           {
             "label": "AC-006",
             "value": 6
+          },
+          {
+            "label": "AC-007",
+            "value": 7
           }
         ]
       },
@@ -99,6 +107,10 @@
           {
             "label": "Zeta Set",
             "value": 6
+          },
+          {
+            "label": "Eta Gear",
+            "value": 7
           }
         ]
       },
@@ -170,6 +182,10 @@
           {
             "label": "Zeta Set",
             "value": 6
+          },
+          {
+            "label": "Eta Gear",
+            "value": 7
           }
         ]
       },
@@ -227,6 +243,10 @@
           {
             "label": "Zeta Set",
             "value": 6
+          },
+          {
+            "label": "Eta Gear",
+            "value": 7
           }
         ]
       },
@@ -257,6 +277,10 @@
           {
             "label": "Zeta Set",
             "value": 6
+          },
+          {
+            "label": "Eta Gear",
+            "value": 7
           }
         ]
       },
@@ -339,10 +363,254 @@
           {
             "label": "Zeta Set",
             "value": 6
+          },
+          {
+            "label": "Eta Gear",
+            "value": 7
           }
         ]
       },
       "id": "key-scope",
+      "schema": "options.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": [
+          {
+            "label": "Alpha Widget",
+            "value": 1
+          },
+          {
+            "label": "Gamma Tool",
+            "value": 3
+          },
+          {
+            "label": "Zeta Set",
+            "value": 6
+          }
+        ]
+      },
+      "id": "dep-hit",
+      "schema": "options.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": []
+      },
+      "id": "dep-missing",
+      "schema": "options.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": []
+      },
+      "id": "dep-blank",
+      "schema": "options.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": []
+      },
+      "id": "dep-invalid",
+      "schema": "options.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": [
+          {
+            "label": "Alpha Widget",
+            "value": 1
+          },
+          {
+            "label": "Gamma Tool",
+            "value": 3
+          },
+          {
+            "label": "Zeta Set",
+            "value": 6
+          }
+        ]
+      },
+      "id": "dep-ignored",
+      "schema": "options.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": [
+          {
+            "label": "Delta Part",
+            "value": 4
+          },
+          {
+            "label": "Epsilon Kit",
+            "value": 5
+          }
+        ]
+      },
+      "id": "dep-scope",
+      "schema": "options.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": [
+          {
+            "label": "Alpha Widget",
+            "value": 1
+          },
+          {
+            "label": "Gamma Tool",
+            "value": 3
+          },
+          {
+            "label": "Zeta Set",
+            "value": 6
+          }
+        ]
+      },
+      "id": "dep-readonly",
+      "schema": "options.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": [
+          {
+            "label": "Alpha Widget",
+            "value": 1
+          }
+        ]
+      },
+      "id": "dep-hidden",
+      "schema": "options.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": []
+      },
+      "id": "dep-hidden-blank",
+      "schema": "options.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": [
+          {
+            "label": "Eta Gear",
+            "value": 7
+          }
+        ]
+      },
+      "id": "dep-scope-only",
+      "schema": "options.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": [
+          {
+            "label": "Beta Gadget",
+            "value": 2
+          }
+        ]
+      },
+      "id": "dep-hidden-key",
+      "schema": "options.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": []
+      },
+      "id": "dep-hidden-key-stored",
+      "schema": "options.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": []
+      },
+      "id": "dep-readonly-missing",
+      "schema": "options.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": [
+          {
+            "label": "Alpha Widget",
+            "value": 1
+          },
+          {
+            "label": "Gamma Tool",
+            "value": 3
+          },
+          {
+            "label": "Zeta Set",
+            "value": 6
+          }
+        ]
+      },
+      "id": "dep-ignored-hidden",
+      "schema": "options.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": [
+          {
+            "label": "Alpha Widget",
+            "value": 1
+          },
+          {
+            "label": "Beta Gadget",
+            "value": 2
+          },
+          {
+            "label": "Gamma Tool",
+            "value": 3
+          },
+          {
+            "label": "Delta Part",
+            "value": 4
+          },
+          {
+            "label": "Epsilon Kit",
+            "value": 5
+          },
+          {
+            "label": "Zeta Set",
+            "value": 6
+          },
+          {
+            "label": "Eta Gear",
+            "value": 7
+          }
+        ]
+      },
+      "id": "values-no-filter",
       "schema": "options.schema.json",
       "status": 200
     },
@@ -373,6 +641,10 @@
           {
             "label": "AC-006",
             "value": 6
+          },
+          {
+            "label": "AC-007",
+            "value": 7
           }
         ]
       },

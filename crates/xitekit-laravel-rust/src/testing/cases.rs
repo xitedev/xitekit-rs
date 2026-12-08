@@ -3492,6 +3492,9 @@ pub struct CaseSource {
     /// With a `key`, the record itself is not an option (D149).
     #[serde(default)]
     pub exclude_self: bool,
+    /// Dependency field name → the column its value must equal (D150).
+    #[serde(default)]
+    pub filter: std::collections::BTreeMap<String, String>,
 }
 
 /// A form field of a case's `input.json` (`case-input.schema.json#/$defs/formField`). Keys the

@@ -698,8 +698,10 @@ pub fn filter_options<'t>(
 /// ([`selected`]). For a form that cannot edit a record: `key` is ignored (D94 item 5); a form
 /// that can edit one reads its options with [`field_options_request`], which reaches a sent
 /// `key` through the scope even when no option depends on the record (D102). The values of
-/// the fields it depends on (`dependsOn`) come as `values[name]=..` in [`xitekit_core::OptionsRequest::values`]; scope the options by them,
-/// and never trust them beyond that (re-check them on save).
+/// the fields it depends on (`dependsOn`) come as `values[name]=..`; scope the options by
+/// `query.for_field(&form, field, None)` (D150: only the field's own dependencies, a select's
+/// value only when it offers it, never an unseen one), and never trust them beyond that
+/// (re-check them on save).
 ///
 /// # Errors
 ///
@@ -731,8 +733,10 @@ pub fn field_options<'f>(
 /// actor without it cannot enumerate field names). The record may narrow the options (leave out
 /// itself or its descendants, use stored values the actor sees unmasked), never widen them:
 /// every option still comes from the field's
-/// [`OptionsScope`](xitekit_core::OptionsScope); read its dependency values with
-/// [`OptionsRequest::values_for_options`](xitekit_core::OptionsRequest::values_for_options).
+/// [`OptionsScope`](xitekit_core::OptionsScope); answer with
+/// [`OptionsRequest::for_field`](xitekit_core::OptionsRequest::for_field) of the query, so the
+/// dependency values are only the field's own, checked as that field's value, a readonly one
+/// read from the record and an unseen one never used (D150).
 /// A form that cannot edit a record uses [`field_options`], which ignores `key`. In a child
 /// form (D73 item 5) check the child form's ability and resolve `X-Xitekit-Parent` with
 /// [`resolve_parent`] first (`403`, then `404`), then call this for the child record.

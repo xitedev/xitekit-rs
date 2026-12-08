@@ -106,6 +106,81 @@
       "url": "/_xk/form/items.edit/options/related_id?key=3"
     },
     {
+      "id": "dep-hit",
+      "method": "GET",
+      "url": "/_xk/form/items.edit/options/same_status_id?values%5Bstatus%5D=draft"
+    },
+    {
+      "id": "dep-missing",
+      "method": "GET",
+      "url": "/_xk/form/items.edit/options/same_status_id"
+    },
+    {
+      "id": "dep-blank",
+      "method": "GET",
+      "url": "/_xk/form/items.edit/options/same_status_id?values%5Bstatus%5D="
+    },
+    {
+      "id": "dep-invalid",
+      "method": "GET",
+      "url": "/_xk/form/items.edit/options/same_status_id?values%5Bstatus%5D=deleted"
+    },
+    {
+      "id": "dep-ignored",
+      "method": "GET",
+      "url": "/_xk/form/items.edit/options/same_status_id?values%5Bstatus%5D=draft&values%5Bname%5D=Gamma"
+    },
+    {
+      "id": "dep-scope",
+      "method": "GET",
+      "url": "/_xk/form/items.edit/options/same_status_id?values%5Bstatus%5D=archived"
+    },
+    {
+      "id": "dep-readonly",
+      "method": "GET",
+      "url": "/_xk/form/items.edit/options/same_status_id?key=2&values%5Bstatus%5D=draft"
+    },
+    {
+      "id": "dep-hidden",
+      "method": "GET",
+      "url": "/_xk/form/items.edit/options/same_code_id?values%5Binternal_code%5D=AC-001"
+    },
+    {
+      "id": "dep-hidden-blank",
+      "method": "GET",
+      "url": "/_xk/form/items.edit/options/same_code_id"
+    },
+    {
+      "id": "dep-scope-only",
+      "method": "GET",
+      "url": "/_xk/form/items.edit/options/same_status_id?values%5Bstatus%5D=review"
+    },
+    {
+      "id": "dep-hidden-key",
+      "method": "GET",
+      "url": "/_xk/form/items.edit/options/same_code_id?key=1&values%5Binternal_code%5D=AC-002"
+    },
+    {
+      "id": "dep-hidden-key-stored",
+      "method": "GET",
+      "url": "/_xk/form/items.edit/options/same_code_id?key=1"
+    },
+    {
+      "id": "dep-readonly-missing",
+      "method": "GET",
+      "url": "/_xk/form/items.edit/options/same_status_id?key=2"
+    },
+    {
+      "id": "dep-ignored-hidden",
+      "method": "GET",
+      "url": "/_xk/form/items.edit/options/same_status_id?values%5Bstatus%5D=draft&values%5Binternal_code%5D=AC-002"
+    },
+    {
+      "id": "values-no-filter",
+      "method": "GET",
+      "url": "/_xk/form/items.edit/options/related_id?values%5Bstatus%5D=draft"
+    },
+    {
       "id": "key-hidden-field",
       "method": "GET",
       "url": "/_xk/form/items.edit/options/internal_ref_id?key=1"
