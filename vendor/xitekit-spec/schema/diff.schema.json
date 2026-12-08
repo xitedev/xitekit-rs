@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.4/schema/diff.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.5/schema/diff.schema.json",
   "title": "Diff",
   "description": "Audit or print diff (§8.8). The server resolves relations and applies masks; the client shows old → new as text without HTML. Values are JSON scalars, money, phone, or lists of scalars.",
   "type": "object",

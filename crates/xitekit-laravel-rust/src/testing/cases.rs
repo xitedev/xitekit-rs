@@ -870,6 +870,7 @@ fn check_step(
     step: &Value,
     expected: &Value,
     response: &TestResponse,
+    now: i64,
 ) -> Vec<String> {
     let id = expected["id"].as_str().unwrap_or_default();
     for key in expected
@@ -897,7 +898,8 @@ fn check_step(
                 "bodyValues",
                 "statusIn",
                 "setCookies",
-                "rememberDevice"
+                "rememberDevice",
+                "temporaryLocation"
             ]
             .contains(&key.as_str()),
             "{id}: the runner does not support `{key}`"
@@ -982,6 +984,23 @@ fn check_step(
             "{id}: location {:?}, expected {location}",
             response.header("location")
         ));
+    }
+    if let Some(rule) = expected.get("temporaryLocation") {
+        assert!(
+            want == 302 && step["method"] == "GET" && expected.get("location").is_none(),
+            "{id}: `temporaryLocation` goes on a GET step expecting 302, without `location`"
+        );
+        problems.extend(temporary_location_problems(
+            id,
+            rule,
+            response.header("location"),
+            step["url"].as_str().unwrap_or_default(),
+            now,
+        ));
+        // D143 item 3: the `302` has no body.
+        if !response.text().is_empty() {
+            problems.push(format!("{id}: the 302 to the storage has a body"));
+        }
     }
     problems.extend(header_problems(id, expected, response));
     // `document: true` (D133): a full page load, its HTML not compared.
@@ -1150,6 +1169,144 @@ fn header_problems(id: &str, expected: &Value, response: &TestResponse) -> Vec<S
         }
     }
     problems
+}
+
+/// D143: how the `Location` of a signed media redirect differs from `rule`: an absolute URL
+/// without userinfo or fragment on `rule.origin`, at exactly `rule.path`, with
+/// `rule.expiresParam` once as Unix seconds after `now` and at most `rule.maxSeconds` after it,
+/// `rule.dispositionParam` once equal to `rule.disposition` when given and absent otherwise,
+/// and no value of the query of `request_url` in it, raw or decoded. It is not followed.
+fn temporary_location_problems(
+    id: &str,
+    rule: &Value,
+    location: Option<&str>,
+    request_url: &str,
+    now: i64,
+) -> Vec<String> {
+    let text = |key: &str| {
+        rule[key]
+            .as_str()
+            .unwrap_or_else(|| panic!("{id}: temporaryLocation.{key}"))
+    };
+    let (origin, path, expires_param, disposition_param) = (
+        text("origin"),
+        text("path"),
+        text("expiresParam"),
+        text("dispositionParam"),
+    );
+    let max_seconds = rule["maxSeconds"]
+        .as_i64()
+        .unwrap_or_else(|| panic!("{id}: temporaryLocation.maxSeconds"));
+    let Some(location) = location else {
+        return vec![format!("{id}: no Location for temporaryLocation")];
+    };
+    let mut problems = Vec::new();
+    let Some((scheme, rest)) = location.split_once("://") else {
+        return vec![format!(
+            "{id}: Location {location:?} is not an absolute URL"
+        )];
+    };
+    let authority_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let (authority, target) = rest.split_at(authority_end);
+    if authority.contains('@') || location.contains('#') {
+        problems.push(format!(
+            "{id}: Location {location:?} carries userinfo or a fragment"
+        ));
+    }
+    if format!("{scheme}://{authority}") != origin {
+        problems.push(format!(
+            "{id}: Location {location:?} is not on the storage origin {origin}"
+        ));
+    }
+    let (found_path, query) = target.split_once('?').unwrap_or((target, ""));
+    if found_path != path {
+        problems.push(format!(
+            "{id}: Location path {found_path:?}, expected {path:?}"
+        ));
+    }
+    let params: Vec<(String, String)> = query
+        .split('&')
+        .filter(|pair| !pair.is_empty())
+        .map(|pair| {
+            // A storage reads its parameter names as sent: `e%78pires` is not `expires`.
+            let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
+            (name.to_owned(), query_decoded(value))
+        })
+        .collect();
+    let values = |name: &str| -> Vec<&str> {
+        params
+            .iter()
+            .filter(|(found, _)| found == name)
+            .map(|(_, value)| value.as_str())
+            .collect()
+    };
+    match values(expires_param)[..] {
+        [expires] => match expires.parse::<i64>().ok().filter(|_| {
+            expires.bytes().all(|byte| byte.is_ascii_digit()) && !expires.starts_with('0')
+        }) {
+            Some(expires) if now < expires && expires <= now + max_seconds => {}
+            _ => problems.push(format!(
+                "{id}: Location {expires_param} {expires:?} is not after the case time {now} \
+                 and at most {max_seconds} s after it"
+            )),
+        },
+        ref found => problems.push(format!(
+            "{id}: Location carries {expires_param} {} times, expected once",
+            found.len()
+        )),
+    }
+    let dispositions = values(disposition_param);
+    match rule.get("disposition").and_then(Value::as_str) {
+        Some(want) if dispositions[..] != [want] => problems.push(format!(
+            "{id}: Location {disposition_param} {dispositions:?}, expected exactly [{want:?}]"
+        )),
+        None if !dispositions.is_empty() => problems.push(format!(
+            "{id}: Location carries {disposition_param} {dispositions:?}, expected none"
+        )),
+        _ => {}
+    }
+    let request_query = request_url.split_once('?').map_or("", |(_, query)| query);
+    for value in request_query
+        .split('&')
+        .filter_map(|pair| pair.split_once('=').map(|(_, value)| value))
+        .filter(|value| !value.is_empty())
+    {
+        if location.contains(value) || query_decoded(location).contains(&query_decoded(value)) {
+            problems.push(format!(
+                "{id}: Location repeats {value:?} of the request's query"
+            ));
+        }
+    }
+    problems
+}
+
+/// A query component decoded as `application/x-www-form-urlencoded`: `+` is a space, `%XX` a
+/// byte, the bytes read as UTF-8 (lossy).
+fn query_decoded(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        let escape = (bytes[index] == b'%')
+            .then(|| text.get(index + 1..index + 3))
+            .flatten()
+            .and_then(|hex| u8::from_str_radix(hex, 16).ok());
+        match (escape, bytes[index]) {
+            (Some(byte), _) => {
+                out.push(byte);
+                index += 3;
+            }
+            (None, b'+') => {
+                out.push(b' ');
+                index += 1;
+            }
+            (None, byte) => {
+                out.push(byte);
+                index += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// The `tamper` forms of a signed URL (D134, `case-request.schema.json`), on the raw query.
@@ -2977,6 +3134,8 @@ impl Replay<'_> {
                     .expect("a step time");
                 app.travel_to(time);
             }
+            // The step's case time (D126 `at`), for `temporaryLocation`.
+            let case_now = self.clock.as_second() + last_at;
             if declared["restart"] == true {
                 match &self.restart {
                     Restart::SignInAgain(sign_in) => {
@@ -3080,7 +3239,14 @@ impl Replay<'_> {
                     .is_some_and(|url| Placeholders::whole(url).is_some());
             for (index, variant) in sent.iter().enumerate() {
                 let response = build(app, variant, cookies, self.table_page).await;
-                let mut found = check_step(self.checks, self.dir, variant, expected, &response);
+                let mut found = check_step(
+                    self.checks,
+                    self.dir,
+                    variant,
+                    expected,
+                    &response,
+                    case_now,
+                );
                 found.extend(leak_problems(&response, &needles, &digit_needles));
                 if signed_request {
                     found.extend(signed_refusal_problem(expected, &response));
@@ -3163,7 +3329,8 @@ impl Replay<'_> {
                     .map(|problem| format!("{id}: remember-device cookie: {problem}")),
                 );
             }
-            let step_problems = check_step(self.checks, self.dir, step, expected, &response);
+            let step_problems =
+                check_step(self.checks, self.dir, step, expected, &response, case_now);
             let answered = step_problems.is_empty();
             problems.extend(step_problems);
             if answered {
@@ -4441,6 +4608,45 @@ mod tests {
             same_origin_path(origin, "http://localhost.evil/x"),
             "http://localhost.evil/x"
         );
+    }
+
+    #[test]
+    fn temporary_locations_are_checked_d143() {
+        let rule = json!({"origin": "https://storage.test", "path": "/m/3/logo.svg",
+            "expiresParam": "expires", "dispositionParam": "rcd", "maxSeconds": 60,
+            "disposition": "attachment; filename=\"logo.svg\""});
+        let request = "/media/3?expires=1000300&signature=SiGnAtUrE";
+        let good = "https://storage.test/m/3/logo.svg?expires=1000060\
+            &rcd=attachment%3B%20filename%3D%22logo.svg%22";
+        let check = |location: &str| {
+            super::temporary_location_problems("s", &rule, Some(location), request, 1_000_000)
+        };
+        assert!(check(good).is_empty(), "{:?}", check(good));
+        for bad in [
+            "https://other.test/m/3/logo.svg?expires=1000060&rcd=attachment%3B%20filename%3D%22logo.svg%22",
+            "https://storage.test/m/1/logo.svg?expires=1000060&rcd=attachment%3B%20filename%3D%22logo.svg%22",
+            "https://storage.test/m/3/logo.svg?expires=1000061&rcd=attachment%3B%20filename%3D%22logo.svg%22",
+            "https://storage.test/m/3/logo.svg?expires=1000000&rcd=attachment%3B%20filename%3D%22logo.svg%22",
+            "https://storage.test/m/3/logo.svg?expires=1000060",
+            "https://storage.test/m/3/logo.svg?expires=1000060&expires=1000060&rcd=attachment%3B%20filename%3D%22logo.svg%22",
+            "https://storage.test/m/3/logo.svg?expires=1000060&rcd=attachment%3B%20filename%3D%22logo.svg%22&g=SiGnAtUrE",
+            "https://u@storage.test/m/3/logo.svg?expires=1000060&rcd=attachment%3B%20filename%3D%22logo.svg%22",
+            "https://storage.test/m/3/logo.svg?expires=%2B1000060&rcd=attachment%3B%20filename%3D%22logo.svg%22",
+            "https://storage.test/m/3/logo.svg?expires=01000060&rcd=attachment%3B%20filename%3D%22logo.svg%22",
+            "https://storage.test/m/3/logo.svg?e%78pires=1000060&rcd=attachment%3B%20filename%3D%22logo.svg%22",
+        ] {
+            assert!(!check(bad).is_empty(), "{bad}");
+        }
+        assert!(
+            !super::temporary_location_problems("s", &rule, None, request, 1_000_000).is_empty()
+        );
+        let inline = json!({"origin": "https://storage.test", "path": "/m/1/a.png",
+            "expiresParam": "expires", "dispositionParam": "rcd", "maxSeconds": 60});
+        let check = |location: &str| {
+            super::temporary_location_problems("s", &inline, Some(location), request, 1_000_000)
+        };
+        assert!(check("https://storage.test/m/1/a.png?expires=1000001").is_empty());
+        assert!(!check("https://storage.test/m/1/a.png?expires=1000001&rcd=inline").is_empty());
     }
 
     #[test]

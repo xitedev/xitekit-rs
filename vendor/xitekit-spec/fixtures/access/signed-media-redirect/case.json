@@ -1,0 +1,51 @@
+{
+  "$v": 1,
+  "actors": [
+    "manager",
+    "readonly"
+  ],
+  "clock": "2026-12-04T12:00:00Z",
+  "contract": [
+    "8.15"
+  ],
+  "description": "Signed media URLs in redirect mode (D134, D143). The app issues the same session-bound signed URL as in stream mode; a live, unaltered URL in its login session answers 302 to a temporary storage URL that expires within 60 seconds, with no-store and Referrer-Policy: no-referrer, after the scope and see re-check. The storage URL never appears in a payload. Every refusal (altered, truncated, extended or repeated query, spliced grant, cookieless, another login session, expired, never issued) is the same bare 404 with no-store as in stream mode.",
+  "id": "access/signed-media-redirect",
+  "kind": "scenario",
+  "leaks": [
+    {
+      "actors": [
+        "manager",
+        "readonly"
+      ],
+      "reason": "the storage origin travels only in the Location of a 302 (D143)",
+      "steps": [
+        "open",
+        "signed-values",
+        "signed-truncate",
+        "signed-append",
+        "signed-repeat",
+        "signed-spliced",
+        "signed-guest",
+        "signed-unknown",
+        "signed-new-session",
+        "reopen",
+        "signed-expired"
+      ],
+      "values": [
+        "storage.test"
+      ]
+    },
+    {
+      "actors": [
+        "readonly"
+      ],
+      "reason": "an actor who may not see the media never gets a storage URL (D143)",
+      "values": [
+        "storage.test"
+      ]
+    }
+  ],
+  "since": "1.0.0",
+  "subject": "form",
+  "title": "A signed media URL in redirect mode hands out only a short-lived storage URL, and refuses exactly as in stream mode"
+}

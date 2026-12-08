@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.4/schema/case-protocol.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.5/schema/case-protocol.schema.json",
   "title": "CaseProtocol",
   "description": "`expected.<actor>.protocol.json`: expected response of every request step for one actor, and the side effects after the last step. Bodies compare as canonical JSON, except values at the `ignore` JSON pointers (server-generated tokens, run ids, and the text of an error `{message}` that a step pins as a shape, D52), which only need to exist. A step without `body` and `bodyFile` expects no body: for 204, 302 and 303 the body is empty; for 400, 403 and 404 the body is empty or exactly `{message}` (common.schema.json#/$defs/errorBody), whose text is not compared; a 429 (a rate-limited plain-JSON call, docs/decisions.md D26, D50) always has that body, so a 429 step without a body expects exactly `{message}`. A 200 step with `schema: \"page.schema.json\"` and neither `body` nor `bodyFile` checks the body against that schema only, plus the pointers in `has` (a page whose content the backend chooses, such as the pages of a sign-in case). In a `subject: \"auth\"` case a step whose `schema` is `auth.schema.json#/$defs/response` compares only `/redirect` (the optional `message` is the server's) except on a step of an enumeration pair (a step with `sameAs` and the step it names, D106), which compares the whole body, and a runner accepts 302 or 303 for a `GET` step that expects 302 (D91); a `POST` redirect is always 303. Besides the case `leaks`, a runner of an `auth` case treats the actor's `password`, `resetToken`, TOTP `secret`, `recoveryCodes` and every submitted `code` or `recovery_code` of a `totp` or `recovery` factor as leak values (D91). A step compares the response headers it lists in `headers` (names case-insensitively, values exactly; `null` means the header must be absent) and `Location` through `location`; other headers are not compared (D47). Runners apply the case `leaks` to the actual responses of every step, error bodies included.",
   "type": "object",
@@ -74,6 +74,50 @@
         "location": {
           "description": "Expected `Location` header of a 302 or 303 answer, compared exactly. A failed submit of a page-mode form answers 303 to the form's page URL (`case-input` `form.url`), and the next visit carries the errors (docs/decisions.md, D20).",
           "$ref": "common.schema.json#/$defs/localHref"
+        },
+        "temporaryLocation": {
+          "description": "D143: the `Location` of a `302` is a temporary storage URL. The runner parses it as an absolute URL without userinfo or fragment: its origin is `origin`, its path is exactly `path`, it carries `expiresParam` exactly once as Unix seconds after the step's case time and at most `maxSeconds` after it, and `dispositionParam` exactly once equal to `disposition` when that is given and not at all otherwise. No value of the request's own query occurs in it (the grant is never forwarded). The runner does not follow it. Not with `location`.",
+          "type": "object",
+          "required": [
+            "origin",
+            "path",
+            "expiresParam",
+            "maxSeconds",
+            "dispositionParam"
+          ],
+          "properties": {
+            "origin": {
+              "description": "D143: the storage origin the target starts with.",
+              "type": "string",
+              "pattern": "^https://[a-z0-9.-]+(:[0-9]{1,5})?$"
+            },
+            "path": {
+              "description": "D143: the exact path of the target: `/<media table>/<id>/<name>` of the media the signed URL names.",
+              "type": "string",
+              "pattern": "^/[^?#]*$"
+            },
+            "expiresParam": {
+              "description": "D143: the query parameter holding the expiry.",
+              "$ref": "common.schema.json#/$defs/name"
+            },
+            "maxSeconds": {
+              "description": "D143: the longest lifetime accepted: the smaller of `media.signed.redirect.maxSeconds` and the seconds left of the D134 URL at the step's case time.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 60
+            },
+            "dispositionParam": {
+              "description": "D143: the query parameter holding the content-disposition override.",
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9_-]*$"
+            },
+            "disposition": {
+              "description": "D143: the exact override value, `attachment; filename=\"<name>\"`, for every type but the raster images of D130; absent for those.",
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "additionalProperties": false
         },
         "headers": {
           "description": "Expected response headers, by name (compared case-insensitively). Only the listed headers are compared: a string value must equal the header's value exactly, `null` means the header must be absent. `Location` is not listed here; it is `location`. `Retry-After` is whole seconds (`\"60\"`), computed against the case's frozen `clock`; a 429 to a rate-limited plain-JSON call carries it, the 303 to an Inertia visit must not (`\"Retry-After\": null`, D26, D47).",
@@ -332,6 +376,29 @@
               "body": false,
               "bodyFile": false,
               "schema": false
+            }
+          }
+        },
+        {
+          "description": "`temporaryLocation` only on a bodiless `302` without `location`.",
+          "if": {
+            "required": [
+              "temporaryLocation"
+            ]
+          },
+          "then": {
+            "required": [
+              "status"
+            ],
+            "properties": {
+              "status": {
+                "const": 302
+              },
+              "location": false,
+              "body": false,
+              "bodyFile": false,
+              "schema": false,
+              "file": false
             }
           }
         }

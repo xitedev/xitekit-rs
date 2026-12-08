@@ -1,0 +1,149 @@
+{
+  "steps": [
+    {
+      "bodyFile": "expected.manager.schema.json",
+      "capture": {
+        "png": "/fields/1/existing/0/url",
+        "svg": "/fields/1/existing/1/url"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "open",
+      "ignore": [
+        "/fields/1/existing/0/url",
+        "/fields/1/existing/1/url"
+      ],
+      "schema": "form.schema.json",
+      "status": 200
+    },
+    {
+      "headers": {
+        "Access-Control-Allow-Origin": null,
+        "Cache-Control": "no-store",
+        "Referrer-Policy": "no-referrer"
+      },
+      "id": "signed-png",
+      "status": 302,
+      "temporaryLocation": {
+        "dispositionParam": "response-content-disposition",
+        "expiresParam": "expires",
+        "maxSeconds": 60,
+        "origin": "https://storage.test",
+        "path": "/item_media/1/photo.png"
+      }
+    },
+    {
+      "headers": {
+        "Access-Control-Allow-Origin": null,
+        "Cache-Control": "no-store",
+        "Referrer-Policy": "no-referrer"
+      },
+      "id": "signed-svg",
+      "status": 302,
+      "temporaryLocation": {
+        "disposition": "attachment; filename=\"logo.svg\"",
+        "dispositionParam": "response-content-disposition",
+        "expiresParam": "expires",
+        "maxSeconds": 60,
+        "origin": "https://storage.test",
+        "path": "/item_media/3/logo.svg"
+      }
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "signed-values",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "signed-truncate",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "signed-append",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "signed-repeat",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "signed-spliced",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "signed-guest",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "signed-unknown",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "signed-new-session",
+      "status": 404
+    },
+    {
+      "bodyFile": "expected.manager.schema.json",
+      "capture": {
+        "late": "/fields/1/existing/0/url"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "reopen",
+      "ignore": [
+        "/fields/1/existing/0/url",
+        "/fields/1/existing/1/url"
+      ],
+      "schema": "form.schema.json",
+      "status": 200
+    },
+    {
+      "headers": {
+        "Access-Control-Allow-Origin": null,
+        "Cache-Control": "no-store",
+        "Referrer-Policy": "no-referrer"
+      },
+      "id": "signed-late",
+      "status": 302,
+      "temporaryLocation": {
+        "dispositionParam": "response-content-disposition",
+        "expiresParam": "expires",
+        "maxSeconds": 30,
+        "origin": "https://storage.test",
+        "path": "/item_media/1/photo.png"
+      }
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "signed-expired",
+      "status": 404
+    }
+  ]
+}

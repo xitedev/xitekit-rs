@@ -146,6 +146,21 @@ enum Adapter {
     SignedReferrer,
     /// A refused signed media URL answers the application's error page.
     SignedJsonRefusal,
+    /// D143: the fake storage gives its URL a minute whatever expiry it is asked for.
+    RedirectLongLife,
+    /// D143: the temporary URL points at the next media id.
+    RedirectOtherFile,
+    /// D143: the `302` goes out without `Cache-Control: no-store`.
+    RedirectCacheable,
+    /// D143: the fake storage drops the signed `Content-Disposition` override.
+    RedirectNoDisposition,
+    /// D143: the fake storage forwards the request's query (the signed URL's grant), which
+    /// `MediaRedirect` refuses.
+    RedirectGrantToStorage,
+    /// D143: the request's query appended to the `Location` after `MediaRedirect`.
+    RedirectForwardsGrant,
+    /// D143: a refused signed media request redirects to the storage instead of the bare `404`.
+    RedirectRefusals,
     /// The answer that carries signed URLs may be stored.
     SignedCacheable,
     /// Only preflights grant CORS, to any origin (`null` included).

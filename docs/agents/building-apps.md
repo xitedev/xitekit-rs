@@ -206,6 +206,11 @@ full list. Walk `docs/agents/security-checklist.md` (part B) for every new scree
   whole path.
   Object-store presigned URLs bind no session and do not meet D134. Keep media queries out of
   every log: access logs, reverse proxies, traces and error reports.
+- Media library redirect (D143): a `GET` may answer `MediaRedirect::seconds(60).answer(..)`
+  (after `verified` and the scope and ability checks) with a `302` to the storage's
+  presigned URL of that file, which signs `TemporaryOverrides`; never put that URL in a
+  payload, never log the `Location`, keep the storage on another site with private objects,
+  and refuse with `media_not_found()`, never a redirect.
 
 ## 7. Auth flows
 

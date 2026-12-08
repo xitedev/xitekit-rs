@@ -1,0 +1,58 @@
+{
+  "$v": 1,
+  "form": {
+    "endpoint": "/_xk/form/items.edit",
+    "fields": [
+      {
+        "label": "Name",
+        "name": "name",
+        "required": true,
+        "type": "text",
+        "update": "items.update"
+      },
+      {
+        "label": "Photos",
+        "name": "gallery",
+        "see": "items.media.view",
+        "type": "media_gallery",
+        "update": "items.media.update"
+      }
+    ],
+    "id": "items.edit",
+    "mode": "modal",
+    "save": "items.update",
+    "title": "Item"
+  },
+  "media": {
+    "field": "gallery",
+    "foreignKey": "item_id",
+    "see": "items.media.view",
+    "signed": {
+      "redirect": {
+        "dispositionParam": "response-content-disposition",
+        "expiresParam": "expires",
+        "maxSeconds": 60,
+        "origin": "https://storage.test"
+      },
+      "ttlMinutes": 5
+    },
+    "table": "item_media",
+    "url": "/media/{id}"
+  },
+  "resource": {
+    "key": "id",
+    "label": "name",
+    "name": "items",
+    "table": "items",
+    "updatedAt": "updated_at"
+  },
+  "scope": {
+    "bypass": "items.view_any",
+    "where": [
+      {
+        "actor": "team_id",
+        "column": "team_id"
+      }
+    ]
+  }
+}

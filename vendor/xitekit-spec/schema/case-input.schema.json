@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.4/schema/case-input.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.5/schema/case-input.schema.json",
   "title": "CaseInput",
   "description": "Language-neutral DSL `input.json` of a conformance case (§7): the resource, its row scope, and the table, form, dashboard, sign-in flow, notifications inbox and/or palette search as a backend would declare them, including server-only rules (abilities, masks, per-row policies) that never reach the client. Abilities are plain strings matched against `actor.json` abilities.",
   "type": "object",
@@ -631,6 +631,39 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 15
+            },
+            "redirect": {
+              "description": "D143: redirect mode. A live signed URL (D134) answers `302` to a temporary URL of the file storage (the media library's temporary URL) instead of streaming the file. The test adapter backs the media table with a fake storage on `origin` whose temporary URL for a media row is `<origin>/<media table>/<id>/<name>` with the expiry as Unix seconds in the query parameter `expiresParam` and the content-disposition override in `dispositionParam`, issued through the same code path as production; `maxSeconds` is the longest lifetime the server gives them (at most 60).",
+              "type": "object",
+              "required": [
+                "origin",
+                "expiresParam",
+                "dispositionParam",
+                "maxSeconds"
+              ],
+              "properties": {
+                "origin": {
+                  "description": "D143: the fake storage origin, `https://` with a host and no path.",
+                  "type": "string",
+                  "pattern": "^https://[a-z0-9.-]+(:[0-9]{1,5})?$"
+                },
+                "expiresParam": {
+                  "description": "D143: the query parameter of a temporary URL that holds its expiry (Unix seconds).",
+                  "$ref": "common.schema.json#/$defs/name"
+                },
+                "dispositionParam": {
+                  "description": "D143: the query parameter of a temporary URL that carries the signed content-disposition override (for example `response-content-disposition`).",
+                  "type": "string",
+                  "pattern": "^[A-Za-z][A-Za-z0-9_-]*$"
+                },
+                "maxSeconds": {
+                  "description": "D143: the lifetime of a temporary URL, at most 60 seconds.",
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 60
+                }
+              },
+              "additionalProperties": false
             }
           },
           "additionalProperties": false
