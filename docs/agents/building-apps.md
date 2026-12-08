@@ -100,6 +100,10 @@ pub async fn invoices(
   answer through `stat_answer`, `chart_answer`, `list_answer`, `progress_answer` after the
   same policy and scope checks as the page. Lists and progress bars go in a detail page's
   `widgets`, never its `blocks`.
+- Older activity entries (D99, D157): one `GET {page}/{block}` route for every block calls
+  `activity_page_request` (400), then the page ability (bare `403` before the record), the
+  record through the scope (bare `404`) and the block's `see` (passed to `ActivityPaging::answer`,
+  which answers a hidden block like an unknown one); refusals are `Ok(bare_refusal(status))`.
 - Nested forms (D121–D123): `Field::group`, `Field::repeater` (replaced whole on save) and
   `Form::step` (2 to 10 wizard steps; the server still validates the whole form). On save run
   `field.nested_errors(&value)` before anything reads the value, build the values the rules

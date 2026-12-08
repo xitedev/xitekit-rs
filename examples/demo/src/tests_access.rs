@@ -174,6 +174,17 @@ enum Adapter {
     OwnTerm,
     /// Activity cursors are sealed for one record whatever the record.
     CursorAnyRecord,
+    /// An activity cursor opens for any block of the record: every block is tried as its issuer
+    /// (D157).
+    CursorAnyBlock,
+    /// The detail page and activity calls check the page ability after the record (D157).
+    AbilityAfterRecord,
+    /// Every activity block is shown and served, whatever its `see` (D157).
+    EveryBlock,
+    /// Detail refusals carry the framework's `{message}` body (D157).
+    RefusalWithBody,
+    /// An unknown activity block id answers the framework's `{message}` 404 (D157).
+    UnknownBlockNotFound,
     /// The case sign-in mints no per-login secret.
     NoLoginSecret,
     /// Row and bulk actions check the ability but not the row policy.
@@ -1748,14 +1759,31 @@ impl ResourceCaseBackend for Adapter {
                                 async move { detail::page(adapter, &case, &request, &key).await }
                             },
                         );
+                        // D157: one route for every block under the activity prefix, so an
+                        // unknown block reaches the same checks. The prefix is read from
+                        // `detail.activity`, which every case with `activities` declares.
                         if let Some(url) = page["activity"]["url"].as_str() {
+                            let (prefix, _) = url.rsplit_once('/').expect("an activity url");
+                            for block in page["activities"].as_array().into_iter().flatten() {
+                                assert!(
+                                    block["url"].as_str().and_then(|other| other.rsplit_once('/'))
+                                        == Some((prefix, block["id"].as_str().unwrap_or_default())),
+                                    "every activity url is the prefix and the block id"
+                                );
+                            }
+                            assert!(url.ends_with(&format!(
+                                "/{}",
+                                page["activity"]["id"].as_str().unwrap_or_default()
+                            )));
                             let paging = Arc::clone(&case);
                             route.get(
-                                url.to_owned().leak(),
-                                move |Params(key): Params<String>, request: Request| {
+                                format!("{prefix}/{{block}}").leak(),
+                                move |Params((key, block)): Params<(String, String)>,
+                                      request: Request| {
                                     let case = Arc::clone(&paging);
                                     async move {
-                                        detail::older(adapter, &case, &request, &key).await
+                                        detail::older(adapter, &case, &request, &key, &block)
+                                            .await
                                     }
                                 },
                             );

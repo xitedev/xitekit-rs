@@ -1,0 +1,23 @@
+{
+  "$v": 1,
+  "blocks": [
+    {
+      "id": "history",
+      "items": [
+        {
+          "at": "2026-11-09T09:00:00Z",
+          "text": "Created"
+        }
+      ],
+      "title": "History",
+      "type": "activity"
+    }
+  ],
+  "endpoint": "/_xk/items/3",
+  "id": "admin.items.show",
+  "kind": "detail",
+  "model": {
+    "key": 3
+  },
+  "title": "Gamma Tool"
+}

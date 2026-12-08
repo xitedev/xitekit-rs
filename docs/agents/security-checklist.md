@@ -103,5 +103,8 @@ Walk the whole diff from `origin/main` through this list.
 25. Groups and repeaters (D121, D122): `nested_errors` before reading the value,
     `values_for_rules` on save, `ValidateResponse::for_target` on live validation, row keys
     reached through the scope.
-26. Denial tests: 403 without permission, 404 out of scope or hidden, 400 without `X-Xitekit`,
+26. Activity blocks (D157): every older-entries call checks the page ability, then the record,
+    then the block's `see`; each refusal is `bare_refusal(..)` and an unknown block id answers
+    the same bytes as a hidden one.
+27. Denial tests: 403 without permission, 404 out of scope or hidden, 400 without `X-Xitekit`,
     and `testing::assert_no_leak` with another actor's markers.

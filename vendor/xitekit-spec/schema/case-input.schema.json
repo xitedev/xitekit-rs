@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.18/schema/case-input.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.19/schema/case-input.schema.json",
   "title": "CaseInput",
   "description": "Language-neutral DSL `input.json` of a conformance case (§7): the resource, its row scope, and the table, form, dashboard, sign-in flow, notifications inbox and/or palette search as a backend would declare them, including server-only rules (abilities, masks, per-row policies) that never reach the client. Abilities are plain strings matched against `actor.json` abilities.",
   "type": "object",
@@ -1022,7 +1022,7 @@
     },
     "detail": {
       "title": "CaseDetail",
-      "description": "D77, D99 detail page of `resource` with an activity block (XIT-251 a), table widgets (D144), or both. The page `url` and `endpoint` hold `{key}`. Activity entries come from `activity.table` (columns `id`, `<foreignKey>`, `at`, `text`, `field`), newest first (`at`, then `id`, descending); an entry whose `field` names a `table` column the actor does not get or gets masked is absent (D77 item 6). The page answers the newest `pageSize` visible entries, with `url` and `cursor` only when older ones exist; a JSON `GET {activity.url}?cursor=` with the page's cursor answers the next `pageSize`; a cursor from another record or not issued answers `{items: [], cursor: null}`; a record outside the scope `404`; `400` without `X-Xitekit` first (D99).",
+      "description": "D77, D99 detail page of `resource` with an activity block (XIT-251 a), table widgets (D144), or both. The page `url` and `endpoint` hold `{key}`. Activity entries come from `activity.table` (columns `id`, `<foreignKey>`, `at`, `text`, `field`), newest first (`at`, then `id`, descending); an entry whose `field` names a `table` column the actor does not get or gets masked is absent (D77 item 6). The page answers the newest `pageSize` visible entries, with `url` and `cursor` only when older ones exist; a JSON `GET {activity.url}?cursor=` with the page's cursor answers the next `pageSize`; a cursor from another record or not issued answers `{items: [], cursor: null}`; a record outside the scope `404`; `400` without `X-Xitekit` first (D99); then a bare `403` to an actor without the page `ability`, before the record, and a bare `404` for a block the actor may not `see` or an unknown block, after the record check (D157).",
       "type": "object",
       "required": [
         "id",
@@ -1046,41 +1046,21 @@
           "type": "string",
           "pattern": "^/_xk/[^?#]*\\{key\\}[^?#]*$"
         },
+        "ability": {
+          "description": "D157: page ability. An actor without it gets a bare `403` for the page and every activity call, after the `400` guard and before the record (D99 item 4). Without this key the case checks no page ability. Only with `activity`.",
+          "$ref": "#/$defs/ability"
+        },
         "activity": {
-          "type": "object",
-          "required": [
-            "id",
-            "title",
-            "table",
-            "foreignKey",
-            "pageSize",
-            "url"
-          ],
-          "properties": {
-            "id": {
-              "$ref": "common.schema.json#/$defs/identifier"
-            },
-            "title": {
-              "type": "string",
-              "minLength": 1
-            },
-            "table": {
-              "$ref": "common.schema.json#/$defs/name"
-            },
-            "foreignKey": {
-              "$ref": "common.schema.json#/$defs/name"
-            },
-            "pageSize": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 100
-            },
-            "url": {
-              "type": "string",
-              "pattern": "^/_xk/[^?#]*\\{key\\}[^?#]*$"
-            }
-          },
-          "additionalProperties": false
+          "$ref": "#/$defs/detailActivity"
+        },
+        "activities": {
+          "description": "D157: further activity blocks of the page (only with `activity`), each with its own `id`, `url` and entries table. A cursor issued by one block and sent to another answers `{items: [], cursor: null}`.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 3,
+          "items": {
+            "$ref": "#/$defs/detailActivity"
+          }
         },
         "widgets": {
           "description": "D92, D144: lazy table widgets of the page that list rows of `resource` whose `foreignKey` column holds the page's record key, ordered by `table.reorder.column` (the rows of `table`, inside the actor's scope). `POST {endpoint}/reorder` with the record key in place of `{key}` is checked like a dashboard widget's (D136): `400` without `X-Xitekit` first, then `400` for a malformed body; a bare `404` when the record is outside the actor's scope or unknown, or when a named row belongs to another record, is outside the scope or unknown; a bare `403` without `see` or the reorder ability; else `204`, `up` and `down` moving among the record's rows inside the scope.",
@@ -1132,6 +1112,46 @@
             },
             "additionalProperties": false
           }
+        }
+      },
+      "additionalProperties": false
+    },
+    "detailActivity": {
+      "type": "object",
+      "required": [
+        "id",
+        "title",
+        "table",
+        "foreignKey",
+        "pageSize",
+        "url"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "common.schema.json#/$defs/identifier"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "table": {
+          "$ref": "common.schema.json#/$defs/name"
+        },
+        "foreignKey": {
+          "$ref": "common.schema.json#/$defs/name"
+        },
+        "pageSize": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "url": {
+          "type": "string",
+          "pattern": "^/_xk/[^?#]*\\{key\\}[^?#]*$"
+        },
+        "see": {
+          "description": "D157: ability that shows the block; without it the page leaves the block out and a call to its `url` answers a bare `404` after the record check, like an unknown block.",
+          "$ref": "#/$defs/ability"
         }
       },
       "additionalProperties": false

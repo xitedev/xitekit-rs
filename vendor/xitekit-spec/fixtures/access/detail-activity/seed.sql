@@ -40,3 +40,14 @@ INSERT INTO item_events (id, item_id, at, field, text) VALUES (8, 2, '2026-10-02
 INSERT INTO item_events (id, item_id, at, field, text) VALUES (9, 2, '2026-10-03T09:00:00Z', 'name', 'Renamed to Beta Gadget');
 INSERT INTO item_events (id, item_id, at, field, text) VALUES (10, 2, '2026-10-04T09:00:00Z', 'status', 'Status changed to published');
 INSERT INTO item_events (id, item_id, at, field, text) VALUES (11, 3, '2026-11-09T09:00:00Z', NULL, 'Created');
+CREATE TABLE item_notes (
+  id INTEGER PRIMARY KEY,
+  item_id INTEGER NOT NULL REFERENCES items (id),
+  at TEXT NOT NULL,
+  field TEXT,
+  text TEXT NOT NULL
+);
+INSERT INTO item_notes (id, item_id, at, field, text) VALUES (1, 1, '2026-11-10T09:00:00Z', NULL, 'Supplier asked for a quote');
+INSERT INTO item_notes (id, item_id, at, field, text) VALUES (2, 1, '2026-11-11T09:00:00Z', NULL, 'Quote sent to the supplier');
+INSERT INTO item_notes (id, item_id, at, field, text) VALUES (3, 1, '2026-11-12T09:00:00Z', NULL, 'Supplier accepted the quote');
+INSERT INTO item_notes (id, item_id, at, field, text) VALUES (4, 2, '2026-11-10T09:00:00Z', NULL, 'Waiting for photos');

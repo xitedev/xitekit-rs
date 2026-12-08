@@ -8,8 +8,8 @@ crates.io release needs). Security reports: [`SECURITY.md`](SECURITY.md);
 contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md). Coding agents: [`AGENTS.md`](AGENTS.md) and
 [`docs/agents/building-apps.md`](docs/agents/building-apps.md).
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.8.0-alpha.18`, pinned in
-  [`spec.lock`](spec.lock) to commit `5feb6f9` on the spec's `main` (decisions D35–D156).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.8.0-alpha.19`, pinned in
+  [`spec.lock`](spec.lock) to commit `662f392` on the spec's `main` (decisions D35–D157).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -28,7 +28,7 @@ case.
 
 | xitekit-rs | Spec | Conforms to |
 |------------|------|-------------|
-| unreleased (`main`) | `0.8.0-alpha.18` | every required case of the pinned pre-release (all `since: "1.0.0"`) |
+| unreleased (`main`) | `0.8.0-alpha.19` | every required case of the pinned pre-release (all `since: "1.0.0"`) |
 
 The spec has no 1.x release yet (D118). From spec 1.0.0 this table lists each xitekit-rs
 version against the spec 1.x minor it conforms to: a version conforms to 1.N when the demo
@@ -1105,9 +1105,12 @@ the same `activity_paging(&request, actor, record, block, url)`: on the page,
 `paging.block(ActivityBlock::new("history"), |after, limit| async move { .. }).await?` fills the
 newest entries and, when older ones exist, sets `url` and a cursor; in `GET {url}?cursor=` call
 `activity_page_request(&request)?` first (`400` without `X-Xitekit`), then check the page
-ability (`403`), reach the record through the scope (`404`) and the block the actor may see now
-(`404` like an unknown one: pass that as `block_visible` and `answer` refuses it itself), and
-answer with `paging.answer(&cursor, block_visible, load).await`. The loader returns up to
+ability (`403`, before the record is read, also for a record outside the scope), reach the record
+through the scope (`404`) and the block the actor may see now (`404`, byte-identical to an unknown
+block id: pass that as `block_visible` and `answer` refuses it itself), and answer with
+`paging.answer(&cursor, block_visible, load).await`. Serve every block from one
+`GET {page}/{block}` route and answer each refusal with `Ok(bare_refusal(status))`: no body and
+no header but `Cache-Control: no-store` (D157); the cursor opens only for the block that issued it. The loader returns up to
 `limit` entries of the record older than the keyset value `after` (time and id, newest first),
 each with its keyset value, and an empty list at the end; filter in the query. The cursor is that value sealed with AES-256-GCM under a key bound to
 the actor and the login session, with record, block and URL as associated data, so it opens only

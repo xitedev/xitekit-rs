@@ -1,6 +1,18 @@
 {
   "$v": 1,
   "detail": {
+    "ability": "items.view",
+    "activities": [
+      {
+        "foreignKey": "item_id",
+        "id": "notes",
+        "pageSize": 2,
+        "see": "items.notes.view",
+        "table": "item_notes",
+        "title": "Notes",
+        "url": "/_xk/detail/admin.items.show/{key}/activity/notes"
+      }
+    ],
     "activity": {
       "foreignKey": "item_id",
       "id": "history",

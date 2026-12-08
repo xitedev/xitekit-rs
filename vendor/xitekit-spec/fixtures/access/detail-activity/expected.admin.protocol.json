@@ -3,11 +3,13 @@
     {
       "bodyFile": "expected.admin.schema.json",
       "capture": {
-        "history": "/blocks/0/cursor"
+        "history": "/blocks/0/cursor",
+        "notes": "/blocks/1/cursor"
       },
       "id": "page",
       "ignore": [
-        "/blocks/0/cursor"
+        "/blocks/0/cursor",
+        "/blocks/1/cursor"
       ],
       "schema": "detail.schema.json",
       "status": 200
@@ -36,6 +38,39 @@
       "id": "more",
       "schema": "detail.schema.json#/$defs/activityPage",
       "status": 200
+    },
+    {
+      "body": {
+        "cursor": null,
+        "items": [
+          {
+            "at": "2026-11-10T09:00:00Z",
+            "text": "Supplier asked for a quote"
+          }
+        ]
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "notes-more",
+      "schema": "detail.schema.json#/$defs/activityPage",
+      "status": 200
+    },
+    {
+      "body": {
+        "cursor": null,
+        "items": []
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "history-cross",
+      "schema": "detail.schema.json#/$defs/activityPage",
+      "status": 200
+    },
+    {
+      "id": "unknown-block",
+      "status": 404
     },
     {
       "body": {
@@ -76,6 +111,12 @@
     {
       "id": "no-header",
       "status": 400
+    },
+    {
+      "bodyFile": "expected.admin.outside.schema.json",
+      "id": "page-outside",
+      "schema": "detail.schema.json",
+      "status": 200
     },
     {
       "bodyFile": "expected.peer.schema.json",

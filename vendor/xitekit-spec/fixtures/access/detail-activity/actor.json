@@ -9,7 +9,8 @@
       "items.archive",
       "items.internal.view",
       "items.phone.unmask",
-      "items.phone.reveal"
+      "items.phone.reveal",
+      "items.notes.view"
     ],
     "attributes": {
       "team_id": 10
@@ -28,7 +29,8 @@
       "items.update",
       "items.publish",
       "items.archive",
-      "items.phone.reveal"
+      "items.phone.reveal",
+      "items.notes.view"
     ],
     "attributes": {
       "team_id": 10
@@ -39,6 +41,21 @@
     "name": "Manager User",
     "roles": [
       "manager"
+    ]
+  },
+  "outsider": {
+    "abilities": [
+      "items.update"
+    ],
+    "attributes": {
+      "team_id": 10
+    },
+    "email": "outsider@example.com",
+    "id": 5,
+    "locale": "en",
+    "name": "Outsider User",
+    "roles": [
+      "guest"
     ]
   },
   "peer": {

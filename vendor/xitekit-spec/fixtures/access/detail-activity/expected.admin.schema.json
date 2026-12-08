@@ -21,6 +21,23 @@
       "title": "History",
       "type": "activity",
       "url": "/_xk/detail/admin.items.show/1/activity/history"
+    },
+    {
+      "cursor": "v1.opaque-cursor-0001",
+      "id": "notes",
+      "items": [
+        {
+          "at": "2026-11-12T09:00:00Z",
+          "text": "Supplier accepted the quote"
+        },
+        {
+          "at": "2026-11-11T09:00:00Z",
+          "text": "Quote sent to the supplier"
+        }
+      ],
+      "title": "Notes",
+      "type": "activity",
+      "url": "/_xk/detail/admin.items.show/1/activity/notes"
     }
   ],
   "endpoint": "/_xk/items/1",
