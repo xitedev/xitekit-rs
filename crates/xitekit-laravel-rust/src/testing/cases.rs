@@ -126,10 +126,17 @@
 //! no body, no `Content-Type`, `Cache-Control` exactly `no-store`.
 //!
 //! D156: in a `notifications` case a `sameAs` read (of an unknown id) must answer exactly what
-//! its twin (an earlier read of another actor's id) answered: status, headers but `Date`,
-//! `Set-Cookie` and `X-Request-Id` (CSP nonces written alike: a divergence, as
-//! every answer carries fresh ones), and body bytes. `notifications.perPage` is the page size
-//! the test adapter configures.
+//! its twin (an earlier read of another actor's id) answered: status, headers but `Date` and
+//! `Set-Cookie`, and body bytes. D159: header names compare case-insensitively and each
+//! name's lines in order (trimmed); `X-Request-Id` and `X-Trace-Id` pass as one fresh value of
+//! the same length and skeleton in both answers or in neither; a CSP `'nonce-…'` source passes
+//! against a nonce of the same length at the same position. Other per-request headers
+//! (timings, other trace ids, rate-limit counters, `ETag`, `Age`) stay compared, so the test
+//! adapter turns them off. A request id that two compared answers of a case share fails (it
+//! is fresh per answer). Divergence: D159 names notifications twins only; the runner also
+//! compares the refused-read group (D104) and the `404` groups of dashboard and detail cases
+//! this way, which before dropped `X-Request-Id` entirely. `notifications.perPage` is the page size the test adapter
+//! configures.
 //!
 //! D155 `factor.uri`: a `totp` factor with `uri` names a value captured from
 //! `/setup/otpauthUri` of an `enable` answer. Every body value that is exactly `TOTP` becomes
@@ -3475,24 +3482,20 @@ fn check_read_twins(case_id: &str, case: &Value, steps: &[Value]) {
 /// An answer as a read twin compares it: status, headers, body bytes.
 type Wire = (u16, Vec<(String, Vec<u8>)>, Vec<u8>);
 
-/// D156 item 2: what a read twin compares: the status, every header but `Date` and
-/// `Set-Cookie` (in order), and the body bytes. Divergence from the decision text: the
-/// framework's `X-Request-Id` and the CSP nonce are left out too: every
-/// answer carries a fresh random one, whatever the request reads, so they tell nothing about
-/// the id (a per-request value in the body still fails).
+/// D156 item 2, D159: what a read twin compares: the status, every header but `Date` and
+/// `Set-Cookie` (names lower-case, lines in order), and the body bytes. [`wire_difference`]
+/// compares two of them.
 fn wire(response: &TestResponse) -> Wire {
     let headers = response
         .headers()
         .iter()
-        .filter(|(name, _)| !matches!(name.as_str(), "date" | "set-cookie" | "x-request-id"))
         .map(|(name, value)| {
-            let value = if name == "content-security-policy" {
-                csp_without_nonces(value.as_bytes())
-            } else {
-                value.as_bytes().to_vec()
-            };
-            (name.as_str().to_owned(), value)
+            (
+                name.as_str().to_ascii_lowercase(),
+                value.as_bytes().to_vec(),
+            )
         })
+        .filter(|(name, _)| !matches!(name.as_str(), "date" | "set-cookie"))
         .collect();
     (
         response.status().as_u16(),
@@ -3501,64 +3504,200 @@ fn wire(response: &TestResponse) -> Wire {
     )
 }
 
-/// A `Content-Security-Policy` value with every `'nonce-…'` source written `'nonce'`: the
-/// nonce is drawn per request whatever the request reads.
-fn csp_without_nonces(value: &[u8]) -> Vec<u8> {
-    let text = String::from_utf8_lossy(value);
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text.as_ref();
-    while let Some(start) = rest.find("'nonce-") {
-        out.push_str(&rest[..start]);
-        let after = &rest[start + 1..];
-        match after.find('\'') {
-            Some(end) => {
-                out.push_str("'nonce'");
-                rest = &after[end + 1..];
+/// A header value without optional whitespace (SP, HTAB) at either end.
+fn trimmed(value: &[u8]) -> &[u8] {
+    let start = value
+        .iter()
+        .position(|byte| !matches!(byte, b' ' | b'\t'))
+        .unwrap_or(value.len());
+    let end = value
+        .iter()
+        .rposition(|byte| !matches!(byte, b' ' | b'\t'))
+        .map_or(start, |end| end + 1);
+    &value[start..end]
+}
+
+/// D159 item 2: whether the `X-Request-Id` (or `X-Trace-Id`) lines of two twins pass: none in
+/// either, or one each, 1 to 128 characters of `[A-Za-z0-9._:-]`, different values of the
+/// same length and skeleton (every alphanumeric read as `x`). Known limit (D159 security
+/// note): alphanumerics inside the shape are free, so `own-abcd` and `unk-wxyz` pass; only
+/// [`repeated_request_ids`] catches a constant value per class across a case.
+fn request_ids_pass(this: &[&[u8]], twin: &[&[u8]]) -> bool {
+    match (this, twin) {
+        ([], []) => true,
+        ([this], [twin]) => {
+            let valid = |id: &[u8]| {
+                (1..=128).contains(&id.len())
+                    && id
+                        .iter()
+                        .all(|byte| byte.is_ascii_alphanumeric() || b"._:-".contains(byte))
+            };
+            let skeleton = |id: &[u8]| {
+                id.iter()
+                    .map(|byte| {
+                        if byte.is_ascii_alphanumeric() {
+                            b'x'
+                        } else {
+                            *byte
+                        }
+                    })
+                    .collect::<Vec<u8>>()
+            };
+            valid(this) && valid(twin) && this != twin && skeleton(this) == skeleton(twin)
+        }
+        _ => false,
+    }
+}
+
+/// D159 item 3: the prefix (`'nonce-` as written) and the `=` padding count of a whole
+/// `'nonce-…'` source expression, or `None` for anything else.
+fn nonce_source(source: &[u8]) -> Option<(&[u8], usize)> {
+    let inner = source.strip_prefix(b"'")?.strip_suffix(b"'")?;
+    if inner.len() < 6 || !inner[..6].eq_ignore_ascii_case(b"nonce-") {
+        return None;
+    }
+    let value = &inner[6..];
+    let padding = value.iter().rev().take_while(|byte| **byte == b'=').count();
+    let base = &value[..value.len() - padding];
+    (padding <= 2
+        && (16..=256).contains(&base.len())
+        && base
+            .iter()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"+/_-".contains(byte)))
+    .then(|| (&source[..7], padding))
+}
+
+/// Whether `byte` separates CSP tokens: ASCII whitespace as the CSP grammar reads it, `;`
+/// between directives and `,` between policies.
+fn csp_separator(byte: u8) -> bool {
+    matches!(byte, b' ' | b'\t' | b'\n' | b'\x0c' | b'\r' | b';' | b',')
+}
+
+/// A CSP line cut into tokens and the separator runs between them, so a twin's line compares
+/// position by position.
+fn csp_tokens(line: &[u8]) -> Vec<&[u8]> {
+    let mut tokens = Vec::new();
+    let mut start = 0;
+    while start < line.len() {
+        let kind = csp_separator(line[start]);
+        let end = line[start..]
+            .iter()
+            .position(|byte| csp_separator(*byte) != kind)
+            .map_or(line.len(), |offset| start + offset);
+        tokens.push(&line[start..end]);
+        start = end;
+    }
+    tokens
+}
+
+/// Whether a directive takes a source list in which a nonce may stand (the fetch directives:
+/// `default-src`, `script-src`, `script-src-elem` and the like).
+fn takes_sources(name: &[u8]) -> bool {
+    let name = name.to_ascii_lowercase();
+    name.ends_with(b"-src") || name.ends_with(b"-src-elem") || name.ends_with(b"-src-attr")
+}
+
+/// D159 item 3: two CSP lines are alike when they differ only in whole nonce sources of a
+/// source-list directive, at the same position, with the same prefix, padding and length. An
+/// equal nonce in both passes too (the spec compares the shape, not freshness, of nonces).
+fn csp_lines_alike(this: &[u8], twin: &[u8]) -> bool {
+    let (this, twin) = (csp_tokens(this), csp_tokens(twin));
+    if this.len() != twin.len() {
+        return false;
+    }
+    let mut directive: Option<&[u8]> = None;
+    this.iter().zip(&twin).all(|(mine, theirs)| {
+        if csp_separator(mine[0]) {
+            if mine.iter().any(|byte| matches!(byte, b';' | b',')) {
+                directive = None;
             }
-            None => {
-                out.push_str(&rest[start..]);
-                rest = "";
+            return mine == theirs;
+        }
+        let Some(name) = directive else {
+            directive = Some(mine);
+            return mine == theirs;
+        };
+        mine == theirs
+            || (takes_sources(name)
+                && mine.len() == theirs.len()
+                && nonce_source(mine).is_some()
+                && nonce_source(mine) == nonce_source(theirs))
+    })
+}
+
+/// D159 item 2: a request id is fresh per answer, so a value that two compared answers of a
+/// case share fails, wherever they stand in their groups (alikeness of twins is not
+/// transitive: a constant id per class would pass every comparison with the first answer).
+fn repeated_request_ids<'w>(answers: impl IntoIterator<Item = (&'w str, &'w Wire)>) -> Vec<String> {
+    let mut seen: BTreeMap<(String, Vec<u8>), &str> = BTreeMap::new();
+    let mut problems = Vec::new();
+    for (step, wire) in answers {
+        for (name, value) in &wire.1 {
+            let name = name.to_ascii_lowercase();
+            if matches!(name.as_str(), "x-request-id" | "x-trace-id") {
+                let key = (name.clone(), trimmed(value).to_vec());
+                match seen.get(&key) {
+                    Some(first) if *first != step => problems.push(format!(
+                        "{step}: {name} repeats the value of {first}: a request id is fresh"
+                    )),
+                    Some(_) => {}
+                    None => {
+                        seen.insert(key, step);
+                    }
+                }
             }
         }
     }
-    out.push_str(rest);
-    out.into_bytes()
+    problems
 }
 
-/// What differs between two [`wire`] answers, for the failure report: the status, the header
-/// names whose values differ or that only one has, or the body.
-fn wire_difference(this: &Wire, twin: &Wire) -> String {
+/// What differs between two [`wire`] answers (D156 item 2, D159), or `None` when they are
+/// alike: the status, the header names whose lines differ (names case-insensitive, lines per
+/// name in order, the order across names not compared; request ids and CSP nonces as D159
+/// items 2 and 3 allow), or the body.
+fn wire_difference(this: &Wire, twin: &Wire) -> Option<String> {
     if this.0 != twin.0 {
-        return format!("status {}, its twin {}", this.0, twin.0);
+        return Some(format!("status {}, its twin {}", this.0, twin.0));
     }
-    if this.1 != twin.1 {
-        let names = |headers: &[(String, Vec<u8>)]| {
-            headers
-                .iter()
-                .map(|(name, _)| name.clone())
-                .collect::<std::collections::BTreeSet<_>>()
-        };
-        let differing: Vec<String> = names(&this.1)
-            .union(&names(&twin.1))
-            .filter(|name| {
-                let values = |headers: &[(String, Vec<u8>)]| {
-                    headers
-                        .iter()
-                        .filter(|(header, _)| header == *name)
-                        .map(|(_, value)| value.clone())
-                        .collect::<Vec<_>>()
-                };
-                values(&this.1) != values(&twin.1)
-            })
-            .cloned()
-            .collect();
-        return if differing.is_empty() {
-            "the headers come in another order".to_owned()
-        } else {
-            format!("header {}", differing.join(", "))
-        };
+    let lines = |headers: &'_ [(String, Vec<u8>)], name: &str| -> Vec<Vec<u8>> {
+        headers
+            .iter()
+            .filter(|(header, _)| header.eq_ignore_ascii_case(name))
+            .map(|(_, value)| trimmed(value).to_vec())
+            .collect()
+    };
+    let names: std::collections::BTreeSet<String> = this
+        .1
+        .iter()
+        .chain(&twin.1)
+        .map(|(name, _)| name.to_ascii_lowercase())
+        .collect();
+    let differing: Vec<String> = names
+        .into_iter()
+        .filter(|name| {
+            let (mine, theirs) = (lines(&this.1, name), lines(&twin.1, name));
+            let (mine, theirs): (Vec<&[u8]>, Vec<&[u8]>) = (
+                mine.iter().map(Vec::as_slice).collect(),
+                theirs.iter().map(Vec::as_slice).collect(),
+            );
+            let alike = match name.as_str() {
+                "x-request-id" | "x-trace-id" => request_ids_pass(&mine, &theirs),
+                "content-security-policy" | "content-security-policy-report-only" => {
+                    mine.len() == theirs.len()
+                        && mine
+                            .iter()
+                            .zip(&theirs)
+                            .all(|(mine, theirs)| csp_lines_alike(mine, theirs))
+                }
+                _ => mine == theirs,
+            };
+            !alike
+        })
+        .collect();
+    if !differing.is_empty() {
+        return Some(format!("header {}", differing.join(", ")));
     }
-    "the body".to_owned()
+    (this.2 != twin.2).then(|| "the body".to_owned())
 }
 
 /// The account a submit body names, and where: `values.email`, or the number of
@@ -4178,11 +4317,13 @@ impl Replay<'_> {
                 let this = wire(&response);
                 if let Some(twin) = step["sameAs"].as_str() {
                     match wires.get(twin) {
-                        Some(known) if known == &this => {}
-                        Some(known) => problems.push(format!(
-                            "{id}: answers other bytes than its twin {twin}: {}",
-                            wire_difference(&this, known)
-                        )),
+                        Some(known) => {
+                            if let Some(difference) = wire_difference(&this, known) {
+                                problems.push(format!(
+                                    "{id}: answers unlike its twin {twin}: {difference}"
+                                ));
+                            }
+                        }
                         None => problems.push(format!("{id}: its twin {twin} was not answered")),
                     }
                 }
@@ -4285,24 +4426,36 @@ impl Replay<'_> {
                 }
             }
         }
+        // Every answer a twin or a same-bytes group compares, once per step.
+        let compared: BTreeMap<&str, &Wire> = wires
+            .iter()
+            .map(|(id, wire)| (id.as_str(), wire))
+            .chain(refused_reads.iter().map(|(id, wire)| (id.as_str(), wire)))
+            .chain(
+                not_found
+                    .values()
+                    .flatten()
+                    .map(|(id, wire)| (id.as_str(), wire)),
+            )
+            .collect();
+        problems.extend(repeated_request_ids(compared));
         for answers in not_found.values() {
             let (first, answer) = &answers[0];
             for (id, other) in &answers[1..] {
-                if other != answer {
+                if let Some(difference) = wire_difference(other, answer) {
                     problems.push(format!(
-                        "{id}: answers unlike {first} ({}): out of reach must answer like unknown",
-                        wire_difference(other, answer)
+                        "{id}: answers unlike {first} ({difference}): out of reach must answer \
+                         like unknown"
                     ));
                 }
             }
         }
         if let Some((first, answer)) = refused_reads.first() {
             for (id, other) in &refused_reads[1..] {
-                if other != answer {
+                if let Some(difference) = wire_difference(other, answer) {
                     problems.push(format!(
-                        "{id}: answers unlike {first} ({}): another actor's id must answer like \
-                         an unknown one",
-                        wire_difference(other, answer)
+                        "{id}: answers unlike {first} ({difference}): another actor's id must \
+                         answer like an unknown one"
                     ));
                 }
             }
@@ -6092,39 +6245,226 @@ mod tests {
             ],
             b"{}".to_vec(),
         );
+        assert_eq!(wire_difference(&base, &base), None);
         let mut other = base.clone();
         other.0 = 403;
-        assert_eq!(wire_difference(&other, &base), "status 403, its twin 404");
-        let mut other = base.clone();
-        other.1.push(header("x-reason", "owned"));
-        assert_eq!(wire_difference(&other, &base), "header x-reason");
-        let mut other = base.clone();
-        other.1.push(header("vary", "b"));
-        assert_eq!(wire_difference(&other, &base), "header vary");
-        let mut other = base.clone();
-        other.1.reverse();
         assert_eq!(
-            wire_difference(&other, &base),
-            "the headers come in another order"
+            wire_difference(&other, &base).as_deref(),
+            Some("status 403, its twin 404")
         );
         let mut other = base.clone();
+        other.1.push(header("x-reason", "owned"));
+        assert_eq!(
+            wire_difference(&other, &base).as_deref(),
+            Some("header x-reason")
+        );
+        let mut other = base.clone();
+        other.1.push(header("vary", "b"));
+        assert_eq!(
+            wire_difference(&other, &base).as_deref(),
+            Some("header vary")
+        );
+        // D159 item 1: the order across names is not compared, names are case-insensitive and
+        // optional whitespace is trimmed.
+        let mut other = base.clone();
+        other.1.reverse();
+        other.1[0] = header("Vary", " a\t");
+        assert_eq!(wire_difference(&other, &base), None);
+        let mut other = base.clone();
         other.2 = b"{ }".to_vec();
-        assert_eq!(wire_difference(&other, &base), "the body");
+        assert_eq!(wire_difference(&other, &base).as_deref(), Some("the body"));
+    }
+
+    fn with(headers: &[(&str, &str)]) -> Wire {
+        (
+            404,
+            headers
+                .iter()
+                .map(|(name, value)| ((*name).to_owned(), value.as_bytes().to_vec()))
+                .collect(),
+            Vec::new(),
+        )
     }
 
     #[test]
-    fn csp_nonces_are_left_out_of_twin_headers_d156() {
+    fn fresh_request_ids_of_one_shape_pass_d159() {
+        let pair = |this: &[(&str, &str)], twin: &[(&str, &str)]| {
+            wire_difference(&with(this), &with(twin))
+        };
+        let id = "x-request-id";
+        assert_eq!(pair(&[(id, "a1b2-c3")], &[(id, "z9y8-x7")]), None);
+        assert_eq!(pair(&[], &[]), None);
         assert_eq!(
-            csp_without_nonces(
-                b"script-src 'self' 'nonce-abc' 'strict-dynamic'; style-src 'nonce-x'"
+            pair(
+                &[("x-trace-id", "Ab.12:x_y")],
+                &[("X-Trace-Id", "Zz.98:q_r")]
             ),
-            b"script-src 'self' 'nonce' 'strict-dynamic'; style-src 'nonce'"
+            None
         );
+        let fails = |this: &[(&str, &str)], twin: &[(&str, &str)]| {
+            assert!(pair(this, twin).is_some(), "{this:?} and {twin:?} passed");
+        };
+        // An equal value, another prefix or length, a separator moved.
+        fails(&[(id, "a1b2-c3")], &[(id, "a1b2-c3")]);
+        fails(&[(id, "a1b2-c3")], &[(id, "a1b2c-3")]);
+        fails(&[(id, "a1b2-c3")], &[(id, "a1b2-c34")]);
+        fails(&[(id, "req-1")], &[(id, "req_2")]);
+        // A duplicate line, a header in one answer only, a value too long or outside the set.
+        fails(&[(id, "a1"), (id, "b2")], &[(id, "c3"), (id, "d4")]);
+        fails(&[(id, "a1")], &[]);
+        let long_a = "a".repeat(129);
+        let long_b = "b".repeat(129);
+        fails(&[(id, &long_a)], &[(id, &long_b)]);
+        let max_a = "a".repeat(128);
+        let max_b = "b".repeat(128);
+        assert_eq!(pair(&[(id, &max_a)], &[(id, &max_b)]), None);
+        fails(&[(id, "a/1")], &[(id, "b/2")]);
+        fails(&[(id, "")], &[(id, "")]);
+        // X-Trace-Id alone in one answer or twice, a byte outside ASCII.
+        fails(&[("x-trace-id", "a1")], &[]);
+        fails(
+            &[("x-trace-id", "a1"), ("x-trace-id", "a2")],
+            &[("x-trace-id", "b1"), ("x-trace-id", "b2")],
+        );
+        assert!(
+            wire_difference(
+                &(404, vec![(id.to_owned(), b"a\xff1".to_vec())], Vec::new()),
+                &(404, vec![(id.to_owned(), b"b\xff2".to_vec())], Vec::new()),
+            )
+            .is_some()
+        );
+        // Known limit: alphanumerics inside one shape are free, even a telling prefix.
+        assert_eq!(pair(&[(id, "own-abcd")], &[(id, "unk-wxyz")]), None);
+        // Other per-request headers stay compared (D159 item 4).
+        fails(&[("x-correlation-id", "a1")], &[("x-correlation-id", "b2")]);
+        fails(
+            &[("server-timing", "db;dur=1")],
+            &[("server-timing", "db;dur=2")],
+        );
+    }
+
+    #[test]
+    fn a_request_id_repeated_across_a_case_fails_d159() {
+        let one = with(&[("x-request-id", "aaaa")]);
+        let other = with(&[("x-request-id", "bbbb")]);
+        let again = with(&[("X-Request-Id", "aaaa")]);
+        assert!(repeated_request_ids([("a", &one), ("b", &other)]).is_empty());
         assert_eq!(
-            csp_without_nonces(b"default-src 'none'"),
-            b"default-src 'none'"
+            repeated_request_ids([("a", &one), ("b", &other), ("c", &again)]),
+            ["c: x-request-id repeats the value of a: a request id is fresh"]
         );
-        assert_eq!(csp_without_nonces(b"a 'nonce-open"), b"a 'nonce-open");
+    }
+
+    #[test]
+    fn csp_nonces_of_one_length_and_place_pass_d159() {
+        let csp = "content-security-policy";
+        let nonce_a = "'nonce-AAAAAAAAAAAAAAAAAAAAAA=='";
+        let nonce_b = "'nonce-bbbbbbbbbbbbbbbbbbbbbb=='";
+        let line = |nonce: &str, tail: &str| {
+            format!("default-src 'self'; script-src {nonce} 'strict-dynamic'; report-uri {tail}")
+        };
+        let pair =
+            |this: &str, twin: &str| wire_difference(&with(&[(csp, this)]), &with(&[(csp, twin)]));
+        assert_eq!(pair(&line(nonce_a, "/r"), &line(nonce_b, "/r")), None);
+        assert_eq!(
+            wire_difference(
+                &with(&[("Content-Security-Policy-Report-Only", &line(nonce_a, "/r"))]),
+                &with(&[("content-security-policy-report-only", &line(nonce_b, "/r"))]),
+            ),
+            None
+        );
+        // A nonce of another length, a difference inside `report-uri`, a nonce moved.
+        assert!(
+            pair(
+                &line(nonce_a, "/r"),
+                &line("'nonce-bbbbbbbbbbbbbbbbbbbbbbbbb'", "/r")
+            )
+            .is_some()
+        );
+        assert!(pair(&line(nonce_a, "/r"), &line(nonce_b, "/s")).is_some());
+        assert!(
+            pair(
+                &format!("script-src {nonce_a} 'self'"),
+                &format!("script-src 'self' {nonce_b}")
+            )
+            .is_some()
+        );
+        // Not a nonce: too short, an unclosed quote, a value outside the set.
+        assert!(pair("script-src 'nonce-abc'", "script-src 'nonce-xyz'").is_some());
+        assert!(nonce_source(b"'nonce-AAAAAAAAAAAAAAAA").is_none());
+        assert!(nonce_source(b"'nonce-AAAAAAAAAAAAAAA!'").is_none());
+        assert!(nonce_source(b"'nonce-AAAAAAAAAAAAAAAA==='").is_none());
+        assert!(nonce_source(b"'NONCE-AAAAAAAAAAAAAAAA'").is_some());
+        // The shape carries no bit: another prefix case or padding of the same length fails.
+        let padded = "'nonce-AAAAAAAAAAAAAAAAAAAAAA=='";
+        let unpadded = "'nonce-bbbbbbbbbbbbbbbbbbbbbbbb'";
+        assert!(pair(&line(padded, "/r"), &line(unpadded, "/r")).is_some());
+        assert!(
+            pair(
+                "script-src 'NONCE-AAAAAAAAAAAAAAAA'",
+                "script-src 'nonce-bbbbbbbbbbbbbbbb'"
+            )
+            .is_some()
+        );
+        // The nonce alphabet is free inside one shape (the spec allows it).
+        assert_eq!(
+            pair(
+                "script-src 'nonce-AAAAAAAA+AAAAAAA'",
+                "script-src 'nonce-bbbbbbbb-bbbbbbb'"
+            ),
+            None
+        );
+        // Only in a source list: not as a directive name, nor in `report-uri`.
+        assert!(
+            pair(
+                &format!("report-uri {nonce_a}"),
+                &format!("report-uri {nonce_b}")
+            )
+            .is_some()
+        );
+        assert!(
+            pair(
+                &format!("report-uri /r?a=1,{nonce_a}"),
+                &format!("report-uri /r?a=1,{nonce_b}")
+            )
+            .is_some()
+        );
+        assert!(pair(&format!("{nonce_a} 'self'"), &format!("{nonce_b} 'self'")).is_some());
+        assert_eq!(
+            pair(
+                &format!("default-src 'none', script-src-elem {nonce_a}"),
+                &format!("default-src 'none', script-src-elem {nonce_b}")
+            ),
+            None
+        );
+        // A whitespace run next to a nonce is compared as sent.
+        assert!(
+            pair(
+                &format!("script-src {nonce_a} 'self'"),
+                &format!("script-src  {nonce_b} 'self'")
+            )
+            .is_some()
+        );
+        // Report-Only: a nonce of another length fails.
+        let report_only = "content-security-policy-report-only";
+        assert!(
+            wire_difference(
+                &with(&[(report_only, &line(nonce_a, "/r"))]),
+                &with(&[(
+                    report_only,
+                    &line("'nonce-bbbbbbbbbbbbbbbbbbbbbbbbb'", "/r")
+                )]),
+            )
+            .is_some()
+        );
+        // Two lines in order; one more line fails.
+        assert!(
+            wire_difference(
+                &with(&[(csp, "default-src 'none'"), (csp, "img-src 'self'")]),
+                &with(&[(csp, "default-src 'none'")]),
+            )
+            .is_some()
+        );
     }
 
     #[test]
