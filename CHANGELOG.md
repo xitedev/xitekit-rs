@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Options dependency values in the access case (XIT-312)
+
+- Spec repinned to `0.8.0-alpha.12` (D150: `access/options-scope` grows `same_status_id` and
+  `same_code_id` pickers over a readonly `status` select and a hidden `internal_code`).
+- Core: `OptionsRequest::for_field(&form, field, record)` gives the request to answer a
+  field's options with: only its own dependencies, a `select` value only when offered, a
+  seen readonly one from the record when a key reached one, an unseen one never.
+  `values_for_options` now also drops a value its `select` dependency does not offer
+  (behaviour change: such a value used to pass through).
+- Testing: `CaseSource::filter` reads `source.filter`.
+- Demo: options filter by `source.filter` through `ModelOptions::depends_on` on the request
+  `for_field` returns. Controls fail the case for ignored dependencies and sent values
+  trusted as they came.
+
 ### Options search and record key in the access case (XIT-312)
 
 - Spec repinned to `0.8.0-alpha.11` (D149: `access/options-scope` grows `search`, `key`, a

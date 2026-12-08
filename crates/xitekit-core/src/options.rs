@@ -195,13 +195,17 @@ impl OptionsRequest {
         self.key_refused
     }
 
-    /// The dependency values the options of form field `field` may use (D94 item 4, D58):
-    /// only the names in `field.depends_on`, each a field of `form` (built for this actor and
-    /// record). A dependency on a `readonly` or `disabled` field takes its `stored` value, never
-    /// the sent one; a dependency on a field the actor cannot see (not sent, `masked`,
-    /// `sensitive`, a password input) is absent (empty) whatever was sent; the others keep the
-    /// sent value as [`OptionsRequest::values`] decoded it (still untrusted: scope by it, never
-    /// widen). `stored` holds the record's raw values; pass an empty map without a record.
+    /// The dependency values the options of form field `field` may use (D94 item 4, D58,
+    /// D150): only the names in `field.depends_on`, each a field of `form` (built for this actor
+    /// and record). A dependency on a `readonly` or `disabled` field takes its `stored` value,
+    /// never the sent one; a dependency on a field the actor cannot see (not sent, `masked`,
+    /// `sensitive`, a password input) is absent (empty) whatever was sent, never its stored
+    /// value; the others keep the sent value as [`OptionsRequest::values`] decoded it. A value
+    /// a dependency with static `options` (select, radio, checkbox) does not offer is absent
+    /// too, validated as the field's own value (compared as text, a list only for a `multiple`
+    /// field). What is kept is still untrusted: scope by it, never widen. `stored` holds the
+    /// record's raw values. Without a record, and to answer the options, use
+    /// [`for_field`](Self::for_field).
     #[must_use]
     pub fn values_for_options(
         &self,
@@ -209,23 +213,82 @@ impl OptionsRequest {
         field: &Field,
         stored: &serde_json::Map<String, serde_json::Value>,
     ) -> BTreeMap<String, serde_json::Value> {
+        self.dependency_values(form, field, Some(stored)).0
+    }
+
+    /// The usable dependency values, and the names refused outright (an unseen dependency, a
+    /// value its field does not offer): those answer empty items even when optional.
+    fn dependency_values(
+        &self,
+        form: &Form,
+        field: &Field,
+        record: Option<&serde_json::Map<String, serde_json::Value>>,
+    ) -> (BTreeMap<String, serde_json::Value>, BTreeSet<String>) {
         let sent = self.values.as_ref();
-        field
-            .depends_on
-            .iter()
-            .flatten()
-            .filter_map(|name| {
-                let dependency = form.fields.iter().find(|other| other.name == *name)?;
-                let value = if crate::resolve::editable(dependency) {
-                    sent?.get(name)?.clone()
-                } else if crate::resolve::seen(dependency) {
-                    stored.get(name)?.clone()
-                } else {
-                    return None;
-                };
-                Some((name.clone(), value))
-            })
-            .collect()
+        let mut values = BTreeMap::new();
+        let mut refused = BTreeSet::new();
+        for name in field.depends_on.iter().flatten() {
+            let Some(dependency) = form.fields.iter().find(|other| other.name == *name) else {
+                refused.insert(name.clone());
+                continue;
+            };
+            let seen = crate::resolve::seen(dependency);
+            let value = match record {
+                _ if crate::resolve::editable(dependency) => sent.and_then(|sent| sent.get(name)),
+                Some(stored) if seen => stored.get(name),
+                None if seen => sent.and_then(|sent| sent.get(name)),
+                _ => {
+                    refused.insert(name.clone());
+                    continue;
+                }
+            };
+            let Some(value) = value else {
+                continue;
+            };
+            if offered(dependency, value) {
+                values.insert(name.clone(), value.clone());
+            } else {
+                refused.insert(name.clone());
+            }
+        }
+        (values, refused)
+    }
+
+    /// This request with only the dependency values the options of `field` may use (D150):
+    /// answer a field's options with it, so a value the actor could not send, see or pick
+    /// never reaches a dependency rule. `record` is the stored values of the record the `key`
+    /// reached (`None` without a key). With a record it is
+    /// [`values_for_options`](Self::values_for_options); without one a seen `readonly`
+    /// dependency keeps its sent value (there is no stored one to read, D150 item 2), still
+    /// checked as the field's own value. Stored numbers and booleans read as their wire text
+    /// (`10`, `1`/`0`). An unseen dependency, a value its field does not offer and an invalid
+    /// sent value mark the request invalid, so even an optional dependency answers empty
+    /// items (never the unfiltered list). Every other dependency name is dropped, and so are
+    /// the invalid markers of names the field does not depend on.
+    #[must_use]
+    pub fn for_field(
+        &self,
+        form: &Form,
+        field: &Field,
+        record: Option<&serde_json::Map<String, serde_json::Value>>,
+    ) -> Self {
+        let (values, refused) = self.dependency_values(form, field, record);
+        let values: BTreeMap<String, serde_json::Value> = values
+            .into_iter()
+            .filter_map(|(name, value)| Some((name, wire_text(&value)?)))
+            .collect();
+        let mut request = self.clone();
+        request.invalid.retain(|name| {
+            field
+                .depends_on
+                .iter()
+                .flatten()
+                .any(|depends| depends == name)
+                && !values.contains_key(name)
+        });
+        request.invalid.extend(refused);
+        request.values = (!values.is_empty()).then_some(values);
+        request
     }
 
     /// Whether a dependency value was invalid (a control character, more than 255 characters,
@@ -463,5 +526,53 @@ impl Form {
                 && field.visible != Some(false)
                 && field.masked != Some(true)
         })
+    }
+}
+
+/// Whether a dependency with static `options` (select, radio, checkbox) offers `value`,
+/// compared as text (D150: a dependency is validated as the field's own value); a list only
+/// for a `multiple` field, every item offered. Other fields take any value here.
+fn offered(dependency: &Field, value: &serde_json::Value) -> bool {
+    if dependency.field_type == FieldType::AsyncSelect {
+        return true;
+    }
+    let Some(options) = &dependency.options else {
+        return true;
+    };
+    let picks = |item: &serde_json::Value| {
+        let Some(item) = wire_text(item) else {
+            return false;
+        };
+        options
+            .iter()
+            .any(|option| wire_text(&option.value).is_some_and(|value| value == item))
+    };
+    match value {
+        serde_json::Value::Array(items) => {
+            dependency.multiple == Some(true) && items.iter().all(picks)
+        }
+        serde_json::Value::Null => true,
+        serde_json::Value::String(text) if text.is_empty() => true,
+        other => picks(other),
+    }
+}
+
+/// A dependency value as the query carries it (D58): text as is, a number in decimal, a
+/// boolean as `1` or `0`, a list item by item; `None` for `null` and other shapes.
+fn wire_text(value: &serde_json::Value) -> Option<serde_json::Value> {
+    use serde_json::Value;
+    match value {
+        Value::String(_) => Some(value.clone()),
+        Value::Number(number) => Some(Value::String(number.to_string())),
+        Value::Bool(flag) => Some(Value::String(if *flag { "1" } else { "0" }.to_owned())),
+        Value::Array(items) => items
+            .iter()
+            .map(|item| match wire_text(item)? {
+                Value::Array(_) => None,
+                text => Some(text),
+            })
+            .collect::<Option<Vec<_>>>()
+            .map(Value::Array),
+        _ => None,
     }
 }

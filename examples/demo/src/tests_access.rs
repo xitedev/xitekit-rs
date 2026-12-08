@@ -77,6 +77,12 @@ enum Adapter {
     OptionsKeepSelf,
     /// D149: options search a hidden column besides the label.
     OptionsSearchAnyColumn,
+    /// D150: options ignore their dependency values.
+    OptionsDependencyIgnored,
+    /// D150: options take dependency values as sent (no readonly, unseen or select check).
+    OptionsDependencySent,
+    /// D150: options use the value of a dependency the actor may not see.
+    OptionsDependencyUnseen,
     /// D144: a detail widget's reorder moves rows of any record, not only the page's.
     DetailRowsAnyRecord,
     /// D144: a detail widget's reorder takes the record from the URL without reaching it.
@@ -485,7 +491,25 @@ async fn options(
     }
     let form = form(spec, actor, adapter);
     let field = options_request.field(&form, name)?;
-    let query = options_request.query();
+    // Dependency values are untrusted (D150): only the field's own dependencies, each checked
+    // as that field's value, a readonly one from the record, an unseen one never.
+    // The `OptionsDependencyUnseen` control checks the values against a form built without
+    // the `see` gates, so a hidden dependency reads as a writable one.
+    let unseen_form = self::form(spec, actor, Adapter::NoSee);
+    let checked = options_request.query().for_field(
+        if adapter == Adapter::OptionsDependencyUnseen {
+            &unseen_form
+        } else {
+            &form
+        },
+        field,
+        options_request.record().map(|record| record.record()),
+    );
+    let query = if adapter == Adapter::OptionsDependencySent {
+        options_request.query()
+    } else {
+        &checked
+    };
     let case_source = spec
         .fields
         .iter()
@@ -501,6 +525,16 @@ async fn options(
         } else {
             options.search([case_source.label.clone()])
         };
+    }
+    if adapter != Adapter::OptionsDependencyIgnored {
+        for (dependency, column) in &case_source.filter {
+            let column = column.clone();
+            options = options.depends_on(dependency.clone(), move |query, value| {
+                value
+                    .value()
+                    .map(|value| query.filter(col(column.as_str()).eq(value.to_owned())))
+            });
+        }
     }
     if case_source.exclude_self
         && adapter != Adapter::OptionsKeepSelf
@@ -2042,6 +2076,24 @@ async fn options_ignoring_the_search_fail_the_case() {
 #[should_panic(expected = "manager: search-hidden: body")]
 async fn options_searching_a_hidden_column_fail_the_case() {
     run_resource_case(&Adapter::OptionsSearchAnyColumn, case("options-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "admin: dep-hit: body")]
+async fn options_ignoring_their_dependencies_fail_the_case() {
+    run_resource_case(&Adapter::OptionsDependencyIgnored, case("options-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: dep-readonly: body")]
+async fn options_trusting_sent_dependency_values_fail_the_case() {
+    run_resource_case(&Adapter::OptionsDependencySent, case("options-scope")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: dep-hidden: body")]
+async fn options_using_an_unseen_dependency_fail_the_case() {
+    run_resource_case(&Adapter::OptionsDependencyUnseen, case("options-scope")).await;
 }
 
 #[laravel::test]

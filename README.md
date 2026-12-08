@@ -8,8 +8,8 @@ crates.io release needs). Security reports: [`SECURITY.md`](SECURITY.md);
 contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md). Coding agents: [`AGENTS.md`](AGENTS.md) and
 [`docs/agents/building-apps.md`](docs/agents/building-apps.md).
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.8.0-alpha.11`, pinned in
-  [`spec.lock`](spec.lock) to commit `be26655` on the spec's `main` (decisions D35–D149).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.8.0-alpha.12`, pinned in
+  [`spec.lock`](spec.lock) to commit `5852ed0` on the spec's `main` (decisions D35–D150).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -28,7 +28,7 @@ case.
 
 | xitekit-rs | Spec | Conforms to |
 |------------|------|-------------|
-| unreleased (`main`) | `0.8.0-alpha.11` | every required case of the pinned pre-release (all `since: "1.0.0"`) |
+| unreleased (`main`) | `0.8.0-alpha.12` | every required case of the pinned pre-release (all `since: "1.0.0"`) |
 
 The spec has no 1.x release yet (D118). From spec 1.0.0 this table lists each xitekit-rs
 version against the spec 1.x minor it conforms to: a version conforms to 1.N when the demo
@@ -620,8 +620,10 @@ page or an empty list), then check the form's ability (`403`), then `options.fie
 &name)?` (`404` for a field the actor is not sent, after the ability). The record may narrow the
 options (leave out itself and its descendants, or use stored values the actor sees unmasked),
 never widen them, and never depend on a stored value the actor cannot see:
-`query.values_for_options(&form, field, &stored)` keeps the field's `dependsOn` values, the
-stored value for a `readonly` dependency and nothing for one the actor cannot see. Narrowing by
+`query.for_field(&form, field, record)` (D150) keeps only the field's `dependsOn` values, drops
+a value its `select` does not offer, reads a seen `readonly` dependency from the record when a
+key reached one, and never uses one the actor cannot see; each refused value gives empty items
+(never `422`). `query.values_for_options(&form, field, &stored)` gives the same values as a map. Narrowing by
 the record is the handler's. `field_options` (create-only forms; an edit form that still uses
 it answers as without `key`, D94 item 5) and `filter_options` ignore `key`. In a child form
 (D73) check the child ability and resolve the parent first.

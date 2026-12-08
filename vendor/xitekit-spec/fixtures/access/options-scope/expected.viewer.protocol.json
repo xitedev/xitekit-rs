@@ -85,6 +85,66 @@
       "status": 404
     },
     {
+      "id": "dep-hit",
+      "status": 403
+    },
+    {
+      "id": "dep-missing",
+      "status": 403
+    },
+    {
+      "id": "dep-blank",
+      "status": 403
+    },
+    {
+      "id": "dep-invalid",
+      "status": 403
+    },
+    {
+      "id": "dep-ignored",
+      "status": 403
+    },
+    {
+      "id": "dep-scope",
+      "status": 403
+    },
+    {
+      "id": "dep-readonly",
+      "status": 403
+    },
+    {
+      "id": "dep-hidden",
+      "status": 403
+    },
+    {
+      "id": "dep-hidden-blank",
+      "status": 403
+    },
+    {
+      "id": "dep-scope-only",
+      "status": 403
+    },
+    {
+      "id": "dep-hidden-key",
+      "status": 403
+    },
+    {
+      "id": "dep-hidden-key-stored",
+      "status": 403
+    },
+    {
+      "id": "dep-readonly-missing",
+      "status": 403
+    },
+    {
+      "id": "dep-ignored-hidden",
+      "status": 403
+    },
+    {
+      "id": "values-no-filter",
+      "status": 403
+    },
+    {
       "id": "key-hidden-field",
       "status": 403
     },

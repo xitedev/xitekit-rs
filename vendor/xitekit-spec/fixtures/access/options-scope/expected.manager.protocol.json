@@ -221,6 +221,184 @@
       "status": 404
     },
     {
+      "body": {
+        "hasMore": false,
+        "items": [
+          {
+            "label": "Alpha Widget",
+            "value": 1
+          }
+        ]
+      },
+      "id": "dep-hit",
+      "schema": "options.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": []
+      },
+      "id": "dep-missing",
+      "schema": "options.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": []
+      },
+      "id": "dep-blank",
+      "schema": "options.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": []
+      },
+      "id": "dep-invalid",
+      "schema": "options.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": [
+          {
+            "label": "Alpha Widget",
+            "value": 1
+          }
+        ]
+      },
+      "id": "dep-ignored",
+      "schema": "options.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": [
+          {
+            "label": "Epsilon Kit",
+            "value": 5
+          }
+        ]
+      },
+      "id": "dep-scope",
+      "schema": "options.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": [
+          {
+            "label": "Beta Gadget",
+            "value": 2
+          }
+        ]
+      },
+      "id": "dep-readonly",
+      "schema": "options.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": []
+      },
+      "id": "dep-hidden",
+      "schema": "options.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": []
+      },
+      "id": "dep-hidden-blank",
+      "schema": "options.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": []
+      },
+      "id": "dep-scope-only",
+      "schema": "options.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": []
+      },
+      "id": "dep-hidden-key",
+      "schema": "options.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": []
+      },
+      "id": "dep-hidden-key-stored",
+      "schema": "options.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": [
+          {
+            "label": "Beta Gadget",
+            "value": 2
+          }
+        ]
+      },
+      "id": "dep-readonly-missing",
+      "schema": "options.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": [
+          {
+            "label": "Alpha Widget",
+            "value": 1
+          }
+        ]
+      },
+      "id": "dep-ignored-hidden",
+      "schema": "options.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "hasMore": false,
+        "items": [
+          {
+            "label": "Alpha Widget",
+            "value": 1
+          },
+          {
+            "label": "Beta Gadget",
+            "value": 2
+          },
+          {
+            "label": "Epsilon Kit",
+            "value": 5
+          }
+        ]
+      },
+      "id": "values-no-filter",
+      "schema": "options.schema.json",
+      "status": 200
+    },
+    {
       "id": "key-hidden-field",
       "status": 404
     },
