@@ -8,8 +8,8 @@ crates.io release needs). Security reports: [`SECURITY.md`](SECURITY.md);
 contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md). Coding agents: [`AGENTS.md`](AGENTS.md) and
 [`docs/agents/building-apps.md`](docs/agents/building-apps.md).
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.7.0-alpha.29`, pinned in
-  [`spec.lock`](spec.lock) to commit `2c432e7` on the spec's `main` (decisions D35–D134).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `0.7.0-alpha.32`, pinned in
+  [`spec.lock`](spec.lock) to commit `045b151` on the spec's `main` (decisions D35–D135).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
 
@@ -1525,6 +1525,29 @@ referrer rule, `X-Robots-Tag: noindex, nofollow` and a strict CSP; the case runn
 - No CORS for pages, `/_xk/` or media: never put them under the framework's `cors.paths`
   (default `api/*`; with credentials and any origin it mirrors `Origin`). A preflight from a
   foreign or `null` origin gets no `Access-Control-Allow-*` header.
+
+### Session cookies and sign-in (D135)
+
+The auth cases check every sign-in answer's cookies, the session id change and the history
+clearing (`access/two-factor-*`, `access/account-enumeration`, `access/phone-enumeration`).
+
+- Serve the application over HTTPS with `APP_URL=https://...` (or `SESSION_SECURE_COOKIE=true`),
+  so every cookie is `Secure`; never set `SESSION_SECURE_COOKIE=false`, which overrides an
+  HTTPS `APP_URL`. Leave `SESSION_DOMAIN` unset (host-only), `SESSION_PATH` at `/`,
+  `SESSION_HTTP_ONLY` on and `SESSION_SAME_SITE` at `lax` or `strict`. These settings apply to
+  every cookie without its own attributes (the remember-me cookies included); the rule is
+  `testing::cases::set_cookies_strict_problems`. Only `XSRF-TOKEN` may be readable by scripts.
+- Sign in through `TwoFactor::sign_in` (or `auth.login(..)` then `signed_in`): the session id
+  changes, so the cookies from before the sign-in are signed out, and the first page clears the
+  history.
+- A remember-me sign-in (the browser restarted) is cleared by `TwoFactor::guard`: mount it on
+  every signed-in web route, after Inertia's middleware. The first request of a session that
+  `sign_in` never bound marks the next page to clear the history and ends that session's
+  locked-state tokens. Without the guard, clear the history yourself
+  (`laravel::inertia::clear_history()`) on the first request of a session that the remember-me
+  cookie signed in.
+- A save answer that carries a created secret goes out exactly `no-store` through
+  `save_answer`; never send a `SaveResponse` with a secret as a bare `Json`.
 
 ### Data scoping (XIT-158)
 

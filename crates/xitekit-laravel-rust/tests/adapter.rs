@@ -452,6 +452,14 @@ async fn save_full(request: Request) -> xitekit_laravel_rust::Answer {
     xitekit_laravel_rust::save_answer(&request, answer).flash("toast", "Created.")
 }
 
+async fn save_secret(request: Request) -> xitekit_laravel_rust::Answer {
+    let answer = SaveResponse::new(SaveStatus::Created).secret(xitekit_core::CreatedSecret::new(
+        "API key",
+        "synthetic-key-0001",
+    ));
+    xitekit_laravel_rust::save_answer(&request, answer)
+}
+
 async fn save_off_site(request: Request) -> xitekit_laravel_rust::Answer {
     let answer = SaveResponse::new(SaveStatus::Updated).redirect("//evil.example/things");
     xitekit_laravel_rust::save_answer(&request, answer)
@@ -542,6 +550,7 @@ fn answer_routes(route: &mut Router) {
         .middleware(xitekit_laravel_rust::PageForm::new("/things/new"))
         .group(|route| {
             route.post("/_xk/form/full", save_full);
+            route.post("/_xk/form/secret", save_secret);
             route.post("/_xk/form/off-site", save_off_site);
         });
     // Without `PageForm`: an Inertia visit has nowhere safe to go back to.
@@ -619,6 +628,18 @@ async fn saves_and_commands_answer_json_clients_with_the_spec_bodies() {
         off_site.assert_status(500);
         assert!(off_site.header("location").is_none(), "{uri}");
     }
+
+    // D135: the answer that carries a created secret is exactly `no-store`; a plain save keeps
+    // the default.
+    let secret = json_client("/_xk/form/secret").await;
+    secret.assert_ok();
+    assert_eq!(secret.header("cache-control"), Some("no-store"));
+    assert_eq!(secret.json()["secret"]["value"], "synthetic-key-0001");
+    let full = json_client("/_xk/form/full").await;
+    assert_ne!(full.header("cache-control"), Some("no-store"));
+    let secret = visit("/_xk/form/secret").await;
+    secret.assert_status(500);
+    assert!(!secret.text().contains("synthetic-key-0001"));
 
     let done = json_client("/_xk/table/things/buttons/go").await;
     done.assert_ok();

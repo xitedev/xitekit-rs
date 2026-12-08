@@ -85,7 +85,12 @@ impl CaseBackend for Demo {
             ..crate::DemoOptions::default()
         }))
         .for_testing(env!("CARGO_MANIFEST_DIR"))
-        .with_envs([("APP_DEBUG", "false"), ("SESSION_EXPIRE_ON_CLOSE", "true")])
+        .with_envs([
+            ("APP_DEBUG", "false"),
+            ("SESSION_EXPIRE_ON_CLOSE", "true"),
+            // D135: the cases see the answers a deployment behind HTTPS sends.
+            ("APP_URL", "https://localhost"),
+        ])
         .create()
     }
 
@@ -195,7 +200,7 @@ impl CaseBackend for Demo {
 
     /// laravel-rust's `Authenticate` redirects a guest to an absolute same-origin URL.
     fn origin(&self) -> Option<&str> {
-        Some("http://localhost")
+        Some("https://localhost")
     }
 
     fn validate(&self, schema: &str, body: &Value) -> Result<(), String> {

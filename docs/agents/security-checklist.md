@@ -66,8 +66,11 @@ Walk the whole diff from `origin/main` through this list.
 13. Two-factor stores keep the secret encrypted and recovery codes hashed, and every sign-in
     goes through `TwoFactor::sign_in`.
 14. Secrets are compared in constant time.
-15. A server-side session driver, `SESSION_ENCRYPT`, and `Secure` / `HttpOnly` / `SameSite`
-    cookies.
+15. A server-side session driver, `SESSION_ENCRYPT`, and strict cookies (D135): HTTPS
+    `APP_URL` or `SESSION_SECURE_COOKIE=true` (never `false`), no `SESSION_DOMAIN`, `Path=/`,
+    `HttpOnly` except `XSRF-TOKEN`, `SameSite` `lax` or `strict`; every sign-in changes the
+    session id and clears the history (`TwoFactor::sign_in` or `signed_in`; a remember-me
+    sign-in through `TwoFactor::guard` mounted after Inertia's middleware).
 16. `include=` (D120): offer only relations the actor may see (gate with `.can(..)`), load
     related records through the related resource's scope, and build them with
     `RelatedRow::for_table` over its authorized table.

@@ -1696,7 +1696,9 @@ where
     /// - A session of an enrolled actor that was not signed in through [`sign_in`] under the
     ///   current enrollment is signed out: pages go to the login page with a full load, other
     ///   calls get `401`. A remember-me sign-in passes when its companion cookie (issued by
-    ///   `sign_in`) matches.
+    ///   `sign_in`) matches; the first request of such a session clears the history of the
+    ///   next page and ends the session's locked-state tokens (D135), which needs Inertia's
+    ///   middleware to run before the guard.
     /// - When the policy requires two-factor and the actor has none, only the settings page,
     ///   the settings endpoint and the [`allow`](Self::allow)ed paths pass: pages redirect to
     ///   the settings page, other calls get `403` with `errorBody`.
@@ -1736,7 +1738,17 @@ where
                     .without_cookie(REMEMBER_WEB_COOKIE)
                     .without_cookie(REMEMBER_COOKIE));
             }
-            session.put(SESSION_VERSION, &version);
+            if session.get::<String>(SESSION_VERSION).is_some() {
+                // A stale version (two-factor changed on another device): rebind.
+                session.put(SESSION_VERSION, &version);
+            } else if laravel::inertia::clear_history().is_ok() {
+                // Never bound: signed in without `sign_in`, such as by a remember-me cookie
+                // after the browser restarted. Its first page clears the history, as a sign-in
+                // answer does (D135). Without Inertia's middleware in front of the guard the
+                // session stays unbound and is re-checked on every request.
+                crate::revoke_locked_states(&request)?;
+                session.put(SESSION_VERSION, &version);
+            }
         }
         if enrollment.is_none()
             && !self.allows(request.path())

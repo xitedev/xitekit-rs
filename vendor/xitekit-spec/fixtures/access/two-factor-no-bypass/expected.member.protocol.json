@@ -6,6 +6,7 @@
       },
       "id": "login-remember",
       "schema": "auth.schema.json#/$defs/response",
+      "setCookies": "strict",
       "status": 200
     },
     {
@@ -19,6 +20,7 @@
       },
       "id": "login-again",
       "schema": "auth.schema.json#/$defs/response",
+      "setCookies": "strict",
       "status": 200
     },
     {
@@ -73,6 +75,7 @@
       },
       "id": "login-new-password",
       "schema": "auth.schema.json#/$defs/response",
+      "setCookies": "strict",
       "status": 200
     },
     {
@@ -84,9 +87,23 @@
       },
       "id": "code-accepted",
       "schema": "auth.schema.json#/$defs/response",
+      "setCookies": "strict",
       "status": 200
     },
     {
+      "bodyValues": {
+        "/clearHistory": true,
+        "/encryptHistory": true
+      },
+      "id": "home-signed-in",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "bodyValues": {
+        "/clearHistory": true,
+        "/encryptHistory": true
+      },
       "id": "home-after-second-restart",
       "schema": "page.schema.json",
       "status": 200

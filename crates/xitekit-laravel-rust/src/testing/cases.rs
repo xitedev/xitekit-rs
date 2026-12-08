@@ -94,6 +94,14 @@
 //! ([`ResourceCaseBackend::sign_in`]); the old session is left alive. Divergences from the
 //! schema text: captured values under 4 characters are not leak values (a small key would
 //! match any answer, as with submitted secrets), and an empty string or a float is no capture.
+//!
+//! The D135 steps of an `auth` case: `setCookies: "strict"` checks every `Set-Cookie` line of
+//! the answer with [`set_cookies_strict_problems`] at the case's clock plus the step's `at`
+//! (`Secure`; `HttpOnly` except on `XSRF-TOKEN`; `SameSite` `Lax` or `Strict`; `Path=/`; no
+//! `Domain`; at least one live cookie). A request step with `jarFrom` sends the cookies the
+//! jar held before the named step (the pre-sign-in session) and keeps the answer's cookies out
+//! of the jar, so a page visit with them proves the sign-in changed the session id. A backend
+//! whose answers must pass these presents its requests as HTTPS (`APP_URL=https://...`).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -503,7 +511,7 @@ pub trait CaseBackend {
     /// The schema errors, as text.
     fn validate(&self, schema: &str, body: &Value) -> Result<(), String>;
 
-    /// The test server's own origin (`http://localhost`), when the application answers some
+    /// The test server's own origin (`https://localhost`), when the application answers some
     /// redirects with an absolute same-origin `Location`; `None` compares `Location` exactly.
     fn origin(&self) -> Option<&str> {
         None
@@ -543,7 +551,7 @@ struct JarCookie {
 }
 
 /// The browser's cookies, as `Set-Cookie` gave them (values sent back as received).
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 struct Jar {
     cookies: Vec<JarCookie>,
 }
@@ -859,7 +867,8 @@ fn check_step(
                 "csp",
                 "document",
                 "bodyValues",
-                "statusIn"
+                "statusIn",
+                "setCookies"
             ]
             .contains(&key.as_str()),
             "{id}: the runner does not support `{key}`"
@@ -1171,6 +1180,104 @@ fn tampered(url: &str, mode: &str) -> Vec<String> {
             .collect(),
         other => panic!("unknown tamper mode `{other}`"),
     }
+}
+
+/// The strict `Set-Cookie` rule of `docs/fixtures.md` (D135) over one answer's `Set-Cookie`
+/// lines as sent (one cookie each, never joined) at the case time `now`:
+/// `setCookiesStrictProblems` of the spec's `scripts/lib.mjs`, vectors `fixtures/cookies/strict`.
+/// Every cookie, cleared ones included, has `Secure`, `SameSite=Lax` or `Strict`, `Path=/`, no
+/// `Domain` (every occurrence counts, names in any case) and `HttpOnly` unless its name is
+/// exactly `XSRF-TOKEN`; at least one is a live session cookie.
+#[must_use]
+pub fn set_cookies_strict_problems(lines: &[String], now: Timestamp) -> Vec<String> {
+    if lines.is_empty() {
+        return vec!["no Set-Cookie".to_owned()];
+    }
+    let mut problems = Vec::new();
+    let mut live = false;
+    for (index, line) in lines.iter().enumerate() {
+        let mut parts = line.split(';');
+        let pair = parts.next().unwrap_or_default();
+        let (name, raw) = match pair.split_once('=') {
+            Some((name, raw)) => (name.trim(), raw.trim()),
+            None => ("", ""),
+        };
+        let value = if raw.len() >= 2 && raw.starts_with('"') && raw.ends_with('"') {
+            &raw[1..raw.len() - 1]
+        } else {
+            raw
+        };
+        let label = if name.is_empty() { "unnamed" } else { name };
+        let at = format!("cookie {index} ({label})");
+        if name.is_empty() {
+            problems.push(format!("{at}: no name"));
+        }
+        let attributes: Vec<(String, Option<&str>)> = parts
+            .map(|attribute| match attribute.split_once('=') {
+                Some((key, value)) => (key.trim().to_ascii_lowercase(), Some(value.trim())),
+                None => (attribute.trim().to_ascii_lowercase(), None),
+            })
+            .collect();
+        let all = |key: &str| -> Vec<Option<&str>> {
+            attributes
+                .iter()
+                .filter(|(found, _)| found == key)
+                .map(|(_, value)| *value)
+                .collect()
+        };
+        if all("secure").is_empty() {
+            problems.push(format!("{at}: no Secure"));
+        }
+        let http_only = !all("httponly").is_empty();
+        let csrf = name == "XSRF-TOKEN";
+        if !http_only && !csrf {
+            problems.push(format!("{at}: no HttpOnly"));
+        }
+        let same_site = all("samesite");
+        if same_site.is_empty()
+            || same_site.iter().any(|value| {
+                !value.is_some_and(|value| {
+                    value.eq_ignore_ascii_case("lax") || value.eq_ignore_ascii_case("strict")
+                })
+            })
+        {
+            problems.push(format!("{at}: SameSite is not Lax or Strict"));
+        }
+        let path = all("path");
+        if path.is_empty() || path.iter().any(|value| *value != Some("/")) {
+            problems.push(format!("{at}: Path is not /"));
+        }
+        if !all("domain").is_empty() {
+            problems.push(format!("{at}: has Domain"));
+        }
+        // Conservative: an occurrence that clears, or one that does not parse, clears.
+        let max_age_clears = all("max-age").iter().any(|value| {
+            let value = value.unwrap_or_default();
+            let digits = value.strip_prefix('-').unwrap_or(value);
+            digits.is_empty()
+                || !digits.bytes().all(|byte| byte.is_ascii_digit())
+                || value.starts_with('-')
+                || digits.bytes().all(|byte| byte == b'0')
+        });
+        // Stricter than the reference's `Date.parse`: an `Expires` RFC 2822 cannot read (a
+        // dashed date, a wrong weekday) counts as clearing, so it can only fail a backend.
+        let expires_clears = all("expires").iter().any(|value| {
+            let value = value.unwrap_or_default();
+            let live = value.ends_with(" GMT")
+                && laravel::time::fmt::rfc2822::parse(value)
+                    .is_ok_and(|expires| expires.timestamp() > now);
+            !live
+        });
+        if http_only && !csrf && !value.is_empty() && !max_age_clears && !expires_clears {
+            live = true;
+        }
+    }
+    if !live {
+        problems.push(
+            "no live session cookie (HttpOnly, not XSRF-TOKEN, a value, not cleared)".to_owned(),
+        );
+    }
+    problems
 }
 
 /// The strict CSP rule of `docs/fixtures.md` (D133): comma-joined policies pass when one
@@ -2525,6 +2632,8 @@ impl Replay<'_> {
         // D126: values the actor's answers issued are leak values of its later answers. Short
         // ones (a small key) are left out, as for submitted secrets: they match any answer.
         let mut captured_leaks: Vec<String> = Vec::new();
+        // D135: the cookies as they stood before each step, for a later `jarFrom`.
+        let mut jars_before: BTreeMap<String, Jar> = BTreeMap::new();
         for declared in self.steps {
             let id = declared["id"].as_str().unwrap_or_default();
             let Some(expected) = self.expected.iter().find(|expected| expected["id"] == id) else {
@@ -2571,10 +2680,44 @@ impl Replay<'_> {
             if let Some(fields) = step.pointer("/multipart/fields") {
                 submitted_secrets(fields, &mut always);
             }
+            jars_before.insert(id.to_owned(), jar.clone());
             // D134: a cookieless step leaves the login session as it was.
             let anonymous = step["anonymous"] == true;
             let no_cookies = Jar::default();
-            let cookies = if anonymous { &no_cookies } else { &jar };
+            // D135: the cookies from before an earlier sign-in step; the answer's cookies are
+            // discarded, so neither jar changes.
+            let earlier = step["jarFrom"].as_str().map(|from| {
+                assert_eq!(
+                    self.case["subject"], "auth",
+                    "{}: {id}: `jarFrom` goes in `auth` cases",
+                    self.case_id
+                );
+                jars_before.get(from).unwrap_or_else(|| {
+                    panic!("{}: {id}: `jarFrom` names no earlier step", self.case_id)
+                })
+            });
+            // The replay proves the session id changed only when the snapshot holds the
+            // session cookie the sign-in replaced: a cookie other than `XSRF-TOKEN` that the
+            // jar still holds under the same name with another value.
+            if let Some(earlier) = earlier {
+                let replaced = earlier.cookies.iter().any(|old| {
+                    old.name != "XSRF-TOKEN"
+                        && jar
+                            .cookies
+                            .iter()
+                            .any(|now| now.name == old.name && now.value != old.value)
+                });
+                if !replaced {
+                    problems.push(format!(
+                        "{id}: the `jarFrom` snapshot holds no session cookie the sign-in replaced"
+                    ));
+                }
+            }
+            let cookies = match earlier {
+                Some(earlier) => earlier,
+                None if anonymous => &no_cookies,
+                None => &jar,
+            };
             // D134: every altered form of the URL must get the expected answer.
             let mut sent: Vec<Value> = match step["tamper"].as_str() {
                 Some(mode) => tampered(step["url"].as_str().unwrap_or_default(), mode)
@@ -2622,8 +2765,30 @@ impl Replay<'_> {
                 );
             }
             let response = build(app, step, cookies, self.table_page).await;
-            if step["method"] != "OPTIONS" && !anonymous {
+            if step["method"] != "OPTIONS" && !anonymous && earlier.is_none() {
                 jar.take(&response);
+            }
+            // D135: the answer's `Set-Cookie` lines, one cookie each, at the step's case time.
+            if let Some(rule) = expected.get("setCookies") {
+                assert_eq!(
+                    rule, "strict",
+                    "{id}: the runner knows `setCookies: \"strict\"` only"
+                );
+                let lines: Vec<String> = response
+                    .headers()
+                    .get_all("set-cookie")
+                    .iter()
+                    .map(|line| String::from_utf8_lossy(line.as_bytes()).into_owned())
+                    .collect();
+                let now = self
+                    .clock
+                    .checked_add(laravel::time::SignedDuration::from_secs(last_at))
+                    .expect("a step time");
+                problems.extend(
+                    set_cookies_strict_problems(&lines, now)
+                        .into_iter()
+                        .map(|problem| format!("{id}: Set-Cookie is not strict: {problem}")),
+                );
             }
             let step_problems = check_step(self.checks, self.dir, step, expected, &response);
             let answered = step_problems.is_empty();
@@ -3515,6 +3680,37 @@ mod tests {
                 problems.is_empty(),
                 vector["expected"] == true,
                 "{input}: {problems:?} ({})",
+                vector["note"]
+            );
+        }
+    }
+
+    /// D135: the spec's strict `Set-Cookie` vectors (`fixtures/cookies/strict`).
+    #[test]
+    fn the_strict_cookie_rule_follows_the_vectors() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../vendor/xitekit-spec/fixtures/cookies/strict/case.json");
+        let case: Value =
+            serde_json::from_str(&std::fs::read_to_string(path).expect("the vectors"))
+                .expect("JSON");
+        let vectors = case["vectors"].as_array().expect("vectors");
+        assert!(vectors.len() > 10);
+        for vector in vectors {
+            let lines: Vec<String> = vector["input"]["setCookie"]
+                .as_array()
+                .expect("setCookie")
+                .iter()
+                .map(|line| line.as_str().expect("a line").to_owned())
+                .collect();
+            let now: Timestamp = vector["input"]["now"]
+                .as_str()
+                .and_then(|now| now.parse().ok())
+                .expect("now");
+            let problems = super::set_cookies_strict_problems(&lines, now);
+            assert_eq!(
+                problems.is_empty(),
+                vector["expected"] == true,
+                "{lines:?}: {problems:?} ({})",
                 vector["note"]
             );
         }

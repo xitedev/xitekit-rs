@@ -308,7 +308,22 @@
       },
       "id": "login-own-password",
       "schema": "auth.schema.json#/$defs/response",
+      "setCookies": "strict",
       "status": 200
+    },
+    {
+      "bodyValues": {
+        "/clearHistory": true,
+        "/encryptHistory": true
+      },
+      "id": "home-after-login",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "id": "home-old-jar",
+      "location": "/login",
+      "status": 302
     }
   ]
 }

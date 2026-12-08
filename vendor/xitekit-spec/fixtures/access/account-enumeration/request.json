@@ -436,6 +436,23 @@
       "id": "login-own-password",
       "method": "POST",
       "url": "/_xk/auth/login"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-after-login",
+      "method": "GET",
+      "url": "/dashboard"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-old-jar",
+      "jarFrom": "login-own-password",
+      "method": "GET",
+      "url": "/dashboard"
     }
   ]
 }

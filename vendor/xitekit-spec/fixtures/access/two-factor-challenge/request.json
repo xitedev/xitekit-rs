@@ -70,6 +70,15 @@
       "url": "/dashboard"
     },
     {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-old-jar",
+      "jarFrom": "code-accepted",
+      "method": "GET",
+      "url": "/dashboard"
+    },
+    {
       "at": 10,
       "body": {
         "values": {
@@ -130,6 +139,14 @@
       "id": "recovery-accepted",
       "method": "POST",
       "url": "/_xk/auth/two-factor"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-after-recovery",
+      "method": "GET",
+      "url": "/dashboard"
     },
     {
       "at": 20,

@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+### Strict session cookies and sign-in history clearing (XIT-292)
+
+- Spec repinned to `0.7.0-alpha.32` (D135). Every SEC-3 case passes.
+- Case runner: `setCookies: "strict"` checks each `Set-Cookie` line with the new
+  `testing::cases::set_cookies_strict_problems` (vectors `fixtures/cookies/strict`); request
+  steps with `jarFrom` replay the cookies from before a sign-in and keep the answer's out of
+  the jar.
+- Behaviour change: `TwoFactor::guard` binds a session that `TwoFactor::sign_in` never bound
+  (a remember-me cookie after a browser restart) only when Inertia's middleware ran before it,
+  and then marks the next page to clear the history and ends the session's locked-state
+  tokens, as `signed_in` does; until then the session is re-checked on every request. A stale
+  binding (two-factor changed on another device) is rebound as before.
+- Behaviour change: `save_answer` sends a JSON answer carrying `SaveResponse::secret` with
+  exactly `Cache-Control: no-store`.
+- Behaviour to adopt: serve over HTTPS (`APP_URL=https://...` or `SESSION_SECURE_COOKIE=true`),
+  no `SESSION_DOMAIN`, `SESSION_PATH=/`, `SameSite` `lax` or `strict`. The demo's case backend
+  now runs with `APP_URL=https://localhost`.
+
 ### crates.io readiness, nothing published (XIT-291)
 
 - Both library crates gain a README, a `LICENSE` copy (kept identical by
