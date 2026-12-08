@@ -321,9 +321,38 @@ pub(super) async fn upload(
         return Err(xitekit_laravel_rust::forbidden());
     }
     let built = form(spec, actor, adapter);
-    uploads(actor)
-        .receive(&request, &built, name, may_save)
-        .await
+    // D154: the field's pending cap, per actor, login session, form and field.
+    let mut uploads = uploads(actor);
+    if let Some(most) = spec
+        .fields
+        .iter()
+        .filter(|_| adapter != Adapter::UploadsUncapped)
+        .find(|field| field.name == name)
+        .and_then(|field| field.rest.get("maxPending"))
+        .and_then(Value::as_u64)
+    {
+        uploads = uploads.max_pending(usize::try_from(most).expect("maxPending"));
+    }
+    uploads.receive(&request, &built, name, may_save).await
+}
+
+/// `POST {form.twin}/upload/{name}` (D154): an upload on the twin form, the same fields under
+/// the twin's own id, so its token never attaches on the case form.
+pub(super) async fn upload_twin(
+    adapter: Adapter,
+    case: &ResourceCase,
+    request: Request,
+    name: &str,
+) -> laravel::Result<Response> {
+    let spec = case.form.as_ref().expect("a form case");
+    let endpoint = spec.rest["twin"].as_str().expect("a twin").to_owned();
+    let mut twin = spec.clone();
+    twin.id = endpoint.rsplit('/').next().expect("a twin id").to_owned();
+    twin.endpoint = endpoint;
+    twin.rest.remove("twin");
+    let mut case = case.clone();
+    case.form = Some(twin);
+    upload(adapter, &case, request, name).await
 }
 
 pub(super) fn is_upload(field: &Field) -> bool {
@@ -580,11 +609,38 @@ pub(super) async fn save(
     let shape = form(spec, actor, adapter);
     let mut seen = stored.clone();
     seen.extend(save.values_to_write(&shape, stored));
-    let built = if adapter == Adapter::SavesHidden {
+    let mut built = if adapter == Adapter::SavesHidden {
         shape
     } else {
         modal(spec, actor, adapter, &seen)
     };
+    // D154: a list field's stored media of this record and field; a kept `{id}` must be one.
+    for spec_field in &spec.fields {
+        let Some(stored) = spec_field.rest.get("stored") else {
+            continue;
+        };
+        let table = stored["table"].as_str().expect("stored table");
+        let foreign_key = stored["foreignKey"].as_str().expect("stored foreignKey");
+        let rows = match adapter {
+            Adapter::KeptAnyMedia => db::table(table),
+            Adapter::KeptAnyField => db::table(table).filter(col(foreign_key).eq(id)),
+            _ => db::table(table)
+                .filter(col(foreign_key).eq(id) & col("field").eq(spec_field.name.as_str())),
+        };
+        let rows = rows.into_query().select().await?;
+        let mut existing = Vec::new();
+        for row in rows {
+            let media = row.try_get::<i64>("id")?;
+            existing.push(xitekit_core::Media::new(media, format!("/media/{media}")));
+        }
+        if let Some(field) = built
+            .fields
+            .iter_mut()
+            .find(|field| field.name == spec_field.name)
+        {
+            field.existing = Some(existing);
+        }
+    }
     // Every field the save writes is checked, sent or not: a required field left out is still
     // required. Fields it does not write feed no rule of their own (no oracle).
     let values = save.values_for_rules(&built, stored);
@@ -720,11 +776,11 @@ pub(super) async fn save(
     for (name, value) in columns {
         set = set.set(name.as_str(), value);
     }
-    // Still in scope and still at the lock compared above when it is written.
     // Still in scope and still at the lock compared above when it is written; only then are
     // the tokens taken, once, in the same transaction: a conflict or a token another save took
-    // first rolls the write back and consumes nothing. The case keeps no media table; an
-    // application moves each `PendingUpload::path` to its media storage here.
+    // first rolls the write back and consumes nothing. The case's media rows stay as seeded
+    // (its effects pin them); an application moves each `PendingUpload::path` to its media
+    // storage and detaches the unlisted stored media here.
     let table = case.resource.table.as_str();
     let key_column = case.resource.key.as_str();
     let conditions = &records.conditions;
@@ -1007,6 +1063,30 @@ async fn an_upload_ability_check_before_the_field_fails_the_case() {
 #[should_panic(expected = "admin: save-reused: status")]
 async fn a_save_that_never_consumes_its_token_fails_the_case() {
     run_resource_case(&Adapter::SkipsConsume, case("upload-token")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "admin: upload-g4: status 201, expected 422")]
+async fn uploads_without_the_field_cap_fail_the_case_d154() {
+    run_resource_case(&Adapter::UploadsUncapped, case("upload-token")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "admin: save-gallery-foreign-id: status 200, expected 422")]
+async fn kept_media_of_another_record_fail_the_case_d154() {
+    run_resource_case(&Adapter::KeptAnyMedia, case("upload-token")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "admin: upload-too-large: status 201, expected 422")]
+async fn uploads_without_the_size_cap_fail_the_case_d154() {
+    run_resource_case(&Adapter::UploadsUnsized, case("upload-token")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "admin: save-gallery-foreign-field: status 200, expected 422")]
+async fn kept_media_of_another_field_fail_the_case_d154() {
+    run_resource_case(&Adapter::KeptAnyField, case("upload-token")).await;
 }
 
 #[laravel::test]

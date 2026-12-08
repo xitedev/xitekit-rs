@@ -10,6 +10,23 @@
           "id": 7,
           "updated_at": "2026-12-04T12:00:00Z"
         }
+      ],
+      "media": [
+        {
+          "field": "gallery",
+          "id": 11,
+          "model_id": 1
+        },
+        {
+          "field": "gallery",
+          "id": 12,
+          "model_id": 2
+        },
+        {
+          "field": "photo",
+          "id": 13,
+          "model_id": 1
+        }
       ]
     }
   },
@@ -86,6 +103,159 @@
       "id": "peer-save-own",
       "schema": "form.schema.json#/$defs/saveResponse",
       "status": 200
+    },
+    {
+      "id": "upload-too-large",
+      "status": 403
+    },
+    {
+      "id": "upload-at-limit",
+      "status": 403
+    },
+    {
+      "id": "save-limit",
+      "status": 403
+    },
+    {
+      "id": "upload-hidden",
+      "status": 404
+    },
+    {
+      "id": "upload-probe",
+      "status": 403
+    },
+    {
+      "id": "save-hidden",
+      "status": 403
+    },
+    {
+      "id": "save-probe",
+      "status": 403
+    },
+    {
+      "body": {
+        "mime": "image/png",
+        "name": "peer-contract.png",
+        "size": 70,
+        "token": "xxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "capture": {
+        "peerContract": "/token"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "peer-upload-contract",
+      "ignore": [
+        "/token"
+      ],
+      "schema": "upload.schema.json",
+      "status": 201
+    },
+    {
+      "body": {
+        "model": {
+          "key": 7,
+          "label": "Eta Pack",
+          "updatedAt": "2026-12-04T12:00:00Z"
+        },
+        "status": "updated"
+      },
+      "id": "peer-save-contract",
+      "schema": "form.schema.json#/$defs/saveResponse",
+      "status": 200
+    },
+    {
+      "id": "upload-twin",
+      "status": 403
+    },
+    {
+      "id": "save-twin-token",
+      "status": 403
+    },
+    {
+      "id": "upload-field",
+      "status": 403
+    },
+    {
+      "id": "upload-g1",
+      "status": 403
+    },
+    {
+      "id": "upload-g2",
+      "status": 403
+    },
+    {
+      "id": "upload-g3",
+      "status": 403
+    },
+    {
+      "id": "upload-g4",
+      "status": 403
+    },
+    {
+      "id": "save-gallery-null",
+      "status": 403
+    },
+    {
+      "id": "save-gallery-repeated",
+      "status": 403
+    },
+    {
+      "id": "save-gallery-too-many",
+      "status": 403
+    },
+    {
+      "id": "save-gallery-item",
+      "status": 403
+    },
+    {
+      "id": "save-gallery-foreign-id",
+      "status": 403
+    },
+    {
+      "id": "save-gallery-foreign-field",
+      "status": 403
+    },
+    {
+      "id": "save-gallery-unknown-id",
+      "status": 403
+    },
+    {
+      "id": "save-gallery-forged",
+      "status": 403
+    },
+    {
+      "id": "save-gallery-field",
+      "status": 403
+    },
+    {
+      "id": "save-gallery-reused",
+      "status": 403
+    },
+    {
+      "id": "upload-g4-held",
+      "status": 403
+    },
+    {
+      "id": "save-gallery",
+      "status": 403
+    },
+    {
+      "id": "upload-g5",
+      "status": 403
+    },
+    {
+      "id": "upload-g6",
+      "status": 403
+    },
+    {
+      "id": "upload-g7",
+      "status": 403
+    },
+    {
+      "id": "save-gallery-after",
+      "status": 403
     },
     {
       "id": "save-new-session",

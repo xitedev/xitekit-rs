@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.15/schema/case-input.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.16/schema/case-input.schema.json",
   "title": "CaseInput",
   "description": "Language-neutral DSL `input.json` of a conformance case (§7): the resource, its row scope, and the table, form, dashboard, sign-in flow, notifications inbox and/or palette search as a backend would declare them, including server-only rules (abilities, masks, per-row policies) that never reach the client. Abilities are plain strings matched against `actor.json` abilities.",
   "type": "object",
@@ -906,6 +906,47 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 100
+        },
+        "maxSize": {
+          "description": "D154: the `file` field's `maxSize` in bytes (D69 item 3). The upload oracle refuses a synthetic part of an accepted type larger than it with a `422` under the field, whatever its `mime` or file name, and accepts one of exactly `maxSize` bytes; a refused upload has one cause.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 104857600
+        },
+        "multiple": {
+          "description": "D154: a `file` field with `multiple: true` (D69 item 6): its value is a list of `{id}` and `{token}` items, refused per item under `<name>.<index>` and per list under `<name>`.",
+          "type": "boolean"
+        },
+        "maxFiles": {
+          "description": "D154: with `multiple`, the most items of a value, kept and new together (D69 item 6).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "maxPending": {
+          "description": "D154: the cap on uploads not yet attached by a save, per actor, login session, form and field (D69 item 3). The test adapter configures it; beyond it an upload is refused with `429` or a `422` under the field, and a save that attaches tokens frees their places.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "stored": {
+          "description": "D154: where the field's stored media live in the seed: rows of `table` with an `id`, the owning record key in `foreignKey` and a `field` column naming the field. A kept `{id}` item is valid only for such a row of the saved record and field; the adapter seeds the rows as media records without file bytes.",
+          "type": "object",
+          "required": [
+            "table",
+            "foreignKey"
+          ],
+          "properties": {
+            "table": {
+              "type": "string",
+              "pattern": "^[a-z_]+$"
+            },
+            "foreignKey": {
+              "type": "string",
+              "pattern": "^[a-z_]+$"
+            }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false
@@ -952,6 +993,10 @@
         },
         "throttle": {
           "$ref": "#/$defs/throttle"
+        },
+        "twin": {
+          "description": "D154: the endpoint of another form with the same fields and abilities. An upload there is issued for that form, and the case presents its token to this form's save, which refuses it like any unusable token (D69 item 5, D128).",
+          "$ref": "common.schema.json#/$defs/endpoint"
         }
       },
       "additionalProperties": false,

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.15/schema/table-data.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.16/schema/table-data.schema.json",
   "title": "TableData",
   "description": "Table data props `table.rows` and `table.meta` (§2.1), reloaded with Inertia partial reloads. Cells are structured JSON; there is no raw HTML anywhere (§8.2).",
   "type": "object",

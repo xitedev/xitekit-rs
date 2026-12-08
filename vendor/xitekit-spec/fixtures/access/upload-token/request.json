@@ -194,6 +194,573 @@
       "url": "/_xk/form/items.edit/7"
     },
     {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "upload-too-large",
+      "method": "POST",
+      "multipart": {
+        "parts": [
+          {
+            "filename": "large.png",
+            "kind": "png",
+            "mime": "image/png",
+            "name": "file",
+            "size": 2048
+          }
+        ]
+      },
+      "url": "/_xk/form/items.edit/upload/photo"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "upload-at-limit",
+      "method": "POST",
+      "multipart": {
+        "parts": [
+          {
+            "filename": "limit.png",
+            "kind": "png",
+            "mime": "image/png",
+            "name": "file",
+            "size": 1024
+          }
+        ]
+      },
+      "url": "/_xk/form/items.edit/upload/photo"
+    },
+    {
+      "body": {
+        "updatedAt": "2026-12-04T12:00:00Z",
+        "values": {
+          "photo": {
+            "token": "{{limit}}"
+          }
+        }
+      },
+      "id": "save-limit",
+      "method": "PUT",
+      "url": "/_xk/form/items.edit/1"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "upload-hidden",
+      "method": "POST",
+      "multipart": {
+        "parts": [
+          {
+            "filename": "contract.png",
+            "kind": "png",
+            "mime": "image/png",
+            "name": "file"
+          }
+        ]
+      },
+      "url": "/_xk/form/items.edit/upload/contract"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "upload-probe",
+      "method": "POST",
+      "multipart": {
+        "parts": [
+          {
+            "filename": "probe.png",
+            "kind": "png",
+            "mime": "image/png",
+            "name": "file"
+          }
+        ]
+      },
+      "url": "/_xk/form/items.edit/upload/photo"
+    },
+    {
+      "body": {
+        "updatedAt": "2026-12-04T12:00:00Z",
+        "values": {
+          "contract": {
+            "token": "{{probe}}"
+          }
+        }
+      },
+      "id": "save-hidden",
+      "method": "PUT",
+      "url": "/_xk/form/items.edit/1"
+    },
+    {
+      "body": {
+        "updatedAt": "2026-12-04T12:00:00Z",
+        "values": {
+          "photo": {
+            "token": "{{probe}}"
+          }
+        }
+      },
+      "id": "save-probe",
+      "method": "PUT",
+      "url": "/_xk/form/items.edit/1"
+    },
+    {
+      "as": "peer",
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "peer-upload-contract",
+      "method": "POST",
+      "multipart": {
+        "parts": [
+          {
+            "filename": "peer-contract.png",
+            "kind": "png",
+            "mime": "image/png",
+            "name": "file"
+          }
+        ]
+      },
+      "url": "/_xk/form/items.edit/upload/contract"
+    },
+    {
+      "as": "peer",
+      "body": {
+        "updatedAt": "2026-12-04T12:00:00Z",
+        "values": {
+          "contract": {
+            "token": "{{peerContract}}"
+          }
+        }
+      },
+      "id": "peer-save-contract",
+      "method": "PUT",
+      "url": "/_xk/form/items.edit/7"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "upload-twin",
+      "method": "POST",
+      "multipart": {
+        "parts": [
+          {
+            "filename": "twin.png",
+            "kind": "png",
+            "mime": "image/png",
+            "name": "file"
+          }
+        ]
+      },
+      "url": "/_xk/form/items.create/upload/photo"
+    },
+    {
+      "body": {
+        "updatedAt": "2026-12-04T12:00:00Z",
+        "values": {
+          "photo": {
+            "token": "{{twinToken}}"
+          }
+        }
+      },
+      "id": "save-twin-token",
+      "method": "PUT",
+      "url": "/_xk/form/items.edit/1"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "upload-field",
+      "method": "POST",
+      "multipart": {
+        "parts": [
+          {
+            "filename": "field.png",
+            "kind": "png",
+            "mime": "image/png",
+            "name": "file"
+          }
+        ]
+      },
+      "url": "/_xk/form/items.edit/upload/photo"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "upload-g1",
+      "method": "POST",
+      "multipart": {
+        "parts": [
+          {
+            "filename": "g1.png",
+            "kind": "png",
+            "mime": "image/png",
+            "name": "file"
+          }
+        ]
+      },
+      "url": "/_xk/form/items.edit/upload/gallery"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "upload-g2",
+      "method": "POST",
+      "multipart": {
+        "parts": [
+          {
+            "filename": "g2.png",
+            "kind": "png",
+            "mime": "image/png",
+            "name": "file"
+          }
+        ]
+      },
+      "url": "/_xk/form/items.edit/upload/gallery"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "upload-g3",
+      "method": "POST",
+      "multipart": {
+        "parts": [
+          {
+            "filename": "g3.png",
+            "kind": "png",
+            "mime": "image/png",
+            "name": "file"
+          }
+        ]
+      },
+      "url": "/_xk/form/items.edit/upload/gallery"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "upload-g4",
+      "method": "POST",
+      "multipart": {
+        "parts": [
+          {
+            "filename": "g4.png",
+            "kind": "png",
+            "mime": "image/png",
+            "name": "file"
+          }
+        ]
+      },
+      "url": "/_xk/form/items.edit/upload/gallery"
+    },
+    {
+      "body": {
+        "updatedAt": "2026-12-04T12:00:00Z",
+        "values": {
+          "gallery": null
+        }
+      },
+      "id": "save-gallery-null",
+      "method": "PUT",
+      "url": "/_xk/form/items.edit/1"
+    },
+    {
+      "body": {
+        "updatedAt": "2026-12-04T12:00:00Z",
+        "values": {
+          "gallery": [
+            {
+              "token": "{{g1}}"
+            },
+            {
+              "token": "{{g1}}"
+            }
+          ]
+        }
+      },
+      "id": "save-gallery-repeated",
+      "method": "PUT",
+      "url": "/_xk/form/items.edit/1"
+    },
+    {
+      "body": {
+        "updatedAt": "2026-12-04T12:00:00Z",
+        "values": {
+          "gallery": [
+            {
+              "id": 11
+            },
+            {
+              "token": "{{g1}}"
+            },
+            {
+              "token": "{{g2}}"
+            },
+            {
+              "token": "{{g3}}"
+            }
+          ]
+        }
+      },
+      "id": "save-gallery-too-many",
+      "method": "PUT",
+      "url": "/_xk/form/items.edit/1"
+    },
+    {
+      "body": {
+        "updatedAt": "2026-12-04T12:00:00Z",
+        "values": {
+          "gallery": [
+            {
+              "token": "{{g1}}"
+            },
+            "loose"
+          ]
+        }
+      },
+      "id": "save-gallery-item",
+      "method": "PUT",
+      "url": "/_xk/form/items.edit/1"
+    },
+    {
+      "body": {
+        "updatedAt": "2026-12-04T12:00:00Z",
+        "values": {
+          "gallery": [
+            {
+              "id": 12
+            },
+            {
+              "token": "{{g1}}"
+            }
+          ]
+        }
+      },
+      "id": "save-gallery-foreign-id",
+      "method": "PUT",
+      "url": "/_xk/form/items.edit/1"
+    },
+    {
+      "body": {
+        "updatedAt": "2026-12-04T12:00:00Z",
+        "values": {
+          "gallery": [
+            {
+              "id": 13
+            },
+            {
+              "token": "{{g1}}"
+            }
+          ]
+        }
+      },
+      "id": "save-gallery-foreign-field",
+      "method": "PUT",
+      "url": "/_xk/form/items.edit/1"
+    },
+    {
+      "body": {
+        "updatedAt": "2026-12-04T12:00:00Z",
+        "values": {
+          "gallery": [
+            {
+              "id": 999
+            },
+            {
+              "token": "{{g1}}"
+            }
+          ]
+        }
+      },
+      "id": "save-gallery-unknown-id",
+      "method": "PUT",
+      "url": "/_xk/form/items.edit/1"
+    },
+    {
+      "body": {
+        "updatedAt": "2026-12-04T12:00:00Z",
+        "values": {
+          "gallery": [
+            {
+              "token": "{{g1}}"
+            },
+            {
+              "token": "forged-token-BBBBBBBBBBBBBBBBBBBBBB"
+            }
+          ]
+        }
+      },
+      "id": "save-gallery-forged",
+      "method": "PUT",
+      "url": "/_xk/form/items.edit/1"
+    },
+    {
+      "body": {
+        "updatedAt": "2026-12-04T12:00:00Z",
+        "values": {
+          "gallery": [
+            {
+              "token": "{{fieldToken}}"
+            }
+          ]
+        }
+      },
+      "id": "save-gallery-field",
+      "method": "PUT",
+      "url": "/_xk/form/items.edit/1"
+    },
+    {
+      "body": {
+        "updatedAt": "2026-12-04T12:00:00Z",
+        "values": {
+          "gallery": [
+            {
+              "token": "{{probe}}"
+            }
+          ]
+        }
+      },
+      "id": "save-gallery-reused",
+      "method": "PUT",
+      "url": "/_xk/form/items.edit/1"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "upload-g4-held",
+      "method": "POST",
+      "multipart": {
+        "parts": [
+          {
+            "filename": "g4.png",
+            "kind": "png",
+            "mime": "image/png",
+            "name": "file"
+          }
+        ]
+      },
+      "url": "/_xk/form/items.edit/upload/gallery"
+    },
+    {
+      "body": {
+        "updatedAt": "2026-12-04T12:00:00Z",
+        "values": {
+          "gallery": [
+            {
+              "id": 11
+            },
+            {
+              "token": "{{g1}}"
+            },
+            {
+              "token": "{{g2}}"
+            }
+          ]
+        }
+      },
+      "id": "save-gallery",
+      "method": "PUT",
+      "url": "/_xk/form/items.edit/1"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "upload-g5",
+      "method": "POST",
+      "multipart": {
+        "parts": [
+          {
+            "filename": "g5.png",
+            "kind": "png",
+            "mime": "image/png",
+            "name": "file"
+          }
+        ]
+      },
+      "url": "/_xk/form/items.edit/upload/gallery"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "upload-g6",
+      "method": "POST",
+      "multipart": {
+        "parts": [
+          {
+            "filename": "g6.png",
+            "kind": "png",
+            "mime": "image/png",
+            "name": "file"
+          }
+        ]
+      },
+      "url": "/_xk/form/items.edit/upload/gallery"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "upload-g7",
+      "method": "POST",
+      "multipart": {
+        "parts": [
+          {
+            "filename": "g7.png",
+            "kind": "png",
+            "mime": "image/png",
+            "name": "file"
+          }
+        ]
+      },
+      "url": "/_xk/form/items.edit/upload/gallery"
+    },
+    {
+      "body": {
+        "updatedAt": "2026-12-04T12:00:00Z",
+        "values": {
+          "gallery": [
+            {
+              "id": 11
+            },
+            {
+              "token": "{{g5}}"
+            },
+            {
+              "token": "{{g6}}"
+            }
+          ]
+        }
+      },
+      "id": "save-gallery-after",
+      "method": "PUT",
+      "url": "/_xk/form/items.edit/1"
+    },
+    {
       "body": {
         "updatedAt": "2026-12-04T12:00:00Z",
         "values": {
@@ -209,8 +776,18 @@
     }
   ],
   "vars": {
+    "fieldToken": "never-issued-token-00000000",
+    "g1": "never-issued-token-00000000",
+    "g2": "never-issued-token-00000000",
+    "g3": "never-issued-token-00000000",
+    "g5": "never-issued-token-00000000",
+    "g6": "never-issued-token-00000000",
+    "limit": "never-issued-token-00000000",
+    "peerContract": "never-issued-token-00000000",
     "peerToken": "never-issued-token-00000000",
+    "probe": "never-issued-token-00000000",
     "second": "never-issued-token-00000000",
-    "token": "never-issued-token-00000000"
+    "token": "never-issued-token-00000000",
+    "twinToken": "never-issued-token-00000000"
   }
 }

@@ -194,6 +194,9 @@ Conformance (D111, SEC-1): `access/phone-enumeration` runs through `run_auth_cas
 - Compute chart figures in the actor's scope (like `meta.total`) and leave out a chart whose
   figures derive from values the actor sees masked or not at all.
 - Check custom page props.
+- Cap pending uploads per field with `Uploads::max_pending` where the default is too high,
+  declare `maxSize` and `maxFiles`, and list on a save only the record's own stored media of
+  that field as `existing`, so a kept `{id}` of another record or field is refused (D154).
 - Re-check ability and scope on every lazy widget load, signed media request (after the
   signature), child-form call (parent form abilities and parent record) and engine search,
   and cache no authorization decision across requests (D153): the access cases change the

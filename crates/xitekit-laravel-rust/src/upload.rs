@@ -16,9 +16,12 @@
 //! `Location`, toast or message.
 //!
 //! Use a server-side session driver (`database`, `redis`): the pending list does not fit a
-//! cookie, and a replayed cookie would bring an ended login session back. The cap of
-//! [`MAX_PENDING_UPLOADS`] is read and written with the session, without a lock, so parallel
-//! uploads can pass it by a few: it bounds abandoned uploads, it is not a quota.
+//! cookie, and a replayed cookie would bring an ended login session back. The pending cap
+//! ([`Uploads::max_pending`], [`MAX_PENDING_UPLOADS`] by default) is read and written with the
+//! session, without a lock, so parallel uploads can pass it by a few: it bounds abandoned
+//! uploads, it is not a quota. A place whose upload is gone from the cache (taken by a save
+//! whose session write a parallel upload overwrote) is dropped before counting, so a race
+//! never locks the field out.
 //!
 //! **Single use.** [`Uploads::consume`] removes each upload from the cache; the removal that
 //! finds it is the one that owns it (`cache::forget` says whether it removed a live value, in
@@ -54,8 +57,9 @@ use xitekit_core::{Form, Key, SentFile, SentFiles, SentItem, UploadResponse, Val
 /// How long an upload resolves after it is received, in seconds.
 pub const UPLOAD_TTL: i64 = 12 * 60 * 60;
 
-/// Pending (not yet saved) uploads kept per login session, form and field; one more is refused
-/// with [`UPLOAD_PENDING_MESSAGE`] (D69 item 3).
+/// The default and the most pending (not yet saved) uploads kept per login session, form and
+/// field ([`Uploads::max_pending`]); one more is refused with [`UPLOAD_PENDING_MESSAGE`] (D69
+/// item 3).
 pub const MAX_PENDING_UPLOADS: usize = 20;
 
 /// The directory of temporary uploads on the upload disk.
@@ -76,7 +80,7 @@ pub const UPLOAD_TYPE_MESSAGE: &str = "This type of file is not accepted.";
 /// The message of a file over `maxSize`.
 pub const UPLOAD_SIZE_MESSAGE: &str = "The file is too large.";
 
-/// The message of an upload beyond [`MAX_PENDING_UPLOADS`].
+/// The message of an upload beyond the pending cap ([`Uploads::max_pending`]).
 pub const UPLOAD_PENDING_MESSAGE: &str = "Too many files are waiting. Save the form first.";
 
 pub(crate) const SESSION_KEY: &str = "_xk_uploads";
@@ -96,6 +100,7 @@ pub struct Uploads {
     actor: String,
     disk: Option<String>,
     guests: bool,
+    max_pending: usize,
 }
 
 impl Uploads {
@@ -106,7 +111,19 @@ impl Uploads {
             actor: actor.into(),
             disk: None,
             guests: false,
+            max_pending: MAX_PENDING_UPLOADS,
         }
+    }
+
+    /// Pending uploads kept per login session, form and field (D69 item 3, D154 item 2):
+    /// `most`, at most [`MAX_PENDING_UPLOADS`] (the default). Only accepted uploads take a
+    /// place; a save that attaches tokens ([`consume`](Self::consume)) frees theirs, a refused
+    /// save none; one more is refused with a `422` under the field.
+    #[must_use]
+    /// `most` is clamped to `1..=MAX_PENDING_UPLOADS`.
+    pub fn max_pending(mut self, most: usize) -> Self {
+        self.max_pending = most.clamp(1, MAX_PENDING_UPLOADS);
+        self
     }
 
     /// Keep temporary uploads on the configured disk `disk`.
@@ -133,8 +150,9 @@ impl Uploads {
     ///   all after the `404`, and before the body is read or anything stored;
     /// - `422` under `name` when the body is not one part `file` holding one file, the type
     ///   detected from the content (or, for an `.ext` entry, the end of the client's name)
-    ///   matches no entry of `accept`, the file is over `maxSize`, or the actor already has
-    ///   [`MAX_PENDING_UPLOADS`] pending uploads for the field;
+    ///   matches no entry of `accept`, the file is over `maxSize` (exactly `maxSize` passes),
+    ///   or the actor already has [`max_pending`](Self::max_pending) pending uploads for the
+    ///   field in this login session and form (a refused upload takes no place);
     /// - otherwise `201` with [`UploadResponse`] and `Cache-Control: no-store` exactly: the
     ///   token, the cleaned base name, the detected type, the size.
     ///
@@ -195,12 +213,26 @@ impl Uploads {
         let now = now();
         let scope = scope(&form.id, name);
         login.pending.retain(|pending| pending.expires > now);
+        // A place whose upload a save already took (its session write lost to this one's)
+        // is free.
+        let mut live = Vec::with_capacity(login.pending.len());
+        for pending in std::mem::take(&mut login.pending) {
+            let taken = pending.scope == scope
+                && matches!(
+                    laravel::cache::get::<Stored>(&cache_key(&pending.id)).await,
+                    Ok(None)
+                );
+            if !taken {
+                live.push(pending);
+            }
+        }
+        login.pending = live;
         if login
             .pending
             .iter()
             .filter(|pending| pending.scope == scope)
             .count()
-            >= MAX_PENDING_UPLOADS
+            >= self.max_pending
         {
             session.put(SESSION_KEY, &login);
             return Err(refuse(UPLOAD_PENDING_MESSAGE));

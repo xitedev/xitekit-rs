@@ -18,6 +18,23 @@
           "id": 7,
           "updated_at": "2026-12-04T12:00:00Z"
         }
+      ],
+      "media": [
+        {
+          "field": "gallery",
+          "id": 11,
+          "model_id": 1
+        },
+        {
+          "field": "gallery",
+          "id": 12,
+          "model_id": 2
+        },
+        {
+          "field": "photo",
+          "id": 13,
+          "model_id": 1
+        }
       ]
     }
   },
@@ -176,6 +193,501 @@
         "status": "updated"
       },
       "id": "peer-save-own",
+      "schema": "form.schema.json#/$defs/saveResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "errors": {
+          "photo": [
+            "The file is too large."
+          ]
+        }
+      },
+      "id": "upload-too-large",
+      "ignore": [
+        "/errors/photo/0"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "mime": "image/png",
+        "name": "limit.png",
+        "size": 1024,
+        "token": "xxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "capture": {
+        "limit": "/token"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "upload-at-limit",
+      "ignore": [
+        "/token"
+      ],
+      "schema": "upload.schema.json",
+      "status": 201
+    },
+    {
+      "body": {
+        "model": {
+          "key": 1,
+          "label": "Alpha Widget",
+          "updatedAt": "2026-12-04T12:00:00Z"
+        },
+        "status": "updated"
+      },
+      "id": "save-limit",
+      "schema": "form.schema.json#/$defs/saveResponse",
+      "status": 200
+    },
+    {
+      "id": "upload-hidden",
+      "status": 404
+    },
+    {
+      "body": {
+        "mime": "image/png",
+        "name": "probe.png",
+        "size": 70,
+        "token": "xxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "capture": {
+        "probe": "/token"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "upload-probe",
+      "ignore": [
+        "/token"
+      ],
+      "schema": "upload.schema.json",
+      "status": 201
+    },
+    {
+      "body": {
+        "model": {
+          "key": 1,
+          "label": "Alpha Widget",
+          "updatedAt": "2026-12-04T12:00:00Z"
+        },
+        "status": "updated"
+      },
+      "id": "save-hidden",
+      "schema": "form.schema.json#/$defs/saveResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "model": {
+          "key": 1,
+          "label": "Alpha Widget",
+          "updatedAt": "2026-12-04T12:00:00Z"
+        },
+        "status": "updated"
+      },
+      "id": "save-probe",
+      "schema": "form.schema.json#/$defs/saveResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "mime": "image/png",
+        "name": "peer-contract.png",
+        "size": 70,
+        "token": "xxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "capture": {
+        "peerContract": "/token"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "peer-upload-contract",
+      "ignore": [
+        "/token"
+      ],
+      "schema": "upload.schema.json",
+      "status": 201
+    },
+    {
+      "body": {
+        "model": {
+          "key": 7,
+          "label": "Eta Pack",
+          "updatedAt": "2026-12-04T12:00:00Z"
+        },
+        "status": "updated"
+      },
+      "id": "peer-save-contract",
+      "schema": "form.schema.json#/$defs/saveResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "mime": "image/png",
+        "name": "twin.png",
+        "size": 70,
+        "token": "xxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "capture": {
+        "twinToken": "/token"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "upload-twin",
+      "ignore": [
+        "/token"
+      ],
+      "schema": "upload.schema.json",
+      "status": 201
+    },
+    {
+      "body": {
+        "errors": {
+          "photo": [
+            "The uploaded file is no longer available. Upload it again."
+          ]
+        }
+      },
+      "id": "save-twin-token",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "mime": "image/png",
+        "name": "field.png",
+        "size": 70,
+        "token": "xxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "capture": {
+        "fieldToken": "/token"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "upload-field",
+      "ignore": [
+        "/token"
+      ],
+      "schema": "upload.schema.json",
+      "status": 201
+    },
+    {
+      "body": {
+        "mime": "image/png",
+        "name": "g1.png",
+        "size": 70,
+        "token": "xxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "capture": {
+        "g1": "/token"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "upload-g1",
+      "ignore": [
+        "/token"
+      ],
+      "schema": "upload.schema.json",
+      "status": 201
+    },
+    {
+      "body": {
+        "mime": "image/png",
+        "name": "g2.png",
+        "size": 70,
+        "token": "xxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "capture": {
+        "g2": "/token"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "upload-g2",
+      "ignore": [
+        "/token"
+      ],
+      "schema": "upload.schema.json",
+      "status": 201
+    },
+    {
+      "body": {
+        "mime": "image/png",
+        "name": "g3.png",
+        "size": 70,
+        "token": "xxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "capture": {
+        "g3": "/token"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "upload-g3",
+      "ignore": [
+        "/token"
+      ],
+      "schema": "upload.schema.json",
+      "status": 201
+    },
+    {
+      "body": {
+        "errors": {
+          "gallery": [
+            "Too many files wait for a save."
+          ]
+        }
+      },
+      "id": "upload-g4",
+      "ignore": [
+        "/errors/gallery/0"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "gallery": [
+            "The value is not accepted."
+          ]
+        }
+      },
+      "id": "save-gallery-null",
+      "ignore": [
+        "/errors/gallery/0"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "gallery": [
+            "The value is not accepted."
+          ]
+        }
+      },
+      "id": "save-gallery-repeated",
+      "ignore": [
+        "/errors/gallery/0"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "gallery": [
+            "The value is not accepted."
+          ]
+        }
+      },
+      "id": "save-gallery-too-many",
+      "ignore": [
+        "/errors/gallery/0"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "gallery.1": [
+            "The value is not accepted."
+          ]
+        }
+      },
+      "id": "save-gallery-item",
+      "ignore": [
+        "/errors/gallery.1/0"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "gallery.0": [
+            "The value is not accepted."
+          ]
+        }
+      },
+      "id": "save-gallery-foreign-id",
+      "ignore": [
+        "/errors/gallery.0/0"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "gallery.0": [
+            "The value is not accepted."
+          ]
+        }
+      },
+      "id": "save-gallery-foreign-field",
+      "ignore": [
+        "/errors/gallery.0/0"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "gallery.0": [
+            "The value is not accepted."
+          ]
+        }
+      },
+      "id": "save-gallery-unknown-id",
+      "ignore": [
+        "/errors/gallery.0/0"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "gallery.1": [
+            "The uploaded file is no longer available. Upload it again."
+          ]
+        }
+      },
+      "id": "save-gallery-forged",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "gallery.0": [
+            "The uploaded file is no longer available. Upload it again."
+          ]
+        }
+      },
+      "id": "save-gallery-field",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "gallery.0": [
+            "The uploaded file is no longer available. Upload it again."
+          ]
+        }
+      },
+      "id": "save-gallery-reused",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "gallery": [
+            "Too many files wait for a save."
+          ]
+        }
+      },
+      "id": "upload-g4-held",
+      "ignore": [
+        "/errors/gallery/0"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "model": {
+          "key": 1,
+          "label": "Alpha Widget",
+          "updatedAt": "2026-12-04T12:00:00Z"
+        },
+        "status": "updated"
+      },
+      "id": "save-gallery",
+      "schema": "form.schema.json#/$defs/saveResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "mime": "image/png",
+        "name": "g5.png",
+        "size": 70,
+        "token": "xxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "capture": {
+        "g5": "/token"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "upload-g5",
+      "ignore": [
+        "/token"
+      ],
+      "schema": "upload.schema.json",
+      "status": 201
+    },
+    {
+      "body": {
+        "mime": "image/png",
+        "name": "g6.png",
+        "size": 70,
+        "token": "xxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "capture": {
+        "g6": "/token"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "upload-g6",
+      "ignore": [
+        "/token"
+      ],
+      "schema": "upload.schema.json",
+      "status": 201
+    },
+    {
+      "body": {
+        "errors": {
+          "gallery": [
+            "Too many files wait for a save."
+          ]
+        }
+      },
+      "id": "upload-g7",
+      "ignore": [
+        "/errors/gallery/0"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "model": {
+          "key": 1,
+          "label": "Alpha Widget",
+          "updatedAt": "2026-12-04T12:00:00Z"
+        },
+        "status": "updated"
+      },
+      "id": "save-gallery-after",
       "schema": "form.schema.json#/$defs/saveResponse",
       "status": 200
     },
