@@ -114,7 +114,8 @@ pub(super) async fn load(
     case: &ResourceCase,
     request: &Request,
 ) -> laravel::Result<Response> {
-    let actor = actor(request, case)?;
+    let access = actor(adapter, request, case).await?;
+    let actor = &*access;
     let spec = case.form.as_ref().expect("a form case");
     // This form is nobody's child: a handle sent to any of its calls never resolves (D73
     // item 7, D131).
@@ -309,7 +310,8 @@ pub(super) async fn upload(
     request: Request,
     name: &str,
 ) -> laravel::Result<Response> {
-    let actor = actor(&request, case)?;
+    let access = actor(adapter, &request, case).await?;
+    let actor = &*access;
     let spec = case.form.as_ref().expect("a form case");
     let may_save = spec
         .save
@@ -380,7 +382,8 @@ async fn child_check(
     request: &Request,
     child: &Value,
 ) -> laravel::Result<ParentCheck> {
-    let actor = actor(request, case)?;
+    let access = actor(adapter, request, case).await?;
+    let actor = &*access;
     let may_open = child["ability"]
         .as_str()
         .is_some_and(|ability| actor.abilities.iter().any(|held| held == ability));
@@ -395,9 +398,9 @@ async fn child_check(
             .uri()
             .query()
             .is_some_and(xitekit_core::LoadRequest::sent_key),
-        // Re-checked on every call: the parent form, its field that offers this child and may
-        // still be written by the actor, and the parent record in the actor's scope. An
-        // application also re-checks the parent form's own ability here (the case has none).
+        // Re-checked on every call (D73 item 5, D153): the parent form's save ability, its
+        // field that offers this child and that the actor may still see and write, and the
+        // parent record in the actor's scope.
         |parent| {
             let parent = parent.clone();
             async move {
@@ -405,17 +408,26 @@ async fn child_check(
                 let ParentOf::Record(key) = &parent.parent else {
                     return Ok(false);
                 };
-                let offers = spec.fields.iter().any(|field| {
-                    field.name == parent.field
-                        && field
-                            .rest
-                            .get("child")
-                            .is_some_and(|offered| offered["form"] == child["form"])
-                        && field
-                            .update
-                            .as_ref()
-                            .is_none_or(|update| actor.abilities.contains(update))
-                });
+                let may_save = spec
+                    .save
+                    .as_ref()
+                    .is_none_or(|save| actor.abilities.contains(save));
+                let offers = may_save
+                    && spec.fields.iter().any(|field| {
+                        field.name == parent.field
+                            && field
+                                .rest
+                                .get("child")
+                                .is_some_and(|offered| offered["form"] == child["form"])
+                            && field
+                                .update
+                                .as_ref()
+                                .is_none_or(|update| actor.abilities.contains(update))
+                            && field
+                                .see
+                                .as_ref()
+                                .is_none_or(|see| actor.abilities.contains(see))
+                    });
                 if parent.parent_form != spec.id || !offers {
                     return Ok(false);
                 }
@@ -447,7 +459,8 @@ pub(super) async fn child_load(
     else {
         return Err(xitekit_laravel_rust::refuse_parent_load());
     };
-    let actor = actor(&request, case)?;
+    let access = actor(adapter, &request, case).await?;
+    let actor = &*access;
     let label = child["label"].as_str().expect("child label");
     let mut form = child_form(child)
         .can("save", true)
@@ -520,7 +533,8 @@ pub(super) async fn save(
     case: &ResourceCase,
     mut request: Request,
 ) -> laravel::Result<Response> {
-    let actor = actor(&request, case)?;
+    let access = actor(adapter, &request, case).await?;
+    let actor = &*access;
     let spec = case.form.as_ref().expect("a form case");
     // Nobody's child: a handle on this save is refused and nothing is written (D73 item 7).
     if request
@@ -787,8 +801,12 @@ fn page_form(case: &CaseForm) -> Form {
 
 /// `GET {form.url}`: the page form, always with empty password values; `props.errors` come
 /// from the session after a failed submit.
-pub(super) async fn page(case: &ResourceCase, request: &Request) -> laravel::Result<Response> {
-    actor(request, case)?;
+pub(super) async fn page(
+    adapter: Adapter,
+    case: &ResourceCase,
+    request: &Request,
+) -> laravel::Result<Response> {
+    actor(adapter, request, case).await?;
     let spec = case.form.as_ref().expect("a form case");
     Ok(xitekit_laravel_rust::render(Page::form(page_form(spec))).into_response())
 }
@@ -801,7 +819,8 @@ pub(super) async fn submit(
     case: &ResourceCase,
     mut request: Request,
 ) -> laravel::Result<Response> {
-    let actor = actor(&request, case)?;
+    let access = actor(adapter, &request, case).await?;
+    let actor = &*access;
     let spec = case.form.as_ref().expect("a form case");
     // D47: the submit is counted before its input is read, so a failed one counts too.
     let throttle = spec.rest.get("throttle");

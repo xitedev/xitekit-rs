@@ -1,4 +1,22 @@
 {
+  "kept": {
+    "abilities": [
+      "items.view",
+      "items.update",
+      "items.media.view",
+      "items.media.update"
+    ],
+    "attributes": {
+      "team_id": 10
+    },
+    "email": "kept@example.com",
+    "id": 7,
+    "locale": "en",
+    "name": "Kept User",
+    "roles": [
+      "member"
+    ]
+  },
   "manager": {
     "abilities": [
       "items.view",
@@ -13,6 +31,24 @@
     "id": 2,
     "locale": "en",
     "name": "Manager User",
+    "roles": [
+      "manager"
+    ]
+  },
+  "moved": {
+    "abilities": [
+      "items.view",
+      "items.update",
+      "items.media.view",
+      "items.media.update"
+    ],
+    "attributes": {
+      "team_id": 20
+    },
+    "email": "moved@example.com",
+    "id": 5,
+    "locale": "en",
+    "name": "Moved User",
     "roles": [
       "manager"
     ]
@@ -46,6 +82,21 @@
     "id": 3,
     "locale": "en",
     "name": "Readonly User",
+    "roles": [
+      "viewer"
+    ]
+  },
+  "stripped": {
+    "abilities": [
+      "items.view"
+    ],
+    "attributes": {
+      "team_id": 10
+    },
+    "email": "stripped@example.com",
+    "id": 6,
+    "locale": "en",
+    "name": "Stripped User",
     "roles": [
       "viewer"
     ]

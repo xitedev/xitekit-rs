@@ -21,9 +21,20 @@
               "term": ""
             },
             "sort": "-id",
-            "total": 6
+            "total": 7
           },
           "rows": [
+            {
+              "cells": {
+                "id": {
+                  "v": 7
+                },
+                "name": {
+                  "v": "Theta Rig"
+                }
+              },
+              "key": 7
+            },
             {
               "cells": {
                 "id": {
@@ -67,17 +78,6 @@
                 }
               },
               "key": 3
-            },
-            {
-              "cells": {
-                "id": {
-                  "v": 2
-                },
-                "name": {
-                  "v": "Beta Gadget"
-                }
-              },
-              "key": 2
             }
           ]
         },
@@ -151,9 +151,20 @@
               "term": ""
             },
             "sort": "-id",
-            "total": 6
+            "total": 7
           },
           "rows": [
+            {
+              "cells": {
+                "id": {
+                  "v": 7
+                },
+                "name": {
+                  "v": "Theta Rig"
+                }
+              },
+              "key": 7
+            },
             {
               "cells": {
                 "id": {
@@ -197,17 +208,6 @@
                 }
               },
               "key": 3
-            },
-            {
-              "cells": {
-                "id": {
-                  "v": 2
-                },
-                "name": {
-                  "v": "Beta Gadget"
-                }
-              },
-              "key": 2
             }
           ]
         },
@@ -265,7 +265,7 @@
     },
     {
       "body": {
-        "value": 3
+        "value": 4
       },
       "id": "stat",
       "schema": "dashboard.schema.json#/$defs/statWidgetResponse",
@@ -273,7 +273,7 @@
     },
     {
       "body": {
-        "value": 3
+        "value": 4
       },
       "id": "stat-refresh",
       "schema": "dashboard.schema.json#/$defs/statWidgetResponse",
@@ -295,7 +295,7 @@
             "key": "items",
             "label": "Items",
             "values": [
-              3,
+              4,
               1,
               2
             ]
@@ -318,7 +318,7 @@
             "key": "items",
             "label": "Items",
             "values": [
-              3,
+              4,
               1,
               2
             ]
@@ -418,6 +418,49 @@
     {
       "id": "widget-reorder-absent",
       "status": 404
+    },
+    {
+      "body": {
+        "labels": [
+          "draft",
+          "published",
+          "archived"
+        ],
+        "series": [
+          {
+            "key": "items",
+            "label": "Items",
+            "values": [
+              2,
+              0,
+              1
+            ]
+          }
+        ]
+      },
+      "id": "chart-moved",
+      "schema": "dashboard.schema.json#/$defs/chartWidgetResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "value": 2
+      },
+      "id": "stat-moved",
+      "schema": "dashboard.schema.json#/$defs/statWidgetResponse",
+      "status": 200
+    },
+    {
+      "id": "chart-blind",
+      "status": 403
+    },
+    {
+      "body": {
+        "value": 1
+      },
+      "id": "stat-blind",
+      "schema": "dashboard.schema.json#/$defs/statWidgetResponse",
+      "status": 200
     }
   ]
 }

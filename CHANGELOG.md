@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+### A change of the running actor's access in the access cases (XIT-313)
+
+- Spec repinned to `0.8.0-alpha.15` (D153: request step key `becomes`; profiles `moved`,
+  `kept` and a lost-ability one in `access/dashboard-widgets`, `signed-media`,
+  `signed-media-redirect`, `child-handle` and `search-engine-scope`).
+- Testing: new `ResourceCaseBackend::change_access(app, case, actor, profile)` (default
+  panics). `run_resource_case` calls it before a `becomes` step; the running actor keeps its
+  login session, cookies and CSRF token. A `becomes` in an `auth` case, naming a running
+  actor or one `as` steps send as, or with `as`, `restart`, `at`, `jarFrom`, `tamper`,
+  `queryFrom`, `anonymous`, `factor` or `sameAs` breaks the case.
+- Demo: the case application reads the actor's access from a user store on every request
+  (no session copy); `change_access` writes that store only. Runner self-tests change the
+  admin's access to the manager's and the viewer's in one session; controls fail the cases
+  for access kept from sign-in and for a change left unapplied.
+
 ### Engine-backed options in the access case (XIT-312)
 
 - Spec repinned to `0.8.0-alpha.14` (D152: `access/search-engine-scope` gains a form whose

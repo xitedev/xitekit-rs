@@ -18,6 +18,21 @@
       "admin"
     ]
   },
+  "blind": {
+    "abilities": [
+      "items.view"
+    ],
+    "attributes": {
+      "team_id": 10
+    },
+    "email": "blind@example.com",
+    "id": 5,
+    "locale": "en",
+    "name": "Blind User",
+    "roles": [
+      "viewer"
+    ]
+  },
   "manager": {
     "abilities": [
       "items.view",
@@ -31,6 +46,22 @@
     "id": 2,
     "locale": "en",
     "name": "Manager User",
+    "roles": [
+      "manager"
+    ]
+  },
+  "moved": {
+    "abilities": [
+      "items.view",
+      "items.update"
+    ],
+    "attributes": {
+      "team_id": 20
+    },
+    "email": "moved@example.com",
+    "id": 4,
+    "locale": "en",
+    "name": "Moved User",
     "roles": [
       "manager"
     ]

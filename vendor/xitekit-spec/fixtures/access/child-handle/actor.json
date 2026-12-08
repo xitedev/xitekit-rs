@@ -33,6 +33,22 @@
       "creator"
     ]
   },
+  "demoted": {
+    "abilities": [
+      "items.view",
+      "teams.create"
+    ],
+    "attributes": {
+      "team_id": 10
+    },
+    "email": "demoted@example.com",
+    "id": 8,
+    "locale": "en",
+    "name": "Demoted User",
+    "roles": [
+      "creator"
+    ]
+  },
   "editor": {
     "abilities": [
       "items.view",
@@ -49,6 +65,23 @@
       "editor"
     ]
   },
+  "kept": {
+    "abilities": [
+      "items.view",
+      "items.update",
+      "teams.create"
+    ],
+    "attributes": {
+      "team_id": 10
+    },
+    "email": "kept@example.com",
+    "id": 7,
+    "locale": "en",
+    "name": "Kept User",
+    "roles": [
+      "member"
+    ]
+  },
   "manager": {
     "abilities": [
       "items.view",
@@ -62,6 +95,23 @@
     "id": 2,
     "locale": "en",
     "name": "Manager User",
+    "roles": [
+      "manager"
+    ]
+  },
+  "moved": {
+    "abilities": [
+      "items.view",
+      "items.update",
+      "teams.create"
+    ],
+    "attributes": {
+      "team_id": 20
+    },
+    "email": "moved@example.com",
+    "id": 6,
+    "locale": "en",
+    "name": "Moved User",
     "roles": [
       "manager"
     ]

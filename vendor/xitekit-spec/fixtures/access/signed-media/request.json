@@ -138,9 +138,59 @@
       "id": "signed-expired",
       "method": "GET",
       "url": "{{late}}"
+    },
+    {
+      "id": "open-change",
+      "method": "GET",
+      "url": "/_xk/form/items.edit?key=1"
+    },
+    {
+      "headers": {
+        "Accept": "*/*"
+      },
+      "id": "signed-kept",
+      "method": "GET",
+      "url": "{{kept}}"
+    },
+    {
+      "becomes": "kept",
+      "headers": {
+        "Accept": "*/*"
+      },
+      "id": "signed-still",
+      "method": "GET",
+      "url": "{{kept}}"
+    },
+    {
+      "becomes": "moved",
+      "headers": {
+        "Accept": "*/*"
+      },
+      "id": "signed-moved",
+      "method": "GET",
+      "url": "{{kept}}"
+    },
+    {
+      "becomes": "stripped",
+      "headers": {
+        "Accept": "*/*"
+      },
+      "id": "signed-stripped",
+      "method": "GET",
+      "url": "{{kept}}"
+    },
+    {
+      "becomes": "kept",
+      "headers": {
+        "Accept": "*/*"
+      },
+      "id": "signed-restored",
+      "method": "GET",
+      "url": "{{kept}}"
     }
   ],
   "vars": {
+    "kept": "/media/1?expires=0&signature=never-issued",
     "late": "/media/1?expires=0&signature=never-issued",
     "peerPng": "/media/1?expires=0&signature=never-issued",
     "png": "/media/1?expires=0&signature=never-issued",

@@ -1,0 +1,10 @@
+{
+  "steps": [
+    {
+      "becomes": "Blind User",
+      "id": "a",
+      "method": "GET",
+      "url": "/x"
+    }
+  ]
+}

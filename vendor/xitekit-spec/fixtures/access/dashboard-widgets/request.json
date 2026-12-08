@@ -164,6 +164,44 @@
       "id": "widget-reorder-absent",
       "method": "POST",
       "url": "/_xk/table/admin.dashboard.recent-items/reorder"
+    },
+    {
+      "becomes": "moved",
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "chart-moved",
+      "method": "GET",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/items-by-status"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "stat-moved",
+      "method": "GET",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/open-items"
+    },
+    {
+      "becomes": "blind",
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "chart-blind",
+      "method": "GET",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/items-by-status"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "stat-blind",
+      "method": "GET",
+      "url": "/_xk/dashboard/admin.dashboard/widgets/open-items"
     }
   ]
 }

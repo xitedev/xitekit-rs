@@ -194,6 +194,11 @@ Conformance (D111, SEC-1): `access/phone-enumeration` runs through `run_auth_cas
 - Compute chart figures in the actor's scope (like `meta.total`) and leave out a chart whose
   figures derive from values the actor sees masked or not at all.
 - Check custom page props.
+- Re-check ability and scope on every lazy widget load, signed media request (after the
+  signature), child-form call (parent form abilities and parent record) and engine search,
+  and cache no authorization decision across requests (D153): the access cases change the
+  actor's roles or team mid-session and expect the next call to follow. Flush a permission
+  cache from the application's own change events, never from the test adapter.
 - Back an engine-searched picker with `ModelOptions::engine_hits` (D152): ask the engine for
   the label column only, inside the actor's scope attributes, pass every candidate, and let
   the source re-check each against its current row in the scope and label it from the row;

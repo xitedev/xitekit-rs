@@ -146,10 +146,100 @@
       "method": "GET",
       "restart": true,
       "url": "/_xk/form/teams.create"
+    },
+    {
+      "id": "reopen",
+      "method": "GET",
+      "url": "/_xk/form/items.edit?key=1"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{handle2}}"
+      },
+      "id": "child-load-again",
+      "method": "GET",
+      "url": "/_xk/form/teams.create"
+    },
+    {
+      "becomes": "kept",
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{handle2}}"
+      },
+      "id": "child-load-kept",
+      "method": "GET",
+      "url": "/_xk/form/teams.create"
+    },
+    {
+      "becomes": "demoted",
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{handle2}}"
+      },
+      "id": "child-load-demoted",
+      "method": "GET",
+      "url": "/_xk/form/teams.create"
+    },
+    {
+      "body": {
+        "values": {
+          "name": "Team Sixty"
+        }
+      },
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{handle2}}"
+      },
+      "id": "child-save-demoted",
+      "method": "POST",
+      "url": "/_xk/form/teams.create"
+    },
+    {
+      "becomes": "moved",
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{handle2}}"
+      },
+      "id": "child-load-moved",
+      "method": "GET",
+      "url": "/_xk/form/teams.create"
+    },
+    {
+      "body": {
+        "values": {
+          "name": "Team Fifty"
+        }
+      },
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{handle2}}"
+      },
+      "id": "child-save-moved",
+      "method": "POST",
+      "url": "/_xk/form/teams.create"
+    },
+    {
+      "becomes": "kept",
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{handle2}}"
+      },
+      "id": "child-load-restored",
+      "method": "GET",
+      "url": "/_xk/form/teams.create"
     }
   ],
   "vars": {
     "handle": "never-issued-parent-000000000",
+    "handle2": "never-issued-parent-000000000",
     "peerHandle": "never-issued-parent-000000000"
   }
 }
