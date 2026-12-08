@@ -1,0 +1,54 @@
+{
+  "admin": {
+    "abilities": [
+      "orders.update",
+      "orders.code.see",
+      "orders.note.update",
+      "orders.price.see",
+      "orders.price.update"
+    ],
+    "attributes": {
+      "team_id": 10
+    },
+    "email": "admin@example.com",
+    "id": 1,
+    "locale": "en",
+    "name": "Admin User",
+    "roles": [
+      "admin"
+    ]
+  },
+  "editor": {
+    "abilities": [
+      "orders.update",
+      "orders.code.see",
+      "orders.note.update",
+      "orders.price.see"
+    ],
+    "attributes": {
+      "team_id": 10
+    },
+    "email": "editor@example.com",
+    "id": 3,
+    "locale": "en",
+    "name": "Editor User",
+    "roles": [
+      "editor"
+    ]
+  },
+  "manager": {
+    "abilities": [
+      "orders.update"
+    ],
+    "attributes": {
+      "team_id": 10
+    },
+    "email": "manager@example.com",
+    "id": 2,
+    "locale": "en",
+    "name": "Manager User",
+    "roles": [
+      "manager"
+    ]
+  }
+}

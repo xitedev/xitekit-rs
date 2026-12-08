@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.3/schema/case-input.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/0.8.0-alpha.4/schema/case-input.schema.json",
   "title": "CaseInput",
   "description": "Language-neutral DSL `input.json` of a conformance case (§7): the resource, its row scope, and the table, form, dashboard, sign-in flow, notifications inbox and/or palette search as a backend would declare them, including server-only rules (abilities, masks, per-row policies) that never reach the client. Abilities are plain strings matched against `actor.json` abilities.",
   "type": "object",
@@ -791,6 +791,21 @@
             }
           },
           "additionalProperties": false
+        },
+        "fields": {
+          "description": "D121, D122, D142: the children of a `group` or `repeater` field (case-input form fields, with their own `see` and `update`). The test adapter stores a group child in the resource column `<group>_<child>` and a repeater's rows as JSON text in the column named like the repeater; `effects.db` compares a repeater column as a JSON value.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/$defs/formField"
+          }
+        },
+        "max": {
+          "description": "D122: a repeater's row limit (default 100).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
         }
       },
       "additionalProperties": false

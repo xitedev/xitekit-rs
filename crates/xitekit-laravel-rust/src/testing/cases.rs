@@ -2047,7 +2047,7 @@ async fn tables_problems(
     for (table, listed) in tables {
         let (want, columns) = listed_rows(case_id, table, listed);
         let got = rows(table, &columns).await;
-        problems.extend(rows_problems(table, &want, &got));
+        problems.extend(rows_problems(table, &want, &got, &[]));
     }
     problems
 }
@@ -3913,7 +3913,12 @@ async fn effects_problems(
             want.iter()
                 .any(|listed| same_value(&listed["id"], &row["id"]))
         });
-        problems.extend(rows_problems(table, &want, &got));
+        problems.extend(rows_problems(
+            table,
+            &want,
+            &got,
+            &repeater_columns(case, table),
+        ));
     }
     problems
 }
@@ -3930,10 +3935,36 @@ fn same_value(a: &Value, b: &Value) -> bool {
         }
 }
 
+/// D142: the columns of `table` that hold a top-level repeater of the case form as JSON text
+/// (the case DSL stores no repeater inside a group).
+fn repeater_columns<'c>(case: &'c ResourceCase, table: &str) -> Vec<&'c str> {
+    if case.resource.table != table {
+        return Vec::new();
+    }
+    case.form
+        .iter()
+        .flat_map(|form| &form.fields)
+        .filter(|field| field.field_type == "repeater")
+        .map(|field| field.name.as_str())
+        .collect()
+}
+
+/// `a` and `b` as `same_value`, or both JSON text of the same list (D142).
+fn same_json(a: &Value, b: &Value) -> bool {
+    let parse = |value: &Value| {
+        value
+            .as_str()
+            .and_then(|text| serde_json::from_str::<Value>(text).ok())
+            .filter(Value::is_array)
+    };
+    same_value(a, b) || matches!((parse(a), parse(b)), (Some(a), Some(b)) if a == b)
+}
+
 fn rows_problems(
     table: &str,
     want: &[&serde_json::Map<String, Value>],
     got: &[Value],
+    json_columns: &[&str],
 ) -> Vec<String> {
     let same = same_value;
     let mut problems = Vec::new();
@@ -3951,7 +3982,12 @@ fn rows_problems(
             continue;
         };
         for (column, value) in row.iter() {
-            if !same(&actual[column], value) {
+            let equal = if json_columns.contains(&column.as_str()) {
+                same_json(&actual[column], value)
+            } else {
+                same(&actual[column], value)
+            };
+            if !equal {
                 problems.push(format!(
                     "effects: {table} row {id}: {column} {}, expected {value}",
                     actual[column]
@@ -4408,6 +4444,30 @@ mod tests {
     }
 
     #[test]
+    fn effects_compare_repeater_columns_as_json_d142() {
+        let want = [serde_json::json!({"id": 1, "lines": "[{\"qty\":\"2\",\"sku\":\"A-1\"}]"})];
+        let want: Vec<&serde_json::Map<String, Value>> =
+            want.iter().map(|row| row.as_object().unwrap()).collect();
+        let reordered =
+            [serde_json::json!({"id": 1, "lines": "[{\"sku\": \"A-1\", \"qty\": \"2\"}]"})];
+        assert!(rows_problems("t", &want, &reordered, &["lines"]).is_empty());
+        assert_eq!(rows_problems("t", &want, &reordered, &[]).len(), 1);
+        let changed = [serde_json::json!({"id": 1, "lines": "[{\"qty\":\"3\",\"sku\":\"A-1\"}]"})];
+        assert_eq!(rows_problems("t", &want, &changed, &["lines"]).len(), 1);
+        let extra_key = [
+            serde_json::json!({"id": 1, "lines": "[{\"discount\":\"1\",\"qty\":\"2\",\"sku\":\"A-1\"}]"}),
+        ];
+        assert_eq!(rows_problems("t", &want, &extra_key, &["lines"]).len(), 1);
+        let scalar = [serde_json::json!({"id": 1, "n": "1.0"})];
+        let want_scalar = [serde_json::json!({"id": 1, "n": "1"})];
+        let want_scalar: Vec<&serde_json::Map<String, Value>> = want_scalar
+            .iter()
+            .map(|row| row.as_object().unwrap())
+            .collect();
+        assert_eq!(rows_problems("t", &want_scalar, &scalar, &["n"]).len(), 1);
+    }
+
+    #[test]
     fn effects_match_rows_by_id_on_their_own_columns() {
         let want = [
             serde_json::json!({"id": "n1", "read_at": null}),
@@ -4419,19 +4479,19 @@ mod tests {
             serde_json::json!({"id": "2", "read_at": "t"}),
             serde_json::json!({"id": "n1", "read_at": null}),
         ];
-        assert!(rows_problems("t", &want, &got).is_empty());
+        assert!(rows_problems("t", &want, &got, &[]).is_empty());
         let stamped = [
             got[0].clone(),
             serde_json::json!({"id": "n1", "read_at": "t"}),
         ];
-        assert_eq!(rows_problems("t", &want, &stamped).len(), 1);
-        assert!(!rows_problems("t", &want, &got[..1]).is_empty());
+        assert_eq!(rows_problems("t", &want, &stamped, &[]).len(), 1);
+        assert!(!rows_problems("t", &want, &got[..1], &[]).is_empty());
         let extra = [
             got[0].clone(),
             got[1].clone(),
             serde_json::json!({"id": "n9"}),
         ];
-        assert!(!rows_problems("t", &want, &extra).is_empty());
+        assert!(!rows_problems("t", &want, &extra, &[]).is_empty());
         // Resource cases: unlisted rows must stay as seeded, and no row may appear.
         let seeded = [
             serde_json::json!({"id": "2", "read_at": "t"}),

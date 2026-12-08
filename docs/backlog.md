@@ -8,7 +8,7 @@ Related repositories: [xitekit-spec](https://github.com/xitedev/xitekit-spec), [
 
 | Pin | Value |
 | --- | --- |
-| Pinned spec | `0.8.0-alpha.3` at `e1421d7` (`spec.lock`, D35–D141) |
+| Pinned spec | `0.8.0-alpha.4` at `690be70` (`spec.lock`, D35–D142) |
 | Toolchain | Edition 2024, MSRV 1.99, laravel-rust 0.2 |
 
 Done: RS-1 to RS-65 (see the task index; each row names its `XIT-NNN`). Earlier repins:
@@ -126,6 +126,7 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-63 | Repin 0.8.0-alpha.0 (breaking, D137 amended): `NotificationSettings::channel` refuses `private-xk.run.…` and `private-encrypted-…` with a check equivalent to the schema's lookahead; golden tests read `notifications#/$defs/settings` fixtures | P1 | Spec 0.8.0-alpha.0 | Done (XIT-297) |
 | RS-64 | Repin 0.8.0-alpha.1 (D139 case DSL frozen): the runner validates every case file against its schema before running (unknown keys fail), refuses expected files of unlisted actors, compares `effects.audit` (complete, in order), and names `since` and the spec version in failures; the demo runs all 40 access cases (`reorder-policy`, `reorder-invalid`, `reveal-audit`, `rate-limited-submit`, `locked-selection` added) and checks the `unknown-*` controls | P1 | Spec 0.8.0-alpha.1 | Done (XIT-299) |
 | RS-65 | Repin 0.8.0-alpha.3 (D140, D141): the demo passes `access/search-engine-scope` with an in-memory engine (index built from the seed by its indexer, `engine.stale` documents written over it, engine query filtered by the actor's scope, candidates re-checked through `rank` against the SQL read with the full scope, only columns without `see` or `sensitive` indexed) and `access/include-scope` (`include=` related rows in the relation's own scope, hidden related columns dropped, sensitive ones masked, includes gated by `see`), with failing-adapter controls | P1 | Spec 0.8.0-alpha.3 | Done (XIT-300) |
+| RS-66 | Repin 0.8.0-alpha.4 (D142): the demo passes `access/form-nested-scope` (group children in `<group>_<child>` columns, a repeater as JSON text; hidden children absent from the template and the values; a group child without its update ability readonly; a repeater readonly unless the actor sees and updates every child; stored values stand in for readonly and absent children before the rules; unknown row keys dropped; dotted `422` keys), the runner compares a repeater column in `effects.db` as parsed JSON; failing-adapter controls | P1 | Spec 0.8.0-alpha.4 | Done (XIT-302) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.
 

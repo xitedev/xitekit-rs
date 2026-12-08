@@ -1,0 +1,90 @@
+{
+  "$v": 1,
+  "form": {
+    "endpoint": "/_xk/form/orders.edit",
+    "fields": [
+      {
+        "label": "Name",
+        "name": "name",
+        "required": true,
+        "type": "text",
+        "update": "orders.update"
+      },
+      {
+        "fields": [
+          {
+            "label": "City",
+            "name": "city",
+            "required": true,
+            "type": "text",
+            "update": "orders.update"
+          },
+          {
+            "label": "Gate code",
+            "name": "code",
+            "see": "orders.code.see",
+            "type": "text",
+            "update": "orders.update"
+          },
+          {
+            "label": "Courier note",
+            "name": "note",
+            "required": true,
+            "type": "textarea",
+            "update": "orders.note.update"
+          }
+        ],
+        "label": "Address",
+        "name": "address",
+        "type": "group"
+      },
+      {
+        "fields": [
+          {
+            "label": "SKU",
+            "name": "sku",
+            "required": true,
+            "type": "text",
+            "update": "orders.update"
+          },
+          {
+            "label": "Qty",
+            "name": "qty",
+            "type": "text",
+            "update": "orders.update"
+          },
+          {
+            "label": "Price",
+            "name": "price",
+            "see": "orders.price.see",
+            "type": "text",
+            "update": "orders.price.update"
+          }
+        ],
+        "label": "Lines",
+        "max": 20,
+        "name": "lines",
+        "type": "repeater"
+      }
+    ],
+    "id": "orders.edit",
+    "mode": "modal",
+    "save": "orders.update",
+    "title": "Order"
+  },
+  "resource": {
+    "key": "id",
+    "label": "name",
+    "name": "orders",
+    "table": "orders",
+    "updatedAt": "updated_at"
+  },
+  "scope": {
+    "where": [
+      {
+        "actor": "team_id",
+        "column": "team_id"
+      }
+    ]
+  }
+}

@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+### Nested form access case (XIT-302)
+
+- Spec repinned to `0.8.0-alpha.4` (D142: the required case `access/form-nested-scope`).
+- Runner: an `effects.db` column that the case form declares as a `repeater` is compared as
+  parsed JSON, not as text.
+- Demo: passes the case. A group child is stored in column `<group>_<child>`, a repeater as
+  JSON text. A child with `see` is gated (absent from the template and the values); a group
+  child the actor may not update is readonly; a repeater is readonly unless the actor sees and
+  updates every child, and its children carry no readonly of their own. The save substitutes
+  stored values for readonly and absent children before the rules run, drops unknown row keys,
+  and answers a `422` under dotted keys (`address.city`, `lines.0.sku`); a group sent as no
+  object or a repeater sent as no list is a `422` under the field's name. Only written group
+  children are written back. Controls fail the case for a repeater or a group child left
+  editable, for children sent without their gate and for an unscoped form.
+
 ### Search engine and include access cases (XIT-300)
 
 - Spec repinned to `0.8.0-alpha.3` (D140: the required case `access/search-engine-scope`;

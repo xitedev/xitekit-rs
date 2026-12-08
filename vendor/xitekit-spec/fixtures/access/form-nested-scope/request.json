@@ -1,0 +1,109 @@
+{
+  "steps": [
+    {
+      "id": "open",
+      "method": "GET",
+      "url": "/_xk/form/orders.edit?key=1"
+    },
+    {
+      "id": "open-other-team",
+      "method": "GET",
+      "url": "/_xk/form/orders.edit?key=2"
+    },
+    {
+      "body": {
+        "updatedAt": "2026-12-01T09:00:00Z",
+        "values": {
+          "address": {
+            "city": "Lviv",
+            "code": "GATE-0000",
+            "note": "Forged note"
+          },
+          "lines": [
+            {
+              "discount": "100",
+              "price": "0.01",
+              "qty": "9",
+              "sku": "Z-9"
+            }
+          ],
+          "name": "Order Two"
+        }
+      },
+      "id": "save-other-team",
+      "method": "PUT",
+      "url": "/_xk/form/orders.edit/2"
+    },
+    {
+      "body": {
+        "updatedAt": "2026-12-01T09:00:00Z",
+        "values": {
+          "address": {
+            "city": "",
+            "code": "GATE-0000",
+            "note": "Forged note"
+          },
+          "lines": [
+            {
+              "discount": "100",
+              "price": "0.01",
+              "qty": "9",
+              "sku": "Z-9"
+            }
+          ],
+          "name": "Order One"
+        }
+      },
+      "id": "save-invalid",
+      "method": "PUT",
+      "url": "/_xk/form/orders.edit/1"
+    },
+    {
+      "body": {
+        "updatedAt": "2026-12-01T09:00:00Z",
+        "values": {
+          "address": {
+            "city": "Lviv",
+            "code": "GATE-0000",
+            "note": ""
+          },
+          "lines": [
+            {
+              "price": "1.11",
+              "qty": "1",
+              "sku": ""
+            }
+          ],
+          "name": "Order Three"
+        }
+      },
+      "id": "save-blank-stored",
+      "method": "PUT",
+      "url": "/_xk/form/orders.edit/3"
+    },
+    {
+      "body": {
+        "updatedAt": "2026-12-01T09:00:00Z",
+        "values": {
+          "address": {
+            "city": "Lviv",
+            "code": "GATE-0000",
+            "note": "Forged note"
+          },
+          "lines": [
+            {
+              "discount": "100",
+              "price": "0.01",
+              "qty": "9",
+              "sku": "Z-9"
+            }
+          ],
+          "name": "Order One"
+        }
+      },
+      "id": "save",
+      "method": "PUT",
+      "url": "/_xk/form/orders.edit/1"
+    }
+  ]
+}
