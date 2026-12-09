@@ -107,6 +107,7 @@ mod remember;
 mod scope;
 pub mod search;
 mod security;
+mod session_first;
 mod signed_media;
 #[cfg(any(
     feature = "spatie-permission",
@@ -160,6 +161,7 @@ pub use security::{
     DEFAULT_STATIC_PATHS, SecurityHeaders, UNTRUSTED_FILE_CSP, signed_in, signed_out,
     untrusted_file,
 };
+pub use session_first::SessionBeforeCsrf;
 pub use signed_media::{
     MAX_MEDIA_REDIRECT_SECONDS, MAX_SIGNED_MEDIA_MINUTES, MediaRedirect, SignedMedia,
     TemporaryOverrides, VerifiedMedia, signed_media_answer,

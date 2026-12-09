@@ -66,6 +66,28 @@
       "url": "/_xk/table/items/selection"
     },
     {
+      "body": {
+        "op": "all"
+      },
+      "headers": {
+        "Accept": "application/json",
+        "Origin": "null",
+        "X-Xitekit": "1"
+      },
+      "id": "json-null-origin",
+      "method": "POST",
+      "url": "/_xk/table/items/selection"
+    },
+    {
+      "anonymous": true,
+      "body": {
+        "op": "all"
+      },
+      "id": "json-cookieless",
+      "method": "POST",
+      "url": "/_xk/table/items/selection"
+    },
+    {
       "headers": {
         "Access-Control-Request-Headers": "content-type,x-xitekit",
         "Access-Control-Request-Method": "POST",
@@ -111,6 +133,25 @@
       "jarFrom": "sign-out",
       "method": "POST",
       "url": "/_xk/table/items/selection"
+    },
+    {
+      "headers": {
+        "Origin": "https://evil.example",
+        "X-Inertia": "true"
+      },
+      "id": "page-signed-out",
+      "jarFrom": "sign-out",
+      "method": "GET",
+      "url": "/items"
+    },
+    {
+      "headers": {
+        "Accept": "text/html"
+      },
+      "id": "document-signed-out",
+      "jarFrom": "sign-out",
+      "method": "GET",
+      "url": "/items"
     },
     {
       "headers": {

@@ -61,6 +61,14 @@ the framework's page.
 
 Never put pages, `/_xk/` or media routes under the framework's `cors.paths` (D133).
 
+First in `middleware.web`: `SessionBeforeCsrf::under("/_xk/").install(web)` (D169). It takes
+the place of `PreventRequestForgery`, so a plain-JSON call that needs a signed-in user and has
+none answers `401` before CSRF; guest endpoints under `/_xk/auth/` keep CSRF (`419`). Declare
+every other guest endpoint under `/_xk/` (a public form) with `.guest(prefix)`, and pass a
+customised `PreventRequestForgery` through `.forgery(..)`: `install` removes the group's own. Share
+`props.xk.notifications` with `notification_channel(settings, key)`, the key the channel
+authorization compares (D170).
+
 `HandleInertiaRequests::share` returns `xitekit_laravel_rust::share(&shared)` with
 `SharedProps::app(locale, user.shared(), menu.authorize(&user))` (or `SharedProps::guest`)
 plus `.layout(Layout::app().brand(..))` and an app-wide `.head(Head::new().app_name(..))`.

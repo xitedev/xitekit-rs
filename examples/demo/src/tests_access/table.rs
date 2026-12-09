@@ -2086,6 +2086,27 @@ async fn a_bare_refusal_fails_the_case() {
     run_resource_case(&Adapter::HeadersAfterGate, case("security-headers")).await;
 }
 
+/// D169 item 2: CSRF before the session gives the cookieless call another status.
+#[laravel::test]
+#[should_panic(expected = "admin: json-cookieless: status 419, expected 401")]
+async fn csrf_before_the_session_fails_the_case_d169() {
+    run_resource_case(&Adapter::CsrfBeforeSession, case("security-headers")).await;
+}
+
+/// D169 item 1: the `null` origin is never granted.
+#[laravel::test]
+#[should_panic(expected = "admin: json-null-origin: header Access-Control-Allow-Origin")]
+async fn a_null_origin_grant_fails_the_case_d169() {
+    run_resource_case(&Adapter::NullOriginGrant, case("security-headers")).await;
+}
+
+/// D168: a page of the signed-out session must redirect to the sign-in page.
+#[laravel::test]
+#[should_panic(expected = "admin: page-signed-out: status 401, expected 302")]
+async fn a_signed_out_page_without_the_redirect_fails_the_case_d168() {
+    run_resource_case(&Adapter::SignedOutPage401, case("security-headers")).await;
+}
+
 #[laravel::test]
 #[should_panic(expected = "page: header X-Robots-Tag None")]
 async fn pages_without_robots_rules_fail_the_case() {

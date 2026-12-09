@@ -2918,3 +2918,125 @@ async fn a_cross_site_submit_without_a_csrf_token_is_419() {
     refused.assert_status(403);
     assert_eq!(refused.header("x-csrf-error"), None);
 }
+
+/// D169: a plain-JSON call that needs a signed-in user checks the session first, so a call
+/// without any cookie or token is `401` (never `419`, never the handler), with the security
+/// headers; a signed-in call still needs its token, guest endpoints and Inertia submits keep
+/// CSRF first, and the `null` origin gets no CORS grant.
+#[laravel::test]
+async fn the_session_is_checked_before_csrf_on_signed_in_calls_d169() {
+    let app = demo();
+    let cookieless = app
+        .post(ARCHIVE)
+        .header("sec-fetch-site", "cross-site")
+        .header("Accept", "application/json")
+        .header("X-Xitekit", "1")
+        .json(json!({"rowKey": 1}))
+        .await;
+    cookieless.assert_status(401);
+    assert_eq!(cookieless.json()["message"], "Unauthenticated.");
+    assert_eq!(cookieless.header("x-csrf-error"), None);
+    assert!(
+        cookieless
+            .header("cache-control")
+            .is_some_and(|value| value.contains("no-store"))
+    );
+    assert_eq!(cookieless.header("x-robots-tag"), Some("noindex, nofollow"));
+
+    let admin = user(&app, 1).await;
+    let tokenless = app
+        .post(ARCHIVE)
+        .acting_as(&admin)
+        .header("sec-fetch-site", "cross-site")
+        .header("Accept", "application/json")
+        .header("X-Xitekit", "1")
+        .json(json!({"rowKey": 1}))
+        .await;
+    tokenless.assert_status(419);
+
+    let null_origin = app
+        .post(ARCHIVE)
+        .acting_as(&admin)
+        .header("Origin", "null")
+        .header("Accept", "application/json")
+        .header("X-Xitekit", "1")
+        .json(json!({"rowKey": 1}))
+        .await;
+    assert!(
+        [200, 403].contains(&null_origin.status().as_u16()),
+        "{}",
+        null_origin.status()
+    );
+    assert_eq!(null_origin.header("access-control-allow-origin"), None);
+    assert_eq!(null_origin.header("access-control-allow-credentials"), None);
+
+    // The channel authorization endpoint keeps CSRF, with and without a session.
+    let channel = json!({"socket_id": "13.27", "channel_name": "private-xk.notifications.1"});
+    for request in [
+        app.post("/broadcasting/auth"),
+        app.post("/broadcasting/auth").acting_as(&admin),
+    ] {
+        request
+            .header("sec-fetch-site", "cross-site")
+            .header("Accept", "application/json")
+            .json(channel.clone())
+            .await
+            .assert_status(419);
+    }
+
+    // A guest endpoint keeps login CSRF.
+    let login = app
+        .post(xitekit_core::auth::LOGIN)
+        .header("sec-fetch-site", "cross-site")
+        .header("Accept", "application/json")
+        .header("X-Xitekit", "1")
+        .json(json!({"values": {"email": "admin@example.test", "password": SUBMITTED}}))
+        .await;
+    login.assert_status(419);
+    // An Inertia submit keeps CSRF first, also on a signed-in endpoint.
+    let inertia = inertia_headers(app.post(xitekit_core::auth::PROFILE))
+        .header("sec-fetch-site", "cross-site")
+        .json(json!({"values": {"name": "x"}}))
+        .await;
+    inertia.assert_status(419);
+}
+
+/// D168: with the cookies of a session ended by sign-out, an Inertia visit and a full page
+/// load are a bare `302` to the sign-in page with the security headers (server-side
+/// sessions: the replayed cookie names a session that no longer exists).
+#[laravel::test]
+async fn pages_of_an_ended_session_redirect_to_the_sign_in_page_d168() {
+    let app = demo();
+    let signed_in = inertia_headers(app.post("/login"))
+        .json(json!({"values": {"email": "viewer@example.test",
+                                "password": crate::users::DEMO_PASSWORD}}))
+        .await;
+    // D74: sign-in ends in a full page load (Inertia `409` + `X-Inertia-Location`).
+    signed_in.assert_status(409);
+    let live = inertia_headers(app.get("/profile"))
+        .with_cookies_from(&signed_in)
+        .await;
+    live.assert_ok();
+    let signed_out = inertia_headers(app.post(xitekit_core::auth::LOGOUT))
+        .with_cookies_from(&signed_in)
+        .await;
+    signed_out.assert_status(303);
+    for request in [
+        inertia_headers(app.get("/profile")).header("Origin", "https://evil.example"),
+        app.get("/profile").header("Accept", "text/html"),
+    ] {
+        let response = request.with_cookies_from(&signed_in).await;
+        response.assert_status(302);
+        // laravel-rust's guest redirect is absolute on the app's own origin, which the case
+        // runner reads as the same path.
+        assert_eq!(response.header("location"), Some("http://localhost/login"));
+        assert!(response.text().is_empty(), "{}", response.text());
+        assert!(
+            response
+                .header("cache-control")
+                .is_some_and(|value| value.contains("no-store"))
+        );
+        assert_eq!(response.header("x-content-type-options"), Some("nosniff"));
+        assert_eq!(response.header("access-control-allow-origin"), None);
+    }
+}

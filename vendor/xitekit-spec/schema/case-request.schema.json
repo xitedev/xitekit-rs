@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/1.0.0/schema/case-request.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/1.1.0/schema/case-request.schema.json",
   "title": "CaseRequest",
   "description": "`request.json` of a scenario case: HTTP steps run in order, in one session, for each actor. Bodies are client input and may be deliberately malformed or forged; they are not validated against the protocol schemas.",
   "type": "object",
@@ -117,7 +117,7 @@
           "pattern": "^[a-z][a-zA-Z0-9]*$"
         },
         "anonymous": {
-          "description": "D134: the runner sends this step without any cookie (a URL that leaked from a log, history or proxy), and the login session stays as it was for the next steps. Only on a step whose `url` is exactly one placeholder, in a case with `media.signed`. D164: also on a media step of a `subject: \"media\"` case, which then answers the same bare `404` as an unknown id.",
+          "description": "D134: the runner sends this step without any cookie (a URL that leaked from a log, history or proxy), and the login session stays as it was for the next steps. Only on a step whose `url` is exactly one placeholder, in a case with `media.signed`. D164: also on a media step of a `subject: \"media\"` case, which then answers the same bare `404` as an unknown id. D169: also on exactly one plain-JSON `POST` under `/_xk/` of `access/security-headers`, which answers a bare `401`. An `anonymous` step carries no CSRF token either.",
           "const": true
         },
         "factor": {

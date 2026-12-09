@@ -2,15 +2,15 @@
 
 Rust backend for xitekit: table and form builder for Laravel for Rust and Inertia.
 
-Status: 1.1.0, conforming to xitekit-spec 1.0, on laravel-rust 0.3. The crates go to
+Status: 1.2.0, conforming to xitekit-spec 1.1, on laravel-rust 0.3. The crates go to
 crates.io ([`docs/release.md`](docs/release.md)): `xitekit-core` and `xitekit-laravel-rust`
 from 1.0.0 (on laravel-rust 0.2), the facade `xitekit` from 1.1.0; git dependencies pinned to
 a tag or commit still work. Security reports: [`SECURITY.md`](SECURITY.md);
 contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md). Coding agents: [`AGENTS.md`](AGENTS.md) and
 [`docs/agents/building-apps.md`](docs/agents/building-apps.md).
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `1.0.0`, pinned in
-  [`spec.lock`](spec.lock) to commit `996c87f` on the spec's `main` (decisions D35–D167).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `1.1.0`, pinned in
+  [`spec.lock`](spec.lock) to commit `83eedf3` on the spec's `main` (decisions D35–D171).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.3.
 
@@ -31,9 +31,11 @@ case.
 |------------|------|-------------|
 | `1.0.0` | `1.0.0` | spec 1.0 (every required case, all `since: "1.0.0"`) |
 | `1.1.0` | `1.0.0` | spec 1.0 (every required case, all `since: "1.0.0"`) |
+| `1.2.0` | `1.1.0` | spec 1.1 (every required case of the 1.1 fixtures, D168–D171) |
 
 This table lists each xitekit-rs version against the spec 1.x minor it conforms to: a version
-conforms to 1.N when the demo passes every required case with `since` at most 1.N (D116).
+conforms to 1.N when the demo passes every required case of the 1.N fixtures with `since` at
+most 1.N (D116; the spec's `docs/versioning.md`: a minor may grow a required case).
 
 ## Crates
 
@@ -303,6 +305,21 @@ laravel-rust 0.3 answers a missing or stale CSRF token with `403` and `X-CSRF-Er
 token-mismatch`; the contract says `419`, which the renderer hands to session expiry. Register
 `csrf_errors` in `with_errors` (anywhere: it sets the status of `TokenMismatch` only, other
 `403`s stay) so every client gets `419` with the framework's `message` and header.
+
+The session comes before CSRF on plain-JSON calls that need a signed-in user (D169): install
+`SessionBeforeCsrf` first in the `web` group. It takes the place of `PreventRequestForgery`
+(pass a customised one through `.forgery(..)`), so such a call without a session answers `401`
+before CSRF, while guest endpoints under `/_xk/auth/` (and every `.guest(prefix)`), Inertia
+visits, form posts and `/broadcasting/auth` keep CSRF first (`419`). A call that passes the
+session check still needs its token. Declare every guest endpoint under `/_xk/` outside
+`/_xk/auth/` (a public form) with `.guest(..)`, or a guest's call to it answers `401`.
+
+```rust
+middleware.web(|web| {
+    xitekit_laravel_rust::SessionBeforeCsrf::under("/_xk/").install(web);
+    // ... the rest of the `web` group
+});
+```
 
 No password is echoed in either answer, and no input is flashed, so the next visit shows the
 form without the submitted email (the spec's `page/valid/auth-login-throttled.json` keeps it; the

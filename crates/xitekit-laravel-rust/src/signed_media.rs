@@ -59,6 +59,15 @@ impl SignedMedia {
         }
     }
 
+    /// A signer that skips the clamp: only for
+    /// [`testing::unclamped_signed_media`](crate::testing::unclamped_signed_media).
+    #[cfg(feature = "testing")]
+    pub(crate) fn unclamped(minutes: u32) -> Self {
+        Self {
+            seconds: i64::from(minutes.max(1)) * 60,
+        }
+    }
+
     /// A signed URL for the local media `path` (no query, no fragment, exactly as the browser
     /// will send it: the router's decoding plays no part), bound to this request's host, the
     /// `actor` (a stable key of the signed-in actor) and the login session, refused from now
@@ -402,6 +411,7 @@ mod tests {
     #[test]
     fn the_lifetime_is_clamped_to_fifteen_minutes() {
         assert_eq!(SignedMedia::minutes(60).seconds, 900);
+        assert_eq!(SignedMedia::minutes(20).seconds, 900);
         assert_eq!(SignedMedia::minutes(0).seconds, 60);
         assert_eq!(SignedMedia::minutes(5).seconds, 300);
     }

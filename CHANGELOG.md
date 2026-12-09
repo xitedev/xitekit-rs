@@ -2,6 +2,34 @@
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-09
+
+### Spec 1.1.0 (XIT-352)
+
+- Repin xitekit-spec 1.1.0 (`83eedf3`, D168–D171, the first 1.1 batch); `SPEC_VERSION` is
+  `1.1.0`. Every required case of the 1.1 fixtures passes (README, Conformance).
+- New `SessionBeforeCsrf` (D169): replaces laravel-rust's `PreventRequestForgery` in the `web`
+  group (`SessionBeforeCsrf::under("/_xk/").install(web)`, first in the group). A plain-JSON
+  call under the prefix that needs a signed-in actor answers `401 {"message":
+  "Unauthenticated."}` without one, before CSRF; guest endpoints under `{prefix}/auth/` (and
+  `guest(..)` prefixes), Inertia visits, form posts and paths outside the prefix keep CSRF
+  first. A call that passes the session check still needs its token. `session_key(..)` reads
+  "signed in" from a session key for apps without laravel-rust auth (or with several guards).
+  `install` removes the group's own `PreventRequestForgery`: pass a customised one through
+  `.forgery(..)`. Every guest endpoint under the prefix outside `{prefix}/auth/` needs
+  `.guest(prefix)`, else a guest's plain-JSON call to it answers `401`.
+- Runner: an `anonymous` step carries no CSRF token either (`Sec-Fetch-Site: cross-site`, D169);
+  `statusIn` also goes on a `POST` with `Origin: null` (D169); `notifications.page` is read
+  (D170). `testing::unclamped_signed_media` builds the D171 negative control (a signer past
+  the clamp, for conformance suites only); `SignedMedia::minutes` already clamped to 15.
+- **Behaviour to adopt.** Install `SessionBeforeCsrf` first in the `web` group (D169), with
+  `.guest(..)` for every guest endpoint under `/_xk/` outside `/_xk/auth/`; keep
+  `Authenticate` on every app page with a server-side session driver (not the cookie driver,
+  whose replayed cookie stays signed in), so a page of an ended session is the bare `302` to
+  the sign-in page with the security headers (D168); share `props.xk.notifications` through
+  `notification_channel` with the same actor key the channel authorization checks (D170);
+  configure `SignedMedia::minutes` with any lifetime, it serves at most 15 minutes (D171).
+
 ## [1.1.0] - 2026-12-09
 
 ### laravel-rust 0.3 (XIT-329)

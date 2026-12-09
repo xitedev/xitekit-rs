@@ -882,6 +882,13 @@ fn build(app: &Application, step: &Value, jar: &Jar, table_page: Option<&str>) -
     if let Some(cookies) = jar.header() {
         request = request.header("Cookie", cookies);
     }
+    // D169: an `anonymous` step carries no CSRF token either. This runner never sends a
+    // token: every other step passes laravel-rust's CSRF check through the test client's
+    // `Sec-Fetch-Site: same-origin`, so an anonymous step claims a cross-site sender instead
+    // (no effect on the reads of anonymous media steps).
+    if step["anonymous"] == true {
+        request = request.header("sec-fetch-site", "cross-site");
+    }
     request
 }
 
@@ -1094,9 +1101,10 @@ fn check_step(
                 .flatten()
                 .any(|(name, value)| {
                     name.eq_ignore_ascii_case("origin")
+                        // D169 item 1: the opaque `null` origin is a foreign one.
                         && value
                             .as_str()
-                            .is_some_and(|value| value != "null" && Some(value) != backend.origin())
+                            .is_some_and(|value| Some(value) != backend.origin())
                 });
         assert!(
             step["method"] == "OPTIONS" || foreign_post,
@@ -4969,6 +4977,10 @@ pub struct CaseNotifications {
     /// The page size the test adapter configures (D156); `None` when the case pages nothing.
     #[serde(default)]
     pub per_page: Option<u32>,
+    /// D170: a signed-in app page whose Inertia visit names the actor's own channel in
+    /// `props.xk.notifications.channel`.
+    #[serde(default)]
+    pub page: Option<String>,
     /// The menu badges.
     #[serde(default)]
     pub badges: Vec<CaseBadge>,
