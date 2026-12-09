@@ -29,8 +29,8 @@ dependencies pinned to a tag or commit.
 | `docs/backlog.md` | Task briefs and the task index (RS-n with XIT-NNN) |
 | `docs/ci.md` | CI jobs, their pinned containers, database matrix |
 | `docs/laravel-rust-gaps.md` | Where laravel-rust 0.2 and the contract differ |
-| `scripts/` | `check-all.sh` and the checks it runs, `sync-spec.sh`, `test-db.sh`, `canary.sh` |
-| `docs/release.md` | What a crates.io release needs; nothing is published without the owner's word |
+| `scripts/` | `check-all.sh` and the checks it runs, `sync-spec.sh`, `test-db.sh`, `canary.sh`, `check-release.sh` (`release.yml`) |
+| `docs/release.md` | What a crates.io release needs, `release.yml` (trusted publishing) and the owner's steps; nothing is tagged or published without the owner's word |
 | `spec.lock`, `vendor/xitekit-spec/` | The pinned spec |
 | `CHANGELOG.md` | Every change, with Breaking and Behaviour-to-adopt notes |
 

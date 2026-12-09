@@ -5,7 +5,8 @@
 workflow → Run workflow, `workflow_dispatch`). Pushes and pull requests trigger nothing: every
 change runs `scripts/check-all.sh` locally, the same commands, and CI is an occasional
 confirmation on the runner, never the only place a check lives. Every job runs isolated in a
-Docker container (owner rule, 2026-12-09).
+Docker container (owner rule, 2026-12-09). `release.yml` differs only in trigger and runner: a
+pushed release tag, GitHub-hosted runners, the same pinned container ("Release workflow" below).
 
 ## Jobs
 
@@ -74,13 +75,15 @@ runner user reaches the Docker daemon; job containers never get the Docker socke
    job runs in a fresh container pinned by digest (above). The workspace is a host directory
    mounted into the container and keeps root-owned files after a job, so the runner host
    itself must be a fresh VM or container per job: no state left between jobs. Caches are keyed and never trusted across forks.
-2. **No fork code on the runner.** The workflows have no `push` or `pull_request` trigger, only
-   `workflow_dispatch`, which needs write access to the repository. In the repository
+2. **No fork code on the runner.** `ci.yml` and `canary.yml` have no `push` or `pull_request`
+   trigger, only `workflow_dispatch`, which needs write access to the repository; `release.yml`
+   runs on a pushed `v*` tag only, on GitHub-hosted runners. In the repository
    settings, also require approval for workflows from outside collaborators. Adding a
    `pull_request` trigger later needs a fork guard on every job
    (`if: github.event.pull_request.head.repo.full_name == github.repository`).
 3. **No `pull_request_target`, no `workflow_run` that trusts pull-request code, no secrets.**
-   The token is read-only (`permissions: contents: read`).
+   The token is read-only (`permissions: contents: read`); the `publish` job of `release.yml`
+   also has `id-token: write` (OIDC for crates.io only, no repository write).
 4. **Least privilege.** The runner group is limited to the `xitedev/xitekit-*` repositories;
    the runner user has no `sudo` and no keys or tokens on disk, the job containers get no
    `docker.sock`, and the runner has only the egress it needs: Docker Hub
@@ -90,9 +93,10 @@ runner user reaches the Docker daemon; job containers never get the Docker socke
    `scripts/ci-tools.sh` downloads); `static.rust-lang.org` (rustup); the Actions cache and results hosts
    (`*.actions.githubusercontent.com`, `*.blob.core.windows.net`), or rust-cache only warns.
 5. **Pinned actions.** Third-party actions are pinned by full commit SHA (the tag is in a
-   comment); the organisation allows only listed actions.
-6. **Bounded jobs.** Every job has `timeout-minutes`; a new run on the same ref cancels the
-   older one.
+   comment); the organisation allows only listed actions (`actions/checkout`,
+   `Swatinem/rust-cache`, and `rust-lang/crates-io-auth-action` for `release.yml`).
+6. **Bounded jobs.** Every job has `timeout-minutes`; in `ci.yml` and `canary.yml` a new run on
+   the same ref cancels the older one (`release.yml` never cancels, below).
 
 ## Running CI (repository owner)
 
@@ -104,10 +108,30 @@ workflow.
 - The runner host has Docker and is registered as an ephemeral runner with the labels
   `self-hosted, linux, x64`, in a runner group limited to the xitekit repositories.
 - Settings → Actions → General allow only listed actions (`actions/checkout`,
-  `Swatinem/rust-cache`), require approval for outside collaborators and keep the default
+  `Swatinem/rust-cache`, `rust-lang/crates-io-auth-action`), require approval for outside collaborators and keep the default
   token read-only.
 - The CI gate before a release: start `CI` on the commit to tag (Actions → CI → Run workflow,
   on `main`) and check that every required job is green.
+
+## Release workflow
+
+`.github/workflows/release.yml` publishes `xitekit-core` and `xitekit-laravel-rust` to crates.io
+by trusted publishing (`docs/release.md`, "Automated publishing"). It runs when a `v[0-9]*` tag
+is pushed, on GitHub-hosted `ubuntu-latest` runners, each job in the `rust:1.99-bookworm`
+container pinned by the same digest as `ci.yml`. No secret: the crates.io token comes from
+OIDC, lives 30 minutes and is revoked after the job.
+
+| Job | Permissions | Runs |
+|---|---|---|
+| check | `contents: read` | the tagged commit is on `main`, `scripts/check-release.sh <tag>`, `scripts/check-package.sh`, `cargo publish --workspace --dry-run --locked` |
+| publish | `contents: read`, `id-token: write`; environment `crates-io` (owner approval) | `scripts/check-release.sh <tag>` again; per crate a read-only crates.io lookup (`200` skip, `404` publish, else fail); `rust-lang/crates-io-auth-action` (v1.0.6, pinned by SHA); `cargo publish --no-verify` of `xitekit-core`, a wait for it in the index, then `xitekit-laravel-rust` |
+
+`concurrency: release` never cancels a running release, but GitHub keeps only one pending run
+per group: push one release tag at a time. `check` also refuses a tag whose commit is not on
+`main` (it fetches `main`). Create the `crates-io` environment
+(required reviewer, tag pattern `v*`) before the first release tag: a workflow that names a
+missing environment makes GitHub create it without protection. No job has `contents: write`;
+the GitHub Release stays a manual step.
 
 ## Database matrix
 

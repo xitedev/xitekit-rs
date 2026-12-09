@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Release workflow (XIT-328)
+
+- `.github/workflows/release.yml` publishes `xitekit-core`, then `xitekit-laravel-rust`, to
+  crates.io when a `v*` tag is pushed: a `check` job (tag = workspace version, exact
+  `xitekit-core` requirement, dated CHANGELOG heading through `scripts/check-release.sh`,
+  package contents, `cargo publish --workspace --dry-run`) and a `publish` job in the
+  `crates-io` environment that waits for the owner's approval and uses crates.io trusted
+  publishing (OIDC, a 30-minute token, no stored secret). A version already on crates.io is
+  skipped. `v1.0.0` predates the workflow: 1.0.0 is published by hand (`docs/release.md`).
+
 ## [1.0.0] - 2026-12-09
 
 The first stable release of `xitekit-core` and `xitekit-laravel-rust`, conforming to
