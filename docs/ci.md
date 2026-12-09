@@ -50,7 +50,8 @@ build alone before, 6 GB now). The largest dependency left is the image stack of
 `spatie-laravel-medialibrary` (`image` with AVIF encoding through `rav1e`), which its crate
 enables and the `spatie-media` feature pulls in. Backtraces keep file and line for the
 workspace's code only, not inside dependencies.
- Inside the container `rustup toolchain install` installs
+
+Inside the container `rustup toolchain install` installs
 the `rust-toolchain.toml` channel (`1.99`, the latest 1.99 patch, from `static.rust-lang.org`
 with rustup's checksums; the image's own toolchain carries another name) with `rustfmt` and
 `clippy`, and `stable` for the informational job, which floats on purpose. Then
