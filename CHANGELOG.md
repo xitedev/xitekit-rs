@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Spec 1.0.0 (XIT-312)
+
+- Spec repinned to `1.0.0` (`996c87f`): the cases and schemas of `0.8.0-alpha.24` with the
+  stable version in `SPEC_VERSION` and every schema `$id`, and the `access/dashboard-widgets`
+  description corrected to `no-store` (D167, as the adapter already answers);
+  `xitekit_core::SPEC_VERSION` is `1.0.0`. The demo passes every required case, so `main`
+  conforms to spec 1.0.
+
 ### The frozen 1.0 set of access cases (XIT-312)
 
 - Spec repinned to `0.8.0-alpha.24` (D162–D167: `signOut`, `HEAD` media steps, `anonymous`

@@ -22,8 +22,9 @@ decides, so the 1.0 release is a short, checked sequence.
 
 ## At release (owner's word for each step)
 
-1. The spec tags `1.0.0`; repin `spec.lock` to the release commit (`scripts/sync-spec.sh`),
-   add the package ↔ spec 1.x table to the README (RS-48).
+1. Done (RS-87): `spec.lock` pins spec `1.0.0` (`996c87f`) and the README conformance table
+   lists `main` against spec 1.0. The workspace version and `publish = false` stay as they
+   are until the owner decides steps 2 and 3.
 2. Set the workspace `version` and the exact `xitekit-core` requirement in `Cargo.toml` to the
    release version (independent semver from the spec, unless the owner chooses lock-step).
 3. Remove `publish = false` from `[workspace.package]` (the demo keeps its own
