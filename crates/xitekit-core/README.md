@@ -4,9 +4,9 @@ Serde types and builders for the [xitekit](https://github.com/xitedev/xitekit-sp
 contract: forms and auth presets, tables and table data, the table query, dashboards, detail
 pages, menu, layout, shared props, errors and money. No web framework.
 
-Alpha, pre-1.0. The API, the pinned spec version and the security model are documented in the
-[xitekit-rs README](https://github.com/xitedev/xitekit-rs#readme); applications render the
-types with `xitekit-laravel-rust` and a renderer such as
+Version 1.0, conforming to xitekit-spec 1.0. The API, the pinned spec version and the security
+model are documented in the [xitekit-rs README](https://github.com/xitedev/xitekit-rs#readme);
+applications render the types with `xitekit-laravel-rust` and a renderer such as
 [xitekit-vue](https://github.com/xitedev/xitekit-vue).
 
 MIT licensed (`LICENSE`).

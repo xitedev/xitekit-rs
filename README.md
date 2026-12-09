@@ -2,9 +2,9 @@
 
 Rust backend for xitekit: table and form builder for Laravel for Rust and Inertia.
 
-Status: alpha, pre-1.0. The crates are not stable and are not published (`publish = false`); use
-them as git dependencies pinned to a commit ([`docs/release.md`](docs/release.md) lists what a
-crates.io release needs). Security reports: [`SECURITY.md`](SECURITY.md);
+Status: 1.0.0, conforming to xitekit-spec 1.0. The crates are ready for crates.io
+([`docs/release.md`](docs/release.md)); until they are published, use them as git dependencies
+pinned to the `v1.0.0` tag or a commit. Security reports: [`SECURITY.md`](SECURITY.md);
 contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md). Coding agents: [`AGENTS.md`](AGENTS.md) and
 [`docs/agents/building-apps.md`](docs/agents/building-apps.md).
 
@@ -28,7 +28,7 @@ case.
 
 | xitekit-rs | Spec | Conforms to |
 |------------|------|-------------|
-| unreleased (`main`) | `1.0.0` | spec 1.0 (every required case, all `since: "1.0.0"`) |
+| `1.0.0` | `1.0.0` | spec 1.0 (every required case, all `since: "1.0.0"`) |
 
 This table lists each xitekit-rs version against the spec 1.x minor it conforms to: a version
 conforms to 1.N when the demo passes every required case with `since` at most 1.N (D116).

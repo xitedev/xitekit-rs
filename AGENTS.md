@@ -7,8 +7,9 @@ Instructions for coding agents working in this repository or building an applica
 The Rust backend of xitekit, a server-driven admin and cabinet UI toolkit. The contract lives
 in [xitekit-spec](https://github.com/xitedev/xitekit-spec) and is pinned in `spec.lock`
 (vendored under `vendor/xitekit-spec`, used by tests only). The renderer is
-[xitekit-vue](https://github.com/xitedev/xitekit-vue). Pre-1.0, not published: applications
-use the crates as git dependencies pinned to a commit.
+[xitekit-vue](https://github.com/xitedev/xitekit-vue). Version 1.0.0, built for
+crates.io (`docs/release.md`); until the owner publishes, applications use the crates as git
+dependencies pinned to a tag or commit.
 
 - Building an application on these crates: read `docs/agents/building-apps.md` first.
 - Changing these crates: read the rest of this file, then `docs/backlog.md`.
