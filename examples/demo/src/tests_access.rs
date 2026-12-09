@@ -1126,7 +1126,7 @@ async fn resolve(
 }
 
 /// A text or integer column as text.
-fn text(row: &db::AnyRow, column: &str) -> laravel::Result<Option<String>> {
+fn text(row: &db::Row, column: &str) -> laravel::Result<Option<String>> {
     match row.try_get::<Option<String>>(column) {
         Ok(text) => Ok(text),
         Err(_) => Ok(row
@@ -2402,7 +2402,7 @@ impl ResourceCaseBackend for Adapter {
         let seed = portable_seed(&case.seed, database.engine());
         app.scope(async || {
             db::default_connection()?
-                .query(db::sqlx::AssertSqlSafe(seed))
+                .query(db::AssertSqlSafe(seed))
                 .unprepared()
                 .await
                 .map(|_| ())
@@ -2411,7 +2411,7 @@ impl ResourceCaseBackend for Adapter {
         .expect("the case seed");
         app.scope(async || {
             db::default_connection()?
-                .query(db::sqlx::AssertSqlSafe(format!(
+                .query(db::AssertSqlSafe(format!(
                     "CREATE TABLE {AUDIT_LOG} (seq INTEGER NOT NULL, entry TEXT NOT NULL)"
                 )))
                 .unprepared()
@@ -2422,7 +2422,7 @@ impl ResourceCaseBackend for Adapter {
         .expect("the audit log");
         app.scope(async || {
             db::default_connection()?
-                .query(db::sqlx::AssertSqlSafe(format!(
+                .query(db::AssertSqlSafe(format!(
                     "CREATE TABLE {ACCESS_STORE} (actor VARCHAR(191) NOT NULL PRIMARY KEY, profile TEXT NOT NULL)"
                 )))
                 .unprepared()

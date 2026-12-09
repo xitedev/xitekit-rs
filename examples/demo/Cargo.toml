@@ -1,6 +1,6 @@
 [package]
 name = "xitekit-demo"
-description = "Demo app: xitekit login, profile and a protected page on laravel-rust 0.2. Synthetic data only."
+description = "Demo app: xitekit login, profile and a protected page on laravel-rust 0.3. Synthetic data only."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

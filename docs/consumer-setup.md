@@ -7,7 +7,7 @@ and `@nuxt/ui` 4.13.1 (the renderer's pinned peer); the laravel-rust section aga
 
 ## Cargo: crates.io
 
-The facade `xitekit` (from 1.0.1) is the shortest way: `xitekit::X` is `xitekit_core::X`, and
+The facade `xitekit` (from 1.1.0) is the shortest way: `xitekit::X` is `xitekit_core::X`, and
 the `laravel-rust` feature adds the adapter as `xitekit::laravel_rust`.
 
 ```sh
@@ -93,7 +93,7 @@ Without this, icons still show if the browser can reach `api.iconify.design` (al
 
 ## laravel-rust from git
 
-The crates depend on laravel-rust `0.2` from crates.io. An application that takes laravel-rust
+The crates depend on laravel-rust `0.3` from crates.io (`0.2` up to 1.0.0). An application that takes laravel-rust
 from its git repository instead (such as the `0.x` branch) gets two copies of `laravel` in its
 build, and every type that crosses between them fails with `E0308 mismatched types` (`expected
 laravel::inertia::Page, found a different laravel::inertia::Page`). Replace the crates.io
@@ -115,8 +115,9 @@ laravel-rust = { git = "https://github.com/laravel/rust-framework", branch = "0.
 Add the `[patch.crates-io]` section **before** adding these crates (`cargo add --git ..`), or
 before updating them, in an application that takes laravel-rust from git. Without it the build
 mixes two laravel-rust packages, and their requirements on `inertia-laravel-rust` differ:
-laravel-rust 0.2.0 on crates.io asks for `^0.1.1`, the `0.x` branch (since `e46420b`, "Support
-Inertia DevTools") for `^0.1.2`. Two things can go wrong:
+for example laravel-rust 0.2.0 on crates.io asked for `^0.1.1`, the `0.x` branch of that time
+(since `e46420b`, "Support Inertia DevTools") for `^0.1.2`. Two things can go wrong (the
+transcript below is from that time):
 
 - with a `Cargo.lock` that already locks `inertia-laravel-rust` 0.1.1, cargo stops before
   compiling:
@@ -134,11 +135,11 @@ Inertia DevTools") for `^0.1.2`. Two things can go wrong:
 - without such a lock, it resolves and then fails to compile with `E0308` (two `laravel`
   crates, above).
 
-The crates themselves pin nothing here: they ask for `laravel-rust = "0.2"` (caret) and have no
+The crates themselves pin nothing here: they ask for `laravel-rust = "0.3"` (caret) and have no
 direct `inertia-laravel-rust` dependency, so there is nothing to loosen on this side. Adding the
 patch fixes both cases, with or without an old lock: cargo updates `inertia-laravel-rust` to
 0.1.2 (`Updating inertia-laravel-rust v0.1.1 -> v0.1.2`) and builds one laravel-rust. An
-application on laravel-rust 0.2 from crates.io needs no patch at all. The patch only applies
-while the branch's version still matches `0.2` (cargo warns "patch ... was not used"
+application on laravel-rust 0.3 from crates.io needs no patch at all. The patch only applies
+while the branch's version still matches `0.3` (cargo warns "patch ... was not used"
 otherwise). This repository's `canary (laravel-rust 0.x)` CI job checks the crates against that
 branch (`scripts/canary.sh`).

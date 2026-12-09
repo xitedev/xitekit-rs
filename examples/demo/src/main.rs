@@ -1,4 +1,4 @@
-//! xitekit demo on laravel-rust 0.2: login -> protected page with the session guard.
+//! xitekit demo on laravel-rust 0.3: login -> protected page with the session guard.
 //!
 //! Synthetic data only. Demo users (password `password`, see `users.rs`):
 //! `admin@example.test` (holds `admin.items.manage`) and `viewer@example.test` (holds nothing).
@@ -488,6 +488,8 @@ fn app_with(options: Option<DemoOptions>) -> laravel::foundation::ApplicationBui
             // plain-JSON client (S9); Inertia visits get the page with `props.errors` (D48).
             xitekit_laravel_rust::table_query_errors(errors);
             xitekit_laravel_rust::json_call_errors(errors);
+            // A missing or stale CSRF token is `419` (session expiry), not laravel-rust 0.3's `403`.
+            xitekit_laravel_rust::csrf_errors(errors);
             // D127: HTTP errors of page GETs are the `XitekitError` page; last, so it adapts
             // the answers of the renderers above.
             xitekit_laravel_rust::ErrorPages::new()

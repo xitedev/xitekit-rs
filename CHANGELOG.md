@@ -2,7 +2,34 @@
 
 ## [Unreleased]
 
-## [1.0.1] - 2026-12-09
+## [1.1.0] - 2026-12-09
+
+### laravel-rust 0.3 (XIT-329)
+
+- **Breaking for applications on 1.0.0.** `xitekit-laravel-rust` requires `laravel-rust` 0.3
+  (was 0.2). Its public API names laravel-rust types (`Request`, `laravel::Error`,
+  `inertia::Page`, `Errors`, the database `Row` in `ModelOptions`, `TestDatabase`), so an
+  application moves to laravel-rust 0.3 together with this release: its own `Cargo.toml`
+  requirement and laravel-rust's upgrade guide (`laravel::db::Any*` became `Connection`,
+  `Transaction`, `Row`, `db::sqlx` is gone, migrations take `&mut Transaction<'_>`). Released
+  as the minor 1.1.0 (not 2.0.0) by the owner's choice (2026-12-09); an application that stays on laravel-rust 0.2
+  pins `xitekit-laravel-rust = "=1.0.0"`.
+- The adapter and the demo use `laravel::db::Row`, `Transaction` and `AssertSqlSafe` instead of
+  the removed `AnyRow`, `AnyTransaction` and `db::sqlx::AssertSqlSafe`.
+- The spatie bridges require the releases on laravel-rust 0.3: `spatie-laravel-permission`
+  0.1.5, `spatie-laravel-medialibrary` 0.1.8, `spatie-laravel-translatable` 0.1.5,
+  `spatie-laravel-tags` 0.1.4.
+- **Behaviour to adopt.** laravel-rust 0.3 answers a missing or stale CSRF token with `403` and
+  `X-CSRF-Error: token-mismatch`; the contract says `419`, which a renderer hands to session
+  expiry (a `403` reads as a refused ability). Register `xitekit_laravel_rust::csrf_errors` in
+  `with_errors` (anywhere: it sets a status): it answers `419` with the framework's JSON
+  `message` and header (an HTML answer reads "419 Error", since 0.3 dropped `Page Expired`).
+  The demo does (`docs/laravel-rust-gaps.md`, gap 22).
+- **Behaviour to adopt (MySQL).** laravel-rust 0.3's MySQL driver counts changed rows, not
+  matched ones (as PHP's PDO; sqlx counted matched rows): an `update` that writes the values a
+  row already holds returns 0. An optimistic-lock save (D67) that reads 0 as a conflict then
+  refuses a save that changed nothing. The demo's form save checks the row is still at the
+  lock before calling 0 a conflict (gap 23).
 
 ### Facade crate `xitekit` (XIT-328)
 
@@ -11,9 +38,10 @@
   `xitekit::laravel_rust` (a module, not a glob: the core and the adapter share module names
   such as `scope`, `options` and `upload`). No code of its own; docs.rs builds it with every
   feature.
-- The workspace dependency `xitekit-laravel-rust` names its exact version (`=1.0.1`), as
-  `xitekit-core` does, so the facade is publishable. The workspace is 1.0.1; the facade
-  cannot be 1.0.0, since `v1.0.0` was tagged without it.
+- The workspace dependency `xitekit-laravel-rust` names its exact version (`=1.1.0`), as
+  `xitekit-core` does, so the facade is publishable. The workspace is 1.1.0: the facade
+  cannot be 1.0.0 (`v1.0.0` was tagged without it), and with laravel-rust 0.3 the release is a
+  minor one.
 - README and `docs/consumer-setup.md` lead with `cargo add xitekit`, then the crates on their
   own, then git.
 
@@ -26,7 +54,7 @@
   `crates-io` environment that waits for the owner's approval and uses crates.io trusted
   publishing (OIDC, a 30-minute token, no stored secret). A version already on crates.io is
   skipped. `v1.0.0` predates the workflow: 1.0.0 is published by hand (`docs/release.md`).
-  From 1.0.1 it publishes `xitekit-core`, `xitekit-laravel-rust`, then `xitekit`, waiting for
+  From 1.1.0 it publishes `xitekit-core`, `xitekit-laravel-rust`, then `xitekit`, waiting for
   each in the index (`scripts/wait-for-index.sh`).
 
 ## [1.0.0] - 2026-12-09

@@ -1,4 +1,4 @@
-//! R2b (e) and (g) against laravel-rust 0.2: `assert_xitekit()` where laravel-rust's own
+//! R2b (e) and (g) against laravel-rust 0.3: `assert_xitekit()` where laravel-rust's own
 //! `assert_inertia().component("Xitekit")` wants a page file, and the `409` an Inertia `GET`
 //! without the asset version gets once `public/build` exists.
 

@@ -17,16 +17,16 @@ XIT-133 the translatable bridge; XIT-134 the tags bridge.
 
 | Crate (crates.io) | Version checked | License | PHP compatibility |
 | --- | --- | --- | --- |
-| `spatie-laravel-permission` ([repo](https://github.com/spatie/laravel-permission-rust)) | 0.1.3 | MIT | Same tables and keys, teams included; PHP interop and PHP schema tests; can invalidate PHP's permission cache after changes (`PhpPermissionCache`) |
-| `spatie-laravel-medialibrary` ([repo](https://github.com/spatie/laravel-medialibrary-rust)) | 0.1.6 | MIT | `use_php_media_model::<PhpMediaRecord>()` shares a PHP v11 `media` table and its files: ID paths, conversion flags, responsive images, custom properties; PHP tests |
-| `spatie-laravel-translatable` ([repo](https://github.com/spatie/laravel-translatable-rust)) | 0.1.4 | MIT | A JSON column per attribute, as in PHP |
-| `spatie-laravel-tags` ([repo](https://github.com/spatie/laravel-tags-rust)) | 0.1.2 | MIT | Same `tags` / `taggables` tables; translatable names through the crate above |
+| `spatie-laravel-permission` ([repo](https://github.com/spatie/laravel-permission-rust)) | 0.1.5 | MIT | Same tables and keys, teams included; PHP interop and PHP schema tests; can invalidate PHP's permission cache after changes (`PhpPermissionCache`) |
+| `spatie-laravel-medialibrary` ([repo](https://github.com/spatie/laravel-medialibrary-rust)) | 0.1.8 | MIT | `use_php_media_model::<PhpMediaRecord>()` shares a PHP v11 `media` table and its files: ID paths, conversion flags, responsive images, custom properties; PHP tests |
+| `spatie-laravel-translatable` ([repo](https://github.com/spatie/laravel-translatable-rust)) | 0.1.5 | MIT | A JSON column per attribute, as in PHP |
+| `spatie-laravel-tags` ([repo](https://github.com/spatie/laravel-tags-rust)) | 0.1.4 | MIT | Same `tags` / `taggables` tables; translatable names through the crate above |
 | `spatie-laravel-sluggable` ([repo](https://github.com/spatie/laravel-sluggable-rust)) | 0.1.1 | MIT | Model hooks, per-locale slugs, self-healing route keys |
 
 All five crates have these in common:
 
-- They depend on `laravel-rust` `>=0.1, <1.0` with the `database` feature. Their lockfiles use
-  0.2.0, as this workspace does.
+- They depend on `laravel-rust` `<1.0` with the `database` feature; the versions above (the
+  bridges' minimums) require `>=0.3.0` (translatable `>=0.1`), and this workspace locks 0.3.0.
 - They depend on `spatie-laravel-package-tools`.
 - They register through a service provider.
 - They require Rust 1.99, the same as this workspace.

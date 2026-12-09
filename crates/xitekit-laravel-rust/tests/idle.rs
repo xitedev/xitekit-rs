@@ -1,5 +1,5 @@
 //! The idle-session window (D78 item 7, RS-23): `IdleTimeout` and `Passive` against
-//! laravel-rust 0.2's session guard, with remember-me and the three client classes.
+//! laravel-rust 0.3's session guard, with remember-me and the three client classes.
 
 use std::time::Duration;
 

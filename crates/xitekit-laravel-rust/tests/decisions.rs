@@ -1,4 +1,4 @@
-//! Spec 0.3.0-alpha.2 (D26, D30, D33, D34, D50, D52) against laravel-rust 0.2 itself: requests go
+//! Spec 0.3.0-alpha.2 (D26, D30, D33, D34, D50, D52) against laravel-rust 0.3 itself: requests go
 //! through the framework's middleware, routing and error handling, and the tests act as
 //! Inertia clients (`X-Inertia-Version` on every Inertia `GET`, D30; this app has no build, so
 //! its version is `""`).

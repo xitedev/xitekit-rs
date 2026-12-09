@@ -10,7 +10,7 @@ use laravel::hash::PasswordHash;
 /// A [`UserProvider`] adaptor for users that cannot be remembered: the user table has no
 /// remember-token column, or the provider cannot store one.
 ///
-/// laravel-rust 0.2's `Auth::logout` always gives the user a new remember token through
+/// laravel-rust 0.3's `Auth::logout` always gives the user a new remember token through
 /// `UserProvider::update_remember_token`, to invalidate their remember cookies on other
 /// devices, and fails when the provider cannot store it. So with such a provider, logging out
 /// answers `500`. This adaptor forwards every call to the provider `P`, except

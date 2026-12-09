@@ -86,6 +86,10 @@ jobs:
       - name: Publish dry run
         run: cargo publish --workspace --dry-run --locked
 
+      # The dry run builds the facade with its default features only.
+      - name: Facade with the adapter
+        run: cargo check -p xitekit --all-features --locked
+
   publish:
     name: publish
     needs: check

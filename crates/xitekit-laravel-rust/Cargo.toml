@@ -1,6 +1,6 @@
 [package]
 name = "xitekit-laravel-rust"
-description = "Render xitekit pages as Inertia responses on laravel-rust 0.2, with spec error responses."
+description = "Render xitekit pages as Inertia responses on laravel-rust 0.3, with spec error responses."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -27,10 +27,10 @@ hmac = "0.13"
 # HMAC-SHA1 of TOTP codes (RFC 6238 default; already in the tree through laravel-rust).
 sha1 = "0.11"
 # Bridges to spatie's Rust packages (`docs/spatie-packages.md`): 0.1.x, read the changelog before a bump.
-spatie-laravel-permission = { version = "0.1.3", optional = true }
-spatie-laravel-medialibrary = { version = "0.1.6", optional = true }
-spatie-laravel-translatable = { version = "0.1.4", optional = true }
-spatie-laravel-tags = { version = "0.1.2", optional = true }
+spatie-laravel-permission = { version = "0.1.5", optional = true }
+spatie-laravel-medialibrary = { version = "0.1.8", optional = true }
+spatie-laravel-translatable = { version = "0.1.5", optional = true }
+spatie-laravel-tags = { version = "0.1.4", optional = true }
 # The type detector spatie-laravel-medialibrary uses, so `MediaField::check` sees the same type.
 file-format = { version = "0.29", features = ["reader-txt", "reader-xml"], optional = true }
 # Warnings of `options::ModelOptions` (already in the tree through laravel-rust).

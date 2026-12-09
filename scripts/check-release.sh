@@ -5,7 +5,7 @@
 # CHANGELOG.md has a dated heading for it. `release.yml` runs it before
 # packing and again before publishing.
 #
-#   bash scripts/check-release.sh v1.0.1
+#   bash scripts/check-release.sh v1.1.0
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

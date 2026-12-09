@@ -9,7 +9,7 @@ Related repositories: [xitekit-spec](https://github.com/xitedev/xitekit-spec), [
 | Pin | Value |
 | --- | --- |
 | Pinned spec | `1.0.0` at `996c87f` (`spec.lock`, D35–D167) |
-| Toolchain | Edition 2024, MSRV 1.99, laravel-rust 0.2 |
+| Toolchain | Edition 2024, MSRV 1.99, laravel-rust 0.3 |
 
 Done: RS-1 to RS-65 (see the task index; each row names its `XIT-NNN`). Earlier repins:
 XIT-086 (D35–D53), XIT-095 (D54–D57), XIT-098 (D58–D59), XIT-111 (D60), XIT-112 (D61–D62),
@@ -150,7 +150,8 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-87 | Repin spec 1.0.0 (the cases and schemas of 0.8.0-alpha.24, one case description corrected; `SPEC_VERSION`, schema `$id`s); README conformance row for 1.0 | P1 | Spec 1.0.0 | Done (XIT-312) |
 | RS-88 | Release 1.0.0: workspace version and exact `xitekit-core` requirement `1.0.0`, crates publishable (demo keeps `publish = false`), docs say 1.0 | P1 | Spec 1.0.0 | Done (XIT-312) |
 | RS-89 | Release workflow: `release.yml` publishes both crates to crates.io by trusted publishing (tag `v*`, `check` then `publish` in environment `crates-io` with owner approval; skip versions already published); `scripts/check-release.sh`; 1.0.0 published by hand | P1 | Release 1.0.0 | Done (XIT-328) |
-| RS-90 | Facade crate `xitekit` (owner 2026-12-09): `pub use xitekit_core::*`, the adapter as `xitekit::laravel_rust` behind feature `laravel-rust`; exact `xitekit-laravel-rust` version in the workspace; release 1.0.1 publishes core → adapter → facade; README and consumer setup lead with `cargo add xitekit` | P1 | RS-89 | Done (XIT-328) |
+| RS-91 | Repin laravel-rust 0.3 (owner 2026-12-09): `laravel::db::Row`/`Transaction`/`AssertSqlSafe` instead of the removed `Any*` and `db::sqlx` types; spatie bridges at the releases on 0.3 (permission 0.1.5, medialibrary 0.1.8, translatable 0.1.5, tags 0.1.4); `csrf_errors` keeps the contract's `419` for a CSRF token mismatch (0.3 answers `403`); released as 1.1.0 (owner: at most a minor, not 2.0.0) although it changes the adapter's public types | P1 | laravel-rust 0.3.0 | Done (XIT-329) |
+| RS-90 | Facade crate `xitekit` (owner 2026-12-09): `pub use xitekit_core::*`, the adapter as `xitekit::laravel_rust` behind feature `laravel-rust`; exact `xitekit-laravel-rust` version in the workspace; release 1.1.0 publishes core → adapter → facade; README and consumer setup lead with `cargo add xitekit` | P1 | RS-89 | Done (XIT-328) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.
 

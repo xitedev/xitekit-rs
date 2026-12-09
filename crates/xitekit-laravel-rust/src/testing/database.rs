@@ -105,7 +105,7 @@ impl TestDatabase {
         admin
             .scope(async || {
                 db::default_connection()?
-                    .query(db::sqlx::AssertSqlSafe(statement))
+                    .query(db::AssertSqlSafe(statement))
                     .unprepared()
                     .await
                     .map(|_| ())

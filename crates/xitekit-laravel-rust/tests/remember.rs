@@ -1,4 +1,4 @@
-//! R2b (c): `WithoutRememberTokens` against laravel-rust 0.2's session guard. A provider that
+//! R2b (c): `WithoutRememberTokens` against laravel-rust 0.3's session guard. A provider that
 //! cannot store remember tokens makes `Auth::logout` fail; wrapped, logout works for users
 //! without a token, and still fails for a user who has one.
 

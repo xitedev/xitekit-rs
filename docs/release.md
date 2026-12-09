@@ -5,7 +5,7 @@ Nothing here is done without the owner's word for that action: no tag, no GitHub
 what is ready and what the owner decides, so a release is a short, checked sequence.
 
 Three crates are published: `xitekit-core`, `xitekit-laravel-rust` and the facade `xitekit`
-(from 1.0.1; it re-exports the core and, with the `laravel-rust` feature, the adapter as
+(from 1.1.0; it re-exports the core and, with the `laravel-rust` feature, the adapter as
 `xitekit::laravel_rust`). All three carry the workspace version.
 
 ## Ready now
@@ -34,9 +34,10 @@ Three crates are published: `xitekit-core`, `xitekit-laravel-rust` and the facad
 3. Done (RS-88): `[workspace.package]` has no `publish = false`; the demo sets its own.
 4. Done for 1.0.0: tag `v1.0.0` on `d8e5b6c` and a GitHub Release, before anything was
    published.
-5. 1.0.0 on crates.io: the owner publishes it by hand from the tag, with their own token,
-   because trusted publishing can only be set for a crate that exists (`release.yml` does not
-   run for `v1.0.0`, a tag pushed before it existed):
+5. Done (owner, 2026-12-09): 1.0.0 of `xitekit-core` and `xitekit-laravel-rust` on crates.io,
+   published by hand from the tag with the owner's own token, because trusted publishing can
+   only be set for a crate that exists (`release.yml` does not run for `v1.0.0`, a tag pushed
+   before it existed):
 
    ```sh
    git checkout v1.0.0
@@ -45,10 +46,11 @@ Three crates are published: `xitekit-core`, `xitekit-laravel-rust` and the facad
    cargo publish -p xitekit-laravel-rust --locked
    ```
 
-6. 1.0.1 is the first automated release: all three crates, the facade `xitekit` for the first
-   time as a real version (its name exists on crates.io with the placeholder `0.0.0`, so its
-   trusted publisher can be set before the tag).
-7. Every version from 1.0.1 on:
+6. 1.1.0 is the first automated release (laravel-rust 0.3, the facade): all three crates,
+   the facade `xitekit` for the first time as a real version (its name exists on crates.io
+   with the placeholder `0.0.0`, so its trusted publisher can be set before the tag). A minor,
+   not a patch, since the adapter moves to laravel-rust 0.3 (owner: at most 1.1.0, not 2.0.0).
+7. Every version from 1.1.0 on:
    1. Raise `[workspace.package] version` **and** both exact requirements
       `xitekit-core = { path = ..., version = "=X" }` and
       `xitekit-laravel-rust = { path = ..., version = "=X" }` in the root `Cargo.toml`
@@ -98,7 +100,7 @@ workflow"):
 Create the environment before pushing a tag: a tag that runs the workflow first makes GitHub
 create `crates-io` without a reviewer.
 
-1. Publish 1.0.0 by hand (step 5 above).
+1. Done: 1.0.0 published by hand (step 5 above).
 2. GitHub environment `crates-io` (Settings → Environments): required reviewer the owner,
    "Prevent self-review" off (the owner approves their own tag); deployment branches and tags:
    selected, tag pattern `v*`.
@@ -121,7 +123,7 @@ create `crates-io` without a reviewer.
   crates.io token through OIDC (trusted publishing) that lives 30 minutes, only after the owner
   approves the `publish` job, and is revoked when the job ends. The owner's own token is used
   only for the first version of a new crate name.
-- The placeholder crate `xitekit` `0.0.0` becomes the facade (owner 2026-12-09): from 1.0.1 it
+- The placeholder crate `xitekit` `0.0.0` becomes the facade (owner 2026-12-09): from 1.1.0 it
   re-exports `xitekit-core` and, with the feature `laravel-rust`, the adapter as
   `xitekit::laravel_rust` (a module of its own, since both crates have modules of the same
   names), and `release.yml` publishes it after the other two.

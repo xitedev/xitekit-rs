@@ -328,7 +328,7 @@ fn build(
 }
 
 /// A row of the case table as plain JSON values (integers, strings, null).
-fn values(row: &db::AnyRow) -> laravel::Result<Map<String, Value>> {
+fn values(row: &db::Row) -> laravel::Result<Map<String, Value>> {
     let mut values = Map::new();
     for column in row.column_names() {
         let value = match row.try_get::<Option<i64>>(column) {
@@ -619,7 +619,7 @@ pub(super) async fn build_engine_index(
     adapter: Adapter,
 ) -> laravel::Result<()> {
     db::default_connection()?
-        .query(db::sqlx::AssertSqlSafe(format!(
+        .query(db::AssertSqlSafe(format!(
             "CREATE TABLE {ENGINE_INDEX} (doc_key INTEGER NOT NULL, doc TEXT NOT NULL)"
         )))
         .unprepared()

@@ -1,7 +1,7 @@
 //! The idle-session window (D78 item 7, RS-23): [`IdleTimeout`] signs a session out after a
 //! period without activity, and [`Passive`] marks the routes that are not activity.
 //!
-//! laravel-rust 0.2 writes the session back after every request with its full lifetime (gap
+//! laravel-rust 0.3 writes the session back after every request with its full lifetime (gap
 //! 19, `docs/laravel-rust-gaps.md`), so a browser tab that refreshes a chart every minute would
 //! keep its session alive for ever. The window is therefore kept here, as a last-activity mark
 //! in the session that only active requests move.
@@ -20,8 +20,8 @@ use crate::two_factor::{REMEMBER_COOKIE, REMEMBER_WEB_COOKIE};
 /// The session key of the last-activity mark: Unix seconds of the last active request.
 pub const IDLE_SESSION_KEY: &str = "_xk_idle";
 
-/// The session key of the `web` guard's user id, which laravel-rust 0.2 keeps crate-private
-/// (`laravel-rust-http-0.2.0/src/session/mod.rs:516`); `tests/idle.rs` fails if it changes.
+/// The session key of the `web` guard's user id in laravel-rust 0.3
+/// (`laravel-rust-http-0.3.0/src/session/mod.rs:520`); `tests/idle.rs` fails if it changes.
 const USER_ID_KEY: &str = "_auth.web.id";
 
 /// The marker [`Passive`], [`crate::chart_answer`], [`crate::stat_answer`],

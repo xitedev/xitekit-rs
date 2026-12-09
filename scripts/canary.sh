@@ -6,7 +6,7 @@
 # ones), so this repository's Cargo.toml and Cargo.lock are never modified. The git source
 # replaces crates.io's laravel-rust through `[patch.crates-io]` (passed with `--config`), the
 # same patch an application needs when it takes laravel-rust from git
-# (docs/consumer-setup.md). It fails when the patch is not used (the branch moved past 0.2,
+# (docs/consumer-setup.md). It fails when the patch is not used (the branch moved past 0.3,
 # so the crates would no longer build against it) or two laravel-rust packages end up in the
 # build.
 #
@@ -56,7 +56,7 @@ echo "canary: laravel-rust from ${git_url} (branch ${branch}) in ${work}"
 log="$work/target-canary-update.log"
 cargo "${patch[@]}" update -p laravel-rust 2>&1 | tee "$log"
 if grep -q "was not used in the crate graph" "$log"; then
-  echo "canary: the patch was not used: laravel-rust on ${branch} is not a 0.2 version" >&2
+  echo "canary: the patch was not used: laravel-rust on ${branch} is not a 0.3 version" >&2
   exit 1
 fi
 

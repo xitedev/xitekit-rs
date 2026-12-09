@@ -2878,3 +2878,43 @@ async fn item_manuals_are_served_through_signed_urls() {
         assert!(refused.text().is_empty(), "a bare 404");
     }
 }
+
+/// A stale CSRF token is `419` with the framework's header through the demo's whole error
+/// stack (`csrf_errors` next to `ErrorPages`), for a JSON call, an Inertia submit and a row
+/// command; it is never the `XitekitError` page, and a refused ability stays `403`.
+#[laravel::test]
+async fn a_cross_site_submit_without_a_csrf_token_is_419() {
+    let app = demo();
+    let admin = user(&app, 1).await;
+
+    let login = inertia_headers(app.post(xitekit_core::auth::LOGIN))
+        .header("sec-fetch-site", "cross-site")
+        .json(json!({"values": {"email": "admin@example.test", "password": SUBMITTED}}))
+        .await;
+    login.assert_status(419);
+    assert_eq!(login.header("x-csrf-error"), Some("token-mismatch"));
+    assert!(!login.text().contains("XitekitError"), "{}", login.text());
+
+    let command = app
+        .post(ARCHIVE)
+        .acting_as(&admin)
+        .header("sec-fetch-site", "cross-site")
+        .header("Accept", "application/json")
+        .header("X-Xitekit", "1")
+        .json(json!({"rowKey": 1}))
+        .await;
+    command.assert_status(419);
+    assert_eq!(command.header("x-csrf-error"), Some("token-mismatch"));
+    assert_eq!(command.json()["message"], "CSRF token mismatch.");
+
+    let viewer = user(&app, 2).await;
+    let refused = app
+        .post(ARCHIVE)
+        .acting_as(&viewer)
+        .header("Accept", "application/json")
+        .header("X-Xitekit", "1")
+        .json(json!({"rowKey": 1}))
+        .await;
+    refused.assert_status(403);
+    assert_eq!(refused.header("x-csrf-error"), None);
+}

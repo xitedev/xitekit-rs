@@ -19,7 +19,7 @@ cargo add xitekit --features laravel-rust  # plus the laravel-rust adapter
 
 Adapter features such as `testing`, `model-options` or the spatie bridges are enabled on
 `xitekit-laravel-rust` itself (add it next to this crate with the same version). Available
-from 1.0.1. The API, the pinned spec version and the security model are documented in the
+from 1.1.0. The API, the pinned spec version and the security model are documented in the
 [xitekit-rs README](https://github.com/xitedev/xitekit-rs#readme).
 
 MIT licensed (`LICENSE`).

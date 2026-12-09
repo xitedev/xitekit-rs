@@ -1172,19 +1172,23 @@ pub(super) async fn save(
     let conditions = &records.conditions;
     let lock = updated_at.clone();
     let consume = adapter != Adapter::SkipsConsume;
-    let changed = laravel::db::transaction(async |_| {
-        let changed = scoped(table, conditions)
-            .filter(col(key_column).eq(id))
-            .filter(col(lock_column).eq(lock))
-            .update(set)
-            .await?;
-        if changed == 1 && consume {
+    let written = laravel::db::transaction(async |_| {
+        let row = || {
+            scoped(table, conditions)
+                .filter(col(key_column).eq(id))
+                .filter(col(lock_column).eq(lock.clone()))
+        };
+        // MySQL counts changed rows, not matched ones (laravel-rust 0.3, as PHP's PDO): a save
+        // that writes the values the row already holds counts 0, so a 0 is a conflict only when
+        // the row is no longer at the lock.
+        let written = row().update(set).await? == 1 || row().exists().await?;
+        if written && consume {
             uploads.consume(&request, &files).await?;
         }
-        Ok(changed)
+        Ok(written)
     })
     .await?;
-    if changed == 0 {
+    if !written {
         let current = stored_model(case, id)
             .await?
             .map_or(updated_at, |(at, _)| at);

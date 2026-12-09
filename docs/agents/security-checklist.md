@@ -99,7 +99,8 @@ Walk the whole diff from `origin/main` through this list.
     same bare `404` for unbound and unknown, `ChannelAuthNoStore` on the channel auth route.
 23. Every sign-in and actor change calls `signed_in` (or `revoke_locked_states`).
 24. Error pages (D127): `ErrorPages` last in `with_errors`, a 404 fallback route, and
-    `reference` only from a server-set id.
+    `reference` only from a server-set id; `csrf_errors` registered, so a stale CSRF token is
+    `419` (session expiry), not laravel-rust 0.3's `403`.
 25. Groups and repeaters (D121, D122): `nested_errors` before reading the value,
     `values_for_rules` on save, `ValidateResponse::for_target` on live validation, row keys
     reached through the scope.

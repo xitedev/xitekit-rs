@@ -1,7 +1,7 @@
 # xitekit-laravel-rust
 
 Glue between the [xitekit](https://github.com/xitedev/xitekit-spec) contract
-(`xitekit-core`) and [laravel-rust](https://github.com/laravel/rust-framework) 0.2: renders
+(`xitekit-core`) and [laravel-rust](https://github.com/laravel/rust-framework) 0.3: renders
 xitekit pages as Inertia responses, reads the protocol requests through scopes, and ships the
 security middleware (`SecurityHeaders`, `DocumentHead`, `RequireXitekitHeader`), uploads,
 media and signed media URLs, two-factor and phone sign-in flows, and test helpers (feature

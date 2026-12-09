@@ -1,4 +1,4 @@
-//! D127 error pages ([`ErrorPages`]) against laravel-rust 0.2's error handler.
+//! D127 error pages ([`ErrorPages`]) against laravel-rust 0.3's error handler.
 
 #[path = "../../xitekit-core/tests/support/mod.rs"]
 mod support;

@@ -3,9 +3,9 @@ resolver = "3"
 members = ["crates/xitekit-core", "crates/xitekit-laravel-rust", "crates/xitekit", "examples/demo"]
 
 [workspace.package]
-version = "1.0.1"
+version = "1.1.0"
 edition = "2024"
-# laravel-rust 0.2.0 and inertia-laravel-rust 0.1.1 require Rust 1.99.
+# laravel-rust 0.3 requires Rust 1.99.
 rust-version = "1.99"
 license = "MIT"
 repository = "https://github.com/xitedev/xitekit-rs"
@@ -17,10 +17,10 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 rust_decimal = { version = "1", default-features = false, features = ["std"] }
 # The versions make the path dependencies publishable; keep them equal to the workspace version.
-xitekit-core = { path = "crates/xitekit-core", version = "=1.0.1" }
-xitekit-laravel-rust = { path = "crates/xitekit-laravel-rust", version = "=1.0.1" }
-# Caret, so a git consumer on any 0.2.x resolves to its own version; Cargo.lock pins 0.2.0 here.
-laravel-rust = { version = "0.2", default-features = false, features = ["inertia"] }
+xitekit-core = { path = "crates/xitekit-core", version = "=1.1.0" }
+xitekit-laravel-rust = { path = "crates/xitekit-laravel-rust", version = "=1.1.0" }
+# Caret, so a git consumer on any 0.3.x resolves to its own version; Cargo.lock pins 0.3.0 here.
+laravel-rust = { version = "0.3", default-features = false, features = ["inertia"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

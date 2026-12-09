@@ -1,7 +1,7 @@
 name: canary
 
 # Builds and tests the crates against laravel-rust's 0.x branch (scripts/canary.sh), to see
-# early what the next 0.2.x release breaks. Informational, started by a maintainer only
+# early what the next 0.3.x release breaks. Informational, started by a maintainer only
 # (Actions → canary → Run workflow), and it never changes Cargo.lock (the script works on a
 # scratch copy).
 on:

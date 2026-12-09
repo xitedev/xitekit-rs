@@ -2,16 +2,17 @@
 
 Rust backend for xitekit: table and form builder for Laravel for Rust and Inertia.
 
-Status: 1.0.1, conforming to xitekit-spec 1.0. The crates go to crates.io
-([`docs/release.md`](docs/release.md)): `xitekit-core` and `xitekit-laravel-rust` from 1.0.0,
-the facade `xitekit` from 1.0.1; git dependencies pinned to a tag or commit still work. Security reports: [`SECURITY.md`](SECURITY.md);
+Status: 1.1.0, conforming to xitekit-spec 1.0, on laravel-rust 0.3. The crates go to
+crates.io ([`docs/release.md`](docs/release.md)): `xitekit-core` and `xitekit-laravel-rust`
+from 1.0.0 (on laravel-rust 0.2), the facade `xitekit` from 1.1.0; git dependencies pinned to
+a tag or commit still work. Security reports: [`SECURITY.md`](SECURITY.md);
 contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md). Coding agents: [`AGENTS.md`](AGENTS.md) and
 [`docs/agents/building-apps.md`](docs/agents/building-apps.md).
 
 - Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `1.0.0`, pinned in
   [`spec.lock`](spec.lock) to commit `996c87f` on the spec's `main` (decisions D35–D167).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
-- MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.2.
+- MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.3.
 
 ## Conformance
 
@@ -29,7 +30,7 @@ case.
 | xitekit-rs | Spec | Conforms to |
 |------------|------|-------------|
 | `1.0.0` | `1.0.0` | spec 1.0 (every required case, all `since: "1.0.0"`) |
-| `1.0.1` | `1.0.0` | spec 1.0 (every required case, all `since: "1.0.0"`) |
+| `1.1.0` | `1.0.0` | spec 1.0 (every required case, all `since: "1.0.0"`) |
 
 This table lists each xitekit-rs version against the spec 1.x minor it conforms to: a version
 conforms to 1.N when the demo passes every required case with `since` at most 1.N (D116).
@@ -38,9 +39,9 @@ conforms to 1.N when the demo passes every required case with `since` at most 1.
 
 | Crate | What |
 |-------|------|
-| [`xitekit`](crates/xitekit) | Facade: re-exports `xitekit-core` (`xitekit::X` = `xitekit_core::X`) and, with the `laravel-rust` feature, the adapter as `xitekit::laravel_rust`. No code of its own; from 1.0.1. |
+| [`xitekit`](crates/xitekit) | Facade: re-exports `xitekit-core` (`xitekit::X` = `xitekit_core::X`) and, with the `laravel-rust` feature, the adapter as `xitekit::laravel_rust`. No code of its own; from 1.1.0. |
 | [`xitekit-core`](crates/xitekit-core) | Wire types and builders for the spec: forms, auth presets, tables and table data, the table query and reorder requests, dashboards, detail pages, menu, layout, shared props, errors, money. serde only, no web framework. |
-| [`xitekit-laravel-rust`](crates/xitekit-laravel-rust) | Glue for [laravel-rust](https://github.com/laravel/rust-framework) 0.2: render through its Inertia middleware (`auth` layout kind for auth pages), the `xk` shared prop, 403/404/422 mapping, the `FormValues` middleware for the `{values}` save body, `PageForm` for the page-form answers (D20, D22, D23), `RequireXitekitHeader` for `X-Xitekit` under `/_xk/` (D24), `local_page_urls` and `CheckPageUrl` for a `localHref` page `url`, a password-safe `TrimStrings`, throttled submits (303 or 429, D26) and plain-JSON calls (`json_call_errors`, D50), `errors` on every Inertia answer (D33), `reorder_request` (D34, D52), `table_query` per client class (D48), `button_request` for row and global actions (D39, D40), `IgnoreErrorBag` (D51), `Uploads` for `file` and `media_gallery` uploads with single-use tokens (D69), `WithoutRememberTokens` for users without remember tokens, and test helpers (feature `testing`). |
+| [`xitekit-laravel-rust`](crates/xitekit-laravel-rust) | Glue for [laravel-rust](https://github.com/laravel/rust-framework) 0.3: render through its Inertia middleware (`auth` layout kind for auth pages), the `xk` shared prop, 403/404/422 mapping, the `FormValues` middleware for the `{values}` save body, `PageForm` for the page-form answers (D20, D22, D23), `RequireXitekitHeader` for `X-Xitekit` under `/_xk/` (D24), `local_page_urls` and `CheckPageUrl` for a `localHref` page `url`, a password-safe `TrimStrings`, throttled submits (303 or 429, D26) and plain-JSON calls (`json_call_errors`, D50), `errors` on every Inertia answer (D33), `reorder_request` (D34, D52), `table_query` per client class (D48), `button_request` for row and global actions (D39, D40), `IgnoreErrorBag` (D51), `Uploads` for `file` and `media_gallery` uploads with single-use tokens (D69), `WithoutRememberTokens` for users without remember tokens, and test helpers (feature `testing`). |
 | [`examples/demo`](examples/demo) | Demo app: login, logout, forgot/reset, profile, a protected dashboard (stat cards, table widgets), a table page and an item's detail page. |
 
 ## Scope and non-goals
@@ -66,7 +67,7 @@ it belongs in xitekit; if it names a product's data, rules or channels, it stays
 
 ## Usage
 
-From crates.io, through the facade (1.0.1 and later):
+From crates.io, through the facade (1.1.0 and later):
 
 ```sh
 cargo add xitekit --features laravel-rust   # xitekit::X = xitekit_core::X, xitekit::laravel_rust
@@ -214,6 +215,8 @@ Application::configure()
     .with_errors(|errors, _| {
         xitekit_laravel_rust::page_form_errors(errors);
         xitekit_laravel_rust::json_call_errors(errors);
+        // laravel-rust 0.3 answers a stale CSRF token with 403; the contract says 419.
+        xitekit_laravel_rust::csrf_errors(errors);
     })
     .with_routing(|routing, _| {
         routing.web(|route| {
@@ -295,6 +298,11 @@ such a call with its HTML error page unless the request asks for JSON. Under the
 `RequireXitekitHeader` guards, such a call is already read as asking for JSON (its `Accept`
 becomes `application/json`), so every refusal there is `{message}`. Inertia visits and
 document requests keep the framework's answer.
+
+laravel-rust 0.3 answers a missing or stale CSRF token with `403` and `X-CSRF-Error:
+token-mismatch`; the contract says `419`, which the renderer hands to session expiry. Register
+`csrf_errors` in `with_errors` (anywhere: it sets the status of `TokenMismatch` only, other
+`403`s stay) so every client gets `419` with the framework's `message` and header.
 
 No password is echoed in either answer, and no input is flashed, so the next visit shows the
 form without the submitted email (the spec's `page/valid/auth-login-throttled.json` keeps it; the
@@ -396,7 +404,7 @@ Every xitekit page is the component `Xitekit`, which `app.ts` takes from `@xited
 (`resolve: (name) => xitekit.resolve(name) ?? ..`), so there is no
 `resources/js/pages/Xitekit.vue`. laravel-rust's documented template preloads one page per
 component, `vite("resources/js/app.ts", "resources/js/pages/" ~ page.component ~ ".vue")`
-(`laravel-rust-http-0.2.0/src/inertia/mod.rs:926-934`): with a build the missing entry is
+(`laravel-rust-http-0.2.0/src/inertia/mod.rs:926-934` at the time of writing): with a build the missing entry is
 skipped with a warning in the log, and with the Vite dev server it becomes a
 `<script type="module" src=".../resources/js/pages/Xitekit.vue">` that fails to load
 (`laravel-vite-rust-0.1.1/src/lib.rs:201-218` and `:234-239`). The demo uses this template
@@ -2280,7 +2288,7 @@ bash scripts/canary.sh            # the same against laravel-rust's 0.x branch (
 The `canary (laravel-rust 0.x)` CI job runs `scripts/canary.sh` when a maintainer starts it
 (`workflow_dispatch`, [`docs/ci.md`](docs/ci.md)). It is informational (`continue-on-error`): it patches crates.io's
 laravel-rust with the git branch in a scratch copy, then checks and tests the workspace, so a
-red canary means the next 0.2.x release would break these crates, not that the change
+red canary means the next 0.3.x release would break these crates, not that the change
 did. It never changes `Cargo.lock`. An application on laravel-rust from git needs the same
 patch, or its build fails with `E0308` (gap 16, [`docs/consumer-setup.md`](docs/consumer-setup.md)).
 
@@ -2289,7 +2297,7 @@ patch, or its build fails with `E0308` (gap 16, [`docs/consumer-setup.md`](docs/
 
 Notes:
 
-- [`docs/laravel-rust-gaps.md`](docs/laravel-rust-gaps.md): where laravel-rust 0.2 and the contract differ.
+- [`docs/laravel-rust-gaps.md`](docs/laravel-rust-gaps.md): where laravel-rust 0.3 and the contract differ.
 - [`docs/backlog.md`](docs/backlog.md): planned work, as self-sufficient briefs for the next tasks.
 
 Related repositories:

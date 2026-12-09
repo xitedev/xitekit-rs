@@ -60,7 +60,7 @@ with rustup's checksums; the image's own toolchain carries another name) with `r
 checked against its sha256 before it is unpacked: `ripgrep` 14.1.1, `jq` 1.7.1, `cargo-deny`
 0.22.3, `gitleaks` 8.28.0. The database jobs point `scripts/test-db.sh` at the service through
 `XK_TEST_DATABASE_URL`; the image tag pins the server version. MySQL 8.4 signs in with
-`caching_sha2_password`, which sqlx completes over TLS with the server's generated certificate:
+`caching_sha2_password`, which the MySQL driver completes over TLS with the server's generated certificate:
 never add `ssl-mode=disabled` to the URL. Steps that call git after the checkout add the
 workspace to `safe.directory`, since the container runs as root.
 
@@ -143,7 +143,7 @@ a database of its own (`xitekit_laravel_rust::testing::TestDatabase`):
 
 | Engine | How | Versions |
 |---|---|---|
-| SQLite | plain `cargo test`: a file per test | bundled with sqlx |
+| SQLite | plain `cargo test`: a file per test | bundled with the SQLite driver (rusqlite) |
 | PostgreSQL | `scripts/test-db.sh postgres` (feature `database-postgres`) | CI 17 (service container); checked locally on 16 |
 | MySQL | `scripts/test-db.sh mysql` (feature `database-mysql`) | CI 8.4 (service container); checked locally on 8.0 |
 

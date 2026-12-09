@@ -74,7 +74,7 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use laravel::db::{self, AnyRow, Builder, Condition, Decode, Direction, col};
+use laravel::db::{self, Builder, Condition, Decode, Direction, col};
 use serde_json::Value;
 use xitekit_core::{OptionsRequest, OptionsResponse, OptionsScope, SearchSpec, SelectOption};
 
@@ -182,7 +182,7 @@ impl<'a> Dependency<'a> {
 /// label and description columns and the [`ModelOptions::columns`] are read; asking for any
 /// other column is an error.
 pub struct OptionRow<'a> {
-    row: &'a AnyRow,
+    row: &'a db::Row,
     names: &'a [String],
 }
 
@@ -950,7 +950,7 @@ impl ModelOptions {
     }
 
     /// The option of one selected row, `None` for a row whose value cannot be sent.
-    fn option(&self, row: &AnyRow, names: &[String]) -> laravel::Result<Option<SelectOption>> {
+    fn option(&self, row: &db::Row, names: &[String]) -> laravel::Result<Option<SelectOption>> {
         let value = match self.value_type {
             ValueType::Int => match row.try_get::<Option<i64>>(0)? {
                 Some(int) if is_safe(int) => Value::from(int),
@@ -1011,7 +1011,7 @@ impl ModelOptions {
         Ok(Some(option))
     }
 
-    fn options_of(&self, rows: &[AnyRow], names: &[String]) -> laravel::Result<Vec<SelectOption>> {
+    fn options_of(&self, rows: &[db::Row], names: &[String]) -> laravel::Result<Vec<SelectOption>> {
         let mut seen = BTreeSet::new();
         let mut options = Vec::with_capacity(rows.len());
         for row in rows {
@@ -1306,7 +1306,7 @@ impl ModelOptions {
 
     /// The row keys of `rows` (column `index`), typed, each with the JSON text of its row's
     /// value. Rows without a key or a sendable value are left out.
-    fn page_keys(&self, rows: &[AnyRow], index: usize) -> laravel::Result<PageKeys> {
+    fn page_keys(&self, rows: &[db::Row], index: usize) -> laravel::Result<PageKeys> {
         let mut keys = PageKeys {
             typed: match self.set().key_type {
                 ValueType::Int => Typed::Int(Vec::new()),
@@ -1335,7 +1335,7 @@ impl ModelOptions {
     }
 
     /// The JSON text of the value of a selected row (index 0), if it can be sent.
-    fn value_key(&self, row: &AnyRow) -> laravel::Result<Option<String>> {
+    fn value_key(&self, row: &db::Row) -> laravel::Result<Option<String>> {
         Ok(match self.value_type {
             ValueType::Int => row
                 .try_get::<Option<i64>>(0)?
@@ -1418,7 +1418,7 @@ impl ModelOptions {
     }
 
     /// The text of the row key at `index` of a row.
-    fn key_text(&self, row: &AnyRow, index: usize) -> laravel::Result<String> {
+    fn key_text(&self, row: &db::Row, index: usize) -> laravel::Result<String> {
         Ok(match self.set().key_type {
             ValueType::Int => row.try_get::<i64>(index)?.to_string(),
             ValueType::Str => row.try_get::<String>(index)?,
@@ -1462,7 +1462,7 @@ impl ModelOptions {
     }
 
     /// The label of a row as an option would show it, without the other closures.
-    fn label_of(&self, row: &AnyRow, names: &[String]) -> laravel::Result<String> {
+    fn label_of(&self, row: &db::Row, names: &[String]) -> laravel::Result<String> {
         let view = OptionRow { row, names };
         let label = match (&self.label_with, &self.label) {
             (Some(label), _) => label(&view)?,

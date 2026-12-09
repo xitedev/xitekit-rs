@@ -1,8 +1,13 @@
 # laravel-rust gaps
 
-Where laravel-rust 0.2.0 and the xitekit contract (spec 0.6.0-alpha.7 at commit fcccae4, renderer `xitekit-vue`) don't
+Where laravel-rust (written against 0.2.0, now 0.3) and the xitekit contract (spec 0.6.0-alpha.7 at commit fcccae4, renderer `xitekit-vue`) don't
 line up, and what this repository does about each. Evidence paths are inside the published crates
 (`~/.cargo/registry/src/index.crates.io-*/<crate>-0.2.0/src/...`), as `file:line`.
+
+Since 1.1.0 the crates build on laravel-rust 0.3. The evidence lines below were taken on 0.2.0;
+the adapter tests that pin each workaround pass on 0.3.0. New on 0.3: a missing or stale CSRF
+token is `403` with `X-CSRF-Error: token-mismatch`, while the contract says `419`; the
+workaround is `csrf_errors` (gap 22).
 
 | # | Gap | Workaround here |
 |---|-----|-----------------|
@@ -24,6 +29,8 @@ line up, and what this repository does about each. Evidence paths are inside the
 | 16 | An application on laravel-rust from git builds two `laravel` crates: `E0308` | Documented: `[patch.crates-io]` in the application; `canary (laravel-rust 0.x)` CI job |
 | 17 | A 422 of an Inertia `GET` is an HTML page or a redirect back, not JSON | D48: the page with `props.errors` (`table_query`, `Page::query_errors`); `table_query_errors` for plain JSON |
 | 18 | A page prop `errors` replaces the always-prop, so a partial reload leaves it out | `render` sends a page's bag as an always-prop (D33) |
+| 22 | laravel-rust 0.3 answers a CSRF token mismatch with `403` (`X-CSRF-Error: token-mismatch`); the contract says `419` | `csrf_errors`: `419`, the framework's body and header kept |
+| 23 | On MySQL, laravel-rust 0.3's `update` returns changed rows, not matched rows | A lock-checked save treats 0 as a conflict only when the row is no longer at the lock (demo) |
 
 ## 1. Inertia error page props don't match `XitekitError`
 
@@ -550,6 +557,31 @@ line up, and what this repository does about each. Evidence paths are inside the
 - **Upstream request** (not filed). Answer a malformed private or presence name with the same
   `403` as a refused one.
 
+## 22. A CSRF token mismatch answers `403` (laravel-rust 0.3)
+
+- **What.** The spec's security model answers a missing or stale CSRF token with `419`, which
+  a renderer hands to session expiry. laravel-rust 0.3 answers its `TokenMismatch` with `403`
+  and `X-CSRF-Error: token-mismatch`; a `403` reads as a refused ability.
+- **Evidence.** `laravel-rust-http-0.3.0/src/session/forgery.rs:16-26` (`TokenMismatch`,
+  `#[status(403)]`) and `:165`; `laravel-rust-http-0.3.0/src/errors/mod.rs:137` (the header,
+  added by error type).
+- **Here.** `csrf_errors` registers status `419` for `TokenMismatch`: the JSON `message`
+  ("CSRF token mismatch.") and the header stay; other `403`s are untouched. 0.3 dropped the
+  `Page Expired` reason, so an HTML answer reads "419 Error". `PreventRequestForgery::origin_only`
+  still answers a plain `403` ("Origin mismatch."), as on 0.2.
+
+## 23. On MySQL an update that changes nothing counts 0 rows (laravel-rust 0.3)
+
+- **What.** laravel-rust 0.3 talks to MySQL through `mysql_async` without `CLIENT_FOUND_ROWS`,
+  so `update` returns the rows it changed, as PHP's PDO does; 0.2 (sqlx) returned the rows it
+  matched. A D67 save filtered by its lock that writes the values the row already holds (the
+  same `updated_at` within one second, or nothing changed) returns 0.
+- **Evidence.** `laravel-rust-database-0.3.0/src/db/driver/mysql.rs:351-367` (`build_opts`, no
+  `client_found_rows`) and `:101`, `:182`, `:237` (`affected_rows`).
+- **Here.** The demo's form save (`examples/demo/src/tests_access/form.rs`) calls a 0 a conflict
+  only when the row is no longer at the lock, inside the same transaction. Applications with a
+  lock-checked write on MySQL need the same check. The adapter itself uses no update counts.
+
 ## Behaviour this repository relies on
 
 Not gaps, but framework behaviour that `xitekit-laravel-rust` depends on; a change here would
@@ -562,11 +594,10 @@ break it.
   (`resolver.rs:413-455`, "existing siblings survive"). So only `kind` changes; the rest of
   `xk.layout` and of `xk` stays. `tests/adapter.rs` checks this.
 - **The signed-in user is the session key `_auth.web.id`.** `IdleTimeout` reads it to tell a
-  signed-in session from a guest's, because laravel-rust keeps `USER_ID_KEY` crate-private
-  (`laravel-rust-http-0.2.0/src/session/mod.rs:516`). If the key changes, no session counts
+  signed-in session from a guest's (`laravel-rust-http-0.3.0/src/session/mod.rs:520`). If the key changes, no session counts
   as signed in, nothing is signed out, and `tests/idle.rs` fails.
 - **The intended page is the session key `url.intended`.** `intended_page` reads it under
-  that name, which laravel-rust keeps crate-private (`laravel-rust-http-0.2.0/src/auth/mod.rs:159`).
+  that name, which laravel-rust keeps crate-private (`laravel-rust-http-0.3.0/src/auth/mod.rs:161`).
   If the key changes, `intended_page` returns its fallback, and the demo test fails.
 - **`share` runs before the handler.** `HandleInertiaRequests::share` is awaited before the
   route runs (`laravel-rust-http-0.2.0/src/inertia/mod.rs:698`), so a handler cannot change the

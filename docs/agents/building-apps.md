@@ -1,6 +1,6 @@
 # Building an application on xitekit-rs
 
-For coding agents that build an admin or cabinet application on laravel-rust 0.2 with these
+For coding agents that build an admin or cabinet application on laravel-rust 0.3 with these
 crates. It is the short path through the API; `README.md` has every option, and
 `examples/demo/src` is a complete, tested application to copy from. All names below are
 synthetic.
@@ -53,7 +53,7 @@ Middleware, in this order (copy `app_with` in `examples/demo/src/main.rs`):
    a user. Two-factor and phone routes sit inside `phone::NoStore`, outermost (D76 item 8).
 
 Error mappers in `with_errors`: `page_form_errors`, `table_query_errors`, `json_call_errors`,
-then `ErrorPages::new().register(errors)` last (D127: every HTTP error of a page `GET` becomes
+`csrf_errors` (a stale CSRF token is `419`, not laravel-rust 0.3's `403`), then `ErrorPages::new().register(errors)` last (D127: every HTTP error of a page `GET` becomes
 the `XitekitError` page with a generic message, never the error's text). End the web routes
 with `route.fallback(async || Err::<(), _>(xitekit_laravel_rust::not_found()))`, so an
 unknown URL gets that page too; a `405` and an error raised before the Inertia middleware keep

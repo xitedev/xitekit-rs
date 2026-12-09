@@ -2,7 +2,7 @@
 # Waits until a crate version is in crates.io's sparse index, at most 5 minutes, so the next
 # crate that requires it can be published (`release.yml`). Read-only.
 #
-#   bash scripts/wait-for-index.sh xitekit-core 1.0.1
+#   bash scripts/wait-for-index.sh xitekit-core 1.1.0
 set -euo pipefail
 
 crate="${1:?usage: scripts/wait-for-index.sh <crate> <version>}"

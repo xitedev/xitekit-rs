@@ -105,7 +105,7 @@ async fn insert_rows(target: &str, rows: &[String]) -> laravel::Result<()> {
     for batch in rows.chunks(500) {
         let sql = format!("INSERT INTO {target} VALUES {}", batch.join(", "));
         db::default_connection()?
-            .query(db::sqlx::AssertSqlSafe(sql))
+            .query(db::AssertSqlSafe(sql))
             .unprepared()
             .await?;
     }
