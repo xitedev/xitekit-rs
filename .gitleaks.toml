@@ -1,4 +1,8 @@
-# gitleaks configuration: the default rules, plus one narrow allowlist.
+# gitleaks configuration: the default rules, plus narrow allowlists (path AND exact value).
+#
+# The AND rule holds in `gitleaks detect` (CI scans the whole history with it). `gitleaks dir`
+# 8.28 skips a file that matches an allowlist path outright, so the history scan is the one
+# that checks these files.
 #
 # The vendored spec fixtures below are D20 negatives: they put the made-up password
 # "Synthetic-Pass-7781" into a form's values on purpose, to prove that it is rejected, and the
@@ -18,3 +22,45 @@ paths = [
   '''(^|/)vendor/xitekit-spec/fixtures/page/invalid/auth-login-errors-password-echo\.json$''',
 ]
 regexes = ['''^Synthetic-Pass-7781$''']
+
+# The vendored spec's access cases and auth fixtures (D91, D106, D107, D111, D138, D155,
+# D158), copied from the spec's own allowlist: made-up credentials of the case actors and
+# synthetic TOTP keys that the runner sends to the server under test. Same AND rule: a vendored
+# fixture of those groups, and a secret that is exactly one of these synthetic values. The
+# base32 keys decode to "Hello!...", "TestSecret..." and "This is a synthetic ...";
+# "rt-7c1d9e4a2b8f6035" is a synthetic reset token. A real key pasted after a known prefix
+# still fails.
+[[allowlists]]
+description = "Synthetic actor passwords, TOTP keys and tokens in vendored spec fixtures"
+condition = "AND"
+paths = ['''^vendor/xitekit-spec/fixtures/(access|auth|case-actors)/''']
+regexTarget = "secret"
+regexes = [
+  '''^Synthetic-(Pass|Wrong)-[0-9]{4}$''',
+  '''^(Join|Other)-Pass-[0-9]{4}$''',
+  '''^(JBSWY3DPEHPK3PXP|KRSXG5CTMVRXEZLU)+(KRSX(G5C)?|JBSWY3DPEHPK3PX[A-H]|A)?$''',
+  '''^KRUGS4ZANFZSAYJAON4W45DIMV2GSYZA$''',
+  '''^rt-7c1d9e4a2b8f6035$''',
+]
+
+# This repository's tests and docs: the same synthetic actor passwords, wrong-password
+# attempts numbered from 1, the base32 test keys "TestSecret..." (KRSX...) and "1234567890..."
+# (GEZD...), and the shortened `xk_live_4f9a2c` of a rustdoc example of a created secret. Only
+# these files, and only these exact shapes.
+[[allowlists]]
+description = "Synthetic credentials and keys in rs tests and docs"
+condition = "AND"
+paths = [
+  '''^examples/demo/src/tests(_two_factor)?\.rs$''',
+  '''^crates/xitekit-core/tests/two_factor\.rs$''',
+  '''^crates/xitekit-laravel-rust/src/testing/cases\.rs$''',
+  '''^crates/xitekit-core/src/form\.rs$''',
+]
+regexTarget = "secret"
+regexes = [
+  '''^Synthetic-(Pass|Wrong)-[0-9]{1,4}$''',
+  '''^(Join|Other)-Pass-[0-9]{4}$''',
+  '''^(KRSXG5CTMVRXEZLU)+$''',
+  '''^(GEZDGNBVGY3TQOJQ)+$''',
+  '''^xk_live_4f9a2c$''',
+]
