@@ -197,6 +197,6 @@ jobs:
       - run: bash scripts/ci-tools.sh gitleaks
       - name: Run gitleaks
         run: |
-          # .gitleaks.toml (one narrow allowlist) and .gitleaksignore apply to both scans.
+          # .gitleaks.toml (narrow path AND value allowlists) and .gitleaksignore apply to both scans.
           gitleaks detect --source . --verbose --redact --exit-code 1
           gitleaks dir . --verbose --redact --exit-code 1
