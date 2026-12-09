@@ -84,21 +84,20 @@ runner user reaches the Docker daemon; job containers never get the Docker socke
 6. **Bounded jobs.** Every job has `timeout-minutes`; a new run on the same ref cancels the
    older one.
 
-## Turning CI on (repository owner)
+## Running CI (repository owner)
 
-The workflows were disabled in the repository settings on 2026-12-05. Registering a runner,
-its tokens and the repository settings are the owner's steps; a coding agent never registers a
-runner or prints a token.
+`CI` and `canary` are enabled and run on the project's self-hosted runner, each job in its
+pinned container (above), only when started by hand. The runner, its tokens and the repository
+settings are the owner's; a coding agent never registers a runner, prints a token or starts a
+workflow.
 
-1. Install Docker on the runner host and register an ephemeral runner with the labels
-   `self-hosted, linux, x64` in a runner group limited to the xitekit repositories.
-2. Settings → Actions → General: allow only listed actions (`actions/checkout`,
-   `Swatinem/rust-cache`), require approval for outside collaborators, keep the default token
-   read-only.
-3. Enable the `CI` and `canary` workflows (Actions → workflow → Enable). Enabling starts
-   nothing: they run only when started by hand.
-4. When a confirmation on the runner is wanted, start `CI` on `main` (Actions → CI → Run
-   workflow) and check that every required job is green.
+- The runner host has Docker and is registered as an ephemeral runner with the labels
+  `self-hosted, linux, x64`, in a runner group limited to the xitekit repositories.
+- Settings → Actions → General allow only listed actions (`actions/checkout`,
+  `Swatinem/rust-cache`), require approval for outside collaborators and keep the default
+  token read-only.
+- The CI gate before a release: start `CI` on the commit to tag (Actions → CI → Run workflow,
+  on `main`) and check that every required job is green.
 
 ## Database matrix
 

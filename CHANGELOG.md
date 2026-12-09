@@ -2,19 +2,19 @@
 
 ## [Unreleased]
 
-### CI in containers
-
-- Every CI job runs in a Docker container pinned by digest (`rust:1.99-bookworm`), the
-  database jobs against `postgres:17` and `mysql:8.4` service containers pinned the same way;
-  `scripts/ci-tools.sh` installs ripgrep, jq, cargo-deny and gitleaks inside the container
-  from sha256-checked release binaries. The runner host needs only Docker (`docs/ci.md`).
-
 ## [1.0.0] - 2026-12-09
 
 The first stable release of `xitekit-core` and `xitekit-laravel-rust`, conforming to
 xitekit-spec 1.0 (every required case passes in the demo). The crates are publishable on
 crates.io; the demo stays unpublished. Later versions follow semver independently of the spec;
 the README conformance table maps each one to the spec 1.x minor it conforms to.
+
+### CI in containers (XIT-312)
+
+- Every CI job runs in a Docker container pinned by digest (`rust:1.99-bookworm`), the
+  database jobs against `postgres:17` and `mysql:8.4` service containers pinned the same way;
+  `scripts/ci-tools.sh` installs ripgrep, jq, cargo-deny and gitleaks inside the container
+  from sha256-checked release binaries. The runner host needs only Docker (`docs/ci.md`).
 
 ### Spec 1.0.0 (XIT-312)
 
