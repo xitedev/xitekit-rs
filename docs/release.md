@@ -46,7 +46,7 @@ Three crates are published: `xitekit-core`, `xitekit-laravel-rust` and the facad
    cargo publish -p xitekit-laravel-rust --locked
    ```
 
-6. 1.1.0 is the first automated release (laravel-rust 0.3, the facade): all three crates,
+6. Done (2026-12-09, tag `v1.1.0` on `e7c2f97`): 1.1.0 is the first automated release (laravel-rust 0.3, the facade): all three crates,
    the facade `xitekit` for the first time as a real version (its name exists on crates.io
    with the placeholder `0.0.0`, so its trusted publisher can be set before the tag). A minor,
    not a patch, since the adapter moves to laravel-rust 0.3 (owner: at most 1.1.0, not 2.0.0).

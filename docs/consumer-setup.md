@@ -49,12 +49,13 @@ or, per project, in `.cargo/config.toml`:
 git-fetch-with-cli = true
 ```
 
-## npm: the renderer from git
+## npm: the renderer
 
-`@xitedev/xitekit` (`xitedev/xitekit-vue`) is not on npm. How to install it from git (the
-dependency spelling, the peers, the Vite plugins, the CSS `@source` line and the approval of the
-package's `prepare` build) is described in the renderer's README, section "Install from git";
-follow that, this document does not repeat it.
+`@xitedev/xitekit` (`xitedev/xitekit-vue`) is on npm (1.0.0 and 1.0.1, speaking spec 1.0.0):
+`npm install @xitedev/xitekit` plus its peers. The peers, the Vite plugins and the CSS `@source`
+line are described in the renderer's README, sections "Install", "Peers" and "Setup"; a git
+install of unreleased renderer work is its section "Unreleased builds from git". Follow that,
+this document does not repeat it.
 
 ## Icons
 

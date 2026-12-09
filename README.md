@@ -97,8 +97,8 @@ details):
 
 - cargo cannot fetch the git dependencies (proxy, SSH-only setup, `insteadOf` rules): set
   `CARGO_NET_GIT_FETCH_WITH_CLI=true` (or `[net] git-fetch-with-cli = true`).
-- The renderer (`@xitedev/xitekit`, not on npm): follow the renderer's README, section
-  "Install from git".
+- The renderer: `npm install @xitedev/xitekit` (1.0.1 and later on npm) with its peers, as the
+  renderer's README, section "Install", describes.
 - `i-heroicons-*` icons sent by the server: `npm install -D @iconify-json/heroicons` and list
   them in `ui({ icon: { clientBundle: { icons: [...] } } })`; otherwise the browser fetches
   them from the Iconify API.
