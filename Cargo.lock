@@ -5442,8 +5442,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
+name = "xitekit"
+version = "1.0.1"
+dependencies = [
+ "xitekit-core",
+ "xitekit-laravel-rust",
+]
+
+[[package]]
 name = "xitekit-core"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "jsonschema",
  "rust_decimal",
@@ -5453,7 +5461,7 @@ dependencies = [
 
 [[package]]
 name = "xitekit-demo"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "getrandom 0.4.3",
  "jsonschema",
@@ -5469,7 +5477,7 @@ dependencies = [
 
 [[package]]
 name = "xitekit-laravel-rust"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "aes-gcm",
  "base64 0.23.1",

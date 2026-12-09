@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# What a crates.io package of each library crate would hold (docs/release.md), without
+# What a crates.io package of each published crate (the two library crates and the facade
+# `xitekit`) would hold (docs/release.md), without
 # publishing anything: sources, README.md and a LICENSE identical to the root one; no tests,
 # vendored spec, fixtures or environment files. `xitekit-core` is also built from its package.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 problems=()
-for crate in xitekit-core xitekit-laravel-rust; do
+for crate in xitekit-core xitekit-laravel-rust xitekit; do
   dir="crates/$crate"
   cmp -s LICENSE "$dir/LICENSE" || problems+=("$dir/LICENSE differs from LICENSE")
   if ! listed=$(cargo package -p "$crate" --no-verify --allow-dirty --list --quiet 2>&1); then
@@ -32,4 +33,4 @@ if (( ${#problems[@]} )); then
   printf '%s\n' "${problems[@]}" >&2
   exit 1
 fi
-echo "packages: xitekit-core and xitekit-laravel-rust hold sources, README.md and LICENSE"
+echo "packages: xitekit-core, xitekit-laravel-rust and xitekit hold sources, README.md and LICENSE"

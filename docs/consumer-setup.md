@@ -1,13 +1,32 @@
 # Consumer setup
 
-What an application needs around the crates: fetching them from git, the renderer's npm
-package, icons, and laravel-rust from git. Checked on 2026-12-04 with cargo 1.100, npm 11.21
+What an application needs around the crates: adding them from crates.io (or git), the
+renderer's npm package, icons, and laravel-rust from git. Checked on 2026-12-04 with cargo 1.100, npm 11.21
 and `@nuxt/ui` 4.13.1 (the renderer's pinned peer); the laravel-rust section again on
 2026-12-05 against the `0.x` branch at `e46420b`.
 
+## Cargo: crates.io
+
+The facade `xitekit` (from 1.0.1) is the shortest way: `xitekit::X` is `xitekit_core::X`, and
+the `laravel-rust` feature adds the adapter as `xitekit::laravel_rust`.
+
+```sh
+cargo add xitekit --features laravel-rust
+```
+
+Adapter features (`testing`, `model-options`, the database drivers, the spatie bridges) belong
+to `xitekit-laravel-rust`: add it next to the facade with the same version and the feature,
+such as `cargo add --dev xitekit-laravel-rust --features testing`.
+
+The crates on their own (from 1.0.0) work the same way:
+
+```sh
+cargo add xitekit-core xitekit-laravel-rust
+```
+
 ## Cargo: git dependencies
 
-Pin the crates to a commit, over `https`:
+Pin the crates to a commit, over `https`, when you need a commit that is not released:
 
 ```toml
 [dependencies]

@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-09
+
+### Facade crate `xitekit` (XIT-328)
+
+- New workspace member `crates/xitekit`, published as `xitekit` (the name held the placeholder
+  `0.0.0`): `pub use xitekit_core::*`, and with the feature `laravel-rust` the adapter as
+  `xitekit::laravel_rust` (a module, not a glob: the core and the adapter share module names
+  such as `scope`, `options` and `upload`). No code of its own; docs.rs builds it with every
+  feature.
+- The workspace dependency `xitekit-laravel-rust` names its exact version (`=1.0.1`), as
+  `xitekit-core` does, so the facade is publishable. The workspace is 1.0.1; the facade
+  cannot be 1.0.0, since `v1.0.0` was tagged without it.
+- README and `docs/consumer-setup.md` lead with `cargo add xitekit`, then the crates on their
+  own, then git.
+
 ### Release workflow (XIT-328)
 
 - `.github/workflows/release.yml` publishes `xitekit-core`, then `xitekit-laravel-rust`, to
@@ -11,6 +26,8 @@
   `crates-io` environment that waits for the owner's approval and uses crates.io trusted
   publishing (OIDC, a 30-minute token, no stored secret). A version already on crates.io is
   skipped. `v1.0.0` predates the workflow: 1.0.0 is published by hand (`docs/release.md`).
+  From 1.0.1 it publishes `xitekit-core`, `xitekit-laravel-rust`, then `xitekit`, waiting for
+  each in the index (`scripts/wait-for-index.sh`).
 
 ## [1.0.0] - 2026-12-09
 

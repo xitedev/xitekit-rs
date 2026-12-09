@@ -2,9 +2,9 @@
 
 Rust backend for xitekit: table and form builder for Laravel for Rust and Inertia.
 
-Status: 1.0.0, conforming to xitekit-spec 1.0. The crates are ready for crates.io
-([`docs/release.md`](docs/release.md)); until they are published, use them as git dependencies
-pinned to the `v1.0.0` tag or a commit. Security reports: [`SECURITY.md`](SECURITY.md);
+Status: 1.0.1, conforming to xitekit-spec 1.0. The crates go to crates.io
+([`docs/release.md`](docs/release.md)): `xitekit-core` and `xitekit-laravel-rust` from 1.0.0,
+the facade `xitekit` from 1.0.1; git dependencies pinned to a tag or commit still work. Security reports: [`SECURITY.md`](SECURITY.md);
 contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md). Coding agents: [`AGENTS.md`](AGENTS.md) and
 [`docs/agents/building-apps.md`](docs/agents/building-apps.md).
 
@@ -29,6 +29,7 @@ case.
 | xitekit-rs | Spec | Conforms to |
 |------------|------|-------------|
 | `1.0.0` | `1.0.0` | spec 1.0 (every required case, all `since: "1.0.0"`) |
+| `1.0.1` | `1.0.0` | spec 1.0 (every required case, all `since: "1.0.0"`) |
 
 This table lists each xitekit-rs version against the spec 1.x minor it conforms to: a version
 conforms to 1.N when the demo passes every required case with `since` at most 1.N (D116).
@@ -37,6 +38,7 @@ conforms to 1.N when the demo passes every required case with `since` at most 1.
 
 | Crate | What |
 |-------|------|
+| [`xitekit`](crates/xitekit) | Facade: re-exports `xitekit-core` (`xitekit::X` = `xitekit_core::X`) and, with the `laravel-rust` feature, the adapter as `xitekit::laravel_rust`. No code of its own; from 1.0.1. |
 | [`xitekit-core`](crates/xitekit-core) | Wire types and builders for the spec: forms, auth presets, tables and table data, the table query and reorder requests, dashboards, detail pages, menu, layout, shared props, errors, money. serde only, no web framework. |
 | [`xitekit-laravel-rust`](crates/xitekit-laravel-rust) | Glue for [laravel-rust](https://github.com/laravel/rust-framework) 0.2: render through its Inertia middleware (`auth` layout kind for auth pages), the `xk` shared prop, 403/404/422 mapping, the `FormValues` middleware for the `{values}` save body, `PageForm` for the page-form answers (D20, D22, D23), `RequireXitekitHeader` for `X-Xitekit` under `/_xk/` (D24), `local_page_urls` and `CheckPageUrl` for a `localHref` page `url`, a password-safe `TrimStrings`, throttled submits (303 or 429, D26) and plain-JSON calls (`json_call_errors`, D50), `errors` on every Inertia answer (D33), `reorder_request` (D34, D52), `table_query` per client class (D48), `button_request` for row and global actions (D39, D40), `IgnoreErrorBag` (D51), `Uploads` for `file` and `media_gallery` uploads with single-use tokens (D69), `WithoutRememberTokens` for users without remember tokens, and test helpers (feature `testing`). |
 | [`examples/demo`](examples/demo) | Demo app: login, logout, forgot/reset, profile, a protected dashboard (stat cards, table widgets), a table page and an item's detail page. |
@@ -63,6 +65,22 @@ When a feature could live on either side: if a second, unrelated product would u
 it belongs in xitekit; if it names a product's data, rules or channels, it stays in the product.
 
 ## Usage
+
+From crates.io, through the facade (1.0.1 and later):
+
+```sh
+cargo add xitekit --features laravel-rust   # xitekit::X = xitekit_core::X, xitekit::laravel_rust
+cargo add --dev xitekit-laravel-rust --features testing   # test helpers, same version
+```
+
+Or the crates on their own (1.0.0 and later), as the example below does:
+
+```sh
+cargo add xitekit-core xitekit-laravel-rust
+cargo add --dev xitekit-laravel-rust --features testing
+```
+
+Or from git, pinned to a tag or commit:
 
 ```toml
 [dependencies]

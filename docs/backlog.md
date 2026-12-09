@@ -150,6 +150,7 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-87 | Repin spec 1.0.0 (the cases and schemas of 0.8.0-alpha.24, one case description corrected; `SPEC_VERSION`, schema `$id`s); README conformance row for 1.0 | P1 | Spec 1.0.0 | Done (XIT-312) |
 | RS-88 | Release 1.0.0: workspace version and exact `xitekit-core` requirement `1.0.0`, crates publishable (demo keeps `publish = false`), docs say 1.0 | P1 | Spec 1.0.0 | Done (XIT-312) |
 | RS-89 | Release workflow: `release.yml` publishes both crates to crates.io by trusted publishing (tag `v*`, `check` then `publish` in environment `crates-io` with owner approval; skip versions already published); `scripts/check-release.sh`; 1.0.0 published by hand | P1 | Release 1.0.0 | Done (XIT-328) |
+| RS-90 | Facade crate `xitekit` (owner 2026-12-09): `pub use xitekit_core::*`, the adapter as `xitekit::laravel_rust` behind feature `laravel-rust`; exact `xitekit-laravel-rust` version in the workspace; release 1.0.1 publishes core → adapter → facade; README and consumer setup lead with `cargo add xitekit` | P1 | RS-89 | Done (XIT-328) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.
 

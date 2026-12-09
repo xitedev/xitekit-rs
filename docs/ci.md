@@ -115,7 +115,8 @@ workflow.
 
 ## Release workflow
 
-`.github/workflows/release.yml` publishes `xitekit-core` and `xitekit-laravel-rust` to crates.io
+`.github/workflows/release.yml` publishes `xitekit-core`, `xitekit-laravel-rust` and the facade
+`xitekit` to crates.io
 by trusted publishing (`docs/release.md`, "Automated publishing"). It runs when a `v[0-9]*` tag
 is pushed, on GitHub-hosted `ubuntu-latest` runners, each job in the `rust:1.99-bookworm`
 container pinned by the same digest as `ci.yml`. No secret: the crates.io token comes from
@@ -124,7 +125,7 @@ OIDC, lives 30 minutes and is revoked after the job.
 | Job | Permissions | Runs |
 |---|---|---|
 | check | `contents: read` | the tagged commit is on `main`, `scripts/check-release.sh <tag>`, `scripts/check-package.sh`, `cargo publish --workspace --dry-run --locked` |
-| publish | `contents: read`, `id-token: write`; environment `crates-io` (owner approval) | `scripts/check-release.sh <tag>` again; per crate a read-only crates.io lookup (`200` skip, `404` publish, else fail); `rust-lang/crates-io-auth-action` (v1.0.6, pinned by SHA); `cargo publish --no-verify` of `xitekit-core`, a wait for it in the index, then `xitekit-laravel-rust` |
+| publish | `contents: read`, `id-token: write`; environment `crates-io` (owner approval) | `scripts/check-release.sh <tag>` again; per crate a read-only crates.io lookup (`200` skip, `404` publish, else fail); `rust-lang/crates-io-auth-action` (v1.0.6, pinned by SHA); `cargo publish --no-verify` of `xitekit-core`, `xitekit-laravel-rust`, `xitekit` in that order, each after the crates it requires are in the index (`scripts/wait-for-index.sh`) |
 
 `concurrency: release` never cancels a running release, but GitHub keeps only one pending run
 per group: push one release tag at a time. `check` also refuses a tag whose commit is not on

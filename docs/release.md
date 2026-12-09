@@ -1,24 +1,29 @@
 # Release preparation (crates.io)
 
 Nothing here is done without the owner's word for that action: no tag, no GitHub Release, no
-`cargo publish`, no reserved crate name, no approval of a `release.yml` run. This file lists what is ready and what the owner
-decides, so the 1.0 release is a short, checked sequence.
+`cargo publish`, no reserved crate name, no approval of a `release.yml` run. This file lists
+what is ready and what the owner decides, so a release is a short, checked sequence.
+
+Three crates are published: `xitekit-core`, `xitekit-laravel-rust` and the facade `xitekit`
+(from 1.0.1; it re-exports the core and, with the `laravel-rust` feature, the adapter as
+`xitekit::laravel_rust`). All three carry the workspace version.
 
 ## Ready now
 
-- Both library crates carry the metadata crates.io shows: `description`, `license` (MIT),
+- The three crates carry the metadata crates.io shows: `description`, `license` (MIT),
   `repository`, `readme` (a crate README), `keywords`, `categories`, `rust-version` (1.99)
   and `edition`.
 - Each crate holds a copy of `LICENSE`; `scripts/check-license.sh` keeps it identical to the
   root one.
 - A package holds sources, `README.md` and `LICENSE` only (`include` in each `Cargo.toml`).
   The tests stay in the repository: they read the vendored spec outside the crate.
-- The `xitekit-core` dependency of `xitekit-laravel-rust` names an exact version next to its
-  path, so the published crate depends on the published core.
-- `scripts/check-package.sh` (part of `scripts/check-all.sh`) lists both packages, refuses
-  anything but those files, and builds `xitekit-core` from its package. `xitekit-laravel-rust`
-  can only be built from its package once `xitekit-core` of the same version is on
-  crates.io.
+- The workspace dependencies `xitekit-core` and `xitekit-laravel-rust` name an exact version
+  next to their paths, so each published crate depends on the published crates of its own
+  version.
+- `scripts/check-package.sh` (part of `scripts/check-all.sh`) lists the three packages,
+  refuses anything but those files, and builds `xitekit-core` from its package.
+  `cargo publish --workspace --dry-run --locked` builds all three from their packages against
+  each other.
 
 ## At release (owner's word for each step)
 
@@ -40,11 +45,15 @@ decides, so the 1.0 release is a short, checked sequence.
    cargo publish -p xitekit-laravel-rust --locked
    ```
 
-6. Every later version (the first automated one is the next tag on a commit that has
-   `release.yml`):
-   1. Raise `[workspace.package] version` **and** the exact requirement
-      `xitekit-core = { path = ..., version = "=X" }` in the root `Cargo.toml`; date the
-      `CHANGELOG.md` heading `## [X] - YYYY-MM-DD`.
+6. 1.0.1 is the first automated release: all three crates, the facade `xitekit` for the first
+   time as a real version (its name exists on crates.io with the placeholder `0.0.0`, so its
+   trusted publisher can be set before the tag).
+7. Every version from 1.0.1 on:
+   1. Raise `[workspace.package] version` **and** both exact requirements
+      `xitekit-core = { path = ..., version = "=X" }` and
+      `xitekit-laravel-rust = { path = ..., version = "=X" }` in the root `Cargo.toml`
+      (`cargo update -w` for `Cargo.lock`); date the `CHANGELOG.md` heading
+      `## [X] - YYYY-MM-DD` with the tag's day.
    2. `scripts/check-all.sh` and `bash scripts/check-release.sh vX` green; start `CI` on the
       commit and check every required job.
    3. Tag `vX` on that commit (the owner's word) and push the tag.
@@ -59,17 +68,19 @@ decides, so the 1.0 release is a short, checked sequence.
 `.github/workflows/release.yml` runs when a `v[0-9]*` tag is pushed (`docs/ci.md`, "Release
 workflow"):
 
-- **check** (no OIDC token): `scripts/check-release.sh` (both crates carry the tag's version,
-  `xitekit-laravel-rust` requires exactly that `xitekit-core`, a dated `CHANGELOG.md` heading),
-  `scripts/check-package.sh`, then `cargo publish --workspace --dry-run --locked`, which packs
-  both crates and builds `xitekit-laravel-rust` against the packed core of the same version.
+- **check** (no OIDC token): the tagged commit is on `main`; `scripts/check-release.sh` (the
+  three crates carry the tag's version and require each other's exact version, a dated
+  `CHANGELOG.md` heading), `scripts/check-package.sh`, then
+  `cargo publish --workspace --dry-run --locked`, which packs the three crates and builds each
+  against the packed crates of the same version.
 - **publish** (environment `crates-io`, waits for the owner's approval): checks the same commit
   again, asks crates.io read-only whether each version exists (`200` skip, `404` publish, any
   other answer stops the job), takes a crates.io token through
-  `rust-lang/crates-io-auth-action`, publishes `xitekit-core`, waits up to 5 minutes for it in
-  the index and publishes `xitekit-laravel-rust`. Always in that order. A re-run after a
-  partial publish publishes only what is missing; with both versions already out the job ends
-  green without a token. A skipped version is not compared with the tag.
+  `rust-lang/crates-io-auth-action`, then publishes `xitekit-core`, `xitekit-laravel-rust` and
+  `xitekit`, always in that order, waiting up to 5 minutes before each for the crates it
+  requires to be in the index (`scripts/wait-for-index.sh`). A re-run after a partial publish
+  publishes only what is missing; with every version already out the job ends green without a
+  token. A skipped version is not compared with the tag.
 - `cargo publish` packs from the checked-out tree, so the publish job checks out the tag again
   and publishes with `--no-verify`: the build from the package already ran in `check` on the
   same commit, so no dependency code (build scripts, proc macros) runs in the job that can
@@ -77,7 +88,7 @@ workflow"):
   `rust-toolchain.toml` channel from `static.rust-lang.org`), cargo, the sha256-pinned `jq` and
   this repository's scripts.
 - `check` refuses a tag whose commit is not on `main`. It is an accident guard only: a tag
-  pointing elsewhere could carry a changed `release.yml`, so the approver's check (step 6.4)
+  pointing elsewhere could carry a changed `release.yml`, so the approver's check (step 7.4)
   and the tag ruleset below are what hold.
 - The first version of every **new** crate name is published by hand (a trusted publisher
   needs an existing crate), then its trusted publisher is added like the others.
@@ -91,12 +102,12 @@ create `crates-io` without a reviewer.
 2. GitHub environment `crates-io` (Settings → Environments): required reviewer the owner,
    "Prevent self-review" off (the owner approves their own tag); deployment branches and tags:
    selected, tag pattern `v*`.
-3. crates.io → each crate (`xitekit-core`, `xitekit-laravel-rust`) → Settings → Trusted
-   Publishing → Add → GitHub: owner `xitedev`, repository `xitekit-rs`, workflow `release.yml`,
+3. crates.io → each crate (`xitekit-core`, `xitekit-laravel-rust`, `xitekit`) → Settings →
+   Trusted Publishing → Add → GitHub: owner `xitedev`, repository `xitekit-rs`, workflow `release.yml`,
    environment `crates-io`.
 4. If Actions allow only listed actions, add `rust-lang/crates-io-auth-action` (`docs/ci.md`).
 5. Recommended: a tag ruleset on `v*` so only owners create tags and none is moved or deleted.
-6. After the first trusted publish of both crates, if crates.io offers a setting that allows
+6. After the first trusted publish of the crates, if crates.io offers a setting that allows
    only trusted publishing for a crate, turn it on, so a leaked personal token cannot publish.
 
 ## Owner decisions
@@ -110,6 +121,7 @@ create `crates-io` without a reviewer.
   crates.io token through OIDC (trusted publishing) that lives 30 minutes, only after the owner
   approves the `publish` job, and is revoked when the job ends. The owner's own token is used
   only for the first version of a new crate name.
-- Open: the placeholder crate `xitekit` `0.0.0` ("Reserved name") on crates.io. A facade that
-  re-exports the crates (then `release.yml` would publish it too), leave it as it is, or yank
-  `0.0.0`. `release.yml` publishes only `xitekit-core` and `xitekit-laravel-rust`.
+- The placeholder crate `xitekit` `0.0.0` becomes the facade (owner 2026-12-09): from 1.0.1 it
+  re-exports `xitekit-core` and, with the feature `laravel-rust`, the adapter as
+  `xitekit::laravel_rust` (a module of its own, since both crates have modules of the same
+  names), and `release.yml` publishes it after the other two.

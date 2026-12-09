@@ -21,8 +21,8 @@ XK_SKIP_GITLEAKS=1 scripts/check-all.sh  # without gitleaks 8.28.0 installed
 | scrub | `bash scripts/check-scrub.sh` | A private name in a tracked file. Use "a downstream app". |
 | licence | `bash scripts/check-license.sh` | `LICENSE` is missing, not MIT, or its copyright line changed. |
 | links | `bash scripts/check-links.sh` | A relative Markdown link points at a missing file. |
-| package | `bash scripts/check-package.sh` | A crate's package holds a file other than its sources, `README.md` and `LICENSE`, lacks one of them, its `LICENSE` differs from the root one, or `xitekit-core` does not build from its package (docs/release.md). |
-| release (`release.yml` only) | `bash scripts/check-release.sh v<version>` | A library crate's version is not the tag's, `xitekit-laravel-rust` does not require exactly that `xitekit-core`, or `CHANGELOG.md` has no `## [<version>] - YYYY-MM-DD` heading (docs/release.md). |
+| package | `bash scripts/check-package.sh` | A published crate's package (`xitekit-core`, `xitekit-laravel-rust`, `xitekit`) holds a file other than its sources, `README.md` and `LICENSE`, lacks one of them, its `LICENSE` differs from the root one, or `xitekit-core` does not build from its package (docs/release.md). |
+| release (`release.yml` only) | `bash scripts/check-release.sh v<version>` | A published crate's (`xitekit-core`, `xitekit-laravel-rust`, `xitekit`) version is not the tag's, one does not require exactly that version of another, or `CHANGELOG.md` has no `## [<version>] - YYYY-MM-DD` heading (docs/release.md). |
 | agents | `bash scripts/check-agents.sh` | A path named in `AGENTS.md`, `llms.txt` or `docs/agents/` is missing, `AGENTS.md` passed 200 lines, or `contract-map.md` misses a decision of the pinned spec (or names one it lacks). |
 | trailers | part of `check-all.sh` | A commit not on `origin/main` carries `Co-authored-by`, `Made-with`, `Generated-with` or `Claude-Session`. Reword it. |
 | gitleaks | `gitleaks detect --source . --redact` and `gitleaks dir . --redact` | Something that looks like a secret, in history or tree. Never print it; remove it. |
