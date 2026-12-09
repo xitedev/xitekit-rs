@@ -4,14 +4,16 @@ Self-sufficient briefs for xitekit work. Finished briefs stay for history and ca
 
 Related repositories: [xitekit-spec](https://github.com/xitedev/xitekit-spec), [xitekit-vue](https://github.com/xitedev/xitekit-vue). Framework gaps: [`laravel-rust-gaps.md`](laravel-rust-gaps.md). Consumer setup: [`consumer-setup.md`](consumer-setup.md).
 
-## Current state (as of 2026-12-07)
+## Current state (as of 2026-12-09)
 
 | Pin | Value |
 | --- | --- |
 | Pinned spec | `1.0.0` at `996c87f` (`spec.lock`, D35–D167) |
 | Toolchain | Edition 2024, MSRV 1.99, laravel-rust 0.3 |
 
-Done: RS-1 to RS-65 (see the task index; each row names its `XIT-NNN`). Earlier repins:
+Released: 1.1.0 on crates.io (`xitekit-core`, `xitekit-laravel-rust`, the facade `xitekit`; tag `v1.1.0`), after 1.0.0 (core and adapter, laravel-rust 0.2).
+
+Done: RS-1 to RS-91 (see the task index; each row names its `XIT-NNN`). Earlier repins:
 XIT-086 (D35–D53), XIT-095 (D54–D57), XIT-098 (D58–D59), XIT-111 (D60), XIT-112 (D61–D62),
 XIT-115 (D64), XIT-116 (D66–D67), XIT-117 (D68, breaking), XIT-124 (D69), XIT-141 (D70–D71).
 Since then: secure builder defaults (XIT-154), breadcrumbs (XIT-155), D72–D75 (XIT-156), data
