@@ -36,7 +36,7 @@ where
         .with_env("DB_CONNECTION", "sqlite")
         .with_env("DATABASE_URL", url)
         .with_config(move |sections, _| {
-            sections.set(section.clone());
+            sections.set(section);
         })
         .with_migrations(migrations())
         .create();

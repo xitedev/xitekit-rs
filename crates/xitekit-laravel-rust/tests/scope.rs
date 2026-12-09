@@ -2,8 +2,6 @@
 //! actor A asks for B's record: the answer equals the answer for a key that does not exist,
 //! byte for byte, and nothing of B's record (a unique marker) appears in the body or headers.
 
-#![cfg(feature = "testing")]
-
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 

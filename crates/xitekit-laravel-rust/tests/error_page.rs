@@ -71,7 +71,6 @@ fn app_with(debug: bool, pages: ErrorPages) -> Application {
                 response
             });
             pages
-                .clone()
                 .reference(|request| request.header("x-request-id").map(str::to_owned))
                 .register(errors);
         })

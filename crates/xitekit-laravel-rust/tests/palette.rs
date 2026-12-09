@@ -1,8 +1,6 @@
 //! D79 palette search: the request gate, sealed cursors bound to the actor, module and term,
 //! and the `no-store` answer.
 
-#![cfg(feature = "testing")]
-
 use laravel::Application;
 use laravel::http::Request;
 use laravel::routing::Router;

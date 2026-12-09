@@ -1441,7 +1441,7 @@ pub async fn item_views(
 pub async fn show_profile(Authenticated(user): Authenticated<User>) -> inertia::Page {
     render(Page::form(auth::profile_edit(
         user.name.clone(),
-        user.email.clone(),
+        user.email,
     )))
 }
 

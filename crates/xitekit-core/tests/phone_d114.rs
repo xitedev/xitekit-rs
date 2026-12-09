@@ -69,7 +69,7 @@ fn only_an_opted_in_field_carries_a_regionless_number() {
     assert!(serde_json::to_value(form(opted, regionless.clone())).is_ok());
 
     let plain = Field::phone("hotline");
-    let error = serde_json::to_value(form(plain.clone(), regionless.clone()))
+    let error = serde_json::to_value(form(plain.clone(), regionless))
         .unwrap_err()
         .to_string();
     assert!(
@@ -89,7 +89,7 @@ fn only_an_opted_in_field_carries_a_regionless_number() {
 fn lists_and_stored_values() {
     let regionless = json!({"number": "+80012345678", "country": null});
     let geographic = json!({"number": "+380501234567", "country": "UA"});
-    let list = json!([geographic.clone(), regionless.clone()]);
+    let list = json!([geographic, regionless]);
     let plain = Field::phone("hotline");
     assert!(serde_json::to_value(form(plain.clone(), list.clone())).is_err());
     assert_eq!(plain.phone_value_problem(&list), Some("non_geographic"));

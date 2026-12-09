@@ -103,7 +103,7 @@ fn index_needs_a_guest_layout() {
     let login = Page::form(auth::login()).head(indexed.clone());
     assert!(serde_json::to_value(&login).is_err());
     let shared = Page::form(auth::login())
-        .head(indexed.clone())
+        .head(indexed)
         .shared(SharedProps::guest("en"));
     assert!(shared.to_props().is_err());
 }

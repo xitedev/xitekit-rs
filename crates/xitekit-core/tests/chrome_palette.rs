@@ -186,8 +186,7 @@ fn the_brand_version_is_only_on_app_layouts() {
     // Switching kinds drops it; a guest layout built with it fails.
     let auth = serde_json::to_value(app.clone().for_auth()).unwrap();
     assert!(auth["brand"].get("version").is_none());
-    let guest =
-        serde_json::to_value(app.clone().with_kind(xitekit_core::LayoutKind::Guest)).unwrap();
+    let guest = serde_json::to_value(app.with_kind(xitekit_core::LayoutKind::Guest)).unwrap();
     assert!(guest["brand"].get("version").is_none());
     let mut forced = Layout::guest().brand("Acme", "/");
     forced.brand.as_mut().unwrap().version = Some("1.0".into());

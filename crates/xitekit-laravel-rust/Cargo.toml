@@ -98,3 +98,31 @@ required-features = ["spatie-translatable"]
 [[test]]
 name = "spatie_tags"
 required-features = ["spatie-tags"]
+
+[[test]]
+name = "activity"
+required-features = ["testing"]
+
+[[test]]
+name = "idle"
+required-features = ["testing"]
+
+[[test]]
+name = "palette"
+required-features = ["testing"]
+
+[[test]]
+name = "realtime"
+required-features = ["testing"]
+
+[[test]]
+name = "scope"
+required-features = ["testing"]
+
+[[test]]
+name = "security_headers"
+required-features = ["testing"]
+
+[[test]]
+name = "testing"
+required-features = ["testing"]
