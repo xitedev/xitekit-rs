@@ -183,7 +183,7 @@ async fn an_upload_answers_a_token_and_never_a_path(app: Application) {
     let token = token_of(&answer);
     assert!(xitekit_core::is_upload_token(&token) && token.len() >= 60);
     assert_eq!(
-        body.as_object().map(|object| object.len()),
+        body.as_object().map(serde_json::Map::len),
         Some(4),
         "token, name, mime, size: no url"
     );

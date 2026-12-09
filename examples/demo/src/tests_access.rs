@@ -627,7 +627,7 @@ async fn options(
             &form
         },
         field,
-        options_request.record().map(|record| record.record()),
+        options_request.record().map(xitekit_core::Reached::record),
     );
     let query = if adapter == Adapter::OptionsDependencySent {
         options_request.query()

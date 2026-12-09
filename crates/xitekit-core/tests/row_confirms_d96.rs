@@ -239,12 +239,7 @@ fn every_send_route_drops_hidden_command_wording() {
             )),
         )
         .unwrap(),
-        serde_json::to_value(
-            Page::table(table.clone(), data())
-                .partial(&["data"])
-                .unwrap(),
-        )
-        .unwrap(),
+        serde_json::to_value(Page::table(table, data()).partial(&["data"]).unwrap()).unwrap(),
     ];
     for answer in answers {
         let text = answer.to_string();

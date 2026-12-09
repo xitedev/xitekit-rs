@@ -384,7 +384,7 @@ fn css_class_roundtrip(value: &Value) -> Result<Value, String> {
 
 fn covering_type(fixture: &UnitFixture) -> Option<Roundtrip> {
     Some(match (fixture.schema.as_str(), fixture.def.as_deref()) {
-        ("auth", None) | ("form", None) => roundtrip::<xk::Form>,
+        ("auth" | "form", None) => roundtrip::<xk::Form>,
         ("auth", Some("response")) => roundtrip::<xk::auth::AuthResponse>,
         ("auth", Some("twoFactorResponse")) => roundtrip::<xk::auth::TwoFactorResponse>,
         ("form", Some("saveResponse")) => roundtrip::<xk::SaveResponse>,

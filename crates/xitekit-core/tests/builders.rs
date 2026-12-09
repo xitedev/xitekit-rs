@@ -1979,7 +1979,7 @@ fn ranges_lengths_and_unique_items_fail_closed() {
             .is_none_or(|r| r == &json!([]))
     );
     assert_valid("table", None, &to_json(&built));
-    let mut wire = valid.clone();
+    let mut wire = valid;
     *wire.pointer_mut("/search/relations/0/fields").unwrap() = json!([]);
     assert!(!errors("table", None, &wire).is_empty());
     assert!(serde_json::from_value::<Table>(wire).is_err());
@@ -2056,7 +2056,7 @@ fn ranges_lengths_and_unique_items_fail_closed() {
     column.depends_on_sensitive = Some(vec!["phone".to_owned()]);
     let valid = to_json(&table().column(Column::text("phone")).column(column));
     assert_valid("table", None, &valid);
-    let mut wire = valid.clone();
+    let mut wire = valid;
     wire["columns"][3]["dependsOnSensitive"] = json!(["phone", "phone"]);
     refused(
         "dependsOnSensitive twice",
@@ -3097,7 +3097,7 @@ fn reading_runs_the_same_checks() {
     login["values"]["password"] = json!("Synthetic-1");
     assert!(serde_json::from_value::<Form>(login).is_err());
     // Links outside `auth.*` presets.
-    let mut linked = form.clone();
+    let mut linked = form;
     linked["links"] = json!({"forgot": "/forgot-password"});
     assert!(serde_json::from_value::<Form>(linked).is_err());
 
@@ -3403,7 +3403,7 @@ fn auth_links_are_nav_hrefs() {
     let fixture = fixture("auth/valid/login-external-register.json");
     assert_eq!(external["links"], fixture["links"]);
     // Reading checks the links too.
-    let mut http = fixture.clone();
+    let mut http = fixture;
     http["links"]["register"] = json!("http://id.example.com/sign-up");
     assert!(serde_json::from_value::<Form>(http).is_err());
 }
@@ -3676,14 +3676,7 @@ fn computed_targets_are_local_hrefs() {
     let action = Command::row_action("archive-all", "Archive");
     assert!(serde_json::to_value(table(at(2047)).command(action.clone()).authorize(none)).is_err());
     // A hidden command computes no target.
-    assert!(
-        serde_json::to_value(
-            table(at(2047))
-                .command(action.clone().can("x"))
-                .authorize(none)
-        )
-        .is_ok()
-    );
+    assert!(serde_json::to_value(table(at(2047)).command(action.can("x")).authorize(none)).is_ok());
     let link = Command::row_link("open", "Open");
     assert!(serde_json::to_value(table(at(2047)).command(link).authorize(none)).is_ok());
     // `reorder` fits up to an endpoint of 2040 characters, `selection` up to 2038.
@@ -4050,8 +4043,7 @@ fn delta_labels_follow_d64() {
     let delta = StatDelta::up(Decimal::new(5, 1))
         .percent()
         .label("vs last month");
-    let stat =
-        Widget::stat("conversion", "Conversion rate", Decimal::new(375, 2)).delta(delta.clone());
+    let stat = Widget::stat("conversion", "Conversion rate", Decimal::new(375, 2)).delta(delta);
     let json = to_json(&stat);
     assert_eq!(json, fixture("dashboard/defs/stat/valid/delta-label.json"));
     assert_valid("dashboard", Some("stat"), &json);

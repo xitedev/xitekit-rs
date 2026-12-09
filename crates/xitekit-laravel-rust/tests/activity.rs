@@ -2,8 +2,6 @@
 //! session, record and block, filtering before the page is cut, and the exact `no-store`
 //! answer.
 
-#![cfg(feature = "testing")]
-
 use laravel::Application;
 use laravel::http::{IntoResponse, Json, Request, Response, StatusCode};
 use laravel::routing::Router;

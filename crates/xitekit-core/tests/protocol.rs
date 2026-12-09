@@ -236,7 +236,7 @@ fn items() -> Table {
 fn tables_name_their_targets() {
     let archive = Command::new("archive", CommandScope::Bulk, CommandKind::Action);
     let table = items()
-        .command(archive.clone())
+        .command(archive)
         .command(Command::new("purge", CommandScope::Bulk, CommandKind::Action).can("purge"))
         .authorize(&["nothing"][..]);
     assert!(table.has_selection());
@@ -253,7 +253,7 @@ fn tables_name_their_targets() {
     let admin = items().authorize(&["iban"][..]);
     assert!(admin.revealable_column("iban").is_some());
     assert!(!admin.has_selection());
-    assert!(admin.clone().selectable().has_selection());
+    assert!(admin.selectable().has_selection());
     // Unresolved permissions are not a target either.
     assert!(items().revealable_column("iban").is_none());
 }

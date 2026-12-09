@@ -1320,10 +1320,7 @@ async fn read_validate<T>(
             invalid()
         }
     })?;
-    let body = request
-        .content()
-        .map(|bytes| bytes.as_ref())
-        .unwrap_or_default();
+    let body = request.content().map(AsRef::as_ref).unwrap_or_default();
     match read(body) {
         Ok(live) => Ok(live),
         Err(xitekit_core::ValidateRefusal::UnknownRecord) => Err(not_found()),

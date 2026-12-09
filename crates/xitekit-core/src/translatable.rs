@@ -404,7 +404,7 @@ mod tests {
             field.clone().readonly_unless(false),
             field.clone().disabled_unless(false),
             field.clone().visible_if(false),
-            field.clone().can("posts.translate"),
+            field.can("posts.translate"),
             invisible,
             Field::text("title"),
             Field::boolean("title").translatable(["en"]),

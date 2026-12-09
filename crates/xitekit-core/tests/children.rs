@@ -111,7 +111,7 @@ fn child_refs_are_only_on_async_select_fields() {
     link.modal = Some(child.clone());
     assert!(serde_json::to_value(&link).is_err());
     let mut select = Field::select("region", [SelectOption::new("eu", "EU")]);
-    select.create = Some(Some(child.clone()));
+    select.create = Some(Some(child));
     assert!(serde_json::to_value(&select).is_err());
 
     let row = json!({
@@ -311,7 +311,7 @@ fn an_invisible_source_is_dropped_when_sent() {
         json!({"quantity": "quantity"})
     );
 
-    let mut read = json.clone();
+    let mut read = json;
     read["fields"][2]["create"]["fillFrom"]["region"] = json!("region");
     assert!(serde_json::from_value::<Form>(read).is_err());
 }

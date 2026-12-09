@@ -1,8 +1,6 @@
 //! `SecurityHeaders` static paths and strengthen mode, and `assert_same_answer` with a CSP
 //! nonce in the headers and the page.
 
-#![cfg(feature = "testing")]
-
 use laravel::Application;
 use laravel::http::header::HeaderValue;
 use laravel::routing::Router;
@@ -89,7 +87,7 @@ fn app(base: &std::path::Path, headers: SecurityHeaders) -> Application {
     Application::configure()
         .for_testing(base)
         .with_middleware(move |middleware, _| {
-            middleware.append(headers.clone());
+            middleware.append(headers);
         })
         .with_routing(|routing, _| {
             routing.web(routes);

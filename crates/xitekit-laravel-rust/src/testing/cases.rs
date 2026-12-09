@@ -1507,7 +1507,7 @@ fn tampered(url: &str, mode: &str) -> Vec<String> {
         let (name, value) = param.split_once('=').unwrap_or((param, ""));
         let mut chars = value.chars();
         let first = match chars.next() {
-            Some(c @ '0'..='8') | Some(c @ 'a'..='y') | Some(c @ 'A'..='Y') => {
+            Some(c @ ('0'..='8' | 'a'..='y' | 'A'..='Y')) => {
                 char::from(u8::try_from(c).unwrap_or(b'0') + 1)
             }
             Some('9') => '0',
@@ -5527,7 +5527,7 @@ fn rows_problems(
             problems.push(format!("effects: {table} has no row {id}"));
             continue;
         };
-        for (column, value) in row.iter() {
+        for (column, value) in *row {
             let equal = if json_columns.contains(&column.as_str()) {
                 same_json(&actual[column], value)
             } else {
@@ -6999,7 +6999,7 @@ mod tests {
         let wrong = serde_json::json!({"id": "w", "factor": {"type": "wrong"},
             "body": {"values": {"code": "TOTP"}}});
         assert_eq!(placeholders.totp(wrong.clone(), 59).unwrap(), wrong);
-        let mut far = step.clone();
+        let mut far = step;
         far["factor"]["offset"] = Value::from(2);
         assert!(placeholders.totp(far, 59).is_err());
     }

@@ -1,8 +1,6 @@
 //! D82 realtime: content-free broadcasts on the run and notifications channels, and channel
 //! authorization bound to the actor and the login session.
 
-#![cfg(feature = "testing")]
-
 use laravel::Application;
 use laravel::broadcast;
 use laravel::broadcast::Channels;

@@ -704,7 +704,7 @@ fn the_test_helpers_compare_the_source_with_the_field() {
     let (f, s) = (field, brands(1).label("bad name"));
     assert!(panics(Box::new(move || assert_field_source(&f, &s))));
     let s = brands(1).depends_on("kind", |q, _| Some(q));
-    let f = filter.clone();
+    let f = filter;
     assert!(panics(Box::new(move || assert_filter_source(&f, &s))));
     let text = xitekit_core::Filter::text("brand");
     assert!(panics(Box::new(move || assert_filter_source(
@@ -712,7 +712,7 @@ fn the_test_helpers_compare_the_source_with_the_field() {
         &brands(1)
     ))));
     // A custom search must still gate like the field: `enabled` and `minLength`.
-    let mut gated = spec.clone();
+    let mut gated = spec;
     gated.min_length = Some(2);
     let mut field = Field::async_select("brand_id", "brands").search(gated.clone());
     field.depends_on = None;

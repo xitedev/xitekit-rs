@@ -308,9 +308,7 @@ fn visible_data_answers_exactly_the_applied_names() {
     assert!(table.visible_data(&answered).unwrap().included.is_some());
     // An applied name left unanswered, or a name the query did not apply.
     assert!(table.visible_data(&data()).is_err());
-    let extra = answered
-        .clone()
-        .include("sellers", [(Key::from(1), Included::many([]))]);
+    let extra = answered.include("sellers", [(Key::from(1), Included::many([]))]);
     assert!(table.visible_data(&extra).is_err());
     // A query that did not read `include` (an Inertia visit), or a hand-built meta.
     let inertia = TableQuery::parse(&table, "include=brand").unwrap();

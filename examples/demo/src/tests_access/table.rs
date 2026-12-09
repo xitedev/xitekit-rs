@@ -1294,7 +1294,7 @@ pub(super) async fn index(
     if table
         .search
         .as_ref()
-        .is_some_and(|search| search.is_engine())
+        .is_some_and(xitekit_core::SearchSpec::is_engine)
     {
         unsearched.search.term.clear();
     }
@@ -1348,8 +1348,7 @@ pub(super) async fn index(
                 buttons
                     .iter()
                     .filter(|key| row_allows(case, key, row))
-                    .cloned()
-                    .collect::<Vec<_>>(),
+                    .cloned(),
             );
         }
         if table.selectable == Some(true) {
