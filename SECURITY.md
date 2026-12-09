@@ -5,8 +5,8 @@ can expose data across tenants or actors. Reports are welcome and handled privat
 
 ## Supported versions
 
-The crates are pre-1.0 and not published. Only `main` is supported: fixes land there, and
-downstream apps pin a commit. After 1.0, the latest 1.x release is supported.
+The latest 1.x release is supported: fixes land on `main` and ship in a 1.x patch or minor
+release.
 
 ## Reporting a vulnerability
 

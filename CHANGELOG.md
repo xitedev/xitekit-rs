@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-09
+
+The first stable release of `xitekit-core` and `xitekit-laravel-rust`, conforming to
+xitekit-spec 1.0 (every required case passes in the demo). The crates are publishable on
+crates.io; the demo stays unpublished. Later versions follow semver independently of the spec;
+the README conformance table maps each one to the spec 1.x minor it conforms to.
+
 ### Spec 1.0.0 (XIT-312)
 
 - Spec repinned to `1.0.0` (`996c87f`): the cases and schemas of `0.8.0-alpha.24` with the

@@ -25,7 +25,7 @@ allow = [
 ]
 
 [licenses.private]
-# The workspace crates are `publish = false`; their license (MIT) is checked by CI's license-check.
+# Only the demo is `publish = false`; the library crates (MIT) are checked like any other.
 ignore = true
 
 [bans]

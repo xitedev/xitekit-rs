@@ -11,7 +11,6 @@ categories.workspace = true
 readme = "README.md"
 # The tests read the vendored spec outside the crate, so a package holds sources only.
 include = ["src/**", "README.md", "LICENSE"]
-publish.workspace = true
 
 [dependencies]
 serde.workspace = true
