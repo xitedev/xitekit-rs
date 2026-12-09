@@ -28,3 +28,13 @@ missing_docs = "warn"
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
+
+# Debug info: file and line for this workspace's code (backtraces), none for dependencies.
+# Full debug info made `target/` about 35 GB for one CI test job and filled the runner's disk;
+# with this an `--all-features` test build is about 6 GB (docs/ci.md). Applies to this
+# workspace only, never to applications that depend on the crates.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false

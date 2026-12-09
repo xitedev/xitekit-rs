@@ -41,7 +41,16 @@ after checking the new image.
 | `postgres:17-bookworm` | `test (PostgreSQL 17)` service, cluster `C.UTF-8` | `sha256:1eff563f6c86…` |
 | `mysql:8.4` | `test (MySQL 8.4)` service (`utf8mb4_0900_ai_ci` by default) | `sha256:32e5836cf953…` |
 
-The full digests are in the workflows. Inside the container `rustup toolchain install` installs
+The full digests are in the workflows.
+
+Disk: the workspace's `Cargo.toml` builds tests with line tables only for its own crates and
+without debug info for dependencies. A test job's two builds (default and `--all-features`)
+then take about 9 GB of `target/` instead of about 35 GB (21 GB for the `--all-features`
+build alone before, 6 GB now). The largest dependency left is the image stack of
+`spatie-laravel-medialibrary` (`image` with AVIF encoding through `rav1e`), which its crate
+enables and the `spatie-media` feature pulls in. Backtraces keep file and line for the
+workspace's code only, not inside dependencies.
+ Inside the container `rustup toolchain install` installs
 the `rust-toolchain.toml` channel (`1.99`, the latest 1.99 patch, from `static.rust-lang.org`
 with rustup's checksums; the image's own toolchain carries another name) with `rustfmt` and
 `clippy`, and `stable` for the informational job, which floats on purpose. Then
