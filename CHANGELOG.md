@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### CI in containers
+
+- Every CI job runs in a Docker container pinned by digest (`rust:1.99-bookworm`), the
+  database jobs against `postgres:17` and `mysql:8.4` service containers pinned the same way;
+  `scripts/ci-tools.sh` installs ripgrep, jq, cargo-deny and gitleaks inside the container
+  from sha256-checked release binaries. The runner host needs only Docker (`docs/ci.md`).
+
 ## [1.0.0] - 2026-12-09
 
 The first stable release of `xitekit-core` and `xitekit-laravel-rust`, conforming to

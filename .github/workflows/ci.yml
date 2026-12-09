@@ -4,7 +4,10 @@ name: CI
 # (Actions → CI → Run workflow): pushes and pull requests trigger nothing, so no fork code ever
 # reaches the runner. The local checks (`scripts/check-all.sh`, the same commands) are what
 # every change runs. Safety rules: no secrets, read-only token, third-party actions pinned by
-# full commit SHA, a timeout on every job.
+# full commit SHA, a timeout on every job, and every job isolated in a Docker container whose
+# image is pinned by digest: the tools come from the image, from rustup (rust-toolchain.toml)
+# or are fetched inside the container with a checked sha256 (scripts/ci-tools.sh), nothing from
+# the host.
 on:
   workflow_dispatch:
 
@@ -23,6 +26,8 @@ jobs:
   fmt:
     name: fmt
     runs-on: [self-hosted, linux, x64]
+    container:
+      image: rust:1.99-bookworm@sha256:e6f2cff35d0f309acf8433b4f05878ed77092602c5065cc81801177da0bb3a9c
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
@@ -35,6 +40,8 @@ jobs:
   clippy:
     name: clippy (1.99)
     runs-on: [self-hosted, linux, x64]
+    container:
+      image: rust:1.99-bookworm@sha256:e6f2cff35d0f309acf8433b4f05878ed77092602c5065cc81801177da0bb3a9c
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
@@ -49,6 +56,8 @@ jobs:
   test:
     name: test (1.99)
     runs-on: [self-hosted, linux, x64]
+    container:
+      image: rust:1.99-bookworm@sha256:e6f2cff35d0f309acf8433b4f05878ed77092602c5065cc81801177da0bb3a9c
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
@@ -63,7 +72,20 @@ jobs:
   db-postgres:
     name: test (PostgreSQL 17)
     runs-on: [self-hosted, linux, x64]
+    container:
+      image: rust:1.99-bookworm@sha256:e6f2cff35d0f309acf8433b4f05878ed77092602c5065cc81801177da0bb3a9c
     timeout-minutes: 60
+    services:
+      # A throwaway server in its own container, reachable only on the job's network.
+      postgres:
+        image: postgres:17-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
+        env:
+          POSTGRES_USER: xk
+          POSTGRES_PASSWORD: xk
+          POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C.UTF-8"
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U xk" --health-interval 5s --health-timeout 5s
+          --health-retries 20
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
@@ -71,15 +93,24 @@ jobs:
       - name: Toolchain from rust-toolchain.toml
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      # A throwaway server from the runner image's binaries (no Docker on the runner).
       - run: scripts/test-db.sh postgres
         env:
-          XK_TEST_DB_VERSION: "17"
+          XK_TEST_DATABASE_URL: postgres://xk:xk@postgres:5432/postgres
 
   db-mysql:
     name: test (MySQL 8.4)
     runs-on: [self-hosted, linux, x64]
+    container:
+      image: rust:1.99-bookworm@sha256:e6f2cff35d0f309acf8433b4f05878ed77092602c5065cc81801177da0bb3a9c
     timeout-minutes: 60
+    services:
+      mysql:
+        image: mysql:8.4@sha256:32e5836cf9530d670b55a27114f647c7d6bca27efacb87b47f83b41e7362c378
+        env:
+          MYSQL_ROOT_PASSWORD: xk
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -pxk" --health-interval 5s
+          --health-timeout 5s --health-retries 30
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
@@ -89,12 +120,14 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: scripts/test-db.sh mysql
         env:
-          XK_TEST_DB_VERSION: "8.4"
+          XK_TEST_DATABASE_URL: mysql://root:xk@mysql:3306/mysql
 
   stable:
     # Informational: the newest stable toolchain, ahead of an MSRV bump.
     name: test (stable, informational)
     runs-on: [self-hosted, linux, x64]
+    container:
+      image: rust:1.99-bookworm@sha256:e6f2cff35d0f309acf8433b4f05878ed77092602c5065cc81801177da0bb3a9c
     timeout-minutes: 60
     continue-on-error: true
     env:
@@ -113,6 +146,8 @@ jobs:
   cargo-deny:
     name: cargo-deny
     runs-on: [self-hosted, linux, x64]
+    container:
+      image: rust:1.99-bookworm@sha256:e6f2cff35d0f309acf8433b4f05878ed77092602c5065cc81801177da0bb3a9c
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
@@ -120,21 +155,23 @@ jobs:
           persist-credentials: false
       - name: Toolchain from rust-toolchain.toml
         run: rustup toolchain install
-      - name: cargo-deny is on the runner
-        run: command -v cargo-deny >/dev/null || { echo "tool cargo-deny missing on runner (docs/ci.md)"; exit 1; }
+      - run: bash scripts/ci-tools.sh cargo-deny
       - run: cargo deny check licenses bans sources
 
   repo:
     name: spec, scrub, licence, links, agents
     runs-on: [self-hosted, linux, x64]
+    container:
+      image: rust:1.99-bookworm@sha256:e6f2cff35d0f309acf8433b4f05878ed77092602c5065cc81801177da0bb3a9c
     # check-package builds xitekit-core from its package (crates.io dependencies, cold cache).
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           persist-credentials: false
-      - name: ripgrep is on the runner
-        run: command -v rg >/dev/null || { echo "tool rg (ripgrep) missing on runner (docs/ci.md)"; exit 1; }
+      - name: Trust the checkout (the container runs as root)
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - run: bash scripts/ci-tools.sh rg
       - run: bash scripts/check-spec.sh
       - run: bash scripts/check-scrub.sh
       - run: bash scripts/check-license.sh
@@ -147,25 +184,19 @@ jobs:
   gitleaks:
     name: gitleaks
     runs-on: [self-hosted, linux, x64]
+    container:
+      image: rust:1.99-bookworm@sha256:e6f2cff35d0f309acf8433b4f05878ed77092602c5065cc81801177da0bb3a9c
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Trust the checkout (the container runs as root)
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - run: bash scripts/ci-tools.sh gitleaks
       - name: Run gitleaks
         run: |
-          set -euo pipefail
-          if command -v gitleaks >/dev/null && [ "$(gitleaks version | sed 's/^v//')" = 8.28.0 ]; then
-            GITLEAKS=gitleaks
-          else
-            VER=8.28.0
-            SHA256=a65b5253807a68ac0cafa4414031fd740aeb55f54fb7e55f386acb52e6a840eb
-            curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${VER}/gitleaks_${VER}_linux_x64.tar.gz" -o "$RUNNER_TEMP/gitleaks.tgz"
-            echo "${SHA256}  $RUNNER_TEMP/gitleaks.tgz" | sha256sum -c -
-            tar -xzf "$RUNNER_TEMP/gitleaks.tgz" -C "$RUNNER_TEMP" gitleaks
-            GITLEAKS="$RUNNER_TEMP/gitleaks"
-          fi
           # .gitleaks.toml (one narrow allowlist) and .gitleaksignore apply to both scans.
-          "$GITLEAKS" detect --source . --verbose --redact --exit-code 1
-          "$GITLEAKS" dir . --verbose --redact --exit-code 1
+          gitleaks detect --source . --verbose --redact --exit-code 1
+          gitleaks dir . --verbose --redact --exit-code 1

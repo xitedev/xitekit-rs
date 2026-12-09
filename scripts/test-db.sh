@@ -24,7 +24,7 @@ cd "$root"
 
 need() {
   command -v "$1" >/dev/null 2>&1 || {
-    echo "tool $1 missing on runner (docs/ci.md, runner image)" >&2
+    echo "tool $1 missing (install it, or set XK_TEST_DATABASE_URL; docs/ci.md)" >&2
     exit 2
   }
 }

@@ -4,7 +4,8 @@
 (`runs-on: [self-hosted, linux, x64]`), **only when a maintainer starts them** (Actions →
 workflow → Run workflow, `workflow_dispatch`). Pushes and pull requests trigger nothing: every
 change runs `scripts/check-all.sh` locally, the same commands, and CI is an occasional
-confirmation on the runner, never the only place a check lives.
+confirmation on the runner, never the only place a check lives. Every job runs isolated in a
+Docker container (owner rule, 2026-12-09).
 
 ## Jobs
 
@@ -27,26 +28,42 @@ confirmation on the runner, never the only place a check lives.
 The toolchain is `rust-toolchain.toml` (1.99, the MSRV): `rustup toolchain install` (rustup
 1.28 or later) installs it, so `cargo` in a job and on a laptop is the same compiler.
 
-## Runner image
+## Containers
 
-The job user has no `sudo`, so the image carries every tool; a job that misses one fails with
-"tool X missing on runner" instead of installing it.
+Every job runs in a `container:` whose image is pinned by digest, and the database jobs start
+their server as a `services:` container pinned the same way; nothing comes from the host but
+Docker itself and the runner's own action runtime. Bump a digest on purpose, in a pull request,
+after checking the new image.
 
-- `rustup` 1.28 or later with 1.99 and `stable` (profile minimal, `rustfmt`, `clippy`), with
-  `~/.cargo/bin` on the PATH of the runner service;
-- `cargo-deny` (`cargo install --locked cargo-deny`);
-- `ripgrep`, `perl` (check-agents), `jq` (canary), `git`, `curl`, `bash`, a C toolchain (`cc`, `pkg-config`) for
-  build scripts;
-- PostgreSQL 17 server binaries (`initdb`, `pg_ctl`) and MySQL 8.4 (`mysqld`, `mysql`,
-  `mysqladmin`) on the PATH: the database jobs start a throwaway server as the job user in a
-  temporary directory, without Docker or `sudo`;
-- optionally `gitleaks` 8.28.0 (another version is ignored: the job downloads 8.28.0 and checks
-  its sha256).
+| Image | Used by | Pinned |
+|---|---|---|
+| `rust:1.99-bookworm` | every job (git, curl, a C toolchain, perl, rustup with 1.99) | `sha256:e6f2cff35d0f…` |
+| `postgres:17-bookworm` | `test (PostgreSQL 17)` service, cluster `C.UTF-8` | `sha256:1eff563f6c86…` |
+| `mysql:8.4` | `test (MySQL 8.4)` service (`utf8mb4_0900_ai_ci` by default) | `sha256:32e5836cf953…` |
+
+The full digests are in the workflows. Inside the container `rustup toolchain install` installs
+the `rust-toolchain.toml` channel (`1.99`, the latest 1.99 patch, from `static.rust-lang.org`
+with rustup's checksums; the image's own toolchain carries another name) with `rustfmt` and
+`clippy`, and `stable` for the informational job, which floats on purpose. Then
+`scripts/ci-tools.sh` installs the other tools a job needs from their release binaries, each
+checked against its sha256 before it is unpacked: `ripgrep` 14.1.1, `jq` 1.7.1, `cargo-deny`
+0.22.3, `gitleaks` 8.28.0. The database jobs point `scripts/test-db.sh` at the service through
+`XK_TEST_DATABASE_URL`; the image tag pins the server version. MySQL 8.4 signs in with
+`caching_sha2_password`, which sqlx completes over TLS with the server's generated certificate:
+never add `ssl-mode=disabled` to the URL. Steps that call git after the checkout add the
+workspace to `safe.directory`, since the container runs as root.
+
+## Runner
+
+The runner host needs Docker and nothing else from this list: no Rust, databases or tools. The
+runner user reaches the Docker daemon; job containers never get the Docker socket.
 
 ## Safety rules (public repository)
 
-1. **Ephemeral runners.** Register them with `--ephemeral` (or JIT): one job per clean VM or
-   container, no state left between jobs. Caches are keyed and never trusted across forks.
+1. **Ephemeral runners, isolated jobs.** Register them with `--ephemeral` (or JIT), and every
+   job runs in a fresh container pinned by digest (above). The workspace is a host directory
+   mounted into the container and keeps root-owned files after a job, so the runner host
+   itself must be a fresh VM or container per job: no state left between jobs. Caches are keyed and never trusted across forks.
 2. **No fork code on the runner.** The workflows have no `push` or `pull_request` trigger, only
    `workflow_dispatch`, which needs write access to the repository. In the repository
    settings, also require approval for workflows from outside collaborators. Adding a
@@ -55,10 +72,12 @@ The job user has no `sudo`, so the image carries every tool; a job that misses o
 3. **No `pull_request_target`, no `workflow_run` that trusts pull-request code, no secrets.**
    The token is read-only (`permissions: contents: read`).
 4. **Least privilege.** The runner group is limited to the `xitedev/xitekit-*` repositories;
-   the runner user has no `sudo`, no mounted `docker.sock`, no keys or tokens on disk, and only
-   the egress it needs: `index.crates.io`, `static.crates.io`, `crates.io`; `github.com` and
-   `objects.githubusercontent.com` / `release-assets.githubusercontent.com` (gitleaks
-   download); `static.rust-lang.org` (rustup); the Actions cache and results hosts
+   the runner user has no `sudo` and no keys or tokens on disk, the job containers get no
+   `docker.sock`, and the runner has only the egress it needs: Docker Hub
+   (`registry-1.docker.io`, `auth.docker.io`, `production.cloudflare.docker.com`) for the
+   pinned images; `index.crates.io`, `static.crates.io`, `crates.io`; `github.com` and
+   `objects.githubusercontent.com` / `release-assets.githubusercontent.com` (the
+   `scripts/ci-tools.sh` downloads); `static.rust-lang.org` (rustup); the Actions cache and results hosts
    (`*.actions.githubusercontent.com`, `*.blob.core.windows.net`), or rust-cache only warns.
 5. **Pinned actions.** Third-party actions are pinned by full commit SHA (the tag is in a
    comment); the organisation allows only listed actions.
@@ -71,7 +90,7 @@ The workflows were disabled in the repository settings on 2026-12-05. Registerin
 its tokens and the repository settings are the owner's steps; a coding agent never registers a
 runner or prints a token.
 
-1. Build the runner image above and register an ephemeral runner with the labels
+1. Install Docker on the runner host and register an ephemeral runner with the labels
    `self-hosted, linux, x64` in a runner group limited to the xitekit repositories.
 2. Settings → Actions → General: allow only listed actions (`actions/checkout`,
    `Swatinem/rust-cache`), require approval for outside collaborators, keep the default token
@@ -91,16 +110,17 @@ a database of its own (`xitekit_laravel_rust::testing::TestDatabase`):
 | Engine | How | Versions |
 |---|---|---|
 | SQLite | plain `cargo test`: a file per test | bundled with sqlx |
-| PostgreSQL | `scripts/test-db.sh postgres` (feature `database-postgres`) | CI 17; checked locally on 16 |
-| MySQL | `scripts/test-db.sh mysql` (feature `database-mysql`) | CI 8.4; checked locally on 8.0 |
+| PostgreSQL | `scripts/test-db.sh postgres` (feature `database-postgres`) | CI 17 (service container); checked locally on 16 |
+| MySQL | `scripts/test-db.sh mysql` (feature `database-mysql`) | CI 8.4 (service container); checked locally on 8.0 |
 
 With `XK_TEST_DATABASE_URL` set (`postgres://user:pass@host:port/postgres` or
 `mysql://user:pass@host:port/mysql`, a user that may create databases) the script uses that
 server instead of starting one; each test creates an `xk_t_*` database and leaves it behind, so
 point it at a throwaway server that meets the collation requirements below. Without it the
 script starts its own server, reachable only through a Unix socket in a private temporary
-directory (no TCP port), and stops it at the end; CI sets `XK_TEST_DB_VERSION` (`17`, `8.4`)
-so a runner image with another major version fails instead of passing under the wrong name.
+directory (no TCP port), and stops it at the end; with `XK_TEST_DB_VERSION` (`17`, `8.4`) a
+local server of another major version fails instead of passing under the wrong name. CI sets
+the URL of its service container, whose image pins the version.
 
 What differs by engine, and what an application has to know:
 

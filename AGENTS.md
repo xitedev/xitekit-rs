@@ -27,7 +27,7 @@ dependencies pinned to a tag or commit.
 | `docs/security.md` | Every entry point, its scope owner and guard |
 | `docs/spatie-packages.md` | The spatie bridges (permission, media, translatable, tags) |
 | `docs/backlog.md` | Task briefs and the task index (RS-n with XIT-NNN) |
-| `docs/ci.md` | CI jobs, runner image, database matrix |
+| `docs/ci.md` | CI jobs, their pinned containers, database matrix |
 | `docs/laravel-rust-gaps.md` | Where laravel-rust 0.2 and the contract differ |
 | `scripts/` | `check-all.sh` and the checks it runs, `sync-spec.sh`, `test-db.sh`, `canary.sh` |
 | `docs/release.md` | What a crates.io release needs; nothing is published without the owner's word |
