@@ -683,6 +683,14 @@ pub async fn assert_tree_source(source: &crate::options::ModelOptions) {
     }
 }
 
+/// A signed media signer that honours `minutes` past the 15-minute clamp, for a conformance
+/// suite's negative control only (D171: a URL configured to live 20 minutes must still be
+/// refused after 15). Never in an application.
+#[must_use]
+pub fn unclamped_signed_media(minutes: u32) -> crate::SignedMedia {
+    crate::SignedMedia::unclamped(minutes)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

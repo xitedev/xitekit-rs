@@ -32,6 +32,7 @@ use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::inertia::{self, Props};
 use laravel::prelude::*;
 use xitekit_core::{Head, Layout, SaveStatus, SharedProps, Toast};
+use xitekit_laravel_rust::SessionBeforeCsrf;
 use xitekit_laravel_rust::phone::NoStore;
 use xitekit_laravel_rust::{
     ChannelAuthNoStore, CheckPageUrl, DocumentHead, DropHeadProp, FormValues, IgnoreErrorBag,
@@ -523,6 +524,10 @@ fn app_with(options: Option<DemoOptions>) -> laravel::foundation::ApplicationBui
             middleware.append(DocumentHead::under(pages::XK_PREFIX));
             middleware.append(RequireXitekitHeader::under(pages::XK_PREFIX));
             middleware.web(|web| {
+                // D169: a plain-JSON call under `/_xk/` that needs a signed-in user checks the
+                // session before CSRF (no cookie: `401`); guest endpoints under `/_xk/auth/`
+                // and `/broadcasting/auth` keep CSRF first (`419`). First in the group.
+                SessionBeforeCsrf::under(pages::XK_PREFIX).install(web);
                 // laravel-rust shares its document head as the prop `head`, which
                 // `page.schema.json` does not allow; this keeps it off xitekit pages. It goes in
                 // front of the Inertia middleware, so it sees the rendered page.

@@ -1,6 +1,14 @@
 {
   "steps": [
     {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "page",
+      "method": "GET",
+      "url": "/dashboard"
+    },
+    {
       "id": "list",
       "method": "GET",
       "url": "/_xk/notifications"

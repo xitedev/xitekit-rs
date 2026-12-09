@@ -43,6 +43,14 @@
   },
   "steps": [
     {
+      "bodyValues": {
+        "/props/xk/notifications/channel": "private-xk.notifications.2"
+      },
+      "id": "page",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
       "body": {
         "hasMore": true,
         "items": [

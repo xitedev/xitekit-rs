@@ -221,7 +221,7 @@ enum Adapter {
     CorsGrant,
     /// Signed media URLs are served without checking the signature.
     SignedUnchecked,
-    /// Signed media URLs live 15 minutes whatever the case says.
+    /// D171: signed media URLs live as long as configured, past the 15-minute clamp.
     SignedLongLife,
     /// A signed media URL is served without `Referrer-Policy: no-referrer`.
     SignedReferrer,
@@ -269,6 +269,14 @@ enum Adapter {
     HeadersAfterGate,
     /// No `DocumentHead`: no `X-Robots-Tag`.
     NoDocumentHead,
+    /// D169: laravel-rust's CSRF check runs before the session, so a cookieless call is `419`.
+    CsrfBeforeSession,
+    /// D169: credentialed `POST`s from the `null` origin get a CORS grant.
+    NullOriginGrant,
+    /// D168: a page visit with the signed-out session's cookies answers `401`, not the redirect.
+    SignedOutPage401,
+    /// D170: pages name another actor's notifications channel.
+    ForeignPageChannel,
     /// The parent form offers the child `create` ref to every actor.
     ChildRefForAll,
     /// A child call reads the handle before checking the child form's ability.
@@ -339,7 +347,12 @@ const ACCESS_STORE: &str = "xk_case_access";
 
 /// The actor's notifications channel key: its case `id` as a string (D137).
 fn channel_key(actor: &CaseActor) -> String {
-    match &actor.id {
+    channel_key_of(&actor.id)
+}
+
+/// The channel key of an actor id, for the channel authorization and the page alike (D170).
+fn channel_key_of(id: &Value) -> String {
+    match id {
         Value::String(id) => id.clone(),
         id => id.to_string(),
     }
@@ -1527,6 +1540,7 @@ async fn palette(
 /// preflights only), cookies included.
 struct CorsGrant {
     preflights_only: bool,
+    null_only: bool,
 }
 
 impl laravel::http::Middleware for CorsGrant {
@@ -1541,7 +1555,10 @@ impl laravel::http::Middleware for CorsGrant {
             .get(laravel::http::header::ORIGIN)
             .cloned();
         let mut response = next.run(request).await;
-        if let Some(origin) = origin.filter(|_| preflight || !self.preflights_only) {
+        if let Some(origin) = origin
+            .filter(|_| preflight || !self.preflights_only)
+            .filter(|origin| !self.null_only || (!preflight && origin == "null"))
+        {
             let headers = response.headers_mut();
             headers.insert(laravel::http::header::ACCESS_CONTROL_ALLOW_ORIGIN, origin);
             headers.insert(
@@ -1550,6 +1567,39 @@ impl laravel::http::Middleware for CorsGrant {
             );
         }
         Ok(response)
+    }
+}
+
+/// The case's sign-in page (`signOut.redirect`, D162), when it declares one.
+fn sign_in_page(case: &ResourceCase) -> Option<&'static str> {
+    let page = case.input.pointer("/signOut/redirect")?.as_str()?;
+    Some(page.to_owned().leak())
+}
+
+/// D168: an app page answered `401` (no actor in the session) becomes the bare `302` to the
+/// sign-in page, as `Authenticate` sends a guest; `/_xk/` calls keep their `401`.
+struct GuestPagesRedirect(&'static str);
+
+impl laravel::http::Middleware for GuestPagesRedirect {
+    async fn handle(
+        &self,
+        request: laravel::http::Request,
+        next: laravel::http::Next,
+    ) -> laravel::Result<Response> {
+        let page = request.method() == laravel::http::Method::GET
+            && !request.path().starts_with("/_xk/")
+            && xitekit_laravel_rust::Client::of(&request) != xitekit_laravel_rust::Client::Json;
+        let response = next.run(request).await;
+        if !page || response.status() != laravel::http::StatusCode::UNAUTHORIZED {
+            return Ok(response);
+        }
+        let mut redirect = Response::default();
+        *redirect.status_mut() = laravel::http::StatusCode::FOUND;
+        redirect.headers_mut().insert(
+            laravel::http::header::LOCATION,
+            laravel::http::HeaderValue::from_static(self.0),
+        );
+        Ok(redirect)
     }
 }
 
@@ -1718,27 +1768,40 @@ impl laravel::http::Middleware for WidgetsExtendIdle {
 }
 
 /// The Inertia middleware of the case application: table pages render through it.
-struct CasePages;
+struct CasePages {
+    /// D170: the case authorizes notifications channels, so pages name the actor's own.
+    notifications: bool,
+    adapter: Adapter,
+}
 
 impl laravel::inertia::Middleware for CasePages {
     async fn share(&self, request: &Request) -> laravel::Result<laravel::inertia::Props> {
-        let user = request
-            .session()?
-            .get::<(Value, String)>(USER_KEY)
-            .and_then(|(id, name)| {
-                Some(xitekit_core::SharedUser::new(
-                    serde_json::from_value::<Key>(id).ok()?,
-                    name,
-                ))
-            });
-        let shared = match user {
-            Some(user) => {
+        let signed_in = request.session()?.get::<(Value, String)>(USER_KEY);
+        let channel = signed_in.as_ref().map(|(id, _)| channel_key_of(id));
+        let user = signed_in.and_then(|(id, name)| {
+            Some(xitekit_core::SharedUser::new(
+                serde_json::from_value::<Key>(id).ok()?,
+                name,
+            ))
+        });
+        let shared = match (user, channel) {
+            (Some(user), Some(mut key)) => {
                 let mut shared =
                     xitekit_core::SharedProps::new("en").layout(xitekit_core::Layout::app());
+                if self.notifications {
+                    // D170: the key channel authorization compares (D137), for this actor.
+                    if self.adapter == Adapter::ForeignPageChannel {
+                        key.push('9');
+                    }
+                    shared.notifications = Some(xitekit_laravel_rust::notification_channel(
+                        xitekit_core::NotificationSettings::default(),
+                        &key,
+                    )?);
+                }
                 shared.user = Some(Some(user));
                 shared
             }
-            None => xitekit_core::SharedProps::guest("en"),
+            _ => xitekit_core::SharedProps::guest("en"),
         };
         Ok(xitekit_laravel_rust::share(&shared))
     }
@@ -1797,10 +1860,22 @@ impl ResourceCaseBackend for Adapter {
                 }
                 match adapter {
                     Adapter::CorsGrant => {
-                        middleware.append(CorsGrant { preflights_only: false });
+                        middleware.append(CorsGrant {
+                            preflights_only: false,
+                            null_only: false,
+                        });
                     }
                     Adapter::PreflightGrant => {
-                        middleware.append(CorsGrant { preflights_only: true });
+                        middleware.append(CorsGrant {
+                            preflights_only: true,
+                            null_only: false,
+                        });
+                    }
+                    Adapter::NullOriginGrant => {
+                        middleware.append(CorsGrant {
+                            preflights_only: false,
+                            null_only: true,
+                        });
                     }
                     _ => {}
                 }
@@ -1816,9 +1891,26 @@ impl ResourceCaseBackend for Adapter {
                 // D137: a channel name is authorized exactly as sent, never trimmed.
                 middleware.replace(xitekit_laravel_rust::trim_strings());
                 let idle = idle_timeout(adapter, &idle_case);
+                let sign_in_page = sign_in_page(&idle_case);
+                let page_channels = idle_case.input.pointer("/realtime/notifications").is_some();
                 middleware.web(|web| {
+                    // D169: a plain-JSON call that needs an actor finds none before its CSRF
+                    // check. The case keeps its actor in the session, not in `auth`.
+                    if adapter != Adapter::CsrfBeforeSession {
+                        xitekit_laravel_rust::SessionBeforeCsrf::under("/_xk/")
+                            .session_key(ACTOR_KEY)
+                            .install(web);
+                    }
+                    // D168: a page visit without an actor goes to the sign-in page.
+                    if let Some(page) = sign_in_page.filter(|_| adapter != Adapter::SignedOutPage401)
+                    {
+                        web.append(GuestPagesRedirect(page));
+                    }
                     web.append(xitekit_laravel_rust::DropHeadProp::default());
-                    web.append(laravel::inertia::middleware(CasePages));
+                    web.append(laravel::inertia::middleware(CasePages {
+                        notifications: page_channels,
+                        adapter,
+                    }));
                     // D161: after Inertia's middleware, which answers its sign-out visits.
                     if let Some(idle) = idle {
                         web.append(idle);
@@ -1833,6 +1925,7 @@ impl ResourceCaseBackend for Adapter {
                     xitekit_laravel_rust::table_query_errors(errors);
                 }
                 xitekit_laravel_rust::page_form_errors(errors);
+                xitekit_laravel_rust::csrf_errors(errors);
             })
             .with_routing(move |routing, _| {
                 let case = Arc::clone(&routes);
@@ -1906,6 +1999,21 @@ impl ResourceCaseBackend for Adapter {
                             async move { sign_in(adapter, &case, &request, &name) }
                         },
                     );
+                    // D170: a signed-in app page, which names the actor's channel.
+                    if let Some(page) = case.notifications.as_ref().and_then(|n| n.page.clone()) {
+                        let showing = Arc::clone(&case);
+                        route.get(page.leak(), move |request: Request| {
+                            let case = Arc::clone(&showing);
+                            async move {
+                                actor(adapter, &request, &case).await?;
+                                Ok::<_, laravel::Error>(xitekit_laravel_rust::render(
+                                    xitekit_core::Page::dashboard(xitekit_core::Dashboard::new(
+                                        "dashboard",
+                                    )),
+                                ))
+                            }
+                        });
+                    }
                     if case.notifications.is_some() {
                         let listing = Arc::clone(&case);
                         route.get("/_xk/notifications", move |request: Request| {
@@ -2742,6 +2850,15 @@ async fn a_dependent_with_a_hidden_input_never_moves() {
 #[laravel::test]
 async fn notifications_scope_d104() {
     run_resource_case(&Adapter::Sound, case("notifications-scope")).await;
+}
+
+/// D170: a page naming another channel than the one authorized fails the case.
+#[laravel::test]
+#[should_panic(
+    expected = "admin: page: /props/xk/notifications/channel is Some(String(\"private-xk.notifications.19\"))"
+)]
+async fn a_page_naming_another_channel_fails_the_case_d170() {
+    run_resource_case(&Adapter::ForeignPageChannel, case("notifications-scope")).await;
 }
 
 #[laravel::test]

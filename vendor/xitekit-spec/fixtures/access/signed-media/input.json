@@ -28,7 +28,7 @@
     "foreignKey": "item_id",
     "see": "items.media.view",
     "signed": {
-      "ttlMinutes": 5
+      "ttlMinutes": 20
     },
     "table": "item_media",
     "url": "/media/{id}"

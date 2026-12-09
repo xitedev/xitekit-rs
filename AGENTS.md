@@ -7,7 +7,7 @@ Instructions for coding agents working in this repository or building an applica
 The Rust backend of xitekit, a server-driven admin and cabinet UI toolkit. The contract lives
 in [xitekit-spec](https://github.com/xitedev/xitekit-spec) and is pinned in `spec.lock`
 (vendored under `vendor/xitekit-spec`, used by tests only). The renderer is
-[xitekit-vue](https://github.com/xitedev/xitekit-vue). Version 1.1.0, released to crates.io by
+[xitekit-vue](https://github.com/xitedev/xitekit-vue). Version 1.2.0 (1.1.0 is the latest release), released to crates.io by
 `release.yml` (`docs/release.md`): `xitekit-core`, `xitekit-laravel-rust` (1.0.0 already there)
 and the facade `xitekit` (`crates/xitekit`, re-exports only, from 1.1.0); git dependencies
 pinned to a tag or commit also work.
@@ -21,7 +21,7 @@ pinned to a tag or commit also work.
 |---|---|
 | `crates/xitekit-core/src/` | Wire types and builders (serde only): `page.rs`, `form.rs`, `field.rs`, `table.rs`, `table_data.rs`, `column.rs`, `filter.rs`, `query.rs`, `dashboard.rs`, `chart.rs`, `detail.rs`, `detail_block.rs`, `auth.rs`, `shared.rs`, `head.rs`, `scope.rs`, `secret.rs`, `list_progress.rs` (D119), `include.rs` (D120), `nested.rs` (D121–D123), `search.rs` (D124), `error_page.rs` (D127), `upload.rs`, ... |
 | `crates/xitekit-core/tests/` | Golden tests (`fixtures.rs`) and one file per decision (`head_d125.rs`, `mask_d113.rs`, ...) |
-| `crates/xitekit-laravel-rust/src/` | laravel-rust glue: `lib.rs` (render, share, request helpers, answers), `scope.rs`, `button.rs`, `protocol.rs`, `security.rs`, `options.rs`, `search.rs`, `upload.rs`, `two_factor.rs`, `phone.rs`, `document_head.rs`, `idle.rs`, `error_page.rs` (D127), `media.rs` (D130), `parent.rs` (D73, D131), `realtime.rs` (D82, D132), `signed_media.rs` (D134), `locked.rs`, `spatie/` |
+| `crates/xitekit-laravel-rust/src/` | laravel-rust glue: `lib.rs` (render, share, request helpers, answers), `scope.rs`, `button.rs`, `protocol.rs`, `security.rs`, `options.rs`, `search.rs`, `upload.rs`, `two_factor.rs`, `phone.rs`, `document_head.rs`, `idle.rs`, `error_page.rs` (D127), `media.rs` (D130), `parent.rs` (D73, D131), `realtime.rs` (D82, D132), `signed_media.rs` (D134), `session_first.rs` (D169), `locked.rs`, `spatie/` |
 | `crates/xitekit/` | The facade `xitekit`: `pub use xitekit_core::*`, the adapter as `xitekit::laravel_rust` (feature `laravel-rust`); no code of its own |
 | `crates/xitekit-laravel-rust/src/testing.rs`, `crates/xitekit-laravel-rust/src/testing/` | Test helpers (feature `testing`), the spec case runner, `TestDatabase` |
 | `examples/demo/src/` | A complete application with feature tests; copy patterns from it |

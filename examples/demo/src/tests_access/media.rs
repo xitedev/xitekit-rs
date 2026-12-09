@@ -232,8 +232,11 @@ fn encoded(text: &str) -> String {
 /// The signer of a case with `media.signed {ttlMinutes}`: the server's own, configured only in
 /// its lifetime.
 pub(super) fn signer(adapter: Adapter, minutes: u64) -> SignedMedia {
+    // D171: a signer that honours the configured 20 minutes instead of clamping to 15.
     if adapter == Adapter::SignedLongLife {
-        return SignedMedia::minutes(15);
+        return xitekit_laravel_rust::testing::unclamped_signed_media(
+            u32::try_from(minutes).unwrap_or(u32::MAX),
+        );
     }
     SignedMedia::minutes(u32::try_from(minutes).unwrap_or(u32::MAX))
 }
