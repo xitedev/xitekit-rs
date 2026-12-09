@@ -324,8 +324,6 @@ pub(super) fn column_value(value: &Value, phone: bool) -> Option<Option<String>>
             .and_then(phone_value)
             .map(|parsed| parsed["number"].as_str().map(str::to_owned)),
         Value::String(text) if !phone => Some(Some(text.clone())),
-        // Only the `WritesSentKeys` denial adapter writes keys that are no field.
-        Value::Number(number) => Some(Some(number.to_string())),
         _ => None,
     }
 }
@@ -1049,10 +1047,16 @@ pub(super) async fn save(
             }
         }
     }
-    let mut written = if adapter == Adapter::WritesSentKeys {
-        save.values.clone()
+    let mut written = save.values_to_write(&built, stored);
+    // Only the `WritesSentKeys` denial adapter writes keys that are no field (as sent).
+    let unfielded: Vec<(String, Value)> = if adapter == Adapter::WritesSentKeys {
+        save.values
+            .iter()
+            .filter(|(name, _)| !built.fields.iter().any(|field| field.name == **name))
+            .map(|(name, value)| (name.clone(), value.clone()))
+            .collect()
     } else {
-        save.values_to_write(&built, stored)
+        Vec::new()
     };
     // Upload fields are no columns: their media change through the tokens above.
     written.retain(|name, _| {
@@ -1151,6 +1155,12 @@ pub(super) async fn save(
     let mut set = Values::new().set(lock_column, now.clone());
     for (name, value) in columns {
         set = set.set(name.as_str(), value);
+    }
+    for (name, value) in unfielded {
+        set = match value.as_i64() {
+            Some(number) => set.set(name.as_str(), number),
+            None => set.set(name.as_str(), value.as_str().map(str::to_owned)),
+        };
     }
     // Still in scope and still at the lock compared above when it is written; only then are
     // the tokens taken, once, in the same transaction: a conflict or a token another save took
