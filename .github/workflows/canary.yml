@@ -17,26 +17,29 @@ concurrency:
 jobs:
   canary:
     name: canary (laravel-rust 0.x)
-    # Self-hosted runner (docs/ci.md).
+    # Self-hosted runner, isolated in a container pinned by digest (docs/ci.md).
     runs-on: [self-hosted, linux, x64]
+    container:
+      image: rust:1.99-bookworm@sha256:e6f2cff35d0f309acf8433b4f05878ed77092602c5065cc81801177da0bb3a9c
     timeout-minutes: 60
     continue-on-error: true
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           persist-credentials: false
+      - name: Trust the checkout (the container runs as root)
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - name: Toolchain from rust-toolchain.toml
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: canary-laravel-rust-0x
-      - name: jq is on the runner
-        run: command -v jq >/dev/null || { echo "tool jq missing on runner (docs/ci.md)"; exit 1; }
+      - run: bash scripts/ci-tools.sh jq
       - name: Check and test against laravel-rust 0.x
         env:
           LARAVEL_RUST_BRANCH: "0.x"
-          CARGO_TARGET_DIR: ${{ github.workspace }}/target
-        run: bash scripts/canary.sh
+        # `github.workspace` is the host path; inside the container it is $GITHUB_WORKSPACE.
+        run: CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target" bash scripts/canary.sh
       - name: Cargo.lock is unchanged
         # Also when the canary failed: the lock must never change either way.
         if: always()
