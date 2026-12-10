@@ -48,6 +48,10 @@
       "status": 403
     },
     {
+      "id": "save-replayed",
+      "status": 403
+    },
+    {
       "id": "save-blank",
       "status": 403
     },
@@ -58,6 +62,10 @@
     {
       "id": "save-no-header",
       "status": 400
+    },
+    {
+      "id": "open-new-session",
+      "status": 403
     }
   ]
 }

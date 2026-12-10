@@ -55,6 +55,20 @@
     {
       "body": {
         "values": {
+          "name": "Deploy key"
+        }
+      },
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "save-replayed",
+      "method": "POST",
+      "url": "/_xk/form/api-keys.create"
+    },
+    {
+      "body": {
+        "values": {
           "name": " "
         }
       },
@@ -87,11 +101,22 @@
       "id": "save-no-header",
       "method": "POST",
       "url": "/_xk/form/api-keys.create"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "open-new-session",
+      "method": "GET",
+      "restart": true,
+      "url": "/_xk/form/api-keys.create"
     }
   ],
   "vars": {
     "firstKey": "not-issued",
     "peerKey": "not-issued",
+    "replayedKey": "not-issued",
     "secondKey": "not-issued"
   }
 }

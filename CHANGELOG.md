@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-10
+
+### Spec 1.10.0 (XIT-371)
+
+- Repin xitekit-spec 1.10.0 (`7a839fc`, D180, a created secret after a replayed create and in a
+  new login session); `SPEC_VERSION` is `1.10.0`. Every required case of the 1.10 fixtures
+  passes (README, Conformance); the demo passes the grown `access/created-secret` unchanged.
+- Control: a key that is a digest of the submitted body (so a replayed create gets it again)
+  fails the case.
+- **Behaviour to adopt.** Applications: generate every secret afresh on each create, whatever the
+  body, and never answer it again in any login session.
+
 ## [1.10.0] - 2026-12-10
 
 ### Spec 1.9.0 (XIT-369)
