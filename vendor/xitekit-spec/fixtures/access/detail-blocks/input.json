@@ -24,6 +24,16 @@
       },
       {
         "fields": [
+          "updated",
+          "due",
+          "weight"
+        ],
+        "id": "timeline",
+        "title": "Timeline",
+        "type": "fields"
+      },
+      {
+        "fields": [
           "name"
         ],
         "id": "audit",
@@ -134,6 +144,32 @@
         "see": "items.cost.view",
         "source": "cost_amount",
         "title": "Price",
+        "type": "text"
+      },
+      {
+        "format": "datetime",
+        "name": "updated",
+        "source": "updated_at",
+        "title": "Updated",
+        "type": "text"
+      },
+      {
+        "format": "date",
+        "name": "due",
+        "sensitive": {
+          "mask": {
+            "kind": "full"
+          },
+          "unmask": "items.cost.view"
+        },
+        "source": "due_on",
+        "title": "Due",
+        "type": "text"
+      },
+      {
+        "format": "number",
+        "name": "weight",
+        "title": "Weight",
         "type": "text"
       }
     ],

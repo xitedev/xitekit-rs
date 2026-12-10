@@ -2,15 +2,15 @@
 
 Rust backend for xitekit: table and form builder for Laravel for Rust and Inertia.
 
-Status: 1.12.0, conforming to xitekit-spec 1.11, on laravel-rust 0.3. The crates go to
+Status: 1.13.0, conforming to xitekit-spec 1.12, on laravel-rust 0.3. The crates go to
 crates.io ([`docs/release.md`](docs/release.md)): `xitekit-core` and `xitekit-laravel-rust`
 from 1.0.0 (on laravel-rust 0.2), the facade `xitekit` from 1.1.0; git dependencies pinned to
 a tag or commit still work. Security reports: [`SECURITY.md`](SECURITY.md);
 contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md). Coding agents: [`AGENTS.md`](AGENTS.md) and
 [`docs/agents/building-apps.md`](docs/agents/building-apps.md).
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `1.11.0`, pinned in
-  [`spec.lock`](spec.lock) to commit `1086deb` on the spec's `main` (decisions D35–D181).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `1.12.0`, pinned in
+  [`spec.lock`](spec.lock) to commit `8923f30` on the spec's `main` (decisions D35–D182).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.3.
 
@@ -42,6 +42,7 @@ case.
 | `1.10.0` | `1.9.0` | spec 1.9 (every required case of the 1.9 fixtures, D179, and the optional `access/login-throttle`) |
 | `1.11.0` | `1.10.0` | spec 1.10 (every required case of the 1.10 fixtures, D180, and the optional `access/login-throttle`) |
 | `1.12.0` | `1.11.0` | spec 1.11 (every required case of the 1.11 fixtures, D181, and the optional `access/login-throttle`) |
+| `1.13.0` | `1.12.0` | spec 1.12 (every required case of the 1.12 fixtures, D182, and the optional `access/login-throttle`) |
 
 This table lists each xitekit-rs version against the spec 1.x minor it conforms to: a version
 conforms to 1.N when the demo passes every required case of the 1.N fixtures with `since` at
