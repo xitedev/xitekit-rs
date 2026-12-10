@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-10
+
+### Spec 1.11.0 (XIT-373)
+
+- Repin xitekit-spec 1.11.0 (`1086deb`, D181, money and phone columns in a detail fields block);
+  `SPEC_VERSION` is `1.11.0`. Every required case of the 1.11 fixtures passes (README,
+  Conformance).
+- The demo's detail fields blocks build a money or phone item as the table cell of its column
+  (`Cell::money` with `formatted`, the phone cell), reading the column's `source`; masked items
+  stay `Cell::masked`, empty ones `Cell::null()`. Control: plain-text items fail the case.
+- **Behaviour to adopt.** Applications: build a detail item's value with the same cell builder
+  as the table column, masked first, and an empty one as `{v: null}` without `format`.
+
 ## [1.11.0] - 2026-12-10
 
 ### Spec 1.10.0 (XIT-371)

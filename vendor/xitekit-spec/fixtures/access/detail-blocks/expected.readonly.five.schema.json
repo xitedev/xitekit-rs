@@ -17,6 +17,13 @@
           "value": {
             "v": null
           }
+        },
+        {
+          "label": "Contact",
+          "name": "contact",
+          "value": {
+            "v": null
+          }
         }
       ],
       "title": "Facts",

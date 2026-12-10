@@ -17,6 +17,13 @@
           "value": {
             "v": null
           }
+        },
+        {
+          "label": "Contact",
+          "name": "contact",
+          "value": {
+            "v": null
+          }
         }
       ],
       "title": "Facts",
@@ -30,6 +37,18 @@
           "name": "cost_amount",
           "value": {
             "v": "1200"
+          }
+        },
+        {
+          "label": "Price",
+          "name": "cost",
+          "value": {
+            "format": "money",
+            "formatted": "¥1,200",
+            "v": {
+              "amount": "1200",
+              "currency": "JPY"
+            }
           }
         }
       ],

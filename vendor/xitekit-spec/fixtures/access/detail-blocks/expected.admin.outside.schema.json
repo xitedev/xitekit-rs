@@ -24,6 +24,18 @@
           "value": {
             "v": "AC-003"
           }
+        },
+        {
+          "label": "Contact",
+          "name": "contact",
+          "value": {
+            "format": "phone",
+            "formatted": "+1 202 555 0188",
+            "v": {
+              "country": "US",
+              "number": "+12025550188"
+            }
+          }
         }
       ],
       "title": "Facts",
@@ -37,6 +49,18 @@
           "name": "cost_amount",
           "value": {
             "v": "5.25"
+          }
+        },
+        {
+          "label": "Price",
+          "name": "cost",
+          "value": {
+            "format": "money",
+            "formatted": "$5.25",
+            "v": {
+              "amount": "5.25",
+              "currency": "USD"
+            }
           }
         }
       ],

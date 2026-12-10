@@ -752,7 +752,7 @@ fn compare(a: Option<&Value>, b: Option<&Value>) -> Ordering {
 }
 
 /// `amount` in `currency` as the spec's dataset shows it (`$12.50`, `¥1,200`, `€40.00`).
-fn money_text(amount: &str, currency: &str) -> String {
+pub(super) fn money_text(amount: &str, currency: &str) -> String {
     let symbol = match currency {
         "USD" => "$",
         "EUR" => "€",
@@ -776,7 +776,7 @@ fn money_text(amount: &str, currency: &str) -> String {
 
 /// A phone cell for the numbers of the spec's dataset: NANP (`+1 202 555 0199`) and Ukrainian
 /// mobile (`+380 50 123 4567`) ones.
-fn phone_cell(number: &str) -> Cell {
+pub(super) fn phone_cell(number: &str) -> Cell {
     let (country, formatted) = phone_parts(number);
     let mut cell =
         Cell::new(CellValue::Phone(Phone::new(number, country))).format(TextFormat::Phone);

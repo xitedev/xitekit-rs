@@ -267,6 +267,15 @@ async fn declared_blocks(
             .flatten()
             .map_or(Value::Null, Value::String)
     };
+    let column_of = |name: &str| -> Value {
+        case.input["table"]["columns"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|column| column["name"] == name)
+            .cloned()
+            .unwrap_or(Value::Null)
+    };
     let label = |name: &str| -> String {
         case.input["table"]["columns"]
             .as_array()
@@ -297,13 +306,35 @@ async fn declared_blocks(
                     let Some(how) = shown(case, actor, adapter, name) else {
                         continue;
                     };
-                    let value = stored(name);
+                    let column = column_of(name);
+                    let value = stored(column["source"].as_str().unwrap_or(name));
                     let cell = match how {
                         Shown::Masked(mask) if !value.is_null() => {
                             xitekit_core::Cell::masked(mask.apply(&value).unwrap_or_default())
                         }
                         _ if value.is_null() => xitekit_core::Cell::null(),
-                        _ => xitekit_core::Cell::new(value.as_str().unwrap_or_default().to_owned()),
+                        // D181: a money or phone item is the table cell of its format.
+                        _ => {
+                            let text = value.as_str().unwrap_or_default();
+                            match column["format"].as_str() {
+                                _ if adapter == Adapter::DetailCellsPlain => {
+                                    xitekit_core::Cell::new(text.to_owned())
+                                }
+                                Some("money") => {
+                                    let currency = stored(
+                                        column["currency"].as_str().expect("currency column"),
+                                    );
+                                    let currency = currency.as_str().expect("a currency");
+                                    xitekit_core::Cell::money(
+                                        xitekit_core::Money::parse(text, currency)
+                                            .expect("a money value"),
+                                        super::table::money_text(text, currency),
+                                    )
+                                }
+                                Some("phone") => super::table::phone_cell(text),
+                                _ => xitekit_core::Cell::new(text.to_owned()),
+                            }
+                        }
                     };
                     built = built.item(xitekit_core::DetailItem::new(name, label(name), cell));
                     any = true;
@@ -771,4 +802,11 @@ async fn detail_blocks_d165() {
 #[should_panic(expected = "manager: page: body")]
 async fn unfiltered_detail_blocks_fail_the_case_d165() {
     run_resource_case(&Adapter::BlocksUnfiltered, case("detail-blocks")).await;
+}
+
+/// D181: money and phone items sent as plain text fail the case.
+#[laravel::test]
+#[should_panic(expected = "admin: page: body")]
+async fn plain_money_and_phone_items_fail_the_case_d181() {
+    run_resource_case(&Adapter::DetailCellsPlain, case("detail-blocks")).await;
 }

@@ -306,6 +306,8 @@ enum Adapter {
     WidgetsIgnoreColumns,
     /// Detail blocks and media cells ignore `see`, masks and `media.see` (D165).
     BlocksUnfiltered,
+    /// Detail fields blocks send money and phone columns as plain text (D181).
+    DetailCellsPlain,
     /// Refreshing stats are cached privately below their refresh (D110 before D167).
     FiguresCachedPrivately,
     /// The signed media field goes out with signed URLs on its own `see`, without `media.see`.

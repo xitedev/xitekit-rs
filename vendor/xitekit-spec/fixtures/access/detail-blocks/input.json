@@ -6,7 +6,8 @@
         "fields": [
           "status",
           "phone",
-          "internal_code"
+          "internal_code",
+          "contact"
         ],
         "id": "facts",
         "title": "Facts",
@@ -14,7 +15,8 @@
       },
       {
         "fields": [
-          "cost_amount"
+          "cost_amount",
+          "cost"
         ],
         "id": "costs",
         "title": "Costs",
@@ -108,6 +110,30 @@
         "name": "cost_amount",
         "see": "items.cost.view",
         "title": "Cost",
+        "type": "text"
+      },
+      {
+        "format": "phone",
+        "name": "contact",
+        "sensitive": {
+          "mask": {
+            "keep": 4,
+            "kind": "phone"
+          },
+          "reveal": "items.phone.reveal",
+          "unmask": "items.phone.unmask"
+        },
+        "source": "phone",
+        "title": "Contact",
+        "type": "text"
+      },
+      {
+        "currency": "cost_currency",
+        "format": "money",
+        "name": "cost",
+        "see": "items.cost.view",
+        "source": "cost_amount",
+        "title": "Price",
         "type": "text"
       }
     ],
