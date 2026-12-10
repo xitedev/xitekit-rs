@@ -64,10 +64,16 @@
       "status": 200
     },
     {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
       "id": "media-other-team",
       "status": 404
     },
     {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
       "id": "media-unknown",
       "status": 404
     },
@@ -84,19 +90,38 @@
       "status": 200
     },
     {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
       "id": "head-other-team",
       "status": 404
     },
     {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
       "id": "head-unknown",
       "status": 404
     },
     {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
       "id": "range-unknown",
       "status": 404
     },
     {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
       "id": "anonymous-png",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "range-anonymous",
       "status": 404
     }
   ]

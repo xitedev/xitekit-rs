@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-10
+
+### Spec 1.6.0 (XIT-363)
+
+- Repin xitekit-spec 1.6.0 (`fbc8cf8`, D176, media refusals pin `no-store`); `SPEC_VERSION` is
+  `1.6.0`. Every required case of the 1.6 fixtures passes (README, Conformance); the runner
+  needed no change (expected headers already compare the listed ones exactly).
+- **Behaviour to adopt.** Answer every refusal of the media endpoint (unknown id, outside the
+  scope, without `see`, without a session; `GET`, `HEAD` and `Range`) with the bare `404` and
+  `Cache-Control: no-store`, and check the session before any range handling. The demo's
+  media route does both.
+
 ## [1.6.0] - 2026-12-10
 
 ### Spec 1.5.0 (XIT-361)

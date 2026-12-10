@@ -89,6 +89,16 @@
       "id": "anonymous-png",
       "method": "GET",
       "url": "/media/1"
+    },
+    {
+      "anonymous": true,
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=0-3"
+      },
+      "id": "range-anonymous",
+      "method": "GET",
+      "url": "/media/1"
     }
   ]
 }
