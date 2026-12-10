@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/1.2.0/schema/menu.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/1.3.0/schema/menu.schema.json",
   "title": "Menu",
   "description": "`shared.xk.menu` (§8.4): the menu tree after the server ran canSee, canSeeWhen and badge callbacks. An entry the actor may not see is absent.",
   "type": "array",

@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-10
+
+### Spec 1.3.0 (XIT-357)
+
+- Repin xitekit-spec 1.3.0 (`c70d0cc`, D173, two-factor counts, locks and the challenge
+  document); `SPEC_VERSION` is `1.3.0`. Every required case of the 1.3 fixtures passes
+  (README, Conformance).
+- Runner: a challenge submit with `jarFrom` (after the challenge's cap) is sent with the cookies
+  from before the named submit, changes neither jar, and fails on a snapshot without a cookie
+  other than `XSRF-TOKEN`; any other non-`GET` `jarFrom` in an `auth` case panics. The sign-in
+  rotation check of D135 stays on page visits.
+- **Behaviour to adopt.** For applications on `TwoFactor`, only the caching rule already in the
+  README (Two-factor, Caching): `NoStore` outermost on the challenge page and endpoints, so the
+  challenge page's full document load answers exactly `no-store` (`SecurityHeaders` alone gives
+  `no-store, private`). `TwoFactor` already keeps the attempt count and the lock on the server,
+  answers the lock's `429` with `Retry-After`, and accepts confirm codes one step either side;
+  a new `enable` drops the earlier setup, so its codes are wrong codes of the pending one.
+  Applications with their own two-factor code must do the same.
+
 ## [1.3.0] - 2026-12-10
 
 ### Spec 1.2.0 (XIT-355)

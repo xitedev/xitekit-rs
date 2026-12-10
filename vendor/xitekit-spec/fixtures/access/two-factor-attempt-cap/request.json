@@ -92,6 +92,23 @@
       "at": 0,
       "body": {
         "values": {
+          "code": "580716",
+          "recovery_code": ""
+        }
+      },
+      "factor": {
+        "offset": 1,
+        "type": "totp"
+      },
+      "id": "valid-after-cap-replayed",
+      "jarFrom": "wrong-1",
+      "method": "POST",
+      "url": "/_xk/auth/two-factor"
+    },
+    {
+      "at": 0,
+      "body": {
+        "values": {
           "code": "568115",
           "recovery_code": ""
         }

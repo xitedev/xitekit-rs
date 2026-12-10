@@ -174,7 +174,9 @@
 //! (`Secure`; `HttpOnly` except on `XSRF-TOKEN`; `SameSite` `Lax` or `Strict`; `Path=/`; no
 //! `Domain`; at least one live cookie). A request step with `jarFrom` sends the cookies the
 //! jar held before the named step (the pre-sign-in session) and keeps the answer's cookies out
-//! of the jar, so a page visit with them proves the sign-in changed the session id. A backend
+//! of the jar, so a page visit with them proves the sign-in changed the session id (D173: a
+//! challenge submit after the cap may name an earlier submit instead, a replayed client-side
+//! session; only an empty snapshot fails there). A backend
 //! whose answers must pass these presents its requests as HTTPS (`APP_URL=https://...`).
 //!
 //! D138: in an `auth` case with `auth.rememberDevice`, `rememberDevice` (`issued` or `none`)
@@ -4589,10 +4591,41 @@ impl Replay<'_> {
                     panic!("{}: {id}: `jarFrom` names no earlier step", self.case_id)
                 })
             });
+            // D173: a challenge submit replays the client-side session from before an earlier
+            // submit; the server's own count must answer it.
+            let replayed_challenge = earlier.is_some() && !signed_out && step["method"] != "GET";
+            if replayed_challenge {
+                let endpoint = self
+                    .device_of
+                    .and_then(|of| of.flow.challenge.as_ref())
+                    .map(|challenge| challenge.endpoint.as_str());
+                let on_challenge = |other: &Value| {
+                    other["method"] == "POST"
+                        && endpoint.is_some_and(|endpoint| other["url"] == endpoint)
+                        && other.pointer("/headers/X-Inertia") != Some(&Value::from("true"))
+                };
+                let from = step["jarFrom"].as_str().unwrap_or_default();
+                let named = self.steps.iter().find(|other| other["id"] == from);
+                assert!(
+                    on_challenge(step) && named.is_some_and(on_challenge),
+                    "{}: {id}: a `jarFrom` submit in an `auth` case is a plain-JSON challenge submit naming an earlier one",
+                    self.case_id
+                );
+            }
+            if let Some(earlier) = earlier.filter(|_| replayed_challenge)
+                && !earlier
+                    .cookies
+                    .iter()
+                    .any(|cookie| cookie.name != "XSRF-TOKEN")
+            {
+                problems.push(format!(
+                    "{id}: the `jarFrom` snapshot holds no cookie but `XSRF-TOKEN`"
+                ));
+            }
             // The replay proves the session id changed only when the snapshot holds the
             // session cookie the sign-in replaced: a cookie other than `XSRF-TOKEN` that the
             // jar still holds under the same name with another value.
-            if let Some(earlier) = earlier.filter(|_| !signed_out) {
+            if let Some(earlier) = earlier.filter(|_| !signed_out && !replayed_challenge) {
                 let replaced = earlier.cookies.iter().any(|old| {
                     old.name != "XSRF-TOKEN"
                         && jar
@@ -4737,7 +4770,8 @@ impl Replay<'_> {
             // D138: the jar keeps the last issued device cookie until the case ends, past its
             // expiry and every line that clears it, as a stolen copy would: revocation and
             // expiry must happen on the server.
-            if let Some(device) = device {
+            // A `jarFrom` answer changes neither jar (D135, D173).
+            if let Some(device) = device.filter(|_| earlier.is_none()) {
                 for line in &lines {
                     let cookie = SetCookie::parse(line);
                     // A clear with a placeholder value (`deleted; Max-Age=0`) never replaces

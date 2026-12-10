@@ -211,6 +211,9 @@
       "headers": {
         "Cache-Control": "no-store"
       },
+      "headersLike": {
+        "Retry-After": "^[1-9][0-9]*$"
+      },
       "id": "valid-throttled",
       "status": 429
     },
@@ -226,6 +229,9 @@
     {
       "headers": {
         "Cache-Control": "no-store"
+      },
+      "headersLike": {
+        "Retry-After": "^[1-9][0-9]*$"
       },
       "id": "valid-throttled-again",
       "status": 429

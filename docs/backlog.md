@@ -13,7 +13,7 @@ Related repositories: [xitekit-spec](https://github.com/xitedev/xitekit-spec), [
 
 Released: 1.1.0 on crates.io (`xitekit-core`, `xitekit-laravel-rust`, the facade `xitekit`; tag `v1.1.0`), after 1.0.0 (core and adapter, laravel-rust 0.2).
 
-Done: RS-1 to RS-93 (see the task index; each row names its `XIT-NNN`). Earlier repins:
+Done: RS-1 to RS-94 (see the task index; each row names its `XIT-NNN`). Earlier repins:
 XIT-086 (D35–D53), XIT-095 (D54–D57), XIT-098 (D58–D59), XIT-111 (D60), XIT-112 (D61–D62),
 XIT-115 (D64), XIT-116 (D66–D67), XIT-117 (D68, breaking), XIT-124 (D69), XIT-141 (D70–D71).
 Since then: secure builder defaults (XIT-154), breadcrumbs (XIT-155), D72–D75 (XIT-156), data
@@ -155,6 +155,7 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-91 | Repin laravel-rust 0.3 (owner 2026-12-09): `laravel::db::Row`/`Transaction`/`AssertSqlSafe` instead of the removed `Any*` and `db::sqlx` types; spatie bridges at the releases on 0.3 (permission 0.1.5, medialibrary 0.1.8, translatable 0.1.5, tags 0.1.4); `csrf_errors` keeps the contract's `419` for a CSRF token mismatch (0.3 answers `403`); released as 1.1.0 (owner: at most a minor, not 2.0.0) although it changes the adapter's public types | P1 | laravel-rust 0.3.0 | Done (XIT-329) |
 | RS-92 | Repin spec 1.1.0 (D168–D171, the first 1.1 batch): `SessionBeforeCsrf` (session before CSRF on signed-in plain-JSON calls under `/_xk/`, guest endpoints keep CSRF); runner sends `anonymous` steps without a CSRF token, takes `statusIn` on a `null`-origin `POST`, reads `notifications.page`; the case app redirects signed-out page visits, names the actor's channel on every page, and its D171 control signs past 15 minutes; release 1.2.0 | P1 | Spec 1.1.0 | Done (XIT-352) |
 | RS-93 | Repin spec 1.2.0 (D172, remember-device validity, actor binding and revocations): runner sends `deviceOf` steps with another actor's token (earned in its own jar and shown skipping its owner's challenge first), applies `account` changes through `CaseBackend::change_account` (`AccountChange::Password`, `OtherSessions`) and compares device pairs whole; the demo revokes remembered devices on both changes, with failing controls; release 1.3.0 | P1 | Spec 1.2.0 | Done (XIT-355) |
+| RS-94 | Repin spec 1.3.0 (D173, two-factor counts, locks and the challenge document): the runner sends a challenge submit's `jarFrom` with the cookies from before the named submit (no sign-in rotation check there); `TwoFactor` already keeps the count and lock on the server, sends `Retry-After` and accepts confirm codes one step either side; the demo's `NoStore` on the challenge routes gives the document exactly `no-store`; release 1.4.0 | P1 | Spec 1.3.0 | Done (XIT-357) |
 | RS-90 | Facade crate `xitekit` (owner 2026-12-09): `pub use xitekit_core::*`, the adapter as `xitekit::laravel_rust` behind feature `laravel-rust`; exact `xitekit-laravel-rust` version in the workspace; release 1.1.0 publishes core → adapter → facade; README and consumer setup lead with `cargo add xitekit` | P1 | RS-89 | Done (XIT-328) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.

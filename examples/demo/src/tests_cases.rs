@@ -487,8 +487,13 @@ async fn ending_other_sessions_that_keeps_the_device_fails_d172() {
 
 /// `two-factor-remember-device` with `edit` applied to its request steps.
 fn d172_case(edit: impl Fn(&mut Value)) -> tempfile::TempDir {
+    case_with("two-factor-remember-device", edit)
+}
+
+/// The case `name` with `edit` applied to its request steps.
+fn case_with(name: &str, edit: impl Fn(&mut Value)) -> tempfile::TempDir {
     let copy = tempfile::TempDir::new().expect("a case directory");
-    let source = case("two-factor-remember-device");
+    let source = case(name);
     for entry in std::fs::read_dir(&source).unwrap() {
         let path = entry.unwrap().path();
         std::fs::copy(&path, copy.path().join(path.file_name().unwrap())).unwrap();
@@ -644,4 +649,15 @@ async fn an_answer_carrying_the_link_fails_d158() {
         case("sign-up-link"),
     )
     .await;
+}
+
+/// D173: `jarFrom` on a submit other than a challenge submit is refused, so a replay always
+/// asks the server's own attempt count.
+#[laravel::test]
+#[should_panic(expected = "a `jarFrom` submit in an `auth` case is a plain-JSON challenge submit")]
+async fn a_replayed_login_is_refused_d173() {
+    let copy = case_with("two-factor-attempt-cap", |request| {
+        step_mut(request, "login-again")["jarFrom"] = Value::from("wrong-1");
+    });
+    run_auth_case(&Demo, copy.path()).await;
 }

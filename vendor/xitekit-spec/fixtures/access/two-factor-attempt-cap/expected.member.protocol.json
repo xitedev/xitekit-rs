@@ -110,6 +110,24 @@
       "headers": {
         "Cache-Control": "no-store"
       },
+      "id": "valid-after-cap-replayed",
+      "ignore": [
+        "/errors/code/0"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "code": [
+            "The code is not valid."
+          ]
+        }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
       "id": "valid-after-cap",
       "ignore": [
         "/errors/code/0"
