@@ -9,11 +9,13 @@
 - Repin xitekit-spec 1.9.0 (`f08fdad`, D179, every refusal cause on every child call);
   `SPEC_VERSION` is `1.9.0`. Every required case of the 1.9 fixtures passes (README,
   Conformance); the demo passes the grown `access/child-handle` unchanged.
-- Control: a child call (options, resolve, validate, generate, upload) that checks the handle's
-  seal but not the parent again fails the case.
+- Controls: a child call (options, resolve, validate, generate, upload) that checks the handle's
+  seal but not the parent again fails the case, and so does one that re-checks the parent form's
+  abilities but not the parent record's scope.
 - **Behaviour to adopt.** Applications: resolve every child call through
-  `resolve_parent_call` with the same parent re-check as the load, and load the edited child by
-  `key` through the scope.
+  `resolve_parent_call` with the same parent re-check as the load, count refused handles toward
+  the throttle, and load the edited child by `key` through the child's scope, a key with no row
+  being the bare `404` (the demo reaches only the row the parent points at).
 
 ## [1.9.0] - 2026-12-10
 
