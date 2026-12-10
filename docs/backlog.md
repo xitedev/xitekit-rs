@@ -8,12 +8,12 @@ Related repositories: [xitekit-spec](https://github.com/xitedev/xitekit-spec), [
 
 | Pin | Value |
 | --- | --- |
-| Pinned spec | `1.10.0` at `7a839fc` (`spec.lock`, D35–D180) |
+| Pinned spec | `1.11.0` at `1086deb` (`spec.lock`, D35–D181) |
 | Toolchain | Edition 2024, MSRV 1.99, laravel-rust 0.3 |
 
-Released: 1.1.0 on crates.io (`xitekit-core`, `xitekit-laravel-rust`, the facade `xitekit`; tag `v1.1.0`), after 1.0.0 (core and adapter, laravel-rust 0.2). 1.2.0 to 1.11.0 are in `main`; their tags and publication are the owner's.
+Released: 1.1.0 on crates.io (`xitekit-core`, `xitekit-laravel-rust`, the facade `xitekit`; tag `v1.1.0`), after 1.0.0 (core and adapter, laravel-rust 0.2). 1.2.0 to 1.12.0 are in `main`; their tags and publication are the owner's.
 
-Done: RS-1 to RS-101 (see the task index; each row names its `XIT-NNN`). Earlier repins:
+Done: RS-1 to RS-102 (see the task index; each row names its `XIT-NNN`). Earlier repins:
 XIT-086 (D35–D53), XIT-095 (D54–D57), XIT-098 (D58–D59), XIT-111 (D60), XIT-112 (D61–D62),
 XIT-115 (D64), XIT-116 (D66–D67), XIT-117 (D68, breaking), XIT-124 (D69), XIT-141 (D70–D71).
 Since then: secure builder defaults (XIT-154), breadcrumbs (XIT-155), D72–D75 (XIT-156), data
@@ -163,6 +163,7 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-99 | Repin spec 1.8.0 (D178, the optional login limit case): the runner reads `auth.loginThrottle` (`FlowLoginThrottle`), the demo sets its login limit (per email and IP) from it and passes `access/login-throttle`; a control that checks the password before the limit fails; release 1.9.0 | P1 | Spec 1.8.0 | Done (XIT-367) |
 | RS-100 | Repin spec 1.9.0 (D179, every refusal cause on every child call): the demo passes the grown `access/child-handle` unchanged; controls whose child calls skip the parent re-check, or only the record scope, fail; release 1.10.0 | P1 | Spec 1.9.0 | Done (XIT-369) |
 | RS-101 | Repin spec 1.10.0 (D180, a created secret after a replayed create and in a new login session): the demo passes the grown `access/created-secret` unchanged; a control whose key is a digest of the body fails; release 1.11.0 | P1 | Spec 1.10.0 | Done (XIT-371) |
+| RS-102 | Repin spec 1.11.0 (D181, money and phone columns in a detail fields block): the demo builds those items as the table cells of their format; a control sending them as plain text fails; release 1.12.0 | P1 | Spec 1.11.0 | Done (XIT-373) |
 | RS-90 | Facade crate `xitekit` (owner 2026-12-09): `pub use xitekit_core::*`, the adapter as `xitekit::laravel_rust` behind feature `laravel-rust`; exact `xitekit-laravel-rust` version in the workspace; release 1.1.0 publishes core → adapter → facade; README and consumer setup lead with `cargo add xitekit` | P1 | RS-89 | Done (XIT-328) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.

@@ -18,6 +18,14 @@
             "masked": true,
             "v": "•••• •• 4567"
           }
+        },
+        {
+          "label": "Contact",
+          "name": "contact",
+          "value": {
+            "masked": true,
+            "v": "•••• •• 4567"
+          }
         }
       ],
       "title": "Facts",
@@ -31,6 +39,18 @@
           "name": "cost_amount",
           "value": {
             "v": "12.50"
+          }
+        },
+        {
+          "label": "Price",
+          "name": "cost",
+          "value": {
+            "format": "money",
+            "formatted": "$12.50",
+            "v": {
+              "amount": "12.50",
+              "currency": "USD"
+            }
           }
         }
       ],

@@ -18,6 +18,14 @@
             "masked": true,
             "v": "•••• •• 4567"
           }
+        },
+        {
+          "label": "Contact",
+          "name": "contact",
+          "value": {
+            "masked": true,
+            "v": "•••• •• 4567"
+          }
         }
       ],
       "title": "Facts",
