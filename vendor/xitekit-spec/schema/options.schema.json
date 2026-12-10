@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/1.8.0/schema/options.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/1.9.0/schema/options.schema.json",
   "title": "OptionsResponse",
   "description": "Response of `GET {endpoint}/options/{name}` (exactly `endpoint + \"/options/\" + encodeURIComponent(String(name))`; the client inserts exactly one `/` and never strips, adds or normalizes slashes, and the computed URL MUST match `common.schema.json#/$defs/localHref`; D25) for async filters and fields. Items are already scoped and authorized for the actor.",
   "type": "object",

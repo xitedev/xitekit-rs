@@ -42,6 +42,26 @@
       "status": 400
     },
     {
+      "id": "child-options-no-xitekit",
+      "status": 400
+    },
+    {
+      "id": "child-resolve-no-xitekit",
+      "status": 400
+    },
+    {
+      "id": "child-validate-no-xitekit",
+      "status": 400
+    },
+    {
+      "id": "child-generate-no-xitekit",
+      "status": 400
+    },
+    {
+      "id": "child-upload-no-xitekit",
+      "status": 400
+    },
+    {
       "id": "child-options",
       "status": 403
     },
@@ -94,6 +114,10 @@
       "status": 403
     },
     {
+      "id": "child-edit-unknown-key",
+      "status": 403
+    },
+    {
       "id": "sibling-load",
       "status": 403
     },
@@ -123,6 +147,26 @@
       "status": 403
     },
     {
+      "id": "child-options-peer",
+      "status": 403
+    },
+    {
+      "id": "child-resolve-peer",
+      "status": 403
+    },
+    {
+      "id": "child-validate-peer",
+      "status": 403
+    },
+    {
+      "id": "child-generate-peer",
+      "status": 403
+    },
+    {
+      "id": "child-upload-peer",
+      "status": 403
+    },
+    {
       "bodyFile": "expected.peer.child.schema.json",
       "headers": {
         "Cache-Control": "no-store"
@@ -133,6 +177,26 @@
     },
     {
       "id": "child-load-new-session",
+      "status": 403
+    },
+    {
+      "id": "child-options-new-session",
+      "status": 403
+    },
+    {
+      "id": "child-resolve-new-session",
+      "status": 403
+    },
+    {
+      "id": "child-validate-new-session",
+      "status": 403
+    },
+    {
+      "id": "child-generate-new-session",
+      "status": 403
+    },
+    {
+      "id": "child-upload-new-session",
       "status": 403
     },
     {
@@ -150,6 +214,41 @@
         "Cache-Control": "no-store"
       },
       "id": "child-load-kept",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-options-kept",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-resolve-kept",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-validate-kept",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-generate-kept",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-upload-kept",
       "status": 404
     },
     {
@@ -181,6 +280,41 @@
       "headers": {
         "Cache-Control": "no-store"
       },
+      "id": "child-options-demoted",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-resolve-demoted",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-validate-demoted",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-generate-demoted",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-upload-demoted",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
       "id": "child-load-moved",
       "status": 404
     },
@@ -201,6 +335,41 @@
       ],
       "schema": "validation-error.schema.json",
       "status": 422
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-options-moved",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-resolve-moved",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-validate-moved",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-generate-moved",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-upload-moved",
+      "status": 404
     },
     {
       "headers": {

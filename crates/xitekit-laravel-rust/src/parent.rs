@@ -18,7 +18,7 @@
 //! then [`resolve_parent`] (the handle, then the parent through the closure you give it), then
 //! the child record by `key` through the actor's scope (`404`), then validation and side
 //! effects. A handle that does not resolve gets one answer whatever the cause:
-//! [`refuse_parent_load`] for the load, options, resolve, validate and upload calls,
+//! [`refuse_parent_load`] for the load, options, resolve, validate, generate and upload calls,
 //! [`refuse_parent_save`] for the save; never a `409`, never a retry without the header.
 //!
 //! Use a server-side session driver (`database`, `redis`): with the `cookie` driver a replayed

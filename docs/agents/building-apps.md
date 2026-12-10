@@ -245,8 +245,11 @@ full list. Walk `docs/agents/security-checklist.md` (part B) for every new scree
   `Clear-Site-Data: "cache"`; the sign-in page is an Inertia route.
 - Refreshing figures answer `no-store` (D167); a widget whose figures read a column the
   actor may not see unmasked is absent and its URL a bare `403`.
-- Child forms (D166): resolve the handle on every child call with `resolve_parent_call`
-  (options, resolve, validate, generate, upload); a sibling child form refuses any handle.
+- Child forms (D166, D179): resolve the handle on every child call with `resolve_parent_call`
+  (options, resolve, validate, generate, upload), with the same parent re-check in the `reach`
+  closure as the load (the parent form's abilities and the parent record's scope); count every
+  refused handle toward the throttle before `refuse_parent_load()` (D73 item 5); an edit key of
+  no child row is the bare `404`; a sibling child form refuses any handle.
 - Media (D164): route `HEAD` through the checked `GET` handler, answer a cookieless media
   request with the bare `404`, and issue a signed URL only with the field's `see` and
   `media.see`. Detail blocks and media cells carry only visible, unmasked values (D165).

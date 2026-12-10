@@ -2,9 +2,9 @@
 
 > Rust backend of xitekit, a server-driven admin and cabinet UI toolkit for Laravel for Rust
 > and Inertia: wire types and builders (`xitekit-core`) and laravel-rust glue
-> (`xitekit-laravel-rust`) for the xitekit spec pinned in spec.lock. Version 1.9.0
+> (`xitekit-laravel-rust`) for the xitekit spec pinned in spec.lock. Version 1.10.0
 > (crates.io: `xitekit-core`, `xitekit-laravel-rust`, facade `xitekit`), on laravel-rust 0.3,
-> conforming to xitekit-spec 1.8.
+> conforming to xitekit-spec 1.9.
 
 ## Start here
 
