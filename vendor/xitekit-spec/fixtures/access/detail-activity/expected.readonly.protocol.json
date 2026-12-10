@@ -253,6 +253,35 @@
       "id": "second-expired",
       "schema": "detail.schema.json#/$defs/activityPage",
       "status": 200
+    },
+    {
+      "bodyFile": "expected.readonly.schema.json",
+      "id": "third-page",
+      "ignore": [
+        "/blocks/0/cursor"
+      ],
+      "schema": "detail.schema.json",
+      "status": 200
+    },
+    {
+      "id": "notes-unseen",
+      "status": 404
+    },
+    {
+      "id": "unknown-unseen",
+      "status": 404
+    },
+    {
+      "body": {
+        "cursor": null,
+        "items": []
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "history-reach",
+      "schema": "detail.schema.json#/$defs/activityPage",
+      "status": 200
     }
   ]
 }

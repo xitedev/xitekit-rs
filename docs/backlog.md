@@ -13,7 +13,7 @@ Related repositories: [xitekit-spec](https://github.com/xitedev/xitekit-spec), [
 
 Released: 1.1.0 on crates.io (`xitekit-core`, `xitekit-laravel-rust`, the facade `xitekit`; tag `v1.1.0`), after 1.0.0 (core and adapter, laravel-rust 0.2).
 
-Done: RS-1 to RS-95 (see the task index; each row names its `XIT-NNN`). Earlier repins:
+Done: RS-1 to RS-96 (see the task index; each row names its `XIT-NNN`). Earlier repins:
 XIT-086 (D35–D53), XIT-095 (D54–D57), XIT-098 (D58–D59), XIT-111 (D60), XIT-112 (D61–D62),
 XIT-115 (D64), XIT-116 (D66–D67), XIT-117 (D68, breaking), XIT-124 (D69), XIT-141 (D70–D71).
 Since then: secure builder defaults (XIT-154), breadcrumbs (XIT-155), D72–D75 (XIT-156), data
@@ -157,6 +157,7 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-93 | Repin spec 1.2.0 (D172, remember-device validity, actor binding and revocations): runner sends `deviceOf` steps with another actor's token (earned in its own jar and shown skipping its owner's challenge first), applies `account` changes through `CaseBackend::change_account` (`AccountChange::Password`, `OtherSessions`) and compares device pairs whole; the demo revokes remembered devices on both changes, with failing controls; release 1.3.0 | P1 | Spec 1.2.0 | Done (XIT-355) |
 | RS-94 | Repin spec 1.3.0 (D173, two-factor counts, locks and the challenge document): the runner sends a challenge submit's `jarFrom` with the cookies from before the named submit (no sign-in rotation check there); `TwoFactor` already keeps the count and lock on the server, sends `Retry-After` and accepts confirm codes one step either side; the demo's `NoStore` on the challenge routes gives the document exactly `no-store`; release 1.4.0 | P1 | Spec 1.3.0 | Done (XIT-357) |
 | RS-95 | Repin spec 1.4.0 (D174, sign-in page head, robots and twin cookie names): the runner compares `props.xk.head` in D106 pair visits and `twin_cookie_names` (each `Set-Cookie` name, `; cleared` when the line clears it) in every `sameAs` pair, D106, D156 and D172; vectors `fixtures/cookies/twin-names`; the demo already sends `X-Robots-Tag` on sign-in pages, document loads included; release 1.5.0 | P1 | Spec 1.4.0 | Done (XIT-359) |
+| RS-96 | Repin spec 1.5.0 (D175, an activity block that becomes unseen): the runner accepts `sameAs` in detail cases (an unknown block call against another block of the same record with the same query) and compares the twins' wire answers like notifications twins; the demo runs `becomes` in `access/detail-activity` through its access store; failing control for a cursor trusted after the block became unseen; release 1.6.0 | P1 | Spec 1.5.0 | Done (XIT-361) |
 | RS-90 | Facade crate `xitekit` (owner 2026-12-09): `pub use xitekit_core::*`, the adapter as `xitekit::laravel_rust` behind feature `laravel-rust`; exact `xitekit-laravel-rust` version in the workspace; release 1.1.0 publishes core → adapter → facade; README and consumer setup lead with `cargo add xitekit` | P1 | RS-89 | Done (XIT-328) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.

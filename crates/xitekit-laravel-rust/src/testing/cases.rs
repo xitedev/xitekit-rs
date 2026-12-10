@@ -160,7 +160,9 @@
 //! is fresh per answer). Divergence: D159 names notifications twins only; the runner also
 //! compares the refused-read group (D104) and the `404` groups of dashboard and detail cases
 //! this way, which before dropped `X-Request-Id` entirely. `notifications.perPage` is the page size the test adapter
-//! configures.
+//! configures. D175: in a `detail` case a `sameAs` call of an unknown activity block names an
+//! earlier call of another block of the same record with the same query (one that became
+//! unseen after a `becomes`), and the two are compared the same way.
 //!
 //! D155 `factor.uri`: a `totp` factor with `uri` names a value captured from
 //! `/setup/otpauthUri` of an `enable` answer. Every body value that is exactly `TOTP` becomes
@@ -3883,9 +3885,12 @@ fn bare_refusal_problems(response: &TestResponse) -> Vec<String> {
     problems
 }
 
-/// D156 item 2: in a resource case `sameAs` goes only in `notifications` cases, on a read of
+/// D156 item 2: in a resource case `sameAs` goes in `notifications` cases, on a read of
 /// one id (`POST /_xk/notifications/{id}/read`) whose twin is an earlier read of another id
-/// that is no twin itself; pair steps carry no `at`, `restart`, `as` or `becomes`.
+/// that is no twin itself, and (D175) in `detail` cases, on a `GET` of an unknown activity
+/// block whose twin is an earlier `GET` of another block of the same record with the same
+/// query; pair steps carry no `at`, `restart` or `as`, and the twin step no `becomes` (the
+/// named step may change the access first).
 fn check_read_twins(case_id: &str, case: &Value, steps: &[Value]) {
     let read_of = |step: &Value| {
         (step["method"] == "POST")
@@ -3901,9 +3906,9 @@ fn check_read_twins(case_id: &str, case: &Value, steps: &[Value]) {
             continue;
         };
         let id = step["id"].as_str().unwrap_or_default();
-        assert_eq!(
-            case["subject"], "notifications",
-            "{case_id}: {id}: sameAs goes in auth and notifications cases"
+        assert!(
+            case["subject"] == "notifications" || case["subject"] == "detail",
+            "{case_id}: {id}: sameAs goes in auth, notifications and detail cases"
         );
         let twin = steps[..at]
             .iter()
@@ -3913,6 +3918,16 @@ fn check_read_twins(case_id: &str, case: &Value, steps: &[Value]) {
             twin.get("sameAs").is_none(),
             "{case_id}: {id}: sameAs names a twin"
         );
+        assert!(
+            steps[..at]
+                .iter()
+                .all(|earlier| earlier.get("sameAs") != Some(twin_id)),
+            "{case_id}: {id}: {twin_id} already has a twin"
+        );
+        if case["subject"] == "detail" {
+            check_block_twin(case_id, id, step, twin);
+            continue;
+        }
         let (read, twin_read) = (read_of(step), read_of(twin));
         assert!(
             read.is_some() && twin_read.is_some() && read != twin_read,
@@ -3926,6 +3941,52 @@ fn check_read_twins(case_id: &str, case: &Value, steps: &[Value]) {
                     pair["id"].as_str().unwrap_or_default()
                 );
             }
+        }
+    }
+}
+
+/// D175: an unknown activity block call and its twin, a call of another block of the same
+/// record: both `GET` with the same query and headers, the path differing only in its last
+/// segment; neither with `at`, `restart` or `as`, the unknown call without `becomes`.
+fn check_block_twin(case_id: &str, id: &str, step: &Value, twin: &Value) {
+    let split = |step: &Value| {
+        let url = step["url"].as_str().unwrap_or_default();
+        let (path, query) = url
+            .split_once(['?', '#'])
+            .map_or((url, ""), |(path, _)| (path, &url[path.len()..]));
+        let (parent, block) = path.rsplit_once('/').unwrap_or_default();
+        (parent.to_owned(), block.to_owned(), query.to_owned())
+    };
+    let (parent, block, query) = split(step);
+    let (twin_parent, twin_block, twin_query) = split(twin);
+    let activity = |parent: &str| {
+        parent
+            .strip_prefix("/_xk/detail/")
+            .is_some_and(|rest| rest.ends_with("/activity") && rest.matches('/').count() == 2)
+    };
+    assert!(
+        step["method"] == "GET"
+            && twin["method"] == "GET"
+            && activity(&parent)
+            && parent == twin_parent
+            && !block.is_empty()
+            && !twin_block.is_empty()
+            && block != twin_block
+            && query == twin_query
+            && step["headers"] == twin["headers"]
+            && step.pointer("/headers/X-Xitekit") == Some(&Value::from("1")),
+        "{case_id}: {id}: sameAs in a detail case pairs calls of two blocks of one record with one query"
+    );
+    for (pair, keys) in [
+        (step, &["at", "restart", "as", "becomes"][..]),
+        (twin, &["at", "restart", "as"][..]),
+    ] {
+        for key in keys {
+            assert!(
+                pair.get(*key).is_none(),
+                "{case_id}: {}: a pair step with `{key}`",
+                pair["id"].as_str().unwrap_or_default()
+            );
         }
     }
 }
@@ -4481,7 +4542,7 @@ impl Replay<'_> {
         let mut not_found: BTreeMap<String, Vec<(String, Wire)>> = BTreeMap::new();
         // D106: each step's answer, for the unknown-account twins that repeat it.
         let mut answers: BTreeMap<String, Answer> = BTreeMap::new();
-        // D156: each step's answer on the wire, for the read twins of a notifications case.
+        // D156, D175: the wire answers of notifications steps and of detail pair steps.
         let mut wires: BTreeMap<String, Wire> = BTreeMap::new();
         let mut previous: Option<&Value> = None;
         let mut last_named: Option<String> = None;
@@ -5030,8 +5091,15 @@ impl Replay<'_> {
             {
                 problems.push(format!("{id}: body {body}, expected exactly {want}"));
             }
-            if self.case["subject"] == "notifications" {
+            // D156, D175: notifications and detail twins compare their wire answers; in a detail
+            // case only pair steps join, so D159's fresh request ids bind compared answers only.
+            if self.case["subject"] == "notifications"
+                || (self.case["subject"] == "detail" && paired)
+            {
                 let this = wire(&response);
+                if self.case["subject"] == "detail" && expected["status"] != 404 {
+                    problems.push(format!("{id}: a detail pair step expects a 404 (D175)"));
+                }
                 if let Some(twin) = step["sameAs"].as_str() {
                     match wires.get(twin) {
                         Some(known) => {
@@ -7465,6 +7533,48 @@ mod tests {
         let mut late = twin;
         late["at"] = Value::from(5);
         refused(vec![read("other", "n5"), late], case);
+    }
+
+    /// D175: a detail twin is an unknown block call against another block of the same record
+    /// with the same query.
+    #[test]
+    fn block_twins_pair_calls_of_two_blocks_of_one_record_d175() {
+        let case = serde_json::json!({"subject": "detail"});
+        let call = |id: &str, url: &str| json!({"id": id, "method": "GET", "url": url, "headers": {"X-Xitekit": "1"}});
+        let mut known = call("known", "/_xk/detail/p/1/activity/notes?cursor=c");
+        known["becomes"] = json!("noteless");
+        let mut twin = call("twin", "/_xk/detail/p/1/activity/nope?cursor=c");
+        twin["sameAs"] = json!("known");
+        check_read_twins("c", &case, &[known.clone(), twin.clone()]);
+        let mut bare = twin.clone();
+        bare["headers"] = json!({});
+        let mut second = twin.clone();
+        second["id"] = json!("second");
+        for steps in [
+            vec![known.clone(), bare],
+            vec![known.clone(), twin.clone(), second],
+        ] {
+            let case = case.clone();
+            assert!(
+                std::panic::catch_unwind(move || check_read_twins("c", &case, &steps)).is_err()
+            );
+        }
+        for url in [
+            "/_xk/detail/p/2/activity/nope?cursor=c",
+            "/_xk/detail/p/1/activity/nope",
+            "/_xk/detail/p/1/activity/notes?cursor=c",
+            "/_xk/detail/p/1/activity/?cursor=c",
+            "/_xk/detail/p/1/activity-log/nope?cursor=c",
+        ] {
+            let mut other = twin.clone();
+            other["url"] = json!(url);
+            let steps = [known.clone(), other];
+            let case = case.clone();
+            assert!(
+                std::panic::catch_unwind(move || check_read_twins("c", &case, &steps)).is_err(),
+                "{url}"
+            );
+        }
     }
 
     #[test]

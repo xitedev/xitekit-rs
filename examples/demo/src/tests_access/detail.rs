@@ -451,10 +451,32 @@ pub(super) async fn older(
     if known.is_none() && adapter == Adapter::UnknownBlockNotFound {
         return Err(xitekit_laravel_rust::not_found());
     }
+    let readable = readable(case, actor, adapter);
+    if let Some(block) = known.filter(|block| !sees(actor, adapter, block)) {
+        if adapter == Adapter::TrustsBlockCursor {
+            // Broken: a cursor this block issued opens it, whatever the actor may see now.
+            let opened = std::sync::atomic::AtomicBool::new(false);
+            let answer = paging(adapter, case, request, actor, record.id, block)?
+                .answer(&cursor, true, |after, limit| {
+                    opened.store(true, std::sync::atomic::Ordering::Relaxed);
+                    entries(block, &readable, record.id, after, limit)
+                })
+                .await?;
+            if opened.load(std::sync::atomic::Ordering::Relaxed) {
+                return Ok(answer);
+            }
+        }
+        if adapter == Adapter::UnseenBlockTells {
+            let mut refusal = xitekit_laravel_rust::bare_refusal(StatusCode::NOT_FOUND);
+            refusal
+                .headers_mut()
+                .insert("x-block", laravel::http::HeaderValue::from_static("hidden"));
+            return Ok(refusal);
+        }
+    }
     let Some(block) = known.filter(|block| sees(actor, adapter, block)) else {
         return refuse(adapter, StatusCode::NOT_FOUND);
     };
-    let readable = readable(case, actor, adapter);
     if adapter == Adapter::CursorAnyBlock {
         // Broken: a cursor that opens for any block of the record continues this block's list
         // from its keyset.
@@ -650,6 +672,22 @@ async fn the_page_ability_after_the_record_fails_the_case_d157() {
 #[should_panic(expected = "readonly: notes-more: status 200")]
 async fn a_block_served_without_its_see_fails_the_case_d157() {
     run_resource_case(&Adapter::EveryBlock, case("detail-activity")).await;
+}
+
+/// D175: an unseen block's `404` that differs from an unknown block's fails the pair.
+#[laravel::test]
+#[should_panic(
+    expected = "admin: unknown-unseen: answers unlike its twin notes-unseen: header x-block"
+)]
+async fn an_unseen_block_told_apart_from_an_unknown_one_fails_the_case_d175() {
+    run_resource_case(&Adapter::UnseenBlockTells, case("detail-activity")).await;
+}
+
+/// D175: a block whose `see` was taken away after the page issued its cursor refuses it.
+#[laravel::test]
+#[should_panic(expected = "admin: notes-unseen: status 200")]
+async fn a_cursor_trusted_after_the_block_became_unseen_fails_the_case_d175() {
+    run_resource_case(&Adapter::TrustsBlockCursor, case("detail-activity")).await;
 }
 
 #[laravel::test]
