@@ -2,6 +2,26 @@
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-10
+
+### Spec 1.4.0 (XIT-359)
+
+- Repin xitekit-spec 1.4.0 (`cf48013`, D174, sign-in page head, robots and twin cookie names);
+  `SPEC_VERSION` is `1.4.0`. Every required case of the 1.4 fixtures passes (README,
+  Conformance).
+- Runner: D106 pair visits also compare `props.xk.head`; every `sameAs` pair (D106 submits and
+  visits, D156 notifications twins, D172 device pairs) also compares
+  `testing::cases::twin_cookie_names` of the two answers' `Set-Cookie` lines: each name, with
+  `; cleared` when the line clears its cookie, sorted, duplicates kept (vectors
+  `fixtures/cookies/twin-names`). A past `Expires` that only a lenient parser reads (dashes, a
+  wrong weekday) still counts as cleared there.
+- **Behaviour to adopt.** Applications send `X-Robots-Tag: noindex, nofollow` on every sign-in
+  page, document loads included (`DocumentHead` does), the same head and the same cookie names,
+  set or cleared, whatever the account; they renew the session and CSRF cookies on every refused
+  login whatever the session's state (laravel-rust's session and `XSRF-TOKEN` cookies do, unless
+  `PreventRequestForgery` runs `origin_only`) and
+  never clear a remember-device cookie on a refused password (`TwoFactor` does not).
+
 ## [1.4.0] - 2026-12-10
 
 ### Spec 1.3.0 (XIT-357)

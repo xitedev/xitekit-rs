@@ -17,6 +17,7 @@
       ],
       "reason": "D106, D107: no answer of an auth preset names the account; the signed-in page after the last sign-in may show the actor's own name (D91 item 7)",
       "steps": [
+        "login-document",
         "reset-known-inertia",
         "reset-known-inertia-visit",
         "reset-unknown-inertia",

@@ -1,0 +1,198 @@
+{
+  "$v": 1,
+  "contract": [
+    "8.15"
+  ],
+  "description": "D174: the cookie names that every `sameAs` pair compares between its two answers (a different name, a cleared versus a set cookie, or one more line is an account-enumeration failure).",
+  "id": "cookies/twin-names",
+  "kind": "cookieTwinNames",
+  "title": "Twin cookie names",
+  "vectors": [
+    {
+      "expected": [],
+      "input": {
+        "now": "2026-12-04T12:00:00Z",
+        "setCookie": []
+      },
+      "note": "no Set-Cookie"
+    },
+    {
+      "expected": [
+        "XSRF-TOKEN",
+        "laravel_session"
+      ],
+      "input": {
+        "now": "2026-12-04T12:00:00Z",
+        "setCookie": [
+          "laravel_session=eyJpdiI6IjEifQ; Path=/; Secure; HttpOnly; SameSite=Lax",
+          "XSRF-TOKEN=eyJpdiI6IjIifQ; Path=/; Secure; SameSite=Lax; Expires=Fri, 04 Dec 2026 14:00:00 GMT"
+        ]
+      },
+      "note": "names sorted by code units, upper case first"
+    },
+    {
+      "expected": [
+        "XSRF-TOKEN",
+        "laravel_session"
+      ],
+      "input": {
+        "now": "2026-12-04T12:00:00Z",
+        "setCookie": [
+          "XSRF-TOKEN=eyJpdiI6IjIifQ; Path=/; Secure; SameSite=Lax; Expires=Fri, 04 Dec 2026 14:00:00 GMT",
+          "laravel_session=eyJpdiI6IjEifQ; Path=/; Secure; HttpOnly; SameSite=Lax"
+        ]
+      },
+      "note": "the order of the lines does not count"
+    },
+    {
+      "expected": [
+        "laravel_session",
+        "remember_web; cleared"
+      ],
+      "input": {
+        "now": "2026-12-04T12:00:00Z",
+        "setCookie": [
+          "laravel_session=eyJpdiI6IjEifQ; Path=/; Secure; HttpOnly; SameSite=Lax",
+          "remember_web=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0"
+        ]
+      },
+      "note": "an empty value clears"
+    },
+    {
+      "expected": [
+        "laravel_session",
+        "remember_web; cleared"
+      ],
+      "input": {
+        "now": "2026-12-04T12:00:00Z",
+        "setCookie": [
+          "laravel_session=eyJpdiI6IjEifQ; Path=/; Secure; HttpOnly; SameSite=Lax",
+          "remember_web=abc; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0"
+        ]
+      },
+      "note": "Max-Age=0 clears"
+    },
+    {
+      "expected": [
+        "laravel_session",
+        "remember_web; cleared"
+      ],
+      "input": {
+        "now": "2026-12-04T12:00:00Z",
+        "setCookie": [
+          "laravel_session=eyJpdiI6IjEifQ; Path=/; Secure; HttpOnly; SameSite=Lax",
+          "remember_web=abc; Path=/; Secure; HttpOnly; SameSite=Lax; max-age=-1"
+        ]
+      },
+      "note": "a negative Max-Age clears, attribute names in any case"
+    },
+    {
+      "expected": [
+        "laravel_session",
+        "remember_web; cleared"
+      ],
+      "input": {
+        "now": "2026-12-04T12:00:00Z",
+        "setCookie": [
+          "laravel_session=eyJpdiI6IjEifQ; Path=/; Secure; HttpOnly; SameSite=Lax",
+          "remember_web=abc; Path=/; Secure; HttpOnly; SameSite=Lax; Expires=Thu, 01 Jan 1970 00:00:00 GMT"
+        ]
+      },
+      "note": "an Expires in the past clears"
+    },
+    {
+      "expected": [
+        "laravel_session",
+        "remember_web; cleared"
+      ],
+      "input": {
+        "now": "2026-12-04T12:00:00Z",
+        "setCookie": [
+          "laravel_session=eyJpdiI6IjEifQ; Path=/; Secure; HttpOnly; SameSite=Lax",
+          "remember_web=abc; Path=/; Secure; HttpOnly; SameSite=Lax; Expires=Fri, 04 Dec 2026 12:00:00 GMT"
+        ]
+      },
+      "note": "an Expires equal to now clears"
+    },
+    {
+      "expected": [
+        "laravel_session",
+        "remember_web"
+      ],
+      "input": {
+        "now": "2026-12-04T12:00:00Z",
+        "setCookie": [
+          "laravel_session=eyJpdiI6IjEifQ; Path=/; Secure; HttpOnly; SameSite=Lax",
+          "remember_web=abc; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=600"
+        ]
+      },
+      "note": "a live cookie is not cleared"
+    },
+    {
+      "expected": [
+        "laravel_session",
+        "remember_web"
+      ],
+      "input": {
+        "now": "2026-12-04T12:00:00Z",
+        "setCookie": [
+          "laravel_session=eyJpdiI6IjEifQ; Path=/; Secure; HttpOnly; SameSite=Lax",
+          "remember_web=abc; Path=/; Max-Age=soon"
+        ]
+      },
+      "note": "an unparseable Max-Age does not clear"
+    },
+    {
+      "expected": [
+        "laravel_session",
+        "remember_web; cleared"
+      ],
+      "input": {
+        "now": "2026-12-04T12:00:00Z",
+        "setCookie": [
+          "laravel_session=eyJpdiI6IjEifQ; Path=/; Secure; HttpOnly; SameSite=Lax",
+          "remember_web=\"\"; Path=/"
+        ]
+      },
+      "note": "an empty quoted value clears"
+    },
+    {
+      "expected": [
+        "laravel_session",
+        "laravel_session"
+      ],
+      "input": {
+        "now": "2026-12-04T12:00:00Z",
+        "setCookie": [
+          "laravel_session=eyJpdiI6IjEifQ; Path=/; Secure; HttpOnly; SameSite=Lax",
+          "laravel_session=eyJpdiI6IjEifQ; Path=/; Secure; HttpOnly; SameSite=Lax"
+        ]
+      },
+      "note": "duplicates stay"
+    },
+    {
+      "expected": [
+        "Session"
+      ],
+      "input": {
+        "now": "2026-12-04T12:00:00Z",
+        "setCookie": [
+          "  Session = abc; Path=/"
+        ]
+      },
+      "note": "the name is trimmed and keeps its case"
+    },
+    {
+      "expected": [
+        "; cleared"
+      ],
+      "input": {
+        "now": "2026-12-04T12:00:00Z",
+        "setCookie": [
+          "novalue; Path=/"
+        ]
+      },
+      "note": "a line without = has an empty name and clears"
+    }
+  ]
+}

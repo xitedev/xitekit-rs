@@ -12,6 +12,14 @@
   },
   "steps": [
     {
+      "document": true,
+      "headersLike": {
+        "X-Robots-Tag": "^noindex,\\s*nofollow(,\\s*(noarchive|nosnippet|noimageindex))*$"
+      },
+      "id": "login-document",
+      "status": 200
+    },
+    {
       "id": "reset-known-inertia",
       "location": "/reset-password",
       "status": 303
@@ -20,6 +28,9 @@
       "has": [
         "/props/errors/email"
       ],
+      "headersLike": {
+        "X-Robots-Tag": "^noindex,\\s*nofollow(,\\s*(noarchive|nosnippet|noimageindex))*$"
+      },
       "id": "reset-known-inertia-visit",
       "schema": "page.schema.json",
       "status": 200
@@ -33,6 +44,9 @@
       "has": [
         "/props/errors/email"
       ],
+      "headersLike": {
+        "X-Robots-Tag": "^noindex,\\s*nofollow(,\\s*(noarchive|nosnippet|noimageindex))*$"
+      },
       "id": "reset-unknown-inertia-visit",
       "schema": "page.schema.json",
       "status": 200
@@ -70,6 +84,9 @@
       "has": [
         "/props/errors/email"
       ],
+      "headersLike": {
+        "X-Robots-Tag": "^noindex,\\s*nofollow(,\\s*(noarchive|nosnippet|noimageindex))*$"
+      },
       "id": "login-known-inertia-visit",
       "schema": "page.schema.json",
       "status": 200
@@ -83,6 +100,9 @@
       "has": [
         "/props/errors/email"
       ],
+      "headersLike": {
+        "X-Robots-Tag": "^noindex,\\s*nofollow(,\\s*(noarchive|nosnippet|noimageindex))*$"
+      },
       "id": "login-unknown-inertia-visit",
       "schema": "page.schema.json",
       "status": 200
@@ -120,6 +140,9 @@
       "has": [
         "/props/xk/notify/0"
       ],
+      "headersLike": {
+        "X-Robots-Tag": "^noindex,\\s*nofollow(,\\s*(noarchive|nosnippet|noimageindex))*$"
+      },
       "id": "forgot-known-inertia-visit",
       "schema": "page.schema.json",
       "status": 200
@@ -133,6 +156,9 @@
       "has": [
         "/props/xk/notify/0"
       ],
+      "headersLike": {
+        "X-Robots-Tag": "^noindex,\\s*nofollow(,\\s*(noarchive|nosnippet|noimageindex))*$"
+      },
       "id": "forgot-unknown-inertia-visit",
       "schema": "page.schema.json",
       "status": 200
@@ -164,6 +190,9 @@
       "has": [
         "/props/xk/notify/0"
       ],
+      "headersLike": {
+        "X-Robots-Tag": "^noindex,\\s*nofollow(,\\s*(noarchive|nosnippet|noimageindex))*$"
+      },
       "id": "register-known-inertia-visit",
       "schema": "page.schema.json",
       "status": 200
@@ -177,6 +206,9 @@
       "has": [
         "/props/xk/notify/0"
       ],
+      "headersLike": {
+        "X-Robots-Tag": "^noindex,\\s*nofollow(,\\s*(noarchive|nosnippet|noimageindex))*$"
+      },
       "id": "register-unknown-inertia-visit",
       "schema": "page.schema.json",
       "status": 200
@@ -208,6 +240,9 @@
       "has": [
         "/props/errors/password"
       ],
+      "headersLike": {
+        "X-Robots-Tag": "^noindex,\\s*nofollow(,\\s*(noarchive|nosnippet|noimageindex))*$"
+      },
       "id": "register-mismatch-known-inertia-visit",
       "schema": "page.schema.json",
       "status": 200
@@ -221,6 +256,9 @@
       "has": [
         "/props/errors/password"
       ],
+      "headersLike": {
+        "X-Robots-Tag": "^noindex,\\s*nofollow(,\\s*(noarchive|nosnippet|noimageindex))*$"
+      },
       "id": "register-mismatch-unknown-inertia-visit",
       "schema": "page.schema.json",
       "status": 200
