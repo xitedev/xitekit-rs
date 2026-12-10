@@ -9,7 +9,7 @@
   "contract": [
     "8.15"
   ],
-  "description": "Stored files (D130). A media is served only for a record inside the actor's scope and with items.media.view; another team's media, an unknown id and every media for the readonly actor answer the same bare 404. Served files carry their stored type, no-store, nosniff, a sandbox CSP and Cross-Origin-Resource-Policy: same-origin; an SVG, an HTML and a text file are attachments (only raster images are inline), so a script inside never runs on the app's origin. D164: HEAD runs the same checks and sends the same headers without the file, a Range never skips a check, and a request without cookies gets the same bare 404.",
+  "description": "Stored files (D130). A media is served only for a record inside the actor's scope and with items.media.view; another team's media, an unknown id and every media for the readonly actor answer the same bare 404. Served files carry their stored type, no-store, nosniff, a sandbox CSP and Cross-Origin-Resource-Policy: same-origin; an SVG, an HTML and a text file are attachments (only raster images are inline), so a script inside never runs on the app's origin. D164: HEAD runs the same checks and sends the same headers without the file, a Range never skips a check, and a request without cookies gets the same bare 404. D176: every refusal pins exactly Cache-Control: no-store, as a signed URL's refusals do, and a Range without a session is refused like the plain request.",
   "id": "access/media-access",
   "kind": "scenario",
   "since": "1.0.0",
