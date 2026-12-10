@@ -77,6 +77,9 @@ pub struct DemoOptions {
     /// Broken link handling, for the controls of the spec's sign-up-link case.
     #[cfg(test)]
     pub mail_fault: Option<mail::MailFault>,
+    /// A title of its own on the two-factor challenge page, for the control of D177.
+    #[cfg(test)]
+    pub challenge_title: Option<&'static str>,
 }
 
 impl Default for DemoOptions {
@@ -95,6 +98,8 @@ impl Default for DemoOptions {
             link_minutes: 60,
             #[cfg(test)]
             mail_fault: None,
+            #[cfg(test)]
+            challenge_title: None,
         }
     }
 }
@@ -117,6 +122,8 @@ impl DemoOptions {
             link_minutes: 60,
             #[cfg(test)]
             mail_fault: None,
+            #[cfg(test)]
+            challenge_title: None,
         }
     }
 

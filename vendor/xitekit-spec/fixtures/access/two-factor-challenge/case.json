@@ -7,7 +7,7 @@
   "contract": [
     "8.6"
   ],
-  "description": "The member has two-factor (actor.json twoFactor). A correct password answers the redirect to the challenge and signs nothing in: /dashboard still redirects to /login. A TOTP code two steps old is refused (422 under code); the code of the next step signs in (200, redirect /dashboard). After the browser session ends (restart) and a new login, the same code is refused (the last accepted step is stored, across sessions), and so is the code of the current step, which lies before it. Recovery code 2 signs in once; after another restart and login it is refused under recovery_code, and the member stays signed out. No answer names the account, and no code, password or secret comes back (D76 items 2, 4, 6). D173: a full page load of the challenge page (no X-Inertia) is a document with exactly Cache-Control: no-store.",
+  "description": "The member has two-factor (actor.json twoFactor). A correct password answers the redirect to the challenge and signs nothing in: /dashboard still redirects to /login. A TOTP code two steps old is refused (422 under code); the code of the next step signs in (200, redirect /dashboard). After the browser session ends (restart) and a new login, the same code is refused (the last accepted step is stored, across sessions), and so is the code of the current step, which lies before it. Recovery code 2 signs in once; after another restart and login it is refused under recovery_code, and the member stays signed out. No answer names the account, and no code, password or secret comes back (D76 items 2, 4, 6). D173: a full page load of the challenge page (no X-Inertia) is a document with exactly Cache-Control: no-store. D177: the challenge page's own title is the preset title (pageTitle).",
   "id": "access/two-factor-challenge",
   "kind": "scenario",
   "leaks": [
@@ -20,6 +20,7 @@
         "login",
         "home-pending",
         "challenge-page",
+        "challenge-document",
         "code-outside-window",
         "code-accepted",
         "login-again",

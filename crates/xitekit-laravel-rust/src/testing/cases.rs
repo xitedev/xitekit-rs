@@ -1130,6 +1130,7 @@ fn check_step(
                 "csp",
                 "document",
                 "bodyValues",
+                "pageTitle",
                 "statusIn",
                 "setCookies",
                 "rememberDevice",
@@ -1155,6 +1156,16 @@ fn check_step(
                     .iter()
                     .all(|other| expected.get(*other).is_none()),
             "{id}: `bodyValues` goes on a schema-only `200` step"
+        );
+    }
+    if expected.get("pageTitle").is_some() {
+        assert!(
+            expected["status"] == 200
+                && expected["schema"] == "page.schema.json"
+                && ["body", "bodyFile", "file", "document"]
+                    .iter()
+                    .all(|other| expected.get(*other).is_none()),
+            "{id}: `pageTitle` goes on a schema-only `200` page step"
         );
     }
     // `statusIn` (D133): an `OPTIONS` step whose status is the framework's, from a list.
@@ -1187,6 +1198,7 @@ fn check_step(
             "file",
             "document",
             "bodyValues",
+            "pageTitle",
         ] {
             assert!(
                 expected.get(other).is_none(),
@@ -1325,6 +1337,15 @@ fn check_step(
                 actual.pointer(pointer)
             ));
         }
+    }
+    // `pageTitle` (D177): every non-empty source of the page's own title equals it.
+    if let Some(want) = expected.get("pageTitle").and_then(Value::as_str) {
+        assert_eq!(
+            xitekit_core::head_text(want, xitekit_core::MAX_HEAD_TITLE).as_deref(),
+            Some(want),
+            "{id}: `pageTitle` is a title cleaned as D125 item 2 says"
+        );
+        problems.extend(page_title_problems(id, &actual, want));
     }
     // The page step of a dashboard or detail case is an Inertia visit compared on the page
     // payload, `props.schema` (D16; `docs/fixtures.md`).
@@ -6056,14 +6077,94 @@ fn rows_problems(
     problems
 }
 
+/// D177: the page's own title, from each of its sources cleaned as D125 item 2 (`head.title`,
+/// the last shared, payload and form page breadcrumb, the payload title), checked against
+/// `want`, so the
+/// answer passes whichever source a renderer prefers. A page with none conforms: its document
+/// title is then the dictionary title.
+fn page_title_problems(id: &str, page: &Value, want: &str) -> Vec<String> {
+    let text = |pointer: &str| page.pointer(pointer).and_then(Value::as_str);
+    let last = |pointer: &str| {
+        page.pointer(pointer)
+            .and_then(Value::as_array)
+            .and_then(|crumbs| crumbs.last())
+            .and_then(|crumb| crumb["title"].as_str())
+    };
+    [
+        ("props.xk.head.title", text("/props/xk/head/title")),
+        (
+            "props.xk.page.breadcrumbs",
+            last("/props/xk/page/breadcrumbs"),
+        ),
+        (
+            "props.schema.breadcrumbs",
+            last("/props/schema/breadcrumbs"),
+        ),
+        (
+            "props.schema.page.breadcrumbs",
+            last("/props/schema/page/breadcrumbs"),
+        ),
+        ("props.schema.title", text("/props/schema/title")),
+    ]
+    .into_iter()
+    .filter_map(|(source, value)| {
+        let title = xitekit_core::head_text(value?, xitekit_core::MAX_HEAD_TITLE)?;
+        (title != want)
+            .then(|| format!("{id}: the page title {title:?} from {source} is not {want:?} (D177)"))
+    })
+    .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
         Checks, Placeholders, body_problems, captured_value, case_files_problems, digit_leak,
-        is_page_visit, multipart_body, nonces_in, strip_ignored, synthetic_file, table_defaults,
-        unlisted_problems, validator_problems,
+        is_page_visit, multipart_body, nonces_in, page_title_problems, strip_ignored,
+        synthetic_file, table_defaults, unlisted_problems, validator_problems,
     };
     use serde_json::{Value, json};
+
+    #[test]
+    fn every_source_of_the_page_title_is_compared_d177() {
+        let want = "Two-factor authentication";
+        let page = |props: Value| json!({ "component": "Xitekit", "props": props });
+        // None of them: the dictionary title, which conforms.
+        let bare = page(json!({ "xk": { "head": { "appName": "Acme" } }, "schema": {} }));
+        assert!(page_title_problems("s", &bare, want).is_empty());
+        // The preset title, cleaned as D125 item 2, from head and payload alike.
+        let preset = page(json!({
+            "xk": { "head": { "title": " Two-factor\u{2028}authentication " } },
+            "schema": { "title": "Two-factor   authentication" },
+        }));
+        assert_eq!(
+            page_title_problems("s", &preset, "Two-factor authentication"),
+            Vec::<String>::new()
+        );
+        // A blank source is absent; any other one must match, whichever a renderer prefers.
+        // A non-string or blank last entry is absent, even when an earlier crumb differs.
+        let absent = page(json!({
+            "xk": { "head": { "title": 7 }, "page": { "breadcrumbs": [] } },
+            "schema": { "breadcrumbs": [{ "title": "Member User" }, { "title": "\u{feff} " }] },
+        }));
+        assert!(page_title_problems("s", &absent, want).is_empty());
+        // Two sources off, two problems.
+        let both = page(json!({
+            "xk": { "head": { "title": "Member User" } },
+            "schema": { "title": "Member User" },
+        }));
+        assert_eq!(page_title_problems("s", &both, want).len(), 2);
+        for props in [
+            json!({ "xk": { "head": { "title": "Code for Member User" } } }),
+            json!({ "schema": { "breadcrumbs": [{ "title": "Member User" }] } }),
+            json!({ "xk": { "head": { "title": "  " }, "page": { "breadcrumbs": [{ "title": "Two-factor authentication" }, { "title": "Member User" }] } } }),
+            json!({ "xk": { "head": { "title": want } }, "schema": { "page": { "breadcrumbs": [{ "title": "Member User" }] } } }),
+            json!({ "xk": { "head": { "title": want } }, "schema": { "title": "Member User" } }),
+        ] {
+            let problems = page_title_problems("s", &page(props.clone()), want);
+            assert_eq!(problems.len(), 1, "{props}");
+            assert!(problems[0].contains("Member User"), "{problems:?}");
+        }
+    }
 
     #[test]
     fn nonces_are_read_once_per_answer_from_every_csp_line() {

@@ -231,6 +231,16 @@ pub async fn guard(auth: Auth<User>, request: Request, next: Next) -> laravel::R
 /// `GET /two-factor`: the challenge of this session, or back to the login page.
 pub async fn show_challenge(request: Request) -> laravel::Result<Response> {
     Ok(match current().await?.challenge_page(&request).await? {
+        #[cfg(test)]
+        Ok(form)
+            if crate::DemoOptions::current()
+                .await?
+                .challenge_title
+                .is_some() =>
+        {
+            let title = crate::DemoOptions::current().await?.challenge_title;
+            render(Page::form(form.title(title.unwrap_or_default()))).into_response()
+        }
         Ok(form) => render(Page::form(form)).into_response(),
         Err(back) => back,
     })

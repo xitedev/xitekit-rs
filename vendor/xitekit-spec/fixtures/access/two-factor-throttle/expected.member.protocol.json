@@ -256,6 +256,7 @@
         "X-Robots-Tag": "^noindex,\\s*nofollow(,\\s*(noarchive|nosnippet|noimageindex))*$"
       },
       "id": "challenge-page-throttled",
+      "pageTitle": "Two-factor authentication",
       "schema": "page.schema.json",
       "status": 200
     },

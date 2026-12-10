@@ -32,6 +32,15 @@ fn json_post(app: &Application, url: &str, values: Value) -> laravel::testing::T
 
 /// The demo on `case.flow`, with the link handling of `fault` (D158 controls).
 fn demo_app(case: &AuthCase, fault: Option<crate::mail::MailFault>) -> Application {
+    demo_app_titled(case, fault, None)
+}
+
+/// [`demo_app`] whose challenge page carries `challenge_title` (the control of D177).
+fn demo_app_titled(
+    case: &AuthCase,
+    fault: Option<crate::mail::MailFault>,
+    challenge_title: Option<&'static str>,
+) -> Application {
     let flow = &case.flow;
     let link_minutes = flow
         .register
@@ -102,6 +111,7 @@ fn demo_app(case: &AuthCase, fault: Option<crate::mail::MailFault>) -> Applicati
         submit_limits: !case.lifts_submit_limits(),
         link_minutes: link_minutes.unwrap_or(60),
         mail_fault: fault,
+        challenge_title,
         phone_only: flow.is_phone(),
         otp_limits: flow.otp_limits(),
         ..crate::DemoOptions::default()
@@ -525,6 +535,41 @@ async fn a_device_pair_after_a_restart_is_refused_d172() {
             Value::from("login-device-wrong-password");
     });
     run_auth_case(&Demo, copy.path()).await;
+}
+
+/// [`Demo`] whose challenge page is titled after the account (D177 control).
+struct TitledChallenge;
+
+impl CaseBackend for TitledChallenge {
+    fn application(&self, case: &AuthCase) -> Application {
+        demo_app_titled(case, None, Some("Code for account 3"))
+    }
+
+    async fn provision(&self, actor: &CaseActor) -> laravel::Result<()> {
+        Demo.provision(actor).await
+    }
+
+    async fn sign_in(&self, app: &Application, actor: &CaseActor) -> Vec<TestResponse> {
+        Demo.sign_in(app, actor).await
+    }
+
+    fn origin(&self) -> Option<&str> {
+        Demo.origin()
+    }
+
+    fn validate(&self, schema: &str, body: &Value) -> Result<(), String> {
+        Demo.validate(schema, body)
+    }
+}
+
+/// D177: a challenge page titled after the account fails the case, though no seeded name or
+/// email is in it (so `leaks` alone would pass it).
+#[laravel::test]
+#[should_panic(
+    expected = "challenge-page: the page title \"Code for account 3\" from props.schema.title is not \"Two-factor authentication\""
+)]
+async fn a_challenge_page_titled_after_the_account_fails_d177() {
+    run_auth_case(&TitledChallenge, case("two-factor-challenge")).await;
 }
 
 #[laravel::test]

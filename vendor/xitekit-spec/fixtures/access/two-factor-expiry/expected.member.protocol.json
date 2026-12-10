@@ -31,7 +31,21 @@
       "headers": {
         "Cache-Control": "no-store"
       },
+      "headersLike": {
+        "X-Robots-Tag": "^noindex,\\s*nofollow(,\\s*(noarchive|nosnippet|noimageindex))*$"
+      },
       "id": "challenge-page-late",
+      "location": "/login",
+      "status": 302
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "headersLike": {
+        "X-Robots-Tag": "^noindex,\\s*nofollow(,\\s*(noarchive|nosnippet|noimageindex))*$"
+      },
+      "id": "challenge-document-late",
       "location": "/login",
       "status": 302
     },
