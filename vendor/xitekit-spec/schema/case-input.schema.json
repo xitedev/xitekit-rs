@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/1.7.0/schema/case-input.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/1.8.0/schema/case-input.schema.json",
   "title": "CaseInput",
   "description": "Language-neutral DSL `input.json` of a conformance case (\u00a77): the resource, its row scope, and the table, form, dashboard, sign-in flow, notifications inbox and/or palette search as a backend would declare them, including server-only rules (abilities, masks, per-row policies) that never reach the client. Abilities are plain strings matched against `actor.json` abilities.",
   "type": "object",
@@ -1673,6 +1673,27 @@
         "login": {
           "description": "The `auth.login` page and its endpoint. A successful login answers the redirect to `challenge.url` while the actor has two-factor (D76 item 2).",
           "$ref": "#/$defs/authPage"
+        },
+        "loginThrottle": {
+          "description": "D178: the backend's login submit limit (D26), as its test adapter configures it: after `maxAttempts` failed logins for one email within `decaySeconds`, every login of that email is refused until the window ends, a correct password included (`429` with `Retry-After` to a JSON client, `303` back to `login.url` with the message under `email` to an Inertia visit). A refused attempt does not count; a correct password clears the count. `check:cases` models it only in a case that declares it; cases without it stay under any limit (or lift it, D106).",
+          "type": "object",
+          "required": [
+            "maxAttempts",
+            "decaySeconds"
+          ],
+          "properties": {
+            "maxAttempts": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 20
+            },
+            "decaySeconds": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 3600
+            }
+          },
+          "additionalProperties": false
         },
         "challenge": {
           "description": "The `auth.twofactor` page and its endpoint.",

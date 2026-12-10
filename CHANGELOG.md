@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-10
+
+### Spec 1.8.0 (XIT-367)
+
+- Repin xitekit-spec 1.8.0 (`6042607`, D178, the login submit limit as an optional case);
+  `SPEC_VERSION` is `1.8.0`. Every required case of the 1.8 fixtures passes, and so does the
+  optional `access/login-throttle` (README, Conformance).
+- The runner reads `input.json` `auth.loginThrottle` into `AuthFlow::login_throttle`
+  (`FlowLoginThrottle { max_attempts, decay_seconds }`); a backend's test adapter sets its login
+  limit from it. A case that declares it lifts no limit.
+- The demo's login limit is `DemoOptions::login_limit` (default 5 a minute per email and IP),
+  taken atomically before the password (`rate_limit::attempt`, no longer `check` then `hit`),
+  so parallel guesses cannot pass one check together. Controls: a login that checks the
+  password before the limit fails the case, and so does a limit other than the declared one.
+- **Behaviour to adopt.** None required by the spec. Applications with a login limit: take an
+  attempt atomically before the password, so a locked email refuses the correct one too and
+  parallel requests cannot all pass one check; never count refused attempts; clear it on a
+  sign-in; keep it on the server (never in the session).
+
 ## [1.8.0] - 2026-12-10
 
 ### Spec 1.7.0 (XIT-365)

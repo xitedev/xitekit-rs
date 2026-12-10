@@ -1,0 +1,46 @@
+{
+  "$v": 1,
+  "actors": [
+    "member"
+  ],
+  "clock": "2026-12-06T12:00:00Z",
+  "contract": [
+    "8.6"
+  ],
+  "description": "input.json auth.loginThrottle declares 5 failed logins per email in 60 s (D26, D178). Four wrong passwords, then the correct one signs in and clears the count. In a new browser session five wrong passwords at 10 s (one with the email in other letter case) are each a 422. At 15 s, in yet another browser session, the correct password is refused: 429 with Retry-After to a JSON client; an Inertia submit gets 303 back to /login without Retry-After, whose next visit shows the message under email, and /dashboard stays signed out. At 71 s the correct password signs in, so the refusals at 15 s did not extend the lock. No answer names the account or echoes a password.",
+  "id": "access/login-throttle",
+  "kind": "scenario",
+  "leaks": [
+    {
+      "actors": [
+        "member"
+      ],
+      "reason": "D106: a login answer before sign-in shows nothing about the account",
+      "steps": [
+        "wrong-1",
+        "wrong-2",
+        "wrong-3",
+        "wrong-4",
+        "login-clears",
+        "wrong-again-1",
+        "wrong-again-2",
+        "wrong-again-3",
+        "wrong-again-4",
+        "wrong-again-5",
+        "correct-refused",
+        "inertia-refused",
+        "login-page-throttled",
+        "home-still-signed-out",
+        "login-after-window"
+      ],
+      "values": [
+        "Member User",
+        "Synthetic-Pass-4821",
+        "Wrong-Pass-0000"
+      ]
+    }
+  ],
+  "session": "guest",
+  "subject": "auth",
+  "title": "Five failed logins lock the email for the window, a correct password included; a sign-in clears the count"
+}

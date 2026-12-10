@@ -1,0 +1,210 @@
+{
+  "steps": [
+    {
+      "at": 0,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Wrong-Pass-0000",
+          "remember": false
+        }
+      },
+      "id": "wrong-1",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "at": 0,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Wrong-Pass-0000",
+          "remember": false
+        }
+      },
+      "id": "wrong-2",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "at": 0,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Wrong-Pass-0000",
+          "remember": false
+        }
+      },
+      "id": "wrong-3",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "at": 0,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Wrong-Pass-0000",
+          "remember": false
+        }
+      },
+      "id": "wrong-4",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "at": 0,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-4821",
+          "remember": false
+        }
+      },
+      "id": "login-clears",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-after-login",
+      "method": "GET",
+      "url": "/dashboard"
+    },
+    {
+      "at": 10,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Wrong-Pass-0000",
+          "remember": false
+        }
+      },
+      "id": "wrong-again-1",
+      "method": "POST",
+      "restart": true,
+      "url": "/_xk/auth/login"
+    },
+    {
+      "at": 10,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Wrong-Pass-0000",
+          "remember": false
+        }
+      },
+      "id": "wrong-again-2",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "at": 10,
+      "body": {
+        "values": {
+          "email": "Member@Example.com",
+          "password": "Wrong-Pass-0000",
+          "remember": false
+        }
+      },
+      "id": "wrong-again-3",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "at": 10,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Wrong-Pass-0000",
+          "remember": false
+        }
+      },
+      "id": "wrong-again-4",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "at": 10,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Wrong-Pass-0000",
+          "remember": false
+        }
+      },
+      "id": "wrong-again-5",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "at": 15,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-4821",
+          "remember": false
+        }
+      },
+      "id": "correct-refused",
+      "method": "POST",
+      "restart": true,
+      "url": "/_xk/auth/login"
+    },
+    {
+      "at": 15,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-4821",
+          "remember": false
+        }
+      },
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "inertia-refused",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "login-page-throttled",
+      "method": "GET",
+      "url": "/login"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-still-signed-out",
+      "method": "GET",
+      "url": "/dashboard"
+    },
+    {
+      "at": 71,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-4821",
+          "remember": false
+        }
+      },
+      "id": "login-after-window",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-after-window",
+      "method": "GET",
+      "url": "/dashboard"
+    }
+  ]
+}
