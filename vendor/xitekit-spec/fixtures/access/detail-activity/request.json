@@ -184,6 +184,40 @@
       "id": "second-expired",
       "method": "GET",
       "url": "/_xk/detail/admin.items.show/1/activity/history?cursor={{second}}"
+    },
+    {
+      "id": "third-page",
+      "method": "GET",
+      "url": "/items/1"
+    },
+    {
+      "becomes": "noteless",
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "notes-unseen",
+      "method": "GET",
+      "url": "/_xk/detail/admin.items.show/1/activity/notes?cursor={{thirdNotes}}"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "unknown-unseen",
+      "method": "GET",
+      "sameAs": "notes-unseen",
+      "url": "/_xk/detail/admin.items.show/1/activity/nope?cursor={{thirdNotes}}"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "history-reach",
+      "method": "GET",
+      "url": "/_xk/detail/admin.items.show/1/activity/history?cursor=v1.forged0000000001"
     }
   ],
   "vars": {
@@ -191,6 +225,7 @@
     "history": "not-issued",
     "notes": "not-issued",
     "peerHistory": "not-issued",
-    "second": "not-issued"
+    "second": "not-issued",
+    "thirdNotes": "not-issued"
   }
 }

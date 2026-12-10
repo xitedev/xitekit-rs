@@ -183,6 +183,12 @@ enum Adapter {
     AbilityAfterRecord,
     /// Every activity block is shown and served, whatever its `see` (D157).
     EveryBlock,
+    /// An activity call serves a known block whatever its `see` when the cursor opens for that
+    /// block, trusting the cursor the page issued (D175).
+    TrustsBlockCursor,
+    /// A block the actor may not see answers a bare `404` that carries one header more than an
+    /// unknown block's (D175).
+    UnseenBlockTells,
     /// Detail refusals carry the framework's `{message}` body (D157).
     RefusalWithBody,
     /// An unknown activity block id answers the framework's `{message}` 404 (D157).

@@ -108,6 +108,30 @@
     {
       "id": "second-expired",
       "status": 403
+    },
+    {
+      "id": "third-page",
+      "status": 403
+    },
+    {
+      "id": "notes-unseen",
+      "status": 404
+    },
+    {
+      "id": "unknown-unseen",
+      "status": 404
+    },
+    {
+      "body": {
+        "cursor": null,
+        "items": []
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "history-reach",
+      "schema": "detail.schema.json#/$defs/activityPage",
+      "status": 200
     }
   ]
 }

@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-10
+
+### Spec 1.5.0 (XIT-361)
+
+- Repin xitekit-spec 1.5.0 (`ad78bfb`, D175, an activity block that becomes unseen);
+  `SPEC_VERSION` is `1.5.0`. Every required case of the 1.5 fixtures passes (README,
+  Conformance).
+- Runner: `sameAs` goes in `detail` cases too, on a `GET` of an unknown activity block whose
+  twin is an earlier call of another block of the same record with the same query and headers
+  (the twin may carry `becomes`); the two answers are compared like notifications twins (status,
+  headers as D159, `twin_cookie_names`, body bytes); both expect `404`, each known call has one
+  twin, and only pair steps of a detail case join the D159 request-id freshness check.
+- Demo controls: a cursor trusted after its block became unseen, and an unseen block's `404`
+  with one header more than an unknown block's, both fail `access/detail-activity`.
+- **Behaviour to adopt.** Check the block's `see` on every activity call whatever its cursor
+  (`activity_paging` seals the cursor to the block, but only the application knows the `see`),
+  and answer an unseen and an unknown block from one path (`bare_refusal(404)`).
+
 ## [1.5.0] - 2026-12-10
 
 ### Spec 1.4.0 (XIT-359)

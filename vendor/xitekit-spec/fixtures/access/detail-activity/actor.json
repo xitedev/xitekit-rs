@@ -43,6 +43,21 @@
       "manager"
     ]
   },
+  "noteless": {
+    "abilities": [
+      "items.view"
+    ],
+    "attributes": {
+      "team_id": 10
+    },
+    "email": "noteless@example.com",
+    "id": 6,
+    "locale": "en",
+    "name": "Noteless Profile",
+    "roles": [
+      "guest"
+    ]
+  },
   "outsider": {
     "abilities": [
       "items.update"
