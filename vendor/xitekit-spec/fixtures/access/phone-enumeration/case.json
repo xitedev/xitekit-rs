@@ -17,6 +17,7 @@
       ],
       "reason": "D109, D111: no answer of a phone auth flow names the account; the signed-in page after the last sign-in may show the actor's own name (D91 item 7)",
       "steps": [
+        "login-document",
         "login-known",
         "login-unknown",
         "login-known-inertia",

@@ -2,15 +2,15 @@
 
 Rust backend for xitekit: table and form builder for Laravel for Rust and Inertia.
 
-Status: 1.4.0, conforming to xitekit-spec 1.3, on laravel-rust 0.3. The crates go to
+Status: 1.5.0, conforming to xitekit-spec 1.4, on laravel-rust 0.3. The crates go to
 crates.io ([`docs/release.md`](docs/release.md)): `xitekit-core` and `xitekit-laravel-rust`
 from 1.0.0 (on laravel-rust 0.2), the facade `xitekit` from 1.1.0; git dependencies pinned to
 a tag or commit still work. Security reports: [`SECURITY.md`](SECURITY.md);
 contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md). Coding agents: [`AGENTS.md`](AGENTS.md) and
 [`docs/agents/building-apps.md`](docs/agents/building-apps.md).
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `1.3.0`, pinned in
-  [`spec.lock`](spec.lock) to commit `c70d0cc` on the spec's `main` (decisions D35–D173).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `1.4.0`, pinned in
+  [`spec.lock`](spec.lock) to commit `cf48013` on the spec's `main` (decisions D35–D174).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.3.
 
@@ -20,7 +20,7 @@ xitekit-rs **runs the cases** of the spec it pins (D139): the case runner in
 `xitekit_laravel_rust::testing::cases` follows the spec's runner profile
 (`docs/case-dsl.md`), and the demo's tests run every case under `fixtures/access` through it
 with every actor the case lists; the adapter crate's own tests (feature `testing`) run the
-`cspStrict`, `cookieStrict` and `cookieRememberDevice` vectors. Before running, the runner validates each case file against
+`cspStrict`, `cookieStrict`, `cookieRememberDevice` and `cookieTwinNames` vectors. Before running, the runner validates each case file against
 its schema (an unknown key fails the case) and aligns the expected steps with the requests by
 `id`; a case or actor it cannot run fails, it is never skipped. A failed check or replay
 names the case, the spec minor that requires it (`since`), the spec version the runner runs,
@@ -34,6 +34,7 @@ case.
 | `1.2.0` | `1.1.0` | spec 1.1 (every required case of the 1.1 fixtures, D168–D171) |
 | `1.3.0` | `1.2.0` | spec 1.2 (every required case of the 1.2 fixtures, D172) |
 | `1.4.0` | `1.3.0` | spec 1.3 (every required case of the 1.3 fixtures, D173) |
+| `1.5.0` | `1.4.0` | spec 1.4 (every required case of the 1.4 fixtures, D174) |
 
 This table lists each xitekit-rs version against the spec 1.x minor it conforms to: a version
 conforms to 1.N when the demo passes every required case of the 1.N fixtures with `since` at
@@ -1942,7 +1943,7 @@ through `TwoFactorStore::enable`.
   spec's `access/two-factor-*` cases and `access/account-enumeration` (login, reset-link,
   reset and sign-up answer a known and an unknown email alike, and a sign-up never signs in:
   each `sameAs` twin is compared with its known twin, the unknown email replaced by the known
-  one; the actor's row in `effects.db` is read through `CaseBackend::table_rows`, which such a
+  one, the head of pair visits and the `Set-Cookie` names, set or cleared, included (D174); the actor's row in `effects.db` is read through `CaseBackend::table_rows`, which such a
   backend implements). The application implements `testing::cases::CaseBackend`: an
   application on the case's `input.json` `auth` (pages, endpoints, `AuthFlow::limits()`,
   `SESSION_EXPIRE_ON_CLOSE=true`), `provision` (password hash, reset token,

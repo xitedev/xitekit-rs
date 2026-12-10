@@ -18,6 +18,9 @@
       "headers": {
         "Cache-Control": "no-store"
       },
+      "headersLike": {
+        "X-Robots-Tag": "^noindex,\\s*nofollow(,\\s*(noarchive|nosnippet|noimageindex))*$"
+      },
       "id": "challenge-page",
       "schema": "page.schema.json",
       "status": 200
@@ -26,6 +29,9 @@
       "document": true,
       "headers": {
         "Cache-Control": "no-store"
+      },
+      "headersLike": {
+        "X-Robots-Tag": "^noindex,\\s*nofollow(,\\s*(noarchive|nosnippet|noimageindex))*$"
       },
       "id": "challenge-document",
       "status": 200

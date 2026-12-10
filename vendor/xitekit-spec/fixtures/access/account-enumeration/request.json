@@ -1,6 +1,14 @@
 {
   "steps": [
     {
+      "headers": {
+        "Accept": "text/html"
+      },
+      "id": "login-document",
+      "method": "GET",
+      "url": "/login"
+    },
+    {
       "body": {
         "values": {
           "email": "member@example.com",

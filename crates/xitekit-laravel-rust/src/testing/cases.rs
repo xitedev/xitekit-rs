@@ -61,7 +61,8 @@
 //! A step with `sameAs` (D106) is the unknown-account twin of an earlier one: its answer must
 //! equal the twin's once the unknown email is replaced by the known one (submits: status,
 //! `Location`, whole body; visits: status, `component`, `url`, `props.errors`, `props.schema`,
-//! `props.xk.notify` without toast ids), a pair visit must carry exactly the preset's message
+//! `props.xk.head`, `props.xk.notify` without toast ids; both: [`twin_cookie_names`] of the
+//! `Set-Cookie` lines, D174), a pair visit must carry exactly the preset's message
 //! (as the JSON pair of the same endpoint expects it), and a pair's auth response is compared
 //! with its `message`. The backend lifts its submit limits for such a case.
 //! A phone case (D111, `auth.identifier: "phone"`) names accounts by `values.phone.number`
@@ -150,7 +151,7 @@
 //!
 //! D156: in a `notifications` case a `sameAs` read (of an unknown id) must answer exactly what
 //! its twin (an earlier read of another actor's id) answered: status, headers but `Date` and
-//! `Set-Cookie`, and body bytes. D159: header names compare case-insensitively and each
+//! `Set-Cookie`, [`twin_cookie_names`] of the `Set-Cookie` lines (D174), and body bytes. D159: header names compare case-insensitively and each
 //! name's lines in order (trimmed); `X-Request-Id` and `X-Trace-Id` pass as one fresh value of
 //! the same length and skeleton in both answers or in neither; a CSP `'nonce-…'` source passes
 //! against a nonce of the same length at the same position. Other per-request headers
@@ -1701,6 +1702,29 @@ impl<'l> SetCookie<'l> {
             .collect()
     }
 
+    /// Each `Expires` ending ` GMT` that [`SetCookie::expiries`] cannot read but a browser's
+    /// lenient parser (the reference's `Date.parse`) can: dashes for spaces, any weekday or none.
+    /// A twin comparison must not pass a cleared cookie as set because of its date's format.
+    fn loose_expiries(&self) -> Vec<Timestamp> {
+        self.all("expires")
+            .into_iter()
+            .flatten()
+            .filter(|value| {
+                value.ends_with(" GMT") && laravel::time::fmt::rfc2822::parse(value).is_err()
+            })
+            .filter_map(|value| {
+                let spaced = value.replace('-', " ");
+                let date = spaced
+                    .split_once(',')
+                    .map_or(spaced.as_str(), |(_, date)| date)
+                    .trim();
+                laravel::time::civil::DateTime::strptime("%d %b %Y %H:%M:%S GMT", date)
+                    .ok()
+                    .and_then(|date| laravel::time::tz::Offset::UTC.to_timestamp(date).ok())
+            })
+            .collect()
+    }
+
     /// An unambiguous clear (D138): an empty value, a `Max-Age` of 0 or less, or a valid
     /// `Expires` at or before `now`.
     fn clears(&self, now: Timestamp) -> bool {
@@ -1791,6 +1815,34 @@ pub fn set_cookies_strict_problems(
         );
     }
     problems
+}
+
+/// What a `sameAs` pair compares of each answer's `Set-Cookie` lines (D174): one entry per
+/// line, its name, followed by `; cleared` when the line unambiguously clears its cookie (an
+/// empty value, a `Max-Age` of 0 or less, an `Expires` at or before `now`), in code-unit order,
+/// duplicates kept. `twinCookieNames` of the spec's `scripts/lib.mjs`, vectors
+/// `fixtures/cookies/twin-names`.
+#[must_use]
+pub fn twin_cookie_names(lines: &[String], now: Timestamp) -> Vec<String> {
+    let mut names: Vec<String> = lines
+        .iter()
+        .map(|line| {
+            let cookie = SetCookie::parse(line);
+            if cookie.clears(now)
+                || cookie
+                    .loose_expiries()
+                    .iter()
+                    .any(|expires| *expires <= now)
+            {
+                format!("{}; cleared", cookie.name)
+            } else {
+                cookie.name.to_owned()
+            }
+        })
+        .collect();
+    // JavaScript sorts strings by UTF-16 code units.
+    names.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
+    names
 }
 
 /// The remember-device rule of `docs/fixtures.md` (D138) over one answer's `Set-Cookie` lines
@@ -3466,18 +3518,21 @@ struct Answer {
     status: u16,
     location: Option<String>,
     body: Result<Value, String>,
+    /// [`twin_cookie_names`] of the answer's `Set-Cookie` lines (D174).
+    cookies: Vec<String>,
     /// The account the step names: the email or phone number of its submit, else of the last
     /// submit that named one (a code submit, a visit).
     identifier: Option<String>,
 }
 
 impl Answer {
-    fn of(response: &TestResponse, identifier: Option<String>) -> Self {
+    fn of(response: &TestResponse, identifier: Option<String>, cookies: Vec<String>) -> Self {
         let text = response.text();
         Self {
             status: response.status().as_u16(),
             location: response.header("location").map(str::to_owned),
             body: serde_json::from_str(&text).map_err(|_| text),
+            cookies,
             identifier,
         }
     }
@@ -3495,12 +3550,13 @@ impl Answer {
                 .as_ref()
                 .map(|body| rename(body, from, to))
                 .map_err(|text| replace_text(text, from, to)),
+            cookies: self.cookies.clone(),
             identifier: self.identifier.clone(),
         }
     }
 
     /// What a twin visit compares (D106 item 3): `component`, `url`, `props.errors`,
-    /// `props.schema` and `props.xk.notify` without toast ids.
+    /// `props.schema`, `props.xk.head` (D174) and `props.xk.notify` without toast ids.
     fn visit(&self) -> Value {
         let Ok(body) = &self.body else {
             return Value::Null;
@@ -3521,6 +3577,7 @@ impl Answer {
             "url": body.get("url"),
             "errors": body.pointer("/props/errors"),
             "schema": body.pointer("/props/schema"),
+            "head": body.pointer("/props/xk/head"),
             "notify": notify,
         })
     }
@@ -3551,7 +3608,7 @@ fn rename(value: &Value, from: &str, to: &str) -> Value {
 
 /// An unknown-account twin against its known twin (D106 item 3), the unknown email replaced by
 /// the known one: submits by status, `Location` and the whole body; visits by status and
-/// [`Answer::visit`].
+/// [`Answer::visit`]; both by their `Set-Cookie` names (D174).
 fn twin_problems(
     id: &str,
     twin: &str,
@@ -3563,6 +3620,10 @@ fn twin_problems(
         panic!("{id}: a pair that names no account");
     };
     let renamed = answer.renamed(unknown_name, known_name);
+    let mut problems: Vec<String> = cookie_difference(id, twin, &renamed.cookies, &known.cookies)
+        .into_iter()
+        .map(|problem| format!("{problem}: the account shows"))
+        .collect();
     let same = if submit {
         (renamed.status, &renamed.location, &renamed.body)
             == (known.status, &known.location, &known.body)
@@ -3570,18 +3631,24 @@ fn twin_problems(
         renamed.status == known.status && renamed.visit() == known.visit()
     };
     if same {
-        Vec::new()
     } else if submit {
-        vec![format!(
+        problems.push(format!(
             "{id}: answers {renamed:?}, unlike its known twin {twin} ({known:?}): the account shows"
-        )]
+        ));
     } else {
-        vec![format!(
+        problems.push(format!(
             "{id}: the visit shows {}, unlike its known twin {twin} ({}): the account shows",
             renamed.visit(),
             known.visit()
-        )]
+        ));
     }
+    problems
+}
+
+/// D174: a twin whose [`twin_cookie_names`] differ from its twin's.
+fn cookie_difference(id: &str, twin: &str, mine: &[String], theirs: &[String]) -> Option<String> {
+    (mine != theirs)
+        .then(|| format!("{id}: sets cookies {mine:?}, unlike its twin {twin} ({theirs:?})"))
 }
 
 /// The expected answer of the JSON pair that sends what the Inertia pair before a visit sends
@@ -4940,7 +5007,11 @@ impl Replay<'_> {
             if let Some((_, named)) = step.get("body").and_then(identifier) {
                 last_named = Some(named.to_owned());
             }
-            let answer = Answer::of(&response, last_named.clone());
+            let answer = Answer::of(
+                &response,
+                last_named.clone(),
+                twin_cookie_names(&lines, now),
+            );
             let paired = step.get("sameAs").is_some()
                 || self.steps.iter().any(|other| other["sameAs"] == step["id"]);
             // D158: so are the sign-up and reset-request answers of a mail case, so that a
@@ -4968,6 +5039,18 @@ impl Replay<'_> {
                                 problems.push(format!(
                                     "{id}: answers unlike its twin {twin}: {difference}"
                                 ));
+                            }
+                            // D174: `wire_difference` leaves `Set-Cookie` out; the names count.
+                            match answers.get(twin) {
+                                Some(theirs) => problems.extend(cookie_difference(
+                                    id,
+                                    twin,
+                                    &answer.cookies,
+                                    &theirs.cookies,
+                                )),
+                                None => {
+                                    problems.push(format!("{id}: its twin {twin} was not answered"))
+                                }
                             }
                         }
                         None => problems.push(format!("{id}: its twin {twin} was not answered")),
@@ -6251,6 +6334,38 @@ mod tests {
         }
     }
 
+    /// D174: the spec's twin cookie name vectors (`fixtures/cookies/twin-names`).
+    #[test]
+    fn twin_cookie_names_follow_the_vectors() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../vendor/xitekit-spec/fixtures/cookies/twin-names/case.json");
+        let case: Value =
+            serde_json::from_str(&std::fs::read_to_string(path).expect("the vectors"))
+                .expect("JSON");
+        let vectors = case["vectors"].as_array().expect("vectors");
+        assert!(vectors.len() > 10);
+        for vector in vectors {
+            let lines: Vec<String> = vector["input"]["setCookie"]
+                .as_array()
+                .expect("setCookie")
+                .iter()
+                .map(|line| line.as_str().expect("a line").to_owned())
+                .collect();
+            let now: Timestamp = vector["input"]["now"]
+                .as_str()
+                .and_then(|now| now.parse().ok())
+                .expect("now");
+            let want: Vec<String> =
+                serde_json::from_value(vector["expected"].clone()).expect("expected names");
+            assert_eq!(
+                super::twin_cookie_names(&lines, now),
+                want,
+                "{}",
+                vector["note"]
+            );
+        }
+    }
+
     /// D135: the spec's strict `Set-Cookie` vectors (`fixtures/cookies/strict`).
     #[test]
     fn the_strict_cookie_rule_follows_the_vectors() {
@@ -6627,6 +6742,7 @@ mod tests {
                 "errors": {"email": ["nobody@example.net"]},
                 "note": "nobody@example.net is unknown",
             })),
+            cookies: Vec::new(),
             identifier: Some("nobody@example.net".to_owned()),
         };
         let renamed = answer.renamed("nobody@example.net", "member@example.com");
@@ -6649,6 +6765,7 @@ mod tests {
                 "url": "/forgot-password",
                 "props": {"errors": {}, "xk": {"notify": [{"id": id, "type": "success", "message": "Sent."}]}},
             })),
+            cookies: Vec::new(),
             identifier: None,
         };
         assert_eq!(visit("a").visit(), visit("b").visit());
@@ -6663,8 +6780,66 @@ mod tests {
             status,
             location: None,
             body: Ok(body),
+            cookies: vec!["XSRF-TOKEN".to_owned(), "laravel_session".to_owned()],
             identifier: Some(email.to_owned()),
         }
+    }
+
+    /// D174: a cookie set (or cleared) for one twin only shows the account.
+    #[test]
+    fn a_twin_that_sets_other_cookies_shows_the_account_d174() {
+        let body = json!({"errors": {"email": ["Nope."]}});
+        let known = submit(422, body.clone(), "m@example.com");
+        let mut other = submit(422, body.clone(), "n@example.net");
+        assert!(twin_problems("u", "k", true, &known, &other).is_empty());
+        other.cookies.push("remember_web; cleared".to_owned());
+        assert_eq!(twin_problems("u", "k", true, &known, &other).len(), 1);
+        other.cookies.pop();
+        other.cookies[1] = "laravel_session; cleared".to_owned();
+        assert_eq!(twin_problems("u", "k", false, &known, &other).len(), 1);
+    }
+
+    /// D174: a past date `Date.parse` reads but RFC 2822 does not (dashes, a wrong weekday)
+    /// still clears, so a cleared cookie never passes as set in a twin.
+    #[test]
+    fn a_loosely_dated_clear_still_clears_d174() {
+        let now: Timestamp = "2026-12-04T12:00:00Z".parse().unwrap();
+        for expires in [
+            "Thu, 01-Jan-1970 00:00:00 GMT",
+            "Mon, 01 Jan 1970 00:00:00 GMT",
+            "01 Jan 1970 00:00:00 GMT",
+        ] {
+            let lines = vec![format!("remember_web=abc; Path=/; Expires={expires}")];
+            assert_eq!(
+                super::twin_cookie_names(&lines, now),
+                ["remember_web; cleared"],
+                "{expires}"
+            );
+        }
+        let later =
+            vec!["remember_web=abc; Path=/; Expires=Fri, 01-Jan-2027 00:00:00 GMT".to_owned()];
+        assert_eq!(super::twin_cookie_names(&later, now), ["remember_web"]);
+        assert!(cookie_difference("u", "k", &["a".to_owned()], &["a".to_owned()]).is_none());
+        assert!(
+            cookie_difference("u", "k", &["a; cleared".to_owned()], &["a".to_owned()]).is_some()
+        );
+    }
+
+    /// D174: a twin visit compares the page head too.
+    #[test]
+    fn a_twin_visit_compares_the_head_d174() {
+        let visit = |title: &str| Answer {
+            status: 200,
+            location: None,
+            body: Ok(json!({"component": "Xitekit", "props": {"xk": {"head": {"title": title}}}})),
+            cookies: Vec::new(),
+            identifier: Some("m@example.com".to_owned()),
+        };
+        assert_eq!(visit("Sign in").visit(), visit("Sign in").visit());
+        assert_eq!(
+            twin_problems("u", "k", false, &visit("Sign in"), &visit("Welcome back")).len(),
+            1
+        );
     }
 
     #[test]
