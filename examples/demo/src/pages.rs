@@ -117,26 +117,38 @@ pub struct Login {
     remember: bool,
 }
 
-/// `POST /_xk/auth/login` (and `/login`). Failed attempts are limited to 5 a minute per email
-/// and IP with the framework rate limiter. Over the limit, `TooManyAttempts` goes to
+/// `POST /_xk/auth/login` (and `/login`). Attempts are limited per email and IP with the
+/// framework rate limiter (`DemoOptions::login_limit`, 5 a minute by default). The attempt is
+/// taken before the password, atomically, so a locked email refuses the correct one too and
+/// parallel guesses cannot pass one check together; a sign-in clears it, a refused attempt is
+/// not counted (D178). Over the limit, `TooManyAttempts` goes to
 /// `page_form_errors`: an Inertia visit is sent back to `/login` with the message under `email`
 /// (see [`login_throttle`]), a JSON client gets `429` with `Retry-After`. A wrong password is a
 /// 422 with the error on `email`; success redirects to the page the guest wanted, or
 /// `/dashboard`.
 pub async fn login(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Result<Response> {
     let options = crate::DemoOptions::current().await?;
-    let limit = Limit::per_minute(5);
+    let (max, seconds) = options.login_limit;
+    let limit = Limit::per(
+        max,
+        laravel::time::SignedDuration::from_secs(seconds.into()),
+    );
     let key = format!("login:{}|{}", login.email, login.request().ip());
-    if options.submit_limits {
-        rate_limit::check(&key, limit).await??;
+    #[cfg(test)]
+    let checked_later = options.password_before_limit
+        && auth
+            .validate(&login.email, &login.password)
+            .await?
+            .is_some();
+    #[cfg(not(test))]
+    let checked_later = false;
+    if options.submit_limits && !checked_later {
+        rate_limit::attempt(&key, limit).await??;
     }
 
     // Remember-me only where the demo offers it (`DemoOptions`), whatever the client posts.
     let remember = login.remember && options.remember;
     let Some(user) = auth.validate(&login.email, &login.password).await? else {
-        if options.submit_limits {
-            rate_limit::hit(&key, limit).await?;
-        }
         return Err(xitekit_laravel_rust::invalid(
             &ValidationError::new().error("email", LOGIN_FAILED),
         ));

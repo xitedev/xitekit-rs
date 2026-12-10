@@ -41,6 +41,16 @@ fn demo_app_titled(
     fault: Option<crate::mail::MailFault>,
     challenge_title: Option<&'static str>,
 ) -> Application {
+    demo_app_with(case, fault, challenge_title, false)
+}
+
+/// [`demo_app`] with the controls of D177 and D178.
+fn demo_app_with(
+    case: &AuthCase,
+    fault: Option<crate::mail::MailFault>,
+    challenge_title: Option<&'static str>,
+    password_before_limit: bool,
+) -> Application {
     let flow = &case.flow;
     let link_minutes = flow
         .register
@@ -110,8 +120,13 @@ fn demo_app_titled(
         // D106, D161 item 3: enumeration pairs and recorded mail lift the submit limits.
         submit_limits: !case.lifts_submit_limits(),
         link_minutes: link_minutes.unwrap_or(60),
+        // D178: the login limit the case declares.
+        login_limit: flow
+            .login_throttle
+            .map_or((5, 60), |limit| (limit.max_attempts, limit.decay_seconds)),
         mail_fault: fault,
         challenge_title,
+        password_before_limit,
         phone_only: flow.is_phone(),
         otp_limits: flow.otp_limits(),
         ..crate::DemoOptions::default()
@@ -282,6 +297,11 @@ impl CaseBackend for Demo {
 
 fn case(name: &str) -> std::path::PathBuf {
     support::spec_dir().join("fixtures/access").join(name)
+}
+
+#[laravel::test]
+async fn login_throttle_d178() {
+    run_auth_case(&Demo, case("login-throttle")).await;
 }
 
 #[laravel::test]
@@ -534,6 +554,52 @@ async fn a_device_pair_after_a_restart_is_refused_d172() {
         step_mut(request, "login-device-wrong-password-twin")["sameAs"] =
             Value::from("login-device-wrong-password");
     });
+    run_auth_case(&Demo, copy.path()).await;
+}
+
+/// [`Demo`] whose login checks the password before the limit (D178 control): a locked email
+/// still signs in with the correct password.
+struct PasswordBeforeLimit;
+
+impl CaseBackend for PasswordBeforeLimit {
+    fn application(&self, case: &AuthCase) -> Application {
+        demo_app_with(case, None, None, true)
+    }
+
+    async fn provision(&self, actor: &CaseActor) -> laravel::Result<()> {
+        Demo.provision(actor).await
+    }
+
+    async fn sign_in(&self, app: &Application, actor: &CaseActor) -> Vec<TestResponse> {
+        Demo.sign_in(app, actor).await
+    }
+
+    fn origin(&self) -> Option<&str> {
+        Demo.origin()
+    }
+
+    fn validate(&self, schema: &str, body: &Value) -> Result<(), String> {
+        Demo.validate(schema, body)
+    }
+}
+
+/// D178: a login that lets the correct password through while the email is locked fails.
+#[laravel::test]
+#[should_panic(expected = "correct-refused: status 200, expected 429")]
+async fn a_lock_that_lets_the_correct_password_through_fails_d178() {
+    run_auth_case(&PasswordBeforeLimit, case("login-throttle")).await;
+}
+
+/// D178: the demo takes its limit from `auth.loginThrottle`: with 3 attempts the fourth wrong
+/// password of the case is already refused.
+#[laravel::test]
+#[should_panic(expected = "wrong-4: status 429, expected 422")]
+async fn the_declared_login_limit_is_the_one_applied_d178() {
+    let copy = case_with("login-throttle", |_| {});
+    let input = copy.path().join("input.json");
+    let mut doc = support::read_json(&input);
+    doc["auth"]["loginThrottle"]["maxAttempts"] = Value::from(3);
+    std::fs::write(&input, doc.to_string()).unwrap();
     run_auth_case(&Demo, copy.path()).await;
 }
 

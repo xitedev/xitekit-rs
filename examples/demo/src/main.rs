@@ -74,12 +74,18 @@ pub struct DemoOptions {
     pub otp_limits: Option<xitekit_laravel_rust::phone::OtpLimits>,
     /// How long a sign-up link lives, in minutes (D158; the spec's case sets 45).
     pub link_minutes: u16,
+    /// Failed logins per email (and IP) and the window in seconds (D26; default 5 a minute;
+    /// the spec's login-limit case sets its own, D178).
+    pub login_limit: (u32, u32),
     /// Broken link handling, for the controls of the spec's sign-up-link case.
     #[cfg(test)]
     pub mail_fault: Option<mail::MailFault>,
     /// A title of its own on the two-factor challenge page, for the control of D177.
     #[cfg(test)]
     pub challenge_title: Option<&'static str>,
+    /// The login checks the password before the limit, for the control of D178.
+    #[cfg(test)]
+    pub password_before_limit: bool,
 }
 
 impl Default for DemoOptions {
@@ -96,10 +102,13 @@ impl Default for DemoOptions {
             phone_only: false,
             otp_limits: None,
             link_minutes: 60,
+            login_limit: (5, 60),
             #[cfg(test)]
             mail_fault: None,
             #[cfg(test)]
             challenge_title: None,
+            #[cfg(test)]
+            password_before_limit: false,
         }
     }
 }
@@ -120,10 +129,13 @@ impl DemoOptions {
             phone_only: false,
             otp_limits: None,
             link_minutes: 60,
+            login_limit: (5, 60),
             #[cfg(test)]
             mail_fault: None,
             #[cfg(test)]
             challenge_title: None,
+            #[cfg(test)]
+            password_before_limit: false,
         }
     }
 

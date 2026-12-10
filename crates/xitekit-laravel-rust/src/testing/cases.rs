@@ -266,6 +266,18 @@ pub struct FlowThrottle {
     pub window_seconds: i64,
 }
 
+/// The login submit limit a backend is configured with (D178): `max_attempts` failed logins
+/// per email within `decay_seconds` lock that email.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
+pub struct FlowLoginThrottle {
+    /// Failed logins per window that lock the email.
+    pub max_attempts: u32,
+    /// The window in seconds.
+    pub decay_seconds: u32,
+}
+
 /// The per-number limits of a phone case (D111): the backend is configured with them, so the
 /// runner knows which codes its sender fake records.
 #[derive(Debug, Clone, Copy, Deserialize)]
@@ -299,6 +311,9 @@ pub struct FlowRememberDevice {
 pub struct AuthFlow {
     /// The login page and endpoint.
     pub login: FlowPage,
+    /// The login submit limit the backend's test adapter sets (D178): a case that declares it
+    /// lifts no limit and runs with an empty limiter on the case clock.
+    pub login_throttle: Option<FlowLoginThrottle>,
     /// The challenge page and endpoint.
     pub challenge: Option<FlowPage>,
     /// The forgot-password (reset-link) page and endpoint (D106).
@@ -6686,10 +6701,15 @@ mod tests {
         assert_eq!(auth.since(), Some("1.0.0"));
         let resource = super::ResourceCase::load(access.join("options-scope"));
         assert_eq!(resource.since(), Some("1.0.0"));
-        // Before 1.0 every required case is the 1.0 baseline (D116 item 3).
+        // Every required case is the 1.0 baseline (D116 item 3), grown since by steps; the
+        // optional `login-throttle` (D178) carries no `since`.
         let mut carried = 0;
         for entry in std::fs::read_dir(access).unwrap().flatten() {
             let case = super::read(&entry.path().join("case.json"));
+            if entry.file_name() == "login-throttle" {
+                assert!(case.get("since").is_none(), "{}", entry.path().display());
+                continue;
+            }
             assert_eq!(case["since"], "1.0.0", "{}", entry.path().display());
             carried += 1;
         }
