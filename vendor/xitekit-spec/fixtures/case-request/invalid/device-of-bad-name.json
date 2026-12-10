@@ -1,0 +1,17 @@
+{
+  "steps": [
+    {
+      "body": {
+        "values": {
+          "email": "a@example.com",
+          "password": "x",
+          "remember": false
+        }
+      },
+      "deviceOf": "Other User",
+      "id": "a",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    }
+  ]
+}

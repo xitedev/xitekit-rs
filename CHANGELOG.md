@@ -2,6 +2,31 @@
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-10
+
+### Spec 1.2.0 (XIT-355)
+
+- Repin xitekit-spec 1.2.0 (`33389fe`, D172, remember-device validity, actor binding and
+  revocations); `SPEC_VERSION` is `1.2.0`. Every required case of the 1.2 fixtures passes
+  (README, Conformance).
+- Runner: a `deviceOf` step earns the named other actor's remember-device cookie in a jar of
+  its own (its password, then its TOTP code with `remember_device`), signs that actor in from a
+  fresh jar holding only the cookie and requires the skip, then sends the step with the cookie
+  in place of the running actor's. An `account` step calls the new
+  `CaseBackend::change_account(actor, &AccountChange)` after its restart
+  (`AccountChange::Password(new)`, `AccountChange::OtherSessions`; non-exhaustive, the default
+  panics), and a new password joins the case's leak values. A `sameAs` device pair (a
+  wrong-password login sent with a token in the jar, twin sent before any token) compares the
+  whole answers; it carries no `deviceOf`, `account` or `jarFrom`.
+- **Behaviour to adopt.** Bind the remember-device token to its actor, answer a wrong password
+  the same with or without a token (valid or revoked), and revoke every token on a password
+  change and on "log out other sessions": call `TwoFactor::revoke_devices(&user,
+  DeviceRevocation::PasswordChanged)` (or `PasswordReplaced`) and `revoke_devices(&user,
+  DeviceRevocation::OtherSessionsEnded)` from those paths. Case backends implement
+  `change_account` through the application's own paths (the demo shares
+  `pages::password_changed` with its password form; it has no "log out other sessions" page,
+  so its backend makes that page's revocation).
+
 ## [1.2.0] - 2026-12-09
 
 ### Spec 1.1.0 (XIT-352)

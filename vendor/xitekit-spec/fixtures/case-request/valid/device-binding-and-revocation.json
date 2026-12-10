@@ -1,0 +1,54 @@
+{
+  "steps": [
+    {
+      "account": {
+        "change": "password",
+        "password": "Synthetic-Pass-2468"
+      },
+      "at": 60,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-2468",
+          "remember": false
+        }
+      },
+      "id": "login-after-change",
+      "method": "POST",
+      "restart": true,
+      "url": "/_xk/auth/login"
+    },
+    {
+      "account": {
+        "change": "other-sessions"
+      },
+      "at": 90,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-2468",
+          "remember": false
+        }
+      },
+      "id": "login-after-other-sessions",
+      "method": "POST",
+      "restart": true,
+      "url": "/_xk/auth/login"
+    },
+    {
+      "at": 120,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-2468",
+          "remember": false
+        }
+      },
+      "deviceOf": "other",
+      "id": "login-other-device",
+      "method": "POST",
+      "restart": true,
+      "url": "/_xk/auth/login"
+    }
+  ]
+}

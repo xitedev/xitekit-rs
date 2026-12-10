@@ -182,6 +182,15 @@
 //! counts as the live session cookie of `setCookies`, and the jar keeps the last issued device
 //! cookie until the case ends, past its expiry and every line that clears it (a stolen copy):
 //! revocation and expiry must happen on the server.
+//!
+//! D172 in the same cases: a `deviceOf` step (a login submit only) earns the named other
+//! actor's device cookie in a jar of its own (its password, then its TOTP code with
+//! `remember_device`), signs that actor in from a fresh jar holding only the cookie and
+//! requires the skip, then sends the step with the cookie in place of the running actor's; an
+//! answer that sets the device cookie on that step fails. An `account` step calls
+//! [`CaseBackend::change_account`] after its restart, and a new password joins the leak
+//! values. A device pair (`sameAs` on a wrong-password login sent with a token in the jar,
+//! its twin sent before any token) compares the two answers like a D106 pair.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -504,7 +513,7 @@ impl AuthCase {
         for (name, actor) in &mut actors {
             actor.name_in_case.clone_from(name);
         }
-        let flow = serde_json::from_value(read(&dir.join("input.json"))["auth"].clone())
+        let flow: AuthFlow = serde_json::from_value(read(&dir.join("input.json"))["auth"].clone())
             .unwrap_or_else(|error| panic!("{}: input.json auth: {error}", dir.display()));
         let steps = read(&dir.join("request.json"))["steps"]
             .as_array()
@@ -523,7 +532,13 @@ impl AuthCase {
             .filter(|id| !id.is_empty())
             .unwrap_or_else(|| panic!("{}: case.json has no id", dir.display()))
             .to_owned();
-        check_pairs(&id, &steps);
+        check_pairs(
+            &id,
+            &steps,
+            flow.remember_device
+                .is_some()
+                .then_some(&flow.login.endpoint),
+        );
         Self {
             id,
             dir,
@@ -666,6 +681,52 @@ pub trait CaseBackend {
     fn sent_mail(&self, app: &Application) -> impl Future<Output = Vec<SentMail>> {
         let _ = app;
         async { panic!("the backend has no mail fake") }
+    }
+
+    /// Change `actor`'s account for an `account` step (D172), by the application's own path
+    /// for that change, writing the account and token stores as that path does in
+    /// production: a password change that proved the actor, or "log out other sessions".
+    /// Both revoke the actor's remembered devices. Runs inside the application
+    /// (`Application::scope`) at the step's case time, after its `restart`. The default
+    /// panics: a backend that runs such a case implements it.
+    fn change_account(
+        &self,
+        actor: &CaseActor,
+        change: &AccountChange,
+    ) -> impl Future<Output = laravel::Result<()>> {
+        let message = format!(
+            "the backend changes no account ({}: {change:?})",
+            actor.name_in_case
+        );
+        async move { panic!("{message}") }
+    }
+}
+
+/// An `account` step's change of the running actor's account (D172).
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum AccountChange {
+    /// A password change that proved the actor, to this new password.
+    Password(String),
+    /// "Log out other sessions".
+    OtherSessions,
+}
+
+impl AccountChange {
+    /// The change an `account` object of the case DSL names.
+    ///
+    /// # Panics
+    ///
+    /// On an object the case DSL does not define.
+    #[must_use]
+    pub fn of(account: &Value) -> Self {
+        match (account["change"].as_str(), account.get("password")) {
+            (Some("password"), Some(Value::String(password))) if !password.is_empty() => {
+                Self::Password(password.clone())
+            }
+            (Some("other-sessions"), None) => Self::OtherSessions,
+            _ => panic!("account {account} is no D172 change"),
+        }
     }
 }
 
@@ -2230,6 +2291,34 @@ async fn run_actor(backend: &impl CaseBackend, case: &AuthCase, actor: &CaseActo
     if let Err(error) = app.scope(async || backend.provision(actor).await).await {
         return vec![format!("provisioning {}: {error}", actor.name_in_case)];
     }
+    // D172: the other actors whose remember-device tokens `deviceOf` steps present.
+    for name in case
+        .steps
+        .iter()
+        .filter_map(|step| step["deviceOf"].as_str())
+        .collect::<std::collections::BTreeSet<_>>()
+    {
+        let other = case
+            .actors
+            .get(name)
+            .unwrap_or_else(|| panic!("{}: `deviceOf` names no actor `{name}`", case.id));
+        assert!(
+            other.name_in_case != actor.name_in_case,
+            "{}: `deviceOf` names the running actor",
+            case.id
+        );
+        if let Err(error) = app.scope(async || backend.provision(other).await).await {
+            return vec![format!("provisioning {name}: {error}")];
+        }
+    }
+    let change_account = |change: &AccountChange| {
+        let change = change.clone();
+        let app = &app;
+        Box::pin(async move {
+            app.scope(async || backend.change_account(actor, &change).await)
+                .await
+        }) as Pin<Box<dyn Future<Output = laravel::Result<()>> + '_>>
+    };
     let mut jar = Jar::default();
     if !case.starts_as_guest() {
         for response in backend.sign_in(&app, actor).await {
@@ -2292,6 +2381,11 @@ async fn run_actor(backend: &impl CaseBackend, case: &AuthCase, actor: &CaseActo
         table_page: None,
         signed_media: false,
         remember_device: case.flow.remember_device.as_ref(),
+        device_of: Some(DeviceOf {
+            flow: &case.flow,
+            actors: &case.actors,
+        }),
+        change_account: Some(&change_account),
         sign_in_as: None,
         change_access: None,
         mail,
@@ -2454,6 +2548,17 @@ type SignInAs<'a> = &'a dyn Fn(&str) -> Pin<Box<dyn Future<Output = Vec<TestResp
 
 /// D153: changes the running actor's access to that of another actor of `actor.json`.
 type ChangeAccess<'a> = &'a dyn Fn(&str) -> Pin<Box<dyn Future<Output = ()> + 'a>>;
+
+/// D172: changes the running actor's account, and answers why it could not.
+type ChangeAccount<'a> =
+    &'a dyn Fn(&AccountChange) -> Pin<Box<dyn Future<Output = laravel::Result<()>> + 'a>>;
+
+/// D172: what a `deviceOf` step needs: the sign-in flow and the other actors.
+#[derive(Clone, Copy)]
+struct DeviceOf<'a> {
+    flow: &'a AuthFlow,
+    actors: &'a BTreeMap<String, CaseActor>,
+}
 
 /// D158: the mail an auth case expects and the backend's mail fake.
 struct MailRecord<'a> {
@@ -3108,6 +3213,10 @@ struct Replay<'a> {
     signed_media: bool,
     /// D138: the remember-device cookie of an auth case.
     remember_device: Option<&'a FlowRememberDevice>,
+    /// D172: the flow and the actors of an auth case, for `deviceOf` steps.
+    device_of: Option<DeviceOf<'a>>,
+    /// D172: changes the running actor's account for `account` steps (auth cases only).
+    change_account: Option<ChangeAccount<'a>>,
     /// D151: signs another actor in for `as` steps (resource cases only).
     sign_in_as: Option<SignInAs<'a>>,
     /// D153: gives the running actor another profile's access (resource cases only).
@@ -3558,13 +3667,30 @@ fn pair_message_problems(id: &str, visit: &Answer, json_answer: &Value) -> Vec<S
 /// code) repeats its twin's body after the twin of its twin's request; a twin visit opens the
 /// same page right after its twin submit; pair steps
 /// carry no `at`, `restart` or `factor`.
-fn check_pairs(case_id: &str, steps: &[Value]) {
+/// `login` is the login endpoint of a case with `auth.rememberDevice`, where a pair may also
+/// be a device pair (D172): one wrong-password login sent before any token was issued and
+/// again with one, the same body twice.
+fn check_pairs(case_id: &str, steps: &[Value], login: Option<&String>) {
     let index = |id: &Value| steps.iter().position(|step| &step["id"] == id);
     for (at, step) in steps.iter().enumerate() {
+        let id = step["id"].as_str().unwrap_or_default();
+        // D172: the other actor's token goes only on a plain login submit of the running
+        // actor's own session.
+        if step.get("deviceOf").is_some() {
+            assert!(
+                step["method"] == "POST" && login.is_some_and(|login| step["url"] == **login),
+                "{case_id}: {id}: `deviceOf` goes on a login submit"
+            );
+            for key in ["sameAs", "account", "jarFrom", "anonymous", "as", "tamper"] {
+                assert!(
+                    step.get(key).is_none(),
+                    "{case_id}: {id}: a `deviceOf` step with `{key}`"
+                );
+            }
+        }
         let Some(twin_id) = step.get("sameAs") else {
             continue;
         };
-        let id = step["id"].as_str().unwrap_or_default();
         let twin_at = index(twin_id)
             .filter(|&twin_at| twin_at < at)
             .unwrap_or_else(|| panic!("{case_id}: {id}: sameAs names no earlier step"));
@@ -3598,7 +3724,20 @@ fn check_pairs(case_id: &str, steps: &[Value]) {
             .get("body")
             .zip(twin.get("body"))
             .and_then(|(body, twin_body)| Some((body, twin_body, identifier(body)?)));
-        if let Some((body, twin_body, (pointer, unknown))) = named {
+        let device_pair = login.is_some_and(|login| step["url"] == **login)
+            && step.get("body").is_some()
+            && step.get("body") == twin.get("body");
+        if device_pair {
+            for pair in [step, twin] {
+                for key in ["deviceOf", "account", "jarFrom"] {
+                    assert!(
+                        pair.get(key).is_none(),
+                        "{case_id}: {}: a device pair step with `{key}`",
+                        pair["id"].as_str().unwrap_or_default()
+                    );
+                }
+            }
+        } else if let Some((body, twin_body, (pointer, unknown))) = named {
             let known = twin_body.pointer(pointer).and_then(Value::as_str);
             assert!(
                 known.is_some_and(|known| known != unknown),
@@ -3943,6 +4082,15 @@ fn wire_difference(this: &Wire, twin: &Wire) -> Option<String> {
     (this.2 != twin.2).then(|| "the body".to_owned())
 }
 
+/// D172: the `redirect` of a `200` auth answer.
+fn redirect_of(response: &TestResponse) -> Option<String> {
+    if response.status() != 200 {
+        return None;
+    }
+    let body: Value = serde_json::from_str(&response.text()).ok()?;
+    body["redirect"].as_str().map(str::to_owned)
+}
+
 /// The account a submit body names, and where: `values.email`, or the number of
 /// `values.phone` (D111).
 fn identifier(body: &Value) -> Option<(&'static str, &str)> {
@@ -3952,6 +4100,112 @@ fn identifier(body: &Value) -> Option<(&'static str, &str)> {
 }
 
 impl Replay<'_> {
+    /// D172: earns `name`'s remember-device cookie in a jar of its own, at the step's case
+    /// time: its password, then the challenge with its TOTP code and `remember_device`.
+    async fn earn_device(
+        &self,
+        app: &Application,
+        id: &str,
+        name: &str,
+        unix_seconds: i64,
+    ) -> Result<JarCookie, String> {
+        use crate::two_factor::{TOTP_PERIOD, Totp, TotpSecret};
+        let DeviceOf { flow, actors } = self
+            .device_of
+            .unwrap_or_else(|| panic!("{}: {id}: `deviceOf` goes in auth cases", self.case_id));
+        let device = self.remember_device.unwrap_or_else(|| {
+            panic!(
+                "{}: {id}: `deviceOf` needs auth.rememberDevice",
+                self.case_id
+            )
+        });
+        let challenge = flow
+            .challenge
+            .as_ref()
+            .unwrap_or_else(|| panic!("{}: {id}: `deviceOf` needs the challenge", self.case_id));
+        let other = actors.get(name).unwrap_or_else(|| {
+            panic!("{}: {id}: `deviceOf` names no actor `{name}`", self.case_id)
+        });
+        let secret = other
+            .two_factor
+            .as_ref()
+            .and_then(|two_factor| TotpSecret::from_base32_any(&two_factor.secret))
+            .unwrap_or_else(|| panic!("{}: {id}: {name} has no base32 secret", self.case_id));
+        let step = u64::try_from(unix_seconds.div_euclid(TOTP_PERIOD)).expect("a step after 1970");
+        let code = Totp::new().code(&secret, step);
+        let mut jar = Jar::default();
+        let login = serde_json::json!({
+            "method": "POST",
+            "url": flow.login.endpoint,
+            "body": {"values": {"email": other.email, "password": other.password, "remember": false}},
+        });
+        let response = build(app, &login, &jar, None).await;
+        if redirect_of(&response).as_deref() != Some(challenge.url.as_str()) {
+            return Err(format!(
+                "{id}: deviceOf {name}: its password answered {} {}, not the challenge",
+                response.status(),
+                response.text()
+            ));
+        }
+        jar.take(&response);
+        let submit = serde_json::json!({
+            "method": "POST",
+            "url": challenge.endpoint,
+            "body": {"values": {"code": code, "recovery_code": "", "remember_device": true}},
+        });
+        let response = build(app, &submit, &jar, None).await;
+        if redirect_of(&response).as_deref() != Some(flow.home.as_str()) {
+            return Err(format!(
+                "{id}: deviceOf {name}: its code answered {}, not the sign-in",
+                response.status()
+            ));
+        }
+        let now = Timestamp::from_second(unix_seconds).expect("a case time");
+        response
+            .headers()
+            .get_all("set-cookie")
+            .iter()
+            .map(|line| String::from_utf8_lossy(line.as_bytes()).into_owned())
+            .find_map(|line| {
+                let cookie = SetCookie::parse(&line);
+                (cookie.name == device.cookie && !cookie.clears(now)).then(|| JarCookie {
+                    name: device.cookie.clone(),
+                    value: cookie.value.to_owned(),
+                    persistent: true,
+                })
+            })
+            .ok_or_else(|| format!("{id}: deviceOf {name}: its code issued no device cookie"))
+    }
+
+    /// D172: `name`'s own password with only its earned cookie skips its challenge, so the
+    /// token works for its owner and the actor binding is the only cause of a refusal.
+    async fn device_works(
+        &self,
+        app: &Application,
+        id: &str,
+        name: &str,
+        cookie: &JarCookie,
+    ) -> Option<String> {
+        let DeviceOf { flow, actors } = self.device_of?;
+        let other = &actors[name];
+        let jar = Jar {
+            cookies: vec![cookie.clone()],
+        };
+        let login = serde_json::json!({
+            "method": "POST",
+            "url": flow.login.endpoint,
+            "body": {"values": {"email": other.email, "password": other.password, "remember": false}},
+        });
+        let response = build(app, &login, &jar, None).await;
+        (redirect_of(&response).as_deref() != Some(flow.home.as_str())).then(|| {
+            format!(
+                "{id}: deviceOf {name}: the cookie does not skip its owner's challenge ({} {})",
+                response.status(),
+                response.text()
+            )
+        })
+    }
+
     /// D106: an unknown-account twin answers like its known twin, the unknown email aside;
     /// a pair visit carries exactly the preset's message.
     fn pair_problems(
@@ -3963,7 +4217,9 @@ impl Replay<'_> {
         previous: Option<&Value>,
     ) -> Vec<String> {
         let twin = step["sameAs"].as_str().unwrap_or_default();
-        let known = &answers[twin];
+        let Some(known) = answers.get(twin) else {
+            return vec![format!("{id}: its twin {twin} was not answered")];
+        };
         let submit = step.get("body").is_some();
         let mut problems = twin_problems(id, twin, submit, known, answer);
         if !submit {
@@ -4227,6 +4483,29 @@ impl Replay<'_> {
                 });
                 change(profile).await;
             }
+            // D172: the account changes after the step's `restart`, before its request.
+            if let Some(account) = declared.get("account") {
+                let change = self.change_account.unwrap_or_else(|| {
+                    panic!("{}: {id}: `account` goes in auth cases", self.case_id)
+                });
+                assert!(
+                    declared["restart"] == true,
+                    "{}: {id}: an `account` step restarts",
+                    self.case_id
+                );
+                let account = AccountChange::of(account);
+                if let AccountChange::Password(password) = &account {
+                    always.push(password.clone());
+                }
+                if let Err(error) = change(&account).await {
+                    problems.push(format!("{id}: changing the account: {error}"));
+                }
+                let now = self
+                    .clock
+                    .checked_add(laravel::time::SignedDuration::from_secs(last_at))
+                    .expect("a step time");
+                app.travel_to(now);
+            }
             let step = match placeholders
                 .step(declared)
                 .and_then(|step| placeholders.totp(step, case_now))
@@ -4327,11 +4606,37 @@ impl Replay<'_> {
                     ));
                 }
             }
+            // D172: another actor's remember-device cookie in place of the running actor's,
+            // earned and shown skipping its owner's challenge just before the step.
+            let device_of = match step["deviceOf"].as_str() {
+                Some(name) => {
+                    let earned = match self.earn_device(app, id, name, case_now).await {
+                        Ok(cookie) => self
+                            .device_works(app, id, name, &cookie)
+                            .await
+                            .map_or(Ok(cookie), Err),
+                        Err(problem) => Err(problem),
+                    };
+                    match earned {
+                        Ok(cookie) => {
+                            let mut with = jar.clone();
+                            with.cookies.retain(|kept| kept.name != cookie.name);
+                            with.cookies.push(cookie);
+                            Some(with)
+                        }
+                        Err(problem) => {
+                            problems.push(problem);
+                            continue;
+                        }
+                    }
+                }
+                None => None,
+            };
             let cookies = match (earlier, other) {
                 (_, Some(other)) => &other_jars[other],
                 (Some(earlier), None) => earlier,
                 (None, None) if anonymous => &no_cookies,
-                (None, None) => &jar,
+                (None, None) => device_of.as_ref().unwrap_or(&jar),
             };
             // D134: every altered form of the URL must get the expected answer.
             let mut sent: Vec<Value> = match step["tamper"].as_str() {
@@ -4438,6 +4743,14 @@ impl Replay<'_> {
                     // A clear with a placeholder value (`deleted; Max-Age=0`) never replaces
                     // the copy.
                     if cookie.name == device && !cookie.clears(now) {
+                        // D172: an answer to another actor's token issues nothing to this
+                        // actor's jar.
+                        if step.get("deviceOf").is_some() {
+                            problems.push(format!(
+                                "{id}: the answer to another actor's remember-device token sets {device}"
+                            ));
+                            continue;
+                        }
                         kept_device = Some(cookie.value.to_owned());
                     }
                 }
@@ -5344,6 +5657,8 @@ pub async fn run_resource_case(backend: &impl ResourceCaseBackend, dir: impl AsR
                 .then(|| case.input["table"]["url"].as_str())
                 .flatten(),
             remember_device: None,
+            device_of: None,
+            change_account: None,
             sign_in_as: Some(&sign_in_as),
             change_access: Some(&change_access),
             mail: None,
@@ -6494,7 +6809,56 @@ mod tests {
             &pair_steps(
                 json!({"id": "u", "sameAs": "k", "method": "POST", "url": "/_xk/auth/login", "body": {"values": {"email": "n@example.net", "password": "x"}}}),
             ),
+            None,
         );
+    }
+
+    #[test]
+    fn a_device_pair_repeats_its_twin_d172() {
+        let login = "/_xk/auth/login".to_owned();
+        let same = json!({"id": "u", "sameAs": "k", "method": "POST", "url": "/_xk/auth/login", "body": {"values": {"email": "m@example.com", "password": "x"}}});
+        check_pairs("c", &pair_steps(same), Some(&login));
+    }
+
+    #[test]
+    #[should_panic(expected = "u: the twin does not name another account at /values/email")]
+    fn a_device_pair_needs_remember_device_d172() {
+        let same = json!({"id": "u", "sameAs": "k", "method": "POST", "url": "/_xk/auth/login", "body": {"values": {"email": "m@example.com", "password": "x"}}});
+        check_pairs("c", &pair_steps(same), None);
+    }
+
+    #[test]
+    #[should_panic(expected = "u: a `deviceOf` step with `sameAs`")]
+    fn a_device_pair_presents_its_own_cookie_d172() {
+        let login = "/_xk/auth/login".to_owned();
+        let same = json!({"id": "u", "sameAs": "k", "deviceOf": "other", "method": "POST", "url": "/_xk/auth/login", "body": {"values": {"email": "m@example.com", "password": "x"}}});
+        check_pairs("c", &pair_steps(same), Some(&login));
+    }
+
+    #[test]
+    #[should_panic(expected = "v: `deviceOf` goes on a login submit")]
+    fn device_of_goes_on_a_login_submit_d172() {
+        let login = "/_xk/auth/login".to_owned();
+        let visit = json!({"id": "v", "deviceOf": "other", "method": "GET", "url": "/dashboard"});
+        check_pairs("c", &[visit], Some(&login));
+    }
+
+    #[test]
+    fn an_account_change_is_read_d172() {
+        assert_eq!(
+            AccountChange::of(&json!({"change": "password", "password": "p"})),
+            AccountChange::Password("p".to_owned())
+        );
+        assert_eq!(
+            AccountChange::of(&json!({"change": "other-sessions"})),
+            AccountChange::OtherSessions
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "is no D172 change")]
+    fn an_unknown_account_change_panics_d172() {
+        let _ = AccountChange::of(&json!({"change": "other-sessions", "password": "p"}));
     }
 
     #[test]
@@ -6505,6 +6869,7 @@ mod tests {
             &pair_steps(
                 json!({"id": "u", "sameAs": "k", "method": "POST", "url": "/_xk/auth/login", "body": {"values": {"email": "n@example.net", "password": "y"}}}),
             ),
+            None,
         );
     }
 
@@ -6516,6 +6881,7 @@ mod tests {
             &pair_steps(
                 json!({"id": "u", "sameAs": "k", "method": "POST", "url": "/_xk/auth/login", "body": {"values": {"email": "m@example.com", "password": "x"}}}),
             ),
+            None,
         );
     }
 
@@ -6526,7 +6892,7 @@ mod tests {
             json!({"id": "u", "sameAs": "k", "method": "POST", "url": "/_xk/auth/login", "body": {"values": {"email": "n@example.net", "password": "x"}}}),
         );
         steps[0]["headers"] = json!({"X-Inertia": "true"});
-        check_pairs("c", &steps);
+        check_pairs("c", &steps, None);
     }
 
     #[test]
@@ -6537,6 +6903,7 @@ mod tests {
             &pair_steps(
                 json!({"id": "u", "sameAs": "k", "at": 5, "method": "POST", "url": "/_xk/auth/login", "body": {"values": {"email": "n@example.net", "password": "x"}}}),
             ),
+            None,
         );
     }
 
@@ -6549,6 +6916,7 @@ mod tests {
                 json!({"id": "u", "sameAs": "k", "url": "/login"}),
                 json!({"id": "k", "url": "/login"}),
             ],
+            None,
         );
     }
 
@@ -6561,7 +6929,7 @@ mod tests {
         steps.insert(1, json!({"id": "kv", "method": "GET", "url": "/login"}));
         steps.push(json!({"id": "x", "method": "GET", "url": "/dashboard"}));
         steps.push(json!({"id": "v", "sameAs": "kv", "method": "GET", "url": "/login"}));
-        check_pairs("c", &steps);
+        check_pairs("c", &steps, None);
     }
 
     #[test]

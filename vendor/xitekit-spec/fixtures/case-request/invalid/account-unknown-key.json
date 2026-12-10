@@ -1,0 +1,21 @@
+{
+  "steps": [
+    {
+      "account": {
+        "change": "other-sessions",
+        "reason": "x"
+      },
+      "body": {
+        "values": {
+          "email": "a@example.com",
+          "password": "x",
+          "remember": false
+        }
+      },
+      "id": "a",
+      "method": "POST",
+      "restart": true,
+      "url": "/_xk/auth/login"
+    }
+  ]
+}

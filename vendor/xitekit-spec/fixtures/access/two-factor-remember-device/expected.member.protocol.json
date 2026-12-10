@@ -2,6 +2,18 @@
   "steps": [
     {
       "body": {
+        "errors": {
+          "email": [
+            "These credentials do not match our records."
+          ]
+        }
+      },
+      "id": "login-wrong-no-device",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
         "redirect": "/two-factor-challenge"
       },
       "id": "login",
@@ -80,6 +92,18 @@
       "ignore": [
         "/errors/email/0"
       ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "email": [
+            "These credentials do not match our records."
+          ]
+        }
+      },
+      "id": "login-device-wrong-password-twin",
       "schema": "validation-error.schema.json",
       "status": 422
     },
@@ -254,6 +278,176 @@
     },
     {
       "id": "home-pending",
+      "location": "/login",
+      "status": 302
+    },
+    {
+      "body": {
+        "redirect": "/dashboard"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "code-remember-fresh",
+      "rememberDevice": "issued",
+      "schema": "auth.schema.json#/$defs/response",
+      "setCookies": "strict",
+      "status": 200
+    },
+    {
+      "bodyValues": {
+        "/clearHistory": true,
+        "/encryptHistory": true
+      },
+      "id": "home-fresh",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "redirect": "/dashboard"
+      },
+      "id": "login-device-fresh",
+      "schema": "auth.schema.json#/$defs/response",
+      "setCookies": "strict",
+      "status": 200
+    },
+    {
+      "bodyValues": {
+        "/clearHistory": true,
+        "/encryptHistory": true
+      },
+      "id": "home-device-fresh",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "redirect": "/dashboard"
+      },
+      "id": "login-device-fresh-again",
+      "schema": "auth.schema.json#/$defs/response",
+      "setCookies": "strict",
+      "status": 200
+    },
+    {
+      "bodyValues": {
+        "/clearHistory": true,
+        "/encryptHistory": true
+      },
+      "id": "home-device-fresh-again",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "redirect": "/two-factor-challenge"
+      },
+      "id": "login-after-password-change",
+      "schema": "auth.schema.json#/$defs/response",
+      "setCookies": "strict",
+      "status": 200
+    },
+    {
+      "id": "home-after-password-change",
+      "location": "/login",
+      "status": 302
+    },
+    {
+      "body": {
+        "redirect": "/dashboard"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "code-remember-after-change",
+      "rememberDevice": "issued",
+      "schema": "auth.schema.json#/$defs/response",
+      "setCookies": "strict",
+      "status": 200
+    },
+    {
+      "bodyValues": {
+        "/clearHistory": true,
+        "/encryptHistory": true
+      },
+      "id": "home-after-change-code",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "redirect": "/two-factor-challenge"
+      },
+      "id": "login-other-device",
+      "schema": "auth.schema.json#/$defs/response",
+      "setCookies": "strict",
+      "status": 200
+    },
+    {
+      "id": "home-after-other-device",
+      "location": "/login",
+      "status": 302
+    },
+    {
+      "body": {
+        "redirect": "/dashboard"
+      },
+      "id": "login-device-new-password",
+      "schema": "auth.schema.json#/$defs/response",
+      "setCookies": "strict",
+      "status": 200
+    },
+    {
+      "bodyValues": {
+        "/clearHistory": true,
+        "/encryptHistory": true
+      },
+      "id": "home-device-new-password",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "redirect": "/dashboard"
+      },
+      "id": "login-device-new-password-again",
+      "schema": "auth.schema.json#/$defs/response",
+      "setCookies": "strict",
+      "status": 200
+    },
+    {
+      "bodyValues": {
+        "/clearHistory": true,
+        "/encryptHistory": true
+      },
+      "id": "home-device-new-password-again",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "redirect": "/two-factor-challenge"
+      },
+      "id": "login-after-other-sessions",
+      "schema": "auth.schema.json#/$defs/response",
+      "setCookies": "strict",
+      "status": 200
+    },
+    {
+      "body": {
+        "errors": {
+          "email": [
+            "These credentials do not match our records."
+          ]
+        }
+      },
+      "id": "login-revoked-wrong-password",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "id": "home-after-other-sessions",
       "location": "/login",
       "status": 302
     }

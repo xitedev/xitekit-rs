@@ -7,7 +7,7 @@
   "contract": [
     "8.6"
   ],
-  "description": "The member has two-factor and the app offers remember-device (input auth.rememberDevice). A wrong code with remember_device sets nothing. A valid TOTP code with remember_device sets the __Host-xk_device cookie (Secure, HttpOnly, SameSite Lax or Strict, Path=/, no Domain, persistent for at most the declared day, an opaque value). After the browser session ends (restart), the correct password alone signs in (the token skips only the challenge); a wrong password is still refused. The runner keeps the issued cookie as a stolen copy would: a password reset, a recovery-code regeneration and the end of its one-day test lifetime each make the server refuse it, so the next login opens the challenge. A recovery code with remember_device sets no cookie, and neither does a code without it (D76 item 5).",
+  "description": "The member has two-factor and the app offers remember-device (input auth.rememberDevice). A wrong code with remember_device sets nothing. A valid TOTP code with remember_device sets the __Host-xk_device cookie (Secure, HttpOnly, SameSite Lax or Strict, Path=/, no Domain, persistent for at most the declared day, an opaque value). After the browser session ends (restart), the correct password alone signs in (the token skips only the challenge); a wrong password is still refused. The runner keeps the issued cookie as a stolen copy would: a password reset, a recovery-code regeneration and the end of its one-day test lifetime each make the server refuse it, so the next login opens the challenge. A recovery code with remember_device sets no cookie, and neither does a code without it (D76 item 5). D172: a wrong password answers the same with a valid token, and with a revoked one, as it did before any token was issued (sameAs device pairs, compared whole); a password change and \"log out other sessions\", made through the test adapter between browser sessions, each make the server refuse a token that skipped the challenge twice from new browser sessions just before; another actor's token (deviceOf other, earned by the runner and shown skipping its owner's challenge just before) with the member's correct password opens the challenge while the member's own token is still valid.",
   "id": "access/two-factor-remember-device",
   "kind": "scenario",
   "leaks": [
@@ -17,11 +17,13 @@
       ],
       "reason": "D76 item 2: the challenge and the answers before sign-in show nothing about the account",
       "steps": [
+        "login-wrong-no-device",
         "login",
         "code-wrong-remember",
         "code-remember",
         "login-device",
         "login-device-wrong-password",
+        "login-device-wrong-password-twin",
         "home-after-wrong-password",
         "reset-password",
         "login-after-reset",
@@ -33,16 +35,39 @@
         "login-after-codes",
         "code-remember-last",
         "login-expired",
-        "home-pending"
+        "home-pending",
+        "code-remember-fresh",
+        "login-device-fresh",
+        "login-device-fresh-again",
+        "login-after-password-change",
+        "home-after-password-change",
+        "code-remember-after-change",
+        "login-other-device",
+        "home-after-other-device",
+        "login-device-new-password",
+        "login-device-new-password-again",
+        "login-after-other-sessions",
+        "login-revoked-wrong-password",
+        "home-after-other-sessions"
       ],
       "values": [
         "Member User",
         "member@example.com"
+      ]
+    },
+    {
+      "actors": [
+        "member"
+      ],
+      "reason": "D172: the other actor's account never shows in the member's answers",
+      "values": [
+        "Other User",
+        "other@example.com"
       ]
     }
   ],
   "session": "guest",
   "since": "1.0.0",
   "subject": "auth",
-  "title": "Remember-device skips only the challenge, after a TOTP code only, until the password changes"
+  "title": "Remember-device skips only the challenge, after a TOTP code only, for its own actor, until the password or the sessions change"
 }

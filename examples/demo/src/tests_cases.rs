@@ -6,9 +6,11 @@ use laravel::testing::{MakesHttpRequests, TestResponse};
 use serde_json::{Value, json};
 use xitekit_laravel_rust::phone::Purpose;
 use xitekit_laravel_rust::testing::cases::{
-    AuthCase, CaseActor, CaseBackend, MailPurpose, SentMail, run_auth_case,
+    AccountChange, AuthCase, CaseActor, CaseBackend, MailPurpose, SentMail, run_auth_case,
 };
-use xitekit_laravel_rust::two_factor::{NewEnrollment, Totp, TotpSecret, TwoFactorStore};
+use xitekit_laravel_rust::two_factor::{
+    DeviceRevocation, NewEnrollment, Totp, TotpSecret, TwoFactorStore,
+};
 
 use crate::mail::{AccountLink, LinkPurpose, MailFault};
 use crate::tests::support;
@@ -178,6 +180,34 @@ impl CaseBackend for Demo {
         .await;
         passed.assert_ok();
         vec![login, passed]
+    }
+
+    /// D172: a password change stores the hash and runs `pages::password_changed`, as the
+    /// profile password form does. The demo has no "log out other sessions" page, so that
+    /// change is the revocation such a page must make.
+    async fn change_account(
+        &self,
+        actor: &CaseActor,
+        change: &AccountChange,
+    ) -> laravel::Result<()> {
+        let users = laravel::container::resolve::<DemoUsers>().await?;
+        let user = laravel::auth::UserProvider::find(&*users, &id(actor))
+            .await?
+            .expect("the provisioned user");
+        match change {
+            AccountChange::Password(password) => {
+                let hash = laravel::hash::make(password).await?;
+                laravel::auth::UserProvider::update_password(&*users, &user, &hash).await?;
+                crate::pages::password_changed(&user).await
+            }
+            AccountChange::OtherSessions => {
+                let flows = laravel::container::resolve::<Flows>().await?;
+                flows
+                    .revoke_devices(&user, DeviceRevocation::OtherSessionsEnded)
+                    .await
+            }
+            other => panic!("the demo makes no {other:?}"),
+        }
     }
 
     /// The provisioned users as rows of `users` (D107 effects).
@@ -373,6 +403,14 @@ impl CaseBackend for LongDeviceLifetime {
         Demo.sign_in(app, actor).await
     }
 
+    async fn change_account(
+        &self,
+        actor: &CaseActor,
+        change: &AccountChange,
+    ) -> laravel::Result<()> {
+        Demo.change_account(actor, change).await
+    }
+
     fn origin(&self) -> Option<&str> {
         Demo.origin()
     }
@@ -380,6 +418,108 @@ impl CaseBackend for LongDeviceLifetime {
     fn validate(&self, schema: &str, body: &Value) -> Result<(), String> {
         Demo.validate(schema, body)
     }
+}
+
+/// [`Demo`] whose account changes forget to revoke remembered devices (D172 control): the
+/// password still changes, so only the kept token can skip the challenge.
+struct KeepsDevices(AccountChange);
+
+impl CaseBackend for KeepsDevices {
+    fn application(&self, case: &AuthCase) -> Application {
+        Demo.application(case)
+    }
+
+    async fn provision(&self, actor: &CaseActor) -> laravel::Result<()> {
+        Demo.provision(actor).await
+    }
+
+    async fn sign_in(&self, app: &Application, actor: &CaseActor) -> Vec<TestResponse> {
+        Demo.sign_in(app, actor).await
+    }
+
+    async fn change_account(
+        &self,
+        actor: &CaseActor,
+        change: &AccountChange,
+    ) -> laravel::Result<()> {
+        if std::mem::discriminant(change) != std::mem::discriminant(&self.0) {
+            return Demo.change_account(actor, change).await;
+        }
+        if let AccountChange::Password(password) = change {
+            let users = laravel::container::resolve::<DemoUsers>().await?;
+            let user = laravel::auth::UserProvider::find(&*users, &id(actor))
+                .await?
+                .expect("the provisioned user");
+            let hash = laravel::hash::make(password).await?;
+            laravel::auth::UserProvider::update_password(&*users, &user, &hash).await?;
+        }
+        Ok(())
+    }
+
+    fn origin(&self) -> Option<&str> {
+        Demo.origin()
+    }
+
+    fn validate(&self, schema: &str, body: &Value) -> Result<(), String> {
+        Demo.validate(schema, body)
+    }
+}
+
+#[laravel::test]
+#[should_panic(expected = "login-after-password-change: redirect \"/dashboard\"")]
+async fn a_password_change_that_keeps_the_device_fails_d172() {
+    run_auth_case(
+        &KeepsDevices(AccountChange::Password(String::new())),
+        case("two-factor-remember-device"),
+    )
+    .await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "login-after-other-sessions: redirect \"/dashboard\"")]
+async fn ending_other_sessions_that_keeps_the_device_fails_d172() {
+    run_auth_case(
+        &KeepsDevices(AccountChange::OtherSessions),
+        case("two-factor-remember-device"),
+    )
+    .await;
+}
+
+/// `two-factor-remember-device` with `edit` applied to its request steps.
+fn d172_case(edit: impl Fn(&mut Value)) -> tempfile::TempDir {
+    let copy = tempfile::TempDir::new().expect("a case directory");
+    let source = case("two-factor-remember-device");
+    for entry in std::fs::read_dir(&source).unwrap() {
+        let path = entry.unwrap().path();
+        std::fs::copy(&path, copy.path().join(path.file_name().unwrap())).unwrap();
+    }
+    let file = "request.json";
+    let mut doc = support::read_json(&source.join(file));
+    edit(&mut doc);
+    std::fs::write(copy.path().join(file), doc.to_string()).unwrap();
+    copy
+}
+
+/// D172: `deviceOf` must name another account; the member's own name is refused at load.
+#[laravel::test]
+#[should_panic(expected = "`deviceOf` names the running actor")]
+async fn device_of_the_running_actor_is_refused_d172() {
+    let copy = d172_case(|request| {
+        step_mut(request, "login-other-device")["deviceOf"] = Value::from("member");
+    });
+    run_auth_case(&Demo, copy.path()).await;
+}
+
+/// D172: a device pair whose twin was sent with a token (here after a restart, with `at`) is
+/// refused at load, so the pair always compares an answer without a token.
+#[laravel::test]
+#[should_panic(expected = "login-device-wrong-password: a pair step with `at`")]
+async fn a_device_pair_after_a_restart_is_refused_d172() {
+    let copy = d172_case(|request| {
+        step_mut(request, "login-device-wrong-password-twin")["sameAs"] =
+            Value::from("login-device-wrong-password");
+    });
+    run_auth_case(&Demo, copy.path()).await;
 }
 
 #[laravel::test]
