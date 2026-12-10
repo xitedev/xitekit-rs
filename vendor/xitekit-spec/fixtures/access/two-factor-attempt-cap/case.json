@@ -7,7 +7,7 @@
   "contract": [
     "8.6"
   ],
-  "description": "input.json auth.maxAttempts is 5. Five wrong codes are each answered 422 under code; the fifth discards the challenge, so the valid code that follows is refused like an expired challenge, the challenge page redirects to /login and /dashboard stays signed out. A new login opens a fresh challenge whose valid code signs in (5 failures are below the per-actor throttle of 10) (D76 item 2).",
+  "description": "input.json auth.maxAttempts is 5. Five wrong codes are each answered 422 under code; the fifth discards the challenge, so the valid code that follows is refused like an expired challenge, the challenge page redirects to /login and /dashboard stays signed out. A new login opens a fresh challenge whose valid code signs in (5 failures are below the per-actor throttle of 10) (D76 item 2). D173: after the cap, a code that would be valid is sent with the cookies from before the first wrong code (jarFrom), a replayed client-side session: the server's count holds and refuses it like an exhausted challenge.",
   "id": "access/two-factor-attempt-cap",
   "kind": "scenario",
   "leaks": [

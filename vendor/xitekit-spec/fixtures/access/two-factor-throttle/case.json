@@ -7,7 +7,7 @@
   "contract": [
     "8.6"
   ],
-  "description": "input.json auth.throttle allows 10 failed codes per actor within 900 seconds. Three logins open three challenges, each below its own cap of 5, with 4 + 4 + 2 wrong codes. A valid code is then refused: 429 to a JSON client (Retry-After not pinned: it SHOULD lengthen on repeated lockouts), and a login while locked still opens a challenge, so the lock never confirms a password. An Inertia submit gets 303 back to the challenge page without Retry-After, and the next visit carries the message under email. After the window, a new login and a valid code sign in (D76 item 2, D26, D27).",
+  "description": "input.json auth.throttle allows 10 failed codes per actor within 900 seconds. Three logins open three challenges, each below its own cap of 5, with 4 + 4 + 2 wrong codes. A valid code is then refused: 429 to a JSON client (its Retry-After value not pinned: it SHOULD lengthen on repeated lockouts), and a login while locked still opens a challenge, so the lock never confirms a password. An Inertia submit gets 303 back to the challenge page without Retry-After, and the next visit carries the message under email. After the window, a new login and a valid code sign in (D76 item 2, D26, D27). D173: each JSON 429 pins Retry-After as whole seconds (headersLike).",
   "id": "access/two-factor-throttle",
   "kind": "scenario",
   "leaks": [

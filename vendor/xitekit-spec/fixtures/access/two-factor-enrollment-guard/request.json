@@ -94,6 +94,183 @@
       "id": "home-still-confined",
       "method": "GET",
       "url": "/dashboard"
+    },
+    {
+      "body": {
+        "values": {
+          "code": "000000"
+        }
+      },
+      "factor": {
+        "type": "wrong"
+      },
+      "id": "confirm-a-wrong-2",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/confirm"
+    },
+    {
+      "body": {
+        "values": {
+          "code": "000000"
+        }
+      },
+      "factor": {
+        "type": "wrong"
+      },
+      "id": "confirm-a-wrong-3",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/confirm"
+    },
+    {
+      "body": {
+        "values": {
+          "code": "000000"
+        }
+      },
+      "factor": {
+        "type": "wrong"
+      },
+      "id": "confirm-a-wrong-4",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/confirm"
+    },
+    {
+      "body": {
+        "values": {
+          "current_password": "Synthetic-Pass-4821"
+        }
+      },
+      "id": "enable-b",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/enable"
+    },
+    {
+      "body": {
+        "values": {
+          "code": "TOTP"
+        }
+      },
+      "factor": {
+        "offset": 0,
+        "type": "totp",
+        "uri": "uriA"
+      },
+      "id": "confirm-b-with-a-1",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/confirm"
+    },
+    {
+      "body": {
+        "values": {
+          "code": "TOTP"
+        }
+      },
+      "factor": {
+        "offset": 0,
+        "type": "totp",
+        "uri": "uriA"
+      },
+      "id": "confirm-b-with-a-2",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/confirm"
+    },
+    {
+      "body": {
+        "values": {
+          "code": "TOTP"
+        }
+      },
+      "factor": {
+        "offset": 0,
+        "type": "totp",
+        "uri": "uriA"
+      },
+      "id": "confirm-b-with-a-3",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/confirm"
+    },
+    {
+      "body": {
+        "values": {
+          "code": "TOTP"
+        }
+      },
+      "factor": {
+        "offset": 0,
+        "type": "totp",
+        "uri": "uriA"
+      },
+      "id": "confirm-b-with-a-4",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/confirm"
+    },
+    {
+      "body": {
+        "values": {
+          "code": "TOTP"
+        }
+      },
+      "factor": {
+        "offset": 0,
+        "type": "totp",
+        "uri": "uriA"
+      },
+      "id": "confirm-b-with-a-5",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/confirm"
+    },
+    {
+      "body": {
+        "values": {
+          "code": "TOTP"
+        }
+      },
+      "factor": {
+        "offset": 0,
+        "type": "totp",
+        "uri": "uriB"
+      },
+      "id": "confirm-b-capped",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/confirm"
+    },
+    {
+      "body": {
+        "values": {
+          "current_password": "Synthetic-Pass-4821"
+        }
+      },
+      "id": "enable-c",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/enable"
+    },
+    {
+      "body": {
+        "values": {
+          "code": "TOTP"
+        }
+      },
+      "factor": {
+        "offset": -1,
+        "type": "totp",
+        "uri": "uriC"
+      },
+      "id": "confirm-c",
+      "method": "POST",
+      "url": "/_xk/profile/two-factor/confirm"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-enrolled",
+      "method": "GET",
+      "url": "/dashboard"
     }
-  ]
+  ],
+  "vars": {
+    "uriA": "otpauth://totp/Example%20App:none?secret=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&issuer=Example%20App",
+    "uriB": "otpauth://totp/Example%20App:none?secret=BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB&issuer=Example%20App",
+    "uriC": "otpauth://totp/Example%20App:none?secret=CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC&issuer=Example%20App"
+  }
 }

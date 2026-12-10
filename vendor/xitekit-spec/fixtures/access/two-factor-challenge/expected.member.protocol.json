@@ -23,6 +23,14 @@
       "status": 200
     },
     {
+      "document": true,
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "challenge-document",
+      "status": 200
+    },
+    {
       "body": {
         "errors": {
           "code": [

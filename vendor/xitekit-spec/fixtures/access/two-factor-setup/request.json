@@ -395,7 +395,7 @@
         }
       },
       "factor": {
-        "offset": 0,
+        "offset": 1,
         "type": "totp",
         "uri": "uriD"
       },
@@ -437,7 +437,7 @@
         }
       },
       "factor": {
-        "offset": 0,
+        "offset": 1,
         "type": "totp",
         "uri": "uriD"
       },

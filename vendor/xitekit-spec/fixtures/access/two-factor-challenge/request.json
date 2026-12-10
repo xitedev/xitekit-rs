@@ -30,6 +30,14 @@
       "url": "/two-factor-challenge"
     },
     {
+      "headers": {
+        "Accept": "text/html"
+      },
+      "id": "challenge-document",
+      "method": "GET",
+      "url": "/two-factor-challenge"
+    },
+    {
       "at": 0,
       "body": {
         "values": {

@@ -340,6 +340,9 @@
       "headers": {
         "Cache-Control": "no-store"
       },
+      "headersLike": {
+        "Retry-After": "^[1-9][0-9]*$"
+      },
       "id": "confirm-c-throttled",
       "status": 429
     },
