@@ -65,9 +65,10 @@ Walk the whole diff from `origin/main` through this list.
     `authorize_notifications_channel`, the actor's key compared exactly; `trim_strings()` so
     channel names are refused as sent, D137).
 13. Two-factor stores keep the secret encrypted and recovery codes hashed, and every sign-in
-    goes through `TwoFactor::sign_in`; remembered devices expire and are revoked on the server
-    (`forget_devices` on a password change or reset), never only by clearing the cookie
-    (D138).
+    goes through `TwoFactor::sign_in`; remembered devices expire, are bound to their actor and
+    are revoked on the server (`revoke_devices` on a password change or reset and on "log out
+    other sessions"), never only by clearing the cookie; a wrong password answers the same
+    with or without a token (D138, D172).
 14. Secrets are compared in constant time.
 15. A server-side session driver, `SESSION_ENCRYPT`, and strict cookies (D135): HTTPS
     `APP_URL` or `SESSION_SECURE_COOKIE=true` (never `false`), no `SESSION_DOMAIN`, `Path=/`,

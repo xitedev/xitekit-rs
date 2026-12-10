@@ -26,5 +26,32 @@
       ],
       "secret": "KRUGS4ZANFZSAYJAON4W45DIMV2GSYZA"
     }
+  },
+  "other": {
+    "abilities": [],
+    "attributes": {},
+    "email": "other@example.com",
+    "id": 4,
+    "locale": "en",
+    "name": "Other User",
+    "password": "Synthetic-Pass-5173",
+    "roles": [
+      "member"
+    ],
+    "twoFactor": {
+      "recoveryCodes": [
+        "h3j7k-l2m6n",
+        "t8y4u-i1o5p",
+        "s6d2f-g9h3j",
+        "v4b8n-m2q6w",
+        "e7r3t-y5u1i",
+        "o9p4a-s2d7f",
+        "g5h1j-k8l3z",
+        "x6c2v-b9n4m",
+        "q3w7e-r1t5y",
+        "u8i2o-p6a4s"
+      ],
+      "secret": "MFRGGZDFMZTWQ2LKNNWG23TPOBYXE43U"
+    }
   }
 }

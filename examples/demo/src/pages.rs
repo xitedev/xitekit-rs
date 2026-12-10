@@ -1480,14 +1480,18 @@ pub async fn update_password(
     Valid(form): Valid<UpdatePassword>,
 ) -> laravel::Result<Redirect> {
     auth.update_password(&form.password).await?;
-    // D76 item 5: a password change also revokes remembered devices, and lifts a lockout
-    // someone with the old password may have caused.
     if let Some(user) = auth.user().await? {
-        let flows = laravel::container::resolve::<crate::two_factor::Flows>().await?;
-        flows
-            .revoke_devices(&user, DeviceRevocation::PasswordChanged)
-            .await?;
+        password_changed(&user).await?;
     }
     Ok(Redirect::to("/profile/password")
         .with(TOAST, toast(ToastType::Success, "Password updated.")))
+}
+
+/// D76 item 5: a password change also revokes remembered devices, and lifts a lockout
+/// someone with the old password may have caused. The conformance cases call it too (D172).
+pub async fn password_changed(user: &User) -> laravel::Result<()> {
+    let flows = laravel::container::resolve::<crate::two_factor::Flows>().await?;
+    flows
+        .revoke_devices(user, DeviceRevocation::PasswordChanged)
+        .await
 }

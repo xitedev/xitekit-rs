@@ -1,6 +1,18 @@
 {
   "steps": [
     {
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-0000",
+          "remember": false
+        }
+      },
+      "id": "login-wrong-no-device",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
       "at": 0,
       "body": {
         "values": {
@@ -88,6 +100,19 @@
       "id": "login-device-wrong-password",
       "method": "POST",
       "restart": true,
+      "url": "/_xk/auth/login"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-0000",
+          "remember": false
+        }
+      },
+      "id": "login-device-wrong-password-twin",
+      "method": "POST",
+      "sameAs": "login-wrong-no-device",
       "url": "/_xk/auth/login"
     },
     {
@@ -297,6 +322,231 @@
         "X-Inertia": "true"
       },
       "id": "home-pending",
+      "method": "GET",
+      "url": "/dashboard"
+    },
+    {
+      "at": 86700,
+      "body": {
+        "values": {
+          "code": "149295",
+          "recovery_code": "",
+          "remember_device": true
+        }
+      },
+      "factor": {
+        "offset": 0,
+        "type": "totp"
+      },
+      "id": "code-remember-fresh",
+      "method": "POST",
+      "url": "/_xk/auth/two-factor"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-fresh",
+      "method": "GET",
+      "url": "/dashboard"
+    },
+    {
+      "at": 86760,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-7390",
+          "remember": false
+        }
+      },
+      "id": "login-device-fresh",
+      "method": "POST",
+      "restart": true,
+      "url": "/_xk/auth/login"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-device-fresh",
+      "method": "GET",
+      "url": "/dashboard"
+    },
+    {
+      "at": 86770,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-7390",
+          "remember": false
+        }
+      },
+      "id": "login-device-fresh-again",
+      "method": "POST",
+      "restart": true,
+      "url": "/_xk/auth/login"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-device-fresh-again",
+      "method": "GET",
+      "url": "/dashboard"
+    },
+    {
+      "account": {
+        "change": "password",
+        "password": "Synthetic-Pass-2468"
+      },
+      "at": 86790,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-2468",
+          "remember": false
+        }
+      },
+      "id": "login-after-password-change",
+      "method": "POST",
+      "restart": true,
+      "url": "/_xk/auth/login"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-after-password-change",
+      "method": "GET",
+      "url": "/dashboard"
+    },
+    {
+      "at": 86820,
+      "body": {
+        "values": {
+          "code": "860456",
+          "recovery_code": "",
+          "remember_device": true
+        }
+      },
+      "factor": {
+        "offset": 0,
+        "type": "totp"
+      },
+      "id": "code-remember-after-change",
+      "method": "POST",
+      "url": "/_xk/auth/two-factor"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-after-change-code",
+      "method": "GET",
+      "url": "/dashboard"
+    },
+    {
+      "at": 86850,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-2468",
+          "remember": false
+        }
+      },
+      "deviceOf": "other",
+      "id": "login-other-device",
+      "method": "POST",
+      "restart": true,
+      "url": "/_xk/auth/login"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-after-other-device",
+      "method": "GET",
+      "url": "/dashboard"
+    },
+    {
+      "at": 86880,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-2468",
+          "remember": false
+        }
+      },
+      "id": "login-device-new-password",
+      "method": "POST",
+      "restart": true,
+      "url": "/_xk/auth/login"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-device-new-password",
+      "method": "GET",
+      "url": "/dashboard"
+    },
+    {
+      "at": 86885,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-2468",
+          "remember": false
+        }
+      },
+      "id": "login-device-new-password-again",
+      "method": "POST",
+      "restart": true,
+      "url": "/_xk/auth/login"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-device-new-password-again",
+      "method": "GET",
+      "url": "/dashboard"
+    },
+    {
+      "account": {
+        "change": "other-sessions"
+      },
+      "at": 86910,
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-2468",
+          "remember": false
+        }
+      },
+      "id": "login-after-other-sessions",
+      "method": "POST",
+      "restart": true,
+      "url": "/_xk/auth/login"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-0000",
+          "remember": false
+        }
+      },
+      "id": "login-revoked-wrong-password",
+      "method": "POST",
+      "sameAs": "login-wrong-no-device",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-after-other-sessions",
       "method": "GET",
       "url": "/dashboard"
     }
