@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+## [1.13.0] - 2026-12-10
+
+### Spec 1.12.0 (XIT-375)
+
+- Repin xitekit-spec 1.12.0 (`8923f30`, D182, date, datetime and number columns in a detail
+  fields block); `SPEC_VERSION` is `1.12.0`. Every required case of the 1.12 fixtures passes
+  (README, Conformance).
+- The demo's detail fields blocks build a date, datetime or number item as the table cell of its
+  column: `format` set and the canonical value in `v` (a number through `Decimal`, so a whole
+  number is a JSON number and a fraction its decimal string); masked items stay `Cell::masked`,
+  empty ones `Cell::null()`. The plain-text control now covers these formats too.
+- **Behaviour to adopt.** Applications: build date, datetime and number detail items with the
+  same cell builder as the table column, `format` included.
+
 ## [1.12.0] - 2026-12-10
 
 ### Spec 1.11.0 (XIT-373)

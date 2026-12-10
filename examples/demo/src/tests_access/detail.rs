@@ -261,10 +261,10 @@ async fn declared_blocks(
         .select()
         .await?;
     let row = rows.first().ok_or_else(xitekit_laravel_rust::not_found)?;
+    // The case seeds keep every detail column as text, so a non-text column fails loudly.
     let stored = |name: &str| -> Value {
         row.try_get::<Option<String>>(name)
-            .ok()
-            .flatten()
+            .expect("a text column")
             .map_or(Value::Null, Value::String)
     };
     let column_of = |name: &str| -> Value {
@@ -313,7 +313,7 @@ async fn declared_blocks(
                             xitekit_core::Cell::masked(mask.apply(&value).unwrap_or_default())
                         }
                         _ if value.is_null() => xitekit_core::Cell::null(),
-                        // D181: a money or phone item is the table cell of its format.
+                        // D181, D182: a formatted item is the table cell of its format.
                         _ => {
                             let text = value.as_str().unwrap_or_default();
                             match column["format"].as_str() {
@@ -332,6 +332,15 @@ async fn declared_blocks(
                                     )
                                 }
                                 Some("phone") => super::table::phone_cell(text),
+                                // D182: a date, an instant or a number as its canonical `v`.
+                                Some("date") => xitekit_core::Cell::new(text.to_owned())
+                                    .format(xitekit_core::TextFormat::Date),
+                                Some("datetime") => xitekit_core::Cell::new(text.to_owned())
+                                    .format(xitekit_core::TextFormat::Datetime),
+                                Some("number") => xitekit_core::Cell::new(
+                                    text.parse::<xitekit_core::Decimal>().expect("a number"),
+                                )
+                                .format(xitekit_core::TextFormat::Number),
                                 _ => xitekit_core::Cell::new(text.to_owned()),
                             }
                         }
@@ -804,9 +813,9 @@ async fn unfiltered_detail_blocks_fail_the_case_d165() {
     run_resource_case(&Adapter::BlocksUnfiltered, case("detail-blocks")).await;
 }
 
-/// D181: money and phone items sent as plain text fail the case.
+/// D181, D182: money, phone, date, datetime and number items sent as plain text fail the case.
 #[laravel::test]
 #[should_panic(expected = "admin: page: body")]
-async fn plain_money_and_phone_items_fail_the_case_d181() {
+async fn plain_formatted_items_fail_the_case_d181_d182() {
     run_resource_case(&Adapter::DetailCellsPlain, case("detail-blocks")).await;
 }

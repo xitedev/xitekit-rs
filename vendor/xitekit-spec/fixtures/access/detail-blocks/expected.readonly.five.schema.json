@@ -30,6 +30,36 @@
       "type": "fields"
     },
     {
+      "id": "timeline",
+      "items": [
+        {
+          "label": "Updated",
+          "name": "updated",
+          "value": {
+            "format": "datetime",
+            "v": "2026-12-01T09:00:00Z"
+          }
+        },
+        {
+          "label": "Due",
+          "name": "due",
+          "value": {
+            "v": null
+          }
+        },
+        {
+          "label": "Weight",
+          "name": "weight",
+          "value": {
+            "format": "number",
+            "v": 12
+          }
+        }
+      ],
+      "title": "Timeline",
+      "type": "fields"
+    },
+    {
       "component": "ItemCard",
       "id": "card",
       "props": {

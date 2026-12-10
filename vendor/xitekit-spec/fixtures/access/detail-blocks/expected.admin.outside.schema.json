@@ -68,6 +68,37 @@
       "type": "fields"
     },
     {
+      "id": "timeline",
+      "items": [
+        {
+          "label": "Updated",
+          "name": "updated",
+          "value": {
+            "format": "datetime",
+            "v": "2026-12-01T09:00:00Z"
+          }
+        },
+        {
+          "label": "Due",
+          "name": "due",
+          "value": {
+            "format": "date",
+            "v": "2026-12-20"
+          }
+        },
+        {
+          "label": "Weight",
+          "name": "weight",
+          "value": {
+            "format": "number",
+            "v": "3.5"
+          }
+        }
+      ],
+      "title": "Timeline",
+      "type": "fields"
+    },
+    {
       "id": "audit",
       "items": [
         {
