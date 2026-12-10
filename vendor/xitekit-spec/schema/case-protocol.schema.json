@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/1.6.0/schema/case-protocol.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/1.7.0/schema/case-protocol.schema.json",
   "title": "CaseProtocol",
   "description": "`expected.<actor>.protocol.json`: expected response of every request step for one actor, and the side effects after the last step. Bodies compare as canonical JSON, except values at the `ignore` JSON pointers (server-generated tokens, run ids, and the text of an error `{message}` that a step pins as a shape, D52), which only need to exist. A step without `body` and `bodyFile` expects no body: for 204, 302 and 303 the body is empty; for 400, 403 and 404 the body is empty or exactly `{message}` (common.schema.json#/$defs/errorBody), whose text is not compared; a 429 (a rate-limited plain-JSON call, docs/decisions.md D26, D50) always has that body, so a 429 step without a body expects exactly `{message}`. A 200 step with `schema: \"page.schema.json\"` and neither `body` nor `bodyFile` checks the body against that schema only, plus the pointers in `has` (a page whose content the backend chooses, such as the pages of a sign-in case). In a `subject: \"auth\"` case a step whose `schema` is `auth.schema.json#/$defs/response` compares only `/redirect` (the optional `message` is the server's) except on a step of an enumeration pair (a step with `sameAs` and the step it names, D106), or a sign-up or reset-request step of a case with `effects.mail` (D158), which compare the whole body, and a runner accepts 302 or 303 for a `GET` step that expects 302 (D91); a `POST` redirect is always 303. Besides the case `leaks`, a runner of an `auth` case treats the actor's `password`, `resetToken`, TOTP `secret`, `recoveryCodes` and every submitted `code` or `recovery_code` of a `totp` or `recovery` factor as leak values (D91). A step compares the response headers it lists in `headers` (names case-insensitively, values exactly; `null` means the header must be absent) and `Location` through `location`; other headers are not compared (D47). Runners apply the case `leaks` to the actual responses of every step, error bodies included.",
   "type": "object",
@@ -215,6 +215,12 @@
             "pattern": "^(/[^/]+)+$"
           }
         },
+        "pageTitle": {
+          "description": "D177: the page's own title on a schema-only `200` page step. Each of `props.xk.head.title`, the title of the last entry of `props.xk.page.breadcrumbs`, of `props.schema.breadcrumbs` (table and detail payloads), of `props.schema.page.breadcrumbs` (forms) and `props.schema.title` that is non-empty after the cleaning of D125 item 2 must equal this value, itself a cleaned title; a page with none of them conforms, since its document title is then the dictionary title. The application name is not compared.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
         "file": {
           "description": "D130: the body is the synthetic file of `kind` (`docs/fixtures.md`, D126), byte for byte, as the test adapter stored it from the seed. Only on a `200` step without `body`, `bodyFile` or `schema`.",
           "type": "object",
@@ -339,6 +345,30 @@
           "if": {
             "required": [
               "bodyValues"
+            ]
+          },
+          "then": {
+            "required": [
+              "status",
+              "schema"
+            ],
+            "properties": {
+              "status": {
+                "const": 200
+              },
+              "schema": {
+                "const": "page.schema.json"
+              },
+              "body": false,
+              "bodyFile": false
+            }
+          }
+        },
+        {
+          "description": "`pageTitle` only on a schema-only 200 page step.",
+          "if": {
+            "required": [
+              "pageTitle"
             ]
           },
           "then": {

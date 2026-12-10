@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-10
+
+### Spec 1.7.0 (XIT-365)
+
+- Repin xitekit-spec 1.7.0 (`dd542c5`, D177, the two-factor challenge page's title and
+  `X-Robots-Tag` on redirects from sign-in pages); `SPEC_VERSION` is `1.7.0`. Every required
+  case of the 1.7 fixtures passes (README, Conformance).
+- The runner reads the expected key `pageTitle`: each source of the page's own title
+  (`props.xk.head.title`, the last title of `props.xk.page.breadcrumbs`, of
+  `props.schema.breadcrumbs` and of `props.schema.page.breadcrumbs`, `props.schema.title`)
+  that is non-empty after `head_text` must equal it; a page without one conforms. A control
+  (`a_challenge_page_titled_after_the_account_fails_d177`) titles the challenge page after the
+  account and fails the case.
+- **Behaviour to adopt.** Give the two-factor challenge page no title of its own, or the preset
+  title, and keep its application name, template and description the same as on the other
+  sign-in pages;
+  send `X-Robots-Tag` on every answer of a sign-in page, redirects included (`DocumentHead`
+  does). The demo needed no change.
+
 ## [1.7.0] - 2026-12-10
 
 ### Spec 1.6.0 (XIT-363)

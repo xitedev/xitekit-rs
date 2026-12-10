@@ -7,7 +7,7 @@
   "contract": [
     "8.6"
   ],
-  "description": "input.json auth.lifetimeSeconds is 300. A valid code 301 seconds after the login is refused like an expired challenge (422 under code to a JSON client), the challenge page then redirects to /login, and /dashboard stays signed out. After a new login, an Inertia submit of a valid code 301 seconds later is answered 303 to /login. A third challenge accepts a valid code 299 seconds after its login (D76 item 2).",
+  "description": "input.json auth.lifetimeSeconds is 300. A valid code 301 seconds after the login is refused like an expired challenge (422 under code to a JSON client), the challenge page then redirects to /login (also on a full page load, with X-Robots-Tag, D177), and /dashboard stays signed out. After a new login, an Inertia submit of a valid code 301 seconds later is answered 303 to /login. A third challenge accepts a valid code 299 seconds after its login (D76 item 2).",
   "id": "access/two-factor-expiry",
   "kind": "scenario",
   "leaks": [
@@ -20,6 +20,7 @@
         "login",
         "code-late",
         "challenge-page-late",
+        "challenge-document-late",
         "home-after-expiry",
         "login-again",
         "inertia-late",

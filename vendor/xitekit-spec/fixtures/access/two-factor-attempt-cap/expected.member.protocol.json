@@ -139,6 +139,9 @@
       "headers": {
         "Cache-Control": "no-store"
       },
+      "headersLike": {
+        "X-Robots-Tag": "^noindex,\\s*nofollow(,\\s*(noarchive|nosnippet|noimageindex))*$"
+      },
       "id": "challenge-page-after-cap",
       "location": "/login",
       "status": 302

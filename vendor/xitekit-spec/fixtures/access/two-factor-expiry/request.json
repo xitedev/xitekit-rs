@@ -39,6 +39,14 @@
     },
     {
       "headers": {
+        "Accept": "text/html"
+      },
+      "id": "challenge-document-late",
+      "method": "GET",
+      "url": "/two-factor-challenge"
+    },
+    {
+      "headers": {
         "X-Inertia": "true"
       },
       "id": "home-after-expiry",
