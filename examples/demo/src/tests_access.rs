@@ -291,6 +291,9 @@ enum Adapter {
     ChildSharedHandle,
     /// A sibling child form accepts the handle of another child form (D166 item 3).
     SiblingTakesHandle,
+    /// The child's options, resolve, validate, generate and upload calls check the handle's
+    /// seal but not the parent again (D179).
+    ChildCallSkipsParent,
 
     /// Media are served without checking the ability.
     MediaNoSee,

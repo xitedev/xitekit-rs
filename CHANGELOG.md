@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-10
+
+### Spec 1.9.0 (XIT-369)
+
+- Repin xitekit-spec 1.9.0 (`f08fdad`, D179, every refusal cause on every child call);
+  `SPEC_VERSION` is `1.9.0`. Every required case of the 1.9 fixtures passes (README,
+  Conformance); the demo passes the grown `access/child-handle` unchanged.
+- Control: a child call (options, resolve, validate, generate, upload) that checks the handle's
+  seal but not the parent again fails the case.
+- **Behaviour to adopt.** Applications: resolve every child call through
+  `resolve_parent_call` with the same parent re-check as the load, and load the edited child by
+  `key` through the scope.
+
 ## [1.9.0] - 2026-12-10
 
 ### Spec 1.8.0 (XIT-367)

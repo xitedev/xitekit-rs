@@ -504,6 +504,9 @@ async fn child_check(
     let reach = |parent: &xitekit_laravel_rust::ParentContext| {
         let parent = parent.clone();
         async move {
+            if call && adapter == Adapter::ChildCallSkipsParent {
+                return Ok(true);
+            }
             let spec = case.form.as_ref().expect("a form case");
             let may_save = spec
                 .save
@@ -1502,6 +1505,13 @@ async fn one_handle_for_both_refs_fails_the_case_d166() {
 #[should_panic(expected = "sibling-handle: status 200, expected 404")]
 async fn a_sibling_taking_the_handle_fails_the_case_d166() {
     run_resource_case(&Adapter::SiblingTakesHandle, case("child-handle")).await;
+}
+
+/// D179: every child call re-checks the parent, as the load does.
+#[laravel::test]
+#[should_panic(expected = "child-options-demoted: status 200, expected 404")]
+async fn a_child_call_that_skips_the_parent_fails_the_case_d179() {
+    run_resource_case(&Adapter::ChildCallSkipsParent, case("child-handle")).await;
 }
 
 #[laravel::test]
