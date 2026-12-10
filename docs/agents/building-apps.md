@@ -165,7 +165,8 @@ You get, without setup: `Secret<T>` never serializes; secret-looking names (`api
 `token`, `password`...) fail the render unless masked (`.not_secret()` is only for a
 flag-style name that is not a secret, such as `has_password`, per entry);
 form `values` and table cells are allowlists of what is sent; `encryptHistory` on every page;
-created secrets only through `SaveResponse::secret(CreatedSecret::new(..))`; masks through
+created secrets only through `SaveResponse::secret(CreatedSecret::new(..))`, each generated
+afresh whatever the body and never answered again (D160, D180); masks through
 `Mask` (never hand-written mask strings); the security headers of `SecurityHeaders`; generic
 error pages (`ErrorPages`). `signed_in` / `signed_out` clear history and per-login state:
 `signed_in` renews the per-login secret, which ends the previous session's locked-state

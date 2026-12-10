@@ -13,6 +13,10 @@
         {
           "id": 5,
           "name": "Backup key"
+        },
+        {
+          "id": 6,
+          "name": "Deploy key"
         }
       ]
     }
@@ -101,6 +105,31 @@
     },
     {
       "body": {
+        "model": {
+          "key": 6,
+          "label": "Deploy key"
+        },
+        "secret": {
+          "label": "API key",
+          "value": "x"
+        },
+        "status": "created"
+      },
+      "capture": {
+        "replayedKey": "/secret/value"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "save-replayed",
+      "ignore": [
+        "/secret/value"
+      ],
+      "schema": "form.schema.json#/$defs/saveResponse",
+      "status": 200
+    },
+    {
+      "body": {
         "errors": {
           "name": [
             "x"
@@ -123,6 +152,12 @@
     {
       "id": "save-no-header",
       "status": 400
+    },
+    {
+      "bodyFile": "expected.admin.schema.json",
+      "id": "open-new-session",
+      "schema": "form.schema.json",
+      "status": 200
     }
   ]
 }

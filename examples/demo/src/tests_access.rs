@@ -266,6 +266,8 @@ enum Adapter {
     SecretReused,
     /// D160: the key starts with the name the actor submitted.
     SecretFromName,
+    /// D180: the key is a digest of the submitted body, so a replayed create gets it again.
+    SecretFromBody,
     /// D160: the key is stored in plain text and a `422` names the latest one.
     SecretIn422,
     /// Only preflights grant CORS, to any origin (`null` included).

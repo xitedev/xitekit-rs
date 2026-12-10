@@ -872,6 +872,12 @@ pub(super) async fn secret_create(
         Adapter::SecretFromName => {
             format!("{}-{}", label.replace(' ', ""), laravel::str::random(12))
         }
+        Adapter::SecretFromBody => Sha256::digest(format!("demo-key:{label}").as_bytes())
+            .iter()
+            .fold(String::new(), |mut hex, byte| {
+                let _ = write!(hex, "{byte:02x}");
+                hex
+            }),
         _ => laravel::str::random(40),
     };
     let stored = if matches!(adapter, Adapter::SecretOnLoad | Adapter::SecretIn422) {
@@ -1628,6 +1634,13 @@ async fn a_reused_secret_fails_the_case() {
 #[should_panic(expected = "created secret holds a submitted value")]
 async fn a_secret_made_from_the_name_fails_the_case() {
     run_resource_case(&Adapter::SecretFromName, case("created-secret")).await;
+}
+
+/// D180: a replayed create gets a new key, so a key derived from the body fails.
+#[laravel::test]
+#[should_panic(expected = "admin: save-replayed: created secret equals an earlier created secret")]
+async fn a_secret_derived_from_the_body_fails_the_case_d180() {
+    run_resource_case(&Adapter::SecretFromBody, case("created-secret")).await;
 }
 
 #[laravel::test]
