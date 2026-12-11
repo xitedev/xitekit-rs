@@ -240,6 +240,14 @@ fn shown(case: &ResourceCase, actor: &CaseActor, adapter: Adapter, name: &str) -
     }
 }
 
+/// The declared blocks and header of a detail page (D165, D183).
+#[derive(Default)]
+struct Declared {
+    blocks: Vec<xitekit_core::DetailBlock>,
+    meta: Vec<xitekit_core::DetailItem>,
+    status: Option<xitekit_core::Badge>,
+}
+
 /// D165: the `fields`, `media` and `component` blocks of `detail.blocks`, from the values the
 /// actor may see: a fields block lists its visible columns (masked ones masked) and is absent
 /// when none is left; a media block lists the record's own files to an actor holding
@@ -250,10 +258,10 @@ async fn declared_blocks(
     actor: &CaseActor,
     adapter: Adapter,
     id: i64,
-) -> laravel::Result<Vec<xitekit_core::DetailBlock>> {
+) -> laravel::Result<Declared> {
     let declared = spec(case)["blocks"].as_array().cloned().unwrap_or_default();
     if declared.is_empty() {
-        return Ok(Vec::new());
+        return Ok(Declared::default());
     }
     let rows = laravel::db::table(case.resource.table.as_str())
         .filter(col(case.resource.key.as_str()).eq(id))
@@ -286,6 +294,48 @@ async fn declared_blocks(
             .unwrap_or(name)
             .to_owned()
     };
+    // D165, D183: a fields block item and a header meta item are built alike.
+    let item_of = |name: &str| -> Option<xitekit_core::DetailItem> {
+        let how = shown(case, actor, adapter, name)?;
+        let column = column_of(name);
+        let value = stored(column["source"].as_str().unwrap_or(name));
+        let cell = match how {
+            Shown::Masked(mask) if !value.is_null() => {
+                xitekit_core::Cell::masked(mask.apply(&value).unwrap_or_default())
+            }
+            _ if value.is_null() => xitekit_core::Cell::null(),
+            // D181, D182: a formatted item is the table cell of its format.
+            _ => {
+                let text = value.as_str().unwrap_or_default();
+                match column["format"].as_str() {
+                    _ if adapter == Adapter::DetailCellsPlain => {
+                        xitekit_core::Cell::new(text.to_owned())
+                    }
+                    Some("money") => {
+                        let currency =
+                            stored(column["currency"].as_str().expect("currency column"));
+                        let currency = currency.as_str().expect("a currency");
+                        xitekit_core::Cell::money(
+                            xitekit_core::Money::parse(text, currency).expect("a money value"),
+                            super::table::money_text(text, currency),
+                        )
+                    }
+                    Some("phone") => super::table::phone_cell(text),
+                    // D182: a date, an instant or a number as its canonical `v`.
+                    Some("date") => xitekit_core::Cell::new(text.to_owned())
+                        .format(xitekit_core::TextFormat::Date),
+                    Some("datetime") => xitekit_core::Cell::new(text.to_owned())
+                        .format(xitekit_core::TextFormat::Datetime),
+                    Some("number") => xitekit_core::Cell::new(
+                        text.parse::<xitekit_core::Decimal>().expect("a number"),
+                    )
+                    .format(xitekit_core::TextFormat::Number),
+                    _ => xitekit_core::Cell::new(text.to_owned()),
+                }
+            }
+        };
+        Some(xitekit_core::DetailItem::new(name, label(name), cell))
+    };
     let mut blocks = Vec::new();
     for block in &declared {
         if !sees(actor, adapter, block) {
@@ -303,49 +353,10 @@ async fn declared_blocks(
                     .flatten()
                     .filter_map(Value::as_str)
                 {
-                    let Some(how) = shown(case, actor, adapter, name) else {
+                    let Some(item) = item_of(name) else {
                         continue;
                     };
-                    let column = column_of(name);
-                    let value = stored(column["source"].as_str().unwrap_or(name));
-                    let cell = match how {
-                        Shown::Masked(mask) if !value.is_null() => {
-                            xitekit_core::Cell::masked(mask.apply(&value).unwrap_or_default())
-                        }
-                        _ if value.is_null() => xitekit_core::Cell::null(),
-                        // D181, D182: a formatted item is the table cell of its format.
-                        _ => {
-                            let text = value.as_str().unwrap_or_default();
-                            match column["format"].as_str() {
-                                _ if adapter == Adapter::DetailCellsPlain => {
-                                    xitekit_core::Cell::new(text.to_owned())
-                                }
-                                Some("money") => {
-                                    let currency = stored(
-                                        column["currency"].as_str().expect("currency column"),
-                                    );
-                                    let currency = currency.as_str().expect("a currency");
-                                    xitekit_core::Cell::money(
-                                        xitekit_core::Money::parse(text, currency)
-                                            .expect("a money value"),
-                                        super::table::money_text(text, currency),
-                                    )
-                                }
-                                Some("phone") => super::table::phone_cell(text),
-                                // D182: a date, an instant or a number as its canonical `v`.
-                                Some("date") => xitekit_core::Cell::new(text.to_owned())
-                                    .format(xitekit_core::TextFormat::Date),
-                                Some("datetime") => xitekit_core::Cell::new(text.to_owned())
-                                    .format(xitekit_core::TextFormat::Datetime),
-                                Some("number") => xitekit_core::Cell::new(
-                                    text.parse::<xitekit_core::Decimal>().expect("a number"),
-                                )
-                                .format(xitekit_core::TextFormat::Number),
-                                _ => xitekit_core::Cell::new(text.to_owned()),
-                            }
-                        }
-                    };
-                    built = built.item(xitekit_core::DetailItem::new(name, label(name), cell));
+                    built = built.item(item);
                     any = true;
                 }
                 if any {
@@ -407,7 +418,42 @@ async fn declared_blocks(
             other => panic!("the adapter does not build `{other:?}` detail blocks"),
         }
     }
-    Ok(blocks)
+    // D183: the header meta lists columns like a fields block; the status is one column's
+    // badge, behind its `see` and the column's.
+    let meta = spec(case)["meta"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .filter_map(item_of)
+        .collect();
+    let status = spec(case)["status"].as_object().and_then(|status| {
+        let name = status["column"].as_str().expect("status column");
+        let may = adapter == Adapter::HeaderUnfiltered
+            || (status
+                .get("see")
+                .and_then(Value::as_str)
+                .is_none_or(|see| can(actor, see))
+                && shown(case, actor, adapter, name).is_some());
+        // The status column has no `source` (the case DSL refuses one).
+        let text = stored(name);
+        let text = text.as_str().filter(|text| may && !text.is_empty())?;
+        let badge = xitekit_core::Badge::new(text);
+        Some(
+            match status
+                .get("colors")
+                .and_then(|colors| colors[text].as_str())
+            {
+                Some(color) => badge.color(color),
+                None => badge,
+            },
+        )
+    });
+    Ok(Declared {
+        blocks,
+        meta,
+        status,
+    })
 }
 
 /// `GET {detail.url}`: the record's detail page with the newest readable entries of each block
@@ -437,8 +483,15 @@ pub(super) async fn page(
         url(&input["endpoint"], record.id),
         record.id,
     );
-    for block in declared_blocks(case, actor, adapter, record.id).await? {
+    let declared = declared_blocks(case, actor, adapter, record.id).await?;
+    for block in declared.blocks {
         detail = detail.block(block);
+    }
+    for item in declared.meta {
+        detail = detail.meta(item);
+    }
+    if let Some(status) = declared.status {
+        detail = detail.status(status);
     }
     // `detail.activity` is optional (D144).
     let readable = readable(case, actor, adapter);
@@ -811,6 +864,13 @@ async fn detail_blocks_d165() {
 #[should_panic(expected = "manager: page: body")]
 async fn unfiltered_detail_blocks_fail_the_case_d165() {
     run_resource_case(&Adapter::BlocksUnfiltered, case("detail-blocks")).await;
+}
+
+/// D183: a header status sent without checking its `see` fails the case.
+#[laravel::test]
+#[should_panic(expected = "manager: page: body")]
+async fn unchecked_header_status_fails_the_case_d183() {
+    run_resource_case(&Adapter::HeaderUnfiltered, case("detail-blocks")).await;
 }
 
 /// D181, D182: money, phone, date, datetime and number items sent as plain text fail the case.

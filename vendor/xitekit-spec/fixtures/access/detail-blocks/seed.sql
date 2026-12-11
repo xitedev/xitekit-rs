@@ -22,7 +22,7 @@ INSERT INTO items (id, team_id, name, status, phone, cost_amount, cost_currency,
 INSERT INTO items (id, team_id, name, status, phone, cost_amount, cost_currency, internal_code, discount_note, due_on, weight, updated_at) VALUES (2, 10, 'Beta Gadget', 'published', '+12025550143', '99.00', 'USD', 'AC-002', NULL, '2027-01-31', '4', '2026-12-01T09:00:00Z');
 INSERT INTO items (id, team_id, name, status, phone, cost_amount, cost_currency, internal_code, discount_note, due_on, weight, updated_at) VALUES (3, 20, 'Gamma Tool', 'draft', '+12025550188', '5.25', 'USD', 'AC-003', NULL, '2026-12-20', '3.5', '2026-12-01T09:00:00Z');
 INSERT INTO items (id, team_id, name, status, phone, cost_amount, cost_currency, internal_code, discount_note, due_on, weight, updated_at) VALUES (4, 20, 'Delta Part', 'archived', '+12025550199', '0.99', 'USD', 'AC-004', NULL, NULL, NULL, '2026-12-01T09:00:00Z');
-INSERT INTO items (id, team_id, name, status, phone, cost_amount, cost_currency, internal_code, discount_note, due_on, weight, updated_at) VALUES (5, 10, 'Epsilon Kit', 'archived', NULL, '1200', 'JPY', 'AC-005', NULL, NULL, '12', '2026-12-01T09:00:00Z');
+INSERT INTO items (id, team_id, name, status, phone, cost_amount, cost_currency, internal_code, discount_note, due_on, weight, updated_at) VALUES (5, 10, 'Epsilon Kit', 'archived', NULL, '1200', 'JPY', 'AC-005', NULL, NULL, '12', '2026-11-20T08:30:00Z');
 INSERT INTO items (id, team_id, name, status, phone, cost_amount, cost_currency, internal_code, discount_note, due_on, weight, updated_at) VALUES (6, 30, 'Zeta Set', 'draft', '+12025550111', '40.00', 'EUR', 'AC-006', NULL, '2026-12-01', '0.1', '2026-12-01T09:00:00Z');
 CREATE TABLE item_media (
   id INTEGER PRIMARY KEY,

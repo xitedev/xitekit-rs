@@ -146,8 +146,34 @@
   "endpoint": "/_xk/items/1",
   "id": "admin.items.show",
   "kind": "detail",
+  "meta": [
+    {
+      "label": "Opened",
+      "name": "opened",
+      "value": {
+        "format": "datetime",
+        "v": "2026-12-01T09:00:00Z"
+      }
+    },
+    {
+      "label": "List price",
+      "name": "price",
+      "value": {
+        "format": "money",
+        "formatted": "$12.50",
+        "v": {
+          "amount": "12.50",
+          "currency": "USD"
+        }
+      }
+    }
+  ],
   "model": {
     "key": 1
+  },
+  "status": {
+    "color": "warning",
+    "text": "draft"
   },
   "title": "Alpha Widget"
 }

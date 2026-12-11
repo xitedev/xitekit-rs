@@ -140,8 +140,34 @@
   "endpoint": "/_xk/items/3",
   "id": "admin.items.show",
   "kind": "detail",
+  "meta": [
+    {
+      "label": "Opened",
+      "name": "opened",
+      "value": {
+        "format": "datetime",
+        "v": "2026-12-01T09:00:00Z"
+      }
+    },
+    {
+      "label": "List price",
+      "name": "price",
+      "value": {
+        "format": "money",
+        "formatted": "$5.25",
+        "v": {
+          "amount": "5.25",
+          "currency": "USD"
+        }
+      }
+    }
+  ],
   "model": {
     "key": 3
+  },
+  "status": {
+    "color": "warning",
+    "text": "draft"
   },
   "title": "Gamma Tool"
 }

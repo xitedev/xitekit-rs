@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+## [1.14.0] - 2026-12-11
+
+### Spec 1.13.0 (XIT-377)
+
+- Repin xitekit-spec 1.13.0 (`a5ec83d`, D183, the detail header `status` and `meta`);
+  `SPEC_VERSION` is `1.13.0`. Every required case of the 1.13 fixtures passes (README,
+  Conformance).
+- The demo builds header `meta` items with the same item builder as its fields blocks (hidden
+  columns left out, masked ones masked, formats as D181 and D182) and the `status` badge from the
+  reached record only behind its `see` and the column's. Control: a status that ignores its
+  `see` fails the case.
+- **Behaviour to adopt.** Applications: gate `Detail::status` with `status_can` (or
+  `status_visible_if`) and the column's visibility (the demo checks `see` itself), and build
+  `meta` items like the record's other items; `meta` is left out when no item is left.
+
 ## [1.13.0] - 2026-12-10
 
 ### Spec 1.12.0 (XIT-375)

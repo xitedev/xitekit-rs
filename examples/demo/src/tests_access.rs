@@ -308,6 +308,8 @@ enum Adapter {
     BlocksUnfiltered,
     /// Detail fields blocks send formatted columns as plain text (D181, D182).
     DetailCellsPlain,
+    /// The detail header status ignores its `see` (D183).
+    HeaderUnfiltered,
     /// Refreshing stats are cached privately below their refresh (D110 before D167).
     FiguresCachedPrivately,
     /// The signed media field goes out with signed URLs on its own `see`, without `media.see`.
