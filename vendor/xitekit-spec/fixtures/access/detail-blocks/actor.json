@@ -7,7 +7,8 @@
       "items.cost.view",
       "items.phone.unmask",
       "items.media.view",
-      "items.audit.view"
+      "items.audit.view",
+      "items.status.unmask"
     ],
     "attributes": {
       "team_id": 10
@@ -39,7 +40,8 @@
   },
   "readonly": {
     "abilities": [
-      "items.view"
+      "items.view",
+      "items.status.unmask"
     ],
     "attributes": {
       "team_id": 10

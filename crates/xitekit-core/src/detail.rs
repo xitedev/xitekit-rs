@@ -343,6 +343,9 @@ pub struct Detail {
     pub breadcrumbs: Option<Vec<Breadcrumb>>,
     /// The record's status under the title (D77); gate it with
     /// [`status_can`](Self::status_can) or [`status_visible_if`](Self::status_visible_if).
+    /// A badge has no masked form: over a sensitive column, also require the column's unmask
+    /// ability, so an actor who sees the column masked gets no status; without an unmask
+    /// ability the column is masked for everyone, so set no status (D185).
     pub status: Option<Badge>,
     status_gate: Gate,
     /// Key facts under the title (D77): at most six visible, without `span`; left out when the
@@ -422,13 +425,16 @@ impl Detail {
 
     /// The record's status as a badge under the title (D77).
     #[must_use]
+    /// Over a sensitive column, also gate with `status_can(unmask)`, or set no status when
+    /// the column has no unmask ability: a badge has no masked form (D185).
     pub fn status(mut self, status: Badge) -> Self {
         self.status = Some(status);
         self
     }
 
     /// Send the status only when the actor holds `permission` (resolved by
-    /// [`authorize`](Self::authorize)); otherwise it is absent.
+    /// [`authorize`](Self::authorize)); otherwise it is absent. Calls add up: every permission
+    /// is required, so `status_can(see).status_can(unmask)` serves a sensitive column (D185).
     #[must_use]
     pub fn status_can(mut self, permission: impl Into<String>) -> Self {
         self.status_gate.require(permission);
