@@ -106,6 +106,29 @@ impl IntoResponse for Answer {
     }
 }
 
+/// The refusal of a save that creates a secret (an API key, a signing secret) sent by a client
+/// that is not plain JSON (D74, D197): a bare `400` for an Inertia submit (`X-Inertia: true`,
+/// with or without `X-Xitekit: 1`) or a document request, `None` for a JSON client. Call it after
+/// the session and CSRF checks, before the ability check and before any key or row is made.
+///
+/// ```no_run
+/// use laravel::http::{IntoResponse, Request, Response};
+/// use xitekit_laravel_rust::secret_save_refusal;
+///
+/// async fn store(request: Request) -> laravel::Result<Response> {
+///     if let Some(refused) = secret_save_refusal(&request) {
+///         return Ok(refused);
+///     }
+///     // ... the save ability, validation, a fresh key stored as a hash, then save_answer
+/// #   unimplemented!()
+/// }
+/// ```
+#[must_use]
+pub fn secret_save_refusal(request: &Request) -> Option<Response> {
+    (crate::Client::of(request) != crate::Client::Json)
+        .then(|| crate::bare_refusal(StatusCode::BAD_REQUEST))
+}
+
 fn is_inertia(request: &Request) -> bool {
     crate::Client::of(request) == crate::Client::Inertia
 }
@@ -122,7 +145,8 @@ fn is_inertia(request: &Request) -> bool {
 ///
 /// A [`SaveResponse::secret`](xitekit_core::SaveResponse::secret) goes only to a JSON client
 /// (a modal or drawer form), in an answer that is exactly `Cache-Control: no-store` (D135); on
-/// an Inertia visit the answer is a server error, never a key the user cannot see.
+/// an Inertia visit the answer is a server error, never a key the user cannot see. By then the
+/// row exists: a save that creates a secret calls [`secret_save_refusal`] first (D197).
 ///
 /// ```no_run
 /// use laravel::http::Request;

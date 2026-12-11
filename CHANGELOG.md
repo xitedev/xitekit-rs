@@ -53,6 +53,13 @@
   challenge page visit's `props.xk.head` with the named login page visit's, `title` left out of
   both. The demo passes unchanged; a challenge page described after the account fails it
   (XIT-413).
+- Repin xitekit-spec at d81a45e (D197): an Inertia submit of a form that creates a secret is
+  `400` before the ability check and creates nothing. New `secret_save_refusal(&request)`
+  answers that bare `400` to any client but plain JSON; call it before the ability check (a
+  secret reaching `save_answer` on an Inertia visit is still a `500`, after the row exists). The
+  demo's API key form uses it first (it failed such clients with `500` after the ability check);
+  `Adapter::InertiaSavesSecret` (a save that redirects without showing the key) fails the case
+  (XIT-415).
 
 ## [1.4.0] - 2026-12-11
 

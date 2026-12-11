@@ -126,6 +126,7 @@ pub use activity::{
 };
 pub use answer::{
     Answer, CONFLICT_MESSAGE, command_answer, form_answer, save_answer, save_conflict, save_lock,
+    secret_save_refusal,
 };
 pub use button::{Button, button_request, detail_button_request};
 pub use cursor::{CLOCK_SKEW_SECONDS, CursorLifetime, DEFAULT_CURSOR_MINUTES, MAX_CURSOR_MINUTES};
