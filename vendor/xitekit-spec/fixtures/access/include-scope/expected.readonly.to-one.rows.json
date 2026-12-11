@@ -1,0 +1,62 @@
+{
+  "meta": {
+    "filters": {},
+    "ignored": [],
+    "lastPage": 1,
+    "page": 1,
+    "perPage": 25,
+    "search": {
+      "fields": {},
+      "strict": false,
+      "term": ""
+    },
+    "sort": "id",
+    "total": 4
+  },
+  "rows": [
+    {
+      "cells": {
+        "id": {
+          "v": 10
+        },
+        "name": {
+          "v": "Team Ten"
+        }
+      },
+      "key": 10
+    },
+    {
+      "cells": {
+        "id": {
+          "v": 20
+        },
+        "name": {
+          "v": "Team Twenty"
+        }
+      },
+      "key": 20
+    },
+    {
+      "cells": {
+        "id": {
+          "v": 30
+        },
+        "name": {
+          "v": "Team Thirty"
+        }
+      },
+      "key": 30
+    },
+    {
+      "cells": {
+        "id": {
+          "v": 40
+        },
+        "name": {
+          "v": "Team Forty"
+        }
+      },
+      "key": 40
+    }
+  ]
+}

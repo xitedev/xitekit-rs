@@ -325,6 +325,8 @@ enum Adapter {
     AsciiTrimsInclude,
     /// `included` holds related rows for every parent in scope, not only the page's (D193).
     IncludeEveryParent,
+    /// A to-one include read without the related resource's scope (D194).
+    ToOneUnscoped,
     /// Refreshing stats are cached privately below their refresh (D110 before D167).
     FiguresCachedPrivately,
     /// The signed media field goes out with signed URLs on its own `see`, without `media.see`.
@@ -3795,6 +3797,13 @@ async fn include_cap_before_scope_fails_the_case_d186() {
 #[should_panic(expected = "admin: document: leak")]
 async fn a_document_reading_include_fails_d190() {
     run_resource_case(&Adapter::DocumentReadsInclude, case("include-scope")).await;
+}
+
+/// D194: a backend that reads a to-one include without the related scope fails the case.
+#[laravel::test]
+#[should_panic(expected = "manager: to-one: body")]
+async fn an_unscoped_to_one_include_fails_d194() {
+    run_resource_case(&Adapter::ToOneUnscoped, case("include-scope")).await;
 }
 
 /// D193: a backend that includes related rows for parents on other pages fails the case.

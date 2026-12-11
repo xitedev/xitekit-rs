@@ -25,6 +25,12 @@
       "status": 200
     },
     {
+      "bodyFile": "expected.manager.to-one.rows.json",
+      "id": "to-one",
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
       "bodyFile": "expected.manager.eleventh.rows.json",
       "id": "eleventh",
       "schema": "table-data.schema.json",
@@ -204,7 +210,8 @@
             "filters": [],
             "id": "teams",
             "includes": [
-              "items"
+              "items",
+              "flagship"
             ],
             "kind": "table",
             "pagination": {
