@@ -135,10 +135,6 @@
         "Cache-Control": "no-store"
       },
       "id": "child-options",
-      "ignore": [
-        "/hasMore",
-        "/items"
-      ],
       "schema": "options.schema.json",
       "status": 200
     },
@@ -194,9 +190,6 @@
         "Cache-Control": "no-store"
       },
       "id": "child-generate",
-      "ignore": [
-        "/value"
-      ],
       "schema": "form.schema.json#/$defs/generateResponse",
       "status": 200
     },
@@ -581,10 +574,6 @@
         "Cache-Control": "no-store"
       },
       "id": "child-options-kept",
-      "ignore": [
-        "/hasMore",
-        "/items"
-      ],
       "schema": "options.schema.json",
       "status": 200
     },
@@ -619,9 +608,6 @@
         "Cache-Control": "no-store"
       },
       "id": "child-generate-kept",
-      "ignore": [
-        "/value"
-      ],
       "schema": "form.schema.json#/$defs/generateResponse",
       "status": 200
     },

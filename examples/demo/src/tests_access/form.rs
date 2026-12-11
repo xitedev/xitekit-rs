@@ -653,9 +653,10 @@ pub(super) async fn child_load(
 
 /// D166 item 1: `GET {child.endpoint}/options/{name}` and `POST {child.endpoint}/resolve`,
 /// `/validate`, `/generate/{name}`, `/upload/{name}`: the child form's ability (`403`), then a
-/// live `create` or `edit` handle (the bare `404`), then the call of a standalone form. A name
-/// the child does not declare for that call is `404`. The case does not model the child's
-/// options, rules or generator beyond their shapes.
+/// live `create` or `edit` handle (the bare `404`), then the child form's own call. A name the
+/// child does not declare for that call is `404`. The case's child declares no parent scoping
+/// (D73 item 6), so the handle changes nothing in the answers (D204): no region options, no
+/// rules, the slug of the sent name.
 pub(super) async fn child_call(
     adapter: Adapter,
     case: &ResourceCase,
@@ -665,17 +666,23 @@ pub(super) async fn child_call(
     name: &str,
 ) -> laravel::Result<Response> {
     let child = child_of(case, endpoint);
-    match child_check(adapter, case, &request, child, true, false).await? {
-        ParentCheck::Resolved(_) => {}
+    let opened_by = match child_check(adapter, case, &request, child, true, false).await? {
+        ParentCheck::Resolved(context) => context,
         ParentCheck::Absent => return Err(xitekit_laravel_rust::not_found()),
         ParentCheck::Refused => return Err(xitekit_laravel_rust::refuse_parent_load()),
-    }
+    };
     let access = actor(adapter, &request, case).await?;
     let actor = &*access;
     let declared = |key: &str| child[key].as_str() == Some(name);
     match call {
         "options" if declared("options") => {
-            Ok(Json(serde_json::json!({"items": [], "hasMore": false})).into_response())
+            let items = match (&opened_by.parent, adapter) {
+                (ParentOf::Record(key), Adapter::ChildOptionsFromParent) => {
+                    serde_json::json!([{"value": key, "label": "Parent item"}])
+                }
+                _ => serde_json::json!([]),
+            };
+            Ok(Json(serde_json::json!({"items": items, "hasMore": false})).into_response())
         }
         "resolve" => Ok(Json(serde_json::json!({"fields": [], "values": {}})).into_response()),
         "validate" => Ok(Json(serde_json::json!({"errors": {}})).into_response()),
@@ -1771,4 +1778,11 @@ async fn an_inertia_submit_that_saves_a_secret_fails_the_case_d197() {
 #[should_panic(expected = "admin: save-blank: leak:")]
 async fn a_secret_repeated_in_a_validation_error_fails_the_case() {
     run_resource_case(&Adapter::SecretIn422, case("created-secret")).await;
+}
+
+/// D204: a child options call that answers from the parent record fails the case.
+#[laravel::test]
+#[should_panic(expected = "admin: child-options: body")]
+async fn child_options_built_from_the_parent_fail_d204() {
+    run_resource_case(&Adapter::ChildOptionsFromParent, case("child-handle")).await;
 }

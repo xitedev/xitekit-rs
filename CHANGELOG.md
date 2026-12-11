@@ -91,6 +91,11 @@
   isolate the actor from the session (an `as` step runs in the other actor's own session), so
   the library test `the_edit_save_binds_the_edit_handle_to_its_actor_and_session` pins each
   alone on a `PUT` edit save (XIT-427).
+- Repin xitekit-spec at 3a84861 (D204): `access/child-handle`, whose child declares no parent
+  scoping (D73 item 6), pins the whole bodies of the child calls and requires the same body for
+  the same request with a later live handle. The demo
+  passes unchanged; control `ChildOptionsFromParent` (the options call lists the parent record)
+  fails the case (XIT-429).
 
 ## [1.4.0] - 2026-12-11
 

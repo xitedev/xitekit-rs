@@ -339,6 +339,8 @@ enum Adapter {
     ChildEditRefWithoutAbility,
     /// The child's `edit` handle resolved without the child's edit ability (D202).
     ChildEditWithoutAbility,
+    /// The child's options call answers with the parent record among the options (D204).
+    ChildOptionsFromParent,
     /// A percent detail item sent as a fraction of one, not in percent units (D198).
     PercentAsFraction,
     /// Refreshing stats are cached privately below their refresh (D110 before D167).
