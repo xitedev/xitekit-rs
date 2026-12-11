@@ -4,7 +4,7 @@
       "teams": [
         {
           "id": 10,
-          "name": "Team Ten"
+          "name": "Team Ten v2"
         },
         {
           "id": 31,
@@ -328,8 +328,7 @@
       },
       "id": "peer-open",
       "ignore": [
-        "/fields/1/create/parent",
-        "/fields/1/edit/parent"
+        "/fields/1/create/parent"
       ],
       "schema": "form.schema.json",
       "status": 200
@@ -448,6 +447,7 @@
     {
       "bodyFile": "expected.admin.schema.json",
       "capture": {
+        "editHandle2": "/fields/1/edit/parent",
         "handle2": "/fields/1/create/parent"
       },
       "id": "reopen",
@@ -465,6 +465,30 @@
       },
       "id": "child-load-again",
       "schema": "form.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.admin.edit.schema.json",
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-edit-load-again",
+      "schema": "form.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "model": {
+          "key": 10,
+          "label": "Team Ten v2"
+        },
+        "status": "updated"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-save-edit-put",
+      "schema": "form.schema.json#/$defs/saveResponse",
       "status": 200
     },
     {
@@ -545,6 +569,84 @@
       ],
       "schema": "upload.schema.json",
       "status": 201
+    },
+    {
+      "bodyFile": "expected.admin.edit2.schema.json",
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-edit-load-kept",
+      "schema": "form.schema.json",
+      "status": 200
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-edit-load-revoked",
+      "status": 404
+    },
+    {
+      "body": {
+        "errors": {
+          "name": [
+            "x"
+          ]
+        }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-save-edit-revoked",
+      "ignore": [
+        "/errors"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-options-edit-revoked",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-resolve-edit-revoked",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-validate-edit-revoked",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-generate-edit-revoked",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-upload-edit-revoked",
+      "status": 404
+    },
+    {
+      "bodyFile": "expected.admin.child.schema.json",
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-load-reader",
+      "schema": "form.schema.json",
+      "status": 200
     },
     {
       "headers": {

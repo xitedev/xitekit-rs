@@ -79,6 +79,11 @@
   `X-Xitekit`. The demo serves the route through `resolve_parent(…, has_key: true, …)`, so a
   `create` handle gets the save's `422`; a resolved `edit` handle answers `404` until the edit
   ability is decided. Control `ChildEditSaveAsCreate` (XIT-423).
+- Repin xitekit-spec at b559e61 (D202, a new rule): a child form's `edit` ref and handle need the
+  child's edit ability (`child.editAbility`). The demo sends the `edit` ref only with it, refuses
+  an `edit` handle in the parent check once the actor no longer holds it (`404` on loads and
+  calls, the save's `422`), and serves the edit save `PUT {endpoint}/{key}` with it (`200`
+  `updated`). Controls `ChildEditRefWithoutAbility` and `ChildEditWithoutAbility` (XIT-425).
 
 ## [1.4.0] - 2026-12-11
 

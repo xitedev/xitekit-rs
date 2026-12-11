@@ -17,11 +17,6 @@
         "mode": "modal",
         "parent": "pppppppppppppppppppppp"
       },
-      "edit": {
-        "form": "teams.create",
-        "mode": "modal",
-        "parent": "eeeeeeeeeeeeeeeeeeeeee"
-      },
       "label": "Team",
       "name": "team_id",
       "selected": [

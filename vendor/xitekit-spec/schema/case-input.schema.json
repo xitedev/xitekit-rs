@@ -870,8 +870,12 @@
               "$ref": "common.schema.json#/$defs/name"
             },
             "edit": {
-              "description": "D166: the field also has an `edit` ref to the same child form. A keyed parent load sends `edit {form, mode, parent}` beside `create` to the same actors, with its own handle; that handle loads the child with `key` (`200`), and is refused (the `404` of item 7, the `422` on a save) on a load without `key` and on the create save.",
+              "description": "D166: the field also has an `edit` ref to the same child form. A keyed parent load sends `edit {form, mode, parent}` beside `create` to the same actors who also hold `editAbility` (D202), with its own handle; that handle loads the child with `key` (`200`), and is refused (the `404` of item 7, the `422` on a save) on a load without `key` and on the create save.",
               "const": true
+            },
+            "editAbility": {
+              "description": "D202: the ability to edit a child record. The `edit` ref is sent only to actors who hold it (beside `ability`), and its handle is refused (the `404` of D73 item 7, the `422` on a save) once the actor no longer holds it. With it the edit save `PUT {endpoint}/{key}` with a live `edit` handle answers `200` (`saveResponse` `updated` with the key and the new label).",
+              "$ref": "#/$defs/ability"
             },
             "sibling": {
               "description": "D166: the endpoint of another child form of the same parent form, loaded with the same `ability`: without `X-Xitekit-Parent` it answers `200` (a standalone form), with any handle of this field a bare `404` with `no-store`.",
