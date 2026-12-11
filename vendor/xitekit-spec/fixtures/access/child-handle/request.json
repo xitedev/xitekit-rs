@@ -356,6 +356,50 @@
       "url": "/_xk/form/teams.create"
     },
     {
+      "body": {
+        "values": {
+          "name": "Team Ten v2"
+        }
+      },
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{handle}}"
+      },
+      "id": "child-save-create-put",
+      "method": "PUT",
+      "url": "/_xk/form/teams.create/10"
+    },
+    {
+      "body": {
+        "values": {
+          "name": "Team Ten v2"
+        }
+      },
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "forged-parent-handle-AAAAAAAAAAAA"
+      },
+      "id": "child-save-put-forged",
+      "method": "PUT",
+      "url": "/_xk/form/teams.create/10"
+    },
+    {
+      "body": {
+        "values": {
+          "name": "Team Ten v2"
+        }
+      },
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit-Parent": "{{handle}}"
+      },
+      "id": "child-save-put-no-xitekit",
+      "method": "PUT",
+      "url": "/_xk/form/teams.create/10"
+    },
+    {
       "headers": {
         "Accept": "application/json",
         "X-Xitekit": "1",

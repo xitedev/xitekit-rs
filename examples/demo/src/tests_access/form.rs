@@ -489,6 +489,7 @@ async fn child_check(
     request: &Request,
     child: &Value,
     call: bool,
+    put: bool,
 ) -> laravel::Result<ParentCheck> {
     let access = actor(adapter, request, case).await?;
     let actor = &*access;
@@ -548,10 +549,12 @@ async fn child_check(
     let check = if call {
         xitekit_laravel_rust::resolve_parent_call(request, &actor.name_in_case, form, reach).await?
     } else {
-        let has_key = request
-            .uri()
-            .query()
-            .is_some_and(xitekit_core::LoadRequest::sent_key);
+        // D201: the edit save `PUT {endpoint}/{key}` carries its key in the path.
+        let has_key = (put && adapter != Adapter::ChildEditSaveAsCreate)
+            || request
+                .uri()
+                .query()
+                .is_some_and(xitekit_core::LoadRequest::sent_key);
         xitekit_laravel_rust::resolve_parent(request, &actor.name_in_case, form, has_key, reach)
             .await?
     };
@@ -571,7 +574,7 @@ pub(super) async fn child_load(
 ) -> laravel::Result<Response> {
     let child = child_of(case, endpoint);
     let ParentCheck::Resolved(opened_by) =
-        child_check(adapter, case, request, child, false).await?
+        child_check(adapter, case, request, child, false, false).await?
     else {
         return Err(xitekit_laravel_rust::refuse_parent_load());
     };
@@ -653,7 +656,7 @@ pub(super) async fn child_call(
     name: &str,
 ) -> laravel::Result<Response> {
     let child = child_of(case, endpoint);
-    match child_check(adapter, case, &request, child, true).await? {
+    match child_check(adapter, case, &request, child, true, false).await? {
         ParentCheck::Resolved(_) => {}
         ParentCheck::Absent => return Err(xitekit_laravel_rust::not_found()),
         ParentCheck::Refused => return Err(xitekit_laravel_rust::refuse_parent_load()),
@@ -735,7 +738,7 @@ pub(super) async fn child_save(
 ) -> laravel::Result<Response> {
     let child = child_of(case, endpoint);
     let label = child["label"].as_str().expect("child label");
-    let opened_by = match child_check(adapter, case, &request, child, false).await? {
+    let opened_by = match child_check(adapter, case, &request, child, false, false).await? {
         ParentCheck::Resolved(context) => context,
         // The case's child form exists only under its parent.
         ParentCheck::Absent => return Err(xitekit_laravel_rust::not_found()),
@@ -768,6 +771,44 @@ pub(super) async fn child_save(
         SaveResponse::new(SaveStatus::Created).model(SavedModel::new(id, name)),
     )?;
     Ok(Json(answer).into_response())
+}
+
+/// `PUT {child.endpoint}/{key}`: the child's edit save (D201). A `create` handle, like any
+/// other unresolved one, gets the save's `422`. A resolved `edit` handle is not served yet:
+/// whether the edit needs a child update ability is open (D201 item 3), so it is the `404`.
+pub(super) async fn child_save_edit(
+    adapter: Adapter,
+    case: &ResourceCase,
+    request: Request,
+    endpoint: &str,
+    key: &str,
+) -> laravel::Result<Response> {
+    let child = child_of(case, endpoint);
+    match child_check(adapter, case, &request, child, false, true).await? {
+        ParentCheck::Resolved(_) if adapter == Adapter::ChildEditSaveAsCreate => {
+            // The control: a create handle taken as a save, the row renamed.
+            let label = child["label"].as_str().expect("child label");
+            let body: Value = request.json()?;
+            let name = body["values"][label]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned();
+            let id: i64 = key.parse().map_err(|_| xitekit_laravel_rust::not_found())?;
+            db::table(child["table"].as_str().expect("child table"))
+                .filter(col("id").eq(id))
+                .update(Values::new().set(label, name.clone()))
+                .await?;
+            let answer = xitekit_laravel_rust::child_saved(
+                SaveResponse::new(SaveStatus::Updated).model(SavedModel::new(id, name)),
+            )?;
+            Ok(Json(answer).into_response())
+        }
+        ParentCheck::Resolved(_) | ParentCheck::Absent => Err(xitekit_laravel_rust::not_found()),
+        ParentCheck::Refused => {
+            let form = child["form"].as_str().expect("child form");
+            Err(xitekit_laravel_rust::refuse_parent_save(form))
+        }
+    }
 }
 
 /// `GET {form.endpoint}` of a form that creates a secret (D160): a bare `403` without the
@@ -1658,6 +1699,13 @@ async fn a_secret_derived_from_the_body_fails_the_case_d180() {
 #[should_panic(expected = "admin: table: leak:")]
 async fn a_secret_on_the_list_of_created_rows_fails_the_case_d195() {
     run_resource_case(&Adapter::SecretOnList, case("created-secret")).await;
+}
+
+/// D201: a child edit save that takes a `create` handle (read as a save without a key) fails.
+#[laravel::test]
+#[should_panic(expected = "admin: child-save-create-put: status 200, expected 422")]
+async fn a_child_edit_save_taking_a_create_handle_fails_d201() {
+    run_resource_case(&Adapter::ChildEditSaveAsCreate, case("child-handle")).await;
 }
 
 /// D200: the detail page of a created row that shows its key fails the case.

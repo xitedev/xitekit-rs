@@ -74,6 +74,11 @@
   writer's latest created row and of the peer's row after the creates (readonly gets a `404` for
   the former); the demo serves it from the stored columns, and a page titled with the stored key
   fails the case at both steps (XIT-421).
+- Repin xitekit-spec at 70fd782 (D201): `access/child-handle` sends the child's edit save
+  (`PUT {endpoint}/{key}`) with the live `create` handle, a forged one and without
+  `X-Xitekit`. The demo serves the route through `resolve_parent(…, has_key: true, …)`, so a
+  `create` handle gets the save's `422`; a resolved `edit` handle answers `404` until the edit
+  ability is decided. Control `ChildEditSaveAsCreate` (XIT-423).
 
 ## [1.4.0] - 2026-12-11
 
