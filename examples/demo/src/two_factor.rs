@@ -248,7 +248,14 @@ pub async fn show_challenge(request: Request) -> laravel::Result<Response> {
 
 /// `POST /_xk/auth/two-factor`.
 pub async fn challenge(auth: Auth<User>, mut request: Request) -> laravel::Result<Response> {
-    current().await?.challenge(&mut request, &auth).await
+    #[cfg(test)]
+    if let Some(locked) = kept_failures::locked().await? {
+        return Ok(locked);
+    }
+    let response = current().await?.challenge(&mut request, &auth).await?;
+    #[cfg(test)]
+    kept_failures::count(response.status()).await?;
+    Ok(response)
 }
 
 /// `GET /profile/two-factor`.
@@ -263,5 +270,60 @@ pub async fn action(
     auth: Auth<User>,
     mut request: Request,
 ) -> laravel::Result<Response> {
-    current().await?.action(&mut request, &auth, &action).await
+    #[cfg(test)]
+    if action == "confirm"
+        && let Some(locked) = kept_failures::locked().await?
+    {
+        return Ok(locked);
+    }
+    let response = current()
+        .await?
+        .action(&mut request, &auth, &action)
+        .await?;
+    #[cfg(test)]
+    if action == "confirm" {
+        kept_failures::count(response.status()).await?;
+    }
+    Ok(response)
+}
+
+/// The control of D191: a backend whose failure count a successful check never clears. It
+/// counts every `422` of the challenge and of confirm (one actor per case run) and answers
+/// `429` once the limit is reached, whatever succeeded in between.
+#[cfg(test)]
+mod kept_failures {
+    use std::sync::atomic::{AtomicI64, Ordering};
+
+    use laravel::http::{IntoResponse, Response, StatusCode};
+
+    static FAILURES: AtomicI64 = AtomicI64::new(0);
+
+    async fn on() -> laravel::Result<bool> {
+        Ok(crate::DemoOptions::current()
+            .await?
+            .keeps_two_factor_failures)
+    }
+
+    pub async fn locked() -> laravel::Result<Option<Response>> {
+        if !on().await? || FAILURES.load(Ordering::SeqCst) < 10 {
+            return Ok(None);
+        }
+        let mut response = (
+            StatusCode::TOO_MANY_REQUESTS,
+            laravel::http::Json(serde_json::json!({"message": "Too Many Attempts."})),
+        )
+            .into_response();
+        response.headers_mut().insert(
+            "retry-after",
+            laravel::http::HeaderValue::from_static("900"),
+        );
+        Ok(Some(response))
+    }
+
+    pub async fn count(status: StatusCode) -> laravel::Result<()> {
+        if on().await? && status == StatusCode::UNPROCESSABLE_ENTITY {
+            FAILURES.fetch_add(1, Ordering::SeqCst);
+        }
+        Ok(())
+    }
 }

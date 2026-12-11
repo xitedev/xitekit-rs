@@ -1,0 +1,43 @@
+{
+  "$v": 1,
+  "actors": [
+    "member"
+  ],
+  "clock": "2026-12-06T12:00:00Z",
+  "contract": [
+    "8.6"
+  ],
+  "description": "D191 (the owner's answer to the open question of D76): a successful second-factor check clears the actor's failure count (D76 item 2 keeps one count for challenge and confirm codes). Nine wrong challenge codes over three challenges, then a valid code signs the member in; one wrong confirm code of setup A follows, and a valid code of A turns two-factor on: without the clear by the sign-in the member would have ten failures and be locked. Two-factor is turned off again; five wrong codes cap setup B and four more go to setup C, then a valid code of C turns two-factor on: without the clear by the first confirm the member would have ten failures since the sign-in and be locked.",
+  "id": "access/two-factor-shared-lock",
+  "kind": "scenario",
+  "leaks": [
+    {
+      "actors": [
+        "member"
+      ],
+      "reason": "D76 item 2: the challenge and the answers before sign-in show nothing about the account",
+      "steps": [
+        "login",
+        "wrong-first-1",
+        "wrong-first-2",
+        "wrong-first-3",
+        "wrong-first-4",
+        "login-second",
+        "wrong-second-1",
+        "wrong-second-2",
+        "wrong-second-3",
+        "wrong-second-4",
+        "login-third",
+        "wrong-third-1"
+      ],
+      "values": [
+        "Member User",
+        "member@example.com"
+      ]
+    }
+  ],
+  "session": "guest",
+  "since": "1.3.0",
+  "subject": "auth",
+  "title": "A successful second-factor check clears the actor's failure count, after a sign-in and after a confirm"
+}

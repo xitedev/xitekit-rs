@@ -51,6 +51,17 @@ fn demo_app_with(
     challenge_title: Option<&'static str>,
     password_before_limit: bool,
 ) -> Application {
+    demo_app_keeping(case, fault, challenge_title, password_before_limit, false)
+}
+
+/// [`demo_app_with`] with the control of D191.
+fn demo_app_keeping(
+    case: &AuthCase,
+    fault: Option<crate::mail::MailFault>,
+    challenge_title: Option<&'static str>,
+    password_before_limit: bool,
+    keeps_two_factor_failures: bool,
+) -> Application {
     let flow = &case.flow;
     let link_minutes = flow
         .register
@@ -127,6 +138,7 @@ fn demo_app_with(
         mail_fault: fault,
         challenge_title,
         password_before_limit,
+        keeps_two_factor_failures,
         phone_only: flow.is_phone(),
         otp_limits: flow.otp_limits(),
         ..crate::DemoOptions::default()
@@ -322,6 +334,52 @@ async fn two_factor_attempt_cap_d91() {
 #[laravel::test]
 async fn two_factor_throttle_d91() {
     run_auth_case(&Demo, case("two-factor-throttle")).await;
+}
+
+/// D191: a successful sign-in or confirm clears the actor's second-factor failure count.
+#[laravel::test]
+async fn two_factor_shared_lock_d191() {
+    run_auth_case(&Demo, case("two-factor-shared-lock")).await;
+}
+
+/// D191: a backend whose failure count survives a successful check fails the case.
+#[laravel::test]
+#[should_panic(expected = "confirm-a: status 429, expected 200")]
+async fn two_factor_failures_kept_after_success_fail_d191() {
+    run_auth_case(&KeepsFailures, case("two-factor-shared-lock")).await;
+}
+
+/// [`Demo`] whose second-factor failure count no success clears (D191 control).
+struct KeepsFailures;
+
+impl CaseBackend for KeepsFailures {
+    fn application(&self, case: &AuthCase) -> Application {
+        demo_app_keeping(case, None, None, false, true)
+    }
+
+    async fn provision(&self, actor: &CaseActor) -> laravel::Result<()> {
+        Demo.provision(actor).await
+    }
+
+    async fn sign_in(&self, app: &Application, actor: &CaseActor) -> Vec<TestResponse> {
+        Demo.sign_in(app, actor).await
+    }
+
+    async fn change_account(
+        &self,
+        actor: &CaseActor,
+        change: &AccountChange,
+    ) -> laravel::Result<()> {
+        Demo.change_account(actor, change).await
+    }
+
+    fn origin(&self) -> Option<&str> {
+        Demo.origin()
+    }
+
+    fn validate(&self, schema: &str, body: &Value) -> Result<(), String> {
+        Demo.validate(schema, body)
+    }
 }
 
 #[laravel::test]

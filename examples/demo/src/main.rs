@@ -86,6 +86,10 @@ pub struct DemoOptions {
     /// The login checks the password before the limit, for the control of D178.
     #[cfg(test)]
     pub password_before_limit: bool,
+    /// A second lock in front of the library's that counts every wrong second-factor code and
+    /// is never cleared by a success, for the control of D191.
+    #[cfg(test)]
+    pub keeps_two_factor_failures: bool,
 }
 
 impl Default for DemoOptions {
@@ -109,6 +113,8 @@ impl Default for DemoOptions {
             challenge_title: None,
             #[cfg(test)]
             password_before_limit: false,
+            #[cfg(test)]
+            keeps_two_factor_failures: false,
         }
     }
 }
@@ -136,6 +142,8 @@ impl DemoOptions {
             challenge_title: None,
             #[cfg(test)]
             password_before_limit: false,
+            #[cfg(test)]
+            keeps_two_factor_failures: false,
         }
     }
 

@@ -1,0 +1,522 @@
+{
+  "steps": [
+    {
+      "body": {
+        "redirect": "/two-factor-challenge"
+      },
+      "id": "login",
+      "schema": "auth.schema.json#/$defs/response",
+      "setCookies": "strict",
+      "status": 200
+    },
+    {
+      "body": {
+        "errors": {
+          "code": [
+            "The code is not valid."
+          ]
+        }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "wrong-first-1",
+      "ignore": [
+        "/errors/code/0"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "code": [
+            "The code is not valid."
+          ]
+        }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "wrong-first-2",
+      "ignore": [
+        "/errors/code/0"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "code": [
+            "The code is not valid."
+          ]
+        }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "wrong-first-3",
+      "ignore": [
+        "/errors/code/0"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "code": [
+            "The code is not valid."
+          ]
+        }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "wrong-first-4",
+      "ignore": [
+        "/errors/code/0"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "redirect": "/two-factor-challenge"
+      },
+      "id": "login-second",
+      "schema": "auth.schema.json#/$defs/response",
+      "setCookies": "strict",
+      "status": 200
+    },
+    {
+      "body": {
+        "errors": {
+          "code": [
+            "The code is not valid."
+          ]
+        }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "wrong-second-1",
+      "ignore": [
+        "/errors/code/0"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "code": [
+            "The code is not valid."
+          ]
+        }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "wrong-second-2",
+      "ignore": [
+        "/errors/code/0"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "code": [
+            "The code is not valid."
+          ]
+        }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "wrong-second-3",
+      "ignore": [
+        "/errors/code/0"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "code": [
+            "The code is not valid."
+          ]
+        }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "wrong-second-4",
+      "ignore": [
+        "/errors/code/0"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "redirect": "/two-factor-challenge"
+      },
+      "id": "login-third",
+      "schema": "auth.schema.json#/$defs/response",
+      "setCookies": "strict",
+      "status": 200
+    },
+    {
+      "body": {
+        "errors": {
+          "code": [
+            "The code is not valid."
+          ]
+        }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "wrong-third-1",
+      "ignore": [
+        "/errors/code/0"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "redirect": "/dashboard"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "sign-in",
+      "schema": "auth.schema.json#/$defs/response",
+      "setCookies": "strict",
+      "status": 200
+    },
+    {
+      "bodyValues": {
+        "/clearHistory": true,
+        "/encryptHistory": true
+      },
+      "id": "home-signed-in",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "status": "disabled"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "disable",
+      "schema": "auth.schema.json#/$defs/twoFactorResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "setup": {
+          "otpauthUri": "otpauth://totp/Example%20App:member%40example.com?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXA&issuer=Example%20App",
+          "secret": "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXA"
+        }
+      },
+      "capture": {
+        "uriA": "/setup/otpauthUri"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "enable-a",
+      "ignore": [
+        "/setup/otpauthUri",
+        "/setup/secret"
+      ],
+      "schema": "auth.schema.json#/$defs/twoFactorResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "errors": {
+          "code": [
+            "The code is not valid."
+          ]
+        }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "confirm-a-wrong",
+      "ignore": [
+        "/errors/code/0"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "recoveryCodes": [
+          "k7m2q-x9p4t",
+          "b3n8r-w5c2h",
+          "d4f6j-t8v3m",
+          "g2h5k-p9q7r",
+          "m8n3p-c4x6w",
+          "r5t7v-h2j8k",
+          "w9x4y-f3g6n",
+          "z2c8d-m5b7q"
+        ]
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "confirm-a",
+      "ignore": [
+        "/recoveryCodes"
+      ],
+      "schema": "auth.schema.json#/$defs/twoFactorResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "status": "disabled"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "disable-again",
+      "schema": "auth.schema.json#/$defs/twoFactorResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "setup": {
+          "otpauthUri": "otpauth://totp/Example%20App:member%40example.com?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXB&issuer=Example%20App",
+          "secret": "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXB"
+        }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "enable-b",
+      "ignore": [
+        "/setup/otpauthUri",
+        "/setup/secret"
+      ],
+      "schema": "auth.schema.json#/$defs/twoFactorResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "errors": {
+          "code": [
+            "The code is not valid."
+          ]
+        }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "confirm-b-wrong-1",
+      "ignore": [
+        "/errors/code/0"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "code": [
+            "The code is not valid."
+          ]
+        }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "confirm-b-wrong-2",
+      "ignore": [
+        "/errors/code/0"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "code": [
+            "The code is not valid."
+          ]
+        }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "confirm-b-wrong-3",
+      "ignore": [
+        "/errors/code/0"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "code": [
+            "The code is not valid."
+          ]
+        }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "confirm-b-wrong-4",
+      "ignore": [
+        "/errors/code/0"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "code": [
+            "The code is not valid."
+          ]
+        }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "confirm-b-wrong-5",
+      "ignore": [
+        "/errors/code/0"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "setup": {
+          "otpauthUri": "otpauth://totp/Example%20App:member%40example.com?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXC&issuer=Example%20App",
+          "secret": "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXC"
+        }
+      },
+      "capture": {
+        "uriC": "/setup/otpauthUri"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "enable-c",
+      "ignore": [
+        "/setup/otpauthUri",
+        "/setup/secret"
+      ],
+      "schema": "auth.schema.json#/$defs/twoFactorResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "errors": {
+          "code": [
+            "The code is not valid."
+          ]
+        }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "confirm-c-wrong-1",
+      "ignore": [
+        "/errors/code/0"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "code": [
+            "The code is not valid."
+          ]
+        }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "confirm-c-wrong-2",
+      "ignore": [
+        "/errors/code/0"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "code": [
+            "The code is not valid."
+          ]
+        }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "confirm-c-wrong-3",
+      "ignore": [
+        "/errors/code/0"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "code": [
+            "The code is not valid."
+          ]
+        }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "confirm-c-wrong-4",
+      "ignore": [
+        "/errors/code/0"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "recoveryCodes": [
+          "k7m2q-x9p4t",
+          "b3n8r-w5c2h",
+          "d4f6j-t8v3m",
+          "g2h5k-p9q7r",
+          "m8n3p-c4x6w",
+          "r5t7v-h2j8k",
+          "w9x4y-f3g6n",
+          "z2c8d-m5b7q"
+        ]
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "confirm-c",
+      "ignore": [
+        "/recoveryCodes"
+      ],
+      "schema": "auth.schema.json#/$defs/twoFactorResponse",
+      "status": 200
+    }
+  ]
+}
