@@ -83,6 +83,9 @@ pub struct DemoOptions {
     /// A title of its own on the two-factor challenge page, for the control of D177.
     #[cfg(test)]
     pub challenge_title: Option<&'static str>,
+    /// A description of its own on the two-factor challenge page, for the control of D196.
+    #[cfg(test)]
+    pub challenge_description: Option<&'static str>,
     /// The login checks the password before the limit, for the control of D178.
     #[cfg(test)]
     pub password_before_limit: bool,
@@ -112,6 +115,8 @@ impl Default for DemoOptions {
             #[cfg(test)]
             challenge_title: None,
             #[cfg(test)]
+            challenge_description: None,
+            #[cfg(test)]
             password_before_limit: false,
             #[cfg(test)]
             keeps_two_factor_failures: false,
@@ -140,6 +145,8 @@ impl DemoOptions {
             mail_fault: None,
             #[cfg(test)]
             challenge_title: None,
+            #[cfg(test)]
+            challenge_description: None,
             #[cfg(test)]
             password_before_limit: false,
             #[cfg(test)]

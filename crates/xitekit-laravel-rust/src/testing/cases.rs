@@ -65,6 +65,8 @@
 //! `Set-Cookie` lines, D174), a pair visit must carry exactly the preset's message
 //! (as the JSON pair of the same endpoint expects it), and a pair's auth response is compared
 //! with its `message`. The backend lifts its submit limits for such a case.
+//! A step with `headAs` (D196) is a challenge page visit whose `props.xk.head` must equal the
+//! named login page visit's once `title` is left out of both.
 //! A phone case (D111, `auth.identifier: "phone"`) names accounts by `values.phone.number`
 //! instead; a code submit names none, so it pairs like a visit, right after its twin's request.
 //! Its backend is configured with [`AuthFlow::otp_limits`] (the case's per-number limits, no
@@ -3621,6 +3623,46 @@ impl Answer {
     }
 }
 
+/// D196: a challenge page visit's `props.xk.head` without `title` equals the login page
+/// visit's it names (`headAs`): every other key equal. A head missing on either side fails,
+/// so two missing heads never pass.
+fn head_as_problems(
+    id: &str,
+    login: &str,
+    answer: &Answer,
+    theirs: Option<&Answer>,
+) -> Vec<String> {
+    let Some(theirs) = theirs else {
+        return vec![format!("{id}: headAs {login} was not answered")];
+    };
+    let head = |answer: &Answer| {
+        let mut head = answer
+            .body
+            .as_ref()
+            .ok()
+            .and_then(|body| body.pointer("/props/xk/head"))
+            .cloned()
+            .unwrap_or(Value::Null);
+        if let Some(fields) = head.as_object_mut() {
+            fields.remove("title");
+        }
+        head
+    };
+    let (mine, login_head) = (head(answer), head(theirs));
+    if !mine.is_object() || !login_head.is_object() {
+        return vec![format!(
+            "{id}: no props.xk.head to compare with {login}'s (D196)"
+        )];
+    }
+    if mine == login_head {
+        Vec::new()
+    } else {
+        vec![format!(
+            "{id}: head unlike {login}'s without its title (D196): {mine} against {login_head}"
+        )]
+    }
+}
+
 fn replace_text(text: &str, from: &str, to: &str) -> String {
     if text == from {
         to.to_owned()
@@ -5164,6 +5206,9 @@ impl Replay<'_> {
             } else if step.get("sameAs").is_some() {
                 problems.extend(self.pair_problems(id, step, &answer, &answers, previous));
             }
+            if let Some(login) = step["headAs"].as_str() {
+                problems.extend(head_as_problems(id, login, &answer, answers.get(login)));
+            }
             answers.insert(id.to_owned(), answer);
             previous = Some(declared);
             // D151: another actor's answer joins none of the running actor's same-bytes groups.
@@ -6133,11 +6178,58 @@ fn page_title_problems(id: &str, page: &Value, want: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::{
-        Checks, Placeholders, body_problems, captured_value, case_files_problems, digit_leak,
-        is_page_visit, multipart_body, nonces_in, page_title_problems, strip_ignored,
-        synthetic_file, table_defaults, unlisted_problems, validator_problems,
+        Answer, Checks, Placeholders, body_problems, captured_value, case_files_problems,
+        digit_leak, head_as_problems, is_page_visit, multipart_body, nonces_in,
+        page_title_problems, strip_ignored, synthetic_file, table_defaults, unlisted_problems,
+        validator_problems,
     };
     use serde_json::{Value, json};
+
+    #[test]
+    fn the_challenge_head_is_the_login_head_but_its_title_d196() {
+        let page = |head: Value| Answer {
+            status: 200,
+            location: None,
+            body: Ok(json!({ "component": "Xitekit", "props": { "xk": { "head": head } } })),
+            cookies: Vec::new(),
+            identifier: None,
+        };
+        let login = page(json!({ "appName": "Acme", "title": "Sign in" }));
+        let same = page(json!({ "appName": "Acme", "title": "Two-factor authentication" }));
+        assert!(head_as_problems("c", "l", &same, Some(&login)).is_empty());
+        let described = page(json!({ "appName": "Acme", "description": "Account 3" }));
+        let problems = head_as_problems("c", "l", &described, Some(&login));
+        assert!(problems[0].starts_with("c: head unlike l's without its title (D196)"));
+        let renamed = page(json!({ "appName": "Account 3" }));
+        assert_eq!(head_as_problems("c", "l", &renamed, Some(&login)).len(), 1);
+        let login_described = page(json!({ "appName": "Acme", "description": "Sign in" }));
+        assert_eq!(
+            head_as_problems("c", "l", &same, Some(&login_described)).len(),
+            1
+        );
+        let colour =
+            |dark: &str| page(json!({ "appName": "Acme", "themeColor": { "dark": dark } }));
+        assert_eq!(
+            head_as_problems("c", "l", &colour("#000"), Some(&colour("#111"))).len(),
+            1
+        );
+        assert!(head_as_problems("c", "l", &colour("#000"), Some(&colour("#000"))).is_empty());
+        let headless = Answer {
+            status: 200,
+            location: None,
+            body: Ok(json!({ "component": "Xitekit", "props": { "xk": {} } })),
+            cookies: Vec::new(),
+            identifier: None,
+        };
+        assert_eq!(
+            head_as_problems("c", "l", &headless, Some(&headless)),
+            ["c: no props.xk.head to compare with l's (D196)"]
+        );
+        assert_eq!(
+            head_as_problems("c", "l", &same, None),
+            ["c: headAs l was not answered"]
+        );
+    }
 
     #[test]
     fn every_source_of_the_page_title_is_compared_d177() {

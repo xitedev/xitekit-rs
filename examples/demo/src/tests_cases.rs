@@ -62,6 +62,19 @@ fn demo_app_keeping(
     password_before_limit: bool,
     keeps_two_factor_failures: bool,
 ) -> Application {
+    demo_app_tuned(case, fault, |options| {
+        options.challenge_title = challenge_title;
+        options.password_before_limit = password_before_limit;
+        options.keeps_two_factor_failures = keeps_two_factor_failures;
+    })
+}
+
+/// [`demo_app`] with the case's options changed by `tune`, for the controls.
+fn demo_app_tuned(
+    case: &AuthCase,
+    fault: Option<crate::mail::MailFault>,
+    tune: impl FnOnce(&mut crate::DemoOptions),
+) -> Application {
     let flow = &case.flow;
     let link_minutes = flow
         .register
@@ -114,7 +127,7 @@ fn demo_app_keeping(
         assert_eq!(code.url, crate::phone::CODE_PAGE);
         assert_eq!(code.endpoint, xitekit_core::auth::OTP);
     }
-    crate::app_with(Some(crate::DemoOptions {
+    let mut options = crate::DemoOptions {
         // D138: only a case that declares remember-device gets the box, with its cookie
         // and lifetime; otherwise the challenge page offers no checkbox, as D91's model
         // assumes.
@@ -136,21 +149,20 @@ fn demo_app_keeping(
             .login_throttle
             .map_or((5, 60), |limit| (limit.max_attempts, limit.decay_seconds)),
         mail_fault: fault,
-        challenge_title,
-        password_before_limit,
-        keeps_two_factor_failures,
         phone_only: flow.is_phone(),
         otp_limits: flow.otp_limits(),
         ..crate::DemoOptions::default()
-    }))
-    .for_testing(env!("CARGO_MANIFEST_DIR"))
-    .with_envs([
-        ("APP_DEBUG", "false"),
-        ("SESSION_EXPIRE_ON_CLOSE", "true"),
-        // D135: the cases see the answers a deployment behind HTTPS sends.
-        ("APP_URL", "https://localhost"),
-    ])
-    .create()
+    };
+    tune(&mut options);
+    crate::app_with(Some(options))
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_envs([
+            ("APP_DEBUG", "false"),
+            ("SESSION_EXPIRE_ON_CLOSE", "true"),
+            // D135: the cases see the answers a deployment behind HTTPS sends.
+            ("APP_URL", "https://localhost"),
+        ])
+        .create()
 }
 
 impl CaseBackend for Demo {
@@ -684,6 +696,41 @@ impl CaseBackend for TitledChallenge {
     fn validate(&self, schema: &str, body: &Value) -> Result<(), String> {
         Demo.validate(schema, body)
     }
+}
+
+/// [`Demo`] whose challenge page describes itself after the account (D196 control).
+struct DescribedChallenge;
+
+impl CaseBackend for DescribedChallenge {
+    fn application(&self, case: &AuthCase) -> Application {
+        demo_app_tuned(case, None, |options| {
+            options.challenge_description = Some("Second step for account 3");
+        })
+    }
+
+    async fn provision(&self, actor: &CaseActor) -> laravel::Result<()> {
+        Demo.provision(actor).await
+    }
+
+    async fn sign_in(&self, app: &Application, actor: &CaseActor) -> Vec<TestResponse> {
+        Demo.sign_in(app, actor).await
+    }
+
+    fn origin(&self) -> Option<&str> {
+        Demo.origin()
+    }
+
+    fn validate(&self, schema: &str, body: &Value) -> Result<(), String> {
+        Demo.validate(schema, body)
+    }
+}
+
+/// D196: a challenge page whose head describes it after the account fails the case, though
+/// its title is the expected one and no seeded name or email is in it.
+#[laravel::test]
+#[should_panic(expected = "challenge-page: head unlike login-page's without its title (D196)")]
+async fn a_challenge_page_described_after_the_account_fails_d196() {
+    run_auth_case(&DescribedChallenge, case("two-factor-challenge")).await;
 }
 
 /// D177: a challenge page titled after the account fails the case, though no seeded name or

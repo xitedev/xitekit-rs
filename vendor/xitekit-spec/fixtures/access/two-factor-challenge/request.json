@@ -1,6 +1,14 @@
 {
   "steps": [
     {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "login-page",
+      "method": "GET",
+      "url": "/login"
+    },
+    {
       "at": 0,
       "body": {
         "values": {
@@ -22,6 +30,7 @@
       "url": "/dashboard"
     },
     {
+      "headAs": "login-page",
       "headers": {
         "X-Inertia": "true"
       },

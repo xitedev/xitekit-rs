@@ -1,6 +1,17 @@
 {
   "steps": [
     {
+      "has": [
+        "/props/xk/head"
+      ],
+      "headersLike": {
+        "X-Robots-Tag": "^noindex,\\s*nofollow(,\\s*(noarchive|nosnippet|noimageindex))*$"
+      },
+      "id": "login-page",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
       "body": {
         "redirect": "/two-factor-challenge"
       },
@@ -15,6 +26,9 @@
       "status": 302
     },
     {
+      "has": [
+        "/props/xk/head"
+      ],
       "headers": {
         "Cache-Control": "no-store"
       },

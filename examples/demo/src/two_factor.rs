@@ -241,6 +241,17 @@ pub async fn show_challenge(request: Request) -> laravel::Result<Response> {
             let title = crate::DemoOptions::current().await?.challenge_title;
             render(Page::form(form.title(title.unwrap_or_default()))).into_response()
         }
+        #[cfg(test)]
+        Ok(form)
+            if crate::DemoOptions::current()
+                .await?
+                .challenge_description
+                .is_some() =>
+        {
+            let description = crate::DemoOptions::current().await?.challenge_description;
+            let head = xitekit_core::Head::new().description(description.unwrap_or_default());
+            render(Page::form(form).head(head)).into_response()
+        }
         Ok(form) => render(Page::form(form)).into_response(),
         Err(back) => back,
     })
