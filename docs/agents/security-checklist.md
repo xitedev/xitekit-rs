@@ -114,6 +114,8 @@ Walk the whole diff from `origin/main` through this list.
     the same bytes as a hidden one.
 27. Mailed links (D158): `mail_link` from `APP_URL`; the link page through `link_page_answer`;
     only the latest sign-up link of an email works, once, bound to it and expiring; no reset
-    mail for a pending email; a sign-up password never becomes active.
+    mail for a pending email; a sign-up password never becomes active; a refused reset answers
+    alike for an account, a pending sign-up and an unknown email, with one hash check on each
+    path (D187).
 28. Denial tests: 403 without permission, 404 out of scope or hidden, 400 without `X-Xitekit`,
     and `testing::assert_no_leak` with another actor's markers.

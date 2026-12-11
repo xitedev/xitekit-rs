@@ -396,6 +396,18 @@
     },
     {
       "body": {
+        "errors": {
+          "email": [
+            "This password reset link is invalid or has expired."
+          ]
+        }
+      },
+      "id": "finish-reset-unknown",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
         "redirect": "/login"
       },
       "id": "finish-reset",

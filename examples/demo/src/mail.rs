@@ -80,4 +80,6 @@ pub enum MailFault {
     ResetForPending,
     /// The sign-up answer repeats the link.
     EchoLink,
+    /// A refused reset for a pending email says to finish signing up (D187).
+    PendingResetTold,
 }

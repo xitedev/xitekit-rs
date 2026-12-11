@@ -12,6 +12,10 @@
   relation's scope. The demo already applied the scope in its query; `Included::many` documents
   the duty, and `Adapter::IncludeCapBeforeScope` proves the grown `access/include-scope` case
   catches a backend that caps first (XIT-383).
+- Repin xitekit-spec at d957751 (D187): a reset with a wrong token for a pending email answers
+  like one for an unknown email. The demo already gave one answer; `MailFault::PendingResetTold`
+  proves the grown `access/sign-up-link` case catches a backend that tells a pending email
+  apart (XIT-385).
 
 ## [1.4.0] - 2026-12-11
 

@@ -753,6 +753,16 @@ async fn a_reset_mail_for_a_pending_email_fails_d158() {
 }
 
 #[laravel::test]
+#[should_panic(expected = "finish-reset-unknown: answers")]
+async fn a_refused_reset_naming_a_pending_email_fails_d187() {
+    run_auth_case(
+        &Mailing::new(Some(MailFault::PendingResetTold)),
+        case("sign-up-link"),
+    )
+    .await;
+}
+
+#[laravel::test]
 #[should_panic(expected = "register-a1: the answer carries the mailed link linkA1")]
 async fn an_answer_carrying_the_link_fails_d158() {
     run_auth_case(
