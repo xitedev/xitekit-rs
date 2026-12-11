@@ -1,5 +1,22 @@
 {
   "$v": 1,
+  "detail": {
+    "blocks": [
+      {
+        "fields": [
+          "id",
+          "name"
+        ],
+        "id": "key",
+        "title": "Key",
+        "type": "fields"
+      }
+    ],
+    "endpoint": "/_xk/api-keys/{key}",
+    "id": "admin.api-keys.show",
+    "title": "name",
+    "url": "/api-keys/{key}"
+  },
   "form": {
     "endpoint": "/_xk/form/api-keys.create",
     "fields": [

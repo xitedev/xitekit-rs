@@ -242,6 +242,68 @@
       "status": 200
     },
     {
+      "id": "detail",
+      "status": 404
+    },
+    {
+      "body": {
+        "component": "Xitekit",
+        "props": {
+          "errors": {},
+          "schema": {
+            "$v": 1,
+            "blocks": [
+              {
+                "id": "key",
+                "items": [
+                  {
+                    "label": "ID",
+                    "name": "id",
+                    "value": {
+                      "format": "id",
+                      "v": 3
+                    }
+                  },
+                  {
+                    "label": "Name",
+                    "name": "name",
+                    "value": {
+                      "v": "Peer key"
+                    }
+                  }
+                ],
+                "title": "Key",
+                "type": "fields"
+              }
+            ],
+            "endpoint": "/_xk/api-keys/3",
+            "id": "admin.api-keys.show",
+            "kind": "detail",
+            "model": {
+              "key": 3
+            },
+            "title": "Peer key"
+          },
+          "xk": {
+            "i18n": {},
+            "layout": {
+              "kind": "app"
+            },
+            "locale": "en",
+            "user": {
+              "id": 3,
+              "name": "Readonly User"
+            }
+          }
+        },
+        "url": "/api-keys/3",
+        "version": ""
+      },
+      "id": "detail-peer",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
       "id": "open-new-session",
       "status": 403
     }

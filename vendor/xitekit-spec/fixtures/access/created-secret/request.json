@@ -147,6 +147,16 @@
       "url": "/api-keys"
     },
     {
+      "id": "detail",
+      "method": "GET",
+      "url": "/api-keys/6"
+    },
+    {
+      "id": "detail-peer",
+      "method": "GET",
+      "url": "/api-keys/3"
+    },
+    {
       "headers": {
         "Accept": "application/json",
         "X-Xitekit": "1"

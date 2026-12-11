@@ -882,7 +882,10 @@ pub(super) async fn secret_create(
     };
     let stored = if matches!(
         adapter,
-        Adapter::SecretOnLoad | Adapter::SecretIn422 | Adapter::SecretOnList
+        Adapter::SecretOnLoad
+            | Adapter::SecretIn422
+            | Adapter::SecretOnList
+            | Adapter::SecretOnDetail
     ) {
         key.clone()
     } else {
@@ -1655,6 +1658,20 @@ async fn a_secret_derived_from_the_body_fails_the_case_d180() {
 #[should_panic(expected = "admin: table: leak:")]
 async fn a_secret_on_the_list_of_created_rows_fails_the_case_d195() {
     run_resource_case(&Adapter::SecretOnList, case("created-secret")).await;
+}
+
+/// D200: the detail page of a created row that shows its key fails the case.
+#[laravel::test]
+#[should_panic(expected = "admin: detail: leak:")]
+async fn a_secret_on_the_detail_page_of_a_created_row_fails_the_case_d200() {
+    run_resource_case(&Adapter::SecretOnDetail, case("created-secret")).await;
+}
+
+/// D200: the same adapter also fails on the page of a row another actor created.
+#[laravel::test]
+#[should_panic(expected = "admin: detail-peer: leak:")]
+async fn a_secret_on_the_detail_page_of_a_peer_row_fails_the_case_d200() {
+    run_resource_case(&Adapter::SecretOnDetail, case("created-secret")).await;
 }
 
 /// D197: an Inertia submit that saves a key, even without showing it, fails the case.

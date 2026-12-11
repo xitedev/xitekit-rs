@@ -331,6 +331,8 @@ enum Adapter {
     SecretOnList,
     /// An Inertia submit of the secret form saves a key and redirects, showing nothing (D197).
     InertiaSavesSecret,
+    /// The detail page of a created row titled with the stored plain key (D200).
+    SecretOnDetail,
     /// A percent detail item sent as a fraction of one, not in percent units (D198).
     PercentAsFraction,
     /// Refreshing stats are cached privately below their refresh (D110 before D167).

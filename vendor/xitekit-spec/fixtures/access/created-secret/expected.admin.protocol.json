@@ -398,6 +398,122 @@
       "status": 200
     },
     {
+      "body": {
+        "component": "Xitekit",
+        "props": {
+          "errors": {},
+          "schema": {
+            "$v": 1,
+            "blocks": [
+              {
+                "id": "key",
+                "items": [
+                  {
+                    "label": "ID",
+                    "name": "id",
+                    "value": {
+                      "format": "id",
+                      "v": 6
+                    }
+                  },
+                  {
+                    "label": "Name",
+                    "name": "name",
+                    "value": {
+                      "v": "Deploy key"
+                    }
+                  }
+                ],
+                "title": "Key",
+                "type": "fields"
+              }
+            ],
+            "endpoint": "/_xk/api-keys/6",
+            "id": "admin.api-keys.show",
+            "kind": "detail",
+            "model": {
+              "key": 6
+            },
+            "title": "Deploy key"
+          },
+          "xk": {
+            "i18n": {},
+            "layout": {
+              "kind": "app"
+            },
+            "locale": "en",
+            "user": {
+              "id": 1,
+              "name": "Admin User"
+            }
+          }
+        },
+        "url": "/api-keys/6",
+        "version": ""
+      },
+      "id": "detail",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "component": "Xitekit",
+        "props": {
+          "errors": {},
+          "schema": {
+            "$v": 1,
+            "blocks": [
+              {
+                "id": "key",
+                "items": [
+                  {
+                    "label": "ID",
+                    "name": "id",
+                    "value": {
+                      "format": "id",
+                      "v": 3
+                    }
+                  },
+                  {
+                    "label": "Name",
+                    "name": "name",
+                    "value": {
+                      "v": "Peer key"
+                    }
+                  }
+                ],
+                "title": "Key",
+                "type": "fields"
+              }
+            ],
+            "endpoint": "/_xk/api-keys/3",
+            "id": "admin.api-keys.show",
+            "kind": "detail",
+            "model": {
+              "key": 3
+            },
+            "title": "Peer key"
+          },
+          "xk": {
+            "i18n": {},
+            "layout": {
+              "kind": "app"
+            },
+            "locale": "en",
+            "user": {
+              "id": 1,
+              "name": "Admin User"
+            }
+          }
+        },
+        "url": "/api-keys/3",
+        "version": ""
+      },
+      "id": "detail-peer",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
       "bodyFile": "expected.admin.schema.json",
       "id": "open-new-session",
       "schema": "form.schema.json",
