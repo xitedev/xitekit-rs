@@ -29,6 +29,14 @@
       "id": "inertia",
       "method": "GET",
       "url": "/teams?include=items"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "visit",
+      "method": "GET",
+      "url": "/teams?include=items,audited_items,secrets"
     }
   ]
 }

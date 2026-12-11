@@ -21,6 +21,9 @@
   plain-JSON call; `Adapter::InertiaReadsInclude` proves the grown `access/include-scope` case
   catches a backend that reads it on a partial reload; `table_query` reads it
   under no `X-Inertia` header at all (XIT-387).
+- Repin xitekit-spec at 28ce148 (D189): a full Inertia visit with `include=` answers the whole
+  table page with no `included` anywhere. The demo already did; `Adapter::VisitReadsInclude`
+  proves the grown case catches a backend that reads it on a full visit only (XIT-389).
 
 ## [1.4.0] - 2026-12-11
 
