@@ -331,6 +331,8 @@ enum Adapter {
     SecretOnList,
     /// An Inertia submit of the secret form saves a key and redirects, showing nothing (D197).
     InertiaSavesSecret,
+    /// A percent detail item sent as a fraction of one, not in percent units (D198).
+    PercentAsFraction,
     /// Refreshing stats are cached privately below their refresh (D110 before D167).
     FiguresCachedPrivately,
     /// The signed media field goes out with signed URLs on its own `see`, without `media.see`.

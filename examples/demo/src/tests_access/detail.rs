@@ -269,11 +269,15 @@ async fn declared_blocks(
         .select()
         .await?;
     let row = rows.first().ok_or_else(xitekit_laravel_rust::not_found)?;
-    // The case seeds keep every detail column as text, so a non-text column fails loudly.
+    // The case seeds keep detail columns as text or, for booleans and ids (D198), integers.
     let stored = |name: &str| -> Value {
-        row.try_get::<Option<String>>(name)
-            .expect("a text column")
-            .map_or(Value::Null, Value::String)
+        match row.try_get::<Option<String>>(name) {
+            Ok(text) => text.map_or(Value::Null, Value::String),
+            Err(_) => row
+                .try_get::<Option<i64>>(name)
+                .expect("a text or integer column")
+                .map_or(Value::Null, Value::from),
+        }
     };
     let column_of = |name: &str| -> Value {
         case.input["table"]["columns"]
@@ -330,6 +334,39 @@ async fn declared_blocks(
                         text.parse::<xitekit_core::Decimal>().expect("a number"),
                     )
                     .format(xitekit_core::TextFormat::Number),
+                    // D198: a percent in percent units, a wall-clock time, a boolean, an
+                    // email, a lowercase UUID and an id as their canonical `v`.
+                    Some("percent") if adapter == Adapter::PercentAsFraction => {
+                        let fraction = text.parse::<f64>().expect("a percent") / 100.0;
+                        xitekit_core::Cell::new(fraction.to_string())
+                            .format(xitekit_core::TextFormat::Percent)
+                    }
+                    Some("percent") => xitekit_core::Cell::new(
+                        text.parse::<xitekit_core::Decimal>().expect("a percent"),
+                    )
+                    .format(xitekit_core::TextFormat::Percent),
+                    Some("time") => xitekit_core::Cell::new(text.to_owned())
+                        .format(xitekit_core::TextFormat::Time),
+                    Some("email") => xitekit_core::Cell::new(text.to_owned())
+                        .format(xitekit_core::TextFormat::Email),
+                    Some("uuid") => xitekit_core::Cell::new(text.to_ascii_lowercase())
+                        .format(xitekit_core::TextFormat::Uuid),
+                    Some("boolean") => {
+                        let flag = match value.as_i64() {
+                            Some(1) => true,
+                            Some(0) => false,
+                            _ => panic!("a boolean stored as 1 or 0"),
+                        };
+                        xitekit_core::Cell::new(flag).format(xitekit_core::TextFormat::Boolean)
+                    }
+                    Some("id") => {
+                        let id = value
+                            .as_i64()
+                            .or_else(|| text.parse().ok())
+                            .and_then(|id| u64::try_from(id).ok())
+                            .expect("a non-negative id");
+                        xitekit_core::Cell::new(id).format(xitekit_core::TextFormat::Id)
+                    }
                     _ => xitekit_core::Cell::new(text.to_owned()),
                 }
             }
@@ -883,6 +920,13 @@ async fn unchecked_header_status_fails_the_case_d183() {
 #[should_panic(expected = "manager: page: body")]
 async fn masked_header_status_fails_the_case_d185() {
     run_resource_case(&Adapter::HeaderMaskedStatus, case("detail-blocks")).await;
+}
+
+/// D198: a percent item sent as a fraction (`0.125` for 12.5 %) fails the case.
+#[laravel::test]
+#[should_panic(expected = "admin: page: body")]
+async fn a_percent_sent_as_a_fraction_fails_the_case_d198() {
+    run_resource_case(&Adapter::PercentAsFraction, case("detail-blocks")).await;
 }
 
 /// D181, D182: money, phone, date, datetime and number items sent as plain text fail the case.

@@ -34,6 +34,19 @@
       },
       {
         "fields": [
+          "share",
+          "opens",
+          "active",
+          "contact_email",
+          "ref",
+          "serial"
+        ],
+        "id": "details",
+        "title": "Details",
+        "type": "fields"
+      },
+      {
+        "fields": [
           "name"
         ],
         "id": "audit",
@@ -205,6 +218,43 @@
         "see": "items.cost.view",
         "source": "cost_amount",
         "title": "List price",
+        "type": "text"
+      },
+      {
+        "format": "percent",
+        "name": "share",
+        "title": "Share",
+        "type": "text"
+      },
+      {
+        "format": "time",
+        "name": "opens",
+        "source": "opens_at",
+        "title": "Opens",
+        "type": "text"
+      },
+      {
+        "format": "boolean",
+        "name": "active",
+        "title": "Active",
+        "type": "text"
+      },
+      {
+        "format": "email",
+        "name": "contact_email",
+        "title": "Email",
+        "type": "text"
+      },
+      {
+        "format": "uuid",
+        "name": "ref",
+        "title": "Reference",
+        "type": "text"
+      },
+      {
+        "format": "id",
+        "name": "serial",
+        "title": "Serial",
         "type": "text"
       }
     ],

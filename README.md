@@ -10,7 +10,7 @@ contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md). Coding agents: [`AGENTS.md`]
 [`docs/agents/building-apps.md`](docs/agents/building-apps.md).
 
 - Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `1.3.0`, pinned in
-  [`spec.lock`](spec.lock) to commit `d81a45e` on the spec's `main` (decisions D35–D197; D185–D197
+  [`spec.lock`](spec.lock) to commit `147da59` on the spec's `main` (decisions D35–D198; D185–D198
   unreleased).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.3.
