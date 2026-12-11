@@ -49,6 +49,10 @@
 - Repin xitekit-spec at 22b9544 (D195): `access/created-secret` loads a table over the created
   rows as plain JSON and as a full Inertia visit after the creates. The demo passes unchanged;
   `Adapter::SecretOnList` (a list showing each stored secret) fails it (XIT-411).
+- Repin xitekit-spec at 945bb08 (D196): the auth case runner reads `headAs` and compares the
+  challenge page visit's `props.xk.head` with the named login page visit's, `title` left out of
+  both. The demo passes unchanged; a challenge page described after the account fails it
+  (XIT-413).
 
 ## [1.4.0] - 2026-12-11
 
