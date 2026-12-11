@@ -99,6 +99,61 @@
       "type": "fields"
     },
     {
+      "id": "details",
+      "items": [
+        {
+          "label": "Share",
+          "name": "share",
+          "value": {
+            "format": "percent",
+            "v": "0.25"
+          }
+        },
+        {
+          "label": "Opens",
+          "name": "opens",
+          "value": {
+            "format": "time",
+            "v": "07:05"
+          }
+        },
+        {
+          "label": "Active",
+          "name": "active",
+          "value": {
+            "format": "boolean",
+            "v": true
+          }
+        },
+        {
+          "label": "Email",
+          "name": "contact_email",
+          "value": {
+            "format": "email",
+            "v": "gamma@example.com"
+          }
+        },
+        {
+          "label": "Reference",
+          "name": "ref",
+          "value": {
+            "format": "uuid",
+            "v": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d"
+          }
+        },
+        {
+          "label": "Serial",
+          "name": "serial",
+          "value": {
+            "format": "id",
+            "v": 3000
+          }
+        }
+      ],
+      "title": "Details",
+      "type": "fields"
+    },
+    {
       "id": "audit",
       "items": [
         {

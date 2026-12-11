@@ -60,6 +60,12 @@
   demo's API key form uses it first (it failed such clients with `500` after the ability check);
   `Adapter::InertiaSavesSecret` (a save that redirects without showing the key) fails the case
   (XIT-415).
+- Repin xitekit-spec at 147da59 (D198): `cell.v` is defined for `percent` (percent units),
+  `time`, `boolean`, `email`, `uuid` (lowercase) and `id`, and `access/detail-blocks` lists each
+  in a detail fields block. The demo builds them as their table cells (`Cell::new(..).format(..)`);
+  `Adapter::PercentAsFraction` (a percent sent as a fraction of one) fails the case (XIT-417).
+  Applications build these detail items as their table cells; the core does not check their
+  `v` forms yet.
 
 ## [1.4.0] - 2026-12-11
 

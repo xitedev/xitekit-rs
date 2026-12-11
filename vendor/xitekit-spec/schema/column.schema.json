@@ -292,7 +292,7 @@
     },
     "format": {
       "title": "TextFormat",
-      "description": "Registry of `text` formats. Server-formatted values arrive in `cell.text`/`cell.formatted`; client-side formats (`date`, `datetime`, `time`, `number`, `money`, `phone`) may be re-rendered with Intl or libphonenumber from `cell.v`. `money` cells always carry `formatted`.",
+      "description": "Registry of `text` formats. Server-formatted values arrive in `cell.text`/`cell.formatted`; client-side formats (`date`, `datetime`, `time`, `number`, `percent`, `id`, `boolean`, `money`, `phone`) may be re-rendered with Intl or libphonenumber from `cell.v`. `money` cells always carry `formatted`. D198: `cell.v` of `percent` is a safe integer or canonical decimal string in percent units (`12.5` is 12.5 %; may be negative), of `time` a wall-clock `HH:MM` or `HH:MM:SS` (24-hour, never converted between zones), of `boolean` `true` or `false`, of `email` the address (a renderer may link only addresses it deems plain), of `uuid` the lowercase 8-4-4-4-12 form (the server lowercases), of `id` a non-negative safe integer (a string key stays `plain`); `enum` is not yet defined.",
       "enum": [
         "plain",
         "id",

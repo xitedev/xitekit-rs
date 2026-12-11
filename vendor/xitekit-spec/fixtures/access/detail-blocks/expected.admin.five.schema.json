@@ -93,6 +93,59 @@
       "type": "fields"
     },
     {
+      "id": "details",
+      "items": [
+        {
+          "label": "Share",
+          "name": "share",
+          "value": {
+            "format": "percent",
+            "v": 40
+          }
+        },
+        {
+          "label": "Opens",
+          "name": "opens",
+          "value": {
+            "format": "time",
+            "v": "18:00:15"
+          }
+        },
+        {
+          "label": "Active",
+          "name": "active",
+          "value": {
+            "format": "boolean",
+            "v": false
+          }
+        },
+        {
+          "label": "Email",
+          "name": "contact_email",
+          "value": {
+            "v": null
+          }
+        },
+        {
+          "label": "Reference",
+          "name": "ref",
+          "value": {
+            "v": null
+          }
+        },
+        {
+          "label": "Serial",
+          "name": "serial",
+          "value": {
+            "format": "id",
+            "v": 7
+          }
+        }
+      ],
+      "title": "Details",
+      "type": "fields"
+    },
+    {
       "id": "audit",
       "items": [
         {

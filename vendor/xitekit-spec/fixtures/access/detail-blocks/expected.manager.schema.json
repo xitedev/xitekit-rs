@@ -90,6 +90,61 @@
       "type": "fields"
     },
     {
+      "id": "details",
+      "items": [
+        {
+          "label": "Share",
+          "name": "share",
+          "value": {
+            "format": "percent",
+            "v": "12.5"
+          }
+        },
+        {
+          "label": "Opens",
+          "name": "opens",
+          "value": {
+            "format": "time",
+            "v": "09:30"
+          }
+        },
+        {
+          "label": "Active",
+          "name": "active",
+          "value": {
+            "format": "boolean",
+            "v": true
+          }
+        },
+        {
+          "label": "Email",
+          "name": "contact_email",
+          "value": {
+            "format": "email",
+            "v": "ops@example.com"
+          }
+        },
+        {
+          "label": "Reference",
+          "name": "ref",
+          "value": {
+            "format": "uuid",
+            "v": "3f2c9a40-5b1e-4c7d-9e2a-0b8f6d1c4a57"
+          }
+        },
+        {
+          "label": "Serial",
+          "name": "serial",
+          "value": {
+            "format": "id",
+            "v": 100245
+          }
+        }
+      ],
+      "title": "Details",
+      "type": "fields"
+    },
+    {
       "id": "files",
       "items": [
         {
