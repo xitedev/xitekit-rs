@@ -172,6 +172,7 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-108 | Repin spec d957751 (D187, a wrong-token reset for a pending email answers like an unknown one): the demo passes unchanged; control `MailFault::PendingResetTold` | P1 | Spec 1.3.0 + D187 (unreleased) | Done (XIT-385) |
 | RS-109 | Repin spec 08c126a (D188, an Inertia partial reload with `include=` reads nothing): the demo passes unchanged; control adapter `InertiaReadsInclude` | P1 | Spec 1.3.0 + D188 (unreleased) | Done (XIT-387) |
 | RS-110 | Repin spec 28ce148 (D189, a full Inertia visit with `include=` reads nothing): the demo passes unchanged; control adapter `VisitReadsInclude` | P1 | Spec 1.3.0 + D189 (unreleased) | Done (XIT-389) |
+| RS-111 | Repin spec 2c3c4ee (D190, a document request with `include=` reads nothing): the demo passes unchanged; control adapter `DocumentReadsInclude` | P1 | Spec 1.3.0 + D190 (unreleased) | Done (XIT-392) |
 | RS-90 | Facade crate `xitekit` (owner 2026-12-09): `pub use xitekit_core::*`, the adapter as `xitekit::laravel_rust` behind feature `laravel-rust`; exact `xitekit-laravel-rust` version in the workspace; release 1.1.0 publishes core → adapter → facade; README and consumer setup lead with `cargo add xitekit` | P1 | RS-89 | Done (XIT-328) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.
