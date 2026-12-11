@@ -1446,12 +1446,25 @@ pub(super) async fn index(
             .into_response(),
         );
     }
-    Ok(Json(
-        table
-            .visible_data(&data)
-            .map_err(|error| laravel::Error::new(500, error))?,
-    )
-    .into_response())
+    let visible = table
+        .visible_data(&data)
+        .map_err(|error| laravel::Error::new(500, error))?;
+    if adapter == Adapter::IncludeEveryParent && !query.includes.is_empty() {
+        // `TableData` refuses an entry for a key that is not a row, so the control writes the
+        // other parents' related rows into the JSON itself.
+        let mut body =
+            serde_json::to_value(&visible).map_err(|error| laravel::Error::new(500, error))?;
+        for name in &query.includes {
+            for parent in all.iter().filter_map(|row| row[key].as_i64()) {
+                let related = related_rows(case, name, actor, adapter, parent).await?;
+                body["included"][name][parent.to_string()] =
+                    serde_json::to_value(xitekit_core::Included::many(related))
+                        .map_err(|error| laravel::Error::new(500, error))?;
+            }
+        }
+        return Ok(Json(body).into_response());
+    }
+    Ok(Json(visible).into_response())
 }
 
 /// The case resource's rows in the actor's scope, as the command endpoints reach them.

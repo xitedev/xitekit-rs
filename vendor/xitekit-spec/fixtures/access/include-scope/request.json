@@ -16,6 +16,11 @@
       "url": "/teams?include=%09items%0A,%C2%A0audited_items%C2%85,%EF%BB%BFitems"
     },
     {
+      "id": "paged",
+      "method": "GET",
+      "url": "/teams?include=items,audited_items&perPage=2&page=2"
+    },
+    {
       "id": "eleventh",
       "method": "GET",
       "url": "/teams?include=n1,n2,n3,n4,n5,n6,n7,n8,n9,n10,items"
