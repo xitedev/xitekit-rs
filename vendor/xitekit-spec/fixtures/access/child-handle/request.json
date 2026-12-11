@@ -647,6 +647,31 @@
       "url": "/_xk/form/teams.create"
     },
     {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{editHandle2}}"
+      },
+      "id": "child-edit-load-again",
+      "method": "GET",
+      "url": "/_xk/form/teams.create?key=10"
+    },
+    {
+      "body": {
+        "values": {
+          "name": "Team Ten v2"
+        }
+      },
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{editHandle2}}"
+      },
+      "id": "child-save-edit-put",
+      "method": "PUT",
+      "url": "/_xk/form/teams.create/10"
+    },
+    {
       "becomes": "kept",
       "headers": {
         "Accept": "application/json",
@@ -733,6 +758,129 @@
         ]
       },
       "url": "/_xk/form/teams.create/upload/logo"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{editHandle2}}"
+      },
+      "id": "child-edit-load-kept",
+      "method": "GET",
+      "url": "/_xk/form/teams.create?key=10"
+    },
+    {
+      "becomes": "reader",
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{editHandle2}}"
+      },
+      "id": "child-edit-load-revoked",
+      "method": "GET",
+      "url": "/_xk/form/teams.create?key=10"
+    },
+    {
+      "body": {
+        "values": {
+          "name": "Team Ten v3"
+        }
+      },
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{editHandle2}}"
+      },
+      "id": "child-save-edit-revoked",
+      "method": "PUT",
+      "url": "/_xk/form/teams.create/10"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{editHandle2}}"
+      },
+      "id": "child-options-edit-revoked",
+      "method": "GET",
+      "url": "/_xk/form/teams.create/options/region"
+    },
+    {
+      "body": {
+        "changed": "name",
+        "values": {
+          "name": "Team X"
+        }
+      },
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{editHandle2}}"
+      },
+      "id": "child-resolve-edit-revoked",
+      "method": "POST",
+      "url": "/_xk/form/teams.create/resolve"
+    },
+    {
+      "body": {
+        "field": "name",
+        "values": {
+          "name": "Team X"
+        }
+      },
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{editHandle2}}"
+      },
+      "id": "child-validate-edit-revoked",
+      "method": "POST",
+      "url": "/_xk/form/teams.create/validate"
+    },
+    {
+      "body": {
+        "values": {
+          "name": "Team X"
+        }
+      },
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{editHandle2}}"
+      },
+      "id": "child-generate-edit-revoked",
+      "method": "POST",
+      "url": "/_xk/form/teams.create/generate/slug"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{editHandle2}}"
+      },
+      "id": "child-upload-edit-revoked",
+      "method": "POST",
+      "multipart": {
+        "parts": [
+          {
+            "filename": "logo.png",
+            "kind": "png",
+            "mime": "image/png",
+            "name": "file"
+          }
+        ]
+      },
+      "url": "/_xk/form/teams.create/upload/logo"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{handle2}}"
+      },
+      "id": "child-load-reader",
+      "method": "GET",
+      "url": "/_xk/form/teams.create"
     },
     {
       "becomes": "demoted",
@@ -954,6 +1102,7 @@
   ],
   "vars": {
     "editHandle": "never-issued-parent-000000000",
+    "editHandle2": "never-issued-parent-000000000",
     "handle": "never-issued-parent-000000000",
     "handle2": "never-issued-parent-000000000",
     "peerHandle": "never-issued-parent-000000000"

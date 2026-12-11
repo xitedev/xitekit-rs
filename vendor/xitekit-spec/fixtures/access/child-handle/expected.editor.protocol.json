@@ -154,8 +154,7 @@
       },
       "id": "peer-open",
       "ignore": [
-        "/fields/1/create/parent",
-        "/fields/1/edit/parent"
+        "/fields/1/create/parent"
       ],
       "schema": "form.schema.json",
       "status": 200
@@ -232,6 +231,14 @@
       "status": 403
     },
     {
+      "id": "child-edit-load-again",
+      "status": 403
+    },
+    {
+      "id": "child-save-edit-put",
+      "status": 403
+    },
+    {
       "headers": {
         "Cache-Control": "no-store"
       },
@@ -271,6 +278,80 @@
         "Cache-Control": "no-store"
       },
       "id": "child-upload-kept",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-edit-load-kept",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-edit-load-revoked",
+      "status": 404
+    },
+    {
+      "body": {
+        "errors": {
+          "name": [
+            "x"
+          ]
+        }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-save-edit-revoked",
+      "ignore": [
+        "/errors"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-options-edit-revoked",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-resolve-edit-revoked",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-validate-edit-revoked",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-generate-edit-revoked",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-upload-edit-revoked",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-load-reader",
       "status": 404
     },
     {

@@ -14,6 +14,7 @@
         "child": {
           "ability": "teams.create",
           "edit": true,
+          "editAbility": "teams.update",
           "endpoint": "/_xk/form/teams.create",
           "form": "teams.create",
           "generate": "slug",

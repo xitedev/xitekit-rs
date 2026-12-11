@@ -1,10 +1,11 @@
 {
   "admin": {
     "abilities": [
+      "items.update",
       "items.view",
       "items.view_any",
-      "items.update",
-      "teams.create"
+      "teams.create",
+      "teams.update"
     ],
     "attributes": {
       "team_id": 10
@@ -67,9 +68,10 @@
   },
   "kept": {
     "abilities": [
-      "items.view",
       "items.update",
-      "teams.create"
+      "items.view",
+      "teams.create",
+      "teams.update"
     ],
     "attributes": {
       "team_id": 10
@@ -84,9 +86,10 @@
   },
   "manager": {
     "abilities": [
-      "items.view",
       "items.update",
-      "teams.create"
+      "items.view",
+      "teams.create",
+      "teams.update"
     ],
     "attributes": {
       "team_id": 10
@@ -131,6 +134,23 @@
     "name": "Peer User",
     "roles": [
       "manager"
+    ]
+  },
+  "reader": {
+    "abilities": [
+      "items.update",
+      "items.view",
+      "teams.create"
+    ],
+    "attributes": {
+      "team_id": 10
+    },
+    "email": "reader@example.com",
+    "id": 9,
+    "locale": "en",
+    "name": "Reader User",
+    "roles": [
+      "member"
     ]
   }
 }

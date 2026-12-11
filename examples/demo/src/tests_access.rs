@@ -335,6 +335,10 @@ enum Adapter {
     SecretOnDetail,
     /// The child's edit save resolves its handle as a save without a key (D201).
     ChildEditSaveAsCreate,
+    /// The child's `edit` ref sent without the child's edit ability (D202).
+    ChildEditRefWithoutAbility,
+    /// The child's `edit` handle resolved without the child's edit ability (D202).
+    ChildEditWithoutAbility,
     /// A percent detail item sent as a fraction of one, not in percent units (D198).
     PercentAsFraction,
     /// Refreshing stats are cached privately below their refresh (D110 before D167).
@@ -493,8 +497,14 @@ fn form(case: &CaseForm, actor: &CaseActor, adapter: Adapter) -> Form {
             let mut child_ref =
                 xitekit_core::FormRef::new(child["form"].as_str().expect("child form").to_owned());
             child_ref.mode = Some(xitekit_core::FormRefMode::Modal);
-            // D166 item 2: the `edit` ref goes to the same actors, with a handle of its own.
-            if child["edit"] == true {
+            // D166 item 2: the `edit` ref, with a handle of its own; D202: only with the
+            // child's edit ability too.
+            if child["edit"] == true
+                && (adapter == Adapter::ChildEditRefWithoutAbility
+                    || child["editAbility"]
+                        .as_str()
+                        .is_none_or(|ability| actor.abilities.iter().any(|held| held == ability)))
+            {
                 built = built.edit(child_ref.clone());
             }
             built = built.create(child_ref);

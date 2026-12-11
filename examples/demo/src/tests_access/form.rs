@@ -532,6 +532,15 @@ async fn child_check(
             if parent.parent_form != spec.id || !offers {
                 return Ok(false);
             }
+            // D202: an `edit` handle only while the actor holds the child's edit ability.
+            if parent.child_ref == xitekit_laravel_rust::ChildRef::Edit
+                && adapter != Adapter::ChildEditWithoutAbility
+                && child["editAbility"]
+                    .as_str()
+                    .is_some_and(|ability| !actor.abilities.iter().any(|held| held == ability))
+            {
+                return Ok(false);
+            }
             let ParentOf::Record(key) = &parent.parent else {
                 return Ok(child["nested"] == true);
             };
@@ -773,9 +782,9 @@ pub(super) async fn child_save(
     Ok(Json(answer).into_response())
 }
 
-/// `PUT {child.endpoint}/{key}`: the child's edit save (D201). A `create` handle, like any
-/// other unresolved one, gets the save's `422`. A resolved `edit` handle is not served yet:
-/// whether the edit needs a child update ability is open (D201 item 3), so it is the `404`.
+/// `PUT {child.endpoint}/{key}`: the child's edit save (D201, D202). Only a live `edit` handle
+/// resolves here, re-checked with the child's edit ability; a `create` handle, like any other
+/// unresolved one, gets the save's `422`.
 pub(super) async fn child_save_edit(
     adapter: Adapter,
     case: &ResourceCase,
@@ -784,31 +793,46 @@ pub(super) async fn child_save_edit(
     key: &str,
 ) -> laravel::Result<Response> {
     let child = child_of(case, endpoint);
+    let label = child["label"].as_str().expect("child label");
     match child_check(adapter, case, &request, child, false, true).await? {
-        ParentCheck::Resolved(_) if adapter == Adapter::ChildEditSaveAsCreate => {
-            // The control: a create handle taken as a save, the row renamed.
-            let label = child["label"].as_str().expect("child label");
-            let body: Value = request.json()?;
-            let name = body["values"][label]
-                .as_str()
-                .unwrap_or_default()
-                .to_owned();
-            let id: i64 = key.parse().map_err(|_| xitekit_laravel_rust::not_found())?;
-            db::table(child["table"].as_str().expect("child table"))
-                .filter(col("id").eq(id))
-                .update(Values::new().set(label, name.clone()))
-                .await?;
-            let answer = xitekit_laravel_rust::child_saved(
-                SaveResponse::new(SaveStatus::Updated).model(SavedModel::new(id, name)),
-            )?;
-            Ok(Json(answer).into_response())
-        }
-        ParentCheck::Resolved(_) | ParentCheck::Absent => Err(xitekit_laravel_rust::not_found()),
+        ParentCheck::Resolved(_) => {}
+        ParentCheck::Absent => return Err(xitekit_laravel_rust::not_found()),
         ParentCheck::Refused => {
             let form = child["form"].as_str().expect("child form");
-            Err(xitekit_laravel_rust::refuse_parent_save(form))
+            return Err(xitekit_laravel_rust::refuse_parent_save(form));
         }
     }
+    // The edit handle does not bind the key (D73). The case's child table has no scope of its
+    // own; a real backend applies the child resource's scope and policy to `{key}` here.
+    let id = key
+        .parse::<i64>()
+        .ok()
+        .filter(|id| id.to_string() == key)
+        .ok_or_else(xitekit_laravel_rust::not_found)?;
+    let table = child["table"].as_str().expect("child table");
+    if !db::table(table).filter(col("id").eq(id)).exists().await? {
+        return Err(xitekit_laravel_rust::not_found());
+    }
+    let body: Value = request.json()?;
+    let name = body["values"][label]
+        .as_str()
+        .map(str::trim)
+        .filter(|name| !name.is_empty() && name.chars().count() <= 255)
+        .ok_or_else(|| {
+            xitekit_laravel_rust::invalid(&xitekit_core::validation_error(
+                label,
+                "Name is required.",
+            ))
+        })?
+        .to_owned();
+    db::table(table)
+        .filter(col("id").eq(id))
+        .update(Values::new().set(label, name.clone()))
+        .await?;
+    let answer = xitekit_laravel_rust::child_saved(
+        SaveResponse::new(SaveStatus::Updated).model(SavedModel::new(id, name)),
+    )?;
+    Ok(Json(answer).into_response())
 }
 
 /// `GET {form.endpoint}` of a form that creates a secret (D160): a bare `403` without the
@@ -1706,6 +1730,20 @@ async fn a_secret_on_the_list_of_created_rows_fails_the_case_d195() {
 #[should_panic(expected = "admin: child-save-create-put: status 200, expected 422")]
 async fn a_child_edit_save_taking_a_create_handle_fails_d201() {
     run_resource_case(&Adapter::ChildEditSaveAsCreate, case("child-handle")).await;
+}
+
+/// D202: an `edit` ref sent to an actor without the child's edit ability fails the case.
+#[laravel::test]
+#[should_panic(expected = "admin: peer-open: body")]
+async fn a_child_edit_ref_without_its_ability_fails_d202() {
+    run_resource_case(&Adapter::ChildEditRefWithoutAbility, case("child-handle")).await;
+}
+
+/// D202: an `edit` handle served after the edit ability is gone fails the case.
+#[laravel::test]
+#[should_panic(expected = "admin: child-edit-load-revoked: status 200, expected 404")]
+async fn a_child_edit_without_its_ability_fails_d202() {
+    run_resource_case(&Adapter::ChildEditWithoutAbility, case("child-handle")).await;
 }
 
 /// D200: the detail page of a created row that shows its key fails the case.

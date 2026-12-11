@@ -1,0 +1,50 @@
+{
+  "$v": 1,
+  "can": {
+    "save": true
+  },
+  "endpoint": "/_xk/form/teams.create",
+  "fields": [
+    {
+      "label": "Name",
+      "name": "name",
+      "required": true,
+      "type": "text"
+    },
+    {
+      "label": "Region",
+      "name": "region",
+      "source": {
+        "options": "region"
+      },
+      "type": "async_select"
+    },
+    {
+      "generator": "slug",
+      "label": "Slug",
+      "name": "slug",
+      "type": "text"
+    },
+    {
+      "accept": [
+        "image/png"
+      ],
+      "label": "Logo",
+      "name": "logo",
+      "type": "file"
+    }
+  ],
+  "id": "teams.create",
+  "kind": "form",
+  "mode": "modal",
+  "model": {
+    "key": 10,
+    "label": "Team Ten v2"
+  },
+  "title": "Team",
+  "values": {
+    "name": "Team Ten v2",
+    "region": null,
+    "slug": null
+  }
+}
