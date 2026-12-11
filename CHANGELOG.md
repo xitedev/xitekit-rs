@@ -28,6 +28,14 @@
   case declares the related item names as leaks of that step. The demo already did;
   `Adapter::DocumentReadsInclude` proves the leak scan of the HTML catches a backend that
   embeds them (XIT-392).
+- Repin xitekit-spec at 0e239fa (D191, owner): a successful second-factor check clears the
+  actor's failure count. `TwoFactor` now forgets the window count and the failures toward the
+  next lockout on every accepted code (challenge, recovery code, `confirm`, `code`
+  re-authentication); a lock in force and the lockouts already served stay, so the next
+  lockout still lengthens (served lockouts are kept under a key of their own). Behaviour
+  change: before, an accepted code gave back only its own attempt. The new required case
+  `access/two-factor-shared-lock` passes; a demo control whose count survives a success fails
+  it (XIT-394).
 
 ## [1.4.0] - 2026-12-11
 

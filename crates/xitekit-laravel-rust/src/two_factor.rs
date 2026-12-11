@@ -67,11 +67,13 @@ pub const ACTOR_ATTEMPTS: i64 = 10;
 /// The window of [`ACTOR_ATTEMPTS`].
 pub const ACTOR_WINDOW_SECONDS: i64 = 15 * 60;
 /// The longest lock of an actor's second-factor checks after repeated lockouts (D76 SHOULD).
-/// Every [`ACTOR_ATTEMPTS`]th failed code of an actor locks for [`ACTOR_WINDOW_SECONDS`], each
+/// Every [`ACTOR_ATTEMPTS`]th failed code of an actor since its last accepted code locks for
+/// [`ACTOR_WINDOW_SECONDS`], each
 /// further lockout twice as long as the one before, up to this cap.
 pub const LOCKOUT_MAX_SECONDS: i64 = 4 * 60 * 60;
-/// How long an actor's failed codes count toward the escalation after the last failure; then
-/// it starts over, so no lock is permanent. An accepted code does not give them back.
+/// How long an actor's failed codes and served lockouts count toward the escalation after the
+/// last failure; then it starts over, so no lock is permanent. An accepted code clears the
+/// failures toward the next lockout but not the lockouts already served (D191).
 pub const LOCKOUT_MEMORY_SECONDS: i64 = 24 * 60 * 60;
 /// The flow limits of [`TwoFactor`]: by default the loosest D76 allows ([`CHALLENGE_SECONDS`],
 /// [`CHALLENGE_ATTEMPTS`], [`ACTOR_ATTEMPTS`] per [`ACTOR_WINDOW_SECONDS`]). An application may
@@ -949,6 +951,7 @@ where
             actor_until_key(&actor),
             actor_lock_key(&actor),
             actor_strikes_key(&actor),
+            actor_level_key(&actor),
         ] {
             cache::forget(&key).await?;
         }
@@ -1427,7 +1430,7 @@ where
         };
         match accepted {
             Some(accepted) => {
-                release_attempt(&actor).await?;
+                clear_failures(&actor).await?;
                 if matches!(accepted, Accepted::Recovery) {
                     self.notify(user, TwoFactorEvent::RecoveryCodeUsed).await;
                 }
@@ -1725,7 +1728,7 @@ where
                     .into_response(),
             );
         };
-        release_attempt(&actor).await?;
+        clear_failures(&actor).await?;
         // Claim the setup before enabling: of two parallel confirms only one enables and
         // shows codes, the other gets `409` (no dead set of codes on screen).
         let claimed = cache::add(
@@ -1965,8 +1968,14 @@ fn actor_lock_key(actor: &str) -> String {
     format!("xk2fa:fails:{actor}:lock")
 }
 
+/// Failures toward the next lockout; an accepted code forgets them (D191).
 fn actor_strikes_key(actor: &str) -> String {
     format!("xk2fa:fails:{actor}:strikes")
+}
+
+/// Lockouts served, which lengthen the next one; an accepted code keeps them.
+fn actor_level_key(actor: &str) -> String {
+    format!("xk2fa:fails:{actor}:level")
 }
 
 /// How long the lockout of `level` (1 and up) lasts from the failure that caused it: the
@@ -2012,26 +2021,34 @@ fn seconds_until(until: i64, now: i64) -> u64 {
     u64::try_from((until - now).max(1)).unwrap_or(1)
 }
 
-/// After a failed code: count it toward the escalation; every `limits.max_failures`th failure
-/// within [`LOCKOUT_MEMORY_SECONDS`] of the previous one locks the actor's checks for
-/// [`lockout_seconds`] of the next level. `true` for the one failure that caused a lockout
-/// (the increment is atomic, so parallel failures cannot both see it).
+/// After a failed code: count it toward the next lockout; every `limits.max_failures`th failure
+/// since the last accepted code (D191), within [`LOCKOUT_MEMORY_SECONDS`] of the previous one,
+/// locks the actor's checks for [`lockout_seconds`] of the next level. `true` for the one
+/// failure that caused a lockout (the increment is atomic, so parallel failures cannot both
+/// see it).
 async fn lock_out(limits: &TwoFactorLimits, actor: &str) -> laravel::Result<bool> {
     let memory = LOCKOUT_MEMORY_SECONDS.seconds();
     let strikes = cache::increment_or_add(&actor_strikes_key(actor), 1, memory).await?;
     cache::touch(&actor_strikes_key(actor), memory).await?;
+    cache::touch(&actor_level_key(actor), memory).await?;
     if strikes % limits.max_failures != 0 {
         return Ok(false);
     }
-    let seconds = lockout_seconds(limits, strikes / limits.max_failures);
+    let level = cache::increment_or_add(&actor_level_key(actor), 1, memory).await?;
+    let seconds = lockout_seconds(limits, level);
     let until = now_seconds() + seconds;
     cache::put(&actor_lock_key(actor), until, seconds.seconds()).await?;
     Ok(true)
 }
 
-/// Give back the attempt of a code that was accepted (only failures count).
-async fn release_attempt(actor: &str) -> laravel::Result<()> {
-    cache::increment(&actor_fails_key(actor), -1).await?;
+/// After an accepted code: clear the actor's failure count, its window and the failures toward
+/// the next lockout (D191: a successful check clears the count, on the challenge and on
+/// confirm). A lock in force and the lockouts already served stay, so a later lockout still
+/// lengthens.
+async fn clear_failures(actor: &str) -> laravel::Result<()> {
+    cache::forget(&actor_fails_key(actor)).await?;
+    cache::forget(&actor_until_key(actor)).await?;
+    cache::forget(&actor_strikes_key(actor)).await?;
     Ok(())
 }
 

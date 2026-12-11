@@ -10,7 +10,7 @@ contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md). Coding agents: [`AGENTS.md`]
 [`docs/agents/building-apps.md`](docs/agents/building-apps.md).
 
 - Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `1.3.0`, pinned in
-  [`spec.lock`](spec.lock) to commit `2c3c4ee` on the spec's `main` (decisions D35–D190; D185–D190
+  [`spec.lock`](spec.lock) to commit `0e239fa` on the spec's `main` (decisions D35–D191; D185–D191
   unreleased).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.3.
@@ -1925,9 +1925,12 @@ through `TwoFactorStore::enable`.
   every second-factor check of the actor (challenge, `confirm`, `code` re-authentication)
   until the window passes. On top of that every 10th failed code of the actor locks the
   checks, for 15 minutes the first time, then 30 minutes, 1, 2 and at most 4 hours, from the
-  failure that caused it. Failures count toward that until 24 hours pass without one, and an
-  accepted code does not give them back, so spreading guesses over windows or between the
-  actor's own sign-ins does not dodge it. While locked, checks answer `429` with
+  failure that caused it. Failures count toward that until 24 hours pass without one, so
+  spreading guesses over windows does not dodge it. An accepted code (a sign-in, a confirm, a
+  `code` re-authentication) clears the failures since the last one (D191), but not a lock in
+  force or the lockouts already served, so the next lockout still lengthens; a guesser who
+  knows the password gets at most 9 silent guesses between the holder's sign-ins, so tell
+  the holder about failed codes since their last sign-in. While locked, checks answer `429` with
   `Retry-After` (the message under `email` on an Inertia visit) and are not evaluated or
   counted (a refused challenge submit still uses one of the challenge's 5 tries); the login
   step answers the same either way. Call `flows.reset_lockout(&user)` after a password change

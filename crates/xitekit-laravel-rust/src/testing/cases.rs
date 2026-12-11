@@ -6701,8 +6701,9 @@ mod tests {
         assert_eq!(auth.since(), Some("1.0.0"));
         let resource = super::ResourceCase::load(access.join("options-scope"));
         assert_eq!(resource.since(), Some("1.0.0"));
-        // Every required case is the 1.0 baseline (D116 item 3), grown since by steps; the
-        // optional `login-throttle` (D178) carries no `since`.
+        // Every required case is the 1.0 baseline (D116 item 3), grown since by steps, but
+        // `two-factor-shared-lock` (D191), added in the 1.3 line; the optional
+        // `login-throttle` (D178) carries no `since`.
         let mut carried = 0;
         for entry in std::fs::read_dir(access).unwrap().flatten() {
             let case = super::read(&entry.path().join("case.json"));
@@ -6710,7 +6711,12 @@ mod tests {
                 assert!(case.get("since").is_none(), "{}", entry.path().display());
                 continue;
             }
-            assert_eq!(case["since"], "1.0.0", "{}", entry.path().display());
+            let since = if entry.file_name() == "two-factor-shared-lock" {
+                xitekit_core::SPEC_VERSION
+            } else {
+                "1.0.0"
+            };
+            assert_eq!(case["since"], since, "{}", entry.path().display());
             carried += 1;
         }
         assert!(carried >= 30, "only {carried} access cases");

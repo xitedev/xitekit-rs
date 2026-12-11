@@ -1209,7 +1209,7 @@ async fn the_lock_is_capped_and_the_level_decays() {
 async fn spreading_failures_over_windows_still_locks() {
     let app = demo();
     let (secret, _) = enroll(&app, &mut Browser::default(), VIEWER).await;
-    // Eight guesses, a successful sign-in by the actor, then two more in a new window.
+    // Eight guesses, then two more in a new window: no success in between.
     let mut browser = Browser::default();
     log_in(&app, &mut browser, VIEWER, false).await;
     for _ in 0..4 {
@@ -1221,7 +1221,6 @@ async fn spreading_failures_over_windows_still_locks() {
         submit(&app, &mut browser, json!({"code": "000000"})).await;
     }
     app.travel(16.minutes());
-    try_right_code(&app, VIEWER, &secret).await.unwrap();
     let mut browser = Browser::default();
     log_in(&app, &mut browser, VIEWER, false).await;
     submit(&app, &mut browser, json!({"code": "000000"})).await;
@@ -1230,6 +1229,59 @@ async fn spreading_failures_over_windows_still_locks() {
     let lock = try_right_code(&app, VIEWER, &secret).await.unwrap_err();
     assert!((800..=900).contains(&lock), "{lock}");
     assert_eq!(lockouts(&app, 2).await, 1);
+}
+
+/// D191: a successful sign-in clears the failures toward the next lockout; the lockouts
+/// already served still lengthen the next one.
+#[laravel::test]
+async fn a_success_clears_the_failures_but_not_the_served_lockouts() {
+    let app = demo();
+    let (secret, _) = enroll(&app, &mut Browser::default(), VIEWER).await;
+    let mut browser = Browser::default();
+    log_in(&app, &mut browser, VIEWER, false).await;
+    for _ in 0..4 {
+        submit(&app, &mut browser, json!({"code": "000000"})).await;
+    }
+    let mut browser = Browser::default();
+    log_in(&app, &mut browser, VIEWER, false).await;
+    for _ in 0..4 {
+        submit(&app, &mut browser, json!({"code": "000000"})).await;
+    }
+    try_right_code(&app, VIEWER, &secret).await.unwrap();
+    // Two more failures right after the success: ten in the window, but no lock.
+    let mut browser = Browser::default();
+    log_in(&app, &mut browser, VIEWER, false).await;
+    submit(&app, &mut browser, json!({"code": "000000"})).await;
+    submit(&app, &mut browser, json!({"code": "000000"})).await;
+    app.travel(1.minutes());
+    try_right_code(&app, VIEWER, &secret).await.unwrap();
+    assert_eq!(lockouts(&app, 2).await, 0);
+    // A served lockout survives a success: the next one is twice as long.
+    fail_ten(&app, VIEWER).await;
+    assert_eq!(lockouts(&app, 2).await, 1);
+    app.travel(16.minutes());
+    // Three failures after the lockout, then a success: they no longer count.
+    let mut browser = Browser::default();
+    log_in(&app, &mut browser, VIEWER, false).await;
+    for _ in 0..3 {
+        submit(&app, &mut browser, json!({"code": "000000"})).await;
+    }
+    try_right_code(&app, VIEWER, &secret).await.unwrap();
+    // Nine more do not lock; the tenth since the success does, at the second level.
+    for round in [5, 4] {
+        let mut browser = Browser::default();
+        log_in(&app, &mut browser, VIEWER, false).await;
+        for _ in 0..round {
+            submit(&app, &mut browser, json!({"code": "000000"})).await;
+        }
+    }
+    assert_eq!(lockouts(&app, 2).await, 1);
+    let mut browser = Browser::default();
+    log_in(&app, &mut browser, VIEWER, false).await;
+    submit(&app, &mut browser, json!({"code": "000000"})).await;
+    assert_eq!(lockouts(&app, 2).await, 2);
+    let second = try_right_code(&app, VIEWER, &secret).await.unwrap_err();
+    assert!((1700..=1800).contains(&second), "{second}");
 }
 
 #[laravel::test]
