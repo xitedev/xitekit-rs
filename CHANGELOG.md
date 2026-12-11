@@ -42,6 +42,10 @@
 - Repin xitekit-spec at 11f91ac (D193): `included` holds related rows only for the parents of
   the answered page. `TableData` already refuses to serialize an entry that names no row;
   `Adapter::IncludeEveryParent` writes them into the JSON itself and fails the case (XIT-398).
+- Repin xitekit-spec at a3c94f4 (D194): a to-one include answers the related row, or `null`
+  when the record is outside the related scope exactly as when there is none. The demo now reads
+  `belongs_to` includes (`Included::one`); `Adapter::ToOneUnscoped` proves the case catches a
+  to-one read without the related scope (XIT-400).
 
 ## [1.4.0] - 2026-12-11
 

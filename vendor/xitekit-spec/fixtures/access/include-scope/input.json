@@ -19,6 +19,21 @@
         },
         "table": "items"
       },
+      "flagship": {
+        "foreignKey": "flagship_id",
+        "kind": "belongs_to",
+        "ownerKey": "id",
+        "scope": {
+          "bypass": "items.view_any",
+          "where": [
+            {
+              "actor": "id",
+              "column": "owner_id"
+            }
+          ]
+        },
+        "table": "items"
+      },
       "items": {
         "foreignKey": "team_id",
         "kind": "has_many",
@@ -108,6 +123,43 @@
         ],
         "name": "audited_items",
         "see": "items.internal.view"
+      },
+      {
+        "columns": [
+          {
+            "format": "id",
+            "name": "id",
+            "title": "ID",
+            "type": "text"
+          },
+          {
+            "name": "name",
+            "title": "Name",
+            "type": "text"
+          },
+          {
+            "name": "internal_code",
+            "see": "items.internal.view",
+            "title": "Internal code",
+            "type": "text"
+          },
+          {
+            "format": "phone",
+            "name": "phone",
+            "sensitive": {
+              "mask": {
+                "keep": 4,
+                "kind": "phone"
+              },
+              "reveal": "items.phone.reveal",
+              "unmask": "items.phone.unmask"
+            },
+            "title": "Phone",
+            "type": "text"
+          }
+        ],
+        "name": "flagship",
+        "see": "items.view"
       }
     ],
     "perPage": 25,

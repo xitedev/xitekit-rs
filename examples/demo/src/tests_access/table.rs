@@ -463,9 +463,11 @@ fn matches(
     filters && term_matches && fields_match
 }
 
-/// The related records of relation `name` for the row `parent` (D120 items 3 and 4): only those
-/// inside the relation's own scope for `actor`, ordered by key, their cells as the related
-/// columns are authorized for the actor (hidden ones dropped, sensitive ones masked).
+/// The related records of relation `name` (D120 items 3 and 4): for a `has_many` relation those
+/// of the row `parent`, for a `belongs_to` relation the one whose key is `parent` (the parent's
+/// foreign key, D194); only those inside the relation's own scope for `actor`, ordered by key,
+/// their cells as the related columns are authorized for the actor (hidden ones dropped,
+/// sensitive ones masked).
 async fn related_rows(
     case: &ResourceCase,
     name: &str,
@@ -474,10 +476,23 @@ async fn related_rows(
     parent: i64,
 ) -> laravel::Result<Vec<xitekit_core::RelatedRow>> {
     let relation = &case.resource.rest["relations"][name];
-    assert_eq!(
-        relation["kind"], "has_many",
-        "the adapter includes has_many relations"
-    );
+    // A `has_many` relation's rows point at the parent; a `belongs_to` relation's one row is
+    // the one the parent points at (`parent` is then that foreign key, D194).
+    let column = match relation["kind"].as_str() {
+        Some("has_many") => relation["foreignKey"]
+            .as_str()
+            .expect("relation foreignKey"),
+        Some("belongs_to") => {
+            assert!(
+                relation["ownerKey"]
+                    .as_str()
+                    .is_none_or(|owner| owner == "id"),
+                "the adapter reads belongs_to includes on the related id"
+            );
+            "id"
+        }
+        other => panic!("the adapter includes has_many and belongs_to relations, not {other:?}"),
+    };
     let include = spec(case)["includes"]
         .as_array()
         .into_iter()
@@ -517,12 +532,7 @@ async fn related_rows(
         relation["table"].as_str().expect("relation table"),
         &conditions,
     )
-    .filter(
-        col(relation["foreignKey"]
-            .as_str()
-            .expect("relation foreignKey"))
-        .eq(parent),
-    )
+    .filter(col(column).eq(parent))
     .order_by(col("id").asc())
     .into_query()
     .select()
@@ -532,12 +542,7 @@ async fn related_rows(
     // application cuts per parent in one batched query (see `Included::many`).
     let capped_first: Option<Vec<i64>> = if adapter == Adapter::IncludeCapBeforeScope {
         let first = scoped(relation["table"].as_str().expect("relation table"), &[])
-            .filter(
-                col(relation["foreignKey"]
-                    .as_str()
-                    .expect("relation foreignKey"))
-                .eq(parent),
-            )
+            .filter(col(column).eq(parent))
             .order_by(col("id").asc())
             .into_query()
             .select()
@@ -1425,11 +1430,39 @@ pub(super) async fn index(
     // D120, D141: `query.includes` holds only relations this actor is offered, read on a
     // plain-JSON call only.
     for name in &query.includes {
+        let relation = &case.resource.rest["relations"][name.as_str()];
         let mut entries = Vec::new();
         for row in &data.rows {
             let Key::Int(parent) = &row.key else {
                 panic!("the adapter includes for integer keys only");
             };
+            if relation["kind"] == "belongs_to" {
+                // D120 item 4, D194: the record the parent points at, `null` outside the scope
+                // exactly as when there is none.
+                let foreign_key = relation["foreignKey"]
+                    .as_str()
+                    .expect("relation foreignKey");
+                let target = all
+                    .iter()
+                    .find(|r| r[key].as_i64() == Some(parent.get()))
+                    .and_then(|r| r[foreign_key].as_i64());
+                let one = match target {
+                    Some(target) => {
+                        let reader = if adapter == Adapter::ToOneUnscoped {
+                            Adapter::NoScope
+                        } else {
+                            adapter
+                        };
+                        related_rows(case, name, actor, reader, target)
+                            .await?
+                            .into_iter()
+                            .next()
+                    }
+                    None => None,
+                };
+                entries.push((row.key.clone(), xitekit_core::Included::one(one)));
+                continue;
+            }
             let related = related_rows(case, name, actor, adapter, parent.get()).await?;
             entries.push((row.key.clone(), xitekit_core::Included::many(related)));
         }
@@ -1454,7 +1487,11 @@ pub(super) async fn index(
         // other parents' related rows into the JSON itself.
         let mut body =
             serde_json::to_value(&visible).map_err(|error| laravel::Error::new(500, error))?;
-        for name in &query.includes {
+        let many = query
+            .includes
+            .iter()
+            .filter(|name| case.resource.rest["relations"][name.as_str()]["kind"] == "has_many");
+        for name in many {
             for parent in all.iter().filter_map(|row| row[key].as_i64()) {
                 let related = related_rows(case, name, actor, adapter, parent).await?;
                 body["included"][name][parent.to_string()] =

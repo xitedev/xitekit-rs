@@ -25,7 +25,8 @@
   "id": "teams",
   "includes": [
     "items",
-    "audited_items"
+    "audited_items",
+    "flagship"
   ],
   "kind": "table",
   "pagination": {

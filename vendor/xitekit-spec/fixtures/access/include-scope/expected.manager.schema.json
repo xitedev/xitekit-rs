@@ -24,7 +24,8 @@
   "filters": [],
   "id": "teams",
   "includes": [
-    "items"
+    "items",
+    "flagship"
   ],
   "kind": "table",
   "pagination": {
