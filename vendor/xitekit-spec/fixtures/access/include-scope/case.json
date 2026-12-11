@@ -15,7 +15,7 @@
     "icu": "78.3",
     "libphonenumber": "1.13.18"
   },
-  "description": "include= on a plain-JSON table call (D120, D141). The teams table offers the items relation to actors with items.view and audited_items to actors with items.internal.view. Related items pass their own scope (items owned by the actor; the admin bypasses it), hide internal_code without items.internal.view and mask the phone without items.phone.unmask. The manager may not see audited_items, so it is reported unknown, exactly like a relation that does not exist; readonly may see no relation, so its table has no includes and include is not read or reported at all. The last include parameter counts, names are trimmed, blanks dropped and duplicates collapsed; after ten distinct names every further one is not_allowed, even a relation the actor may see. D184: a masked related cell whose value is empty is {v: null}, and include[] or include[name] is not read.",
+  "description": "include= on a plain-JSON table call (D120, D141). The teams table offers the items relation to actors with items.view and audited_items to actors with items.internal.view. Related items pass their own scope (items owned by the actor; the admin bypasses it), hide internal_code without items.internal.view and mask the phone without items.phone.unmask. The manager may not see audited_items, so it is reported unknown, exactly like a relation that does not exist; readonly may see no relation, so its table has no includes and include is not read or reported at all. The last include parameter counts, names are trimmed, blanks dropped and duplicates collapsed; after ten distinct names every further one is not_allowed, even a relation the actor may see. D184: a masked related cell whose value is empty is {v: null}, and include[] or include[name] is not read. D186: team 40 has 135 items (keys 71 to 205, names not in key order), the first 30 by key outside the manager's scope; the admin gets the first 100 by key, the manager the first 100 inside its scope (not the in-scope part of the first 100).",
   "id": "access/include-scope",
   "kind": "scenario",
   "leaks": [
@@ -23,18 +23,55 @@
       "actors": [
         "manager"
       ],
-      "reason": "items outside the manager's scope, the hidden column and raw phones",
+      "reason": "items outside the manager's scope or past the cap, the hidden column and raw phones",
       "values": [
         "Beta Gadget",
         "Delta Part",
         "Zeta Set",
         "AC-00",
+        "BK-",
+        "Lot 249",
+        "Lot 168",
+        "Lot 087",
+        "Lot 006",
+        "Lot 925",
+        "Lot 844",
+        "Lot 763",
+        "Lot 682",
+        "Lot 601",
+        "Lot 520",
+        "Lot 439",
+        "Lot 358",
+        "Lot 277",
+        "Lot 196",
+        "Lot 115",
+        "Lot 034",
+        "Lot 953",
+        "Lot 872",
+        "Lot 791",
+        "Lot 710",
+        "Lot 629",
+        "Lot 548",
+        "Lot 467",
+        "Lot 386",
+        "Lot 305",
+        "Lot 224",
+        "Lot 143",
+        "Lot 062",
+        "Lot 981",
+        "Lot 900",
+        "Lot 719",
+        "Lot 638",
+        "Lot 557",
+        "Lot 476",
+        "Lot 395",
         "Internal code",
         "+380501234567",
         "+12025550188",
         "+12025550143",
         "+12025550199",
-        "+12025550111"
+        "+12025550111",
+        "+12025550100"
       ]
     },
     {
@@ -55,7 +92,10 @@
         "+12025550143",
         "+12025550188",
         "+12025550199",
-        "+12025550111"
+        "+12025550111",
+        "Lot ",
+        "BK-",
+        "+12025550100"
       ]
     }
   ],

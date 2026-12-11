@@ -67,7 +67,7 @@
       "term": ""
     },
     "sort": "id",
-    "total": 3
+    "total": 4
   },
   "rows": [
     {
@@ -102,6 +102,17 @@
         }
       },
       "key": 30
+    },
+    {
+      "cells": {
+        "id": {
+          "v": 40
+        },
+        "name": {
+          "v": "Team Forty"
+        }
+      },
+      "key": 40
     }
   ]
 }

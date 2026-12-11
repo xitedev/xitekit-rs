@@ -312,6 +312,8 @@ enum Adapter {
     HeaderUnfiltered,
     /// The detail header status ignores its column's mask (D185).
     HeaderMaskedStatus,
+    /// Includes take the first 100 related rows before the relation's scope (D186).
+    IncludeCapBeforeScope,
     /// Refreshing stats are cached privately below their refresh (D110 before D167).
     FiguresCachedPrivately,
     /// The signed media field goes out with signed URLs on its own `see`, without `media.see`.
@@ -3768,6 +3770,13 @@ async fn trusting_the_engine_candidates_fails_the_case() {
 #[laravel::test]
 async fn include_scope_d141() {
     run_resource_case(&Adapter::Sound, case("include-scope")).await;
+}
+
+/// D186: a backend that caps the related rows before their scope fails the case.
+#[laravel::test]
+#[should_panic(expected = "manager: include: body")]
+async fn include_cap_before_scope_fails_the_case_d186() {
+    run_resource_case(&Adapter::IncludeCapBeforeScope, case("include-scope")).await;
 }
 
 #[laravel::test]

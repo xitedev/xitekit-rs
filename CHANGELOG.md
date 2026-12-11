@@ -8,6 +8,10 @@
   no unmask ability); the demo sends the
   status only for a plain column, and `Adapter::HeaderMaskedStatus` proves the grown
   `access/detail-blocks` case catches a masked status (XIT-381).
+- Repin xitekit-spec at a21ae18 (D186): the include cap of 100 counts only related rows in the
+  relation's scope. The demo already applied the scope in its query; `Included::many` documents
+  the duty, and `Adapter::IncludeCapBeforeScope` proves the grown `access/include-scope` case
+  catches a backend that caps first (XIT-383).
 
 ## [1.4.0] - 2026-12-11
 
