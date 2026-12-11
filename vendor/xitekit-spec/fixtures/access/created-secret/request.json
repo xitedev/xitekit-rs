@@ -103,6 +103,33 @@
       "url": "/_xk/form/api-keys.create"
     },
     {
+      "body": {
+        "values": {
+          "name": "Inertia key"
+        }
+      },
+      "headers": {
+        "X-Inertia": "true",
+        "X-Xitekit": "1"
+      },
+      "id": "save-inertia",
+      "method": "POST",
+      "url": "/_xk/form/api-keys.create"
+    },
+    {
+      "body": {
+        "values": {
+          "name": "Inertia only key"
+        }
+      },
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "save-inertia-only",
+      "method": "POST",
+      "url": "/_xk/form/api-keys.create"
+    },
+    {
       "headers": {
         "Accept": "application/json",
         "X-Xitekit": "1"

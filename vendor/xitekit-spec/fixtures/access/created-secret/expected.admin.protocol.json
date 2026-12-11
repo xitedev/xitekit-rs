@@ -154,6 +154,14 @@
       "status": 400
     },
     {
+      "id": "save-inertia",
+      "status": 400
+    },
+    {
+      "id": "save-inertia-only",
+      "status": 400
+    },
+    {
       "body": {
         "meta": {
           "filters": {},

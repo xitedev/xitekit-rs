@@ -329,6 +329,8 @@ enum Adapter {
     ToOneUnscoped,
     /// A list of the created rows that shows each stored secret (D195).
     SecretOnList,
+    /// An Inertia submit of the secret form saves a key and redirects, showing nothing (D197).
+    InertiaSavesSecret,
     /// Refreshing stats are cached privately below their refresh (D110 before D167).
     FiguresCachedPrivately,
     /// The signed media field goes out with signed URLs on its own `see`, without `media.see`.

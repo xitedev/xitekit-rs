@@ -803,8 +803,8 @@ pub(super) async fn secret_load(
     Ok(answer)
 }
 
-/// `POST {form.endpoint}` of a form that creates a secret (D160): the save ability (a bare
-/// `403`), the required fields (`422`), then a new row holding only a hash of a fresh key,
+/// `POST {form.endpoint}` of a form that creates a secret (D160): a client that is not plain
+/// JSON (a bare `400`, D197), the save ability (a bare `403`), the required fields (`422`), then a new row holding only a hash of a fresh key,
 /// which goes to the actor once, in this answer, with `no-store`.
 pub(super) async fn secret_create(
     adapter: Adapter,
@@ -814,15 +814,15 @@ pub(super) async fn secret_create(
     let access = actor(adapter, &request, case).await?;
     let actor = &*access;
     let spec = case.form.as_ref().expect("a form case");
+    // D74, D197: only a plain-JSON client may get the key, so any other is refused before the
+    // ability check and before a key is made.
+    let inertia_saves = adapter == Adapter::InertiaSavesSecret
+        && xitekit_laravel_rust::Client::of(&request) == xitekit_laravel_rust::Client::Inertia;
+    if !inertia_saves && let Some(refused) = xitekit_laravel_rust::secret_save_refusal(&request) {
+        return Ok(refused);
+    }
     if !may_create(spec, actor) && adapter != Adapter::SecretToReadonly {
         return Ok(xitekit_laravel_rust::bare_refusal(StatusCode::FORBIDDEN));
-    }
-    // D74: an Inertia visit could not show the key, so it fails before a key is made.
-    if xitekit_laravel_rust::Client::of(&request) != xitekit_laravel_rust::Client::Json {
-        return Err(laravel::Error::new(
-            500,
-            std::io::Error::other("a created secret is answered only to a JSON client"),
-        ));
     }
     let body: Value = request.json()?;
     let mut row = Values::new();
@@ -910,6 +910,11 @@ pub(super) async fn secret_create(
         .secret(CreatedSecret::new(label_of_secret, key));
     if adapter == Adapter::SecretCacheable {
         return Ok(Json(answer).into_response());
+    }
+    if inertia_saves {
+        return Ok(laravel::http::Redirect::to("/api-keys")
+            .status(StatusCode::SEE_OTHER)
+            .into_response());
     }
     Ok(xitekit_laravel_rust::save_answer(&request, answer).into_response())
 }
@@ -1650,6 +1655,13 @@ async fn a_secret_derived_from_the_body_fails_the_case_d180() {
 #[should_panic(expected = "admin: table: leak:")]
 async fn a_secret_on_the_list_of_created_rows_fails_the_case_d195() {
     run_resource_case(&Adapter::SecretOnList, case("created-secret")).await;
+}
+
+/// D197: an Inertia submit that saves a key, even without showing it, fails the case.
+#[laravel::test]
+#[should_panic(expected = "save-inertia: status 303, expected 400")]
+async fn an_inertia_submit_that_saves_a_secret_fails_the_case_d197() {
+    run_resource_case(&Adapter::InertiaSavesSecret, case("created-secret")).await;
 }
 
 #[laravel::test]
