@@ -231,7 +231,8 @@ full list. Walk `docs/agents/security-checklist.md` (part B) for every new scree
   shows answers that do not reveal whether an account exists (D106, D107). Sign-up and reset
   mails carry one link built with `mail_link` (from `APP_URL`, never the request's host) to
   the reset page, answered with `link_page_answer`; a sign-up finishes only there, with the
-  latest link of that email, once and before it expires (D158).
+  latest link of that email, once and before it expires (D158). A refused reset token answers
+  alike for an account, a pending sign-up and an unknown email (D187).
 - Two-factor: `xitekit_laravel_rust::two_factor::TwoFactor` and a guard in the `web` group
   (`examples/demo/src/two_factor.rs`).
 - Phone accounts: `xitekit_laravel_rust::phone::PhoneAuth` with your `PhoneAccounts` and

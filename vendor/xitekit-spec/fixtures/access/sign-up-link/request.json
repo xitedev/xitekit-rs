@@ -360,6 +360,20 @@
     {
       "body": {
         "values": {
+          "email": "nobody7@example.net",
+          "password": "Fresh-Pass-6390",
+          "password_confirmation": "Fresh-Pass-6390",
+          "token": "{{tokenR}}"
+        }
+      },
+      "id": "finish-reset-unknown",
+      "method": "POST",
+      "sameAs": "finish-reset-other",
+      "url": "/_xk/auth/reset-password"
+    },
+    {
+      "body": {
+        "values": {
           "email": "member@example.com",
           "password": "Fresh-Pass-6390",
           "password_confirmation": "Fresh-Pass-6390",

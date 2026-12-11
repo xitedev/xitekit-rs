@@ -280,7 +280,8 @@ impl DemoUsers {
     /// Finish the pending sign-up of `email` with the token of its latest link, issued less
     /// than `lifetime` seconds ago (D158): the account gets `password` and the latest name, and
     /// the link is spent. `None` for any other token, email or a link past its lifetime, which
-    /// changes nothing. A miss costs one hash check as well.
+    /// changes nothing. A miss costs one hash check as well (one live link per email: keeping
+    /// several would make a pending email slower to refuse, a timing tell, D187).
     pub async fn finish_sign_up(
         &self,
         email: &str,

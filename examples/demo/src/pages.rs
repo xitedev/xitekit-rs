@@ -455,6 +455,14 @@ pub async fn reset(form: ValidRequest<Reset>) -> laravel::Result<Redirect> {
                 .status(StatusCode::SEE_OTHER)
                 .with_errors(errors));
         }
+        #[cfg(test)]
+        if options.mail_fault == Some(crate::mail::MailFault::PendingResetTold)
+            && users.is_pending(&form.email)
+        {
+            return Err(xitekit_laravel_rust::invalid(
+                &ValidationError::new().error("email", "Finish signing up first."),
+            ));
+        }
         return Err(xitekit_laravel_rust::invalid(
             &ValidationError::new().error("email", RESET_INVALID),
         ));
