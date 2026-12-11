@@ -36,6 +36,9 @@
   change: before, an accepted code gave back only its own attempt. The new required case
   `access/two-factor-shared-lock` passes; a demo control whose count survives a success fails
   it (XIT-394).
+- Repin xitekit-spec at fc6494e (D192): `include=` names are trimmed of Unicode White_Space
+  (U+00A0 and U+0085 included, U+FEFF kept). `read_includes` already trimmed with `str::trim`;
+  `Adapter::AsciiTrimsInclude` proves the grown case catches an ASCII-only trim (XIT-396).
 
 ## [1.4.0] - 2026-12-11
 

@@ -321,6 +321,8 @@ enum Adapter {
     VisitReadsInclude,
     /// A document request reads `include=` as a plain-JSON call does (D190).
     DocumentReadsInclude,
+    /// `include=` names trimmed of ASCII whitespace only, keeping U+00A0 (D192).
+    AsciiTrimsInclude,
     /// Refreshing stats are cached privately below their refresh (D110 before D167).
     FiguresCachedPrivately,
     /// The signed media field goes out with signed URLs on its own `see`, without `media.see`.
@@ -3791,6 +3793,13 @@ async fn include_cap_before_scope_fails_the_case_d186() {
 #[should_panic(expected = "admin: document: leak")]
 async fn a_document_reading_include_fails_d190() {
     run_resource_case(&Adapter::DocumentReadsInclude, case("include-scope")).await;
+}
+
+/// D192: a backend that trims `include=` names of ASCII whitespace only fails the case.
+#[laravel::test]
+#[should_panic(expected = "admin: whitespace: body")]
+async fn an_ascii_trim_of_include_names_fails_d192() {
+    run_resource_case(&Adapter::AsciiTrimsInclude, case("include-scope")).await;
 }
 
 /// D189: a backend that reads `include=` on a full Inertia visit fails the case.
