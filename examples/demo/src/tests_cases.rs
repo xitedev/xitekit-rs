@@ -733,6 +733,41 @@ async fn a_challenge_page_described_after_the_account_fails_d196() {
     run_auth_case(&DescribedChallenge, case("two-factor-challenge")).await;
 }
 
+/// [`Demo`] whose login page refuses a signed-in visit (D199 control).
+struct SignedInLoginRefused;
+
+impl CaseBackend for SignedInLoginRefused {
+    fn application(&self, case: &AuthCase) -> Application {
+        demo_app_tuned(case, None, |options| {
+            options.refuse_signed_in_guest_pages = true
+        })
+    }
+
+    async fn provision(&self, actor: &CaseActor) -> laravel::Result<()> {
+        Demo.provision(actor).await
+    }
+
+    async fn sign_in(&self, app: &Application, actor: &CaseActor) -> Vec<TestResponse> {
+        Demo.sign_in(app, actor).await
+    }
+
+    fn origin(&self) -> Option<&str> {
+        Demo.origin()
+    }
+
+    fn validate(&self, schema: &str, body: &Value) -> Result<(), String> {
+        Demo.validate(schema, body)
+    }
+}
+
+/// D199: a login page that refuses a signed-in visit, instead of showing it or sending the
+/// actor home, fails the case.
+#[laravel::test]
+#[should_panic(expected = "login-signed-in: status 403, expected one of")]
+async fn a_login_page_refusing_a_signed_in_visit_fails_d199() {
+    run_auth_case(&SignedInLoginRefused, case("two-factor-challenge")).await;
+}
+
 /// D177: a challenge page titled after the account fails the case, though no seeded name or
 /// email is in it (so `leaks` alone would pass it).
 #[laravel::test]

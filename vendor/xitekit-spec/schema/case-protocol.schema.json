@@ -56,7 +56,7 @@
           "description": "Expected HTTP status. A step with none of `body`, `bodyFile`, `schema`, `file` and `document` expects no body: 204, 302 and 303 empty, 400, 401, 403 and 404 empty or exactly `{message}`, 429 exactly `{message}` (`docs/fixtures.md`)."
         },
         "statusIn": {
-          "description": "D133: instead of `status`, the answer's status is any of these. Only on an `OPTIONS` step, which then pins no body. D163: also `[200, 403]` on a credentialed `POST` from a foreign `Origin` in `access/security-headers`, again without a body: the server may answer as usual or refuse the origin (a refusal by `Origin` is a bare `403`).",
+          "description": "D133: instead of `status`, the answer's status is any of these. Only on an `OPTIONS` step, which then pins no body. D163: also `[200, 403]` on a credentialed `POST` from a foreign `Origin` in `access/security-headers`, again without a body: the server may answer as usual or refuse the origin (a refusal by `Origin` is a bare `403`). D199: also `[200, 302, 303]` on a signed-in Inertia visit of a sign-in page in an `auth` case, without a body: the app may show the page or send the actor home.",
           "type": "array",
           "minItems": 2,
           "uniqueItems": true,
@@ -64,6 +64,8 @@
             "enum": [
               200,
               204,
+              302,
+              303,
               400,
               403,
               404,

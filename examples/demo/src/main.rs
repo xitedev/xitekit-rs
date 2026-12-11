@@ -86,6 +86,9 @@ pub struct DemoOptions {
     /// A description of its own on the two-factor challenge page, for the control of D196.
     #[cfg(test)]
     pub challenge_description: Option<&'static str>,
+    /// The guest pages refuse a signed-in visit, for the control of D199.
+    #[cfg(test)]
+    pub refuse_signed_in_guest_pages: bool,
     /// The login checks the password before the limit, for the control of D178.
     #[cfg(test)]
     pub password_before_limit: bool,
@@ -117,6 +120,8 @@ impl Default for DemoOptions {
             #[cfg(test)]
             challenge_description: None,
             #[cfg(test)]
+            refuse_signed_in_guest_pages: false,
+            #[cfg(test)]
             password_before_limit: false,
             #[cfg(test)]
             keeps_two_factor_failures: false,
@@ -147,6 +152,8 @@ impl DemoOptions {
             challenge_title: None,
             #[cfg(test)]
             challenge_description: None,
+            #[cfg(test)]
+            refuse_signed_in_guest_pages: false,
             #[cfg(test)]
             password_before_limit: false,
             #[cfg(test)]
@@ -227,30 +234,33 @@ fn web(route: &mut Router, phone_only: bool) {
         .group(|route| {
             route.get(two_factor::CHALLENGE_PAGE, two_factor::show_challenge);
         });
-    route.middleware(RedirectIfAuthenticated).group(|route| {
-        // The reset-link page stays in every mode: authentication knows it as the reset page.
-        // With phone accounts only, `/login` (authentication's login page) is the phone login,
-        // a number form, so it is not stored (below).
-        route.get("/reset-password/{token}", pages::show_reset);
-        if !phone_only {
-            route.get("/login", pages::show_login);
-            route.get("/forgot-password", pages::show_forgot);
-            route.get(pages::REGISTER_PAGE, pages::show_register);
-            route.get(pages::RESET_PAGE, pages::show_reset_failed);
-        }
-        route.middleware(NoStore).group(|route| {
-            if phone_only {
+    route
+        .middleware(guest_page_controls)
+        .middleware(RedirectIfAuthenticated)
+        .group(|route| {
+            // The reset-link page stays in every mode: authentication knows it as the reset page.
+            // With phone accounts only, `/login` (authentication's login page) is the phone login,
+            // a number form, so it is not stored (below).
+            route.get("/reset-password/{token}", pages::show_reset);
+            if !phone_only {
                 route.get("/login", pages::show_login);
-            } else {
-                route.get(paths.login.0, phone::show_login);
+                route.get("/forgot-password", pages::show_forgot);
+                route.get(pages::REGISTER_PAGE, pages::show_register);
+                route.get(pages::RESET_PAGE, pages::show_reset_failed);
             }
-            route.get(phone::SIGN_IN_PAGE, phone::show_sign_in);
-            route.get(phone::CODE_PAGE, phone::show_code);
-            route.get(paths.register.0, phone::show_register);
-            route.get(paths.forgot.0, phone::show_forgot);
-            route.get(paths.reset.0, phone::show_reset);
+            route.middleware(NoStore).group(|route| {
+                if phone_only {
+                    route.get("/login", pages::show_login);
+                } else {
+                    route.get(paths.login.0, phone::show_login);
+                }
+                route.get(phone::SIGN_IN_PAGE, phone::show_sign_in);
+                route.get(phone::CODE_PAGE, phone::show_code);
+                route.get(paths.register.0, phone::show_register);
+                route.get(paths.forgot.0, phone::show_forgot);
+                route.get(paths.reset.0, phone::show_reset);
+            });
         });
-    });
 
     // Page forms (D20, D22). `PageForm` (with `FormValues`) is the outermost middleware that
     // can redirect: `RedirectIfAuthenticated` and `Authenticate` run inside it, so their
@@ -589,3 +599,21 @@ fn app_with(options: Option<DemoOptions>) -> laravel::foundation::ApplicationBui
 }
 
 laravel::db::migrations!(fn migrations = "database/migrations");
+
+/// Test controls on the guest pages; outside tests it only passes the request on. D199: a
+/// signed-in visit of a sign-in page refused instead of shown or sent home.
+#[laravel::http::middleware]
+async fn guest_page_controls(
+    request: laravel::http::Request,
+    next: laravel::http::Next,
+) -> laravel::Result<laravel::http::Response> {
+    #[cfg(test)]
+    if DemoOptions::current().await?.refuse_signed_in_guest_pages
+        && request.user::<crate::users::User>().await?.is_some()
+    {
+        return Ok(xitekit_laravel_rust::bare_refusal(
+            laravel::http::StatusCode::FORBIDDEN,
+        ));
+    }
+    Ok(next.run(request).await)
+}
