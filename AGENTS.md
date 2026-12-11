@@ -7,7 +7,7 @@ Instructions for coding agents working in this repository or building an applica
 The Rust backend of xitekit, a server-driven admin and cabinet UI toolkit. The contract lives
 in [xitekit-spec](https://github.com/xitedev/xitekit-spec) and is pinned in `spec.lock`
 (vendored under `vendor/xitekit-spec`, used by tests only). The renderer is
-[xitekit-vue](https://github.com/xitedev/xitekit-vue). Version 1.14.0 (1.13.0 is the latest release), released to crates.io by
+[xitekit-vue](https://github.com/xitedev/xitekit-vue). Version 1.4.0 (1.3.0 is the latest release), released to crates.io by
 `release.yml` (`docs/release.md`): `xitekit-core`, `xitekit-laravel-rust` (1.0.0 already there)
 and the facade `xitekit` (`crates/xitekit`, re-exports only, from 1.1.0); git dependencies
 pinned to a tag or commit also work.

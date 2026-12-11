@@ -15,7 +15,7 @@
     "icu": "78.3",
     "libphonenumber": "1.13.18"
   },
-  "description": "include= on a plain-JSON table call (D120, D141). The teams table offers the items relation to actors with items.view and audited_items to actors with items.internal.view. Related items pass their own scope (items owned by the actor; the admin bypasses it), hide internal_code without items.internal.view and mask the phone without items.phone.unmask. The manager may not see audited_items, so it is reported unknown, exactly like a relation that does not exist; readonly may see no relation, so its table has no includes and include is not read or reported at all. The last include parameter counts, names are trimmed, blanks dropped and duplicates collapsed; after ten distinct names every further one is not_allowed, even a relation the actor may see.",
+  "description": "include= on a plain-JSON table call (D120, D141). The teams table offers the items relation to actors with items.view and audited_items to actors with items.internal.view. Related items pass their own scope (items owned by the actor; the admin bypasses it), hide internal_code without items.internal.view and mask the phone without items.phone.unmask. The manager may not see audited_items, so it is reported unknown, exactly like a relation that does not exist; readonly may see no relation, so its table has no includes and include is not read or reported at all. The last include parameter counts, names are trimmed, blanks dropped and duplicates collapsed; after ten distinct names every further one is not_allowed, even a relation the actor may see. D184: a masked related cell whose value is empty is {v: null}, and include[] or include[name] is not read.",
   "id": "access/include-scope",
   "kind": "scenario",
   "leaks": [
@@ -27,7 +27,6 @@
       "values": [
         "Beta Gadget",
         "Delta Part",
-        "Epsilon Kit",
         "Zeta Set",
         "AC-00",
         "Internal code",

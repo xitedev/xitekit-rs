@@ -2,15 +2,15 @@
 
 Rust backend for xitekit: table and form builder for Laravel for Rust and Inertia.
 
-Status: 1.14.0, conforming to xitekit-spec 1.13, on laravel-rust 0.3. The crates go to
+Status: 1.4.0, conforming to xitekit-spec 1.3, on laravel-rust 0.3. The crates go to
 crates.io ([`docs/release.md`](docs/release.md)): `xitekit-core` and `xitekit-laravel-rust`
 from 1.0.0 (on laravel-rust 0.2), the facade `xitekit` from 1.1.0; git dependencies pinned to
 a tag or commit still work. Security reports: [`SECURITY.md`](SECURITY.md);
 contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md). Coding agents: [`AGENTS.md`](AGENTS.md) and
 [`docs/agents/building-apps.md`](docs/agents/building-apps.md).
 
-- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `1.13.0`, pinned in
-  [`spec.lock`](spec.lock) to commit `a5ec83d` on the spec's `main` (decisions D35–D183).
+- Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `1.3.0`, pinned in
+  [`spec.lock`](spec.lock) to commit `4313b3d` on the spec's `main` (decisions D35–D184).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
 - MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.3.
 
@@ -33,17 +33,7 @@ case.
 | `1.1.0` | `1.0.0` | spec 1.0 (every required case, all `since: "1.0.0"`) |
 | `1.2.0` | `1.1.0` | spec 1.1 (every required case of the 1.1 fixtures, D168–D171) |
 | `1.3.0` | `1.2.0` | spec 1.2 (every required case of the 1.2 fixtures, D172) |
-| `1.4.0` | `1.3.0` | spec 1.3 (every required case of the 1.3 fixtures, D173) |
-| `1.5.0` | `1.4.0` | spec 1.4 (every required case of the 1.4 fixtures, D174) |
-| `1.6.0` | `1.5.0` | spec 1.5 (every required case of the 1.5 fixtures, D175) |
-| `1.7.0` | `1.6.0` | spec 1.6 (every required case of the 1.6 fixtures, D176) |
-| `1.8.0` | `1.7.0` | spec 1.7 (every required case of the 1.7 fixtures, D177) |
-| `1.9.0` | `1.8.0` | spec 1.8 (every required case of the 1.8 fixtures, and the optional `access/login-throttle`, D178) |
-| `1.10.0` | `1.9.0` | spec 1.9 (every required case of the 1.9 fixtures, D179, and the optional `access/login-throttle`) |
-| `1.11.0` | `1.10.0` | spec 1.10 (every required case of the 1.10 fixtures, D180, and the optional `access/login-throttle`) |
-| `1.12.0` | `1.11.0` | spec 1.11 (every required case of the 1.11 fixtures, D181, and the optional `access/login-throttle`) |
-| `1.13.0` | `1.12.0` | spec 1.12 (every required case of the 1.12 fixtures, D182, and the optional `access/login-throttle`) |
-| `1.14.0` | `1.13.0` | spec 1.13 (every required case of the 1.13 fixtures, D183, and the optional `access/login-throttle`) |
+| `1.4.0` | `1.3.0` | spec 1.3 (every required case of the 1.3 fixtures, D173–D184, and the optional `access/login-throttle`) |
 
 This table lists each xitekit-rs version against the spec 1.x minor it conforms to: a version
 conforms to 1.N when the demo passes every required case of the 1.N fixtures with `since` at
