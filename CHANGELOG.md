@@ -84,6 +84,13 @@
   an `edit` handle in the parent check once the actor no longer holds it (`404` on loads and
   calls, the save's `422`), and serves the edit save `PUT {endpoint}/{key}` with it (`200`
   `updated`). Controls `ChildEditRefWithoutAbility` and `ChildEditWithoutAbility` (XIT-425).
+- Repin xitekit-spec at 7a3f370 (D203): `access/child-handle` presents another actor's and an
+  earlier login session's `edit` handle on the child's edit save, and moves every refused edit
+  save to row 20. The demo passes unchanged: `resolve_parent` opens the handle with a key sealed
+  to the actor and the login session, so both answer the save's `422`. The case cannot
+  isolate the actor from the session (an `as` step runs in the other actor's own session), so
+  the library test `the_edit_save_binds_the_edit_handle_to_its_actor_and_session` pins each
+  alone on a `PUT` edit save (XIT-427).
 
 ## [1.4.0] - 2026-12-11
 

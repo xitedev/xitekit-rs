@@ -108,6 +108,16 @@ fn routes(route: &mut Router) {
             }
         },
     );
+    // D201, D203: the child's edit save carries its key in the path.
+    route.put(
+        "/_xk/form/customers/{key}",
+        async |request: Request| -> laravel::Result<Json<Value>> {
+            match check(&request, "customers", true).await? {
+                ParentCheck::Resolved(_) => Ok(Json(json!({ "status": "updated" }))),
+                _ => Err(refuse_parent_save("customers")),
+            }
+        },
+    );
     // D166 item 1: a child call takes the field's `create` or `edit` handle alike.
     route.post(
         "/_xk/form/customers/validate",
@@ -525,4 +535,45 @@ async fn child_calls_take_either_handle_of_the_field() {
         .with_cookies_from(&parent)
         .await;
     assert_eq!(forged.status().as_u16(), 404);
+}
+
+/// D203: the edit save resolves an `edit` handle only for its own actor and login session.
+#[laravel::test]
+async fn the_edit_save_binds_the_edit_handle_to_its_actor_and_session() {
+    let app = app();
+    let parent = json_get(&app, "/orders/12/edit").await;
+    let (create, edit) = handles(&parent.json());
+    let (create, edit) = (create.unwrap(), edit.unwrap());
+    let put = |handle: &str| {
+        app.put("/_xk/form/customers/5")
+            .header("Accept", "application/json")
+            .header("X-Xitekit", "1")
+            .header("X-Xitekit-Parent", handle)
+    };
+    let saved = put(&edit).with_cookies_from(&parent).await;
+    saved.assert_ok();
+    assert_eq!(saved.json()["status"], "updated");
+    // A create handle, another actor in the same session, the same actor in no session.
+    put(&create)
+        .with_cookies_from(&parent)
+        .await
+        .assert_status(422);
+    put(&edit)
+        .header("X-Actor", "8")
+        .with_cookies_from(&parent)
+        .await
+        .assert_status(422);
+    put(&edit).await.assert_status(422);
+    // A new login session of the same actor.
+    let revoked = app
+        .post("/revoke")
+        .header("Accept", "application/json")
+        .with_cookies_from(&parent)
+        .await;
+    let refused = put(&edit).with_cookies_from(&revoked).await;
+    refused.assert_status(422);
+    assert_eq!(
+        refused.json()["errors"]["customers"][0],
+        xitekit_laravel_rust::PARENT_REFUSED_MESSAGE
+    );
 }
