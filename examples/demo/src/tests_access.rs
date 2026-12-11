@@ -323,6 +323,8 @@ enum Adapter {
     DocumentReadsInclude,
     /// `include=` names trimmed of ASCII whitespace only, keeping U+00A0 (D192).
     AsciiTrimsInclude,
+    /// `included` holds related rows for every parent in scope, not only the page's (D193).
+    IncludeEveryParent,
     /// Refreshing stats are cached privately below their refresh (D110 before D167).
     FiguresCachedPrivately,
     /// The signed media field goes out with signed URLs on its own `see`, without `media.see`.
@@ -3793,6 +3795,13 @@ async fn include_cap_before_scope_fails_the_case_d186() {
 #[should_panic(expected = "admin: document: leak")]
 async fn a_document_reading_include_fails_d190() {
     run_resource_case(&Adapter::DocumentReadsInclude, case("include-scope")).await;
+}
+
+/// D193: a backend that includes related rows for parents on other pages fails the case.
+#[laravel::test]
+#[should_panic(expected = "admin: paged: body")]
+async fn including_parents_of_other_pages_fails_d193() {
+    run_resource_case(&Adapter::IncludeEveryParent, case("include-scope")).await;
 }
 
 /// D192: a backend that trims `include=` names of ASCII whitespace only fails the case.

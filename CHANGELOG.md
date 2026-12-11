@@ -39,6 +39,9 @@
 - Repin xitekit-spec at fc6494e (D192): `include=` names are trimmed of Unicode White_Space
   (U+00A0 and U+0085 included, U+FEFF kept). `read_includes` already trimmed with `str::trim`;
   `Adapter::AsciiTrimsInclude` proves the grown case catches an ASCII-only trim (XIT-396).
+- Repin xitekit-spec at 11f91ac (D193): `included` holds related rows only for the parents of
+  the answered page. `TableData` already refuses to serialize an entry that names no row;
+  `Adapter::IncludeEveryParent` writes them into the JSON itself and fails the case (XIT-398).
 
 ## [1.4.0] - 2026-12-11
 

@@ -111,6 +111,10 @@
       }
     ],
     "perPage": 25,
+    "perPageOptions": [
+      2,
+      25
+    ],
     "sort": {
       "allowed": [
         "id",

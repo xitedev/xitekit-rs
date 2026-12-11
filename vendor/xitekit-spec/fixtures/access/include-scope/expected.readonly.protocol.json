@@ -19,6 +19,12 @@
       "status": 200
     },
     {
+      "bodyFile": "expected.readonly.paged.rows.json",
+      "id": "paged",
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
       "bodyFile": "expected.readonly.eleventh.rows.json",
       "id": "eleventh",
       "schema": "table-data.schema.json",
@@ -199,7 +205,11 @@
             "id": "teams",
             "kind": "table",
             "pagination": {
-              "perPage": 25
+              "perPage": 25,
+              "perPageOptions": [
+                2,
+                25
+              ]
             },
             "selectable": false,
             "sort": {

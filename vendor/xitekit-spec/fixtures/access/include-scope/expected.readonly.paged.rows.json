@@ -1,0 +1,40 @@
+{
+  "meta": {
+    "filters": {},
+    "ignored": [],
+    "lastPage": 2,
+    "page": 2,
+    "perPage": 2,
+    "search": {
+      "fields": {},
+      "strict": false,
+      "term": ""
+    },
+    "sort": "id",
+    "total": 4
+  },
+  "rows": [
+    {
+      "cells": {
+        "id": {
+          "v": 30
+        },
+        "name": {
+          "v": "Team Thirty"
+        }
+      },
+      "key": 30
+    },
+    {
+      "cells": {
+        "id": {
+          "v": 40
+        },
+        "name": {
+          "v": "Team Forty"
+        }
+      },
+      "key": 40
+    }
+  ]
+}
