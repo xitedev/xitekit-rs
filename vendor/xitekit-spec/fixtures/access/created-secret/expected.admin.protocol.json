@@ -154,6 +154,242 @@
       "status": 400
     },
     {
+      "body": {
+        "meta": {
+          "filters": {},
+          "ignored": [],
+          "lastPage": 1,
+          "page": 1,
+          "perPage": 25,
+          "search": {
+            "fields": {},
+            "strict": false,
+            "term": ""
+          },
+          "sort": "id",
+          "total": 6
+        },
+        "rows": [
+          {
+            "cells": {
+              "id": {
+                "v": 1
+              },
+              "name": {
+                "v": "Build key"
+              }
+            },
+            "key": 1
+          },
+          {
+            "cells": {
+              "id": {
+                "v": 2
+              },
+              "name": {
+                "v": "Export key"
+              }
+            },
+            "key": 2
+          },
+          {
+            "cells": {
+              "id": {
+                "v": 3
+              },
+              "name": {
+                "v": "Peer key"
+              }
+            },
+            "key": 3
+          },
+          {
+            "cells": {
+              "id": {
+                "v": 4
+              },
+              "name": {
+                "v": "Deploy key"
+              }
+            },
+            "key": 4
+          },
+          {
+            "cells": {
+              "id": {
+                "v": 5
+              },
+              "name": {
+                "v": "Backup key"
+              }
+            },
+            "key": 5
+          },
+          {
+            "cells": {
+              "id": {
+                "v": 6
+              },
+              "name": {
+                "v": "Deploy key"
+              }
+            },
+            "key": 6
+          }
+        ]
+      },
+      "id": "table",
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "component": "Xitekit",
+        "props": {
+          "data": {
+            "meta": {
+              "filters": {},
+              "ignored": [],
+              "lastPage": 1,
+              "page": 1,
+              "perPage": 25,
+              "search": {
+                "fields": {},
+                "strict": false,
+                "term": ""
+              },
+              "sort": "id",
+              "total": 6
+            },
+            "rows": [
+              {
+                "cells": {
+                  "id": {
+                    "v": 1
+                  },
+                  "name": {
+                    "v": "Build key"
+                  }
+                },
+                "key": 1
+              },
+              {
+                "cells": {
+                  "id": {
+                    "v": 2
+                  },
+                  "name": {
+                    "v": "Export key"
+                  }
+                },
+                "key": 2
+              },
+              {
+                "cells": {
+                  "id": {
+                    "v": 3
+                  },
+                  "name": {
+                    "v": "Peer key"
+                  }
+                },
+                "key": 3
+              },
+              {
+                "cells": {
+                  "id": {
+                    "v": 4
+                  },
+                  "name": {
+                    "v": "Deploy key"
+                  }
+                },
+                "key": 4
+              },
+              {
+                "cells": {
+                  "id": {
+                    "v": 5
+                  },
+                  "name": {
+                    "v": "Backup key"
+                  }
+                },
+                "key": 5
+              },
+              {
+                "cells": {
+                  "id": {
+                    "v": 6
+                  },
+                  "name": {
+                    "v": "Deploy key"
+                  }
+                },
+                "key": 6
+              }
+            ]
+          },
+          "errors": {},
+          "schema": {
+            "$v": 1,
+            "actions": [],
+            "buttons": {
+              "global": [],
+              "row": []
+            },
+            "columns": [
+              {
+                "format": "id",
+                "name": "id",
+                "sortable": true,
+                "title": "ID",
+                "type": "text"
+              },
+              {
+                "name": "name",
+                "sortable": true,
+                "title": "Name",
+                "type": "text"
+              }
+            ],
+            "endpoint": "/_xk/table/api-keys",
+            "filters": [],
+            "id": "api-keys",
+            "kind": "table",
+            "pagination": {
+              "perPage": 25
+            },
+            "selectable": false,
+            "sort": {
+              "allowed": [
+                "id",
+                "name"
+              ],
+              "default": "id"
+            },
+            "title": "API keys"
+          },
+          "xk": {
+            "i18n": {},
+            "layout": {
+              "kind": "app"
+            },
+            "locale": "en",
+            "user": {
+              "id": 1,
+              "name": "Admin User"
+            }
+          }
+        },
+        "url": "/api-keys",
+        "version": ""
+      },
+      "id": "visit",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
       "bodyFile": "expected.admin.schema.json",
       "id": "open-new-session",
       "schema": "form.schema.json",

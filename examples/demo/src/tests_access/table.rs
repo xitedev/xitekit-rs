@@ -1279,7 +1279,23 @@ pub(super) async fn index(
     let access = actor(adapter, request, case).await?;
     let actor = &*access;
     let scope = scope_of(case, actor, adapter);
-    let all = rows(case, &scope).await?;
+    let mut all = rows(case, &scope).await?;
+    if adapter == Adapter::SecretOnList {
+        // The control for D195: a list that shows each plain stored key beside its name.
+        let label = case.resource.label.as_deref().expect("a label column");
+        for row in &mut all {
+            if let Some(secret) = row
+                .get("secret_hash")
+                .and_then(Value::as_str)
+                .filter(|stored| !stored.starts_with("sha256:"))
+                .map(str::to_owned)
+            {
+                let name = row.get(label).and_then(Value::as_str).unwrap_or_default();
+                row.insert(label.to_owned(), Value::from(format!("{name} {secret}")));
+            }
+        }
+    }
+    let all = all;
     let table = table(case, actor, adapter, &all);
     let full_visit = request.header("x-inertia-partial-data").is_none()
         && request.header("x-inertia-partial-component").is_none();
