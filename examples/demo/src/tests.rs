@@ -2674,6 +2674,17 @@ async fn the_models_table_loads_relations_per_page_and_answers_include() {
         .json();
     assert!(body.get("included").is_none());
     assert_eq!(body["meta"]["ignored"], json!([]));
+    // D188: any `X-Inertia` header is a visit for the framework, so `include` stays unread.
+    let body = app
+        .get(format!("{}?include=brand", crate::catalog::MODELS_ENDPOINT))
+        .acting_as(&admin)
+        .header("X-Inertia", "TRUE")
+        .header("X-Xitekit", "1")
+        .await
+        .assert_status(200)
+        .json();
+    assert!(body.get("included").is_none());
+    assert_eq!(body["meta"]["ignored"], json!([]));
     app.get(crate::catalog::MODELS_ENDPOINT)
         .acting_as(&viewer)
         .header("Accept", "application/json")
