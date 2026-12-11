@@ -419,7 +419,8 @@ async fn declared_blocks(
         }
     }
     // D183: the header meta lists columns like a fields block; the status is one column's
-    // badge, behind its `see` and the column's.
+    // badge, behind its `see` and the column's. D185: a badge has no masked form, so a status
+    // the actor sees masked is left out.
     let meta = spec(case)["meta"]
         .as_array()
         .into_iter()
@@ -429,12 +430,16 @@ async fn declared_blocks(
         .collect();
     let status = spec(case)["status"].as_object().and_then(|status| {
         let name = status["column"].as_str().expect("status column");
-        let may = adapter == Adapter::HeaderUnfiltered
-            || (status
+        let may = (adapter == Adapter::HeaderUnfiltered
+            || status
                 .get("see")
                 .and_then(Value::as_str)
-                .is_none_or(|see| can(actor, see))
-                && shown(case, actor, adapter, name).is_some());
+                .is_none_or(|see| can(actor, see)))
+            && match shown(case, actor, adapter, name) {
+                Some(Shown::Plain) => true,
+                Some(Shown::Masked(_)) => adapter == Adapter::HeaderMaskedStatus,
+                None => false,
+            };
         // The status column has no `source` (the case DSL refuses one).
         let text = stored(name);
         let text = text.as_str().filter(|text| may && !text.is_empty())?;
@@ -868,9 +873,16 @@ async fn unfiltered_detail_blocks_fail_the_case_d165() {
 
 /// D183: a header status sent without checking its `see` fails the case.
 #[laravel::test]
-#[should_panic(expected = "manager: page: body")]
+#[should_panic(expected = "readonly: page: body")]
 async fn unchecked_header_status_fails_the_case_d183() {
     run_resource_case(&Adapter::HeaderUnfiltered, case("detail-blocks")).await;
+}
+
+/// D185: a header status sent to an actor who sees its column masked fails the case.
+#[laravel::test]
+#[should_panic(expected = "manager: page: body")]
+async fn masked_header_status_fails_the_case_d185() {
+    run_resource_case(&Adapter::HeaderMaskedStatus, case("detail-blocks")).await;
 }
 
 /// D181, D182: money, phone, date, datetime and number items sent as plain text fail the case.

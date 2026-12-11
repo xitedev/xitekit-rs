@@ -70,7 +70,7 @@
         "draft": "warning"
       },
       "column": "status",
-      "see": "items.internal.view"
+      "see": "items.cost.view"
     },
     "title": "name",
     "url": "/items/{key}"
@@ -106,6 +106,12 @@
       },
       {
         "name": "status",
+        "sensitive": {
+          "mask": {
+            "kind": "full"
+          },
+          "unmask": "items.status.unmask"
+        },
         "title": "Status",
         "type": "text"
       },

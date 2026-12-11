@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- Repin xitekit-spec at a72b99a (1.3.0 plus unreleased D185).
+- D185: a detail header status over a column the actor sees masked is left out. `Detail::status`
+  documents the duty (add `status_can(unmask)` over a sensitive column, no status when it has
+  no unmask ability); the demo sends the
+  status only for a plain column, and `Adapter::HeaderMaskedStatus` proves the grown
+  `access/detail-blocks` case catches a masked status (XIT-381).
+
 ## [1.4.0] - 2026-12-11
 
 The spec 1.3 set (D173–D184) released together. Development snapshots 1.4.0 to 1.14.0 in `main`

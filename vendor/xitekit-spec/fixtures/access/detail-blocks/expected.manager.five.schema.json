@@ -8,7 +8,8 @@
           "label": "Status",
           "name": "status",
           "value": {
-            "v": "archived"
+            "masked": true,
+            "v": "••••••••"
           }
         },
         {
