@@ -1,4 +1,14 @@
 {
+  "effects": {
+    "db": {
+      "teams": [
+        {
+          "id": 10,
+          "name": "Team Ten"
+        }
+      ]
+    }
+  },
   "steps": [
     {
       "bodyFile": "expected.editor.schema.json",
@@ -112,6 +122,18 @@
     {
       "id": "child-save-edit",
       "status": 403
+    },
+    {
+      "id": "child-save-create-put",
+      "status": 403
+    },
+    {
+      "id": "child-save-put-forged",
+      "status": 403
+    },
+    {
+      "id": "child-save-put-no-xitekit",
+      "status": 400
     },
     {
       "id": "child-edit-unknown-key",

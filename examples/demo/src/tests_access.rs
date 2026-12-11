@@ -333,6 +333,8 @@ enum Adapter {
     InertiaSavesSecret,
     /// The detail page of a created row titled with the stored plain key (D200).
     SecretOnDetail,
+    /// The child's edit save resolves its handle as a save without a key (D201).
+    ChildEditSaveAsCreate,
     /// A percent detail item sent as a fraction of one, not in percent units (D198).
     PercentAsFraction,
     /// Refreshing stats are cached privately below their refresh (D110 before D167).
@@ -2499,6 +2501,20 @@ impl ResourceCaseBackend for Adapter {
                                         form::child_save(adapter, &case, request, endpoint).await
                                     }
                                 });
+                                // A form that nests itself has its own edit save already.
+                                if endpoint != form.endpoint {
+                                    let editing = Arc::clone(&case);
+                                    route.put(
+                                        format!("{endpoint}/{{key}}").leak(),
+                                        move |Params(key): Params<String>, request: Request| {
+                                            let case = Arc::clone(&editing);
+                                            async move {
+                                                form::child_save_edit(adapter, &case, request, endpoint, &key)
+                                                    .await
+                                            }
+                                        },
+                                    );
+                                }
                             }
                         }
                         if let Some(url) = form.rest.get("url").and_then(Value::as_str) {

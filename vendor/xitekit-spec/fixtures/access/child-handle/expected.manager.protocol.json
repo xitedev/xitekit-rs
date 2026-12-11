@@ -3,6 +3,10 @@
     "db": {
       "teams": [
         {
+          "id": 10,
+          "name": "Team Ten"
+        },
+        {
           "id": 31,
           "name": "Team Forty"
         }
@@ -256,6 +260,46 @@
       ],
       "schema": "validation-error.schema.json",
       "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "name": [
+            "x"
+          ]
+        }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-save-create-put",
+      "ignore": [
+        "/errors"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "name": [
+            "x"
+          ]
+        }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-save-put-forged",
+      "ignore": [
+        "/errors"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "id": "child-save-put-no-xitekit",
+      "status": 400
     },
     {
       "headers": {
