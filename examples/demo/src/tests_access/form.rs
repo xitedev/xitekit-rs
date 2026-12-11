@@ -880,7 +880,10 @@ pub(super) async fn secret_create(
             }),
         _ => laravel::str::random(40),
     };
-    let stored = if matches!(adapter, Adapter::SecretOnLoad | Adapter::SecretIn422) {
+    let stored = if matches!(
+        adapter,
+        Adapter::SecretOnLoad | Adapter::SecretIn422 | Adapter::SecretOnList
+    ) {
         key.clone()
     } else {
         Sha256::digest(key.as_bytes())
@@ -1641,6 +1644,12 @@ async fn a_secret_made_from_the_name_fails_the_case() {
 #[should_panic(expected = "admin: save-replayed: created secret equals an earlier created secret")]
 async fn a_secret_derived_from_the_body_fails_the_case_d180() {
     run_resource_case(&Adapter::SecretFromBody, case("created-secret")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "admin: table: leak:")]
+async fn a_secret_on_the_list_of_created_rows_fails_the_case_d195() {
+    run_resource_case(&Adapter::SecretOnList, case("created-secret")).await;
 }
 
 #[laravel::test]

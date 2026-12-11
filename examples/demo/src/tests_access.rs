@@ -327,6 +327,8 @@ enum Adapter {
     IncludeEveryParent,
     /// A to-one include read without the related resource's scope (D194).
     ToOneUnscoped,
+    /// A list of the created rows that shows each stored secret (D195).
+    SecretOnList,
     /// Refreshing stats are cached privately below their refresh (D110 before D167).
     FiguresCachedPrivately,
     /// The signed media field goes out with signed URLs on its own `see`, without `media.see`.

@@ -107,6 +107,23 @@
         "Accept": "application/json",
         "X-Xitekit": "1"
       },
+      "id": "table",
+      "method": "GET",
+      "url": "/api-keys"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "visit",
+      "method": "GET",
+      "url": "/api-keys"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
       "id": "open-new-session",
       "method": "GET",
       "restart": true,

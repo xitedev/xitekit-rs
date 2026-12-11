@@ -46,6 +46,9 @@
   when the record is outside the related scope exactly as when there is none. The demo now reads
   `belongs_to` includes (`Included::one`); `Adapter::ToOneUnscoped` proves the case catches a
   to-one read without the related scope (XIT-400).
+- Repin xitekit-spec at 22b9544 (D195): `access/created-secret` loads a table over the created
+  rows as plain JSON and as a full Inertia visit after the creates. The demo passes unchanged;
+  `Adapter::SecretOnList` (a list showing each stored secret) fails it (XIT-411).
 
 ## [1.4.0] - 2026-12-11
 

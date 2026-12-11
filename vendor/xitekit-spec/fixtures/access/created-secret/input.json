@@ -25,5 +25,34 @@
     "name": "api_keys",
     "table": "api_keys",
     "updatedAt": "updated_at"
+  },
+  "table": {
+    "columns": [
+      {
+        "format": "id",
+        "name": "id",
+        "sortable": true,
+        "title": "ID",
+        "type": "text"
+      },
+      {
+        "name": "name",
+        "sortable": true,
+        "title": "Name",
+        "type": "text"
+      }
+    ],
+    "endpoint": "/_xk/table/api-keys",
+    "id": "api-keys",
+    "perPage": 25,
+    "sort": {
+      "allowed": [
+        "id",
+        "name"
+      ],
+      "default": "id"
+    },
+    "title": "API keys",
+    "url": "/api-keys"
   }
 }
