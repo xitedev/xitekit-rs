@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/1.12.0/schema/case-input.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/1.13.0/schema/case-input.schema.json",
   "title": "CaseInput",
   "description": "Language-neutral DSL `input.json` of a conformance case (\u00a77): the resource, its row scope, and the table, form, dashboard, sign-in flow, notifications inbox and/or palette search as a backend would declare them, including server-only rules (abilities, masks, per-row policies) that never reach the client. Abilities are plain strings matched against `actor.json` abilities.",
   "type": "object",
@@ -1187,6 +1187,39 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 1440
+        },
+        "status": {
+          "description": "D183: the header `status` badge (D77 item 4), read from a `table` column (`column`, a text column without `format`, `source` or `sensitive`, its values at most 32 characters): `{text: raw, color: colors[raw]}` (`color` left out when `colors` has no entry for the value). Absent (the key left out) when the actor lacks `see` or the column's `see`, and when the value is empty. Only with `blocks`; a blocks case without `status` requires the page without one.",
+          "type": "object",
+          "required": [
+            "column"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "column": {
+              "$ref": "common.schema.json#/$defs/name"
+            },
+            "see": {
+              "$ref": "#/$defs/ability"
+            },
+            "colors": {
+              "description": "Color token per raw value.",
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "common.schema.json#/$defs/color"
+              }
+            }
+          }
+        },
+        "meta": {
+          "description": "D183: the header `meta` items (D77 item 4): `table` columns listed as in a `fields` block (D165, D181, D182: the same columns, an item per column the actor may see, masked ones masked); `meta` is absent when no item is left. Its names differ from every `fields` block's (item names are unique across the page). Only with `blocks`; a blocks case without `meta` requires the page without one.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 6,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "common.schema.json#/$defs/name"
+          }
         },
         "blocks": {
           "description": "D165: further blocks of the page, in page order among themselves (activity blocks and widgets aside). `fields` lists `table` columns (`fields`, text columns without `format`; D181: or with `format` `money` or `phone`; D182: or `date`, `datetime` or `number`): an item `{name, label: title, value}` per column the actor may see, `value` `{v: raw}` (a money column `{format: \"money\", formatted, v: {amount, currency}}`, a phone column `{format: \"phone\", formatted, v: {country, number}}`; a date, datetime or number column `{format, v}` with the stored `YYYY-MM-DD`, UTC instant, safe integer or decimal string, and an optional `formatted`) or, for a column masked for the actor, `{masked: true, v: <mask>}` (D113); the block is absent when no item is left. `media` lists the record's rows of `input.media` as `{id, mime, name, url}` (`url` the endpoint with the id) in id order, only to an actor holding `see` and `media.see`, and is absent when the record has none. `component` carries `{component, props}`, `props` mapping each prop to the raw value of its `table` column, a prop absent when the actor may not see the column or gets it masked. A block whose `see` the actor lacks is absent, and the page holds no block the case does not declare.",

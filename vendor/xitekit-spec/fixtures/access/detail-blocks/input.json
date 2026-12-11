@@ -60,6 +60,18 @@
     ],
     "endpoint": "/_xk/items/{key}",
     "id": "admin.items.show",
+    "meta": [
+      "opened",
+      "price"
+    ],
+    "status": {
+      "colors": {
+        "archived": "gray",
+        "draft": "warning"
+      },
+      "column": "status",
+      "see": "items.internal.view"
+    },
     "title": "name",
     "url": "/items/{key}"
   },
@@ -170,6 +182,23 @@
         "format": "number",
         "name": "weight",
         "title": "Weight",
+        "type": "text"
+      },
+      {
+        "format": "datetime",
+        "name": "opened",
+        "see": "items.internal.view",
+        "source": "updated_at",
+        "title": "Opened",
+        "type": "text"
+      },
+      {
+        "currency": "cost_currency",
+        "format": "money",
+        "name": "price",
+        "see": "items.cost.view",
+        "source": "cost_amount",
+        "title": "List price",
         "type": "text"
       }
     ],

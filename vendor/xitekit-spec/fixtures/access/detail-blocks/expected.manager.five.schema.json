@@ -63,7 +63,7 @@
           "name": "updated",
           "value": {
             "format": "datetime",
-            "v": "2026-12-01T09:00:00Z"
+            "v": "2026-11-20T08:30:00Z"
           }
         },
         {
@@ -98,6 +98,20 @@
   "endpoint": "/_xk/items/5",
   "id": "admin.items.show",
   "kind": "detail",
+  "meta": [
+    {
+      "label": "List price",
+      "name": "price",
+      "value": {
+        "format": "money",
+        "formatted": "¥1,200",
+        "v": {
+          "amount": "1200",
+          "currency": "JPY"
+        }
+      }
+    }
+  ],
   "model": {
     "key": 5
   },
