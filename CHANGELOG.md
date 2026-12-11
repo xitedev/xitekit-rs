@@ -2,150 +2,30 @@
 
 ## [Unreleased]
 
-## [1.14.0] - 2026-12-11
+## [1.4.0] - 2026-12-11
 
-### Spec 1.13.0 (XIT-377)
+The spec 1.3 set (D173–D184) released together. Development snapshots 1.4.0 to 1.14.0 in `main`
+before this release were never tagged; this entry replaces them.
 
-- Repin xitekit-spec 1.13.0 (`a5ec83d`, D183, the detail header `status` and `meta`);
-  `SPEC_VERSION` is `1.13.0`. Every required case of the 1.13 fixtures passes (README,
-  Conformance).
-- The demo builds header `meta` items with the same item builder as its fields blocks (hidden
-  columns left out, masked ones masked, formats as D181 and D182) and the `status` badge from the
-  reached record only behind its `see` and the column's. Control: a status that ignores its
-  `see` fails the case.
-- **Behaviour to adopt.** Applications: gate `Detail::status` with `status_can` (or
-  `status_visible_if`) and the column's visibility (the demo checks `see` itself), and build
-  `meta` items like the record's other items; `meta` is left out when no item is left.
+- Repin xitekit-spec 1.3.0 (`4313b3d`, D173–D184); `SPEC_VERSION` is `1.3.0`. Every required case
+  of the 1.3 fixtures passes, and the optional `access/login-throttle` (README, Conformance).
 
-## [1.13.0] - 2026-12-10
+### D173: two-factor counts, locks and the challenge document (XIT-357)
 
-### Spec 1.12.0 (XIT-375)
+- Runner: a challenge submit with `jarFrom` (after the challenge's cap) is sent with the cookies
+  from before the named submit, changes neither jar, and fails on a snapshot without a cookie
+  other than `XSRF-TOKEN`; any other non-`GET` `jarFrom` in an `auth` case panics. The sign-in
+  rotation check of D135 stays on page visits.
+- **Behaviour to adopt.** For applications on `TwoFactor`, only the caching rule already in the
+  README (Two-factor, Caching): `NoStore` outermost on the challenge page and endpoints, so the
+  challenge page's full document load answers exactly `no-store` (`SecurityHeaders` alone gives
+  `no-store, private`). `TwoFactor` already keeps the attempt count and the lock on the server,
+  answers the lock's `429` with `Retry-After`, and accepts confirm codes one step either side;
+  a new `enable` drops the earlier setup, so its codes are wrong codes of the pending one.
+  Applications with their own two-factor code must do the same.
 
-- Repin xitekit-spec 1.12.0 (`8923f30`, D182, date, datetime and number columns in a detail
-  fields block); `SPEC_VERSION` is `1.12.0`. Every required case of the 1.12 fixtures passes
-  (README, Conformance).
-- The demo's detail fields blocks build a date, datetime or number item as the table cell of its
-  column: `format` set and the canonical value in `v` (a number through `Decimal`, so a whole
-  number is a JSON number and a fraction its decimal string); masked items stay `Cell::masked`,
-  empty ones `Cell::null()`. The plain-text control now covers these formats too.
-- **Behaviour to adopt.** Applications: build date, datetime and number detail items with the
-  same cell builder as the table column, `format` included.
+### D174: sign-in page head, robots and twin cookie names (XIT-359)
 
-## [1.12.0] - 2026-12-10
-
-### Spec 1.11.0 (XIT-373)
-
-- Repin xitekit-spec 1.11.0 (`1086deb`, D181, money and phone columns in a detail fields block);
-  `SPEC_VERSION` is `1.11.0`. Every required case of the 1.11 fixtures passes (README,
-  Conformance).
-- The demo's detail fields blocks build a money or phone item as the table cell of its column
-  (`Cell::money` with `formatted`, the phone cell), reading the column's `source`; masked items
-  stay `Cell::masked`, empty ones `Cell::null()`. Control: plain-text items fail the case.
-- **Behaviour to adopt.** Applications: build a detail item's value with the same cell builder
-  as the table column, masked first, and an empty one as `{v: null}` without `format`.
-
-## [1.11.0] - 2026-12-10
-
-### Spec 1.10.0 (XIT-371)
-
-- Repin xitekit-spec 1.10.0 (`7a839fc`, D180, a created secret after a replayed create and in a
-  new login session); `SPEC_VERSION` is `1.10.0`. Every required case of the 1.10 fixtures
-  passes (README, Conformance); the demo passes the grown `access/created-secret` unchanged.
-- Control: a key that is a digest of the submitted body (so a replayed create gets it again)
-  fails the case.
-- **Behaviour to adopt.** Applications: generate every secret afresh on each create, whatever the
-  body, and never answer it again in any login session.
-
-## [1.10.0] - 2026-12-10
-
-### Spec 1.9.0 (XIT-369)
-
-- Repin xitekit-spec 1.9.0 (`f08fdad`, D179, every refusal cause on every child call);
-  `SPEC_VERSION` is `1.9.0`. Every required case of the 1.9 fixtures passes (README,
-  Conformance); the demo passes the grown `access/child-handle` unchanged.
-- Controls: a child call (options, resolve, validate, generate, upload) that checks the handle's
-  seal but not the parent again fails the case, and so does one that re-checks the parent form's
-  abilities but not the parent record's scope.
-- **Behaviour to adopt.** Applications: resolve every child call through
-  `resolve_parent_call` with the same parent re-check as the load, count refused handles toward
-  the throttle, and load the edited child by `key` through the child's scope, a key with no row
-  being the bare `404` (the demo reaches only the row the parent points at).
-
-## [1.9.0] - 2026-12-10
-
-### Spec 1.8.0 (XIT-367)
-
-- Repin xitekit-spec 1.8.0 (`6042607`, D178, the login submit limit as an optional case);
-  `SPEC_VERSION` is `1.8.0`. Every required case of the 1.8 fixtures passes, and so does the
-  optional `access/login-throttle` (README, Conformance).
-- The runner reads `input.json` `auth.loginThrottle` into `AuthFlow::login_throttle`
-  (`FlowLoginThrottle { max_attempts, decay_seconds }`); a backend's test adapter sets its login
-  limit from it. A case that declares it lifts no limit.
-- The demo's login limit is `DemoOptions::login_limit` (default 5 a minute per email and IP),
-  taken atomically before the password (`rate_limit::attempt`, no longer `check` then `hit`),
-  so parallel guesses cannot pass one check together. Controls: a login that checks the
-  password before the limit fails the case, and so does a limit other than the declared one.
-- **Behaviour to adopt.** None required by the spec. Applications with a login limit: take an
-  attempt atomically before the password, so a locked email refuses the correct one too and
-  parallel requests cannot all pass one check; never count refused attempts; clear it on a
-  sign-in; keep it on the server (never in the session).
-
-## [1.8.0] - 2026-12-10
-
-### Spec 1.7.0 (XIT-365)
-
-- Repin xitekit-spec 1.7.0 (`dd542c5`, D177, the two-factor challenge page's title and
-  `X-Robots-Tag` on redirects from sign-in pages); `SPEC_VERSION` is `1.7.0`. Every required
-  case of the 1.7 fixtures passes (README, Conformance).
-- The runner reads the expected key `pageTitle`: each source of the page's own title
-  (`props.xk.head.title`, the last title of `props.xk.page.breadcrumbs`, of
-  `props.schema.breadcrumbs` and of `props.schema.page.breadcrumbs`, `props.schema.title`)
-  that is non-empty after `head_text` must equal it; a page without one conforms. A control
-  (`a_challenge_page_titled_after_the_account_fails_d177`) titles the challenge page after the
-  account and fails the case.
-- **Behaviour to adopt.** Give the two-factor challenge page no title of its own, or the preset
-  title, and keep its application name, template and description the same as on the other
-  sign-in pages;
-  send `X-Robots-Tag` on every answer of a sign-in page, redirects included (`DocumentHead`
-  does). The demo needed no change.
-
-## [1.7.0] - 2026-12-10
-
-### Spec 1.6.0 (XIT-363)
-
-- Repin xitekit-spec 1.6.0 (`fbc8cf8`, D176, media refusals pin `no-store`); `SPEC_VERSION` is
-  `1.6.0`. Every required case of the 1.6 fixtures passes (README, Conformance); the runner
-  needed no change (expected headers already compare the listed ones exactly).
-- **Behaviour to adopt.** Answer every refusal of the media endpoint (unknown id, outside the
-  scope, without `see`, without a session; `GET`, `HEAD` and `Range`) with the bare `404` and
-  `Cache-Control: no-store`, and check the session before any range handling. The demo's
-  media route does both.
-
-## [1.6.0] - 2026-12-10
-
-### Spec 1.5.0 (XIT-361)
-
-- Repin xitekit-spec 1.5.0 (`ad78bfb`, D175, an activity block that becomes unseen);
-  `SPEC_VERSION` is `1.5.0`. Every required case of the 1.5 fixtures passes (README,
-  Conformance).
-- Runner: `sameAs` goes in `detail` cases too, on a `GET` of an unknown activity block whose
-  twin is an earlier call of another block of the same record with the same query and headers
-  (the twin may carry `becomes`); the two answers are compared like notifications twins (status,
-  headers as D159, `twin_cookie_names`, body bytes); both expect `404`, each known call has one
-  twin, and only pair steps of a detail case join the D159 request-id freshness check.
-- Demo controls: a cursor trusted after its block became unseen, and an unseen block's `404`
-  with one header more than an unknown block's, both fail `access/detail-activity`.
-- **Behaviour to adopt.** Check the block's `see` on every activity call whatever its cursor
-  (`activity_paging` seals the cursor to the block, but only the application knows the `see`),
-  and answer an unseen and an unknown block from one path (`bare_refusal(404)`).
-
-## [1.5.0] - 2026-12-10
-
-### Spec 1.4.0 (XIT-359)
-
-- Repin xitekit-spec 1.4.0 (`cf48013`, D174, sign-in page head, robots and twin cookie names);
-  `SPEC_VERSION` is `1.4.0`. Every required case of the 1.4 fixtures passes (README,
-  Conformance).
 - Runner: D106 pair visits also compare `props.xk.head`; every `sameAs` pair (D106 submits and
   visits, D156 notifications twins, D172 device pairs) also compares
   `testing::cases::twin_cookie_names` of the two answers' `Set-Cookie` lines: each name, with
@@ -159,24 +39,104 @@
   `PreventRequestForgery` runs `origin_only`) and
   never clear a remember-device cookie on a refused password (`TwoFactor` does not).
 
-## [1.4.0] - 2026-12-10
+### D175: an activity block that becomes unseen (XIT-361)
 
-### Spec 1.3.0 (XIT-357)
+- Runner: `sameAs` goes in `detail` cases too, on a `GET` of an unknown activity block whose
+  twin is an earlier call of another block of the same record with the same query and headers
+  (the twin may carry `becomes`); the two answers are compared like notifications twins (status,
+  headers as D159, `twin_cookie_names`, body bytes); both expect `404`, each known call has one
+  twin, and only pair steps of a detail case join the D159 request-id freshness check.
+- Demo controls: a cursor trusted after its block became unseen, and an unseen block's `404`
+  with one header more than an unknown block's, both fail `access/detail-activity`.
+- **Behaviour to adopt.** Check the block's `see` on every activity call whatever its cursor
+  (`activity_paging` seals the cursor to the block, but only the application knows the `see`),
+  and answer an unseen and an unknown block from one path (`bare_refusal(404)`).
 
-- Repin xitekit-spec 1.3.0 (`c70d0cc`, D173, two-factor counts, locks and the challenge
-  document); `SPEC_VERSION` is `1.3.0`. Every required case of the 1.3 fixtures passes
-  (README, Conformance).
-- Runner: a challenge submit with `jarFrom` (after the challenge's cap) is sent with the cookies
-  from before the named submit, changes neither jar, and fails on a snapshot without a cookie
-  other than `XSRF-TOKEN`; any other non-`GET` `jarFrom` in an `auth` case panics. The sign-in
-  rotation check of D135 stays on page visits.
-- **Behaviour to adopt.** For applications on `TwoFactor`, only the caching rule already in the
-  README (Two-factor, Caching): `NoStore` outermost on the challenge page and endpoints, so the
-  challenge page's full document load answers exactly `no-store` (`SecurityHeaders` alone gives
-  `no-store, private`). `TwoFactor` already keeps the attempt count and the lock on the server,
-  answers the lock's `429` with `Retry-After`, and accepts confirm codes one step either side;
-  a new `enable` drops the earlier setup, so its codes are wrong codes of the pending one.
-  Applications with their own two-factor code must do the same.
+### D176: media refusals pin `no-store` (XIT-363)
+
+- **Behaviour to adopt.** Answer every refusal of the media endpoint (unknown id, outside the
+  scope, without `see`, without a session; `GET`, `HEAD` and `Range`) with the bare `404` and
+  `Cache-Control: no-store`, and check the session before any range handling. The demo's
+  media route does both.
+
+### D177: the two-factor challenge page's title and `X-Robots-Tag` on redirects from sign-in pages (XIT-365)
+
+- The runner reads the expected key `pageTitle`: each source of the page's own title
+  (`props.xk.head.title`, the last title of `props.xk.page.breadcrumbs`, of
+  `props.schema.breadcrumbs` and of `props.schema.page.breadcrumbs`, `props.schema.title`)
+  that is non-empty after `head_text` must equal it; a page without one conforms. A control
+  (`a_challenge_page_titled_after_the_account_fails_d177`) titles the challenge page after the
+  account and fails the case.
+- **Behaviour to adopt.** Give the two-factor challenge page no title of its own, or the preset
+  title, and keep its application name, template and description the same as on the other
+  sign-in pages;
+  send `X-Robots-Tag` on every answer of a sign-in page, redirects included (`DocumentHead`
+  does). The demo needed no change.
+
+### D178: the login submit limit as an optional case (XIT-367)
+
+- The runner reads `input.json` `auth.loginThrottle` into `AuthFlow::login_throttle`
+  (`FlowLoginThrottle { max_attempts, decay_seconds }`); a backend's test adapter sets its login
+  limit from it. A case that declares it lifts no limit.
+- The demo's login limit is `DemoOptions::login_limit` (default 5 a minute per email and IP),
+  taken atomically before the password (`rate_limit::attempt`, no longer `check` then `hit`),
+  so parallel guesses cannot pass one check together. Controls: a login that checks the
+  password before the limit fails the case, and so does a limit other than the declared one.
+- **Behaviour to adopt.** None required by the spec. Applications with a login limit: take an
+  attempt atomically before the password, so a locked email refuses the correct one too and
+  parallel requests cannot all pass one check; never count refused attempts; clear it on a
+  sign-in; keep it on the server (never in the session).
+
+### D179: every refusal cause on every child call (XIT-369)
+
+- Controls: a child call (options, resolve, validate, generate, upload) that checks the handle's
+  seal but not the parent again fails the case, and so does one that re-checks the parent form's
+  abilities but not the parent record's scope.
+- **Behaviour to adopt.** Applications: resolve every child call through
+  `resolve_parent_call` with the same parent re-check as the load, count refused handles toward
+  the throttle, and load the edited child by `key` through the child's scope, a key with no row
+  being the bare `404` (the demo reaches only the row the parent points at).
+
+### D180: a created secret after a replayed create and in a new login session (XIT-371)
+
+- Control: a key that is a digest of the submitted body (so a replayed create gets it again)
+  fails the case.
+- **Behaviour to adopt.** Applications: generate every secret afresh on each create, whatever the
+  body, and never answer it again in any login session.
+
+### D181: money and phone columns in a detail fields block (XIT-373)
+
+- The demo's detail fields blocks build a money or phone item as the table cell of its column
+  (`Cell::money` with `formatted`, the phone cell), reading the column's `source`; masked items
+  stay `Cell::masked`, empty ones `Cell::null()`. Control: plain-text items fail the case.
+- **Behaviour to adopt.** Applications: build a detail item's value with the same cell builder
+  as the table column, masked first, and an empty one as `{v: null}` without `format`.
+
+### D182: date, datetime and number columns in a detail fields block (XIT-375)
+
+- The demo's detail fields blocks build a date, datetime or number item as the table cell of its
+  column: `format` set and the canonical value in `v` (a number through `Decimal`, so a whole
+  number is a JSON number and a fraction its decimal string); masked items stay `Cell::masked`,
+  empty ones `Cell::null()`. The plain-text control now covers these formats too.
+- **Behaviour to adopt.** Applications: build date, datetime and number detail items with the
+  same cell builder as the table column, `format` included.
+
+### D183: the detail header `status` and `meta` (XIT-377)
+
+- The demo builds header `meta` items with the same item builder as its fields blocks (hidden
+  columns left out, masked ones masked, formats as D181 and D182) and the `status` badge from the
+  reached record only behind its `see` and the column's. Control: a status that ignores its
+  `see` fails the case.
+- **Behaviour to adopt.** Applications: gate `Detail::status` with `status_can` (or
+  `status_visible_if`) and the column's visibility (the demo checks `see` itself), and build
+  `meta` items like the record's other items; `meta` is left out when no item is left.
+
+### D184: bracketed include forms and a masked empty related cell (XIT-379)
+
+- The demo passes the grown `access/include-scope` unchanged: it reads only the plain `include`
+  parameter and sends an empty masked related cell as `{v: null}`.
+- **Behaviour to adopt.** Applications: read only `include`, never `include[]` or
+  `include[name]`, and mask related cells with the same cell builder as table cells.
 
 ## [1.3.0] - 2026-12-10
 

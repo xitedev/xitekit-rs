@@ -17,6 +17,12 @@
       "id": "eleventh",
       "schema": "table-data.schema.json",
       "status": 200
+    },
+    {
+      "bodyFile": "expected.manager.bracket.rows.json",
+      "id": "bracket",
+      "schema": "table-data.schema.json",
+      "status": 200
     }
   ]
 }

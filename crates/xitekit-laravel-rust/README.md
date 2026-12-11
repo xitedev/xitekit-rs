@@ -7,7 +7,7 @@ security middleware (`SecurityHeaders`, `DocumentHead`, `RequireXitekitHeader`),
 media and signed media URLs, two-factor and phone sign-in flows, and test helpers (feature
 `testing`, with the spec's access-case runner).
 
-Version 1.14, conforming to xitekit-spec 1.13. The full API and the setup for an application are
+Version 1.4, conforming to xitekit-spec 1.3. The full API and the setup for an application are
 in the [xitekit-rs README](https://github.com/xitedev/xitekit-rs#readme) and
 [docs/agents/building-apps.md](https://github.com/xitedev/xitekit-rs/blob/main/docs/agents/building-apps.md).
 
