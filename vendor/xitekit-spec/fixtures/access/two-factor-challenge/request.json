@@ -90,6 +90,14 @@
       "headers": {
         "X-Inertia": "true"
       },
+      "id": "login-signed-in",
+      "method": "GET",
+      "url": "/login"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
       "id": "home-old-jar",
       "jarFrom": "code-accepted",
       "method": "GET",

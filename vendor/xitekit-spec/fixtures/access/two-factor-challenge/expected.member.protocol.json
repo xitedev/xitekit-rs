@@ -91,6 +91,17 @@
       "status": 200
     },
     {
+      "headersLike": {
+        "X-Robots-Tag": "^noindex,\\s*nofollow(,\\s*(noarchive|nosnippet|noimageindex))*$"
+      },
+      "id": "login-signed-in",
+      "statusIn": [
+        200,
+        302,
+        303
+      ]
+    },
+    {
       "id": "home-old-jar",
       "location": "/login",
       "status": 302

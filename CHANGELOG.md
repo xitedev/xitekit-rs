@@ -66,6 +66,10 @@
   `Adapter::PercentAsFraction` (a percent sent as a fraction of one) fails the case (XIT-417).
   Applications build these detail items as their table cells; the core does not check their
   `v` forms yet.
+- Repin xitekit-spec at b2a792f (D199): the runner accepts `statusIn [200, 302, 303]` on a plain
+  Inertia visit (a signed-in visit of a sign-in page) and compares only the status and the
+  headers. The demo sends the actor home (`RedirectIfAuthenticated`) with the robots rule; a
+  login page that refuses a signed-in visit fails the case (XIT-419).
 
 ## [1.4.0] - 2026-12-11
 

@@ -100,7 +100,9 @@
 //! expected step (a body pointer to a string or safe integer, or exactly one `header:<Name>`;
 //! captured values of 4 or more characters are leak values of the actor's later answers),
 //! `multipart` bodies with the synthetic files of `docs/fixtures.md`, and `OPTIONS` steps that
-//! send exactly their headers without body or cookie. In a resource case `restart` drops every
+//! send exactly their headers without body or cookie. `statusIn` (an `OPTIONS` step, a
+//! foreign-origin `POST`, D163, and a plain Inertia visit of a sign-in page signed in, D199)
+//! compares the status and the headers only; a redirect of the last must be empty. In a resource case `restart` drops every
 //! cookie and, unless the case is a guest one, signs the actor in again
 //! ([`ResourceCaseBackend::sign_in`]); the old session is left alive. Divergences from the
 //! schema text: captured values under 4 characters are not leak values (a small key would
@@ -1185,7 +1187,8 @@ fn check_step(
             "{id}: `pageTitle` goes on a schema-only `200` page step"
         );
     }
-    // `statusIn` (D133): an `OPTIONS` step whose status is the framework's, from a list.
+    // `statusIn` (D133): an `OPTIONS` step whose status is the framework's, from a list; D163
+    // and D199 add a foreign-origin POST and a plain Inertia visit. Status and headers only.
     if let Some(allowed) = expected.get("statusIn").and_then(Value::as_array) {
         // D163 item 2: also `[200, 403]` on a credentialed `POST` from a foreign `Origin`.
         let foreign_post = step["method"] == "POST"
@@ -1200,9 +1203,16 @@ fn check_step(
                             .as_str()
                             .is_some_and(|value| Some(value) != backend.origin())
                 });
+        // D199: also `[200, 302, 303]` on a plain Inertia visit (a signed-in visit of a sign-in
+        // page, which `check:cases` places): the app may show the page or send the actor home.
+        let plain_visit = step["method"] == "GET"
+            && step["headers"] == serde_json::json!({ "X-Inertia": "true" })
+            && step["url"]
+                .as_str()
+                .is_some_and(|url| !url.contains(['?', '#']) && !url.starts_with("/_xk/"));
         assert!(
-            step["method"] == "OPTIONS" || foreign_post,
-            "{id}: `statusIn` goes on OPTIONS steps and foreign-origin POSTs"
+            step["method"] == "OPTIONS" || foreign_post || plain_visit,
+            "{id}: `statusIn` goes on OPTIONS steps, foreign-origin POSTs and plain Inertia visits"
         );
         for other in [
             "status",
@@ -1225,17 +1235,24 @@ fn check_step(
         assert!(
             allowed.len() > 1
                 && allowed.iter().all(|want| {
-                    want.as_u64()
-                        .is_some_and(|want| [200, 204, 400, 403, 404, 405].contains(&want))
+                    want.as_u64().is_some_and(|want| {
+                        [200, 204, 302, 303, 400, 403, 404, 405].contains(&want)
+                    })
                 }),
-            "{id}: `statusIn` lists two or more of 200, 204, 400, 403, 404, 405"
+            "{id}: `statusIn` lists two or more of 200, 204, 302, 303, 400, 403, 404, 405"
         );
+        let mut listed: Vec<u64> = allowed.iter().filter_map(Value::as_u64).collect();
+        listed.sort_unstable();
         if foreign_post {
-            let mut listed: Vec<u64> = allowed.iter().filter_map(Value::as_u64).collect();
-            listed.sort_unstable();
             assert!(
                 listed == [200, 403],
                 "{id}: `statusIn` on a foreign-origin POST is exactly [200, 403]"
+            );
+        }
+        if plain_visit {
+            assert!(
+                listed == [200, 302, 303],
+                "{id}: `statusIn` on a plain Inertia visit is exactly [200, 302, 303]"
             );
         }
         if !allowed
@@ -1245,6 +1262,10 @@ fn check_step(
             problems.push(format!(
                 "{id}: status {status}, expected one of {allowed:?}"
             ));
+        }
+        // A redirect pins no body (`docs/fixtures.md`); a `200` body is only leak-scanned.
+        if plain_visit && matches!(status, 302 | 303) {
+            problems.extend(bare_body_problem(id, status, &response.text()));
         }
         problems.extend(header_problems(id, expected, response));
         return problems;
