@@ -439,7 +439,7 @@ impl Client {
 /// sees it ([`xitekit_core::TableQuery::parse`]): page, page size, sort, search and typed
 /// filter values (a filter's `default` applied when its parameter is missing, D36), with what
 /// was dropped in `ignored`. A plain-JSON client's `include=` is read too (never with any
-/// `X-Inertia` header: a visit answers the props of a plain load, D188), for a table that
+/// `X-Inertia` header: a visit answers the props of a plain load, D188, D189), for a table that
 /// offers [`includes`](xitekit_core::Table::include) (D120,
 /// [`xitekit_core::TableQuery::parse_json`]); answer the applied
 /// [`includes`](xitekit_core::TableQuery::includes) with
@@ -476,7 +476,7 @@ pub fn table_query(
     table: &xitekit_core::Table,
 ) -> laravel::Result<xitekit_core::TableQuery> {
     let raw = request.uri().query().unwrap_or_default();
-    // D120, D188: only a plain-JSON call reads `include`; a visit gets the props of a plain load.
+    // D120, D188, D189: only a plain-JSON call reads `include`; a visit gets the props of a plain load.
     // Any `X-Inertia` header counts here, as it does for the framework's Inertia answer.
     let parsed = if Client::of(request) == Client::Json && request.header("x-inertia").is_none() {
         xitekit_core::TableQuery::parse_json(table, raw)

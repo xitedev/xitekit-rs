@@ -314,8 +314,11 @@ enum Adapter {
     HeaderMaskedStatus,
     /// Includes take the first 100 related rows before the relation's scope (D186).
     IncludeCapBeforeScope,
-    /// An Inertia visit reads `include=` as a plain-JSON call does (D188).
+    /// Any Inertia visit, partial or full, reads `include=` as a plain-JSON call does (D188).
     InertiaReadsInclude,
+    /// A full Inertia visit reads `include=` as a plain-JSON call does; a partial reload does not
+    /// (D189).
+    VisitReadsInclude,
     /// Refreshing stats are cached privately below their refresh (D110 before D167).
     FiguresCachedPrivately,
     /// The signed media field goes out with signed URLs on its own `see`, without `media.see`.
@@ -3779,6 +3782,13 @@ async fn include_scope_d141() {
 #[should_panic(expected = "manager: include: body")]
 async fn include_cap_before_scope_fails_the_case_d186() {
     run_resource_case(&Adapter::IncludeCapBeforeScope, case("include-scope")).await;
+}
+
+/// D189: a backend that reads `include=` on a full Inertia visit fails the case.
+#[laravel::test]
+#[should_panic(expected = "admin: visit: body")]
+async fn a_full_visit_reading_include_fails_d189() {
+    run_resource_case(&Adapter::VisitReadsInclude, case("include-scope")).await;
 }
 
 /// D188: a backend that reads `include=` on an Inertia partial reload fails the case.

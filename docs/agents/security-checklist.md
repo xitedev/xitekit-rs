@@ -78,8 +78,8 @@ Walk the whole diff from `origin/main` through this list.
 16. `include=` (D120): offer only relations the actor may see (gate with `.can(..)`), load
     related records through the related resource's scope, and build them with
     `RelatedRow::for_table` over its authorized table. Read `include=` only on a plain-JSON
-    call (`table_query` does): an Inertia visit with `include=` gets the props of a plain load
-    (D188).
+    call (`table_query` does): an Inertia visit with `include=`, a partial reload or a full
+    visit, gets the props of a plain load (D188, D189).
 17. Engine search (D124): the engine query carries the actor's scope (`EngineScope`), every
     candidate goes through `search::rank`'s SQL re-check (scope, filters, `EXISTS` with scope
     per searched relation, no held rows), a row is held in the transaction that hides a
