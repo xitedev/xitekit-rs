@@ -13,6 +13,12 @@
       "status": 200
     },
     {
+      "bodyFile": "expected.admin.whitespace.rows.json",
+      "id": "whitespace",
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
       "bodyFile": "expected.admin.eleventh.rows.json",
       "id": "eleventh",
       "schema": "table-data.schema.json",

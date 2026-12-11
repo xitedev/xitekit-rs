@@ -1285,6 +1285,15 @@ pub(super) async fn index(
     {
         xitekit_core::TableQuery::parse_json(&table, request.uri().query().unwrap_or_default())
             .map_err(|error| laravel::Error::new(500, error))?
+    } else if adapter == Adapter::AsciiTrimsInclude && Client::of(request) == Client::Json {
+        // An ASCII-only trim keeps U+00A0; U+200B (no White_Space) stands in for it.
+        let query = request
+            .uri()
+            .query()
+            .unwrap_or_default()
+            .replace("%C2%A0", "%E2%80%8B");
+        xitekit_core::TableQuery::parse_json(&table, &query)
+            .map_err(|error| laravel::Error::new(500, error))?
     } else {
         xitekit_laravel_rust::table_query(request, &table)?
     };
