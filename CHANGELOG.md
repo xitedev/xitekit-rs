@@ -70,6 +70,10 @@
   Inertia visit (a signed-in visit of a sign-in page) and compares only the status and the
   headers. The demo sends the actor home (`RedirectIfAuthenticated`) with the robots rule; a
   login page that refuses a signed-in visit fails the case (XIT-419).
+- Repin xitekit-spec at 1f7787d (D200): `access/created-secret` visits the detail page of the
+  writer's latest created row and of the peer's row after the creates (readonly gets a `404` for
+  the former); the demo serves it from the stored columns, and a page titled with the stored key
+  fails the case at both steps (XIT-421).
 
 ## [1.4.0] - 2026-12-11
 

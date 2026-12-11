@@ -100,11 +100,18 @@ async fn reach(
     .into_query()
     .select()
     .await?;
-    Ok(rows.first().map(|row| Record {
-        id,
-        label: row
+    Ok(rows.first().map(|row| {
+        let mut label = row
             .try_get::<String>(spec(case)["title"].as_str().expect("detail title column"))
-            .unwrap_or_default(),
+            .unwrap_or_default();
+        // The control for D200: a created key's page titled with its stored plain key.
+        if adapter == Adapter::SecretOnDetail
+            && let Ok(secret) = row.try_get::<String>("secret_hash")
+            && !secret.starts_with("sha256:")
+        {
+            label = format!("{label} {secret}");
+        }
+        Record { id, label }
     }))
 }
 
