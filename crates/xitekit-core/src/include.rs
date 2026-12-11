@@ -145,6 +145,10 @@ impl Included {
     /// collation may order string keys otherwise, so fetch more than 100 or order integer
     /// keys only when the cut matters), the first
     /// [`MAX_INCLUDED`] kept, a key whose `String(key)` came already (`4` and `"4"`) once.
+    /// Apply the relation's scope in the query before any limit: the 100 count only rows the
+    /// actor may see, per parent row (D186). In a batched query cut per parent
+    /// (`ROW_NUMBER() OVER (PARTITION BY fk ORDER BY key) <= 100` after the scope's `WHERE`),
+    /// never with one `LIMIT` for the whole query.
     pub fn many(rows: impl IntoIterator<Item = RelatedRow>) -> Self {
         let mut rows: Vec<RelatedRow> = rows.into_iter().collect();
         rows.sort_by(|a, b| key_order(&a.key, &b.key));

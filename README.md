@@ -1304,7 +1304,7 @@ hidden columns are dropped and a masked cell must be masked. Build the data's me
 `query.meta(total)`: `Table::visible_data` (and so every answer) fails when `included` lacks
 a name the query applied or holds one it did not (an Inertia visit applies none), and drops
 names the actor is not offered. A database collation may order string keys differently from
-the contract's UTF-16 order, so cut a to-many list after `Included::many` sorted it.
+the contract's UTF-16 order, so cut a to-many list after `Included::many` sorted it. The 100 count only records in scope and per parent row (D186): apply the relation's scope in the query first, and in a batched query cut per parent (`ROW_NUMBER() OVER (PARTITION BY fk ORDER BY key) <= 100`), never with one `LIMIT` for the whole query.
 
 ### Groups, repeaters and wizards (D121–D123)
 

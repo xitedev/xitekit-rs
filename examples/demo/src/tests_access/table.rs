@@ -527,10 +527,39 @@ async fn related_rows(
     .into_query()
     .select()
     .await?;
+    // The control for D186: the first 100 related rows before the scope, then the scope (the
+    // manager gets 70 of its 100 rows). The demo fetches per parent without a limit; a real
+    // application cuts per parent in one batched query (see `Included::many`).
+    let capped_first: Option<Vec<i64>> = if adapter == Adapter::IncludeCapBeforeScope {
+        let first = scoped(relation["table"].as_str().expect("relation table"), &[])
+            .filter(
+                col(relation["foreignKey"]
+                    .as_str()
+                    .expect("relation foreignKey"))
+                .eq(parent),
+            )
+            .order_by(col("id").asc())
+            .into_query()
+            .select()
+            .await?;
+        let mut keys = Vec::new();
+        for row in first.iter().take(xitekit_core::MAX_INCLUDED) {
+            keys.push(values(row)?["id"].as_i64().expect("an integer key"));
+        }
+        Some(keys)
+    } else {
+        None
+    };
     let mut out = Vec::new();
     for row in &rows {
         let row = values(row)?;
         let id = row["id"].as_i64().expect("an integer key");
+        if capped_first
+            .as_ref()
+            .is_some_and(|keys| !keys.contains(&id))
+        {
+            continue;
+        }
         let cells = columns.iter().map(|column| {
             let column_name = column["name"].as_str().expect("column name");
             let stored = row.get(column_name).cloned().unwrap_or(Value::Null);
