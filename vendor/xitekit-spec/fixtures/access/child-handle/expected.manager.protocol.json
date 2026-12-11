@@ -7,6 +7,10 @@
           "name": "Team Ten v2"
         },
         {
+          "id": 20,
+          "name": "Team Twenty"
+        },
+        {
           "id": 31,
           "name": "Team Forty"
         }
@@ -403,6 +407,56 @@
       "status": 200
     },
     {
+      "bodyFile": "expected.rival.schema.json",
+      "capture": {
+        "rivalEditHandle": "/fields/1/edit/parent",
+        "rivalHandle": "/fields/1/create/parent"
+      },
+      "id": "rival-open",
+      "ignore": [
+        "/fields/1/create/parent",
+        "/fields/1/edit/parent"
+      ],
+      "schema": "form.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "errors": {
+          "name": [
+            "x"
+          ]
+        }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-save-edit-peer",
+      "ignore": [
+        "/errors"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "bodyFile": "expected.rival.edit.schema.json",
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "rival-child-edit-load",
+      "schema": "form.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.rival.child.schema.json",
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "rival-child-load",
+      "schema": "form.schema.json",
+      "status": 200
+    },
+    {
       "headers": {
         "Cache-Control": "no-store"
       },
@@ -443,6 +497,24 @@
       },
       "id": "child-upload-new-session",
       "status": 404
+    },
+    {
+      "body": {
+        "errors": {
+          "name": [
+            "x"
+          ]
+        }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-save-edit-new-session",
+      "ignore": [
+        "/errors"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
     },
     {
       "bodyFile": "expected.manager.schema.json",

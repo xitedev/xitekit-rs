@@ -782,7 +782,7 @@ pub(super) async fn child_save(
     Ok(Json(answer).into_response())
 }
 
-/// `PUT {child.endpoint}/{key}`: the child's edit save (D201, D202). Only a live `edit` handle
+/// `PUT {child.endpoint}/{key}`: the child's edit save (D201, D202, D203). Only a live `edit` handle
 /// resolves here, re-checked with the child's edit ability; a `create` handle, like any other
 /// unresolved one, gets the save's `422`.
 pub(super) async fn child_save_edit(

@@ -152,5 +152,23 @@
     "roles": [
       "member"
     ]
+  },
+  "rival": {
+    "abilities": [
+      "items.update",
+      "items.view",
+      "teams.create",
+      "teams.update"
+    ],
+    "attributes": {
+      "team_id": 10
+    },
+    "email": "rival@example.com",
+    "id": 10,
+    "locale": "en",
+    "name": "Rival User",
+    "roles": [
+      "manager"
+    ]
   }
 }

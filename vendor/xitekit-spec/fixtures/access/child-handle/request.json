@@ -368,7 +368,7 @@
       },
       "id": "child-save-create-put",
       "method": "PUT",
-      "url": "/_xk/form/teams.create/10"
+      "url": "/_xk/form/teams.create/20"
     },
     {
       "body": {
@@ -383,7 +383,7 @@
       },
       "id": "child-save-put-forged",
       "method": "PUT",
-      "url": "/_xk/form/teams.create/10"
+      "url": "/_xk/form/teams.create/20"
     },
     {
       "body": {
@@ -397,7 +397,7 @@
       },
       "id": "child-save-put-no-xitekit",
       "method": "PUT",
-      "url": "/_xk/form/teams.create/10"
+      "url": "/_xk/form/teams.create/20"
     },
     {
       "headers": {
@@ -544,6 +544,49 @@
       "url": "/_xk/form/teams.create"
     },
     {
+      "as": "rival",
+      "id": "rival-open",
+      "method": "GET",
+      "url": "/_xk/form/items.edit?key=1"
+    },
+    {
+      "body": {
+        "values": {
+          "name": "Team Rival"
+        }
+      },
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{rivalEditHandle}}"
+      },
+      "id": "child-save-edit-peer",
+      "method": "PUT",
+      "url": "/_xk/form/teams.create/20"
+    },
+    {
+      "as": "rival",
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{rivalEditHandle}}"
+      },
+      "id": "rival-child-edit-load",
+      "method": "GET",
+      "url": "/_xk/form/teams.create?key=10"
+    },
+    {
+      "as": "rival",
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{rivalHandle}}"
+      },
+      "id": "rival-child-load",
+      "method": "GET",
+      "url": "/_xk/form/teams.create"
+    },
+    {
       "headers": {
         "Accept": "application/json",
         "X-Xitekit": "1",
@@ -630,6 +673,21 @@
         ]
       },
       "url": "/_xk/form/teams.create/upload/logo"
+    },
+    {
+      "body": {
+        "values": {
+          "name": "Team Old Session"
+        }
+      },
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{editHandle}}"
+      },
+      "id": "child-save-edit-new-session",
+      "method": "PUT",
+      "url": "/_xk/form/teams.create/20"
     },
     {
       "id": "reopen",
@@ -1105,6 +1163,8 @@
     "editHandle2": "never-issued-parent-000000000",
     "handle": "never-issued-parent-000000000",
     "handle2": "never-issued-parent-000000000",
-    "peerHandle": "never-issued-parent-000000000"
+    "peerHandle": "never-issued-parent-000000000",
+    "rivalEditHandle": "never-issued-parent-000000000",
+    "rivalHandle": "never-issued-parent-000000000"
   }
 }
