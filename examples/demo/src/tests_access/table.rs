@@ -1278,9 +1278,10 @@ pub(super) async fn index(
     let table = table(case, actor, adapter, &all);
     let full_visit = request.header("x-inertia-partial-data").is_none()
         && request.header("x-inertia-partial-component").is_none();
-    let query = if Client::of(request) == Client::Inertia
+    let query = if (Client::of(request) == Client::Inertia
         && (adapter == Adapter::InertiaReadsInclude
-            || (adapter == Adapter::VisitReadsInclude && full_visit))
+            || (adapter == Adapter::VisitReadsInclude && full_visit)))
+        || (Client::of(request) == Client::Document && adapter == Adapter::DocumentReadsInclude)
     {
         xitekit_core::TableQuery::parse_json(&table, request.uri().query().unwrap_or_default())
             .map_err(|error| laravel::Error::new(500, error))?

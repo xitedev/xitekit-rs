@@ -15,7 +15,7 @@
     "icu": "78.3",
     "libphonenumber": "1.13.18"
   },
-  "description": "include= on a plain-JSON table call (D120, D141). The teams table offers the items relation to actors with items.view and audited_items to actors with items.internal.view. Related items pass their own scope (items owned by the actor; the admin bypasses it), hide internal_code without items.internal.view and mask the phone without items.phone.unmask. The manager may not see audited_items, so it is reported unknown, exactly like a relation that does not exist; readonly may see no relation, so its table has no includes and include is not read or reported at all. The last include parameter counts, names are trimmed, blanks dropped and duplicates collapsed; after ten distinct names every further one is not_allowed, even a relation the actor may see. D184: a masked related cell whose value is empty is {v: null}, and include[] or include[name] is not read. D186: team 40 has 135 items (keys 71 to 205, names not in key order), the first 30 by key outside the manager's scope; the admin gets the first 100 by key, the manager the first 100 inside its scope (not the in-scope part of the first 100). D188: an Inertia partial reload of the table data with include=items reads and reports nothing (no included, no include entry in meta.ignored). D189: a full Inertia visit with include=items,audited_items,secrets answers the whole table page (the actor's schema and the plain data) with no included anywhere in the page.",
+  "description": "include= on a plain-JSON table call (D120, D141). The teams table offers the items relation to actors with items.view and audited_items to actors with items.internal.view. Related items pass their own scope (items owned by the actor; the admin bypasses it), hide internal_code without items.internal.view and mask the phone without items.phone.unmask. The manager may not see audited_items, so it is reported unknown, exactly like a relation that does not exist; readonly may see no relation, so its table has no includes and include is not read or reported at all. The last include parameter counts, names are trimmed, blanks dropped and duplicates collapsed; after ten distinct names every further one is not_allowed, even a relation the actor may see. D184: a masked related cell whose value is empty is {v: null}, and include[] or include[name] is not read. D186: team 40 has 135 items (keys 71 to 205, names not in key order), the first 30 by key outside the manager's scope; the admin gets the first 100 by key, the manager the first 100 inside its scope (not the in-scope part of the first 100). D188: an Inertia partial reload of the table data with include=items reads and reports nothing (no included, no include entry in meta.ignored). D189: a full Inertia visit with include=items,audited_items,secrets answers the whole table page (the actor's schema and the plain data) with no included anywhere in the page. D190: a document request with include=items,audited_items reads nothing; its HTML is scanned for the related item names declared as leaks of that step.",
   "id": "access/include-scope",
   "kind": "scenario",
   "leaks": [
@@ -96,6 +96,27 @@
         "Lot ",
         "BK-",
         "+12025550100"
+      ]
+    },
+    {
+      "actors": [
+        "admin",
+        "manager"
+      ],
+      "reason": "related rows a read of include would embed in a page or document (D188, D189, D190)",
+      "steps": [
+        "inertia",
+        "visit",
+        "document"
+      ],
+      "values": [
+        "Alpha Widget",
+        "Beta Gadget",
+        "Gamma Tool",
+        "Delta Part",
+        "Epsilon Kit",
+        "Zeta Set",
+        "Lot "
       ]
     }
   ],

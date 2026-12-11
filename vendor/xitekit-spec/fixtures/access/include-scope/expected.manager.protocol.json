@@ -226,6 +226,11 @@
       "id": "visit",
       "schema": "page.schema.json",
       "status": 200
+    },
+    {
+      "document": true,
+      "id": "document",
+      "status": 200
     }
   ]
 }

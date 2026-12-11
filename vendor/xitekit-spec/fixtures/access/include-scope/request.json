@@ -37,6 +37,14 @@
       "id": "visit",
       "method": "GET",
       "url": "/teams?include=items,audited_items,secrets"
+    },
+    {
+      "headers": {
+        "Accept": "text/html"
+      },
+      "id": "document",
+      "method": "GET",
+      "url": "/teams?include=items,audited_items"
     }
   ]
 }

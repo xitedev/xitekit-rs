@@ -79,7 +79,8 @@ Walk the whole diff from `origin/main` through this list.
     related records through the related resource's scope, and build them with
     `RelatedRow::for_table` over its authorized table. Read `include=` only on a plain-JSON
     call (`table_query` does): an Inertia visit with `include=`, a partial reload or a full
-    visit, gets the props of a plain load (D188, D189).
+    visit, gets the props of a plain load, and a document request embeds no related rows (D188,
+    D189, D190). Lazy widget URLs (`table_widget_query`) still read it for any client class.
 17. Engine search (D124): the engine query carries the actor's scope (`EngineScope`), every
     candidate goes through `search::rank`'s SQL re-check (scope, filters, `EXISTS` with scope
     per searched relation, no held rows), a row is held in the transaction that hides a

@@ -24,6 +24,10 @@
 - Repin xitekit-spec at 28ce148 (D189): a full Inertia visit with `include=` answers the whole
   table page with no `included` anywhere. The demo already did; `Adapter::VisitReadsInclude`
   proves the grown case catches a backend that reads it on a full visit only (XIT-389).
+- Repin xitekit-spec at 2c3c4ee (D190): a document request with `include=` reads nothing; the
+  case declares the related item names as leaks of that step. The demo already did;
+  `Adapter::DocumentReadsInclude` proves the leak scan of the HTML catches a backend that
+  embeds them (XIT-392).
 
 ## [1.4.0] - 2026-12-11
 
