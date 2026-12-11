@@ -19,6 +19,16 @@
       "id": "bracket",
       "method": "GET",
       "url": "/teams?include[]=items&include[items]=1"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true",
+        "X-Inertia-Partial-Component": "Xitekit",
+        "X-Inertia-Partial-Data": "data"
+      },
+      "id": "inertia",
+      "method": "GET",
+      "url": "/teams?include=items"
     }
   ]
 }

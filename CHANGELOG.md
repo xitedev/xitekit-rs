@@ -16,6 +16,11 @@
   like one for an unknown email. The demo already gave one answer; `MailFault::PendingResetTold`
   proves the grown `access/sign-up-link` case catches a backend that tells a pending email
   apart (XIT-385).
+- Repin xitekit-spec at 08c126a (D188): an Inertia partial reload with `include=` answers the
+  props of a plain load and includes nothing. `table_query` already read `include=` only for a
+  plain-JSON call; `Adapter::InertiaReadsInclude` proves the grown `access/include-scope` case
+  catches a backend that reads it on a partial reload; `table_query` reads it
+  under no `X-Inertia` header at all (XIT-387).
 
 ## [1.4.0] - 2026-12-11
 

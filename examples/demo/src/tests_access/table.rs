@@ -1276,7 +1276,13 @@ pub(super) async fn index(
     let scope = scope_of(case, actor, adapter);
     let all = rows(case, &scope).await?;
     let table = table(case, actor, adapter, &all);
-    let query = xitekit_laravel_rust::table_query(request, &table)?;
+    let query = if adapter == Adapter::InertiaReadsInclude && Client::of(request) == Client::Inertia
+    {
+        xitekit_core::TableQuery::parse_json(&table, request.uri().query().unwrap_or_default())
+            .map_err(|error| laravel::Error::new(500, error))?
+    } else {
+        xitekit_laravel_rust::table_query(request, &table)?
+    };
     let key = case.resource.key.as_str();
     // D124, D140: an engine only proposes keys, filtered by the actor's scope on the engine
     // side; `all` is this request's SQL read with the full scope, so a candidate outside it is
