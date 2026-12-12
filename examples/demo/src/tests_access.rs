@@ -357,6 +357,10 @@ enum Adapter {
     SortsMasked,
     /// D209: the global search term is matched against the case's declared fields, masked ones too.
     SearchesMasked,
+    /// D210: media cells of a signed case carry the plain endpoint URL, unsigned.
+    CellsUnsigned,
+    /// D210: the rows answer of a signed media cells case sent without `no-store`.
+    RowsStored,
     /// Refreshing stats are cached privately below their refresh (D110 before D167).
     FiguresCachedPrivately,
     /// The signed media field goes out with signed URLs on its own `see`, without `media.see`.

@@ -6815,7 +6815,8 @@ mod tests {
         let resource = super::ResourceCase::load(access.join("options-scope"));
         assert_eq!(resource.since(), Some("1.0.0"));
         // Every required case is the 1.0 baseline (D116 item 3), grown since by steps, but
-        // `two-factor-shared-lock` (D191), added in the 1.3 line; the optional
+        // `two-factor-shared-lock` (D191) and `signed-media-cells` (D210), added in the 1.3
+        // line; the optional
         // `login-throttle` (D178) carries no `since`.
         let mut carried = 0;
         for entry in std::fs::read_dir(access).unwrap().flatten() {
@@ -6824,7 +6825,9 @@ mod tests {
                 assert!(case.get("since").is_none(), "{}", entry.path().display());
                 continue;
             }
-            let since = if entry.file_name() == "two-factor-shared-lock" {
+            let since = if ["two-factor-shared-lock", "signed-media-cells"]
+                .contains(&entry.file_name().to_str().unwrap_or_default())
+            {
                 xitekit_core::SPEC_VERSION
             } else {
                 "1.0.0"

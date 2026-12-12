@@ -1,0 +1,188 @@
+{
+  "steps": [
+    {
+      "bodyFile": "expected.manager.rows.json",
+      "capture": {
+        "html": "/rows/1/cells/photos/media/0/url",
+        "png": "/rows/0/cells/photos/media/0/url",
+        "svg": "/rows/0/cells/photos/media/1/url"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "list",
+      "ignore": [
+        "/rows/0/cells/photos/media/0/url",
+        "/rows/0/cells/photos/media/1/url",
+        "/rows/1/cells/photos/media/0/url"
+      ],
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
+      "file": {
+        "kind": "png"
+      },
+      "headers": {
+        "Access-Control-Allow-Origin": null,
+        "Cache-Control": "no-store",
+        "Content-Security-Policy": "sandbox; default-src 'none'",
+        "Content-Type": "image/png",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "Referrer-Policy": "no-referrer",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "id": "signed-png",
+      "status": 200
+    },
+    {
+      "file": {
+        "kind": "svg-script"
+      },
+      "headers": {
+        "Access-Control-Allow-Origin": null,
+        "Cache-Control": "no-store",
+        "Content-Disposition": "attachment; filename=\"logo.svg\"",
+        "Content-Security-Policy": "sandbox; default-src 'none'",
+        "Content-Type": "image/svg+xml",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "Referrer-Policy": "no-referrer",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "id": "signed-svg",
+      "status": 200
+    },
+    {
+      "file": {
+        "kind": "html"
+      },
+      "headers": {
+        "Access-Control-Allow-Origin": null,
+        "Cache-Control": "no-store",
+        "Content-Disposition": "attachment; filename=\"notes.html\"",
+        "Content-Security-Policy": "sandbox; default-src 'none'",
+        "Content-Type": "text/html",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "Referrer-Policy": "no-referrer",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "id": "signed-html",
+      "status": 200
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "signed-values",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "signed-spliced",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "signed-guest",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "signed-unknown",
+      "status": 404
+    },
+    {
+      "bodyFile": "expected.peer.rows.json",
+      "capture": {
+        "peerPng": "/rows/0/cells/photos/media/0/url"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "peer-list",
+      "ignore": [
+        "/rows/0/cells/photos/media/0/url",
+        "/rows/0/cells/photos/media/1/url",
+        "/rows/1/cells/photos/media/0/url"
+      ],
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "signed-peer",
+      "status": 404
+    },
+    {
+      "file": {
+        "kind": "png"
+      },
+      "headers": {
+        "Access-Control-Allow-Origin": null,
+        "Cache-Control": "no-store",
+        "Content-Security-Policy": "sandbox; default-src 'none'",
+        "Content-Type": "image/png",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "Referrer-Policy": "no-referrer",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "id": "peer-signed-own",
+      "status": 200
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "signed-new-session",
+      "status": 404
+    },
+    {
+      "bodyFile": "expected.manager.rows.json",
+      "capture": {
+        "late": "/rows/0/cells/photos/media/0/url"
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "relist",
+      "ignore": [
+        "/rows/0/cells/photos/media/0/url",
+        "/rows/0/cells/photos/media/1/url",
+        "/rows/1/cells/photos/media/0/url"
+      ],
+      "schema": "table-data.schema.json",
+      "status": 200
+    },
+    {
+      "file": {
+        "kind": "png"
+      },
+      "headers": {
+        "Access-Control-Allow-Origin": null,
+        "Cache-Control": "no-store",
+        "Content-Security-Policy": "sandbox; default-src 'none'",
+        "Content-Type": "image/png",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "Referrer-Policy": "no-referrer",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "id": "signed-late",
+      "status": 200
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "signed-expired",
+      "status": 404
+    }
+  ]
+}

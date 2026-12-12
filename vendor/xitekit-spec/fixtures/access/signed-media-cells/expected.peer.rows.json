@@ -1,0 +1,77 @@
+{
+  "meta": {
+    "filters": {},
+    "ignored": [],
+    "lastPage": 1,
+    "page": 1,
+    "perPage": 25,
+    "search": {
+      "fields": {},
+      "strict": false,
+      "term": ""
+    },
+    "sort": "id",
+    "total": 3
+  },
+  "rows": [
+    {
+      "cells": {
+        "id": {
+          "v": 1
+        },
+        "name": {
+          "v": "Alpha Widget"
+        },
+        "photos": {
+          "media": [
+            {
+              "id": 1,
+              "mime": "image/png",
+              "name": "photo.png",
+              "url": "/media/1"
+            },
+            {
+              "id": 3,
+              "mime": "image/svg+xml",
+              "name": "logo.svg",
+              "url": "/media/3"
+            }
+          ]
+        }
+      },
+      "key": 1
+    },
+    {
+      "cells": {
+        "id": {
+          "v": 2
+        },
+        "name": {
+          "v": "Beta Gadget"
+        },
+        "photos": {
+          "media": [
+            {
+              "id": 4,
+              "mime": "text/html",
+              "name": "notes.html",
+              "url": "/media/4"
+            }
+          ]
+        }
+      },
+      "key": 2
+    },
+    {
+      "cells": {
+        "id": {
+          "v": 5
+        },
+        "name": {
+          "v": "Epsilon Kit"
+        }
+      },
+      "key": 5
+    }
+  ]
+}

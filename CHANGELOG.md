@@ -120,6 +120,10 @@
   masked column matches fails the case. The library already searched only the actor's unmasked
   fields; control `SearchesMasked` (the term matched against the declared fields) fails
   `access/masked-sort-blocked` at the new `search` step (XIT-439).
+- Repin xitekit-spec at 406d79d (D210): new required case `access/signed-media-cells`, signed
+  URLs in table media cells. The demo signs each row's media per actor and login session with
+  `SignedMedia` and sends the rows `no-store`; controls `CellsUnsigned`, `RowsStored` and
+  `BlocksUnfiltered` (a cell for an actor without `media.see`) fail the case (XIT-441).
 
 ## [1.4.0] - 2026-12-11
 
