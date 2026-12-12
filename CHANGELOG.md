@@ -124,6 +124,10 @@
   URLs in table media cells. The demo signs each row's media per actor and login session with
   `SignedMedia` and sends the rows `no-store`; controls `CellsUnsigned`, `RowsStored` and
   `BlocksUnfiltered` (a cell for an actor without `media.see`) fail the case (XIT-441).
+- Repin xitekit-spec at 036c64c (D211): new required case `access/signed-media-blocks`, signed
+  URLs in detail media blocks. The demo signs a media block's items per actor and login session
+  and sends the page through `SignedMedia::answer` (`no-store`); controls `BlocksUnsigned`,
+  `SignedCacheable` and `BlocksUnfiltered` fail the case (XIT-443).
 
 ## [1.4.0] - 2026-12-11
 

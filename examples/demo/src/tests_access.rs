@@ -359,6 +359,8 @@ enum Adapter {
     SearchesMasked,
     /// D210: media cells of a signed case carry the plain endpoint URL, unsigned.
     CellsUnsigned,
+    /// D211: media blocks of a signed case carry the plain endpoint URL, unsigned.
+    BlocksUnsigned,
     /// D210: the rows answer of a signed media cells case sent without `no-store`.
     RowsStored,
     /// Refreshing stats are cached privately below their refresh (D110 before D167).

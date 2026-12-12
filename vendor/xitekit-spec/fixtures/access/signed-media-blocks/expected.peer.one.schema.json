@@ -1,0 +1,45 @@
+{
+  "$v": 1,
+  "blocks": [
+    {
+      "id": "facts",
+      "items": [
+        {
+          "label": "Name",
+          "name": "name",
+          "value": {
+            "v": "Alpha Widget"
+          }
+        }
+      ],
+      "title": "Facts",
+      "type": "fields"
+    },
+    {
+      "id": "files",
+      "items": [
+        {
+          "id": 1,
+          "mime": "image/png",
+          "name": "photo.png",
+          "url": "/media/1"
+        },
+        {
+          "id": 3,
+          "mime": "image/svg+xml",
+          "name": "logo.svg",
+          "url": "/media/3"
+        }
+      ],
+      "title": "Files",
+      "type": "media"
+    }
+  ],
+  "endpoint": "/_xk/items/1",
+  "id": "admin.items.show",
+  "kind": "detail",
+  "model": {
+    "key": 1
+  },
+  "title": "Alpha Widget"
+}

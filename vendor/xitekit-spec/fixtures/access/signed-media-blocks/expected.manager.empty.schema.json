@@ -1,0 +1,26 @@
+{
+  "$v": 1,
+  "blocks": [
+    {
+      "id": "facts",
+      "items": [
+        {
+          "label": "Name",
+          "name": "name",
+          "value": {
+            "v": "Epsilon Kit"
+          }
+        }
+      ],
+      "title": "Facts",
+      "type": "fields"
+    }
+  ],
+  "endpoint": "/_xk/items/5",
+  "id": "admin.items.show",
+  "kind": "detail",
+  "model": {
+    "key": 5
+  },
+  "title": "Epsilon Kit"
+}

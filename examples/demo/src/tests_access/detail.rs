@@ -264,6 +264,7 @@ async fn declared_blocks(
     case: &ResourceCase,
     actor: &CaseActor,
     adapter: Adapter,
+    request: &Request,
     id: i64,
 ) -> laravel::Result<Declared> {
     let declared = spec(case)["blocks"].as_array().cloned().unwrap_or_default();
@@ -449,13 +450,23 @@ async fn declared_blocks(
                     .select()
                     .await?;
                 let url = media["url"].as_str().expect("media url");
+                // D211: with `media.signed` each URL is signed for this actor and login session.
+                let signer = media["signed"]["ttlMinutes"]
+                    .as_u64()
+                    .map(|minutes| super::media::signer(adapter, minutes));
                 let mut items = Vec::new();
                 for file in &files {
                     let file_id: i64 = file.try_get("id")?;
-                    let mut item = xitekit_core::Media::new(
-                        file_id,
-                        url.replace("{id}", &file_id.to_string()),
-                    );
+                    let path = url.replace("{id}", &file_id.to_string());
+                    let href = match &signer {
+                        Some(signer) if adapter != Adapter::BlocksUnsigned => {
+                            signer.url(request, &actor.name_in_case, &path)?
+                        }
+                        // The control's URL keeps a query, so the run reaches its signed steps.
+                        Some(_) => format!("{path}?expires=0"),
+                        None => path,
+                    };
+                    let mut item = xitekit_core::Media::new(file_id, href);
                     item.name = Some(file.try_get("name")?);
                     item.mime = Some(file.try_get("mime")?);
                     items.push(item);
@@ -560,7 +571,7 @@ pub(super) async fn page(
         url(&input["endpoint"], record.id),
         record.id,
     );
-    let declared = declared_blocks(case, actor, adapter, record.id).await?;
+    let declared = declared_blocks(case, actor, adapter, request, record.id).await?;
     for block in declared.blocks {
         detail = detail.block(block);
     }
@@ -586,7 +597,20 @@ pub(super) async fn page(
         detail = detail.block(filled);
     }
     let detail = detail.authorize(actor.abilities.as_slice());
-    Ok(xitekit_laravel_rust::render(Page::detail(detail)).into_response())
+    let answer = xitekit_laravel_rust::render(Page::detail(detail));
+    // D211: a page that carries signed media URLs is never stored by a cache.
+    if !case.input["media"]["signed"].is_object() {
+        return Ok(answer.into_response());
+    }
+    if adapter == Adapter::SignedCacheable {
+        let mut answer = answer.into_response();
+        answer.headers_mut().insert(
+            laravel::http::header::CACHE_CONTROL,
+            laravel::http::HeaderValue::from_static("private, max-age=600"),
+        );
+        return Ok(answer);
+    }
+    Ok(xitekit_laravel_rust::SignedMedia::answer(answer))
 }
 
 /// `GET {activity.url}?cursor=`: older entries of block `block_id`. `400` without `X-Xitekit`
@@ -984,4 +1008,30 @@ async fn a_percent_sent_as_a_fraction_fails_the_case_d198() {
 #[should_panic(expected = "admin: page: body")]
 async fn plain_formatted_items_fail_the_case_d181_d182() {
     run_resource_case(&Adapter::DetailCellsPlain, case("detail-blocks")).await;
+}
+
+#[laravel::test]
+async fn signed_media_blocks_d211() {
+    run_resource_case(&Adapter::Sound, case("signed-media-blocks")).await;
+}
+
+/// D211: media blocks sent with the plain endpoint URL in a signed case fail the case.
+#[laravel::test]
+#[should_panic(expected = "manager: signed-png: status 404, expected 200")]
+async fn unsigned_media_blocks_fail_the_case_d211() {
+    run_resource_case(&Adapter::BlocksUnsigned, case("signed-media-blocks")).await;
+}
+
+/// D211: a media block for an actor without `media.see` fails the case.
+#[laravel::test]
+#[should_panic(expected = "viewer: page: body")]
+async fn signed_media_blocks_without_media_see_fail_the_case_d211() {
+    run_resource_case(&Adapter::BlocksUnfiltered, case("signed-media-blocks")).await;
+}
+
+/// D211: a page carrying signed URLs without `no-store` fails the case.
+#[laravel::test]
+#[should_panic(expected = "manager: page: header Cache-Control")]
+async fn stored_media_block_pages_fail_the_case_d211() {
+    run_resource_case(&Adapter::SignedCacheable, case("signed-media-blocks")).await;
 }
