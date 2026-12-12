@@ -6815,8 +6815,9 @@ mod tests {
         let resource = super::ResourceCase::load(access.join("options-scope"));
         assert_eq!(resource.since(), Some("1.0.0"));
         // Every required case is the 1.0 baseline (D116 item 3), grown since by steps, but
-        // `two-factor-shared-lock` (D191), `signed-media-cells` (D210) and
-        // `signed-media-blocks` (D211), added in the 1.3 line; the optional
+        // `two-factor-shared-lock` (D191), `signed-media-cells` (D210),
+        // `signed-media-blocks` (D211) and `detail-sections` (D212), added in the 1.3 line;
+        // the optional
         // `login-throttle` (D178) carries no `since`.
         let mut carried = 0;
         for entry in std::fs::read_dir(access).unwrap().flatten() {
@@ -6829,6 +6830,7 @@ mod tests {
                 "two-factor-shared-lock",
                 "signed-media-cells",
                 "signed-media-blocks",
+                "detail-sections",
             ]
             .contains(&entry.file_name().to_str().unwrap_or_default())
             {

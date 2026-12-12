@@ -1,0 +1,60 @@
+{
+  "$v": 1,
+  "actors": [
+    "admin",
+    "manager",
+    "readonly"
+  ],
+  "clock": "2026-12-04T12:00:00Z",
+  "contract": [
+    "6a.2",
+    "8.3"
+  ],
+  "data": {
+    "cldr": "48.0",
+    "icu": "78.3",
+    "libphonenumber": "1.13.18"
+  },
+  "description": "The header and the values of a detail page in the sections layout (D54, D183, D212): each section lists the columns the actor may see (text, money, phone, date and enum items), masked ones masked, and is absent when none is left; the page carries no blocks; the header meta lists columns like a section (absent when none is left) and the header status is the status column's badge with its color, only for an actor holding its see and seeing the column plain; a record outside the scope is 404.",
+  "id": "access/detail-sections",
+  "kind": "scenario",
+  "leaks": [
+    {
+      "actors": [
+        "manager",
+        "readonly"
+      ],
+      "reason": "hidden and masked columns, and another team's record",
+      "values": [
+        "AC-001",
+        "+380501234567",
+        "Gamma Tool",
+        "items.internal.view",
+        "2026-12-01T09:00:00Z"
+      ]
+    },
+    {
+      "actors": [
+        "manager"
+      ],
+      "reason": "the status column, masked for the manager (D185)",
+      "values": [
+        "draft"
+      ]
+    },
+    {
+      "actors": [
+        "readonly"
+      ],
+      "reason": "costs and the masked date and tier (D182, D206)",
+      "values": [
+        "12.50",
+        "2026-12-15",
+        "Silver"
+      ]
+    }
+  ],
+  "since": "1.3.0",
+  "subject": "detail",
+  "title": "Detail sections and the header carry only what the actor may see"
+}

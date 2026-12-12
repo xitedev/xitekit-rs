@@ -251,6 +251,8 @@ fn shown(case: &ResourceCase, actor: &CaseActor, adapter: Adapter, name: &str) -
 #[derive(Default)]
 struct Declared {
     blocks: Vec<xitekit_core::DetailBlock>,
+    /// D212: the sections layout, listed like fields blocks.
+    sections: Vec<xitekit_core::DetailSection>,
     meta: Vec<xitekit_core::DetailItem>,
     status: Option<xitekit_core::Badge>,
 }
@@ -267,7 +269,22 @@ async fn declared_blocks(
     request: &Request,
     id: i64,
 ) -> laravel::Result<Declared> {
-    let declared = spec(case)["blocks"].as_array().cloned().unwrap_or_default();
+    // D212: a section is a fields block without a type.
+    let sectioned = spec(case)["sections"].is_array();
+    let declared: Vec<Value> = if sectioned {
+        spec(case)["sections"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|section| {
+                let mut block = section.clone();
+                block["type"] = Value::from("fields");
+                block
+            })
+            .collect()
+    } else {
+        spec(case)["blocks"].as_array().cloned().unwrap_or_default()
+    };
     if declared.is_empty() {
         return Ok(Declared::default());
     }
@@ -410,6 +427,7 @@ async fn declared_blocks(
         Some(xitekit_core::DetailItem::new(name, label(name), cell))
     };
     let mut blocks = Vec::new();
+    let mut sections = Vec::new();
     for block in &declared {
         if !sees(actor, adapter, block) {
             continue;
@@ -417,6 +435,25 @@ async fn declared_blocks(
         let block_id = block["id"].as_str().expect("block id");
         let title = block["title"].as_str().expect("block title");
         match block["type"].as_str() {
+            Some("fields") if sectioned => {
+                let mut built = xitekit_core::DetailSection::new(block_id).title(title);
+                let mut any = false;
+                for name in block["fields"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                {
+                    let Some(item) = item_of(name) else {
+                        continue;
+                    };
+                    built = built.item(item);
+                    any = true;
+                }
+                if any {
+                    sections.push(built);
+                }
+            }
             Some("fields") => {
                 let mut built = xitekit_core::FieldsBlock::new(block_id).title(title);
                 let mut any = false;
@@ -539,6 +576,7 @@ async fn declared_blocks(
     });
     Ok(Declared {
         blocks,
+        sections,
         meta,
         status,
     })
@@ -574,6 +612,9 @@ pub(super) async fn page(
     let declared = declared_blocks(case, actor, adapter, request, record.id).await?;
     for block in declared.blocks {
         detail = detail.block(block);
+    }
+    for section in declared.sections {
+        detail = detail.section(section);
     }
     for item in declared.meta {
         detail = detail.meta(item);
@@ -1034,4 +1075,31 @@ async fn signed_media_blocks_without_media_see_fail_the_case_d211() {
 #[should_panic(expected = "manager: page: header Cache-Control")]
 async fn stored_media_block_pages_fail_the_case_d211() {
     run_resource_case(&Adapter::SignedCacheable, case("signed-media-blocks")).await;
+}
+
+/// D212: the header and values of a detail page in the sections layout.
+#[laravel::test]
+async fn detail_sections_d212() {
+    run_resource_case(&Adapter::Sound, case("detail-sections")).await;
+}
+
+/// D212: sections that ignore the columns' `see` and masks fail the case.
+#[laravel::test]
+#[should_panic(expected = "readonly: page: body")]
+async fn unfiltered_detail_sections_fail_the_case_d212() {
+    run_resource_case(&Adapter::BlocksUnfiltered, case("detail-sections")).await;
+}
+
+/// D212: a header status sent without its own `see` fails the sections case.
+#[laravel::test]
+#[should_panic(expected = "readonly: page: body")]
+async fn unfiltered_section_header_fails_the_case_d212() {
+    run_resource_case(&Adapter::HeaderUnfiltered, case("detail-sections")).await;
+}
+
+/// D212: a header status over a column the actor gets masked fails the sections case.
+#[laravel::test]
+#[should_panic(expected = "manager: page: body")]
+async fn masked_section_header_fails_the_case_d212() {
+    run_resource_case(&Adapter::HeaderMaskedStatus, case("detail-sections")).await;
 }

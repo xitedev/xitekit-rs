@@ -1,0 +1,63 @@
+{
+  "$v": 1,
+  "endpoint": "/_xk/items/1",
+  "id": "admin.items.show",
+  "kind": "detail",
+  "model": {
+    "key": 1
+  },
+  "sections": [
+    {
+      "id": "facts",
+      "items": [
+        {
+          "label": "Status",
+          "name": "status",
+          "value": {
+            "v": "draft"
+          }
+        },
+        {
+          "label": "Phone",
+          "name": "phone",
+          "value": {
+            "masked": true,
+            "v": "•••• •• 4567"
+          }
+        },
+        {
+          "label": "Contact",
+          "name": "contact",
+          "value": {
+            "masked": true,
+            "v": "•••• •• 4567"
+          }
+        }
+      ],
+      "title": "Facts"
+    },
+    {
+      "id": "dates",
+      "items": [
+        {
+          "label": "Due",
+          "name": "due",
+          "value": {
+            "masked": true,
+            "v": "••••••••"
+          }
+        },
+        {
+          "label": "Tier",
+          "name": "tier",
+          "value": {
+            "masked": true,
+            "v": "••••••••"
+          }
+        }
+      ],
+      "title": "Dates"
+    }
+  ],
+  "title": "Alpha Widget"
+}
