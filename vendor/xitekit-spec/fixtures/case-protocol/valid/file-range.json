@@ -1,0 +1,21 @@
+{
+  "steps": [
+    {
+      "file": {
+        "kind": "png",
+        "range": {
+          "end": 7,
+          "start": 0
+        }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "range",
+      "statusIn": [
+        200,
+        206
+      ]
+    }
+  ]
+}

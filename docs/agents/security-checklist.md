@@ -89,7 +89,7 @@ Walk the whole diff from `origin/main` through this list.
     from the content, `no-store`); the save consumes the token and every unusable one is the
     same `422`.
 19. Media (D130): one route outside `/_xk/`, checking session, scope and `see` on every
-    request, answering `media_answer` or `Ok(media_not_found())` for every refusal and failure;
+    request, answering `media_answer` (or `media_range_answer` for a `GET` with `Range`, D214) or `Ok(media_not_found())` for every refusal and failure;
     out of CORS, `static_paths` and ETag layers.
 20. Signed media (D134): `SignedMedia` URLs issued only to actors who may see the media, in
     `SignedMedia::answer` answers; `verify` before scope and ability; same host for issue and

@@ -1020,6 +1020,79 @@ pub fn synthetic_file(kind: &str, size: Option<usize>) -> Vec<u8> {
     bytes
 }
 
+/// D214: a served range is the whole synthetic file without `Content-Range` (200), or the asked
+/// part with `Content-Range: bytes <start>-<end>/<size>` (206). Bodies compare as lossy UTF-8,
+/// as `file` does.
+fn range_problems(
+    id: &str,
+    file: &Value,
+    range: &Value,
+    status: u16,
+    response: &TestResponse,
+) -> Vec<String> {
+    let kind = file["kind"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{id}: `file` without a kind"));
+    let whole = synthetic_file(kind, None);
+    let bound = |key: &str| {
+        range[key]
+            .as_u64()
+            .and_then(|at| usize::try_from(at).ok())
+            .unwrap_or_else(|| panic!("{id}: `file.range.{key}` must be a byte index"))
+    };
+    let (start, end) = (bound("start"), bound("end"));
+    assert!(
+        start <= end && end < whole.len(),
+        "{id}: `file.range` lies inside the {} bytes of `{kind}`",
+        whole.len()
+    );
+    // Every value, unreadable bytes included, as `header_problems` reads them.
+    let joined = |name: &str| {
+        let values: Vec<String> = response
+            .headers()
+            .get_all(name)
+            .iter()
+            .map(|value| String::from_utf8_lossy(value.as_bytes()).into_owned())
+            .collect();
+        (!values.is_empty()).then(|| values.join(", "))
+    };
+    let content_range = joined("content-range");
+    let (bytes, want_range) = if status == 206 {
+        (
+            &whole[start..=end],
+            Some(format!("bytes {start}-{end}/{}", whole.len())),
+        )
+    } else {
+        (&whole[..], None)
+    };
+    let mut problems = Vec::new();
+    if response.text() != String::from_utf8_lossy(bytes) {
+        problems.push(format!(
+            "{id}: a {status} to a range is not {} of the synthetic `{kind}` file",
+            if status == 206 {
+                "the asked part"
+            } else {
+                "the whole"
+            }
+        ));
+    }
+    // The body compares as lossy UTF-8, so a stated length must also be the exact byte count.
+    if let Some(length) = joined("content-length")
+        && length != bytes.len().to_string()
+    {
+        problems.push(format!(
+            "{id}: Content-Length {length} on a {status} to a range, expected {}",
+            bytes.len()
+        ));
+    }
+    if content_range != want_range {
+        problems.push(format!(
+            "{id}: Content-Range {content_range:?} on a {status} to a range, expected {want_range:?}"
+        ));
+    }
+    problems
+}
+
 /// A `multipart/form-data` body of a step (D126): text `fields`, then the synthetic `parts`
 /// with their declared `filename` and `mime` as written.
 fn multipart_body(multipart: &Value) -> (String, Vec<u8>) {
@@ -1210,9 +1283,30 @@ fn check_step(
             && step["url"]
                 .as_str()
                 .is_some_and(|url| !url.contains(['?', '#']) && !url.starts_with("/_xk/"));
+        // D214: also `[200, 206]` with `file.range` on a served `Range` of a media file.
+        let range = expected["file"].get("range");
+        let asked = range.map(|range| format!("bytes={}-{}", range["start"], range["end"]));
+        let ranged = range.is_some()
+            && step["method"] == "GET"
+            && step["headers"]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .any(|(name, _)| name.eq_ignore_ascii_case("range"));
         assert!(
-            step["method"] == "OPTIONS" || foreign_post || plain_visit,
-            "{id}: `statusIn` goes on OPTIONS steps, foreign-origin POSTs and plain Inertia visits"
+            range.is_none()
+                || (ranged
+                    && step["headers"]
+                        .as_object()
+                        .into_iter()
+                        .flatten()
+                        .any(|(name, value)| name.eq_ignore_ascii_case("range")
+                            && value.as_str() == asked.as_deref())),
+            "{id}: `file.range` goes on a GET step whose Range header asks for that range"
+        );
+        assert!(
+            step["method"] == "OPTIONS" || foreign_post || plain_visit || ranged,
+            "{id}: `statusIn` goes on OPTIONS steps, foreign-origin POSTs, plain Inertia visits and served ranges"
         );
         for other in [
             "status",
@@ -1228,7 +1322,7 @@ fn check_step(
             "pageTitle",
         ] {
             assert!(
-                expected.get(other).is_none(),
+                expected.get(other).is_none() || (ranged && other == "file"),
                 "{id}: `statusIn` goes with no `{other}`"
             );
         }
@@ -1236,10 +1330,10 @@ fn check_step(
             allowed.len() > 1
                 && allowed.iter().all(|want| {
                     want.as_u64().is_some_and(|want| {
-                        [200, 204, 302, 303, 400, 403, 404, 405].contains(&want)
+                        [200, 204, 206, 302, 303, 400, 403, 404, 405].contains(&want)
                     })
                 }),
-            "{id}: `statusIn` lists two or more of 200, 204, 302, 303, 400, 403, 404, 405"
+            "{id}: `statusIn` lists two or more of 200, 204, 206, 302, 303, 400, 403, 404, 405"
         );
         let mut listed: Vec<u64> = allowed.iter().filter_map(Value::as_u64).collect();
         listed.sort_unstable();
@@ -1255,6 +1349,16 @@ fn check_step(
                 "{id}: `statusIn` on a plain Inertia visit is exactly [200, 302, 303]"
             );
         }
+        if ranged {
+            assert!(
+                listed == [200, 206],
+                "{id}: `statusIn` on a served range is exactly [200, 206]"
+            );
+        }
+        assert!(
+            ranged || !listed.contains(&206),
+            "{id}: `statusIn` lists 206 only on a served range"
+        );
         if !allowed
             .iter()
             .any(|want| want.as_u64() == Some(u64::from(status)))
@@ -1266,6 +1370,15 @@ fn check_step(
         // A redirect pins no body (`docs/fixtures.md`); a `200` body is only leak-scanned.
         if plain_visit && matches!(status, 302 | 303) {
             problems.extend(bare_body_problem(id, status, &response.text()));
+        }
+        if let Some(range) = range.filter(|_| matches!(status, 200 | 206)) {
+            problems.extend(range_problems(
+                id,
+                &expected["file"],
+                range,
+                status,
+                response,
+            ));
         }
         problems.extend(header_problems(id, expected, response));
         return problems;
@@ -1341,6 +1454,10 @@ fn check_step(
                 "{id}: `file` goes with no `{other}`"
             );
         }
+        assert!(
+            file.get("range").is_none(),
+            "{id}: `file.range` goes only with `statusIn`"
+        );
         file["kind"]
             .as_str()
             .unwrap_or_else(|| panic!("{id}: `file` without a kind"))

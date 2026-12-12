@@ -136,6 +136,11 @@
 - Repin xitekit-spec at 2e84580 (D213): `access/created-secret` adds keyed loads of the secret
   form. The demo's secret form ignores the key (the unkeyed form); control `SecretOnKeyedLoad`
   (the latest key sent back on a keyed load) fails the case (XIT-447).
+- Repin xitekit-spec at fb6377e (D214): a served `Range` on the media endpoint. New
+  `media_range_answer` answers one satisfiable `bytes=<start>-<end>` with `206` and
+  `Content-Range` (the whole file otherwise), after the access decision; the runner accepts
+  `statusIn [200, 206]` with `file.range` (whole file without `Content-Range`, or the part with
+  it). Controls `RangeSkipsAccess` and `RangeTellsSize` fail `access/media-access` (XIT-449).
 
 ## [1.4.0] - 2026-12-11
 
