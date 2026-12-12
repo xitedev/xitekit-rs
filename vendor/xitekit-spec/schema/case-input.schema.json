@@ -694,7 +694,7 @@
         },
         "field": {
           "$ref": "common.schema.json#/$defs/name",
-          "description": "With `signed`: the form's `file` or `media_gallery` field whose `existing` carries the signed URLs (D134), or in a table case the media column whose cells carry them (D210)."
+          "description": "With `signed`: the form's `file` or `media_gallery` field whose `existing` carries the signed URLs (D134), or in a table case the media column whose cells carry them (D210), or in a detail case the media block whose items carry them (D211)."
         },
         "signed": {
           "type": "object",

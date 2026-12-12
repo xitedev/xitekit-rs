@@ -1,0 +1,44 @@
+{
+  "$v": 1,
+  "actors": [
+    "manager",
+    "readonly",
+    "viewer"
+  ],
+  "clock": "2026-12-04T12:00:00Z",
+  "contract": [
+    "6a.2",
+    "8.15"
+  ],
+  "description": "Signed URLs in media blocks (D134, D165, D211). With media.signed a detail page's media block lists the record's own files with a signed URL, only to an actor holding both the block's see and media.see (an actor missing either gets no block), and the page is no-store. The URL serves the file with the D130 headers and Referrer-Policy: no-referrer within min(ttlMinutes, 15) minutes, only in the login session it was issued in, with cookies, and only unaltered; a peer's URL answers the bare 404, and the peer then fetches its own (D151).",
+  "id": "access/signed-media-blocks",
+  "kind": "scenario",
+  "leaks": [
+    {
+      "actors": [
+        "readonly",
+        "viewer"
+      ],
+      "reason": "the media block and its files",
+      "values": [
+        "photo.png",
+        "logo.svg",
+        "notes.html"
+      ]
+    },
+    {
+      "actors": [
+        "manager",
+        "readonly",
+        "viewer"
+      ],
+      "reason": "another team's file",
+      "values": [
+        "gamma.png"
+      ]
+    }
+  ],
+  "since": "1.3.0",
+  "subject": "detail",
+  "title": "Signed media block URLs serve only the actor, session and lifetime they were issued for"
+}

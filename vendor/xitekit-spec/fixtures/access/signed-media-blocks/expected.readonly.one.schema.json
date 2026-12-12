@@ -1,0 +1,26 @@
+{
+  "$v": 1,
+  "blocks": [
+    {
+      "id": "facts",
+      "items": [
+        {
+          "label": "Name",
+          "name": "name",
+          "value": {
+            "v": "Alpha Widget"
+          }
+        }
+      ],
+      "title": "Facts",
+      "type": "fields"
+    }
+  ],
+  "endpoint": "/_xk/items/1",
+  "id": "admin.items.show",
+  "kind": "detail",
+  "model": {
+    "key": 1
+  },
+  "title": "Alpha Widget"
+}

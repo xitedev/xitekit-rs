@@ -1,0 +1,89 @@
+{
+  "$v": 1,
+  "detail": {
+    "blocks": [
+      {
+        "fields": [
+          "name"
+        ],
+        "id": "facts",
+        "title": "Facts",
+        "type": "fields"
+      },
+      {
+        "id": "files",
+        "see": "items.photos.view",
+        "title": "Files",
+        "type": "media"
+      }
+    ],
+    "endpoint": "/_xk/items/{key}",
+    "id": "admin.items.show",
+    "title": "name",
+    "url": "/items/{key}"
+  },
+  "media": {
+    "field": "files",
+    "foreignKey": "item_id",
+    "see": "items.media.view",
+    "signed": {
+      "ttlMinutes": 20
+    },
+    "table": "item_media",
+    "url": "/media/{id}"
+  },
+  "resource": {
+    "key": "id",
+    "label": "name",
+    "name": "items",
+    "table": "items",
+    "updatedAt": "updated_at"
+  },
+  "scope": {
+    "bypass": "items.view_any",
+    "where": [
+      {
+        "actor": "team_id",
+        "column": "team_id"
+      }
+    ]
+  },
+  "table": {
+    "columns": [
+      {
+        "format": "id",
+        "name": "id",
+        "sortable": true,
+        "title": "ID",
+        "type": "text"
+      },
+      {
+        "name": "name",
+        "sortable": true,
+        "title": "Name",
+        "type": "text"
+      }
+    ],
+    "endpoint": "/_xk/table/items",
+    "id": "items",
+    "perPage": 25,
+    "search": {
+      "allowlist": [
+        "name"
+      ],
+      "enabled": true,
+      "fields": [
+        "name"
+      ]
+    },
+    "sort": {
+      "allowed": [
+        "id",
+        "name"
+      ],
+      "default": "id"
+    },
+    "title": "Items",
+    "url": "/items"
+  }
+}

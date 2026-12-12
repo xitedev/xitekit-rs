@@ -1,0 +1,26 @@
+{
+  "$v": 1,
+  "blocks": [
+    {
+      "id": "facts",
+      "items": [
+        {
+          "label": "Name",
+          "name": "name",
+          "value": {
+            "v": "Beta Gadget"
+          }
+        }
+      ],
+      "title": "Facts",
+      "type": "fields"
+    }
+  ],
+  "endpoint": "/_xk/items/2",
+  "id": "admin.items.show",
+  "kind": "detail",
+  "model": {
+    "key": 2
+  },
+  "title": "Beta Gadget"
+}
