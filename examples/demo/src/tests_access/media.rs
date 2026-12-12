@@ -52,8 +52,10 @@ pub(super) async fn show(
     // D134: a signed URL verifies first, then the scope and ability re-check as below.
     let signed = spec["signed"]["ttlMinutes"].as_u64();
     // Control (D217): a range layer that answers a range past the end before the signature.
-    if adapter == Adapter::SignedRangePastEndBeforeVerify
-        && signed.is_some()
+    if matches!(
+        adapter,
+        Adapter::SignedRangePastEndBeforeVerify | Adapter::SignedRangeTailBeforeVerify
+    ) && signed.is_some()
         && let Ok(id) = segment.parse::<i64>()
         && let Some(row) = db::table(spec["table"].as_str().expect("media table"))
             .filter(col("id").eq(id))
@@ -65,8 +67,20 @@ pub(super) async fn show(
     {
         let kind: String = row.try_get("kind")?;
         let size = synthetic_file(&kind, None).len();
-        if past_end(request.header("range"), size) {
+        if adapter == Adapter::SignedRangePastEndBeforeVerify
+            && past_end(request.header("range"), size)
+        {
             return Ok(unsatisfiable(Adapter::RangePastEnd416, size));
+        }
+        let mime: String = row.try_get("mime")?;
+        let name: String = row.try_get("name")?;
+        if adapter == Adapter::SignedRangeTailBeforeVerify && tail(request.header("range"), size) {
+            return xitekit_laravel_rust::signed_media_range_answer(
+                synthetic_file(&kind, None),
+                &mime,
+                &name,
+                request.header("range"),
+            );
         }
     }
     // Control (D217): a range layer that serves a signed URL without verifying it.
@@ -224,7 +238,8 @@ pub(super) async fn show(
             Adapter::SignedRangeNoReferrer => {
                 xitekit_laravel_rust::media_range_answer(bytes, &mime, &name, range)?
             }
-            Adapter::RangeWrongTotal => {
+            // D219: the media endpoint's range controls on a signed URL.
+            Adapter::RangeWrongTotal | Adapter::RangeReversedPart | Adapter::RangeTailUnclamped => {
                 let mut answer = range_answer(adapter, bytes, &mime, &name, range, size)?;
                 answer.headers_mut().insert(
                     laravel::http::header::REFERRER_POLICY,
@@ -820,6 +835,24 @@ async fn a_signed_range_past_the_end_before_the_signature_fails_the_case() {
         case("signed-media"),
     )
     .await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: range-tail-truncate: status 206")]
+async fn a_signed_tail_range_before_the_signature_fails_the_case() {
+    run_resource_case(&Adapter::SignedRangeTailBeforeVerify, case("signed-media")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "range-reversed-png: status 206, expected one of")]
+async fn a_signed_reversed_range_answered_as_a_part_fails_the_case() {
+    run_resource_case(&Adapter::RangeReversedPart, case("signed-media")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "range-tail-png: Content-Range Some(\"bytes 60-1000/70\")")]
+async fn a_signed_tail_range_not_ended_at_the_last_byte_fails_the_case() {
+    run_resource_case(&Adapter::RangeTailUnclamped, case("signed-media")).await;
 }
 
 #[laravel::test]
