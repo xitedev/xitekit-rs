@@ -39,7 +39,9 @@
           "active",
           "contact_email",
           "ref",
-          "serial"
+          "serial",
+          "kind",
+          "tier"
         ],
         "id": "details",
         "title": "Details",
@@ -255,6 +257,34 @@
         "format": "id",
         "name": "serial",
         "title": "Serial",
+        "type": "text"
+      },
+      {
+        "format": "enum",
+        "labels": {
+          "kit": "Kit",
+          "part": "Part",
+          "tool": "Tool"
+        },
+        "name": "kind",
+        "title": "Kind",
+        "type": "text"
+      },
+      {
+        "format": "enum",
+        "labels": {
+          "1": "Bronze",
+          "2": "Silver",
+          "3": "Gold"
+        },
+        "name": "tier",
+        "sensitive": {
+          "mask": {
+            "kind": "full"
+          },
+          "unmask": "items.cost.view"
+        },
+        "title": "Tier",
         "type": "text"
       }
     ],

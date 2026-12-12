@@ -140,6 +140,22 @@
             "format": "id",
             "v": 7
           }
+        },
+        {
+          "label": "Kind",
+          "name": "kind",
+          "value": {
+            "format": "enum",
+            "text": "Kit",
+            "v": "kit"
+          }
+        },
+        {
+          "label": "Tier",
+          "name": "tier",
+          "value": {
+            "v": null
+          }
         }
       ],
       "title": "Details",

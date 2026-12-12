@@ -148,6 +148,24 @@
             "format": "id",
             "v": 3000
           }
+        },
+        {
+          "label": "Kind",
+          "name": "kind",
+          "value": {
+            "format": "enum",
+            "text": "Kit",
+            "v": "kit"
+          }
+        },
+        {
+          "label": "Tier",
+          "name": "tier",
+          "value": {
+            "format": "enum",
+            "text": "Gold",
+            "v": 3
+          }
         }
       ],
       "title": "Details",

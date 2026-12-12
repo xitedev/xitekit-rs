@@ -311,6 +311,18 @@ async fn declared_blocks(
         let column = column_of(name);
         let value = stored(column["source"].as_str().unwrap_or(name));
         let cell = match how {
+            Shown::Masked(mask)
+                if !value.is_null()
+                    && adapter == Adapter::EnumMaskedWithLabel
+                    && column["format"] == "enum" =>
+            {
+                let label = column["labels"][value.to_string().trim_matches('"')]
+                    .as_str()
+                    .expect("a label");
+                let mut cell = xitekit_core::Cell::masked(mask.apply(&value).unwrap_or_default());
+                cell.text = Some(label.to_owned());
+                cell
+            }
             Shown::Masked(mask) if !value.is_null() => {
                 xitekit_core::Cell::masked(mask.apply(&value).unwrap_or_default())
             }
@@ -365,6 +377,22 @@ async fn declared_blocks(
                             _ => panic!("a boolean stored as 1 or 0"),
                         };
                         xitekit_core::Cell::new(flag).format(xitekit_core::TextFormat::Boolean)
+                    }
+                    // D206: the stored value in `v`, its declared label in `text`.
+                    Some("enum") => {
+                        let raw = value
+                            .as_str()
+                            .map_or_else(|| value.to_string(), str::to_owned);
+                        let text = if adapter == Adapter::EnumValueAsLabel {
+                            raw.clone()
+                        } else {
+                            column["labels"][&raw].as_str().expect("a label").to_owned()
+                        };
+                        let cell = match value.as_i64() {
+                            Some(stored) => xitekit_core::Cell::new(stored),
+                            None => xitekit_core::Cell::new(raw),
+                        };
+                        cell.text(text).format(xitekit_core::TextFormat::Enum)
                     }
                     Some("id") => {
                         let id = value
@@ -927,6 +955,21 @@ async fn unchecked_header_status_fails_the_case_d183() {
 #[should_panic(expected = "manager: page: body")]
 async fn masked_header_status_fails_the_case_d185() {
     run_resource_case(&Adapter::HeaderMaskedStatus, case("detail-blocks")).await;
+}
+
+/// D206: an enum item with its stored value as its text, not its label, fails the case.
+#[laravel::test]
+#[should_panic(expected = "admin: page: body")]
+async fn an_enum_value_as_its_label_fails_the_case_d206() {
+    run_resource_case(&Adapter::EnumValueAsLabel, case("detail-blocks")).await;
+}
+
+/// D206: a masked enum item that carries its label never leaves the server: the
+/// library refuses the masked cell with `text` (D113), so the page answers 500.
+#[laravel::test]
+#[should_panic(expected = "readonly: page: status 500")]
+async fn a_masked_enum_with_its_label_fails_the_case_d206() {
+    run_resource_case(&Adapter::EnumMaskedWithLabel, case("detail-blocks")).await;
 }
 
 /// D198: a percent item sent as a fraction (`0.125` for 12.5 %) fails the case.

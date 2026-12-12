@@ -345,6 +345,10 @@ enum Adapter {
     ChildEditUnscoped,
     /// A percent detail item sent as a fraction of one, not in percent units (D198).
     PercentAsFraction,
+    /// D206: an enum item sent with its stored value as its text, not its label.
+    EnumValueAsLabel,
+    /// D206: a masked enum item sent with its label beside the mask.
+    EnumMaskedWithLabel,
     /// Refreshing stats are cached privately below their refresh (D110 before D167).
     FiguresCachedPrivately,
     /// The signed media field goes out with signed URLs on its own `see`, without `media.see`.

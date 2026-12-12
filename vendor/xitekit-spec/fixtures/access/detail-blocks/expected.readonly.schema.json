@@ -112,6 +112,23 @@
             "format": "id",
             "v": 100245
           }
+        },
+        {
+          "label": "Kind",
+          "name": "kind",
+          "value": {
+            "format": "enum",
+            "text": "Tool",
+            "v": "tool"
+          }
+        },
+        {
+          "label": "Tier",
+          "name": "tier",
+          "value": {
+            "masked": true,
+            "v": "••••••••"
+          }
         }
       ],
       "title": "Details",
