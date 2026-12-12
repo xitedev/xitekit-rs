@@ -30,6 +30,39 @@
       },
       "additionalProperties": false
     },
+    "socialResponse": {
+      "title": "SocialResponse",
+      "description": "D215: JSON answer of a `profile.social` action, always with `Cache-Control: no-store`. `redirect` answers `link`: the provider's start endpoint (`localHref`), which the renderer opens with a full document load; the link intent it starts is bound to the actor and the login session. `status: \"unlinked\"` answers `unlink`; the renderer then reloads the current page (a full Inertia visit). A failed re-authentication or an unknown provider is a `422` under the field or `provider`; an action not offered now is a `403` with `common.schema.json#/$defs/errorBody`.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "redirect"
+          ],
+          "properties": {
+            "redirect": {
+              "description": "The provider's start endpoint, without a query or fragment and outside `/_xk/` (the link intent stays in the session).",
+              "$ref": "common.schema.json#/$defs/localHref",
+              "type": "string",
+              "pattern": "^(?!/_xk(/|$))[^?#]*$"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "status"
+          ],
+          "properties": {
+            "status": {
+              "const": "unlinked"
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
     "twoFactorResponse": {
       "title": "TwoFactorResponse",
       "description": "D76: JSON answer of a `profile.twofactor` action, always with `Cache-Control: no-store`, never in Inertia props, a flash, `xk.notify`, a toast, a log or an error body. `setup` answers `enable`: the TOTP secret and its `otpauth://` URI, shown once (the renderer draws the QR code locally from `otpauthUri`, never through a remote service, keeps both in memory only and drops them when the step closes; a later `enable` issues a new secret). `recoveryCodes` answers `confirm` and `recovery-codes`: every code of the new set (8 to 16 codes, each with at least 10 letters or digits, unique after normalization; `check:schema` checks it), shown once like `saveResponse.secret` (D74); the server keeps only hashes. `status: \"disabled\"` answers `disable`. After `recoveryCodes` or `status` the renderer reloads the current page (a full Inertia visit) to show the new state.",

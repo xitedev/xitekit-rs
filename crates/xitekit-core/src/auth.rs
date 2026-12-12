@@ -69,6 +69,9 @@ pub const CODE_MAX_LENGTH: u32 = 8;
 /// Two-factor settings endpoint (D76): the actions post to `{endpoint}/enable`, `/confirm`,
 /// `/recovery-codes` and `/disable`.
 pub const PROFILE_TWO_FACTOR: &str = "/_xk/profile/two-factor";
+/// Endpoint of the `profile.social` page form (D215); its actions are `{endpoint}/link` and
+/// `{endpoint}/unlink`.
+pub const PROFILE_SOCIAL: &str = "/_xk/profile/social";
 
 /// Name of the remember-me checkbox of [`login`].
 pub const REMEMBER: &str = "remember";
@@ -545,6 +548,10 @@ fn password_input(name: &str, autocomplete: &str) -> Field {
     Field::input(crate::field::InputType::Password, name).autocomplete(autocomplete)
 }
 
+pub use crate::social::{
+    AuthProvider, MAX_PROVIDERS, SocialAction, SocialProvider, SocialResponse, SocialState,
+    SocialStatus, is_display_account, is_provider_id, is_start_href,
+};
 pub use crate::two_factor::{
     MAX_RECOVERY_CODES, MIN_RECOVERY_CODES, TwoFactorAction, TwoFactorResponse, TwoFactorSetup,
     TwoFactorState, TwoFactorStatus, normalize_recovery_code, recovery_codes_problem,
@@ -627,6 +634,40 @@ pub fn profile_two_factor_with_code(state: TwoFactorState) -> Form {
                 .max_length(16),
         )
         .value("code", "")
+}
+
+/// `profile.social`: the signed-in actor's sign-in providers (D215 item 6), with the
+/// `current_password` re-authentication input and the actor's `state`. There is no submit:
+/// the renderer shows one button per offered action, each a plain-JSON call to
+/// `{endpoint}/link` or `{endpoint}/unlink` with `{values, provider}`. Matches
+/// `fixtures/auth/valid/profile-social.json`.
+///
+/// Send it only to renderers on a spec release with D215.
+#[must_use]
+pub fn profile_social(state: SocialState) -> Form {
+    social_settings(state)
+        .field(password_input("current_password", "current-password").current_password())
+        .value("current_password", "")
+}
+
+/// `profile.social` for an actor without a password: re-authentication with a `code` (a TOTP
+/// or recovery code). Offer it only to an actor who has two-factor. Matches
+/// `fixtures/auth/valid/profile-social-code-reauth.json`.
+#[must_use]
+pub fn profile_social_with_code(state: SocialState) -> Form {
+    social_settings(state)
+        .field(
+            Field::input(crate::field::InputType::Text, "code")
+                .autocomplete("one-time-code")
+                .max_length(16),
+        )
+        .value("code", "")
+}
+
+fn social_settings(state: SocialState) -> Form {
+    let mut form = Form::preset(FormPreset::ProfileSocial, "profile.social", PROFILE_SOCIAL);
+    form.social = Some(state);
+    form
 }
 
 fn two_factor_settings(state: TwoFactorState) -> Form {

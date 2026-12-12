@@ -109,6 +109,7 @@ pub mod search;
 mod security;
 mod session_first;
 mod signed_media;
+pub mod social;
 #[cfg(any(
     feature = "spatie-permission",
     feature = "spatie-media",

@@ -96,6 +96,12 @@ pub async fn show_login() -> laravel::Result<Response> {
     // No `register` link on the page: the demo's sign-up (D107) sends no mail and has no link
     // page, so it is for the conformance case only; an absent link is not rendered.
     let form = auth::login().links(auth::AuthLinks::new().forgot("/forgot-password"));
+    // D215: the provider buttons, only for configured providers.
+    let social = laravel::container::resolve::<crate::social::Social>().await?;
+    let form = match social.providers() {
+        Some(providers) => form.providers(providers),
+        None => form,
+    };
     // Without remember-me (`DEMO_REMEMBER_ME=false`), the checkbox is not on the form.
     let form = if crate::DemoOptions::current().await?.remember {
         form
@@ -425,6 +431,11 @@ pub async fn reset(form: ValidRequest<Reset>) -> laravel::Result<Redirect> {
                 let flows = laravel::container::resolve::<crate::two_factor::Flows>().await?;
                 flows
                     .revoke_devices(&user, DeviceRevocation::PasswordReplaced)
+                    .await?;
+                // D215 item 7: a reset removes the actor's provider links.
+                laravel::container::resolve::<crate::social::Social>()
+                    .await?
+                    .forget_links(&user)
                     .await?;
                 Some("Your password has been reset.")
             }

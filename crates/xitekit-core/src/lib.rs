@@ -86,6 +86,7 @@ mod secret;
 mod selection;
 mod serde_util;
 mod shared;
+mod social;
 mod table;
 mod table_data;
 mod translatable;

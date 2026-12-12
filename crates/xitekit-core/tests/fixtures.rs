@@ -168,6 +168,15 @@ const SCHEMA_CANNOT_REJECT: &[&str] = &[
     "auth/invalid/profile-twofactor-password-value.json",
     "auth/invalid/twofactor-code-value.json",
     "auth/invalid/twofactor-recovery-code-value.json",
+    // D215: unique provider ids, `account` as display text and no echoed re-authentication
+    // value are `check:schema` rules; `Form` and `SocialState` reject them.
+    "auth/invalid/profile-social-account-subject.json",
+    "auth/invalid/profile-social-account-token.json",
+    "auth/invalid/profile-social-account-url.json",
+    "auth/invalid/profile-social-code-value.json",
+    "auth/invalid/profile-social-duplicate-id.json",
+    "auth/invalid/profile-social-password-value.json",
+    "auth/invalid/providers-duplicate-id.json",
     // Spec 0.6.0-alpha.9 (D78): the per-kind chart rules, unique keys and labels, date and
     // instant labels and the gauge bounds are checked by `check:schema` (`chartProblems`);
     // `Widget` and `ChartWidgetResponse` reject them.

@@ -1,0 +1,91 @@
+{
+  "$v": 1,
+  "endpoint": "/_xk/auth/login",
+  "fields": [
+    {
+      "autocomplete": "username",
+      "inputType": "email",
+      "name": "email",
+      "required": true,
+      "type": "text"
+    },
+    {
+      "autocomplete": "current-password",
+      "inputType": "password",
+      "name": "password",
+      "required": true,
+      "trim": false,
+      "type": "text"
+    },
+    {
+      "name": "remember",
+      "type": "boolean",
+      "variant": "checkbox"
+    }
+  ],
+  "id": "auth.login",
+  "kind": "form",
+  "links": {
+    "forgot": "/forgot-password",
+    "register": "/register"
+  },
+  "mode": "page",
+  "preset": "auth.login",
+  "providers": [
+    {
+      "href": "/auth/p0/redirect",
+      "id": "p0",
+      "label": "P0"
+    },
+    {
+      "href": "/auth/p1/redirect",
+      "id": "p1",
+      "label": "P1"
+    },
+    {
+      "href": "/auth/p2/redirect",
+      "id": "p2",
+      "label": "P2"
+    },
+    {
+      "href": "/auth/p3/redirect",
+      "id": "p3",
+      "label": "P3"
+    },
+    {
+      "href": "/auth/p4/redirect",
+      "id": "p4",
+      "label": "P4"
+    },
+    {
+      "href": "/auth/p5/redirect",
+      "id": "p5",
+      "label": "P5"
+    },
+    {
+      "href": "/auth/p6/redirect",
+      "id": "p6",
+      "label": "P6"
+    },
+    {
+      "href": "/auth/p7/redirect",
+      "id": "p7",
+      "label": "P7"
+    },
+    {
+      "href": "/auth/p8/redirect",
+      "id": "p8",
+      "label": "P8"
+    }
+  ],
+  "submit": {
+    "label": "Sign in",
+    "method": "post"
+  },
+  "title": "Sign in",
+  "values": {
+    "email": "",
+    "password": "",
+    "remember": false
+  }
+}

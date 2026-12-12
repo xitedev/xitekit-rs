@@ -71,6 +71,9 @@ wire_enum! {
         /// [`crate::auth::profile_two_factor`]). Send it only to renderers on 0.6.0-alpha.7 or
         /// later.
         ProfileTwoFactor = "profile.twofactor",
+        /// Sign-in providers of the signed-in actor (D215, [`crate::auth::profile_social`]).
+        /// Send it only to renderers on a spec release with D215.
+        ProfileSocial = "profile.social",
     }
 }
 
@@ -317,6 +320,12 @@ pub struct Form {
     /// D76: the actor's two-factor state, only on (and always on) a `profile.twofactor` form.
     #[serde(default)]
     pub two_factor: Option<crate::auth::TwoFactorState>,
+    /// D215: external sign-in buttons, only on an `auth.login` form.
+    #[serde(default)]
+    pub providers: Option<Vec<crate::auth::AuthProvider>>,
+    /// D215: the actor's sign-in providers, only on (and always on) a `profile.social` form.
+    #[serde(default)]
+    pub social: Option<crate::auth::SocialState>,
     /// D123: wizard steps ([`Form::step`]), in order.
     #[serde(default)]
     pub steps: Option<Vec<FormStep>>,
@@ -426,6 +435,8 @@ impl Form {
             i18n: None,
             links: None,
             two_factor: None,
+            providers: None,
+            social: None,
             steps: None,
         }
     }
@@ -636,6 +647,10 @@ struct FormWire<'a> {
     links: Option<&'a crate::auth::AuthLinks>,
     #[serde(skip_serializing_if = "Option::is_none")]
     two_factor: Option<&'a crate::auth::TwoFactorState>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    providers: Option<&'a Vec<crate::auth::AuthProvider>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    social: Option<&'a crate::auth::SocialState>,
     #[serde(skip_serializing_if = "Option::is_none")]
     steps: Option<Vec<FormStep>>,
 }
@@ -881,6 +896,9 @@ impl Form {
                 self.id
             ));
         }
+        if let Some(problem) = self.social_problem() {
+            return Some(problem);
+        }
         if let Some(problem) = self.two_factor_problem() {
             return Some(format!("form `{}`: {problem}", self.id));
         }
@@ -1015,6 +1033,54 @@ impl Form {
             })
     }
 
+    /// D215: `providers` only on an `auth.login` form (1 to 8, unique ids, start endpoints);
+    /// `social` only on, and always on, a `profile.social` form under `/_xk/profile/` that
+    /// re-authenticates with a current-password input or a `code` field.
+    fn social_problem(&self) -> Option<String> {
+        if let Some(providers) = &self.providers {
+            if self.preset != Some(FormPreset::Login) {
+                return Some("`providers` is only allowed on an `auth.login` form (D215)".into());
+            }
+            if let Some(problem) = crate::social::providers_problem(providers) {
+                return Some(problem);
+            }
+        }
+        let settings = self.preset == Some(FormPreset::ProfileSocial);
+        match (&self.social, settings) {
+            (Some(_), false) => {
+                Some("`social` is only allowed on a `profile.social` form (D215)".into())
+            }
+            (None, true) => Some("a `profile.social` form needs `social` (D215)".into()),
+            (Some(state), true) => {
+                if let Some(problem) = state.problem() {
+                    return Some(problem);
+                }
+                if !is_profile_endpoint(&self.endpoint) {
+                    return Some(format!(
+                        "the endpoint `{}` of a `profile.social` form is not under \
+                         `/_xk/profile/` (D215)",
+                        self.endpoint.escape_debug()
+                    ));
+                }
+                let reauthenticates =
+                    self.fields
+                        .iter()
+                        .filter(|field| field.is_visible())
+                        .any(|field| {
+                            field.name == "code"
+                                || (field.input_type == Some(crate::InputType::Password)
+                                    && field.autocomplete.as_deref() == Some("current-password"))
+                        });
+                (!reauthenticates).then(|| {
+                    "a `profile.social` form needs a current-password input or a `code` field \
+                     (D215)"
+                        .into()
+                })
+            }
+            (None, false) => None,
+        }
+    }
+
     /// D109 (`authIdentifierProblems`): an `auth.*` form names the account one way. `phone` is a
     /// phone field; `auth.login`, `auth.forgot` and a phone sign-up never carry both `email` and
     /// `phone`; a phone sign-up asks for no password; a number form carries no `one-time-code`
@@ -1081,7 +1147,7 @@ impl Form {
     fn is_two_factor_preset(&self) -> bool {
         matches!(
             self.preset,
-            Some(FormPreset::Twofactor | FormPreset::ProfileTwoFactor)
+            Some(FormPreset::Twofactor | FormPreset::ProfileTwoFactor | FormPreset::ProfileSocial)
         )
     }
 
@@ -1262,6 +1328,17 @@ impl Form {
         self
     }
 
+    /// External sign-in buttons of an `auth.login` form (D215), in order. Send them only to
+    /// renderers on a spec release with D215.
+    #[must_use]
+    pub fn providers(
+        mut self,
+        providers: impl IntoIterator<Item = crate::auth::AuthProvider>,
+    ) -> Self {
+        self.providers = Some(providers.into_iter().collect());
+        self
+    }
+
     /// Whether the form has a `profile.*` preset.
     #[must_use]
     pub fn is_profile_preset(&self) -> bool {
@@ -1333,6 +1410,8 @@ impl std::fmt::Debug for Form {
             .field("locked", &self.locked)
             .field("links", &self.links)
             .field("two_factor", &self.two_factor)
+            .field("providers", &self.providers)
+            .field("social", &self.social)
             .finish()
     }
 }
@@ -1474,6 +1553,8 @@ impl Serialize for Form {
             i18n: self.i18n.as_ref(),
             links: self.links.as_ref(),
             two_factor: self.two_factor.as_ref(),
+            providers: self.providers.as_ref(),
+            social: self.social.as_ref(),
             steps,
         }
         .serialize(serializer)
