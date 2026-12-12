@@ -989,6 +989,28 @@ const SYNTHETIC_PNG: &[u8] = &[
     0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
 ];
 
+/// D214, D216, D218, D220: the one range a `Range` header asks of a `size`-byte file:
+/// `bytes=<start>-<end>` as written, a suffix `bytes=-<n>` (n > 0) as the last n bytes (the whole
+/// file when n is larger) and an open-ended `bytes=<start>-` starting inside the file as start to
+/// the last byte; `None` for any other header. Numbers have at most six digits, as the case
+/// schema's `Range` steps (`check:cases` reads the same shapes).
+fn asked_range(header: &str, size: u64) -> Option<(u64, u64)> {
+    let (start, end) = header.strip_prefix("bytes=")?.split_once('-')?;
+    let digits = |text: &str| {
+        (!text.is_empty() && text.len() <= 6 && text.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| text.parse::<u64>().ok())
+            .flatten()
+    };
+    match (start.is_empty(), end.is_empty()) {
+        (true, false) => digits(end)
+            .filter(|&n| n > 0 && size > 0)
+            .map(|n| (size.saturating_sub(n), size - 1)),
+        (false, true) => digits(start).filter(|&s| s < size).map(|s| (s, size - 1)),
+        (false, false) => digits(start).zip(digits(end)),
+        (true, true) => None,
+    }
+}
+
 /// A synthetic file of `docs/fixtures.md` (D126), also what a test adapter stores for a seeded
 /// media row of that `kind` (D130): `text` repeats to `size`, the others are padded (zero bytes
 /// after the PNG, spaces after the markup) or cut to `size`.
@@ -1362,23 +1384,27 @@ fn check_step(
                         .is_some_and(|(s, n)| s >= n)
             })
         });
-        let asked = range.map(|range| format!("bytes={}-{}", range["start"], range["end"]));
-        let ranged = range.is_some()
-            && step["method"] == "GET"
-            && step["headers"]
+        let step_header = |wanted: &str| {
+            step["headers"]
                 .as_object()
                 .into_iter()
                 .flatten()
-                .any(|(name, _)| name.eq_ignore_ascii_case("range"));
+                .find(|(name, _)| name.eq_ignore_ascii_case(wanted))
+                .map(|(_, value)| value)
+        };
+        let ranged = range.is_some() && step["method"] == "GET" && step_header("range").is_some();
+        // D220: a suffix or an open-ended header asks for the bytes it computes to, never with If-Range.
+        let asked = step_header("range")
+            .and_then(Value::as_str)
+            .zip(size)
+            .and_then(|(header, size)| asked_range(header, size as u64));
         assert!(
             range.is_none()
                 || (ranged
-                    && step["headers"]
-                        .as_object()
-                        .into_iter()
-                        .flatten()
-                        .any(|(name, value)| name.eq_ignore_ascii_case("range")
-                            && value.as_str() == asked.as_deref())),
+                    && step_header("if-range").is_none()
+                    && asked
+                        == range
+                            .and_then(|range| range["start"].as_u64().zip(range["end"].as_u64()))),
             "{id}: `file.range` goes on a GET step whose Range header asks for that range"
         );
         assert!(
@@ -6412,6 +6438,26 @@ fn page_title_problems(id: &str, page: &Value, want: &str) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn asked_range_computes_suffix_and_open_ended_ranges() {
+        use super::asked_range;
+        assert_eq!(asked_range("bytes=0-9", 70), Some((0, 9)));
+        assert_eq!(asked_range("bytes=60-1000", 70), Some((60, 1000)));
+        assert_eq!(asked_range("bytes=-10", 70), Some((60, 69)));
+        assert_eq!(asked_range("bytes=-100", 70), Some((0, 69)));
+        assert_eq!(asked_range("bytes=60-", 70), Some((60, 69)));
+        for none in [
+            "bytes=-0",
+            "bytes=70-",
+            "bytes=-",
+            "bytes=0-1,5-6",
+            "bytes=1234567-",
+        ] {
+            assert_eq!(asked_range(none, 70), None, "{none}");
+        }
+        assert_eq!(asked_range("bytes=-5", 0), None);
+    }
+
     use super::{
         Answer, Checks, Placeholders, body_problems, captured_value, case_files_problems,
         digit_leak, head_as_problems, is_page_visit, multipart_body, nonces_in,

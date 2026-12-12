@@ -73,12 +73,13 @@ pub fn media_answer(bytes: Vec<u8>, mime: &str, name: &str) -> laravel::Result<R
 
 /// [`media_answer`] for a `GET` that may carry a `Range` header (D214): one satisfiable range
 /// `bytes=<start>-<end>` (both included, `start` inside the file; an `end` past the file ends
-/// at its last byte, D218) answers `206 Partial Content` with that part and `Content-Range:
-/// bytes <start>-<end>/<size>` (`<end>` being the last byte served), with the same headers as the whole file. Any other value
-/// (several ranges, open-ended `bytes=<start>-` as media players send, suffix, reversed, a
-/// `start` past the file) is ignored and the whole file answers `200`, which
-/// `Range` permits. Pass `range` only on a `GET` (never on `HEAD`), and `None` when the request
-/// carries `If-Range`: no validator is sent, so such a request gets the whole file (RFC 9110
+/// at its last byte, D218), an open-ended `bytes=<start>-` as media players send (`start` to the
+/// last byte) or a suffix `bytes=-<n>` (the last `n` bytes, the whole file when `n` is larger,
+/// D220) answers `206 Partial Content` with that part and `Content-Range:
+/// bytes <start>-<end>/<size>` (`<end>` being the last byte served), with the same headers as
+/// the whole file. Any other value (several ranges, a zero-byte suffix, reversed, a `start`
+/// past the file) is ignored and the whole file answers `200`, which `Range` permits. Pass
+/// `range` only on a `GET` (never on `HEAD`), and `None` when the request carries `If-Range`: no validator is sent, so such a request gets the whole file (RFC 9110
 /// §13.1.5). Call it only after the access decision: a refusal stays [`media_not_found`], with
 /// no `Content-Range` and never a `416`, so it never tells the file's size.
 ///
@@ -93,7 +94,7 @@ pub fn media_answer(bytes: Vec<u8>, mime: &str, name: &str) -> laravel::Result<R
 /// assert_eq!(part.status(), 206);
 /// assert_eq!(part.headers()["content-range"], "bytes 2-4/10");
 /// let whole =
-///     xitekit_laravel_rust::media_range_answer(b"0123".to_vec(), "text/plain", "a.txt", Some("bytes=2-"))
+///     xitekit_laravel_rust::media_range_answer(b"0123".to_vec(), "text/plain", "a.txt", Some("bytes=0-1,3-3"))
 ///         .unwrap();
 /// assert_eq!(whole.status(), 200);
 /// ```
@@ -124,7 +125,8 @@ pub fn media_range_answer(
     Ok(response)
 }
 
-/// One range `bytes=<start>-<end>` of ASCII digits inside a file of `size` bytes.
+/// One range of ASCII digits inside a file of `size` bytes: `bytes=<start>-<end>`, an
+/// open-ended `bytes=<start>-` or a suffix `bytes=-<n>` (D220).
 fn single_range(range: &str, size: usize) -> Option<(usize, usize)> {
     let (start, end) = range.strip_prefix("bytes=")?.split_once('-')?;
     let digits = |text: &str| {
@@ -132,7 +134,15 @@ fn single_range(range: &str, size: usize) -> Option<(usize, usize)> {
             .then(|| text.parse::<usize>().ok())
             .flatten()
     };
-    let (start, end) = (digits(start)?, digits(end)?);
+    if start.is_empty() {
+        let suffix = digits(end)?;
+        return (suffix > 0 && size > 0).then(|| (size.saturating_sub(suffix), size - 1));
+    }
+    let start = digits(start)?;
+    if end.is_empty() {
+        return (start < size).then(|| (start, size - 1));
+    }
+    let end = digits(end)?;
     // D218: an end past the file ends the part at its last byte (RFC 9110 §14.1.2).
     (start <= end && start < size).then(|| (start, end.min(size - 1)))
 }
@@ -229,6 +239,12 @@ mod tests {
         assert_eq!(single_range("bytes=0-10", 10), Some((0, 9)));
         assert_eq!(single_range("bytes=7-200", 10), Some((7, 9)));
         assert_eq!(single_range("bytes=10-20", 10), None);
+        assert_eq!(single_range("bytes=5-", 10), Some((5, 9)));
+        assert_eq!(single_range("bytes=-3", 10), Some((7, 9)));
+        assert_eq!(single_range("bytes=-100", 10), Some((0, 9)));
+        assert_eq!(single_range("bytes=10-", 10), None);
+        assert_eq!(single_range("bytes=-0", 10), None);
+        assert_eq!(single_range("bytes=-5", 0), None);
         for ignored in [
             "bytes=+1-3",
             "bytes= 1-3",
@@ -236,8 +252,9 @@ mod tests {
             "Bytes=1-3",
             "bytes=0-3,5-6",
             "bytes=0-3-5",
-            "bytes=-5",
-            "bytes=5-",
+            "bytes=-",
+            "bytes=-+5",
+            "bytes=5 -",
             "bytes=4-2",
             "bytes=0-99999999999999999999999",
             "items=0-3",

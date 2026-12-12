@@ -353,6 +353,16 @@ enum Adapter {
     RangeReversedPart,
     /// D218: a range running past the end served before the access decision.
     RangeTailBeforeAccess,
+    /// D220: a `Range` with `If-Range` answered as a part.
+    RangeIfRangeHonoured,
+    /// D220: a multi-range answered `206` with its first part.
+    RangeMultiFirstPart,
+    /// D220: a suffix `bytes=-<n>` answered with the file's first n bytes.
+    RangeSuffixAsHead,
+    /// D220: a suffix or open-ended range served before the access decision.
+    RangeShapedBeforeAccess,
+    /// D220: media answers carry an `ETag`.
+    MediaEtag,
     /// Widgets ignore the columns their figures read (D167).
     WidgetsIgnoreColumns,
     /// Detail blocks and media cells ignore `see`, masks and `media.see` (D165).

@@ -194,6 +194,14 @@
   `signed_media_range_answer` already served them as `media_range_answer`; the demo passes
   unchanged. Controls: `SignedRangeTailBeforeVerify` (a part before the signature check), and
   `RangeReversedPart` and `RangeTailUnclamped` fail `access/signed-media` too (XIT-457).
+- Repin xitekit-spec at c6f8c07 (D220): suffix, open-ended and multi-range requests and
+  `If-Range` on media. `media_range_answer` (and `signed_media_range_answer`) now serve an
+  open-ended `bytes=<start>-` and a suffix `bytes=-<n>` as one part (`206`, the last `n` bytes,
+  the whole file when `n` is larger); before, the whole file. A multi-range, a zero-byte
+  suffix and a `Range` with `If-Range` still get the whole file. The runner checks `file.range`
+  against the bytes a suffix or open-ended header computes to and refuses it under `If-Range`.
+  Controls: `RangeIfRangeHonoured`, `RangeMultiFirstPart`, `RangeSuffixAsHead`,
+  `RangeShapedBeforeAccess` and `MediaEtag` fail `access/media-access` (XIT-459).
 - Telegram sign-in for D215 (`SocialProviderConfig::telegram`): this crate's own OpenID
   Connect client, since laravel-rust's drivers send the client secret in the body and Telegram's
   token endpoint takes HTTP Basic. Fixed endpoints at `oauth.telegram.org` (no discovery, no
