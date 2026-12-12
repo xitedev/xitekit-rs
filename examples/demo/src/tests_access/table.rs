@@ -1423,6 +1423,30 @@ pub(super) async fn index(
             }
         });
     }
+    if adapter == Adapter::SortsMasked {
+        let sort = request
+            .uri()
+            .query()
+            .unwrap_or_default()
+            .split('&')
+            .find_map(|pair| pair.strip_prefix("sort="))
+            .map(str::to_owned);
+        if let Some(sort) = sort {
+            let column = sort.trim_start_matches('-').to_owned();
+            if column_spec(case, &column)
+                .is_some_and(|spec| masked_for(spec, actor, adapter).is_some())
+            {
+                listed.sort_by(|a, b| {
+                    let order = compare(a.get(&column), b.get(&column));
+                    if sort.starts_with('-') {
+                        order.reverse()
+                    } else {
+                        order
+                    }
+                });
+            }
+        }
+    }
     let total = if adapter == Adapter::EngineCountsEarly && engine.is_some() {
         candidates as u64
     } else {
@@ -1925,6 +1949,13 @@ async fn a_table_outside_the_scope_fails_the_case() {
 #[laravel::test]
 async fn masked_sort_blocked_d96() {
     run_resource_case(&Adapter::Sound, case("masked-sort-blocked")).await;
+}
+
+/// D208: a sort on a masked enum applied for an actor who gets it masked fails the case.
+#[laravel::test]
+#[should_panic(expected = "manager: tier: body")]
+async fn sorting_by_a_masked_enum_fails_the_case_d208() {
+    run_resource_case(&Adapter::SortsMasked, case("masked-sort-blocked")).await;
 }
 
 /// D207: a masked enum cell that carries its label never leaves the server: the library

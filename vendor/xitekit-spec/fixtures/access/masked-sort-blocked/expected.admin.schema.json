@@ -42,8 +42,10 @@
       "type": "text"
     },
     {
+      "filterable": true,
       "format": "enum",
       "name": "tier",
+      "sortable": true,
       "title": "Tier",
       "type": "text"
     }
@@ -54,6 +56,12 @@
       "name": "phone",
       "strategy": "exact",
       "title": "Phone",
+      "type": "text"
+    },
+    {
+      "name": "tier",
+      "strategy": "exact",
+      "title": "Tier",
       "type": "text"
     }
   ],
@@ -81,7 +89,8 @@
     "allowed": [
       "id",
       "name",
-      "phone"
+      "phone",
+      "tier"
     ],
     "default": "id"
   },

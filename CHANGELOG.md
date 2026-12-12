@@ -112,6 +112,10 @@
   column carries the format) and the mask alone when masked; control `TableEnumWithoutLabel` fails
   `access/masked-sort-blocked`, and `TableEnumMaskedWithLabel` shows the library refuses a masked
   table cell that carries `text` (XIT-435).
+- Repin xitekit-spec at 9de3e4a (D208): sorting, filtering and column searches on a masked
+  column are checked on every table step, rows and totals included. The library already ignored
+  them; control `SortsMasked` (a sort applied by the raw masked value, meta left sound) fails
+  `access/masked-sort-blocked` at the new `tier` step (XIT-437).
 
 ## [1.4.0] - 2026-12-11
 

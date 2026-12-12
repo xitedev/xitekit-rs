@@ -5,7 +5,7 @@
       {
         "param": "sort",
         "reason": "masked",
-        "value": "-phone"
+        "value": "phone"
       },
       {
         "param": "search[phone]",

@@ -11,6 +11,12 @@
       "id": "filter",
       "schema": "table-data.schema.json",
       "status": 200
+    },
+    {
+      "bodyFile": "expected.admin.tier.rows.json",
+      "id": "tier",
+      "schema": "table-data.schema.json",
+      "status": 200
     }
   ]
 }
