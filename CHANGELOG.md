@@ -183,6 +183,13 @@
   `RangeWrongTotal`, `SignedRangeSkipsChecks` and `SignedRangePastEndBeforeVerify` (a `416`
   with the size before the signature) fail `access/signed-media`, `SignedRangeServedLocally` (the bytes instead of
   the `302`) fails `access/signed-media-redirect` (XIT-453).
+- Repin xitekit-spec at ce44514 (D218): a reversed `Range` and one running past the end of a
+  media file. `media_range_answer` (and `signed_media_range_answer`) now end a range whose end
+  runs past the file at its last byte (`bytes=60-1000` of 70 bytes is `206` `bytes 60-69/70`;
+  before, the whole file); a reversed range still gets the whole file. The runner accepts a
+  reversed `file.range` with `statusIn [200, 416]` and clamps the `206` part of a tail range.
+  Controls: `RangeTailUnclamped`, `RangeTail416`, `RangeReversedPart`, `RangeTailBeforeAccess`
+  and `RangeReversedBeforeAccess` fail `access/media-access` (XIT-455).
 
 ## [1.4.0] - 2026-12-11
 

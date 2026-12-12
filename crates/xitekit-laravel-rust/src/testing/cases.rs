@@ -1041,12 +1041,9 @@ fn range_problems(
             .unwrap_or_else(|| panic!("{id}: `file.range.{key}` must be a byte index"))
     };
     let (start, end) = (bound("start"), bound("end"));
-    // D216: a range starting at or past the end reaches here only on a 200 (the whole file).
-    assert!(
-        start <= end && (end < whole.len() || start >= whole.len()),
-        "{id}: `file.range` lies inside the {} bytes of `{kind}`, or past its end on a 200",
-        whole.len()
-    );
+    // D216, D218: an unsatisfiable or reversed range reaches here only on a 200 (the whole
+    // file); an end past the file ends a 206 at its last byte.
+    let end = end.min(whole.len().saturating_sub(1));
     // Every value, unreadable bytes included, as `header_problems` reads them.
     let joined = |name: &str| {
         let values: Vec<String> = response
@@ -1114,7 +1111,9 @@ fn unsatisfiable_problems(
     };
     let mut problems = Vec::new();
     if !response.text().is_empty() {
-        problems.push(format!("{id}: a 416 to a range past the end has a body"));
+        problems.push(format!(
+            "{id}: a 416 to a range past the end or reversed has a body"
+        ));
     }
     let want = format!("bytes */{size}");
     if joined("content-range").as_deref() != Some(want.as_str()) {
@@ -1346,12 +1345,22 @@ fn check_step(
             )
             .len()
         });
+        if let Some(range) = range {
+            assert!(
+                range["start"].as_u64().is_some() && range["end"].as_u64().is_some(),
+                "{id}: `file.range` has integer `start` and `end`"
+            );
+        }
+        // D216, D218: a start at or past the end, or after the end, is unsatisfiable or invalid.
         let past_end = range.is_some_and(|range| {
-            range["start"]
-                .as_u64()
-                .and_then(|start| usize::try_from(start).ok())
-                .zip(size)
-                .is_some_and(|(start, size)| start >= size)
+            let bounds = range["start"].as_u64().zip(range["end"].as_u64());
+            bounds.is_some_and(|(start, end)| {
+                start > end
+                    || usize::try_from(start)
+                        .ok()
+                        .zip(size)
+                        .is_some_and(|(s, n)| s >= n)
+            })
         });
         let asked = range.map(|range| format!("bytes={}-{}", range["start"], range["end"]));
         let ranged = range.is_some()
@@ -1420,7 +1429,7 @@ fn check_step(
         if ranged && past_end {
             assert!(
                 listed == [200, 416],
-                "{id}: `statusIn` on a served range past the end is exactly [200, 416]"
+                "{id}: `statusIn` on a served range past the end or reversed is exactly [200, 416]"
             );
         } else if ranged {
             assert!(
@@ -1434,7 +1443,7 @@ fn check_step(
         );
         assert!(
             (ranged && past_end) || !listed.contains(&416),
-            "{id}: `statusIn` lists 416 only on a served range past the end"
+            "{id}: `statusIn` lists 416 only on a served range past the end or reversed"
         );
         if !allowed
             .iter()

@@ -136,6 +136,42 @@
       "url": "/media/999"
     },
     {
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=60-1000"
+      },
+      "id": "range-tail-png",
+      "method": "GET",
+      "url": "/media/1"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=60-1000"
+      },
+      "id": "range-tail-other-team",
+      "method": "GET",
+      "url": "/media/2"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=9-0"
+      },
+      "id": "range-reversed-png",
+      "method": "GET",
+      "url": "/media/1"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=9-0"
+      },
+      "id": "range-reversed-other-team",
+      "method": "GET",
+      "url": "/media/2"
+    },
+    {
       "anonymous": true,
       "headers": {
         "Accept": "*/*"

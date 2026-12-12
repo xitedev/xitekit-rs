@@ -123,12 +123,26 @@ pub(super) async fn show(
     let skips = adapter == Adapter::RangeSkipsAccess && range.is_some();
     // Control (D216): a range layer that answers a range past the end before the access
     // decision, telling the size of any stored file.
-    if adapter == Adapter::RangePastEndBeforeAccess
-        && let Some(row) = row
+    if matches!(
+        adapter,
+        Adapter::RangePastEndBeforeAccess
+            | Adapter::RangeReversedBeforeAccess
+            | Adapter::RangeTailBeforeAccess
+    ) && let Some(row) = row
     {
         let kind: String = row.try_get("kind")?;
         let size = synthetic_file(&kind, None).len();
-        if past_end(range, size) {
+        if adapter == Adapter::RangeTailBeforeAccess && tail(range, size) {
+            let (name, mime): (String, String) = (row.try_get("name")?, row.try_get("mime")?);
+            let bytes = synthetic_file(&kind, None);
+            return xitekit_laravel_rust::media_range_answer(bytes, &mime, &name, range);
+        }
+        let early = match adapter {
+            Adapter::RangePastEndBeforeAccess => past_end(range, size),
+            Adapter::RangeReversedBeforeAccess => reversed(range),
+            _ => false,
+        };
+        if early {
             return Ok(unsatisfiable(Adapter::RangePastEnd416, size));
         }
     }
@@ -273,6 +287,20 @@ fn range_answer(
         (Adapter::RangeIgnored | Adapter::RangeWholeWithContentRange, _) => {
             xitekit_laravel_rust::media_answer(bytes, mime, name)?
         }
+        (Adapter::RangeTail416, Some((start, end))) if start < size && end >= size => {
+            return Ok(unsatisfiable(Adapter::RangePastEnd416, size));
+        }
+        (Adapter::RangeReversedPart, Some((start, end))) if start > end => {
+            return xitekit_laravel_rust::media_range_answer(bytes, mime, name, Some("bytes=0-9"));
+        }
+        (Adapter::RangeTailUnclamped, Some((start, end))) if start < size && end >= size => {
+            let mut answer = xitekit_laravel_rust::media_range_answer(bytes, mime, name, range)?;
+            answer.headers_mut().insert(
+                laravel::http::header::CONTENT_RANGE,
+                content_range(format!("bytes {start}-{end}/{size}")),
+            );
+            return Ok(answer);
+        }
         (Adapter::RangeWrongPart, Some((start, end))) if end + 1 < size => {
             let shifted = format!("bytes={}-{}", start + 1, end + 1);
             let mut answer =
@@ -299,6 +327,24 @@ fn range_answer(
         }
     }
     Ok(answer)
+}
+
+/// Whether `range` asks for one range starting inside a `size`-byte file and ending past it.
+fn tail(range: Option<&str>, size: usize) -> bool {
+    range
+        .and_then(|range| range.strip_prefix("bytes="))
+        .and_then(|range| range.split_once('-'))
+        .and_then(|(start, end)| Some((start.parse::<usize>().ok()?, end.parse::<usize>().ok()?)))
+        .is_some_and(|(start, end)| start < size && end >= size)
+}
+
+/// Whether `range` asks for one range whose start is after its end (D218).
+fn reversed(range: Option<&str>) -> bool {
+    range
+        .and_then(|range| range.strip_prefix("bytes="))
+        .and_then(|range| range.split_once('-'))
+        .and_then(|(start, end)| Some((start.parse::<usize>().ok()?, end.parse::<usize>().ok()?)))
+        .is_some_and(|(start, end)| start > end)
 }
 
 /// Whether `range` asks for one range starting at or past the end of a `size`-byte file.
@@ -715,7 +761,7 @@ async fn a_416_with_the_wrong_size_fails_the_case() {
 }
 
 #[laravel::test]
-#[should_panic(expected = "range-past-png: a 416 to a range past the end has a body")]
+#[should_panic(expected = "range-past-png: a 416 to a range past the end or reversed has a body")]
 async fn a_416_with_a_body_fails_the_case() {
     run_resource_case(&Adapter::RangePastEndWithBody, case("media-access")).await;
 }
@@ -774,4 +820,34 @@ async fn a_signed_range_past_the_end_before_the_signature_fails_the_case() {
         case("signed-media"),
     )
     .await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "range-tail-png: Content-Range Some(\"bytes 60-1000/70\")")]
+async fn a_tail_range_not_ended_at_the_last_byte_fails_the_case() {
+    run_resource_case(&Adapter::RangeTailUnclamped, case("media-access")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: range-reversed-other-team: status 416")]
+async fn a_reversed_range_answered_before_the_access_check_fails_the_case() {
+    run_resource_case(&Adapter::RangeReversedBeforeAccess, case("media-access")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "range-tail-png: status 416, expected one of")]
+async fn a_tail_range_answered_416_fails_the_case() {
+    run_resource_case(&Adapter::RangeTail416, case("media-access")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "range-reversed-png: status 206, expected one of")]
+async fn a_reversed_range_answered_as_a_part_fails_the_case() {
+    run_resource_case(&Adapter::RangeReversedPart, case("media-access")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: range-tail-other-team: status 206")]
+async fn a_tail_range_served_before_the_access_check_fails_the_case() {
+    run_resource_case(&Adapter::RangeTailBeforeAccess, case("media-access")).await;
 }

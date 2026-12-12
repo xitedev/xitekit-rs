@@ -72,10 +72,11 @@ pub fn media_answer(bytes: Vec<u8>, mime: &str, name: &str) -> laravel::Result<R
 }
 
 /// [`media_answer`] for a `GET` that may carry a `Range` header (D214): one satisfiable range
-/// `bytes=<start>-<end>` (both included, `end` inside the file) answers `206 Partial Content`
-/// with that part and `Content-Range: bytes <start>-<end>/<size>`, with the same headers as the
-/// whole file. Any other value (several ranges, open-ended `bytes=<start>-` as media players
-/// send, suffix, an `end` past the file) is ignored and the whole file answers `200`, which
+/// `bytes=<start>-<end>` (both included, `start` inside the file; an `end` past the file ends
+/// at its last byte, D218) answers `206 Partial Content` with that part and `Content-Range:
+/// bytes <start>-<end>/<size>` (`<end>` being the last byte served), with the same headers as the whole file. Any other value
+/// (several ranges, open-ended `bytes=<start>-` as media players send, suffix, reversed, a
+/// `start` past the file) is ignored and the whole file answers `200`, which
 /// `Range` permits. Pass `range` only on a `GET` (never on `HEAD`), and `None` when the request
 /// carries `If-Range`: no validator is sent, so such a request gets the whole file (RFC 9110
 /// §13.1.5). Call it only after the access decision: a refusal stays [`media_not_found`], with
@@ -132,7 +133,8 @@ fn single_range(range: &str, size: usize) -> Option<(usize, usize)> {
             .flatten()
     };
     let (start, end) = (digits(start)?, digits(end)?);
-    (start <= end && end < size).then_some((start, end))
+    // D218: an end past the file ends the part at its last byte (RFC 9110 §14.1.2).
+    (start <= end && start < size).then(|| (start, end.min(size - 1)))
 }
 
 /// The refusal of a media request (D130 item 1): a bare `404` with an empty body, the same for
@@ -224,6 +226,9 @@ mod tests {
         assert_eq!(single_range("bytes=2-4", 10), Some((2, 4)));
         assert_eq!(single_range("bytes=0-9", 10), Some((0, 9)));
         assert_eq!(single_range("bytes=00-03", 10), Some((0, 3)));
+        assert_eq!(single_range("bytes=0-10", 10), Some((0, 9)));
+        assert_eq!(single_range("bytes=7-200", 10), Some((7, 9)));
+        assert_eq!(single_range("bytes=10-20", 10), None);
         for ignored in [
             "bytes=+1-3",
             "bytes= 1-3",
@@ -234,7 +239,6 @@ mod tests {
             "bytes=-5",
             "bytes=5-",
             "bytes=4-2",
-            "bytes=0-10",
             "bytes=0-99999999999999999999999",
             "items=0-3",
             "",
