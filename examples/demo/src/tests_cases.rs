@@ -737,15 +737,48 @@ async fn a_challenge_page_described_after_the_account_fails_d196() {
 #[laravel::test]
 #[should_panic(expected = "login-no-csrf: status 200, expected 419")]
 async fn a_login_without_csrf_fails_d225() {
-    run_auth_case(&LoginWithoutCsrf, case("two-factor-challenge")).await;
+    run_auth_case(&WithoutCsrf("_xk/auth/*"), case("two-factor-challenge")).await;
 }
 
-/// [`Demo`] whose guest submits skip the CSRF check (D225 control).
-struct LoginWithoutCsrf;
+/// D226: a challenge submit that skips the CSRF check fails the case.
+#[laravel::test]
+#[should_panic(expected = "code-no-csrf: status 200, expected 419")]
+async fn a_challenge_without_csrf_fails_d226() {
+    run_auth_case(
+        &WithoutCsrf("_xk/auth/two-factor"),
+        case("two-factor-challenge"),
+    )
+    .await;
+}
 
-impl CaseBackend for LoginWithoutCsrf {
+/// D226: a sign-up that skips the CSRF check fails the case.
+#[laravel::test]
+#[should_panic(expected = "register-no-csrf: status 200, expected 419")]
+async fn a_sign_up_without_csrf_fails_d226() {
+    run_auth_case(
+        &Mailing::without_csrf("_xk/auth/register"),
+        case("sign-up-link"),
+    )
+    .await;
+}
+
+/// D226: a reset submit that skips the CSRF check fails the case.
+#[laravel::test]
+#[should_panic(expected = "reset-no-csrf: status 200, expected 419")]
+async fn a_reset_without_csrf_fails_d226() {
+    run_auth_case(
+        &Mailing::without_csrf("_xk/auth/reset-password"),
+        case("sign-up-link"),
+    )
+    .await;
+}
+
+/// [`Demo`] whose submits under this path skip the CSRF check (D225, D226 controls).
+struct WithoutCsrf(&'static str);
+
+impl CaseBackend for WithoutCsrf {
     fn application(&self, case: &AuthCase) -> Application {
-        demo_app_tuned(case, None, |options| options.auth_without_csrf = true)
+        demo_app_tuned(case, None, |options| options.csrf_except = Some(self.0))
     }
 
     async fn provision(&self, actor: &CaseActor) -> laravel::Result<()> {
@@ -820,6 +853,8 @@ async fn a_device_cookie_past_its_lifetime_fails_the_case() {
 /// inside the application, and stays until the case ends.
 struct Mailing {
     fault: Option<MailFault>,
+    /// Submits under this path skip the CSRF check (D226 controls).
+    csrf_except: Option<&'static str>,
     fake: std::sync::Mutex<Option<laravel::mail::MailFake>>,
 }
 
@@ -827,14 +862,24 @@ impl Mailing {
     fn new(fault: Option<MailFault>) -> Self {
         Self {
             fault,
+            csrf_except: None,
             fake: std::sync::Mutex::new(None),
+        }
+    }
+
+    fn without_csrf(path: &'static str) -> Self {
+        Self {
+            csrf_except: Some(path),
+            ..Self::new(None)
         }
     }
 }
 
 impl CaseBackend for Mailing {
     fn application(&self, case: &AuthCase) -> Application {
-        demo_app(case, self.fault)
+        demo_app_tuned(case, self.fault, |options| {
+            options.csrf_except = self.csrf_except;
+        })
     }
 
     async fn provision(&self, actor: &CaseActor) -> laravel::Result<()> {

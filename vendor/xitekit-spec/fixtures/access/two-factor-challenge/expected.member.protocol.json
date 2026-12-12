@@ -78,6 +78,14 @@
       "status": 422
     },
     {
+      "id": "code-no-csrf",
+      "status": 419
+    },
+    {
+      "id": "code-wrong-csrf",
+      "status": 419
+    },
+    {
       "body": {
         "redirect": "/dashboard"
       },

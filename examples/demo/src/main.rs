@@ -101,9 +101,10 @@ pub struct DemoOptions {
     /// is never cleared by a success, for the control of D191.
     #[cfg(test)]
     pub keeps_two_factor_failures: bool,
-    /// The guest submits under `/_xk/auth/` skip the CSRF check, for the control of D225.
+    /// Paths that skip the CSRF check (as `PreventRequestForgery::except`), for the controls
+    /// of D225 and D226.
     #[cfg(test)]
-    pub auth_without_csrf: bool,
+    pub csrf_except: Option<&'static str>,
 }
 
 impl Default for DemoOptions {
@@ -134,7 +135,7 @@ impl Default for DemoOptions {
             #[cfg(test)]
             keeps_two_factor_failures: false,
             #[cfg(test)]
-            auth_without_csrf: false,
+            csrf_except: None,
         }
     }
 }
@@ -169,7 +170,7 @@ impl DemoOptions {
             #[cfg(test)]
             keeps_two_factor_failures: false,
             #[cfg(test)]
-            auth_without_csrf: false,
+            csrf_except: None,
         }
     }
 
@@ -510,7 +511,7 @@ fn app_with(options: Option<DemoOptions>) -> laravel::foundation::ApplicationBui
     #[cfg(test)]
     let mail_fault = options.and_then(|options| options.mail_fault);
     #[cfg(test)]
-    let auth_without_csrf = options.is_some_and(|options| options.auth_without_csrf);
+    let csrf_except = options.and_then(|options| options.csrf_except);
     Application::configure()
         .with_services(move |app| {
             app.instance(DemoUsers::default());
@@ -599,13 +600,11 @@ fn app_with(options: Option<DemoOptions>) -> laravel::foundation::ApplicationBui
                 // and `/broadcasting/auth` keep CSRF first (`419`). First in the group.
                 let ordered = SessionBeforeCsrf::under(pages::XK_PREFIX);
                 #[cfg(test)]
-                let ordered = if auth_without_csrf {
-                    ordered.forgery(
-                        laravel::http::middleware::PreventRequestForgery::new()
-                            .except(["_xk/auth/*"]),
-                    )
-                } else {
-                    ordered
+                let ordered = match csrf_except {
+                    Some(path) => ordered.forgery(
+                        laravel::http::middleware::PreventRequestForgery::new().except([path]),
+                    ),
+                    None => ordered,
                 };
                 ordered.install(web);
                 // laravel-rust shares its document head as the prop `head`, which

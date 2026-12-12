@@ -233,6 +233,10 @@
   (`access/security-headers`) and the auth backend `LoginWithoutCsrf` (`access/two-factor-challenge`),
   each a `PreventRequestForgery` with `except` passed through `SessionBeforeCsrf::forgery`
   (XIT-469).
+- Repin xitekit-spec at 21e8843 (D226): CSRF on the two-factor challenge, sign-up and reset submits. The
+  demo passes unchanged. The controls now take the path that skips the check
+  (`DemoOptions::csrf_except`, the auth backend `WithoutCsrf(path)`, `Mailing::without_csrf`):
+  without CSRF on the challenge, sign-up or reset submit each fails its case (XIT-471).
 - Telegram sign-in for D215 (`SocialProviderConfig::telegram`): this crate's own OpenID
   Connect client, since laravel-rust's drivers send the client secret in the body and Telegram's
   token endpoint takes HTTP Basic. Fixed endpoints at `oauth.telegram.org` (no discovery, no
