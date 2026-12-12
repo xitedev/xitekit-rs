@@ -19,6 +19,10 @@ serde.workspace = true
 serde_json.workspace = true
 # SHA-256 of upload secrets kept in the cache (already in the tree through laravel-rust).
 sha2 = "0.11"
+# Telegram ID token signatures (RS256, ES256; already in the tree through rustls).
+ring = "0.17"
+# Telegram authorization URL and callback query (already in the tree through laravel-rust).
+url = "2"
 # Sealed parent handles of child forms (D73); the same versions laravel-rust's encrypter uses.
 aes-gcm = "0.11"
 base64 = "0.23"

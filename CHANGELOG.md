@@ -190,6 +190,23 @@
   reversed `file.range` with `statusIn [200, 416]` and clamps the `206` part of a tail range.
   Controls: `RangeTailUnclamped`, `RangeTail416`, `RangeReversedPart`, `RangeTailBeforeAccess`
   and `RangeReversedBeforeAccess` fail `access/media-access` (XIT-455).
+- Telegram sign-in for D215 (`SocialProviderConfig::telegram`): this crate's own OpenID
+  Connect client, since laravel-rust's drivers send the client secret in the body and Telegram's
+  token endpoint takes HTTP Basic. Fixed endpoints at `oauth.telegram.org` (no discovery, no
+  key URL from a token header), scopes `openid profile` only, state and the PKCE S256 verifier
+  kept in the single-use flow record, the code exchanged with HTTP Basic (the secret never in
+  the body), the ID token's signature checked against Telegram's JWKS (RS256 or ES256 only;
+  `none`, HS*, EdDSA and a `crit` header refused; keys kept an hour, refetched at most once a
+  minute for an unknown `kid`) before the D215 item 3 claims (`iss`
+  `https://oauth.telegram.org`, `aud` the bot id). Two-factor is required for sign-in and
+  linking. Signature and claim failures are refused as `RefusalReason::Claims` (Google's too).
+  The callback compares `state` before it reads `error` and refuses repeated parameters;
+  Telegram is off (`404`) without an absolute `TELEGRAM_REDIRECT_URI` (`https://`, `http://`
+  only in `local`/`testing`). **Breaking:** `SocialProviderConfig::parameter` now panics, for
+  every provider, on a parameter the flow sets itself or one that changes how the answer comes
+  back (`scope`, `state`, `nonce`, `response_mode`, `redirect_uri`, ...; any case). Behaviour to
+  adopt: set `TELEGRAM_CLIENT_ID` (the bot id), `TELEGRAM_CLIENT_SECRET` and an absolute
+  `TELEGRAM_REDIRECT_URI` registered in BotFather; no `app.social().extend(..)` (XIT-406).
 
 ## [1.4.0] - 2026-12-11
 

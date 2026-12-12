@@ -76,6 +76,32 @@ pub const LINKED: &str = "{account} on {provider} is connected.";
 /// The message under `provider` of a link or unlink naming no offered provider.
 pub const PROVIDER_UNKNOWN: &str = "The provider is invalid.";
 
+mod telegram;
+
+pub use telegram::{
+    AUTHORIZE_URL as TELEGRAM_AUTHORIZE_URL, ISSUER as TELEGRAM_ISSUER,
+    JWKS_URL as TELEGRAM_JWKS_URL, SCOPES as TELEGRAM_SCOPES, TOKEN_URL as TELEGRAM_TOKEN_URL,
+};
+
+/// Parameters the flow sets itself or that would change how the answer comes back:
+/// [`SocialProviderConfig::parameter`] refuses them (any case).
+const RESERVED_PARAMETERS: [&str; 14] = [
+    "client_id",
+    "client_secret",
+    "redirect_uri",
+    "response_type",
+    "response_mode",
+    "scope",
+    "state",
+    "nonce",
+    "code",
+    "code_challenge",
+    "code_challenge_method",
+    "code_verifier",
+    "request",
+    "request_uri",
+];
+
 const SESSION_FLOW: &str = "_xk_social.flow";
 const SESSION_INTENT: &str = "_xk_social.intent";
 const GOOGLE_ISSUERS: &[&str] = &["https://accounts.google.com", "accounts.google.com"];
@@ -324,7 +350,35 @@ pub struct SocialProviderConfig {
     start: LocalHref,
     requires_two_factor: bool,
     parameters: Vec<(String, String)>,
-    google_claims: bool,
+    kind: Kind,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    /// A laravel-rust driver, no claim checks of ours.
+    Framework,
+    /// Google through laravel-rust's driver, with the D215 item 3 claim checks.
+    Google,
+    /// Telegram through this crate's own client ([`telegram`]).
+    Telegram,
+}
+
+/// Why a callback got no identity from the provider.
+enum Unvouched {
+    /// The user cancelled at the provider.
+    Denied,
+    /// The provider or the exchange failed.
+    Provider(String),
+    /// The identity token's signature or claims failed.
+    Claims(String),
+}
+
+/// What a provider vouched for, before it becomes a [`SocialIdentity`].
+struct Vouched {
+    id: String,
+    nickname: Option<String>,
+    verified_email: Option<String>,
+    hosted_domain: Option<String>,
 }
 
 impl SocialProviderConfig {
@@ -341,7 +395,27 @@ impl SocialProviderConfig {
     pub fn google(start: &str) -> Self {
         let mut config = Self::new("google", "Google", start);
         config.parameters = vec![("prompt".to_owned(), "select_account".to_owned())];
-        config.google_claims = true;
+        config.kind = Kind::Google;
+        config
+    }
+
+    /// Telegram (OpenID Connect at `oauth.telegram.org`, through this crate's own client: its
+    /// token endpoint takes HTTP Basic client authentication). Scopes `openid profile` only, the
+    /// ID token checked against Telegram's keys (RS256 or ES256) and the D215 item 3 claims, and
+    /// two-factor required for sign-in and linking (D215 item 7). `start` is the application's
+    /// start endpoint, such as `/auth/telegram/redirect`. Configured by `TELEGRAM_CLIENT_ID`
+    /// (the bot's id from BotFather), `TELEGRAM_CLIENT_SECRET` and an absolute
+    /// `TELEGRAM_REDIRECT_URI` registered as an allowed URL in BotFather. No
+    /// `app.social().extend(..)` is needed.
+    ///
+    /// # Panics
+    ///
+    /// When `start` is not a start endpoint.
+    #[must_use]
+    pub fn telegram(start: &str) -> Self {
+        let mut config = Self::new("telegram", "Telegram", start);
+        config.kind = Kind::Telegram;
+        config.requires_two_factor = true;
         config
     }
 
@@ -366,7 +440,7 @@ impl SocialProviderConfig {
             start: LocalHref::new(start),
             requires_two_factor: false,
             parameters: Vec::new(),
-            google_claims: false,
+            kind: Kind::Framework,
         }
     }
 
@@ -386,8 +460,19 @@ impl SocialProviderConfig {
     }
 
     /// An authorization parameter, such as `prompt`.
+    ///
+    /// # Panics
+    ///
+    /// For a parameter the flow sets itself or one that changes how the answer comes back
+    /// (`client_id`, `client_secret`, `redirect_uri`, `response_type`, `response_mode`, `scope`,
+    /// `state`, `nonce`, `code`, `code_challenge`, `code_challenge_method`, `code_verifier`,
+    /// `request`, `request_uri`), in any case.
     #[must_use]
     pub fn parameter(mut self, name: &str, value: &str) -> Self {
+        assert!(
+            !RESERVED_PARAMETERS.contains(&name.to_ascii_lowercase().as_str()),
+            "the flow sets the `{name}` parameter itself"
+        );
         self.parameters.push((name.to_owned(), value.to_owned()));
         self
     }
@@ -399,7 +484,21 @@ impl SocialProviderConfig {
     }
 
     fn configured(&self) -> bool {
-        laravel::config().social.client(&self.id).is_some()
+        let config = laravel::config();
+        let Some(client) = config.social.client(&self.id) else {
+            return false;
+        };
+        if self.kind != Kind::Telegram {
+            return true;
+        }
+        // This crate builds Telegram's `redirect_uri` itself: never from the request's host.
+        let plain_http_allowed = matches!(config.app.env.as_str(), "local" | "testing");
+        !client.client_id.trim().is_empty()
+            && !client.client_secret.trim().is_empty()
+            && client.redirect.as_deref().is_some_and(|redirect| {
+                redirect.starts_with("https://")
+                    || (plain_http_allowed && redirect.starts_with("http://"))
+            })
     }
 
     fn client_id(&self) -> Option<String> {
@@ -407,6 +506,12 @@ impl SocialProviderConfig {
             .social
             .client(&self.id)
             .map(|client| client.client_id.clone())
+    }
+
+    /// The absolute callback URL registered with the provider (`{PROVIDER}_REDIRECT_URI`):
+    /// [`configured`](Self::configured) refuses a Telegram provider without one.
+    fn callback_url(&self) -> Option<String> {
+        laravel::config().social.client(&self.id)?.redirect.clone()
     }
 }
 
@@ -424,6 +529,9 @@ struct FlowRecord {
     actor: Option<String>,
     login_session: Option<String>,
     issued_at: i64,
+    /// The OAuth state and PKCE verifier of a provider this crate talks to itself (Telegram).
+    #[serde(default)]
+    oauth: Option<telegram::Login>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -595,6 +703,15 @@ where
         {
             return Ok(callback_headers(crate::too_many_attempts(seconds)));
         }
+        let telegram_client = if config.kind == Kind::Telegram {
+            let (Some(client_id), Some(callback_url)) = (config.client_id(), config.callback_url())
+            else {
+                return Ok(not_found());
+            };
+            Some((client_id, callback_url))
+        } else {
+            None
+        };
         let session = request.session()?;
         let intent = match session.pull::<String>(SESSION_INTENT) {
             Some(id) => take::<LinkIntent>(&intent_key(&id)).await?,
@@ -614,6 +731,7 @@ where
                     actor: Some(intent.actor),
                     login_session: Some(intent.login_session),
                     issued_at: now_seconds(),
+                    oauth: None,
                 }
             }
             (_, Some(_)) => return Ok(callback_headers(see_other(&self.home))),
@@ -623,7 +741,17 @@ where
                 actor: None,
                 login_session: None,
                 issued_at: now_seconds(),
+                oauth: None,
             },
+        };
+        let mut record = record;
+        let telegram_url = match telegram_client {
+            Some((client_id, callback_url)) => {
+                let (login, url) = telegram::begin(&client_id, callback_url, &config.parameters)?;
+                record.oauth = Some(login);
+                Some(url)
+            }
+            None => None,
         };
         if let Some(old) = session.pull::<String>(SESSION_FLOW) {
             cache::forget(&flow_key(&old)).await?;
@@ -631,6 +759,9 @@ where
         let id = random_token()?;
         cache::put(&flow_key(&id), &record, FLOW_SECONDS.seconds()).await?;
         session.put(SESSION_FLOW, &id);
+        if let Some(url) = telegram_url {
+            return Ok(callback_headers(leave_for(request, url)));
+        }
         let redirect = social::provider(Provider::new(config.id.clone()))
             .with(config.parameters.clone())
             .redirect();
@@ -707,7 +838,7 @@ where
                 .refuse(&address, mode, None, config, RefusalReason::Throttled, "")
                 .await;
         }
-        let Some(record) = record.filter(|record| fresh(record.issued_at)) else {
+        let Some(mut record) = record.filter(|record| fresh(record.issued_at)) else {
             if signed_in.is_some() {
                 return Ok(see_other(&self.home));
             }
@@ -740,16 +871,16 @@ where
                 .refuse(&address, mode, None, config, RefusalReason::SignedIn, "")
                 .await;
         }
-        let user = match social::user(Provider::new(config.id.clone())).await {
-            Ok(user) => user,
-            Err(social::Error::Denied) => {
+        let vouched = match self.vouched(request, config, &mut record).await {
+            Ok(vouched) => vouched,
+            Err(Unvouched::Denied) => {
                 let page = match mode {
                     Mode::SignIn => &self.login_page,
                     Mode::Link => &self.settings_page,
                 };
                 return Ok(see_other(page.as_str()));
             }
-            Err(error) => {
+            Err(Unvouched::Provider(detail)) => {
                 return self
                     .refuse(
                         &address,
@@ -757,12 +888,17 @@ where
                         None,
                         config,
                         RefusalReason::Provider,
-                        &error.to_string(),
+                        &detail,
                     )
                     .await;
             }
+            Err(Unvouched::Claims(detail)) => {
+                return self
+                    .refuse(&address, mode, None, config, RefusalReason::Claims, &detail)
+                    .await;
+            }
         };
-        let identity = match self.identity(config, user) {
+        let identity = match self.identity(config, vouched) {
             Ok(identity) => identity,
             Err(detail) => {
                 return self
@@ -965,33 +1101,72 @@ where
         self.with_toast(&self.settings_page, toast_type, &message)
     }
 
-    /// The identity of a provider's answer, its claims checked; the token and the raw claims
-    /// are dropped here.
+    /// What the provider vouched for. The token and the raw claims are dropped here.
+    async fn vouched(
+        &self,
+        request: &Request,
+        config: &SocialProviderConfig,
+        record: &mut FlowRecord,
+    ) -> Result<Vouched, Unvouched> {
+        if config.kind == Kind::Telegram {
+            let laravel_config = laravel::config();
+            let Some(client) = laravel_config.social.client(&config.id) else {
+                return Err(Unvouched::Provider("not configured".to_owned()));
+            };
+            return telegram::finish(
+                request,
+                record.oauth.take(),
+                &client.client_id,
+                &client.client_secret,
+                now_seconds(),
+            )
+            .await
+            .map_err(|failure| match failure {
+                telegram::Failure::Denied => Unvouched::Denied,
+                telegram::Failure::Refused(detail) => Unvouched::Provider(detail),
+                telegram::Failure::Claims(detail) => Unvouched::Claims(detail),
+            });
+        }
+        let user = match social::user(Provider::new(config.id.clone())).await {
+            Ok(user) => user,
+            Err(social::Error::Denied) => return Err(Unvouched::Denied),
+            Err(error) => return Err(Unvouched::Provider(error.to_string())),
+        };
+        if config.kind == Kind::Google {
+            let client_id = config.client_id().unwrap_or_default();
+            check_claims(&user.raw, GOOGLE_ISSUERS, &client_id, now_seconds())
+                .map_err(Unvouched::Claims)?;
+        }
+        Ok(Vouched {
+            verified_email: user.verified_email().map(str::to_owned),
+            hosted_domain: user
+                .raw
+                .get("hd")
+                .and_then(Value::as_str)
+                .map(str::to_owned),
+            id: user.id,
+            nickname: user.nickname,
+        })
+    }
+
+    /// The identity of what a provider vouched for.
     fn identity(
         &self,
         config: &SocialProviderConfig,
-        user: social::User,
+        vouched: Vouched,
     ) -> Result<SocialIdentity, String> {
-        if config.google_claims {
-            let client_id = config.client_id().unwrap_or_default();
-            check_claims(&user.raw, GOOGLE_ISSUERS, &client_id, now_seconds())?;
-        }
-        let subject = user.id.trim().to_owned();
+        let subject = vouched.id.trim().to_owned();
         if subject.is_empty() {
             return Err("no subject".to_owned());
         }
-        let verified_email = user.verified_email().map(str::to_owned);
+        let verified_email = vouched.verified_email;
         let display = verified_email
             .as_deref()
             .map(mask_email)
-            .or_else(|| user.nickname.as_deref().map(|nick| format!("@{nick}")))
+            .or_else(|| vouched.nickname.as_deref().map(|nick| format!("@{nick}")))
             .filter(|display| core_auth::is_display_account(display))
             .unwrap_or_else(|| config.label.clone());
-        let hosted_domain = user
-            .raw
-            .get("hd")
-            .and_then(Value::as_str)
-            .map(str::to_owned);
+        let hosted_domain = vouched.hosted_domain;
         Ok(SocialIdentity {
             provider: config.id.clone(),
             subject,
@@ -1412,6 +1587,18 @@ fn failed_key(provider: &str, address: &str) -> String {
     format!("xksoc:failed:{provider}:{address}")
 }
 
+/// A redirect to a provider; an Inertia visit gets `409` with `X-Inertia-Location`, so the
+/// browser leaves with a full page load (as laravel-rust's `social::redirect`).
+fn leave_for(request: &Request, url: String) -> Response {
+    if request.header("x-inertia").is_some() {
+        return Redirect::to(url.clone())
+            .status(StatusCode::CONFLICT)
+            .with_header("x-inertia-location", url)
+            .into_response();
+    }
+    Redirect::to(url).into_response()
+}
+
 fn see_other(to: &str) -> Response {
     Redirect::to(to)
         .status(StatusCode::SEE_OTHER)
@@ -1512,6 +1699,18 @@ mod tests {
             check_claims(&claims(), GOOGLE_ISSUERS, "", NOW),
             Err("no client id".into())
         );
+    }
+
+    #[test]
+    fn reserved_parameters_panic_in_any_case() {
+        for name in ["scope", "STATE", "response_mode", "Nonce", "redirect_uri"] {
+            let config = SocialProviderConfig::telegram("/auth/telegram/redirect");
+            let outcome =
+                std::panic::catch_unwind(move || config.parameter(name, "x").parameters.len());
+            assert!(outcome.is_err(), "{name}");
+        }
+        let config = SocialProviderConfig::google("/auth/google/redirect").parameter("hl", "uk");
+        assert_eq!(config.parameters.len(), 2);
     }
 
     #[test]

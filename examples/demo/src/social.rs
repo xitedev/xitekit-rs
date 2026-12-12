@@ -167,6 +167,7 @@ impl SocialAccounts<User> for DemoSocial {
 pub fn flows() -> Social {
     SocialAuth::new(DemoSocial::default(), "/login", SETTINGS_PAGE, "/dashboard")
         .provider(SocialProviderConfig::google("/auth/google/redirect"))
+        .provider(SocialProviderConfig::telegram("/auth/telegram/redirect"))
         .toast_key(crate::pages::TOAST)
 }
 

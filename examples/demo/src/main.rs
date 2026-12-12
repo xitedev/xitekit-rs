@@ -25,6 +25,8 @@ mod tests_phone;
 #[cfg(test)]
 mod tests_social;
 #[cfg(test)]
+mod tests_telegram;
+#[cfg(test)]
 mod tests_two_factor;
 mod two_factor;
 mod users;
