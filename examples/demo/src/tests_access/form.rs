@@ -864,7 +864,8 @@ pub(super) async fn child_save_edit(
 }
 
 /// `GET {form.endpoint}` of a form that creates a secret (D160): a bare `403` without the
-/// save ability, else the blank create form. A load never carries a secret.
+/// save ability, else the blank create form, also for a keyed load (D213: the form ignores the
+/// key). A load never carries a secret.
 pub(super) async fn secret_load(
     adapter: Adapter,
     case: &ResourceCase,
@@ -885,7 +886,11 @@ pub(super) async fn secret_load(
         built = built.value(name, value);
     }
     let mut answer = xitekit_laravel_rust::form_answer(&built).into_response();
-    if adapter == Adapter::SecretOnLoad
+    let keyed = request
+        .uri()
+        .query()
+        .is_some_and(|query| query.split('&').any(|pair| pair.starts_with("key=")));
+    if (adapter == Adapter::SecretOnLoad || (adapter == Adapter::SecretOnKeyedLoad && keyed))
         && let Some(latest) = latest_plain_key(case).await?
     {
         answer.headers_mut().insert(
@@ -976,6 +981,7 @@ pub(super) async fn secret_create(
     let stored = if matches!(
         adapter,
         Adapter::SecretOnLoad
+            | Adapter::SecretOnKeyedLoad
             | Adapter::SecretIn422
             | Adapter::SecretOnList
             | Adapter::SecretOnDetail
@@ -1021,7 +1027,7 @@ fn may_create(spec: &CaseForm, actor: &CaseActor) -> bool {
         .is_some_and(|save| actor.abilities.contains(save))
 }
 
-/// `SecretOnLoad`, `SecretIn422`: the key of the latest row, which those adapters store in
+/// `SecretOnLoad`, `SecretOnKeyedLoad`, `SecretIn422`: the key of the latest row, which those adapters store in
 /// plain text.
 async fn latest_plain_key(case: &ResourceCase) -> laravel::Result<Option<String>> {
     let resource = &case.resource;
@@ -1720,6 +1726,13 @@ async fn a_cacheable_created_secret_fails_the_case() {
 #[should_panic(expected = "admin: open-again: leak: the header `x-last-key` leaks")]
 async fn a_secret_sent_back_on_a_load_fails_the_case() {
     run_resource_case(&Adapter::SecretOnLoad, case("created-secret")).await;
+}
+
+/// D213: a keyed load of the secret form that sends the latest key back fails the case.
+#[laravel::test]
+#[should_panic(expected = "admin: open-keyed: leak: the header `x-last-key` leaks")]
+async fn a_secret_sent_back_on_a_keyed_load_fails_the_case() {
+    run_resource_case(&Adapter::SecretOnKeyedLoad, case("created-secret")).await;
 }
 
 #[laravel::test]

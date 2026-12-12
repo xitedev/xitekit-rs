@@ -161,6 +161,33 @@
         "Accept": "application/json",
         "X-Xitekit": "1"
       },
+      "id": "open-keyed",
+      "method": "GET",
+      "url": "/_xk/form/api-keys.create?key=6"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "open-keyed-peer",
+      "method": "GET",
+      "url": "/_xk/form/api-keys.create?key=3"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
+      "id": "open-keyed-unknown",
+      "method": "GET",
+      "url": "/_xk/form/api-keys.create?key=99"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1"
+      },
       "id": "open-new-session",
       "method": "GET",
       "restart": true,

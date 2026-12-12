@@ -133,6 +133,9 @@
   case's `detail.sections` as `DetailSection`s from the same column filter as fields blocks;
   controls `BlocksUnfiltered`, `HeaderUnfiltered` and `HeaderMaskedStatus` fail the case
   (XIT-445).
+- Repin xitekit-spec at 2e84580 (D213): `access/created-secret` adds keyed loads of the secret
+  form. The demo's secret form ignores the key (the unkeyed form); control `SecretOnKeyedLoad`
+  (the latest key sent back on a keyed load) fails the case (XIT-447).
 
 ## [1.4.0] - 2026-12-11
 
