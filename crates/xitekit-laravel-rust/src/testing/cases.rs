@@ -1041,9 +1041,10 @@ fn range_problems(
             .unwrap_or_else(|| panic!("{id}: `file.range.{key}` must be a byte index"))
     };
     let (start, end) = (bound("start"), bound("end"));
+    // D216: a range starting at or past the end reaches here only on a 200 (the whole file).
     assert!(
-        start <= end && end < whole.len(),
-        "{id}: `file.range` lies inside the {} bytes of `{kind}`",
+        start <= end && (end < whole.len() || start >= whole.len()),
+        "{id}: `file.range` lies inside the {} bytes of `{kind}`, or past its end on a 200",
         whole.len()
     );
     // Every value, unreadable bytes included, as `header_problems` reads them.
@@ -1088,6 +1089,56 @@ fn range_problems(
     if content_range != want_range {
         problems.push(format!(
             "{id}: Content-Range {content_range:?} on a {status} to a range, expected {want_range:?}"
+        ));
+    }
+    problems
+}
+
+/// D216: the `416` to a range past the end of a served file: no body, exactly
+/// `Cache-Control: no-store`, `Content-Range: bytes */<size>`, and no
+/// `Access-Control-Allow-Origin` when the step pins it absent.
+fn unsatisfiable_problems(
+    id: &str,
+    expected: &Value,
+    size: usize,
+    response: &TestResponse,
+) -> Vec<String> {
+    let joined = |name: &str| {
+        let values: Vec<String> = response
+            .headers()
+            .get_all(name)
+            .iter()
+            .map(|value| String::from_utf8_lossy(value.as_bytes()).into_owned())
+            .collect();
+        (!values.is_empty()).then(|| values.join(", "))
+    };
+    let mut problems = Vec::new();
+    if !response.text().is_empty() {
+        problems.push(format!("{id}: a 416 to a range past the end has a body"));
+    }
+    let want = format!("bytes */{size}");
+    if joined("content-range").as_deref() != Some(want.as_str()) {
+        problems.push(format!(
+            "{id}: Content-Range {:?} on a 416, expected {want:?}",
+            joined("content-range")
+        ));
+    }
+    if joined("cache-control").as_deref() != Some("no-store") {
+        problems.push(format!(
+            "{id}: Cache-Control {:?} on a 416, expected \"no-store\"",
+            joined("cache-control")
+        ));
+    }
+    let cors_absent = expected["headers"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .any(|(name, value)| {
+            name.eq_ignore_ascii_case("access-control-allow-origin") && value.is_null()
+        });
+    if cors_absent && joined("access-control-allow-origin").is_some() {
+        problems.push(format!(
+            "{id}: Access-Control-Allow-Origin on a 416, expected none"
         ));
     }
     problems
@@ -1283,8 +1334,25 @@ fn check_step(
             && step["url"]
                 .as_str()
                 .is_some_and(|url| !url.contains(['?', '#']) && !url.starts_with("/_xk/"));
-        // D214: also `[200, 206]` with `file.range` on a served `Range` of a media file.
+        // D214: also `[200, 206]` with `file.range` on a served `Range` of a media file; D216:
+        // `[200, 416]` when the range starts past the end of the file.
         let range = expected["file"].get("range");
+        let size = range.map(|_| {
+            synthetic_file(
+                expected["file"]["kind"]
+                    .as_str()
+                    .unwrap_or_else(|| panic!("{id}: `file` without a kind")),
+                None,
+            )
+            .len()
+        });
+        let past_end = range.is_some_and(|range| {
+            range["start"]
+                .as_u64()
+                .and_then(|start| usize::try_from(start).ok())
+                .zip(size)
+                .is_some_and(|(start, size)| start >= size)
+        });
         let asked = range.map(|range| format!("bytes={}-{}", range["start"], range["end"]));
         let ranged = range.is_some()
             && step["method"] == "GET"
@@ -1330,10 +1398,10 @@ fn check_step(
             allowed.len() > 1
                 && allowed.iter().all(|want| {
                     want.as_u64().is_some_and(|want| {
-                        [200, 204, 206, 302, 303, 400, 403, 404, 405].contains(&want)
+                        [200, 204, 206, 302, 303, 400, 403, 404, 405, 416].contains(&want)
                     })
                 }),
-            "{id}: `statusIn` lists two or more of 200, 204, 206, 302, 303, 400, 403, 404, 405"
+            "{id}: `statusIn` lists two or more of 200, 204, 206, 302, 303, 400, 403, 404, 405, 416"
         );
         let mut listed: Vec<u64> = allowed.iter().filter_map(Value::as_u64).collect();
         listed.sort_unstable();
@@ -1349,7 +1417,12 @@ fn check_step(
                 "{id}: `statusIn` on a plain Inertia visit is exactly [200, 302, 303]"
             );
         }
-        if ranged {
+        if ranged && past_end {
+            assert!(
+                listed == [200, 416],
+                "{id}: `statusIn` on a served range past the end is exactly [200, 416]"
+            );
+        } else if ranged {
             assert!(
                 listed == [200, 206],
                 "{id}: `statusIn` on a served range is exactly [200, 206]"
@@ -1358,6 +1431,10 @@ fn check_step(
         assert!(
             ranged || !listed.contains(&206),
             "{id}: `statusIn` lists 206 only on a served range"
+        );
+        assert!(
+            (ranged && past_end) || !listed.contains(&416),
+            "{id}: `statusIn` lists 416 only on a served range past the end"
         );
         if !allowed
             .iter()
@@ -1371,7 +1448,18 @@ fn check_step(
         if plain_visit && matches!(status, 302 | 303) {
             problems.extend(bare_body_problem(id, status, &response.text()));
         }
-        if let Some(range) = range.filter(|_| matches!(status, 200 | 206)) {
+        // D216: a 416 has no body, `no-store` and `Content-Range: bytes */<size>`; of the
+        // step's headers only a pinned-absent `Access-Control-Allow-Origin` applies.
+        if past_end && status == 416 {
+            problems.extend(unsatisfiable_problems(
+                id,
+                expected,
+                size.unwrap_or_default(),
+                response,
+            ));
+            return problems;
+        }
+        if let Some(range) = range.filter(|_| status == 200 || (status == 206 && !past_end)) {
             problems.extend(range_problems(
                 id,
                 &expected["file"],

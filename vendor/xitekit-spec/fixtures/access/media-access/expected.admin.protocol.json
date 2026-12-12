@@ -192,6 +192,58 @@
       ]
     },
     {
+      "file": {
+        "kind": "png",
+        "range": {
+          "end": 1009,
+          "start": 1000
+        }
+      },
+      "headers": {
+        "Access-Control-Allow-Origin": null,
+        "Cache-Control": "no-store",
+        "Content-Security-Policy": "sandbox; default-src 'none'",
+        "Content-Type": "image/png",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "id": "range-past-png",
+      "statusIn": [
+        200,
+        416
+      ]
+    },
+    {
+      "file": {
+        "kind": "png",
+        "range": {
+          "end": 1009,
+          "start": 1000
+        }
+      },
+      "headers": {
+        "Access-Control-Allow-Origin": null,
+        "Cache-Control": "no-store",
+        "Content-Security-Policy": "sandbox; default-src 'none'",
+        "Content-Type": "image/png",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "id": "range-past-other-team",
+      "statusIn": [
+        200,
+        416
+      ]
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
+      },
+      "id": "range-past-unknown",
+      "status": 404
+    },
+    {
       "headers": {
         "Cache-Control": "no-store"
       },

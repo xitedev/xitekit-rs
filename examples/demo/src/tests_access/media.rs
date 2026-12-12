@@ -100,6 +100,17 @@ pub(super) async fn show(
     // Controls (D214): a range layer that serves before the access decision, or a refusal
     // that tells the stored file's size.
     let skips = adapter == Adapter::RangeSkipsAccess && range.is_some();
+    // Control (D216): a range layer that answers a range past the end before the access
+    // decision, telling the size of any stored file.
+    if adapter == Adapter::RangePastEndBeforeAccess
+        && let Some(row) = row
+    {
+        let kind: String = row.try_get("kind")?;
+        let size = synthetic_file(&kind, None).len();
+        if past_end(range, size) {
+            return Ok(unsatisfiable(Adapter::RangePastEnd416, size));
+        }
+    }
     let Some(row) = row.filter(|_| skips || (see && reached > 0)) else {
         if adapter == Adapter::MediaJsonRefusal && row.is_none() {
             return Err(xitekit_laravel_rust::not_found());
@@ -198,6 +209,27 @@ fn range_answer(
     let content_range = |text: String| {
         laravel::http::header::HeaderValue::from_str(&text).expect("a Content-Range")
     };
+    if past_end(range, size) {
+        match adapter {
+            Adapter::RangePastEnd416
+            | Adapter::RangePastEndBeforeAccess
+            | Adapter::RangePastEndNoSize
+            | Adapter::RangePastEndWrongSize
+            | Adapter::RangePastEndWithBody
+            | Adapter::RangePastEndCacheable
+            | Adapter::RangePastEndCors => return Ok(unsatisfiable(adapter, size)),
+            Adapter::RangePastEndPart => {
+                let mut answer =
+                    xitekit_laravel_rust::media_range_answer(bytes, mime, name, Some("bytes=0-9"))?;
+                answer.headers_mut().insert(
+                    laravel::http::header::CONTENT_RANGE,
+                    content_range(format!("bytes 0-9/{size}")),
+                );
+                return Ok(answer);
+            }
+            _ => {}
+        }
+    }
     let mut answer = match (adapter, asked) {
         (Adapter::RangeIgnored | Adapter::RangeWholeWithContentRange, _) => {
             xitekit_laravel_rust::media_answer(bytes, mime, name)?
@@ -228,6 +260,52 @@ fn range_answer(
         }
     }
     Ok(answer)
+}
+
+/// Whether `range` asks for one range starting at or past the end of a `size`-byte file.
+fn past_end(range: Option<&str>, size: usize) -> bool {
+    range
+        .and_then(|range| range.strip_prefix("bytes="))
+        .and_then(|range| range.split_once('-'))
+        .and_then(|(start, _)| start.parse::<usize>().ok())
+        .is_some_and(|start| start >= size)
+}
+
+/// A `416` to a range past the end (D216): `Content-Range: bytes */<size>` and `no-store`,
+/// with the runner's controls breaking one of them, adding a body or a CORS grant.
+fn unsatisfiable(adapter: Adapter, size: usize) -> Response {
+    use laravel::http::header::{self, HeaderValue};
+    let body = if adapter == Adapter::RangePastEndWithBody {
+        vec![0; size]
+    } else {
+        Vec::new()
+    };
+    let mut answer = (laravel::http::StatusCode::RANGE_NOT_SATISFIABLE, body).into_response();
+    let headers = answer.headers_mut();
+    let cache = if adapter == Adapter::RangePastEndCacheable {
+        "max-age=3600"
+    } else {
+        "no-store"
+    };
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static(cache));
+    let told = if adapter == Adapter::RangePastEndWrongSize {
+        size + 1
+    } else {
+        size
+    };
+    if adapter != Adapter::RangePastEndNoSize {
+        headers.insert(
+            header::CONTENT_RANGE,
+            HeaderValue::from_str(&format!("bytes */{told}")).expect("a Content-Range"),
+        );
+    }
+    if adapter == Adapter::RangePastEndCors {
+        headers.insert(
+            header::ACCESS_CONTROL_ALLOW_ORIGIN,
+            HeaderValue::from_static("*"),
+        );
+    }
+    answer
 }
 
 /// The temporary URL of the case's fake storage on `redirect.origin` for media `id` of `table`:
@@ -373,6 +451,23 @@ async fn a_whole_file_with_content_range_fails_the_case() {
 #[should_panic(expected = "manager: range-other-team: header Content-Range")]
 async fn a_refused_range_telling_the_size_fails_the_case() {
     run_resource_case(&Adapter::RangeTellsSize, case("media-access")).await;
+}
+
+#[laravel::test]
+async fn a_range_past_the_end_answered_416_passes() {
+    run_resource_case(&Adapter::RangePastEnd416, case("media-access")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: range-past-other-team: status 416")]
+async fn a_range_past_the_end_answered_before_the_access_check_fails_the_case() {
+    run_resource_case(&Adapter::RangePastEndBeforeAccess, case("media-access")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "range-past-png: Content-Range None on a 416")]
+async fn a_416_without_the_size_fails_the_case() {
+    run_resource_case(&Adapter::RangePastEndNoSize, case("media-access")).await;
 }
 
 /// `HEAD` runs the same checks and sends the same headers without the body; an id outside the
@@ -572,4 +667,34 @@ async fn signed_urls_refuse_other_spellings() {
         .header("Accept", "*/*")
         .await
         .assert_status(404);
+}
+
+#[laravel::test]
+#[should_panic(expected = "range-past-png: Content-Range Some(\"bytes */71\") on a 416")]
+async fn a_416_with_the_wrong_size_fails_the_case() {
+    run_resource_case(&Adapter::RangePastEndWrongSize, case("media-access")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "range-past-png: a 416 to a range past the end has a body")]
+async fn a_416_with_a_body_fails_the_case() {
+    run_resource_case(&Adapter::RangePastEndWithBody, case("media-access")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "range-past-png: Cache-Control Some(\"max-age=3600")]
+async fn a_cacheable_416_fails_the_case() {
+    run_resource_case(&Adapter::RangePastEndCacheable, case("media-access")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "range-past-png: Access-Control-Allow-Origin on a 416")]
+async fn a_416_granting_cors_fails_the_case() {
+    run_resource_case(&Adapter::RangePastEndCors, case("media-access")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "range-past-png: status 206, expected one of")]
+async fn a_range_past_the_end_answered_as_a_part_fails_the_case() {
+    run_resource_case(&Adapter::RangePastEndPart, case("media-access")).await;
 }

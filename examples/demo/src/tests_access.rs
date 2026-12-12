@@ -316,6 +316,23 @@ enum Adapter {
     RangeWrongPart,
     /// D214: the whole file with a `Content-Range`.
     RangeWholeWithContentRange,
+    /// D216: a served range past the end answered `416` with `Content-Range: bytes */<size>`
+    /// (conforms).
+    RangePastEnd416,
+    /// D216: a range past the end answered `416` with the size before the access decision.
+    RangePastEndBeforeAccess,
+    /// D216: a served range past the end answered `416` without `Content-Range`.
+    RangePastEndNoSize,
+    /// D216: a served range past the end answered `416` with a size one byte too many.
+    RangePastEndWrongSize,
+    /// D216: a served range past the end answered `416` with the file as its body.
+    RangePastEndWithBody,
+    /// D216: a served range past the end answered `416` with `Cache-Control: max-age=3600`.
+    RangePastEndCacheable,
+    /// D216: a served range past the end answered `416` with `Access-Control-Allow-Origin: *`.
+    RangePastEndCors,
+    /// D216: a served range past the end answered `206` with the file's first ten bytes.
+    RangePastEndPart,
     /// Widgets ignore the columns their figures read (D167).
     WidgetsIgnoreColumns,
     /// Detail blocks and media cells ignore `see`, masks and `media.see` (D165).

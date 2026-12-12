@@ -168,6 +168,13 @@
   reset. Telegram follows separately (its token endpoint needs HTTP Basic). Not yet: a
   `social.sign_in` event after a passed challenge (the challenge does not carry the provider)
   (XIT-404).
+- Repin xitekit-spec at 932a065 (D216): a `Range` past the end of a media file. The runner
+  accepts `statusIn [200, 416]` with such a `file.range`: the whole file, or `416` with no body,
+  `Cache-Control: no-store` and `Content-Range: bytes */<size>`. `media_range_answer` already
+  answered the whole file. Controls: `RangePastEnd416` passes; `RangePastEndBeforeAccess` (a
+  `416` with the size before the access decision), `RangePastEndNoSize`, `RangePastEndWrongSize`,
+  `RangePastEndWithBody`, `RangePastEndCacheable`, `RangePastEndCors` and `RangePastEndPart` (a
+  `206`, reported as a status instead of a runner panic) fail `access/media-access` (XIT-451).
 
 ## [1.4.0] - 2026-12-11
 
