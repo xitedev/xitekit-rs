@@ -556,6 +556,70 @@
       "url": "/_xk/form/teams.create/validate"
     },
     {
+      "body": {
+        "key": 10,
+        "values": {
+          "name": "Team X"
+        }
+      },
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{editHandle}}"
+      },
+      "id": "child-generate-edit-keyed",
+      "method": "POST",
+      "url": "/_xk/form/teams.create/generate/slug"
+    },
+    {
+      "body": {
+        "key": 30,
+        "values": {
+          "name": "Team X"
+        }
+      },
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{editHandle}}"
+      },
+      "id": "child-generate-edit-outside",
+      "method": "POST",
+      "url": "/_xk/form/teams.create/generate/slug"
+    },
+    {
+      "body": {
+        "key": 999,
+        "values": {
+          "name": "Team X"
+        }
+      },
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{editHandle}}"
+      },
+      "id": "child-generate-edit-unknown",
+      "method": "POST",
+      "url": "/_xk/form/teams.create/generate/slug"
+    },
+    {
+      "body": {
+        "key": 10,
+        "values": {
+          "name": "Team X"
+        }
+      },
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{handle}}"
+      },
+      "id": "child-generate-create-keyed",
+      "method": "POST",
+      "url": "/_xk/form/teams.create/generate/slug"
+    },
+    {
       "id": "open-outside",
       "method": "GET",
       "url": "/_xk/form/items.edit?key=6"
@@ -628,6 +692,22 @@
       "id": "child-validate-edit-pointed",
       "method": "POST",
       "url": "/_xk/form/teams.create/validate"
+    },
+    {
+      "body": {
+        "key": 30,
+        "values": {
+          "name": "Team X"
+        }
+      },
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{editHandle3}}"
+      },
+      "id": "child-generate-edit-pointed",
+      "method": "POST",
+      "url": "/_xk/form/teams.create/generate/slug"
     },
     {
       "id": "sibling-load",

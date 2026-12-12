@@ -365,6 +365,8 @@ enum Adapter {
     MediaEtag,
     /// D223: a child resolve or validate ignores the `key` in its body.
     ChildCallKeyIgnored,
+    /// D224: a child generate ignores the `key` in its body.
+    ChildGenerateKeyIgnored,
     /// D221: a suffix or open-ended range on a signed URL served before the signature check.
     SignedShapedBeforeVerify,
     /// Widgets ignore the columns their figures read (D167).

@@ -184,6 +184,22 @@
       "status": 403
     },
     {
+      "id": "child-generate-edit-keyed",
+      "status": 403
+    },
+    {
+      "id": "child-generate-edit-outside",
+      "status": 403
+    },
+    {
+      "id": "child-generate-edit-unknown",
+      "status": 403
+    },
+    {
+      "id": "child-generate-create-keyed",
+      "status": 403
+    },
+    {
       "id": "open-outside",
       "status": 404
     },
@@ -205,6 +221,10 @@
     },
     {
       "id": "child-validate-edit-pointed",
+      "status": 403
+    },
+    {
+      "id": "child-generate-edit-pointed",
       "status": 403
     },
     {

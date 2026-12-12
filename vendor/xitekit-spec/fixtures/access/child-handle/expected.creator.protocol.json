@@ -332,6 +332,34 @@
       "status": 404
     },
     {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-generate-edit-keyed",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-generate-edit-outside",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-generate-edit-unknown",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-generate-create-keyed",
+      "status": 404
+    },
+    {
       "id": "open-outside",
       "status": 404
     },
@@ -379,6 +407,13 @@
         "Cache-Control": "no-store"
       },
       "id": "child-validate-edit-pointed",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-generate-edit-pointed",
       "status": 404
     },
     {

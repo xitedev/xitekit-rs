@@ -136,8 +136,8 @@ pub struct ParentContext {
 }
 
 impl ParentContext {
-    /// Whether a child call may carry a record `key` under this handle (D73 item 7, D223): only
-    /// an `edit` handle names a child record. When this is `false`, answer
+    /// Whether a child call may carry a record `key` under this handle (D73 item 7, D223, D224):
+    /// only an `edit` handle names a child record. When this is `false`, answer
     /// [`refuse_parent_load`]; when `true`, still reach the key through the child's own scope.
     #[must_use]
     pub fn allows_key(&self, has_key: bool) -> bool {
@@ -503,10 +503,10 @@ where
 /// [`resolve_parent`]'s. Answer a refused handle with [`refuse_parent_load`].
 ///
 /// The handle authorizes the parent side only: it says the actor may open this child form from
-/// that parent field. A resolve or validate that carries a child `key` needs an `edit` handle
-/// ([`ParentContext::allows_key`]; a `create` handle with a key is refused like a keyed load,
-/// D73 item 7) and still reaches that record through the child form's own scope, as a
-/// standalone call would: a key outside it is the same refusal (D223).
+/// that parent field. A resolve, validate or generate that carries a child `key` needs an
+/// `edit` handle ([`ParentContext::allows_key`]; a `create` handle with a key is refused like a
+/// keyed load, D73 item 7) and still reaches that record through the child form's own scope, as a
+/// standalone call would: a key outside it is the same refusal (D223, D224).
 ///
 /// # Errors
 ///
@@ -561,8 +561,8 @@ where
     })
 }
 
-/// The answer to a child load, options, resolve, validate or upload call whose handle does not
-/// resolve: `404` with `{message}`, the same for every reason (D73 item 7). With
+/// The answer to a child load, options, resolve, validate, generate or upload call whose handle
+/// does not resolve: `404` with `{message}`, the same for every reason (D73 item 7). With
 /// [`ChildCallNoStore`] or [`SecurityHeaders`](crate::SecurityHeaders) it is `no-store`.
 pub fn refuse_parent_load() -> laravel::Error {
     crate::not_found()
@@ -608,6 +608,17 @@ mod tests {
             parent,
             depth: 1,
         }
+    }
+
+    #[test]
+    fn only_an_edit_handle_carries_a_child_key() {
+        let create = context(ParentOf::Load);
+        assert!(create.allows_key(false) && !create.allows_key(true));
+        let edit = ParentContext {
+            child_ref: ChildRef::Edit,
+            ..context(ParentOf::Load)
+        };
+        assert!(edit.allows_key(false) && edit.allows_key(true));
     }
 
     #[test]
