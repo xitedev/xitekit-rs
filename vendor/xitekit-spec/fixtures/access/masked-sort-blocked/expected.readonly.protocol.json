@@ -17,6 +17,12 @@
       "id": "tier",
       "schema": "table-data.schema.json",
       "status": 200
+    },
+    {
+      "bodyFile": "expected.readonly.search.rows.json",
+      "id": "search",
+      "schema": "table-data.schema.json",
+      "status": 200
     }
   ]
 }

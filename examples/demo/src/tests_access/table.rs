@@ -438,12 +438,29 @@ fn matches(
     });
     let search = table.search.as_ref();
     // Only the fields of columns sent to the actor: a hidden one is not searched either.
-    let fields: Vec<String> = search
-        .and_then(|search| search.fields.clone())
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|field| adapter == Adapter::SearchesHidden || sent(table, field))
-        .collect();
+    let declared = || -> Vec<String> {
+        spec(case)["search"]["fields"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect()
+    };
+    let fields: Vec<String> = if adapter == Adapter::SearchesMasked {
+        declared()
+    } else {
+        search
+            .and_then(|search| search.fields.clone())
+            .unwrap_or_default()
+    }
+    .into_iter()
+    .filter(|field| {
+        adapter == Adapter::SearchesHidden
+            || adapter == Adapter::SearchesMasked
+            || sent(table, field)
+    })
+    .collect();
     let digits_only = |field: &str| {
         search
             .and_then(|search| search.normalize.as_ref())
@@ -1949,6 +1966,13 @@ async fn a_table_outside_the_scope_fails_the_case() {
 #[laravel::test]
 async fn masked_sort_blocked_d96() {
     run_resource_case(&Adapter::Sound, case("masked-sort-blocked")).await;
+}
+
+/// D209: a global search term matched against a column the actor gets masked fails the case.
+#[laravel::test]
+#[should_panic(expected = "manager: search: body")]
+async fn searching_a_masked_column_fails_the_case_d209() {
+    run_resource_case(&Adapter::SearchesMasked, case("masked-sort-blocked")).await;
 }
 
 /// D208: a sort on a masked enum applied for an actor who gets it masked fails the case.
