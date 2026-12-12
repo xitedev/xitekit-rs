@@ -223,6 +223,16 @@
   child scope too. The grown `access/child-handle` case caught the demo serving a keyed generate
   for any row; `child_call` now checks the key on generate as on resolve and validate.
   Control: `ChildGenerateKeyIgnored` (XIT-467).
+- Repin xitekit-spec at d5a4bc5 (D225): CSRF enforced in the access cases. The runner sends a `csrf` step
+  with the session's cookies, `Sec-Fetch-Site: cross-site` and no token (`absent`) or the token
+  `xitekit-wrong-csrf-token` in `X-XSRF-TOKEN` and `X-CSRF-TOKEN` (`wrong`), takes the answer's
+  cookies as on any step, and accepts `419` empty or exactly `{message}`. The runner still sends
+  no real token on other steps (laravel-rust accepts the test client's `Sec-Fetch-Site:
+  same-origin`), so the positive control proves same-origin acceptance, not the token check. The demo passes unchanged
+  (`SessionBeforeCsrf` keeps laravel-rust's `PreventRequestForgery`). Controls: `Adapter::XkWithoutCsrf`
+  (`access/security-headers`) and the auth backend `LoginWithoutCsrf` (`access/two-factor-challenge`),
+  each a `PreventRequestForgery` with `except` passed through `SessionBeforeCsrf::forgery`
+  (XIT-469).
 - Telegram sign-in for D215 (`SocialProviderConfig::telegram`): this crate's own OpenID
   Connect client, since laravel-rust's drivers send the client secret in the body and Telegram's
   token endpoint takes HTTP Basic. Fixed endpoints at `oauth.telegram.org` (no discovery, no

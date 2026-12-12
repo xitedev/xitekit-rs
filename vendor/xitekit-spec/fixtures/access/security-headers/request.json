@@ -29,6 +29,24 @@
       "body": {
         "op": "all"
       },
+      "csrf": "absent",
+      "id": "json-no-csrf",
+      "method": "POST",
+      "url": "/_xk/table/items/selection"
+    },
+    {
+      "body": {
+        "op": "all"
+      },
+      "csrf": "wrong",
+      "id": "json-wrong-csrf",
+      "method": "POST",
+      "url": "/_xk/table/items/selection"
+    },
+    {
+      "body": {
+        "op": "all"
+      },
       "id": "json",
       "method": "POST",
       "url": "/_xk/table/items/selection"

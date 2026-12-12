@@ -165,7 +165,7 @@
           "pattern": "^[a-z][a-zA-Z0-9]*$"
         },
         "anonymous": {
-          "description": "D134: the runner sends this step without any cookie (a URL that leaked from a log, history or proxy), and the login session stays as it was for the next steps. Only on a step whose `url` is exactly one placeholder, in a case with `media.signed`. D164: also on a media step of a `subject: \"media\"` case, which then answers the same bare `404` as an unknown id. D169: also on exactly one plain-JSON `POST` under `/_xk/` of `access/security-headers`, which answers a bare `401`. An `anonymous` step carries no CSRF token either.",
+          "description": "D134: the runner sends this step without any cookie (a URL that leaked from a log, history or proxy), and the login session stays as it was for the next steps. Only on a step whose `url` is exactly one placeholder, in a case with `media.signed`. D164: also on a media step of a `subject: \"media\"` case, which then answers the same bare `404` as an unknown id. D169: also on exactly one plain-JSON `POST` under `/_xk/` of `access/security-headers`, which answers a bare `401`. An `anonymous` step carries no CSRF token either (a token without a cookie is D225's `csrf`).",
           "const": true
         },
         "factor": {
@@ -312,6 +312,13 @@
             }
           },
           "additionalProperties": false
+        },
+        "csrf": {
+          "description": "D225: the runner sends this step with the session's cookies but without a valid CSRF token, as a cross-site forgery would: `Sec-Fetch-Site: cross-site`, no `Origin`, and either no token at all (`absent`) or the token `xitekit-wrong-csrf-token` in both `X-XSRF-TOKEN` and `X-CSRF-TOKEN` (`wrong`). The runner takes the answer's cookies as on any step; the server keeps the login session, which the same request with its token proves later. The step has only `id`, `method`, `url`, `body` and `csrf`, and follows a step of the running actor's own session. Only on a plain-JSON `POST` under `/_xk/` of `access/security-headers` while signed in, and on the `auth.login.endpoint` submit of `access/two-factor-challenge` before the first sign-in; the expected answer is `419` without a body pin (empty or exactly `{message}`).",
+          "enum": [
+            "absent",
+            "wrong"
+          ]
         }
       },
       "additionalProperties": false,

@@ -101,6 +101,9 @@ pub struct DemoOptions {
     /// is never cleared by a success, for the control of D191.
     #[cfg(test)]
     pub keeps_two_factor_failures: bool,
+    /// The guest submits under `/_xk/auth/` skip the CSRF check, for the control of D225.
+    #[cfg(test)]
+    pub auth_without_csrf: bool,
 }
 
 impl Default for DemoOptions {
@@ -130,6 +133,8 @@ impl Default for DemoOptions {
             password_before_limit: false,
             #[cfg(test)]
             keeps_two_factor_failures: false,
+            #[cfg(test)]
+            auth_without_csrf: false,
         }
     }
 }
@@ -163,6 +168,8 @@ impl DemoOptions {
             password_before_limit: false,
             #[cfg(test)]
             keeps_two_factor_failures: false,
+            #[cfg(test)]
+            auth_without_csrf: false,
         }
     }
 
@@ -502,6 +509,8 @@ fn app_with(options: Option<DemoOptions>) -> laravel::foundation::ApplicationBui
     let phone_only = options.is_some_and(|options| options.phone_only);
     #[cfg(test)]
     let mail_fault = options.and_then(|options| options.mail_fault);
+    #[cfg(test)]
+    let auth_without_csrf = options.is_some_and(|options| options.auth_without_csrf);
     Application::configure()
         .with_services(move |app| {
             app.instance(DemoUsers::default());
@@ -588,7 +597,17 @@ fn app_with(options: Option<DemoOptions>) -> laravel::foundation::ApplicationBui
                 // D169: a plain-JSON call under `/_xk/` that needs a signed-in user checks the
                 // session before CSRF (no cookie: `401`); guest endpoints under `/_xk/auth/`
                 // and `/broadcasting/auth` keep CSRF first (`419`). First in the group.
-                SessionBeforeCsrf::under(pages::XK_PREFIX).install(web);
+                let ordered = SessionBeforeCsrf::under(pages::XK_PREFIX);
+                #[cfg(test)]
+                let ordered = if auth_without_csrf {
+                    ordered.forgery(
+                        laravel::http::middleware::PreventRequestForgery::new()
+                            .except(["_xk/auth/*"]),
+                    )
+                } else {
+                    ordered
+                };
+                ordered.install(web);
                 // laravel-rust shares its document head as the prop `head`, which
                 // `page.schema.json` does not allow; this keeps it off xitekit pages. It goes in
                 // front of the Inertia middleware, so it sees the rendered page.
