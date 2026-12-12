@@ -417,7 +417,7 @@
           "additionalProperties": false
         },
         "labels": {
-          "description": "`badge`: display text per raw value.",
+          "description": "`badge`: display text per raw value. D206: a `text` column with `format: enum` declares the label of every stored value here; a detail `fields` item of it is `{format: \"enum\", v, text}`, `v` the stored value and `text` its label.",
           "type": "object",
           "additionalProperties": {
             "type": "string"

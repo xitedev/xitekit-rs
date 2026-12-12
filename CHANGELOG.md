@@ -102,6 +102,11 @@
   nothing outside the scope is written); control `ChildEditUnscoped` fails at the load of the
   row the parent record itself points at, where the demo's own binding of the key to the parent
   value does not help (XIT-431).
+- Repin xitekit-spec at 4c2c312 (D206): an `enum` cell carries the stored value in `v` and its
+  declared label in `text` (`Cell::new(v).text(label).format(TextFormat::Enum)`); a masked one
+  is the mask alone. The demo builds enum items of `access/detail-blocks` from the column's
+  `labels`; control `EnumValueAsLabel` fails the case, and `EnumMaskedWithLabel` shows the
+  library refuses a masked cell that carries `text` before it is sent (XIT-433).
 
 ## [1.4.0] - 2026-12-11
 
