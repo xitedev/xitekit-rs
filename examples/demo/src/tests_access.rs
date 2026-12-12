@@ -367,6 +367,8 @@ enum Adapter {
     ChildCallKeyIgnored,
     /// D224: a child generate ignores the `key` in its body.
     ChildGenerateKeyIgnored,
+    /// D225: plain-JSON calls under `/_xk/` skip the CSRF check.
+    XkWithoutCsrf,
     /// D221: a suffix or open-ended range on a signed URL served before the signature check.
     SignedShapedBeforeVerify,
     /// Widgets ignore the columns their figures read (D167).
@@ -2041,9 +2043,15 @@ impl ResourceCaseBackend for Adapter {
                     // D169: a plain-JSON call that needs an actor finds none before its CSRF
                     // check. The case keeps its actor in the session, not in `auth`.
                     if adapter != Adapter::CsrfBeforeSession {
-                        xitekit_laravel_rust::SessionBeforeCsrf::under("/_xk/")
-                            .session_key(ACTOR_KEY)
-                            .install(web);
+                        let mut ordered = xitekit_laravel_rust::SessionBeforeCsrf::under("/_xk/")
+                            .session_key(ACTOR_KEY);
+                        if adapter == Adapter::XkWithoutCsrf {
+                            ordered = ordered.forgery(
+                                laravel::http::middleware::PreventRequestForgery::new()
+                                    .except(["_xk/*"]),
+                            );
+                        }
+                        ordered.install(web);
                     }
                     // D168: a page visit without an actor goes to the sign-in page.
                     if let Some(page) = sign_in_page.filter(|_| adapter != Adapter::SignedOutPage401)

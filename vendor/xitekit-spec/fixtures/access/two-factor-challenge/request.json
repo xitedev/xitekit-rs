@@ -9,6 +9,32 @@
       "url": "/login"
     },
     {
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-4821",
+          "remember": false
+        }
+      },
+      "csrf": "absent",
+      "id": "login-no-csrf",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-4821",
+          "remember": false
+        }
+      },
+      "csrf": "wrong",
+      "id": "login-wrong-csrf",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
       "at": 0,
       "body": {
         "values": {

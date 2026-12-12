@@ -150,6 +150,10 @@
 //! names). D164: `HEAD` steps are sent as such; `anonymous` also goes on a media endpoint
 //! step.
 //!
+//! D225: a `csrf` step keeps the session's cookies but claims a cross-site sender with no
+//! token or a wrong one; the jar takes its answer's cookies as on any step, so the positive
+//! control after it proves the session survived.
+//!
 //! D157: in a `detail` case that declares `detail.ability`, every `403` and `404` must be bare:
 //! no body, no `Content-Type`, `Cache-Control` exactly `no-store`.
 //!
@@ -974,8 +978,24 @@ fn build(app: &Application, step: &Value, jar: &Jar, table_page: Option<&str>) -
     if step["anonymous"] == true {
         request = request.header("sec-fetch-site", "cross-site");
     }
+    // D225: a forged request carries the session's cookies but claims a cross-site sender and
+    // no token, or a wrong one.
+    match step["csrf"].as_str() {
+        Some("absent") => request = request.header("sec-fetch-site", "cross-site"),
+        Some("wrong") => {
+            request = request
+                .header("sec-fetch-site", "cross-site")
+                .header("X-XSRF-TOKEN", WRONG_CSRF_TOKEN)
+                .header("X-CSRF-TOKEN", WRONG_CSRF_TOKEN);
+        }
+        Some(other) => panic!("{}: unknown `csrf` value {other:?} (D225)", step["id"]),
+        None => {}
+    }
     request
 }
+
+/// D225: the token a `csrf: "wrong"` step sends.
+const WRONG_CSRF_TOKEN: &str = "xitekit-wrong-csrf-token";
 
 /// The boundary of every multipart body the runner builds: it never occurs in a synthetic part.
 const BOUNDARY: &str = "xitekit-case-boundary-7f3a9c";
@@ -1224,8 +1244,8 @@ fn same_origin_path<'a>(origin: Option<&str>, location: &'a str) -> &'a str {
 }
 
 /// The body rules of a step without `body` (`docs/fixtures.md`): a redirect has none; a 400,
-/// 403 or 404 (and the D126 statuses 401, 405, 413, 415) has none or exactly `{message}`; a
-/// 429 has exactly `{message}`.
+/// 403 or 404 (and the D126 statuses 401, 405, 413, 415, and D225's 419) has none or exactly
+/// `{message}`; a 429 has exactly `{message}`.
 fn bare_body_problem(id: &str, status: u16, text: &str) -> Option<String> {
     let message_only = || {
         serde_json::from_str::<Value>(text).is_ok_and(|body| {
@@ -1236,7 +1256,7 @@ fn bare_body_problem(id: &str, status: u16, text: &str) -> Option<String> {
     };
     let fine = match status {
         301..=303 | 307 | 308 | 204 => text.is_empty(),
-        400 | 401 | 403 | 404 | 405 | 413 | 415 => text.is_empty() || message_only(),
+        400 | 401 | 403 | 404 | 405 | 413 | 415 | 419 => text.is_empty() || message_only(),
         429 => message_only(),
         _ => true,
     };

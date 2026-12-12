@@ -2304,6 +2304,12 @@ async fn security_headers_missing_fail_the_case() {
 }
 
 #[laravel::test]
+#[should_panic(expected = "json-no-csrf: status 200, expected 419")]
+async fn a_call_without_csrf_fails_d225() {
+    run_resource_case(&Adapter::XkWithoutCsrf, case("security-headers")).await;
+}
+
+#[laravel::test]
 #[should_panic(expected = "page: the CSP is not strict: script-src has no wildcard")]
 async fn a_loose_csp_fails_the_case() {
     run_resource_case(&Adapter::LooseCsp, case("security-headers")).await;

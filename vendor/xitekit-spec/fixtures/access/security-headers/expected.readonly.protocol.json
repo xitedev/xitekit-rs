@@ -52,6 +52,34 @@
       "status": 200
     },
     {
+      "headers": {
+        "Access-Control-Allow-Credentials": null,
+        "Access-Control-Allow-Origin": null,
+        "X-Content-Type-Options": "nosniff"
+      },
+      "headersLike": {
+        "Cache-Control": "^(.*,\\s*)?no-store(\\s*,.*)?$",
+        "Referrer-Policy": "^((no-referrer|same-origin|strict-origin|strict-origin-when-cross-origin|origin|origin-when-cross-origin|no-referrer-when-downgrade|unsafe-url)\\s*,\\s*)*(no-referrer|same-origin|strict-origin|strict-origin-when-cross-origin)$",
+        "X-Robots-Tag": "^noindex,\\s*nofollow(,\\s*(noarchive|nosnippet|noimageindex))*$"
+      },
+      "id": "json-no-csrf",
+      "status": 419
+    },
+    {
+      "headers": {
+        "Access-Control-Allow-Credentials": null,
+        "Access-Control-Allow-Origin": null,
+        "X-Content-Type-Options": "nosniff"
+      },
+      "headersLike": {
+        "Cache-Control": "^(.*,\\s*)?no-store(\\s*,.*)?$",
+        "Referrer-Policy": "^((no-referrer|same-origin|strict-origin|strict-origin-when-cross-origin|origin|origin-when-cross-origin|no-referrer-when-downgrade|unsafe-url)\\s*,\\s*)*(no-referrer|same-origin|strict-origin|strict-origin-when-cross-origin)$",
+        "X-Robots-Tag": "^noindex,\\s*nofollow(,\\s*(noarchive|nosnippet|noimageindex))*$"
+      },
+      "id": "json-wrong-csrf",
+      "status": 419
+    },
+    {
       "body": {
         "count": 3,
         "showSelected": false

@@ -733,6 +733,38 @@ async fn a_challenge_page_described_after_the_account_fails_d196() {
     run_auth_case(&DescribedChallenge, case("two-factor-challenge")).await;
 }
 
+/// D225: a login submit that skips the CSRF check fails the case.
+#[laravel::test]
+#[should_panic(expected = "login-no-csrf: status 200, expected 419")]
+async fn a_login_without_csrf_fails_d225() {
+    run_auth_case(&LoginWithoutCsrf, case("two-factor-challenge")).await;
+}
+
+/// [`Demo`] whose guest submits skip the CSRF check (D225 control).
+struct LoginWithoutCsrf;
+
+impl CaseBackend for LoginWithoutCsrf {
+    fn application(&self, case: &AuthCase) -> Application {
+        demo_app_tuned(case, None, |options| options.auth_without_csrf = true)
+    }
+
+    async fn provision(&self, actor: &CaseActor) -> laravel::Result<()> {
+        Demo.provision(actor).await
+    }
+
+    async fn sign_in(&self, app: &Application, actor: &CaseActor) -> Vec<TestResponse> {
+        Demo.sign_in(app, actor).await
+    }
+
+    fn origin(&self) -> Option<&str> {
+        Demo.origin()
+    }
+
+    fn validate(&self, schema: &str, body: &Value) -> Result<(), String> {
+        Demo.validate(schema, body)
+    }
+}
+
 /// [`Demo`] whose login page refuses a signed-in visit (D199 control).
 struct SignedInLoginRefused;
 

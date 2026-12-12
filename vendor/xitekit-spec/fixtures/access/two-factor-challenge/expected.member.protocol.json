@@ -12,6 +12,14 @@
       "status": 200
     },
     {
+      "id": "login-no-csrf",
+      "status": 419
+    },
+    {
+      "id": "login-wrong-csrf",
+      "status": 419
+    },
+    {
       "body": {
         "redirect": "/two-factor-challenge"
       },
