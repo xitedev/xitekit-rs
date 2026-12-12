@@ -420,6 +420,142 @@
       "url": "/_xk/form/teams.create?key=30"
     },
     {
+      "body": {
+        "changed": "name",
+        "key": 10,
+        "values": {
+          "name": "Team X"
+        }
+      },
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{editHandle}}"
+      },
+      "id": "child-resolve-edit-keyed",
+      "method": "POST",
+      "url": "/_xk/form/teams.create/resolve"
+    },
+    {
+      "body": {
+        "field": "name",
+        "key": 10,
+        "values": {
+          "name": "Team X"
+        }
+      },
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{editHandle}}"
+      },
+      "id": "child-validate-edit-keyed",
+      "method": "POST",
+      "url": "/_xk/form/teams.create/validate"
+    },
+    {
+      "body": {
+        "changed": "name",
+        "key": 30,
+        "values": {
+          "name": "Team X"
+        }
+      },
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{editHandle}}"
+      },
+      "id": "child-resolve-edit-outside",
+      "method": "POST",
+      "url": "/_xk/form/teams.create/resolve"
+    },
+    {
+      "body": {
+        "field": "name",
+        "key": 30,
+        "values": {
+          "name": "Team X"
+        }
+      },
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{editHandle}}"
+      },
+      "id": "child-validate-edit-outside",
+      "method": "POST",
+      "url": "/_xk/form/teams.create/validate"
+    },
+    {
+      "body": {
+        "changed": "name",
+        "key": 999,
+        "values": {
+          "name": "Team X"
+        }
+      },
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{editHandle}}"
+      },
+      "id": "child-resolve-edit-unknown",
+      "method": "POST",
+      "url": "/_xk/form/teams.create/resolve"
+    },
+    {
+      "body": {
+        "field": "name",
+        "key": 999,
+        "values": {
+          "name": "Team X"
+        }
+      },
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{editHandle}}"
+      },
+      "id": "child-validate-edit-unknown",
+      "method": "POST",
+      "url": "/_xk/form/teams.create/validate"
+    },
+    {
+      "body": {
+        "changed": "name",
+        "key": 10,
+        "values": {
+          "name": "Team X"
+        }
+      },
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{handle}}"
+      },
+      "id": "child-resolve-create-keyed",
+      "method": "POST",
+      "url": "/_xk/form/teams.create/resolve"
+    },
+    {
+      "body": {
+        "field": "name",
+        "key": 10,
+        "values": {
+          "name": "Team X"
+        }
+      },
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{handle}}"
+      },
+      "id": "child-validate-create-keyed",
+      "method": "POST",
+      "url": "/_xk/form/teams.create/validate"
+    },
+    {
       "id": "open-outside",
       "method": "GET",
       "url": "/_xk/form/items.edit?key=6"
@@ -458,6 +594,40 @@
       "id": "child-save-edit-pointed",
       "method": "PUT",
       "url": "/_xk/form/teams.create/30"
+    },
+    {
+      "body": {
+        "changed": "name",
+        "key": 30,
+        "values": {
+          "name": "Team X"
+        }
+      },
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{editHandle3}}"
+      },
+      "id": "child-resolve-edit-pointed",
+      "method": "POST",
+      "url": "/_xk/form/teams.create/resolve"
+    },
+    {
+      "body": {
+        "field": "name",
+        "key": 30,
+        "values": {
+          "name": "Team X"
+        }
+      },
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{editHandle3}}"
+      },
+      "id": "child-validate-edit-pointed",
+      "method": "POST",
+      "url": "/_xk/form/teams.create/validate"
     },
     {
       "id": "sibling-load",

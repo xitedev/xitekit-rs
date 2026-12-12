@@ -317,6 +317,71 @@
       "status": 404
     },
     {
+      "body": {
+        "fields": [],
+        "values": {}
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-resolve-edit-keyed",
+      "schema": "form.schema.json#/$defs/resolveResponse",
+      "status": 200
+    },
+    {
+      "body": {
+        "errors": {}
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-validate-edit-keyed",
+      "schema": "form.schema.json#/$defs/validateResponse",
+      "status": 200
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-resolve-edit-outside",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-validate-edit-outside",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-resolve-edit-unknown",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-validate-edit-unknown",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-resolve-create-keyed",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-validate-create-keyed",
+      "status": 404
+    },
+    {
       "id": "open-outside",
       "status": 404
     },
@@ -351,6 +416,20 @@
       ],
       "schema": "validation-error.schema.json",
       "status": 422
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-resolve-edit-pointed",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-validate-edit-pointed",
+      "status": 404
     },
     {
       "bodyFile": "expected.manager.sibling.schema.json",

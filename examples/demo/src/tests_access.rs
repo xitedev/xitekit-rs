@@ -363,6 +363,8 @@ enum Adapter {
     RangeShapedBeforeAccess,
     /// D220: media answers carry an `ETag`.
     MediaEtag,
+    /// D223: a child resolve or validate ignores the `key` in its body.
+    ChildCallKeyIgnored,
     /// D221: a suffix or open-ended range on a signed URL served before the signature check.
     SignedShapedBeforeVerify,
     /// Widgets ignore the columns their figures read (D167).

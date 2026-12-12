@@ -135,6 +135,16 @@ pub struct ParentContext {
     pub depth: u8,
 }
 
+impl ParentContext {
+    /// Whether a child call may carry a record `key` under this handle (D73 item 7, D223): only
+    /// an `edit` handle names a child record. When this is `false`, answer
+    /// [`refuse_parent_load`]; when `true`, still reach the key through the child's own scope.
+    #[must_use]
+    pub fn allows_key(&self, has_key: bool) -> bool {
+        !has_key || self.child_ref == ChildRef::Edit
+    }
+}
+
 /// What [`resolve_parent`] found.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[must_use]
@@ -489,13 +499,14 @@ where
 /// [`resolve_parent`] for the child form's other calls (D166 item 1): `GET
 /// {endpoint}/options/{field}` and `POST {endpoint}/resolve`, `/validate`,
 /// `/generate/{field}` and `/upload/{field}`. A live `create` or `edit` handle is accepted
-/// alike (both name the same actor, parent and field), with or without `key`; every other
-/// check is [`resolve_parent`]'s. Answer a refused handle with [`refuse_parent_load`].
+/// alike (both name the same actor, parent and field); every other check is
+/// [`resolve_parent`]'s. Answer a refused handle with [`refuse_parent_load`].
 ///
 /// The handle authorizes the parent side only: it says the actor may open this child form from
-/// that parent field. A call that carries a child `key` still reaches that record through the
-/// child form's own scope, as a standalone call would (D166 leaves an edit handle with another
-/// `key` to 1.1).
+/// that parent field. A resolve or validate that carries a child `key` needs an `edit` handle
+/// ([`ParentContext::allows_key`]; a `create` handle with a key is refused like a keyed load,
+/// D73 item 7) and still reaches that record through the child form's own scope, as a
+/// standalone call would: a key outside it is the same refusal (D223).
 ///
 /// # Errors
 ///

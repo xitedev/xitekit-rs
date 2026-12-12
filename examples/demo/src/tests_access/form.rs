@@ -687,6 +687,30 @@ pub(super) async fn child_call(
     let access = actor(adapter, &request, case).await?;
     let actor = &*access;
     let declared = |key: &str| child[key].as_str() == Some(name);
+    // D223: resolve and validate read a sent `key` through the child scope, and only with an
+    // edit handle; a create handle with a key is refused like a keyed load (D73 item 7).
+    if matches!(call, "resolve" | "validate") && adapter != Adapter::ChildCallKeyIgnored {
+        let body: Value = request.json()?;
+        let body = body
+            .as_object()
+            .ok_or_else(xitekit_laravel_rust::refuse_parent_load)?;
+        if !opened_by.allows_key(body.contains_key("key")) {
+            return Err(xitekit_laravel_rust::refuse_parent_load());
+        }
+        if let Some(key) = body.get("key") {
+            let key = key
+                .as_i64()
+                .filter(|key| *key > 0)
+                .ok_or_else(xitekit_laravel_rust::refuse_parent_load)?;
+            if !child_rows(child, actor, adapter)
+                .filter(col("id").eq(key))
+                .exists()
+                .await?
+            {
+                return Err(xitekit_laravel_rust::refuse_parent_load());
+            }
+        }
+    }
     match call {
         "options" if declared("options") => {
             let items = match (&opened_by.parent, adapter) {
@@ -1826,4 +1850,10 @@ async fn child_options_built_from_the_parent_fail_d204() {
 #[should_panic(expected = "admin: child-edit-load-pointed: status 200, expected 404")]
 async fn a_child_edit_outside_its_scope_fails_d205() {
     run_resource_case(&Adapter::ChildEditUnscoped, case("child-handle")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: child-resolve-edit-outside: status 200, expected 404")]
+async fn a_child_call_that_ignores_its_key_fails_d223() {
+    run_resource_case(&Adapter::ChildCallKeyIgnored, case("child-handle")).await;
 }
