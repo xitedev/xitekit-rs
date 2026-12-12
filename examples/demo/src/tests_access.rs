@@ -353,6 +353,8 @@ enum Adapter {
     TableEnumWithoutLabel,
     /// D207: a masked table enum cell sent with its label beside the mask.
     TableEnumMaskedWithLabel,
+    /// D208: a sort on a column the actor gets masked is applied by its raw values.
+    SortsMasked,
     /// Refreshing stats are cached privately below their refresh (D110 before D167).
     FiguresCachedPrivately,
     /// The signed media field goes out with signed URLs on its own `see`, without `media.see`.

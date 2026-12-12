@@ -60,6 +60,7 @@
         "type": "text"
       },
       {
+        "filterable": true,
         "format": "enum",
         "labels": {
           "1": "Bronze",
@@ -73,6 +74,7 @@
           },
           "unmask": "items.tier.unmask"
         },
+        "sortable": true,
         "title": "Tier",
         "type": "text"
       }
@@ -94,6 +96,12 @@
       {
         "column": "phone",
         "name": "phone",
+        "strategy": "exact",
+        "type": "text"
+      },
+      {
+        "column": "tier",
+        "name": "tier",
         "strategy": "exact",
         "type": "text"
       }
@@ -118,7 +126,8 @@
       "allowed": [
         "id",
         "name",
-        "phone"
+        "phone",
+        "tier"
       ],
       "default": "id"
     },

@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "filters": {
+      "tier": "1"
+    },
+    "ignored": [],
+    "lastPage": 1,
+    "page": 1,
+    "perPage": 25,
+    "search": {
+      "fields": {},
+      "strict": false,
+      "term": ""
+    },
+    "sort": "-tier",
+    "total": 1
+  },
+  "rows": [
+    {
+      "buttons": [
+        "archive"
+      ],
+      "cells": {
+        "id": {
+          "v": 3
+        },
+        "name": {
+          "v": "Gamma Tool"
+        },
+        "phone": {
+          "format": "phone",
+          "formatted": "+1 202 555 0188",
+          "v": {
+            "country": "US",
+            "number": "+12025550188"
+          }
+        },
+        "status": {
+          "text": "Draft",
+          "v": "draft"
+        },
+        "tier": {
+          "text": "Bronze",
+          "v": 1
+        }
+      },
+      "confirms": {
+        "archive": "Archive Gamma Tool?"
+      },
+      "key": 3
+    }
+  ]
+}
