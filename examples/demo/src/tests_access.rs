@@ -254,6 +254,8 @@ enum Adapter {
     SecretCacheable,
     /// D160: the key is stored in plain text and the next load sends the latest one back.
     SecretOnLoad,
+    /// D213: the key is stored in plain text and a keyed load sends the latest one back.
+    SecretOnKeyedLoad,
     /// D160: a create skips the save ability, so readonly gets a secret.
     SecretToReadonly,
     /// D161: activity and palette cursors open for a day, whatever the case declares.

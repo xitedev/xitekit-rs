@@ -304,6 +304,18 @@
       "status": 200
     },
     {
+      "id": "open-keyed",
+      "status": 403
+    },
+    {
+      "id": "open-keyed-peer",
+      "status": 403
+    },
+    {
+      "id": "open-keyed-unknown",
+      "status": 403
+    },
+    {
       "id": "open-new-session",
       "status": 403
     }

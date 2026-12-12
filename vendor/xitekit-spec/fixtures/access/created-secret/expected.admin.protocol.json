@@ -515,6 +515,24 @@
     },
     {
       "bodyFile": "expected.admin.schema.json",
+      "id": "open-keyed",
+      "schema": "form.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.admin.schema.json",
+      "id": "open-keyed-peer",
+      "schema": "form.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.admin.schema.json",
+      "id": "open-keyed-unknown",
+      "schema": "form.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.admin.schema.json",
       "id": "open-new-session",
       "schema": "form.schema.json",
       "status": 200
