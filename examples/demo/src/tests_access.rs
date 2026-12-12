@@ -341,6 +341,8 @@ enum Adapter {
     ChildEditWithoutAbility,
     /// The child's options call answers with the parent record among the options (D204).
     ChildOptionsFromParent,
+    /// An `edit` handle loads and saves any child row, outside the child's own scope (D205).
+    ChildEditUnscoped,
     /// A percent detail item sent as a fraction of one, not in percent units (D198).
     PercentAsFraction,
     /// Refreshing stats are cached privately below their refresh (D110 before D167).

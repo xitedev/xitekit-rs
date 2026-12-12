@@ -1,7 +1,8 @@
 -- Synthetic dataset shared by the access cases (SQLite).
 CREATE TABLE teams (
   id INTEGER PRIMARY KEY,
-  name TEXT NOT NULL
+  name TEXT NOT NULL,
+  org_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE items (
   id INTEGER PRIMARY KEY,
@@ -15,7 +16,7 @@ CREATE TABLE items (
   discount_note TEXT,
   updated_at TEXT NOT NULL
 );
-INSERT INTO teams (id, name) VALUES (10, 'Team Ten'), (20, 'Team Twenty'), (30, 'Team Thirty');
+INSERT INTO teams (id, name, org_id) VALUES (10, 'Team Ten', 1), (20, 'Team Twenty', 1), (30, 'Team Thirty', 2);
 INSERT INTO items (id, team_id, name, status, phone, cost_amount, cost_currency, internal_code, discount_note, updated_at) VALUES (1, 10, 'Alpha Widget', 'draft', '+380501234567', '12.50', 'USD', 'AC-001', NULL, '2026-12-01T09:00:00Z');
 INSERT INTO items (id, team_id, name, status, phone, cost_amount, cost_currency, internal_code, discount_note, updated_at) VALUES (2, 10, 'Beta Gadget', 'published', '+12025550143', '99.00', 'USD', 'AC-002', NULL, '2026-12-01T09:00:00Z');
 INSERT INTO items (id, team_id, name, status, phone, cost_amount, cost_currency, internal_code, discount_note, updated_at) VALUES (3, 20, 'Gamma Tool', 'draft', '+12025550188', '5.25', 'USD', 'AC-003', NULL, '2026-12-01T09:00:00Z');

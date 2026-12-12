@@ -9,6 +9,10 @@
         {
           "id": 20,
           "name": "Team Twenty"
+        },
+        {
+          "id": 30,
+          "name": "Team Thirty"
         }
       ]
     }
@@ -141,6 +145,26 @@
     },
     {
       "id": "child-edit-unknown-key",
+      "status": 403
+    },
+    {
+      "id": "child-edit-load-outside",
+      "status": 403
+    },
+    {
+      "id": "open-outside",
+      "status": 404
+    },
+    {
+      "id": "child-load-pointed",
+      "status": 403
+    },
+    {
+      "id": "child-edit-load-pointed",
+      "status": 403
+    },
+    {
+      "id": "child-save-edit-pointed",
       "status": 403
     },
     {
@@ -280,6 +304,10 @@
     },
     {
       "id": "child-save-edit-put",
+      "status": 403
+    },
+    {
+      "id": "child-save-edit-outside",
       "status": 403
     },
     {

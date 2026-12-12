@@ -831,7 +831,7 @@
           }
         },
         "child": {
-          "description": "D131: the `create` child form of an `async_select` field (D73). The parent form's load sends `create {form, mode, parent}` on this field exactly to actors who may write the field (`update`) and hold `ability`, with a fresh `parent` handle. The child form `form` lives at `endpoint`; its save creates a row in `table` with the `label` column from the sent value and answers `{model: {key, label}, status: \"created\"}`. Calls that carry `X-Xitekit-Parent` answer `400` without `X-Xitekit`, `403` without `ability`, then `404` (load) for every handle that cannot be resolved for that call, and `no-store` on every answer. D166: the child's options, resolve, validate, generate and upload calls carry the handle too: with a live handle they answer as for a standalone form (`no-store`), with a refused one the bare `404` with `no-store`.",
+          "description": "D131: the `create` child form of an `async_select` field (D73). The parent form's load sends `create {form, mode, parent}` on this field exactly to actors who may write the field (`update`) and hold `ability`, with a fresh `parent` handle. The child form `form` lives at `endpoint`; its save creates a row in `table` with the `label` column from the sent value and answers `{model: {key, label}, status: \"created\"}`. Calls that carry `X-Xitekit-Parent` answer `400` without `X-Xitekit`, `403` without `ability`, then `404` (load) for every handle that cannot be resolved for that call, and `no-store` on every answer. D166: the child's options, resolve, validate, generate and upload calls carry the handle too: with a live handle they answer the child form's own answers (`no-store`; D204: pinned whole for a child without parent scoping), with a refused one the bare `404` with `no-store`.",
           "type": "object",
           "required": [
             "form",
@@ -876,6 +876,10 @@
             "editAbility": {
               "description": "D202: the ability to edit a child record. The `edit` ref is sent only to actors who hold it (beside `ability`), and its handle is refused (the `404` of D73 item 7, the `422` on a save) once the actor no longer holds it. With it the edit save `PUT {endpoint}/{key}` with a live `edit` handle answers `200` (`saveResponse` `updated` with the key and the new label).",
               "$ref": "#/$defs/ability"
+            },
+            "scope": {
+              "description": "D205: the child resource's own row scope over `table` (key column `id`). An `edit` handle loads (`GET {endpoint}?key=`) and saves (`PUT {endpoint}/{key}`) only a row inside the actor's child scope: a key outside it answers the bare `404` with `no-store`, like a key of no row (D73 item 5), and nothing is written. The handle never binds the key (D73), so this scope is the only check on it.",
+              "$ref": "#/$defs/scope"
             },
             "sibling": {
               "description": "D166: the endpoint of another child form of the same parent form, loaded with the same `ability`: without `X-Xitekit-Parent` it answers `200` (a standalone form), with any handle of this field a bare `404` with `no-store`.",

@@ -96,6 +96,12 @@
   the same request with a later live handle. The demo
   passes unchanged; control `ChildOptionsFromParent` (the options call lists the parent record)
   fails the case (XIT-429).
+- Repin xitekit-spec at e413698 (D205): `child.scope` gives the child resource its own scope;
+  an `edit` handle loading or saving a row outside it gets the bare `404`. The demo reads the
+  child's rows through `child.scope` on the keyed load and the edit save (the update too, so
+  nothing outside the scope is written); control `ChildEditUnscoped` fails at the load of the
+  row the parent record itself points at, where the demo's own binding of the key to the parent
+  value does not help (XIT-431).
 
 ## [1.4.0] - 2026-12-11
 
