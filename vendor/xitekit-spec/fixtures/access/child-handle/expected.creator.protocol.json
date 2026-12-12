@@ -9,6 +9,10 @@
         {
           "id": 20,
           "name": "Team Twenty"
+        },
+        {
+          "id": 30,
+          "name": "Team Thirty"
         }
       ]
     }
@@ -265,6 +269,49 @@
       "status": 404
     },
     {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-edit-load-outside",
+      "status": 404
+    },
+    {
+      "id": "open-outside",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-load-pointed",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-edit-load-pointed",
+      "status": 404
+    },
+    {
+      "body": {
+        "errors": {
+          "name": [
+            "x"
+          ]
+        }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-save-edit-pointed",
+      "ignore": [
+        "/errors"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
       "bodyFile": "expected.creator.sibling.schema.json",
       "id": "sibling-load",
       "schema": "form.schema.json",
@@ -500,6 +547,24 @@
         "Cache-Control": "no-store"
       },
       "id": "child-save-edit-put",
+      "ignore": [
+        "/errors"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "name": [
+            "x"
+          ]
+        }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-save-edit-outside",
       "ignore": [
         "/errors"
       ],

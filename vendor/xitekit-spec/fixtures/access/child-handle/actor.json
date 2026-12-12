@@ -8,6 +8,7 @@
       "teams.update"
     ],
     "attributes": {
+      "org_id": 1,
       "team_id": 10
     },
     "email": "admin@example.com",
@@ -24,6 +25,7 @@
       "teams.create"
     ],
     "attributes": {
+      "org_id": 1,
       "team_id": 10
     },
     "email": "creator@example.com",
@@ -40,6 +42,7 @@
       "teams.create"
     ],
     "attributes": {
+      "org_id": 1,
       "team_id": 10
     },
     "email": "demoted@example.com",
@@ -56,6 +59,7 @@
       "items.update"
     ],
     "attributes": {
+      "org_id": 1,
       "team_id": 10
     },
     "email": "editor@example.com",
@@ -74,6 +78,7 @@
       "teams.update"
     ],
     "attributes": {
+      "org_id": 1,
       "team_id": 10
     },
     "email": "kept@example.com",
@@ -92,6 +97,7 @@
       "teams.update"
     ],
     "attributes": {
+      "org_id": 1,
       "team_id": 10
     },
     "email": "manager@example.com",
@@ -109,6 +115,7 @@
       "teams.create"
     ],
     "attributes": {
+      "org_id": 1,
       "team_id": 20
     },
     "email": "moved@example.com",
@@ -126,6 +133,7 @@
       "teams.create"
     ],
     "attributes": {
+      "org_id": 1,
       "team_id": 10
     },
     "email": "peer@example.com",
@@ -143,6 +151,7 @@
       "teams.create"
     ],
     "attributes": {
+      "org_id": 1,
       "team_id": 10
     },
     "email": "reader@example.com",
@@ -161,6 +170,7 @@
       "teams.update"
     ],
     "attributes": {
+      "org_id": 1,
       "team_id": 10
     },
     "email": "rival@example.com",

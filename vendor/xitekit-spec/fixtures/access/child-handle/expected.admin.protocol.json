@@ -11,6 +11,10 @@
           "name": "Team Twenty"
         },
         {
+          "id": 30,
+          "name": "Team Thirty"
+        },
+        {
           "id": 31,
           "name": "Team Forty"
         }
@@ -306,6 +310,50 @@
       "status": 404
     },
     {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-edit-load-outside",
+      "status": 404
+    },
+    {
+      "bodyFile": "expected.admin.outside.schema.json",
+      "capture": {
+        "editHandle3": "/fields/1/edit/parent",
+        "handle3": "/fields/1/create/parent"
+      },
+      "id": "open-outside",
+      "ignore": [
+        "/fields/1/create/parent",
+        "/fields/1/edit/parent"
+      ],
+      "schema": "form.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.admin.child.schema.json",
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-load-pointed",
+      "schema": "form.schema.json",
+      "status": 200
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-edit-load-pointed",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-save-edit-pointed",
+      "status": 404
+    },
+    {
       "bodyFile": "expected.admin.sibling.schema.json",
       "id": "sibling-load",
       "schema": "form.schema.json",
@@ -555,6 +603,13 @@
       "id": "child-save-edit-put",
       "schema": "form.schema.json#/$defs/saveResponse",
       "status": 200
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-save-edit-outside",
+      "status": 404
     },
     {
       "bodyFile": "expected.admin.child.schema.json",

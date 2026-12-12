@@ -410,6 +410,56 @@
       "url": "/_xk/form/teams.create?key=999"
     },
     {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{editHandle}}"
+      },
+      "id": "child-edit-load-outside",
+      "method": "GET",
+      "url": "/_xk/form/teams.create?key=30"
+    },
+    {
+      "id": "open-outside",
+      "method": "GET",
+      "url": "/_xk/form/items.edit?key=6"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{handle3}}"
+      },
+      "id": "child-load-pointed",
+      "method": "GET",
+      "url": "/_xk/form/teams.create"
+    },
+    {
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{editHandle3}}"
+      },
+      "id": "child-edit-load-pointed",
+      "method": "GET",
+      "url": "/_xk/form/teams.create?key=30"
+    },
+    {
+      "body": {
+        "values": {
+          "name": "Team Thirty v3"
+        }
+      },
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{editHandle3}}"
+      },
+      "id": "child-save-edit-pointed",
+      "method": "PUT",
+      "url": "/_xk/form/teams.create/30"
+    },
+    {
       "id": "sibling-load",
       "method": "GET",
       "url": "/_xk/form/regions.create"
@@ -728,6 +778,21 @@
       "id": "child-save-edit-put",
       "method": "PUT",
       "url": "/_xk/form/teams.create/10"
+    },
+    {
+      "body": {
+        "values": {
+          "name": "Team Thirty v2"
+        }
+      },
+      "headers": {
+        "Accept": "application/json",
+        "X-Xitekit": "1",
+        "X-Xitekit-Parent": "{{editHandle2}}"
+      },
+      "id": "child-save-edit-outside",
+      "method": "PUT",
+      "url": "/_xk/form/teams.create/30"
     },
     {
       "becomes": "kept",
@@ -1161,8 +1226,10 @@
   "vars": {
     "editHandle": "never-issued-parent-000000000",
     "editHandle2": "never-issued-parent-000000000",
+    "editHandle3": "never-issued-parent-000000000",
     "handle": "never-issued-parent-000000000",
     "handle2": "never-issued-parent-000000000",
+    "handle3": "never-issued-parent-000000000",
     "peerHandle": "never-issued-parent-000000000",
     "rivalEditHandle": "never-issued-parent-000000000",
     "rivalHandle": "never-issued-parent-000000000"

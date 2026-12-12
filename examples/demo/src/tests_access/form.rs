@@ -15,7 +15,7 @@ use xitekit_core::{
     FormPreset, Page, SaveResponse, SaveStatus, SavedModel, ValidationError,
 };
 use xitekit_laravel_rust::options::{ModelOptions, ValueType};
-use xitekit_laravel_rust::testing::cases::{CaseActor, CaseForm, ResourceCase};
+use xitekit_laravel_rust::testing::cases::{CaseActor, CaseForm, CaseScope, ResourceCase};
 use xitekit_laravel_rust::{ParentCheck, ParentOf, SignedMedia, Uploads};
 
 use super::{
@@ -574,6 +574,19 @@ async fn child_check(
     Ok(check)
 }
 
+/// The child table's rows in the actor's child scope (`child.scope`, D205); all rows without one.
+fn child_rows(child: &Value, actor: &CaseActor, adapter: Adapter) -> db::Builder {
+    let table = child["table"].as_str().expect("child table");
+    match child.get("scope") {
+        Some(scope) if adapter != Adapter::ChildEditUnscoped => {
+            let scope: CaseScope = serde_json::from_value(scope.clone()).expect("child scope");
+            // `Sound`: the parent scope's adapters (`NoScope`) leave the child scope alone.
+            super::scoped(table, &super::conditions(&scope, actor, Adapter::Sound))
+        }
+        _ => db::table(table),
+    }
+}
+
 /// `GET {child.endpoint}`: the child form for a resolved handle; any other is the bare `404`.
 pub(super) async fn child_load(
     adapter: Adapter,
@@ -621,7 +634,7 @@ pub(super) async fn child_load(
             return Err(xitekit_laravel_rust::refuse_parent_load());
         }
         let label = child["label"].as_str().expect("child label");
-        let rows = db::table(child["table"].as_str().expect("child table"))
+        let rows = child_rows(child, actor, adapter)
             .filter(col("id").eq(key))
             .into_query()
             .select()
@@ -809,15 +822,19 @@ pub(super) async fn child_save_edit(
             return Err(xitekit_laravel_rust::refuse_parent_save(form));
         }
     }
-    // The edit handle does not bind the key (D73). The case's child table has no scope of its
-    // own; a real backend applies the child resource's scope and policy to `{key}` here.
+    // The edit handle does not bind the key (D73): the child resource's own scope decides it
+    // (D205).
     let id = key
         .parse::<i64>()
         .ok()
         .filter(|id| id.to_string() == key)
         .ok_or_else(xitekit_laravel_rust::not_found)?;
-    let table = child["table"].as_str().expect("child table");
-    if !db::table(table).filter(col("id").eq(id)).exists().await? {
+    let access = actor(adapter, &request, case).await?;
+    if !child_rows(child, &access, adapter)
+        .filter(col("id").eq(id))
+        .exists()
+        .await?
+    {
         return Err(xitekit_laravel_rust::not_found());
     }
     let body: Value = request.json()?;
@@ -832,10 +849,14 @@ pub(super) async fn child_save_edit(
             ))
         })?
         .to_owned();
-    db::table(table)
+    // Written through the scope too, so a row that left it in between is not written.
+    let written = child_rows(child, &access, adapter)
         .filter(col("id").eq(id))
         .update(Values::new().set(label, name.clone()))
         .await?;
+    if written == 0 {
+        return Err(xitekit_laravel_rust::not_found());
+    }
     let answer = xitekit_laravel_rust::child_saved(
         SaveResponse::new(SaveStatus::Updated).model(SavedModel::new(id, name)),
     )?;
@@ -1785,4 +1806,11 @@ async fn a_secret_repeated_in_a_validation_error_fails_the_case() {
 #[should_panic(expected = "admin: child-options: body")]
 async fn child_options_built_from_the_parent_fail_d204() {
     run_resource_case(&Adapter::ChildOptionsFromParent, case("child-handle")).await;
+}
+
+/// D205: an edit save that reaches a child row outside the child's own scope fails the case.
+#[laravel::test]
+#[should_panic(expected = "admin: child-edit-load-pointed: status 200, expected 404")]
+async fn a_child_edit_outside_its_scope_fails_d205() {
+    run_resource_case(&Adapter::ChildEditUnscoped, case("child-handle")).await;
 }

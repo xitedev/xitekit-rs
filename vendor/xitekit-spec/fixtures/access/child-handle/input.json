@@ -20,6 +20,14 @@
           "generate": "slug",
           "label": "name",
           "options": "region",
+          "scope": {
+            "where": [
+              {
+                "actor": "org_id",
+                "column": "org_id"
+              }
+            ]
+          },
           "sibling": "/_xk/form/regions.create",
           "table": "teams",
           "upload": "logo"

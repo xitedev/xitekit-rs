@@ -11,6 +11,10 @@
           "name": "Team Twenty"
         },
         {
+          "id": 30,
+          "name": "Team Thirty"
+        },
+        {
           "id": 31,
           "name": "Team Forty"
         }
@@ -306,6 +310,49 @@
       "status": 404
     },
     {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-edit-load-outside",
+      "status": 404
+    },
+    {
+      "id": "open-outside",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-load-pointed",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-edit-load-pointed",
+      "status": 404
+    },
+    {
+      "body": {
+        "errors": {
+          "name": [
+            "x"
+          ]
+        }
+      },
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-save-edit-pointed",
+      "ignore": [
+        "/errors"
+      ],
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
       "bodyFile": "expected.manager.sibling.schema.json",
       "id": "sibling-load",
       "schema": "form.schema.json",
@@ -555,6 +602,13 @@
       "id": "child-save-edit-put",
       "schema": "form.schema.json#/$defs/saveResponse",
       "status": 200
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "child-save-edit-outside",
+      "status": 404
     },
     {
       "bodyFile": "expected.manager.child.schema.json",

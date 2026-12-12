@@ -1,0 +1,52 @@
+{
+  "$v": 1,
+  "can": {
+    "save": true
+  },
+  "endpoint": "/_xk/form/items.edit",
+  "fields": [
+    {
+      "label": "Name",
+      "name": "name",
+      "required": true,
+      "type": "text"
+    },
+    {
+      "create": {
+        "form": "teams.create",
+        "mode": "modal",
+        "parent": "pppppppppppppppppppppp"
+      },
+      "edit": {
+        "form": "teams.create",
+        "mode": "modal",
+        "parent": "eeeeeeeeeeeeeeeeeeeeee"
+      },
+      "label": "Team",
+      "name": "team_id",
+      "selected": [
+        {
+          "label": "Team Thirty",
+          "value": 30
+        }
+      ],
+      "source": {
+        "options": "team_id"
+      },
+      "type": "async_select"
+    }
+  ],
+  "id": "items.edit",
+  "kind": "form",
+  "mode": "modal",
+  "model": {
+    "key": 6,
+    "label": "Zeta Set",
+    "updatedAt": "2026-12-01T09:00:00Z"
+  },
+  "title": "Item",
+  "values": {
+    "name": "Zeta Set",
+    "team_id": 30
+  }
+}
