@@ -13,12 +13,13 @@ CREATE TABLE items (
   cost_currency TEXT NOT NULL,
   internal_code TEXT NOT NULL,
   discount_note TEXT,
+  tier INTEGER,
   updated_at TEXT NOT NULL
 );
 INSERT INTO teams (id, name) VALUES (10, 'Team Ten'), (20, 'Team Twenty'), (30, 'Team Thirty');
-INSERT INTO items (id, team_id, name, status, phone, cost_amount, cost_currency, internal_code, discount_note, updated_at) VALUES (1, 10, 'Alpha Widget', 'draft', '+380501234567', '12.50', 'USD', 'AC-001', NULL, '2026-12-01T09:00:00Z');
-INSERT INTO items (id, team_id, name, status, phone, cost_amount, cost_currency, internal_code, discount_note, updated_at) VALUES (2, 10, 'Beta Gadget', 'published', '+12025550143', '99.00', 'USD', 'AC-002', NULL, '2026-12-01T09:00:00Z');
-INSERT INTO items (id, team_id, name, status, phone, cost_amount, cost_currency, internal_code, discount_note, updated_at) VALUES (3, 20, 'Gamma Tool', 'draft', '+12025550188', '5.25', 'USD', 'AC-003', NULL, '2026-12-01T09:00:00Z');
-INSERT INTO items (id, team_id, name, status, phone, cost_amount, cost_currency, internal_code, discount_note, updated_at) VALUES (4, 20, 'Delta Part', 'archived', '+12025550199', '0.99', 'USD', 'AC-004', NULL, '2026-12-01T09:00:00Z');
-INSERT INTO items (id, team_id, name, status, phone, cost_amount, cost_currency, internal_code, discount_note, updated_at) VALUES (5, 10, 'Epsilon Kit', 'archived', NULL, '1200', 'JPY', 'AC-005', NULL, '2026-12-01T09:00:00Z');
-INSERT INTO items (id, team_id, name, status, phone, cost_amount, cost_currency, internal_code, discount_note, updated_at) VALUES (6, 30, 'Zeta Set', 'draft', '+12025550111', '40.00', 'EUR', 'AC-006', NULL, '2026-12-01T09:00:00Z');
+INSERT INTO items (id, team_id, name, status, phone, cost_amount, cost_currency, internal_code, discount_note, tier, updated_at) VALUES (1, 10, 'Alpha Widget', 'draft', '+380501234567', '12.50', 'USD', 'AC-001', NULL, 2, '2026-12-01T09:00:00Z');
+INSERT INTO items (id, team_id, name, status, phone, cost_amount, cost_currency, internal_code, discount_note, tier, updated_at) VALUES (2, 10, 'Beta Gadget', 'published', '+12025550143', '99.00', 'USD', 'AC-002', NULL, 3, '2026-12-01T09:00:00Z');
+INSERT INTO items (id, team_id, name, status, phone, cost_amount, cost_currency, internal_code, discount_note, tier, updated_at) VALUES (3, 20, 'Gamma Tool', 'draft', '+12025550188', '5.25', 'USD', 'AC-003', NULL, 1, '2026-12-01T09:00:00Z');
+INSERT INTO items (id, team_id, name, status, phone, cost_amount, cost_currency, internal_code, discount_note, tier, updated_at) VALUES (4, 20, 'Delta Part', 'archived', '+12025550199', '0.99', 'USD', 'AC-004', NULL, NULL, '2026-12-01T09:00:00Z');
+INSERT INTO items (id, team_id, name, status, phone, cost_amount, cost_currency, internal_code, discount_note, tier, updated_at) VALUES (5, 10, 'Epsilon Kit', 'archived', NULL, '1200', 'JPY', 'AC-005', NULL, NULL, '2026-12-01T09:00:00Z');
+INSERT INTO items (id, team_id, name, status, phone, cost_amount, cost_currency, internal_code, discount_note, tier, updated_at) VALUES (6, 30, 'Zeta Set', 'draft', '+12025550111', '40.00', 'EUR', 'AC-006', NULL, 3, '2026-12-01T09:00:00Z');

@@ -34,6 +34,18 @@
       "sortable": true,
       "title": "Phone",
       "type": "text"
+    },
+    {
+      "format": "enum",
+      "name": "status",
+      "title": "Status",
+      "type": "text"
+    },
+    {
+      "format": "enum",
+      "name": "tier",
+      "title": "Tier",
+      "type": "text"
     }
   ],
   "endpoint": "/_xk/table/items",

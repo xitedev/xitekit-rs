@@ -34,6 +34,13 @@
             "country": "US",
             "number": "+12025550199"
           }
+        },
+        "status": {
+          "text": "Archived",
+          "v": "archived"
+        },
+        "tier": {
+          "v": null
         }
       },
       "confirms": {
@@ -59,6 +66,14 @@
             "country": "US",
             "number": "+12025550188"
           }
+        },
+        "status": {
+          "text": "Draft",
+          "v": "draft"
+        },
+        "tier": {
+          "text": "Bronze",
+          "v": 1
         }
       },
       "confirms": {
@@ -84,6 +99,14 @@
             "country": "US",
             "number": "+12025550143"
           }
+        },
+        "status": {
+          "text": "Published",
+          "v": "published"
+        },
+        "tier": {
+          "text": "Gold",
+          "v": 3
         }
       },
       "confirms": {
@@ -109,6 +132,14 @@
             "country": "US",
             "number": "+12025550111"
           }
+        },
+        "status": {
+          "text": "Draft",
+          "v": "draft"
+        },
+        "tier": {
+          "text": "Gold",
+          "v": 3
         }
       },
       "confirms": {

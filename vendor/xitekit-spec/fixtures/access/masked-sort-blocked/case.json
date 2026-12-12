@@ -16,7 +16,7 @@
     "icu": "78.3",
     "libphonenumber": "1.13.18"
   },
-  "description": "Admin holds items.phone.unmask and sees raw phones. For manager and readonly the column stays with masked: true, cells arrive already masked, and sort/filter/search on phone are ignored with reason masked, so ordering cannot leak the value. The archive row command (items.archive: admin and manager) names its row in a row-specific confirmation (D96) built only from the unmasked name cell; the masked phone never reaches the text.",
+  "description": "Admin holds items.phone.unmask and sees raw phones. For manager and readonly the column stays with masked: true, cells arrive already masked, and sort/filter/search on phone are ignored with reason masked, so ordering cannot leak the value. The archive row command (items.archive: admin and manager) names its row in a row-specific confirmation (D96) built only from the unmasked name cell; the masked phone never reaches the text. Enum cells (D207): status (strings) and tier (integers, masked without items.tier.unmask) send the stored value with its label, the mask alone when masked, and {v: null} when empty.",
   "id": "access/masked-sort-blocked",
   "kind": "scenario",
   "leaks": [
@@ -34,6 +34,18 @@
         "+12025550111",
         "380501234567",
         "2025550143"
+      ]
+    },
+    {
+      "actors": [
+        "manager",
+        "readonly"
+      ],
+      "reason": "tier labels of a masked enum column (D207)",
+      "values": [
+        "Bronze",
+        "Silver",
+        "Gold"
       ]
     }
   ],

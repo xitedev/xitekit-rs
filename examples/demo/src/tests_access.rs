@@ -349,6 +349,10 @@ enum Adapter {
     EnumValueAsLabel,
     /// D206: a masked enum item sent with its label beside the mask.
     EnumMaskedWithLabel,
+    /// D207: a table enum cell sent with its stored value and no label.
+    TableEnumWithoutLabel,
+    /// D207: a masked table enum cell sent with its label beside the mask.
+    TableEnumMaskedWithLabel,
     /// Refreshing stats are cached privately below their refresh (D110 before D167).
     FiguresCachedPrivately,
     /// The signed media field goes out with signed URLs on its own `see`, without `media.see`.

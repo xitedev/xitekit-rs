@@ -33,6 +33,14 @@
         "phone": {
           "masked": true,
           "v": "•••• •• 4567"
+        },
+        "status": {
+          "text": "Draft",
+          "v": "draft"
+        },
+        "tier": {
+          "masked": true,
+          "v": "••••••••"
         }
       },
       "confirms": {
@@ -54,6 +62,14 @@
         "phone": {
           "masked": true,
           "v": "•••• •• 0143"
+        },
+        "status": {
+          "text": "Published",
+          "v": "published"
+        },
+        "tier": {
+          "masked": true,
+          "v": "••••••••"
         }
       },
       "confirms": {
@@ -73,6 +89,13 @@
           "v": "Epsilon Kit"
         },
         "phone": {
+          "v": null
+        },
+        "status": {
+          "text": "Archived",
+          "v": "archived"
+        },
+        "tier": {
           "v": null
         }
       },
