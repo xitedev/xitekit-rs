@@ -1,0 +1,48 @@
+{
+  "$v": 1,
+  "endpoint": "/_xk/profile/social",
+  "fields": [
+    {
+      "autocomplete": "current-password",
+      "currentPassword": true,
+      "inputType": "password",
+      "name": "current_password",
+      "type": "text"
+    }
+  ],
+  "id": "profile.twofactor",
+  "kind": "form",
+  "mode": "page",
+  "preset": "profile.twofactor",
+  "social": {
+    "providers": [
+      {
+        "account": "s•••@gmail.com",
+        "actions": [
+          "unlink"
+        ],
+        "id": "google",
+        "label": "Google",
+        "linkedAt": "2026-12-11T10:00:00Z",
+        "status": "linked"
+      },
+      {
+        "actions": [
+          "link"
+        ],
+        "id": "telegram",
+        "label": "Telegram",
+        "status": "unlinked"
+      }
+    ]
+  },
+  "twoFactor": {
+    "actions": [
+      "enable"
+    ],
+    "status": "disabled"
+  },
+  "values": {
+    "current_password": ""
+  }
+}

@@ -23,8 +23,8 @@
 //! # No bypass
 //!
 //! Every path that signs an actor in goes through [`TwoFactor::sign_in`] (or ends at the login
-//! page): password login, password reset, invitation acceptance, registration, email
-//! verification. A remember-me cookie is issued only after the challenge passed. The guard
+//! page): password login, sign-in through an external provider (`crate::social`, D215),
+//! password reset, invitation acceptance, registration, email verification. A remember-me cookie is issued only after the challenge passed. The guard
 //! signs out a session of an enrolled actor that was not opened by `sign_in` under the current
 //! enrollment (a bare `auth.login`, a session from before `confirm`, a remember-me cookie from
 //! before enrollment), so a forgotten path fails closed.
@@ -131,6 +131,10 @@ const SESSION_CHALLENGE: &str = "_xk_2fa.challenge";
 const SESSION_DEAD_CHALLENGE: &str = "_xk_2fa.expired";
 const SESSION_SETUP: &str = "_xk_2fa.setup";
 const SESSION_VERSION: &str = "_xk_2fa.version";
+const SESSION_GENERATION: &str = "_xk_2fa.generation";
+/// How long an actor's session generation ([`TwoFactor::end_other_sessions`]) is kept: as long
+/// as a remember-me cookie lives.
+const GENERATION_SECONDS: i64 = 400 * 24 * 60 * 60;
 const DEVICE_COOKIE: &str = "__Host-xk_2fa_device";
 pub(crate) const REMEMBER_COOKIE: &str = "xk_2fa_remember";
 /// The session guard's remember-me cookie (laravel-rust's `web` guard).
@@ -764,6 +768,34 @@ pub trait TwoFactorStore<U: Authenticatable>: Send + Sync + 'static {
         async { Ok(()) }
     }
 
+    /// The actor's session generation ([`TwoFactor::end_other_sessions`], D215 item 6): an
+    /// opaque value the guard requires of every session of the actor. Keep it durably (a
+    /// column of the user row): the default keeps it in the cache, where a flush or an
+    /// eviction forgets it, and the guard then signs out every session that held one (fail
+    /// closed) but accepts again a remember-me cookie issued before the first generation.
+    fn session_generation(
+        &self,
+        user: &U,
+    ) -> impl Future<Output = laravel::Result<Option<String>>> + Send {
+        async move { cache::get::<String>(&generation_key(&actor_key(user)?)).await }
+    }
+
+    /// Store the actor's session generation (see [`session_generation`](Self::session_generation)).
+    fn set_session_generation(
+        &self,
+        user: &U,
+        generation: &str,
+    ) -> impl Future<Output = laravel::Result<()>> + Send {
+        async move {
+            cache::put(
+                &generation_key(&actor_key(user)?),
+                generation,
+                GENERATION_SECONDS.seconds(),
+            )
+            .await
+        }
+    }
+
     /// Audit and notify (D76: the application's channel). Default: nothing.
     fn on_event(
         &self,
@@ -1017,15 +1049,92 @@ where
     /// the actor's remember token, so it dies with every remember cookie when the token
     /// rotates (a logout) and with every enrollment change. Without remember-token support
     /// it is bound to the enrollment version only.
-    fn companion(&self, user: &U, version: &str) -> laravel::Result<String> {
-        Ok(keyed_hex(
-            &app_key()?,
-            &[
-                b"xitekit.2fa.remember",
-                version.as_bytes(),
-                user.remember_token().unwrap_or("").as_bytes(),
-            ],
-        ))
+    fn companion(
+        &self,
+        user: &U,
+        version: &str,
+        generation: Option<&str>,
+    ) -> laravel::Result<String> {
+        let token = user.remember_token().unwrap_or("").as_bytes();
+        let key = app_key()?;
+        Ok(match generation {
+            None => keyed_hex(&key, &[b"xitekit.2fa.remember", version.as_bytes(), token]),
+            Some(generation) => keyed_hex(
+                &key,
+                &[
+                    b"xitekit.2fa.remember",
+                    version.as_bytes(),
+                    token,
+                    generation.as_bytes(),
+                ],
+            ),
+        })
+    }
+
+    /// The actor's session generation, once [`end_other_sessions`](Self::end_other_sessions)
+    /// made one: its value and the keyed hash of the session that made it.
+    async fn generation(&self, user: &U) -> laravel::Result<Option<(String, String)>> {
+        Ok(self
+            .store
+            .session_generation(user)
+            .await?
+            .and_then(|stored| {
+                stored
+                    .split_once('.')
+                    .map(|(value, kept)| (value.to_owned(), kept.to_owned()))
+            }))
+    }
+
+    /// Whether a `Location` of a [`sign_in`](Self::sign_in) answer is the challenge page.
+    pub(crate) fn is_challenge_location(&self, location: &str) -> bool {
+        let path = location
+            .split_once("://")
+            .and_then(|(_, rest)| rest.find('/').map(|at| &rest[at..]))
+            .unwrap_or(location);
+        path == self.challenge_page.as_str()
+    }
+
+    /// End every other session of `user` and keep this one (D215 item 6, as `confirm` does
+    /// for two-factor): a new session generation for the actor, which the
+    /// [`guard`](Self::guard) requires of every session and of every remember-me cookie, so
+    /// other sessions and other devices' remember-me cookies are signed out at their next
+    /// request; this session and its remember-me cookie take the new one. Remembered devices
+    /// are revoked too ([`DeviceRevocation::OtherSessionsEnded`]). Apply the returned function
+    /// to the answer of this request.
+    ///
+    /// Needs the [`guard`](Self::guard) on every signed-in route, and a shared cache store.
+    ///
+    /// # Errors
+    ///
+    /// Store, cache and session failures.
+    pub async fn end_other_sessions(
+        &self,
+        request: &Request,
+        user: &U,
+    ) -> laravel::Result<impl FnOnce(Response) -> Response + use<U, S>> {
+        let generation = random_token()?;
+        let session = request.session()?;
+        // The session that ends the others keeps its place even when a parallel request of it
+        // still carries the old generation (D215 item 6).
+        let kept = kept_session(&session.id())?;
+        self.store
+            .set_session_generation(user, &format!("{generation}.{kept}"))
+            .await?;
+        session.put(SESSION_GENERATION, &generation);
+        self.revoke_devices(user, DeviceRevocation::OtherSessionsEnded)
+            .await?;
+        let enrollment = self.store.enrollment(user).await?;
+        let version = self.version(user, enrollment.as_ref())?;
+        let companion = request
+            .cookie(REMEMBER_COOKIE)
+            .map(|_| self.companion(user, &version, Some(&generation)))
+            .transpose()?;
+        Ok(move |response: Response| match companion {
+            Some(companion) => {
+                response.with_cookie(Cookie::new(REMEMBER_COOKIE, companion).forever())
+            }
+            None => response,
+        })
     }
 
     /// Tell the store about `event` after the state changed. A failing hook (an audit or a
@@ -1135,7 +1244,12 @@ where
         .await?;
         auth.login(user).remember(remember).await?;
         let version = self.version(user, enrollment)?;
+        let generation = self.generation(user).await?.map(|(value, _)| value);
         let session = request.session()?;
+        match &generation {
+            Some(generation) => session.put(SESSION_GENERATION, generation),
+            None => session.forget(SESSION_GENERATION),
+        }
         session.forget(SESSION_CHALLENGE);
         session.forget(SESSION_DEAD_CHALLENGE);
         session.forget(SESSION_SETUP);
@@ -1150,7 +1264,7 @@ where
             .user(&user.auth_id())
             .await?
             .ok_or_else(|| laravel::Error::msg("the signed-in user is gone"))?;
-        let companion = self.companion(&fresh, &version)?;
+        let companion = self.companion(&fresh, &version, generation.as_deref())?;
         Ok(response.with_cookie(Cookie::new(REMEMBER_COOKIE, companion).forever()))
     }
 
@@ -1553,7 +1667,7 @@ where
 
     /// Re-authenticate a settings action: the current password, or a code for an actor
     /// without one.
-    async fn reauthenticate(
+    pub(crate) async fn reauthenticate(
         &self,
         request: &Request,
         auth: &Auth<U>,
@@ -1754,7 +1868,7 @@ where
             .await?;
         self.store.forget_devices(user).await?;
         let enrollment = Enrollment::new(secret, u8::try_from(codes.codes.len()).unwrap_or(0));
-        let response = self.rebind(request, user, Some(&enrollment))?;
+        let response = self.rebind(request, user, Some(&enrollment)).await?;
         self.notify(user, TwoFactorEvent::Enabled).await;
         Ok(response(json_answer(&TwoFactorResponse::RecoveryCodes(
             codes.codes,
@@ -1793,24 +1907,25 @@ where
         }
         self.store.disable(user).await?;
         self.store.forget_devices(user).await?;
-        let response = self.rebind(request, user, None)?;
+        let response = self.rebind(request, user, None).await?;
         self.notify(user, TwoFactorEvent::Disabled).await;
         Ok(response(json_answer(&TwoFactorResponse::Disabled)))
     }
 
     /// Bind this session (and its remember-me companion, when the browser has one) to the new
     /// enrollment version; every other session of the actor no longer matches.
-    fn rebind(
+    async fn rebind(
         &self,
         request: &Request,
         user: &U,
         enrollment: Option<&Enrollment>,
-    ) -> laravel::Result<impl FnOnce(Response) -> Response> {
+    ) -> laravel::Result<impl FnOnce(Response) -> Response + use<U, S>> {
         let version = self.version(user, enrollment)?;
+        let generation = self.generation(user).await?.map(|(value, _)| value);
         request.session()?.put(SESSION_VERSION, &version);
         let companion = request
             .cookie(REMEMBER_COOKIE)
-            .map(|_| self.companion(user, &version))
+            .map(|_| self.companion(user, &version, generation.as_deref()))
             .transpose()?;
         Ok(move |response: Response| match companion {
             Some(companion) => {
@@ -1856,15 +1971,46 @@ where
         };
         let enrollment = self.store.enrollment(&user).await?;
         let version = self.version(&user, enrollment.as_ref())?;
+        let stored = self.generation(&user).await?;
+        let generation = stored.as_ref().map(|(value, _)| value.as_str());
         let session = request.session()?;
+        let companion = self.companion(&user, &version, generation)?;
+        let remembered = request
+            .cookie(REMEMBER_COOKIE)
+            .is_some_and(|cookie| constant_time_eq(cookie.as_bytes(), companion.as_bytes()));
+        let held = session.get::<String>(SESSION_GENERATION);
+        let ended = match &stored {
+            // A session that held a generation the store no longer has: fail closed.
+            None => held.is_some(),
+            Some((value, kept)) => {
+                let current = held
+                    .as_ref()
+                    .is_some_and(|held| constant_time_eq(held.as_bytes(), value.as_bytes()));
+                let keeper =
+                    constant_time_eq(kept_session(&session.id())?.as_bytes(), kept.as_bytes());
+                !current && !keeper && !remembered
+            }
+        };
+        if ended {
+            // Another session ended this one (D215 item 6): only this session ends.
+            session.invalidate()?;
+            return Ok(self
+                .signed_out(&request)
+                .without_cookie(REMEMBER_WEB_COOKIE)
+                .without_cookie(REMEMBER_COOKIE));
+        }
+        if let Some((generation, _)) = &stored {
+            let current = held
+                .as_ref()
+                .is_some_and(|held| constant_time_eq(held.as_bytes(), generation.as_bytes()));
+            if !current {
+                session.put(SESSION_GENERATION, generation);
+            }
+        }
         let bound = session
             .get::<String>(SESSION_VERSION)
             .is_some_and(|bound| constant_time_eq(bound.as_bytes(), version.as_bytes()));
         if !bound {
-            let companion = self.companion(&user, &version)?;
-            let remembered = request
-                .cookie(REMEMBER_COOKIE)
-                .is_some_and(|cookie| constant_time_eq(cookie.as_bytes(), companion.as_bytes()));
             if enrollment.is_some() && !remembered {
                 // End only this session: `Auth::logout` would rotate the remember token and
                 // sign the actor out of every device, which a stale session must not be able
@@ -1930,6 +2076,17 @@ where
             )
         })
     }
+}
+
+fn kept_session(id: &str) -> laravel::Result<String> {
+    Ok(keyed_hex(
+        &app_key()?,
+        &[b"xitekit.2fa.kept", id.as_bytes()],
+    ))
+}
+
+fn generation_key(actor: &str) -> String {
+    format!("xk2fa:generation:{actor}")
 }
 
 fn challenge_key(id: &str) -> String {

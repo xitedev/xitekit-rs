@@ -1,0 +1,20 @@
+{
+  "$v": 1,
+  "endpoint": "/_xk/profile/social",
+  "fields": [
+    {
+      "autocomplete": "current-password",
+      "currentPassword": true,
+      "inputType": "password",
+      "name": "current_password",
+      "type": "text"
+    }
+  ],
+  "id": "profile.social",
+  "kind": "form",
+  "mode": "page",
+  "preset": "profile.social",
+  "values": {
+    "current_password": ""
+  }
+}

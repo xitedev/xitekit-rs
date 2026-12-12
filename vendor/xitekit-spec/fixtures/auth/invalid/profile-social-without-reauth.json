@@ -1,0 +1,40 @@
+{
+  "$v": 1,
+  "endpoint": "/_xk/profile/social",
+  "fields": [
+    {
+      "label": "Note",
+      "name": "note",
+      "type": "text"
+    }
+  ],
+  "id": "profile.social",
+  "kind": "form",
+  "mode": "page",
+  "preset": "profile.social",
+  "social": {
+    "providers": [
+      {
+        "account": "s•••@gmail.com",
+        "actions": [
+          "unlink"
+        ],
+        "id": "google",
+        "label": "Google",
+        "linkedAt": "2026-12-11T10:00:00Z",
+        "status": "linked"
+      },
+      {
+        "actions": [
+          "link"
+        ],
+        "id": "telegram",
+        "label": "Telegram",
+        "status": "unlinked"
+      }
+    ]
+  },
+  "values": {
+    "note": ""
+  }
+}

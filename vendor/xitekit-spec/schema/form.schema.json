@@ -38,6 +38,89 @@
       }
     },
     {
+      "description": "D215: `providers` only on an `auth.login` preset form.",
+      "if": {
+        "required": [
+          "providers"
+        ]
+      },
+      "then": {
+        "required": [
+          "preset"
+        ],
+        "properties": {
+          "preset": {
+            "const": "auth.login"
+          }
+        }
+      }
+    },
+    {
+      "description": "D215: `social` only on, and always on, a `profile.social` preset form, whose endpoint is under `/_xk/profile/` and which re-authenticates with a current-password input or a `code` field.",
+      "if": {
+        "required": [
+          "preset"
+        ],
+        "properties": {
+          "preset": {
+            "const": "profile.social"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "social"
+        ],
+        "properties": {
+          "endpoint": {
+            "type": "string",
+            "pattern": "^/_xk/profile/[a-z0-9-]+(/[a-z0-9-]+)*$"
+          },
+          "fields": {
+            "type": "array",
+            "contains": {
+              "type": "object",
+              "anyOf": [
+                {
+                  "required": [
+                    "inputType",
+                    "autocomplete"
+                  ],
+                  "properties": {
+                    "inputType": {
+                      "const": "password"
+                    },
+                    "autocomplete": {
+                      "const": "current-password"
+                    }
+                  },
+                  "type": "object"
+                },
+                {
+                  "required": [
+                    "name"
+                  ],
+                  "properties": {
+                    "name": {
+                      "const": "code"
+                    }
+                  },
+                  "type": "object"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "else": {
+        "not": {
+          "required": [
+            "social"
+          ]
+        }
+      }
+    },
+    {
       "description": "D76: `twoFactor` only on, and always on, a `profile.twofactor` preset form, whose endpoint is under `/_xk/profile/` and which re-authenticates with a current-password input or a `code` field; a current-password input while two-factor is disabled (no code exists yet).",
       "if": {
         "required": [
@@ -155,6 +238,12 @@
     },
     "twoFactor": {
       "$ref": "#/$defs/twoFactorState"
+    },
+    "providers": {
+      "$ref": "#/$defs/authProviders"
+    },
+    "social": {
+      "$ref": "#/$defs/socialState"
     }
   },
   "unevaluatedProperties": false,
@@ -260,7 +349,7 @@
     },
     "preset": {
       "title": "FormPreset",
-      "description": "Server-side preset for auth and profile pages (§8.6). It only names the default fields, titles and buttons the server started from; the server may add or replace fields. The wire stays `kind: \"form\"`. `auth.twofactor` is the sign-in challenge and `profile.twofactor` the two-factor settings of the signed-in actor (D76). `auth.otp` is the one-time-code step of a phone flow: sign-in by code, finishing a phone sign-up (D109).",
+      "description": "Server-side preset for auth and profile pages (§8.6). It only names the default fields, titles and buttons the server started from; the server may add or replace fields. The wire stays `kind: \"form\"`. `auth.twofactor` is the sign-in challenge and `profile.twofactor` the two-factor settings of the signed-in actor (D76). `auth.otp` is the one-time-code step of a phone flow: sign-in by code, finishing a phone sign-up (D109). `profile.social` lists the actor's sign-in providers and links or unlinks them (D215).",
       "enum": [
         "auth.login",
         "auth.register",
@@ -271,12 +360,13 @@
         "auth.twofactor",
         "profile.edit",
         "profile.password",
-        "profile.twofactor"
+        "profile.twofactor",
+        "profile.social"
       ]
     },
     "presetRules": {
       "title": "FormPresetRules",
-      "description": "Rules for a form with a `preset`: a page without a model, posting to `/_xk/auth/*` or `/_xk/profile/*`. A failed submit by an Inertia visit answers 303 See Other back to the form page, and the next visit carries the errors in `props.errors` (D20); a JSON client gets 422 (`validation-error.schema.json`). Success is a redirect (`auth.schema.json#/$defs/response`), except on `profile.twofactor`, whose actions are plain-JSON calls answered by `auth.schema.json#/$defs/twoFactorResponse` (D76). Every `password` or `email` text input declares `autocomplete`. No field is required by any preset except the re-authentication field of `profile.twofactor` (D76): an `auth.login` without the `remember` checkbox conforms (D31). A rate-limited submit answers like a failed one: 303 with the message under `email` on `auth.*` presets (`phone` on a phone form, `code` on a code page, D109) for an Inertia visit, 429 with `Retry-After` and `{message}` for a JSON client (D26, D27). An `auth.*` form identifies the account by `email` or by `phone` (a `type: \"phone\"` field, D109), never both on `auth.login`, `auth.forgot` or a phone sign-up (an email sign-up may carry a contact phone); a phone sign-up has no password input and a number form no `one-time-code` input; a code page (`auth.otp`, or an `auth.reset` with a `one-time-code` input) carries neither identifier and has a `code` text input with `autocomplete: \"one-time-code\"`; one-time codes (every `one-time-code` input on `auth.*` and `profile.*` forms, and `code` on `auth.otp`) are never echoed. A field the server adds that no dictionary row labels (docs/dashboard.md, \"Field labels\") MUST carry `label` (D29).",
+      "description": "Rules for a form with a `preset`: a page without a model, posting to `/_xk/auth/*` or `/_xk/profile/*`. A failed submit by an Inertia visit answers 303 See Other back to the form page, and the next visit carries the errors in `props.errors` (D20); a JSON client gets 422 (`validation-error.schema.json`). Success is a redirect (`auth.schema.json#/$defs/response`), except on `profile.twofactor`, whose actions are plain-JSON calls answered by `auth.schema.json#/$defs/twoFactorResponse` (D76), and on `profile.social`, answered by `auth.schema.json#/$defs/socialResponse` (D215). Every `password` or `email` text input declares `autocomplete`. No field is required by any preset except the re-authentication field of `profile.twofactor` (D76) and `profile.social` (D215): an `auth.login` without the `remember` checkbox conforms (D31). A rate-limited submit answers like a failed one: 303 with the message under `email` on `auth.*` presets (`phone` on a phone form, `code` on a code page, D109) for an Inertia visit, 429 with `Retry-After` and `{message}` for a JSON client (D26, D27). An `auth.*` form identifies the account by `email` or by `phone` (a `type: \"phone\"` field, D109), never both on `auth.login`, `auth.forgot` or a phone sign-up (an email sign-up may carry a contact phone); a phone sign-up has no password input and a number form no `one-time-code` input; a code page (`auth.otp`, or an `auth.reset` with a `one-time-code` input) carries neither identifier and has a `code` text input with `autocomplete: \"one-time-code\"`; one-time codes (every `one-time-code` input on `auth.*` and `profile.*` forms, and `code` on `auth.otp`) are never echoed. A field the server adds that no dictionary row labels (docs/dashboard.md, \"Field labels\") MUST carry `label` (D29).",
       "type": "object",
       "properties": {
         "mode": {
@@ -682,6 +772,164 @@
       "minLength": 1,
       "maxLength": 128,
       "pattern": "^[A-Za-z0-9._~-]+$"
+    },
+    "authProviders": {
+      "title": "AuthProviders",
+      "description": "D215: sign-in through an external identity provider on an `auth.login` page: one button per entry, below the form after a divider (`auth.login.or`), in this order. Ids are unique (`check:schema`). A provider the application has not configured is absent. The renderer draws its built-in brand mark for `google` and `telegram` (inline SVG shipped in the renderer, never a remote image), otherwise `icon` or a generic sign-in mark, and renders `href` as a plain link with a full document load (never an Inertia visit) and `rel=\"nofollow\"`. Sent only to renderers pinned on a release with D215 (the form is closed).",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": {
+        "$ref": "#/$defs/authProvider"
+      }
+    },
+    "authProvider": {
+      "title": "AuthProvider",
+      "description": "D215: one external identity provider of an `auth.login` page.",
+      "type": "object",
+      "required": [
+        "id",
+        "label",
+        "href"
+      ],
+      "properties": {
+        "id": {
+          "description": "The provider id: `google` and `telegram` have a built-in brand mark; `github`, `microsoft` and `apple` are reserved for later marks.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,31}$"
+        },
+        "label": {
+          "description": "The button text and accessible name, plain text (default wording `auth.login.provider`, \"Continue with {provider}\").",
+          "type": "string",
+          "pattern": "\\S",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "href": {
+          "description": "The application's own start endpoint (for example `/auth/google/redirect`), a same-origin `localHref` without a query or fragment and outside `/_xk/`: never the provider's authorization URL. A `GET` whose only effect is storing the sign-in flow record (D215 item 2).",
+          "$ref": "common.schema.json#/$defs/localHref",
+          "type": "string",
+          "pattern": "^(?!/_xk(/|$))[^?#]*$"
+        },
+        "icon": {
+          "description": "A built-in icon for a provider without a brand mark; ignored for `google` and `telegram`.",
+          "$ref": "common.schema.json#/$defs/icon"
+        }
+      },
+      "additionalProperties": false
+    },
+    "socialState": {
+      "title": "SocialState",
+      "description": "D215: the actor's sign-in providers on a `profile.social` form, and the action the server offers now for each (absent, not hidden: an action the policy forbids, such as `unlink` of the last way to sign in or `link` of Telegram without two-factor, is not listed). Each action is a plain-JSON `POST {endpoint}/link|unlink` with `{values, provider}` (the form's re-authentication and the provider id). Answers: `auth.schema.json#/$defs/socialResponse`, always `Cache-Control: no-store`. The identity's subject at the provider, its tokens and its raw claims are never part of this state (closed objects).",
+      "type": "object",
+      "required": [
+        "providers"
+      ],
+      "properties": {
+        "providers": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/socialProvider"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "socialProvider": {
+      "title": "SocialProvider",
+      "description": "D215: one provider on a `profile.social` form. `linked` offers at most `unlink` and may show `account` and `linkedAt`; `unlinked` offers at most `link` and shows neither.",
+      "type": "object",
+      "required": [
+        "id",
+        "label",
+        "status",
+        "actions"
+      ],
+      "properties": {
+        "id": {
+          "description": "The provider id, as in `authProvider.id`.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,31}$"
+        },
+        "label": {
+          "description": "The provider's name, plain text.",
+          "type": "string",
+          "pattern": "\\S",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "status": {
+          "enum": [
+            "linked",
+            "unlinked"
+          ]
+        },
+        "account": {
+          "description": "Display text of the linked identity only, as the server chose it (a masked email, a name or `@username`): never the subject id at the provider, a URL or a token (`check:schema` refuses digits only, `://` and a dotted token).",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "linkedAt": {
+          "description": "When the identity was linked.",
+          "$ref": "common.schema.json#/$defs/instant"
+        },
+        "actions": {
+          "type": "array",
+          "uniqueItems": true,
+          "maxItems": 1,
+          "items": {
+            "enum": [
+              "link",
+              "unlink"
+            ]
+          }
+        }
+      },
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "status": {
+            "const": "unlinked"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "actions": {
+            "type": "array",
+            "items": {
+              "const": "link"
+            }
+          }
+        },
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "account"
+              ]
+            },
+            {
+              "required": [
+                "linkedAt"
+              ]
+            }
+          ]
+        }
+      },
+      "else": {
+        "properties": {
+          "actions": {
+            "type": "array",
+            "items": {
+              "const": "unlink"
+            }
+          }
+        }
+      }
     },
     "twoFactorState": {
       "title": "TwoFactorState",

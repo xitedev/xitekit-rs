@@ -141,6 +141,33 @@
   `Content-Range` (the whole file otherwise), after the access decision; the runner accepts
   `statusIn [200, 206]` with `file.range` (whole file without `Content-Range`, or the part with
   it). Controls `RangeSkipsAccess` and `RangeTellsSize` fail `access/media-access` (XIT-449).
+- Repin xitekit-spec at 190ac35 (D215): sign-in through an external identity provider.
+  Core: `AuthProvider` and `Form::providers` (only on `auth.login`), the preset
+  `profile.social` (`auth::profile_social`, `profile_social_with_code`) with `SocialState`,
+  `SocialProvider`, `SocialAction`, and the answer `SocialResponse`; every rule of the schema is
+  checked when serialized and read (closed objects, unique ids, an `account` that is not digits
+  only, a URL or a token, start hrefs without a query or fragment outside `/_xk/`). Adapter: new
+  module `social` over laravel-rust's `auth::social`: `SocialAuth` (`start`, `callback`,
+  `action` for link and unlink, `providers`, `state`, `settings_form`), the application's
+  `SocialAccounts` (links keyed by `(provider, subject)` only), `SocialProviderConfig::google`
+  (`prompt=select_account`, claim checks `check_claims`: `iss`, `aud`/`azp`, `exp`, `iat`,
+  `sub`), a single-use flow record bound to the session (required under `social::fake()`
+  too), one answer for every refusal, the found actor through `TwoFactor::sign_in`, link
+  intents bound to the login session (by a keyed hash of the session id), throttles per
+  address and failed callbacks per provider and address (every refusal counts), and
+  `SocialAuth::forget_links` (`SocialAccounts::unlink_all`) for resets. `SocialAccounts::active`
+  has no default. New `TwoFactor::end_other_sessions`: a session generation per actor that the
+  guard requires of every session and remember-me cookie (the session that made it keeps its
+  place even for a parallel request with the old cookie; a session holding a generation the
+  store lost is signed out). `TwoFactorStore::session_generation` and `set_session_generation`
+  keep it, by default in the cache: keep it in a column (behaviour to adopt). Link and unlink
+  use it. Behaviour to adopt: route
+  `/auth/{provider}/redirect` and `/callback`, set an absolute `GOOGLE_REDIRECT_URI`, keep the
+  session cookie `SameSite=Lax`, store links with both unique keys, unlink in one locked
+  transaction, call `forget_links` on a password reset and an administrator's two-factor
+  reset. Telegram follows separately (its token endpoint needs HTTP Basic). Not yet: a
+  `social.sign_in` event after a passed challenge (the challenge does not carry the provider)
+  (XIT-404).
 
 ## [1.4.0] - 2026-12-11
 

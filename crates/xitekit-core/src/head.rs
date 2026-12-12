@@ -340,6 +340,7 @@ pub fn title_key(kind: &str, preset: Option<&str>, has_title: bool) -> Option<St
         Some("profile.edit") => Some("auth.profile.title".into()),
         Some("profile.password") => Some("auth.profile.password".into()),
         Some("profile.twofactor") => Some("auth.profile.twofactor".into()),
+        Some("profile.social") => Some("auth.profile.social".into()),
         Some(preset) if preset.starts_with("auth.") => Some(format!("{preset}.title")),
         Some(_) => None,
         None => (kind == "dashboard" && !has_title).then(|| "ui.dashboard.title".into()),

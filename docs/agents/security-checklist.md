@@ -120,5 +120,10 @@ Walk the whole diff from `origin/main` through this list.
     mail for a pending email; a sign-up password never becomes active; a refused reset answers
     alike for an account, a pending sign-up and an unknown email, with one hash check on each
     path (D187).
-28. Denial tests: 403 without permission, 404 out of scope or hidden, 400 without `X-Xitekit`,
+28. External providers (D215): `SocialAuth` for start, callback and the `profile.social`
+    actions; links found only by `(provider, subject)`, both unique keys in the database, a
+    locked unlink that keeps one way to sign in; links removed on a password reset and an
+    administrator's two-factor reset; the session cookie `SameSite=Lax`, an absolute
+    `*_REDIRECT_URI`, the provider's subject, tokens and claims never in props, flashes or logs.
+29. Denial tests: 403 without permission, 404 out of scope or hidden, 400 without `X-Xitekit`,
     and `testing::assert_no_leak` with another actor's markers.

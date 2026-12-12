@@ -13,6 +13,7 @@ mod mail;
 mod pages;
 mod phone;
 mod protocol;
+mod social;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -21,6 +22,8 @@ mod tests_access;
 mod tests_cases;
 #[cfg(test)]
 mod tests_phone;
+#[cfg(test)]
+mod tests_social;
 #[cfg(test)]
 mod tests_two_factor;
 mod two_factor;
@@ -391,6 +394,17 @@ fn web(route: &mut Router, phone_only: bool) {
             route.get(two_factor::SETTINGS_PAGE, two_factor::show_settings);
             route.post("/_xk/profile/two-factor/{action}", two_factor::action);
         });
+    // Sign-in through a provider (D215): the start and callback answer `no-store` and
+    // `no-referrer` themselves; the settings actions are plain JSON like two-factor's.
+    route.get("/auth/{provider}/redirect", social::start);
+    route.get("/auth/{provider}/callback", social::callback);
+    route
+        .middleware(NoStore)
+        .middleware(Authenticate)
+        .group(|route| {
+            route.get(social::SETTINGS_PAGE, social::show_settings);
+            route.post("/_xk/profile/social/{action}", social::action);
+        });
     // Logout is an action, not a form, but it lives under `/_xk/auth/`, where a JSON client
     // never gets a redirect (D22): `PageForm` answers it `{"redirect": "/login"}` and keeps
     // the `303` for Inertia visits.
@@ -517,6 +531,7 @@ fn app_with(options: Option<DemoOptions>) -> laravel::foundation::ApplicationBui
                 Some(limits) => phone_flows.limits(limits),
                 None => phone_flows,
             });
+            app.instance(social::flows());
             app.instance(match options.two_factor_limits {
                 Some(limits) => flows.limits(limits),
                 None => flows,
