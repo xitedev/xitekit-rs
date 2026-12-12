@@ -1,0 +1,45 @@
+{
+  "$v": 1,
+  "actors": [
+    "manager",
+    "readonly",
+    "viewer"
+  ],
+  "clock": "2026-12-04T12:00:00Z",
+  "contract": [
+    "8.3",
+    "8.15"
+  ],
+  "description": "Signed URLs in media cells (D134, D165, D210). With media.signed a table's media column lists each row's own files with a signed URL, only to an actor holding both the column's see and media.see (an actor missing either gets no column), and the rows answer is no-store. The URL serves the file with the D130 headers and Referrer-Policy: no-referrer within min(ttlMinutes, 15) minutes, only in the login session it was issued in, with cookies, and only unaltered; a peer's URL answers the bare 404, and the peer then fetches its own (D151).",
+  "id": "access/signed-media-cells",
+  "kind": "scenario",
+  "leaks": [
+    {
+      "actors": [
+        "readonly",
+        "viewer"
+      ],
+      "reason": "the media column and its files",
+      "values": [
+        "photo.png",
+        "logo.svg",
+        "notes.html",
+        "Photos"
+      ]
+    },
+    {
+      "actors": [
+        "manager",
+        "readonly",
+        "viewer"
+      ],
+      "reason": "another team's file",
+      "values": [
+        "gamma.png"
+      ]
+    }
+  ],
+  "since": "1.3.0",
+  "subject": "table",
+  "title": "Signed media cell URLs serve only the actor, session and lifetime they were issued for"
+}

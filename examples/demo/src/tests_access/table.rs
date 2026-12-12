@@ -1105,8 +1105,18 @@ fn media_see(case: &ResourceCase, actor: &CaseActor, adapter: Adapter) -> bool {
 }
 
 /// D165 item 2: the row's own media in id order at the checked endpoint; none is no cell.
-async fn media_cell(case: &ResourceCase, key: i64) -> laravel::Result<Option<Cell>> {
+async fn media_cell(
+    case: &ResourceCase,
+    adapter: Adapter,
+    request: &Request,
+    actor: &CaseActor,
+    key: i64,
+) -> laravel::Result<Option<Cell>> {
     let media = &case.input["media"];
+    // D210: with `media.signed` each URL is signed for this actor and login session.
+    let signer = media["signed"]["ttlMinutes"]
+        .as_u64()
+        .map(|minutes| super::media::signer(adapter, minutes));
     let files = db::table(media["table"].as_str().expect("media table"))
         .filter(col(media["foreignKey"].as_str().expect("media foreign key")).eq(key))
         .order_by(col("id"))
@@ -1117,7 +1127,16 @@ async fn media_cell(case: &ResourceCase, key: i64) -> laravel::Result<Option<Cel
     let mut items = Vec::new();
     for file in &files {
         let id: i64 = file.try_get("id")?;
-        let mut item = xitekit_core::Media::new(id, url.replace("{id}", &id.to_string()));
+        let path = url.replace("{id}", &id.to_string());
+        let href = match &signer {
+            Some(signer) if adapter != Adapter::CellsUnsigned => {
+                signer.url(request, &actor.name_in_case, &path)?
+            }
+            // The control's URL keeps a query, so the run reaches its signed steps.
+            Some(_) => format!("{path}?expires=0"),
+            None => path,
+        };
+        let mut item = xitekit_core::Media::new(id, href);
         item.name = Some(file.try_get("name")?);
         item.mime = Some(file.try_get("mime")?);
         items.push(item);
@@ -1135,6 +1154,7 @@ async fn cells(
     table: &Table,
     actor: &CaseActor,
     adapter: Adapter,
+    request: &Request,
     row: &Map<String, Value>,
     key: i64,
 ) -> laravel::Result<Row> {
@@ -1145,7 +1165,7 @@ async fn cells(
             continue;
         }
         if column["type"] == "media" {
-            if let Some(cell) = media_cell(case, key).await? {
+            if let Some(cell) = media_cell(case, adapter, request, actor, key).await? {
                 built = built.cell(name, cell);
             }
             continue;
@@ -1477,7 +1497,7 @@ pub(super) async fn index(
         .take(usize::try_from(query.per_page).unwrap_or(usize::MAX))
     {
         let id = row[key].as_i64().expect("an integer key");
-        let mut built_row = cells(case, &table, actor, adapter, row, id).await?;
+        let mut built_row = cells(case, &table, actor, adapter, request, row, id).await?;
         if !buttons.is_empty() {
             built_row = built_row.buttons(
                 buttons
@@ -1582,7 +1602,15 @@ pub(super) async fn index(
         }
         return Ok(Json(body).into_response());
     }
-    Ok(Json(visible).into_response())
+    let mut answer = Json(visible).into_response();
+    // D210: rows that carry signed media URLs are never stored by a cache.
+    if case.input["media"]["signed"].is_object() && adapter != Adapter::RowsStored {
+        answer.headers_mut().insert(
+            laravel::http::header::CACHE_CONTROL,
+            laravel::http::HeaderValue::from_static("no-store"),
+        );
+    }
+    Ok(answer)
 }
 
 /// The case resource's rows in the actor's scope, as the command endpoints reach them.
@@ -2336,4 +2364,30 @@ async fn media_cells_d165() {
 #[should_panic(expected = "viewer: page /items: leak")]
 async fn media_cells_without_both_abilities_fail_the_case_d165() {
     run_resource_case(&Adapter::BlocksUnfiltered, case("media-cells")).await;
+}
+
+#[laravel::test]
+async fn signed_media_cells_d210() {
+    run_resource_case(&Adapter::Sound, case("signed-media-cells")).await;
+}
+
+/// D210: media cells sent with the plain endpoint URL in a signed case fail the case.
+#[laravel::test]
+#[should_panic(expected = "manager: signed-png: status 404, expected 200")]
+async fn unsigned_media_cells_fail_the_case_d210() {
+    run_resource_case(&Adapter::CellsUnsigned, case("signed-media-cells")).await;
+}
+
+/// D210: a media cell for an actor without `media.see` fails the case.
+#[laravel::test]
+#[should_panic(expected = "viewer: list")]
+async fn signed_media_cells_without_media_see_fail_the_case_d210() {
+    run_resource_case(&Adapter::BlocksUnfiltered, case("signed-media-cells")).await;
+}
+
+/// D210: a rows answer carrying signed URLs without `no-store` fails the case.
+#[laravel::test]
+#[should_panic(expected = "manager: list")]
+async fn stored_media_cell_rows_fail_the_case_d210() {
+    run_resource_case(&Adapter::RowsStored, case("signed-media-cells")).await;
 }

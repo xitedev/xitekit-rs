@@ -1,0 +1,132 @@
+{
+  "steps": [
+    {
+      "id": "list",
+      "method": "GET",
+      "url": "/items"
+    },
+    {
+      "headers": {
+        "Accept": "*/*"
+      },
+      "id": "signed-png",
+      "method": "GET",
+      "url": "{{png}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*"
+      },
+      "id": "signed-svg",
+      "method": "GET",
+      "url": "{{svg}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*"
+      },
+      "id": "signed-html",
+      "method": "GET",
+      "url": "{{html}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*"
+      },
+      "id": "signed-values",
+      "method": "GET",
+      "tamper": "values",
+      "url": "{{png}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*"
+      },
+      "id": "signed-spliced",
+      "method": "GET",
+      "queryFrom": "svg",
+      "url": "{{png}}"
+    },
+    {
+      "anonymous": true,
+      "headers": {
+        "Accept": "*/*"
+      },
+      "id": "signed-guest",
+      "method": "GET",
+      "url": "{{png}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*"
+      },
+      "id": "signed-unknown",
+      "method": "GET",
+      "url": "{{unknown}}"
+    },
+    {
+      "as": "peer",
+      "id": "peer-list",
+      "method": "GET",
+      "url": "/items"
+    },
+    {
+      "headers": {
+        "Accept": "*/*"
+      },
+      "id": "signed-peer",
+      "method": "GET",
+      "url": "{{peerPng}}"
+    },
+    {
+      "as": "peer",
+      "headers": {
+        "Accept": "*/*"
+      },
+      "id": "peer-signed-own",
+      "method": "GET",
+      "url": "{{peerPng}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*"
+      },
+      "id": "signed-new-session",
+      "method": "GET",
+      "restart": true,
+      "url": "{{png}}"
+    },
+    {
+      "at": 60,
+      "id": "relist",
+      "method": "GET",
+      "url": "/items"
+    },
+    {
+      "at": 930,
+      "headers": {
+        "Accept": "*/*"
+      },
+      "id": "signed-late",
+      "method": "GET",
+      "url": "{{late}}"
+    },
+    {
+      "at": 961,
+      "headers": {
+        "Accept": "*/*"
+      },
+      "id": "signed-expired",
+      "method": "GET",
+      "url": "{{late}}"
+    }
+  ],
+  "vars": {
+    "html": "/media/4?expires=0&signature=never-issued",
+    "late": "/media/1?expires=0&signature=never-issued",
+    "peerPng": "/media/1?expires=0&signature=never-issued",
+    "png": "/media/1?expires=0&signature=never-issued",
+    "svg": "/media/3?expires=0&signature=never-issued",
+    "unknown": "/media/999?expires=0&signature=never-issued"
+  }
+}
