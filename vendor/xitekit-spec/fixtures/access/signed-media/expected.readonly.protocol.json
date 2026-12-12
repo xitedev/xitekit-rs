@@ -56,6 +56,22 @@
         "Cache-Control": "no-store",
         "Content-Range": null
       },
+      "id": "range-tail-png",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
+      },
+      "id": "range-reversed-png",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
+      },
       "id": "range-truncate",
       "status": 404
     },
@@ -65,6 +81,22 @@
         "Content-Range": null
       },
       "id": "range-past-truncate",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
+      },
+      "id": "range-tail-truncate",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
+      },
+      "id": "range-reversed-truncate",
       "status": 404
     },
     {

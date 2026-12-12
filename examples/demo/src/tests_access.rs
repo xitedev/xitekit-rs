@@ -241,6 +241,8 @@ enum Adapter {
     SignedRangeSkipsChecks,
     /// D217: a range past the end answered `416` with the size before the signature check.
     SignedRangePastEndBeforeVerify,
+    /// D219: a range running past the end served as a part before the signature check.
+    SignedRangeTailBeforeVerify,
     /// D143: the fake storage gives its URL a minute whatever expiry it is asked for.
     RedirectLongLife,
     /// D143: the temporary URL points at the next media id.

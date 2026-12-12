@@ -190,6 +190,10 @@
   reversed `file.range` with `statusIn [200, 416]` and clamps the `206` part of a tail range.
   Controls: `RangeTailUnclamped`, `RangeTail416`, `RangeReversedPart`, `RangeTailBeforeAccess`
   and `RangeReversedBeforeAccess` fail `access/media-access` (XIT-455).
+- Repin xitekit-spec at db030ab (D219): the D218 range shapes on a signed media URL.
+  `signed_media_range_answer` already served them as `media_range_answer`; the demo passes
+  unchanged. Controls: `SignedRangeTailBeforeVerify` (a part before the signature check), and
+  `RangeReversedPart` and `RangeTailUnclamped` fail `access/signed-media` too (XIT-457).
 - Telegram sign-in for D215 (`SocialProviderConfig::telegram`): this crate's own OpenID
   Connect client, since laravel-rust's drivers send the client secret in the body and Telegram's
   token endpoint takes HTTP Basic. Fixed endpoints at `oauth.telegram.org` (no discovery, no

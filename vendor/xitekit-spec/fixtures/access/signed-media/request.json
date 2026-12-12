@@ -59,6 +59,24 @@
     {
       "headers": {
         "Accept": "*/*",
+        "Range": "bytes=60-1000"
+      },
+      "id": "range-tail-png",
+      "method": "GET",
+      "url": "{{png}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=9-0"
+      },
+      "id": "range-reversed-png",
+      "method": "GET",
+      "url": "{{png}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
         "Range": "bytes=0-3"
       },
       "id": "range-truncate",
@@ -72,6 +90,26 @@
         "Range": "bytes=1000-1009"
       },
       "id": "range-past-truncate",
+      "method": "GET",
+      "tamper": "truncate",
+      "url": "{{png}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=60-1000"
+      },
+      "id": "range-tail-truncate",
+      "method": "GET",
+      "tamper": "truncate",
+      "url": "{{png}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=9-0"
+      },
+      "id": "range-reversed-truncate",
       "method": "GET",
       "tamper": "truncate",
       "url": "{{png}}"
