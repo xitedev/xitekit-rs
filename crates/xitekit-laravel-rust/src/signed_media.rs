@@ -370,7 +370,25 @@ fn percent_decoded(text: &str) -> String {
 ///
 /// As [`media_answer`](crate::media_answer).
 pub fn signed_media_answer(bytes: Vec<u8>, mime: &str, name: &str) -> laravel::Result<Response> {
-    let mut response = crate::media_answer(bytes, mime, name)?;
+    signed_media_range_answer(bytes, mime, name, None)
+}
+
+/// The answer of a verified signed URL to a request with `range`, the request's `Range`
+/// header: [`media_range_answer`](crate::media_range_answer) plus `Referrer-Policy:
+/// no-referrer` (D217). Call it only after [`SignedMedia::verified`] accepted the URL, so a
+/// range never reaches the file before the signature, the session and the actor are checked,
+/// and pass `range` only for a `GET` without `If-Range` (the function cannot see the method).
+///
+/// # Errors
+///
+/// As [`media_answer`](crate::media_answer).
+pub fn signed_media_range_answer(
+    bytes: Vec<u8>,
+    mime: &str,
+    name: &str,
+    range: Option<&str>,
+) -> laravel::Result<Response> {
+    let mut response = crate::media_range_answer(bytes, mime, name, range)?;
     response.headers_mut().insert(
         HeaderName::from_static("referrer-policy"),
         HeaderValue::from_static("no-referrer"),
@@ -423,6 +441,22 @@ mod tests {
             Some("is on the app's own host")
         );
         assert_eq!(hostname(b"[::1]:443"), b"[::1]".to_vec());
+    }
+
+    #[test]
+    fn a_signed_range_keeps_the_referrer_policy() {
+        let bytes = b"0123456789".to_vec();
+        let part =
+            signed_media_range_answer(bytes.clone(), "text/plain", "a.txt", Some("bytes=2-4"))
+                .unwrap();
+        assert_eq!(part.status(), 206);
+        assert_eq!(part.headers()["content-range"], "bytes 2-4/10");
+        assert_eq!(part.headers()["referrer-policy"], "no-referrer");
+        let whole =
+            signed_media_range_answer(bytes, "text/plain", "a.txt", Some("bytes=20-29")).unwrap();
+        assert_eq!(whole.status(), 200);
+        assert!(whole.headers().get("content-range").is_none());
+        assert_eq!(whole.headers()["referrer-policy"], "no-referrer");
     }
 
     #[test]

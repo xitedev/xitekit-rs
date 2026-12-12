@@ -68,9 +68,35 @@
     },
     {
       "headers": {
-        "Cache-Control": "no-store"
+        "Access-Control-Allow-Origin": null,
+        "Cache-Control": "no-store",
+        "Content-Range": null,
+        "Referrer-Policy": "no-referrer"
+      },
+      "id": "range-png",
+      "status": 302,
+      "temporaryLocation": {
+        "dispositionParam": "response-content-disposition",
+        "expiresParam": "expires",
+        "maxSeconds": 60,
+        "origin": "https://storage.test",
+        "path": "/item_media/1/photo.png"
+      }
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
       },
       "id": "range-truncate",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
+      },
+      "id": "range-past-truncate",
       "status": 404
     },
     {
@@ -177,6 +203,14 @@
     },
     {
       "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
+      },
+      "id": "range-new-session",
+      "status": 404
+    },
+    {
+      "headers": {
         "Cache-Control": "no-store"
       },
       "id": "head-new-session",
@@ -219,6 +253,14 @@
         "Cache-Control": "no-store"
       },
       "id": "signed-expired",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
+      },
+      "id": "range-expired",
       "status": 404
     },
     {
@@ -317,9 +359,25 @@
     },
     {
       "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
+      },
+      "id": "range-moved",
+      "status": 404
+    },
+    {
+      "headers": {
         "Cache-Control": "no-store"
       },
       "id": "signed-stripped",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
+      },
+      "id": "range-stripped",
       "status": 404
     },
     {

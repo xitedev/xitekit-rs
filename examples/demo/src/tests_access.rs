@@ -233,6 +233,14 @@ enum Adapter {
     SignedReferrer,
     /// A refused signed media URL answers the application's error page.
     SignedJsonRefusal,
+    /// D217: a range on a signed URL served without `Referrer-Policy: no-referrer`.
+    SignedRangeNoReferrer,
+    /// D217: a range on a redirect-mode signed URL served by the application, not redirected.
+    SignedRangeServedLocally,
+    /// D217: a range on a signed URL served without verifying the URL.
+    SignedRangeSkipsChecks,
+    /// D217: a range past the end answered `416` with the size before the signature check.
+    SignedRangePastEndBeforeVerify,
     /// D143: the fake storage gives its URL a minute whatever expiry it is asked for.
     RedirectLongLife,
     /// D143: the temporary URL points at the next media id.

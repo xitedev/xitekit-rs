@@ -168,7 +168,7 @@ pub use security::{
 pub use session_first::SessionBeforeCsrf;
 pub use signed_media::{
     MAX_MEDIA_REDIRECT_SECONDS, MAX_SIGNED_MEDIA_MINUTES, MediaRedirect, SignedMedia,
-    TemporaryOverrides, VerifiedMedia, signed_media_answer,
+    TemporaryOverrides, VerifiedMedia, signed_media_answer, signed_media_range_answer,
 };
 #[cfg(feature = "model-options")]
 pub use unique::ScopedUnique;

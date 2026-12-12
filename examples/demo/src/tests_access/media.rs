@@ -51,9 +51,30 @@ pub(super) async fn show(
     let actor = &*access;
     // D134: a signed URL verifies first, then the scope and ability re-check as below.
     let signed = spec["signed"]["ttlMinutes"].as_u64();
+    // Control (D217): a range layer that answers a range past the end before the signature.
+    if adapter == Adapter::SignedRangePastEndBeforeVerify
+        && signed.is_some()
+        && let Ok(id) = segment.parse::<i64>()
+        && let Some(row) = db::table(spec["table"].as_str().expect("media table"))
+            .filter(col("id").eq(id))
+            .limit(1)
+            .into_query()
+            .select()
+            .await?
+            .first()
+    {
+        let kind: String = row.try_get("kind")?;
+        let size = synthetic_file(&kind, None).len();
+        if past_end(request.header("range"), size) {
+            return Ok(unsatisfiable(Adapter::RangePastEnd416, size));
+        }
+    }
+    // Control (D217): a range layer that serves a signed URL without verifying it.
+    let unchecked = adapter == Adapter::SignedUnchecked
+        || (adapter == Adapter::SignedRangeSkipsChecks && request.header("range").is_some());
     let mut verified = None;
     if let Some(minutes) = signed
-        && adapter != Adapter::SignedUnchecked
+        && !unchecked
     {
         verified = signer(adapter, minutes).verified(request, &actor.name_in_case);
         if verified.is_none() {
@@ -136,7 +157,11 @@ pub(super) async fn show(
         row.try_get("kind")?,
     );
     // D143, D164: a `GET` or `HEAD` goes to the storage's temporary URL of this very file.
-    if let (Some(redirect), Some(verified)) = (redirect, &verified) {
+    // Control (D217): a range layer that serves a redirect-mode signed URL from the application.
+    let local_range = adapter == Adapter::SignedRangeServedLocally && range.is_some();
+    if let (Some(redirect), Some(verified)) = (redirect, &verified)
+        && !local_range
+    {
         let seconds = redirect["maxSeconds"]
             .as_u64()
             .expect("redirect `maxSeconds`");
@@ -180,7 +205,21 @@ pub(super) async fn show(
     let bytes = synthetic_file(&kind, None);
     let size = bytes.len();
     let mut answer = if signed.is_some() && adapter != Adapter::SignedReferrer {
-        xitekit_laravel_rust::signed_media_answer(bytes, &mime, &name)?
+        // D217: a range on a verified signed URL, with the signed answer's headers.
+        match adapter {
+            Adapter::SignedRangeNoReferrer => {
+                xitekit_laravel_rust::media_range_answer(bytes, &mime, &name, range)?
+            }
+            Adapter::RangeWrongTotal => {
+                let mut answer = range_answer(adapter, bytes, &mime, &name, range, size)?;
+                answer.headers_mut().insert(
+                    laravel::http::header::REFERRER_POLICY,
+                    laravel::http::header::HeaderValue::from_static("no-referrer"),
+                );
+                answer
+            }
+            _ => xitekit_laravel_rust::signed_media_range_answer(bytes, &mime, &name, range)?,
+        }
     } else {
         range_answer(adapter, bytes, &mime, &name, range, size)?
     };
@@ -697,4 +736,42 @@ async fn a_416_granting_cors_fails_the_case() {
 #[should_panic(expected = "range-past-png: status 206, expected one of")]
 async fn a_range_past_the_end_answered_as_a_part_fails_the_case() {
     run_resource_case(&Adapter::RangePastEndPart, case("media-access")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: range-png: header Referrer-Policy")]
+async fn a_signed_range_without_referrer_policy_fails_the_case() {
+    run_resource_case(&Adapter::SignedRangeNoReferrer, case("signed-media")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: range-png: Content-Range Some(\"bytes 0-9/71\")")]
+async fn a_signed_range_with_the_wrong_total_fails_the_case() {
+    run_resource_case(&Adapter::RangeWrongTotal, case("signed-media")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: range-png: status 206")]
+async fn a_redirect_mode_range_served_by_the_application_fails_the_case() {
+    run_resource_case(
+        &Adapter::SignedRangeServedLocally,
+        case("signed-media-redirect"),
+    )
+    .await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: range-expired: status 206")]
+async fn a_signed_range_that_skips_the_checks_fails_the_case() {
+    run_resource_case(&Adapter::SignedRangeSkipsChecks, case("signed-media")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: range-past-truncate: status 416")]
+async fn a_signed_range_past_the_end_before_the_signature_fails_the_case() {
+    run_resource_case(
+        &Adapter::SignedRangePastEndBeforeVerify,
+        case("signed-media"),
+    )
+    .await;
 }

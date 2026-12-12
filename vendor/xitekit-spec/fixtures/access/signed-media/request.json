@@ -32,9 +32,46 @@
     {
       "headers": {
         "Accept": "*/*",
+        "Range": "bytes=0-9"
+      },
+      "id": "range-png",
+      "method": "GET",
+      "url": "{{png}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=0-9"
+      },
+      "id": "range-svg",
+      "method": "GET",
+      "url": "{{svg}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=1000-1009"
+      },
+      "id": "range-past-png",
+      "method": "GET",
+      "url": "{{png}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
         "Range": "bytes=0-3"
       },
       "id": "range-truncate",
+      "method": "GET",
+      "tamper": "truncate",
+      "url": "{{png}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=1000-1009"
+      },
+      "id": "range-past-truncate",
       "method": "GET",
       "tamper": "truncate",
       "url": "{{png}}"
@@ -144,6 +181,15 @@
     },
     {
       "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=0-9"
+      },
+      "id": "range-new-session",
+      "method": "GET",
+      "url": "{{png}}"
+    },
+    {
+      "headers": {
         "Accept": "*/*"
       },
       "id": "head-new-session",
@@ -171,6 +217,15 @@
         "Accept": "*/*"
       },
       "id": "signed-expired",
+      "method": "GET",
+      "url": "{{late}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=0-9"
+      },
+      "id": "range-expired",
       "method": "GET",
       "url": "{{late}}"
     },
@@ -241,11 +296,31 @@
       "url": "{{kept}}"
     },
     {
+      "becomes": "moved",
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=0-9"
+      },
+      "id": "range-moved",
+      "method": "GET",
+      "url": "{{kept}}"
+    },
+    {
       "becomes": "stripped",
       "headers": {
         "Accept": "*/*"
       },
       "id": "signed-stripped",
+      "method": "GET",
+      "url": "{{kept}}"
+    },
+    {
+      "becomes": "stripped",
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=0-9"
+      },
+      "id": "range-stripped",
       "method": "GET",
       "url": "{{kept}}"
     },
