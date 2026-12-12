@@ -172,6 +172,80 @@
       "url": "/media/2"
     },
     {
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=-10"
+      },
+      "id": "range-suffix-png",
+      "method": "GET",
+      "url": "/media/1"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=-10"
+      },
+      "id": "range-suffix-other-team",
+      "method": "GET",
+      "url": "/media/2"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=60-"
+      },
+      "id": "range-open-png",
+      "method": "GET",
+      "url": "/media/1"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=60-"
+      },
+      "id": "range-open-other-team",
+      "method": "GET",
+      "url": "/media/2"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=0-1,5-6"
+      },
+      "id": "range-multi-png",
+      "method": "GET",
+      "url": "/media/1"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=0-1,5-6"
+      },
+      "id": "range-multi-other-team",
+      "method": "GET",
+      "url": "/media/2"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
+        "If-Range": "\"xk-synthetic\"",
+        "Range": "bytes=0-9"
+      },
+      "id": "range-if-range-png",
+      "method": "GET",
+      "url": "/media/1"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
+        "If-Range": "\"xk-synthetic\"",
+        "Range": "bytes=0-9"
+      },
+      "id": "range-if-range-other-team",
+      "method": "GET",
+      "url": "/media/2"
+    },
+    {
       "anonymous": true,
       "headers": {
         "Accept": "*/*"

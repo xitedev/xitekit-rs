@@ -130,8 +130,26 @@ pub(super) async fn show(
     .await?;
     // D214: a range only on a GET without If-Range (no validator is sent).
     let range = request.header("range").filter(|_| {
-        request.method() == laravel::http::Method::GET && request.header("if-range").is_none()
+        request.method() == laravel::http::Method::GET
+            && (request.header("if-range").is_none() || adapter == Adapter::RangeIfRangeHonoured)
     });
+    // Control (D220): a range layer that serves a suffix or open-ended range before the access decision.
+    if adapter == Adapter::RangeShapedBeforeAccess
+        && let (Some(row), Some(asked)) = (row, range)
+        && (asked.starts_with("bytes=-") || asked.ends_with('-'))
+    {
+        let (name, mime, kind): (String, String, String) = (
+            row.try_get("name")?,
+            row.try_get("mime")?,
+            row.try_get("kind")?,
+        );
+        return xitekit_laravel_rust::media_range_answer(
+            synthetic_file(&kind, None),
+            &mime,
+            &name,
+            range,
+        );
+    }
     // Controls (D214): a range layer that serves before the access decision, or a refusal
     // that tells the stored file's size.
     let skips = adapter == Adapter::RangeSkipsAccess && range.is_some();
@@ -257,6 +275,12 @@ pub(super) async fn show(
             .headers_mut()
             .remove(laravel::http::header::CONTENT_DISPOSITION);
     }
+    if adapter == Adapter::MediaEtag {
+        answer.headers_mut().insert(
+            laravel::http::header::ETAG,
+            laravel::http::header::HeaderValue::from_static("\"xk-synthetic\""),
+        );
+    }
     Ok(answer)
 }
 
@@ -304,6 +328,18 @@ fn range_answer(
         }
         (Adapter::RangeTail416, Some((start, end))) if start < size && end >= size => {
             return Ok(unsatisfiable(Adapter::RangePastEnd416, size));
+        }
+        (Adapter::RangeMultiFirstPart, _) if range.is_some_and(|range| range.contains(',')) => {
+            let first = range.and_then(|range| range.split(',').next());
+            return xitekit_laravel_rust::media_range_answer(bytes, mime, name, first);
+        }
+        (Adapter::RangeSuffixAsHead, _)
+            if let Some(n) = range
+                .and_then(|range| range.strip_prefix("bytes=-"))
+                .and_then(|n| n.parse::<usize>().ok()) =>
+        {
+            let head = format!("bytes=0-{}", n.saturating_sub(1));
+            return xitekit_laravel_rust::media_range_answer(bytes, mime, name, Some(&head));
         }
         (Adapter::RangeReversedPart, Some((start, end))) if start > end => {
             return xitekit_laravel_rust::media_range_answer(bytes, mime, name, Some("bytes=0-9"));
@@ -883,4 +919,40 @@ async fn a_reversed_range_answered_as_a_part_fails_the_case() {
 #[should_panic(expected = "manager: range-tail-other-team: status 206")]
 async fn a_tail_range_served_before_the_access_check_fails_the_case() {
     run_resource_case(&Adapter::RangeTailBeforeAccess, case("media-access")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "range-if-range-png: status 206")]
+async fn an_if_range_answered_as_a_part_fails_the_case() {
+    run_resource_case(&Adapter::RangeIfRangeHonoured, case("media-access")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "range-multi-png: status 206")]
+async fn a_multi_range_answered_with_its_first_part_fails_the_case() {
+    run_resource_case(&Adapter::RangeMultiFirstPart, case("media-access")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "range-suffix-png: Content-Range Some(\"bytes 0-9/70\")")]
+async fn a_suffix_range_answered_with_the_first_bytes_fails_the_case() {
+    run_resource_case(&Adapter::RangeSuffixAsHead, case("media-access")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: range-suffix-other-team: status 206")]
+async fn a_suffix_range_served_before_the_access_check_fails_the_case() {
+    run_resource_case(&Adapter::RangeShapedBeforeAccess, case("media-access")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: range-open-other-team: status 206")]
+async fn an_open_ended_range_served_before_the_access_check_fails_the_case() {
+    run_resource_case(&Adapter::RangeShapedBeforeAccess, case("media-access")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "range-if-range-png: header ETag")]
+async fn a_media_answer_with_an_etag_fails_the_case() {
+    run_resource_case(&Adapter::MediaEtag, case("media-access")).await;
 }

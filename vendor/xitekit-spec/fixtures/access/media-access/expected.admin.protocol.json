@@ -332,6 +332,162 @@
       ]
     },
     {
+      "file": {
+        "kind": "png",
+        "range": {
+          "end": 69,
+          "start": 60
+        }
+      },
+      "headers": {
+        "Access-Control-Allow-Origin": null,
+        "Cache-Control": "no-store",
+        "Content-Security-Policy": "sandbox; default-src 'none'",
+        "Content-Type": "image/png",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "id": "range-suffix-png",
+      "statusIn": [
+        200,
+        206
+      ]
+    },
+    {
+      "file": {
+        "kind": "png",
+        "range": {
+          "end": 69,
+          "start": 60
+        }
+      },
+      "headers": {
+        "Access-Control-Allow-Origin": null,
+        "Cache-Control": "no-store",
+        "Content-Security-Policy": "sandbox; default-src 'none'",
+        "Content-Type": "image/png",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "id": "range-suffix-other-team",
+      "statusIn": [
+        200,
+        206
+      ]
+    },
+    {
+      "file": {
+        "kind": "png",
+        "range": {
+          "end": 69,
+          "start": 60
+        }
+      },
+      "headers": {
+        "Access-Control-Allow-Origin": null,
+        "Cache-Control": "no-store",
+        "Content-Security-Policy": "sandbox; default-src 'none'",
+        "Content-Type": "image/png",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "id": "range-open-png",
+      "statusIn": [
+        200,
+        206
+      ]
+    },
+    {
+      "file": {
+        "kind": "png",
+        "range": {
+          "end": 69,
+          "start": 60
+        }
+      },
+      "headers": {
+        "Access-Control-Allow-Origin": null,
+        "Cache-Control": "no-store",
+        "Content-Security-Policy": "sandbox; default-src 'none'",
+        "Content-Type": "image/png",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "id": "range-open-other-team",
+      "statusIn": [
+        200,
+        206
+      ]
+    },
+    {
+      "file": {
+        "kind": "png"
+      },
+      "headers": {
+        "Access-Control-Allow-Origin": null,
+        "Cache-Control": "no-store",
+        "Content-Range": null,
+        "Content-Security-Policy": "sandbox; default-src 'none'",
+        "Content-Type": "image/png",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "id": "range-multi-png",
+      "status": 200
+    },
+    {
+      "file": {
+        "kind": "png"
+      },
+      "headers": {
+        "Access-Control-Allow-Origin": null,
+        "Cache-Control": "no-store",
+        "Content-Range": null,
+        "Content-Security-Policy": "sandbox; default-src 'none'",
+        "Content-Type": "image/png",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "id": "range-multi-other-team",
+      "status": 200
+    },
+    {
+      "file": {
+        "kind": "png"
+      },
+      "headers": {
+        "Access-Control-Allow-Origin": null,
+        "Cache-Control": "no-store",
+        "Content-Range": null,
+        "Content-Security-Policy": "sandbox; default-src 'none'",
+        "Content-Type": "image/png",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "ETag": null,
+        "Last-Modified": null,
+        "X-Content-Type-Options": "nosniff"
+      },
+      "id": "range-if-range-png",
+      "status": 200
+    },
+    {
+      "file": {
+        "kind": "png"
+      },
+      "headers": {
+        "Access-Control-Allow-Origin": null,
+        "Cache-Control": "no-store",
+        "Content-Range": null,
+        "Content-Security-Policy": "sandbox; default-src 'none'",
+        "Content-Type": "image/png",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "ETag": null,
+        "Last-Modified": null,
+        "X-Content-Type-Options": "nosniff"
+      },
+      "id": "range-if-range-other-team",
+      "status": 200
+    },
+    {
       "headers": {
         "Cache-Control": "no-store"
       },
