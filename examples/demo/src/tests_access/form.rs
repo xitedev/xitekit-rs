@@ -687,9 +687,14 @@ pub(super) async fn child_call(
     let access = actor(adapter, &request, case).await?;
     let actor = &*access;
     let declared = |key: &str| child[key].as_str() == Some(name);
-    // D223: resolve and validate read a sent `key` through the child scope, and only with an
-    // edit handle; a create handle with a key is refused like a keyed load (D73 item 7).
-    if matches!(call, "resolve" | "validate") && adapter != Adapter::ChildCallKeyIgnored {
+    // D223, D224: resolve, validate and generate read a sent `key` through the child scope, and
+    // only with an edit handle; a create handle with a key is refused like a keyed load (D73
+    // item 7).
+    let key_ignored = match call {
+        "generate" => adapter == Adapter::ChildGenerateKeyIgnored,
+        _ => adapter == Adapter::ChildCallKeyIgnored,
+    };
+    if matches!(call, "resolve" | "validate" | "generate") && !key_ignored {
         let body: Value = request.json()?;
         let body = body
             .as_object()
@@ -1856,4 +1861,10 @@ async fn a_child_edit_outside_its_scope_fails_d205() {
 #[should_panic(expected = "manager: child-resolve-edit-outside: status 200, expected 404")]
 async fn a_child_call_that_ignores_its_key_fails_d223() {
     run_resource_case(&Adapter::ChildCallKeyIgnored, case("child-handle")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: child-generate-edit-outside: status 200, expected 404")]
+async fn a_child_generate_that_ignores_its_key_fails_d224() {
+    run_resource_case(&Adapter::ChildGenerateKeyIgnored, case("child-handle")).await;
 }

@@ -219,6 +219,10 @@
   New `ParentContext::allows_key` (only an `edit` handle carries a child key); the
   `resolve_parent_call` docs and `docs/security.md` say what applications serving child forms
   do in their resolve and validate handlers. Control: `ChildCallKeyIgnored` (XIT-465).
+- Repin xitekit-spec at bb85b00 (D224): a child's generate reads a `key` in its body through the
+  child scope too. The grown `access/child-handle` case caught the demo serving a keyed generate
+  for any row; `child_call` now checks the key on generate as on resolve and validate.
+  Control: `ChildGenerateKeyIgnored` (XIT-467).
 - Telegram sign-in for D215 (`SocialProviderConfig::telegram`): this crate's own OpenID
   Connect client, since laravel-rust's drivers send the client secret in the body and Telegram's
   token endpoint takes HTTP Basic. Fixed endpoints at `oauth.telegram.org` (no discovery, no
