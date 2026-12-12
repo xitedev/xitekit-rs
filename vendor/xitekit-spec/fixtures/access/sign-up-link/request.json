@@ -1,6 +1,34 @@
 {
   "steps": [
     {
+      "body": {
+        "values": {
+          "email": "alice@example.net",
+          "name": "Alice First",
+          "password": "Join-Pass-7154",
+          "password_confirmation": "Join-Pass-7154"
+        }
+      },
+      "csrf": "absent",
+      "id": "register-no-csrf",
+      "method": "POST",
+      "url": "/_xk/auth/register"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "alice@example.net",
+          "name": "Alice First",
+          "password": "Join-Pass-7154",
+          "password_confirmation": "Join-Pass-7154"
+        }
+      },
+      "csrf": "wrong",
+      "id": "register-wrong-csrf",
+      "method": "POST",
+      "url": "/_xk/auth/register"
+    },
+    {
       "at": 0,
       "body": {
         "values": {
@@ -467,6 +495,34 @@
       "id": "finish-reset-unknown",
       "method": "POST",
       "sameAs": "finish-reset-other",
+      "url": "/_xk/auth/reset-password"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Fresh-Pass-6390",
+          "password_confirmation": "Fresh-Pass-6390",
+          "token": "{{tokenR}}"
+        }
+      },
+      "csrf": "absent",
+      "id": "reset-no-csrf",
+      "method": "POST",
+      "url": "/_xk/auth/reset-password"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Fresh-Pass-6390",
+          "password_confirmation": "Fresh-Pass-6390",
+          "token": "{{tokenR}}"
+        }
+      },
+      "csrf": "wrong",
+      "id": "reset-wrong-csrf",
+      "method": "POST",
       "url": "/_xk/auth/reset-password"
     },
     {

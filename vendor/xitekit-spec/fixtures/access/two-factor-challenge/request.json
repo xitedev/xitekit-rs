@@ -89,6 +89,30 @@
       "url": "/_xk/auth/two-factor"
     },
     {
+      "body": {
+        "values": {
+          "code": "580716",
+          "recovery_code": ""
+        }
+      },
+      "csrf": "absent",
+      "id": "code-no-csrf",
+      "method": "POST",
+      "url": "/_xk/auth/two-factor"
+    },
+    {
+      "body": {
+        "values": {
+          "code": "580716",
+          "recovery_code": ""
+        }
+      },
+      "csrf": "wrong",
+      "id": "code-wrong-csrf",
+      "method": "POST",
+      "url": "/_xk/auth/two-factor"
+    },
+    {
       "at": 0,
       "body": {
         "values": {

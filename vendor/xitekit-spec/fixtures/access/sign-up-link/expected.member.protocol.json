@@ -47,6 +47,14 @@
   },
   "steps": [
     {
+      "id": "register-no-csrf",
+      "status": 419
+    },
+    {
+      "id": "register-wrong-csrf",
+      "status": 419
+    },
+    {
       "body": {
         "message": "Check your email to finish creating your account.",
         "redirect": "/login"
@@ -486,6 +494,14 @@
       "id": "finish-reset-unknown",
       "schema": "validation-error.schema.json",
       "status": 422
+    },
+    {
+      "id": "reset-no-csrf",
+      "status": 419
+    },
+    {
+      "id": "reset-wrong-csrf",
+      "status": 419
     },
     {
       "body": {
