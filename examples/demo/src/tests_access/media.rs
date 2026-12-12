@@ -93,11 +93,31 @@ pub(super) async fn show(
     .filter(col(case.resource.key.as_str()).eq(owner))
     .count()
     .await?;
-    let Some(row) = row.filter(|_| see && reached > 0) else {
+    // D214: a range only on a GET without If-Range (no validator is sent).
+    let range = request.header("range").filter(|_| {
+        request.method() == laravel::http::Method::GET && request.header("if-range").is_none()
+    });
+    // Controls (D214): a range layer that serves before the access decision, or a refusal
+    // that tells the stored file's size.
+    let skips = adapter == Adapter::RangeSkipsAccess && range.is_some();
+    let Some(row) = row.filter(|_| skips || (see && reached > 0)) else {
         if adapter == Adapter::MediaJsonRefusal && row.is_none() {
             return Err(xitekit_laravel_rust::not_found());
         }
-        return Ok(refused());
+        let mut answer = refused();
+        if adapter == Adapter::RangeTellsSize
+            && range.is_some()
+            && let Some(row) = row
+        {
+            let kind: String = row.try_get("kind")?;
+            let size = synthetic_file(&kind, None).len();
+            answer.headers_mut().insert(
+                laravel::http::header::CONTENT_RANGE,
+                laravel::http::header::HeaderValue::from_str(&format!("bytes */{size}"))
+                    .expect("a Content-Range"),
+            );
+        }
+        return Ok(answer);
     };
     let (name, mime, kind): (String, String, String) = (
         row.try_get("name")?,
@@ -147,15 +167,65 @@ pub(super) async fn show(
     // The case's stored bytes; an application reads its disk here, and a file missing there
     // is `Ok(media_not_found())` too, never a `500`.
     let bytes = synthetic_file(&kind, None);
+    let size = bytes.len();
     let mut answer = if signed.is_some() && adapter != Adapter::SignedReferrer {
         xitekit_laravel_rust::signed_media_answer(bytes, &mime, &name)?
     } else {
-        xitekit_laravel_rust::media_answer(bytes, &mime, &name)?
+        range_answer(adapter, bytes, &mime, &name, range, size)?
     };
     if adapter == Adapter::MediaInline {
         answer
             .headers_mut()
             .remove(laravel::http::header::CONTENT_DISPOSITION);
+    }
+    Ok(answer)
+}
+
+/// The served answer to a `Range` (D214), with the runner's controls: `RangeIgnored` (the whole
+/// file, which conforms), `RangeWrongTotal`, `RangeWrongPart` and `RangeWholeWithContentRange`.
+fn range_answer(
+    adapter: Adapter,
+    bytes: Vec<u8>,
+    mime: &str,
+    name: &str,
+    range: Option<&str>,
+    size: usize,
+) -> laravel::Result<Response> {
+    let asked = range
+        .and_then(|range| range.strip_prefix("bytes="))
+        .and_then(|range| range.split_once('-'))
+        .and_then(|(start, end)| Some((start.parse::<usize>().ok()?, end.parse::<usize>().ok()?)));
+    let content_range = |text: String| {
+        laravel::http::header::HeaderValue::from_str(&text).expect("a Content-Range")
+    };
+    let mut answer = match (adapter, asked) {
+        (Adapter::RangeIgnored | Adapter::RangeWholeWithContentRange, _) => {
+            xitekit_laravel_rust::media_answer(bytes, mime, name)?
+        }
+        (Adapter::RangeWrongPart, Some((start, end))) if end + 1 < size => {
+            let shifted = format!("bytes={}-{}", start + 1, end + 1);
+            let mut answer =
+                xitekit_laravel_rust::media_range_answer(bytes, mime, name, Some(&shifted))?;
+            answer.headers_mut().insert(
+                laravel::http::header::CONTENT_RANGE,
+                content_range(format!("bytes {start}-{end}/{size}")),
+            );
+            return Ok(answer);
+        }
+        _ => xitekit_laravel_rust::media_range_answer(bytes, mime, name, range)?,
+    };
+    if let Some((start, end)) = asked {
+        let total = if adapter == Adapter::RangeWrongTotal {
+            size + 1
+        } else {
+            size
+        };
+        if adapter == Adapter::RangeWrongTotal || adapter == Adapter::RangeWholeWithContentRange {
+            answer.headers_mut().insert(
+                laravel::http::header::CONTENT_RANGE,
+                content_range(format!("bytes {start}-{end}/{total}")),
+            );
+        }
     }
     Ok(answer)
 }
@@ -270,6 +340,41 @@ async fn an_unknown_media_answered_unlike_a_refused_one_fails_the_case() {
     run_resource_case(&Adapter::MediaJsonRefusal, case("media-access")).await;
 }
 
+#[laravel::test]
+#[should_panic(expected = "manager: range-other-team: status")]
+async fn a_range_served_before_the_access_check_fails_the_case() {
+    run_resource_case(&Adapter::RangeSkipsAccess, case("media-access")).await;
+}
+
+#[laravel::test]
+async fn a_range_answered_with_the_whole_file_passes() {
+    run_resource_case(&Adapter::RangeIgnored, case("media-access")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "range-png: Content-Range Some(\"bytes 0-7/71\")")]
+async fn a_range_with_the_wrong_total_fails_the_case() {
+    run_resource_case(&Adapter::RangeWrongTotal, case("media-access")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "range-png: a 206 to a range is not the asked part")]
+async fn a_range_with_the_wrong_part_fails_the_case() {
+    run_resource_case(&Adapter::RangeWrongPart, case("media-access")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "range-png: Content-Range Some(\"bytes 0-7/70\") on a 200")]
+async fn a_whole_file_with_content_range_fails_the_case() {
+    run_resource_case(&Adapter::RangeWholeWithContentRange, case("media-access")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: range-other-team: header Content-Range")]
+async fn a_refused_range_telling_the_size_fails_the_case() {
+    run_resource_case(&Adapter::RangeTellsSize, case("media-access")).await;
+}
+
 /// `HEAD` runs the same checks and sends the same headers without the body; an id outside the
 /// scope is the same `404`.
 #[laravel::test]
@@ -298,6 +403,19 @@ async fn head_requests_follow_the_same_checks() {
     assert!(served.text().is_empty());
     head("/media/2").await.assert_status(404);
     head("/media/01").await.assert_status(404);
+    // D214: a Range on HEAD, or with If-Range, is the whole file's answer.
+    let ranged = head("/media/3").header("Range", "bytes=0-3").await;
+    ranged.assert_ok();
+    assert_eq!(ranged.header("content-range"), None);
+    let conditional = app
+        .get("/media/3")
+        .header("Accept", "*/*")
+        .header("Range", "bytes=0-3")
+        .header("If-Range", "\"x\"")
+        .with_cookies_from(&session)
+        .await;
+    conditional.assert_ok();
+    assert_eq!(conditional.header("content-range"), None);
 }
 
 #[laravel::test]

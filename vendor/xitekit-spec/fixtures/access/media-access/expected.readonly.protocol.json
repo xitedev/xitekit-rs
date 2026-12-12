@@ -65,9 +65,34 @@
     },
     {
       "headers": {
-        "Cache-Control": "no-store"
+        "Cache-Control": "no-store",
+        "Content-Range": null
       },
       "id": "range-unknown",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
+      },
+      "id": "range-png",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
+      },
+      "id": "range-svg",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
+      },
+      "id": "range-other-team",
       "status": 404
     },
     {
@@ -79,7 +104,8 @@
     },
     {
       "headers": {
-        "Cache-Control": "no-store"
+        "Cache-Control": "no-store",
+        "Content-Range": null
       },
       "id": "range-anonymous",
       "status": 404

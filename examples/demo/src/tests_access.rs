@@ -304,6 +304,18 @@ enum Adapter {
 
     /// Media are served without checking the ability.
     MediaNoSee,
+    /// D214: a `Range` served before the access decision.
+    RangeSkipsAccess,
+    /// D214: a refused `Range` with `Content-Range: bytes */<size>`.
+    RangeTellsSize,
+    /// D214: every `Range` answered with the whole file (conforms).
+    RangeIgnored,
+    /// D214: a served range whose `Content-Range` total is one byte too many.
+    RangeWrongTotal,
+    /// D214: a served range one byte later than asked, under the asked `Content-Range`.
+    RangeWrongPart,
+    /// D214: the whole file with a `Content-Range`.
+    RangeWholeWithContentRange,
     /// Widgets ignore the columns their figures read (D167).
     WidgetsIgnoreColumns,
     /// Detail blocks and media cells ignore `see`, masks and `media.see` (D165).

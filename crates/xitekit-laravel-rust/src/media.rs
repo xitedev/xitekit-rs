@@ -71,6 +71,70 @@ pub fn media_answer(bytes: Vec<u8>, mime: &str, name: &str) -> laravel::Result<R
     Ok(response)
 }
 
+/// [`media_answer`] for a `GET` that may carry a `Range` header (D214): one satisfiable range
+/// `bytes=<start>-<end>` (both included, `end` inside the file) answers `206 Partial Content`
+/// with that part and `Content-Range: bytes <start>-<end>/<size>`, with the same headers as the
+/// whole file. Any other value (several ranges, open-ended `bytes=<start>-` as media players
+/// send, suffix, an `end` past the file) is ignored and the whole file answers `200`, which
+/// `Range` permits. Pass `range` only on a `GET` (never on `HEAD`), and `None` when the request
+/// carries `If-Range`: no validator is sent, so such a request gets the whole file (RFC 9110
+/// §13.1.5). Call it only after the access decision: a refusal stays [`media_not_found`], with
+/// no `Content-Range` and never a `416`, so it never tells the file's size.
+///
+/// ```
+/// let part = xitekit_laravel_rust::media_range_answer(
+///     b"0123456789".to_vec(),
+///     "text/plain",
+///     "a.txt",
+///     Some("bytes=2-4"),
+/// )
+/// .unwrap();
+/// assert_eq!(part.status(), 206);
+/// assert_eq!(part.headers()["content-range"], "bytes 2-4/10");
+/// let whole =
+///     xitekit_laravel_rust::media_range_answer(b"0123".to_vec(), "text/plain", "a.txt", Some("bytes=2-"))
+///         .unwrap();
+/// assert_eq!(whole.status(), 200);
+/// ```
+///
+/// # Errors
+///
+/// As [`media_answer`].
+pub fn media_range_answer(
+    bytes: Vec<u8>,
+    mime: &str,
+    name: &str,
+    range: Option<&str>,
+) -> laravel::Result<Response> {
+    let Some((start, end)) = range.and_then(|range| single_range(range, bytes.len())) else {
+        return media_answer(bytes, mime, name);
+    };
+    let size = bytes.len();
+    let mut part = bytes;
+    part.truncate(end + 1);
+    part.drain(..start);
+    let mut response = media_answer(part, mime, name)?;
+    *response.status_mut() = laravel::http::StatusCode::PARTIAL_CONTENT;
+    let content_range = HeaderValue::from_str(&format!("bytes {start}-{end}/{size}"))
+        .map_err(|_| laravel::Error::msg("media_range_answer: unreachable Content-Range"))?;
+    response
+        .headers_mut()
+        .insert(laravel::http::header::CONTENT_RANGE, content_range);
+    Ok(response)
+}
+
+/// One range `bytes=<start>-<end>` of ASCII digits inside a file of `size` bytes.
+fn single_range(range: &str, size: usize) -> Option<(usize, usize)> {
+    let (start, end) = range.strip_prefix("bytes=")?.split_once('-')?;
+    let digits = |text: &str| {
+        (!text.is_empty() && text.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| text.parse::<usize>().ok())
+            .flatten()
+    };
+    let (start, end) = (digits(start)?, digits(end)?);
+    (start <= end && end < size).then_some((start, end))
+}
+
 /// The refusal of a media request (D130 item 1): a bare `404` with an empty body, the same for
 /// an unknown id, a record outside the actor's scope and a missing ability. Return it as the
 /// answer (`Ok`), not as an error: a media request carries no `X-Xitekit` and accepts `*/*`,
@@ -153,6 +217,33 @@ fn is_format(c: char) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use super::single_range;
+
+    #[test]
+    fn only_one_range_inside_the_file_is_served() {
+        assert_eq!(single_range("bytes=2-4", 10), Some((2, 4)));
+        assert_eq!(single_range("bytes=0-9", 10), Some((0, 9)));
+        assert_eq!(single_range("bytes=00-03", 10), Some((0, 3)));
+        for ignored in [
+            "bytes=+1-3",
+            "bytes= 1-3",
+            "bytes=1-3 ",
+            "Bytes=1-3",
+            "bytes=0-3,5-6",
+            "bytes=0-3-5",
+            "bytes=-5",
+            "bytes=5-",
+            "bytes=4-2",
+            "bytes=0-10",
+            "bytes=0-99999999999999999999999",
+            "items=0-3",
+            "",
+        ] {
+            assert_eq!(single_range(ignored, 10), None, "{ignored}");
+        }
+        assert_eq!(single_range("bytes=0-0", 0), None);
+    }
+
     use super::*;
 
     #[test]

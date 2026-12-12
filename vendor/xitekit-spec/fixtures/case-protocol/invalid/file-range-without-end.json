@@ -1,0 +1,17 @@
+{
+  "steps": [
+    {
+      "file": {
+        "kind": "png",
+        "range": {
+          "start": 0
+        }
+      },
+      "id": "range",
+      "statusIn": [
+        200,
+        206
+      ]
+    }
+  ]
+}

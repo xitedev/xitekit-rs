@@ -56,7 +56,7 @@
           "description": "Expected HTTP status. A step with none of `body`, `bodyFile`, `schema`, `file` and `document` expects no body: 204, 302 and 303 empty, 400, 401, 403 and 404 empty or exactly `{message}`, 429 exactly `{message}` (`docs/fixtures.md`)."
         },
         "statusIn": {
-          "description": "D133: instead of `status`, the answer's status is any of these. Only on an `OPTIONS` step, which then pins no body. D163: also `[200, 403]` on a credentialed `POST` from a foreign `Origin` in `access/security-headers`, again without a body: the server may answer as usual or refuse the origin (a refusal by `Origin` is a bare `403`). D199: also `[200, 302, 303]` on a signed-in Inertia visit of a sign-in page in an `auth` case, without a body: the app may show the page or send the actor home.",
+          "description": "D133: instead of `status`, the answer's status is any of these. Only on an `OPTIONS` step, which then pins no body. D163: also `[200, 403]` on a credentialed `POST` from a foreign `Origin` in `access/security-headers`, again without a body: the server may answer as usual or refuse the origin (a refusal by `Origin` is a bare `403`). D199: also `[200, 302, 303]` on a signed-in Inertia visit of a sign-in page in an `auth` case, without a body: the app may show the page or send the actor home. D214: also `[200, 206]` on a served `Range` `GET` of the media endpoint, with `file.range` and without `Content-Range` in `headers`: 200 is the whole file with no `Content-Range` (the Range ignored), 206 is bytes `start` to `end` with `Content-Range: bytes <start>-<end>/<size>`, size being the synthetic file's.",
           "type": "array",
           "minItems": 2,
           "uniqueItems": true,
@@ -66,6 +66,7 @@
               204,
               302,
               303,
+              206,
               400,
               403,
               404,
@@ -224,7 +225,7 @@
           "maxLength": 200
         },
         "file": {
-          "description": "D130: the body is the synthetic file of `kind` (`docs/fixtures.md`, D126), byte for byte, as the test adapter stored it from the seed. Only on a `200` step without `body`, `bodyFile` or `schema`.",
+          "description": "D130: the body is the synthetic file of `kind` (`docs/fixtures.md`, D126), byte for byte, as the test adapter stored it from the seed. Only on a `200` step without `body`, `bodyFile` or `schema`; D214: with `range`, only on a step with `statusIn` `[200, 206]`, and the body is the whole file on 200 or that part of it on 206.",
           "type": "object",
           "required": [
             "kind"
@@ -238,6 +239,27 @@
                 "html"
               ],
               "description": "The synthetic file the answer body must equal byte for byte (D130)."
+            },
+            "range": {
+              "description": "D214: the byte range the step's `Range` header asks for: a 206 body is bytes `start` to `end` (both included, counted from 0) of the synthetic file, a 200 body the whole file.",
+              "type": "object",
+              "required": [
+                "start",
+                "end"
+              ],
+              "properties": {
+                "start": {
+                  "description": "The first byte of the range, counted from 0.",
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "end": {
+                  "description": "The last byte of the range, included.",
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "additionalProperties": false
             }
           },
           "additionalProperties": false
@@ -323,6 +345,27 @@
               "body": false,
               "bodyFile": false
             }
+          }
+        },
+        {
+          "description": "D214: `file.range` only with `statusIn`.",
+          "if": {
+            "required": [
+              "file"
+            ],
+            "properties": {
+              "file": {
+                "type": "object",
+                "required": [
+                  "range"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "statusIn"
+            ]
           }
         },
         {

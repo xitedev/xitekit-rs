@@ -118,10 +118,78 @@
     },
     {
       "headers": {
-        "Cache-Control": "no-store"
+        "Cache-Control": "no-store",
+        "Content-Range": null
       },
       "id": "range-unknown",
       "status": 404
+    },
+    {
+      "file": {
+        "kind": "png",
+        "range": {
+          "end": 7,
+          "start": 0
+        }
+      },
+      "headers": {
+        "Access-Control-Allow-Origin": null,
+        "Cache-Control": "no-store",
+        "Content-Security-Policy": "sandbox; default-src 'none'",
+        "Content-Type": "image/png",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "id": "range-png",
+      "statusIn": [
+        200,
+        206
+      ]
+    },
+    {
+      "file": {
+        "kind": "svg-script",
+        "range": {
+          "end": 19,
+          "start": 10
+        }
+      },
+      "headers": {
+        "Access-Control-Allow-Origin": null,
+        "Cache-Control": "no-store",
+        "Content-Disposition": "attachment; filename=\"logo.svg\"",
+        "Content-Security-Policy": "sandbox; default-src 'none'",
+        "Content-Type": "image/svg+xml",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "id": "range-svg",
+      "statusIn": [
+        200,
+        206
+      ]
+    },
+    {
+      "file": {
+        "kind": "png",
+        "range": {
+          "end": 3,
+          "start": 0
+        }
+      },
+      "headers": {
+        "Access-Control-Allow-Origin": null,
+        "Cache-Control": "no-store",
+        "Content-Security-Policy": "sandbox; default-src 'none'",
+        "Content-Type": "image/png",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "id": "range-other-team",
+      "statusIn": [
+        200,
+        206
+      ]
     },
     {
       "headers": {
@@ -132,7 +200,8 @@
     },
     {
       "headers": {
-        "Cache-Control": "no-store"
+        "Cache-Control": "no-store",
+        "Content-Range": null
       },
       "id": "range-anonymous",
       "status": 404

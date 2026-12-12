@@ -138,7 +138,9 @@ pub use locked::{
     MAX_LOCKED_STATES, MAX_LOCKED_STATES_PER_SCOPE, check_locked_state, issue_locked_state,
     refuse_locked_state, revoke_locked_states,
 };
-pub use media::{INLINE_MEDIA_TYPES, content_disposition, media_answer, media_not_found};
+pub use media::{
+    INLINE_MEDIA_TYPES, content_disposition, media_answer, media_not_found, media_range_answer,
+};
 pub use palette::{PaletteSearch, palette_answer, palette_request, palette_request_within};
 pub use parent::{
     ChildCallNoStore, ChildRef, MAX_CHILD_DEPTH, PARENT_HEADER, PARENT_REFUSED_MESSAGE,
