@@ -102,6 +102,34 @@
           }
         }
       },
+      "csrf": "absent",
+      "id": "code-login-no-csrf",
+      "method": "POST",
+      "url": "/_xk/auth/login-code"
+    },
+    {
+      "body": {
+        "values": {
+          "phone": {
+            "country": "UA",
+            "number": "+380501234567"
+          }
+        }
+      },
+      "csrf": "wrong",
+      "id": "code-login-wrong-csrf",
+      "method": "POST",
+      "url": "/_xk/auth/login-code"
+    },
+    {
+      "body": {
+        "values": {
+          "phone": {
+            "country": "UA",
+            "number": "+380501234567"
+          }
+        }
+      },
       "id": "code-login-known",
       "method": "POST",
       "url": "/_xk/auth/login-code"
@@ -252,6 +280,34 @@
       "id": "tick-2",
       "method": "GET",
       "url": "/login"
+    },
+    {
+      "body": {
+        "values": {
+          "phone": {
+            "country": "UA",
+            "number": "+380501234567"
+          }
+        }
+      },
+      "csrf": "absent",
+      "id": "forgot-no-csrf",
+      "method": "POST",
+      "url": "/_xk/auth/forgot-password"
+    },
+    {
+      "body": {
+        "values": {
+          "phone": {
+            "country": "UA",
+            "number": "+380501234567"
+          }
+        }
+      },
+      "csrf": "wrong",
+      "id": "forgot-wrong-csrf",
+      "method": "POST",
+      "url": "/_xk/auth/forgot-password"
     },
     {
       "body": {

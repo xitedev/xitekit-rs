@@ -773,12 +773,53 @@ async fn a_reset_without_csrf_fails_d226() {
     .await;
 }
 
-/// [`Demo`] whose submits under this path skip the CSRF check (D225, D226 controls).
+/// D227: a forgot submit that skips the CSRF check fails the case.
+#[laravel::test]
+#[should_panic(expected = "forgot-no-csrf: status 200, expected 419")]
+async fn a_forgot_submit_without_csrf_fails_d227() {
+    run_auth_case(
+        &WithoutCsrf("_xk/auth/forgot-password"),
+        case("account-enumeration"),
+    )
+    .await;
+}
+
+/// D227: a code request that skips the CSRF check fails the case.
+#[laravel::test]
+#[should_panic(expected = "code-login-no-csrf: status 200, expected 419")]
+async fn a_code_request_without_csrf_fails_d227() {
+    run_auth_case(
+        &WithoutCsrf("_xk/auth/login-code"),
+        case("phone-enumeration"),
+    )
+    .await;
+}
+
+/// D227: a code request that sends before CSRF refuses it fails, though the refusal is a 419.
+#[laravel::test]
+#[should_panic(
+    expected = "code-login-no-csrf: the sender recorded a code for a refused csrf step (D227)"
+)]
+async fn a_code_sent_before_csrf_fails_d227() {
+    run_auth_case(&CODE_BEFORE_CSRF, case("phone-enumeration")).await;
+}
+
+/// [`Demo`] whose submits under this path skip the CSRF check (D225 to D227 controls), or,
+/// without a path, whose cross-site code requests record a code before the CSRF check (D227).
 struct WithoutCsrf(&'static str);
+
+/// [`WithoutCsrf`] with no path: the CSRF check stays and a code is recorded before it.
+const CODE_BEFORE_CSRF: WithoutCsrf = WithoutCsrf("");
 
 impl CaseBackend for WithoutCsrf {
     fn application(&self, case: &AuthCase) -> Application {
-        demo_app_tuned(case, None, |options| options.csrf_except = Some(self.0))
+        demo_app_tuned(case, None, |options| {
+            if self.0.is_empty() {
+                options.sends_before_csrf = true;
+            } else {
+                options.csrf_except = Some(self.0);
+            }
+        })
     }
 
     async fn provision(&self, actor: &CaseActor) -> laravel::Result<()> {
@@ -787,6 +828,22 @@ impl CaseBackend for WithoutCsrf {
 
     async fn sign_in(&self, app: &Application, actor: &CaseActor) -> Vec<TestResponse> {
         Demo.sign_in(app, actor).await
+    }
+
+    async fn change_account(
+        &self,
+        actor: &CaseActor,
+        change: &AccountChange,
+    ) -> laravel::Result<()> {
+        Demo.change_account(actor, change).await
+    }
+
+    async fn table_rows(&self, app: &Application, table: &str, columns: &[String]) -> Vec<Value> {
+        Demo.table_rows(app, table, columns).await
+    }
+
+    async fn sent_codes(&self, app: &Application) -> Vec<(String, Purpose)> {
+        Demo.sent_codes(app).await
     }
 
     fn origin(&self) -> Option<&str> {

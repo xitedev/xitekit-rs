@@ -2744,6 +2744,10 @@ async fn run_actor(backend: &impl CaseBackend, case: &AuthCase, actor: &CaseActo
             sent: &sent,
         }
     });
+    let codes_sent = || {
+        Box::pin(async { backend.sent_codes(&app).await.len() })
+            as Pin<Box<dyn Future<Output = usize> + '_>>
+    };
     let replay = Replay {
         checks: &AuthChecks(backend),
         dir: &case.dir,
@@ -2766,6 +2770,7 @@ async fn run_actor(backend: &impl CaseBackend, case: &AuthCase, actor: &CaseActo
         mail,
         idle_session: false,
         sign_out: None,
+        codes_sent: case.flow.is_phone().then_some(&codes_sent as _),
     };
     let mut problems = replay.run(&app, actor, jar).await;
     // D111: a phone case without `effects.sms` expects no code at all.
@@ -3603,6 +3608,9 @@ struct Replay<'a> {
     /// D162: the `signOut.endpoint` of a case outside `auth`, whose `jarFrom` steps send the
     /// signed-out session's cookies.
     sign_out: Option<&'a str>,
+    /// D227: how many codes the sender fake of a phone auth case recorded, read around each
+    /// csrf step: a refused submit sends nothing.
+    codes_sent: Option<&'a dyn Fn() -> Pin<Box<dyn Future<Output = usize> + 'a>>>,
 }
 
 impl Replay<'_> {
@@ -5211,7 +5219,18 @@ impl Replay<'_> {
                         .map(|problem| format!("{id}: {problem} (altered form {})", index + 1)),
                 );
             }
+            let codes_before = match (self.codes_sent, step.get("csrf")) {
+                (Some(codes), Some(_)) => Some(codes().await),
+                _ => None,
+            };
             let response = build(app, step, cookies, self.table_page).await;
+            if let (Some(before), Some(codes)) = (codes_before, self.codes_sent)
+                && codes().await != before
+            {
+                problems.push(format!(
+                    "{id}: the sender recorded a code for a refused csrf step (D227)"
+                ));
+            }
             if earlier.is_some() && signed_out && response.status().is_success() {
                 problems.push(format!(
                     "{id}: the signed-out session's cookies were served ({})",
@@ -6214,6 +6233,7 @@ pub async fn run_resource_case(backend: &impl ResourceCaseBackend, dir: impl AsR
                 .input
                 .pointer("/signOut/endpoint")
                 .and_then(Value::as_str),
+            codes_sent: None,
         };
         let mut found = replay.run(&app, actor, jar).await;
         found.extend(effects_problems(backend, &app, &case, &actor.name_in_case, &seeded).await);

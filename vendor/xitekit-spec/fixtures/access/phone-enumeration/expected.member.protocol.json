@@ -106,6 +106,14 @@
       "status": 200
     },
     {
+      "id": "code-login-no-csrf",
+      "status": 419
+    },
+    {
+      "id": "code-login-wrong-csrf",
+      "status": 419
+    },
+    {
       "body": {
         "message": "If this number can receive a code, we have sent one.",
         "redirect": "/login/code"
@@ -226,6 +234,14 @@
       "id": "tick-2",
       "schema": "page.schema.json",
       "status": 200
+    },
+    {
+      "id": "forgot-no-csrf",
+      "status": 419
+    },
+    {
+      "id": "forgot-wrong-csrf",
+      "status": 419
     },
     {
       "body": {

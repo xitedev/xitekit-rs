@@ -237,6 +237,12 @@
   demo passes unchanged. The controls now take the path that skips the check
   (`DemoOptions::csrf_except`, the auth backend `WithoutCsrf(path)`, `Mailing::without_csrf`):
   without CSRF on the challenge, sign-up or reset submit each fails its case (XIT-471).
+- Repin xitekit-spec at 9ea1c43 (D227): CSRF on the forgot submit and the phone code request. The demo
+  passes unchanged; `WithoutCsrf` now forwards the effects, sender and account hooks to `Demo`,
+  and without CSRF on `_xk/auth/forgot-password` or `_xk/auth/login-code` the enumeration cases
+  fail. The auth runner reads the sender fake right before and after each `csrf` step of a
+  phone case: a refused step that recorded a code fails the case (control `CODE_BEFORE_CSRF`,
+  with `FakeOtpSender::record_code`, new) (XIT-473).
 - Telegram sign-in for D215 (`SocialProviderConfig::telegram`): this crate's own OpenID
   Connect client, since laravel-rust's drivers send the client secret in the body and Telegram's
   token endpoint takes HTTP Basic. Fixed endpoints at `oauth.telegram.org` (no discovery, no
