@@ -208,6 +208,28 @@
           "email": "member@example.com"
         }
       },
+      "csrf": "absent",
+      "id": "forgot-no-csrf",
+      "method": "POST",
+      "url": "/_xk/auth/forgot-password"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "member@example.com"
+        }
+      },
+      "csrf": "wrong",
+      "id": "forgot-wrong-csrf",
+      "method": "POST",
+      "url": "/_xk/auth/forgot-password"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "member@example.com"
+        }
+      },
       "id": "forgot-known",
       "method": "POST",
       "url": "/_xk/auth/forgot-password"

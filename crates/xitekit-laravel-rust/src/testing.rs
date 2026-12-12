@@ -85,6 +85,20 @@ impl FakeOtpSender {
             .and_then(|message| message.code)
     }
 
+    /// Record a code to `number` as if one had been sent, for a test control that sends where
+    /// an application must not (D227).
+    pub fn record_code(&self, number: &str, purpose: crate::phone::Purpose) {
+        self.sent
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(crate::phone::OtpMessage {
+                number: number.to_owned(),
+                code: Some("000000".to_owned()),
+                purpose,
+                locale: "en".to_owned(),
+            });
+    }
+
     /// Forget every message.
     pub fn clear(&self) {
         self.sent

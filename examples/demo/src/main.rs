@@ -105,6 +105,9 @@ pub struct DemoOptions {
     /// of D225 and D226.
     #[cfg(test)]
     pub csrf_except: Option<&'static str>,
+    /// A control of D227: a cross-site code request sends a code before CSRF refuses it.
+    #[cfg(test)]
+    pub sends_before_csrf: bool,
 }
 
 impl Default for DemoOptions {
@@ -136,6 +139,8 @@ impl Default for DemoOptions {
             keeps_two_factor_failures: false,
             #[cfg(test)]
             csrf_except: None,
+            #[cfg(test)]
+            sends_before_csrf: false,
         }
     }
 }
@@ -171,6 +176,8 @@ impl DemoOptions {
             keeps_two_factor_failures: false,
             #[cfg(test)]
             csrf_except: None,
+            #[cfg(test)]
+            sends_before_csrf: false,
         }
     }
 
@@ -512,6 +519,8 @@ fn app_with(options: Option<DemoOptions>) -> laravel::foundation::ApplicationBui
     let mail_fault = options.and_then(|options| options.mail_fault);
     #[cfg(test)]
     let csrf_except = options.and_then(|options| options.csrf_except);
+    #[cfg(test)]
+    let code_before_csrf = options.is_some_and(|options| options.sends_before_csrf);
     Application::configure()
         .with_services(move |app| {
             app.instance(DemoUsers::default());
@@ -594,6 +603,10 @@ fn app_with(options: Option<DemoOptions>) -> laravel::foundation::ApplicationBui
             // page and every `/_xk/` answer, the D24 400 included, so global and in front.
             middleware.append(DocumentHead::under(pages::XK_PREFIX));
             middleware.append(RequireXitekitHeader::under(pages::XK_PREFIX));
+            #[cfg(test)]
+            if code_before_csrf {
+                middleware.append(sends_before_csrf);
+            }
             middleware.web(|web| {
                 // D169: a plain-JSON call under `/_xk/` that needs a signed-in user checks the
                 // session before CSRF (no cookie: `401`); guest endpoints under `/_xk/auth/`
@@ -634,6 +647,30 @@ fn app_with(options: Option<DemoOptions>) -> laravel::foundation::ApplicationBui
 }
 
 laravel::db::migrations!(fn migrations = "database/migrations");
+
+/// A control of D227: records a sign-in code for every cross-site code request, before the
+/// `web` group's CSRF check refuses it.
+#[cfg(test)]
+#[laravel::http::middleware]
+async fn sends_before_csrf(
+    request: laravel::http::Request,
+    next: laravel::http::Next,
+) -> laravel::Result<laravel::http::Response> {
+    if request.method() == laravel::http::Method::POST
+        && request.path() == "/_xk/auth/login-code"
+        && request.header("sec-fetch-site") == Some("cross-site")
+    {
+        laravel::container::resolve::<phone::Flows>()
+            .await?
+            .sender()
+            .fake
+            .record_code(
+                "+380501234567",
+                xitekit_laravel_rust::phone::Purpose::SignIn,
+            );
+    }
+    Ok(next.run(request).await)
+}
 
 /// Test controls on the guest pages; outside tests it only passes the request on. D199: a
 /// signed-in visit of a sign-in page refused instead of shown or sent home.

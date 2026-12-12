@@ -164,6 +164,14 @@
       "status": 200
     },
     {
+      "id": "forgot-no-csrf",
+      "status": 419
+    },
+    {
+      "id": "forgot-wrong-csrf",
+      "status": 419
+    },
+    {
       "body": {
         "message": "If an account exists for this email, we have sent a password reset link.",
         "redirect": "/forgot-password"
