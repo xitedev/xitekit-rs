@@ -1135,7 +1135,13 @@ async fn cells(
         }
         let stored = row.get(source(column)).cloned().unwrap_or(Value::Null);
         let cell = if let Some(mask) = masked_for(column, actor, adapter) {
-            mask.cell(&stored)
+            let mut cell = mask.cell(&stored);
+            if adapter == Adapter::TableEnumMaskedWithLabel && !stored.is_null() {
+                cell.text = column["labels"][stored.to_string().trim_matches('"')]
+                    .as_str()
+                    .map(str::to_owned);
+            }
+            cell
         } else if column["count"] == true {
             count_cell(case, column, actor, adapter, key).await?
         } else if column["type"] == "relation" && column["many"] == true {
@@ -1160,6 +1166,24 @@ async fn cells(
                     )
                 }
                 Some("phone") => phone_cell(stored.as_str().expect("a phone number")),
+                // D207: the stored value with its declared label.
+                Some("enum") if column.get("labels").is_some() => {
+                    let label = column["labels"][stored
+                        .as_str()
+                        .map_or_else(|| stored.to_string(), str::to_owned)]
+                    .as_str()
+                    .expect("a label");
+                    let cell = match &stored {
+                        Value::Number(number) => Cell::new(number.as_i64().expect("an integer")),
+                        Value::String(text) => Cell::new(text.as_str()),
+                        other => panic!("unsupported enum value {other}"),
+                    };
+                    if adapter == Adapter::TableEnumWithoutLabel {
+                        cell
+                    } else {
+                        cell.text(label)
+                    }
+                }
                 _ if column["type"] == "badge" => {
                     let value = stored.as_str().expect("a badge value");
                     let mut cell = Cell::new(value);
@@ -1901,6 +1925,25 @@ async fn a_table_outside_the_scope_fails_the_case() {
 #[laravel::test]
 async fn masked_sort_blocked_d96() {
     run_resource_case(&Adapter::Sound, case("masked-sort-blocked")).await;
+}
+
+/// D207: a masked enum cell that carries its label never leaves the server: the library
+/// refuses a masked cell with `text` (D113), so the list answers 500.
+#[laravel::test]
+#[should_panic(expected = "manager: sort-search: status 500")]
+async fn a_masked_table_enum_cell_with_its_label_fails_the_case_d207() {
+    run_resource_case(
+        &Adapter::TableEnumMaskedWithLabel,
+        case("masked-sort-blocked"),
+    )
+    .await;
+}
+
+/// D207: an enum cell without its label fails the case.
+#[laravel::test]
+#[should_panic(expected = "admin: sort-search: body")]
+async fn a_table_enum_cell_without_its_label_fails_the_case_d207() {
+    run_resource_case(&Adapter::TableEnumWithoutLabel, case("masked-sort-blocked")).await;
 }
 
 #[laravel::test]

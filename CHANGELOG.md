@@ -107,6 +107,11 @@
   is the mask alone. The demo builds enum items of `access/detail-blocks` from the column's
   `labels`; control `EnumValueAsLabel` fails the case, and `EnumMaskedWithLabel` shows the
   library refuses a masked cell that carries `text` before it is sent (XIT-433).
+- Repin xitekit-spec at 877e716 (D207): enum cells in table rows are checked. The demo table sends
+  an enum cell as the stored value with its declared label (`Cell::new(v).text(label)`, the
+  column carries the format) and the mask alone when masked; control `TableEnumWithoutLabel` fails
+  `access/masked-sort-blocked`, and `TableEnumMaskedWithLabel` shows the library refuses a masked
+  table cell that carries `text` (XIT-435).
 
 ## [1.4.0] - 2026-12-11
 

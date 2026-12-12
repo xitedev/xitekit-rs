@@ -9,7 +9,8 @@
       "items.archive",
       "items.internal.view",
       "items.phone.unmask",
-      "items.phone.reveal"
+      "items.phone.reveal",
+      "items.tier.unmask"
     ],
     "attributes": {
       "team_id": 10

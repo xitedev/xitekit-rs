@@ -34,6 +34,14 @@
             "country": "US",
             "number": "+12025550143"
           }
+        },
+        "status": {
+          "text": "Published",
+          "v": "published"
+        },
+        "tier": {
+          "text": "Gold",
+          "v": 3
         }
       },
       "confirms": {

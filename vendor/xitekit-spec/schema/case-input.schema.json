@@ -417,7 +417,7 @@
           "additionalProperties": false
         },
         "labels": {
-          "description": "`badge`: display text per raw value. D206: a `text` column with `format: enum` declares the label of every stored value here; a detail `fields` item of it is `{format: \"enum\", v, text}`, `v` the stored value and `text` its label.",
+          "description": "`badge`: display text per raw value. D206: a `text` column with `format: enum` declares the label of every stored value here; a detail `fields` item of it is `{format: \"enum\", v, text}`, `v` the stored value and `text` its label; in a fields block (D206) or a table case (D207) the labels are distinct, non-empty and other than their values, and a sensitive column has a full mask. D207: a table row cell of it is `{v, text}`, the mask alone when masked.",
           "type": "object",
           "additionalProperties": {
             "type": "string"
