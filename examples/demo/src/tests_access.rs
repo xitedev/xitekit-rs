@@ -341,6 +341,16 @@ enum Adapter {
     RangePastEndCors,
     /// D216: a served range past the end answered `206` with the file's first ten bytes.
     RangePastEndPart,
+    /// D218: a range running past the end answered with its unclamped end in `Content-Range`.
+    RangeTailUnclamped,
+    /// D218: a reversed range answered `416` with the size before the access decision.
+    RangeReversedBeforeAccess,
+    /// D218: a range running past the end answered `416`.
+    RangeTail416,
+    /// D218: a reversed range answered as a part.
+    RangeReversedPart,
+    /// D218: a range running past the end served before the access decision.
+    RangeTailBeforeAccess,
     /// Widgets ignore the columns their figures read (D167).
     WidgetsIgnoreColumns,
     /// Detail blocks and media cells ignore `see`, masks and `media.see` (D165).

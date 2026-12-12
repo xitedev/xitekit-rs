@@ -456,6 +456,15 @@ mod tests {
             signed_media_range_answer(bytes, "text/plain", "a.txt", Some("bytes=20-29")).unwrap();
         assert_eq!(whole.status(), 200);
         assert!(whole.headers().get("content-range").is_none());
+        let tail = signed_media_range_answer(
+            b"0123456789".to_vec(),
+            "text/plain",
+            "a.txt",
+            Some("bytes=7-200"),
+        )
+        .unwrap();
+        assert_eq!(tail.headers()["content-range"], "bytes 7-9/10");
+        assert_eq!(tail.headers()["referrer-policy"], "no-referrer");
         assert_eq!(whole.headers()["referrer-policy"], "no-referrer");
     }
 
