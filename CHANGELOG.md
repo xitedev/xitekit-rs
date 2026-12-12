@@ -175,6 +175,14 @@
   `416` with the size before the access decision), `RangePastEndNoSize`, `RangePastEndWrongSize`,
   `RangePastEndWithBody`, `RangePastEndCacheable`, `RangePastEndCors` and `RangePastEndPart` (a
   `206`, reported as a status instead of a runner panic) fail `access/media-access` (XIT-451).
+- Repin xitekit-spec at 9e3b1d7 (D217): a served `Range` on a signed media URL, and ranged
+  refusals for every signed-URL check. New
+  `signed_media_range_answer` (`media_range_answer` plus `Referrer-Policy: no-referrer`);
+  `signed_media_answer` is that without a range. Call it only after `SignedMedia::verified`; in
+  redirect mode a `Range` gets the same `302`. Controls: `SignedRangeNoReferrer` and
+  `RangeWrongTotal`, `SignedRangeSkipsChecks` and `SignedRangePastEndBeforeVerify` (a `416`
+  with the size before the signature) fail `access/signed-media`, `SignedRangeServedLocally` (the bytes instead of
+  the `302`) fails `access/signed-media-redirect` (XIT-453).
 
 ## [1.4.0] - 2026-12-11
 

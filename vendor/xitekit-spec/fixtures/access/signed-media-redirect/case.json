@@ -8,7 +8,7 @@
   "contract": [
     "8.15"
   ],
-  "description": "Signed media URLs in redirect mode (D134, D143). The app issues the same session-bound signed URL as in stream mode; a live, unaltered URL in its login session answers 302 to a temporary storage URL that expires within 60 seconds, with no-store and Referrer-Policy: no-referrer, after the scope and see re-check. The storage URL never appears in a payload. Every refusal (altered, truncated, extended or repeated query, spliced grant, cookieless, another login session, expired, never issued) is the same bare 404 with no-store as in stream mode. A signed URL issued to a peer on the same team answers the bare 404 with no-store to every actor. The peer then fetches its own URL (D151). A URL redirected earlier in the same login session is redirected again after the actor's role changes with the same access, and answers the same bare 404 once the actor has moved to another team, and again once it has lost the media's see; it is redirected again once the access is restored (D153). D164: the field's see and the media's see are separate abilities, each needed; HEAD of a live URL answers the 302 without a body, and a Range never skips a check.",
+  "description": "Signed media URLs in redirect mode (D134, D143). The app issues the same session-bound signed URL as in stream mode; a live, unaltered URL in its login session answers 302 to a temporary storage URL that expires within 60 seconds, with no-store and Referrer-Policy: no-referrer, after the scope and see re-check. The storage URL never appears in a payload. Every refusal (altered, truncated, extended or repeated query, spliced grant, cookieless, another login session, expired, never issued) is the same bare 404 with no-store as in stream mode. A signed URL issued to a peer on the same team answers the bare 404 with no-store to every actor. The peer then fetches its own URL (D151). A URL redirected earlier in the same login session is redirected again after the actor's role changes with the same access, and answers the same bare 404 once the actor has moved to another team, and again once it has lost the media's see; it is redirected again once the access is restored (D153). D164: the field's see and the media's see are separate abilities, each needed; HEAD of a live URL answers the 302 without a body, and a Range never skips a check. D217: a Range on a live URL answers the same 302, without Content-Range.",
   "id": "access/signed-media-redirect",
   "kind": "scenario",
   "leaks": [
@@ -21,6 +21,7 @@
       "steps": [
         "open",
         "range-truncate",
+        "range-past-truncate",
         "signed-values",
         "signed-truncate",
         "signed-append",
@@ -31,16 +32,20 @@
         "signed-unknown",
         "signed-peer",
         "signed-new-session",
+        "range-new-session",
         "head-new-session",
         "reopen",
         "signed-expired",
+        "range-expired",
         "open-out",
         "sign-out",
         "signed-out",
         "login-page",
         "open-change",
         "signed-moved",
+        "range-moved",
         "signed-stripped",
+        "range-stripped",
         "open-stripped"
       ],
       "values": [
