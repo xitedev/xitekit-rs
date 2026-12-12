@@ -130,6 +130,104 @@
     {
       "body": {
         "values": {
+          "email": "eve@example.net",
+          "name": "Eve Lane",
+          "password": "Join-Pass-2648",
+          "password_confirmation": "Join-Pass-2649"
+        }
+      },
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "register-e-refused",
+      "method": "POST",
+      "url": "/_xk/auth/register"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "eve@example.net",
+          "name": "Eve Lane",
+          "password": "Join-Pass-2648",
+          "password_confirmation": "Join-Pass-2648"
+        }
+      },
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "register-e",
+      "method": "POST",
+      "url": "/_xk/auth/register"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-after-inertia-sign-up",
+      "method": "GET",
+      "url": "/dashboard"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "eve@example.net",
+          "password": "Join-Pass-2648",
+          "remember": false
+        }
+      },
+      "id": "login-e-pending",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "open-e",
+      "method": "GET",
+      "url": "{{linkE}}"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "eve@example.net",
+          "password": "Own-Pass-7315",
+          "password_confirmation": "Own-Pass-7315",
+          "token": "{{tokenE}}"
+        }
+      },
+      "id": "finish-e",
+      "method": "POST",
+      "url": "/_xk/auth/reset-password"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "eve@example.net",
+          "password": "Own-Pass-8426",
+          "password_confirmation": "Own-Pass-8426",
+          "token": "{{tokenE}}"
+        }
+      },
+      "id": "finish-e-again",
+      "method": "POST",
+      "url": "/_xk/auth/reset-password"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "eve@example.net",
+          "password": "Join-Pass-2648",
+          "remember": false
+        }
+      },
+      "id": "login-e-sign-up-password",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "body": {
+        "values": {
           "email": "alice@example.net",
           "password": "Own-Pass-1048",
           "password_confirmation": "Own-Pass-1048",
@@ -485,12 +583,14 @@
     "linkB": "/reset-password?token=never-issued-linkb",
     "linkC": "/reset-password?token=never-issued-linkc",
     "linkD": "/reset-password?token=never-issued-linkd",
+    "linkE": "/reset-password?token=never-issued-linke",
     "linkR": "/reset-password?token=never-issued-linkr",
     "tokenA1": "never-issued-tokena1",
     "tokenA2": "never-issued-tokena2",
     "tokenB": "never-issued-tokenb",
     "tokenC": "never-issued-tokenc",
     "tokenD": "never-issued-tokend",
+    "tokenE": "never-issued-tokene",
     "tokenR": "never-issued-tokenr"
   }
 }

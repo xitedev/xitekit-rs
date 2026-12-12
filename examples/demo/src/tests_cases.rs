@@ -893,6 +893,26 @@ async fn a_reset_mail_for_a_pending_email_fails_d158() {
 }
 
 #[laravel::test]
+#[should_panic(expected = "register-e: effects.mail")]
+async fn an_inertia_sign_up_without_a_link_fails_d222() {
+    run_auth_case(
+        &Mailing::new(Some(MailFault::InertiaNoMail)),
+        case("sign-up-link"),
+    )
+    .await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "register-e: location")]
+async fn an_inertia_sign_up_sent_home_fails_d222() {
+    run_auth_case(
+        &Mailing::new(Some(MailFault::InertiaSentHome)),
+        case("sign-up-link"),
+    )
+    .await;
+}
+
+#[laravel::test]
 #[should_panic(expected = "finish-reset-unknown: answers")]
 async fn a_refused_reset_naming_a_pending_email_fails_d187() {
     run_auth_case(
