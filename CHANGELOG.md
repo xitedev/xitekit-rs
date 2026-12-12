@@ -202,6 +202,11 @@
   against the bytes a suffix or open-ended header computes to and refuses it under `If-Range`.
   Controls: `RangeIfRangeHonoured`, `RangeMultiFirstPart`, `RangeSuffixAsHead`,
   `RangeShapedBeforeAccess` and `MediaEtag` fail `access/media-access` (XIT-459).
+- Repin xitekit-spec at b9d8ea5 (D221): the D220 forms on a signed media URL.
+  `signed_media_range_answer` already answered them as `media_range_answer`; the demo passes
+  unchanged. Controls: `SignedShapedBeforeVerify` (a suffix or open-ended part before the
+  signature check), and `RangeIfRangeHonoured`, `RangeMultiFirstPart`, `RangeSuffixAsHead` and
+  `MediaEtag` fail `access/signed-media` too (XIT-461).
 - Telegram sign-in for D215 (`SocialProviderConfig::telegram`): this crate's own OpenID
   Connect client, since laravel-rust's drivers send the client secret in the body and Telegram's
   token endpoint takes HTTP Basic. Fixed endpoints at `oauth.telegram.org` (no discovery, no

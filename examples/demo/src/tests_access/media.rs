@@ -51,10 +51,12 @@ pub(super) async fn show(
     let actor = &*access;
     // D134: a signed URL verifies first, then the scope and ability re-check as below.
     let signed = spec["signed"]["ttlMinutes"].as_u64();
-    // Control (D217): a range layer that answers a range past the end before the signature.
+    // Controls (D217, D219, D221): a range layer that answers a past-the-end, tail, suffix or open-ended range before the signature.
     if matches!(
         adapter,
-        Adapter::SignedRangePastEndBeforeVerify | Adapter::SignedRangeTailBeforeVerify
+        Adapter::SignedRangePastEndBeforeVerify
+            | Adapter::SignedRangeTailBeforeVerify
+            | Adapter::SignedShapedBeforeVerify
     ) && signed.is_some()
         && let Ok(id) = segment.parse::<i64>()
         && let Some(row) = db::table(spec["table"].as_str().expect("media table"))
@@ -74,7 +76,12 @@ pub(super) async fn show(
         }
         let mime: String = row.try_get("mime")?;
         let name: String = row.try_get("name")?;
-        if adapter == Adapter::SignedRangeTailBeforeVerify && tail(request.header("range"), size) {
+        let shaped = request
+            .header("range")
+            .is_some_and(|range| range.starts_with("bytes=-") || range.ends_with('-'));
+        if (adapter == Adapter::SignedRangeTailBeforeVerify && tail(request.header("range"), size))
+            || (adapter == Adapter::SignedShapedBeforeVerify && shaped)
+        {
             return xitekit_laravel_rust::signed_media_range_answer(
                 synthetic_file(&kind, None),
                 &mime,
@@ -257,7 +264,11 @@ pub(super) async fn show(
                 xitekit_laravel_rust::media_range_answer(bytes, &mime, &name, range)?
             }
             // D219: the media endpoint's range controls on a signed URL.
-            Adapter::RangeWrongTotal | Adapter::RangeReversedPart | Adapter::RangeTailUnclamped => {
+            Adapter::RangeWrongTotal
+            | Adapter::RangeReversedPart
+            | Adapter::RangeTailUnclamped
+            | Adapter::RangeMultiFirstPart
+            | Adapter::RangeSuffixAsHead => {
                 let mut answer = range_answer(adapter, bytes, &mime, &name, range, size)?;
                 answer.headers_mut().insert(
                     laravel::http::header::REFERRER_POLICY,
@@ -955,4 +966,40 @@ async fn an_open_ended_range_served_before_the_access_check_fails_the_case() {
 #[should_panic(expected = "range-if-range-png: header ETag")]
 async fn a_media_answer_with_an_etag_fails_the_case() {
     run_resource_case(&Adapter::MediaEtag, case("media-access")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: range-suffix-truncate: status 206")]
+async fn a_signed_suffix_range_before_the_signature_fails_the_case() {
+    run_resource_case(&Adapter::SignedShapedBeforeVerify, case("signed-media")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: range-open-truncate: status 206")]
+async fn a_signed_open_ended_range_before_the_signature_fails_the_case() {
+    run_resource_case(&Adapter::SignedShapedBeforeVerify, case("signed-media")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "range-if-range-png: status 206")]
+async fn a_signed_if_range_answered_as_a_part_fails_the_case() {
+    run_resource_case(&Adapter::RangeIfRangeHonoured, case("signed-media")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "range-multi-png: status 206")]
+async fn a_signed_multi_range_answered_with_its_first_part_fails_the_case() {
+    run_resource_case(&Adapter::RangeMultiFirstPart, case("signed-media")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "range-suffix-png: Content-Range Some(\"bytes 0-9/70\")")]
+async fn a_signed_suffix_range_answered_with_the_first_bytes_fails_the_case() {
+    run_resource_case(&Adapter::RangeSuffixAsHead, case("signed-media")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "range-if-range-png: header ETag")]
+async fn a_signed_media_answer_with_an_etag_fails_the_case() {
+    run_resource_case(&Adapter::MediaEtag, case("signed-media")).await;
 }

@@ -116,6 +116,84 @@
     },
     {
       "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=-10"
+      },
+      "id": "range-suffix-png",
+      "method": "GET",
+      "url": "{{png}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=-10"
+      },
+      "id": "range-suffix-truncate",
+      "method": "GET",
+      "tamper": "truncate",
+      "url": "{{png}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=60-"
+      },
+      "id": "range-open-png",
+      "method": "GET",
+      "url": "{{png}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=60-"
+      },
+      "id": "range-open-truncate",
+      "method": "GET",
+      "tamper": "truncate",
+      "url": "{{png}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=0-1,5-6"
+      },
+      "id": "range-multi-png",
+      "method": "GET",
+      "url": "{{png}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=0-1,5-6"
+      },
+      "id": "range-multi-truncate",
+      "method": "GET",
+      "tamper": "truncate",
+      "url": "{{png}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
+        "If-Range": "\"xk-synthetic\"",
+        "Range": "bytes=0-9"
+      },
+      "id": "range-if-range-png",
+      "method": "GET",
+      "url": "{{png}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
+        "If-Range": "\"xk-synthetic\"",
+        "Range": "bytes=0-9"
+      },
+      "id": "range-if-range-truncate",
+      "method": "GET",
+      "tamper": "truncate",
+      "url": "{{png}}"
+    },
+    {
+      "headers": {
         "Accept": "*/*"
       },
       "id": "signed-values",

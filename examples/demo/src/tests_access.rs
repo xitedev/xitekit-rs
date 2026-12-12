@@ -363,6 +363,8 @@ enum Adapter {
     RangeShapedBeforeAccess,
     /// D220: media answers carry an `ETag`.
     MediaEtag,
+    /// D221: a suffix or open-ended range on a signed URL served before the signature check.
+    SignedShapedBeforeVerify,
     /// Widgets ignore the columns their figures read (D167).
     WidgetsIgnoreColumns,
     /// Detail blocks and media cells ignore `see`, masks and `media.see` (D165).
