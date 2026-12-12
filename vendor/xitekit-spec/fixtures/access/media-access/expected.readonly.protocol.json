@@ -97,6 +97,30 @@
     },
     {
       "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
+      },
+      "id": "range-past-png",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
+      },
+      "id": "range-past-other-team",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
+      },
+      "id": "range-past-unknown",
+      "status": 404
+    },
+    {
+      "headers": {
         "Cache-Control": "no-store"
       },
       "id": "anonymous-png",

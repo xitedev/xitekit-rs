@@ -109,6 +109,33 @@
       "url": "/media/2"
     },
     {
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=1000-1009"
+      },
+      "id": "range-past-png",
+      "method": "GET",
+      "url": "/media/1"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=1000-1009"
+      },
+      "id": "range-past-other-team",
+      "method": "GET",
+      "url": "/media/2"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=1000-1009"
+      },
+      "id": "range-past-unknown",
+      "method": "GET",
+      "url": "/media/999"
+    },
+    {
       "anonymous": true,
       "headers": {
         "Accept": "*/*"
