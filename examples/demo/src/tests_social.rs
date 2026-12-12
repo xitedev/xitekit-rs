@@ -15,11 +15,11 @@ use crate::social::{SETTINGS_PAGE, Social};
 use crate::tests::support;
 use crate::users::DEMO_PASSWORD;
 
-const VIEWER: &str = "viewer@example.test";
+pub(crate) const VIEWER: &str = "viewer@example.test";
 const CLIENT: &str = "demo-client.apps.example.test";
 const START: &str = "/auth/google/redirect";
 const CALLBACK: &str = "/auth/google/callback";
-const ACTIONS: &str = "/_xk/profile/social";
+pub(crate) const ACTIONS: &str = "/_xk/profile/social";
 const SUBJECT: &str = "109876543210";
 
 fn demo() -> Application {
@@ -41,12 +41,12 @@ fn unconfigured() -> Application {
 }
 
 #[derive(Default)]
-struct Browser {
+pub(crate) struct Browser {
     history: Vec<TestResponse>,
 }
 
 impl Browser {
-    async fn send(&mut self, request: TestRequest) -> &TestResponse {
+    pub(crate) async fn send(&mut self, request: TestRequest) -> &TestResponse {
         let request = self.history.iter().fold(request, |request, earlier| {
             request.with_cookies_from(earlier)
         });
@@ -55,13 +55,13 @@ impl Browser {
     }
 }
 
-fn json_client(request: TestRequest) -> TestRequest {
+pub(crate) fn json_client(request: TestRequest) -> TestRequest {
     request
         .header("Accept", "application/json")
         .header("X-Xitekit", "1")
 }
 
-fn now() -> i64 {
+pub(crate) fn now() -> i64 {
     i64::try_from(
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -97,7 +97,7 @@ async fn google(app: &Application, subject: &str, raw: Value) -> SocialFake {
     .await
 }
 
-async fn social_flows(app: &Application) -> laravel::container::Inject<Social> {
+pub(crate) async fn social_flows(app: &Application) -> laravel::container::Inject<Social> {
     app.scope(async || laravel::container::resolve::<Social>().await.unwrap())
         .await
 }
@@ -109,7 +109,7 @@ async fn seed(app: &Application, user: i64, subject: &str) {
         .seed(user, "google", subject);
 }
 
-async fn events(app: &Application) -> Vec<(Option<i64>, SocialEvent)> {
+pub(crate) async fn events(app: &Application) -> Vec<(Option<i64>, SocialEvent)> {
     social_flows(app)
         .await
         .accounts()
@@ -119,7 +119,7 @@ async fn events(app: &Application) -> Vec<(Option<i64>, SocialEvent)> {
         .clone()
 }
 
-async fn log_in(app: &Application, browser: &mut Browser) {
+pub(crate) async fn log_in(app: &Application, browser: &mut Browser) {
     browser
         .send(
             json_client(app.post(xitekit_core::auth::LOGIN)).json(json!({
@@ -130,7 +130,7 @@ async fn log_in(app: &Application, browser: &mut Browser) {
         .assert_ok();
 }
 
-async fn signed_in(app: &Application, browser: &mut Browser) -> bool {
+pub(crate) async fn signed_in(app: &Application, browser: &mut Browser) -> bool {
     browser
         .send(json_client(app.get("/profile")))
         .await
@@ -138,7 +138,7 @@ async fn signed_in(app: &Application, browser: &mut Browser) -> bool {
         .is_success()
 }
 
-fn location(response: &TestResponse) -> String {
+pub(crate) fn location(response: &TestResponse) -> String {
     response
         .header("location")
         .expect("a redirect")
@@ -147,7 +147,7 @@ fn location(response: &TestResponse) -> String {
 }
 
 /// The callback answer headers of D215 item 5.
-fn assert_callback(response: &TestResponse, to: &str) {
+pub(crate) fn assert_callback(response: &TestResponse, to: &str) {
     response.assert_status(303);
     assert_eq!(location(response), to);
     response
@@ -156,7 +156,7 @@ fn assert_callback(response: &TestResponse, to: &str) {
 }
 
 /// The message under `email` on the next login page.
-async fn login_error(app: &Application, browser: &mut Browser) -> Value {
+pub(crate) async fn login_error(app: &Application, browser: &mut Browser) -> Value {
     let page = browser.send(inertia_visit(app.get("/login"), "")).await;
     page.json()["props"]["errors"]["email"].clone()
 }
