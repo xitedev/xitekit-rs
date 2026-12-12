@@ -212,6 +212,13 @@
   `MailFault::InertiaNoMail` (no link for an Inertia sign-up) and `MailFault::InertiaSentHome`
   fail `access/sign-up-link`; signing in after a sign-up and a reusable link stay guarded by the
   path-independent controls of D107 and D158 (XIT-463).
+- Repin xitekit-spec at 5f6748a (D223): a child's resolve and validate read a `key` in their body
+  through the child scope, and only with an `edit` handle. The grown `access/child-handle` case
+  caught the demo answering them without looking at the key; `child_call` now refuses a key
+  outside the child scope, of no row, or sent with a `create` handle with the bare `404`.
+  New `ParentContext::allows_key` (only an `edit` handle carries a child key); the
+  `resolve_parent_call` docs and `docs/security.md` say what applications serving child forms
+  do in their resolve and validate handlers. Control: `ChildCallKeyIgnored` (XIT-465).
 - Telegram sign-in for D215 (`SocialProviderConfig::telegram`): this crate's own OpenID
   Connect client, since laravel-rust's drivers send the client secret in the body and Telegram's
   token endpoint takes HTTP Basic. Fixed endpoints at `oauth.telegram.org` (no discovery, no

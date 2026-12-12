@@ -152,6 +152,38 @@
       "status": 403
     },
     {
+      "id": "child-resolve-edit-keyed",
+      "status": 403
+    },
+    {
+      "id": "child-validate-edit-keyed",
+      "status": 403
+    },
+    {
+      "id": "child-resolve-edit-outside",
+      "status": 403
+    },
+    {
+      "id": "child-validate-edit-outside",
+      "status": 403
+    },
+    {
+      "id": "child-resolve-edit-unknown",
+      "status": 403
+    },
+    {
+      "id": "child-validate-edit-unknown",
+      "status": 403
+    },
+    {
+      "id": "child-resolve-create-keyed",
+      "status": 403
+    },
+    {
+      "id": "child-validate-create-keyed",
+      "status": 403
+    },
+    {
       "id": "open-outside",
       "status": 404
     },
@@ -165,6 +197,14 @@
     },
     {
       "id": "child-save-edit-pointed",
+      "status": 403
+    },
+    {
+      "id": "child-resolve-edit-pointed",
+      "status": 403
+    },
+    {
+      "id": "child-validate-edit-pointed",
       "status": 403
     },
     {
