@@ -207,6 +207,11 @@
   unchanged. Controls: `SignedShapedBeforeVerify` (a suffix or open-ended part before the
   signature check), and `RangeIfRangeHonoured`, `RangeMultiFirstPart`, `RangeSuffixAsHead` and
   `MediaEtag` fail `access/signed-media` too (XIT-461).
+- Repin xitekit-spec at 96b1e23 (D222): an Inertia sign-up in the mail case. The demo runs
+  one sign-up path for JSON and Inertia submits and passes unchanged. Controls:
+  `MailFault::InertiaNoMail` (no link for an Inertia sign-up) and `MailFault::InertiaSentHome`
+  fail `access/sign-up-link`; signing in after a sign-up and a reusable link stay guarded by the
+  path-independent controls of D107 and D158 (XIT-463).
 - Telegram sign-in for D215 (`SocialProviderConfig::telegram`): this crate's own OpenID
   Connect client, since laravel-rust's drivers send the client secret in the body and Telegram's
   token endpoint takes HTTP Basic. Fixed endpoints at `oauth.telegram.org` (no discovery, no

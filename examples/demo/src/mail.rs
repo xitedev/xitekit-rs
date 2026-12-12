@@ -82,4 +82,8 @@ pub enum MailFault {
     EchoLink,
     /// A refused reset for a pending email says to finish signing up (D187).
     PendingResetTold,
+    /// An Inertia sign-up sends no link (D222).
+    InertiaNoMail,
+    /// An Inertia sign-up is sent to the home page (D222).
+    InertiaSentHome,
 }

@@ -213,6 +213,7 @@ pub struct Register {
 /// with nothing flashed, an Inertia visit `303` to the login page with the message as a toast.
 /// A differing confirmation is the one refusal, the same for every email. A new email gets a
 /// mail with the link that finishes the sign-up (D158); the password sent here is never used.
+/// The same for an Inertia sign-up (D222): one path for both clients.
 pub async fn register(form: ValidRequest<Register>) -> laravel::Result<Response> {
     // Per IP, never per email: the limit must not tell accounts apart (D26, D107).
     if crate::DemoOptions::current().await?.submit_limits {
@@ -256,7 +257,21 @@ pub async fn register(form: ValidRequest<Register>) -> laravel::Result<Response>
         if fault == Some(crate::mail::MailFault::EchoLink) {
             message = format!("{REGISTER_SENT} {local}");
         }
-        crate::mail::send(&form.email, crate::mail::LinkPurpose::SignUp, &local).await?;
+        #[cfg(test)]
+        let skip = fault == Some(crate::mail::MailFault::InertiaNoMail)
+            && xitekit_laravel_rust::Client::of(form.request())
+                != xitekit_laravel_rust::Client::Json;
+        #[cfg(not(test))]
+        let skip = false;
+        if !skip {
+            crate::mail::send(&form.email, crate::mail::LinkPurpose::SignUp, &local).await?;
+        }
+    }
+    #[cfg(test)]
+    if fault == Some(crate::mail::MailFault::InertiaSentHome)
+        && xitekit_laravel_rust::Client::of(form.request()) != xitekit_laravel_rust::Client::Json
+    {
+        return Ok(Redirect::to("/dashboard").into_response());
     }
     sent(form.request(), &message)
 }
