@@ -14,6 +14,11 @@
       "id": "tier",
       "method": "GET",
       "url": "/items?sort=-tier&filter[tier]=1"
+    },
+    {
+      "id": "search",
+      "method": "GET",
+      "url": "/items?search=380501"
     }
   ]
 }

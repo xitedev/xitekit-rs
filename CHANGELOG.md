@@ -116,6 +116,10 @@
   column are checked on every table step, rows and totals included. The library already ignored
   them; control `SortsMasked` (a sort applied by the raw masked value, meta left sound) fails
   `access/masked-sort-blocked` at the new `tier` step (XIT-437).
+- Repin xitekit-spec at c6fa0b6 (D209): a global search term listing or counting a row only a
+  masked column matches fails the case. The library already searched only the actor's unmasked
+  fields; control `SearchesMasked` (the term matched against the declared fields) fails
+  `access/masked-sort-blocked` at the new `search` step (XIT-439).
 
 ## [1.4.0] - 2026-12-11
 
