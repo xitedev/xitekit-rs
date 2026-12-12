@@ -1,0 +1,16 @@
+{
+  "steps": [
+    {
+      "bodyFile": "expected.admin.schema.json",
+      "id": "page",
+      "schema": "detail.schema.json",
+      "status": 200
+    },
+    {
+      "bodyFile": "expected.admin.outside.schema.json",
+      "id": "page-outside",
+      "schema": "detail.schema.json",
+      "status": 200
+    }
+  ]
+}

@@ -1,0 +1,125 @@
+{
+  "$v": 1,
+  "endpoint": "/_xk/items/3",
+  "id": "admin.items.show",
+  "kind": "detail",
+  "meta": [
+    {
+      "label": "Opened",
+      "name": "opened",
+      "value": {
+        "format": "datetime",
+        "v": "2026-12-01T09:00:00Z"
+      }
+    },
+    {
+      "label": "List price",
+      "name": "price",
+      "value": {
+        "format": "money",
+        "formatted": "$5.25",
+        "v": {
+          "amount": "5.25",
+          "currency": "USD"
+        }
+      }
+    }
+  ],
+  "model": {
+    "key": 3
+  },
+  "sections": [
+    {
+      "id": "facts",
+      "items": [
+        {
+          "label": "Status",
+          "name": "status",
+          "value": {
+            "v": "draft"
+          }
+        },
+        {
+          "label": "Phone",
+          "name": "phone",
+          "value": {
+            "v": "+12025550188"
+          }
+        },
+        {
+          "label": "Internal code",
+          "name": "internal_code",
+          "value": {
+            "v": "AC-003"
+          }
+        },
+        {
+          "label": "Contact",
+          "name": "contact",
+          "value": {
+            "format": "phone",
+            "formatted": "+1 202 555 0188",
+            "v": {
+              "country": "US",
+              "number": "+12025550188"
+            }
+          }
+        }
+      ],
+      "title": "Facts"
+    },
+    {
+      "id": "costs",
+      "items": [
+        {
+          "label": "Cost",
+          "name": "cost_amount",
+          "value": {
+            "v": "5.25"
+          }
+        },
+        {
+          "label": "Price",
+          "name": "cost",
+          "value": {
+            "format": "money",
+            "formatted": "$5.25",
+            "v": {
+              "amount": "5.25",
+              "currency": "USD"
+            }
+          }
+        }
+      ],
+      "title": "Costs"
+    },
+    {
+      "id": "dates",
+      "items": [
+        {
+          "label": "Due",
+          "name": "due",
+          "value": {
+            "format": "date",
+            "v": "2026-12-20"
+          }
+        },
+        {
+          "label": "Tier",
+          "name": "tier",
+          "value": {
+            "format": "enum",
+            "text": "Gold",
+            "v": 3
+          }
+        }
+      ],
+      "title": "Dates"
+    }
+  ],
+  "status": {
+    "color": "warning",
+    "text": "draft"
+  },
+  "title": "Gamma Tool"
+}

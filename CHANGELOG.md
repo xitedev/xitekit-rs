@@ -128,6 +128,11 @@
   URLs in detail media blocks. The demo signs a media block's items per actor and login session
   and sends the page through `SignedMedia::answer` (`no-store`); controls `BlocksUnsigned`,
   `SignedCacheable` and `BlocksUnfiltered` fail the case (XIT-443).
+- Repin xitekit-spec at 1166d19 (D212): new required case `access/detail-sections`, the header
+  status and meta and the values of a detail page in the sections layout. The demo builds a
+  case's `detail.sections` as `DetailSection`s from the same column filter as fields blocks;
+  controls `BlocksUnfiltered`, `HeaderUnfiltered` and `HeaderMaskedStatus` fail the case
+  (XIT-445).
 
 ## [1.4.0] - 2026-12-11
 

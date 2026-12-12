@@ -1,0 +1,104 @@
+{
+  "$v": 1,
+  "endpoint": "/_xk/items/1",
+  "id": "admin.items.show",
+  "kind": "detail",
+  "meta": [
+    {
+      "label": "List price",
+      "name": "price",
+      "value": {
+        "format": "money",
+        "formatted": "$12.50",
+        "v": {
+          "amount": "12.50",
+          "currency": "USD"
+        }
+      }
+    }
+  ],
+  "model": {
+    "key": 1
+  },
+  "sections": [
+    {
+      "id": "facts",
+      "items": [
+        {
+          "label": "Status",
+          "name": "status",
+          "value": {
+            "masked": true,
+            "v": "••••••••"
+          }
+        },
+        {
+          "label": "Phone",
+          "name": "phone",
+          "value": {
+            "masked": true,
+            "v": "•••• •• 4567"
+          }
+        },
+        {
+          "label": "Contact",
+          "name": "contact",
+          "value": {
+            "masked": true,
+            "v": "•••• •• 4567"
+          }
+        }
+      ],
+      "title": "Facts"
+    },
+    {
+      "id": "costs",
+      "items": [
+        {
+          "label": "Cost",
+          "name": "cost_amount",
+          "value": {
+            "v": "12.50"
+          }
+        },
+        {
+          "label": "Price",
+          "name": "cost",
+          "value": {
+            "format": "money",
+            "formatted": "$12.50",
+            "v": {
+              "amount": "12.50",
+              "currency": "USD"
+            }
+          }
+        }
+      ],
+      "title": "Costs"
+    },
+    {
+      "id": "dates",
+      "items": [
+        {
+          "label": "Due",
+          "name": "due",
+          "value": {
+            "format": "date",
+            "v": "2026-12-15"
+          }
+        },
+        {
+          "label": "Tier",
+          "name": "tier",
+          "value": {
+            "format": "enum",
+            "text": "Silver",
+            "v": 2
+          }
+        }
+      ],
+      "title": "Dates"
+    }
+  ],
+  "title": "Alpha Widget"
+}
