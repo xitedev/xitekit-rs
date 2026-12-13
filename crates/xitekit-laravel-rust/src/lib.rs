@@ -1591,6 +1591,8 @@ where
 ///   one) and not the endpoint itself (unless the form's page is that same path, as for a
 ///   `POST /login` from `/login`); any other redirect becomes a `500`, so an off-site target
 ///   never reaches the client.
+/// - Inertia's `409` redirects (`inertia::location`, a redirect with a fragment) are checked the
+///   same way: an `X-Inertia-Location` or `X-Inertia-Redirect` target that fails becomes a `500`.
 ///
 /// **Install it as the outermost middleware of the route that can redirect**, after
 /// [`FormValues`] and before guards such as `RedirectIfAuthenticated` and `Authenticate`. It
@@ -1911,12 +1913,57 @@ impl Submit {
     /// to its own path, `POST /login`, answers a failed submit with that page).
     fn answer(&self, response: Response) -> Response {
         let status = response.status();
+        if status == StatusCode::CONFLICT {
+            return self.answer_conflict(response);
+        }
+        // Inertia treats a `201` with `Location` as a redirect too, and turns one with a
+        // fragment into a `409` after this middleware ran: its target is checked here.
+        if self.inertia
+            && status == StatusCode::CREATED
+            && response
+                .headers()
+                .contains_key(laravel::http::header::LOCATION)
+        {
+            let location = response.headers().get(laravel::http::header::LOCATION);
+            if self.target(location).is_none() {
+                let body = serde_json::json!({ "message": "Server Error" });
+                return (StatusCode::INTERNAL_SERVER_ERROR, Json(body)).into_response();
+            }
+            return response;
+        }
         if !matches!(status.as_u16(), 301..=303 | 307 | 308) {
             return response;
         }
-        let target = response
-            .headers()
-            .get(laravel::http::header::LOCATION)
+        let target = self.target(response.headers().get(laravel::http::header::LOCATION));
+        answer_page_form(response, self.inertia, target, self.json)
+    }
+
+    /// Inertia answers a redirect it cannot follow in place (`inertia::location`, a redirect
+    /// with a fragment) with `409` and the target in `X-Inertia-Location` or
+    /// `X-Inertia-Redirect`. That target passes the same check as a `Location` (D22), so an
+    /// off-site or self target never reaches the client, whichever way the redirect was made.
+    fn answer_conflict(&self, response: Response) -> Response {
+        let headers = response.headers();
+        let targets = [INERTIA_LOCATION, INERTIA_REDIRECT].map(|name| headers.get_all(name));
+        if targets.iter().all(|values| values.iter().next().is_none()) {
+            return response;
+        }
+        let checked = targets.iter().all(|values| {
+            values
+                .iter()
+                .all(|value| self.target(Some(value)).is_some())
+        });
+        if checked {
+            return response;
+        }
+        let body = serde_json::json!({ "message": "Server Error" });
+        (StatusCode::INTERNAL_SERVER_ERROR, Json(body)).into_response()
+    }
+
+    /// The local target of a redirect header: same-origin, and not the endpoint itself unless
+    /// it is the page that shows the form.
+    fn target(&self, value: Option<&laravel::http::HeaderValue>) -> Option<LocalHref> {
+        value
             .and_then(|location| location.to_str().ok())
             .and_then(|location| {
                 LocalHref::parse(location)
@@ -1926,10 +1973,12 @@ impl Submit {
             .filter(|target| {
                 let path_end = target.find(['?', '#']).unwrap_or(target.len());
                 target[..path_end] != self.endpoint || *target == self.page
-            });
-        answer_page_form(response, self.inertia, target, self.json)
+            })
     }
 }
+
+const INERTIA_LOCATION: &str = "x-inertia-location";
+const INERTIA_REDIRECT: &str = "x-inertia-redirect";
 
 fn answer_page_form(
     response: Response,
