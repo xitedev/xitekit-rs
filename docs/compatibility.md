@@ -17,6 +17,7 @@ Which versions of xitekit-spec, laravel-rust and Rust each release of these crat
 | `1.3.0` | `1.2.0` | spec 1.2 (every required case of the 1.2 fixtures, D172) |
 | `1.4.0` | `1.3.0` | spec 1.3 (every required case of the 1.3 fixtures, D173–D184, and the optional `access/login-throttle`) |
 | `1.5.0` | `1.4.0` | spec 1.4 (every required case of the 1.4 fixtures, D185–D240, and the optional `access/login-throttle`) |
+| `1.6.2` | `1.6.0` | spec 1.6 (every required case of the 1.6 fixtures, D244 sessionSettings and sessionStatus, and the optional `access/login-throttle`) |
 | `1.6.1` | `1.5.0` | spec 1.5 (as 1.6.0; a PageForm fix) |
 | `1.6.0` | `1.5.0` | spec 1.5 (every required case of the 1.5 fixtures, D241–D243 and `access/column-hidden-stack-child`, and the optional `access/login-throttle`) |
 
@@ -29,7 +30,7 @@ most 1.N (D116; the spec's `docs/versioning.md`: a minor may grow a required cas
 | xitekit-rs | laravel-rust |
 |------------|--------------|
 | `1.0.0` | `0.2` |
-| `1.1.0` to `1.6.1` | `0.3` |
+| `1.1.0` to `1.6.2` | `0.3` |
 
 ## Version policy
 
@@ -57,6 +58,7 @@ As of 2026-12-13. Sources: this table, xitekit-vue `docs/compatibility.md`, xite
 | `1.3.0` | `1.4.0` | — | — |
 | `1.4.0` | `1.5.0` | `1.3.0` | in development (`spec.lock` `1.4.0`, commit `80edcd7`) |
 | `1.5.0` | `1.6.0`, `1.6.1` | `1.4.0` | — |
+| `1.6.0` | `1.6.2` | `1.5.0` | — |
 
 ## Compatibility of later minors (D115)
 
