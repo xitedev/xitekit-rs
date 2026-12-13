@@ -4,7 +4,9 @@
 
 use serde_json::Value;
 
+use super::authorize::MAX_REDIRECT_BYTES;
 use super::uri;
+use url::Url;
 
 /// The largest document accepted.
 pub const MAX_DOCUMENT_BYTES: usize = 16 * 1024;
@@ -78,9 +80,9 @@ pub fn parse_document(url: &str, body: &[u8]) -> Result<ClientDocument, Document
         strings(object.get("redirect_uris")).ok_or(DocumentRefusal::RedirectUris)?;
     if redirect_uris.is_empty()
         || redirect_uris.len() > MAX_REDIRECT_URIS
-        || redirect_uris
-            .iter()
-            .any(|redirect| redirect.len() > 1024 || uri::check_redirect(redirect).is_err())
+        || redirect_uris.iter().any(|redirect| {
+            redirect.len() > MAX_REDIRECT_BYTES || uri::check_redirect(redirect).is_err()
+        })
     {
         return Err(DocumentRefusal::RedirectUris);
     }
@@ -101,8 +103,7 @@ pub fn parse_document(url: &str, body: &[u8]) -> Result<ClientDocument, Document
     let client_uri = object
         .get("client_uri")
         .and_then(Value::as_str)
-        .filter(|link| link.len() <= 1024 && uri::canonical_resource(link, false).is_some())
-        .map(str::to_owned);
+        .and_then(https_link);
     Ok(ClientDocument {
         client_id: url.to_owned(),
         name,
@@ -111,11 +112,27 @@ pub fn parse_document(url: &str, body: &[u8]) -> Result<ClientDocument, Document
     })
 }
 
+/// An `https` link in its parsed form (so whitespace the parser drops is never kept), or
+/// `None`.
+fn https_link(link: &str) -> Option<String> {
+    let url = Url::parse(link).ok()?;
+    (link.len() <= MAX_REDIRECT_BYTES
+        && url.scheme() == "https"
+        && url.host_str().is_some()
+        && url.username().is_empty()
+        && url.password().is_none())
+    .then(|| url.to_string())
+}
+
+/// Control, format (bidi, zero-width, tags), filler and blank characters that show nothing.
 fn is_invisible(c: char) -> bool {
     c.is_control()
         || matches!(c,
-            '\u{061C}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}'
-            | '\u{2060}'..='\u{2069}' | '\u{FEFF}' | '\u{00AD}' | '\u{180E}')
+            '\u{00AD}' | '\u{034F}' | '\u{061C}' | '\u{115F}' | '\u{1160}' | '\u{17B4}'
+            | '\u{17B5}' | '\u{180B}'..='\u{180F}' | '\u{200B}'..='\u{200F}'
+            | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{206F}' | '\u{2800}' | '\u{3164}'
+            | '\u{FE00}'..='\u{FE0F}' | '\u{FEFF}' | '\u{FFA0}' | '\u{FFF9}'..='\u{FFFB}'
+            | '\u{1D173}'..='\u{1D17A}' | '\u{E0000}'..='\u{E0FFF}')
 }
 
 /// A self-asserted client name made safe to show: invisible, control and bidirectional
@@ -194,7 +211,7 @@ mod tests {
         assert_eq!(parsed.name, "Agent");
         assert_eq!(
             parsed.client_uri.as_deref(),
-            Some("https://agent.example.com")
+            Some("https://agent.example.com/")
         );
         assert_eq!(parsed.redirect_uris.len(), 2);
         let plain =
@@ -214,6 +231,10 @@ mod tests {
             DocumentRefusal::Name
         );
         assert_eq!(refused(json!({"client_name": 5})), DocumentRefusal::Name);
+        assert_eq!(
+            refused(json!({"client_name": "\u{3164}\u{2800}\u{E0041}\u{FE0F}"})),
+            DocumentRefusal::Name
+        );
         assert_eq!(
             refused(json!({"redirect_uris": []})),
             DocumentRefusal::RedirectUris

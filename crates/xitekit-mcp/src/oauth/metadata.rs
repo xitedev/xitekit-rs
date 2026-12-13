@@ -58,6 +58,9 @@ pub fn protected_resource(resource: &str, issuer: &str, name: &str) -> Value {
 #[must_use]
 pub fn well_known(base: &str, name: &str) -> Option<String> {
     let url = Url::parse(base).ok()?;
+    if url.query().is_some() || url.fragment().is_some() {
+        return None;
+    }
     let path = url.path().trim_end_matches('/');
     let origin = url.origin().ascii_serialization();
     (origin != "null").then(|| format!("{origin}/.well-known/{name}{path}"))
@@ -111,5 +114,6 @@ mod tests {
             "https://app.example.com:8443/.well-known/oauth-authorization-server/admin"
         );
         assert!(well_known("nope", "x").is_none());
+        assert!(well_known("https://a.example.com/?x=1", "x").is_none());
     }
 }

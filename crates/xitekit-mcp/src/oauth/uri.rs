@@ -18,6 +18,8 @@ const RESERVED_SUFFIXES: &[&str] = &[
     "corp",
     "home",
     "localdomain",
+    "alt",
+    "arpa",
 ];
 
 /// The canonical form of a resource or issuer URL: scheme and host lowercase, the default
@@ -53,15 +55,17 @@ pub fn same_resource(ours: &str, presented: &str, allow_http: bool) -> bool {
 /// A redirect URI that passed the profile's rules.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Redirect {
+    raw: String,
     url: Url,
     loopback: bool,
 }
 
 impl Redirect {
-    /// The URI as presented (and registered).
+    /// The URI as presented (and registered), byte for byte. Answers are built from the
+    /// parsed URL ([`Redirect::with_query`]), never from this text.
     #[must_use]
     pub fn as_str(&self) -> &str {
-        self.url.as_str()
+        &self.raw
     }
 
     /// Whether it is a loopback `http` URI (a program on the actor's computer).
@@ -115,11 +119,14 @@ pub enum RedirectRefusal {
 }
 
 fn is_reserved_name(host: &str) -> bool {
-    let host = host.trim_end_matches('.');
-    !host.contains('.')
-        || RESERVED_SUFFIXES
-            .iter()
-            .any(|suffix| host == *suffix || host.ends_with(&format!(".{suffix}")))
+    // A trailing dot names the same host under a different string: refused, so allowlists
+    // and the shown host never disagree.
+    host.ends_with('.')
+        || !host.contains('.')
+        || RESERVED_SUFFIXES.iter().any(|suffix| {
+            host.strip_suffix(suffix)
+                .is_some_and(|rest| rest.is_empty() || rest.ends_with('.'))
+        })
 }
 
 fn is_loopback_host(url: &Url) -> bool {
@@ -139,18 +146,24 @@ fn is_loopback_host(url: &Url) -> bool {
 ///
 /// [`RedirectRefusal`] for any other URI.
 pub fn check_redirect(text: &str) -> Result<Redirect, RedirectRefusal> {
+    // The parser drops whitespace and control characters the stored text would keep.
+    if text.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return Err(RedirectRefusal::Malformed);
+    }
     let url = Url::parse(text).map_err(|_| RedirectRefusal::Malformed)?;
     if text.contains('#') || !url.username().is_empty() || url.password().is_some() {
         return Err(RedirectRefusal::Forbidden);
     }
     match url.scheme() {
         "http" if is_loopback_host(&url) => Ok(Redirect {
+            raw: text.to_owned(),
             url,
             loopback: true,
         }),
         "https" => match url.host() {
             Some(Host::Domain(name)) if !is_reserved_name(name) && url.port().is_none() => {
                 Ok(Redirect {
+                    raw: text.to_owned(),
                     url,
                     loopback: false,
                 })
@@ -165,13 +178,15 @@ pub fn check_redirect(text: &str) -> Result<Redirect, RedirectRefusal> {
 /// loopback `http` URI may use any port (RFC 8252 §7.3) with the same host, path and query.
 #[must_use]
 pub fn redirect_matches(registered: &str, presented: &str) -> bool {
-    if registered == presented {
-        return true;
-    }
-    let (Ok(registered), Ok(presented)) = (check_redirect(registered), check_redirect(presented))
+    let (Ok(registered_uri), Ok(presented_uri)) =
+        (check_redirect(registered), check_redirect(presented))
     else {
         return false;
     };
+    if registered == presented {
+        return true;
+    }
+    let (registered, presented) = (registered_uri, presented_uri);
     registered.loopback
         && presented.loopback
         && registered.url.host() == presented.url.host()
@@ -185,13 +200,6 @@ pub fn redirect_matches(registered: &str, presented: &str) -> bool {
 #[must_use]
 pub fn client_document_url(text: &str) -> Option<Url> {
     let url = Url::parse(text).ok()?;
-    let raw_path = text
-        .split_once("://")
-        .and_then(|(_, rest)| rest.find('/').map(|at| &rest[at..]))
-        .unwrap_or("");
-    let dot_segment = raw_path
-        .split('/')
-        .any(|segment| matches!(segment, "." | ".." | "%2e" | "%2E" | "%2e%2e" | "%2E%2E"));
     let ok = url.scheme() == "https"
         && matches!(url.host(), Some(Host::Domain(name)) if !is_reserved_name(name))
         && url.port().is_none()
@@ -200,8 +208,8 @@ pub fn client_document_url(text: &str) -> Option<Url> {
         && !text.contains('#')
         && url.username().is_empty()
         && url.password().is_none()
-        && !dot_segment
-        // Byte for byte: the document must name exactly this URL, so it is already canonical.
+        // Byte for byte with the parsed form: this also refuses dot segments (plain or
+        // percent-encoded), which the parser resolves, and anything else it would rewrite.
         && url.as_str() == text;
     ok.then_some(url)
 }
@@ -245,6 +253,10 @@ mod tests {
         assert!(local.is_loopback());
         assert_eq!(local.host_display(), "127.0.0.1:53211");
         assert!(check_redirect("http://[::1]:9/cb").unwrap().is_loopback());
+        assert_eq!(
+            check_redirect("http://localhost:3000").unwrap().as_str(),
+            "http://localhost:3000"
+        );
         assert!(
             check_redirect("http://localhost:9/cb")
                 .unwrap()
@@ -260,10 +272,15 @@ mod tests {
             "https://app.local/cb",
             "https://localhost/cb",
             "https://claude.ai:8443/cb",
+            "https://claude.ai./cb",
+            "https://service.alt/cb",
+            "https://x.in-addr.arpa/cb",
             "http://192.168.1.2/cb",
             "javascript:alert(1)",
             "custom.scheme:/cb",
             "not a url",
+            " https://claude.ai/cb",
+            "https://claude.ai/c\tb",
         ] {
             assert!(check_redirect(refused).is_err(), "{refused}");
         }
@@ -322,6 +339,8 @@ mod tests {
             "https://1.2.3.4/meta",
             "https://claude.ai/a/../meta",
             "https://claude.ai/a/%2e%2e/meta",
+            "https://claude.ai/a/.%2e/meta",
+            "https://claude.ai./meta",
             "https://claude.ai:444/meta",
             "https://CLAUDE.ai/meta",
             "https://host.internal/meta",

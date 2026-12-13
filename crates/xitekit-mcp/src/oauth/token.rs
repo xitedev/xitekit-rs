@@ -3,10 +3,10 @@
 
 use base64::Engine as _;
 use serde::Serialize;
-use url::form_urlencoded;
 
+use super::authorize::MAX_CLIENT_ID_BYTES;
 use super::error::{OAuthError, OAuthErrorCode};
-use super::params::Params;
+use super::params::{self, Params};
 use super::{pkce, uri};
 use crate::level::{McpLevel, level_from_scopes, scope_of};
 use crate::secret::TokenKind;
@@ -26,13 +26,15 @@ pub struct ClientCredentials {
     pub basic: bool,
 }
 
-fn decode_basic_part(part: &str) -> Option<String> {
-    let decoded: String =
-        form_urlencoded::parse(format!("v={}", part.replace('+', "%2B")).as_bytes())
-            .next()?
-            .1
-            .into_owned();
-    (!decoded.is_empty()).then_some(decoded)
+/// The longest client secret accepted.
+pub const MAX_SECRET_BYTES: usize = 256;
+
+/// One part of a Basic header (RFC 6749 §2.3.1: form-urlencoded, `+` is a space), strictly
+/// decoded, non-empty, within `max` bytes, without control characters.
+fn decode_basic_part(part: &str, max: usize) -> Option<String> {
+    params::decode(part).filter(|decoded| {
+        !decoded.is_empty() && decoded.len() <= max && !decoded.chars().any(char::is_control)
+    })
 }
 
 /// The client credentials from the `Authorization` header and the form body (RFC 6749
@@ -70,8 +72,8 @@ pub fn client_credentials(
         .map_err(|_| malformed())?;
     let text = String::from_utf8(raw).map_err(|_| malformed())?;
     let (id, secret) = text.split_once(':').ok_or_else(malformed)?;
-    let id = decode_basic_part(id).ok_or_else(malformed)?;
-    let secret = decode_basic_part(secret).ok_or_else(malformed)?;
+    let id = decode_basic_part(id, MAX_CLIENT_ID_BYTES).ok_or_else(malformed)?;
+    let secret = decode_basic_part(secret, MAX_SECRET_BYTES).ok_or_else(malformed)?;
     if body_id.as_ref().is_some_and(|body| *body != id) {
         return Err(OAuthError::invalid_client("client ids differ"));
     }
@@ -124,12 +126,12 @@ pub fn parse_token_request(
             "the resource is not served here",
         ));
     }
-    let token = |name: &'static str, missing: &'static str| {
-        params
-            .one(name)?
-            .filter(|value| value.len() <= MAX_TOKEN_BYTES)
-            .map(str::to_owned)
-            .ok_or(OAuthError::invalid_request(missing))
+    let token = |name: &'static str, missing: &'static str| match params.one(name)? {
+        None => Err(OAuthError::invalid_request(missing)),
+        Some(value) if value.len() > MAX_TOKEN_BYTES => {
+            Err(OAuthError::invalid_grant("the grant is invalid"))
+        }
+        Some(value) => Ok(value.to_owned()),
     };
     match params.one("grant_type")? {
         Some("authorization_code") => {
@@ -298,7 +300,7 @@ mod tests {
                 "grant_type=refresh_token&refresh_token={}",
                 "r".repeat(MAX_TOKEN_BYTES + 1)
             )),
-            OAuthErrorCode::InvalidRequest
+            OAuthErrorCode::InvalidGrant
         );
     }
 
@@ -307,14 +309,14 @@ mod tests {
         let public = client_credentials(None, &params("client_id=abc")).unwrap();
         assert_eq!(public.client_id.as_deref(), Some("abc"));
         assert!(!public.basic);
-        // "my%20client:s+cr%3At" -> id "my client", secret "s+cr:t"
+        // RFC 6749 §2.3.1: both parts form-urlencoded, `+` is a space.
         let header = format!(
             "Basic {}",
             base64::engine::general_purpose::STANDARD.encode("my%20client:s+cr%3At")
         );
         let basic = client_credentials(Some(&header), &params("")).unwrap();
         assert_eq!(basic.client_id.as_deref(), Some("my client"));
-        assert_eq!(basic.secret.as_deref(), Some("s+cr:t"));
+        assert_eq!(basic.secret.as_deref(), Some("s cr:t"));
         assert!(basic.basic);
         assert_eq!(
             client_credentials(Some(&header), &params("client_secret=x"))

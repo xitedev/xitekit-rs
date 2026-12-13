@@ -1,12 +1,31 @@
 //! OAuth parameters from a query string or a form body: every parameter at most once, and an
 //! empty value counts as absent (RFC 6749 §3.1).
 
-use url::form_urlencoded;
-
 use super::error::OAuthError;
 
 /// The most bytes a query string or form body may carry.
 pub const MAX_PARAMS_BYTES: usize = 8 * 1024;
+
+/// Decodes one `application/x-www-form-urlencoded` component strictly: `+` is a space, every
+/// `%` starts two hex digits, the result is UTF-8 without NUL.
+#[must_use]
+pub fn decode(component: &str) -> Option<String> {
+    let bytes = component.as_bytes();
+    let well_formed = bytes.iter().enumerate().all(|(at, byte)| {
+        *byte != b'%'
+            || (bytes.get(at + 1).is_some_and(u8::is_ascii_hexdigit)
+                && bytes.get(at + 2).is_some_and(u8::is_ascii_hexdigit))
+    });
+    if !well_formed {
+        return None;
+    }
+    let spaced = component.replace('+', " ");
+    let decoded = percent_encoding::percent_decode_str(&spaced)
+        .decode_utf8()
+        .ok()?
+        .into_owned();
+    (!decoded.contains('\0')).then_some(decoded)
+}
 
 /// Parsed parameters.
 #[derive(Debug, Clone, Default)]
@@ -23,11 +42,17 @@ impl Params {
         if raw.len() > MAX_PARAMS_BYTES {
             return Err(OAuthError::invalid_request("request too large"));
         }
-        Ok(Self(
-            form_urlencoded::parse(raw.as_bytes())
-                .map(|(name, value)| (name.into_owned(), value.into_owned()))
-                .collect(),
-        ))
+        raw.split('&')
+            .filter(|pair| !pair.is_empty())
+            .map(|pair| {
+                let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
+                match (decode(name), decode(value)) {
+                    (Some(name), Some(value)) => Ok((name, value)),
+                    _ => Err(OAuthError::invalid_request("malformed parameter")),
+                }
+            })
+            .collect::<Result<_, _>>()
+            .map(Self)
     }
 
     /// The value of `name`, `None` when absent or empty.
@@ -69,5 +94,12 @@ mod tests {
         assert_eq!(params.one("e").unwrap(), None);
         assert!(Params::parse("a=1&a=").unwrap().one("a").is_err());
         assert!(Params::parse(&"a".repeat(MAX_PARAMS_BYTES + 1)).is_err());
+        assert!(Params::parse("state=%FF").is_err());
+        assert!(Params::parse("state=%ZZ").is_err());
+        assert!(Params::parse("state=%00").is_err());
+        assert_eq!(
+            Params::parse("a=x+y%2B").unwrap().one("a").unwrap(),
+            Some("x y+")
+        );
     }
 }
