@@ -128,6 +128,14 @@ impl McpApp for TestMcp {
         &self.registry
     }
 
+    fn mcp_url(&self) -> String {
+        "https://app.example.test/mcp".to_owned()
+    }
+
+    fn impersonated(&self, _request: &Request) -> bool {
+        false
+    }
+
     fn info(&self) -> McpInfo {
         McpInfo::new("test-admin", "1.0.0").instructions("Start with whoami.")
     }

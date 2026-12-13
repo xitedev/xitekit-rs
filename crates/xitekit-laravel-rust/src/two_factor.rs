@@ -1675,34 +1675,7 @@ where
         values: &Map<String, Value>,
     ) -> laravel::Result<Result<(), Response>> {
         if user.auth_password().is_some() {
-            let actor = actor_key(user)?;
-            // Reserved before the check, so parallel requests get at most
-            // `REAUTH_PER_MINUTE` password checks a minute.
-            let key = format!("xk2fa:reauth:{actor}");
-            let until_key = format!("{key}:until");
-            let count = cache::increment_or_add(&key, 1, 60.seconds()).await?;
-            cache::add(&until_key, now_seconds() + 60, 60.seconds()).await?;
-            if count > i64::from(REAUTH_PER_MINUTE) {
-                let until = cache::get::<i64>(&until_key)
-                    .await?
-                    .unwrap_or_else(|| now_seconds() + 60);
-                let seconds = u64::try_from((until - now_seconds()).max(1)).unwrap_or(1);
-                return Ok(Err(crate::too_many_attempts(seconds)));
-            }
-            let password = values
-                .get("current_password")
-                .and_then(Value::as_str)
-                .unwrap_or("");
-            if password.is_empty() || !auth.check_password(&Password::from(password)).await? {
-                return Ok(Err(crate::invalid(&xitekit_core::validation_error(
-                    "current_password",
-                    PASSWORD_INVALID,
-                ))
-                .into_response()));
-            }
-            cache::forget(&key).await?;
-            cache::forget(&until_key).await?;
-            return Ok(Ok(()));
+            return self.check_current_password(auth, user, values).await;
         }
         let Some(enrollment) = self.store.enrollment(user).await? else {
             return Ok(Err(error_body(
@@ -1725,6 +1698,74 @@ where
             Ok(_) => Ok(Ok(())),
             Err(refusal) => Ok(Err(refusal.into_response())),
         }
+    }
+
+    /// The `current_password` of a settings action, throttled per actor
+    /// (`REAUTH_PER_MINUTE`): `422` under `current_password` when wrong.
+    pub(crate) async fn check_current_password(
+        &self,
+        auth: &Auth<U>,
+        user: &U,
+        values: &Map<String, Value>,
+    ) -> laravel::Result<Result<(), Response>> {
+        let actor = actor_key(user)?;
+        // Reserved before the check, so parallel requests get at most
+        // `REAUTH_PER_MINUTE` password checks a minute.
+        let key = format!("xk2fa:reauth:{actor}");
+        let until_key = format!("{key}:until");
+        let count = cache::increment_or_add(&key, 1, 60.seconds()).await?;
+        cache::add(&until_key, now_seconds() + 60, 60.seconds()).await?;
+        if count > i64::from(REAUTH_PER_MINUTE) {
+            let until = cache::get::<i64>(&until_key)
+                .await?
+                .unwrap_or_else(|| now_seconds() + 60);
+            let seconds = u64::try_from((until - now_seconds()).max(1)).unwrap_or(1);
+            return Ok(Err(crate::too_many_attempts(seconds)));
+        }
+        let password = values
+            .get("current_password")
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        if password.is_empty() || !auth.check_password(&Password::from(password)).await? {
+            return Ok(Err(crate::invalid(&xitekit_core::validation_error(
+                "current_password",
+                PASSWORD_INVALID,
+            ))
+            .into_response()));
+        }
+        cache::forget(&key).await?;
+        cache::forget(&until_key).await?;
+        Ok(Ok(()))
+    }
+
+    /// A fresh single-use code of an actor with two-factor for a settings action: `422`
+    /// under `code` when missing or wrong; `None` when the actor has no two-factor.
+    pub(crate) async fn check_settings_code(
+        &self,
+        request: &Request,
+        user: &U,
+        values: &Map<String, Value>,
+    ) -> laravel::Result<Option<Result<(), Response>>> {
+        let Some(enrollment) = self.store.enrollment(user).await? else {
+            return Ok(None);
+        };
+        let code = text(values, "code");
+        if code.is_empty() {
+            return Ok(Some(Err(crate::invalid(&xitekit_core::validation_error(
+                "code",
+                CODE_REQUIRED,
+            ))
+            .into_response())));
+        }
+        Ok(Some(
+            match self
+                .check_code(request, user, &enrollment, "code", &code, true)
+                .await?
+            {
+                Ok(_) => Ok(()),
+                Err(refusal) => Err(refusal.into_response()),
+            },
+        ))
     }
 
     async fn enable(

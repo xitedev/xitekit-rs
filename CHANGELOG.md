@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+- `profile.mcp` in the adapter (D242): `McpServer::profile_state`, `profile_form` (`None` while
+  impersonated) and `profile_action` for `tokens`, `tokens/{id}/level` and
+  `tokens/{id}/revoke`: plain-JSON calls only, `no-store`, the bare `404` for another actor's
+  id, re-authentication by a two-factor code, else the current password, else a sign-in within
+  5 minutes, before a create or a raise; the actor is notified of both (`McpEvent`). New
+  `McpApp` hooks `mcp_url`, `impersonated`, `signed_in_at`, `limits`, `notify`. The demo serves
+  `/mcp` and `/profile/mcp` (`DEMO_MCP`), and a password change or reset revokes every MCP
+  token (XIT-521).
 - Repin xitekit-spec at 3cb44b6 (D241–D243, MCP server with OAuth). `xitekit-core`:
   `ConsentState`, `McpClient`, `McpState`, `McpToken`, `McpConnection`, `McpLimits`,
   `ConsentResponse`, `McpResponse` (secret redacted in `Debug`), `auth::consent` and

@@ -23,15 +23,20 @@ use std::collections::HashSet;
 use std::future::Future;
 
 use laravel::auth::Authenticatable;
+use laravel::http::Request;
+use laravel::time::Timestamp;
 use serde_json::Value;
+use xitekit_core::auth::McpLimits;
 use xitekit_mcp::Registry;
 
 pub mod guards;
+mod profile;
 pub mod schema;
 mod server;
 pub mod tokens;
 
 pub use guards::LaravelGuards;
+pub use profile::McpEvent;
 pub use server::McpServer;
 /// The tool kit, so an application needs only this crate.
 pub use xitekit_mcp;
@@ -222,6 +227,39 @@ pub trait McpApp: Send + Sync + 'static {
             args = %entry.args,
             "MCP tool call"
         );
+        async { Ok(()) }
+    }
+
+    /// The MCP endpoint agents connect to: absolute `https`, no query or fragment, from
+    /// configuration (never from `Host`).
+    fn mcp_url(&self) -> String;
+
+    /// Whether the session of `request` is impersonated: the profile page and its calls answer
+    /// `403` then (D243 item 7). No default: an application that impersonates must say so.
+    fn impersonated(&self, request: &Request) -> bool;
+
+    /// When the actor of `request` last signed in with a primary method: an actor with neither
+    /// password nor two-factor re-authenticates by a sign-in within 5 minutes. Default `None`:
+    /// such an actor cannot create or raise tokens.
+    fn signed_in_at(&self, request: &Request) -> Option<Timestamp> {
+        let _ = request;
+        None
+    }
+
+    /// Token limits (default 20 tokens, at most 365, 90 and 30 days, D243 item 3).
+    fn limits(&self) -> McpLimits {
+        McpLimits::default()
+    }
+
+    /// Tells the actor about `event` (a created or raised token). Default: a `tracing` event.
+    /// An error is logged; the action stands.
+    fn notify(
+        &self,
+        user: &Self::User,
+        event: &McpEvent,
+    ) -> impl Future<Output = laravel::Result<()>> + Send {
+        let _ = user;
+        tracing::info!(target: "xitekit::mcp", event = ?event, "MCP token event");
         async { Ok(()) }
     }
 

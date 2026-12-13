@@ -10,6 +10,7 @@
 
 mod catalog;
 mod mail;
+mod mcp;
 mod pages;
 mod phone;
 mod protocol;
@@ -20,6 +21,8 @@ mod tests;
 mod tests_access;
 #[cfg(test)]
 mod tests_cases;
+#[cfg(test)]
+mod tests_mcp;
 #[cfg(test)]
 mod tests_phone;
 #[cfg(test)]
@@ -120,6 +123,9 @@ pub struct DemoOptions {
     /// A control of D236: a password change keeps the browser history.
     #[cfg(test)]
     pub password_keeps_history: bool,
+    /// The MCP server and the profile's MCP tokens (`DEMO_MCP`, default `true`; needs
+    /// `laravel migrate`). Off in tests without a database.
+    pub mcp: bool,
 }
 
 impl Default for DemoOptions {
@@ -161,6 +167,7 @@ impl Default for DemoOptions {
             repeat_sign_up_tells: false,
             #[cfg(test)]
             password_keeps_history: false,
+            mcp: false,
         }
     }
 }
@@ -206,6 +213,7 @@ impl DemoOptions {
             repeat_sign_up_tells: false,
             #[cfg(test)]
             password_keeps_history: false,
+            mcp: Self::switch(std::env::var("DEMO_MCP").ok().as_deref()),
         }
     }
 
@@ -450,6 +458,15 @@ fn web(route: &mut Router, phone_only: bool) {
             route.get(social::SETTINGS_PAGE, social::show_settings);
             route.post("/_xk/profile/social/{action}", social::action);
         });
+    // MCP tokens in the profile (D242): plain-JSON actions like two-factor's.
+    route
+        .middleware(NoStore)
+        .middleware(Authenticate)
+        .group(|route| {
+            route.get(mcp::SETTINGS_PAGE, mcp::show_settings);
+            route.post("/_xk/profile/mcp/tokens", mcp::create);
+            route.post("/_xk/profile/mcp/tokens/{id}/{action}", mcp::token_action);
+        });
     // Logout is an action, not a form, but it lives under `/_xk/auth/`, where a JSON client
     // never gets a redirect (D22): `PageForm` answers it `{"redirect": "/login"}` and keeps
     // the `303` for Inertia visits.
@@ -581,6 +598,7 @@ fn app_with(options: Option<DemoOptions>) -> laravel::foundation::ApplicationBui
                 None => phone_flows,
             });
             app.instance(social::flows());
+            app.instance(mcp::server());
             app.instance(match options.two_factor_limits {
                 Some(limits) => flows.limits(limits),
                 None => flows,
@@ -666,6 +684,8 @@ fn app_with(options: Option<DemoOptions>) -> laravel::foundation::ApplicationBui
         .with_migrations(migrations())
         .with_routing(move |routing, _| {
             routing.web(move |route| web(route, phone_only));
+            // D243 item 11: the MCP endpoint is outside the session and CSRF stack.
+            routing.routes(mcp::routes);
             // The items table's run channel (D82, D132), served at `POST /broadcasting/auth`
             // when `BROADCAST_CONNECTION=reverb`.
             routing.channels(|channel| {
