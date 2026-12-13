@@ -369,6 +369,8 @@ enum Adapter {
     ChildGenerateKeyIgnored,
     /// D225: plain-JSON calls under `/_xk/` skip the CSRF check.
     XkWithoutCsrf,
+    /// D230: the sign-out skips the CSRF check.
+    SignOutWithoutCsrf,
     /// D221: a suffix or open-ended range on a signed URL served before the signature check.
     SignedShapedBeforeVerify,
     /// Widgets ignore the columns their figures read (D167).
@@ -2045,10 +2047,15 @@ impl ResourceCaseBackend for Adapter {
                     if adapter != Adapter::CsrfBeforeSession {
                         let mut ordered = xitekit_laravel_rust::SessionBeforeCsrf::under("/_xk/")
                             .session_key(ACTOR_KEY);
-                        if adapter == Adapter::XkWithoutCsrf {
+                        let except = match adapter {
+                            Adapter::XkWithoutCsrf => Some("_xk/*"),
+                            Adapter::SignOutWithoutCsrf => Some("logout"),
+                            _ => None,
+                        };
+                        if let Some(path) = except {
                             ordered = ordered.forgery(
                                 laravel::http::middleware::PreventRequestForgery::new()
-                                    .except(["_xk/*"]),
+                                    .except([path]),
                             );
                         }
                         ordered.install(web);
