@@ -29,6 +29,33 @@ Or the parts you touched, for example `cargo test -p xitekit-core` or
 `cargo test -p xitekit-laravel-rust --features testing`. CI runs on the project's runners when a
 maintainer starts it ([`docs/ci.md`](docs/ci.md)).
 
+## Development
+
+```sh
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace            # also --all-features
+bash scripts/check-spec.sh        # spec.lock and vendor/ match the spec commit
+bash scripts/check-scrub.sh
+cargo deny check licenses
+bash scripts/canary.sh            # the same against laravel-rust's 0.x branch (network)
+```
+
+The `canary (laravel-rust 0.x)` CI job runs `scripts/canary.sh` when a maintainer starts it
+(`workflow_dispatch`, [`docs/ci.md`](docs/ci.md)). It is informational (`continue-on-error`): it patches crates.io's
+laravel-rust with the git branch in a scratch copy, then checks and tests the workspace, so a
+red canary means the next 0.3.x release would break these crates, not that the change
+did. It never changes `Cargo.lock`. An application on laravel-rust from git needs the same
+patch, or its build fails with `E0308` (gap 16, [`docs/consumer-setup.md`](docs/consumer-setup.md)).
+
+`scripts/sync-spec.sh` re-vendors `schema/`, `fixtures/` and `SPEC_VERSION` into
+`vendor/xitekit-spec/` for the commit in `spec.lock`. Vendored files are used by tests only.
+
+Notes:
+
+- [`docs/laravel-rust-gaps.md`](docs/laravel-rust-gaps.md): where laravel-rust 0.3 and the contract differ.
+- [`docs/backlog.md`](docs/backlog.md): planned work, as self-sufficient briefs for the next tasks.
+
 ## Code
 
 - Follow the patterns of the neighbouring code. Security lives in the core and fails closed: a

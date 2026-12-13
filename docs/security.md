@@ -1,11 +1,270 @@
-# Data scoping: what reaches the JSON (XIT-158)
+# Security
+
+How the crates keep data and secrets on the server: permissions, masked values, the secure defaults, response headers and CORS, data scoping, and every entry point with its scope owner and guard. The contract's model is xitekit-spec `docs/security.md`.
+
+## Permissions
+
+Entries take `.can("admin.items.manage")`, `.visible_if(bool)` (and fields also
+`.disabled_unless(bool)` / `.readonly_unless(bool)`). Call `.authorize(&perms)` with anything
+that implements `xitekit_core::Permissions` (your user, a set of codes, a closure) before
+rendering. Hidden entries are removed; serializing an unresolved `.can` fails instead of
+leaking the entry. A hidden column is gone from the rows' cells, `sort` and `search` too, and
+gated fields inside commands are resolved with the command. Nothing that is sent names a
+hidden entry: not another field's `dependsOn` or rule parameters (`same:secret`), not
+`rulesClient`, not a column's `dependsOnSensitive`, and a dropped query parameter that names a
+hidden column is reported in `meta.ignored` as `unknown`, like a column that does not exist,
+and a hidden column's relation path (`brand.name`) leaves the SearchSpec's `relations`.
+This only shapes the UI: endpoints must still check policies.
+
+With [spatie-laravel-permission](https://github.com/spatie/laravel-permission-rust) (roles,
+guards, teams, wildcards; the PHP package's tables), enable the adapter feature
+`spatie-permission` and pass a `xitekit_laravel_rust::spatie::permission::PermissionSet`:
+`PermissionSet::load(&registrar, subject).await?` loads the subject's direct and role permissions
+in its guard and team with one spatie call; build it once per request. The application enables a
+laravel-rust database driver feature, as for any database code. Build the `Subject` from the signed-in model and a
+tenant whose membership you have checked; the bridge trusts the team it is given. The
+registrar's `before` callback is not applied by `load`: use `PermissionSet::allow_all()` after
+your own super-admin check, or `load_checked(&registrar, subject, codes)`, which asks spatie's
+`User::can` per code (so list only the codes the page gates on). See [`docs/spatie-packages.md`](spatie-packages.md).
+
+A translatable field (`Field::text("title").translatable(["en", "uk"])`, D71) holds
+`{locale: value}`, each locale a value of the field type: text for `text`, `textarea`,
+`rich_text` and `markdown`, a string list for `tags` and `text_list`, an object for
+`key_value`, option values for `select`, `radio` and `checkbox` (`xitekit_core::translates`;
+`Field::problem` refuses other types). `xitekit_core::translations_value(&field, &stored)`
+builds the sent value with every listed locale (the type's empty value where none is stored).
+`sent_translations(&field, &values)` reads a saved value: `Untouched` when the field was
+absent, readonly, disabled, masked or hidden; a non-object is a `422` under `title`; locales
+the field does not list are ignored; each locale is checked for its type (D60 cleaning for
+lists, items under `title.en.0`), and an empty value (`""`, `[]`, `{}`, `null`) is a removal.
+`required` per locale stays the application's rule. With
+[spatie-laravel-translatable](https://github.com/spatie/laravel-translatable-rust), enable the
+adapter feature `spatie-translatable`: `spatie::translatable::translation_value` builds the
+field's value from the stored translations (no fallback locale, so an untranslated locale shows
+empty), and `apply_translations` sets and forgets locales through spatie's `Translations`
+before the model is saved.
+
+Live validation (`POST {endpoint}/validate`, D70) reads its body with
+`xitekit_laravel_rust::validate_request` (`400` without the header or for a malformed body,
+`404` for a `key` that is not a key). With a `key`, load the record through the actor's scope
+(`404`) and check the ability (`403`) before any rule runs; then
+`ValidateRequest::target(&form)` is the field to validate (`None` for a field the save would
+not write: answer `ValidateResponse::valid()`), `values_for_rules(&form, &stored)` replaces the
+values of fields the actor cannot change with the stored ones, and
+`ValidateResponse::for_field` keeps only the field's errors.
+
+Dependent fields (`POST {endpoint}/resolve`, D94) read their body with
+`xitekit_laravel_rust::resolve_request(&mut request, &scope)` in the same order (`404` for a
+`key` that is not a key or that the scope does not reach, then the ability, `403`), or with
+`resolve_create_request` for a form that cannot edit a record (`key` ignored). Then
+`ResolveRequest::changed_field(&form)` (`None`: answer `ResolveResponse::empty()`),
+`values_for_rules(&form, &stored)` (sent values of editable fields, stored values of `readonly`
+ones, and nothing for a field the actor cannot see, so a rule that needs one keeps the outcome
+the load sent; a field hidden by `displayIf` keeps its sent value, so recompute `displayIf`
+from these values and let a field it hides feed no other rule), and
+`resolve.answer(&form, dependents)` (D103) with each dependent the handler computed as
+`ResolveDependent::new(name).patch(value)`, plus `.display_if(input, visible)` for a
+server-side `displayIf`: empty for a change the actor cannot write; only dependents of the
+change whose other inputs the actor reads (`ResolveRequest::reads`); a `displayIf` dependent of
+the change with its visibility on every call, patched only to `null`; others without
+`visible`; patches only of listed fields. `ResolveResponse::for_form` is the
+lower-level answer: it drops patches of fields the actor cannot see and strips hidden names
+from the specs. Still the handler's: locked values (D66) from the stored state for the record
+(rules that depend on an ambiguous state skipped), never consuming an upload token, and in a
+child form the child ability and parent first (D73).
+
+A `tags` field over [spatie-laravel-tags](https://github.com/spatie/laravel-tags-rust) (adapter
+feature `spatie-tags`) goes through `spatie::tags::TagsField`, one namespace in one locale:
+`value(&taggable)` and `suggestions(limit)` build the field, and `save(&field, &values,
+&taggable)` cleans the value as D60 says and replaces the model's tags of that namespace in one
+transaction. Unknown names become tags; other namespaces and tags whose name in the locale is
+not a valid label (so the form did not show them) stay attached, and resaving the shown value
+changes nothing. `required` stays the application's rule.
+
+## Data scoping (XIT-158)
+
+The core filters what a page declares; it cannot know which records an actor may see. Every
+helper that takes a key from the client therefore takes the resource's
+`xitekit_core::Scope` and hands back a `Reached` record, never the raw key:
+
+```rust
+use xitekit_core::{Key, Scope};
+
+struct TeamInvoices { team_id: i64 }
+
+impl Scope for TeamInvoices {
+    type Record = Invoice;
+    type Error = laravel::Error;
+
+    async fn reach(&self, key: &Key) -> laravel::Result<Option<Invoice>> {
+        let Key::Int(id) = key else { return Ok(None) };
+        // WHERE id = ? AND team_id = ?: the scope is in the query
+        Invoice::find_for_team(id.get(), self.team_id).await
+    }
+}
+```
+
+`reach_param(&request, "id", &scope)` reaches a route key (detail pages, updates, destroys,
+detail buttons, lazy stats of a record). `form_load`, `validate_request`, `button_request`,
+`reveal_request`, `reorder_request` and `selection_request` take the scope as their last
+argument. `reach_selected` reaches the stored rows of a bulk run. Override `Scope::reach_many`
+with one query for selections and reorders: it returns `(key, record)` pairs in any order,
+misses left out, and is never called with no keys.
+
+A key outside the scope is answered exactly as a key that does not exist (`404`, the shared
+body); selections drop it silently; runs leave it out, never count it `failed`. Keys that break
+the key rule never reach the scope. `NoRecords` is the scope of a form that only creates.
+This is a guard by convention: a scope that reaches everything still type-checks, so keep one
+scope per resource. `docs/security.md` lists what is not type-enforced yet (the framework's
+`Params`, breadcrumb definitions, parent callbacks, upload kept ids, the `pub selected` field of
+`Field`, and handlers that answer options without `options_answer`).
+
+Option lists and selected labels go through one `OptionsScope` (`options_answer`,
+`selected`); tag suggestions through a `TagScope`; media through a reached owner. What stays the
+application's: the scope queries, uniqueness rules (scope them to the tenant, or answer a message that does not say the value exists),
+notification content and custom page props. `docs/security.md` lists every entry point, its
+scope owner and its guard. Test each resource with two actors: `testing::assert_same_answer`
+(out of scope equals unknown, byte for byte) and `testing::assert_no_leak` (none of the other
+actor's markers in the body or headers).
+
+## Masked values
+
+The server masks a value before it leaves (§6a.3, D113); the raw value never travels. Three
+masks exist, each with a constant prefix so the length does not leak:
+
+- `Mask::phone(keep)` (`keep` 0..=8): `•••• ••`, followed by a space and the last `keep` digits
+  only when `keep` ≥ 1 and the number is E.164 with at least `keep + 7` digits.
+- `Mask::full()`: always `••••••••`. The right kind for secrets, tokens and document numbers.
+- `Mask::partial(keep)` (`keep` 1..=4): `•••• ` plus the last `keep` code points of the value
+  trimmed of white space when it has at least `2 × keep + 4` of them and they are all ASCII
+  letters or digits, else `••••••••`. For IBANs, card and account numbers.
+
+`Mask::apply(&value)` turns the value an unmasked actor would receive (a phone value by its
+`number`) into the mask string, `None` for null; `Mask::cell(&value)` builds the cell. Send
+`full` and `partial` only to renderers pinned on spec 0.7.0-alpha.1 or later.
+
+A masked column (`Column::masked(Mask::phone(4))`) is never sortable, filterable or
+searchable, takes no `copy`, `link` or `quick_filter` decoration, and stays out of the table's
+`sort` and `search`. Each of its cells is `{v: null}` or a `Cell::masked(mask)` whose string
+has the shape its column's mask produces: `{v: mask}` plus at most `class`, `color` and
+`icon`, because any other key could carry or rebuild the raw value. `Page::table`, table
+widgets and lazy widget responses fail instead of sending a raw cell, or a string of another
+shape, for a masked column, or a `meta` that sorts, filters or searches by it (cells are checked
+when the data is sent, not when a page is read). A masked field (`Field::masked`) is
+read-only; its form value is `null` (the default) or a string of its mask's shape, checked when
+serialized and when read.
+
+## Secure defaults (XIT-154)
+
+xitekit pages may serve untrusted users (a client cabinet). Inertia keeps page props in the
+browser history, filter, sort, search and modal `fill` values travel in GET queries, and
+`dependsOn` values go to `/resolve` and options URLs. So the builders refuse to send secrets,
+without any setup:
+
+- `xitekit_core::Secret<T>` never serializes (a page, a cell or a form value holding one fails
+  the render) and prints `[redacted]` in `Debug` / `Display`. `expose()` gives the value to
+  server-side code. Keep API keys, tokens and hashes in it. It does not zero its memory on drop,
+  and its `PartialEq` is not constant-time: compare secrets with a constant-time check.
+- `xitekit_core::looks_secret(name)` splits a name into words (at `_`, `.`, `-`, brackets,
+  digits and camelCase humps, so `APIToken` is `api` + `token`) and flags secret words
+  (`password`, `pass`, `pin`, `secret`, `token`, `jwt`, `otp`, `salt`, `ssn`, ...), words
+  containing a secret stem (`accesstoken`, `SECRETKEY`; not `tokenizer`, `secretary`), pairs
+  (`api_key`, `private_key`, `session_id`, `recovery_codes`, `verification_code`,
+  `card_number`, ...) and a final `key` after anything but an ordinary word (`stripe_key`;
+  not `sort_key`, `public_key`, `idempotency_key`).
+- Such a name fails the render as an unmasked column (stack children included), a detail item
+  whose cell is neither masked nor empty, a filter, a search or sort key, a modal `fill` key,
+  or a form value that is not empty and whose field is not masked. Object and list form values
+  (`key_value`) are walked: a nested secret-looking key with a value fails too. The hidden
+  `token` of an `auth.*` preset (the reset link's token) passes.
+- A password input, a masked or `sensitive` field, or a field whose name looks like a secret is
+  never another field's `dependsOn` target, in forms and in command parameter fields.
+- Flag-style names are refused as well until marked: `has_password`, `otp_enabled`,
+  `token_type`, `password_changed_at`, `api_key_prefix`. Mark such an entry `.not_secret()`
+  (columns, filters, fields, detail items); the opt-out is per entry, never global. A masked
+  field's value is trusted to be the mask string, as a masked cell's is.
+- `render` sets Inertia's `encryptHistory` on every xitekit page; `render(page)
+  .encrypt_history(false)` opts one out. `signed_out("/login")` (after `auth.logout()`)
+  clears the history and answers every visit `303` to a checked `LocalHref` (D162;
+  `{"redirect"}` behind `PageForm`); `signed_in(&request, target)` (after `auth.login(..)` or
+  an impersonation change) clears it and ends in a full page load (D74; an Inertia visit gets
+  `409` + `X-Inertia-Location`, other clients a redirect). `signed_in` also ends the locked-state tokens, upload tokens and child-form handles of the
+  previous login session; `signed_out` sends `Clear-Site-Data: "cache"`. After a password
+  change, call `password_changed(&request)` before the form's redirect (D236): it ends the same
+  tokens and handles and clears the history, and the actor stays signed in. The sign-in target
+  must be an Inertia route, the renderer drops its client caches and channel subscriptions,
+  and refusing the ended session's channels and signed URLs needs a server-side session store.
+- `SecurityHeaders` (a global middleware, first) sends a CSP with a per-request nonce (handed to
+  `vite(..)` and `{{ csp_nonce() }}`; add `<meta property="csp-nonce" nonce="{{ csp_nonce() }}">`
+  to the root view for Vite's later chunks), `Cache-Control: no-store, private`,
+  `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: same-origin`,
+  `Cross-Origin-Opener-Policy`, `Permissions-Policy` and HSTS (`includeSubDomains`). Scripts
+  need the nonce; styles allow inline (`<style>` from the progress bar and components); images
+  any HTTPS origin. A header the handler set is kept; `.strengthen()` instead replaces a weaker
+  one (`Cache-Control` without `no-store` unless `private` with `max-age`, a looser framing,
+  referrer, opener or HSTS rule, a `Permissions-Policy` missing one of its directives), sends its CSP next to one
+  already set (the browser enforces both) and always sends `nosniff`. Static files
+  (`/build/assets/` and `/vendor/` by default, `.static_paths([..])`) are not `no-store`: a
+  successful or `304` `GET`/`HEAD` there that looks like a file (`Last-Modified` or `ETag`, no
+  cookie, not HTML or JSON) keeps its own `Cache-Control` or gets
+  `public, max-age=31536000, immutable`
+  (`.static_cache_control(..)`); a path with `..`, `//`, `\` or `%` is never static.
+  `.allow("connect-src", ..)` adds a source, `.csp(..)`, `.hsts(..)`, `.without_hsts()` and the
+  other setters change a rule for the application, and invalid values panic at start-up.
+  `testing::assert_same_answer` masks each response's CSP nonce (header and page) before
+  comparing.
+
+Since spec 0.6.0-alpha.6 (D72–D75, XIT-156):
+
+- `SecurityHeaders` forces `Cache-Control: no-store` (exactly, since XIT-274) on every answer
+  to a call that carries `X-Xitekit-Parent` (a child form), and adds `Vary: Cookie` to an answer the handler
+  cached `private` with `max-age` (a lazy stat, D56).
+- `untrusted_file(headers)` marks a served upload `nosniff` with
+  `Content-Security-Policy: sandbox; default-src 'none'` (`UNTRUSTED_FILE_CSP`).
+- `SaveResponse::secret(CreatedSecret::new(label, value))` sends a created secret once, in the
+  JSON answer of a modal or drawer save only; `CreatedSecret` checks the value (1 to 4096
+  printable ASCII characters, no spaces) and its `Debug` leaves the value out.
+- A `fillFrom` source is never a secret-looking field (D74), and a `fillFrom` child name never
+  looks like a secret.
+
+- A form sends only the values of the fields it sends (an allowlist): a value under a name no
+  field has, such as the rest of a model put whole into `values`, is dropped. Table cells of
+  columns that are not sent are dropped the same way, and menu badges need `for_menu`.
+
+These checks run when a page is serialized, not when one is read. What stays the
+application's: authorization on every endpoint, a server-side session driver,
+`SESSION_ENCRYPT`, `Secure` / `HttpOnly` / `SameSite` cookies, and masks for every value an
+actor may not see raw (see the renderer's "Security model").
+
+## Security headers and CORS (D133)
+
+Every page, full page load, `/_xk/` answer and refusal carries `no-store`, `nosniff`, a strict
+referrer rule, `X-Robots-Tag: noindex, nofollow` and a strict CSP; the case runner checks it
+(`access/security-headers`).
+
+- Append `SecurityHeaders` and `DocumentHead` as global middleware **before**
+  `RequireXitekitHeader` (and outside any compression layer), so its `400` and every error
+  answer go out with the headers too. `SecurityHeaders::new()` keeps a header a handler set;
+  `.strengthen()` replaces a weaker one, so prefer it when handlers set their own headers.
+- Keep the CSP strict (`testing::cases::csp_strict_problems` states the rule): `default-src`
+  holds `'self'` (or is `'none'`); no wildcard, scheme source or `unsafe-*` keyword in
+  `default-src` or `script-src`(`-elem`/`-attr`); `object-src 'none'` (or inherited from
+  `default-src 'none'`); `base-uri` and `frame-ancestors` `'self'` or `'none'`;
+  `form-action` holds `'self'` with no wildcard or scheme. `.csp(..)`,
+  `.allow("script-src", ..)` and `.without_csp()` can each break it.
+- `.cache_control(..)` must keep `no-store` (it panics at start-up otherwise).
+- No CORS for pages, `/_xk/` or media: never put them under the framework's `cors.paths`
+  (default `api/*`; with credentials and any origin it mirrors `Origin`). A preflight from a
+  foreign or `null` origin gets no `Access-Control-Allow-*` header.
+
+## Entry points: what reaches the JSON (XIT-158)
 
 xitekit pages may serve untrusted users, such as the customers of a client cabinet. Every page
-prop, JSON answer and header can hold data the actor has no right to see. This document lists
+prop, JSON answer and header can hold data the actor has no right to see. This section lists
 every entry point of this library that takes input from the client or answers with application
 data, who chooses the scope of that data, and what guards it.
 
-## The split
+### The split
 
 **The core filters what a page declares**, once it is built with `authorize` (an unresolved
 gate fails serialization):
@@ -51,11 +310,11 @@ dependent-field `POST {endpoint}/resolve` (`resolve_request`, D94, D103) uses th
 an actor owns. Implement `Scope` once per resource, scoping by tenant or owner in the query
 itself (`WHERE id = ? AND team_id = ?`), never by loading the record and comparing afterwards.
 
-## Entry points
+### Entry points
 
 "Scope owner" says who decides which records come back. "Guard" says what the library does.
 
-### Pages and widgets
+#### Pages and widgets
 
 | Entry point | Client input | Data returned | Scope owner | Guard |
 | --- | --- | --- | --- | --- |
@@ -75,7 +334,7 @@ itself (`WHERE id = ? AND team_id = ?`), never by loading the record and compari
 | Shared props, `share` | none | user, toasts | application | typed `SharedProps`; put only the actor's own data there |
 | Idle window, `IdleTimeout`, `Passive` | any request of a signed-in session | none | the application picks the window and lists its timer-driven URLs in `passive_paths` (`Passive` and `chart_answer` are backstops for successful answers) | a last-activity mark in the session moved only by active requests; past the window the session is invalidated before the route runs (`401` JSON, a `302` redirect to the login page for a page visit, Inertia or not, `303` after a write, D161) and remember-me cookies removed; a passive request never moves or starts the mark; a future mark counts as expired. Limits: remember-me outlives a session that expires on its own; Inertia polling is activity unless passive |
 
-### Options and selected labels
+#### Options and selected labels
 
 | Entry point | Client input | Data returned | Scope owner | Guard |
 | --- | --- | --- | --- | --- |
@@ -83,7 +342,7 @@ itself (`WHERE id = ? AND team_id = ?`), never by loading the record and compari
 | `Field::selected` via `selected` | the stored or filled value | labels of `async_select` values | `OptionsScope::labels` | a label only for a value the scope lists, each once, in value order; non-scalar values never reach the scope |
 | `options::ModelOptions` (XIT-162) | search, cursor, `values[name]`; stored values | option items and labels | `ModelOptions::scoped` (no request) or the explicit `unscoped` | every query starts from the scope, `depends_on_scoped` subqueries included; term, cursor and dependency values are bound and typed; plain-identifier columns, secret-looking columns refused; offset cursor capped at 5000, never row data; repeated values are an error; labels apply only the scope; trees: every subquery (descendant `EXISTS`, ancestors for depth and paths, subtree exclusion) uses aliased copies limited to the scope by the table-unique row key (`NestedSet::key`), so an out-of-scope row is never sent, counted or named in a path |
 
-### Forms
+#### Forms
 
 | Entry point | Client input | Data returned | Scope owner | Guard |
 | --- | --- | --- | --- | --- |
@@ -115,7 +374,7 @@ and the bindings test). What keeps a save from touching another record's media i
 `MediaField` takes only a reached record, and kept ids come only from the field's `existing`,
 built for that owner; another owner's media id is a `422` (`tests/spatie_media.rs`).
 
-### Commands and selections
+#### Commands and selections
 
 | Entry point | Client input | Data returned | Scope owner | Guard |
 | --- | --- | --- | --- | --- |
@@ -127,7 +386,7 @@ built for that owner; another owner's media id is a `422` (`tests/spatie_media.r
 | `reveal_request` (§8.16) | key, column | the raw value | `Scope` | `404` outside the scope; the audit entry is written before the value goes out |
 | Locked state (D66) | token | none | session | bound to actor, login session, table or form, and record |
 
-### Uploads and spatie bridges
+#### Uploads and spatie bridges
 
 | Entry point | Client input | Data returned | Scope owner | Guard |
 | --- | --- | --- | --- | --- |
@@ -140,7 +399,7 @@ built for that owner; another owner's media id is a `422` (`tests/spatie_media.r
 | `spatie::tags::TagsField::suggestions` | none | tag names of a type | `TagScope` | `TagScope::None` (default) offers nothing; `Namespace` only for a namespace the actor may read whole (one per tenant); `AttachedTo` the tags of reached records |
 | `spatie::tags::TagsField::value`, `save` | typed names (save) | the record's tag names | the handler's `Taggable`; the namespace | take the `Taggable` of a reached record; `save` matches a typed name or slug against the whole namespace, so a namespace several tenants write into is an oracle: one namespace per tenant is the only isolation |
 
-### Two-factor (D76)
+#### Two-factor (D76)
 
 | Entry point | Client input | Data returned | Scope owner | Guard |
 | --- | --- | --- | --- | --- |
@@ -149,7 +408,7 @@ built for that owner; another owner's media id is a `422` (`tests/spatie_media.r
 | `TwoFactor::action` | `current_password` or `code`; `code` for confirm | `twoFactorResponse`, `no-store` | the signed-in actor | plain JSON only; `403` for actions the state does not offer; password re-auth 5/min; a setup is bound to the actor, the session and the actor's latest sign-in (a later sign-in in any session ends it, D155), `409` otherwise; wrong confirm codes count toward the setup's cap and the per-actor throttle (`429` under the lock, a valid code included); a refused action changes nothing; devices revoked and other sessions signed out on confirm, devices revoked on disable |
 | `TwoFactor::guard` | the session, `xk_2fa_remember` | none | the store | a session not bound to the actor's current credentials is signed out (that session only); the remember-me companion is bound to the enrollment and the remember token; a required actor is confined to the settings page |
 
-### External providers (D215)
+#### External providers (D215)
 
 | Entry point | Client input | Data returned | Scope owner | Guard |
 | --- | --- | --- | --- | --- |
@@ -189,7 +448,7 @@ Conformance (D158, SEC-5): `access/sign-up-link` runs through `run_auth_case` wi
 
 Conformance (D111, SEC-1): `access/phone-enumeration` runs through `run_auth_case` with phone accounts only. Password login, sign-in by code, reset-code request and phone sign-up answer the actor's number and a number without an account alike (`auth.failed` under `phone`; `auth.otp.sent` to the code or reset page), and a wrong code on the code and reset pages is `auth.otp.invalid` under `code` for both. `effects.sms` checks that sign-in and reset codes go only to the actor's number, sign-up codes only to new numbers, at most one per number per interval and the daily cap per number over the last 24 hours. The code and reset pages never show the number. The adapter lifts per-session and per-client caps and keeps the per-number limits. Still review-only: timing, the per-prefix and global budgets, number changes, the SMS text and the session binding of a pending request.
 
-### MCP OAuth back channel (D243, XIT-522)
+#### MCP OAuth back channel (D243, XIT-522)
 
 | Entry point | Client input | Data returned | Scope owner | Guard |
 | --- | --- | --- | --- | --- |
@@ -205,7 +464,7 @@ Conformance (D111, SEC-1): `access/phone-enumeration` runs through `run_auth_cas
 | OAuth audit (`McpApp::oauth_audit`) | none | `mcp.oauth.authorized`, `.denied`, `.connected`, `.connection_ended` (`code_replay`, `refresh_reuse`, …), `.connection_level`, `.connection_revoked` | application | actor, client id, grant id, level, reason only: never a token, code, `state` or redirect URI; written after the change commits (a level event only when the level changed); a failing hook is logged and the change stands; `connection_ended` reasons `code_replay`, `refresh_reuse`, `refresh_foreign_client` (logged against the grant's own client), `client_revoked`; grants ended by `tokens::revoke_all` or a cap of `none` are not audited here (the application audits their cause) |
 | Redirect-host restriction (`McpApp::redirect_hosts`) | none | none | application | when the application lists hosts, an `https` redirect elsewhere is the `400` page at authorization and at the consent page, and the decision (approve or deny) answers `409` without a redirect; loopback redirects stay allowed; entries are lowercase ASCII hosts without port; grants issued before a narrowing keep working until they end or are revoked |
 
-### Other
+#### Other
 
 | Entry point | Client input | Data returned | Scope owner | Guard |
 | --- | --- | --- | --- | --- |
@@ -218,7 +477,7 @@ Conformance (D111, SEC-1): `access/phone-enumeration` runs through `run_auth_cas
 | Error pages (D127), `ErrorPages` | none | status, message, retry wait, support id | adapter | message generic or app-given, never the error's text (debug builds included); `reference` only as an opaque id the server or a trusted proxy sets; closed props (`ErrorProps`) |
 | Custom page props | any | any | application | the core does not see them |
 
-## What a downstream app still does
+### What a downstream app still does
 
 - Implement a `Scope` per resource, scoping by tenant or owner in the query.
 - Implement an `OptionsScope` per option source and answer options with `options_answer`;

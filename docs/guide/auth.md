@@ -1,0 +1,260 @@
+# Sign-in and accounts
+
+Preset auth fields, users without remember tokens, session cookies, phone accounts and two-factor authentication.
+
+## Preset fields
+
+The `auth.*` and `profile.*` builders match the spec fixtures, and their fields are the
+application's (§8.6, `presetRules`): `auth::profile_edit_with([(field, value), ..], email)` and
+`auth::register_with([(field, value), ..])` put the application's fields (`first_name`,
+`last_name`, ...) in place of `name` and keep the preset's email and password inputs, endpoint,
+page mode, `POST` and dictionary texts; label such fields, since the dictionaries only know the
+spec's names. `auth::login().without_remember()` leaves the remember-me checkbox out (log in
+with `remember(false)` then, whatever is posted), and `Form::field` / `Form::without_field` add
+or remove fields on any preset. Field names must be unique, every email or password input of a
+preset form (the application's too, such as `Field::email("backup_email")`) declares
+`autocomplete` (`presetRules`), and a password input never carries a value (D20): a form that
+breaks one of these fails to serialize and to read.
+
+Since spec 0.3.0-alpha.1 two more rules are checked the same way (the spec's `check:schema`
+checks them too since D68):
+
+- **Unique input names (D28).** The input names of a form are every field's `name` plus
+  `<name>_confirmation` for a `text` field with `confirmation: true`, and none repeats. So an
+  application field `password_confirmation` next to the register preset's `password`, or a
+  second `email` on `profile.edit`, fails.
+- **Labels of application fields (D29).** On a preset form, every rendered field the
+  dictionaries do not label carries a non-empty `label`. The dictionaries label a field named
+  `code`, `email`, `name`, `password` or `remember` (`auth.field.<name>`,
+  `auth::DICTIONARY_FIELD_NAMES`), a password input with `autocomplete: "new-password"`
+  (`ui.password.new`), and the password input named `current_password` (`ui.password.current`;
+  since D51 the single canonical name: `currentPassword` needs a `label`); a blank `label`
+  counts as none; `auth::dictionary_labels` tells. A `current_password` password input sends
+  `autocomplete: "current-password"` or none (D51); another token fails to serialize. A hidden input, a field with `visible: false` and a field that is not sent need no
+  label. **Breaking:** an unlabelled application field such as `Field::text("first_name")` on
+  `profile.edit`, which serialized before, now fails.
+
+## Users without remember tokens
+
+laravel-rust's `Auth::logout` always stores a new remember token, so a user provider that has
+no `remember_token` column fails on logout. Register the guard with
+`auth.session::<xitekit_laravel_rust::WithoutRememberTokens<Users>>()`: it skips that call for
+users without a token (and only for them), so logout works; remember-me cannot, so use
+`auth::login().without_remember()` ([`docs/laravel-rust-gaps.md`](../laravel-rust-gaps.md),
+gap 14).
+
+## Session cookies and sign-in (D135)
+
+The auth cases check every sign-in answer's cookies, the session id change and the history
+clearing (`access/two-factor-*`, `access/account-enumeration`, `access/phone-enumeration`).
+
+- Serve the application over HTTPS with `APP_URL=https://...` (or `SESSION_SECURE_COOKIE=true`),
+  so every cookie is `Secure`; never set `SESSION_SECURE_COOKIE=false`, which overrides an
+  HTTPS `APP_URL`. Leave `SESSION_DOMAIN` unset (host-only), `SESSION_PATH` at `/`,
+  `SESSION_HTTP_ONLY` on and `SESSION_SAME_SITE` at `lax` or `strict`. These settings apply to
+  every cookie without its own attributes (the remember-me cookies included); the rule is
+  `testing::cases::set_cookies_strict_problems`. Only `XSRF-TOKEN` may be readable by scripts.
+- Sign in through `TwoFactor::sign_in` (or `auth.login(..)` then `signed_in`): the session id
+  changes, so the cookies from before the sign-in are signed out, and the first page clears the
+  history.
+- A remember-me sign-in (the browser restarted) is cleared by `TwoFactor::guard`: mount it on
+  every signed-in web route, after Inertia's middleware. The first request of a session that
+  `sign_in` never bound marks the next page to clear the history and ends that session's
+  locked-state tokens. Without the guard, clear the history yourself
+  (`laravel::inertia::clear_history()`) on the first request of a session that the remember-me
+  cookie signed in.
+- A save answer that carries a created secret goes out exactly `no-store` through
+  `save_answer`; never send a `SaveResponse` with a secret as a bare `Json`. After the
+  `X-Xitekit` check (`400`), check the save ability before reading the body (a bare `403`, D160);
+  refuse a client that is not JSON before the key is made (`save_answer` fails an Inertia
+  visit, which would leave a key nobody saw); store only a hash; never send the secret again,
+  on a load, a `422`, a later page or in a header. A plain SHA-256 is enough only for a key of
+  128 or more random bits from the OS source (`laravel::str::random(40)` gives about 238);
+  anything shorter or chosen by a person needs a password hash or a keyed HMAC, and lookups
+  compare hashes in constant time.
+
+## Phone accounts (D109)
+
+An application may name accounts by phone. The forms come from `xitekit_core::auth`:
+`login_phone(phone)` (number and password), `login_code(phone)` (sign-in by code, posting to
+its own `LOGIN_CODE` endpoint), `register_phone_with(fields, phone)` (no password),
+`forgot_phone(phone)`, the code pages `otp()` and `otp_sign_up()` (code plus the new password)
+and `reset_code()` (code plus the new password), with `phone = auth::phone_input(["UA"])`.
+The spec asks the application to put messages under `phone` on a number form and under `code`
+on a code page, and to answer every code request with `auth.otp.sent` and every bad code with
+`auth.otp.invalid`, for every number. A form that
+mixes `email` and `phone`, asks a phone sign-up for a password, puts a `one-time-code` input on
+a number form, or echoes a code fails to serialize.
+
+The flows are `xitekit_laravel_rust::phone::PhoneAuth`: the application implements
+`PhoneAccounts` (find by E.164, create in one step that fails on a taken number, reset the
+password and revoke sessions and tokens, change the number) and an `OtpSender` (its SMS or
+messenger provider; tests use `testing::FakeOtpSender`). The handlers call `request_code`,
+`code_page`, `verify` (then `TwoFactor::sign_in`, so an enrolled actor still gets the D76
+challenge), `reset_page`, `reset`, and for a number change, after checking `current_password`,
+`request_change` and `confirm_change`. Codes, pending requests and counters live in the cache
+(use `database` or `redis` in production); the session holds only ids. Never log the request
+bodies of these endpoints. See `examples/demo/src/phone.rs`.
+
+The per-number daily cap counts the codes of the last 24 hours (a rolling window, D111), and
+codes are never all zeros. Conformance (D111): `run_auth_case` replays the spec's
+`access/phone-enumeration` against a backend configured with `AuthFlow::otp_limits()` (the
+case's per-number limits, per-session and per-client caps lifted), the sender fake as its
+`OtpSender`, and `CaseBackend::sent_codes` returning `FakeOtpSender::codes()` (number and
+purpose of each code, no notices) for `effects.sms`. The demo runs it with phone accounts in
+place of the email forms (`DemoOptions::phone_only`).
+
+## Two-factor authentication (D76)
+
+The library holds the flows; the application keeps the data and the policy. It implements
+`two_factor::TwoFactorStore<User>` (secret encrypted at rest, recovery codes and device tokens
+stored only as hashes, one conditional update for the accepted TOTP step and one conditional
+delete per recovery code, whether an actor must use two-factor, how long a device is
+remembered) and registers one `TwoFactor` in the container:
+
+```rust
+use xitekit_laravel_rust::two_factor::TwoFactor;
+
+let flows = TwoFactor::new(MyTwoFactorStore::new(), "/login", "/two-factor-challenge", "/profile/two-factor")
+    .allow(["/logout", xitekit_core::auth::LOGOUT]);
+```
+
+`TwoFactor::limits(TwoFactorLimits { .. })` tightens the challenge lifetime (default 15
+minutes), the tries per challenge (5) and the per-actor throttle (10 per 15 minutes); a limit
+looser than D76 allows panics. `NewEnrollment::existing(&user, secret, &codes, last_step)`
+stores an enrollment that exists elsewhere (another system's accounts, the spec's case actors)
+through `TwoFactorStore::enable`.
+
+- Login: after `Auth::validate`, call `flows.sign_in(request, &auth, &user, remember, "/dashboard")`
+  instead of `signed_in`. Without two-factor it signs in; with it, it keeps a challenge in the
+  cache (opaque id in the session, 15 minutes, 5 tries) and redirects to the challenge page.
+  `remember` is applied only after the second step.
+- Challenge: `GET /two-factor-challenge` renders `flows.challenge_page(&request)` (`auth::two_factor()`,
+  never the account's email); `POST auth::TWO_FACTOR` calls `flows.challenge(&mut request, &auth)`
+  behind `PageForm`. One message (`CODE_INVALID`) for every wrong code; both or neither field
+  is `422` under `code`; 10 failures per actor per 15 minutes (challenge, confirm and code
+  re-authentication together) lock the actor (`429`); the login step answers the same while
+  locked. TOTP is SHA-1, 6 digits, 30 s, window ±1, and a step is never accepted twice.
+- Settings: `GET /profile/two-factor` renders `flows.settings_form(&user)`; `POST
+  /_xk/profile/two-factor/{action}` calls `flows.action(&mut request, &auth, action)` for
+  `enable`, `confirm`, `recovery-codes` and `disable`. Plain JSON only (`400` for Inertia or
+  without `X-Xitekit`), `403` for an action the state does not offer, `409` for an expired or
+  foreign setup, `422` for a wrong password or code, and `Cache-Control: no-store` on every
+  answer. The secret, the `otpauth://` URI and the recovery codes are sent once, in these
+  answers only, never in a page.
+- Caching (D76 item 8): put `NoStore` outermost on the challenge page, the challenge endpoint,
+  the settings page and the settings actions (outside `Authenticate` and
+  `RedirectIfAuthenticated`), so their answers (pages, redirects, refusals, throttled answers)
+  carry exactly `Cache-Control: no-store`; the guard marks its own sign-out and confinement
+  answers. The `access/two-factor-*` cases pin it. Answers of other `web`-group or global
+  middleware (an asset-version `409`) are not covered.
+- Guard: append `flows.guard(&auth, request, next)` as a web middleware. It binds each
+  session to the actor's two-factor credentials: a session that signed in without the second
+  step (a forgotten login path, a password reset, an invitation, `acting_as`), or that dates
+  from before the current enrollment (another session confirmed or reset it), is signed out;
+  only that session ends, the actor's other devices and remember-me stay. A remember-me
+  sign-in passes with its companion cookie, bound to the enrollment and the remember token
+  (a logout, which rotates the token, kills it). Rotating `APP_KEY` signs enrolled actors out
+  of their sessions once (fail closed). An actor the store
+  `required` confines is limited to the settings page, its endpoint and the `allow` list
+  until enrolled, and cannot disable.
+- Remember device: only when the store returns `remember_device_for`, only after a TOTP code
+  (never a recovery code), a 256-bit token stored as a SHA-256 hash; regenerating codes,
+  enabling or disabling forget the devices. It skips the challenge, never the password. The
+  application must also call `TwoFactor::revoke_devices` when the password changes or is
+  reset, on "log out other sessions" and on an administrator's reset (D76 item 5, D138):
+  `PasswordChanged` (lifts the lockout) only for a change that asked for the current password
+  in a session that passed the second factor, `PasswordReplaced` for any other new password. The cookie is `__Host-xk_2fa_device`
+  (`TwoFactor::device_cookie` names another; keep the `__Host-` prefix): persistent for the
+  store's lifetime, `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`. Leave `SESSION_DOMAIN`
+  unset (D135): the framework would add it as `Domain`, and browsers drop a `__Host-` cookie
+  that carries one. Revocation and expiry are
+  checked on the server: a copy of the cookie kept past either never skips the challenge
+  (D138, `access/two-factor-remember-device`).
+- Throttle: 5 wrong codes discard a challenge or a setup; 10 per actor per 15 minutes lock
+  every second-factor check of the actor (challenge, `confirm`, `code` re-authentication)
+  until the window passes. On top of that every 10th failed code of the actor locks the
+  checks, for 15 minutes the first time, then 30 minutes, 1, 2 and at most 4 hours, from the
+  failure that caused it. Failures count toward that until 24 hours pass without one, so
+  spreading guesses over windows does not dodge it. An accepted code (a sign-in, a confirm, a
+  `code` re-authentication) clears the failures since the last one (D191), but not a lock in
+  force or the lockouts already served, so the next lockout still lengthens; a guesser who
+  knows the password gets at most 9 silent guesses between the holder's sign-ins, so tell
+  the holder about failed codes since their last sign-in. While locked, checks answer `429` with
+  `Retry-After` (the message under `email` on an Inertia visit) and are not evaluated or
+  counted (a refused challenge submit still uses one of the challenge's 5 tries); the login
+  step answers the same either way. Call `flows.reset_lockout(&user)` after a password change
+  that asked for the current password in a session that passed the second factor, after a
+  reset through the actor's mailbox, and on an administrator's reset of the actor's
+  two-factor. `TwoFactorEvent::LockedOut` fires once per lockout.
+- `TwoFactorStore::on_event` runs after the state changed; a failing hook is logged and never
+  fails the flow.
+- Primitives for an application that needs them: `TotpSecret`, `Totp` (RFC 6238, also
+  SHA-256/512 and 8 digits), `RecoveryCodes::generate` / `candidates` (HMAC under the
+  application key, bound to the actor, every key of `APP_PREVIOUS_KEYS` tried).
+- Conformance (D91, D106, D107): `testing::cases::run_auth_case(&backend, dir)` replays the
+  spec's `access/two-factor-*` cases and `access/account-enumeration` (login, reset-link,
+  reset and sign-up answer a known and an unknown email alike, and a sign-up never signs in:
+  each `sameAs` twin is compared with its known twin, the unknown email replaced by the known
+  one, the head of pair visits and the `Set-Cookie` names, set or cleared, included (D174); the actor's row in `effects.db` is read through `CaseBackend::table_rows`, which such a
+  backend implements). The application implements `testing::cases::CaseBackend`: an
+  application on the case's `input.json` `auth` (pages, endpoints, `AuthFlow::limits()`,
+  `SESSION_EXPIRE_ON_CLOSE=true`), `provision` (password hash, reset token,
+  `NewEnrollment::existing`, the policy flag) and `sign_in` for cases that start signed in.
+  The runner moves the application clock to each step's `at`, drops session cookies on
+  `restart`, sends the D24/D48 headers, and checks status, `Location`, headers, bodies after
+  `ignore`, `has` and the leak values (every credential, secret, recovery code and submitted
+  code), and the empty-or-`{message}` rule of steps without a body; `validate` (the spec's
+  schemas) is required. Two leniencies, both laravel-rust's answers: with
+  `CaseBackend::origin`, a same-origin absolute `Location` (`http://localhost/login`) counts as
+  its path, and a `validation-error` body's top-level `message` is not compared when the case
+  has none. The demo passes all seven (`examples/demo/src/tests_cases.rs`).
+- SEC-1 resource cases (D101 and later): `testing::cases::run_resource_case(&backend, dir)`
+  replays a case that is not about sign-in (`access/options-scope` first) once per actor in a
+  fresh application, with the same checks and leak values (the case's `leaks` per actor;
+  the `ignored` list of any `meta` is not scanned, it echoes the client's input; a value of 7
+  or more digits also leaks through any 7 consecutive of its digits in one JSON string). In a
+  table case a `GET` of `table.url` without headers is the plain-JSON data call, and when the
+  case has `expected.<actor>.schema.json`, each actor's Inertia visit of that page (before the
+  steps, leak-scanned) must carry it as `props.schema` (table defaults written out); an
+  Inertia page body is compared without Inertia's own page-object keys the case leaves out
+  (`encryptHistory`, `sharedProps`, ...). The demo's `tests_access/table.rs` passes
+  `access/scoping`, `access/masked-sort-blocked`, `access/relation-counts`,
+  `access/column-hidden`, `access/table-query-rules`, `access/filter-invalid-422` and
+  `access/action-per-row-policy`. The page step of a dashboard or
+  detail case is compared on `props.schema`; `tests_access/dashboard.rs` passes
+  `access/dashboard-widgets` and `tests_access/detail.rs` `access/detail-activity`. The
+  application implements `testing::cases::ResourceCaseBackend`: `application` (a fresh
+  database holding `seed.sql`, the case's form, table or page built on its own xitekit
+  builders and served inside `input.json` `scope`), `sign_in` (a session that answers as the
+  actor, with its `abilities` and `attributes`) and `validate`. `ResourceCase` gives the
+  typed `form` (`CaseForm`, `CaseField` with D101's `source`), `resource` and `scope`. An
+  options body's `cursor: null` counts as absent. The demo's adapter
+  (`examples/demo/src/tests_access.rs`) builds the `async_select` fields as `ModelOptions` over
+  the case resource and answers through `field_options` / `options_answer`, and serves live
+  validation (`access/validate-scope`, D102) through `validate_request` with a `Scope` over the
+  same rows, and resolve (`access/resolve-scope`, D103) through `resolve_request`; deliberately
+  broken adapters (no scope, no `see` gate, no mask, the ability before the scope, resolving an
+  unwritable change, no visibility) must fail the cases. The inbox case
+  (`access/notifications-scope`, D104) also checks `effects.db` through
+  `ResourceCaseBackend::table_rows`; the adapter answers with `notifications_answer` (`no-store`).
+  The palette case (`access/palette-scope`, D105) searches through `palette_request` and
+  answers with `PaletteSearch::answer` (`no-store`): per module the `see` gate, the scope and
+  only columns the actor sees unmasked, matched with `col(..).contains` (never a raw `LIKE`).
+- Case DSL steps (D126), both runners: `vars` and `{{name}}` placeholders in the URL, header
+  values, body strings and multipart fields, filled in one pass per actor with the value the
+  actor captured earlier (`capture` on an expected step: a body pointer to a string or safe
+  integer, or exactly one `header:<Name>`; a missing value fails the step), else the fallback.
+  In a URL the value is percent-encoded (`encodeURIComponent`); a URL that is one placeholder is
+  inserted raw and must be a page link outside `/_xk/`; a body string that is one placeholder
+  keeps the captured JSON type. Captured values of 4 or more characters are leak values of the
+  actor's later answers (shorter ones, such as a small key, would match any answer).
+  `multipart` sends text fields and the synthetic files of `docs/fixtures.md` (`text`, `png`,
+  `svg-script`, `html`, padded or cut to `size`) with their declared name and type; an
+  `OPTIONS` step sends exactly its headers, no body and no cookie. In a resource case
+  `restart` drops every cookie and, unless the case is a guest one, calls
+  `ResourceCaseBackend::sign_in` again (a new login session; the old one stays alive); in an
+  `auth` case it keeps the persistent cookies (D76). `401`, `405`, `413` and `415` are
+  expected statuses like any other; their answers carry an empty body or exactly `{message}`,
+  as `400`, `403` and `404` do. A literal `{{` that is not a well-formed placeholder of a
+  declared var breaks the case.
