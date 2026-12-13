@@ -795,6 +795,13 @@ async fn a_code_request_without_csrf_fails_d227() {
     .await;
 }
 
+/// D231: a code submit that skips the CSRF check fails the case.
+#[laravel::test]
+#[should_panic(expected = "code-no-csrf: status 422, expected 419")]
+async fn a_code_submit_without_csrf_fails_d231() {
+    run_auth_case(&WithoutCsrf("_xk/auth/code"), case("phone-enumeration")).await;
+}
+
 /// D227: a code request that sends before CSRF refuses it fails, though the refusal is a 419.
 #[laravel::test]
 #[should_panic(
