@@ -67,6 +67,14 @@
     },
     {
       "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
+      },
+      "id": "range-spliced",
+      "status": 404
+    },
+    {
+      "headers": {
         "Cache-Control": "no-store"
       },
       "id": "signed-guest",
@@ -109,6 +117,14 @@
         "Cache-Control": "no-store"
       },
       "id": "signed-peer",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
+      },
+      "id": "range-peer",
       "status": 404
     },
     {
@@ -160,6 +176,14 @@
         "Cache-Control": "no-store"
       },
       "id": "signed-expired",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
+      },
+      "id": "range-expired",
       "status": 404
     }
   ]

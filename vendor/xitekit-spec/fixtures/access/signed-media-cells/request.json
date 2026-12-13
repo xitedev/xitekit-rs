@@ -76,6 +76,16 @@
       "url": "{{png}}"
     },
     {
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=0-9"
+      },
+      "id": "range-spliced",
+      "method": "GET",
+      "queryFrom": "svg",
+      "url": "{{png}}"
+    },
+    {
       "anonymous": true,
       "headers": {
         "Accept": "*/*"
@@ -113,6 +123,15 @@
         "Accept": "*/*"
       },
       "id": "signed-peer",
+      "method": "GET",
+      "url": "{{peerPng}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=0-9"
+      },
+      "id": "range-peer",
       "method": "GET",
       "url": "{{peerPng}}"
     },
@@ -164,6 +183,16 @@
         "Accept": "*/*"
       },
       "id": "signed-expired",
+      "method": "GET",
+      "url": "{{late}}"
+    },
+    {
+      "at": 961,
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=0-9"
+      },
+      "id": "range-expired",
       "method": "GET",
       "url": "{{late}}"
     }
