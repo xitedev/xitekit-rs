@@ -408,33 +408,139 @@ fn decoded(text: &str) -> Vec<String> {
 /// Every string of `text` read as JSON (keys and values), or of each JSON value embedded in it
 /// (`data-page="{..}"`), joined.
 fn json_strings(text: &str) -> Option<String> {
-    fn walk(value: &Value, out: &mut String) {
-        match value {
-            Value::String(text) => {
-                out.push_str(text);
-                out.push('\n');
-            }
-            Value::Array(items) => items.iter().for_each(|item| walk(item, out)),
-            Value::Object(map) => {
-                for (key, item) in map {
-                    out.push_str(key);
-                    out.push('\n');
-                    walk(item, out);
-                }
-            }
-            _ => {}
+    json_texts(text, false).map(|texts| {
+        let mut out = String::new();
+        for text in texts {
+            out.push_str(&text);
+            out.push('\n');
         }
+        out
+    })
+}
+
+/// The strings (keys included) and integers of `text` read as JSON: the whole text when it is
+/// one JSON value, else every object or array embedded in it (an Inertia `data-page`, a value
+/// followed by stray bytes), outermost only. Duplicate keys keep every value; with
+/// `skip_ignored` the `ignored` list of any `meta` object is left out (it echoes the client's
+/// own input). `None` when nothing in `text` is JSON.
+pub(crate) fn json_texts(text: &str, skip_ignored: bool) -> Option<Vec<String>> {
+    if let Some(texts) = whole_json_texts(text, skip_ignored) {
+        return Some(texts);
     }
-    let mut out = String::new();
+    let mut out = Vec::new();
     let mut found = false;
-    for (start, _) in text.match_indices('{') {
-        let mut stream = serde_json::Deserializer::from_str(&text[start..]).into_iter::<Value>();
-        if let Some(Ok(value)) = stream.next() {
-            walk(&value, &mut out);
+    let mut from = 0;
+    while let Some(offset) = text[from..].find(['{', '[']) {
+        let start = from + offset;
+        let mut stream =
+            serde_json::Deserializer::from_str(&text[start..]).into_iter::<serde::de::IgnoredAny>();
+        let parsed = matches!(stream.next(), Some(Ok(_)));
+        let end = start + stream.byte_offset();
+        if parsed && let Some(texts) = whole_json_texts(&text[start..end], skip_ignored) {
+            out.extend(texts);
             found = true;
+            from = end;
+        } else {
+            from = start + 1;
         }
     }
     found.then_some(out)
+}
+
+/// The texts of `text` when all of it is one JSON value.
+pub(crate) fn whole_json_texts(text: &str, skip_ignored: bool) -> Option<Vec<String>> {
+    use serde::de::DeserializeSeed;
+    let mut out = Vec::new();
+    let mut deserializer = serde_json::Deserializer::from_str(text);
+    Texts {
+        out: &mut out,
+        skip_ignored,
+        in_meta: false,
+    }
+    .deserialize(&mut deserializer)
+    .ok()?;
+    deserializer.end().ok()?;
+    Some(out)
+}
+
+/// Collects strings and integers of a JSON value as it streams, so duplicate keys keep every
+/// value.
+struct Texts<'o> {
+    out: &'o mut Vec<String>,
+    skip_ignored: bool,
+    in_meta: bool,
+}
+
+impl<'de> serde::de::DeserializeSeed<'de> for Texts<'_> {
+    type Value = ();
+
+    fn deserialize<D: serde::Deserializer<'de>>(self, deserializer: D) -> Result<(), D::Error> {
+        deserializer.deserialize_any(self)
+    }
+}
+
+impl<'de> serde::de::Visitor<'de> for Texts<'_> {
+    type Value = ();
+
+    fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+        formatter.write_str("any JSON value")
+    }
+
+    fn visit_bool<E>(self, _: bool) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_i64<E>(self, value: i64) -> Result<(), E> {
+        self.out.push(value.to_string());
+        Ok(())
+    }
+
+    fn visit_u64<E>(self, value: u64) -> Result<(), E> {
+        self.out.push(value.to_string());
+        Ok(())
+    }
+
+    fn visit_f64<E>(self, _: f64) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_str<E>(self, value: &str) -> Result<(), E> {
+        self.out.push(value.to_owned());
+        Ok(())
+    }
+
+    fn visit_unit<E>(self) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut seq: A) -> Result<(), A::Error> {
+        while seq
+            .next_element_seed(Texts {
+                out: &mut *self.out,
+                skip_ignored: self.skip_ignored,
+                in_meta: false,
+            })?
+            .is_some()
+        {}
+        Ok(())
+    }
+
+    fn visit_map<A: serde::de::MapAccess<'de>>(self, mut map: A) -> Result<(), A::Error> {
+        while let Some(key) = map.next_key::<String>()? {
+            if self.skip_ignored && self.in_meta && key == "ignored" {
+                map.next_value::<serde::de::IgnoredAny>()?;
+                continue;
+            }
+            let in_meta = key == "meta";
+            self.out.push(key);
+            map.next_value_seed(Texts {
+                out: &mut *self.out,
+                skip_ignored: self.skip_ignored,
+                in_meta,
+            })?;
+        }
+        Ok(())
+    }
 }
 
 fn html_unescape(text: &str) -> String {

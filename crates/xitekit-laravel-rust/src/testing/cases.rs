@@ -3682,35 +3682,41 @@ fn leak_problems(response: &TestResponse, needles: &[&str], digit_needles: &[&st
                 .unwrap_or_default(),
         );
     }
-    if let Some(needle) = body_json(&body)
-        .iter()
-        .find_map(|json| digit_leak(json, digit_needles))
-    {
-        problems.push(format!(
-            "the body leaks the digits of `{needle}` (status {})",
+    let declared_json = response.header("x-inertia").is_some()
+        || response
+            .header("content-type")
+            .is_some_and(|value| value.to_ascii_lowercase().contains("json"));
+    let raw = response.text();
+    match body_texts(&raw) {
+        None if declared_json && !digit_needles.is_empty() => problems.push(format!(
+            "the body is not valid JSON, so its digits cannot be scanned (status {})",
             response.status()
-        ));
+        )),
+        texts => {
+            if let Some(needle) = digit_leak(&texts.unwrap_or_default(), digit_needles) {
+                problems.push(format!(
+                    "the body leaks the digits of `{needle}` (status {})",
+                    response.status()
+                ));
+            }
+        }
     }
     problems
 }
 
-/// The JSON the digit scan reads: the whole body when it is JSON, else every JSON object
-/// embedded in it, as sent and with HTML entities decoded (an Inertia `data-page`, a body with
-/// stray bytes after the value). A body that is not UTF-8 is read lossily, so an invalid byte
-/// inside a string never switches the scan off.
-fn body_json(body: &str) -> Vec<Value> {
-    if let Ok(json) = serde_json::from_str::<Value>(body) {
-        return vec![json];
+/// The strings and integers the digit scan reads, without `meta.ignored`: the whole body when
+/// it is one JSON value, else every object or array embedded in it, as sent and with HTML
+/// entities decoded (an Inertia `data-page`, a value followed by stray bytes). The body is read
+/// lossily, so an invalid byte inside a string keeps it JSON; `None` when nothing is JSON.
+fn body_texts(body: &str) -> Option<Vec<String>> {
+    if let Some(texts) = crate::testing::whole_json_texts(body, true) {
+        return Some(texts);
     }
     let unescaped = super::html_unescape(body);
-    let mut found = Vec::new();
+    let mut found: Option<Vec<String>> = None;
     for text in [body, unescaped.as_str()] {
-        for (start, _) in text.match_indices('{') {
-            let mut stream =
-                serde_json::Deserializer::from_str(&text[start..]).into_iter::<Value>();
-            if let Some(Ok(value)) = stream.next() {
-                found.push(value);
-            }
+        if let Some(texts) = crate::testing::json_texts(text, true) {
+            found.get_or_insert_with(Vec::new).extend(texts);
         }
     }
     found
@@ -3722,12 +3728,10 @@ fn digits_of(text: &str) -> String {
     text.chars().filter(char::is_ascii_digit).collect()
 }
 
-/// The first needle with 7 or more digits whose 7-digit run occurs in the digits of a string of
-/// `json` (keys included).
-fn digit_leak<'n>(json: &Value, needles: &[&'n str]) -> Option<&'n str> {
-    let mut strings = Vec::new();
-    collect_strings(json, &mut strings);
-    let received: Vec<String> = strings.iter().map(|text| digits_of(text)).collect();
+/// The first needle with 7 or more digits whose 7-digit run occurs in the digits of one of
+/// `texts` (strings, keys and integers of the body).
+fn digit_leak<'n>(texts: &[String], needles: &[&'n str]) -> Option<&'n str> {
+    let received: Vec<String> = texts.iter().map(|text| digits_of(text)).collect();
     needles.iter().copied().find(|needle| {
         let digits = digits_of(needle);
         digits.len() >= 7
@@ -3736,20 +3740,6 @@ fn digit_leak<'n>(json: &Value, needles: &[&'n str]) -> Option<&'n str> {
                 received.iter().any(|text| text.contains(run))
             })
     })
-}
-
-fn collect_strings<'v>(value: &'v Value, into: &mut Vec<&'v str>) {
-    match value {
-        Value::String(text) => into.push(text),
-        Value::Array(items) => items.iter().for_each(|item| collect_strings(item, into)),
-        Value::Object(map) => {
-            for (key, item) in map {
-                into.push(key);
-                collect_strings(item, into);
-            }
-        }
-        _ => {}
-    }
 }
 
 /// The body the `leaks` scan reads: a JSON body without the `ignored` list of any `meta`
@@ -8349,31 +8339,42 @@ mod tests {
         assert!(!strip_ignored(&mut plain));
     }
 
+    fn texts(value: &Value) -> Vec<String> {
+        crate::testing::whole_json_texts(&value.to_string(), true).unwrap()
+    }
+
     #[test]
     fn a_formatted_number_leaks_its_digits_but_a_mask_does_not() {
         let needles = ["+12025550143", "AC-001"];
         assert_eq!(
-            digit_leak(&json!({"formatted": "+1 202 555 0143"}), &needles),
+            digit_leak(&texts(&json!({"formatted": "+1 202 555 0143"})), &needles),
             Some("+12025550143")
         );
         assert_eq!(
             digit_leak(
-                &json!({"v": "\u{2022}\u{2022}\u{2022}\u{2022} \u{2022}\u{2022} 0143"}),
+                &texts(&json!({"v": "\u{2022}\u{2022}\u{2022}\u{2022} \u{2022}\u{2022} 0143"})),
                 &needles
             ),
             None
         );
         // Digits split over two strings are not one run.
-        assert_eq!(digit_leak(&json!(["+1 202 5", "55 0143"]), &needles), None);
+        assert_eq!(
+            digit_leak(&texts(&json!(["+1 202 5", "55 0143"])), &needles),
+            None
+        );
+        // An integer carries its digits too.
+        assert_eq!(
+            digit_leak(&texts(&json!({"phone": 12_025_550_143_u64})), &needles),
+            Some("+12025550143")
+        );
     }
 
     #[test]
-    fn the_digit_scan_survives_nul_keys_stray_bytes_and_html_pages() {
+    fn the_digit_scan_survives_nul_keys_stray_bytes_duplicates_and_html_pages() {
         let needles = ["+12025550143"];
         let leaks = |body: &[u8]| {
-            body_json(&String::from_utf8_lossy(body))
-                .iter()
-                .find_map(|json| digit_leak(json, &needles))
+            body_texts(&String::from_utf8_lossy(body))
+                .and_then(|texts| digit_leak(&texts, &needles))
         };
         // A key with U+0000 and an invalid byte inside a string keep the body JSON.
         assert_eq!(
@@ -8384,18 +8385,31 @@ mod tests {
             leaks(b"{\"\\u0000\": \"+1 202 555 0143\"}"),
             Some("+12025550143")
         );
-        // Stray bytes after the value, and the page embedded in HTML.
+        // A duplicate key keeps both values.
+        assert_eq!(
+            leaks(b"{\"v\": \"+1 202 555 0143\", \"v\": \"x\"}"),
+            Some("+12025550143")
+        );
+        // Stray bytes after an object or an array, and the page embedded in HTML.
         assert_eq!(
             leaks(b"{\"v\": \"+1 202 555 0143\"}\xff\xfe"),
             Some("+12025550143")
         );
+        assert_eq!(leaks(b"[\"+1 202 555 0143\"]\xff"), Some("+12025550143"));
         assert_eq!(
             leaks(
                 b"<div id=\"app\" data-page=\"{&quot;v&quot;:&quot;+1 202 555 0143&quot;}\"></div>"
             ),
             Some("+12025550143")
         );
-        assert_eq!(leaks(b"<p>no json</p>"), None);
+        // An echo of the client's own input in `meta.ignored` is left out, in HTML too.
+        assert_eq!(
+            leaks(b"<div data-page=\"{&quot;meta&quot;:{&quot;ignored&quot;:[&quot;+1 202 555 0143&quot;]}}\"></div>"),
+            None
+        );
+        assert_eq!(body_texts("<p>no json</p>"), None);
+        // A body broken between tokens is not JSON at all: the caller fails a JSON answer.
+        assert_eq!(body_texts("{\"v\": \"+1 202 555 0143\"\u{fffd}}"), None);
     }
 
     #[test]
