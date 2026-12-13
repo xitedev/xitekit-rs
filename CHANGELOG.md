@@ -264,6 +264,9 @@
   application's own `errors.render::<TokenMismatch>` must come after `csrf_errors`. The demo
   keeps both sign-out endpoints under the CSRF check (tested); `Adapter::SignOutWithoutCsrf` proves the grown `access/security-headers` case
   catches a sign-out that skips it (XIT-477).
+- Repin xitekit-spec at 0dbd6eb (D231): CSRF on the phone code submit. The demo passes
+  unchanged; with `WithoutCsrf("_xk/auth/code")` the grown `access/phone-enumeration` case
+  fails (XIT-479).
 - Telegram sign-in for D215 (`SocialProviderConfig::telegram`): this crate's own OpenID
   Connect client, since laravel-rust's drivers send the client secret in the body and Telegram's
   token endpoint takes HTTP Basic. Fixed endpoints at `oauth.telegram.org` (no discovery, no

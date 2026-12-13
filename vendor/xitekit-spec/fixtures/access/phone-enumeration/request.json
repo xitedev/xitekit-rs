@@ -140,6 +140,28 @@
           "code": "000000"
         }
       },
+      "csrf": "absent",
+      "id": "code-no-csrf",
+      "method": "POST",
+      "url": "/_xk/auth/code"
+    },
+    {
+      "body": {
+        "values": {
+          "code": "000000"
+        }
+      },
+      "csrf": "wrong",
+      "id": "code-wrong-csrf",
+      "method": "POST",
+      "url": "/_xk/auth/code"
+    },
+    {
+      "body": {
+        "values": {
+          "code": "000000"
+        }
+      },
       "id": "code-known",
       "method": "POST",
       "url": "/_xk/auth/code"
