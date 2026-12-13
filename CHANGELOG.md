@@ -2,6 +2,35 @@
 
 ## [Unreleased]
 
+- Security (XIT-522, part b-1): the MCP authorization server's back channel in the adapter
+  (feature `mcp`, brief §5). `mcp::schema::migrate` now also creates `xk_mcp_clients`,
+  `xk_mcp_grants`, `xk_mcp_codes` and `xk_mcp_requests`, and `xk_mcp_tokens.successor`.
+  `mcp::clients` (lookup, `register` for pre-registered public or confidential clients with a
+  secret shown once, `disable`); `mcp::grants` (`approve` creates a pending grant and a 60-second
+  single-use code, checking the registered redirect, the `S256` challenge and the resource;
+  `list`, `revoke`; ceilings 180/90/30 days). `McpServer::oauth_token` (`authorization_code`
+  with PKCE and `refresh_token`, form-urlencoded, `no-store`): the code or refresh token row is
+  locked and claimed in one transaction; a replayed code, a spent refresh token after its
+  30-second leeway, one whose next pair was already used, or one presented by another client
+  ends the whole grant and notifies the actor (`McpEvent::ConnectionEnded`); within the leeway
+  the same client gets the same pair again (sealed with the application key on the spent row,
+  cleared by `tokens::prune`). A refresh may narrow the scope, never widen it; refresh tokens
+  slide 30/30/7 days and never outlive the grant; the cap is re-checked (lower narrows, `none`
+  ends every grant). `McpServer::oauth_revoke` (RFC 7009: a token of the calling client ends its
+  grant, anything else answers `200`). `authorization_server_metadata` and
+  `protected_resource_metadata` (CORS `*`, cached an hour, URLs from configuration). Client
+  authentication answers one `invalid_client` for unknown, disabled and wrongly authenticated
+  clients; only refused requests count towards a per-address limit of 30 a minute. On `/mcp`,
+  OAuth access tokens authenticate when their grant is live, their client enabled and their
+  resource ours (`tokens::authenticate(presented, resource)`), at the lower of their own and
+  the grant's level; `tokens::revoke_all` ends every grant too. `McpServer` canonicalises
+  `mcp_url` and the new `McpApp::issuer` at boot (panics on a bad one), defaults
+  `resource_metadata` to the path-inserted well-known URL, and the `401` challenge names
+  `scope="mcp:read"`. New hooks `McpApp::issuer`, `grant_days`, `refresh_days`; new events
+  `McpEvent::Connected` and `McpEvent::ConnectionEnded`. Behaviour to adopt: mount the token,
+  revoke and well-known routes outside the `web` group, schedule `tokens::prune` hourly, and
+  queue slow notifications. Next: the consent page and CIMD fetch (part b-2).
+
 - Security (XIT-516): form checks reach into groups and repeaters and upload values. A
   non-geographic phone value a child does not accept (D114) refuses the form at any depth, is a
   save error under the child's own key (`Field::nested_errors`), and a nested phone child with

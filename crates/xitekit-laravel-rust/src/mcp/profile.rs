@@ -44,6 +44,20 @@ pub enum McpEvent {
         /// The new level.
         level: McpLevel,
     },
+    /// An app was connected over OAuth: its first code was exchanged.
+    Connected {
+        /// The client's name.
+        client: String,
+        /// The level it reaches now.
+        level: McpLevel,
+    },
+    /// A connection was ended by a security rule: `code_replay` or `refresh_reuse`.
+    ConnectionEnded {
+        /// The client's name.
+        client: String,
+        /// Why.
+        reason: &'static str,
+    },
 }
 
 /// `YYYY-MM-DDTHH:MM:SSZ`, the instant format of the wire (D242).
@@ -387,7 +401,7 @@ impl<A: McpApp> McpServer<A> {
         })
     }
 
-    async fn notify(&self, user: &A::User, event: McpEvent) {
+    pub(super) async fn notify(&self, user: &A::User, event: McpEvent) {
         if let Err(cause) = self.app().notify(user, &event).await {
             tracing::error!(error = %cause, "MCP notification failed");
         }

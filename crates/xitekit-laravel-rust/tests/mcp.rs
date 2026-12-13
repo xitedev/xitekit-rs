@@ -17,10 +17,12 @@ use tempfile::TempDir;
 use xitekit_core::auth::{LevelDays, McpLimits};
 use xitekit_laravel_rust::mcp::tokens::{self, Owner, Refused};
 use xitekit_laravel_rust::mcp::xitekit_mcp::Registry;
+use xitekit_laravel_rust::mcp::xitekit_mcp::oauth::pkce;
 use xitekit_laravel_rust::mcp::{
     AuditEntry, Budget, McpApp, McpInfo, McpLevel, McpMaxLevel, McpServer, Mode, NoArgs, Principal,
     Tool, ToolError,
 };
+use xitekit_laravel_rust::mcp::{clients, grants};
 use xitekit_laravel_rust::testing::TestDatabase;
 
 laravel::db::migrations!(fn migrations = "tests/mcp_migrations");
@@ -189,6 +191,32 @@ async fn mcp(request: Request) -> laravel::Result<Response> {
         .await
 }
 
+async fn oauth_token(request: Request) -> laravel::Result<Response> {
+    laravel::container::resolve::<McpServer<TestMcp>>()
+        .await?
+        .oauth_token(request)
+        .await
+}
+
+async fn oauth_revoke(request: Request) -> laravel::Result<Response> {
+    laravel::container::resolve::<McpServer<TestMcp>>()
+        .await?
+        .oauth_revoke(request)
+        .await
+}
+
+async fn authorization_server() -> laravel::Result<Response> {
+    Ok(laravel::container::resolve::<McpServer<TestMcp>>()
+        .await?
+        .authorization_server_metadata())
+}
+
+async fn protected_resource() -> laravel::Result<Response> {
+    Ok(laravel::container::resolve::<McpServer<TestMcp>>()
+        .await?
+        .protected_resource_metadata())
+}
+
 struct Harness {
     app: Application,
     state: Arc<State>,
@@ -211,6 +239,16 @@ async fn harness() -> Harness {
                 .with_routing(|routing, _| {
                     routing.routes(|route| {
                         route.post("/mcp", mcp);
+                        route.post("/oauth/token", oauth_token);
+                        route.post("/oauth/revoke", oauth_revoke);
+                        route.get(
+                            "/.well-known/oauth-authorization-server",
+                            authorization_server,
+                        );
+                        route.get(
+                            "/.well-known/oauth-protected-resource/mcp",
+                            protected_resource,
+                        );
                     });
                 })
                 .with_migrations(migrations()),
@@ -314,7 +352,12 @@ async fn a_missing_or_dead_token_answers_401() {
     let h = harness().await;
     let response = h.rpc(None, "tools/list", json!({})).await;
     response.assert_status(401);
-    assert_eq!(response.header("www-authenticate"), Some("Bearer"));
+    assert_eq!(
+        response.header("www-authenticate"),
+        Some(
+            "Bearer scope=\"mcp:read\", resource_metadata=\"https://app.example.test/.well-known/oauth-protected-resource/mcp\""
+        )
+    );
 
     let response = h
         .rpc(
@@ -326,7 +369,9 @@ async fn a_missing_or_dead_token_answers_401() {
     response.assert_status(401);
     assert_eq!(
         response.header("www-authenticate"),
-        Some("Bearer error=\"invalid_token\"")
+        Some(
+            "Bearer error=\"invalid_token\", scope=\"mcp:read\", resource_metadata=\"https://app.example.test/.well-known/oauth-protected-resource/mcp\""
+        )
     );
 
     h.account(1, McpMaxLevel::Full, ALL);
@@ -412,7 +457,9 @@ async fn tools_follow_permissions_the_token_level_and_the_cap() {
     response.assert_status(403);
     assert_eq!(
         response.header("www-authenticate"),
-        Some("Bearer error=\"insufficient_scope\", scope=\"mcp:write\"")
+        Some(
+            "Bearer error=\"insufficient_scope\", scope=\"mcp:write\", resource_metadata=\"https://app.example.test/.well-known/oauth-protected-resource/mcp\""
+        )
     );
 
     // A tool outside the actor's permissions and an unknown tool answer alike.
@@ -762,7 +809,7 @@ async fn a_cap_of_none_revokes_every_token_for_good() {
 }
 
 #[laravel::test]
-async fn access_tokens_wait_for_the_authorization_server() {
+async fn an_unknown_access_token_answers_401() {
     let h = harness().await;
     h.account(1, McpMaxLevel::Full, ALL);
     let shaped = format!("xkmcp_at_{}", "A".repeat(43));
@@ -953,4 +1000,692 @@ async fn token_changes_stay_within_the_cap_and_never_destroy_a_token() {
     h.rpc(Some(&secret), "tools/list", json!({}))
         .await
         .assert_ok();
+}
+
+// OAuth: the token and revocation endpoints, access tokens on /mcp (XIT-522, brief §5.4).
+
+const REDIRECT: &str = "https://agent.example.com/callback";
+const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+const RESOURCE: &str = "https://app.example.test/mcp";
+
+struct Registered {
+    client_id: String,
+    secret: Option<String>,
+}
+
+impl Harness {
+    async fn client(&self, confidential: bool) -> Registered {
+        self.app
+            .scope(async || {
+                let registered = clients::register("Agent", &[REDIRECT.to_owned()], confidential)
+                    .await?
+                    .unwrap();
+                Ok::<_, laravel::Error>(Registered {
+                    client_id: registered.client.client_id.clone(),
+                    secret: registered.secret.clone(),
+                })
+            })
+            .await
+            .unwrap()
+    }
+
+    /// A code of a new consent of actor `id` for `client` at `level`.
+    async fn code(&self, id: i64, client: &Registered, level: McpLevel) -> String {
+        let owner = owner(id);
+        let client_id = client.client_id.clone();
+        self.app
+            .scope(async || {
+                let client = clients::find(&client_id).await?.unwrap();
+                let challenge = pkce::challenge_of(VERIFIER);
+                let issued = grants::approve(grants::Approval::new(
+                    &owner, &client, level, RESOURCE, REDIRECT, &challenge,
+                ))
+                .await?
+                .unwrap();
+                Ok::<_, laravel::Error>(issued.code)
+            })
+            .await
+            .unwrap()
+    }
+
+    async fn token_endpoint(&self, form: &[(&str, &str)], basic: Option<&str>) -> TestResponse {
+        let mut request = self.app.post("/oauth/token").form(form);
+        if let Some(basic) = basic {
+            request = request.header("Authorization", basic);
+        }
+        request.await
+    }
+
+    async fn exchange(&self, client: &Registered, code: &str) -> TestResponse {
+        self.token_endpoint(
+            &[
+                ("grant_type", "authorization_code"),
+                ("code", code),
+                ("redirect_uri", REDIRECT),
+                ("code_verifier", VERIFIER),
+                ("client_id", &client.client_id),
+            ],
+            None,
+        )
+        .await
+    }
+
+    async fn refresh(
+        &self,
+        client: &Registered,
+        refresh: &str,
+        scope: Option<&str>,
+    ) -> TestResponse {
+        let mut form = vec![
+            ("grant_type", "refresh_token"),
+            ("refresh_token", refresh),
+            ("client_id", client.client_id.as_str()),
+        ];
+        if let Some(scope) = scope {
+            form.push(("scope", scope));
+        }
+        self.token_endpoint(&form, None).await
+    }
+
+    async fn revoke_at_endpoint(&self, client: &Registered, token: &str) -> TestResponse {
+        self.app
+            .post("/oauth/revoke")
+            .form([("token", token), ("client_id", client.client_id.as_str())])
+            .await
+    }
+
+    async fn pair(&self, id: i64, client: &Registered, level: McpLevel) -> (String, String) {
+        let code = self.code(id, client, level).await;
+        let response = self.exchange(client, &code).await;
+        response.assert_ok();
+        let body = response.json();
+        (
+            body["access_token"].as_str().unwrap().to_owned(),
+            body["refresh_token"].as_str().unwrap().to_owned(),
+        )
+    }
+}
+
+fn error_of(response: &TestResponse) -> String {
+    response.json()["error"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned()
+}
+
+#[laravel::test]
+async fn discovery_documents_come_from_configuration_and_are_public() {
+    let h = harness().await;
+    let response = h
+        .app
+        .get("/.well-known/oauth-authorization-server")
+        .header("Host", "evil.example.com")
+        .await;
+    response.assert_ok();
+    assert_eq!(
+        response
+            .headers()
+            .get("access-control-allow-origin")
+            .unwrap(),
+        "*"
+    );
+    let body = response.json();
+    assert_eq!(body["issuer"], "https://app.example.test");
+    assert_eq!(
+        body["token_endpoint"],
+        "https://app.example.test/oauth/token"
+    );
+    assert_eq!(body["code_challenge_methods_supported"], json!(["S256"]));
+    assert!(body.get("registration_endpoint").is_none());
+    let resource = h.app.get("/.well-known/oauth-protected-resource/mcp").await;
+    resource.assert_ok();
+    assert_eq!(resource.json()["resource"], RESOURCE);
+    assert_eq!(
+        resource.json()["authorization_servers"],
+        json!(["https://app.example.test"])
+    );
+}
+
+#[laravel::test]
+async fn a_code_exchanges_once_and_a_replay_ends_the_grant() {
+    let h = harness().await;
+    h.account(1, McpMaxLevel::Full, ALL);
+    let client = h.client(false).await;
+    let code = h.code(1, &client, McpLevel::Read).await;
+    let response = h.exchange(&client, &code).await;
+    response.assert_ok();
+    assert_eq!(response.headers().get("cache-control").unwrap(), "no-store");
+    let body = response.json();
+    assert_eq!(body["token_type"], "Bearer");
+    assert_eq!(body["scope"], "mcp:read");
+    assert_eq!(body["expires_in"], 3600);
+    let access = body["access_token"].as_str().unwrap().to_owned();
+    assert!(access.starts_with("xkmcp_at_"));
+    assert!(
+        body["refresh_token"]
+            .as_str()
+            .unwrap()
+            .starts_with("xkmcp_rt_")
+    );
+    // Read level: the write tool is above it, reads follow permissions.
+    let tools = h.tools(&access).await;
+    assert!(tools.contains(&"items_list".to_owned()));
+    assert!(!tools.contains(&"items_rename".to_owned()));
+    // The replay is refused and ends the grant: the access token stops working.
+    let replay = h.exchange(&client, &code).await;
+    replay.assert_status(400);
+    assert_eq!(error_of(&replay), "invalid_grant");
+    h.rpc(Some(&access), "tools/list", json!({}))
+        .await
+        .assert_status(401);
+}
+
+#[laravel::test]
+async fn a_code_needs_its_verifier_redirect_and_client() {
+    let h = harness().await;
+    h.account(1, McpMaxLevel::Full, ALL);
+    let client = h.client(false).await;
+    let other = h.client(false).await;
+
+    // Another client cannot spend the code, and its attempt does not burn it.
+    let code = h.code(1, &client, McpLevel::Read).await;
+    assert_eq!(error_of(&h.exchange(&other, &code).await), "invalid_grant");
+    h.exchange(&client, &code).await.assert_ok();
+
+    let code = h.code(1, &client, McpLevel::Read).await;
+    let wrong_verifier = h
+        .token_endpoint(
+            &[
+                ("grant_type", "authorization_code"),
+                ("code", &code),
+                ("redirect_uri", REDIRECT),
+                ("code_verifier", &"x".repeat(43)),
+                ("client_id", &client.client_id),
+            ],
+            None,
+        )
+        .await;
+    assert_eq!(error_of(&wrong_verifier), "invalid_grant");
+    // A code is tried once: the right verifier after a wrong one is refused too.
+    assert_eq!(error_of(&h.exchange(&client, &code).await), "invalid_grant");
+
+    let code = h.code(1, &client, McpLevel::Read).await;
+    let wrong_redirect = h
+        .token_endpoint(
+            &[
+                ("grant_type", "authorization_code"),
+                ("code", &code),
+                ("redirect_uri", "https://agent.example.com/callback/"),
+                ("code_verifier", VERIFIER),
+                ("client_id", &client.client_id),
+            ],
+            None,
+        )
+        .await;
+    assert_eq!(error_of(&wrong_redirect), "invalid_grant");
+
+    let code = h.code(1, &client, McpLevel::Read).await;
+    let elsewhere = h
+        .token_endpoint(
+            &[
+                ("grant_type", "authorization_code"),
+                ("code", &code),
+                ("redirect_uri", REDIRECT),
+                ("code_verifier", VERIFIER),
+                ("client_id", &client.client_id),
+                ("resource", "https://other.example.com/mcp"),
+            ],
+            None,
+        )
+        .await;
+    assert_eq!(error_of(&elsewhere), "invalid_target");
+
+    // Codes live 60 seconds.
+    let code = h.code(1, &client, McpLevel::Read).await;
+    h.app.travel(61.seconds());
+    assert_eq!(error_of(&h.exchange(&client, &code).await), "invalid_grant");
+}
+
+#[laravel::test]
+async fn refresh_rotates_with_a_leeway_and_reuse_ends_the_grant() {
+    let h = harness().await;
+    h.account(1, McpMaxLevel::Full, ALL);
+    let client = h.client(false).await;
+    let (_, refresh) = h.pair(1, &client, McpLevel::Write).await;
+    h.app.freeze_second();
+
+    let first = h.refresh(&client, &refresh, None).await;
+    first.assert_ok();
+    let first = first.json();
+    assert_ne!(first["refresh_token"].as_str().unwrap(), refresh);
+    // The same token again within 30 seconds: the same pair, not theft.
+    h.app.travel(10.seconds());
+    let again = h.refresh(&client, &refresh, None).await;
+    again.assert_ok();
+    assert_eq!(again.json()["access_token"], first["access_token"]);
+    assert_eq!(again.json()["refresh_token"], first["refresh_token"]);
+
+    // After the leeway, reuse ends the grant and every token of it.
+    h.app.travel(31.seconds());
+    assert_eq!(
+        error_of(&h.refresh(&client, &refresh, None).await),
+        "invalid_grant"
+    );
+    let access = first["access_token"].as_str().unwrap();
+    h.rpc(Some(access), "tools/list", json!({}))
+        .await
+        .assert_status(401);
+    assert_eq!(
+        error_of(
+            &h.refresh(&client, first["refresh_token"].as_str().unwrap(), None)
+                .await
+        ),
+        "invalid_grant"
+    );
+}
+
+#[laravel::test]
+async fn a_refresh_may_narrow_the_scope_never_widen_it() {
+    let h = harness().await;
+    h.account(1, McpMaxLevel::Full, ALL);
+    let client = h.client(false).await;
+    let (_, refresh) = h.pair(1, &client, McpLevel::Write).await;
+    let wider = h.refresh(&client, &refresh, Some("mcp:full")).await;
+    assert_eq!(error_of(&wider), "invalid_scope");
+    let narrower = h.refresh(&client, &refresh, Some("mcp:read")).await;
+    narrower.assert_ok();
+    assert_eq!(narrower.json()["scope"], "mcp:read");
+    let access = narrower.json()["access_token"].as_str().unwrap().to_owned();
+    assert!(!h.tools(&access).await.contains(&"items_rename".to_owned()));
+}
+
+#[laravel::test]
+async fn the_cap_narrows_tokens_and_none_ends_every_grant() {
+    let h = harness().await;
+    h.account(1, McpMaxLevel::Read, ALL);
+    let client = h.client(false).await;
+    let code = h.code(1, &client, McpLevel::Full).await;
+    let response = h.exchange(&client, &code).await;
+    response.assert_ok();
+    assert_eq!(response.json()["scope"], "mcp:read");
+    let refresh = response.json()["refresh_token"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let access = response.json()["access_token"].as_str().unwrap().to_owned();
+    assert!(!h.tools(&access).await.contains(&"items_rename".to_owned()));
+
+    h.account(1, McpMaxLevel::None, ALL);
+    assert_eq!(
+        error_of(&h.refresh(&client, &refresh, None).await),
+        "invalid_grant"
+    );
+    h.account(1, McpMaxLevel::Full, ALL);
+    h.rpc(Some(&access), "tools/list", json!({}))
+        .await
+        .assert_status(401);
+}
+
+#[laravel::test]
+async fn revoking_all_tokens_ends_oauth_grants_too() {
+    let h = harness().await;
+    h.account(1, McpMaxLevel::Full, ALL);
+    let client = h.client(false).await;
+    let (access, refresh) = h.pair(1, &client, McpLevel::Read).await;
+    h.app
+        .scope(async || tokens::revoke_all(&owner(1)).await)
+        .await
+        .unwrap();
+    h.rpc(Some(&access), "tools/list", json!({}))
+        .await
+        .assert_status(401);
+    assert_eq!(
+        error_of(&h.refresh(&client, &refresh, None).await),
+        "invalid_grant"
+    );
+}
+
+#[laravel::test]
+async fn revocation_ends_the_grant_of_its_own_client_only() {
+    let h = harness().await;
+    h.account(1, McpMaxLevel::Full, ALL);
+    let client = h.client(false).await;
+    let other = h.client(false).await;
+    let (access, refresh) = h.pair(1, &client, McpLevel::Read).await;
+
+    h.revoke_at_endpoint(&other, &refresh).await.assert_ok();
+    h.rpc(Some(&access), "tools/list", json!({}))
+        .await
+        .assert_ok();
+    h.revoke_at_endpoint(&client, "unknown").await.assert_ok();
+
+    let personal = h.token(1, McpLevel::Read).await;
+    let refused = h.revoke_at_endpoint(&client, &personal).await;
+    refused.assert_status(400);
+    assert_eq!(error_of(&refused), "unsupported_token_type");
+
+    h.revoke_at_endpoint(&client, &refresh).await.assert_ok();
+    h.rpc(Some(&access), "tools/list", json!({}))
+        .await
+        .assert_status(401);
+}
+
+#[laravel::test]
+async fn a_confidential_client_authenticates_and_a_disabled_one_is_refused() {
+    let h = harness().await;
+    h.account(1, McpMaxLevel::Full, ALL);
+    let client = h.client(true).await;
+    let secret = client.secret.clone().unwrap();
+    let code = h.code(1, &client, McpLevel::Read).await;
+
+    let missing = h.exchange(&client, &code).await;
+    missing.assert_status(401);
+    assert_eq!(error_of(&missing), "invalid_client");
+
+    let basic = |secret: &str| {
+        use base64::Engine as _;
+        format!(
+            "Basic {}",
+            base64::engine::general_purpose::STANDARD
+                .encode(format!("{}:{secret}", client.client_id))
+        )
+    };
+    let form = [
+        ("grant_type", "authorization_code"),
+        ("code", code.as_str()),
+        ("redirect_uri", REDIRECT),
+        ("code_verifier", VERIFIER),
+    ];
+    let wrong = h.token_endpoint(&form, Some(&basic("nope"))).await;
+    wrong.assert_status(401);
+    assert!(
+        wrong
+            .headers()
+            .get("www-authenticate")
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .starts_with("Basic")
+    );
+    let right = h.token_endpoint(&form, Some(&basic(&secret))).await;
+    right.assert_ok();
+    let access = right.json()["access_token"].as_str().unwrap().to_owned();
+    h.rpc(Some(&access), "tools/list", json!({}))
+        .await
+        .assert_ok();
+
+    let client_id = client.client_id.clone();
+    h.app
+        .scope(async || clients::disable(&client_id).await)
+        .await
+        .unwrap();
+    h.rpc(Some(&access), "tools/list", json!({}))
+        .await
+        .assert_status(401);
+}
+
+#[laravel::test]
+async fn the_token_endpoint_takes_only_a_form() {
+    let h = harness().await;
+    let response = h
+        .app
+        .post("/oauth/token")
+        .json(json!({ "grant_type": "refresh_token" }))
+        .await;
+    response.assert_status(400);
+    assert_eq!(error_of(&response), "invalid_request");
+    let unknown = h
+        .token_endpoint(
+            &[
+                ("grant_type", "refresh_token"),
+                ("refresh_token", "x"),
+                ("client_id", "nobody"),
+            ],
+            None,
+        )
+        .await;
+    unknown.assert_status(401);
+    assert_eq!(error_of(&unknown), "invalid_client");
+}
+
+#[laravel::test]
+async fn a_refresh_token_from_another_client_ends_the_grant() {
+    let h = harness().await;
+    h.account(1, McpMaxLevel::Full, ALL);
+    let client = h.client(false).await;
+    let other = h.client(false).await;
+    let (access, refresh) = h.pair(1, &client, McpLevel::Read).await;
+    assert_eq!(
+        error_of(&h.refresh(&other, &refresh, None).await),
+        "invalid_grant"
+    );
+    h.rpc(Some(&access), "tools/list", json!({}))
+        .await
+        .assert_status(401);
+    assert_eq!(
+        error_of(&h.refresh(&client, &refresh, None).await),
+        "invalid_grant"
+    );
+}
+
+#[laravel::test]
+async fn the_leeway_answers_only_while_the_next_pair_is_unused() {
+    let h = harness().await;
+    h.account(1, McpMaxLevel::Full, ALL);
+    let client = h.client(false).await;
+    let (_, refresh) = h.pair(1, &client, McpLevel::Read).await;
+    let first = h.refresh(&client, &refresh, None).await;
+    first.assert_ok();
+    let next = first.json()["refresh_token"].as_str().unwrap().to_owned();
+    h.refresh(&client, &next, None).await.assert_ok();
+    // The chain moved on: the first token again is reuse, even within 30 seconds.
+    assert_eq!(
+        error_of(&h.refresh(&client, &refresh, None).await),
+        "invalid_grant"
+    );
+    let latest = h.refresh(&client, &next, None).await;
+    assert_eq!(error_of(&latest), "invalid_grant");
+}
+
+#[laravel::test]
+async fn narrowing_never_comes_back_wider_and_tokens_stop_at_the_ceiling() {
+    let h = harness().await;
+    h.account(1, McpMaxLevel::Full, ALL);
+    let client = h.client(false).await;
+    let (_, refresh) = h.pair(1, &client, McpLevel::Full).await;
+    let narrowed = h.refresh(&client, &refresh, Some("mcp:read")).await;
+    narrowed.assert_ok();
+    let narrowed = narrowed.json()["refresh_token"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(
+        error_of(&h.refresh(&client, &narrowed, Some("mcp:write")).await),
+        "invalid_scope"
+    );
+    // A full grant lives 30 days at most: past it, nothing refreshes.
+    h.app.travel((31 * 24).hours());
+    assert_eq!(
+        error_of(&h.refresh(&client, &narrowed, None).await),
+        "invalid_grant"
+    );
+}
+
+#[laravel::test]
+async fn a_lower_cap_narrows_the_refreshed_scope() {
+    let h = harness().await;
+    h.account(1, McpMaxLevel::Full, ALL);
+    let client = h.client(false).await;
+    let (_, refresh) = h.pair(1, &client, McpLevel::Write).await;
+    h.account(1, McpMaxLevel::Read, ALL);
+    let response = h.refresh(&client, &refresh, None).await;
+    response.assert_ok();
+    assert_eq!(response.json()["scope"], "mcp:read");
+}
+
+#[laravel::test]
+async fn oauth_tokens_of_a_blocked_actor_stop_working() {
+    let h = harness().await;
+    h.account(1, McpMaxLevel::Full, ALL);
+    let client = h.client(false).await;
+    let (access, refresh) = h.pair(1, &client, McpLevel::Read).await;
+    h.state.accounts.lock().unwrap().get_mut(&1).unwrap().active = false;
+    h.rpc(Some(&access), "tools/list", json!({}))
+        .await
+        .assert_status(401);
+    assert_eq!(
+        error_of(&h.refresh(&client, &refresh, None).await),
+        "invalid_grant"
+    );
+}
+
+#[laravel::test]
+async fn only_access_tokens_reach_mcp_and_only_while_they_live() {
+    let h = harness().await;
+    h.account(1, McpMaxLevel::Full, ALL);
+    let client = h.client(false).await;
+    let (access, refresh) = h.pair(1, &client, McpLevel::Read).await;
+    h.rpc(Some(&refresh), "tools/list", json!({}))
+        .await
+        .assert_status(401);
+    h.app.travel(61.minutes());
+    h.rpc(Some(&access), "tools/list", json!({}))
+        .await
+        .assert_status(401);
+}
+
+#[laravel::test]
+async fn revocation_takes_an_access_token_and_a_disabled_client_is_refused() {
+    let h = harness().await;
+    h.account(1, McpMaxLevel::Full, ALL);
+    let client = h.client(false).await;
+    let (access, refresh) = h.pair(1, &client, McpLevel::Read).await;
+    let revoked = h.revoke_at_endpoint(&client, &access).await;
+    revoked.assert_ok();
+    assert_eq!(revoked.headers().get("cache-control").unwrap(), "no-store");
+    assert_eq!(
+        error_of(&h.refresh(&client, &refresh, None).await),
+        "invalid_grant"
+    );
+
+    let client_id = client.client_id.clone();
+    h.app
+        .scope(async || clients::disable(&client_id).await)
+        .await
+        .unwrap();
+    let refused = h.revoke_at_endpoint(&client, &refresh).await;
+    refused.assert_status(401);
+    assert_eq!(error_of(&refused), "invalid_client");
+    assert_eq!(refused.headers().get("cache-control").unwrap(), "no-store");
+}
+
+#[laravel::test]
+async fn malformed_token_requests_are_refused() {
+    let h = harness().await;
+    let client = h.client(false).await;
+    let big = "a".repeat(9 * 1024);
+    let oversize = h
+        .token_endpoint(&[("grant_type", "refresh_token"), ("pad", &big)], None)
+        .await;
+    oversize.assert_status(400);
+    let repeated = h
+        .app
+        .post("/oauth/token")
+        .header("Content-Type", "application/x-www-form-urlencoded")
+        .body(format!(
+            "grant_type=refresh_token&grant_type=refresh_token&client_id={}",
+            client.client_id
+        ))
+        .await;
+    repeated.assert_status(400);
+    assert_eq!(error_of(&repeated), "invalid_request");
+}
+
+#[laravel::test]
+async fn refused_requests_from_one_address_are_throttled() {
+    let h = harness().await;
+    for _ in 0..30 {
+        h.token_endpoint(
+            &[("grant_type", "refresh_token"), ("client_id", "nobody")],
+            None,
+        )
+        .await
+        .assert_status(401);
+    }
+    h.token_endpoint(
+        &[("grant_type", "refresh_token"), ("client_id", "nobody")],
+        None,
+    )
+    .await
+    .assert_status(429);
+}
+
+#[laravel::test]
+async fn an_approval_checks_the_client_its_redirect_and_the_cap() {
+    let h = harness().await;
+    let client = h.client(false).await;
+    let client_id = client.client_id.clone();
+    let owner = owner(1);
+    h.app
+        .scope(async || {
+            let client = clients::find(&client_id).await?.unwrap();
+            let challenge = pkce::challenge_of(VERIFIER);
+            let refused = |redirect: &'static str, challenge: String| {
+                let client = client.clone();
+                let owner = owner.clone();
+                async move {
+                    grants::approve(grants::Approval::new(
+                        &owner,
+                        &client,
+                        McpLevel::Read,
+                        RESOURCE,
+                        redirect,
+                        &challenge,
+                    ))
+                    .await
+                }
+            };
+            assert_eq!(
+                refused("https://evil.example.com/cb", challenge.clone())
+                    .await?
+                    .unwrap_err(),
+                grants::Refused::BadRequest
+            );
+            assert_eq!(
+                refused(REDIRECT, "short".to_owned()).await?.unwrap_err(),
+                grants::Refused::BadRequest
+            );
+            let mut limited = grants::Approval::new(
+                &owner,
+                &client,
+                McpLevel::Read,
+                RESOURCE,
+                REDIRECT,
+                &challenge,
+            );
+            limited.max_grants = 1;
+            grants::approve(limited.clone()).await?.unwrap();
+            assert_eq!(
+                grants::approve(limited).await?.unwrap_err(),
+                grants::Refused::TooMany
+            );
+            clients::disable(&client_id).await?;
+            let client = clients::find(&client_id).await?.unwrap();
+            assert_eq!(
+                grants::approve(grants::Approval::new(
+                    &owner,
+                    &client,
+                    McpLevel::Read,
+                    RESOURCE,
+                    REDIRECT,
+                    &challenge,
+                ))
+                .await?
+                .unwrap_err(),
+                grants::Refused::Disabled
+            );
+            Ok::<_, laravel::Error>(())
+        })
+        .await
+        .unwrap();
 }

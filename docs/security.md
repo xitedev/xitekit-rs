@@ -189,6 +189,15 @@ Conformance (D158, SEC-5): `access/sign-up-link` runs through `run_auth_case` wi
 
 Conformance (D111, SEC-1): `access/phone-enumeration` runs through `run_auth_case` with phone accounts only. Password login, sign-in by code, reset-code request and phone sign-up answer the actor's number and a number without an account alike (`auth.failed` under `phone`; `auth.otp.sent` to the code or reset page), and a wrong code on the code and reset pages is `auth.otp.invalid` under `code` for both. `effects.sms` checks that sign-in and reset codes go only to the actor's number, sign-up codes only to new numbers, at most one per number per interval and the daily cap per number over the last 24 hours. The code and reset pages never show the number. The adapter lifts per-session and per-client caps and keeps the per-number limits. Still review-only: timing, the per-prefix and global budgets, number changes, the SMS text and the session binding of a pending request.
 
+### MCP OAuth back channel (D243, XIT-522)
+
+| Entry point | Client input | Data returned | Scope owner | Guard |
+| --- | --- | --- | --- | --- |
+| `McpServer::oauth_token` (`POST /oauth/token`) | form: `grant_type`, `code`, `redirect_uri`, `code_verifier`, `refresh_token`, `scope`, `resource`, client credentials | an access and a refresh token, `scope` | adapter: the grant (actor, client, resource, level) | outside `web` (no session, no CSRF); form-urlencoded only, 8 KB, every parameter once; one `invalid_client` for unknown, disabled or wrongly authenticated clients; the code or refresh row locked and claimed in one transaction; code: same client (another client's attempt does not spend it), unused (a replay ends the grant), 60 s, same `redirect_uri` byte for byte, PKCE `S256`, grant pending, resource ours; refresh: same client (else the grant ends), grant live, unspent (after the 30 s leeway, or when the next pair was used, reuse ends the grant), scope narrows only; the cap re-checked every time (`none` ends every grant); refused requests count per address (30 a minute, then `429`); `no-store` |
+| `McpServer::oauth_revoke` (`POST /oauth/revoke`) | form: `token`, client credentials | nothing | adapter | as the token endpoint; a token of the calling client ends its grant, any other token answers `200` and changes nothing; personal tokens `unsupported_token_type` |
+| `authorization_server_metadata`, `protected_resource_metadata` | none | discovery documents | adapter | URLs from `McpApp::mcp_url` and `issuer`, canonicalised at boot, never from `Host`; CORS `*`, cached an hour |
+| `/mcp` with an OAuth access token | bearer | tools | `McpApp` hooks | token by hash, unexpired, unrevoked, resource ours, grant live, client enabled; level = lower of the token's and the grant's, then the actor's cap |
+
 ### Other
 
 | Entry point | Client input | Data returned | Scope owner | Guard |

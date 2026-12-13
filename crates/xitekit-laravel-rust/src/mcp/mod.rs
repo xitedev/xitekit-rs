@@ -10,9 +10,14 @@
 //! 2. `app.instance(McpServer::new(MyMcp::default()))`, and thin handlers for `POST /mcp`
 //!    (and `GET`/`DELETE`, which answer `405`) calling [`McpServer::handle`], outside the `web`
 //!    group (no session, no CSRF), with a body limit;
-//! 3. [`tokens::revoke_all`] on a password change or reset, a reset of the second factor, and
+//! 3. for OAuth, thin handlers outside the `web` group for `POST /oauth/token`
+//!    ([`McpServer::oauth_token`]), `POST /oauth/revoke` ([`McpServer::oauth_revoke`]) and the
+//!    well-known documents ([`McpServer::authorization_server_metadata`],
+//!    [`McpServer::protected_resource_metadata`]); queue slow notifications ([`McpApp::notify`]
+//!    runs before the token answer);
+//! 4. [`tokens::revoke_all`] on a password change or reset, a reset of the second factor, and
 //!    when the actor is blocked or deleted (D243 item 7);
-//! 4. [`tokens::prune`] in the daily schedule.
+//! 5. [`tokens::prune`] in the hourly schedule.
 //!
 //! The profile's token handlers pass the actor's cap to [`tokens::create`] and
 //! [`tokens::change_level`], which refuse a level above it.
@@ -26,10 +31,13 @@ use laravel::auth::Authenticatable;
 use laravel::http::Request;
 use laravel::time::Timestamp;
 use serde_json::Value;
-use xitekit_core::auth::McpLimits;
+use xitekit_core::auth::{LevelDays, McpLimits};
 use xitekit_mcp::Registry;
 
+pub mod clients;
+pub mod grants;
 pub mod guards;
+mod oauth;
 mod profile;
 pub mod schema;
 mod server;
@@ -233,6 +241,34 @@ pub trait McpApp: Send + Sync + 'static {
     /// The MCP endpoint agents connect to: absolute `https`, no query or fragment, from
     /// configuration (never from `Host`).
     fn mcp_url(&self) -> String;
+
+    /// The authorization server's issuer (RFC 8414): absolute `https`, no trailing slash, from
+    /// configuration; canonicalised once, at boot. Default: [`mcp_url`](Self::mcp_url) without its last `/mcp` segment,
+    /// else its origin.
+    fn issuer(&self) -> String {
+        let url = self.mcp_url();
+        let url = url.trim_end_matches('/');
+        if let Some(base) = url.strip_suffix("/mcp")
+            && base.matches('/').count() >= 2
+            && !base.ends_with('/')
+        {
+            return base.to_owned();
+        }
+        url::Url::parse(url)
+            .map(|url| url.origin().ascii_serialization())
+            .unwrap_or_default()
+    }
+
+    /// OAuth grant ceilings by level (default [`grants::default_ceiling_days`]: 180, 90, 30).
+    fn grant_days(&self) -> LevelDays {
+        grants::default_ceiling_days()
+    }
+
+    /// OAuth refresh token lives by level (default [`grants::default_refresh_days`]: 30, 30,
+    /// 7), sliding, never past the grant's ceiling.
+    fn refresh_days(&self) -> LevelDays {
+        grants::default_refresh_days()
+    }
 
     /// Whether the session of `request` is impersonated: the profile page and its calls answer
     /// `403` then (D243 item 7). No default: an application that impersonates must say so.
