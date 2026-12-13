@@ -123,7 +123,7 @@ where
 ///     let table = Table::new("items").command(Command::new("archive", CommandScope::Bulk, CommandKind::Action));
 ///     let (_action, _run) = xitekit_laravel_rust::run_request(&mut request, &table, &key).await?;
 ///     // ability (403), fields (422), then the stored selection, row by row
-///     let id = RunId::new("run-1").expect("a run id");
+///     let id = xitekit_laravel_rust::new_run_id()?;
 ///     Ok(Json(RunStarted::finished(id, RunProgress::new(1, 1, 0, true))))
 /// }
 /// ```
@@ -143,6 +143,21 @@ pub async fn run_request<'t>(
     let run = RunRequest::from_body(json_body(request, message).await?)
         .map_err(|_| laravel::abort_with(400, message))?;
     Ok((action, run))
+}
+
+/// A new run id: 128 bits from the operating system's CSPRNG, as 32 lowercase hex characters
+/// (`docs/security.md`: a run id is unguessable, at least 128 bits, D132). Bind it to the actor
+/// and login session ([`crate::bind_run`]) and never derive a run id from a counter, a time or a
+/// row key.
+///
+/// # Errors
+///
+/// When the operating system gives no random bytes.
+pub fn new_run_id() -> laravel::Result<RunId> {
+    let mut bytes = [0u8; 16];
+    getrandom::fill(&mut bytes).map_err(|_| laravel::Error::msg("no random bytes"))?;
+    let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+    RunId::new(hex).ok_or_else(|| laravel::Error::msg("run id"))
 }
 
 /// The run id of `GET {endpoint}/actions/runs/{runId}`: `400` without `X-Xitekit: 1` (D24),

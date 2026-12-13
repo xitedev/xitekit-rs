@@ -12,6 +12,8 @@ use crate::table::Table;
 
 /// A run id: 1 to 64 characters of `A-Z a-z 0-9 _ -` (`runStarted.runId`), so it is one plain
 /// path segment of `{endpoint}/actions/runs/{runId}`. Checked when it is built, read and written.
+/// A server's run ids are unguessable, at least 128 bits from a CSPRNG (`docs/security.md`,
+/// D132): build them with `xitekit_laravel_rust::new_run_id`, never from a counter or a time.
 ///
 /// ```
 /// use xitekit_core::RunId;

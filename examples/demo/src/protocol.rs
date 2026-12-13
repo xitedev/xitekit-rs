@@ -83,7 +83,7 @@ pub async fn run_action(
     let progress = RunProgress::new(chosen, chosen, 0, true);
     // A run id names a poll URL and a channel (D132): 128 bits or more from a CSPRNG, bound to
     // this actor and login session.
-    let id = RunId::new(laravel::str::random(32)).expect("a run id");
+    let id = xitekit_laravel_rust::new_run_id()?;
     let actor = user.id.to_string();
     xitekit_laravel_rust::bind_run(&request, &actor, &id)?;
     session.put(&progress_key(&actor, &id), progress);

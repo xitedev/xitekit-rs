@@ -151,7 +151,7 @@ pub use parent::{
     refuse_parent_save, resolve_parent, resolve_parent_call,
 };
 pub use phone::NoStore;
-pub use protocol::{Reveal, reveal_request, run_id, run_request, selection_request};
+pub use protocol::{Reveal, new_run_id, reveal_request, run_id, run_request, selection_request};
 pub use realtime::{
     CHANNEL_AUTH_FIELDS, ChannelAuthNoStore, MAX_BOUND_RUNS, MIN_CHANNEL_RUN_ID,
     authorize_notifications_channel, authorize_run_channel, bind_run,
