@@ -261,6 +261,14 @@
       "status": 200
     },
     {
+      "id": "reset-code-no-csrf",
+      "status": 419
+    },
+    {
+      "id": "reset-code-wrong-csrf",
+      "status": 419
+    },
+    {
       "body": {
         "errors": {
           "code": [

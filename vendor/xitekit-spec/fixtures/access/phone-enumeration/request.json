@@ -352,6 +352,32 @@
           "password_confirmation": "Fresh-Pass-6390"
         }
       },
+      "csrf": "absent",
+      "id": "reset-code-no-csrf",
+      "method": "POST",
+      "url": "/_xk/auth/reset-password"
+    },
+    {
+      "body": {
+        "values": {
+          "code": "000000",
+          "password": "Fresh-Pass-6390",
+          "password_confirmation": "Fresh-Pass-6390"
+        }
+      },
+      "csrf": "wrong",
+      "id": "reset-code-wrong-csrf",
+      "method": "POST",
+      "url": "/_xk/auth/reset-password"
+    },
+    {
+      "body": {
+        "values": {
+          "code": "000000",
+          "password": "Fresh-Pass-6390",
+          "password_confirmation": "Fresh-Pass-6390"
+        }
+      },
       "id": "reset-code-known",
       "method": "POST",
       "url": "/_xk/auth/reset-password"
