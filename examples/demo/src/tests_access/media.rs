@@ -1039,3 +1039,57 @@ async fn a_range_skipping_the_session_fails_the_blocks_case_d237() {
     )
     .await;
 }
+
+/// D238: the same layer also serves a range on the query of another URL of table cells.
+#[laravel::test]
+#[should_panic(expected = "manager: range-spliced: status 206, expected 404")]
+async fn a_range_skipping_checks_serves_spliced_cells_d238() {
+    run_resource_case(&Adapter::SignedRangeSkipsChecks, case("signed-media-cells")).await;
+}
+
+/// D238: the same layer also serves a range on the query of another URL of detail blocks.
+#[laravel::test]
+#[should_panic(expected = "manager: range-spliced: status 206, expected 404")]
+async fn a_range_skipping_checks_serves_spliced_blocks_d238() {
+    run_resource_case(
+        &Adapter::SignedRangeSkipsChecks,
+        case("signed-media-blocks"),
+    )
+    .await;
+}
+
+/// D238: the same layer also serves a range on another actor's URL of table cells.
+#[laravel::test]
+#[should_panic(expected = "manager: range-peer: status 206, expected 404")]
+async fn a_range_skipping_checks_serves_peer_cells_d238() {
+    run_resource_case(&Adapter::SignedRangeSkipsChecks, case("signed-media-cells")).await;
+}
+
+/// D238: the same layer also serves a range on another actor's URL of detail blocks.
+#[laravel::test]
+#[should_panic(expected = "manager: range-peer: status 206, expected 404")]
+async fn a_range_skipping_checks_serves_peer_blocks_d238() {
+    run_resource_case(
+        &Adapter::SignedRangeSkipsChecks,
+        case("signed-media-blocks"),
+    )
+    .await;
+}
+
+/// D238: the same layer also serves a range on an expired URL of table cells.
+#[laravel::test]
+#[should_panic(expected = "manager: range-expired: status 206, expected 404")]
+async fn a_range_skipping_checks_serves_expired_cells_d238() {
+    run_resource_case(&Adapter::SignedRangeSkipsChecks, case("signed-media-cells")).await;
+}
+
+/// D238: the same layer also serves a range on an expired URL of detail blocks.
+#[laravel::test]
+#[should_panic(expected = "manager: range-expired: status 206, expected 404")]
+async fn a_range_skipping_checks_serves_expired_blocks_d238() {
+    run_resource_case(
+        &Adapter::SignedRangeSkipsChecks,
+        case("signed-media-blocks"),
+    )
+    .await;
+}
