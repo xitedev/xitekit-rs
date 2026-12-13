@@ -1,0 +1,16 @@
+{
+  "chart": "waterfall",
+  "data": {
+    "max": 2,
+    "min": 0,
+    "value": 1
+  },
+  "id": "steps",
+  "title": "Price steps",
+  "type": "chart",
+  "valueFormat": {
+    "decimals": 2,
+    "style": "number"
+  },
+  "yLabel": "Price"
+}

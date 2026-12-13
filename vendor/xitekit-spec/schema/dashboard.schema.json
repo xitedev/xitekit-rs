@@ -960,7 +960,7 @@
     },
     "chartKind": {
       "title": "ChartKind",
-      "description": "D78: the ten base chart types. Category charts (`line`, `area`, `bar`, `bar_horizontal`, `radar`) plot `series[].values` against `labels`; part-of-whole charts (`pie`, `donut`, `funnel`) plot one series against `labels`; `scatter` plots `series[].points`; `gauge` shows one `value` between `min` and `max`.",
+      "description": "D78: the ten base chart types, and `waterfall` (D228). Category charts (`line`, `area`, `bar`, `bar_horizontal`, `radar`) plot `series[].values` against `labels`; part-of-whole charts (`pie`, `donut`, `funnel`) plot one series against `labels`; `scatter` plots `series[].points`; `gauge` shows one `value` between `min` and `max`. `waterfall` (D228) plots one series of changes against `labels`, each bar starting where the previous ended; the labels at `totals` are bars from zero showing the running sum.",
       "enum": [
         "line",
         "area",
@@ -971,7 +971,8 @@
         "donut",
         "funnel",
         "scatter",
-        "gauge"
+        "gauge",
+        "waterfall"
       ]
     },
     "chartSeries": {
@@ -1074,6 +1075,16 @@
         },
         "max": {
           "$ref": "#/$defs/chartNumber"
+        },
+        "totals": {
+          "description": "D228: on a `waterfall` only, the indexes of the labels that show the running total instead of a change: ascending, unique, below the number of labels; the value at each equals the sum of the non-total values before it, compared exactly (`check:schema`).",
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 999
+          }
         }
       },
       "additionalProperties": false,
@@ -1420,6 +1431,7 @@
                   "area",
                   "bar",
                   "bar_horizontal",
+                  "waterfall",
                   "scatter"
                 ]
               }

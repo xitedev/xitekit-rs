@@ -25,6 +25,23 @@ use xitekit_core as xk;
 /// the ISO 4217 minor unit, the computed update target of a form (D25), and the dashboard and
 /// SearchSpec rules of a Xitekit page's `schema`.
 const SCHEMA_CANNOT_REJECT: &[&str] = &[
+    // D228: flow ids, lanes, edges and drawer rows, and waterfall kind rules and totals are
+    // `check:schema` rules.
+    "dashboard/defs/chart/invalid/totals-on-bar.json",
+    "dashboard/defs/chart/invalid/waterfall-gap.json",
+    "dashboard/defs/chart/invalid/waterfall-gauge.json",
+    "dashboard/defs/chart/invalid/waterfall-total-past-labels.json",
+    "dashboard/defs/chart/invalid/waterfall-totals-unsorted.json",
+    "dashboard/defs/chart/invalid/waterfall-two-series.json",
+    "dashboard/defs/chart/invalid/waterfall-wrong-total.json",
+    "detail/invalid/flow-1050-drawer-rows.json",
+    "detail/invalid/flow-duplicate-lane.json",
+    "detail/invalid/flow-duplicate-node.json",
+    "detail/invalid/flow-edge-duplicate.json",
+    "detail/invalid/flow-edge-self.json",
+    "detail/invalid/flow-edge-unknown-node.json",
+    "detail/invalid/flow-node-without-lane.json",
+    "detail/invalid/flow-unknown-lane.json",
     // D121–D123: nested-field rules, depth, nested values and wizard steps are `check:schema`
     // rules.
     "form/invalid/nested-child-depends-on.json",

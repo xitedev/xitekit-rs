@@ -239,7 +239,7 @@
     },
     "block": {
       "title": "DetailBlock",
-      "description": "D77: one block, discriminated by `type`. `fields`, `media`, `activity` and `component` are detail blocks; `stat`, `table` and `chart` (D78) are the dashboard widgets unchanged (D14, D17, D55, D56, D72, D78). Any other `type` is invalid.",
+      "description": "D77: one block, discriminated by `type`. `fields`, `media`, `activity`, `component` and `flow` (D228) are detail blocks; `stat`, `table` and `chart` (D78) are the dashboard widgets unchanged (D14, D17, D55, D56, D72, D78). Any other `type` is invalid.",
       "oneOf": [
         {
           "$ref": "#/$defs/fieldsBlock"
@@ -261,6 +261,9 @@
         },
         {
           "$ref": "#/$defs/componentBlock"
+        },
+        {
+          "$ref": "#/$defs/flowBlock"
         }
       ]
     },
@@ -546,6 +549,284 @@
         "props": {
           "description": "JSON props for the component; never markup, never rendered as HTML. Filtered for the actor like every value: nothing hidden from or masked for the actor, no secret, handle or token (`docs/security.md` §4), every number a safe integer and fractions as decimal strings (D68).",
           "type": "object"
+        }
+      },
+      "additionalProperties": false
+    },
+    "flowBlock": {
+      "title": "DetailFlowBlock",
+      "description": "D228: a graph of steps (a decision path, a pipeline, a workflow): nodes in optional lanes, joined by directed edges, laid out by the renderer. Text only: titles, labels and values are server-formatted plain text rendered escaped, never markup, code or CSS; colors are tokens. Filtered for the actor like every value: no node, value, drawer row or edge about something hidden from or masked for the actor, no secret, handle or token (`docs/security.md` §4). Node ids and lane ids unique in the block, `lane` names a lane (every node has one once `lanes` is sent), edges join two different nodes of the block, at most one edge per ordered pair, at most 1000 drawer rows in the block (`check:schema`).",
+      "type": "object",
+      "required": [
+        "type",
+        "id",
+        "title",
+        "nodes"
+      ],
+      "properties": {
+        "type": {
+          "const": "flow"
+        },
+        "id": {
+          "$ref": "common.schema.json#/$defs/identifier"
+        },
+        "title": {
+          "description": "Server-localized title, required: it is the graph's accessible name.",
+          "allOf": [
+            {
+              "$ref": "common.schema.json#/$defs/plainText"
+            },
+            {
+              "type": "string",
+              "minLength": 1
+            }
+          ]
+        },
+        "description": {
+          "$ref": "common.schema.json#/$defs/plainText"
+        },
+        "span": {
+          "description": "Columns of the grid the block covers, at most `grid.cols` (`check:schema`).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12
+        },
+        "direction": {
+          "description": "Main direction of the layout: `right` (default, lanes as rows) or `down` (lanes as columns).",
+          "enum": [
+            "right",
+            "down"
+          ]
+        },
+        "height": {
+          "description": "Plot height: `sm`, `md` (default) or `lg`; the renderer maps them to its sizes.",
+          "enum": [
+            "sm",
+            "md",
+            "lg"
+          ]
+        },
+        "lanes": {
+          "description": "Swimlanes in display order.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "items": {
+            "$ref": "#/$defs/flowLane"
+          }
+        },
+        "nodes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 200,
+          "items": {
+            "$ref": "#/$defs/flowNode"
+          }
+        },
+        "edges": {
+          "type": "array",
+          "maxItems": 400,
+          "items": {
+            "$ref": "#/$defs/flowEdge"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "flowLane": {
+      "title": "DetailFlowLane",
+      "type": "object",
+      "required": [
+        "id",
+        "title"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "common.schema.json#/$defs/identifier"
+        },
+        "title": {
+          "allOf": [
+            {
+              "$ref": "common.schema.json#/$defs/plainText"
+            },
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "flowValue": {
+      "title": "DetailFlowValue",
+      "description": "D228: one labelled value, server-formatted text.",
+      "type": "object",
+      "required": [
+        "label",
+        "text"
+      ],
+      "properties": {
+        "label": {
+          "allOf": [
+            {
+              "$ref": "common.schema.json#/$defs/plainText"
+            },
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            }
+          ]
+        },
+        "text": {
+          "allOf": [
+            {
+              "$ref": "common.schema.json#/$defs/plainText"
+            },
+            {
+              "type": "string",
+              "maxLength": 500
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "flowNode": {
+      "title": "DetailFlowNode",
+      "description": "D228: one step. At most one of `href` (a same-origin page link) and `drawer` (rows shown in a side panel on activation).",
+      "type": "object",
+      "required": [
+        "id",
+        "title"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "common.schema.json#/$defs/identifier"
+        },
+        "lane": {
+          "$ref": "common.schema.json#/$defs/identifier"
+        },
+        "title": {
+          "allOf": [
+            {
+              "$ref": "common.schema.json#/$defs/plainText"
+            },
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          ]
+        },
+        "icon": {
+          "$ref": "common.schema.json#/$defs/icon"
+        },
+        "badges": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "$ref": "common.schema.json#/$defs/badge"
+          }
+        },
+        "values": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/flowValue"
+          }
+        },
+        "state": {
+          "description": "D228: the diff state against a compared graph: `normal` (default), `changed`, `added` or `removed`; shown by more than color (`ui.flow.state.*`).",
+          "enum": [
+            "normal",
+            "changed",
+            "added",
+            "removed"
+          ]
+        },
+        "href": {
+          "$ref": "common.schema.json#/$defs/localHref"
+        },
+        "drawer": {
+          "$ref": "#/$defs/flowDrawer"
+        }
+      },
+      "additionalProperties": false,
+      "not": {
+        "required": [
+          "href",
+          "drawer"
+        ]
+      }
+    },
+    "flowDrawer": {
+      "title": "DetailFlowDrawer",
+      "description": "D228: the details of a node, text only.",
+      "type": "object",
+      "required": [
+        "rows"
+      ],
+      "properties": {
+        "title": {
+          "allOf": [
+            {
+              "$ref": "common.schema.json#/$defs/plainText"
+            },
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          ]
+        },
+        "rows": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/$defs/flowValue"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "flowEdge": {
+      "title": "DetailFlowEdge",
+      "type": "object",
+      "required": [
+        "from",
+        "to"
+      ],
+      "properties": {
+        "from": {
+          "$ref": "common.schema.json#/$defs/identifier"
+        },
+        "to": {
+          "$ref": "common.schema.json#/$defs/identifier"
+        },
+        "label": {
+          "allOf": [
+            {
+              "$ref": "common.schema.json#/$defs/plainText"
+            },
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            }
+          ]
+        },
+        "state": {
+          "description": "D228: the diff state against a compared graph: `normal` (default), `changed`, `added` or `removed`; shown by more than color (`ui.flow.state.*`).",
+          "enum": [
+            "normal",
+            "changed",
+            "added",
+            "removed"
+          ]
         }
       },
       "additionalProperties": false

@@ -243,6 +243,16 @@
   fail. The auth runner reads the sender fake right before and after each `csrf` step of a
   phone case: a refused step that recorded a code fails the case (control `CODE_BEFORE_CSRF`,
   with `FakeOtpSender::record_code`, new) (XIT-473).
+- Repin xitekit-spec at 6c1bb00 (D228): a generic detail block `flow` and a chart kind
+  `waterfall`. New `FlowBlock`, `FlowLane`, `FlowNode`, `FlowEdge`, `FlowValue`, `FlowDrawer`,
+  `FlowState`, `FlowDirection` (a `DetailBlock::Flow`): a node gates with `.can(..)` /
+  `.visible_if(..)`, a hidden node goes out with none of its edges and a lane left without a
+  visible node is not sent; a graph with no visible node is left out; ids, lanes, edges, caps
+  (200 nodes, 400 edges, 20 lanes, 1000 drawer rows) and link-or-drawer are checked when sent
+  and read, and an edge naming no declared node fails. `ChartKind::Waterfall`,
+  `ChartData::waterfall` with `WaterfallStep::{change, total}` (totals computed exactly),
+  `ChartData::totals`, `Widget::waterfall`; totals are checked on every read, lazy answers
+  included (XIT-491).
 - Telegram sign-in for D215 (`SocialProviderConfig::telegram`): this crate's own OpenID
   Connect client, since laravel-rust's drivers send the client secret in the body and Telegram's
   token endpoint takes HTTP Basic. Fixed endpoints at `oauth.telegram.org` (no discovery, no
