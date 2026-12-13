@@ -27,7 +27,7 @@ use super::clients;
 use super::consent::client_view;
 use super::grants::{self, Grant};
 use super::tokens::{self, Owner, Refused, StoredToken};
-use super::{McpApp, McpServer};
+use super::{McpApp, McpServer, OAuthAudit};
 use crate::two_factor::{TwoFactor, TwoFactorStore, no_store};
 
 /// What the profile shows for a connection whose client cannot be shown as stored.
@@ -255,11 +255,17 @@ impl<A: McpApp> McpServer<A> {
             ["connections", id, "revoke"] => match id.parse::<i64>() {
                 Ok(id) => {
                     let owner = owner::<A>(&user)?;
-                    Ok(if grants::revoke(&owner, id).await? {
-                        answer(&McpResponse::Revoked)
-                    } else {
-                        not_found()
-                    })
+                    let client_id = match grants::find_live(&owner, id).await? {
+                        Some(grant) => client_id_of(&grant).await,
+                        None => return Ok(not_found()),
+                    };
+                    if !grants::revoke(&owner, id).await? {
+                        return Ok(not_found());
+                    }
+                    let audit = OAuthAudit::new("mcp.oauth.connection_revoked", &owner, &client_id)
+                        .grant(id);
+                    self.audit_oauth(&audit).await;
+                    Ok(answer(&McpResponse::Revoked))
                 }
                 Err(_) => Ok(not_found()),
             },
@@ -534,6 +540,16 @@ impl<A: McpApp> McpServer<A> {
                 ));
             }
         };
+        if level != was {
+            let audit = OAuthAudit::new(
+                "mcp.oauth.connection_level",
+                &owner,
+                &client_id_of(&grant).await,
+            )
+            .grant(id)
+            .level(level);
+            self.audit_oauth(&audit).await;
+        }
         let Some(wire) = self.wire_connection(&grant, state.max_level).await? else {
             return Err(laravel::Error::msg(
                 "a changed MCP connection cannot be shown",
@@ -593,6 +609,25 @@ impl<A: McpApp> McpServer<A> {
     pub(super) async fn notify(&self, user: &A::User, event: McpEvent) {
         if let Err(cause) = self.app().notify(user, &event).await {
             tracing::error!(error = %cause, "MCP notification failed");
+        }
+    }
+
+    pub(super) async fn audit_oauth(&self, entry: &OAuthAudit) {
+        if let Err(cause) = self.app().oauth_audit(entry).await {
+            tracing::error!(error = %cause, action = entry.action, "MCP OAuth audit failed");
+        }
+    }
+}
+
+/// The OAuth client id of `grant`, for an audit entry; `unknown` once the client row is gone.
+/// A lookup failure is logged and also reads `unknown`: the change it describes stands.
+async fn client_id_of(grant: &Grant) -> String {
+    match clients::find_by_ref(grant.client_ref).await {
+        Ok(Some(client)) => client.client_id,
+        Ok(None) => "unknown".to_owned(),
+        Err(cause) => {
+            tracing::error!(error = %cause, "MCP client lookup for the audit failed");
+            "unknown".to_owned()
         }
     }
 }

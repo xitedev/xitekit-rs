@@ -692,6 +692,11 @@ fn app_with(options: Option<DemoOptions>) -> laravel::foundation::ApplicationBui
             });
         })
         .with_migrations(migrations())
+        .with_commands(|commands, _| xitekit_laravel_rust::mcp::console::register(commands))
+        // The MCP authorization server's housekeeping (expired tokens, codes, requests).
+        .with_schedule(|schedule, _| {
+            schedule.command("mcp:prune").hourly();
+        })
         .with_routing(move |routing, _| {
             routing.web(move |route| web(route, phone_only));
             // D243 item 11: the MCP endpoint is outside the session and CSRF stack.

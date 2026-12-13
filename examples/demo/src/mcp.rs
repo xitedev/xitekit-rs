@@ -8,6 +8,8 @@ use laravel::http::{IntoResponse, Response};
 use laravel::prelude::*;
 use serde_json::json;
 use xitekit_core::Page;
+#[cfg(test)]
+use xitekit_laravel_rust::mcp::OAuthAudit;
 use xitekit_laravel_rust::mcp::xitekit_mcp::Registry;
 use xitekit_laravel_rust::mcp::{
     McpApp, McpInfo, McpMaxLevel, McpServer, Mode, NoArgs, Principal, Tool, ToolError, tokens,
@@ -24,6 +26,9 @@ pub const CONSENT_PAGE: &str = "/oauth/authorize/consent";
 #[cfg(test)]
 pub const TEST_CLIENT_ADDRESS: std::net::IpAddr =
     std::net::IpAddr::V4(std::net::Ipv4Addr::new(93, 184, 215, 14));
+/// The OAuth audit entries written under test.
+#[cfg(test)]
+pub static AUDITS: std::sync::Mutex<Vec<OAuthAudit>> = std::sync::Mutex::new(Vec::new());
 /// The permission behind the item tools (the admin's).
 const ITEMS: &str = "admin.items.manage";
 
@@ -128,6 +133,38 @@ impl McpApp for DemoMcp {
             "trusted.example.com".to_owned(),
             "callback.example.com".to_owned(),
         ]
+    }
+
+    /// Under test, every audit entry is kept for the assertions (`AUDITS`).
+    #[cfg(test)]
+    async fn oauth_audit(&self, entry: &OAuthAudit) -> laravel::Result<()> {
+        AUDITS.lock().expect("the audit list").push(entry.clone());
+        Ok(())
+    }
+
+    /// Under test, `elsewhere.example.com` is the one https redirect host off the list.
+    #[cfg(test)]
+    fn redirect_hosts(&self) -> Option<Vec<String>> {
+        Some(
+            [
+                "agent.example.com",
+                "audited.example.com",
+                "big.example.com",
+                "callback.example.com",
+                "evil.example.com",
+                "local.example.com",
+                "missing.example.com",
+                "mixed.example.com",
+                "moved.example.com",
+                "other.example.net",
+                "private.example.com",
+                "split.example.com",
+                "trusted.example.com",
+                "unknown.example.org",
+            ]
+            .map(str::to_owned)
+            .to_vec(),
+        )
     }
 
     #[cfg(test)]

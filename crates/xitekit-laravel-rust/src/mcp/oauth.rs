@@ -26,7 +26,7 @@ use xitekit_mcp::secret::{self, TokenKind};
 use super::clients::{self, Client};
 use super::grants::{self, ACCESS_SECONDS, Grant, LEEWAY_SECONDS};
 use super::tokens::{self, Pair};
-use super::{McpApp, McpEvent, McpServer};
+use super::{McpApp, McpEvent, McpServer, OAuthAudit};
 
 /// Refused token and revocation requests from one address (an IPv6 /64) per minute before
 /// any request from it answers `429`. Requests that succeed are never counted: hosted agents
@@ -68,6 +68,7 @@ struct RefreshRow {
 /// Something to tell an actor once the transaction committed.
 struct Notice {
     user_id: String,
+    audit: OAuthAudit,
     event: McpEvent,
 }
 
@@ -96,9 +97,23 @@ impl Outcome {
         }
     }
 
-    fn tell(mut self, grant: &Grant, event: McpEvent) -> Self {
+    fn tell(mut self, grant: &Grant, client: &Client, event: McpEvent) -> Self {
+        let (action, level, reason) = match &event {
+            McpEvent::Connected { level, .. } => ("mcp.oauth.connected", Some(*level), None),
+            McpEvent::ConnectionEnded { reason, .. } => {
+                ("mcp.oauth.connection_ended", None, Some(*reason))
+            }
+            other => {
+                debug_assert!(false, "not an OAuth connection event: {other:?}");
+                ("mcp.oauth.connection_event", None, None)
+            }
+        };
+        let mut audit = OAuthAudit::new(action, &grant.owner(), &client.client_id).grant(grant.id);
+        audit.level = level;
+        audit.reason = reason;
         self.notices.push(Notice {
             user_id: grant.user_id.clone(),
+            audit,
             event,
         });
         self
@@ -249,6 +264,7 @@ impl<A: McpApp> McpServer<A> {
             )),
         };
         for notice in outcome.notices {
+            self.audit_oauth(&notice.audit).await;
             self.tell(&notice.user_id, notice.event).await;
         }
         Ok(match outcome.answer {
@@ -295,8 +311,16 @@ impl<A: McpApp> McpServer<A> {
             if let Some((Some(grant_id),)) = found
                 && let Some(grant) = grants::find(grant_id).await?
                 && grant.client_ref == client.id
+                && grants::end(grant.id, "client").await?
             {
-                grants::end(grant.id, "client").await?;
+                let audit = OAuthAudit::new(
+                    "mcp.oauth.connection_ended",
+                    &grant.owner(),
+                    &client.client_id,
+                )
+                .grant(grant.id)
+                .reason("client_revoked");
+                self.audit_oauth(&audit).await;
             }
         }
         Ok(no_store(StatusCode::OK.into_response()))
@@ -441,6 +465,7 @@ impl<A: McpApp> McpServer<A> {
             return Ok(if grants::end(grant.id, "code_replay").await? {
                 outcome.tell(
                     &grant,
+                    client,
                     McpEvent::ConnectionEnded {
                         client: client.name.clone(),
                         reason: "code_replay",
@@ -481,6 +506,7 @@ impl<A: McpApp> McpServer<A> {
         let pair = tokens::issue_pair(&grant, granted, refresh_expires_at).await?;
         Ok(Outcome::answered(answer(&pair, level)).tell(
             &grant,
+            client,
             McpEvent::Connected {
                 client: client.name.clone(),
                 level,
@@ -525,7 +551,9 @@ impl<A: McpApp> McpServer<A> {
         };
         if grant.client_ref != client.id {
             // A refresh token in another client's hands leaked: end the grant.
-            return self.end_for_reuse(&grant, client).await;
+            return self
+                .end_for_reuse(&grant, client, "refresh_foreign_client")
+                .await;
         }
         let now = grants::now();
         if !grant.is_live(now)
@@ -606,21 +634,36 @@ impl<A: McpApp> McpServer<A> {
                 level,
             )));
         }
-        self.end_for_reuse(grant, client).await
+        self.end_for_reuse(grant, client, "refresh_reuse").await
     }
 
-    async fn end_for_reuse(&self, grant: &Grant, client: &Client) -> laravel::Result<Outcome> {
+    /// Ends `grant` after its refresh token was replayed, or presented by `presenter` when that
+    /// is not the grant's own client: the actor is told about the grant's own client.
+    async fn end_for_reuse(
+        &self,
+        grant: &Grant,
+        presenter: &Client,
+        reason: &'static str,
+    ) -> laravel::Result<Outcome> {
         let outcome = Outcome::invalid();
-        Ok(if grants::end(grant.id, "refresh_reuse").await? {
-            outcome.tell(
+        if !grants::end(grant.id, "refresh_reuse").await? {
+            return Ok(outcome);
+        }
+        let own = if grant.client_ref == presenter.id {
+            Some(presenter.clone())
+        } else {
+            clients::find_by_ref(grant.client_ref).await?
+        };
+        Ok(match own {
+            Some(client) => outcome.tell(
                 grant,
+                &client,
                 McpEvent::ConnectionEnded {
                     client: client.name.clone(),
-                    reason: "refresh_reuse",
+                    reason,
                 },
-            )
-        } else {
-            outcome
+            ),
+            None => outcome,
         })
     }
 

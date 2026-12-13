@@ -22,6 +22,9 @@ const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
 const RESOURCE: &str = "https://demo.example.test/mcp";
 const ISSUER: &str = "https://demo.example.test";
 const DECIDE: &str = xitekit_core::auth::AUTH_CONSENT;
+/// The agent of the audit test, used by no other test (the audit list is process-wide).
+const AUDITED: &str = "https://audited.example.com/client.json";
+const AUDITED_REDIRECT: &str = "https://audited.example.com/callback";
 
 async fn demo(directory: &std::path::Path) -> Application {
     let database = xitekit_laravel_rust::testing::TestDatabase::create(directory).await;
@@ -101,6 +104,17 @@ async fn documents(app: &Application) -> HttpFake {
             .with(
                 "https://big.example.com/client.json",
                 client::response().body(format!("{{\"pad\": \"{}\"}}", "x".repeat(17 * 1024))),
+            )
+            .with(
+                "https://audited.example.com/client.json",
+                document(AUDITED, &[AUDITED_REDIRECT]),
+            )
+            .with(
+                "https://elsewhere.example.com/client.json",
+                document(
+                    "https://elsewhere.example.com/client.json",
+                    &["https://elsewhere.example.com/callback"],
+                ),
             )
             .with("https://missing.example.com/client.json", 404)
             .with(
@@ -851,4 +865,240 @@ async fn a_lowered_connection_refuses_a_wider_refresh_scope() {
         .await;
     rotated.assert_ok();
     assert_eq!(rotated.json()["scope"], "mcp:read");
+}
+
+/// The audit entries of the [`AUDITED`] agent: (action, level, reason).
+fn audits() -> Vec<(String, Option<String>, Option<String>)> {
+    crate::mcp::AUDITS
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|entry| entry.client_id == AUDITED)
+        .map(|entry| {
+            (
+                entry.action.to_owned(),
+                entry.level.map(|level| level.as_str().to_owned()),
+                entry.reason.map(str::to_owned),
+            )
+        })
+        .collect()
+}
+
+/// Approves the [`AUDITED`] agent at `read` and exchanges the code: the code and the tokens.
+async fn audited_grant(app: &Application, browser: &mut Browser) -> (String, Value) {
+    let state = consent(app, browser, &authorize_url(AUDITED, AUDITED_REDIRECT, "")).await;
+    let approved = decide(
+        app,
+        browser,
+        json!({"request": state["request"], "decision": "approve", "level": "read"}),
+    )
+    .await;
+    approved.assert_ok();
+    let code = param(approved.json()["redirect"].as_str().unwrap(), "code").unwrap();
+    let tokens = app
+        .post("/oauth/token")
+        .form([
+            ("grant_type", "authorization_code"),
+            ("code", code.as_str()),
+            ("redirect_uri", AUDITED_REDIRECT),
+            ("code_verifier", VERIFIER),
+            ("client_id", AUDITED),
+        ])
+        .await;
+    tokens.assert_ok();
+    let body = tokens.json();
+    (code, body)
+}
+
+#[laravel::test]
+async fn oauth_events_are_audited_without_secrets() {
+    let directory = tempfile::TempDir::new().unwrap();
+    let app = demo(directory.path()).await;
+    let _http = documents(&app).await;
+    let mut admin = log_in(&app, ADMIN).await;
+    let url = authorize_url(AUDITED, AUDITED_REDIRECT, "");
+
+    let state = consent(&app, &mut admin, &url).await;
+    decide(
+        &app,
+        &mut admin,
+        json!({"request": state["request"], "decision": "deny"}),
+    )
+    .await
+    .assert_ok();
+
+    let state = consent(&app, &mut admin, &url).await;
+    let approved = decide(
+        &app,
+        &mut admin,
+        json!({"request": state["request"], "decision": "approve", "level": "read"}),
+    )
+    .await;
+    approved.assert_ok();
+    let code = param(approved.json()["redirect"].as_str().unwrap(), "code").unwrap();
+    let exchange = || {
+        app.post("/oauth/token").form([
+            ("grant_type", "authorization_code"),
+            ("code", code.as_str()),
+            ("redirect_uri", AUDITED_REDIRECT),
+            ("code_verifier", VERIFIER),
+            ("client_id", AUDITED),
+        ])
+    };
+    exchange().await.assert_ok();
+    let id = only_connection(&app, &mut admin).await["id"]
+        .as_i64()
+        .unwrap();
+    connection_call(
+        &app,
+        &mut admin,
+        &format!("/_xk/profile/mcp/connections/{id}/level"),
+        json!({"level": "write", "values": {"current_password": DEMO_PASSWORD}}),
+    )
+    .await
+    .assert_ok();
+    // The code again: the grant ends as a replay.
+    exchange().await.assert_status(400);
+
+    // A second grant, revoked from the profile.
+    let (_, second) = audited_grant(&app, &mut admin).await;
+    let id = only_connection(&app, &mut admin).await["id"]
+        .as_i64()
+        .unwrap();
+    connection_call(
+        &app,
+        &mut admin,
+        &format!("/_xk/profile/mcp/connections/{id}/revoke"),
+        json!({}),
+    )
+    .await
+    .assert_ok();
+
+    // A third, whose refresh token is replayed after the leeway.
+    let (_, third) = audited_grant(&app, &mut admin).await;
+    let refresh = |token: String| {
+        app.post("/oauth/token").form([
+            ("grant_type", "refresh_token".to_owned()),
+            ("refresh_token", token),
+            ("client_id", AUDITED.to_owned()),
+        ])
+    };
+    let first_refresh = third["refresh_token"].as_str().unwrap().to_owned();
+    refresh(first_refresh.clone()).await.assert_ok();
+    app.travel(31.seconds());
+    refresh(first_refresh).await.assert_status(400);
+
+    // A fourth, revoked by the agent.
+    let (_, fourth) = audited_grant(&app, &mut admin).await;
+    app.post("/oauth/revoke")
+        .form([
+            ("token", fourth["refresh_token"].as_str().unwrap()),
+            ("client_id", AUDITED),
+        ])
+        .await
+        .assert_ok();
+
+    let some = |text: &str| Some(text.to_owned());
+    assert_eq!(
+        audits(),
+        vec![
+            ("mcp.oauth.denied".to_owned(), None, None),
+            ("mcp.oauth.authorized".to_owned(), some("read"), None),
+            ("mcp.oauth.connected".to_owned(), some("read"), None),
+            ("mcp.oauth.connection_level".to_owned(), some("write"), None),
+            (
+                "mcp.oauth.connection_ended".to_owned(),
+                None,
+                some("code_replay")
+            ),
+            ("mcp.oauth.authorized".to_owned(), some("read"), None),
+            ("mcp.oauth.connected".to_owned(), some("read"), None),
+            ("mcp.oauth.connection_revoked".to_owned(), None, None),
+            ("mcp.oauth.authorized".to_owned(), some("read"), None),
+            ("mcp.oauth.connected".to_owned(), some("read"), None),
+            (
+                "mcp.oauth.connection_ended".to_owned(),
+                None,
+                some("refresh_reuse")
+            ),
+            ("mcp.oauth.authorized".to_owned(), some("read"), None),
+            ("mcp.oauth.connected".to_owned(), some("read"), None),
+            (
+                "mcp.oauth.connection_ended".to_owned(),
+                None,
+                some("client_revoked")
+            ),
+        ]
+    );
+    let entries = format!("{:?}", *crate::mcp::AUDITS.lock().unwrap());
+    for secret in [
+        "xkmcp_",
+        code.as_str(),
+        "st-1",
+        "/callback",
+        second["access_token"].as_str().unwrap(),
+        third["refresh_token"].as_str().unwrap(),
+    ] {
+        assert!(!entries.contains(secret), "an audit entry carries {secret}");
+    }
+}
+
+#[laravel::test]
+async fn a_redirect_host_off_the_list_is_an_error_page() {
+    let directory = tempfile::TempDir::new().unwrap();
+    let app = demo(directory.path()).await;
+    let _http = documents(&app).await;
+    let mut admin = log_in(&app, ADMIN).await;
+    let response = admin
+        .send(app.get(authorize_url(
+            "https://elsewhere.example.com/client.json",
+            "https://elsewhere.example.com/callback",
+            "",
+        )))
+        .await;
+    response.assert_status(400);
+    assert!(response.header("location").is_none());
+    // A loopback redirect stays allowed whatever the list says.
+    consent(
+        &app,
+        &mut admin,
+        &authorize_url(
+            "https://local.example.com/client.json",
+            "http://127.0.0.1:33418/callback",
+            "",
+        ),
+    )
+    .await;
+}
+
+#[laravel::test]
+async fn clients_are_registered_and_disabled_from_the_console() {
+    let directory = tempfile::TempDir::new().unwrap();
+    let app = demo(directory.path()).await;
+    let created = app
+        .command(
+            "mcp:client:create Agent --redirect-uri https://agent.example.com/cb --confidential",
+        )
+        .await;
+    created.assert_successful();
+    let output = format!("{}{}", created.output(), created.error_output());
+    let client_id = output
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("client_id: "))
+        .expect("the client id")
+        .to_owned();
+    assert!(output.contains("client_secret: "), "{output}");
+    app.command("mcp:client:create Agent --redirect-uri https://127.0.0.1/cb")
+        .await
+        .assert_exit_code(1);
+    app.command(&format!("mcp:client:disable {client_id}"))
+        .await
+        .assert_successful();
+    app.command(&format!("mcp:client:disable {client_id}"))
+        .await
+        .assert_exit_code(1);
+    app.command("mcp:prune")
+        .await
+        .assert_successful()
+        .assert_error_output_contains("MCP rows pruned");
 }
