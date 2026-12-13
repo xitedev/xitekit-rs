@@ -23,7 +23,7 @@ cargo add --dev xitekit-laravel-rust --features testing   # same version as the 
 Adapter features (`testing`, `model-options`, `mcp`, the spatie bridges) are enabled on
 `xitekit-laravel-rust` itself. Git pins, the renderer, icons and laravel-rust from git
 (`[patch.crates-io]` before adding these crates): `docs/guide/installation.md` and
-`docs/consumer-setup.md`.
+`docs/consumer-setup.md`. An MCP server for AI agents (feature `mcp`): `docs/guide/mcp.md`.
 
 Middleware, in this order (copy `app_with` in `examples/demo/src/main.rs`):
 
