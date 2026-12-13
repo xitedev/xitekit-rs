@@ -203,6 +203,7 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-139 | Repin spec (D230, CSRF on the sign-out): `csrf_errors` answers an Inertia token mismatch with `{message}`; control `SignOutWithoutCsrf` fails `access/security-headers` | P1 | Spec 1.3.0 + D230 (unreleased) | Done (XIT-477) |
 | RS-140 | Repin spec (D231, CSRF on the phone code submit): demo unchanged; control `WithoutCsrf("_xk/auth/code")` fails `access/phone-enumeration` | P1 | Spec 1.3.0 + D231 (unreleased) | Done (XIT-479) |
 | RS-141 | Repin spec (D232, CSRF on the code reset submit): demo unchanged; control `WithoutCsrf("_xk/auth/reset-password")` fails `access/phone-enumeration` | P1 | Spec 1.3.0 + D232 (unreleased) | Done (XIT-481) |
+| RS-142 | Repin spec (D233, a code page visited before any request redirects): library unchanged; control `CodePageUnrequested` fails `access/phone-enumeration` | P1 | Spec 1.3.0 + D233 (unreleased) | Done (XIT-483) |
 | RS-90 | Facade crate `xitekit` (owner 2026-12-09): `pub use xitekit_core::*`, the adapter as `xitekit::laravel_rust` behind feature `laravel-rust`; exact `xitekit-laravel-rust` version in the workspace; release 1.1.0 publishes core → adapter → facade; README and consumer setup lead with `cargo add xitekit` | P1 | RS-89 | Done (XIT-328) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.

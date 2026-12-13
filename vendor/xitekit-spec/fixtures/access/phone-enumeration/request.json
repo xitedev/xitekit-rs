@@ -9,6 +9,22 @@
       "url": "/login"
     },
     {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "code-page-unrequested",
+      "method": "GET",
+      "url": "/login/code"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "reset-page-unrequested",
+      "method": "GET",
+      "url": "/reset-password"
+    },
+    {
       "body": {
         "values": {
           "password": "Wrong-Pass-0000",
@@ -190,6 +206,14 @@
       "method": "POST",
       "sameAs": "code-known",
       "url": "/_xk/auth/code"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "reset-page-after-code-request",
+      "method": "GET",
+      "url": "/reset-password"
     },
     {
       "at": 90,

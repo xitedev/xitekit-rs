@@ -265,6 +265,10 @@ pub async fn sign_in(mut request: Request) -> laravel::Result<Response> {
 
 /// `GET /login/code`.
 pub async fn show_code(request: Request) -> laravel::Result<Response> {
+    #[cfg(test)]
+    if crate::DemoOptions::current().await?.code_page_unrequested {
+        return Ok(page(auth::otp()));
+    }
     Ok(match current().await?.code_page(&request).await? {
         Ok(form) => page(form),
         Err(back) => back,

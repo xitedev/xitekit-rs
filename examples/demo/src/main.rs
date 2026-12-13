@@ -108,6 +108,9 @@ pub struct DemoOptions {
     /// A control of D227: a cross-site code request sends a code before CSRF refuses it.
     #[cfg(test)]
     pub sends_before_csrf: bool,
+    /// A control of D233: the code page is served without a pending request.
+    #[cfg(test)]
+    pub code_page_unrequested: bool,
 }
 
 impl Default for DemoOptions {
@@ -141,6 +144,8 @@ impl Default for DemoOptions {
             csrf_except: None,
             #[cfg(test)]
             sends_before_csrf: false,
+            #[cfg(test)]
+            code_page_unrequested: false,
         }
     }
 }
@@ -178,6 +183,8 @@ impl DemoOptions {
             csrf_except: None,
             #[cfg(test)]
             sends_before_csrf: false,
+            #[cfg(test)]
+            code_page_unrequested: false,
         }
     }
 

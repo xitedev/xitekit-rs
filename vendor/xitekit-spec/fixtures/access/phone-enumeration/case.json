@@ -7,7 +7,7 @@
   "contract": [
     "8.6"
   ],
-  "description": "Phone accounts (D109) answer the actor's number and a number no account has alike. Each submit is sent for the member's number and then for an unknown number (sameAs): a wrong password, a sign-in-by-code request, a reset-code request, a phone sign-up, and a wrong code on the code page and on the reset page after a request for each number; each as a JSON client and as an Inertia visit followed by the visit of its redirect. The sender fake records sign-in and reset codes only for the member's number, sign-up codes only for new numbers, at most one per number per minute and five a day; three lone requests for the member show the interval and the daily cap holding codes back with the same answer (effects.sms). A sign-up never signs in. Afterwards the password the reset tried fails, the member's row is unchanged and the member's own password still signs in. The runner has the adapter lift per-session and per-client caps (D26, D109 item 4), keeping the per-number limits. Timing stays review-only. D227: the code request and the forgot submit for the known number, sent without a CSRF token and with a wrong one, answer 419 before the same requests with their tokens. D231: the code submit sent without a CSRF token and with a wrong one answers 419 before the same submit with its token, refused for its wrong code (422). D232: the code reset submit likewise, right after the actor's own forgot submit, answers 419 before the same submit with its token, refused for its wrong code (422).",
+  "description": "Phone accounts (D109) answer the actor's number and a number no account has alike. Each submit is sent for the member's number and then for an unknown number (sameAs): a wrong password, a sign-in-by-code request, a reset-code request, a phone sign-up, and a wrong code on the code page and on the reset page after a request for each number; each as a JSON client and as an Inertia visit followed by the visit of its redirect. The sender fake records sign-in and reset codes only for the member's number, sign-up codes only for new numbers, at most one per number per minute and five a day; three lone requests for the member show the interval and the daily cap holding codes back with the same answer (effects.sms). A sign-up never signs in. Afterwards the password the reset tried fails, the member's row is unchanged and the member's own password still signs in. The runner has the adapter lift per-session and per-client caps (D26, D109 item 4), keeping the per-number limits. Timing stays review-only. D227: the code request and the forgot submit for the known number, sent without a CSRF token and with a wrong one, answer 419 before the same requests with their tokens. D231: the code submit sent without a CSRF token and with a wrong one answers 419 before the same submit with its token, refused for its wrong code (422). D232: the code reset submit likewise, right after the actor's own forgot submit, answers 419 before the same submit with its token, refused for its wrong code (422). D233: before any request for a code, a plain Inertia visit of the code page and of the code reset page redirects (303) to the page that asks for the number; the code reset page still does after a code login.",
   "id": "access/phone-enumeration",
   "kind": "scenario",
   "leaks": [
@@ -18,6 +18,8 @@
       "reason": "D109, D111: no answer of a phone auth flow names the account; the signed-in page after the last sign-in may show the actor's own name (D91 item 7)",
       "steps": [
         "login-document",
+        "code-page-unrequested",
+        "reset-page-unrequested",
         "login-known",
         "login-unknown",
         "login-known-inertia",
@@ -32,6 +34,7 @@
         "code-known",
         "code-login-unknown",
         "code-unknown",
+        "reset-page-after-code-request",
         "tick-1",
         "code-login-known-inertia",
         "code-login-known-inertia-visit",

@@ -50,6 +50,22 @@
       "status": 200
     },
     {
+      "headersLike": {
+        "X-Robots-Tag": "^noindex,\\s*nofollow(,\\s*(noarchive|nosnippet|noimageindex))*$"
+      },
+      "id": "code-page-unrequested",
+      "location": "/login/code-request",
+      "status": 303
+    },
+    {
+      "headersLike": {
+        "X-Robots-Tag": "^noindex,\\s*nofollow(,\\s*(noarchive|nosnippet|noimageindex))*$"
+      },
+      "id": "reset-page-unrequested",
+      "location": "/forgot-password",
+      "status": 303
+    },
+    {
       "body": {
         "errors": {
           "phone": [
@@ -162,6 +178,14 @@
       "id": "code-unknown",
       "schema": "validation-error.schema.json",
       "status": 422
+    },
+    {
+      "headersLike": {
+        "X-Robots-Tag": "^noindex,\\s*nofollow(,\\s*(noarchive|nosnippet|noimageindex))*$"
+      },
+      "id": "reset-page-after-code-request",
+      "location": "/forgot-password",
+      "status": 303
     },
     {
       "headersLike": {
