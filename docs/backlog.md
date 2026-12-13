@@ -8,10 +8,10 @@ Related repositories: [xitekit-spec](https://github.com/xitedev/xitekit-spec), [
 
 | Pin | Value |
 | --- | --- |
-| Pinned spec | `1.3.0` at `4313b3d` (`spec.lock`, D35–D184) |
+| Pinned spec | `1.4.0` at `7dfabfd` (`spec.lock`, D35–D240) |
 | Toolchain | Edition 2024, MSRV 1.99, laravel-rust 0.3 |
 
-Released: 1.3.0 on crates.io (`xitekit-core`, `xitekit-laravel-rust`, the facade `xitekit`; tag `v1.3.0`), after 1.0.0, 1.1.0 and 1.2.0; 1.4.0 (the spec 1.3 set, D173–D184) is in `main`, its tag and publication are the owner's. The development snapshots 1.4.0 to 1.14.0 that `main` carried before were never tagged.
+Released: 1.4.0 (tag `v1.4.0`, the spec 1.3 set), after 1.0.0 to 1.3.0; 1.5.0 (the spec 1.4 set, D185–D240) is in `main`, its tag and publication are the owner's. The development snapshots 1.4.0 to 1.14.0 that `main` carried before were never tagged.
 
 Done: RS-1 to RS-108 (see the task index; each row names its `XIT-NNN`). Earlier repins:
 XIT-086 (D35–D53), XIT-095 (D54–D57), XIT-098 (D58–D59), XIT-111 (D60), XIT-112 (D61–D62),

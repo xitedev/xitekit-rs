@@ -38,7 +38,7 @@
       ]
     }
   ],
-  "since": "1.3.0",
+  "since": "1.4.0",
   "subject": "detail",
   "title": "Signed media block URLs serve only the actor, session and lifetime they were issued for"
 }
