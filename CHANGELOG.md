@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- Security (XIT-518): `SharedProps` sends `notifications` only with a signed-in `user`; a guest
+  page, or one without `user`, never carries an actor's channel or poll settings (aligned with
+  the PHP port). The case runner's digit leak scan also reads JSON embedded in an HTML page
+  (`data-page`) and a JSON value followed by stray bytes; a key with `\u0000` or an invalid
+  UTF-8 byte inside a string no longer has to be ruled out separately (the body is read
+  lossily and stays JSON).
+
 - Docs (XIT-513): the README is a short entry point (2340 → about 70 lines). Its sections moved
   verbatim to `docs/guide/` (installation, first application, forms, tables, options, commands,
   dashboards and detail, app chrome, auth, files and media, testing), `docs/security.md`

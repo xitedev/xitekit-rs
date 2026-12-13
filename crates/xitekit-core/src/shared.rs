@@ -171,7 +171,8 @@ pub struct SharedProps {
     /// Toasts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notify: Option<Vec<Toast>>,
-    /// Notification settings.
+    /// Notification settings. Sent only with a signed-in `user`: a guest page, or one that
+    /// sends no user, never carries an actor's channel or poll endpoint.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notifications: Option<NotificationSettings>,
     /// Dictionary overrides (`ui.*`, `table.*`, `form.*`, `auth.*`; `i18n.schema.json`):
@@ -647,7 +648,10 @@ impl Serialize for SharedProps {
             layout,
             page: self.page.as_ref(),
             notify: self.notify.as_ref(),
-            notifications: self.notifications.as_ref(),
+            notifications: self
+                .notifications
+                .as_ref()
+                .filter(|_| matches!(self.user, Some(Some(_)))),
             i18n: &self.i18n,
             locale: &self.locale,
             locales: self.locales.as_ref(),

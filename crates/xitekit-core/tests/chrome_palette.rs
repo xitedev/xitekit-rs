@@ -126,6 +126,30 @@ fn signed_in_only_props_reach_only_a_signed_in_app_page() {
 }
 
 #[test]
+fn notification_settings_reach_only_a_signed_in_user() {
+    let mut settings = NotificationSettings::default();
+    settings.channel = Some("private-xk.notifications.user-7".into());
+    let mut signed_in = SharedProps::app("en", SharedUser::new(7, "Ada"), Menu::new());
+    signed_in.notifications = Some(settings.clone());
+    let json = serde_json::to_value(&signed_in).unwrap();
+    assert_eq!(
+        json["notifications"]["channel"],
+        "private-xk.notifications.user-7"
+    );
+
+    let mut guest = SharedProps::guest("en").layout(Layout::app());
+    guest.notifications = Some(settings.clone());
+    let mut no_user = SharedProps::guest("en");
+    no_user.user = None;
+    no_user.notifications = Some(settings);
+    for props in [guest, no_user] {
+        let json = serde_json::to_value(&props).unwrap();
+        assert!(json.get("notifications").is_none(), "{json}");
+        assert!(!json.to_string().contains("user-7"), "{json}");
+    }
+}
+
+#[test]
 fn notification_channels_are_private_names() {
     let mut settings = NotificationSettings::default();
     settings.channel = Some("private-xk.notifications.7".into());

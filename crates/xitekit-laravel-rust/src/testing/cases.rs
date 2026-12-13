@@ -3682,8 +3682,9 @@ fn leak_problems(response: &TestResponse, needles: &[&str], digit_needles: &[&st
                 .unwrap_or_default(),
         );
     }
-    if let Ok(json) = serde_json::from_str::<Value>(&body)
-        && let Some(needle) = digit_leak(&json, digit_needles)
+    if let Some(needle) = body_json(&body)
+        .iter()
+        .find_map(|json| digit_leak(json, digit_needles))
     {
         problems.push(format!(
             "the body leaks the digits of `{needle}` (status {})",
@@ -3691,6 +3692,28 @@ fn leak_problems(response: &TestResponse, needles: &[&str], digit_needles: &[&st
         ));
     }
     problems
+}
+
+/// The JSON the digit scan reads: the whole body when it is JSON, else every JSON object
+/// embedded in it, as sent and with HTML entities decoded (an Inertia `data-page`, a body with
+/// stray bytes after the value). A body that is not UTF-8 is read lossily, so an invalid byte
+/// inside a string never switches the scan off.
+fn body_json(body: &str) -> Vec<Value> {
+    if let Ok(json) = serde_json::from_str::<Value>(body) {
+        return vec![json];
+    }
+    let unescaped = super::html_unescape(body);
+    let mut found = Vec::new();
+    for text in [body, unescaped.as_str()] {
+        for (start, _) in text.match_indices('{') {
+            let mut stream =
+                serde_json::Deserializer::from_str(&text[start..]).into_iter::<Value>();
+            if let Some(Ok(value)) = stream.next() {
+                found.push(value);
+            }
+        }
+    }
+    found
 }
 
 /// ASCII digits of `text` (NFKC folds other decimal digits only for a few scripts; the cases'
@@ -8342,6 +8365,37 @@ mod tests {
         );
         // Digits split over two strings are not one run.
         assert_eq!(digit_leak(&json!(["+1 202 5", "55 0143"]), &needles), None);
+    }
+
+    #[test]
+    fn the_digit_scan_survives_nul_keys_stray_bytes_and_html_pages() {
+        let needles = ["+12025550143"];
+        let leaks = |body: &[u8]| {
+            body_json(&String::from_utf8_lossy(body))
+                .iter()
+                .find_map(|json| digit_leak(json, &needles))
+        };
+        // A key with U+0000 and an invalid byte inside a string keep the body JSON.
+        assert_eq!(
+            leaks(b"{\"a\\u0000b\": \"+1 202 555 0143 \xff\"}"),
+            Some("+12025550143")
+        );
+        assert_eq!(
+            leaks(b"{\"\\u0000\": \"+1 202 555 0143\"}"),
+            Some("+12025550143")
+        );
+        // Stray bytes after the value, and the page embedded in HTML.
+        assert_eq!(
+            leaks(b"{\"v\": \"+1 202 555 0143\"}\xff\xfe"),
+            Some("+12025550143")
+        );
+        assert_eq!(
+            leaks(
+                b"<div id=\"app\" data-page=\"{&quot;v&quot;:&quot;+1 202 555 0143&quot;}\"></div>"
+            ),
+            Some("+12025550143")
+        );
+        assert_eq!(leaks(b"<p>no json</p>"), None);
     }
 
     #[test]
