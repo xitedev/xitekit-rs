@@ -1,0 +1,25 @@
+{
+  "fields": [
+    {
+      "fields": [
+        {
+          "label": "Mobile",
+          "name": "mobile",
+          "nonGeographic": true,
+          "type": "phone"
+        }
+      ],
+      "label": "Contact",
+      "name": "contact",
+      "type": "group"
+    }
+  ],
+  "values": {
+    "contact": {
+      "mobile": {
+        "country": null,
+        "number": "+80012345678"
+      }
+    }
+  }
+}
