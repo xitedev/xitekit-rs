@@ -1093,3 +1093,87 @@ async fn a_range_skipping_checks_serves_expired_blocks_d238() {
     )
     .await;
 }
+
+/// D239: a tail range answered before the signature also shows on an earlier login session's URL.
+#[laravel::test]
+#[should_panic(expected = "manager: range-tail-new-session: status 206, expected 404")]
+async fn a_signed_tail_range_on_another_session_fails_the_case_d239() {
+    run_resource_case(&Adapter::SignedRangeTailBeforeVerify, case("signed-media")).await;
+}
+
+/// D239: a tail range answered before the signature also shows on an expired URL.
+#[laravel::test]
+#[should_panic(expected = "manager: range-tail-expired: status 206, expected 404")]
+async fn a_signed_tail_range_on_an_expired_url_fails_the_case_d239() {
+    run_resource_case(&Adapter::SignedRangeTailBeforeVerify, case("signed-media")).await;
+}
+
+/// D239: a suffix range answered before the signature also shows on an earlier login session's URL.
+#[laravel::test]
+#[should_panic(expected = "manager: range-suffix-new-session: status 206, expected 404")]
+async fn a_signed_suffix_range_on_another_session_fails_the_case_d239() {
+    run_resource_case(&Adapter::SignedShapedBeforeVerify, case("signed-media")).await;
+}
+
+/// D239: an open-ended range answered before the signature also shows on an expired URL.
+#[laravel::test]
+#[should_panic(expected = "manager: range-open-expired: status 206, expected 404")]
+async fn an_open_ended_range_on_an_expired_url_fails_the_case_d239() {
+    run_resource_case(&Adapter::SignedShapedBeforeVerify, case("signed-media")).await;
+}
+
+/// D239: a range layer that skips the signed URL checks serves `range-reversed-new-session`.
+#[laravel::test]
+#[should_panic(expected = "manager: range-reversed-new-session: status 200, expected 404")]
+async fn a_range_skipping_checks_serves_reversed_new_session_d239() {
+    run_resource_case(&Adapter::SignedRangeSkipsChecks, case("signed-media")).await;
+}
+
+/// D239: a range layer that skips the signed URL checks serves `range-reversed-expired`.
+#[laravel::test]
+#[should_panic(expected = "manager: range-reversed-expired: status 200, expected 404")]
+async fn a_range_skipping_checks_serves_reversed_expired_d239() {
+    run_resource_case(&Adapter::SignedRangeSkipsChecks, case("signed-media")).await;
+}
+
+/// D239: a range layer that skips the signed URL checks serves `range-multi-new-session`.
+#[laravel::test]
+#[should_panic(expected = "manager: range-multi-new-session: status 200, expected 404")]
+async fn a_range_skipping_checks_serves_multi_new_session_d239() {
+    run_resource_case(&Adapter::SignedRangeSkipsChecks, case("signed-media")).await;
+}
+
+/// D239: a range layer that skips the signed URL checks serves `range-multi-expired`.
+#[laravel::test]
+#[should_panic(expected = "manager: range-multi-expired: status 200, expected 404")]
+async fn a_range_skipping_checks_serves_multi_expired_d239() {
+    run_resource_case(&Adapter::SignedRangeSkipsChecks, case("signed-media")).await;
+}
+
+/// D239: a range layer that skips the signed URL checks serves `range-if-range-new-session`.
+#[laravel::test]
+#[should_panic(expected = "manager: range-if-range-new-session: status 200, expected 404")]
+async fn a_range_skipping_checks_serves_if_range_new_session_d239() {
+    run_resource_case(&Adapter::SignedRangeSkipsChecks, case("signed-media")).await;
+}
+
+/// D239: a range layer that skips the signed URL checks serves `range-if-range-expired`.
+#[laravel::test]
+#[should_panic(expected = "manager: range-if-range-expired: status 200, expected 404")]
+async fn a_range_skipping_checks_serves_if_range_expired_d239() {
+    run_resource_case(&Adapter::SignedRangeSkipsChecks, case("signed-media")).await;
+}
+
+/// D239: a range layer that skips the signed URL checks serves `range-suffix-expired`.
+#[laravel::test]
+#[should_panic(expected = "manager: range-suffix-expired: status 206, expected 404")]
+async fn a_range_skipping_checks_serves_suffix_expired_d239() {
+    run_resource_case(&Adapter::SignedRangeSkipsChecks, case("signed-media")).await;
+}
+
+/// D239: a range layer that skips the signed URL checks serves `range-open-new-session`.
+#[laravel::test]
+#[should_panic(expected = "manager: range-open-new-session: status 206, expected 404")]
+async fn a_range_skipping_checks_serves_open_new_session_d239() {
+    run_resource_case(&Adapter::SignedRangeSkipsChecks, case("signed-media")).await;
+}
