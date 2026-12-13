@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Whether the tree is ready to publish as the given tag (docs/release.md), without publishing
-# anything: the three published crates carry the tag's version, `xitekit-laravel-rust` and the
-# facade `xitekit` require exactly that `xitekit-core` (and the facade that adapter), and
+# anything: the four published crates carry the tag's version, `xitekit-mcp`,
+# `xitekit-laravel-rust` and the facade `xitekit` require exactly that `xitekit-core` (the adapter
+# that `xitekit-mcp`, the facade that adapter), and
 # CHANGELOG.md has a dated heading for it. `release.yml` runs it before
 # packing and again before publishing.
 #
@@ -17,11 +18,12 @@ version="${tag#v}"
 
 metadata=$(cargo metadata --no-deps --locked --format-version 1)
 problems=()
-for crate in xitekit-core xitekit-laravel-rust xitekit; do
+for crate in xitekit-core xitekit-mcp xitekit-laravel-rust xitekit; do
   found=$(jq -r --arg c "$crate" '[.packages[] | select(.name == $c) | .version] | join(",")' <<< "$metadata")
   [ "$found" = "$version" ] || problems+=("$crate is version '$found', the tag says $version")
 done
-for pair in xitekit-laravel-rust:xitekit-core xitekit:xitekit-core xitekit:xitekit-laravel-rust; do
+for pair in xitekit-mcp:xitekit-core xitekit-laravel-rust:xitekit-core xitekit-laravel-rust:xitekit-mcp \
+  xitekit:xitekit-core xitekit:xitekit-laravel-rust; do
   crate="${pair%%:*}" dep="${pair#*:}"
   req=$(jq -r --arg c "$crate" --arg d "$dep" '[.packages[] | select(.name == $c) | .dependencies[]
     | select(.name == $d) | .req] | join(",")' <<< "$metadata")
@@ -34,4 +36,4 @@ if (( ${#problems[@]} )); then
   printf 'check-release: %s\n' "${problems[@]}" >&2
   exit 1
 fi
-echo "release: xitekit-core, xitekit-laravel-rust and xitekit $version match $tag, CHANGELOG dated"
+echo "release: xitekit-core, xitekit-mcp, xitekit-laravel-rust and xitekit $version match $tag, CHANGELOG dated"

@@ -10,9 +10,6 @@ keywords.workspace = true
 categories.workspace = true
 readme = "README.md"
 include = ["src/**", "README.md", "LICENSE"]
-# Not on crates.io until the adapter feature `mcp` depends on it (RS-151): its first publication
-# needs the owner (a new crate has no trusted publisher yet).
-publish = false
 
 [dependencies]
 xitekit-core.workspace = true

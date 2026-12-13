@@ -7,7 +7,8 @@
   `ConsentResponse`, `McpResponse` (secret redacted in `Debug`), `auth::consent` and
   `auth::profile_mcp`, presets `FormPreset::AuthConsent` and `FormPreset::ProfileMcp`; every
   builder refuses what the spec's lib checks refuse (XIT-521).
-- New crate `xitekit-mcp` (not published yet): MCP levels and scopes, effective level under the
+- New crate `xitekit-mcp` (published from the next release; `release.yml` publishes it after
+  the core): MCP levels and scopes, effective level under the
   actor's cap, prefixed 256-bit token secrets stored as SHA-256, audit redaction, tools with
   typed arguments (`read`, `write`, `destructive`, `two_step`, `whoami`) and their guards
   (dry run, idempotency key, confirm and reason, single-use confirm tokens bound to the
@@ -15,6 +16,16 @@
   `Registry::decide` / `Registry::call` (run, step up, or one answer for unknown, not
   permitted and above the actor's cap); account-security tools only through
   `Registry::allowing`, by name, two-step (XIT-521).
+- Adapter feature `mcp` (D243): `McpApp` (the application's tools and hooks: active actor, cap,
+  permissions, context, audit, budget) and `McpServer` (bearer `401` with `invalid_token`,
+  `413` over the body budget, `403 insufficient_scope` for a permitted tool above the token's
+  level, rmcp 3.13 stateless Streamable HTTP with tool calls run in the request task); tables
+  `xk_mcp_tokens` and `xk_mcp_idempotency` through `mcp::schema::migrate`; `mcp::tokens`
+  (personal tokens stored as SHA-256: create within limits, re-level where a raise rotates the
+  secret and never extends the life, revoke, `revoke_all` for password and second-factor
+  changes); `LaravelGuards` (idempotency rows keyed with `APP_KEY`, confirm tokens sealed with
+  `crypt` and spent once in the cache); budgets per principal and per actor, concurrency
+  slots, and one audit entry per throttled minute (XIT-521).
 
 ## [1.5.0] - 2026-12-13
 

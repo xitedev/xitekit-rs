@@ -39,6 +39,14 @@ spatie-laravel-tags = { version = "0.1.4", optional = true }
 file-format = { version = "0.29", features = ["reader-txt", "reader-xml"], optional = true }
 # Warnings of `options::ModelOptions` (already in the tree through laravel-rust).
 tracing = "0.1"
+# The MCP server (feature `mcp`, D241–D243): the framework-free core, rmcp's stateless
+# Streamable HTTP service (pinned exactly: read its changelog before a bump) and the glue that
+# runs tool calls in the laravel-rust request task.
+xitekit-mcp = { workspace = true, optional = true }
+rmcp = { version = "=3.13.0", default-features = false, features = ["server", "transport-streamable-http-server"], optional = true }
+tokio = { version = "1", features = ["macros", "sync"], optional = true }
+http = { version = "1", optional = true }
+http-body-util = { version = "0.1", optional = true }
 # `headersLike` of the case runner (D133, feature `testing`; already in the tree).
 regex = { version = "1", optional = true }
 
@@ -49,6 +57,9 @@ model-options = ["laravel-rust/database"]
 # `search::rank_models`: the D124 engine driver over laravel-rust's model search
 # (`SEARCH_ENGINE` = meilisearch, typesense, turbopuffer or a custom engine). Same driver note.
 search-engine = ["laravel-rust/search"]
+# `mcp`: the MCP server and personal MCP tokens (D241–D243). The application enables a
+# laravel-rust database driver; none is chosen here.
+mcp = ["dep:xitekit-mcp", "dep:rmcp", "dep:tokio", "dep:http", "dep:http-body-util", "laravel-rust/database"]
 # Test helpers (`xitekit_laravel_rust::testing`): enable in `[dev-dependencies]`.
 testing = ["dep:regex"]
 # The PostgreSQL and MySQL legs of the test matrix (`docs/ci.md`, `testing::TestDatabase`):
@@ -130,3 +141,7 @@ required-features = ["testing"]
 [[test]]
 name = "testing"
 required-features = ["testing"]
+
+[[test]]
+name = "mcp"
+required-features = ["mcp", "model-options", "testing"]
