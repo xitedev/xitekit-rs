@@ -24,6 +24,40 @@ This table lists each xitekit-rs version against the spec 1.x minor it conforms 
 conforms to 1.N when the demo passes every required case of the 1.N fixtures with `since` at
 most 1.N (D116; the spec's `docs/versioning.md`: a minor may grow a required case).
 
+## laravel-rust versions
+
+| xitekit-rs | laravel-rust |
+|------------|--------------|
+| `1.0.0` | `0.2` |
+| `1.1.0` to `1.6.1` | `0.3` |
+
+## Version policy
+
+- The minor (second number) of xitekit-rs follows the minor of laravel-rust: 1.0 goes with
+  laravel-rust 0.2, 1.1 with 0.3.
+- 1.2.0 to 1.6.1 were released on laravel-rust 0.3 by mistake. The owner kept them as they are
+  (2026-12-13); released versions are never renumbered.
+- Until laravel-rust 0.4 ships, xitekit-rs stays on 1.6.x patches; a change of xitekit-rs alone,
+  without a new laravel-rust, bumps the patch (third number). The release on laravel-rust 0.4 is
+  1.7.0.
+- `@xitedev/xitekit` (xitekit-vue) and xitekit-php version by compatibility with the spec, not
+  by laravel-rust.
+- laravel-rust is at 0.3.0 now (the latest on crates.io).
+
+## xitekit packages by spec version
+
+As of 2026-12-13. Sources: this table, xitekit-vue `docs/compatibility.md`, xitekit-php
+`spec.lock`.
+
+| Spec | xitekit-rs | `@xitedev/xitekit` (vue) | xitekit-php |
+|------|------------|--------------------------|-------------|
+| `1.0.0` | `1.0.0`, `1.1.0` | `1.0.0`, `1.0.1` | — |
+| `1.1.0` | `1.2.0` | `1.1.0`, `1.2.2` | — |
+| `1.2.0` | `1.3.0` | — | — |
+| `1.3.0` | `1.4.0` | — | — |
+| `1.4.0` | `1.5.0` | `1.3.0` | in development (`spec.lock` `1.4.0`, commit `80edcd7`) |
+| `1.5.0` | `1.6.0`, `1.6.1` | `1.4.0` | — |
+
 ## Compatibility of later minors (D115)
 
 Renderers ignore object keys they do not know (outside commands), but this crate stays a strict

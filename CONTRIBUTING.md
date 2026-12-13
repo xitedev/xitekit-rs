@@ -56,6 +56,13 @@ Notes:
 - [`docs/laravel-rust-gaps.md`](docs/laravel-rust-gaps.md): where laravel-rust 0.3 and the contract differ.
 - [`docs/backlog.md`](docs/backlog.md): planned work, as self-sufficient briefs for the next tasks.
 
+## Versions
+
+The minor of xitekit-rs follows the minor of laravel-rust (1.0 with 0.2, 1.1 with 0.3); a change
+of xitekit-rs alone bumps the patch. 1.2 to 1.6 went out on laravel-rust 0.3 by mistake and stay
+as they are, so the crates stay on 1.6.x until laravel-rust 0.4, which brings 1.7.0. Details and
+the table of releases: [`docs/compatibility.md`](docs/compatibility.md), "Version policy".
+
 ## Code
 
 - Follow the patterns of the neighbouring code. Security lives in the core and fails closed: a

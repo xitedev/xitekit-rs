@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- CI (XIT-545): `actions/checkout` moves from v4.3.1 (Node 20, deprecated) to v7.0.1 (Node 24) in `ci.yml`, `canary.yml` and `release.yml`, pinned by commit SHA as before; it needs runner 2.327.1 or later.
+- Docs (XIT-545): `docs/compatibility.md` gains the laravel-rust versions, the version policy and a table of the xitekit packages by spec version; `CONTRIBUTING.md` sums up the version policy.
+
 - Security (XIT-519): `xitekit_laravel_rust::new_run_id()` builds a run id from 128 bits of the operating system's CSPRNG (32 hex characters), as `docs/security.md` requires (D132); the `run_request` example and the demo use it, and `RunId`'s docs forbid ids from a counter or a time. `RunProgress` sets no invariant between its counts (only D19's safe-integer bound), so no valid progress answer is refused (checked against the PHP port's finding).
 
 ## [1.6.1] - 2026-12-13
@@ -9,6 +12,8 @@
 - Security (XIT-526): an empty `200` to an Inertia submit behind `PageForm` becomes `303 See Other` to the form's page. Before, the Inertia layer turned it into a `302` to the request's `Referer` after `PageForm` ran, unchecked (D22; aligned with the PHP port).
 
 ## [1.6.0] - 2026-12-13
+
+Known issue: the v1.6.0 release run (49135296218) published only `xitekit-core` 1.6.0 to crates.io. The step "Publish xitekit-mcp" failed with `403`, because the new crate `xitekit-mcp` had no trusted publisher yet, so `xitekit-mcp`, `xitekit-laravel-rust` and `xitekit` 1.6.0 were never published. All four crates shipped in 1.6.1; `xitekit-core` 1.6.0 is not yanked.
 
 Conforms to xitekit-spec 1.5.0 (pinned at 8e54b0c): every required case of the 1.5 fixtures, D241–D243 and `access/column-hidden-stack-child`. Additive; `xitekit_core::SPEC_VERSION` is `1.5.0`. First release of the crate `xitekit-mcp` and of the adapter's `mcp` feature (an MCP server with OAuth 2.1, `docs/guide/mcp.md`).
 

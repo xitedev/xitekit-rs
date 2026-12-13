@@ -2,7 +2,7 @@
 
 The Rust backend of [xitekit](https://github.com/xitedev/xitekit-spec): builders for the tables, forms, dashboards, detail, auth and profile pages of an admin or client cabinet, and the glue that renders them through Inertia on [Laravel for Rust](https://github.com/laravel/rust-framework).
 
-[![crates.io](https://img.shields.io/crates/v/xitekit)](https://crates.io/crates/xitekit) · stable 1.x · spec, laravel-rust and Rust versions: [`docs/compatibility.md`](docs/compatibility.md)
+[![crates.io](https://img.shields.io/crates/v/xitekit)](https://crates.io/crates/xitekit) · stable 1.x · spec, laravel-rust and Rust versions, the version policy and which vue and php releases go with each spec: [`docs/compatibility.md`](docs/compatibility.md)
 
 xitekit has three parts: the contract ([xitekit-spec](https://github.com/xitedev/xitekit-spec)), this backend, and the renderer ([xitekit-vue](https://github.com/xitedev/xitekit-vue)). The server builds every page as JSON and checks every call; what an actor may not see never leaves it ([security](docs/security.md)). The crates run every access case of the spec they pin ([conformance](docs/conformance.md)).
 

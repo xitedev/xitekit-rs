@@ -67,7 +67,8 @@ workspace to `safe.directory`, since the container runs as root.
 ## Runner
 
 The runner host needs Docker and nothing else from this list: no Rust, databases or tools. The
-runner user reaches the Docker daemon; job containers never get the Docker socket.
+runner user reaches the Docker daemon; job containers never get the Docker socket. `actions/checkout`
+v7 (Node 24) needs runner version 2.327.1 or later.
 
 ## Safety rules (public repository)
 
