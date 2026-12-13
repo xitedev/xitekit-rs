@@ -334,6 +334,19 @@ pub async fn register(mut request: Request) -> laravel::Result<Response> {
             .is_some();
         request.session()?.put(SIGN_UP_TAKEN, taken);
     }
+    #[cfg(test)]
+    if crate::DemoOptions::current().await?.repeat_sign_up_tells {
+        let number = flows.number(&values)?.as_str().to_owned();
+        let session = request.session()?;
+        let mut pending: Vec<String> = session.get(SIGN_UP_LAST).unwrap_or_default();
+        if pending.contains(&number) {
+            return Err(xitekit_laravel_rust::invalid(
+                &xitekit_core::validation_error("phone", "A code was already sent to this number."),
+            ));
+        }
+        pending.push(number);
+        session.put(SIGN_UP_LAST, &pending);
+    }
     flows
         .request_code(&mut request, Purpose::SignUp, fields)
         .await
@@ -342,6 +355,10 @@ pub async fn register(mut request: Request) -> laravel::Result<Response> {
 /// The session flag of the D234 control: the pending sign-up is for a taken number.
 #[cfg(test)]
 const SIGN_UP_TAKEN: &str = "demo_sign_up_taken";
+
+/// The session key of the D235 control: the numbers signed up in this session.
+#[cfg(test)]
+const SIGN_UP_LAST: &str = "demo_sign_up_last";
 
 /// `GET /forgot-password/phone`.
 pub async fn show_forgot() -> laravel::Result<Response> {
