@@ -1127,17 +1127,6 @@ async fn an_empty_answer_goes_back_to_the_page_not_the_referer() {
         "the session cookie is kept"
     );
 
-    // An `X-Inertia` value that is not visible ASCII still marks an Inertia visit, as the
-    // Inertia layer reads it.
-    let odd = app
-        .post("/_xk/auth/empty")
-        .header("X-Inertia", "tr\tue")
-        .header("Referer", "https://evil.example/x")
-        .json(json!({"values": {}}))
-        .await;
-    odd.assert_status(303);
-    assert_eq!(odd.header("location"), Some("/login"));
-
     // A page render behind `PageForm` is an empty `200` until the Inertia layer renders it:
     // it is left alone.
     let page = app

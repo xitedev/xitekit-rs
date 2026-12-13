@@ -1475,7 +1475,7 @@ pub fn csrf_errors(errors: &mut Errors) -> &mut Errors {
         .status::<laravel::http::middleware::TokenMismatch>(419)
         .render(
             |error: &laravel::http::middleware::TokenMismatch, request, status| {
-                request.header("x-inertia").is_some().then(|| {
+                request.headers().contains_key("x-inertia").then(|| {
                     (
                         status,
                         Json(serde_json::json!({ "message": error.to_string() })),
@@ -2099,7 +2099,7 @@ fn render_throttled(
     page_form: &PageFormPage,
 ) -> Response {
     let seconds = retry_after_seconds(error);
-    if request.header("x-inertia").is_some() {
+    if request.headers().contains_key("x-inertia") {
         let throttle = &page_form.throttle;
         let errors = InvalidInput::new()
             .for_form("default")
@@ -2152,7 +2152,7 @@ fn render_page_form_error(
     status: StatusCode,
     page: &LocalHref,
 ) -> Response {
-    if request.header("x-inertia").is_some() {
+    if request.headers().contains_key("x-inertia") {
         // 303 for every method, so the browser follows with a GET (D20). Only the errors are
         // flashed: never the input, so no password is echoed. One message per key (D23), in
         // the default bag, so `props.errors` is `{key: message}`.
