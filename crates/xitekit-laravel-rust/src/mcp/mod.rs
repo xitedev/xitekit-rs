@@ -182,6 +182,8 @@ pub trait McpApp: Send + Sync + 'static {
 
     /// The actor with `id` (as [`tokens::Owner`] stores it) when it may use MCP now: active,
     /// not blocked, not deleted. No default: a forgotten check would let blocked actors in.
+    /// A `None` only refuses the request; blocking or deleting an actor must also call
+    /// [`tokens::revoke_all`], or the tokens work again once the actor is let back in.
     fn user(&self, id: &str) -> impl Future<Output = laravel::Result<Option<Self::User>>> + Send;
 
     /// The highest level the actor may hold now (D243 item 2); `None` ends every MCP access.

@@ -74,6 +74,7 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
             table.index(["user_type", "user_id"]);
             table.index("grant_id");
             table.index("expires_at");
+            table.index("revoked_at");
         })
         .await?;
     tx.schema()

@@ -740,6 +740,70 @@ async fn failed_authentications_from_one_address_are_throttled() {
     let response = h.rpc(Some(&bogus), "tools/list", json!({})).await;
     response.assert_status(429);
     assert!(response.header("retry-after").is_some());
+    // Others' failures never hold back a valid token or the tokenless discovery request.
+    h.account(1, McpMaxLevel::Full, ALL);
+    let read = h.token(1, McpLevel::Read).await;
+    h.rpc(Some(&read), "tools/list", json!({}))
+        .await
+        .assert_ok();
+    h.rpc(None, "tools/list", json!({}))
+        .await
+        .assert_status(401);
+}
+
+#[laravel::test]
+async fn a_same_level_change_answers_the_token() {
+    let h = harness().await;
+    h.account(1, McpMaxLevel::Full, ALL);
+    let owner = owner(1);
+    h.app
+        .scope(async || {
+            let limits = McpLimits::default();
+            let issued = tokens::create(
+                &owner,
+                "a",
+                McpLevel::Write,
+                None,
+                McpMaxLevel::Full,
+                &limits,
+            )
+            .await?
+            .unwrap();
+            let (same, secret) = tokens::change_level(
+                &owner,
+                issued.token.id,
+                McpLevel::Write,
+                McpMaxLevel::Full,
+                &limits,
+            )
+            .await?
+            .unwrap();
+            assert!(secret.is_none());
+            assert_eq!(same.id, issued.token.id);
+            Ok::<_, laravel::Error>(())
+        })
+        .await
+        .unwrap();
+}
+
+#[laravel::test]
+async fn oversized_arguments_keep_the_guard_arguments_in_the_audit() {
+    let h = harness().await;
+    h.account(1, McpMaxLevel::Full, ALL);
+    let write = h.token(1, McpLevel::Write).await;
+    let padding: Vec<String> = (0..2000).map(|i| format!("pad-{i:04}")).collect();
+    let _ = h
+        .call(
+            &write,
+            "items_rename",
+            json!({ "dry_run": true, "pad": padding }),
+        )
+        .await;
+    let audit = h.state.audit.lock().unwrap().clone();
+    let entry = audit.last().unwrap();
+    assert!(entry.dry_run);
+    assert_eq!(entry.args["dry_run"], true);
+    assert!(entry.args["pad"]["bytes"].as_u64().unwrap() > 1024);
 }
 
 #[laravel::test]

@@ -28,7 +28,14 @@ impl Owner {
             serde_json::Value::Number(number) => number.to_string(),
             _ => return None,
         };
-        let fits = |text: &str| !text.is_empty() && text.len() <= 64;
+        // No surrounding spaces or control characters: MySQL's binary collation pads, so
+        // "5" and "5 " would name one owner there.
+        let fits = |text: &str| {
+            !text.is_empty()
+                && text.len() <= 64
+                && text.trim() == text
+                && !text.chars().any(char::is_control)
+        };
         (fits(&user_id) && fits(user_type)).then(|| Self {
             user_type: user_type.to_owned(),
             user_id,
@@ -184,6 +191,8 @@ pub async fn create(
         return Ok(Err(Refused::BadDays));
     }
     let secret = new_secret(TokenKind::Personal)?;
+    // Count, then insert: two creates racing in one instant may both pass. Creating needs a
+    // re-authenticated session, so the cap is a tidiness limit, not a security bound.
     db::transaction(async |_| {
         if list(owner).await?.len() >= limits.tokens as usize {
             return Ok(Err(Refused::TooMany));
@@ -248,7 +257,10 @@ pub async fn change_level(
     // lowering can never raise a token that was lowered further meanwhile.
     let old_level = &current.level;
     let now = now();
-    if level <= was {
+    if level == was {
+        return Ok(Ok((current, None)));
+    }
+    if level < was {
         let changed = db::query!(
             "UPDATE xk_mcp_tokens SET level = {level_text} WHERE id = {id} AND kind = 'personal' \
              AND user_type = {user_type} AND user_id = {user_id} AND level = {old_level} \
@@ -384,12 +396,14 @@ pub async fn prune() -> laravel::Result<u64> {
     let now = now();
     let tokens_before = now - (30 * 24).hours();
     let keys_before = now - 24.hours();
-    let tokens = db::query!(
-        "DELETE FROM xk_mcp_tokens WHERE expires_at <= {tokens_before} \
-         OR revoked_at <= {tokens_before}"
-    )
-    .delete()
-    .await?;
+    // Two statements, each on its own index.
+    let expired = db::query!("DELETE FROM xk_mcp_tokens WHERE expires_at <= {tokens_before}")
+        .delete()
+        .await?;
+    let revoked = db::query!("DELETE FROM xk_mcp_tokens WHERE revoked_at <= {tokens_before}")
+        .delete()
+        .await?;
+    let tokens = expired + revoked;
     let keys = db::query!("DELETE FROM xk_mcp_idempotency WHERE created_at <= {keys_before}")
         .delete()
         .await?;
