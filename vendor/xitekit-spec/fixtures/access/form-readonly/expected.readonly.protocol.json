@@ -20,6 +20,14 @@
       "status": 200
     },
     {
+      "id": "save-no-csrf",
+      "status": 419
+    },
+    {
+      "id": "save-wrong-csrf",
+      "status": 419
+    },
+    {
       "id": "save",
       "status": 403
     }
