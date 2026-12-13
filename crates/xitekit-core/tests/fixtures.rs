@@ -300,6 +300,8 @@ const SCHEMA_CANNOT_REJECT: &[&str] = &[
     "form/invalid/upload-value-over-max-files.json",
     "form/invalid/upload-value-single-on-list.json",
     "form/defs/resolveResponse/invalid/upload-value-outside-existing.json",
+    "form/defs/resolveResponse/invalid/group-phone-non-geographic-value.json",
+    "form/defs/resolveResponse/invalid/repeater-phone-non-geographic-value.json",
     // D125: `chromeProblems` (robots index only on guest pages).
     "page/invalid/head-robots-index-on-app.json",
     "page/invalid/head-robots-index-on-auth-login.json",

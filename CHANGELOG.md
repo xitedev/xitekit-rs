@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Tests (XIT-516 follow-up): repin spec at 80edcd7 (fixtures
+  `form/defs/resolveResponse/{invalid,valid}/{group,repeater}-phone-non-geographic-value`). A
+  resolve answer already clears a stray non-geographic phone value inside a group or repeater
+  child (`ResolveResponse::for_form`) and refuses one sent raw; a test now pins both.
+
 - Security (XIT-522, part b-1): the MCP authorization server's back channel in the adapter
   (feature `mcp`, brief §5). `mcp::schema::migrate` now also creates `xk_mcp_clients`,
   `xk_mcp_grants`, `xk_mcp_codes` and `xk_mcp_requests`, and `xk_mcp_tokens.successor`.

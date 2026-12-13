@@ -1,0 +1,32 @@
+{
+  "fields": [
+    {
+      "fields": [
+        {
+          "label": "Mobile",
+          "name": "mobile",
+          "type": "phone"
+        }
+      ],
+      "label": "Contacts",
+      "name": "contacts",
+      "type": "repeater"
+    }
+  ],
+  "values": {
+    "contacts": [
+      {
+        "mobile": {
+          "country": "UA",
+          "number": "+380501234567"
+        }
+      },
+      {
+        "mobile": {
+          "country": null,
+          "number": "+80012345678"
+        }
+      }
+    ]
+  }
+}

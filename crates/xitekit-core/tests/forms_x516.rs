@@ -281,3 +281,57 @@ fn a_nested_stray_phone_is_a_save_error_under_its_own_key() {
         errors.errors
     );
 }
+
+#[test]
+fn a_resolve_patch_clears_a_nested_stray_phone_and_refuses_one_sent_raw() {
+    let regionless = json!({"number": "+80012345678", "country": null});
+    let local = json!({"number": "+380501234567", "country": "UA"});
+    let built = form()
+        .field(Field::group(
+            "office",
+            [Field::text("city"), Field::phone("hotline")],
+        ))
+        .field(Field::repeater("offices", [Field::phone("hotline")]));
+    let mut values = serde_json::Map::new();
+    values.insert(
+        "office".into(),
+        json!({"city": "Kyiv", "hotline": regionless.clone()}),
+    );
+    values.insert(
+        "offices".into(),
+        json!([{"hotline": local.clone()}, {"hotline": regionless.clone()}]),
+    );
+    let answer = xitekit_core::ResolveResponse::for_form(&built, ["office", "offices"], values);
+    let sent = serde_json::to_value(&answer).unwrap();
+    assert_eq!(
+        sent["values"]["office"],
+        json!({"city": "Kyiv", "hotline": null})
+    );
+    assert_eq!(
+        sent["values"]["offices"],
+        json!([{"hotline": local}, {"hotline": null}])
+    );
+
+    // A patch built by hand with the raw value is refused when read or sent.
+    let raw = json!({
+        "fields": [{"name": "office", "type": "group", "label": "Office",
+                    "fields": [{"name": "hotline", "type": "phone", "label": "Hotline"}]}],
+        "values": {"office": {"hotline": regionless}},
+    });
+    let error = serde_json::from_value::<xitekit_core::ResolveResponse>(raw).unwrap_err();
+    assert!(
+        error.to_string().contains("carries a non-geographic value"),
+        "{error}"
+    );
+    // A repeater row, and a toll-free number sent with a region, are refused too.
+    let raw = json!({
+        "fields": [{"name": "offices", "type": "repeater", "label": "Offices",
+                    "fields": [{"name": "hotline", "type": "phone", "label": "Hotline"}]}],
+        "values": {"offices": [{"hotline": {"number": "+80012345678", "country": "UA"}}]},
+    });
+    let error = serde_json::from_value::<xitekit_core::ResolveResponse>(raw).unwrap_err();
+    assert!(
+        error.to_string().contains("carries a non-geographic value"),
+        "{error}"
+    );
+}
