@@ -813,6 +813,13 @@ async fn a_code_reset_without_csrf_fails_d232() {
     .await;
 }
 
+/// D233: a code page served before any request for a code fails the case.
+#[laravel::test]
+#[should_panic(expected = "code-page-unrequested: status 200, expected 303")]
+async fn a_code_page_without_a_request_fails_d233() {
+    run_auth_case(&CodePageUnrequested, case("phone-enumeration")).await;
+}
+
 /// D227: a code request that sends before CSRF refuses it fails, though the refusal is a 419.
 #[laravel::test]
 #[should_panic(
@@ -838,6 +845,47 @@ impl CaseBackend for WithoutCsrf {
                 options.csrf_except = Some(self.0);
             }
         })
+    }
+
+    async fn provision(&self, actor: &CaseActor) -> laravel::Result<()> {
+        Demo.provision(actor).await
+    }
+
+    async fn sign_in(&self, app: &Application, actor: &CaseActor) -> Vec<TestResponse> {
+        Demo.sign_in(app, actor).await
+    }
+
+    async fn change_account(
+        &self,
+        actor: &CaseActor,
+        change: &AccountChange,
+    ) -> laravel::Result<()> {
+        Demo.change_account(actor, change).await
+    }
+
+    async fn table_rows(&self, app: &Application, table: &str, columns: &[String]) -> Vec<Value> {
+        Demo.table_rows(app, table, columns).await
+    }
+
+    async fn sent_codes(&self, app: &Application) -> Vec<(String, Purpose)> {
+        Demo.sent_codes(app).await
+    }
+
+    fn origin(&self) -> Option<&str> {
+        Demo.origin()
+    }
+
+    fn validate(&self, schema: &str, body: &Value) -> Result<(), String> {
+        Demo.validate(schema, body)
+    }
+}
+
+/// [`Demo`] that serves the code page without a pending request (D233 control).
+struct CodePageUnrequested;
+
+impl CaseBackend for CodePageUnrequested {
+    fn application(&self, case: &AuthCase) -> Application {
+        demo_app_tuned(case, None, |options| options.code_page_unrequested = true)
     }
 
     async fn provision(&self, actor: &CaseActor) -> laravel::Result<()> {

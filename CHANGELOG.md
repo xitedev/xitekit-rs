@@ -270,6 +270,11 @@
 - Repin xitekit-spec at 3687574 (D232): CSRF on the code reset submit. The demo passes
   unchanged; with `WithoutCsrf("_xk/auth/reset-password")` the grown `access/phone-enumeration`
   case fails (XIT-481).
+- Repin xitekit-spec at d23d015 (D233): a code page visited before any request redirects.
+  `PhoneAuth::code_page` and `reset_page` already answered `303` without a pending request of
+  their purpose; the demo control `CodePageUnrequested` (`DemoOptions::code_page_unrequested`)
+  proves the grown `access/phone-enumeration` case catches a code page served unrequested
+  (XIT-483).
 - Telegram sign-in for D215 (`SocialProviderConfig::telegram`): this crate's own OpenID
   Connect client, since laravel-rust's drivers send the client secret in the body and Telegram's
   token endpoint takes HTTP Basic. Fixed endpoints at `oauth.telegram.org` (no discovery, no
