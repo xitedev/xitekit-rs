@@ -65,6 +65,8 @@ pub struct Grant {
     pub revoked_reason: Option<String>,
     /// When one of its tokens was last used.
     pub last_used_at: Option<Timestamp>,
+    /// The redirect URI the actor approved.
+    pub redirect_uri: Option<String>,
 }
 
 impl Grant {
@@ -178,6 +180,10 @@ pub enum Refused {
     /// A redirect URI the client did not register, a malformed code challenge, or a resource
     /// that is not canonical.
     BadRequest,
+    /// No such live grant of the owner.
+    NotFound,
+    /// The grant changed since the caller read it.
+    Changed,
 }
 
 pub(crate) fn now() -> Timestamp {
@@ -256,6 +262,7 @@ pub async fn approve(approval: Approval<'_>) -> laravel::Result<Result<Issued, R
                     created_at: created_at,
                     expires_at: expires_at,
                     created_ip: ip,
+                    redirect_uri: redirect_uri,
                 },
                 "id",
             )
@@ -299,7 +306,7 @@ async fn held(owner: &Owner, now: Timestamp) -> laravel::Result<u64> {
 pub async fn find(id: i64) -> laravel::Result<Option<Grant>> {
     db::query!(
         "SELECT id, user_type, user_id, client_ref, level, resource, created_at, activated_at, \
-         expires_at, revoked_at, revoked_reason, last_used_at FROM xk_mcp_grants WHERE id = {id}"
+         expires_at, revoked_at, revoked_reason, last_used_at, redirect_uri FROM xk_mcp_grants WHERE id = {id}"
     )
     .select_one_as::<Grant>()
     .await
@@ -315,12 +322,81 @@ pub async fn list(owner: &Owner) -> laravel::Result<Vec<Grant>> {
     let (user_type, user_id) = (&owner.user_type, &owner.user_id);
     db::query!(
         "SELECT id, user_type, user_id, client_ref, level, resource, created_at, activated_at, \
-         expires_at, revoked_at, revoked_reason, last_used_at FROM xk_mcp_grants \
+         expires_at, revoked_at, revoked_reason, last_used_at, redirect_uri FROM xk_mcp_grants \
          WHERE user_type = {user_type} AND user_id = {user_id} AND activated_at IS NOT NULL \
          AND revoked_at IS NULL AND expires_at > {now} ORDER BY created_at DESC, id DESC"
     )
     .select_as::<Grant>()
     .await
+}
+
+/// The owner's live grant `id`.
+///
+/// # Errors
+///
+/// A database error.
+pub async fn find_live(owner: &Owner, id: i64) -> laravel::Result<Option<Grant>> {
+    Ok(list(owner).await?.into_iter().find(|grant| grant.id == id))
+}
+
+/// Changes the level of the owner's live grant `id` from `expected` (the level the caller
+/// decided on, re-authenticating for a raise) to `level`, with its tokens, so the change applies
+/// on the agent's next call. A raise clamps the grant's lifetime to `ceiling` of the new level
+/// counted from its consent; a lifetime is never extended (D242 item 3).
+///
+/// # Errors
+///
+/// A database error.
+pub async fn change_level(
+    owner: &Owner,
+    id: i64,
+    expected: McpLevel,
+    level: McpLevel,
+    ceiling: LevelDays,
+) -> laravel::Result<Result<Grant, Refused>> {
+    let Some(current) = find_live(owner, id).await? else {
+        return Ok(Err(Refused::NotFound));
+    };
+    if current.level() != Some(expected) {
+        return Ok(Err(Refused::Changed));
+    }
+    let expires_at = if level > expected {
+        let Some(limit) = plus_days(current.created_at, ceiling.of(level)) else {
+            return Ok(Err(Refused::BadDays));
+        };
+        current.expires_at.min(limit)
+    } else {
+        current.expires_at
+    };
+    if expires_at <= now() {
+        return Ok(Err(Refused::BadDays));
+    }
+    let (was, was_expires, text) = (expected.as_str(), current.expires_at, level.as_str());
+    let changed = db::transaction(async |_| {
+        let changed = db::query!(
+            "UPDATE xk_mcp_grants SET level = {text}, expires_at = {expires_at} WHERE id = {id} \
+             AND level = {was} AND expires_at = {was_expires} AND revoked_at IS NULL"
+        )
+        .update()
+        .await?;
+        if changed > 0 {
+            db::query!(
+                "UPDATE xk_mcp_tokens SET level = {text} WHERE grant_id = {id} \
+                 AND revoked_at IS NULL"
+            )
+            .update()
+            .await?;
+        }
+        Ok::<_, laravel::Error>(changed)
+    })
+    .await?;
+    if changed == 0 {
+        return Ok(Err(Refused::Changed));
+    }
+    find_live(owner, id)
+        .await?
+        .map(Ok)
+        .ok_or_else(|| laravel::Error::msg("a changed MCP grant is gone"))
 }
 
 /// Revokes the owner's grant `id` and every token of it; `false` when there is no such

@@ -165,6 +165,21 @@ fn client_host(client: &Client, redirect: &Redirect) -> String {
     redirect.host_display()
 }
 
+/// The client as the consent page and the profile show it: its name, the host of its metadata
+/// document (else of `redirect`), and `verified` when both that host and the `https` redirect
+/// host are on [`McpApp::trusted_client_hosts`] (D243 item 4), recomputed on every load.
+pub(super) fn client_view<A: McpApp>(app: &A, client: &Client, redirect: &Redirect) -> McpClient {
+    let host = client_host(client, redirect);
+    let trusted = app.trusted_client_hosts();
+    let is_trusted = |name: &str| trusted.iter().any(|item| item.eq_ignore_ascii_case(name));
+    let verified = client.kind == "cimd"
+        && !redirect.is_loopback()
+        && redirect.as_str().starts_with("https://")
+        && is_trusted(&host)
+        && is_trusted(&redirect.host_display());
+    McpClient::new(client.name.clone(), host).verified(verified)
+}
+
 impl<A: McpApp> McpServer<A> {
     /// `GET /oauth/authorize` for the signed-in actor (D241 items 1 and 2, brief §5.4 steps 1
     /// and 2). An unknown or disabled client, a redirect URI it did not register, or a client
@@ -324,21 +339,14 @@ impl<A: McpApp> McpServer<A> {
         )
         .ok_or_else(crate::forbidden)?;
         let requested = level_text(&stored.level).unwrap_or(McpLevel::Read);
-        let host = client_host(&client, &redirect);
-        let trusted = self.app().trusted_client_hosts();
-        let is_trusted = |name: &str| trusted.iter().any(|item| item.eq_ignore_ascii_case(name));
-        let verified = client.kind == "cimd"
-            && !redirect.is_loopback()
-            && stored.redirect_uri.starts_with("https://")
-            && is_trusted(&host)
-            && is_trusted(&redirect.host_display());
+        let shown = client_view(self.app(), &client, &redirect);
         let loopback_only = client
             .redirect_uris()
             .iter()
             .all(|uri| check_redirect(uri).is_ok_and(|redirect| redirect.is_loopback()));
         let state = ConsentState::new(
             id,
-            McpClient::new(client.name.clone(), host).verified(verified),
+            shown,
             redirect.host_display(),
             self.app().account(user),
             max,

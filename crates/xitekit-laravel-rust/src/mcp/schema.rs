@@ -196,6 +196,11 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
             table.string("revoked_reason").length(32).nullable();
             table.timestamp("last_used_at").nullable();
             table.string("created_ip").length(45).nullable();
+            table
+                .string("redirect_uri")
+                .length(1024)
+                .nullable()
+                .comment("The redirect URI approved, to show the client's host and mark");
             table.index(["user_type", "user_id"]);
             table.index("client_ref");
             table.index("expires_at");

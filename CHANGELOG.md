@@ -7,6 +7,12 @@
   resolve answer already clears a stray non-geographic phone value inside a group or repeater
   child (`ResolveResponse::for_form`) and refuses one sent raw; a test now pins both.
 
+- Security (XIT-522, part b-2b): connected agents in `profile.mcp` (D242): one connection per
+  live grant (client name, host and `verified` recomputed per load, no token, code or redirect
+  URI), `connections/{id}/level` (a raise re-authenticates, clamps the grant to the new level's
+  ceiling from consent and notifies with `McpEvent::ConnectionRaised`; the grant and its tokens
+  change together, so it applies on the agent's next call) and `connections/{id}/revoke` (ends
+  the grant). New `grants::{find_live, change_level}`; grants keep the approved redirect URI.
 - Security (XIT-522, part b-2a): the MCP authorization endpoint and consent page (D241) in the
   adapter: `McpServer::authorize` (client and exact redirect URI checked first, errors before
   trust a `400` page; client ID metadata documents fetched after sign-in through

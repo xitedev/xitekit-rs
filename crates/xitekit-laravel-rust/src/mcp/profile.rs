@@ -1,12 +1,13 @@
 //! The `profile.mcp` page and its calls (D242) for personal tokens: list, create, change the
-//! level, revoke. Connections (OAuth grants) join with the authorization server (RS-152);
-//! until then the list is empty and their calls answer `404`.
+//! level, revoke; and the agents connected through OAuth (one per live grant): change the level,
+//! revoke.
 //!
 //! Wiring, in the web group (session and CSRF), for a signed-in actor:
 //!
 //! - `GET` the settings page with [`McpServer::profile_form`];
 //! - `POST /_xk/profile/mcp/{*path}` to [`McpServer::profile_action`] with the path after the
-//!   endpoint (`tokens`, `tokens/{id}/level`, `tokens/{id}/revoke`).
+//!   endpoint (`tokens`, `tokens/{id}/level`, `tokens/{id}/revoke`, `connections/{id}/level`,
+//!   `connections/{id}/revoke`).
 
 use laravel::auth::Auth;
 use laravel::http::StatusCode;
@@ -19,6 +20,12 @@ use xitekit_core::auth::{
 };
 use xitekit_core::{Form, validation_error};
 
+use xitekit_core::auth::McpConnection;
+use xitekit_mcp::oauth::uri::check_redirect;
+
+use super::clients;
+use super::consent::client_view;
+use super::grants::{self, Grant};
 use super::tokens::{self, Owner, Refused, StoredToken};
 use super::{McpApp, McpServer};
 use crate::two_factor::{TwoFactor, TwoFactorStore, no_store};
@@ -49,6 +56,13 @@ pub enum McpEvent {
         /// The client's name.
         client: String,
         /// The level it reaches now.
+        level: McpLevel,
+    },
+    /// A connection's level was raised.
+    ConnectionRaised {
+        /// The client's name.
+        client: String,
+        /// The new level.
         level: McpLevel,
     },
     /// A connection was ended by a security rule: `code_replay` or `refresh_reuse`.
@@ -158,12 +172,18 @@ impl<A: McpApp> McpServer<A> {
             .iter()
             .filter_map(|token| wire_token(token, cap))
             .collect();
+        let mut connections = Vec::new();
+        for grant in grants::list(&owner).await? {
+            if let Some(connection) = self.wire_connection(&grant, cap).await? {
+                connections.push(connection);
+            }
+        }
         Ok(McpState::new(
             self.app().mcp_url(),
             cap,
             reauth_kind(two_factor, user).await?,
             tokens,
-            Vec::new(),
+            connections,
             self.app().limits(),
         ))
     }
@@ -219,6 +239,24 @@ impl<A: McpApp> McpServer<A> {
             ["tokens"] => self.create(request, auth, two_factor, &user).await,
             ["tokens", id, "level"] => match id.parse::<i64>() {
                 Ok(id) => self.change(request, auth, two_factor, &user, id).await,
+                Err(_) => Ok(not_found()),
+            },
+            ["connections", id, "level"] => match id.parse::<i64>() {
+                Ok(id) => {
+                    self.change_connection(request, auth, two_factor, &user, id)
+                        .await
+                }
+                Err(_) => Ok(not_found()),
+            },
+            ["connections", id, "revoke"] => match id.parse::<i64>() {
+                Ok(id) => {
+                    let owner = owner::<A>(&user)?;
+                    Ok(if grants::revoke(&owner, id).await? {
+                        answer(&McpResponse::Revoked)
+                    } else {
+                        not_found()
+                    })
+                }
                 Err(_) => Ok(not_found()),
             },
             ["tokens", id, "revoke"] => match id.parse::<i64>() {
@@ -358,6 +396,107 @@ impl<A: McpApp> McpServer<A> {
             }
             None => answer(&McpResponse::Token(wire)),
         })
+    }
+
+    /// A grant as the profile lists it; `None` when its client is gone or cannot be shown.
+    async fn wire_connection(
+        &self,
+        grant: &Grant,
+        cap: McpMaxLevel,
+    ) -> laravel::Result<Option<McpConnection>> {
+        let (Some(level), Some(client)) =
+            (grant.level(), clients::find_by_ref(grant.client_ref).await?)
+        else {
+            return Ok(None);
+        };
+        let redirect = grant
+            .redirect_uri
+            .clone()
+            .into_iter()
+            .chain(client.redirect_uris())
+            .find_map(|uri| check_redirect(&uri).ok());
+        let Some(redirect) = redirect else {
+            return Ok(None);
+        };
+        let mut wire = McpConnection::new(
+            grant.id,
+            client_view(self.app(), &client, &redirect),
+            level,
+            instant(grant.created_at),
+            instant(grant.expires_at),
+        );
+        if let Some(used) = grant.last_used_at {
+            wire = wire.last_used_at(instant(used));
+        }
+        if cap == McpMaxLevel::None {
+            wire = wire.actions([McpItemAction::Revoke]);
+        }
+        Ok(wire.problem().is_none().then_some(wire))
+    }
+
+    async fn change_connection<S: TwoFactorStore<A::User>>(
+        &self,
+        request: &mut Request,
+        auth: &Auth<A::User>,
+        two_factor: &TwoFactor<A::User, S>,
+        user: &A::User,
+        id: i64,
+    ) -> laravel::Result<Response> {
+        let (values, body) = read_body(request).await?;
+        let state = self.profile_state(two_factor, user).await?;
+        let Some(current) = state
+            .connections
+            .iter()
+            .find(|connection| connection.id == xitekit_core::Key::from(id))
+        else {
+            return Ok(not_found());
+        };
+        if !current.actions.contains(&McpItemAction::Level) {
+            return Ok(forbidden());
+        }
+        let Some(level) = level_of(&body) else {
+            return Ok(unprocessable("level", "Choose a level."));
+        };
+        if state.max_level.level().is_none_or(|max| level > max) {
+            return Ok(forbidden());
+        }
+        let was = current.level;
+        let client = current.client.name.clone();
+        if level > was
+            && let Err(refusal) = self
+                .reauthenticate(request, auth, two_factor, user, &values, state.reauth)
+                .await?
+        {
+            return Ok(refusal);
+        }
+        let owner = owner::<A>(user)?;
+        let grant =
+            match grants::change_level(&owner, id, was, level, self.app().grant_days()).await? {
+                Ok(grant) => grant,
+                Err(grants::Refused::NotFound) => return Ok(not_found()),
+                Err(grants::Refused::BadDays) => {
+                    return Ok(unprocessable(
+                        "level",
+                        "This connection is older than the level allows.",
+                    ));
+                }
+                Err(_) => {
+                    return Ok(error_body(
+                        StatusCode::CONFLICT,
+                        "The connection changed meanwhile. Reload and try again.",
+                    ));
+                }
+            };
+        let Some(wire) = self.wire_connection(&grant, state.max_level).await? else {
+            return Err(laravel::Error::msg(
+                "a changed MCP connection cannot be shown",
+            ));
+        };
+        if level > was {
+            self.notify(user, McpEvent::ConnectionRaised { client, level })
+                .await;
+        }
+        Ok(answer(&McpResponse::Connection(wire)))
     }
 
     /// D242 item 1 and D243 item 6: a fresh two-factor code, else the current password, else a

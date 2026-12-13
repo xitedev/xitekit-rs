@@ -302,6 +302,20 @@ pub async fn token_action(
     action(auth, &mut request, &format!("tokens/{id}/{action_name}")).await
 }
 
+/// `POST /_xk/profile/mcp/connections/{id}/{action}` (`level`, `revoke`).
+pub async fn connection_action(
+    Params((id, action_name)): Params<(String, String)>,
+    auth: Auth<User>,
+    mut request: Request,
+) -> laravel::Result<Response> {
+    action(
+        auth,
+        &mut request,
+        &format!("connections/{id}/{action_name}"),
+    )
+    .await
+}
+
 async fn action(auth: Auth<User>, request: &mut Request, path: &str) -> laravel::Result<Response> {
     if !enabled().await? {
         return Err(xitekit_laravel_rust::not_found());

@@ -468,6 +468,10 @@ fn web(route: &mut Router, phone_only: bool) {
             route.get(mcp::SETTINGS_PAGE, mcp::show_settings);
             route.post("/_xk/profile/mcp/tokens", mcp::create);
             route.post("/_xk/profile/mcp/tokens/{id}/{action}", mcp::token_action);
+            route.post(
+                "/_xk/profile/mcp/connections/{id}/{action}",
+                mcp::connection_action,
+            );
             // OAuth consent (D241): the pages set their own private headers.
             route.get("/oauth/authorize", mcp::authorize);
             route.get(mcp::CONSENT_PAGE, mcp::consent_page);

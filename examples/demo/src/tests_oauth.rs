@@ -335,6 +335,77 @@ async fn an_agent_signs_in_through_the_consent_page() {
         tools(&app, &access).await,
         ["items_list", "items_touch", "whoami"]
     );
+
+    // The profile lists the connection, without token, code or redirect URI.
+    let page = admin
+        .send(inertia_visit(app.get(crate::mcp::SETTINGS_PAGE), ""))
+        .await;
+    page.assert_ok();
+    let connections = page.json()["props"]["schema"]["mcp"]["connections"].clone();
+    assert_eq!(connections.as_array().unwrap().len(), 1, "{connections}");
+    let connection = &connections[0];
+    assert_eq!(connection["client"]["clientHost"], "agent.example.com");
+    assert_eq!(connection["level"], "write");
+    assert!(!connection.to_string().contains("callback"));
+    let id = connection["id"].as_i64().unwrap();
+    let path = |action: &str| format!("/_xk/profile/mcp/connections/{id}/{action}");
+
+    // Lowering needs no password and applies on the agent's next call.
+    let lowered = admin
+        .send(json_client(app.post(path("level"))).json(json!({"level": "read"})))
+        .await;
+    lowered.assert_ok();
+    assert_eq!(lowered.json()["connection"]["level"], "read");
+    assert_eq!(tools(&app, &access).await, ["items_list", "whoami"]);
+    // A raise re-authenticates.
+    admin
+        .send(json_client(app.post(path("level"))).json(json!({"level": "write"})))
+        .await
+        .assert_status(422);
+    admin
+        .send(json_client(app.post(path("level"))).json(json!({
+            "level": "write", "values": {"current_password": DEMO_PASSWORD}
+        })))
+        .await
+        .assert_ok();
+    assert_eq!(
+        tools(&app, &access).await,
+        ["items_list", "items_touch", "whoami"]
+    );
+
+    // Another actor gets the bare 404, and above the viewer's cap is refused.
+    let mut viewer = log_in(&app, VIEWER).await;
+    viewer
+        .send(json_client(app.post(path("revoke"))).json(json!({})))
+        .await
+        .assert_status(404);
+    viewer
+        .send(json_client(app.post(path("level"))).json(json!({"level": "read"})))
+        .await
+        .assert_status(404);
+
+    // Revoking ends the grant: the access and refresh tokens stop at once.
+    let revoked = admin
+        .send(json_client(app.post(path("revoke"))).json(json!({})))
+        .await;
+    revoked.assert_ok();
+    assert_eq!(revoked.json(), json!({"status": "revoked"}));
+    app.post("/mcp")
+        .json(json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}))
+        .header("Accept", "application/json, text/event-stream")
+        .header("MCP-Protocol-Version", "2025-06-18")
+        .header("Authorization", format!("Bearer {access}"))
+        .await
+        .assert_status(401);
+    let refresh = tokens.json()["refresh_token"].as_str().unwrap().to_owned();
+    app.post("/oauth/token")
+        .form([
+            ("grant_type", "refresh_token"),
+            ("refresh_token", refresh.as_str()),
+            ("client_id", CLIENT),
+        ])
+        .await
+        .assert_status(400);
 }
 
 #[laravel::test]
