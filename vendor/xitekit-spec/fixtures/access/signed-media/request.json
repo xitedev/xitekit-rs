@@ -361,6 +361,15 @@
     },
     {
       "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=1000-1009"
+      },
+      "id": "range-past-new-session",
+      "method": "GET",
+      "url": "{{png}}"
+    },
+    {
+      "headers": {
         "Accept": "*/*"
       },
       "id": "head-new-session",
@@ -456,6 +465,15 @@
       "url": "{{late}}"
     },
     {
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=1000-1009"
+      },
+      "id": "range-past-expired",
+      "method": "GET",
+      "url": "{{late}}"
+    },
+    {
       "id": "open-out",
       "method": "GET",
       "url": "/_xk/form/items.edit?key=1"
@@ -475,6 +493,87 @@
         "Accept": "*/*"
       },
       "id": "signed-out",
+      "jarFrom": "sign-out",
+      "method": "GET",
+      "url": "{{out}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=0-9"
+      },
+      "id": "range-signed-out",
+      "jarFrom": "sign-out",
+      "method": "GET",
+      "url": "{{out}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=60-1000"
+      },
+      "id": "range-tail-signed-out",
+      "jarFrom": "sign-out",
+      "method": "GET",
+      "url": "{{out}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=9-0"
+      },
+      "id": "range-reversed-signed-out",
+      "jarFrom": "sign-out",
+      "method": "GET",
+      "url": "{{out}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=-10"
+      },
+      "id": "range-suffix-signed-out",
+      "jarFrom": "sign-out",
+      "method": "GET",
+      "url": "{{out}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=60-"
+      },
+      "id": "range-open-signed-out",
+      "jarFrom": "sign-out",
+      "method": "GET",
+      "url": "{{out}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=0-1,5-6"
+      },
+      "id": "range-multi-signed-out",
+      "jarFrom": "sign-out",
+      "method": "GET",
+      "url": "{{out}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
+        "If-Range": "\"xk-synthetic\"",
+        "Range": "bytes=0-9"
+      },
+      "id": "range-if-range-signed-out",
+      "jarFrom": "sign-out",
+      "method": "GET",
+      "url": "{{out}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=1000-1009"
+      },
+      "id": "range-past-signed-out",
       "jarFrom": "sign-out",
       "method": "GET",
       "url": "{{out}}"
@@ -532,11 +631,73 @@
       "url": "{{kept}}"
     },
     {
-      "becomes": "stripped",
+      "becomes": "moved",
       "headers": {
-        "Accept": "*/*"
+        "Accept": "*/*",
+        "Range": "bytes=60-1000"
       },
-      "id": "signed-stripped",
+      "id": "range-tail-moved",
+      "method": "GET",
+      "url": "{{kept}}"
+    },
+    {
+      "becomes": "moved",
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=9-0"
+      },
+      "id": "range-reversed-moved",
+      "method": "GET",
+      "url": "{{kept}}"
+    },
+    {
+      "becomes": "moved",
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=-10"
+      },
+      "id": "range-suffix-moved",
+      "method": "GET",
+      "url": "{{kept}}"
+    },
+    {
+      "becomes": "moved",
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=60-"
+      },
+      "id": "range-open-moved",
+      "method": "GET",
+      "url": "{{kept}}"
+    },
+    {
+      "becomes": "moved",
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=0-1,5-6"
+      },
+      "id": "range-multi-moved",
+      "method": "GET",
+      "url": "{{kept}}"
+    },
+    {
+      "becomes": "moved",
+      "headers": {
+        "Accept": "*/*",
+        "If-Range": "\"xk-synthetic\"",
+        "Range": "bytes=0-9"
+      },
+      "id": "range-if-range-moved",
+      "method": "GET",
+      "url": "{{kept}}"
+    },
+    {
+      "becomes": "moved",
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=1000-1009"
+      },
+      "id": "range-past-moved",
       "method": "GET",
       "url": "{{kept}}"
     },
@@ -547,6 +708,86 @@
         "Range": "bytes=0-9"
       },
       "id": "range-stripped",
+      "method": "GET",
+      "url": "{{kept}}"
+    },
+    {
+      "becomes": "stripped",
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=60-1000"
+      },
+      "id": "range-tail-stripped",
+      "method": "GET",
+      "url": "{{kept}}"
+    },
+    {
+      "becomes": "stripped",
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=9-0"
+      },
+      "id": "range-reversed-stripped",
+      "method": "GET",
+      "url": "{{kept}}"
+    },
+    {
+      "becomes": "stripped",
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=-10"
+      },
+      "id": "range-suffix-stripped",
+      "method": "GET",
+      "url": "{{kept}}"
+    },
+    {
+      "becomes": "stripped",
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=60-"
+      },
+      "id": "range-open-stripped",
+      "method": "GET",
+      "url": "{{kept}}"
+    },
+    {
+      "becomes": "stripped",
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=0-1,5-6"
+      },
+      "id": "range-multi-stripped",
+      "method": "GET",
+      "url": "{{kept}}"
+    },
+    {
+      "becomes": "stripped",
+      "headers": {
+        "Accept": "*/*",
+        "If-Range": "\"xk-synthetic\"",
+        "Range": "bytes=0-9"
+      },
+      "id": "range-if-range-stripped",
+      "method": "GET",
+      "url": "{{kept}}"
+    },
+    {
+      "becomes": "stripped",
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=1000-1009"
+      },
+      "id": "range-past-stripped",
+      "method": "GET",
+      "url": "{{kept}}"
+    },
+    {
+      "becomes": "stripped",
+      "headers": {
+        "Accept": "*/*"
+      },
+      "id": "signed-stripped",
       "method": "GET",
       "url": "{{kept}}"
     },

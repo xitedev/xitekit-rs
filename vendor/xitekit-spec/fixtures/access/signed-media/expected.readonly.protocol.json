@@ -323,6 +323,14 @@
     },
     {
       "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
+      },
+      "id": "range-past-new-session",
+      "status": 404
+    },
+    {
+      "headers": {
         "Cache-Control": "no-store"
       },
       "id": "head-new-session",
@@ -405,6 +413,14 @@
       "status": 404
     },
     {
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
+      },
+      "id": "range-past-expired",
+      "status": 404
+    },
+    {
       "bodyFile": "expected.readonly.schema.json",
       "id": "open-out",
       "schema": "form.schema.json",
@@ -423,6 +439,70 @@
         "Cache-Control": "no-store"
       },
       "id": "signed-out",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
+      },
+      "id": "range-signed-out",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
+      },
+      "id": "range-tail-signed-out",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
+      },
+      "id": "range-reversed-signed-out",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
+      },
+      "id": "range-suffix-signed-out",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
+      },
+      "id": "range-open-signed-out",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
+      },
+      "id": "range-multi-signed-out",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
+      },
+      "id": "range-if-range-signed-out",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
+      },
+      "id": "range-past-signed-out",
       "status": 404
     },
     {
@@ -470,9 +550,58 @@
     },
     {
       "headers": {
-        "Cache-Control": "no-store"
+        "Cache-Control": "no-store",
+        "Content-Range": null
       },
-      "id": "signed-stripped",
+      "id": "range-tail-moved",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
+      },
+      "id": "range-reversed-moved",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
+      },
+      "id": "range-suffix-moved",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
+      },
+      "id": "range-open-moved",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
+      },
+      "id": "range-multi-moved",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
+      },
+      "id": "range-if-range-moved",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
+      },
+      "id": "range-past-moved",
       "status": 404
     },
     {
@@ -481,6 +610,69 @@
         "Content-Range": null
       },
       "id": "range-stripped",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
+      },
+      "id": "range-tail-stripped",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
+      },
+      "id": "range-reversed-stripped",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
+      },
+      "id": "range-suffix-stripped",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
+      },
+      "id": "range-open-stripped",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
+      },
+      "id": "range-multi-stripped",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
+      },
+      "id": "range-if-range-stripped",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
+      },
+      "id": "range-past-stripped",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "id": "signed-stripped",
       "status": 404
     },
     {

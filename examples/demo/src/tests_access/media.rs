@@ -1177,3 +1177,68 @@ async fn a_range_skipping_checks_serves_suffix_expired_d239() {
 async fn a_range_skipping_checks_serves_open_new_session_d239() {
     run_resource_case(&Adapter::SignedRangeSkipsChecks, case("signed-media")).await;
 }
+
+/// D240: a range layer that answers a tail range after the record left the actor's scope fails the case.
+#[laravel::test]
+#[should_panic(expected = "manager: range-tail-moved: status 206, expected 404")]
+async fn a_range_answering_range_tail_moved_fails_the_case_d240() {
+    run_resource_case(&Adapter::RangeSkipsAccess, case("signed-media")).await;
+}
+
+/// D240: a range layer that answers a multi-range after the actor lost the media's see fails the case.
+#[laravel::test]
+#[should_panic(expected = "manager: range-multi-stripped: status 200, expected 404")]
+async fn a_range_answering_range_multi_stripped_fails_the_case_d240() {
+    run_resource_case(&Adapter::RangeSkipsAccess, case("signed-media")).await;
+}
+
+/// D240: a range layer that answers a range after losing the media's see fails the case.
+#[laravel::test]
+#[should_panic(expected = "manager: range-stripped: status 206, expected 404")]
+async fn a_range_answering_range_stripped_fails_the_case_d240() {
+    run_resource_case(&Adapter::RangeSkipsAccess, case("signed-media")).await;
+}
+
+/// D240: a range layer that answers a range past the end on another login session's URL fails the case.
+#[laravel::test]
+#[should_panic(expected = "manager: range-past-new-session: status 416, expected 404")]
+async fn a_range_answering_range_past_new_session_fails_the_case_d240() {
+    run_resource_case(
+        &Adapter::SignedRangePastEndBeforeVerify,
+        case("signed-media"),
+    )
+    .await;
+}
+
+/// D240: a range layer that answers a range past the end on an expired URL fails the case.
+#[laravel::test]
+#[should_panic(expected = "manager: range-past-expired: status 416, expected 404")]
+async fn a_range_answering_range_past_expired_fails_the_case_d240() {
+    run_resource_case(
+        &Adapter::SignedRangePastEndBeforeVerify,
+        case("signed-media"),
+    )
+    .await;
+}
+
+/// D240: a range layer that answers a range past the end after an access change fails the case.
+#[laravel::test]
+#[should_panic(expected = "manager: range-past-moved: status 416, expected 404")]
+async fn a_range_answering_range_past_moved_fails_the_case_d240() {
+    run_resource_case(
+        &Adapter::SignedRangePastEndBeforeVerify,
+        case("signed-media"),
+    )
+    .await;
+}
+
+/// D240: a range layer that answers a range past the end before the access re-check fails the case.
+#[laravel::test]
+#[should_panic(expected = "manager: range-past-stripped: status 416, expected 404")]
+async fn a_range_answering_range_past_stripped_fails_the_case_d240() {
+    run_resource_case(
+        &Adapter::SignedRangePastEndBeforeVerify,
+        case("signed-media"),
+    )
+    .await;
+}
