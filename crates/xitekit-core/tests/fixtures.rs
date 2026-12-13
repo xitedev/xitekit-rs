@@ -296,7 +296,10 @@ const SCHEMA_CANNOT_REJECT: &[&str] = &[
     "form/invalid/upload-value-list-on-single.json",
     "form/invalid/upload-value-nested-list.json",
     "form/invalid/upload-value-outside-existing.json",
-    "form/invalid/upload-value-token.json",
+    "form/invalid/upload-value-malformed-token.json",
+    "form/invalid/upload-value-over-max-files.json",
+    "form/invalid/upload-value-single-on-list.json",
+    "form/defs/resolveResponse/invalid/upload-value-outside-existing.json",
     // D125: `chromeProblems` (robots index only on guest pages).
     "page/invalid/head-robots-index-on-app.json",
     "page/invalid/head-robots-index-on-auth-login.json",

@@ -61,16 +61,21 @@
     {
       "existing": [
         {
-          "id": 7,
-          "mime": "application/pdf",
-          "name": "report.pdf",
-          "size": 2048,
-          "url": "/media/7/report.pdf"
+          "id": 1,
+          "mime": "image/png",
+          "name": "a.png",
+          "url": "/media/1/a.png"
+        },
+        {
+          "id": 2,
+          "mime": "image/png",
+          "name": "b.png",
+          "url": "/media/2/b.png"
         }
       ],
-      "label": "Attachment",
-      "name": "attachment",
-      "type": "file"
+      "label": "Photos",
+      "name": "photos",
+      "type": "media_gallery"
     }
   ],
   "id": "admin.orders.create",
@@ -98,9 +103,6 @@
       "city": "Springfield",
       "street": "1 Main St"
     },
-    "attachment": {
-      "token": "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG"
-    },
     "lines": [
       {
         "price": {
@@ -110,6 +112,9 @@
         "qty": 2,
         "sku": "A-1"
       }
-    ]
+    ],
+    "photos": {
+      "id": 1
+    }
   }
 }

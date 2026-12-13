@@ -1519,8 +1519,9 @@ impl Field {
     /// D114 item 2: `Some("non_geographic")` when `value` (a submitted or stored value of this
     /// `phone` field) holds a non-geographic number although the field does not accept one, so
     /// a save handler refuses it like typed input (a `422` under the field). Lists are read item
-    /// by item. A stored value that fails here is sent as `null`
-    /// ([`Field::sendable_phone_value`]).
+    /// by item. On a group or repeater it reports a stray child value at any depth without its
+    /// path; [`Field::nested_errors`] reports it under the child's own key. A stored value that
+    /// fails here is sent as `null` ([`Field::sendable_phone_value`]).
     #[must_use]
     pub fn phone_value_problem(&self, value: &serde_json::Value) -> Option<&'static str> {
         self.stray_non_geographic(value).then_some("non_geographic")
@@ -1528,7 +1529,8 @@ impl Field {
 
     /// D114 item 2: `value` as this field may send it: `null` when it holds a non-geographic
     /// number the field does not accept (the option was dropped while stored values remain),
-    /// else `value` unchanged.
+    /// else `value` unchanged. On a group or repeater, only the stray child values become
+    /// `null`.
     #[must_use]
     pub fn sendable_phone_value(&self, value: serde_json::Value) -> serde_json::Value {
         if self.is_nested() {

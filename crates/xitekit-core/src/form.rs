@@ -1328,6 +1328,16 @@ impl Form {
                 ));
             }
             let nested = match owner {
+                // D69: an upload value is checked whole by its own rule (kept `{id}` or an
+                // upload `{token}`, which is not a credential, item 5).
+                Some(field)
+                    if matches!(
+                        field.field_type,
+                        crate::FieldType::File | crate::FieldType::MediaGallery
+                    ) =>
+                {
+                    None
+                }
                 Some(field) if field.is_nested() => crate::secret::nested_secret_of(field, value),
                 _ => crate::secret::nested_secret(value),
             };

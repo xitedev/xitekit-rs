@@ -116,6 +116,28 @@ fn upload_values_are_kept_media_ids_only() {
         )
         .is_ok()
     );
+    // D69 item 9: a server may keep the uploads of a failed submit; a token is no credential.
+    let token = "a".repeat(43);
+    assert!(
+        sent(
+            form()
+                .field(single())
+                .value("cover", json!({"token": token}))
+        )
+        .is_ok()
+    );
+    let kept = json!([{"id": 1}, {"token": token}]);
+    assert!(sent(form().field(gallery()).value("photos", kept)).is_ok());
+    let twice = json!([{"token": token}, {"token": token}]);
+    let error = sent(form().field(gallery()).value("photos", twice)).unwrap_err();
+    assert!(error.contains("twice"), "{error}");
+    // A resolve patch is held to the same rule.
+    let mut answer = xitekit_core::ResolveResponse::default();
+    answer.fields = vec![single()];
+    answer
+        .values
+        .insert("cover".into(), json!({"id": 9, "url": "/m/9.png"}));
+    assert!(answer.problem().unwrap().contains("upload field `cover`"));
     for (field, value, reason) in [
         (single(), json!(3), "not exactly `{id}`"),
         (single(), json!("3"), "not exactly `{id}`"),
@@ -125,7 +147,18 @@ fn upload_values_are_kept_media_ids_only() {
             "not exactly `{id}`",
         ),
         (single(), json!({"id": 4}), "outside `existing`"),
-        (single(), json!({"token": "a".repeat(43)}), "upload token"),
+        (single(), json!({"token": "a/b"}), "malformed upload token"),
+        (gallery(), json!({"id": 1}), "takes a list"),
+        (
+            gallery().max_files(1),
+            json!([{"id": 1}, {"id": 2}]),
+            "more items",
+        ),
+        (
+            gallery(),
+            json!([{"id": 1, "token": "a".repeat(43)}]),
+            "not exactly",
+        ),
         (single(), json!([{"id": 3}]), "takes one file"),
         (gallery(), json!([[{"id": 1}]]), "not exactly `{id}`"),
         (gallery(), json!([{"id": 1}, {"id": 1}]), "twice"),
@@ -163,6 +196,19 @@ fn a_nested_not_secret_child_clears_its_own_value_only() {
     ))
     .unwrap_err();
     assert!(error.contains("service.meta.password"), "{error}");
+    // `.not_secret()` on a container child clears its whole value, as at the top level.
+    let outer = Field::group(
+        "outer",
+        [Field::group("secret", [Field::text("value")]).not_secret()],
+    );
+    assert!(
+        sent(
+            form()
+                .field(outer)
+                .value("outer", json!({"secret": {"value": "x"}}))
+        )
+        .is_ok()
+    );
     let rows = Field::repeater("services", [Field::text("api_token").not_secret()]);
     assert!(
         sent(
@@ -213,4 +259,25 @@ fn a_rules_list_emptied_by_a_hidden_field_is_not_sent() {
     // A list written empty stays as written.
     let empty = sent(form().field(Field::text("note").rules(Vec::<String>::new()))).unwrap();
     assert_eq!(empty["fields"][0]["rules"], json!([]));
+}
+
+#[test]
+fn a_nested_stray_phone_is_a_save_error_under_its_own_key() {
+    let offices = Field::repeater(
+        "offices",
+        [
+            Field::text("city"),
+            Field::phone("hotline").label("Hotline"),
+        ],
+    );
+    let errors = offices
+        .nested_errors(
+            &json!([{"city": "Kyiv", "hotline": {"number": "+80012345678", "country": null}}]),
+        )
+        .unwrap();
+    assert!(
+        errors.errors.contains_key("offices.0.hotline"),
+        "{:?}",
+        errors.errors
+    );
 }

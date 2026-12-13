@@ -282,15 +282,17 @@ pub(crate) fn nested_secret(value: &serde_json::Value) -> Option<String> {
 }
 
 /// [`nested_secret`] for the value of a group or repeater `field`, walked by its children: a
-/// child marked `.not_secret()` clears its own key and value, a nested child is walked the
-/// same way, and a key that names no child is read like [`nested_secret`].
+/// child marked `.not_secret()` clears its own key and value (a container child its whole
+/// value, as at the top level), another nested child is walked the same way, and a key that
+/// names no child is read like [`nested_secret`].
 pub(crate) fn nested_secret_of(field: &crate::Field, value: &serde_json::Value) -> Option<String> {
     let row = |object: &serde_json::Map<String, serde_json::Value>| {
         object.iter().find_map(|(key, inner)| {
             let child = field.children().iter().find(|child| child.name == *key);
             let path = match child {
-                Some(child) if child.is_nested() => nested_secret_of(child, inner),
+                // As at the top level, `.not_secret()` on a container clears its whole value.
                 Some(child) if child.not_secret => None,
+                Some(child) if child.is_nested() => nested_secret_of(child, inner),
                 _ if looks_secret(key) && !is_empty(inner) => Some(String::new()),
                 _ => nested_secret(inner),
             };

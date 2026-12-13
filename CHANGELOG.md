@@ -3,28 +3,19 @@
 ## [Unreleased]
 
 - Security (XIT-516): form checks reach into groups and repeaters and upload values. A
-  non-geographic phone value a child does not accept (D114) refuses the form at any depth, a
-  nested phone child with `non_geographic()` refuses an `auth.*` or `profile.*` form, and
-  `Field::sendable_phone_value` on a group or repeater clears only the stray child values. The
-  value of a `file` or `media_gallery` field (D69 item 7) is `null`, one `{id}` or, for a
-  `multiple` file or a gallery, a list of them, each exactly `{id}` of `existing`, none twice:
-  a bare id, extra members, an upload token, nested lists and a list on a single file are
-  refused. `.not_secret()` on a group or repeater child clears that child's value (the rest of
-  the value is still scanned). A masked field with `confirmation` is refused (D113), so its
-  `_confirmation` value never goes out raw. A field's `rules` emptied because they named a
-  hidden field is omitted, like one whose rules are all server-side, instead of `rules: []`.
-  Repin spec (fixtures `form/invalid/upload-value-*`, nested phone values,
+  non-geographic phone value a child does not accept (D114) refuses the form at any depth, is a
+  save error under the child's own key (`Field::nested_errors`), and a nested phone child with
+  `non_geographic()` refuses an `auth.*` or `profile.*` form; `Field::sendable_phone_value` on a
+  group or repeater clears only the stray child values. The value a form or resolve patch sends
+  for a `file` or `media_gallery` field (D69 items 6, 7, 9) is `null`, one item for a single
+  file, or a list for a `multiple` file or a gallery (at most `maxFiles` and 1000 items), each
+  item exactly `{id}` of `existing` or `{token}` of the token shape, none twice; `ResolveResponse`
+  checks it and `for_form` leaves such a patch out. `.not_secret()` on a group or repeater child
+  clears that child's value (a container child its whole value). A masked field with
+  `confirmation` is refused (D113), so its `_confirmation` value never goes out raw. A field's
+  `rules` emptied because they named a hidden field are omitted instead of `rules: []`. Repin
+  spec (fixtures `form/invalid/upload-value-*`, nested phone values,
   `field/invalid/masked-confirmation`).
-- `xitekit-mcp::oauth` (XIT-522, D243 items 4 and 5): the framework-free part of the MCP
-  authorization server. `params` (each parameter at most once, empty = absent), `uri`
-  (canonical resources, redirect rules: `https` on a public host name with the default port, or
-  loopback `http` on any port; loopback matching ignores the port; CIMD URLs), `ip` (only
-  globally routable unicast addresses), `pkce` (`S256` only, constant-time check),
-  `authorize` (stage 1 client and redirect, whose errors never redirect; stage 2 the rest, whose
-  errors redirect with `state` and `iss`; `request`/`request_uri` refused), `cimd` (document
-  checks, name sanitising, cache 5 min to 24 h), `token` (client credentials, the two grants,
-  the answer, revocation: personal tokens answer `unsupported_token_type`), `metadata` (RFC 8414
-  and RFC 9728 documents, path-inserted well-known URLs) and `error`. New dependency `url`.
 - Security (XIT-515): a table hides every query key of a column the actor may not see, stack
   children included. A gated child of a `stack`, or every child of a hidden stack, leaves
   `sort.allowed`, `filters` and `search`, and a query naming it is ignored as `unknown`. Dotted

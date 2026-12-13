@@ -1,0 +1,22 @@
+{
+  "fields": [
+    {
+      "existing": [
+        {
+          "id": 7,
+          "mime": "application/pdf",
+          "name": "report.pdf",
+          "url": "/media/7/report.pdf"
+        }
+      ],
+      "name": "attachment",
+      "type": "file"
+    }
+  ],
+  "values": {
+    "attachment": {
+      "id": 9,
+      "url": "/media/9"
+    }
+  }
+}
