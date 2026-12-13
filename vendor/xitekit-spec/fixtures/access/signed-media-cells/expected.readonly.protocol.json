@@ -15,9 +15,25 @@
     },
     {
       "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
+      },
+      "id": "range-png",
+      "status": 404
+    },
+    {
+      "headers": {
         "Cache-Control": "no-store"
       },
       "id": "signed-svg",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
+      },
+      "id": "range-svg",
       "status": 404
     },
     {
@@ -36,6 +52,14 @@
     },
     {
       "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
+      },
+      "id": "range-values",
+      "status": 404
+    },
+    {
+      "headers": {
         "Cache-Control": "no-store"
       },
       "id": "signed-spliced",
@@ -46,6 +70,14 @@
         "Cache-Control": "no-store"
       },
       "id": "signed-guest",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
+      },
+      "id": "range-guest",
       "status": 404
     },
     {
@@ -100,6 +132,14 @@
         "Cache-Control": "no-store"
       },
       "id": "signed-new-session",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
+      },
+      "id": "range-new-session",
       "status": 404
     },
     {

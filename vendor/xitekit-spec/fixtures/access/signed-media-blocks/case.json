@@ -10,7 +10,7 @@
     "6a.2",
     "8.15"
   ],
-  "description": "Signed URLs in media blocks (D134, D165, D211). With media.signed a detail page's media block lists the record's own files with a signed URL, only to an actor holding both the block's see and media.see (an actor missing either gets no block), and the page is no-store. The URL serves the file with the D130 headers and Referrer-Policy: no-referrer within min(ttlMinutes, 15) minutes, only in the login session it was issued in, with cookies, and only unaltered; a peer's URL answers the bare 404, and the peer then fetches its own (D151).",
+  "description": "Signed URLs in media blocks (D134, D165, D211). With media.signed a detail page's media block lists the record's own files with a signed URL, only to an actor holding both the block's see and media.see (an actor missing either gets no block), and the page is no-store. The URL serves the file with the D130 headers and Referrer-Policy: no-referrer within min(ttlMinutes, 15) minutes, only in the login session it was issued in, with cookies, and only unaltered; a peer's URL answers the bare 404, and the peer then fetches its own (D151). D237: a Range bytes=0-9 on a served URL is served as a part (statusIn [200, 206]) with the plain answer's headers; on a URL with altered values, without a session or from an earlier session it is a bare 404 with Content-Range absent.",
   "id": "access/signed-media-blocks",
   "kind": "scenario",
   "leaks": [

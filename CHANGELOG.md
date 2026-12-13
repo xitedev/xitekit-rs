@@ -271,13 +271,14 @@
   unchanged; with `WithoutCsrf("_xk/auth/reset-password")` the grown `access/phone-enumeration`
   case fails (XIT-481).
 - Repin xitekit-spec at d23d015 (D233): a code page visited before any request redirects.
-- Repin xitekit-spec at 6dfa144 (D234): a wrong code after a phone sign-up answers alike for a taken and a new number; `PhoneAuth::verify` already keeps a shadow pending sign-up for a taken number. A test-only control that names the taken number fails `access/phone-enumeration` (XIT-485).
-- Repin xitekit-spec at fdaece6 (D235): a repeated sign-up to one new number answers like the first while its sign-up is pending, held back by the resend interval. A test-only control that refuses the repeat fails `access/phone-enumeration` (XIT-487).
-- **D236:** `password_changed(&Request)`: after a password change, end the login session's tokens and handles (`revoke_locked_states`) and clear the browser history, so the next page starts a fresh one (a password change is an actor change). The testing crate reads `auth.password`. Repin xitekit-spec at 07fb5db: the new required case `access/password-change` (XIT-489).
   `PhoneAuth::code_page` and `reset_page` already answered `303` without a pending request of
   their purpose; the demo control `CodePageUnrequested` (`DemoOptions::code_page_unrequested`)
   proves the grown `access/phone-enumeration` case catches a code page served unrequested
   (XIT-483).
+- Repin xitekit-spec at 6dfa144 (D234): a wrong code after a phone sign-up answers alike for a taken and a new number; `PhoneAuth::verify` already keeps a shadow pending sign-up for a taken number. A test-only control that names the taken number fails `access/phone-enumeration` (XIT-485).
+- Repin xitekit-spec at fdaece6 (D235): a repeated sign-up to one new number answers like the first while its sign-up is pending, held back by the resend interval. A test-only control that refuses the repeat fails `access/phone-enumeration` (XIT-487).
+- **D236:** `password_changed(&Request)`: after a password change, end the login session's tokens and handles (`revoke_locked_states`) and clear the browser history, so the next page starts a fresh one (a password change is an actor change). The testing crate reads `auth.password`. Repin xitekit-spec at 07fb5db: the new required case `access/password-change` (XIT-489).
+- Repin xitekit-spec at 7c3acc1 (D237): a Range on the signed URLs of table cells and detail blocks is refused for altered values, no session and a new session; the library already answers it through the signed media path. The test-only control `SignedRangeSkipsChecks` fails `access/signed-media-cells` and `access/signed-media-blocks` at `range-values` and `range-new-session`; it cannot serve a guest, so the session-less refusal has no control (XIT-501).
 - Telegram sign-in for D215 (`SocialProviderConfig::telegram`): this crate's own OpenID
   Connect client, since laravel-rust's drivers send the client secret in the body and Telegram's
   token endpoint takes HTTP Basic. Fixed endpoints at `oauth.telegram.org` (no discovery, no

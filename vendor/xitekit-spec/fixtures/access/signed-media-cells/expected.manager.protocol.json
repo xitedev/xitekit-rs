@@ -37,6 +37,29 @@
     },
     {
       "file": {
+        "kind": "png",
+        "range": {
+          "end": 9,
+          "start": 0
+        }
+      },
+      "headers": {
+        "Access-Control-Allow-Origin": null,
+        "Cache-Control": "no-store",
+        "Content-Security-Policy": "sandbox; default-src 'none'",
+        "Content-Type": "image/png",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "Referrer-Policy": "no-referrer",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "id": "range-png",
+      "statusIn": [
+        200,
+        206
+      ]
+    },
+    {
+      "file": {
         "kind": "svg-script"
       },
       "headers": {
@@ -51,6 +74,30 @@
       },
       "id": "signed-svg",
       "status": 200
+    },
+    {
+      "file": {
+        "kind": "svg-script",
+        "range": {
+          "end": 9,
+          "start": 0
+        }
+      },
+      "headers": {
+        "Access-Control-Allow-Origin": null,
+        "Cache-Control": "no-store",
+        "Content-Disposition": "attachment; filename=\"logo.svg\"",
+        "Content-Security-Policy": "sandbox; default-src 'none'",
+        "Content-Type": "image/svg+xml",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "Referrer-Policy": "no-referrer",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "id": "range-svg",
+      "statusIn": [
+        200,
+        206
+      ]
     },
     {
       "file": {
@@ -78,6 +125,14 @@
     },
     {
       "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
+      },
+      "id": "range-values",
+      "status": 404
+    },
+    {
+      "headers": {
         "Cache-Control": "no-store"
       },
       "id": "signed-spliced",
@@ -88,6 +143,14 @@
         "Cache-Control": "no-store"
       },
       "id": "signed-guest",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
+      },
+      "id": "range-guest",
       "status": 404
     },
     {
@@ -142,6 +205,14 @@
         "Cache-Control": "no-store"
       },
       "id": "signed-new-session",
+      "status": 404
+    },
+    {
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Range": null
+      },
+      "id": "range-new-session",
       "status": 404
     },
     {
