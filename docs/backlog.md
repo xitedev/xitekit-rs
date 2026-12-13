@@ -8,7 +8,7 @@ Related repositories: [xitekit-spec](https://github.com/xitedev/xitekit-spec), [
 
 | Pin | Value |
 | --- | --- |
-| Pinned spec | `1.4.0` at `c800e86` (`spec.lock`, D35–D243, XIT-515 case, XIT-516 fixtures) |
+| Pinned spec | `1.4.0` at `b5af3c3` (`spec.lock`, D35–D243, XIT-515 case, XIT-516 fixtures) |
 | Toolchain | Edition 2024, MSRV 1.99, laravel-rust 0.3 |
 
 Released: 1.4.0 (tag `v1.4.0`, the spec 1.3 set), after 1.0.0 to 1.3.0; 1.5.0 (the spec 1.4 set, D185–D240) is in `main`, its tag and publication are the owner's. The development snapshots 1.4.0 to 1.14.0 that `main` carried before were never tagged.
