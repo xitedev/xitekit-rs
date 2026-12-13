@@ -25,7 +25,10 @@
   secret and never extends the life, revoke, `revoke_all` for password and second-factor
   changes); `LaravelGuards` (idempotency rows keyed with `APP_KEY`, confirm tokens sealed with
   `crypt` and spent once in the cache); budgets per principal and per actor, concurrency
-  slots, and one audit entry per throttled minute (XIT-521).
+  slots, a request budget for every method, failed authentications throttled per address,
+  and one audit entry per throttled minute; a cap of `none` revokes every token of the actor;
+  `tokens::prune` for the schedule; `McpServer::resource_metadata` for the RFC 9728
+  challenge (XIT-521).
 
 ## [1.5.0] - 2026-12-13
 

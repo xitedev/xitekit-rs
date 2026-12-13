@@ -4,6 +4,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU32, Ordering};
+
 use std::sync::{Arc, Mutex};
 
 use laravel::Application;
@@ -233,9 +234,16 @@ impl Harness {
         let owner = owner(id);
         self.app
             .scope(async || {
-                let issued = tokens::create(&owner, "agent", level, None, &McpLimits::default())
-                    .await?
-                    .unwrap();
+                let issued = tokens::create(
+                    &owner,
+                    "agent",
+                    level,
+                    None,
+                    McpMaxLevel::Full,
+                    &McpLimits::default(),
+                )
+                .await?
+                .unwrap();
                 Ok::<_, laravel::Error>(issued.secret.expose().to_owned())
             })
             .await
@@ -350,9 +358,16 @@ async fn a_token_of_another_user_model_answers_401() {
     let secret = h
         .app
         .scope(async || {
-            let issued = tokens::create(&other, "x", McpLevel::Read, None, &McpLimits::default())
-                .await?
-                .unwrap();
+            let issued = tokens::create(
+                &other,
+                "x",
+                McpLevel::Read,
+                None,
+                McpMaxLevel::Full,
+                &McpLimits::default(),
+            )
+            .await?
+            .unwrap();
             Ok::<_, laravel::Error>(issued.secret.expose().to_owned())
         })
         .await
@@ -441,10 +456,19 @@ async fn a_write_replays_by_its_key_and_is_audited() {
     .await
     .unwrap();
     assert_eq!(h.state.renames.load(Ordering::SeqCst), 2);
+    // Keys compare byte for byte on every engine (MySQL's default collation ignores case).
+    h.call(
+        &other,
+        "items_rename",
+        json!({ "idempotency_key": "RENAME-0000000001" }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(h.state.renames.load(Ordering::SeqCst), 3);
 
     let audit = h.state.audit.lock().unwrap().clone();
     let renames: Vec<_> = audit.iter().filter(|e| e.tool == "items_rename").collect();
-    assert_eq!(renames.len(), 4);
+    assert_eq!(renames.len(), 5);
     assert!(renames[0].dry_run);
     assert!(!renames[1].replayed);
     assert!(renames[2].replayed);
@@ -521,52 +545,95 @@ async fn personal_tokens_rotate_on_a_raise_and_never_live_longer() {
         .app
         .scope(async || {
             assert_eq!(
-                tokens::create(&owner, " ", McpLevel::Read, None, &limits)
-                    .await?
-                    .unwrap_err(),
+                tokens::create(
+                    &owner,
+                    " ",
+                    McpLevel::Read,
+                    None,
+                    McpMaxLevel::Full,
+                    &limits
+                )
+                .await?
+                .unwrap_err(),
                 Refused::BadName
             );
             assert_eq!(
-                tokens::create(&owner, "a", McpLevel::Full, Some(31), &limits)
-                    .await?
-                    .unwrap_err(),
+                tokens::create(
+                    &owner,
+                    "a",
+                    McpLevel::Full,
+                    Some(31),
+                    McpMaxLevel::Full,
+                    &limits
+                )
+                .await?
+                .unwrap_err(),
                 Refused::BadDays
             );
-            let issued = tokens::create(&owner, "a", McpLevel::Read, Some(300), &limits)
-                .await?
-                .unwrap();
+            let issued = tokens::create(
+                &owner,
+                "a",
+                McpLevel::Read,
+                Some(300),
+                McpMaxLevel::Full,
+                &limits,
+            )
+            .await?
+            .unwrap();
             assert!(issued.secret.expose().starts_with("xkmcp_pat_"));
             assert_eq!(issued.token.prefix, issued.secret.shown_prefix());
-            tokens::create(&owner, "b", McpLevel::Read, None, &limits)
-                .await?
-                .unwrap();
+            tokens::create(
+                &owner,
+                "b",
+                McpLevel::Read,
+                None,
+                McpMaxLevel::Full,
+                &limits,
+            )
+            .await?
+            .unwrap();
             assert_eq!(
-                tokens::create(&owner, "c", McpLevel::Read, None, &limits)
-                    .await?
-                    .unwrap_err(),
+                tokens::create(
+                    &owner,
+                    "c",
+                    McpLevel::Read,
+                    None,
+                    McpMaxLevel::Full,
+                    &limits
+                )
+                .await?
+                .unwrap_err(),
                 Refused::TooMany
             );
             assert_eq!(tokens::list(&owner).await?.len(), 2);
 
             let id = issued.token.id;
-            let (raised, secret) = tokens::change_level(&owner, id, McpLevel::Full, &limits)
-                .await?
-                .unwrap();
+            let (raised, secret) =
+                tokens::change_level(&owner, id, McpLevel::Full, McpMaxLevel::Full, &limits)
+                    .await?
+                    .unwrap();
             let secret = secret.expect("a raise rotates the secret");
             assert_eq!(raised.level(), Some(McpLevel::Full));
             let lifetime = raised.expires_at.as_second() - raised.created_at.as_second();
             assert_eq!(lifetime, 30 * 24 * 3600);
-            let (lowered, none) = tokens::change_level(&owner, id, McpLevel::Read, &limits)
-                .await?
-                .unwrap();
+            let (lowered, none) =
+                tokens::change_level(&owner, id, McpLevel::Read, McpMaxLevel::Full, &limits)
+                    .await?
+                    .unwrap();
             assert!(none.is_none());
             assert_eq!(lowered.expires_at, raised.expires_at);
 
             // Another owner reaches nothing.
             assert_eq!(
-                tokens::change_level(&self::owner(2), id, McpLevel::Full, &limits)
-                    .await?
-                    .unwrap_err(),
+                tokens::change_level(
+                    &self::owner(2),
+                    id,
+                    McpLevel::Full,
+                    McpMaxLevel::Full,
+                    &limits
+                )
+                .await?
+                .unwrap_err(),
                 Refused::NotFound
             );
             assert!(!tokens::revoke(&self::owner(2), id).await?);
@@ -635,4 +702,134 @@ async fn a_two_step_confirm_token_is_sealed_and_spent_once() {
         .unwrap_err();
     assert_eq!(stolen["code"], "confirm_invalid");
     assert_eq!(h.state.purges.load(Ordering::SeqCst), 1);
+}
+
+#[laravel::test]
+async fn a_cap_of_none_revokes_every_token_for_good() {
+    let h = harness().await;
+    h.account(1, McpMaxLevel::Full, ALL);
+    let token = h.token(1, McpLevel::Read).await;
+    h.state.accounts.lock().unwrap().get_mut(&1).unwrap().cap = McpMaxLevel::None;
+    h.rpc(Some(&token), "tools/list", json!({}))
+        .await
+        .assert_status(401);
+    h.state.accounts.lock().unwrap().get_mut(&1).unwrap().cap = McpMaxLevel::Full;
+    h.rpc(Some(&token), "tools/list", json!({}))
+        .await
+        .assert_status(401);
+}
+
+#[laravel::test]
+async fn access_tokens_wait_for_the_authorization_server() {
+    let h = harness().await;
+    h.account(1, McpMaxLevel::Full, ALL);
+    let shaped = format!("xkmcp_at_{}", "A".repeat(43));
+    let response = h.rpc(Some(&shaped), "tools/list", json!({})).await;
+    response.assert_status(401);
+}
+
+#[laravel::test]
+async fn failed_authentications_from_one_address_are_throttled() {
+    let h = harness().await;
+    let bogus = format!("xkmcp_pat_{}", "B".repeat(43));
+    for _ in 0..30 {
+        h.rpc(Some(&bogus), "tools/list", json!({}))
+            .await
+            .assert_status(401);
+    }
+    let response = h.rpc(Some(&bogus), "tools/list", json!({})).await;
+    response.assert_status(429);
+    assert!(response.header("retry-after").is_some());
+}
+
+#[laravel::test]
+async fn a_step_up_refusal_is_audited_as_denied() {
+    let h = harness().await;
+    h.account(1, McpMaxLevel::Full, ALL);
+    let read = h.token(1, McpLevel::Read).await;
+    h.rpc(
+        Some(&read),
+        "tools/call",
+        json!({ "name": "items_rename", "arguments": {} }),
+    )
+    .await
+    .assert_status(403);
+    let audit = h.state.audit.lock().unwrap().clone();
+    let entry = audit.last().unwrap();
+    assert_eq!(entry.tool, "items_rename");
+    assert_eq!(entry.outcome, "denied");
+}
+
+#[laravel::test]
+async fn token_changes_stay_within_the_cap_and_never_destroy_a_token() {
+    let h = harness().await;
+    h.account(1, McpMaxLevel::Full, ALL);
+    let limits = McpLimits::default();
+    let owner = owner(1);
+    let secret = h
+        .app
+        .scope(async || {
+            assert_eq!(
+                tokens::create(
+                    &owner,
+                    "a",
+                    McpLevel::Full,
+                    None,
+                    McpMaxLevel::Write,
+                    &limits
+                )
+                .await?
+                .unwrap_err(),
+                Refused::AboveCap
+            );
+            assert_eq!(
+                tokens::create(
+                    &owner,
+                    "a\u{202E}gnp",
+                    McpLevel::Read,
+                    None,
+                    McpMaxLevel::Full,
+                    &limits
+                )
+                .await?
+                .unwrap_err(),
+                Refused::BadName
+            );
+            let issued = tokens::create(
+                &owner,
+                "a",
+                McpLevel::Read,
+                None,
+                McpMaxLevel::Full,
+                &limits,
+            )
+            .await?
+            .unwrap();
+            let id = issued.token.id;
+            assert_eq!(
+                tokens::change_level(&owner, id, McpLevel::Full, McpMaxLevel::Write, &limits)
+                    .await?
+                    .unwrap_err(),
+                Refused::AboveCap
+            );
+            // Created 40 days ago: full lives at most 30 days, so a raise is refused and the
+            // read token keeps working.
+            let old = laravel::time::Timestamp::from(laravel::now()) - (40 * 24).hours();
+            laravel::db::query!("UPDATE xk_mcp_tokens SET created_at = {old} WHERE id = {id}")
+                .update()
+                .await?;
+            assert_eq!(
+                tokens::change_level(&owner, id, McpLevel::Full, McpMaxLevel::Full, &limits)
+                    .await?
+                    .unwrap_err(),
+                Refused::BadDays
+            );
+            assert_eq!(tokens::list(&owner).await?.len(), 1);
+            Ok::<_, laravel::Error>(issued.secret.expose().to_owned())
+        })
+        .await
+        .unwrap();
+    h.rpc(Some(&secret), "tools/list", json!({}))
+        .await
+        .assert_ok();
 }

@@ -11,7 +11,11 @@
 //!    (and `GET`/`DELETE`, which answer `405`) calling [`McpServer::handle`], outside the `web`
 //!    group (no session, no CSRF), with a body limit;
 //! 3. [`tokens::revoke_all`] on a password change or reset, a reset of the second factor, and
-//!    when the actor is blocked or deleted (D243 item 7).
+//!    when the actor is blocked or deleted (D243 item 7);
+//! 4. [`tokens::prune`] in the daily schedule.
+//!
+//! The profile's token handlers pass the actor's cap to [`tokens::create`] and
+//! [`tokens::change_level`], which refuse a level above it.
 
 #![allow(clippy::result_large_err)] // `ToolError` is cold-path, as in `xitekit-mcp`.
 
@@ -67,7 +71,8 @@ impl McpInfo {
 
 /// Calls per minute by kind, and calls running at once (D243 item 8). Each principal (grant or
 /// personal token) has the budget; an actor has twice it across all their principals.
-/// Open-world calls count as destructive.
+/// Open-world calls count as destructive. A budget of 0 counts as 1: a kind is turned off by
+/// leaving its tools out, not by a budget.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Budget {
@@ -79,18 +84,22 @@ pub struct Budget {
     pub destructive: u32,
     /// Calls of one principal running at once, per process.
     pub concurrency: u32,
+    /// Requests of one principal per minute, any method (`initialize`, `tools/list`, ...).
+    pub requests: u32,
     /// The largest request body, in bytes.
     pub max_body: usize,
 }
 
 impl Default for Budget {
-    /// 120 reads, 30 writes and 10 destructive calls a minute, 4 at once, 1 MiB bodies.
+    /// 120 reads, 30 writes and 10 destructive calls a minute, 4 at once, 300 requests a
+    /// minute, 1 MiB bodies.
     fn default() -> Self {
         Self {
             reads: 120,
             writes: 30,
             destructive: 10,
             concurrency: 4,
+            requests: 300,
             max_body: 1024 * 1024,
         }
     }
@@ -103,6 +112,13 @@ impl Budget {
         self.reads = reads;
         self.writes = writes;
         self.destructive = destructive;
+        self
+    }
+
+    /// With `requests` requests a minute.
+    #[must_use]
+    pub fn requests(mut self, requests: u32) -> Self {
+        self.requests = requests;
         self
     }
 
@@ -129,7 +145,8 @@ pub struct AuditEntry {
     pub tool: String,
     /// The grant or personal token, and the actor.
     pub principal: Principal,
-    /// The request id.
+    /// The request id: the client's `X-Request-Id` when the framework keeps it, else a random
+    /// one; for correlation only.
     pub request_id: String,
     /// The arguments, redacted ([`xitekit_mcp::redact::redact`]).
     pub args: Value,

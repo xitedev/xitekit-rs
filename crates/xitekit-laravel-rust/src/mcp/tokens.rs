@@ -7,7 +7,7 @@ use laravel::auth::Authenticatable;
 use laravel::db;
 use laravel::prelude::*;
 use laravel::time::Timestamp;
-use xitekit_core::auth::{LevelDays, McpLevel, McpLimits};
+use xitekit_core::auth::{LevelDays, McpLevel, McpLimits, McpMaxLevel};
 use xitekit_mcp::secret::{self, Secret, TokenKind};
 
 /// The user a token belongs to: the application's name for its user model and the user's id.
@@ -20,17 +20,19 @@ pub struct Owner {
 }
 
 impl Owner {
-    /// The owner `user` of the model named `user_type`.
-    pub fn of<U: Authenticatable>(user_type: &str, user: &U) -> Self {
-        let user_id = match serde_json::to_value(user.auth_id()) {
-            Ok(serde_json::Value::String(id)) => id,
-            Ok(other) => other.to_string(),
-            Err(_) => String::new(),
+    /// The owner `user` of the model named `user_type`; `None` for an id that is not a
+    /// non-empty string or a number of at most 64 bytes, so two users never share an owner.
+    pub fn of<U: Authenticatable>(user_type: &str, user: &U) -> Option<Self> {
+        let user_id = match serde_json::to_value(user.auth_id()).ok()? {
+            serde_json::Value::String(id) => id,
+            serde_json::Value::Number(number) => number.to_string(),
+            _ => return None,
         };
-        Self {
+        let fits = |text: &str| !text.is_empty() && text.len() <= 64;
+        (fits(&user_id) && fits(user_type)).then(|| Self {
             user_type: user_type.to_owned(),
             user_id,
-        }
+        })
     }
 }
 
@@ -107,8 +109,11 @@ pub enum Refused {
     TooMany,
     /// A name that is blank or longer than 80 characters.
     BadName,
-    /// A lifetime of 0 days or longer than the level allows.
+    /// A lifetime of 0 days or longer than the level allows; for a raise, a token older than
+    /// the new level's longest life.
     BadDays,
+    /// A level above the owner's cap now.
+    AboveCap,
     /// No such live token of this owner.
     NotFound,
 }
@@ -117,9 +122,21 @@ fn now() -> Timestamp {
     Timestamp::from(laravel::now())
 }
 
-fn days(days: u32) -> laravel::time::Span {
+/// `from` plus `days`; `None` past the end of time (a misconfigured limit).
+fn plus_days(from: Timestamp, days: u32) -> Option<Timestamp> {
     // Hours: jiff refuses calendar days on a timestamp.
-    (i64::from(days) * 24).hours()
+    from.checked_add((i64::from(days) * 24).hours()).ok()
+}
+
+/// A name the owner gave a token: not blank, at most 80 characters, no control or
+/// bidirectional formatting characters (they would disguise the name in the list).
+fn is_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.chars().count() <= 80
+        && !name.chars().any(|c| {
+            c.is_control()
+                || matches!(c, '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}')
+        })
 }
 
 /// The owner's live personal tokens, newest first.
@@ -151,11 +168,15 @@ pub async fn create(
     name: &str,
     level: McpLevel,
     days_wanted: Option<u32>,
+    cap: McpMaxLevel,
     limits: &McpLimits,
 ) -> laravel::Result<Result<Issued, Refused>> {
     let name = name.trim();
-    if name.is_empty() || name.chars().count() > 80 || name.chars().any(char::is_control) {
+    if !is_name(name) {
         return Ok(Err(Refused::BadName));
+    }
+    if !within(cap, level) {
+        return Ok(Err(Refused::AboveCap));
     }
     let lifetime =
         days_wanted.unwrap_or_else(|| default_days().of(level).min(limits.max_days.of(level)));
@@ -168,7 +189,9 @@ pub async fn create(
             return Ok(Err(Refused::TooMany));
         }
         let created_at = now();
-        let expires_at = created_at + days(lifetime);
+        let Some(expires_at) = plus_days(created_at, lifetime) else {
+            return Ok(Err(Refused::BadDays));
+        };
         let (hash, prefix, level_text) = (
             secret.hash(),
             secret.shown_prefix().to_owned(),
@@ -206,8 +229,12 @@ pub async fn change_level(
     owner: &Owner,
     id: i64,
     level: McpLevel,
+    cap: McpMaxLevel,
     limits: &McpLimits,
 ) -> laravel::Result<Result<(StoredToken, Option<Secret>), Refused>> {
+    if !within(cap, level) {
+        return Ok(Err(Refused::AboveCap));
+    }
     let Some(current) = find(owner, id).await? else {
         return Ok(Err(Refused::NotFound));
     };
@@ -217,29 +244,41 @@ pub async fn change_level(
     let level_text = level.as_str();
     let user_id = &owner.user_id;
     let user_type = &owner.user_type;
+    // The old level in every condition: of two concurrent changes one applies, and a stale
+    // lowering can never raise a token that was lowered further meanwhile.
+    let old_level = &current.level;
+    let now = now();
     if level <= was {
-        db::query!(
+        let changed = db::query!(
             "UPDATE xk_mcp_tokens SET level = {level_text} WHERE id = {id} AND kind = 'personal' \
-             AND user_type = {user_type} AND user_id = {user_id} AND revoked_at IS NULL"
+             AND user_type = {user_type} AND user_id = {user_id} AND level = {old_level} \
+             AND revoked_at IS NULL AND expires_at > {now}"
         )
         .update()
         .await?;
+        if changed == 0 {
+            return Ok(Err(Refused::NotFound));
+        }
         return Ok(find(owner, id)
             .await?
             .map(|token| (token, None))
             .ok_or(Refused::NotFound));
     }
-    let ceiling = current.created_at + days(limits.max_days.of(level));
+    let Some(ceiling) = plus_days(current.created_at, limits.max_days.of(level)) else {
+        return Ok(Err(Refused::BadDays));
+    };
     let expires_at = current.expires_at.min(ceiling);
+    if expires_at <= now {
+        // Older than the new level allows: refused before any write, the token keeps working.
+        return Ok(Err(Refused::BadDays));
+    }
     let secret = new_secret(TokenKind::Personal)?;
     let (hash, prefix) = (secret.hash(), secret.shown_prefix().to_owned());
-    let old_level = &current.level;
-    // The old level in the condition: of two concurrent changes, one applies.
     let changed = db::query!(
         "UPDATE xk_mcp_tokens SET level = {level_text}, token_hash = {hash}, prefix = {prefix}, \
          expires_at = {expires_at} WHERE id = {id} AND kind = 'personal' \
          AND user_type = {user_type} AND user_id = {user_id} AND level = {old_level} \
-         AND revoked_at IS NULL"
+         AND revoked_at IS NULL AND expires_at > {now}"
     )
     .update()
     .await?;
@@ -288,40 +327,37 @@ pub async fn revoke_all(owner: &Owner) -> laravel::Result<u64> {
 }
 
 /// The live token a presented bearer secret names, or `None`: wrong shape, unknown, revoked or
-/// expired. Records the use (address and user agent) at most once a minute.
+/// expired. Only personal tokens for now: OAuth access tokens authenticate once the
+/// authorization server checks their grant, client and resource (RS-152).
 ///
 /// # Errors
 ///
 /// A database error.
-pub async fn authenticate(
-    presented: &str,
-    ip: &str,
-    user_agent: Option<&str>,
-) -> laravel::Result<Option<StoredToken>> {
-    let Some(kind) = TokenKind::of(presented) else {
-        return Ok(None);
-    };
+pub async fn authenticate(presented: &str) -> laravel::Result<Option<StoredToken>> {
     // Refresh tokens are spent at the token endpoint only, never on the MCP endpoint.
-    let kind_text = match kind {
-        TokenKind::Personal => "personal",
-        TokenKind::Access => "access",
-        _ => return Ok(None),
-    };
-    if !secret::is_shaped(presented, kind) {
+    if TokenKind::of(presented) != Some(TokenKind::Personal)
+        || !secret::is_shaped(presented, TokenKind::Personal)
+    {
         return Ok(None);
     }
     let hash = secret::hash(presented);
     let now = now();
-    let token = db::query!(
+    db::query!(
         "SELECT id, kind, prefix, user_type, user_id, grant_id, name, level, created_at, \
          expires_at, last_used_at, last_ip FROM xk_mcp_tokens WHERE token_hash = {hash} \
-         AND kind = {kind_text} AND revoked_at IS NULL AND expires_at > {now}"
+         AND kind = 'personal' AND revoked_at IS NULL AND expires_at > {now}"
     )
     .select_one_as::<StoredToken>()
-    .await?;
-    let Some(token) = token else {
-        return Ok(None);
-    };
+    .await
+}
+
+/// Records a use of `token` that was let in (address and user agent), at most once a minute.
+///
+/// # Errors
+///
+/// A database error.
+pub async fn touch(token: &StoredToken, ip: &str, user_agent: Option<&str>) -> laravel::Result<()> {
+    let now = now();
     let stale = token
         .last_used_at
         .is_none_or(|used| now.as_second() - used.as_second() >= 60);
@@ -335,7 +371,29 @@ pub async fn authenticate(
         .update()
         .await?;
     }
-    Ok(Some(token))
+    Ok(())
+}
+
+/// Deletes what no request can reach any more: tokens revoked or expired 30 days ago, and
+/// idempotency keys older than 24 hours. Schedule it daily.
+///
+/// # Errors
+///
+/// A database error.
+pub async fn prune() -> laravel::Result<u64> {
+    let now = now();
+    let tokens_before = now - (30 * 24).hours();
+    let keys_before = now - 24.hours();
+    let tokens = db::query!(
+        "DELETE FROM xk_mcp_tokens WHERE expires_at <= {tokens_before} \
+         OR revoked_at <= {tokens_before}"
+    )
+    .delete()
+    .await?;
+    let keys = db::query!("DELETE FROM xk_mcp_idempotency WHERE created_at <= {keys_before}")
+        .delete()
+        .await?;
+    Ok(tokens + keys)
 }
 
 async fn find(owner: &Owner, id: i64) -> laravel::Result<Option<StoredToken>> {
@@ -349,6 +407,10 @@ async fn find(owner: &Owner, id: i64) -> laravel::Result<Option<StoredToken>> {
     )
     .select_one_as::<StoredToken>()
     .await
+}
+
+fn within(cap: McpMaxLevel, level: McpLevel) -> bool {
+    cap.level().is_some_and(|cap| level <= cap)
 }
 
 fn new_secret(kind: TokenKind) -> laravel::Result<Secret> {

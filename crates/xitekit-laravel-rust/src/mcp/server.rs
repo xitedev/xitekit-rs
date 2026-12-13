@@ -13,7 +13,7 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
-use http_body_util::{BodyExt, Full, Limited};
+use http_body_util::{BodyExt, Full, LengthLimitError, Limited};
 use laravel::http::{StatusCode, header};
 use laravel::prelude::*;
 use laravel::rate_limit::{self, Limit};
@@ -92,6 +92,8 @@ impl<U> Session<U> {
 pub struct McpServer<A: McpApp> {
     app: Arc<A>,
     origins: Vec<String>,
+    resource_metadata: Option<String>,
+    service: StreamableHttpService<Handler<A>, NeverSessionManager>,
 }
 
 impl<A: McpApp> std::fmt::Debug for McpServer<A> {
@@ -99,22 +101,32 @@ impl<A: McpApp> std::fmt::Debug for McpServer<A> {
         f.debug_struct("McpServer")
             .field("tools", self.app.registry())
             .field("origins", &self.origins)
+            .field("resource_metadata", &self.resource_metadata)
             .finish_non_exhaustive()
     }
 }
+
+/// Failed authentications from one address per minute before `/mcp` answers `429` without
+/// looking the token up.
+const FAILED_AUTH_PER_MINUTE: u32 = 30;
+/// The audited arguments of one call, serialized; larger ones are kept as size and digest.
+const AUDIT_ARGS_BYTES: usize = 16 * 1024;
 
 impl<A: McpApp> McpServer<A> {
     /// The server of `app`; browsers are refused until [`allowed_origins`](Self::allowed_origins)
     /// names them (an agent sends no `Origin`).
     pub fn new(app: A) -> Self {
+        let app = Arc::new(app);
         Self {
-            app: Arc::new(app),
+            service: service(&app, &[]),
+            app,
             origins: Vec::new(),
+            resource_metadata: None,
         }
     }
 
-    /// Accepts requests whose `Origin` is one of `origins`; any other `Origin` answers `403`
-    /// (DNS rebinding).
+    /// Accepts requests whose `Origin` is one of `origins` (scheme, host and port); any other
+    /// `Origin` answers `403` (DNS rebinding).
     #[must_use]
     pub fn allowed_origins(mut self, origins: impl IntoIterator<Item = impl Into<String>>) -> Self {
         self.origins = origins
@@ -122,6 +134,16 @@ impl<A: McpApp> McpServer<A> {
             .map(|origin| origin.into().trim().to_owned())
             .filter(|origin| !origin.is_empty())
             .collect();
+        self.service = service(&self.app, &self.origins);
+        self
+    }
+
+    /// The URL of the protected resource metadata (RFC 9728), named in every `401` and `403`
+    /// challenge so an agent can find the authorization server and start a sign-in. Set it
+    /// once the application serves OAuth (RS-152); personal tokens work without it.
+    #[must_use]
+    pub fn resource_metadata(mut self, url: impl Into<String>) -> Self {
+        self.resource_metadata = Some(url.into());
         self
     }
 
@@ -136,6 +158,7 @@ impl<A: McpApp> McpServer<A> {
     }
 
     /// Serves one MCP request: `401` without a live token of an actor who may use MCP now,
+    /// `429` over the request budget or after many failed authentications from the address,
     /// `413` over the body budget, `403 insufficient_scope` for a permitted tool above the
     /// token's level, otherwise rmcp's answer.
     ///
@@ -143,35 +166,43 @@ impl<A: McpApp> McpServer<A> {
     ///
     /// A database error while authenticating.
     pub async fn handle(&self, request: Request) -> laravel::Result<Response> {
+        let failures = format!("xkmcp:auth-failed:{}", request.ip());
+        let failure_limit = Limit::per_minute(FAILED_AUTH_PER_MINUTE);
+        if let Ok(Err(throttled)) = rate_limit::check(&failures, failure_limit).await {
+            return Ok(too_many(throttled.retry_after().as_secs().max(1)));
+        }
         let Some(session) = self.authenticate(&request).await? else {
-            return Ok(unauthorized(request.bearer_token().is_some()));
+            if request.bearer_token().is_some() {
+                tracing::warn!(target: "xitekit::mcp", ip = %request.ip(), "MCP bearer token refused");
+                if let Err(cause) = rate_limit::hit(&failures, failure_limit).await {
+                    tracing::error!(error = %cause, "MCP rate limiter failed");
+                }
+            }
+            return Ok(self.unauthorized(request.bearer_token().is_some()));
         };
+        let requests = format!("xkmcp:budget:{}:requests", session.principal.key());
+        let budget = self.app.budget();
+        match rate_limit::attempt(&requests, Limit::per_minute(budget.requests.max(1))).await? {
+            Ok(_) => {}
+            Err(throttled) => return Ok(too_many(throttled.retry_after().as_secs().max(1))),
+        }
         let session = Arc::new(session);
         let (mut parts, body) = request.into_http().into_parts();
-        let body = match Limited::new(body, self.app.budget().max_body)
-            .collect()
-            .await
-        {
+        let body = match Limited::new(body, budget.max_body).collect().await {
             Ok(body) => body.to_bytes(),
-            Err(_) => return Ok(too_large()),
+            Err(error) if error.is::<LengthLimitError>() => return Ok(too_large()),
+            Err(_) => return Ok(bad_request()),
         };
-        if let Some(level) = self.step_up(&session, &body) {
-            return Ok(insufficient_scope(level));
+        if let Some((name, args, level)) = self.step_up(&session, &body) {
+            refuse_step_up(&*self.app, &session, &name, &args).await;
+            return Ok(self.insufficient_scope(level));
         }
 
         let (jobs, mut pending) = mpsc::unbounded_channel::<Job>();
         parts.extensions.insert(Executor(jobs));
         parts.extensions.insert(Arc::clone(&session));
         let http = http::Request::from_parts(parts, Full::new(body));
-        let handler = Handler {
-            app: Arc::clone(&self.app),
-        };
-        let service = StreamableHttpService::new(
-            move || Ok(handler.clone()),
-            Arc::new(NeverSessionManager::default()),
-            self.config(),
-        );
-        let answer = service.handle(http);
+        let answer = self.service.handle(http);
         tokio::pin!(answer);
         loop {
             tokio::select! {
@@ -181,25 +212,11 @@ impl<A: McpApp> McpServer<A> {
         }
     }
 
-    fn config(&self) -> StreamableHttpServerConfig {
-        StreamableHttpServerConfig::default()
-            .with_legacy_session_mode(false)
-            .with_json_response(true)
-            .with_sse_keep_alive(None)
-            // The application binds the route to its host and checks `Host` itself; rmcp's own
-            // allowlist knows only loopback names.
-            .disable_allowed_hosts()
-            .with_allowed_origins(self.origins.clone())
-            .enforce_origin_validation()
-    }
-
     async fn authenticate(&self, request: &Request) -> laravel::Result<Option<Session<A::User>>> {
         let Some(presented) = request.bearer_token() else {
             return Ok(None);
         };
-        let ip = request.ip().to_string();
-        let user_agent = request.header(header::USER_AGENT);
-        let Some(token) = tokens::authenticate(presented, &ip, user_agent).await? else {
+        let Some(token) = tokens::authenticate(presented).await? else {
             return Ok(None);
         };
         if token.user_type != A::USER_TYPE {
@@ -213,9 +230,20 @@ impl<A: McpApp> McpServer<A> {
         };
         let cap = self.app.max_level(&user).await?;
         if cap.level().is_none() {
+            // A cap of `none` ends every grant and token at its first refused call (D243
+            // item 6): restoring the cap later does not bring them back.
+            tokens::revoke_all(&token.owner()).await?;
             return Ok(None);
         }
         let permissions = self.app.permissions(&user).await?;
+        tokens::touch(
+            &token,
+            &request.ip().to_string(),
+            request.header(header::USER_AGENT),
+        )
+        .await?;
+        // The framework keeps a client's `X-Request-Id` only when it is safely shaped; it is a
+        // correlation id, never trusted for anything else.
         let request_id = request
             .id()
             .filter(|id| !id.is_empty())
@@ -231,20 +259,122 @@ impl<A: McpApp> McpServer<A> {
         }))
     }
 
-    /// The level a `tools/call` in `body` needs above the token's, for a tool the actor may
-    /// call: the HTTP answer must say so before rmcp answers `200`.
-    fn step_up(&self, session: &Session<A::User>, body: &[u8]) -> Option<McpLevel> {
+    /// The tool, its arguments and the level a `tools/call` in `body` needs above the token's,
+    /// for a tool the actor may call: the HTTP answer must say so before rmcp answers `200`.
+    fn step_up(
+        &self,
+        session: &Session<A::User>,
+        body: &[u8],
+    ) -> Option<(String, Value, McpLevel)> {
         let message: Value = serde_json::from_slice(body).ok()?;
         if message.get("method")?.as_str()? != "tools/call" {
             return None;
         }
-        let name = message.get("params")?.get("name")?.as_str()?;
+        let params = message.get("params")?;
+        let name = params.get("name")?.as_str()?;
         let permitted = |permission: &str| session.permitted(permission);
         let caller = session.caller(&permitted, &LaravelGuards);
         match self.app.registry().decide(&caller, name) {
-            Decision::StepUp(level) => Some(level),
+            Decision::StepUp(level) => Some((
+                name.to_owned(),
+                params.get("arguments").cloned().unwrap_or(Value::Null),
+                level,
+            )),
             _ => None,
         }
+    }
+
+    fn challenge(&self, error: Option<&str>, scope: Option<&str>) -> Option<header::HeaderValue> {
+        let mut parts = Vec::new();
+        if let Some(error) = error {
+            parts.push(format!("error=\"{error}\""));
+        }
+        if let Some(scope) = scope {
+            parts.push(format!("scope=\"{scope}\""));
+        }
+        if let Some(url) = &self.resource_metadata {
+            parts.push(format!("resource_metadata=\"{url}\""));
+        }
+        let value = if parts.is_empty() {
+            "Bearer".to_owned()
+        } else {
+            format!("Bearer {}", parts.join(", "))
+        };
+        header::HeaderValue::from_str(&value).ok()
+    }
+
+    fn unauthorized(&self, presented: bool) -> Response {
+        let body = Json(json!({
+            "error": "unauthorized",
+            "message": "A valid MCP bearer token is required.",
+        }));
+        let mut response = (StatusCode::UNAUTHORIZED, body).into_response();
+        let error = presented.then_some("invalid_token");
+        if let Some(value) = self.challenge(error, None) {
+            response
+                .headers_mut()
+                .insert(header::WWW_AUTHENTICATE, value);
+        }
+        response
+    }
+
+    fn insufficient_scope(&self, level: McpLevel) -> Response {
+        let scope = scope_of(level);
+        let body = Json(json!({
+            "error": "insufficient_scope",
+            "message": format!("This tool needs the {scope} scope."),
+            "scope": scope,
+        }));
+        let mut response = (StatusCode::FORBIDDEN, body).into_response();
+        if let Some(value) = self.challenge(Some("insufficient_scope"), Some(&scope)) {
+            response
+                .headers_mut()
+                .insert(header::WWW_AUTHENTICATE, value);
+        }
+        response
+    }
+}
+
+fn service<A: McpApp>(
+    app: &Arc<A>,
+    origins: &[String],
+) -> StreamableHttpService<Handler<A>, NeverSessionManager> {
+    let handler = Handler {
+        app: Arc::clone(app),
+    };
+    let config = StreamableHttpServerConfig::default()
+        .with_legacy_session_mode(false)
+        .with_json_response(true)
+        .with_sse_keep_alive(None)
+        // The application binds the route to its host and checks `Host` itself; rmcp's own
+        // allowlist knows only loopback names.
+        .disable_allowed_hosts()
+        .with_allowed_origins(origins.to_vec())
+        .enforce_origin_validation();
+    StreamableHttpService::new(
+        move || Ok(handler.clone()),
+        Arc::new(NeverSessionManager::default()),
+        config,
+    )
+}
+
+/// A `tools/call` refused by the step-up answer: audited as denied and charged to the read
+/// budget, so probing above the level is visible and bounded.
+async fn refuse_step_up<A: McpApp>(app: &A, session: &Session<A::User>, name: &str, args: &Value) {
+    let started = Instant::now();
+    let charged = throttle(app, session, ToolKind::Read, false).await;
+    let entry = audit_entry(
+        session,
+        name,
+        args,
+        started,
+        "denied",
+        Some(ToolErrorCode::Forbidden),
+        false,
+        matches!(&charged, Err(error) if error.code == ToolErrorCode::RateLimited),
+    );
+    if let Err(cause) = app.audit(&session.user, &entry).await {
+        tracing::error!(error = %cause, "MCP call audit failed");
     }
 }
 
@@ -259,22 +389,25 @@ fn principal(token: &StoredToken) -> Option<Principal> {
     }
 }
 
-fn unauthorized(presented: bool) -> Response {
-    let challenge = if presented {
-        "Bearer error=\"invalid_token\""
-    } else {
-        "Bearer"
-    };
+fn too_many(retry_after: u64) -> Response {
     let body = Json(json!({
-        "error": "unauthorized",
-        "message": "A valid MCP bearer token is required.",
+        "error": "rate_limited",
+        "message": "Too many requests.",
+        "retry_after": retry_after,
     }));
-    let mut response = (StatusCode::UNAUTHORIZED, body).into_response();
-    response.headers_mut().insert(
-        header::WWW_AUTHENTICATE,
-        header::HeaderValue::from_static(challenge),
-    );
+    let mut response = (StatusCode::TOO_MANY_REQUESTS, body).into_response();
     response
+        .headers_mut()
+        .insert(header::RETRY_AFTER, header::HeaderValue::from(retry_after));
+    response
+}
+
+fn bad_request() -> Response {
+    let body = Json(json!({
+        "error": "bad_request",
+        "message": "The request body could not be read.",
+    }));
+    (StatusCode::BAD_REQUEST, body).into_response()
 }
 
 fn too_large() -> Response {
@@ -285,21 +418,44 @@ fn too_large() -> Response {
     (StatusCode::PAYLOAD_TOO_LARGE, body).into_response()
 }
 
-fn insufficient_scope(level: McpLevel) -> Response {
-    let scope = scope_of(level);
-    let body = Json(json!({
-        "error": "insufficient_scope",
-        "message": format!("This tool needs the {scope} scope."),
-        "scope": scope,
-    }));
-    let mut response = (StatusCode::FORBIDDEN, body).into_response();
-    let challenge = format!("Bearer error=\"insufficient_scope\", scope=\"{scope}\"");
-    if let Ok(value) = header::HeaderValue::from_str(&challenge) {
-        response
-            .headers_mut()
-            .insert(header::WWW_AUTHENTICATE, value);
+/// The audit entry of one call; arguments redacted, and over [`AUDIT_ARGS_BYTES`] kept only as
+/// their size and digest.
+#[allow(clippy::too_many_arguments)]
+fn audit_entry<U>(
+    session: &Session<U>,
+    tool: &str,
+    args: &Value,
+    started: Instant,
+    outcome: &'static str,
+    error_code: Option<ToolErrorCode>,
+    replayed: bool,
+    throttled: bool,
+) -> AuditEntry {
+    let redacted = redact::redact(args);
+    let size = redacted.to_string().len();
+    let args = if size > AUDIT_ARGS_BYTES {
+        json!({ "bytes": size, "sha256": redact::canonical_sha256(args) })
+    } else {
+        redacted
+    };
+    AuditEntry {
+        tool: tool.to_owned(),
+        principal: session.principal.clone(),
+        request_id: session.request_id.clone(),
+        dry_run: args_dry_run(&args),
+        args,
+        outcome,
+        error_code,
+        duration_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+        replayed,
+        throttled,
     }
-    response
+}
+
+fn args_dry_run(args: &Value) -> bool {
+    args.get("dry_run")
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
 }
 
 struct Handler<A: McpApp> {
@@ -416,27 +572,17 @@ async fn call<A: McpApp>(
     } else {
         "unknown"
     };
-    let entry = |outcome, error_code, replayed, throttled| AuditEntry {
-        tool: tool.to_owned(),
-        principal: session.principal.clone(),
-        request_id: session.request_id.clone(),
-        args: redact::redact(&args),
-        outcome,
-        error_code,
-        duration_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
-        replayed,
-        dry_run: args
-            .get("dry_run")
-            .and_then(Value::as_bool)
-            .unwrap_or(false),
-        throttled,
+    let entry = |outcome, error_code, replayed, throttled| {
+        audit_entry(
+            session, tool, &args, started, outcome, error_code, replayed, throttled,
+        )
     };
 
     if let Err(error) = throttle(app, session, kind, open_world).await {
-        let first = first_throttled_this_minute(&session.principal).await;
-        if first {
-            let throttled = entry("error", Some(error.code), false, true);
-            if let Err(cause) = app.audit(&session.user, &throttled).await {
+        let throttled = error.code == ToolErrorCode::RateLimited;
+        if !throttled || first_throttled_this_minute(&session.principal).await {
+            let record = entry("error", Some(error.code), false, throttled);
+            if let Err(cause) = app.audit(&session.user, &record).await {
                 tracing::error!(error = %cause, "MCP call audit failed");
             }
         }
@@ -507,45 +653,50 @@ async fn throttle<A: McpApp>(
         ToolKind::Write if !open_world => ("write", budget.writes),
         _ => ("destructive", budget.destructive),
     };
+    // Checked together, then counted together: a call one bucket refuses spends neither.
     let keys = [
-        (
-            format!("xkmcp:budget:{}:{name}", session.principal.key()),
-            per_minute,
-        ),
         (
             format!(
                 "xkmcp:budget:actor:{}:{}:{name}",
                 A::USER_TYPE,
                 session.principal.actor
             ),
-            per_minute.saturating_mul(2),
+            Limit::per_minute(per_minute.saturating_mul(2).max(1)),
+        ),
+        (
+            format!("xkmcp:budget:{}:{name}", session.principal.key()),
+            Limit::per_minute(per_minute.max(1)),
         ),
     ];
-    for (key, per_minute) in keys {
-        match rate_limit::attempt(&key, Limit::per_minute(per_minute.max(1))).await {
-            Ok(Ok(_)) => {}
-            Ok(Err(throttled)) => {
-                return Err(ToolError::rate_limited(
-                    throttled.retry_after().as_secs().max(1),
-                ));
-            }
-            Err(cause) => {
-                tracing::error!(error = %cause, "MCP rate limiter failed");
-                return Err(ToolError::internal());
-            }
+    let failed = |cause: laravel::Error| {
+        tracing::error!(error = %cause, "MCP rate limiter failed");
+        ToolError::internal()
+    };
+    for (key, limit) in &keys {
+        if let Err(throttled) = rate_limit::check(key, *limit).await.map_err(failed)? {
+            return Err(ToolError::rate_limited(
+                throttled.retry_after().as_secs().max(1),
+            ));
         }
+    }
+    for (key, limit) in &keys {
+        rate_limit::hit(key, *limit).await.map_err(failed)?;
     }
     Ok(())
 }
 
-/// Whether this is the principal's first throttled call this minute, so a flood writes one
-/// audit entry a minute.
+/// Whether this is the principal's first throttled call this minute: a flood writes one audit
+/// entry a minute (marked `throttled`), never one per call. A failing cache writes none.
 async fn first_throttled_this_minute(principal: &Principal) -> bool {
     let minute = laravel::time::Timestamp::from(laravel::now()).as_second() / 60;
     let key = format!("xkmcp:throttled:{}:{minute}", principal.key());
-    laravel::cache::add(&key, true, laravel::time::ToSpan::seconds(70))
-        .await
-        .unwrap_or(true)
+    match laravel::cache::add(&key, true, laravel::time::ToSpan::seconds(70)).await {
+        Ok(first) => first,
+        Err(cause) => {
+            tracing::error!(error = %cause, "MCP throttle audit marker failed");
+            false
+        }
+    }
 }
 
 static RUNNING: Mutex<Option<HashMap<String, u32>>> = Mutex::new(None);
