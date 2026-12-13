@@ -25,12 +25,12 @@ Same order as a field (`docs/agents/howto-add-field.md`): the spec defines the w
    (`stat_answer`, `chart_answer`, `list_answer`, `progress_answer`, all over the private
    `live_answer`) with private caching.
    A refreshed URL must be listed in the application's `IdleTimeout::passive_paths`; say so in
-   the README.
+   `docs/guide/dashboards-and-detail.md`.
 6. Detail pages: `DetailBlock::Widget` carries stat, table and chart widgets; list and
    progress widgets are refused there (D119 item 5). Decide per the spec whether a new kind
    is a block, and extend the kind handling in `crates/xitekit-core/src/detail_block.rs`. Widgets with URL state follow D72 (`crates/xitekit-core/src/widget_query.rs`).
 7. Tests: one file per decision in `crates/xitekit-core/tests/` (as `charts.rs`), golden tests
    in `fixtures.rs`, and a demo page plus feature test in `examples/demo/src/tests.rs` when
    there is an endpoint (denials: 403 without permission, 404 out of scope).
-8. Docs: README (the widget's section), `CHANGELOG.md`, backlog row,
+8. Docs: the widget's section in `docs/guide/dashboards-and-detail.md`, `CHANGELOG.md`, backlog row,
    `docs/agents/contract-map.md`, and "Every new type" in `docs/agents/howto-add-field.md`.

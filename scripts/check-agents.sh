@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Keeps the agent docs from going stale (docs/agents/commands.md):
 # - every repository path named in AGENTS.md, llms.txt and docs/agents/*.md exists;
-# - AGENTS.md stays within 200 lines;
+# - AGENTS.md stays within 200 lines, README.md within 120;
 # - docs/agents/contract-map.md has one row per decision D35+ of the pinned spec, and no row
 #   for a decision the pinned spec does not have.
 #
@@ -27,6 +27,8 @@ docs=(AGENTS.md llms.txt docs/agents/*.md)
 
 lines=$(wc -l < AGENTS.md)
 (( lines <= 200 )) || problems+=("AGENTS.md has $lines lines (at most 200)")
+readme_lines=$(wc -l < README.md)
+(( readme_lines <= 120 )) || problems+=("README.md has $readme_lines lines (at most 120): usage goes into docs/guide/")
 
 # Backticked paths of this repository (the first word of a span, so `bash scripts/x.sh` checks
 # the script). A path right after "xitekit-spec" or "xitekit-vue", also across a line break,

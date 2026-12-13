@@ -1,13 +1,14 @@
 # laravel-rust gaps
 
-Where laravel-rust (written against 0.2.0, now 0.3) and the xitekit contract (spec 0.6.0-alpha.7 at commit fcccae4, renderer `xitekit-vue`) don't
-line up, and what this repository does about each. Evidence paths are inside the published crates
-(`~/.cargo/registry/src/index.crates.io-*/<crate>-0.2.0/src/...`), as `file:line`.
+Where laravel-rust and the xitekit contract (renderer `xitekit-vue`) don't line up, and what
+this repository does about each.
 
-Since 1.1.0 the crates build on laravel-rust 0.3. The evidence lines below were taken on 0.2.0;
-the adapter tests that pin each workaround pass on 0.3.0. New on 0.3: a missing or stale CSRF
-token is `403` with `X-CSRF-Error: token-mismatch`, while the contract says `419`; the
-workaround is `csrf_errors` (gap 22).
+The gaps were found against laravel-rust 0.2.0 and spec 0.6.0-alpha.7 (`fcccae4`). Since 1.1.0
+the crates build on laravel-rust 0.3, and the adapter tests that pin each workaround pass there.
+Evidence lines were taken on 0.2.0, inside the published crates
+(`~/.cargo/registry/src/index.crates.io-*/<crate>-0.2.0/src/...`), as `file:line`. New on 0.3: a
+missing or stale CSRF token is `403` with `X-CSRF-Error: token-mismatch`, while the contract
+says `419`; the workaround is `csrf_errors` (gap 22).
 
 | # | Gap | Workaround here |
 |---|-----|-----------------|
@@ -36,7 +37,7 @@ workaround is `csrf_errors` (gap 22).
 
 - **What.** `inertia::Middleware::error_page()` renders the named component with a single prop,
   `error: {status, message}`, plus the shared props. The renderer's `XitekitError` component takes
-  `status`, optional `message` and `xk` as top-level props (`xitekit-vue/README.md:110`).
+  `status`, optional `message` and `xk` as top-level props (xitekit-vue `docs/guide/rendering.md`, "What the server sends").
 - **Why it matters.** With `error_page() -> Some("XitekitError")` the page gets no `status` and
   shows nothing useful. A custom component name can't change the prop shape.
 - **Evidence.**

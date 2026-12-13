@@ -27,7 +27,9 @@ pinned to a tag or commit also work.
 | `crates/xitekit-laravel-rust/src/testing.rs`, `crates/xitekit-laravel-rust/src/testing/` | Test helpers (feature `testing`), the spec case runner, `TestDatabase` |
 | `examples/demo/src/` | A complete application with feature tests; copy patterns from it |
 | `docs/agents/` | Agent docs: contract map, how-tos, commands, security checklist |
-| `docs/security.md` | Every entry point, its scope owner and guard |
+| `docs/README.md`, `docs/guide/` | Human docs: the index and the API guides by topic (forms, tables, auth, files and media, ...) |
+| `docs/security.md` | Permissions, masks, secure defaults, headers, data scoping; every entry point, its scope owner and guard |
+| `docs/compatibility.md`, `docs/conformance.md`, `docs/limitations.md` | Versions per release, how the spec cases run, what stays the application's |
 | `docs/spatie-packages.md` | The spatie bridges (permission, media, translatable, tags) |
 | `docs/backlog.md` | Task briefs and the task index (RS-n with XIT-NNN) |
 | `docs/ci.md` | CI jobs, their pinned containers, database matrix |
@@ -70,8 +72,10 @@ What each check does and what its failure means: `docs/agents/commands.md`.
 6. **Review before push.** `scripts/check-all.sh`, then an independent review of the diff; fix
    or decline each finding and record the outcome in the commit body.
 7. **CI is manual.** Never start the workflows per change (`docs/ci.md`).
-8. **Docs move with code.** README section, `CHANGELOG.md`, backlog row and, for a decision,
-   a row in `docs/agents/contract-map.md`.
+8. **Docs move with code.** The page under `docs/guide/` (or `docs/security.md`,
+   `docs/limitations.md`), `CHANGELOG.md`, backlog row and, for a decision, a row in
+   `docs/agents/contract-map.md`. Never `README.md`: it stays an entry point of at most 120
+   lines (`scripts/check-agents.sh`). A release adds its row to `docs/compatibility.md`.
 
 ## Never
 

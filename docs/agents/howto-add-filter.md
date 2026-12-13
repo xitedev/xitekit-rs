@@ -34,5 +34,5 @@ query encoding and its `meta.filters` state first; this repository follows the p
    (`scripts/test-db.sh postgres|mysql`).
 9. Demo: the demo's in-memory matcher for the items table (`examples/demo/src/pages.rs`) and
    the spec's table-query case replay.
-10. Docs: README "Table filters and the table query", `CHANGELOG.md`, backlog row,
+10. Docs: "Table filters and the table query" in `docs/guide/tables.md`, `CHANGELOG.md`, backlog row,
    `docs/agents/contract-map.md`, and "Every new type" in `docs/agents/howto-add-field.md`.
