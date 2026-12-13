@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-13
+
+Conforms to xitekit-spec 1.4.0 (pinned at 7dfabfd): every required case of the 1.4 fixtures, D185–D240. Additive; `xitekit_core::SPEC_VERSION` is `1.4.0`.
+
+- Repin xitekit-spec 1.4.0 (`7dfabfd`); `xitekit_core::SPEC_VERSION` is `1.4.0` (XIT-509).
 - Repin xitekit-spec at a72b99a (1.3.0 plus unreleased D185).
 - D185: a detail header status over a column the actor sees masked is left out. `Detail::status`
   documents the duty (add `status_can(unmask)` over a sensitive column, no status when it has

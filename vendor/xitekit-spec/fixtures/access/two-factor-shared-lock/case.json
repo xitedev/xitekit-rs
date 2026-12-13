@@ -37,7 +37,7 @@
     }
   ],
   "session": "guest",
-  "since": "1.3.0",
+  "since": "1.4.0",
   "subject": "auth",
   "title": "A successful second-factor check clears the actor's failure count, after a sign-in and after a confirm"
 }
