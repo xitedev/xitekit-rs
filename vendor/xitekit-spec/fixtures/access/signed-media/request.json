@@ -306,6 +306,61 @@
     },
     {
       "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=60-1000"
+      },
+      "id": "range-tail-new-session",
+      "method": "GET",
+      "url": "{{png}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=9-0"
+      },
+      "id": "range-reversed-new-session",
+      "method": "GET",
+      "url": "{{png}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=-10"
+      },
+      "id": "range-suffix-new-session",
+      "method": "GET",
+      "url": "{{png}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=60-"
+      },
+      "id": "range-open-new-session",
+      "method": "GET",
+      "url": "{{png}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=0-1,5-6"
+      },
+      "id": "range-multi-new-session",
+      "method": "GET",
+      "url": "{{png}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
+        "If-Range": "\"xk-synthetic\"",
+        "Range": "bytes=0-9"
+      },
+      "id": "range-if-range-new-session",
+      "method": "GET",
+      "url": "{{png}}"
+    },
+    {
+      "headers": {
         "Accept": "*/*"
       },
       "id": "head-new-session",
@@ -342,6 +397,61 @@
         "Range": "bytes=0-9"
       },
       "id": "range-expired",
+      "method": "GET",
+      "url": "{{late}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=60-1000"
+      },
+      "id": "range-tail-expired",
+      "method": "GET",
+      "url": "{{late}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=9-0"
+      },
+      "id": "range-reversed-expired",
+      "method": "GET",
+      "url": "{{late}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=-10"
+      },
+      "id": "range-suffix-expired",
+      "method": "GET",
+      "url": "{{late}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=60-"
+      },
+      "id": "range-open-expired",
+      "method": "GET",
+      "url": "{{late}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=0-1,5-6"
+      },
+      "id": "range-multi-expired",
+      "method": "GET",
+      "url": "{{late}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
+        "If-Range": "\"xk-synthetic\"",
+        "Range": "bytes=0-9"
+      },
+      "id": "range-if-range-expired",
       "method": "GET",
       "url": "{{late}}"
     },
