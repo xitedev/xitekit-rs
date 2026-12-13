@@ -7132,7 +7132,8 @@ mod tests {
         // Every required case is the 1.0 baseline (D116 item 3), grown since by steps, but
         // `two-factor-shared-lock` (D191), `signed-media-cells` (D210),
         // `signed-media-blocks` (D211), `detail-sections` (D212), `password-change` (D236) and
-        // `column-hidden-stack-child` (XIT-515), added since;
+        // `column-hidden-stack-child` (XIT-515), added since with the spec minor they
+        // first shipped in (a repin must not move them);
         // the optional
         // `login-throttle` (D178) carries no `since`.
         let mut carried = 0;
@@ -7142,19 +7143,14 @@ mod tests {
                 assert!(case.get("since").is_none(), "{}", entry.path().display());
                 continue;
             }
-            let since = if [
-                "two-factor-shared-lock",
-                "signed-media-cells",
-                "signed-media-blocks",
-                "detail-sections",
-                "password-change",
-                "column-hidden-stack-child",
-            ]
-            .contains(&entry.file_name().to_str().unwrap_or_default())
-            {
-                xitekit_core::SPEC_VERSION
-            } else {
-                "1.0.0"
+            let since = match entry.file_name().to_str().unwrap_or_default() {
+                "two-factor-shared-lock"
+                | "signed-media-cells"
+                | "signed-media-blocks"
+                | "detail-sections"
+                | "password-change" => "1.4.0",
+                "column-hidden-stack-child" => "1.5.0",
+                _ => "1.0.0",
             };
             assert_eq!(case["since"], since, "{}", entry.path().display());
             carried += 1;

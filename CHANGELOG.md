@@ -6,6 +6,7 @@
 
 Conforms to xitekit-spec 1.6.0 (pinned at b098b06, D244). Additive.
 
+- Tests (XIT-546): `access_cases_carry_since` pins each later access case to the spec minor it first shipped in (1.4.0, `column-hidden-stack-child` 1.5.0) instead of `SPEC_VERSION`, so the 1.6.0 repin no longer fails it. No change to the published code.
 - CI (XIT-545): `actions/checkout` moves from v4.3.1 (Node 20, deprecated) to v7.0.1 (Node 24) in `ci.yml`, `canary.yml` and `release.yml`, pinned by commit SHA as before; it needs runner 2.327.1 or later.
 - Docs (XIT-545): `docs/compatibility.md` gains the laravel-rust versions, the version policy and a table of the xitekit packages by spec version; `CONTRIBUTING.md` sums up the version policy.
 - Repin xitekit-spec 1.6.0 (`b098b06`, D244); `xitekit_core::SPEC_VERSION` is `1.6.0` (XIT-550).
