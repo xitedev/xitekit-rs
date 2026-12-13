@@ -11,7 +11,8 @@
 //!   decision for a call: run, step up (`403 insufficient_scope`) or unknown (D243 items 2
 //!   and 9);
 //! - [`redact`]: arguments as the audit log keeps them (D243 item 10);
-//! - [`error`]: the stable error codes of a tool call.
+//! - [`error`]: the stable error codes of a tool call;
+//! - [`oauth`]: the framework-free part of the OAuth authorization server (D243 items 4, 5).
 //!
 //! Storage (idempotency, spent confirm tokens), encryption and the clock come from the
 //! application's framework through [`tool::Guards`]; the `xitekit-laravel-rust` feature `mcp`
@@ -24,6 +25,7 @@
 
 pub mod error;
 pub mod level;
+pub mod oauth;
 pub mod redact;
 pub mod registry;
 pub mod secret;
