@@ -163,6 +163,26 @@ fn routes(route: &mut Router) {
                 .middleware(Refuse)
                 .middleware(Passive);
             route.post("/save", me);
+            // D244: the notifications poll and its read call, and the session endpoint.
+            route.get("/_xk/notifications", me);
+            route.post("/_xk/notifications/read-all", me);
+            route.get("/_xk/session", xitekit_laravel_rust::session_status);
+            route.get("/app/session", xitekit_laravel_rust::session_status);
+            route.post("/broadcasting/auth", me);
+            route.post("/_xk/session", xitekit_laravel_rust::session_keep_alive);
+            // XIT-551: a mark `ahead` seconds in the future, as another replica would write.
+            for (path, ahead) in [("/mark-ahead/30", 30_i64), ("/mark-ahead/600", 600)] {
+                route
+                    .get(
+                        path,
+                        async move |request: Request| -> laravel::Result<Json<Value>> {
+                            let now = laravel::now().timestamp().as_second();
+                            request.session()?.put(IDLE_SESSION_KEY, now + ahead);
+                            Ok(Json(json!({"ok": true})))
+                        },
+                    )
+                    .middleware(Passive);
+            }
             route.get(
                 "/mark",
                 async |request: Request| -> laravel::Result<Json<Value>> {
@@ -187,8 +207,13 @@ fn app(idle: IdleTimeout) -> Application {
         .with_auth(|auth, _| {
             auth.session::<Users>();
         })
+        .with_errors(|errors, _| {
+            xitekit_laravel_rust::csrf_errors(errors);
+            xitekit_laravel_rust::json_call_errors(errors);
+        })
         .with_middleware(move |middleware, _| {
             middleware.web(|web| {
+                xitekit_laravel_rust::SessionBeforeCsrf::under("/_xk/").install(web);
                 web.append(inertia::middleware(Shares));
                 web.append(idle);
             });
@@ -568,4 +593,185 @@ fn removes(response: &TestResponse, cookie: &str) -> bool {
 #[should_panic(expected = "at least one second")]
 fn a_zero_window_is_refused() {
     let _ = IdleTimeout::new(Duration::ZERO);
+}
+
+#[laravel::test]
+async fn the_notifications_poll_does_not_extend_the_window_but_reading_does() {
+    let app = app(idle());
+    let mut browser = signed_in(&app, false).await;
+    for _ in 0..4 {
+        app.travel(minutes(2));
+        browser
+            .send(json_call(app.get("/_xk/notifications")))
+            .await
+            .assert_ok();
+    }
+    browser
+        .send(json_call(app.post("/_xk/notifications/read-all")))
+        .await
+        .assert_ok();
+    app.travel(minutes(9));
+    browser.send(json_call(app.get("/me"))).await.assert_ok();
+    app.travel(IDLE);
+    let response = browser.send(json_call(app.get("/_xk/notifications"))).await;
+    assert_signed_out_json(response);
+}
+
+#[laravel::test]
+async fn the_session_status_counts_down_without_extending_the_window() {
+    let app = app(idle());
+    let mut browser = signed_in(&app, false).await;
+    app.travel(minutes(4));
+    let response = browser.send(json_call(app.get("/_xk/session"))).await;
+    response
+        .assert_ok()
+        .assert_exact_json(json!({"remaining": 6 * 60}));
+    assert_eq!(response.headers()["cache-control"], "no-store");
+    app.travel(minutes(5));
+    browser
+        .send(json_call(app.get("/_xk/session")))
+        .await
+        .assert_ok()
+        .assert_exact_json(json!({"remaining": 60}));
+    app.travel(minutes(1));
+    let response = browser.send(json_call(app.get("/_xk/session"))).await;
+    assert_signed_out_json(response);
+}
+
+#[laravel::test]
+async fn the_keep_alive_extends_the_window() {
+    let app = app(idle());
+    let mut browser = signed_in(&app, false).await;
+    app.travel(minutes(9));
+    let response = browser.send(json_call(app.post("/_xk/session"))).await;
+    response
+        .assert_ok()
+        .assert_exact_json(json!({"remaining": 10 * 60}));
+    assert_eq!(response.headers()["cache-control"], "no-store");
+    app.travel(minutes(9));
+    browser
+        .send(json_call(app.get("/_xk/session")))
+        .await
+        .assert_ok()
+        .assert_exact_json(json!({"remaining": 60}));
+    app.travel(minutes(1));
+    let response = browser.send(json_call(app.post("/_xk/session"))).await;
+    assert_signed_out_json(response);
+}
+
+#[laravel::test]
+async fn the_session_endpoint_refuses_guests() {
+    let app = app(idle());
+    let mut browser = Browser::default();
+    let response = browser.send(json_call(app.get("/_xk/session"))).await;
+    response.assert_status(401);
+}
+
+#[laravel::test]
+async fn a_mark_slightly_ahead_is_tolerated_and_one_far_ahead_ends_the_session() {
+    let app = app(idle());
+    let mut browser = signed_in(&app, false).await;
+    browser
+        .send(json_call(app.get("/mark-ahead/30")))
+        .await
+        .assert_ok();
+    browser.send(json_call(app.get("/me"))).await.assert_ok();
+    // A mark ten minutes ahead ends the session as soon as it is seen.
+    let response = browser.send(json_call(app.get("/mark-ahead/600"))).await;
+    assert_signed_out_json(response);
+    let response = browser.send(json_call(app.get("/me"))).await;
+    response.assert_status(401);
+}
+
+#[test]
+fn session_settings_follow_the_window_and_the_contract_range() {
+    let settings = IdleTimeout::new(minutes(30))
+        .warn_before(Duration::from_secs(90))
+        .session_settings()
+        .expect("30 minutes is in range");
+    assert_eq!(
+        serde_json::to_value(settings).unwrap(),
+        json!({"idleSeconds": 1800, "warnSeconds": 90})
+    );
+    assert!(IdleTimeout::new(minutes(10)).session_settings().is_none());
+    assert!(
+        IdleTimeout::new(minutes(30))
+            .warn_before(minutes(20))
+            .session_settings()
+            .is_none()
+    );
+}
+
+#[laravel::test]
+async fn a_trailing_slash_or_another_prefix_does_not_make_the_status_call_activity() {
+    let app = app(idle());
+    let mut browser = signed_in(&app, false).await;
+    for path in ["/_xk/session/", "/app/session"] {
+        app.travel(minutes(4));
+        browser.send(json_call(app.get(path))).await.assert_ok();
+    }
+    app.travel(minutes(2));
+    let response = browser.send(json_call(app.get("/me"))).await;
+    assert_signed_out_json(response);
+}
+
+#[laravel::test]
+async fn the_keep_alive_extends_even_under_a_passive_prefix() {
+    let app = app(IdleTimeout::new(IDLE).passive_paths(["/_xk/"]));
+    let mut browser = signed_in(&app, false).await;
+    app.travel(minutes(9));
+    browser
+        .send(json_call(app.post("/_xk/session")))
+        .await
+        .assert_ok()
+        .assert_exact_json(json!({"remaining": 10 * 60}));
+    app.travel(minutes(9));
+    browser.send(json_call(app.get("/me"))).await.assert_ok();
+}
+
+#[laravel::test]
+async fn channel_authorization_does_not_extend_the_window() {
+    let app = app(idle());
+    let mut browser = signed_in(&app, false).await;
+    for _ in 0..2 {
+        app.travel(minutes(4));
+        browser
+            .send(json_call(app.post("/broadcasting/auth")))
+            .await
+            .assert_ok();
+    }
+    app.travel(minutes(2));
+    let response = browser.send(json_call(app.get("/me"))).await;
+    assert_signed_out_json(response);
+}
+
+#[laravel::test]
+async fn the_session_endpoint_needs_the_xitekit_header() {
+    let app = app(idle());
+    let mut browser = signed_in(&app, false).await;
+    browser
+        .send(app.get("/_xk/session").header("Accept", "application/json"))
+        .await
+        .assert_status(400);
+}
+
+#[laravel::test]
+async fn a_guest_keep_alive_is_401_and_a_cross_site_one_is_419() {
+    let app = app(idle());
+    let mut guest = Browser::default();
+    let response = guest
+        .send(json_call(app.post("/_xk/session")).header("sec-fetch-site", "cross-site"))
+        .await;
+    response.assert_status(401);
+    let mut browser = signed_in(&app, false).await;
+    browser
+        .send(json_call(app.post("/_xk/session")).header("sec-fetch-site", "cross-site"))
+        .await
+        .assert_status(419);
+}
+
+#[test]
+#[should_panic(expected = "clock tolerance")]
+fn a_clock_tolerance_above_five_minutes_is_refused() {
+    let _ = IdleTimeout::new(minutes(30)).clock_tolerance(minutes(6));
 }

@@ -217,7 +217,8 @@ pub use search::{
 pub use secret::{Secret, looks_secret};
 pub use selection::{MAX_SELECTION_KEYS, SelectedRows, SelectionRequest};
 pub use shared::{
-    DateStyle, DatetimeSettings, HourCycle, LocaleOption, NotificationSettings, SharedProps,
+    DateStyle, DatetimeSettings, HourCycle, LocaleOption, NotificationSettings,
+    SESSION_IDLE_SECONDS, SESSION_WARN_SECONDS, SessionSettings, SessionStatus, SharedProps,
     SharedUser, Toast, ToastType, i18n_problem, is_i18n_key, is_i18n_value, is_time_zone_name,
 };
 pub use table::RowNames;
@@ -266,4 +267,4 @@ pub use upload::{
 pub use validate::{ValidateRefusal, ValidateRequest, ValidateResponse};
 
 /// Spec version these types implement (`spec.lock`).
-pub const SPEC_VERSION: &str = "1.5.0";
+pub const SPEC_VERSION: &str = "1.6.0";

@@ -1,0 +1,18 @@
+{
+  "i18n": {},
+  "layout": {
+    "kind": "app"
+  },
+  "locale": "en",
+  "palette": {
+    "search": true
+  },
+  "session": {
+    "idleSeconds": 1800,
+    "warnSeconds": 120
+  },
+  "user": {
+    "id": 3,
+    "name": "Member User"
+  }
+}

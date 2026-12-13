@@ -90,7 +90,9 @@ struct PassiveMark;
 /// Inertia polling, prefetch and timer-driven partial reloads are activity unless their path is
 /// passive: an application page that polls through Inertia keeps the session alive.
 ///
-/// The mark is wall-clock time: a mark in the future (the clock stepped back) counts as expired.
+/// The mark is wall-clock time: a mark further in the future than the
+/// [`clock_tolerance`](Self::clock_tolerance) (the clock stepped back, or another replica's clock
+/// runs ahead) counts as expired; a mark within it counts as "now" (XIT-551).
 /// A request runs to its end before its session is written, so a passive request that started
 /// before an active one and ends after it can write the older mark back; the session then ends
 /// at most that much earlier, never later.
@@ -100,6 +102,29 @@ pub struct IdleTimeout {
     login_page: LocalHref,
     keep_remember_me: bool,
     passive_paths: Vec<String>,
+    protocol_prefix: String,
+    channel_auth_path: Option<String>,
+    warn: Option<Duration>,
+    clock_tolerance: Duration,
+}
+
+/// The largest [`IdleTimeout::clock_tolerance`]: a mark further ahead always ends the session.
+pub const MAX_CLOCK_TOLERANCE: Duration = Duration::from_secs(5 * 60);
+
+/// How far a last-activity mark may lie in the future before it counts as expired (XIT-551):
+/// a clock that steps back a little, or another replica whose clock runs a little ahead,
+/// must not sign a session out.
+pub const DEFAULT_CLOCK_TOLERANCE: Duration = Duration::from_secs(60);
+
+/// What [`IdleTimeout`] leaves in the request's extensions for the session endpoint
+/// ([`session_status`], [`session_keep_alive`]): the window and the last-activity mark the
+/// request found.
+#[derive(Debug, Clone, Copy)]
+struct IdleState {
+    idle: i64,
+    tolerance: i64,
+    mark: Option<i64>,
+    now: i64,
 }
 
 impl IdleTimeout {
@@ -119,6 +144,90 @@ impl IdleTimeout {
             login_page: LocalHref::from("/login"),
             keep_remember_me: false,
             passive_paths: Vec::new(),
+            protocol_prefix: "/_xk".to_owned(),
+            channel_auth_path: Some("/broadcasting/auth".to_owned()),
+            warn: None,
+            clock_tolerance: DEFAULT_CLOCK_TOLERANCE,
+        }
+    }
+
+    /// The protocol prefix (default `/_xk`): `GET {prefix}/notifications` and
+    /// `GET {prefix}/session` are always passive (D244 item 5), whatever
+    /// [`passive_paths`](Self::passive_paths) lists. Their `POST`s are activity.
+    ///
+    /// # Panics
+    ///
+    /// When `prefix` does not start with `/` or ends with `/`.
+    #[must_use]
+    pub fn protocol_prefix(mut self, prefix: impl Into<String>) -> Self {
+        let prefix = prefix.into();
+        assert!(
+            prefix.starts_with('/') && !prefix.ends_with('/'),
+            "IdleTimeout: protocol prefix `{prefix}` must start with `/` and not end with `/`"
+        );
+        self.protocol_prefix = prefix;
+        self
+    }
+
+    /// How long before the end the renderer warns (D244 `warnSeconds`, 30 to 600 seconds);
+    /// without it the renderer's default of 120 seconds.
+    #[must_use]
+    pub fn warn_before(mut self, lead: Duration) -> Self {
+        self.warn = Some(lead);
+        self
+    }
+
+    /// How far in the future a last-activity mark may lie and still count as "now" (default
+    /// [`DEFAULT_CLOCK_TOLERANCE`], one minute; XIT-551). A mark further ahead still ends the
+    /// session (fail closed).
+    ///
+    /// # Panics
+    ///
+    /// When `tolerance` is above [`MAX_CLOCK_TOLERANCE`] (five minutes) or not below the window.
+    #[must_use]
+    pub fn clock_tolerance(mut self, tolerance: Duration) -> Self {
+        assert!(
+            tolerance <= MAX_CLOCK_TOLERANCE && tolerance < self.idle,
+            "IdleTimeout: the clock tolerance must be at most five minutes and below the window"
+        );
+        self.clock_tolerance = tolerance;
+        self
+    }
+
+    /// The channel authorization endpoint (default `/broadcasting/auth`): a reconnecting
+    /// websocket asks it without the user, so it never extends a session (D244 item 5).
+    /// `None` when the application has no such endpoint under that path.
+    ///
+    /// # Panics
+    ///
+    /// When the path does not start with `/`.
+    #[must_use]
+    pub fn channel_auth_path(mut self, path: Option<&str>) -> Self {
+        if let Some(path) = path {
+            assert!(
+                path.starts_with('/'),
+                "IdleTimeout: channel authorization path `{path}` must start with `/`"
+            );
+        }
+        self.channel_auth_path = path.map(str::to_owned);
+        self
+    }
+
+    /// `xk.session` for the shared props of a signed-in `app` page (D244): this window and the
+    /// warning lead. `None` when the window is outside what the contract admits (15 minutes to
+    /// 24 hours) or the lead outside 30 to 600 seconds: such a window gets no warning.
+    #[must_use]
+    pub fn session_settings(&self) -> Option<xitekit_core::SessionSettings> {
+        if !xitekit_core::SESSION_IDLE_SECONDS.contains(&self.idle.as_secs()) {
+            return None;
+        }
+        let settings = xitekit_core::SessionSettings::new(self.idle);
+        match self.warn {
+            None => Some(settings),
+            Some(lead) if xitekit_core::SESSION_WARN_SECONDS.contains(&lead.as_secs()) => {
+                Some(settings.warn(lead))
+            }
+            Some(_) => None,
         }
     }
 
@@ -162,21 +271,52 @@ impl IdleTimeout {
         self
     }
 
+    /// The keep-alive `POST {prefix}/session` is always activity, whatever `passive_paths` or
+    /// a `Passive` mark say: it must move the window it reports.
+    fn is_keep_alive(&self, method: &Method, path: &str) -> bool {
+        *method == Method::POST && self.protocol_rest(path) == Some(SESSION_PATH)
+    }
+
+    fn protocol_rest<'p>(&self, path: &'p str) -> Option<&'p str> {
+        normalized(path).strip_prefix(self.protocol_prefix.as_str())
+    }
+
+    fn is_passive_request(&self, method: &Method, path: &str) -> bool {
+        let protocol = matches!(*method, Method::GET | Method::HEAD)
+            && self
+                .protocol_rest(path)
+                .is_some_and(|rest| rest == "/notifications" || rest == SESSION_PATH);
+        let channel = self
+            .channel_auth_path
+            .as_deref()
+            .is_some_and(|channel| normalized(path) == normalized(channel));
+        protocol || channel || self.is_passive_path(path)
+    }
+
     fn is_passive_path(&self, path: &str) -> bool {
         self.passive_paths.iter().any(|passive| {
             if passive.ends_with('/') {
                 path.starts_with(passive.as_str())
             } else {
-                path == passive
+                normalized(path) == normalized(passive)
             }
         })
     }
 
+    fn state(&self, session: &Session, now: i64) -> IdleState {
+        IdleState {
+            idle: i64::try_from(self.idle.as_secs()).unwrap_or(i64::MAX),
+            tolerance: i64::try_from(self.clock_tolerance.as_secs()).unwrap_or(i64::MAX),
+            mark: session.get::<i64>(IDLE_SESSION_KEY),
+            now,
+        }
+    }
+
     fn expired(&self, session: &Session, now: i64) -> bool {
-        let window = i64::try_from(self.idle.as_secs()).unwrap_or(i64::MAX);
-        session
-            .get::<i64>(IDLE_SESSION_KEY)
-            .is_some_and(|last| last > now || now.saturating_sub(last) >= window)
+        let state = self.state(session, now);
+        state
+            .mark
+            .is_some_and(|last| remaining(last, now, state).is_none_or(|left| left <= 0))
     }
 
     fn sign_out(
@@ -241,12 +381,16 @@ impl Middleware for IdleTimeout {
         if was_signed_in && self.expired(&session, now) {
             return self.sign_out(&session, client, read_only);
         }
-        let passive_path = self.is_passive_path(request.path());
+        let keep_alive = self.is_keep_alive(request.method(), request.path());
+        let passive_path = !keep_alive && self.is_passive_request(request.method(), request.path());
+        let mut request = request;
+        request.extensions_mut().insert(self.state(&session, now));
         let response = next.run(request).await;
         if !signed_in(&session) {
             return Ok(response);
         }
-        let passive = passive_path || response.extensions().get::<PassiveMark>().is_some();
+        let passive =
+            !keep_alive && (passive_path || response.extensions().get::<PassiveMark>().is_some());
         if !passive {
             session.put(IDLE_SESSION_KEY, now);
         } else if !was_signed_in || !session.has(IDLE_SESSION_KEY) || self.expired(&session, now) {
@@ -254,6 +398,28 @@ impl Middleware for IdleTimeout {
         }
         Ok(response)
     }
+}
+
+/// The protocol path of the session endpoint under the prefix (D244).
+const SESSION_PATH: &str = "/session";
+
+/// `path` without one trailing `/` (the router ignores it, so matching must too).
+fn normalized(path: &str) -> &str {
+    if path.len() > 1 {
+        path.strip_suffix('/').unwrap_or(path)
+    } else {
+        path
+    }
+}
+
+/// Seconds left of a window of `state.idle` after the mark `last`; `None` when the mark lies
+/// further in the future than the clock tolerance (the session counts as ended).
+fn remaining(last: i64, now: i64, state: IdleState) -> Option<i64> {
+    if last > now.saturating_add(state.tolerance) {
+        return None;
+    }
+    let elapsed = now.saturating_sub(last).max(0);
+    Some(state.idle.saturating_sub(elapsed))
 }
 
 fn signed_in(session: &Session) -> bool {
@@ -290,4 +456,79 @@ impl Middleware for Passive {
 /// Mark `response` as the answer to a passive request ([`Passive`]).
 pub(crate) fn mark_passive(response: &mut Response) {
     response.extensions_mut().insert(PassiveMark);
+}
+
+/// `GET {prefix}/session` (D244 item 2): the seconds left of the caller's own idle window, with
+/// `Cache-Control: no-store`. Passive: [`IdleTimeout`] never moves the window for it. Route it
+/// in the `web` group behind [`IdleTimeout`]; an ended session never reaches it (the middleware
+/// answers `401`), a guest gets `401`, and without [`IdleTimeout`] in front it answers `404`.
+///
+/// ```no_run
+/// # use laravel::routing::Router;
+/// fn routes(route: &mut Router) {
+///     route.get("/_xk/session", xitekit_laravel_rust::session_status);
+///     route.post("/_xk/session", xitekit_laravel_rust::session_keep_alive);
+/// }
+/// ```
+///
+/// # Errors
+///
+/// Session failures.
+pub async fn session_status(request: Request) -> laravel::Result<Response> {
+    session_answer(&request, false)
+}
+
+/// `POST {prefix}/session` (D244 item 3): the keep-alive the user asks for with "stay signed
+/// in". It is activity, so [`IdleTimeout`] moves the window once it answers; the answer is the
+/// full window. CSRF and the `401` of an ended session come first ([`crate::SessionBeforeCsrf`]).
+///
+/// # Errors
+///
+/// Session failures.
+pub async fn session_keep_alive(request: Request) -> laravel::Result<Response> {
+    session_answer(&request, true)
+}
+
+fn session_answer(request: &Request, extend: bool) -> laravel::Result<Response> {
+    if request.header(crate::XITEKIT_HEADER).map(str::trim) != Some("1") {
+        return Err(laravel::abort_with(400, "Bad Request"));
+    }
+    let Some(state) = request.extension::<IdleState>().copied() else {
+        return Ok(crate::cache_control(
+            StatusCode::NOT_FOUND.into_response(),
+            "no-store",
+        ));
+    };
+    let session = request.session()?;
+    let left = if !signed_in(session) {
+        None
+    } else if extend {
+        Some(state.idle)
+    } else {
+        state
+            .mark
+            .and_then(|last| remaining(last, state.now, state))
+            .filter(|left| *left > 0)
+    };
+    let response = match left {
+        Some(left) => (
+            StatusCode::OK,
+            Json(xitekit_core::SessionStatus::new(
+                u64::try_from(left).unwrap_or(0),
+            )),
+        )
+            .into_response(),
+        None => (
+            StatusCode::UNAUTHORIZED,
+            Json(xitekit_core::ErrorBody::new("Unauthenticated.")),
+        )
+            .into_response(),
+    };
+    let mut response = crate::cache_control(response, "no-store");
+    if !extend {
+        // A backstop for a path `IdleTimeout` did not recognise (another prefix): the status
+        // call never extends the session (D244 item 2).
+        mark_passive(&mut response);
+    }
+    Ok(response)
 }

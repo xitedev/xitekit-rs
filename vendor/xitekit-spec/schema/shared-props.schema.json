@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://xitedev.github.io/xitekit-spec/1.5.0/schema/shared-props.schema.json",
+  "$id": "https://xitedev.github.io/xitekit-spec/1.6.0/schema/shared-props.schema.json",
   "title": "SharedProps",
   "description": "`props.xk` shared on every Inertia page (§6, §8.4-8.11). Everything here is already filtered for the current actor.",
   "type": "object",
@@ -77,6 +77,9 @@
     "datetime": {
       "description": "D88: how instants are shown: the app's or the actor's time zone and hour cycle.",
       "$ref": "#/$defs/datetimeSettings"
+    },
+    "session": {
+      "$ref": "#/$defs/sessionSettings"
     }
   },
   "additionalProperties": false,
@@ -350,6 +353,43 @@
             "noindex",
             "index"
           ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "sessionSettings": {
+      "title": "SessionSettings",
+      "description": "D244: `xk.session`, sent only on `app` layout pages of a signed-in actor whose session the server ends after `idleSeconds` without activity (D161). The renderer warns `warnSeconds` (default 120) before the end and offers to stay signed in through `POST /_xk/session`; without `xk.session` it never warns nor calls the endpoint.",
+      "type": "object",
+      "required": [
+        "idleSeconds"
+      ],
+      "properties": {
+        "idleSeconds": {
+          "type": "integer",
+          "minimum": 900,
+          "maximum": 86400
+        },
+        "warnSeconds": {
+          "type": "integer",
+          "minimum": 30,
+          "maximum": 600
+        }
+      },
+      "additionalProperties": false
+    },
+    "sessionStatus": {
+      "title": "SessionStatus",
+      "description": "D244: the answer of `GET /_xk/session` (never extends the session) and `POST /_xk/session` (keep-alive, extends it): whole seconds until the caller's own session ends if nothing extends it.",
+      "type": "object",
+      "required": [
+        "remaining"
+      ],
+      "properties": {
+        "remaining": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 86400
         }
       },
       "additionalProperties": false
