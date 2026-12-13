@@ -271,6 +271,7 @@
   unchanged; with `WithoutCsrf("_xk/auth/reset-password")` the grown `access/phone-enumeration`
   case fails (XIT-481).
 - Repin xitekit-spec at d23d015 (D233): a code page visited before any request redirects.
+- Repin xitekit-spec at 6dfa144 (D234): a wrong code after a phone sign-up answers alike for a taken and a new number; `PhoneAuth::verify` already keeps a shadow pending sign-up for a taken number. A test-only control that names the taken number fails `access/phone-enumeration` (XIT-485).
   `PhoneAuth::code_page` and `reset_page` already answered `303` without a pending request of
   their purpose; the demo control `CodePageUnrequested` (`DemoOptions::code_page_unrequested`)
   proves the grown `access/phone-enumeration` case catches a code page served unrequested

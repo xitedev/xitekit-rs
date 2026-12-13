@@ -111,6 +111,9 @@ pub struct DemoOptions {
     /// A control of D233: the code page is served without a pending request.
     #[cfg(test)]
     pub code_page_unrequested: bool,
+    /// A control of D234: a code submit after a sign-up for a taken number says so.
+    #[cfg(test)]
+    pub sign_up_code_tells: bool,
 }
 
 impl Default for DemoOptions {
@@ -146,6 +149,8 @@ impl Default for DemoOptions {
             sends_before_csrf: false,
             #[cfg(test)]
             code_page_unrequested: false,
+            #[cfg(test)]
+            sign_up_code_tells: false,
         }
     }
 }
@@ -185,6 +190,8 @@ impl DemoOptions {
             sends_before_csrf: false,
             #[cfg(test)]
             code_page_unrequested: false,
+            #[cfg(test)]
+            sign_up_code_tells: false,
         }
     }
 

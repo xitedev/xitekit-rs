@@ -435,12 +435,36 @@
     },
     {
       "body": {
+        "errors": {
+          "code": [
+            "This code is invalid or has expired."
+          ]
+        }
+      },
+      "id": "code-after-register-known",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
         "message": "If this number can receive a code, we have sent one.",
         "redirect": "/login/code"
       },
       "id": "register-unknown",
       "schema": "auth.schema.json#/$defs/response",
       "status": 200
+    },
+    {
+      "body": {
+        "errors": {
+          "code": [
+            "This code is invalid or has expired."
+          ]
+        }
+      },
+      "id": "code-after-register-unknown",
+      "schema": "validation-error.schema.json",
+      "status": 422
     },
     {
       "id": "register-known-inertia",
@@ -488,6 +512,18 @@
         }
       },
       "id": "login-attempted-password",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "phone": [
+            "These credentials do not match our records."
+          ]
+        }
+      },
+      "id": "login-sign-up-password",
       "schema": "validation-error.schema.json",
       "status": 422
     },
