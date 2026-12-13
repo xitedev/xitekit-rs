@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- Security (XIT-519): `xitekit_laravel_rust::new_run_id()` builds a run id from 128 bits of the operating system's CSPRNG (32 hex characters), as `docs/security.md` requires (D132); the `run_request` example and the demo use it, and `RunId`'s docs forbid ids from a counter or a time. `RunProgress` keeps any counts the schema allows (no extra invariant), so no valid progress answer is refused (checked against the PHP port's finding).
+- Security (XIT-519): `xitekit_laravel_rust::new_run_id()` builds a run id from 128 bits of the operating system's CSPRNG (32 hex characters), as `docs/security.md` requires (D132); the `run_request` example and the demo use it, and `RunId`'s docs forbid ids from a counter or a time. `RunProgress` sets no invariant between its counts (only D19's safe-integer bound), so no valid progress answer is refused (checked against the PHP port's finding).
 
 ## [1.6.1] - 2026-12-13
 

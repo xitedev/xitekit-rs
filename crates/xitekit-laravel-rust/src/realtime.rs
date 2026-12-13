@@ -188,7 +188,7 @@ pub fn notification_channel(
 /// channel ([`authorize_run_channel`]). Binding for another actor than the one bound before
 /// forgets the earlier runs, and so does a new sign-in ([`crate::revoke_locked_states`]).
 ///
-/// The id must come from a CSPRNG (`laravel::str::random(32)` or longer): the length check
+/// The id must come from a CSPRNG ([`crate::new_run_id`], or `laravel::str::random(32)`): the length check
 /// cannot tell a counter or a timestamp padded to 22 characters from a random one.
 ///
 /// # Errors
