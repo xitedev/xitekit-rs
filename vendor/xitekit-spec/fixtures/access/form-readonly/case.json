@@ -10,7 +10,7 @@
     "6a.6",
     "8.15"
   ],
-  "description": "Admin edits everything. Manager may not change status (readonly) nor see the raw phone (masked) nor internal_code (absent); a save sends all four values and only name is stored. Readonly sees every field readonly, can.save is false and the save is 403.",
+  "description": "Admin edits everything. Manager may not change status (readonly) nor see the raw phone (masked) nor internal_code (absent); a save sends all four values and only name is stored. Readonly sees every field readonly, can.save is false and the save is 403. D229: the save, sent without a CSRF token and with a wrong one, answers 419 for every actor before the same save with its token.",
   "id": "access/form-readonly",
   "kind": "scenario",
   "leaks": [

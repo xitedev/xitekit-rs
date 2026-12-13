@@ -18,6 +18,42 @@
           "status": "published"
         }
       },
+      "csrf": "absent",
+      "id": "save-no-csrf",
+      "method": "PUT",
+      "url": "/_xk/form/items.edit/1"
+    },
+    {
+      "body": {
+        "updatedAt": "2026-12-01T09:00:00Z",
+        "values": {
+          "internal_code": "ZZ-999",
+          "name": "Alpha Prime",
+          "phone": {
+            "country": "US",
+            "number": "+12025550177"
+          },
+          "status": "published"
+        }
+      },
+      "csrf": "wrong",
+      "id": "save-wrong-csrf",
+      "method": "PUT",
+      "url": "/_xk/form/items.edit/1"
+    },
+    {
+      "body": {
+        "updatedAt": "2026-12-01T09:00:00Z",
+        "values": {
+          "internal_code": "ZZ-999",
+          "name": "Alpha Prime",
+          "phone": {
+            "country": "US",
+            "number": "+12025550177"
+          },
+          "status": "published"
+        }
+      },
       "id": "save",
       "method": "PUT",
       "url": "/_xk/form/items.edit/1"

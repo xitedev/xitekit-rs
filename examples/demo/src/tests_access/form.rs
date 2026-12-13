@@ -1486,6 +1486,13 @@ async fn form_readonly_6a6() {
     run_resource_case(&Adapter::Sound, case("form-readonly")).await;
 }
 
+/// D229: a form save that skips the CSRF check fails the case.
+#[laravel::test]
+#[should_panic(expected = "save-no-csrf: status 200, expected 419")]
+async fn a_save_without_csrf_fails_d229() {
+    run_resource_case(&Adapter::XkWithoutCsrf, case("form-readonly")).await;
+}
+
 #[laravel::test]
 async fn fill_ignores_masked_6a6() {
     run_resource_case(&Adapter::Sound, case("fill-ignores-masked")).await;

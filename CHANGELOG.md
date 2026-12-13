@@ -253,6 +253,10 @@
   `ChartData::waterfall` with `WaterfallStep::{change, total}` (totals computed exactly),
   `ChartData::totals`, `Widget::waterfall`; totals are checked on every read, lazy answers
   included (XIT-491).
+- Repin xitekit-spec at 5ca183d (D229): CSRF on a form save `PUT`. The demo passes unchanged
+  (`PreventRequestForgery` refuses every method but `GET`, `HEAD` and `OPTIONS`, before the
+  save ability); with `Adapter::XkWithoutCsrf` the grown `access/form-readonly` case fails
+  (XIT-475).
 - Telegram sign-in for D215 (`SocialProviderConfig::telegram`): this crate's own OpenID
   Connect client, since laravel-rust's drivers send the client secret in the body and Telegram's
   token endpoint takes HTTP Basic. Fixed endpoints at `oauth.telegram.org` (no discovery, no
