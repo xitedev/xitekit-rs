@@ -1,0 +1,81 @@
+{
+  "$v": 1,
+  "endpoint": "/_xk/profile/mcp",
+  "fields": [
+    {
+      "autocomplete": "current-password",
+      "currentPassword": true,
+      "inputType": "password",
+      "name": "current_password",
+      "type": "text"
+    }
+  ],
+  "id": "profile.mcp",
+  "kind": "form",
+  "mcp": {
+    "actions": [
+      "create"
+    ],
+    "connections": [
+      {
+        "actions": [
+          "level",
+          "revoke"
+        ],
+        "client": {
+          "clientHost": "agent.example.com",
+          "name": "Acme Assistant",
+          "verified": true
+        },
+        "createdAt": "2026-12-10T08:00:00Z",
+        "expiresAt": "2027-03-10T08:00:00Z",
+        "id": 3,
+        "level": "write"
+      }
+    ],
+    "limits": {
+      "maxDays": {
+        "full": 30,
+        "read": 365,
+        "write": 90
+      },
+      "tokens": 20
+    },
+    "maxLevel": "write",
+    "mcpUrl": "https://admin.example.com/mcp",
+    "reauth": "password",
+    "tokens": [
+      {
+        "actions": [
+          "level",
+          "revoke"
+        ],
+        "createdAt": "2026-12-01T09:00:00Z",
+        "expiresAt": "2027-12-01T09:00:00Z",
+        "id": 7,
+        "lastUsedAt": "2026-12-12T18:30:00Z",
+        "level": "read",
+        "name": "Reports script",
+        "prefix": "xkmcp_pat_Ab12"
+      },
+      {
+        "actions": [
+          "level",
+          "revoke"
+        ],
+        "createdAt": "2026-12-01T09:00:00Z",
+        "expiresAt": "2027-12-01T09:00:00Z",
+        "id": 7,
+        "lastUsedAt": "2026-12-12T18:30:00Z",
+        "level": "read",
+        "name": "Copy",
+        "prefix": "xkmcp_pat_Ab12"
+      }
+    ]
+  },
+  "mode": "page",
+  "preset": "profile.mcp",
+  "values": {
+    "current_password": ""
+  }
+}

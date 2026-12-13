@@ -194,6 +194,23 @@ const SCHEMA_CANNOT_REJECT: &[&str] = &[
     "auth/invalid/profile-social-duplicate-id.json",
     "auth/invalid/profile-social-password-value.json",
     "auth/invalid/providers-duplicate-id.json",
+    // D241, D242: allowed levels, loopback and verified, unique ids, the item actions against
+    // `maxLevel`, `create` at the limit, the re-authentication field and the secret's prefix
+    // are `check:schema` rules; `Form`, `ConsentState`, `McpState` and `McpResponse` reject
+    // them.
+    "auth/defs/mcpResponse/invalid/secret-other-prefix.json",
+    "auth/invalid/consent-code-value.json",
+    "auth/invalid/consent-loopback-only-public-host.json",
+    "auth/invalid/consent-password-value.json",
+    "auth/invalid/consent-requested-not-allowed.json",
+    "auth/invalid/consent-verified-loopback.json",
+    "auth/invalid/profile-mcp-connection-above-max.json",
+    "auth/invalid/profile-mcp-create-at-limit.json",
+    "auth/invalid/profile-mcp-create-at-none.json",
+    "auth/invalid/profile-mcp-duplicate-token-id.json",
+    "auth/invalid/profile-mcp-level-at-none.json",
+    "auth/invalid/profile-mcp-password-value.json",
+    "auth/invalid/profile-mcp-without-reauth.json",
     // Spec 0.6.0-alpha.9 (D78): the per-kind chart rules, unique keys and labels, date and
     // instant labels and the gauge bounds are checked by `check:schema` (`chartProblems`);
     // `Widget` and `ChartWidgetResponse` reject them.
@@ -413,6 +430,8 @@ fn covering_type(fixture: &UnitFixture) -> Option<Roundtrip> {
         ("auth" | "form", None) => roundtrip::<xk::Form>,
         ("auth", Some("response")) => roundtrip::<xk::auth::AuthResponse>,
         ("auth", Some("twoFactorResponse")) => roundtrip::<xk::auth::TwoFactorResponse>,
+        ("auth", Some("consentResponse")) => roundtrip::<xk::auth::ConsentResponse>,
+        ("auth", Some("mcpResponse")) => roundtrip::<xk::auth::McpResponse>,
         ("form", Some("saveResponse")) => roundtrip::<xk::SaveResponse>,
         ("form", Some("loadRequest")) => roundtrip::<xk::LoadRequest>,
         ("form", Some("saveRequest")) => roundtrip::<xk::SaveRequest>,

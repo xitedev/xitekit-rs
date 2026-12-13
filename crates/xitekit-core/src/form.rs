@@ -74,6 +74,12 @@ wire_enum! {
         /// Sign-in providers of the signed-in actor (D215, [`crate::auth::profile_social`]).
         /// Send it only to renderers on a spec release with D215.
         ProfileSocial = "profile.social",
+        /// An AI agent asks to connect to the MCP server (D241, [`crate::auth::consent`]).
+        /// Send it only to renderers on a spec release with D241.
+        AuthConsent = "auth.consent",
+        /// The actor's MCP tokens and connected agents (D242, [`crate::auth::profile_mcp`]).
+        /// Send it only to renderers on a spec release with D242.
+        ProfileMcp = "profile.mcp",
     }
 }
 
@@ -326,6 +332,12 @@ pub struct Form {
     /// D215: the actor's sign-in providers, only on (and always on) a `profile.social` form.
     #[serde(default)]
     pub social: Option<crate::auth::SocialState>,
+    /// D241: the authorization request, only on (and always on) an `auth.consent` form.
+    #[serde(default)]
+    pub consent: Option<crate::auth::ConsentState>,
+    /// D242: the actor's MCP access, only on (and always on) a `profile.mcp` form.
+    #[serde(default)]
+    pub mcp: Option<crate::auth::McpState>,
     /// D123: wizard steps ([`Form::step`]), in order.
     #[serde(default)]
     pub steps: Option<Vec<FormStep>>,
@@ -437,6 +449,8 @@ impl Form {
             two_factor: None,
             providers: None,
             social: None,
+            consent: None,
+            mcp: None,
             steps: None,
         }
     }
@@ -651,6 +665,10 @@ struct FormWire<'a> {
     providers: Option<&'a Vec<crate::auth::AuthProvider>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     social: Option<&'a crate::auth::SocialState>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    consent: Option<&'a crate::auth::ConsentState>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mcp: Option<&'a crate::auth::McpState>,
     #[serde(skip_serializing_if = "Option::is_none")]
     steps: Option<Vec<FormStep>>,
 }
@@ -899,6 +917,9 @@ impl Form {
         if let Some(problem) = self.social_problem() {
             return Some(problem);
         }
+        if let Some(problem) = self.mcp_problem() {
+            return Some(format!("form `{}`: {problem}", self.id));
+        }
         if let Some(problem) = self.two_factor_problem() {
             return Some(format!("form `{}`: {problem}", self.id));
         }
@@ -1081,6 +1102,83 @@ impl Form {
         }
     }
 
+    /// D241, D242: `consent` only on (and always on) an `auth.consent` form under `/_xk/auth/`
+    /// that carries a re-authentication field while `consent.reauth` names a level; `mcp` only
+    /// on (and always on) a `profile.mcp` form under `/_xk/profile/` whose fields match
+    /// `mcp.reauth`.
+    fn mcp_problem(&self) -> Option<String> {
+        let has_code = || {
+            self.fields
+                .iter()
+                .any(|field| field.is_visible() && field.name == "code")
+        };
+        let has_password = || {
+            self.fields.iter().any(|field| {
+                field.is_visible()
+                    && field.input_type == Some(crate::InputType::Password)
+                    && field.autocomplete.as_deref() == Some("current-password")
+            })
+        };
+        let consent_page = self.preset == Some(FormPreset::AuthConsent);
+        match (&self.consent, consent_page) {
+            (Some(_), false) => {
+                return Some("`consent` is only allowed on an `auth.consent` form (D241)".into());
+            }
+            (None, true) => return Some("an `auth.consent` form needs `consent` (D241)".into()),
+            (Some(state), true) => {
+                if let Some(problem) = state.problem() {
+                    return Some(problem);
+                }
+                if !is_auth_endpoint(&self.endpoint) {
+                    return Some(format!(
+                        "the endpoint `{}` of an `auth.consent` form is not under `/_xk/auth/` \
+                         (D241)",
+                        self.endpoint.escape_debug()
+                    ));
+                }
+                if !state.reauth.is_empty() && !has_code() && !has_password() {
+                    return Some(
+                        "an `auth.consent` form whose `reauth` names a level needs a \
+                         current-password input or a `code` field (D241)"
+                            .into(),
+                    );
+                }
+            }
+            (None, false) => {}
+        }
+        let mcp_page = self.preset == Some(FormPreset::ProfileMcp);
+        match (&self.mcp, mcp_page) {
+            (Some(_), false) => Some("`mcp` is only allowed on a `profile.mcp` form (D242)".into()),
+            (None, true) => Some("a `profile.mcp` form needs `mcp` (D242)".into()),
+            (Some(state), true) => {
+                if let Some(problem) = state.problem() {
+                    return Some(problem);
+                }
+                if !is_profile_endpoint(&self.endpoint) {
+                    return Some(format!(
+                        "the endpoint `{}` of a `profile.mcp` form is not under `/_xk/profile/` \
+                         (D242)",
+                        self.endpoint.escape_debug()
+                    ));
+                }
+                match state.reauth {
+                    crate::auth::McpReauth::Code if !has_code() => Some(
+                        "a `profile.mcp` form that re-authenticates with `code` has no code \
+                         field (D242)"
+                            .into(),
+                    ),
+                    crate::auth::McpReauth::Password if !has_password() => Some(
+                        "a `profile.mcp` form that re-authenticates with the password has no \
+                         current-password input (D242)"
+                            .into(),
+                    ),
+                    _ => None,
+                }
+            }
+            (None, false) => None,
+        }
+    }
+
     /// D109 (`authIdentifierProblems`): an `auth.*` form names the account one way. `phone` is a
     /// phone field; `auth.login`, `auth.forgot` and a phone sign-up never carry both `email` and
     /// `phone`; a phone sign-up asks for no password; a number form carries no `one-time-code`
@@ -1147,7 +1245,13 @@ impl Form {
     fn is_two_factor_preset(&self) -> bool {
         matches!(
             self.preset,
-            Some(FormPreset::Twofactor | FormPreset::ProfileTwoFactor | FormPreset::ProfileSocial)
+            Some(
+                FormPreset::Twofactor
+                    | FormPreset::ProfileTwoFactor
+                    | FormPreset::ProfileSocial
+                    | FormPreset::AuthConsent
+                    | FormPreset::ProfileMcp
+            )
         )
     }
 
@@ -1412,6 +1516,8 @@ impl std::fmt::Debug for Form {
             .field("two_factor", &self.two_factor)
             .field("providers", &self.providers)
             .field("social", &self.social)
+            .field("consent", &self.consent)
+            .field("mcp", &self.mcp)
             .finish()
     }
 }
@@ -1555,6 +1661,8 @@ impl Serialize for Form {
             two_factor: self.two_factor.as_ref(),
             providers: self.providers.as_ref(),
             social: self.social.as_ref(),
+            consent: self.consent.as_ref(),
+            mcp: self.mcp.as_ref(),
             steps,
         }
         .serialize(serializer)
@@ -2158,15 +2266,26 @@ impl<'de> Deserialize<'de> for ConflictResponse {
     }
 }
 
+/// D241: the endpoint of an `auth.consent` form (`^/_xk/auth/[a-z0-9-]+(/[a-z0-9-]+)*$`).
+fn is_auth_endpoint(endpoint: &str) -> bool {
+    endpoint
+        .strip_prefix("/_xk/auth/")
+        .is_some_and(path_segments_ok)
+}
+
+fn path_segments_ok(rest: &str) -> bool {
+    rest.split('/').all(|segment| {
+        !segment.is_empty()
+            && segment
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    })
+}
+
 /// D76: the endpoint of a `profile.twofactor` form
 /// (`^/_xk/profile/[a-z0-9-]+(/[a-z0-9-]+)*$`).
 fn is_profile_endpoint(endpoint: &str) -> bool {
-    endpoint.strip_prefix("/_xk/profile/").is_some_and(|rest| {
-        rest.split('/').all(|segment| {
-            !segment.is_empty()
-                && segment
-                    .bytes()
-                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-        })
-    })
+    endpoint
+        .strip_prefix("/_xk/profile/")
+        .is_some_and(path_segments_ok)
 }

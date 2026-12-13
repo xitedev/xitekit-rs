@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/xitekit-core", "crates/xitekit-laravel-rust", "crates/xitekit", "examples/demo"]
+members = ["crates/xitekit-core", "crates/xitekit-laravel-rust", "crates/xitekit-mcp", "crates/xitekit", "examples/demo"]
 
 [workspace.package]
 version = "1.5.0"

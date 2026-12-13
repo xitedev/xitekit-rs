@@ -1,0 +1,17 @@
+{
+  "connection": {
+    "actions": [
+      "level",
+      "revoke"
+    ],
+    "client": {
+      "clientHost": "agent.example.com",
+      "name": "Acme Assistant",
+      "verified": true
+    },
+    "createdAt": "2026-12-10T08:00:00Z",
+    "expiresAt": "2027-03-10T08:00:00Z",
+    "id": 3,
+    "level": "write"
+  }
+}

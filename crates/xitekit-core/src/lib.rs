@@ -67,6 +67,7 @@ mod include;
 mod layout;
 mod list_progress;
 mod load;
+mod mcp;
 mod menu;
 mod money;
 mod nested;

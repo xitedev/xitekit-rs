@@ -72,6 +72,11 @@ pub const PROFILE_TWO_FACTOR: &str = "/_xk/profile/two-factor";
 /// Endpoint of the `profile.social` page form (D215); its actions are `{endpoint}/link` and
 /// `{endpoint}/unlink`.
 pub const PROFILE_SOCIAL: &str = "/_xk/profile/social";
+/// Endpoint of the `auth.consent` page form (D241): the decision posts here.
+pub const AUTH_CONSENT: &str = "/_xk/auth/consent";
+/// Endpoint of the `profile.mcp` page form (D242); its calls are `{endpoint}/tokens`,
+/// `{endpoint}/tokens/{id}/level|revoke` and `{endpoint}/connections/{id}/level|revoke`.
+pub const PROFILE_MCP: &str = "/_xk/profile/mcp";
 
 /// Name of the remember-me checkbox of [`login`].
 pub const REMEMBER: &str = "remember";
@@ -548,6 +553,12 @@ fn password_input(name: &str, autocomplete: &str) -> Field {
     Field::input(crate::field::InputType::Password, name).autocomplete(autocomplete)
 }
 
+pub use crate::mcp::{
+    ConsentLevel, ConsentResponse, ConsentState, LevelDays, MAX_PREFIX_SECRET_CHARS, McpClient,
+    McpConnection, McpItemAction, McpLevel, McpLimits, McpMaxLevel, McpPageAction, McpReauth,
+    McpResponse, McpState, McpToken, PERSONAL_TOKEN_PREFIX, is_consent_redirect, is_mcp_host,
+    is_token_prefix, is_token_secret,
+};
 pub use crate::social::{
     AuthProvider, MAX_PROVIDERS, SocialAction, SocialProvider, SocialResponse, SocialState,
     SocialStatus, is_display_account, is_provider_id, is_start_href,
@@ -662,6 +673,61 @@ pub fn profile_social_with_code(state: SocialState) -> Form {
                 .max_length(16),
         )
         .value("code", "")
+}
+
+/// `auth.consent`: the page where the signed-in actor approves an AI agent's connection to the
+/// application's MCP server (D241). While `state.reauth` names a level, the form carries the
+/// re-authentication field `reauth` asks for (`code` or a current-password input); with
+/// [`McpReauth::Signin`] it carries none, and the server sends `write` and `full` as not allowed
+/// unless the actor's primary sign-in is at most 5 minutes old. There is no submit: approve and
+/// deny are plain-JSON calls to `{endpoint}` answered by [`ConsentResponse`]. Matches
+/// `fixtures/auth/valid/consent.json` with [`McpReauth::Password`].
+///
+/// Send it only to renderers on a spec release with D241.
+#[must_use]
+pub fn consent(mut state: ConsentState, reauth: McpReauth) -> Form {
+    // An actor who signs in only through a provider has no field to re-authenticate with: the
+    // levels it would guard are not asked again (D241).
+    if reauth == McpReauth::Signin {
+        state.reauth.clear();
+    }
+    let needs_field = !state.reauth.is_empty();
+    let mut form = Form::preset(FormPreset::AuthConsent, "auth.consent", AUTH_CONSENT);
+    form.consent = Some(state);
+    if needs_field {
+        reauth_field(form, reauth)
+    } else {
+        form
+    }
+}
+
+/// `profile.mcp`: the signed-in actor's personal MCP tokens and connected agents (D242), with
+/// the re-authentication field `state.reauth` asks for. There is no submit: every action is a
+/// plain-JSON call answered by [`McpResponse`]. Matches `fixtures/auth/valid/profile-mcp.json`.
+///
+/// Send it only to renderers on a spec release with D242.
+#[must_use]
+pub fn profile_mcp(state: McpState) -> Form {
+    let reauth = state.reauth;
+    let mut form = Form::preset(FormPreset::ProfileMcp, "profile.mcp", PROFILE_MCP);
+    form.mcp = Some(state);
+    reauth_field(form, reauth)
+}
+
+fn reauth_field(form: Form, reauth: McpReauth) -> Form {
+    match reauth {
+        McpReauth::Password => form
+            .field(password_input("current_password", "current-password").current_password())
+            .value("current_password", ""),
+        McpReauth::Code => form
+            .field(
+                Field::input(crate::field::InputType::Text, "code")
+                    .autocomplete("one-time-code")
+                    .max_length(16),
+            )
+            .value("code", ""),
+        _ => form,
+    }
 }
 
 fn social_settings(state: SocialState) -> Form {

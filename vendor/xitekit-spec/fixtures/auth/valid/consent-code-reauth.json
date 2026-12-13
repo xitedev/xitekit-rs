@@ -1,0 +1,55 @@
+{
+  "$v": 1,
+  "consent": {
+    "account": "Dana Example",
+    "client": {
+      "clientHost": "agent.example.com",
+      "name": "Acme Assistant",
+      "verified": true
+    },
+    "grantDays": {
+      "full": 30,
+      "read": 180,
+      "write": 90
+    },
+    "levels": [
+      {
+        "allowed": true,
+        "id": "read"
+      },
+      {
+        "allowed": true,
+        "id": "write"
+      },
+      {
+        "allowed": true,
+        "id": "full"
+      }
+    ],
+    "loopbackOnly": false,
+    "reauth": [
+      "write",
+      "full"
+    ],
+    "redirectHost": "agent.example.com",
+    "request": "Qm9vS2V5RXhhbXBsZVJlcXVlc3QxMjM",
+    "requested": "full"
+  },
+  "endpoint": "/_xk/auth/consent",
+  "fields": [
+    {
+      "autocomplete": "one-time-code",
+      "inputType": "text",
+      "label": "Code",
+      "name": "code",
+      "type": "text"
+    }
+  ],
+  "id": "auth.consent",
+  "kind": "form",
+  "mode": "page",
+  "preset": "auth.consent",
+  "values": {
+    "code": ""
+  }
+}

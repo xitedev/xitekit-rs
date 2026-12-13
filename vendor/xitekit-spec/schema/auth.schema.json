@@ -136,6 +136,82 @@
         }
       },
       "additionalProperties": false
+    },
+    "consentResponse": {
+      "title": "ConsentResponse",
+      "description": "D241: JSON answer of an `auth.consent` decision, always with `Cache-Control: no-store` and `Referrer-Policy: no-referrer`. `redirect` is the agent's registered redirect URI with the OAuth answer in its query (`code`, `state` and `iss` on approval; `error`, `state` and `iss` on denial): the renderer leaves the application with a full document load (`window.location.assign`). It is the one absolute URL a xitekit answer may carry, and only https or a loopback http address. A failed re-authentication or a level the actor may not grant is a `422` under the field or `level`; a request id that is unknown, spent, expired, of another actor or of another login session is a `409` with `common.schema.json#/$defs/errorBody` and the renderer reloads the page.",
+      "type": "object",
+      "required": [
+        "redirect"
+      ],
+      "properties": {
+        "redirect": {
+          "type": "string",
+          "maxLength": 4096,
+          "pattern": "^(?:https://[a-z0-9.-]+|http://(?:127\\.0\\.0\\.1|localhost|\\[::1\\])(?::[0-9]{1,5})?)(?:[/?][^\\s#\\u0000-\\u001f\\u007f]*)?$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "mcpResponse": {
+      "title": "McpResponse",
+      "description": "D242: JSON answer of a `profile.mcp` action, always with `Cache-Control: no-store`. `secret` comes only with a created token or a token whose level was raised (its secret rotates): shown once, never again in any later answer (D160). A lower level keeps the secret and answers the token alone. A failed re-authentication, a level above `maxLevel` or a bad `name` or `days` is a `422` under the field; an action not offered now is a `403`; an id that is unknown or of another actor is the bare `404`.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "token",
+            "secret"
+          ],
+          "properties": {
+            "token": {
+              "$ref": "form.schema.json#/$defs/mcpToken"
+            },
+            "secret": {
+              "description": "The token, once.",
+              "type": "string",
+              "pattern": "^xkmcp_pat_[A-Za-z0-9_-]{43,118}$"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "token"
+          ],
+          "properties": {
+            "token": {
+              "$ref": "form.schema.json#/$defs/mcpToken"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "connection"
+          ],
+          "properties": {
+            "connection": {
+              "$ref": "form.schema.json#/$defs/mcpConnection"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "status"
+          ],
+          "properties": {
+            "status": {
+              "const": "revoked"
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
     }
   }
 }
