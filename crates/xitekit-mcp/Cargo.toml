@@ -22,6 +22,9 @@ sha2 = "0.11"
 # Token secrets: 256 bits from the operating system's CSPRNG, base64url.
 getrandom = "0.4"
 base64 = "0.23"
+# Redirect URIs, resources and form bodies (already in the tree through laravel-rust).
+url = "2"
+percent-encoding = "2"
 
 [lints]
 workspace = true

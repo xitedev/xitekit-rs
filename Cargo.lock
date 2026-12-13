@@ -5730,10 +5730,12 @@ version = "1.5.0"
 dependencies = [
  "base64 0.23.1",
  "getrandom 0.4.3",
+ "percent-encoding",
  "schemars",
  "serde",
  "serde_json",
  "sha2 0.11.3",
+ "url",
  "xitekit-core",
 ]
 

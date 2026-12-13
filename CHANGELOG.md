@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+- `xitekit-mcp::oauth` (XIT-522, D243 items 4 and 5): the framework-free part of the MCP
+  authorization server. `params` (each parameter at most once, empty = absent), `uri`
+  (canonical resources, redirect rules: `https` on a public host name with the default port, or
+  loopback `http` on any port; loopback matching ignores the port; CIMD URLs), `ip` (only
+  globally routable unicast addresses), `pkce` (`S256` only, constant-time check),
+  `authorize` (stage 1 client and redirect, whose errors never redirect; stage 2 the rest, whose
+  errors redirect with `state` and `iss`; `request`/`request_uri` refused), `cimd` (document
+  checks, name sanitising, cache 5 min to 24 h), `token` (client credentials, the two grants,
+  the answer, revocation: personal tokens answer `unsupported_token_type`), `metadata` (RFC 8414
+  and RFC 9728 documents, path-inserted well-known URLs) and `error`. New dependency `url`.
 - Security (XIT-515): a table hides every query key of a column the actor may not see, stack
   children included. A gated child of a `stack`, or every child of a hidden stack, leaves
   `sort.allowed`, `filters` and `search`, and a query naming it is ignored as `unknown`. Dotted
