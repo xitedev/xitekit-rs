@@ -162,8 +162,8 @@ pub use scope::{
 };
 pub use security::{
     DEFAULT_CSP, DEFAULT_HSTS, DEFAULT_PERMISSIONS_POLICY, DEFAULT_STATIC_CACHE_CONTROL,
-    DEFAULT_STATIC_PATHS, SecurityHeaders, UNTRUSTED_FILE_CSP, signed_in, signed_out,
-    untrusted_file,
+    DEFAULT_STATIC_PATHS, SecurityHeaders, UNTRUSTED_FILE_CSP, password_changed, signed_in,
+    signed_out, untrusted_file,
 };
 pub use session_first::SessionBeforeCsrf;
 pub use signed_media::{

@@ -1560,7 +1560,9 @@ without any setup:
   `{"redirect"}` behind `PageForm`); `signed_in(&request, target)` (after `auth.login(..)` or
   an impersonation change) clears it and ends in a full page load (D74; an Inertia visit gets
   `409` + `X-Inertia-Location`, other clients a redirect). `signed_in` also ends the locked-state tokens, upload tokens and child-form handles of the
-  previous login session; `signed_out` sends `Clear-Site-Data: "cache"`. The sign-in target
+  previous login session; `signed_out` sends `Clear-Site-Data: "cache"`. After a password
+  change, call `password_changed(&request)` before the form's redirect (D236): it ends the same
+  tokens and handles and clears the history, and the actor stays signed in. The sign-in target
   must be an Inertia route, the renderer drops its client caches and channel subscriptions,
   and refusing the ended session's channels and signed URLs needs a server-side session store.
 - `SecurityHeaders` (a global middleware, first) sends a CSP with a per-request nonce (handed to

@@ -698,6 +698,30 @@ pub fn signed_in(request: &Request, to: impl Into<LocalHref>) -> laravel::Result
     full_load(to.into(), "signed_in")
 }
 
+/// Call it after a password change in the session that made it (D236): a password change is an
+/// actor change (D74), so it ends the tokens and handles of this login session
+/// ([`revoke_locked_states`](crate::revoke_locked_states)) and clears the browser history, so
+/// the next page (the `303` back to the form) starts a fresh history. The actor stays signed in;
+/// answer with the form's usual redirect.
+///
+/// ```no_run
+/// use laravel::prelude::*;
+///
+/// async fn update(request: Request) -> laravel::Result<laravel::http::Redirect> {
+///     // check current_password, store the new hash ...
+///     xitekit_laravel_rust::password_changed(&request)?;
+///     Ok(laravel::http::Redirect::to("/profile/password"))
+/// }
+/// ```
+///
+/// # Errors
+///
+/// A server error on a route without the session or Inertia's middleware.
+pub fn password_changed(request: &Request) -> laravel::Result<()> {
+    crate::revoke_locked_states(request)?;
+    laravel::inertia::clear_history()
+}
+
 #[track_caller]
 fn full_load(to: LocalHref, what: &str) -> laravel::Result<HttpResponse> {
     xitekit_core::check_local_href(&to).map_err(|error| {

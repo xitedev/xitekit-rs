@@ -1,0 +1,101 @@
+{
+  "steps": [
+    {
+      "body": {
+        "redirect": "/dashboard"
+      },
+      "id": "login",
+      "schema": "auth.schema.json#/$defs/response",
+      "setCookies": "strict",
+      "status": 200
+    },
+    {
+      "bodyValues": {
+        "/clearHistory": true,
+        "/encryptHistory": true
+      },
+      "id": "home-after-login",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "id": "open",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "id": "change-wrong-current",
+      "location": "/profile/password",
+      "status": 303
+    },
+    {
+      "has": [
+        "/props/errors/current_password"
+      ],
+      "id": "after-wrong-current",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "id": "change",
+      "location": "/profile/password",
+      "status": 303
+    },
+    {
+      "bodyValues": {
+        "/clearHistory": true,
+        "/encryptHistory": true
+      },
+      "id": "after-change",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "id": "home-after-change",
+      "schema": "page.schema.json",
+      "status": 200
+    },
+    {
+      "body": {
+        "errors": {
+          "email": [
+            "These credentials do not match our records."
+          ]
+        }
+      },
+      "id": "login-old-password",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "errors": {
+          "email": [
+            "These credentials do not match our records."
+          ]
+        }
+      },
+      "id": "login-refused-change-password",
+      "schema": "validation-error.schema.json",
+      "status": 422
+    },
+    {
+      "body": {
+        "redirect": "/dashboard"
+      },
+      "id": "login-new-password",
+      "schema": "auth.schema.json#/$defs/response",
+      "setCookies": "strict",
+      "status": 200
+    },
+    {
+      "bodyValues": {
+        "/clearHistory": true,
+        "/encryptHistory": true
+      },
+      "id": "home-after-new-password",
+      "schema": "page.schema.json",
+      "status": 200
+    }
+  ]
+}

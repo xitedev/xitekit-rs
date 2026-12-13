@@ -1,0 +1,131 @@
+{
+  "steps": [
+    {
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-4821",
+          "remember": false
+        }
+      },
+      "id": "login",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-after-login",
+      "method": "GET",
+      "url": "/dashboard"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "open",
+      "method": "GET",
+      "url": "/profile/password"
+    },
+    {
+      "body": {
+        "values": {
+          "current_password": "Wrong-Pass-0000",
+          "password": "Synthetic-Other-6614",
+          "password_confirmation": "Synthetic-Other-6614"
+        }
+      },
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "change-wrong-current",
+      "method": "POST",
+      "url": "/_xk/profile/password"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "after-wrong-current",
+      "method": "GET",
+      "url": "/profile/password"
+    },
+    {
+      "body": {
+        "values": {
+          "current_password": "Synthetic-Pass-4821",
+          "password": "Synthetic-Fresh-7350",
+          "password_confirmation": "Synthetic-Fresh-7350"
+        }
+      },
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "change",
+      "method": "POST",
+      "url": "/_xk/profile/password"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "after-change",
+      "method": "GET",
+      "url": "/profile/password"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-after-change",
+      "method": "GET",
+      "url": "/dashboard"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Pass-4821",
+          "remember": false
+        }
+      },
+      "id": "login-old-password",
+      "method": "POST",
+      "restart": true,
+      "url": "/_xk/auth/login"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Other-6614",
+          "remember": false
+        }
+      },
+      "id": "login-refused-change-password",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "body": {
+        "values": {
+          "email": "member@example.com",
+          "password": "Synthetic-Fresh-7350",
+          "remember": false
+        }
+      },
+      "id": "login-new-password",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "headers": {
+        "X-Inertia": "true"
+      },
+      "id": "home-after-new-password",
+      "method": "GET",
+      "url": "/dashboard"
+    }
+  ]
+}
