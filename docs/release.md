@@ -28,8 +28,8 @@ as `xitekit::laravel_rust`). All four carry the workspace version.
 
 ## At release (owner's word for each step)
 
-1. Done (RS-87): `spec.lock` pins spec `1.0.0` (`996c87f`) and the README conformance table
-   lists the crates against spec 1.0.
+1. Done (RS-87): `spec.lock` pins spec `1.0.0` (`996c87f`) and the conformance table (now
+   `docs/compatibility.md`) lists the crates against spec 1.0. Every release adds its row there.
 2. Done for 1.0.0 (RS-88): the workspace `version` and the exact `xitekit-core` requirement
    are `1.0.0` (independent semver from the spec, owner 2026-12-09; the two start equal).
 3. Done (RS-88): `[workspace.package]` has no `publish = false`; the demo sets its own.

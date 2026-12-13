@@ -1,7 +1,8 @@
 # Building an application on xitekit-rs
 
 For coding agents that build an admin or cabinet application on laravel-rust 0.3 with these
-crates. It is the short path through the API; `README.md` has every option, and
+crates. It is the short path through the API: the order of things, what is yours, and the traps.
+Every option of every builder is in the human guides (`docs/README.md`, `docs/guide/`), and
 `examples/demo/src` is a complete, tested application to copy from. All names below are
 synthetic.
 
@@ -14,17 +15,15 @@ into a fork of these crates.
 
 ## 2. Set up
 
-```toml
-[dependencies]
-xitekit-core = { git = "https://github.com/xitedev/xitekit-rs", rev = "<commit>" }
-xitekit-laravel-rust = { git = "https://github.com/xitedev/xitekit-rs", rev = "<commit>" }
-
-[dev-dependencies]
-xitekit-laravel-rust = { git = "https://github.com/xitedev/xitekit-rs", rev = "<commit>", features = ["testing"] }
+```sh
+cargo add xitekit --features laravel-rust                 # xitekit::X = xitekit_core::X
+cargo add --dev xitekit-laravel-rust --features testing   # same version as the facade
 ```
 
-Pin a commit, never a branch. `docs/consumer-setup.md` covers git fetch problems, the renderer
-from git, icons and laravel-rust from git (`[patch.crates-io]` before adding these crates).
+Adapter features (`testing`, `model-options`, `mcp`, the spatie bridges) are enabled on
+`xitekit-laravel-rust` itself. Git pins, the renderer, icons and laravel-rust from git
+(`[patch.crates-io]` before adding these crates): `docs/guide/installation.md` and
+`docs/consumer-setup.md`.
 
 Middleware, in this order (copy `app_with` in `examples/demo/src/main.rs`):
 
@@ -34,7 +33,8 @@ Middleware, in this order (copy `app_with` in `examples/demo/src/main.rs`):
    come before `RequireXitekitHeader` and outside any compression layer, so the `400` and every
    error answer carry the headers (D133). The root view passes the nonce to `vite(..)` and
    carries `<meta property="csp-nonce" nonce="{{ csp_nonce() }}">`, or Vite's later chunks are
-   blocked (README, "Secure defaults", "Security headers and CORS" and "Root view").
+   blocked (`docs/security.md`, "Secure defaults" and "Security headers and CORS";
+   `docs/guide/first-app.md`, "Root view").
 2. Global: `middleware.replace(xitekit_laravel_rust::trim_strings())` so posted passwords are
    not trimmed (`trim_strings_for(&[&form])` when a password input has another name).
 3. Global, with realtime only: `ChannelAuthNoStore::at("/broadcasting/auth")`, so a channel
@@ -95,7 +95,8 @@ pub async fn invoices(
 
 - Load relations for the whole page, never per row: `table.relations()` names what the
   relation columns read; one query per relation keyed by the page's foreign keys (D120). An
-  optional `Table::include` offers relations to API clients (README "Relation loading").
+  optional `Table::include` offers relations to API clients (`docs/guide/tables.md`,
+  "Relation loading").
 - Build each page in one function shared by the page and its protocol endpoints (buttons,
   options, lazy widgets), so both see the same commands and fields.
 - `authorize(&actor)` resolves every `.can("perm")` and `.visible_if(..)`; the actor
@@ -193,6 +194,9 @@ scripts or third-party origins. `docs/security.md`, "What a downstream app still
 full list. Walk `docs/agents/security-checklist.md` (part B) for every new screen.
 
 ## 6. Files and media
+
+The full rules and examples are in `docs/guide/files-and-media.md`; an application must not miss
+these:
 
 - Uploads (D69, D128): build `Uploads::new(actor)` (`.disk(..)`, `.allow_guests()` for guest
   forms); the upload endpoint answers `receive(&request, &form, name, may_save)`: `404` for

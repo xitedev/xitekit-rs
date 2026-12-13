@@ -9,6 +9,10 @@
   points), `docs/compatibility.md`, `docs/conformance.md`, `docs/limitations.md`,
   `docs/scope.md`, `examples/demo/README.md` and `CONTRIBUTING.md`; `docs/README.md` indexes
   them. The crate READMEs link the docs index. No code change.
+- Docs (XIT-514): agent docs (`AGENTS.md`, `llms.txt`, `docs/agents/`) point at `docs/guide/`
+  instead of README sections; `docs/agents/building-apps.md` installs through the crates.io
+  facade and summarises files and media with a link to the guide; `scripts/check-agents.sh`
+  holds the README to 120 lines; `docs/laravel-rust-gaps.md` header updated. No code change.
 
 - Tests (XIT-516 follow-up): repin spec at 80edcd7 (fixtures
   `form/defs/resolveResponse/{invalid,valid}/{group,repeater}-phone-non-geographic-value`). A

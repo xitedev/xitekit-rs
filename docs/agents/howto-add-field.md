@@ -34,7 +34,7 @@ in xitekit-spec `docs/decisions.md`. Wait for it to merge.
    a test that the type rejects it.
 7. Behaviour tests in `crates/xitekit-core/tests/` (one file per decision, such as
    `phone_d114.rs`), including denial and fail-closed cases.
-8. Docs: README "Field types", `CHANGELOG.md` (Added, or Breaking with the migration), the
+8. Docs: "Field types" in `docs/guide/forms.md`, `CHANGELOG.md` (Added, or Breaking with the migration), the
    task row in `docs/backlog.md`, a row in `docs/agents/contract-map.md`.
 
 ## Every new type

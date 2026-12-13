@@ -10,7 +10,8 @@
 
 - [AGENTS.md](https://raw.githubusercontent.com/xitedev/xitekit-rs/main/AGENTS.md): rules, map and commands for agents
 - [Building an application](https://raw.githubusercontent.com/xitedev/xitekit-rs/main/docs/agents/building-apps.md): setup and middleware order, handlers, scopes, security defaults, uploads and media, auth, tests, traps
-- [README](https://raw.githubusercontent.com/xitedev/xitekit-rs/main/README.md): the full API by topic
+- [Docs index](https://raw.githubusercontent.com/xitedev/xitekit-rs/main/docs/README.md): the guides by topic (installation, first app, forms, tables, options, commands, dashboards and detail, app chrome, auth, files and media, testing), security, compatibility, conformance
+- [MCP server core](https://raw.githubusercontent.com/xitedev/xitekit-rs/main/crates/xitekit-mcp/README.md): levels, tool policies, write guards (D241–D243)
 
 ## Contract
 

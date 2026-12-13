@@ -274,7 +274,7 @@ impl inertia::Middleware for HandleInertiaRequests {
     // stale clients (an Inertia `GET` with another version gets 409; gaps doc, gap 15).
     //
     // No `root_view` either: the default renders `resources/views/app.html`, which loads
-    // only `resources/js/app.ts` (README, "Root view").
+    // only `resources/js/app.ts` (docs/guide/first-app.md, "Root view").
 }
 
 fn web(route: &mut Router, phone_only: bool) {
