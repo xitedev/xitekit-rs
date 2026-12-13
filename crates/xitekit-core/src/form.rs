@@ -744,15 +744,12 @@ impl Form {
                 names.push(name);
             }
         }
-        // D69 item 7: every `{id}` a server sends in an upload field's value is one of its
-        // `existing` media.
-        if let Some(field) = self
-            .fields
-            .iter()
-            .find(|field| !crate::upload::values_within_existing(field, &self.values))
-        {
+        // D69 item 7: an upload field's value is kept media only: `{id}` of its `existing`.
+        if let Some((field, problem)) = self.fields.iter().find_map(|field| {
+            crate::upload::value_problem(field, &self.values).map(|problem| (field, problem))
+        }) {
             return Some(format!(
-                "form `{}`: the value of upload field `{}` names an id outside `existing` (D69)",
+                "form `{}`: the value of upload field `{}` {problem} (D69)",
                 self.id,
                 field.name.escape_debug()
             ));
@@ -863,7 +860,7 @@ impl Form {
             && let Some(field) = self
                 .fields
                 .iter()
-                .find(|field| field.accepts_non_geographic())
+                .find(|field| field.any_accepts_non_geographic())
         {
             return Some(format!(
                 "form `{}`: phone input `{}` accepts non-geographic numbers; `auth.*` and \
@@ -1330,7 +1327,21 @@ impl Form {
                     crate::secret::refused("value", name)
                 ));
             }
-            if let Some(path) = crate::secret::nested_secret(value) {
+            let nested = match owner {
+                // D69: an upload value is checked whole by its own rule (kept `{id}` or an
+                // upload `{token}`, which is not a credential, item 5).
+                Some(field)
+                    if matches!(
+                        field.field_type,
+                        crate::FieldType::File | crate::FieldType::MediaGallery
+                    ) =>
+                {
+                    None
+                }
+                Some(field) if field.is_nested() => crate::secret::nested_secret_of(field, value),
+                _ => crate::secret::nested_secret(value),
+            };
+            if let Some(path) = nested {
                 return Some(format!(
                     "form `{}`: {}",
                     self.id,

@@ -216,6 +216,14 @@ fn check_children(
             && let Some(value) = value.filter(|value| !value.is_null())
         {
             collect_errors(child, value, &child_key, errors);
+        } else if value.is_some_and(|value| child.stray_non_geographic(value)) {
+            // D114 item 2: a non-geographic number the child does not accept, refused under
+            // its own key like typed input.
+            let taken = std::mem::take(errors);
+            *errors = taken.error(
+                child_key,
+                format!("The {} field does not accept this number.", label(child)),
+            );
         }
     }
 }

@@ -1,0 +1,11 @@
+{
+  "confirmation": true,
+  "label": "Account number",
+  "mask": {
+    "kind": "full"
+  },
+  "masked": true,
+  "name": "account",
+  "readonly": true,
+  "type": "text"
+}

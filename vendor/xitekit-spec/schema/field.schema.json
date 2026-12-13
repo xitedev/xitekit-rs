@@ -243,6 +243,12 @@
             "properties": {
               "readonly": {
                 "const": true
+              },
+              "confirmation": {
+                "description": "A masked field has no `_confirmation` input (D113, XIT-516).",
+                "not": {
+                  "const": true
+                }
               }
             }
           }

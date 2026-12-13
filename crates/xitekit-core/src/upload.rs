@@ -338,33 +338,73 @@ impl Serialize for FileValue {
     }
 }
 
-/// Whether every `{id}` in `values[field.name]` of an upload field is one of its `existing`
-/// (D69 item 7); `true` for other fields and for a field without a value.
-pub(crate) fn values_within_existing(
+/// Why `values[field.name]` of an upload field may not be sent (D69 items 6, 7 and 9), if it
+/// may not: `null` or one item for a single file, `null` or a list (never one bare item) of
+/// at most `maxFiles` and 1000 items for a `multiple` file or a gallery; each item exactly
+/// `{id}` naming one of the field's `existing` media, or `{token}` of the token shape (a server
+/// MAY keep the uploads on the `303` of a failed submit, item 9); no item twice. `None` for
+/// other fields and for a field without a value.
+pub(crate) fn value_problem(
     field: &Field,
     values: &serde_json::Map<String, serde_json::Value>,
-) -> bool {
+) -> Option<&'static str> {
     if !matches!(field.field_type, FieldType::File | FieldType::MediaGallery) {
-        return true;
+        return None;
     }
-    let Some(value) = values.get(&field.name) else {
-        return true;
+    let value = values.get(&field.name)?;
+    let list = field.multiple == Some(true) || field.field_type == FieldType::MediaGallery;
+    let items: Vec<&serde_json::Value> = match value {
+        serde_json::Value::Null => return None,
+        serde_json::Value::Array(items) if list => items.iter().collect(),
+        serde_json::Value::Array(_) => return Some("is a list, but the field takes one file"),
+        _ if list => return Some("is one item, but the field takes a list"),
+        item => vec![item],
     };
+    let cap = field
+        .max_files
+        .and_then(|max| usize::try_from(max).ok())
+        .unwrap_or(1000)
+        .min(1000);
+    if items.len() > cap {
+        return Some("has more items than the field takes");
+    }
     let existing: BTreeSet<String> = field
         .existing
         .iter()
         .flatten()
         .map(|media| key_text(&media.id))
         .collect();
-    let items: Vec<&serde_json::Value> = match value {
-        serde_json::Value::Array(items) => items.iter().collect(),
-        item => vec![item],
-    };
-    items.into_iter().all(|item| match item.get("id") {
-        Some(id) => serde_json::from_value::<Key>(id.clone())
-            .is_ok_and(|id| existing.contains(&key_text(&id))),
-        None => true,
-    })
+    let mut seen = BTreeSet::new();
+    for item in items {
+        let Some((name, inner)) = item
+            .as_object()
+            .filter(|object| object.len() == 1)
+            .and_then(|object| object.iter().next())
+        else {
+            return Some("holds an item that is not exactly `{id}` or `{token}`");
+        };
+        let identity = match name.as_str() {
+            "id" => {
+                let Ok(id) = serde_json::from_value::<Key>(inner.clone()) else {
+                    return Some("names an id outside `existing`");
+                };
+                let id = key_text(&id);
+                if !existing.contains(&id) {
+                    return Some("names an id outside `existing`");
+                }
+                format!("id:{id}")
+            }
+            "token" => match inner.as_str() {
+                Some(token) if is_upload_token(token) => format!("token:{token}"),
+                _ => return Some("holds a malformed upload token"),
+            },
+            _ => return Some("holds an item that is not exactly `{id}` or `{token}`"),
+        };
+        if !seen.insert(identity) {
+            return Some("lists an item twice");
+        }
+    }
+    None
 }
 
 impl<'de> Deserialize<'de> for FileValue {

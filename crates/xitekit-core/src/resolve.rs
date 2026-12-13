@@ -336,12 +336,22 @@ impl<'de> Deserialize<'de> for ResolveResponse {
 }
 
 impl ResolveResponse {
-    /// Why this answer may not be sent, if it may not: a patch of a listed `phone` field that
-    /// carries a non-geographic number although the field does not accept one (D114). Only
+    /// Why this answer may not be sent, if it may not: a patch of a listed upload field other
+    /// than kept media or upload tokens (D69 item 7), or of a listed `phone` field (or a group or
+    /// repeater child) that carries a non-geographic number although the field does not accept
+    /// one (D114). Only
     /// listed fields are checked, as the spec does: build answers with
     /// [`ResolveResponse::for_form`], which checks every patch.
     #[must_use]
     pub fn problem(&self) -> Option<String> {
+        if let Some((field, problem)) = self.fields.iter().find_map(|field| {
+            crate::upload::value_problem(field, &self.values).map(|problem| (field, problem))
+        }) {
+            return Some(format!(
+                "resolve patch of upload field `{}` {problem} (D69)",
+                field.name
+            ));
+        }
         self.fields
             .iter()
             .find(|field| {
@@ -410,6 +420,13 @@ impl ResolveResponse {
                     // as `null`.
                     let value = field.sendable_phone_value(value);
                     let value = crate::nested::visible_value(field, &value)?;
+                    // D69 item 7: an upload patch other than kept media or upload tokens is
+                    // left out.
+                    let single = serde_json::Map::from_iter([(name.clone(), value)]);
+                    if crate::upload::value_problem(field, &single).is_some() {
+                        return None;
+                    }
+                    let value = single.into_iter().next()?.1;
                     Some((name, value))
                 })
                 .collect(),
