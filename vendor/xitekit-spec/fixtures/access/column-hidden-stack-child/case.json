@@ -27,7 +27,7 @@
       ]
     }
   ],
-  "since": "1.4.0",
+  "since": "1.5.0",
   "subject": "table",
   "title": "A gated child of a stack is absent everywhere"
 }

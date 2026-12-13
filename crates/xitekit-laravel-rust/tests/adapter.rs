@@ -972,6 +972,18 @@ struct Target {
     status: u16,
 }
 
+/// Inertia's own `409` for a redirect it cannot follow in place, to the `to` input: in
+/// `X-Inertia-Location` (`inertia::location`) for status 1, in `X-Inertia-Redirect` (a
+/// redirect with a fragment) otherwise.
+async fn submit_and_conflict(Valid(input): Valid<Target>) -> laravel::http::Response {
+    use laravel::http::IntoResponse;
+    let header = match input.status {
+        1 => "x-inertia-location",
+        _ => "x-inertia-redirect",
+    };
+    (laravel::http::StatusCode::CONFLICT, [(header, input.to)]).into_response()
+}
+
 /// Two messages for one key, as a validator may report them.
 async fn submit_two_messages(Valid(_input): Valid<Target>) -> laravel::Result<Json<Value>> {
     Err(xitekit_laravel_rust::invalid(
@@ -991,9 +1003,49 @@ fn preset_routes(route: &mut Router) {
         .group(|route| {
             route.post(auth::LOGIN, submit_and_redirect);
             route.post("/_xk/auth/two", submit_two_messages);
+            route.post("/_xk/auth/conflict", submit_and_conflict);
             // A form page that posts to its own path.
             route.post("/login", submit_and_redirect);
         });
+}
+
+/// D22: the target of Inertia's `409` redirects (`X-Inertia-Location`, `X-Inertia-Redirect`)
+/// is checked like a `Location`: off-site and self targets become a `500`.
+#[laravel::test]
+async fn inertia_conflict_redirects_are_checked_like_a_location() {
+    let app = inertia_app(preset_routes);
+    for header in [1, 2] {
+        let name = if header == 1 {
+            "x-inertia-location"
+        } else {
+            "x-inertia-redirect"
+        };
+        for to in ["/dashboard#tab", "http://localhost/dashboard"] {
+            let served = app
+                .post("/_xk/auth/conflict")
+                .header("X-Inertia", "true")
+                .json(json!({"values": {"to": to, "status": header}}))
+                .await;
+            served.assert_status(409);
+            assert_eq!(served.header(name), Some(to));
+        }
+        for to in [
+            "https://evil.example/x",
+            "//evil.example/x#a",
+            "/\\evil.example",
+            "http://localhost.evil.example/x",
+            "/_xk/auth/conflict#x",
+        ] {
+            let refused = app
+                .post("/_xk/auth/conflict")
+                .header("X-Inertia", "true")
+                .json(json!({"values": {"to": to, "status": header}}))
+                .await;
+            refused.assert_status(500);
+            assert!(refused.header(name).is_none(), "{to}");
+            assert!(!refused.text().contains("evil"), "{to}");
+        }
+    }
 }
 
 /// D22: an Inertia submit of a preset endpoint is answered 303 (never 302), a JSON client gets
