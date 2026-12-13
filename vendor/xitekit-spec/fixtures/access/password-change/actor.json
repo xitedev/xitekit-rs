@@ -1,0 +1,14 @@
+{
+  "member": {
+    "abilities": [],
+    "attributes": {},
+    "email": "member@example.com",
+    "id": 3,
+    "locale": "en",
+    "name": "Member User",
+    "password": "Synthetic-Pass-4821",
+    "roles": [
+      "member"
+    ]
+  }
+}

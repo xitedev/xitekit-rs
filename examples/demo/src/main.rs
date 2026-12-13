@@ -117,6 +117,9 @@ pub struct DemoOptions {
     /// A control of D235: a repeated sign-up for a pending number says a code was sent.
     #[cfg(test)]
     pub repeat_sign_up_tells: bool,
+    /// A control of D236: a password change keeps the browser history.
+    #[cfg(test)]
+    pub password_keeps_history: bool,
 }
 
 impl Default for DemoOptions {
@@ -156,6 +159,8 @@ impl Default for DemoOptions {
             sign_up_code_tells: false,
             #[cfg(test)]
             repeat_sign_up_tells: false,
+            #[cfg(test)]
+            password_keeps_history: false,
         }
     }
 }
@@ -199,6 +204,8 @@ impl DemoOptions {
             sign_up_code_tells: false,
             #[cfg(test)]
             repeat_sign_up_tells: false,
+            #[cfg(test)]
+            password_keeps_history: false,
         }
     }
 

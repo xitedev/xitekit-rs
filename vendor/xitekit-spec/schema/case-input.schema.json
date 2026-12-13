@@ -1769,6 +1769,10 @@
           },
           "additionalProperties": false
         },
+        "password": {
+          "description": "D236: the `profile.password` page and its endpoint. A password change is an actor change (docs/security.md §1): an Inertia submit of exactly `current_password`, `password` and `password_confirmation` by a signed-in actor; with the current password and a new one confirmed it answers `303` to `url`, keeps the actor signed in, and the first page visit after it pins `bodyValues {\"/clearHistory\": true, \"/encryptHistory\": true}`; any other submit answers `303` to `url` and changes nothing. Later logins check the new password. Modelled in email cases without `rememberDevice` and recorded mail.",
+          "$ref": "#/$defs/authPage"
+        },
         "challenge": {
           "description": "The `auth.twofactor` page and its endpoint.",
           "$ref": "#/$defs/authPage"

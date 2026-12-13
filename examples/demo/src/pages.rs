@@ -1523,11 +1523,19 @@ pub struct UpdatePassword {
 
 pub async fn update_password(
     auth: Auth<User>,
-    Valid(form): Valid<UpdatePassword>,
+    form: ValidRequest<UpdatePassword>,
 ) -> laravel::Result<Redirect> {
     auth.update_password(&form.password).await?;
     if let Some(user) = auth.user().await? {
         password_changed(&user).await?;
+    }
+    // D236: a password change is an actor change.
+    #[cfg(test)]
+    let keeps = crate::DemoOptions::current().await?.password_keeps_history;
+    #[cfg(not(test))]
+    let keeps = false;
+    if !keeps {
+        xitekit_laravel_rust::password_changed(form.request())?;
     }
     Ok(Redirect::to("/profile/password")
         .with(TOAST, toast(ToastType::Success, "Password updated.")))

@@ -273,6 +273,7 @@
 - Repin xitekit-spec at d23d015 (D233): a code page visited before any request redirects.
 - Repin xitekit-spec at 6dfa144 (D234): a wrong code after a phone sign-up answers alike for a taken and a new number; `PhoneAuth::verify` already keeps a shadow pending sign-up for a taken number. A test-only control that names the taken number fails `access/phone-enumeration` (XIT-485).
 - Repin xitekit-spec at fdaece6 (D235): a repeated sign-up to one new number answers like the first while its sign-up is pending, held back by the resend interval. A test-only control that refuses the repeat fails `access/phone-enumeration` (XIT-487).
+- **D236:** `password_changed(&Request)`: after a password change, end the login session's tokens and handles (`revoke_locked_states`) and clear the browser history, so the next page starts a fresh one (a password change is an actor change). The testing crate reads `auth.password`. Repin xitekit-spec at 07fb5db: the new required case `access/password-change` (XIT-489).
   `PhoneAuth::code_page` and `reset_page` already answered `303` without a pending request of
   their purpose; the demo control `CodePageUnrequested` (`DemoOptions::code_page_unrequested`)
   proves the grown `access/phone-enumeration` case catches a code page served unrequested

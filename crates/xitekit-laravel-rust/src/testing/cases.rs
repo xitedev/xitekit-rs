@@ -332,6 +332,8 @@ pub struct AuthFlow {
     pub reset: Option<ResetFlow>,
     /// The two-factor settings page and endpoint.
     pub settings: Option<FlowPage>,
+    /// The `profile.password` page and endpoint (D236): a password change is an actor change.
+    pub password: Option<FlowPage>,
     /// Paths the enrollment guard lets through (sign-out, the locale switch).
     #[serde(default)]
     pub exempt: Vec<String>,
@@ -7116,7 +7118,8 @@ mod tests {
         assert_eq!(resource.since(), Some("1.0.0"));
         // Every required case is the 1.0 baseline (D116 item 3), grown since by steps, but
         // `two-factor-shared-lock` (D191), `signed-media-cells` (D210),
-        // `signed-media-blocks` (D211) and `detail-sections` (D212), added in the 1.3 line;
+        // `signed-media-blocks` (D211), `detail-sections` (D212) and `password-change` (D236),
+        // added in the 1.3 line;
         // the optional
         // `login-throttle` (D178) carries no `since`.
         let mut carried = 0;
@@ -7131,6 +7134,7 @@ mod tests {
                 "signed-media-cells",
                 "signed-media-blocks",
                 "detail-sections",
+                "password-change",
             ]
             .contains(&entry.file_name().to_str().unwrap_or_default())
             {

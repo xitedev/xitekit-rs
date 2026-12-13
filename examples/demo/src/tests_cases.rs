@@ -323,6 +323,19 @@ fn case(name: &str) -> std::path::PathBuf {
     support::spec_dir().join("fixtures/access").join(name)
 }
 
+/// D236: a password change keeps the actor signed in and clears the browser history.
+#[laravel::test]
+async fn password_change_d236() {
+    run_auth_case(&Demo, case("password-change")).await;
+}
+
+/// D236: a password change that keeps the browser history fails the case.
+#[laravel::test]
+#[should_panic(expected = "after-change: /clearHistory is None, expected true")]
+async fn a_password_change_keeping_history_fails_d236() {
+    run_auth_case(&PasswordKeepsHistory, case("password-change")).await;
+}
+
 #[laravel::test]
 async fn login_throttle_d178() {
     run_auth_case(&Demo, case("login-throttle")).await;
@@ -982,6 +995,47 @@ struct RepeatSignUpTells;
 impl CaseBackend for RepeatSignUpTells {
     fn application(&self, case: &AuthCase) -> Application {
         demo_app_tuned(case, None, |options| options.repeat_sign_up_tells = true)
+    }
+
+    async fn provision(&self, actor: &CaseActor) -> laravel::Result<()> {
+        Demo.provision(actor).await
+    }
+
+    async fn sign_in(&self, app: &Application, actor: &CaseActor) -> Vec<TestResponse> {
+        Demo.sign_in(app, actor).await
+    }
+
+    async fn change_account(
+        &self,
+        actor: &CaseActor,
+        change: &AccountChange,
+    ) -> laravel::Result<()> {
+        Demo.change_account(actor, change).await
+    }
+
+    async fn table_rows(&self, app: &Application, table: &str, columns: &[String]) -> Vec<Value> {
+        Demo.table_rows(app, table, columns).await
+    }
+
+    async fn sent_codes(&self, app: &Application) -> Vec<(String, Purpose)> {
+        Demo.sent_codes(app).await
+    }
+
+    fn origin(&self) -> Option<&str> {
+        Demo.origin()
+    }
+
+    fn validate(&self, schema: &str, body: &Value) -> Result<(), String> {
+        Demo.validate(schema, body)
+    }
+}
+
+/// [`Demo`] whose password change keeps the browser history (D236 control).
+struct PasswordKeepsHistory;
+
+impl CaseBackend for PasswordKeepsHistory {
+    fn application(&self, case: &AuthCase) -> Application {
+        demo_app_tuned(case, None, |options| options.password_keeps_history = true)
     }
 
     async fn provision(&self, actor: &CaseActor) -> laravel::Result<()> {

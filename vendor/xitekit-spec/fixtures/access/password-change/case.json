@@ -1,0 +1,31 @@
+{
+  "$v": 1,
+  "actors": [
+    "member"
+  ],
+  "clock": "2026-12-13T12:00:00Z",
+  "contract": [
+    "8.6"
+  ],
+  "description": "A password change is an actor change (docs/security.md §1, D135, D236). The member signs in and opens the profile.password page. A change with a wrong current password answers 303 back to the page, whose next visit shows the error under current_password, and changes nothing. A change with the current password and a confirmed new one answers 303 back, keeps the member signed in, and the next visit of the page pins clearHistory and encryptHistory, so the browser drops the history of the old credentials. Home still opens. In a new browser session the old password and the password of the refused change are refused and the new one signs in. No answer echoes a password.",
+  "id": "access/password-change",
+  "kind": "scenario",
+  "leaks": [
+    {
+      "actors": [
+        "member"
+      ],
+      "reason": "D20: password values are never echoed back",
+      "values": [
+        "Synthetic-Pass-4821",
+        "Synthetic-Fresh-7350",
+        "Wrong-Pass-0000",
+        "Synthetic-Other-6614"
+      ]
+    }
+  ],
+  "session": "guest",
+  "since": "1.3.0",
+  "subject": "auth",
+  "title": "A password change keeps the actor signed in, clears the browser history on the next page, and only the new password signs in"
+}
