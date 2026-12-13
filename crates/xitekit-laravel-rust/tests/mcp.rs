@@ -128,6 +128,14 @@ impl McpApp for TestMcp {
         &self.registry
     }
 
+    fn mcp_url(&self) -> String {
+        "https://app.example.test/mcp".to_owned()
+    }
+
+    fn impersonated(&self, _request: &Request) -> bool {
+        false
+    }
+
     fn info(&self) -> McpInfo {
         McpInfo::new("test-admin", "1.0.0").instructions("Start with whoami.")
     }
@@ -608,26 +616,60 @@ async fn personal_tokens_rotate_on_a_raise_and_never_live_longer() {
             assert_eq!(tokens::list(&owner).await?.len(), 2);
 
             let id = issued.token.id;
-            let (raised, secret) =
-                tokens::change_level(&owner, id, McpLevel::Full, McpMaxLevel::Full, &limits)
-                    .await?
-                    .unwrap();
+            let (raised, secret) = tokens::change_level(
+                &owner,
+                id,
+                McpLevel::Read,
+                McpLevel::Full,
+                McpMaxLevel::Full,
+                &limits,
+            )
+            .await?
+            .unwrap();
             let secret = secret.expect("a raise rotates the secret");
             assert_eq!(raised.level(), Some(McpLevel::Full));
             let lifetime = raised.expires_at.as_second() - raised.created_at.as_second();
             assert_eq!(lifetime, 30 * 24 * 3600);
-            let (lowered, none) =
-                tokens::change_level(&owner, id, McpLevel::Read, McpMaxLevel::Full, &limits)
-                    .await?
-                    .unwrap();
+            let (lowered, none) = tokens::change_level(
+                &owner,
+                id,
+                McpLevel::Full,
+                McpLevel::Read,
+                McpMaxLevel::Full,
+                &limits,
+            )
+            .await?
+            .unwrap();
             assert!(none.is_none());
             assert_eq!(lowered.expires_at, raised.expires_at);
+            // A change decided on a level the token no longer holds writes nothing: a stale
+            // "same level" call never becomes an unauthenticated raise.
+            assert_eq!(
+                tokens::change_level(
+                    &owner,
+                    id,
+                    McpLevel::Full,
+                    McpLevel::Full,
+                    McpMaxLevel::Full,
+                    &limits
+                )
+                .await?
+                .unwrap_err(),
+                Refused::Changed
+            );
+            assert!(
+                tokens::list(&owner)
+                    .await?
+                    .iter()
+                    .any(|token| token.id == id && token.level() == Some(McpLevel::Read))
+            );
 
             // Another owner reaches nothing.
             assert_eq!(
                 tokens::change_level(
                     &self::owner(2),
                     id,
+                    McpLevel::Read,
                     McpLevel::Full,
                     McpMaxLevel::Full,
                     &limits
@@ -773,6 +815,7 @@ async fn a_same_level_change_answers_the_token() {
                 &owner,
                 issued.token.id,
                 McpLevel::Write,
+                McpLevel::Write,
                 McpMaxLevel::Full,
                 &limits,
             )
@@ -871,9 +914,16 @@ async fn token_changes_stay_within_the_cap_and_never_destroy_a_token() {
             .unwrap();
             let id = issued.token.id;
             assert_eq!(
-                tokens::change_level(&owner, id, McpLevel::Full, McpMaxLevel::Write, &limits)
-                    .await?
-                    .unwrap_err(),
+                tokens::change_level(
+                    &owner,
+                    id,
+                    McpLevel::Read,
+                    McpLevel::Full,
+                    McpMaxLevel::Write,
+                    &limits
+                )
+                .await?
+                .unwrap_err(),
                 Refused::AboveCap
             );
             // Created 40 days ago: full lives at most 30 days, so a raise is refused and the
@@ -883,9 +933,16 @@ async fn token_changes_stay_within_the_cap_and_never_destroy_a_token() {
                 .update()
                 .await?;
             assert_eq!(
-                tokens::change_level(&owner, id, McpLevel::Full, McpMaxLevel::Full, &limits)
-                    .await?
-                    .unwrap_err(),
+                tokens::change_level(
+                    &owner,
+                    id,
+                    McpLevel::Read,
+                    McpLevel::Full,
+                    McpMaxLevel::Full,
+                    &limits
+                )
+                .await?
+                .unwrap_err(),
                 Refused::BadDays
             );
             assert_eq!(tokens::list(&owner).await?.len(), 1);

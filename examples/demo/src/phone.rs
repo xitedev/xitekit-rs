@@ -144,6 +144,7 @@ impl PhoneAccounts<User> for DemoPhoneAccounts {
         // A new remember token ends every remembered browser; laravel-rust's session guard ends
         // sessions opened under the old password hash.
         users.update_remember_token(user, &new_token()?).await?;
+        crate::mcp::revoke_all(user).await?;
         let flows = laravel::container::resolve::<crate::two_factor::Flows>().await?;
         flows
             .revoke_devices(

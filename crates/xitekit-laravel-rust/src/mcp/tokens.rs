@@ -123,6 +123,9 @@ pub enum Refused {
     AboveCap,
     /// No such live token of this owner.
     NotFound,
+    /// The token's level is no longer the one the change was decided on (a concurrent change):
+    /// nothing was written.
+    Changed,
 }
 
 fn now() -> Timestamp {
@@ -164,6 +167,34 @@ pub async fn list(owner: &Owner) -> laravel::Result<Vec<StoredToken>> {
     .await
 }
 
+/// The checks of [`create`] that need no database: the name, the level under `cap` and the
+/// lifetime; the lifetime in days when they pass. Run them before re-authenticating, so a
+/// request that would be refused never spends a code.
+///
+/// # Errors
+///
+/// [`Refused::BadName`], [`Refused::AboveCap`] or [`Refused::BadDays`].
+pub fn check_create(
+    name: &str,
+    level: McpLevel,
+    days_wanted: Option<u32>,
+    cap: McpMaxLevel,
+    limits: &McpLimits,
+) -> Result<u32, Refused> {
+    if !is_name(name.trim()) {
+        return Err(Refused::BadName);
+    }
+    if !within(cap, level) {
+        return Err(Refused::AboveCap);
+    }
+    let lifetime =
+        days_wanted.unwrap_or_else(|| default_days().of(level).min(limits.max_days.of(level)));
+    if lifetime == 0 || lifetime > limits.max_days.of(level) {
+        return Err(Refused::BadDays);
+    }
+    Ok(lifetime)
+}
+
 /// Creates a personal token named `name` at `level` for `days` (default [`default_days`]),
 /// within `limits`. The caller re-authenticated the owner first (D242).
 ///
@@ -179,17 +210,10 @@ pub async fn create(
     limits: &McpLimits,
 ) -> laravel::Result<Result<Issued, Refused>> {
     let name = name.trim();
-    if !is_name(name) {
-        return Ok(Err(Refused::BadName));
-    }
-    if !within(cap, level) {
-        return Ok(Err(Refused::AboveCap));
-    }
-    let lifetime =
-        days_wanted.unwrap_or_else(|| default_days().of(level).min(limits.max_days.of(level)));
-    if lifetime == 0 || lifetime > limits.max_days.of(level) {
-        return Ok(Err(Refused::BadDays));
-    }
+    let lifetime = match check_create(name, level, days_wanted, cap, limits) {
+        Ok(lifetime) => lifetime,
+        Err(refused) => return Ok(Err(refused)),
+    };
     let secret = new_secret(TokenKind::Personal)?;
     // Count, then insert: two creates racing in one instant may both pass. Creating needs a
     // re-authenticated session, so the cap is a tidiness limit, not a security bound.
@@ -226,10 +250,51 @@ pub async fn create(
     .await
 }
 
+/// The read-only checks of [`change_level`]: the owner's live token `id` exists, `level` is
+/// within `cap`, and a raise leaves it some life; its current level when they pass. Decide on
+/// that level (re-authenticate when `level` is above it), then pass it to [`change_level`].
+///
+/// # Errors
+///
+/// A database error.
+pub async fn check_level(
+    owner: &Owner,
+    id: i64,
+    level: McpLevel,
+    cap: McpMaxLevel,
+    limits: &McpLimits,
+) -> laravel::Result<Result<McpLevel, Refused>> {
+    let Some(current) = find(owner, id).await? else {
+        return Ok(Err(Refused::NotFound));
+    };
+    let Some(was) = current.level() else {
+        return Ok(Err(Refused::NotFound));
+    };
+    if !within(cap, level) {
+        return Ok(Err(Refused::AboveCap));
+    }
+    if level > was && raised_expiry(&current, level, limits).is_none() {
+        return Ok(Err(Refused::BadDays));
+    }
+    Ok(Ok(was))
+}
+
+/// The expiry of `current` raised to `level`: its own, clamped to the level's longest life
+/// from creation; `None` when that is already past.
+fn raised_expiry(current: &StoredToken, level: McpLevel, limits: &McpLimits) -> Option<Timestamp> {
+    let ceiling = plus_days(current.created_at, limits.max_days.of(level))?;
+    let expires_at = current.expires_at.min(ceiling);
+    (expires_at > now()).then_some(expires_at)
+}
+
 /// Changes the level of the owner's live personal token `id`. A raise rotates the secret (the
 /// old one dies) and clamps the expiry to the new level's longest life counted from creation;
-/// a raise never extends a lifetime (D243 item 3). The caller re-authenticated the owner for
-/// a raise.
+/// a raise never extends a lifetime (D243 item 3).
+///
+/// The token changes only from `expected`, the level the caller decided on (re-authenticating
+/// for a raise): when the token holds another level now, or moved since it was read, nothing
+/// is written ([`Refused::Changed`]), so a concurrent lowering never turns an unauthenticated
+/// "same level" call into a raise.
 ///
 /// # Errors
 ///
@@ -237,6 +302,7 @@ pub async fn create(
 pub async fn change_level(
     owner: &Owner,
     id: i64,
+    expected: McpLevel,
     level: McpLevel,
     cap: McpMaxLevel,
     limits: &McpLimits,
@@ -250,12 +316,18 @@ pub async fn change_level(
     let Some(was) = current.level() else {
         return Ok(Err(Refused::NotFound));
     };
+    if was != expected {
+        return Ok(Err(Refused::Changed));
+    }
     let level_text = level.as_str();
     let user_id = &owner.user_id;
     let user_type = &owner.user_type;
     // The old level in every condition: of two concurrent changes one applies, and a stale
     // lowering can never raise a token that was lowered further meanwhile.
     let old_level = &current.level;
+    // With the old expiry and prefix too: a token that left and came back to `expected` (an
+    // A-B-A of two other changes) moved meanwhile, and a raise must never extend its life.
+    let (old_expiry, old_prefix) = (current.expires_at, &current.prefix);
     let now = now();
     if level == was {
         return Ok(Ok((current, None)));
@@ -264,38 +336,36 @@ pub async fn change_level(
         let changed = db::query!(
             "UPDATE xk_mcp_tokens SET level = {level_text} WHERE id = {id} AND kind = 'personal' \
              AND user_type = {user_type} AND user_id = {user_id} AND level = {old_level} \
+             AND expires_at = {old_expiry} AND prefix = {old_prefix} \
              AND revoked_at IS NULL AND expires_at > {now}"
         )
         .update()
         .await?;
         if changed == 0 {
-            return Ok(Err(Refused::NotFound));
+            return Ok(Err(Refused::Changed));
         }
         return Ok(find(owner, id)
             .await?
             .map(|token| (token, None))
             .ok_or(Refused::NotFound));
     }
-    let Some(ceiling) = plus_days(current.created_at, limits.max_days.of(level)) else {
-        return Ok(Err(Refused::BadDays));
-    };
-    let expires_at = current.expires_at.min(ceiling);
-    if expires_at <= now {
+    let Some(expires_at) = raised_expiry(&current, level, limits) else {
         // Older than the new level allows: refused before any write, the token keeps working.
         return Ok(Err(Refused::BadDays));
-    }
+    };
     let secret = new_secret(TokenKind::Personal)?;
     let (hash, prefix) = (secret.hash(), secret.shown_prefix().to_owned());
     let changed = db::query!(
         "UPDATE xk_mcp_tokens SET level = {level_text}, token_hash = {hash}, prefix = {prefix}, \
          expires_at = {expires_at} WHERE id = {id} AND kind = 'personal' \
          AND user_type = {user_type} AND user_id = {user_id} AND level = {old_level} \
+         AND expires_at = {old_expiry} AND prefix = {old_prefix} \
          AND revoked_at IS NULL AND expires_at > {now}"
     )
     .update()
     .await?;
     if changed == 0 {
-        return Ok(Err(Refused::NotFound));
+        return Ok(Err(Refused::Changed));
     }
     Ok(find(owner, id)
         .await?

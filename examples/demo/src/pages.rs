@@ -443,6 +443,7 @@ pub async fn reset(form: ValidRequest<Reset>) -> laravel::Result<Redirect> {
             Some(user) => {
                 let hash = laravel::hash::make(form.password.as_str()).await?;
                 laravel::auth::UserProvider::update_password(&*users, &user, &hash).await?;
+                crate::mcp::revoke_all(&user).await?;
                 let flows = laravel::container::resolve::<crate::two_factor::Flows>().await?;
                 flows
                     .revoke_devices(&user, DeviceRevocation::PasswordReplaced)
@@ -1544,6 +1545,8 @@ pub async fn update_password(
 /// D76 item 5: a password change also revokes remembered devices, and lifts a lockout
 /// someone with the old password may have caused. The conformance cases call it too (D172).
 pub async fn password_changed(user: &User) -> laravel::Result<()> {
+    // D243 item 8: a password change ends every MCP token of the actor.
+    crate::mcp::revoke_all(user).await?;
     let flows = laravel::container::resolve::<crate::two_factor::Flows>().await?;
     flows
         .revoke_devices(user, DeviceRevocation::PasswordChanged)
