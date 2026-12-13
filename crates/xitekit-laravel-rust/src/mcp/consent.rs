@@ -35,7 +35,7 @@ use super::profile::{
     error_body, forbidden, level_of, owner, read_body, reauth_kind, unprocessable,
 };
 use super::tokens::Owner;
-use super::{McpApp, McpServer};
+use super::{McpApp, McpServer, OAuthAudit};
 use crate::two_factor::{TwoFactor, TwoFactorStore};
 
 /// How long a stored authorization request waits for the decision.
@@ -165,6 +165,22 @@ fn client_host(client: &Client, redirect: &Redirect) -> String {
     redirect.host_display()
 }
 
+impl<A: McpApp> McpServer<A> {
+    /// Whether [`McpApp::redirect_hosts`] lets `redirect` through: loopback always, an `https`
+    /// host only when on the list (exact, case-insensitive) or when there is no list.
+    fn redirect_host_allowed(&self, redirect: &Redirect) -> bool {
+        if redirect.is_loopback() {
+            return true;
+        }
+        self.app().redirect_hosts().is_none_or(|hosts| {
+            let host = redirect.host_display();
+            hosts
+                .iter()
+                .any(|allowed| allowed.eq_ignore_ascii_case(&host))
+        })
+    }
+}
+
 /// The client as the consent page and the profile show it: its name, the host of its metadata
 /// document (else of `redirect`), and `verified` when both that host and the `https` redirect
 /// host are on [`McpApp::trusted_client_hosts`] (D243 item 4), recomputed on every load.
@@ -250,7 +266,10 @@ impl<A: McpApp> McpServer<A> {
             .redirect_uris()
             .iter()
             .any(|uri| uri::redirect_matches(uri, matched.redirect.as_str()));
-        if client.disabled_at.is_some() || !registered {
+        if client.disabled_at.is_some()
+            || !registered
+            || !self.redirect_host_allowed(&matched.redirect)
+        {
             return Err(bad_request());
         }
         let issuer = self.issuer();
@@ -418,7 +437,12 @@ impl<A: McpApp> McpServer<A> {
                 if !spend(&stored).await? {
                     return Ok(expired());
                 }
-                tracing::info!(target: "xitekit::mcp", client = %client.client_id, "MCP authorization denied");
+                self.audit_oauth(&OAuthAudit::new(
+                    "mcp.oauth.denied",
+                    &owner,
+                    &client.client_id,
+                ))
+                .await;
                 deny(OAuthError::new(
                     OAuthErrorCode::AccessDenied,
                     "the user denied the request",
@@ -461,7 +485,7 @@ impl<A: McpApp> McpServer<A> {
                     .redirect_uris()
                     .iter()
                     .any(|uri| uri::redirect_matches(uri, &stored.redirect_uri));
-                if !registered || !spend(&stored).await? {
+                if !registered || !self.redirect_host_allowed(&redirect) || !spend(&stored).await? {
                     return Ok(expired());
                 }
                 let ip = request.ip().to_string();
@@ -477,7 +501,12 @@ impl<A: McpApp> McpServer<A> {
                 approval.ceiling = self.app().grant_days();
                 match grants::approve(approval).await? {
                     Ok(issued) => {
-                        tracing::info!(target: "xitekit::mcp", client = %client.client_id, grant = issued.grant_id, level = level.as_str(), "MCP authorization approved");
+                        self.audit_oauth(
+                            &OAuthAudit::new("mcp.oauth.authorized", &owner, &client.client_id)
+                                .grant(issued.grant_id)
+                                .level(level),
+                        )
+                        .await;
                         authorize::code_redirect(&redirect, &issued.code, state, issuer)
                     }
                     Err(grants::Refused::TooMany) => deny(OAuthError::new(

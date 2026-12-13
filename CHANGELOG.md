@@ -7,6 +7,15 @@
   resolve answer already clears a stray non-geographic phone value inside a group or repeater
   child (`ResolveResponse::for_form`) and refuses one sent raw; a test now pins both.
 
+- Security (XIT-522, part c): console commands `mcp:client:create NAME --redirect-uri URI…
+  [--confidential]` (secret printed once), `mcp:client:disable CLIENT_ID` and `mcp:prune`,
+  added with `mcp::console::register(commands)`; schedule `mcp:prune` hourly. New hook
+  `McpApp::oauth_audit(&OAuthAudit)` (default: a `tracing` event) for `mcp.oauth.authorized`,
+  `.denied`, `.connected`, `.connection_ended`, `.connection_level` and `.connection_revoked`,
+  never carrying a token, code, `state` or redirect URI. New hook `McpApp::redirect_hosts`
+  (default `None`): when it lists hosts, an `https` redirect elsewhere is refused (loopback
+  stays allowed). The demo registers the commands and schedules pruning.
+
 - Security (XIT-522, part b-2b): connected agents in `profile.mcp` (D242): one connection per
   live grant (client name, host and `verified` recomputed per load, no token, code or redirect
   URI), `connections/{id}/level` (a raise re-authenticates, clamps the grant to the new level's

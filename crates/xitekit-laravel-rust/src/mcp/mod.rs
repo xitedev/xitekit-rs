@@ -40,6 +40,7 @@ use xitekit_mcp::Registry;
 
 pub mod clients;
 mod consent;
+pub mod console;
 pub mod grants;
 pub mod guards;
 mod oauth;
@@ -181,6 +182,49 @@ pub struct AuditEntry {
     /// Rate-limited calls of this principal in the minute that this entry stands for (one
     /// entry per principal and minute, so a flood cannot fill the log).
     pub throttled: bool,
+}
+
+/// One OAuth security event (brief §5.4 step 4, §5.5): `mcp.oauth.authorized`, `.denied`,
+/// `.connected` (first code exchange), `.connection_ended` (`code_replay`, `refresh_reuse`),
+/// `.connection_level`, `.connection_revoked`. Never a token, code, `state` or redirect URI.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct OAuthAudit {
+    /// What happened.
+    pub action: &'static str,
+    /// The actor.
+    pub owner: tokens::Owner,
+    /// The OAuth client id.
+    pub client_id: String,
+    /// The grant, once there is one.
+    pub grant_id: Option<i64>,
+    /// The level approved or set.
+    pub level: Option<McpLevel>,
+    /// Why a connection ended.
+    pub reason: Option<&'static str>,
+}
+
+impl OAuthAudit {
+    pub(crate) fn new(action: &'static str, owner: &tokens::Owner, client_id: &str) -> Self {
+        Self {
+            action,
+            owner: owner.clone(),
+            client_id: client_id.to_owned(),
+            grant_id: None,
+            level: None,
+            reason: None,
+        }
+    }
+
+    pub(crate) fn grant(mut self, id: i64) -> Self {
+        self.grant_id = Some(id);
+        self
+    }
+
+    pub(crate) fn level(mut self, level: McpLevel) -> Self {
+        self.level = Some(level);
+        self
+    }
 }
 
 /// The hooks an application gives its MCP server.
@@ -329,6 +373,29 @@ pub trait McpApp: Send + Sync + 'static {
         let _ = user;
         tracing::info!(target: "xitekit::mcp", event = ?event, "MCP token event");
         async { Ok(()) }
+    }
+
+    /// Records an OAuth security event (default: a `tracing` event). An error is logged; the
+    /// action stands.
+    fn oauth_audit(&self, entry: &OAuthAudit) -> impl Future<Output = laravel::Result<()>> + Send {
+        tracing::info!(
+            target: "xitekit::mcp",
+            action = entry.action,
+            owner = %format!("{}:{}", entry.owner.user_type, entry.owner.user_id),
+            client = %entry.client_id,
+            grant = ?entry.grant_id,
+            level = ?entry.level,
+            reason = ?entry.reason,
+            "MCP OAuth event"
+        );
+        async { Ok(()) }
+    }
+
+    /// The `https` redirect hosts agents may use, when the application restricts them
+    /// (`MCP_OAUTH_REDIRECT_HOSTS`, brief §5.3); default `None`: any public host. Loopback
+    /// redirects stay allowed. A client whose redirect is not on the list gets the error page.
+    fn redirect_hosts(&self) -> Option<Vec<String>> {
+        None
     }
 
     /// The call budget (default [`Budget::default`]).

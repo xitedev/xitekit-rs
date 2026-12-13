@@ -26,7 +26,7 @@ use xitekit_mcp::secret::{self, TokenKind};
 use super::clients::{self, Client};
 use super::grants::{self, ACCESS_SECONDS, Grant, LEEWAY_SECONDS};
 use super::tokens::{self, Pair};
-use super::{McpApp, McpEvent, McpServer};
+use super::{McpApp, McpEvent, McpServer, OAuthAudit};
 
 /// Refused token and revocation requests from one address (an IPv6 /64) per minute before
 /// any request from it answers `429`. Requests that succeed are never counted: hosted agents
@@ -68,6 +68,7 @@ struct RefreshRow {
 /// Something to tell an actor once the transaction committed.
 struct Notice {
     user_id: String,
+    audit: OAuthAudit,
     event: McpEvent,
 }
 
@@ -96,9 +97,20 @@ impl Outcome {
         }
     }
 
-    fn tell(mut self, grant: &Grant, event: McpEvent) -> Self {
+    fn tell(mut self, grant: &Grant, client: &Client, event: McpEvent) -> Self {
+        let (action, level, reason) = match &event {
+            McpEvent::Connected { level, .. } => ("mcp.oauth.connected", Some(*level), None),
+            McpEvent::ConnectionEnded { reason, .. } => {
+                ("mcp.oauth.connection_ended", None, Some(*reason))
+            }
+            _ => ("mcp.oauth.event", None, None),
+        };
+        let mut audit = OAuthAudit::new(action, &grant.owner(), &client.client_id).grant(grant.id);
+        audit.level = level;
+        audit.reason = reason;
         self.notices.push(Notice {
             user_id: grant.user_id.clone(),
+            audit,
             event,
         });
         self
@@ -249,6 +261,7 @@ impl<A: McpApp> McpServer<A> {
             )),
         };
         for notice in outcome.notices {
+            self.audit_oauth(&notice.audit).await;
             self.tell(&notice.user_id, notice.event).await;
         }
         Ok(match outcome.answer {
@@ -441,6 +454,7 @@ impl<A: McpApp> McpServer<A> {
             return Ok(if grants::end(grant.id, "code_replay").await? {
                 outcome.tell(
                     &grant,
+                    client,
                     McpEvent::ConnectionEnded {
                         client: client.name.clone(),
                         reason: "code_replay",
@@ -481,6 +495,7 @@ impl<A: McpApp> McpServer<A> {
         let pair = tokens::issue_pair(&grant, granted, refresh_expires_at).await?;
         Ok(Outcome::answered(answer(&pair, level)).tell(
             &grant,
+            client,
             McpEvent::Connected {
                 client: client.name.clone(),
                 level,
@@ -614,6 +629,7 @@ impl<A: McpApp> McpServer<A> {
         Ok(if grants::end(grant.id, "refresh_reuse").await? {
             outcome.tell(
                 grant,
+                client,
                 McpEvent::ConnectionEnded {
                     client: client.name.clone(),
                     reason: "refresh_reuse",
