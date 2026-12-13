@@ -135,7 +135,10 @@ pub use button::{Button, button_request, detail_button_request};
 pub use cursor::{CLOCK_SKEW_SECONDS, CursorLifetime, DEFAULT_CURSOR_MINUTES, MAX_CURSOR_MINUTES};
 pub use document_head::{DocumentHead, NOINDEX};
 pub use error_page::ErrorPages;
-pub use idle::{IDLE_SESSION_KEY, IdleTimeout, Passive};
+pub use idle::{
+    DEFAULT_CLOCK_TOLERANCE, IDLE_SESSION_KEY, IdleTimeout, MAX_CLOCK_TOLERANCE, Passive,
+    session_keep_alive, session_status,
+};
 pub use locked::{
     LOCKED_STATE_GRACE, LOCKED_STATE_MESSAGE, LOCKED_STATE_TTL, LockScope, LockedStateCheck,
     MAX_LOCKED_STATES, MAX_LOCKED_STATES_PER_SCOPE, check_locked_state, issue_locked_state,
@@ -1296,10 +1299,11 @@ pub fn notifications_answer(page: &xitekit_core::NotificationsPage) -> laravel::
             "the notifications page does not serialize: {error}"
         ))
     })?;
-    Ok(cache_control(
-        (StatusCode::OK, Json(body)).into_response(),
-        "no-store",
-    ))
+    let mut response = cache_control((StatusCode::OK, Json(body)).into_response(), "no-store");
+    // The poll is not the actor's activity (D244 item 5); a backstop for an app whose
+    // IdleTimeout uses another protocol prefix.
+    idle::mark_passive(&mut response);
+    Ok(response)
 }
 
 pub(crate) fn cache_control(mut response: Response, value: &'static str) -> Response {

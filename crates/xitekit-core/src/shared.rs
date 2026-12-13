@@ -204,6 +204,151 @@ pub struct SharedProps {
     /// `robots: index` only with a `guest` layout (checked when serialized and read).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub head: Option<Head>,
+    /// The idle-session warning (D244): the idle lifetime the server enforces and how early the
+    /// renderer warns. Sent only with a signed-in `user` on `app` layout pages.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session: Option<SessionSettings>,
+}
+
+/// `xk.session` (`shared-props.schema.json#/$defs/sessionSettings`, D244): the idle lifetime
+/// the server enforces (`idleSeconds`, 900 to 86400) and how long before its end the renderer
+/// warns (`warnSeconds`, 30 to 600; the renderer's default is 120). Out-of-range values fail
+/// when serialized and read. Send it only when the server really ends idle sessions after that
+/// lifetime, with the same value.
+///
+/// ```
+/// use std::time::Duration;
+/// use xitekit_core::SessionSettings;
+///
+/// let settings = SessionSettings::new(Duration::from_secs(2 * 60 * 60)).warn(Duration::from_secs(120));
+/// let json = serde_json::to_value(settings).unwrap();
+/// assert_eq!(json, serde_json::json!({"idleSeconds": 7200, "warnSeconds": 120}));
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[non_exhaustive]
+pub struct SessionSettings {
+    /// Idle lifetime in seconds (900 to 86400).
+    #[serde(
+        serialize_with = "ser_idle_seconds",
+        deserialize_with = "de_idle_seconds"
+    )]
+    pub idle_seconds: u64,
+    /// Warning lead in seconds (30 to 600); without it the renderer warns 120 seconds before.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "ser_warn_seconds",
+        deserialize_with = "de_warn_seconds"
+    )]
+    pub warn_seconds: Option<u64>,
+}
+
+/// The idle lifetimes `xk.session.idleSeconds` admits (D244).
+pub const SESSION_IDLE_SECONDS: std::ops::RangeInclusive<u64> = 900..=86_400;
+/// The warning leads `xk.session.warnSeconds` admits (D244).
+pub const SESSION_WARN_SECONDS: std::ops::RangeInclusive<u64> = 30..=600;
+
+impl SessionSettings {
+    /// The idle lifetime the server enforces, in whole seconds (fractions are dropped).
+    #[must_use]
+    pub fn new(idle: std::time::Duration) -> Self {
+        Self {
+            idle_seconds: idle.as_secs(),
+            warn_seconds: None,
+        }
+    }
+
+    /// Warn this long before the end instead of the renderer's default of 120 seconds.
+    #[must_use]
+    pub fn warn(mut self, lead: std::time::Duration) -> Self {
+        self.warn_seconds = Some(lead.as_secs());
+        self
+    }
+}
+
+fn ser_idle_seconds<S: Serializer>(seconds: &u64, serializer: S) -> Result<S::Ok, S::Error> {
+    if !SESSION_IDLE_SECONDS.contains(seconds) {
+        return Err(serde::ser::Error::custom(format!(
+            "xk.session.idleSeconds {seconds} is outside 900 to 86400 (D244)"
+        )));
+    }
+    serializer.serialize_u64(*seconds)
+}
+
+fn de_idle_seconds<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u64, D::Error> {
+    let seconds = u64::deserialize(deserializer)?;
+    if !SESSION_IDLE_SECONDS.contains(&seconds) {
+        return Err(serde::de::Error::custom(format!(
+            "xk.session.idleSeconds {seconds} is outside 900 to 86400 (D244)"
+        )));
+    }
+    Ok(seconds)
+}
+
+#[allow(clippy::ref_option)]
+fn ser_warn_seconds<S: Serializer>(
+    seconds: &Option<u64>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    match seconds {
+        Some(seconds) if !SESSION_WARN_SECONDS.contains(seconds) => Err(serde::ser::Error::custom(
+            format!("xk.session.warnSeconds {seconds} is outside 30 to 600 (D244)"),
+        )),
+        Some(seconds) => serializer.serialize_u64(*seconds),
+        None => serializer.serialize_none(),
+    }
+}
+
+fn de_warn_seconds<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<u64>, D::Error> {
+    let seconds = u64::deserialize(deserializer)?;
+    if !SESSION_WARN_SECONDS.contains(&seconds) {
+        return Err(serde::de::Error::custom(format!(
+            "xk.session.warnSeconds {seconds} is outside 30 to 600 (D244)"
+        )));
+    }
+    Ok(Some(seconds))
+}
+
+/// The answer of `GET` and `POST /_xk/session` (`shared-props.schema.json#/$defs/sessionStatus`,
+/// D244): whole seconds until the caller's own session ends if nothing extends it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct SessionStatus {
+    /// Seconds left, 0 to 86400 (larger values are capped when built with [`Self::new`]; out of
+    /// range fails when serialized and read).
+    #[serde(serialize_with = "ser_remaining", deserialize_with = "de_remaining")]
+    pub remaining: u64,
+}
+
+fn ser_remaining<S: Serializer>(seconds: &u64, serializer: S) -> Result<S::Ok, S::Error> {
+    if *seconds > 86_400 {
+        return Err(serde::ser::Error::custom(format!(
+            "sessionStatus.remaining {seconds} is above 86400 (D244)"
+        )));
+    }
+    serializer.serialize_u64(*seconds)
+}
+
+fn de_remaining<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u64, D::Error> {
+    let seconds = u64::deserialize(deserializer)?;
+    if seconds > 86_400 {
+        return Err(serde::de::Error::custom(format!(
+            "sessionStatus.remaining {seconds} is above 86400 (D244)"
+        )));
+    }
+    Ok(seconds)
+}
+
+impl SessionStatus {
+    /// `remaining` seconds left, capped at 86400.
+    #[must_use]
+    pub fn new(remaining: u64) -> Self {
+        Self {
+            remaining: remaining.min(86_400),
+        }
+    }
 }
 
 wire_enum! {
@@ -359,6 +504,7 @@ impl SharedProps {
             palette: None,
             datetime: None,
             head: None,
+            session: None,
         }
     }
 
@@ -422,6 +568,13 @@ impl SharedProps {
     #[must_use]
     pub fn datetime(mut self, datetime: DatetimeSettings) -> Self {
         self.datetime = Some(datetime);
+        self
+    }
+
+    /// The idle-session warning (D244); kept only for a signed-in actor on an `app` page.
+    #[must_use]
+    pub fn session(mut self, session: SessionSettings) -> Self {
+        self.session = Some(session);
         self
     }
 
@@ -615,6 +768,8 @@ struct SharedPropsWire<'a> {
     datetime: Option<&'a DatetimeSettings>,
     #[serde(skip_serializing_if = "Option::is_none")]
     head: Option<&'a Head>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    session: Option<&'a SessionSettings>,
 }
 
 impl Serialize for SharedProps {
@@ -659,6 +814,7 @@ impl Serialize for SharedProps {
             palette: self.palette.as_ref().filter(|_| signed_in_app),
             datetime: self.datetime.as_ref(),
             head: self.head.as_ref(),
+            session: self.session.as_ref().filter(|_| signed_in_app),
         }
         .serialize(serializer)
     }

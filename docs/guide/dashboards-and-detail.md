@@ -86,8 +86,9 @@ A refreshed chart or lazy stat must not keep an unattended session alive (D78 it
 and laravel-rust
 writes the session back on every request (gap 19). Add `IdleTimeout` to the `web` group, after
 Inertia's middleware: it keeps its own last-activity mark and signs the session out once it is
-older than the window. List every refreshed widget URL and the notifications poll (D75) in
-`passive_paths`: requests there never move the mark, whatever they answer (a failing refresh
+older than the window. List every refreshed widget URL in
+`passive_paths` (`GET /_xk/notifications` and `GET /_xk/session` are passive already, D244;
+another protocol prefix is set with `.protocol_prefix(..)`): requests there never move the mark, whatever they answer (a failing refresh
 is retried by the renderer, and a `403`, `429` or `500` must not count as activity either).
 `chart_answer`, `stat_answer`, `list_answer` and `progress_answer` answers and routes behind the `Passive` route middleware are
 passive too, as a
@@ -107,6 +108,22 @@ middleware.web(|web| {
 });
 route.get("/_xk/notifications", notifications).middleware(Passive);
 ```
+
+**Warning before the end (D244).** Send `xk.session` on signed-in `app` pages with
+`SharedProps::session(idle.session_settings()?)` (the same `IdleTimeout`, so the renderer and the
+server agree on the window; 15 minutes to 24 hours, `.warn_before(..)` 30 to 600 seconds, the
+renderer's default 120) and route the session endpoint behind `IdleTimeout`:
+
+```rust,ignore
+route.get("/_xk/session", xitekit_laravel_rust::session_status);
+route.post("/_xk/session", xitekit_laravel_rust::session_keep_alive);
+```
+
+`GET` answers `{remaining}` without moving the window; `POST` (CSRF, only on the user's "stay
+signed in") moves it. Both answer `401` once the session ended, and `404` without `IdleTimeout`
+in front. A last-activity mark up to `clock_tolerance` (default one minute) in the future counts
+as now (XIT-551), so another replica's clock a little ahead does not sign anyone out; further
+ahead still ends the session.
 
 Past the window, a plain-JSON call gets `401` (the renderer drops the chart's data and hands
 over to session expiry), and a page visit, Inertia or not, a redirect to the login page (D161:

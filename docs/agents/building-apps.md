@@ -245,7 +245,9 @@ these:
 - Every sign-in path (password, second factor, phone code, invitation, impersonation) ends
   in `signed_in(&request, target)`, which renews the per-login secret (section 5).
 - Idle sign-out: `IdleTimeout` after the Inertia middleware; list polled URLs in
-  `passive_paths`.
+  `passive_paths` (the notifications poll and `GET /_xk/session` are passive already). Warn
+  before the end (D244): `SharedProps::session(idle.session_settings())` on `app` pages and the
+  routes `session_status` / `session_keep_alive` on `/_xk/session`.
 - Cursor lifetime (D161): `ActivityPaging::cursor_lifetime` and `palette_request_within` with
   one `CursorLifetime` (at most 24 hours).
 - Sign-out (D162): `auth.logout()` then `signed_out("/login")`, a `303` with
