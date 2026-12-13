@@ -1003,3 +1003,39 @@ async fn a_signed_suffix_range_answered_with_the_first_bytes_fails_the_case() {
 async fn a_signed_media_answer_with_an_etag_fails_the_case() {
     run_resource_case(&Adapter::MediaEtag, case("signed-media")).await;
 }
+
+/// D237: a range layer that serves signed URLs of table cells without verifying them fails.
+#[laravel::test]
+#[should_panic(expected = "manager: range-values: range-values: status 206, expected 404")]
+async fn a_range_skipping_checks_fails_the_cells_case_d237() {
+    run_resource_case(&Adapter::SignedRangeSkipsChecks, case("signed-media-cells")).await;
+}
+
+/// D237: a range layer that serves signed URLs of detail blocks without verifying them fails.
+#[laravel::test]
+#[should_panic(expected = "manager: range-values: range-values: status 206, expected 404")]
+async fn a_range_skipping_checks_fails_the_blocks_case_d237() {
+    run_resource_case(
+        &Adapter::SignedRangeSkipsChecks,
+        case("signed-media-blocks"),
+    )
+    .await;
+}
+
+/// D237: the same layer also serves a ranged URL of an earlier login session of table cells.
+#[laravel::test]
+#[should_panic(expected = "manager: range-new-session: status 206, expected 404")]
+async fn a_range_skipping_the_session_fails_the_cells_case_d237() {
+    run_resource_case(&Adapter::SignedRangeSkipsChecks, case("signed-media-cells")).await;
+}
+
+/// D237: the same layer also serves a ranged URL of an earlier login session of detail blocks.
+#[laravel::test]
+#[should_panic(expected = "manager: range-new-session: status 206, expected 404")]
+async fn a_range_skipping_the_session_fails_the_blocks_case_d237() {
+    run_resource_case(
+        &Adapter::SignedRangeSkipsChecks,
+        case("signed-media-blocks"),
+    )
+    .await;
+}

@@ -15,9 +15,27 @@
     },
     {
       "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=0-9"
+      },
+      "id": "range-png",
+      "method": "GET",
+      "url": "{{png}}"
+    },
+    {
+      "headers": {
         "Accept": "*/*"
       },
       "id": "signed-svg",
+      "method": "GET",
+      "url": "{{svg}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=0-9"
+      },
+      "id": "range-svg",
       "method": "GET",
       "url": "{{svg}}"
     },
@@ -40,6 +58,16 @@
     },
     {
       "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=0-9"
+      },
+      "id": "range-values",
+      "method": "GET",
+      "tamper": "values",
+      "url": "{{png}}"
+    },
+    {
+      "headers": {
         "Accept": "*/*"
       },
       "id": "signed-spliced",
@@ -53,6 +81,16 @@
         "Accept": "*/*"
       },
       "id": "signed-guest",
+      "method": "GET",
+      "url": "{{png}}"
+    },
+    {
+      "anonymous": true,
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=0-9"
+      },
+      "id": "range-guest",
       "method": "GET",
       "url": "{{png}}"
     },
@@ -94,6 +132,15 @@
       "id": "signed-new-session",
       "method": "GET",
       "restart": true,
+      "url": "{{png}}"
+    },
+    {
+      "headers": {
+        "Accept": "*/*",
+        "Range": "bytes=0-9"
+      },
+      "id": "range-new-session",
+      "method": "GET",
       "url": "{{png}}"
     },
     {
