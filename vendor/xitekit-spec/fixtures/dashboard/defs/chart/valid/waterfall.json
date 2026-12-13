@@ -1,0 +1,39 @@
+{
+  "chart": "waterfall",
+  "data": {
+    "labels": [
+      "Base",
+      "Brand",
+      "Condition",
+      "Subtotal",
+      "Rounding",
+      "Result"
+    ],
+    "series": [
+      {
+        "key": "price",
+        "label": "Price",
+        "values": [
+          100,
+          "12.5",
+          "-8.25",
+          "104.25",
+          "-0.25",
+          104
+        ]
+      }
+    ],
+    "totals": [
+      3,
+      5
+    ]
+  },
+  "id": "steps",
+  "title": "Price steps",
+  "type": "chart",
+  "valueFormat": {
+    "decimals": 2,
+    "style": "number"
+  },
+  "yLabel": "Price"
+}

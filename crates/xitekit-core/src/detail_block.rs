@@ -48,6 +48,7 @@ use crate::access::{Gate, Gated, Permissions, UnresolvedPermission, gate_builder
 use crate::common::{LocalHref, Media, is_color_token, is_component_name, is_icon, is_identifier};
 use crate::dashboard::{Widget, WidgetKind, authorize_widget};
 use crate::detail::{DetailItem, DetailSection, InvalidDetail, check_label, check_plain, invalid};
+use crate::flow::{FlowBlock, FlowWire, SentFlow};
 use crate::upload::is_upload_mime;
 
 /// Most entries an activity block sends; later visible entries are dropped (link the full
@@ -74,6 +75,14 @@ pub enum DetailBlock {
     Activity(ActivityBlock),
     /// `component`: an application block registered in the renderer.
     Component(ComponentBlock),
+    /// `flow`: a graph of steps (D228).
+    Flow(FlowBlock),
+}
+
+impl From<FlowBlock> for DetailBlock {
+    fn from(block: FlowBlock) -> Self {
+        Self::Flow(block)
+    }
 }
 
 impl From<FieldsBlock> for DetailBlock {
@@ -116,6 +125,7 @@ impl DetailBlock {
             Self::Media(block) => &block.id,
             Self::Activity(block) => &block.id,
             Self::Component(block) => &block.id,
+            Self::Flow(block) => &block.id,
         }
     }
 
@@ -128,6 +138,7 @@ impl DetailBlock {
             Self::Media(block) => block.span,
             Self::Activity(block) => block.span,
             Self::Component(block) => block.span,
+            Self::Flow(block) => block.span,
         }
     }
 
@@ -138,6 +149,7 @@ impl DetailBlock {
             Self::Media(block) => &block.gate,
             Self::Activity(block) => &block.gate,
             Self::Component(block) => &block.gate,
+            Self::Flow(block) => &block.gate,
         }
     }
 
@@ -165,6 +177,10 @@ impl DetailBlock {
             Self::Component(mut block) => {
                 block.gate.authorize(permissions);
                 Self::Component(block)
+            }
+            Self::Flow(mut block) => {
+                block.authorize(permissions);
+                Self::Flow(block)
             }
         }
     }
@@ -223,6 +239,7 @@ impl DetailBlock {
                 (!entries.is_empty()).then_some(SentBlock::Activity(block, entries))
             }
             Self::Component(block) => Some(SentBlock::Component(block)),
+            Self::Flow(block) => block.sent()?.map(SentBlock::Flow),
         })
     }
 
@@ -234,6 +251,7 @@ impl DetailBlock {
             Self::Media(block) => SentBlock::Media(block),
             Self::Activity(block) => SentBlock::Activity(block, block.items.iter().collect()),
             Self::Component(block) => SentBlock::Component(block),
+            Self::Flow(block) => SentBlock::Flow(block.as_read()),
         }
     }
 }
@@ -246,6 +264,7 @@ pub(crate) enum SentBlock<'a> {
     Media(&'a MediaBlock),
     Activity(&'a ActivityBlock, Vec<&'a ActivityEntry>),
     Component(&'a ComponentBlock),
+    Flow(SentFlow<'a>),
 }
 
 impl SentBlock<'_> {
@@ -256,6 +275,7 @@ impl SentBlock<'_> {
             Self::Media(block) => &block.id,
             Self::Activity(block, _) => &block.id,
             Self::Component(block) => &block.id,
+            Self::Flow(flow) => &flow.block.id,
         }
     }
 
@@ -266,6 +286,7 @@ impl SentBlock<'_> {
             Self::Media(block) => block.span,
             Self::Activity(block, _) => block.span,
             Self::Component(block) => block.span,
+            Self::Flow(flow) => flow.block.span,
         }
     }
 
@@ -279,6 +300,7 @@ impl SentBlock<'_> {
             Self::Media(block) => block.check(),
             Self::Activity(block, entries) => block.check(entries),
             Self::Component(block) => block.check(),
+            Self::Flow(flow) => flow.check(),
         }
     }
 }
@@ -328,6 +350,7 @@ impl Serialize for SentBlock<'_> {
                 props: block.props.as_ref(),
             }
             .serialize(serializer),
+            Self::Flow(flow) => flow.serialize(serializer),
         }
     }
 }
@@ -1122,6 +1145,18 @@ impl<'de> Deserialize<'de> for DetailBlock {
             "stat" | "table" | "chart" => {
                 Self::Widget(body::<Widget, D::Error>(map).map_err(D::Error::custom)?)
             }
+            "flow" => {
+                map.remove("type");
+                // No key of a flow block is nullable, at any depth.
+                if map.values().any(has_null) {
+                    return Err(D::Error::custom("a flow block key may not be null"));
+                }
+                Self::Flow(
+                    body::<FlowWire, D::Error>(map)?
+                        .into_block()
+                        .map_err(D::Error::custom)?,
+                )
+            }
             "fields" | "media" | "activity" | "component" => {
                 map.remove("type");
                 match block_type.as_str() {
@@ -1196,12 +1231,22 @@ impl<'de> Deserialize<'de> for DetailBlock {
                         "media",
                         "activity",
                         "component",
+                        "flow",
                     ],
                 ));
             }
         };
         check_span(block.id(), block.span()).map_err(D::Error::custom)?;
         Ok(block)
+    }
+}
+
+fn has_null(value: &serde_json::Value) -> bool {
+    match value {
+        serde_json::Value::Null => true,
+        serde_json::Value::Array(items) => items.iter().any(has_null),
+        serde_json::Value::Object(map) => map.values().any(has_null),
+        _ => false,
     }
 }
 

@@ -1,6 +1,6 @@
 //! Chart widgets (`dashboard.schema.json#/$defs/chart`, spec `docs/dashboard.md`, D78).
 //!
-//! A chart is a dashboard widget (and a detail block, D77) of one of ten kinds, fed by a
+//! A chart is a dashboard widget (and a detail block, D77) of one of eleven kinds, fed by a
 //! value-only [`ChartData`]: category labels with series of values, one part-of-whole series,
 //! scatter points, or a gauge reading. No formatting code, callbacks, markup or CSS travel:
 //! labels are plain text the renderer escapes, colors are tokens, and [`ValueFormat`] names a
@@ -59,6 +59,8 @@ pub const MAX_CHART_SERIES: usize = 20;
 pub const MAX_CHART_POINTS: usize = 1000;
 /// Most labels of a part-of-whole chart (`pie`, `donut`, `funnel`).
 pub const MAX_PART_LABELS: usize = 50;
+/// Most labels of a `waterfall` chart (D228).
+pub const MAX_WATERFALL_LABELS: usize = 100;
 /// Shortest live refresh (`refreshMs`), 15 seconds.
 pub const MIN_REFRESH: Duration = Duration::from_secs(15);
 /// Longest live refresh (`refreshMs`), one hour.
@@ -68,7 +70,7 @@ const MAX_LABEL: usize = 200;
 const MAX_AXIS_LABEL: usize = 100;
 
 wire_enum! {
-    /// The ten chart kinds (`$defs/chartKind`).
+    /// The chart kinds (`$defs/chartKind`): D78's ten and `waterfall` (D228).
     pub enum ChartKind {
         /// Lines over category labels.
         Line = "line",
@@ -90,6 +92,9 @@ wire_enum! {
         Scatter = "scatter",
         /// One value between `min` and `max`.
         Gauge = "gauge",
+        /// One series of changes, each bar starting where the previous ended; totals at
+        /// [`ChartData::totals`] (D228).
+        Waterfall = "waterfall",
     }
 }
 
@@ -119,8 +124,35 @@ impl ChartKind {
     const fn has_axis_titles(self) -> bool {
         matches!(
             self,
-            Self::Line | Self::Area | Self::Bar | Self::BarHorizontal | Self::Scatter
+            Self::Line
+                | Self::Area
+                | Self::Bar
+                | Self::BarHorizontal
+                | Self::Scatter
+                | Self::Waterfall
         )
+    }
+}
+
+/// One bar of [`ChartData::waterfall`] (D228).
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum WaterfallStep {
+    /// A change, drawn from where the previous bar ended.
+    Change(String, Decimal),
+    /// The running sum so far, drawn from zero.
+    Total(String),
+}
+
+impl WaterfallStep {
+    /// A change labelled `label`.
+    pub fn change(label: impl Into<String>, value: Decimal) -> Self {
+        Self::Change(label.into(), value)
+    }
+
+    /// The running total labelled `label`.
+    pub fn total(label: impl Into<String>) -> Self {
+        Self::Total(label.into())
     }
 }
 
@@ -765,6 +797,7 @@ pub struct ChartData {
     series: Vec<ChartSeries>,
     gauge: Option<Gauge>,
     axis: Option<(XType, XUnit)>,
+    totals: Option<Vec<usize>>,
     problem: Option<String>,
 }
 
@@ -775,6 +808,7 @@ impl ChartData {
             series: Vec::new(),
             gauge: None,
             axis: None,
+            totals: None,
             problem: None,
         }
     }
@@ -832,6 +866,51 @@ impl ChartData {
         let (labels, values): (Vec<String>, Vec<V>) =
             parts.into_iter().map(|(l, v)| (l.into(), v)).unzip();
         Self::categories(labels).values(key, label, values)
+    }
+
+    /// A `waterfall` (D228): one series `key` / `label` of changes and running totals, in
+    /// order. A total's value is the exact sum of the changes before it, in `Decimal` (a sum
+    /// past its 28 digits fails the chart). Labels stay unique: name each total.
+    #[must_use]
+    pub fn waterfall(
+        key: impl Into<String>,
+        label: impl Into<String>,
+        steps: impl IntoIterator<Item = WaterfallStep>,
+    ) -> Self {
+        let mut labels = Vec::new();
+        let mut values = Vec::new();
+        let mut totals = Vec::new();
+        let mut sum = Decimal::ZERO;
+        let mut problem = None;
+        for step in steps {
+            match step {
+                WaterfallStep::Change(text, value) => {
+                    labels.push(text);
+                    values.push(value);
+                    match sum.checked_add(value) {
+                        Some(next) => sum = next,
+                        None => problem = problem.or(Some("the waterfall's running sum overflows")),
+                    }
+                }
+                WaterfallStep::Total(text) => {
+                    totals.push(labels.len());
+                    labels.push(text);
+                    values.push(sum);
+                }
+            }
+        }
+        let mut data = Self::categories(labels).values(key, label, values);
+        data.totals = Some(totals).filter(|totals| !totals.is_empty());
+        if let Some(problem) = problem {
+            data.fail(problem);
+        }
+        data
+    }
+
+    /// The indexes of the labels of a `waterfall` that show the running total (D228).
+    #[must_use]
+    pub fn totals(&self) -> Option<&[usize]> {
+        self.totals.as_deref()
     }
 
     /// Scatter data; add series with [`points`](Self::points).
@@ -1128,9 +1207,36 @@ impl ChartData {
                 }
             }
         }
+        if let Some(totals) = &self.totals {
+            self.check_totals(totals, labels)?;
+        }
         let Some(kind) = kind else {
             return Ok(());
         };
+        if self.totals.is_some() && kind != ChartKind::Waterfall {
+            return Err(invalid("totals are only on a waterfall chart"));
+        }
+        if kind == ChartKind::Waterfall {
+            if self.series.len() > 1 {
+                return Err(invalid("a waterfall chart has at most one series"));
+            }
+            if labels.is_some_and(|labels| labels.len() > MAX_WATERFALL_LABELS) {
+                return Err(invalid(format!(
+                    "a waterfall chart has at most {MAX_WATERFALL_LABELS} labels"
+                )));
+            }
+            if let Some(series) = self.series.iter().find(|s| {
+                s.values
+                    .as_ref()
+                    .is_none_or(|values| values.contains(&None))
+            }) {
+                return Err(invalid(format!(
+                    "series `{}` of a waterfall chart needs values without gaps",
+                    series.key
+                )));
+            }
+            return Ok(());
+        }
         if kind == ChartKind::Scatter {
             if labels.is_some() {
                 return Err(invalid("a scatter chart has no labels"));
@@ -1207,6 +1313,63 @@ impl ChartData {
     }
 }
 
+impl ChartData {
+    /// D228: ascending unique label indexes whose values are the running sums.
+    fn check_totals(
+        &self,
+        totals: &[usize],
+        labels: Option<&[String]>,
+    ) -> Result<(), InvalidChart> {
+        if totals.len() > MAX_WATERFALL_LABELS {
+            return Err(invalid(format!("at most {MAX_WATERFALL_LABELS} totals")));
+        }
+        let count = labels.map_or(0, <[String]>::len);
+        if totals
+            .iter()
+            .enumerate()
+            .any(|(at, &index)| index >= count || (at > 0 && index <= totals[at - 1]))
+        {
+            return Err(invalid("totals are ascending unique indexes of labels"));
+        }
+        let Some(values) = self
+            .series
+            .first()
+            .and_then(|series| series.values.as_ref())
+        else {
+            return Ok(());
+        };
+        let mut sum = Decimal::ZERO;
+        for (index, value) in values.iter().enumerate() {
+            // A gap leaves the sum undefined; the kind rule refuses gaps on a waterfall.
+            let Some(value) = value else {
+                return Ok(());
+            };
+            let value = decimal_of(value)?;
+            if totals.contains(&index) {
+                if value != sum {
+                    return Err(invalid(format!(
+                        "the total at label {index} is not the sum of the changes before it"
+                    )));
+                }
+            } else {
+                sum = sum
+                    .checked_add(value)
+                    .ok_or_else(|| invalid("the waterfall's running sum overflows"))?;
+            }
+        }
+        Ok(())
+    }
+}
+
+fn decimal_of(figure: &Figure) -> Result<Decimal, InvalidChart> {
+    let text = match figure {
+        Figure::Int(int) => int.to_string(),
+        Figure::Decimal(text) => text.clone(),
+    };
+    text.parse::<Decimal>()
+        .map_err(|_| invalid(format!("{text} does not fit a decimal")))
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct DataWire {
@@ -1220,6 +1383,8 @@ struct DataWire {
     min: Option<Figure>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     max: Option<Figure>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    totals: Option<Vec<usize>>,
 }
 
 impl ChartData {
@@ -1231,6 +1396,7 @@ impl ChartData {
                 value: Some(gauge.value.clone()),
                 min: Some(gauge.min.clone()),
                 max: Some(gauge.max.clone()),
+                totals: None,
             },
             None => DataWire {
                 labels: self.labels.clone(),
@@ -1238,6 +1404,7 @@ impl ChartData {
                 value: None,
                 min: None,
                 max: None,
+                totals: self.totals.clone(),
             },
         }
     }
@@ -1294,6 +1461,7 @@ impl<'de> Deserialize<'de> for ChartData {
                 value: Some(value),
                 min: Some(min),
                 max: Some(max),
+                totals: None,
             } => Self {
                 gauge: Some(Gauge { value, min, max }),
                 ..Self::empty()
@@ -1304,9 +1472,11 @@ impl<'de> Deserialize<'de> for ChartData {
                 value: None,
                 min: None,
                 max: None,
+                totals,
             } => Self {
                 labels,
                 series,
+                totals,
                 ..Self::empty()
             },
             _ => {

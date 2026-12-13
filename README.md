@@ -1134,7 +1134,11 @@ Since D77 a record page can be built from typed blocks instead of sections plus 
 any dashboard `Widget` (stat, table with its own filters, chart), a `MediaBlock` (files and
 images; serve their URLs through a session- and scope-checked endpoint or sign them), an
 `ActivityBlock` of `ActivityEntry`s (newest first, at most 100 visible go out, `href` to the
-full history) or a `ComponentBlock` (a renderer `registerBlock` component with JSON props).
+full history), a `ComponentBlock` (a renderer `registerBlock` component with JSON props) or,
+since D228, a `FlowBlock` (a graph of steps: `FlowLane`s, `FlowNode`s with values, badges, a
+diff `FlowState` and a link or a drawer, and `FlowEdge`s; a node gates with `.can(..)` and
+takes its edges along). A `waterfall` chart (`Widget::waterfall` over
+`ChartData::waterfall` of `WaterfallStep`s) computes its running totals exactly.
 `Detail::status(Badge)` and `Detail::meta(DetailItem)` (up to six key facts) show under the
 title in both layouts. Every block and every activity entry gates with `.can(..)`; a block the
 actor may not see is absent, and one with nothing visible left (no item, no file, no entry, an

@@ -1,0 +1,28 @@
+{
+  "labels": [
+    "Base",
+    "Brand",
+    "Condition",
+    "Subtotal",
+    "Rounding",
+    "Result"
+  ],
+  "series": [
+    {
+      "key": "price",
+      "label": "Price",
+      "values": [
+        100,
+        "12.5",
+        "-8.25",
+        "104.25",
+        "-0.25",
+        "1"
+      ]
+    }
+  ],
+  "totals": [
+    3,
+    5
+  ]
+}

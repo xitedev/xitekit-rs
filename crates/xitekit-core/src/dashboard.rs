@@ -1518,6 +1518,11 @@ impl Widget {
         Self::chart(id, title, ChartKind::Donut, data)
     }
 
+    /// A `waterfall` chart: changes and running totals ([`ChartData::waterfall`], D228).
+    pub fn waterfall(id: impl Into<String>, title: impl Into<String>, data: ChartData) -> Self {
+        Self::chart(id, title, ChartKind::Waterfall, data)
+    }
+
     /// A `funnel` chart: stages in the order sent ([`ChartData::parts`]).
     pub fn funnel(id: impl Into<String>, title: impl Into<String>, data: ChartData) -> Self {
         Self::chart(id, title, ChartKind::Funnel, data)

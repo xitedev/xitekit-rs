@@ -1,0 +1,158 @@
+{
+  "$v": 1,
+  "blocks": [
+    {
+      "direction": "right",
+      "edges": [
+        {
+          "from": "market",
+          "label": "median",
+          "to": "rule-brand"
+        },
+        {
+          "from": "rule-brand",
+          "to": "rule-floor"
+        },
+        {
+          "from": "rule-floor",
+          "state": "added",
+          "to": "price"
+        },
+        {
+          "from": "price",
+          "to": "price"
+        }
+      ],
+      "id": "decision",
+      "lanes": [
+        {
+          "id": "inputs",
+          "title": "Inputs"
+        },
+        {
+          "id": "rules",
+          "title": "Rules"
+        },
+        {
+          "id": "result",
+          "title": "Result"
+        }
+      ],
+      "nodes": [
+        {
+          "badges": [
+            {
+              "color": "success",
+              "text": "Fresh"
+            }
+          ],
+          "drawer": {
+            "rows": [
+              {
+                "label": "Seller A",
+                "text": "98.00"
+              },
+              {
+                "label": "Seller B",
+                "text": "102.00"
+              }
+            ],
+            "title": "Offers used"
+          },
+          "icon": "i-lucide-store",
+          "id": "market",
+          "lane": "inputs",
+          "title": "Market price",
+          "values": [
+            {
+              "label": "Median",
+              "text": "100.00"
+            },
+            {
+              "label": "Offers",
+              "text": "12"
+            }
+          ]
+        },
+        {
+          "id": "rule-brand",
+          "lane": "rules",
+          "state": "changed",
+          "title": "Brand coefficient",
+          "values": [
+            {
+              "label": "Factor",
+              "text": "× 1.125"
+            }
+          ]
+        },
+        {
+          "href": "/rules/7",
+          "id": "rule-floor",
+          "lane": "rules",
+          "state": "added",
+          "title": "Floor"
+        },
+        {
+          "id": "price",
+          "lane": "result",
+          "title": "Recommended price",
+          "values": [
+            {
+              "label": "Price",
+              "text": "104.00"
+            }
+          ]
+        }
+      ],
+      "title": "Decision path",
+      "type": "flow"
+    },
+    {
+      "chart": "waterfall",
+      "data": {
+        "labels": [
+          "Base",
+          "Brand",
+          "Condition",
+          "Subtotal",
+          "Rounding",
+          "Result"
+        ],
+        "series": [
+          {
+            "key": "price",
+            "label": "Price",
+            "values": [
+              100,
+              "12.5",
+              "-8.25",
+              "104.25",
+              "-0.25",
+              104
+            ]
+          }
+        ],
+        "totals": [
+          3,
+          5
+        ]
+      },
+      "id": "steps",
+      "title": "Price steps",
+      "type": "chart",
+      "valueFormat": {
+        "decimals": 2,
+        "style": "number"
+      },
+      "yLabel": "Price"
+    }
+  ],
+  "endpoint": "/_xk/items/12",
+  "id": "admin.items.show",
+  "kind": "detail",
+  "model": {
+    "key": 12
+  },
+  "title": "Alpha Widget"
+}
