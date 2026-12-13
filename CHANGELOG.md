@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+- Security (XIT-515): a table hides every query key of a column the actor may not see, stack
+  children included. A gated child of a `stack`, or every child of a hidden stack, leaves
+  `sort.allowed`, `filters` and `search`, and a query naming it is ignored as `unknown`. Dotted
+  paths under a hidden key (`brand.title` under a hidden relation `brand`) go too, unless a
+  visible column uses that exact key. Keys of masked columns, children and dotted paths under
+  them included, are never sortable, filterable or searchable: a table that declares one fails
+  when serialized for an actor who gets the column masked. Cells are keyed by leaf columns
+  only, never by a stack's own name. Column names are unique across stacks and their children
+  (a stack may share its name only with one of its own children), and `visible_data` and
+  `row_confirm` check this too. Stack children get the same `dependsOnSensitive`, `filterable`,
+  reveal and secret-sort-key handling as top-level columns. Repin spec at 3cc8af5 (required case
+  `access/column-hidden-stack-child`); the demo runner builds stack columns.
 - `profile.mcp` in the adapter (D242): `McpServer::profile_state`, `profile_form` (`None` while
   impersonated) and `profile_action` for `tokens`, `tokens/{id}/level` and
   `tokens/{id}/revoke`: plain-JSON calls only, `no-store`, the bare `404` for another actor's

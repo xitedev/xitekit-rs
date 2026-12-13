@@ -616,7 +616,7 @@ impl TableQuery {
         let mut raw: BTreeMap<&str, RawFilter> = BTreeMap::new();
         // Why a key that is not applied is dropped (Q13).
         let reason = |key: &str| {
-            if scope.masked.contains(key) {
+            if crate::table::masks_key(&scope.masked, key) {
                 IgnoreReason::Masked
             } else if scope.column_keys.contains(key) {
                 IgnoreReason::NotAllowed

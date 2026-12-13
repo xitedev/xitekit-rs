@@ -7118,8 +7118,8 @@ mod tests {
         assert_eq!(resource.since(), Some("1.0.0"));
         // Every required case is the 1.0 baseline (D116 item 3), grown since by steps, but
         // `two-factor-shared-lock` (D191), `signed-media-cells` (D210),
-        // `signed-media-blocks` (D211), `detail-sections` (D212) and `password-change` (D236),
-        // added in the 1.3 line;
+        // `signed-media-blocks` (D211), `detail-sections` (D212), `password-change` (D236) and
+        // `column-hidden-stack-child` (XIT-515), added since;
         // the optional
         // `login-throttle` (D178) carries no `since`.
         let mut carried = 0;
@@ -7135,6 +7135,7 @@ mod tests {
                 "signed-media-blocks",
                 "detail-sections",
                 "password-change",
+                "column-hidden-stack-child",
             ]
             .contains(&entry.file_name().to_str().unwrap_or_default())
             {
