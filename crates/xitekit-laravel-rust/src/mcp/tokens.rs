@@ -292,8 +292,9 @@ fn raised_expiry(current: &StoredToken, level: McpLevel, limits: &McpLimits) -> 
 /// a raise never extends a lifetime (D243 item 3).
 ///
 /// The token changes only from `expected`, the level the caller decided on (re-authenticating
-/// for a raise): when the token holds another level now nothing is written ([`Refused::Changed`]), so a concurrent lowering never turns an
-/// unauthenticated "same level" call into a raise.
+/// for a raise): when the token holds another level now, or moved since it was read, nothing
+/// is written ([`Refused::Changed`]), so a concurrent lowering never turns an unauthenticated
+/// "same level" call into a raise.
 ///
 /// # Errors
 ///
@@ -324,6 +325,9 @@ pub async fn change_level(
     // The old level in every condition: of two concurrent changes one applies, and a stale
     // lowering can never raise a token that was lowered further meanwhile.
     let old_level = &current.level;
+    // With the old expiry and prefix too: a token that left and came back to `expected` (an
+    // A-B-A of two other changes) moved meanwhile, and a raise must never extend its life.
+    let (old_expiry, old_prefix) = (current.expires_at, &current.prefix);
     let now = now();
     if level == was {
         return Ok(Ok((current, None)));
@@ -332,12 +336,13 @@ pub async fn change_level(
         let changed = db::query!(
             "UPDATE xk_mcp_tokens SET level = {level_text} WHERE id = {id} AND kind = 'personal' \
              AND user_type = {user_type} AND user_id = {user_id} AND level = {old_level} \
+             AND expires_at = {old_expiry} AND prefix = {old_prefix} \
              AND revoked_at IS NULL AND expires_at > {now}"
         )
         .update()
         .await?;
         if changed == 0 {
-            return Ok(Err(Refused::NotFound));
+            return Ok(Err(Refused::Changed));
         }
         return Ok(find(owner, id)
             .await?
@@ -354,6 +359,7 @@ pub async fn change_level(
         "UPDATE xk_mcp_tokens SET level = {level_text}, token_hash = {hash}, prefix = {prefix}, \
          expires_at = {expires_at} WHERE id = {id} AND kind = 'personal' \
          AND user_type = {user_type} AND user_id = {user_id} AND level = {old_level} \
+         AND expires_at = {old_expiry} AND prefix = {old_prefix} \
          AND revoked_at IS NULL AND expires_at > {now}"
     )
     .update()

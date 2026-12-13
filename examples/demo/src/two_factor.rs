@@ -108,9 +108,11 @@ impl TwoFactorStore<User> for DemoTwoFactor {
     }
 
     async fn disable(&self, user: &User) -> laravel::Result<()> {
+        // Turning the second factor off ends every MCP token, as a password change does; the
+        // tokens go first, so a failure leaves the second factor on.
+        crate::mcp::revoke_all(user).await?;
         self.write().remove(&user.id);
-        // Turning the second factor off ends every MCP token, as a password change does.
-        crate::mcp::revoke_all(user).await
+        Ok(())
     }
 
     async fn accept_step(&self, user: &User, step: u64) -> laravel::Result<bool> {
