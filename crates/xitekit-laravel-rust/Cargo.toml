@@ -39,6 +39,11 @@ spatie-laravel-tags = { version = "0.1.4", optional = true }
 file-format = { version = "0.29", features = ["reader-txt", "reader-xml"], optional = true }
 # Warnings of `options::ModelOptions` (already in the tree through laravel-rust).
 tracing = "0.1"
+# `PageForm` reads whether a submit's answer has a body, as the Inertia layer does (already in the tree).
+http-body = "1"
+# `PageForm` tells a page render (rendered by the outer Inertia layer) from an empty answer
+# (already in the tree through laravel-rust, at the version it requires).
+inertia-laravel-rust = { version = "0.1.2", default-features = false, features = ["axum"] }
 # The MCP server (feature `mcp`, D241–D243): the framework-free core, rmcp's stateless
 # Streamable HTTP service (pinned exactly: read its changelog before a bump) and the glue that
 # runs tool calls in the laravel-rust request task.

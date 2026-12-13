@@ -1005,6 +1005,16 @@ fn preset_routes(route: &mut Router) {
             route.post(auth::LOGIN, submit_and_redirect);
             route.post("/_xk/auth/two", submit_two_messages);
             route.post("/_xk/auth/conflict", submit_and_conflict);
+            route.post("/_xk/auth/empty", async || laravel::http::StatusCode::OK);
+            route.post("/_xk/auth/empty-headers", async || {
+                (
+                    laravel::http::StatusCode::OK,
+                    [("retry-after", "30"), ("set-cookie", "kept=1; Path=/")],
+                )
+            });
+            route.post("/_xk/auth/render", async || {
+                xitekit_laravel_rust::render(Page::form(auth::login()))
+            });
             // A form page that posts to its own path.
             route.post("/login", submit_and_redirect);
         });
@@ -1077,6 +1087,66 @@ async fn inertia_conflict_redirects_are_checked_like_a_location() {
     let off_site = submit("https://evil.example/#x").await;
     off_site.assert_status(500);
     assert!(off_site.header("x-inertia-redirect").is_none());
+}
+
+/// An empty `200` to an Inertia submit goes back to the form's page, never to the `Referer`
+/// (the Inertia layer's `302` back); a JSON client gets the `200` as it is.
+#[laravel::test]
+async fn an_empty_answer_goes_back_to_the_page_not_the_referer() {
+    let app = inertia_app(preset_routes);
+    let visit = app
+        .post("/_xk/auth/empty")
+        .header("X-Inertia", "true")
+        .header("Referer", "https://evil.example/x")
+        .json(json!({"values": {}}))
+        .await;
+    visit.assert_status(303);
+    assert_eq!(visit.header("location"), Some("/login"));
+    let json_client = app
+        .post("/_xk/auth/empty")
+        .header("Accept", "application/json")
+        .header("X-Xitekit", "1")
+        .header("Referer", "https://evil.example/x")
+        .json(json!({"values": {}}))
+        .await;
+    json_client.assert_status(200);
+    assert!(json_client.header("location").is_none());
+
+    // The cookies stay; `Retry-After` would delay following the redirect.
+    let headers = app
+        .post("/_xk/auth/empty-headers")
+        .header("X-Inertia", "true")
+        .json(json!({"values": {}}))
+        .await;
+    headers.assert_status(303);
+    assert_eq!(headers.header("location"), Some("/login"));
+    assert!(headers.header("retry-after").is_none());
+    assert!(headers.text().is_empty());
+    assert!(
+        headers.header("set-cookie").is_some(),
+        "the session cookie is kept"
+    );
+
+    // An `X-Inertia` value that is not visible ASCII still marks an Inertia visit, as the
+    // Inertia layer reads it.
+    let odd = app
+        .post("/_xk/auth/empty")
+        .header("X-Inertia", "tr\tue")
+        .header("Referer", "https://evil.example/x")
+        .json(json!({"values": {}}))
+        .await;
+    odd.assert_status(303);
+    assert_eq!(odd.header("location"), Some("/login"));
+
+    // A page render behind `PageForm` is an empty `200` until the Inertia layer renders it:
+    // it is left alone.
+    let page = app
+        .post("/_xk/auth/render")
+        .header("X-Inertia", "true")
+        .json(json!({"values": {}}))
+        .await;
+    page.assert_status(200);
+    assert_eq!(page.json()["component"], json!("Xitekit"));
 }
 
 /// D22: an Inertia submit of a preset endpoint is answered 303 (never 302), a JSON client gets

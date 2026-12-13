@@ -1591,6 +1591,8 @@ where
 ///   one) and not the endpoint itself (unless the form's page is that same path, as for a
 ///   `POST /login` from `/login`); any other redirect becomes a `500`, so an off-site target
 ///   never reaches the client.
+/// - An empty `200` to an Inertia submit (which the Inertia layer would turn into a `302` to
+///   the `Referer`) becomes `303 See Other` to the form's page.
 /// - Inertia's `409` redirects (`inertia::location`, a redirect with a fragment) are checked the
 ///   same way: an `X-Inertia-Location` or `X-Inertia-Redirect` target that fails becomes a `500`.
 ///
@@ -1886,7 +1888,8 @@ impl Middleware for PageForm {
             throttle: self.throttle.clone(),
         });
         let submit = Submit {
-            inertia: request.header("x-inertia").is_some(),
+            // As the Inertia layer reads it: present, whatever the value.
+            inertia: request.headers().contains_key("x-inertia"),
             origin: request.origin(),
             endpoint: request.path().to_owned(),
             page,
@@ -1915,6 +1918,16 @@ impl Submit {
         let status = response.status();
         if status == StatusCode::CONFLICT {
             return self.answer_conflict(response);
+        }
+        // The Inertia layer turns an empty `200` to an Inertia visit into a `302` to the
+        // `Referer`, after this middleware ran and unchecked: the submit goes back to the form's
+        // page instead, a checked local target.
+        if self.inertia
+            && status == StatusCode::OK
+            && http_body::Body::size_hint(response.body()).exact() == Some(0)
+            && !::inertia::axum::is_render(&response)
+        {
+            return self.back_to_page(response);
         }
         // Inertia treats a `201` with `Location` as a redirect too, and turns one with a
         // fragment into a `409` after this middleware ran: its target is checked here.
@@ -1958,6 +1971,32 @@ impl Submit {
         }
         let body = serde_json::json!({ "message": "Server Error" });
         (StatusCode::INTERNAL_SERVER_ERROR, Json(body)).into_response()
+    }
+
+    /// `303 See Other` to the form's page, in place: headers (cookies) and extensions (the
+    /// flash) stay, except those that describe a body, ask the client to wait or name another
+    /// target.
+    fn back_to_page(&self, mut response: Response) -> Response {
+        use laravel::http::header::{
+            CONTENT_ENCODING, CONTENT_LENGTH, CONTENT_TYPE, LOCATION, RETRY_AFTER,
+        };
+        *response.status_mut() = StatusCode::SEE_OTHER;
+        let headers = response.headers_mut();
+        for name in [CONTENT_ENCODING, CONTENT_LENGTH, CONTENT_TYPE, RETRY_AFTER] {
+            headers.remove(name);
+        }
+        headers.remove(INERTIA_LOCATION);
+        headers.remove(INERTIA_REDIRECT);
+        match self.page.as_str().parse() {
+            Ok(location) => {
+                headers.insert(LOCATION, location);
+                response
+            }
+            Err(_) => {
+                let body = serde_json::json!({ "message": "Server Error" });
+                (StatusCode::INTERNAL_SERVER_ERROR, Json(body)).into_response()
+            }
+        }
     }
 
     /// The local target of a redirect header: same-origin, and not the endpoint itself unless
