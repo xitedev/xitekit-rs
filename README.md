@@ -306,8 +306,10 @@ document requests keep the framework's answer.
 
 laravel-rust 0.3 answers a missing or stale CSRF token with `403` and `X-CSRF-Error:
 token-mismatch`; the contract says `419`, which the renderer hands to session expiry. Register
-`csrf_errors` in `with_errors` (anywhere: it sets the status of `TokenMismatch` only, other
-`403`s stay) so every client gets `419` with the framework's `message` and header.
+`csrf_errors` in `with_errors` (other `403`s stay) so every client gets `419` with the
+framework's `message` and header; a request with any `X-Inertia` header gets `{message}` too
+rather than the framework's HTML error page (D230). It registers a renderer for that, so an
+application's own `errors.render::<TokenMismatch>` goes after `csrf_errors` to replace it.
 
 The session comes before CSRF on plain-JSON calls that need a signed-in user (D169): install
 `SessionBeforeCsrf` first in the `web` group. It takes the place of `PreventRequestForgery`

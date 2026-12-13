@@ -1459,11 +1459,29 @@ pub fn table_query_errors(errors: &mut Errors) -> &mut Errors {
 ///
 /// laravel-rust 0.3 answers its `TokenMismatch` with `403` and `X-CSRF-Error: token-mismatch`;
 /// a `403` would read as a refused ability. This sets the status of that error type only: the
-/// JSON `message` and the header stay, other `403`s are untouched. It is a status, so its place
-/// in `with_errors` does not matter; a later `errors.status::<TokenMismatch>(..)` of the
-/// application wins. `PreventRequestForgery::origin_only` still answers a plain `403`.
+/// JSON `message` and the header stay, other `403`s are untouched; a later
+/// `errors.status::<TokenMismatch>(..)` of the application wins. `PreventRequestForgery::origin_only`
+/// still answers a plain `403`.
+///
+/// D230: it also registers a renderer, so a request with any `X-Inertia` header (such as the
+/// sign-out) gets `{message}` instead of the framework's HTML error page, as every refused CSRF
+/// step of the spec cases expects; the framework still adds its header. The message is the
+/// framework's fixed English text, not for display. Renderers registered later run first, so an
+/// application's own `errors.render::<TokenMismatch>` goes after this call to replace it.
 pub fn csrf_errors(errors: &mut Errors) -> &mut Errors {
-    errors.status::<laravel::http::middleware::TokenMismatch>(419)
+    errors
+        .status::<laravel::http::middleware::TokenMismatch>(419)
+        .render(
+            |error: &laravel::http::middleware::TokenMismatch, request, status| {
+                request.header("x-inertia").is_some().then(|| {
+                    (
+                        status,
+                        Json(serde_json::json!({ "message": error.to_string() })),
+                    )
+                        .into_response()
+                })
+            },
+        )
 }
 
 /// Input paths of the password inputs in a xitekit save body, never trimmed by [`trim_strings`].

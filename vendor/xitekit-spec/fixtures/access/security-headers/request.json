@@ -26,6 +26,18 @@
       "url": "/items"
     },
     {
+      "csrf": "absent",
+      "id": "sign-out-no-csrf",
+      "method": "POST",
+      "url": "/logout"
+    },
+    {
+      "csrf": "wrong",
+      "id": "sign-out-wrong-csrf",
+      "method": "POST",
+      "url": "/logout"
+    },
+    {
       "body": {
         "op": "all"
       },

@@ -29,7 +29,7 @@ workaround is `csrf_errors` (gap 22).
 | 16 | An application on laravel-rust from git builds two `laravel` crates: `E0308` | Documented: `[patch.crates-io]` in the application; `canary (laravel-rust 0.x)` CI job |
 | 17 | A 422 of an Inertia `GET` is an HTML page or a redirect back, not JSON | D48: the page with `props.errors` (`table_query`, `Page::query_errors`); `table_query_errors` for plain JSON |
 | 18 | A page prop `errors` replaces the always-prop, so a partial reload leaves it out | `render` sends a page's bag as an always-prop (D33) |
-| 22 | laravel-rust 0.3 answers a CSRF token mismatch with `403` (`X-CSRF-Error: token-mismatch`); the contract says `419` | `csrf_errors`: `419`, the framework's body and header kept |
+| 22 | laravel-rust 0.3 answers a CSRF token mismatch with `403` (`X-CSRF-Error: token-mismatch`); the contract says `419` | `csrf_errors`: `419`, the framework's body and header kept (`{message}` for an `X-Inertia` request, D230) |
 | 23 | On MySQL, laravel-rust 0.3's `update` returns changed rows, not matched rows | A lock-checked save treats 0 as a conflict only when the row is no longer at the lock (demo) |
 
 ## 1. Inertia error page props don't match `XitekitError`
@@ -569,6 +569,8 @@ workaround is `csrf_errors` (gap 22).
   ("CSRF token mismatch.") and the header stay; other `403`s are untouched. 0.3 dropped the
   `Page Expired` reason, so an HTML answer reads "419 Error". `PreventRequestForgery::origin_only`
   still answers a plain `403` ("Origin mismatch."), as on 0.2.
+  An Inertia request (any `X-Inertia` header) gets `{message}` from `csrf_errors`' renderer
+  instead of the HTML page, which the cases refuse for a refused CSRF step (D230).
 
 ## 23. On MySQL an update that changes nothing counts 0 rows (laravel-rust 0.3)
 

@@ -2309,6 +2309,13 @@ async fn a_call_without_csrf_fails_d225() {
     run_resource_case(&Adapter::XkWithoutCsrf, case("security-headers")).await;
 }
 
+/// D230: a sign-out that skips the CSRF check fails the case.
+#[laravel::test]
+#[should_panic(expected = "sign-out-no-csrf: status 303, expected 419")]
+async fn a_sign_out_without_csrf_fails_d230() {
+    run_resource_case(&Adapter::SignOutWithoutCsrf, case("security-headers")).await;
+}
+
 #[laravel::test]
 #[should_panic(expected = "page: the CSP is not strict: script-src has no wildcard")]
 async fn a_loose_csp_fails_the_case() {

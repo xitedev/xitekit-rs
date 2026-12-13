@@ -2905,6 +2905,23 @@ async fn a_cross_site_submit_without_a_csrf_token_is_419() {
     login.assert_status(419);
     assert_eq!(login.header("x-csrf-error"), Some("token-mismatch"));
     assert!(!login.text().contains("XitekitError"), "{}", login.text());
+    assert_eq!(login.json(), json!({"message": "CSRF token mismatch."}));
+
+    // D230: a forged sign-out, on both endpoints, with no token and a wrong one.
+    for endpoint in ["/logout", xitekit_core::auth::LOGOUT] {
+        for token in [None, Some("not-the-session-token")] {
+            let mut forged = inertia_headers(app.post(endpoint))
+                .acting_as(&admin)
+                .header("sec-fetch-site", "cross-site");
+            if let Some(token) = token {
+                forged = forged.header("X-CSRF-TOKEN", token);
+            }
+            let forged = forged.await;
+            forged.assert_status(419);
+            assert_eq!(forged.json(), json!({"message": "CSRF token mismatch."}));
+            assert_eq!(forged.header("clear-site-data"), None, "{endpoint}");
+        }
+    }
 
     let command = app
         .post(ARCHIVE)

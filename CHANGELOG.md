@@ -257,6 +257,13 @@
   (`PreventRequestForgery` refuses every method but `GET`, `HEAD` and `OPTIONS`, before the
   save ability); with `Adapter::XkWithoutCsrf` the grown `access/form-readonly` case fails
   (XIT-475).
+- Repin xitekit-spec at bbc4ec2 (D230): CSRF on the sign-out. Behaviour change:
+  `csrf_errors` now answers a `TokenMismatch` on an Inertia request (any `X-Inertia` header)
+  with `419`, `X-CSRF-Error: token-mismatch` and `{message}` instead of the framework's HTML
+  error page, as every refused CSRF step of the cases expects; it registers a renderer, so an
+  application's own `errors.render::<TokenMismatch>` must come after `csrf_errors`. The demo
+  keeps both sign-out endpoints under the CSRF check (tested); `Adapter::SignOutWithoutCsrf` proves the grown `access/security-headers` case
+  catches a sign-out that skips it (XIT-477).
 - Telegram sign-in for D215 (`SocialProviderConfig::telegram`): this crate's own OpenID
   Connect client, since laravel-rust's drivers send the client secret in the body and Telegram's
   token endpoint takes HTTP Basic. Fixed endpoints at `oauth.telegram.org` (no discovery, no
