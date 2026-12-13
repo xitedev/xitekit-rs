@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Docs (XIT-524): `docs/guide/mcp.md`, the adoption guide for the MCP server with OAuth: levels
+  and caps, tools, `McpApp` hooks, routes, lifecycle duties, the consent and profile pages,
+  custom profile pages (a xitekit page with the preset forms, a Vue page with the exported
+  blocks, or raw functions, which is discouraged), testing, moving from an older token scheme
+  and a checklist before turning it on.
+
 - Security (XIT-518): `SharedProps` sends `notifications` only with a signed-in `user`; a guest
   page, or one without `user`, never carries an actor's channel or poll settings (aligned with
   the PHP port). The case runner's leak scan reads JSON as it streams, so duplicate keys keep

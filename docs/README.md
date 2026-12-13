@@ -14,7 +14,8 @@
 - [Files and media](guide/files-and-media.md): media endpoints, signed URLs, uploads
 - [Testing](guide/testing.md)
 - [Spatie bridges](spatie-packages.md): permission, media, translatable, tags
-- [MCP server](../crates/xitekit-mcp/README.md): the framework-free core (D241–D243)
+- [MCP server with OAuth](guide/mcp.md): adopting the MCP server in an application: tools, hooks, routes, consent and profile pages, custom profile pages, lifecycle, testing
+- [MCP core crate](../crates/xitekit-mcp/README.md): the framework-free core (D241–D243)
 
 ## Reference
 
