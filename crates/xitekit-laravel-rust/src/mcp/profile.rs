@@ -84,11 +84,11 @@ fn wire_token(token: &StoredToken, cap: McpMaxLevel) -> Option<McpToken> {
     Some(wire)
 }
 
-fn error_body(status: StatusCode, message: &str) -> Response {
+pub(super) fn error_body(status: StatusCode, message: &str) -> Response {
     no_store((status, Json(xitekit_core::ErrorBody::new(message))).into_response())
 }
 
-fn forbidden() -> Response {
+pub(super) fn forbidden() -> Response {
     error_body(
         StatusCode::FORBIDDEN,
         xitekit_core::forbidden().message.as_str(),
@@ -99,7 +99,7 @@ fn not_found() -> Response {
     error_body(StatusCode::NOT_FOUND, "Not Found")
 }
 
-fn unprocessable(field: &str, message: &str) -> Response {
+pub(super) fn unprocessable(field: &str, message: &str) -> Response {
     no_store(crate::invalid(&validation_error(field, message)).into_response())
 }
 
@@ -114,14 +114,14 @@ fn answer(response: &McpResponse) -> Response {
     })
 }
 
-fn level_of(body: &Map<String, Value>) -> Option<McpLevel> {
+pub(super) fn level_of(body: &Map<String, Value>) -> Option<McpLevel> {
     let text = body.get("level")?.as_str()?;
     McpLevel::ALL
         .into_iter()
         .find(|level| level.as_str() == text)
 }
 
-async fn read_body(
+pub(super) async fn read_body(
     request: &mut Request,
 ) -> laravel::Result<(Map<String, Value>, Map<String, Value>)> {
     request.load_input().await?;
@@ -362,7 +362,7 @@ impl<A: McpApp> McpServer<A> {
 
     /// D242 item 1 and D243 item 6: a fresh two-factor code, else the current password, else a
     /// primary sign-in within the last 5 minutes.
-    async fn reauthenticate<S: TwoFactorStore<A::User>>(
+    pub(super) async fn reauthenticate<S: TwoFactorStore<A::User>>(
         &self,
         request: &Request,
         auth: &Auth<A::User>,
@@ -384,12 +384,7 @@ impl<A: McpApp> McpServer<A> {
                 .await?
                 .map_err(no_store),
             _ => {
-                let now = Timestamp::from(laravel::now()).as_second();
-                let recent = self
-                    .app()
-                    .signed_in_at(request)
-                    .is_some_and(|at| (0..=SIGNIN_SECONDS).contains(&(now - at.as_second())));
-                if recent {
+                if self.recent_signin(request) {
                     Ok(())
                 } else {
                     Err(unprocessable(
@@ -399,6 +394,14 @@ impl<A: McpApp> McpServer<A> {
                 }
             }
         })
+    }
+
+    /// Whether the actor's primary sign-in is at most 5 minutes old.
+    pub(super) fn recent_signin(&self, request: &Request) -> bool {
+        let now = Timestamp::from(laravel::now()).as_second();
+        self.app()
+            .signed_in_at(request)
+            .is_some_and(|at| (0..=SIGNIN_SECONDS).contains(&(now - at.as_second())))
     }
 
     pub(super) async fn notify(&self, user: &A::User, event: McpEvent) {
@@ -429,12 +432,15 @@ fn level_refusal(refused: Refused) -> Response {
     }
 }
 
-fn owner<A: McpApp>(user: &A::User) -> laravel::Result<Owner> {
+pub(super) fn owner<A: McpApp>(user: &A::User) -> laravel::Result<Owner> {
     Owner::of(A::USER_TYPE, user)
         .ok_or_else(|| laravel::Error::msg("the actor's id cannot own MCP tokens"))
 }
 
-async fn reauth_kind<U, S>(two_factor: &TwoFactor<U, S>, user: &U) -> laravel::Result<McpReauth>
+pub(super) async fn reauth_kind<U, S>(
+    two_factor: &TwoFactor<U, S>,
+    user: &U,
+) -> laravel::Result<McpReauth>
 where
     U: laravel::auth::Authenticatable,
     S: TwoFactorStore<U>,

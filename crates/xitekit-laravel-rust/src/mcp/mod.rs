@@ -15,6 +15,10 @@
 //!    well-known documents ([`McpServer::authorization_server_metadata`],
 //!    [`McpServer::protected_resource_metadata`]); queue slow notifications ([`McpApp::notify`]
 //!    runs before the token answer);
+//!    For the consent (D241), in the web group behind the sign-in and two-factor middleware:
+//!    `GET /oauth/authorize` ([`McpServer::authorize`]), `GET` [`McpApp::consent_url`]
+//!    ([`McpServer::consent_page`]) and `POST /_xk/auth/consent`
+//!    ([`McpServer::consent_decision`]);
 //! 4. [`tokens::revoke_all`] on a password change or reset, a reset of the second factor, and
 //!    when the actor is blocked or deleted (D243 item 7);
 //! 5. [`tokens::prune`] in the hourly schedule.
@@ -35,6 +39,7 @@ use xitekit_core::auth::{LevelDays, McpLimits};
 use xitekit_mcp::Registry;
 
 pub mod clients;
+mod consent;
 pub mod grants;
 pub mod guards;
 mod oauth;
@@ -268,6 +273,33 @@ pub trait McpApp: Send + Sync + 'static {
     /// 7), sliding, never past the grant's ceiling.
     fn refresh_days(&self) -> LevelDays {
         grants::default_refresh_days()
+    }
+
+    /// The signed-in actor as the user menu names it, shown on the consent page (`account`,
+    /// D241): 1 to 255 characters.
+    fn account(&self, user: &Self::User) -> String;
+
+    /// The consent page's own URL, where the authorization endpoint sends the browser once it
+    /// stored the request (D241 item 1). Default `/oauth/authorize/consent`.
+    fn consent_url(&self) -> String {
+        "/oauth/authorize/consent".to_owned()
+    }
+
+    /// The hosts of client metadata document URLs the operator trusts: such a client is shown
+    /// verified when its redirect is `https` (never loopback, D243 item 4). Default none: every
+    /// client is shown unverified.
+    fn trusted_client_hosts(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// The addresses of `host`, for fetching a client metadata document. Default: the system
+    /// resolver. Every address must be public unicast or the fetch is refused, whatever this
+    /// returns; a test or an application with its own resolver overrides it.
+    fn resolve(
+        &self,
+        host: &str,
+    ) -> impl Future<Output = std::io::Result<Vec<std::net::IpAddr>>> + Send {
+        clients::system_resolve(host.to_owned())
     }
 
     /// Whether the session of `request` is impersonated: the profile page and its calls answer

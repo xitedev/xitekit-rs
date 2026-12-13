@@ -138,6 +138,10 @@ impl McpApp for TestMcp {
         false
     }
 
+    fn account(&self, user: &Admin) -> String {
+        format!("admin {}", user.id)
+    }
+
     fn info(&self) -> McpInfo {
         McpInfo::new("test-admin", "1.0.0").instructions("Start with whoami.")
     }

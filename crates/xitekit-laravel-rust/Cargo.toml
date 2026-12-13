@@ -44,7 +44,7 @@ tracing = "0.1"
 # runs tool calls in the laravel-rust request task.
 xitekit-mcp = { workspace = true, optional = true }
 rmcp = { version = "=3.13.0", default-features = false, features = ["server", "transport-streamable-http-server"], optional = true }
-tokio = { version = "1", features = ["macros", "sync"], optional = true }
+tokio = { version = "1", features = ["macros", "sync", "net"], optional = true }
 http = { version = "1", optional = true }
 http-body-util = { version = "0.1", optional = true }
 # `headersLike` of the case runner (D133, feature `testing`; already in the tree).
