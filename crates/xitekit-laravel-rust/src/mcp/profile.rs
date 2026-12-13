@@ -20,7 +20,7 @@ use xitekit_core::auth::{
 };
 use xitekit_core::{Form, validation_error};
 
-use xitekit_core::auth::McpConnection;
+use xitekit_core::auth::{McpClient, McpConnection};
 use xitekit_mcp::oauth::uri::check_redirect;
 
 use super::clients;
@@ -29,6 +29,10 @@ use super::grants::{self, Grant};
 use super::tokens::{self, Owner, Refused, StoredToken};
 use super::{McpApp, McpServer};
 use crate::two_factor::{TwoFactor, TwoFactorStore, no_store};
+
+/// What the profile shows for a connection whose client cannot be shown as stored.
+const UNKNOWN_CLIENT: &str = "Unknown app";
+const UNKNOWN_HOST: &str = "unknown.invalid";
 
 /// How recent a primary sign-in re-authenticates an actor without password or two-factor.
 const SIGNIN_SECONDS: i64 = 5 * 60;
@@ -404,34 +408,58 @@ impl<A: McpApp> McpServer<A> {
         grant: &Grant,
         cap: McpMaxLevel,
     ) -> laravel::Result<Option<McpConnection>> {
-        let (Some(level), Some(client)) =
-            (grant.level(), clients::find_by_ref(grant.client_ref).await?)
-        else {
+        let Some(level) = grant.level() else {
             return Ok(None);
         };
-        let redirect = grant
+        let Some(client) = clients::find_by_ref(grant.client_ref).await? else {
+            return Ok(Some(
+                McpConnection::new(
+                    grant.id,
+                    McpClient::new(UNKNOWN_CLIENT, UNKNOWN_HOST),
+                    level,
+                    instant(grant.created_at),
+                    instant(grant.expires_at),
+                )
+                .actions([McpItemAction::Revoke]),
+            ));
+        };
+        let shown = grant
             .redirect_uri
-            .clone()
-            .into_iter()
-            .chain(client.redirect_uris())
-            .find_map(|uri| check_redirect(&uri).ok());
-        let Some(redirect) = redirect else {
-            return Ok(None);
+            .as_deref()
+            .and_then(|uri| check_redirect(uri).ok())
+            .map(|redirect| client_view(self.app(), &client, &redirect));
+        let build = |client: McpClient, actions: &[McpItemAction]| {
+            let mut wire = McpConnection::new(
+                grant.id,
+                client,
+                level,
+                instant(grant.created_at),
+                instant(grant.expires_at),
+            )
+            .actions(actions.iter().copied());
+            if let Some(used) = grant.last_used_at {
+                wire = wire.last_used_at(instant(used));
+            }
+            wire
         };
-        let mut wire = McpConnection::new(
-            grant.id,
-            client_view(self.app(), &client, &redirect),
-            level,
-            instant(grant.created_at),
-            instant(grant.expires_at),
-        );
-        if let Some(used) = grant.last_used_at {
-            wire = wire.last_used_at(instant(used));
+        let actions: &[McpItemAction] = if cap == McpMaxLevel::None {
+            &[McpItemAction::Revoke]
+        } else {
+            &[McpItemAction::Level, McpItemAction::Revoke]
+        };
+        if let Some(shown) = shown {
+            let wire = build(shown, actions);
+            if wire.problem().is_none() {
+                return Ok(Some(wire));
+            }
         }
-        if cap == McpMaxLevel::None {
-            wire = wire.actions([McpItemAction::Revoke]);
-        }
-        Ok(wire.problem().is_none().then_some(wire))
+        // A grant the page cannot show as stored (an old row, a name a refetched document
+        // broke) is still listed, unverified and only revocable, so the actor can end it.
+        tracing::warn!(target: "xitekit::mcp", grant = grant.id, "MCP connection shown degraded");
+        Ok(Some(build(
+            McpClient::new(UNKNOWN_CLIENT, UNKNOWN_HOST),
+            &[McpItemAction::Revoke],
+        )))
     }
 
     async fn change_connection<S: TwoFactorStore<A::User>>(
@@ -462,6 +490,18 @@ impl<A: McpApp> McpServer<A> {
         }
         let was = current.level;
         let client = current.client.name.clone();
+        let owner = owner::<A>(user)?;
+        // Refused before re-authenticating: a change that cannot pass never spends a code.
+        match grants::check_level(&owner, id, level, self.app().grant_days()).await? {
+            Ok(_) => {}
+            Err(grants::Refused::BadDays) => {
+                return Ok(unprocessable(
+                    "level",
+                    "This connection is older than the level allows.",
+                ));
+            }
+            Err(_) => return Ok(not_found()),
+        }
         if level > was
             && let Err(refusal) = self
                 .reauthenticate(request, auth, two_factor, user, &values, state.reauth)
@@ -469,24 +509,31 @@ impl<A: McpApp> McpServer<A> {
         {
             return Ok(refusal);
         }
-        let owner = owner::<A>(user)?;
-        let grant =
-            match grants::change_level(&owner, id, was, level, self.app().grant_days()).await? {
-                Ok(grant) => grant,
-                Err(grants::Refused::NotFound) => return Ok(not_found()),
-                Err(grants::Refused::BadDays) => {
-                    return Ok(unprocessable(
-                        "level",
-                        "This connection is older than the level allows.",
-                    ));
-                }
-                Err(_) => {
-                    return Ok(error_body(
-                        StatusCode::CONFLICT,
-                        "The connection changed meanwhile. Reload and try again.",
-                    ));
-                }
-            };
+        let grant = match grants::change_level(
+            &owner,
+            id,
+            was,
+            level,
+            self.app().grant_days(),
+            self.app().refresh_days(),
+        )
+        .await?
+        {
+            Ok(grant) => grant,
+            Err(grants::Refused::NotFound) => return Ok(not_found()),
+            Err(grants::Refused::BadDays) => {
+                return Ok(unprocessable(
+                    "level",
+                    "This connection is older than the level allows.",
+                ));
+            }
+            Err(_) => {
+                return Ok(error_body(
+                    StatusCode::CONFLICT,
+                    "The connection changed meanwhile. Reload and try again.",
+                ));
+            }
+        };
         let Some(wire) = self.wire_connection(&grant, state.max_level).await? else {
             return Err(laravel::Error::msg(
                 "a changed MCP connection cannot be shown",

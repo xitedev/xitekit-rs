@@ -677,3 +677,178 @@ async fn a_disabled_client_cannot_be_approved() {
         .await
         .assert_status(400);
 }
+
+/// Connects the agent at `level` for the signed-in `browser`: its access and refresh tokens.
+async fn connect(app: &Application, browser: &mut Browser, level: &str) -> (String, String) {
+    let state = consent(app, browser, &authorize_url(CLIENT, REDIRECT, "")).await;
+    let approved = decide(
+        app,
+        browser,
+        json!({"request": state["request"], "decision": "approve", "level": level,
+               "values": {"current_password": DEMO_PASSWORD}}),
+    )
+    .await;
+    approved.assert_ok();
+    let code = param(approved.json()["redirect"].as_str().unwrap(), "code").unwrap();
+    let tokens = app
+        .post("/oauth/token")
+        .form([
+            ("grant_type", "authorization_code"),
+            ("code", code.as_str()),
+            ("redirect_uri", REDIRECT),
+            ("code_verifier", VERIFIER),
+            ("client_id", CLIENT),
+        ])
+        .await;
+    tokens.assert_ok();
+    let body = tokens.json();
+    (
+        body["access_token"].as_str().unwrap().to_owned(),
+        body["refresh_token"].as_str().unwrap().to_owned(),
+    )
+}
+
+async fn connection_call(
+    app: &Application,
+    browser: &mut Browser,
+    path: &str,
+    body: Value,
+) -> Answer {
+    let response = browser.send(json_client(app.post(path)).json(body)).await;
+    assert!(
+        response
+            .header("cache-control")
+            .is_some_and(|value| value.contains("no-store")),
+        "{path} is not no-store"
+    );
+    Answer {
+        status: response.status().as_u16(),
+        body: serde_json::from_str(&response.text()).unwrap_or(Value::Null),
+    }
+}
+
+async fn only_connection(app: &Application, browser: &mut Browser) -> Value {
+    let page = browser
+        .send(inertia_visit(app.get(crate::mcp::SETTINGS_PAGE), ""))
+        .await;
+    page.assert_ok();
+    let connections = page.json()["props"]["schema"]["mcp"]["connections"].clone();
+    assert_eq!(connections.as_array().unwrap().len(), 1, "{connections}");
+    let text = connections.to_string();
+    assert!(
+        !text.contains("xkmcp_") && !text.contains("redirect"),
+        "{text}"
+    );
+    connections[0].clone()
+}
+
+#[laravel::test]
+async fn a_connection_level_is_capped_clamped_and_narrowed_tokens_stay_narrow() {
+    let directory = tempfile::TempDir::new().unwrap();
+    let app = demo(directory.path()).await;
+    let _http = documents(&app).await;
+
+    // Above the viewer's cap is refused.
+    let mut viewer = log_in(&app, VIEWER).await;
+    connect(&app, &mut viewer, "read").await;
+    let id = only_connection(&app, &mut viewer).await["id"]
+        .as_i64()
+        .unwrap();
+    connection_call(
+        &app,
+        &mut viewer,
+        &format!("/_xk/profile/mcp/connections/{id}/level"),
+        json!({"level": "full", "values": {"current_password": DEMO_PASSWORD}}),
+    )
+    .await
+    .assert_status(403);
+
+    // A grant consented at read lasts 180 days; after 31, full (30 days) is too short for it and
+    // nothing changes, while write clamps it to 90 days from consent.
+    let mut admin = log_in(&app, ADMIN).await;
+    connect(&app, &mut admin, "read").await;
+    let connection = only_connection(&app, &mut admin).await;
+    let id = connection["id"].as_i64().unwrap();
+    let created = connection["createdAt"].as_str().unwrap().to_owned();
+    let level = format!("/_xk/profile/mcp/connections/{id}/level");
+    app.travel(31.days());
+    // The refresh token outlived its idle life; the grant stays.
+    let mut admin = log_in(&app, ADMIN).await;
+    let refused = connection_call(
+        &app,
+        &mut admin,
+        &level,
+        json!({"level": "full", "values": {"current_password": DEMO_PASSWORD}}),
+    )
+    .await;
+    refused.assert_status(422);
+    assert_eq!(only_connection(&app, &mut admin).await["level"], "read");
+    let raised = connection_call(
+        &app,
+        &mut admin,
+        &level,
+        json!({"level": "write", "values": {"current_password": DEMO_PASSWORD}}),
+    )
+    .await;
+    raised.assert_ok();
+    let expires = raised.json()["connection"]["expiresAt"].as_str().unwrap();
+    let days = |instant: &str| {
+        instant
+            .parse::<laravel::time::Timestamp>()
+            .unwrap()
+            .as_second()
+            / 86_400
+    };
+    assert_eq!(days(expires) - days(&created), 90);
+
+    // Revoking twice: the second is the bare 404.
+    let revoke = format!("/_xk/profile/mcp/connections/{id}/revoke");
+    connection_call(&app, &mut admin, &revoke, json!({}))
+        .await
+        .assert_ok();
+    connection_call(&app, &mut admin, &revoke, json!({}))
+        .await
+        .assert_status(404);
+}
+
+#[laravel::test]
+async fn a_lowered_connection_refuses_a_wider_refresh_scope() {
+    let directory = tempfile::TempDir::new().unwrap();
+    let app = demo(directory.path()).await;
+    let _http = documents(&app).await;
+    let mut admin = log_in(&app, ADMIN).await;
+    let (_, refresh) = connect(&app, &mut admin, "write").await;
+    let id = only_connection(&app, &mut admin).await["id"]
+        .as_i64()
+        .unwrap();
+
+    connection_call(
+        &app,
+        &mut admin,
+        &format!("/_xk/profile/mcp/connections/{id}/level"),
+        json!({"level": "read"}),
+    )
+    .await
+    .assert_ok();
+    let wider = app
+        .post("/oauth/token")
+        .form([
+            ("grant_type", "refresh_token"),
+            ("refresh_token", refresh.as_str()),
+            ("client_id", CLIENT),
+            ("scope", "mcp:write"),
+        ])
+        .await;
+    wider.assert_status(400);
+    assert_eq!(wider.json()["error"], "invalid_scope");
+    let rotated = app
+        .post("/oauth/token")
+        .form([
+            ("grant_type", "refresh_token"),
+            ("refresh_token", refresh.as_str()),
+            ("client_id", CLIENT),
+        ])
+        .await;
+    rotated.assert_ok();
+    assert_eq!(rotated.json()["scope"], "mcp:read");
+}

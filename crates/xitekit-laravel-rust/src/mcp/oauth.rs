@@ -501,6 +501,18 @@ impl<A: McpApp> McpServer<A> {
             return Ok(Outcome::invalid());
         }
         let hash = secret::hash(presented);
+        // The grant row first, then the token row: the order a level change takes, so the two
+        // never interleave (a raise racing a refresh would leave the new pair at the old level).
+        if lock {
+            let owner: Option<(Option<i64>,)> = db::query!(
+                "SELECT grant_id FROM xk_mcp_tokens WHERE token_hash = {hash} AND kind = 'refresh'"
+            )
+            .select_one_as()
+            .await?;
+            if let Some((Some(grant_id),)) = owner {
+                grants::lock(grant_id).await?;
+            }
+        }
         let Some(row) = refresh_row(&hash, lock).await? else {
             return Ok(Outcome::invalid());
         };
