@@ -1,0 +1,30 @@
+[package]
+name = "xitekit-mcp"
+description = "Framework-free core of a xitekit MCP server: levels, token secrets, tools, policies (D241-D243)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+include = ["src/**", "README.md", "LICENSE"]
+# Not on crates.io until the adapter feature `mcp` depends on it (RS-151): its first publication
+# needs the owner (a new crate has no trusted publisher yet).
+publish = false
+
+[dependencies]
+xitekit-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# Tool argument schemas, at the major rmcp uses.
+schemars = "1.2"
+# Token hashes and argument digests (already in the tree through laravel-rust).
+sha2 = "0.11"
+# Token secrets: 256 bits from the operating system's CSPRNG, base64url.
+getrandom = "0.4"
+base64 = "0.23"
+
+[lints]
+workspace = true

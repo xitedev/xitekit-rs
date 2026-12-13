@@ -1,0 +1,20 @@
+{
+  "$v": 1,
+  "endpoint": "/_xk/auth/consent",
+  "fields": [
+    {
+      "autocomplete": "current-password",
+      "currentPassword": true,
+      "inputType": "password",
+      "name": "current_password",
+      "type": "text"
+    }
+  ],
+  "id": "auth.consent",
+  "kind": "form",
+  "mode": "page",
+  "preset": "auth.consent",
+  "values": {
+    "current_password": ""
+  }
+}

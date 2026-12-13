@@ -1,0 +1,38 @@
+{
+  "$v": 1,
+  "endpoint": "/_xk/profile/mcp",
+  "fields": [
+    {
+      "autocomplete": "one-time-code",
+      "inputType": "text",
+      "label": "Code",
+      "name": "code",
+      "type": "text"
+    }
+  ],
+  "id": "profile.mcp",
+  "kind": "form",
+  "mcp": {
+    "actions": [
+      "create"
+    ],
+    "connections": [],
+    "limits": {
+      "maxDays": {
+        "full": 30,
+        "read": 365,
+        "write": 90
+      },
+      "tokens": 20
+    },
+    "maxLevel": "read",
+    "mcpUrl": "https://admin.example.com/mcp",
+    "reauth": "code",
+    "tokens": []
+  },
+  "mode": "page",
+  "preset": "profile.mcp",
+  "values": {
+    "code": ""
+  }
+}

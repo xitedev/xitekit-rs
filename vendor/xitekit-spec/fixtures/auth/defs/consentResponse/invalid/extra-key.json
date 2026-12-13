@@ -1,0 +1,4 @@
+{
+  "code": "abc",
+  "redirect": "https://agent.example.com/cb?code=abc"
+}

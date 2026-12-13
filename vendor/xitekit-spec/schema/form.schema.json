@@ -224,6 +224,128 @@
           ]
         }
       }
+    },
+    {
+      "description": "D241: `consent` only on, and always on, an `auth.consent` preset form, whose endpoint is under `/_xk/auth/`; while `consent.reauth` names a level, the form carries a current-password input or a `code` field.",
+      "if": {
+        "required": [
+          "preset"
+        ],
+        "properties": {
+          "preset": {
+            "const": "auth.consent"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "consent"
+        ],
+        "properties": {
+          "endpoint": {
+            "type": "string",
+            "pattern": "^/_xk/auth/[a-z0-9-]+(/[a-z0-9-]+)*$"
+          }
+        },
+        "if": {
+          "required": [
+            "consent"
+          ],
+          "properties": {
+            "consent": {
+              "required": [
+                "reauth"
+              ],
+              "properties": {
+                "reauth": {
+                  "minItems": 1,
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "fields"
+          ],
+          "properties": {
+            "fields": {
+              "type": "array",
+              "contains": {
+                "type": "object",
+                "anyOf": [
+                  {
+                    "required": [
+                      "inputType",
+                      "autocomplete"
+                    ],
+                    "properties": {
+                      "inputType": {
+                        "const": "password"
+                      },
+                      "autocomplete": {
+                        "const": "current-password"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  {
+                    "required": [
+                      "name"
+                    ],
+                    "properties": {
+                      "name": {
+                        "const": "code"
+                      }
+                    },
+                    "type": "object"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "not": {
+          "required": [
+            "consent"
+          ]
+        }
+      }
+    },
+    {
+      "description": "D242: `mcp` only on, and always on, a `profile.mcp` preset form, whose endpoint is under `/_xk/profile/`.",
+      "if": {
+        "required": [
+          "preset"
+        ],
+        "properties": {
+          "preset": {
+            "const": "profile.mcp"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "mcp"
+        ],
+        "properties": {
+          "endpoint": {
+            "type": "string",
+            "pattern": "^/_xk/profile/[a-z0-9-]+(/[a-z0-9-]+)*$"
+          }
+        }
+      },
+      "else": {
+        "not": {
+          "required": [
+            "mcp"
+          ]
+        }
+      }
     }
   ],
   "properties": {
@@ -244,6 +366,12 @@
     },
     "social": {
       "$ref": "#/$defs/socialState"
+    },
+    "consent": {
+      "$ref": "#/$defs/consentState"
+    },
+    "mcp": {
+      "$ref": "#/$defs/mcpState"
     }
   },
   "unevaluatedProperties": false,
@@ -349,7 +477,7 @@
     },
     "preset": {
       "title": "FormPreset",
-      "description": "Server-side preset for auth and profile pages (§8.6). It only names the default fields, titles and buttons the server started from; the server may add or replace fields. The wire stays `kind: \"form\"`. `auth.twofactor` is the sign-in challenge and `profile.twofactor` the two-factor settings of the signed-in actor (D76). `auth.otp` is the one-time-code step of a phone flow: sign-in by code, finishing a phone sign-up (D109). `profile.social` lists the actor's sign-in providers and links or unlinks them (D215).",
+      "description": "Server-side preset for auth and profile pages (§8.6). It only names the default fields, titles and buttons the server started from; the server may add or replace fields. The wire stays `kind: \"form\"`. `auth.twofactor` is the sign-in challenge and `profile.twofactor` the two-factor settings of the signed-in actor (D76). `auth.otp` is the one-time-code step of a phone flow: sign-in by code, finishing a phone sign-up (D109). `profile.social` lists the actor's sign-in providers and links or unlinks them (D215). `auth.consent` is the page where a signed-in actor approves an AI agent's connection to the application's MCP server (D241); `profile.mcp` manages the actor's MCP tokens and connected agents (D242).",
       "enum": [
         "auth.login",
         "auth.register",
@@ -361,12 +489,14 @@
         "profile.edit",
         "profile.password",
         "profile.twofactor",
-        "profile.social"
+        "profile.social",
+        "auth.consent",
+        "profile.mcp"
       ]
     },
     "presetRules": {
       "title": "FormPresetRules",
-      "description": "Rules for a form with a `preset`: a page without a model, posting to `/_xk/auth/*` or `/_xk/profile/*`. A failed submit by an Inertia visit answers 303 See Other back to the form page, and the next visit carries the errors in `props.errors` (D20); a JSON client gets 422 (`validation-error.schema.json`). Success is a redirect (`auth.schema.json#/$defs/response`), except on `profile.twofactor`, whose actions are plain-JSON calls answered by `auth.schema.json#/$defs/twoFactorResponse` (D76), and on `profile.social`, answered by `auth.schema.json#/$defs/socialResponse` (D215). Every `password` or `email` text input declares `autocomplete`. No field is required by any preset except the re-authentication field of `profile.twofactor` (D76) and `profile.social` (D215): an `auth.login` without the `remember` checkbox conforms (D31). A rate-limited submit answers like a failed one: 303 with the message under `email` on `auth.*` presets (`phone` on a phone form, `code` on a code page, D109) for an Inertia visit, 429 with `Retry-After` and `{message}` for a JSON client (D26, D27). An `auth.*` form identifies the account by `email` or by `phone` (a `type: \"phone\"` field, D109), never both on `auth.login`, `auth.forgot` or a phone sign-up (an email sign-up may carry a contact phone); a phone sign-up has no password input and a number form no `one-time-code` input; a code page (`auth.otp`, or an `auth.reset` with a `one-time-code` input) carries neither identifier and has a `code` text input with `autocomplete: \"one-time-code\"`; one-time codes (every `one-time-code` input on `auth.*` and `profile.*` forms, and `code` on `auth.otp`) are never echoed. A field the server adds that no dictionary row labels (docs/dashboard.md, \"Field labels\") MUST carry `label` (D29).",
+      "description": "Rules for a form with a `preset`: a page without a model, posting to `/_xk/auth/*` or `/_xk/profile/*`. A failed submit by an Inertia visit answers 303 See Other back to the form page, and the next visit carries the errors in `props.errors` (D20); a JSON client gets 422 (`validation-error.schema.json`). Success is a redirect (`auth.schema.json#/$defs/response`), except on `profile.twofactor`, whose actions are plain-JSON calls answered by `auth.schema.json#/$defs/twoFactorResponse` (D76), on `profile.social`, answered by `auth.schema.json#/$defs/socialResponse` (D215), on `auth.consent`, answered by `auth.schema.json#/$defs/consentResponse` (D241), and on `profile.mcp`, answered by `auth.schema.json#/$defs/mcpResponse` (D242). Every `password` or `email` text input declares `autocomplete`. No field is required by any preset except the re-authentication field of `profile.twofactor` (D76), `profile.social` (D215) and an `auth.consent` that re-authenticates (D241): an `auth.login` without the `remember` checkbox conforms (D31). A rate-limited submit answers like a failed one: 303 with the message under `email` on `auth.*` presets (`phone` on a phone form, `code` on a code page, D109) for an Inertia visit, 429 with `Retry-After` and `{message}` for a JSON client (D26, D27). An `auth.*` form identifies the account by `email` or by `phone` (a `type: \"phone\"` field, D109), never both on `auth.login`, `auth.forgot` or a phone sign-up (an email sign-up may carry a contact phone); a phone sign-up has no password input and a number form no `one-time-code` input; a code page (`auth.otp`, or an `auth.reset` with a `one-time-code` input) carries neither identifier and has a `code` text input with `autocomplete: \"one-time-code\"`; one-time codes (every `one-time-code` input on `auth.*` and `profile.*` forms, and `code` on `auth.otp`) are never echoed. A field the server adds that no dictionary row labels (docs/dashboard.md, \"Field labels\") MUST carry `label` (D29).",
       "type": "object",
       "properties": {
         "mode": {
@@ -1046,6 +1176,392 @@
           "items": {
             "$ref": "common.schema.json#/$defs/name"
           }
+        }
+      },
+      "additionalProperties": false
+    },
+    "mcpLevel": {
+      "title": "McpLevel",
+      "description": "D241: an MCP access level. `read` reaches read tools, `write` also write tools, `full` also destructive tools (D243). A tool also needs the actor's own permission.",
+      "enum": [
+        "read",
+        "write",
+        "full"
+      ]
+    },
+    "mcpHost": {
+      "title": "McpHost",
+      "description": "A host name in lowercase A-labels (punycode, never Unicode), or a loopback address, with a port only for loopback.",
+      "type": "string",
+      "maxLength": 260,
+      "pattern": "^(?:(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z][a-z0-9-]{0,62}|(?:localhost|127\\.0\\.0\\.1|\\[::1\\])(?::[0-9]{1,5})?)$"
+    },
+    "mcpClient": {
+      "title": "McpClient",
+      "description": "D241: an AI agent (an OAuth client) as the actor sees it. `name` is display text the server sanitised (no control or bidirectional characters, at most 100 characters), self-asserted by the agent; `clientHost` is the host of the client metadata document URL, or for a registered client the host of its redirect URI (never a self-asserted `client_uri`), in A-labels; `verified` only as D243 item 4 allows, recomputed on every load.",
+      "type": "object",
+      "required": [
+        "name",
+        "clientHost",
+        "verified"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "^(?=.*\\S)[^\\u0000-\\u001f\\u007f-\\u009f\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]+$"
+        },
+        "clientHost": {
+          "$ref": "#/$defs/mcpHost"
+        },
+        "verified": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "consentState": {
+      "title": "ConsentState",
+      "description": "D241: the authorization request an `auth.consent` page asks the actor to approve. Closed: the OAuth query itself (`state`, `code_challenge`, the full redirect URI, `scope`, `resource`) never travels in props; the server stored it under `request` when it validated it. The actor approves or denies with a plain-JSON `POST {endpoint}` of `{values, request, decision, level}` answered by `auth.schema.json#/$defs/consentResponse`.",
+      "type": "object",
+      "required": [
+        "request",
+        "client",
+        "redirectHost",
+        "loopbackOnly",
+        "account",
+        "levels",
+        "requested",
+        "reauth",
+        "grantDays"
+      ],
+      "properties": {
+        "request": {
+          "description": "The opaque id of the stored authorization request (at least 128 bits from a CSPRNG, base64url), bound to the actor and the login session, single use, at most 10 minutes.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{22,128}$"
+        },
+        "client": {
+          "$ref": "#/$defs/mcpClient"
+        },
+        "redirectHost": {
+          "description": "Where the answer goes: the host (and port for loopback) of the redirect URI. The renderer shows it prominently.",
+          "$ref": "#/$defs/mcpHost"
+        },
+        "loopbackOnly": {
+          "description": "Every redirect URI of the client is a loopback address: the renderer warns that the agent runs on this computer.",
+          "type": "boolean"
+        },
+        "account": {
+          "description": "Display text naming the signed-in actor, as the user menu shows it.",
+          "type": "string",
+          "pattern": "\\S",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "levels": {
+          "description": "The three levels in order; `allowed: false` for a level above the actor's cap.",
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "prefixItems": [
+            {
+              "type": "object",
+              "required": [
+                "id",
+                "allowed"
+              ],
+              "properties": {
+                "id": {
+                  "const": "read"
+                },
+                "allowed": {
+                  "const": true
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": [
+                "id",
+                "allowed"
+              ],
+              "properties": {
+                "id": {
+                  "const": "write"
+                },
+                "allowed": {
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": [
+                "id",
+                "allowed"
+              ],
+              "properties": {
+                "id": {
+                  "const": "full"
+                },
+                "allowed": {
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": false
+            }
+          ],
+          "items": false
+        },
+        "requested": {
+          "description": "The level preselected: the highest the agent asked for, capped by the actor's levels.",
+          "$ref": "#/$defs/mcpLevel"
+        },
+        "reauth": {
+          "description": "The levels whose approval needs the form's re-authentication field (D243 item 6).",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "write",
+              "full"
+            ]
+          }
+        },
+        "grantDays": {
+          "description": "How many days a connection at each level lasts at most before the actor approves it again.",
+          "type": "object",
+          "required": [
+            "read",
+            "write",
+            "full"
+          ],
+          "properties": {
+            "read": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 365
+            },
+            "write": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 365
+            },
+            "full": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 365
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "mcpToken": {
+      "title": "McpToken",
+      "description": "D242: a personal MCP token of the actor. The secret is never part of it: only `prefix`, at most its first 14 characters.",
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "level",
+        "prefix",
+        "createdAt",
+        "expiresAt",
+        "actions"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "common.schema.json#/$defs/key"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "\\S",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "level": {
+          "$ref": "#/$defs/mcpLevel"
+        },
+        "prefix": {
+          "description": "The fixed prefix and at most the first 4 characters of the secret.",
+          "type": "string",
+          "pattern": "^xkmcp_pat_[A-Za-z0-9_-]{0,4}$"
+        },
+        "createdAt": {
+          "$ref": "common.schema.json#/$defs/instant"
+        },
+        "lastUsedAt": {
+          "$ref": "common.schema.json#/$defs/instant"
+        },
+        "expiresAt": {
+          "$ref": "common.schema.json#/$defs/instant"
+        },
+        "actions": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "level",
+              "revoke"
+            ]
+          },
+          "description": "What the server offers now: `level` changes the level (to any level up to `maxLevel`), `revoke` ends it."
+        }
+      },
+      "additionalProperties": false
+    },
+    "mcpConnection": {
+      "title": "McpConnection",
+      "description": "D242: an AI agent the actor connected through OAuth (one grant). No token, code or redirect URI is part of it.",
+      "type": "object",
+      "required": [
+        "id",
+        "client",
+        "level",
+        "createdAt",
+        "expiresAt",
+        "actions"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "common.schema.json#/$defs/key"
+        },
+        "client": {
+          "$ref": "#/$defs/mcpClient"
+        },
+        "level": {
+          "$ref": "#/$defs/mcpLevel"
+        },
+        "createdAt": {
+          "$ref": "common.schema.json#/$defs/instant"
+        },
+        "lastUsedAt": {
+          "$ref": "common.schema.json#/$defs/instant"
+        },
+        "expiresAt": {
+          "$ref": "common.schema.json#/$defs/instant"
+        },
+        "actions": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "level",
+              "revoke"
+            ]
+          },
+          "description": "What the server offers now: `level` changes the level (to any level up to `maxLevel`), `revoke` ends it."
+        }
+      },
+      "additionalProperties": false
+    },
+    "mcpState": {
+      "title": "McpState",
+      "description": "D242: the actor's MCP access on a `profile.mcp` form: personal tokens and connected agents, and what the server offers now (absent, not hidden). Every action is a plain-JSON `POST` with `X-Xitekit: 1` and CSRF: `{endpoint}/tokens` with `{values, name, level, days}`, `{endpoint}/tokens/{id}/level` and `{endpoint}/connections/{id}/level` with `{values, level}`, `{endpoint}/tokens/{id}/revoke` and `{endpoint}/connections/{id}/revoke` with `{}`. Answers: `auth.schema.json#/$defs/mcpResponse`, always `Cache-Control: no-store`.",
+      "type": "object",
+      "required": [
+        "mcpUrl",
+        "maxLevel",
+        "tokens",
+        "connections",
+        "limits",
+        "actions",
+        "reauth"
+      ],
+      "properties": {
+        "mcpUrl": {
+          "description": "The MCP endpoint an agent connects to, absolute https without a query or fragment (the one absolute URL this state carries).",
+          "type": "string",
+          "maxLength": 2048,
+          "pattern": "^https://[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:/[^\\s?#]*)?$"
+        },
+        "maxLevel": {
+          "description": "The highest level the actor may hold now; `none` while the actor may hold no MCP access (the page then offers only `revoke`).",
+          "enum": [
+            "none",
+            "read",
+            "write",
+            "full"
+          ]
+        },
+        "tokens": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/mcpToken"
+          }
+        },
+        "connections": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/mcpConnection"
+          }
+        },
+        "limits": {
+          "type": "object",
+          "required": [
+            "tokens",
+            "maxDays"
+          ],
+          "properties": {
+            "tokens": {
+              "description": "How many personal tokens the actor may hold.",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "maxDays": {
+              "description": "The longest lifetime a new token may have, by level.",
+              "type": "object",
+              "required": [
+                "read",
+                "write",
+                "full"
+              ],
+              "properties": {
+                "read": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 365
+                },
+                "write": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 365
+                },
+                "full": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 365
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        "actions": {
+          "description": "`create` while the actor may create a token now.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "const": "create"
+          }
+        },
+        "reauth": {
+          "description": "How create and a raise re-authenticate: `code` (the form carries a `code` field), `password` (a current-password input) or `signin` (a primary sign-in within the last 5 minutes; no field).",
+          "enum": [
+            "code",
+            "password",
+            "signin"
+          ]
         }
       },
       "additionalProperties": false

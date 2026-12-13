@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+- Repin xitekit-spec at 3cb44b6 (D241–D243, MCP server with OAuth). `xitekit-core`:
+  `ConsentState`, `McpClient`, `McpState`, `McpToken`, `McpConnection`, `McpLimits`,
+  `ConsentResponse`, `McpResponse` (secret redacted in `Debug`), `auth::consent` and
+  `auth::profile_mcp`, presets `FormPreset::AuthConsent` and `FormPreset::ProfileMcp`; every
+  builder refuses what the spec's lib checks refuse (XIT-521).
+- New crate `xitekit-mcp` (not published yet): MCP levels and scopes, effective level under the
+  actor's cap, prefixed 256-bit token secrets stored as SHA-256, audit redaction, tools with
+  typed arguments (`read`, `write`, `destructive`, `two_step`, `whoami`) and their guards
+  (dry run, idempotency key, confirm and reason, single-use confirm tokens bound to the
+  principal and the preview; an error that may follow a write is replayed, not retried), and
+  `Registry::decide` / `Registry::call` (run, step up, or one answer for unknown, not
+  permitted and above the actor's cap); account-security tools only through
+  `Registry::allowing`, by name, two-step (XIT-521).
+
 ## [1.5.0] - 2026-12-13
 
 Conforms to xitekit-spec 1.4.0 (pinned at 7dfabfd): every required case of the 1.4 fixtures, D185–D240. Additive; `xitekit_core::SPEC_VERSION` is `1.4.0`.

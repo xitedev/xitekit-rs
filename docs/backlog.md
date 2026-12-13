@@ -8,7 +8,7 @@ Related repositories: [xitekit-spec](https://github.com/xitedev/xitekit-spec), [
 
 | Pin | Value |
 | --- | --- |
-| Pinned spec | `1.4.0` at `7dfabfd` (`spec.lock`, D35–D240) |
+| Pinned spec | `1.4.0` at `3cb44b6` (`spec.lock`, D35–D243) |
 | Toolchain | Edition 2024, MSRV 1.99, laravel-rust 0.3 |
 
 Released: 1.4.0 (tag `v1.4.0`, the spec 1.3 set), after 1.0.0 to 1.3.0; 1.5.0 (the spec 1.4 set, D185–D240) is in `main`, its tag and publication are the owner's. The development snapshots 1.4.0 to 1.14.0 that `main` carried before were never tagged.
@@ -211,6 +211,9 @@ Plus gitleaks on the history (`detect --source . --redact`) and on the tree (`di
 | RS-147 | Repin spec (D238, Range on spliced, peer and expired signed URLs of cells and blocks): library unchanged; control `SignedRangeSkipsChecks` fails both cases at each new step | P1 | Spec 1.3.0 + D238 (unreleased) | Done (XIT-503) |
 | RS-148 | Repin spec (D239, shaped ranges on a signed URL of an earlier login session and past its lifetime): library unchanged; `SignedRangeSkipsChecks` fails `access/signed-media` at each of the twelve new steps, `SignedRangeTailBeforeVerify` and `SignedShapedBeforeVerify` at the tail, suffix and open-ended ones | P1 | Spec 1.3.0 + D239 (unreleased) | Done (XIT-505) |
 | RS-149 | Repin spec (D240, ranges on a signed URL after a sign-out and an access change, and past the end on an earlier-session and an expired URL): library unchanged; a sample of controls (`RangeSkipsAccess`, `SignedRangePastEndBeforeVerify`) fails `access/signed-media`; no control for the signed-out steps or `If-Range` after an access change | P1 | Spec 1.3.0 + D240 (unreleased) | Done (XIT-507) |
+| RS-150 | Repin spec 1.4.0 at 3cb44b6 (D241 `auth.consent`, D242 `profile.mcp`, D243 MCP server security): `ConsentState`, `McpState`, `ConsentResponse`, `McpResponse`, `auth::consent`, `auth::profile_mcp` in `xitekit-core`; new crate `xitekit-mcp` (levels and scopes, token secrets, redaction, tools with write guards, registry decision); not published yet | P1 | Spec 3cb44b6 | Done (XIT-521, part 1) |
+| RS-151 | Adapter feature `mcp` (D243): Streamable HTTP transport over `xitekit-mcp`, personal tokens (`profile.mcp` handlers, storage, revocation on password and 2FA changes), `Guards` on laravel-rust (cache, crypt), budgets, audit, cursors; `xitekit-mcp` into `release.yml` before the adapter | P1 | RS-150 | XIT-521, part 2 |
+| RS-152 | OAuth 2.1 authorization server for MCP (D241, D243): metadata (RFC 8414, RFC 9728), CIMD clients, PKCE S256, consent, grants, rotating refresh tokens, revocation, resource binding | P1 | RS-151 | XIT-522 |
 | RS-90 | Facade crate `xitekit` (owner 2026-12-09): `pub use xitekit_core::*`, the adapter as `xitekit::laravel_rust` behind feature `laravel-rust`; exact `xitekit-laravel-rust` version in the workspace; release 1.1.0 publishes core → adapter → facade; README and consumer setup lead with `cargo add xitekit` | P1 | RS-89 | Done (XIT-328) |
 
 Priority: **P0** is what a downstream Rust app still needs to launch and operate the auth flow and dashboard cleanly (RS-1..RS-4 and RS-6, all done). **P1** is documentation and work a downstream app needs next (RS-9..RS-11). **P2** can wait.
