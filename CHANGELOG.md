@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+- Security (XIT-516): form checks reach into groups and repeaters and upload values. A
+  non-geographic phone value a child does not accept (D114) refuses the form at any depth, a
+  nested phone child with `non_geographic()` refuses an `auth.*` or `profile.*` form, and
+  `Field::sendable_phone_value` on a group or repeater clears only the stray child values. The
+  value of a `file` or `media_gallery` field (D69 item 7) is `null`, one `{id}` or, for a
+  `multiple` file or a gallery, a list of them, each exactly `{id}` of `existing`, none twice:
+  a bare id, extra members, an upload token, nested lists and a list on a single file are
+  refused. `.not_secret()` on a group or repeater child clears that child's value (the rest of
+  the value is still scanned). A masked field with `confirmation` is refused (D113), so its
+  `_confirmation` value never goes out raw. A field's `rules` emptied because they named a
+  hidden field is omitted, like one whose rules are all server-side, instead of `rules: []`.
+  Repin spec (fixtures `form/invalid/upload-value-*`, nested phone values,
+  `field/invalid/masked-confirmation`).
 - `xitekit-mcp::oauth` (XIT-522, D243 items 4 and 5): the framework-free part of the MCP
   authorization server. `params` (each parameter at most once, empty = absent), `uri`
   (canonical resources, redirect rules: `https` on a public host name with the default port, or

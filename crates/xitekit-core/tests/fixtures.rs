@@ -285,6 +285,18 @@ const SCHEMA_CANNOT_REJECT: &[&str] = &[
     "auth/invalid/profile-edit-phone-non-geographic.json",
     "form/defs/resolveResponse/invalid/phone-non-geographic-value-without-option.json",
     "form/invalid/phone-non-geographic-value-without-option.json",
+    // XIT-516: `phoneValueProblems` inside groups and repeaters, nested `authIdentifierProblems`,
+    // and `uploadValueProblems` (check:schema).
+    "auth/invalid/profile-edit-phone-non-geographic-nested.json",
+    "form/invalid/nested-phone-non-geographic-value.json",
+    "form/invalid/repeater-phone-non-geographic-value.json",
+    "form/invalid/upload-value-bare-id.json",
+    "form/invalid/upload-value-duplicate-id.json",
+    "form/invalid/upload-value-extra-member.json",
+    "form/invalid/upload-value-list-on-single.json",
+    "form/invalid/upload-value-nested-list.json",
+    "form/invalid/upload-value-outside-existing.json",
+    "form/invalid/upload-value-token.json",
     // D125: `chromeProblems` (robots index only on guest pages).
     "page/invalid/head-robots-index-on-app.json",
     "page/invalid/head-robots-index-on-auth-login.json",

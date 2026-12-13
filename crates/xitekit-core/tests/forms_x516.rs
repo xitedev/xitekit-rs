@@ -1,0 +1,216 @@
+//! XIT-516: form value and field checks reach into groups and repeaters, upload values are
+//! kept media only, a masked field has no confirmation, and an emptied rules list goes.
+
+use serde_json::{Value, json};
+use xitekit_core::{Field, Form, Mask, Media};
+
+fn sent(form: Form) -> Result<Value, String> {
+    serde_json::to_value(form).map_err(|error| error.to_string())
+}
+
+fn form() -> Form {
+    Form::new("contacts.edit", "/_xk/form/contacts")
+}
+
+#[test]
+fn a_stray_non_geographic_phone_inside_a_group_or_repeater_is_refused() {
+    let regionless = json!({"number": "+80012345678", "country": null});
+    let local = json!({"number": "+380501234567", "country": "UA"});
+    let group = || Field::group("office", [Field::text("city"), Field::phone("hotline")]);
+    let error = sent(
+        form()
+            .field(group())
+            .value("office", json!({"city": "Kyiv", "hotline": regionless})),
+    )
+    .unwrap_err();
+    assert!(
+        error.contains("non-geographic value without `nonGeographic`"),
+        "{error}"
+    );
+    assert!(
+        sent(
+            form()
+                .field(group())
+                .value("office", json!({"city": "Kyiv", "hotline": local}))
+        )
+        .is_ok()
+    );
+
+    let repeater = |phone: Field| Field::repeater("offices", [Field::text("city"), phone]);
+    let rows = json!([{"city": "Kyiv", "hotline": local}, {"city": "Lviv", "hotline": regionless}]);
+    assert!(
+        sent(
+            form()
+                .field(repeater(Field::phone("hotline")))
+                .value("offices", rows.clone())
+        )
+        .is_err()
+    );
+    assert!(
+        sent(
+            form()
+                .field(repeater(Field::phone("hotline").non_geographic()))
+                .value("offices", rows.clone())
+        )
+        .is_ok()
+    );
+    // Two levels deep.
+    let deep = Field::group(
+        "branch",
+        [Field::group("office", [Field::phone("hotline")])],
+    );
+    assert!(
+        sent(
+            form()
+                .field(deep)
+                .value("branch", json!({"office": {"hotline": regionless}}))
+        )
+        .is_err()
+    );
+
+    // A stored value is sent with only the stray child cleared.
+    let cleaned = repeater(Field::phone("hotline")).sendable_phone_value(rows);
+    assert_eq!(
+        cleaned,
+        json!([{"city": "Kyiv", "hotline": local}, {"city": "Lviv", "hotline": null}])
+    );
+    assert_eq!(
+        Field::group("office", [Field::phone("hotline")])
+            .phone_value_problem(&json!({"hotline": regionless})),
+        Some("non_geographic")
+    );
+}
+
+#[test]
+fn auth_and_profile_forms_never_accept_a_nested_non_geographic_phone() {
+    let profile = xitekit_core::Form::preset(
+        xitekit_core::FormPreset::ProfileEdit,
+        "profile.edit",
+        "/_xk/profile",
+    )
+    .field(
+        Field::group(
+            "contact",
+            [Field::phone("mobile").label("Mobile").non_geographic()],
+        )
+        .label("Contact"),
+    );
+    let error = sent(profile).unwrap_err();
+    assert!(error.contains("accepts non-geographic numbers"), "{error}");
+}
+
+#[test]
+fn upload_values_are_kept_media_ids_only() {
+    let single = || Field::file("cover", ["image/*"]).existing([Media::new(3, "/m/3.png")]);
+    let gallery = || {
+        Field::media_gallery("photos", "photos")
+            .existing([Media::new(1, "/m/1.png"), Media::new(2, "/m/2.png")])
+    };
+    assert!(sent(form().field(single()).value("cover", json!({"id": 3}))).is_ok());
+    assert!(sent(form().field(single()).value("cover", Value::Null)).is_ok());
+    assert!(
+        sent(
+            form()
+                .field(gallery())
+                .value("photos", json!([{"id": 1}, {"id": "2"}]))
+        )
+        .is_ok()
+    );
+    for (field, value, reason) in [
+        (single(), json!(3), "not exactly `{id}`"),
+        (single(), json!("3"), "not exactly `{id}`"),
+        (
+            single(),
+            json!({"id": 3, "url": "/m/3.png"}),
+            "not exactly `{id}`",
+        ),
+        (single(), json!({"id": 4}), "outside `existing`"),
+        (single(), json!({"token": "a".repeat(43)}), "upload token"),
+        (single(), json!([{"id": 3}]), "takes one file"),
+        (gallery(), json!([[{"id": 1}]]), "not exactly `{id}`"),
+        (gallery(), json!([{"id": 1}, {"id": 1}]), "twice"),
+        (gallery(), json!([{"id": 1}, 2]), "not exactly `{id}`"),
+        (gallery(), json!([{}]), "not exactly `{id}`"),
+    ] {
+        let name = field.name.clone();
+        let error = sent(form().field(field).value(name, value.clone())).unwrap_err();
+        assert!(error.contains(reason), "{value}: {error}");
+    }
+}
+
+#[test]
+fn a_nested_not_secret_child_clears_its_own_value_only() {
+    let group = || {
+        Field::group(
+            "service",
+            [
+                Field::text("api_token").not_secret(),
+                Field::key_value("meta"),
+            ],
+        )
+    };
+    assert!(
+        sent(
+            form()
+                .field(group())
+                .value("service", json!({"api_token": "public-id"}))
+        )
+        .is_ok()
+    );
+    let error = sent(form().field(group()).value(
+        "service",
+        json!({"api_token": "public-id", "meta": {"password": "x"}}),
+    ))
+    .unwrap_err();
+    assert!(error.contains("service.meta.password"), "{error}");
+    let rows = Field::repeater("services", [Field::text("api_token").not_secret()]);
+    assert!(
+        sent(
+            form()
+                .field(rows)
+                .value("services", json!([{"api_token": "a"}]))
+        )
+        .is_ok()
+    );
+}
+
+#[test]
+fn a_masked_field_has_no_confirmation() {
+    let field = Field::text("iban").confirmation().masked(Mask::full());
+    let problem = field.problem().unwrap();
+    assert!(problem.contains("no `_confirmation`"), "{problem}");
+    assert!(sent(form().field(field)).is_err());
+}
+
+#[test]
+fn a_rules_list_emptied_by_a_hidden_field_is_not_sent() {
+    // `same:` is never sent to the client, so with `never` shown the list is omitted; with
+    // `never` hidden the list is emptied, and it must be omitted the same way.
+    let build = |hidden: bool| {
+        form()
+            .field(Field::text("note").rules(["same:never"]))
+            .field(Field::text("never").visible_if(!hidden))
+    };
+    let shown = sent(build(false)).unwrap();
+    assert!(
+        shown["fields"][0].get("rules").is_none(),
+        "{}",
+        shown["fields"][0]
+    );
+    let hidden = sent(build(true)).unwrap();
+    assert!(
+        hidden["fields"][0].get("rules").is_none(),
+        "{}",
+        hidden["fields"][0]
+    );
+    let kept = sent(
+        form()
+            .field(Field::text("note").rules(["required", "same:never"]))
+            .field(Field::text("never").visible_if(false)),
+    )
+    .unwrap();
+    assert_eq!(kept["fields"][0]["rules"], json!(["required"]));
+    // A list written empty stays as written.
+    let empty = sent(form().field(Field::text("note").rules(Vec::<String>::new()))).unwrap();
+    assert_eq!(empty["fields"][0]["rules"], json!([]));
+}

@@ -818,6 +818,9 @@ impl Field {
                 return Some(problem);
             }
         }
+        if self.masked == Some(true) && self.confirmation == Some(true) {
+            return Some("a masked field has no `_confirmation` input (D113)".into());
+        }
         if self.non_geographic.is_some() && self.field_type != FieldType::Phone {
             return Some("`nonGeographic` is only on `phone` fields (D114)".into());
         }
@@ -1528,6 +1531,9 @@ impl Field {
     /// else `value` unchanged.
     #[must_use]
     pub fn sendable_phone_value(&self, value: serde_json::Value) -> serde_json::Value {
+        if self.is_nested() {
+            return self.sendable_nested_phones(value);
+        }
         if self.stray_non_geographic(&value) {
             serde_json::Value::Null
         } else {
@@ -1535,10 +1541,52 @@ impl Field {
         }
     }
 
+    /// A group or repeater value with every stray phone child value set to `null`.
+    fn sendable_nested_phones(&self, value: serde_json::Value) -> serde_json::Value {
+        let row = |object: serde_json::Map<String, serde_json::Value>| {
+            serde_json::Value::Object(
+                object
+                    .into_iter()
+                    .map(|(name, inner)| {
+                        let inner = match self.children().iter().find(|child| child.name == name) {
+                            Some(child) => child.sendable_phone_value(inner),
+                            None => inner,
+                        };
+                        (name, inner)
+                    })
+                    .collect(),
+            )
+        };
+        match value {
+            serde_json::Value::Object(object) if self.field_type == FieldType::Group => row(object),
+            serde_json::Value::Array(rows) if self.field_type == FieldType::Repeater => {
+                serde_json::Value::Array(
+                    rows.into_iter()
+                        .map(|item| match item {
+                            serde_json::Value::Object(object) => row(object),
+                            other => other,
+                        })
+                        .collect(),
+                )
+            }
+            other => other,
+        }
+    }
+
+    /// Whether this field, or any child of a group or repeater at any depth, accepts
+    /// non-geographic numbers (D114).
+    pub(crate) fn any_accepts_non_geographic(&self) -> bool {
+        self.accepts_non_geographic()
+            || self.children().iter().any(Self::any_accepts_non_geographic)
+    }
+
     /// D114: a value of this `phone` field holds a non-geographic number (`country: null`, or a
     /// non-geographic calling code) although the field does not accept one. Lists are read
     /// item by item.
     pub(crate) fn stray_non_geographic(&self, value: &serde_json::Value) -> bool {
+        if self.is_nested() {
+            return self.stray_nested_phone(value);
+        }
         if self.field_type != FieldType::Phone || self.accepts_non_geographic() {
             return false;
         }
@@ -1554,6 +1602,26 @@ impl Field {
         match value {
             serde_json::Value::Array(items) => items.iter().any(stray),
             other => stray(other),
+        }
+    }
+
+    /// D114 inside a group or repeater: a child phone value, at any depth, that the child
+    /// does not accept. Keys that name no child are left to the shape check (D121).
+    fn stray_nested_phone(&self, value: &serde_json::Value) -> bool {
+        let row = |object: &serde_json::Map<String, serde_json::Value>| {
+            object.iter().any(|(name, inner)| {
+                self.children()
+                    .iter()
+                    .find(|child| child.name == *name)
+                    .is_some_and(|child| child.stray_non_geographic(inner))
+            })
+        };
+        match value {
+            serde_json::Value::Object(object) if self.field_type == FieldType::Group => row(object),
+            serde_json::Value::Array(rows) if self.field_type == FieldType::Repeater => {
+                rows.iter().any(|item| item.as_object().is_some_and(row))
+            }
+            _ => false,
         }
     }
 
@@ -1774,7 +1842,12 @@ impl<'a> HiddenFields<'a> {
             }
         }
         if let Some(rules) = &mut field.rules {
+            let sent = rules.len();
             rules.retain(|rule| self.sends_rule(rule));
+            // Like `dependsOn`: an emptied list would tell a dropped rule from none.
+            if rules.is_empty() && sent > 0 {
+                field.rules = None;
+            }
         }
         // D73: a `fillFrom` source that is not sent is not named either.
         drop_fill_sources(&mut field, |source| !self.sends(source));
