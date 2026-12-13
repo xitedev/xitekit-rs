@@ -311,6 +311,14 @@
             "component"
           ]
         },
+        "columns": {
+          "description": "`stack` (D90): the child columns, each built like a column; their names key the cells, sort, filters and search. A child's `see` gates it alone; the stack's own `see` gates every child (XIT-515).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/column"
+          },
+          "minItems": 1
+        },
         "title": {
           "type": "string"
         },

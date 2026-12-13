@@ -1,0 +1,33 @@
+{
+  "$v": 1,
+  "actors": [
+    "admin",
+    "manager",
+    "readonly"
+  ],
+  "clock": "2026-12-04T12:00:00Z",
+  "contract": [
+    "6a.2",
+    "8.1"
+  ],
+  "description": "internal_code is a child of the stack details and needs items.internal.view. Without it the child is missing from the stack, sort.allowed, filters, search and cells, and sort/filter/search on it are ignored with reason unknown, exactly like a column that does not exist; the stack keeps its other child. The filter over it has no gate of its own: it is hidden only because its column is. A backend walks every descendant of a stack, not only top-level columns.",
+  "id": "access/column-hidden-stack-child",
+  "kind": "scenario",
+  "leaks": [
+    {
+      "actors": [
+        "manager",
+        "readonly"
+      ],
+      "reason": "hidden column name and values",
+      "values": [
+        "internal_code",
+        "Internal code",
+        "AC-00"
+      ]
+    }
+  ],
+  "since": "1.4.0",
+  "subject": "table",
+  "title": "A gated child of a stack is absent everywhere"
+}

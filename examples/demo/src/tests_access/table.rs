@@ -80,10 +80,25 @@ fn options(column: &Value, rows: &[Map<String, Value>]) -> Vec<(String, String)>
     seen
 }
 
+/// The columns that hold cells: every column, a stack replaced by its children (XIT-515).
+fn leaves(columns: &Value) -> Vec<&Value> {
+    columns
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|column| {
+            if column["type"] == "stack" {
+                leaves(&column["columns"])
+            } else {
+                vec![column]
+            }
+        })
+        .collect()
+}
+
 fn column_spec<'v>(case: &'v ResourceCase, name: &str) -> Option<&'v Value> {
-    spec(case)["columns"]
-        .as_array()?
-        .iter()
+    leaves(&spec(case)["columns"])
+        .into_iter()
         .find(|column| column["name"] == name)
 }
 
@@ -109,6 +124,86 @@ fn declared(
     build(case, actor, adapter, rows, false)
 }
 
+/// One case column, built for `actor` (`None` for a media column the actor may not see).
+fn build_column(
+    case: &ResourceCase,
+    input: &Value,
+    column: &Value,
+    actor: &CaseActor,
+    adapter: Adapter,
+) -> Option<Column> {
+    let name = column["name"].as_str().expect("column name");
+    let mut built = match (column["type"].as_str(), column["format"].as_str()) {
+        (Some("text"), Some(format)) => Column::formatted(
+            name,
+            serde_json::from_value::<TextFormat>(Value::from(format)).expect("a text format"),
+        ),
+        (Some("text"), None) => Column::text(name),
+        (Some("badge"), _) => Column::badge(name),
+        (Some("relation"), _) if column["count"] == true => Column::relation_count(name),
+        (Some("relation"), _) if column["many"] == true => {
+            Column::relation_many(name, many_limit(column))
+        }
+        (Some("relation"), _) => Column::relation(name),
+        (Some("actions"), _) => Column::actions(name),
+        (Some("drag_handle"), _) => Column::drag_handle(name),
+        // D165 item 2: only with `media.see` too; the column's own `see` gates it below.
+        (Some("media"), _) => {
+            if !media_see(case, actor, adapter) {
+                return None;
+            }
+            let mut column = Column::media(name, xitekit_core::MediaDisplay::Gallery);
+            column.display = None;
+            column
+        }
+        // XIT-515: a stack's children are built like columns; its own `see` gates them all.
+        (Some("stack"), _) => Column::stack(
+            name,
+            column["columns"]
+                .as_array()
+                .expect("stack children")
+                .iter()
+                .filter_map(|child| build_column(case, input, child, actor, adapter)),
+        ),
+        (other, _) => panic!("the adapter does not build `{other:?}` columns yet"),
+    };
+    if let Some(title) = column["title"].as_str() {
+        built = built.title(title);
+    }
+    // Sensitive for every actor, also one who may unmask it (D124 item 4).
+    if column.get("sensitive").is_some() {
+        built = built.sensitive();
+    }
+    if let Some(see) = column["see"].as_str()
+        && adapter != Adapter::NoSee
+    {
+        built = built.can(see);
+    }
+    if let Some(mask) = masked_for(column, actor, adapter) {
+        built = built.masked(mask);
+        if adapter == Adapter::RevealsToAll
+            || ability(column, "reveal").is_some_and(|reveal| actor.can(reveal))
+        {
+            built = built.revealable();
+        }
+    } else {
+        if column["sortable"] == true {
+            built = built.sortable();
+        }
+        if column["filterable"] == true {
+            built = built.filterable();
+        }
+        // On an engine table only the engine fields are searchable (D124 item 4).
+        let engine = input["search"]["driver"] == "engine";
+        if column["searchable"] == true
+            && (!engine || engine_fields(case).iter().any(|field| field == name))
+        {
+            built = built.searchable();
+        }
+    }
+    Some(built)
+}
+
 fn build(
     case: &ResourceCase,
     actor: &CaseActor,
@@ -119,10 +214,8 @@ fn build(
     let input = spec(case);
     // A masked column is never sorted, filtered or searched by (§6a.3): declaring it so fails
     // the table, so the declarations leave it out for this actor.
-    let masked: Vec<&str> = input["columns"]
-        .as_array()
-        .expect("table columns")
-        .iter()
+    let masked: Vec<&str> = leaves(&input["columns"])
+        .into_iter()
         .filter(|column| masked_for(column, actor, adapter).is_some())
         .filter_map(|column| column["name"].as_str())
         .collect();
@@ -137,67 +230,9 @@ fn build(
         .endpoint(input["endpoint"].as_str().expect("table endpoint"))
         .title(input["title"].as_str().expect("table title"));
     for column in input["columns"].as_array().expect("table columns") {
-        let name = column["name"].as_str().expect("column name");
-        let mut built = match (column["type"].as_str(), column["format"].as_str()) {
-            (Some("text"), Some(format)) => Column::formatted(
-                name,
-                serde_json::from_value::<TextFormat>(Value::from(format)).expect("a text format"),
-            ),
-            (Some("text"), None) => Column::text(name),
-            (Some("badge"), _) => Column::badge(name),
-            (Some("relation"), _) if column["count"] == true => Column::relation_count(name),
-            (Some("relation"), _) if column["many"] == true => {
-                Column::relation_many(name, many_limit(column))
-            }
-            (Some("relation"), _) => Column::relation(name),
-            (Some("actions"), _) => Column::actions(name),
-            (Some("drag_handle"), _) => Column::drag_handle(name),
-            // D165 item 2: only with `media.see` too; the column's own `see` gates it below.
-            (Some("media"), _) => {
-                if !media_see(case, actor, adapter) {
-                    continue;
-                }
-                let mut column = Column::media(name, xitekit_core::MediaDisplay::Gallery);
-                column.display = None;
-                column
-            }
-            (other, _) => panic!("the adapter does not build `{other:?}` columns yet"),
-        };
-        if let Some(title) = column["title"].as_str() {
-            built = built.title(title);
+        if let Some(built) = build_column(case, input, column, actor, adapter) {
+            table = table.column(built);
         }
-        // Sensitive for every actor, also one who may unmask it (D124 item 4).
-        if column.get("sensitive").is_some() {
-            built = built.sensitive();
-        }
-        if let Some(see) = column["see"].as_str()
-            && adapter != Adapter::NoSee
-        {
-            built = built.can(see);
-        }
-        if let Some(mask) = masked_for(column, actor, adapter) {
-            built = built.masked(mask);
-            if adapter == Adapter::RevealsToAll
-                || ability(column, "reveal").is_some_and(|reveal| actor.can(reveal))
-            {
-                built = built.revealable();
-            }
-        } else {
-            if column["sortable"] == true {
-                built = built.sortable();
-            }
-            if column["filterable"] == true {
-                built = built.filterable();
-            }
-            // On an engine table only the engine fields are searchable (D124 item 4).
-            let engine = input["search"]["driver"] == "engine";
-            if column["searchable"] == true
-                && (!engine || engine_fields(case).iter().any(|field| field == name))
-            {
-                built = built.searchable();
-            }
-        }
-        table = table.column(built);
     }
     for filter in input["filters"].as_array().into_iter().flatten() {
         let name = filter["name"].as_str().expect("filter name");
@@ -777,10 +812,14 @@ pub(super) async fn engine_query_in(
 
 /// Whether `table` sends the column `name` to its actor.
 fn sent(table: &Table, name: &str) -> bool {
-    table
-        .columns
-        .iter()
-        .any(|column| column.name == name && column.is_visible())
+    fn within(columns: &[Column], name: &str) -> bool {
+        columns.iter().any(|column| {
+            column.is_visible()
+                && (column.name == name
+                    || within(column.columns.as_deref().unwrap_or_default(), name))
+        })
+    }
+    within(&table.columns, name)
 }
 
 fn compare(a: Option<&Value>, b: Option<&Value>) -> Ordering {
@@ -1159,7 +1198,7 @@ async fn cells(
     key: i64,
 ) -> laravel::Result<Row> {
     let mut built = Row::new(key);
-    for column in spec(case)["columns"].as_array().expect("table columns") {
+    for column in leaves(&spec(case)["columns"]) {
         let name = column["name"].as_str().expect("column name");
         if !sent(table, name) || column["type"] == "actions" {
             continue;
@@ -2132,6 +2171,18 @@ async fn a_document_request_gets_the_page_not_the_data() {
 #[laravel::test]
 async fn column_hidden() {
     run_resource_case(&Adapter::Sound, case("column-hidden")).await;
+}
+
+/// XIT-515: a gated stack child takes its filter, sort and search keys with it.
+#[laravel::test]
+async fn column_hidden_stack_child() {
+    run_resource_case(&Adapter::Sound, case("column-hidden-stack-child")).await;
+}
+
+#[laravel::test]
+#[should_panic(expected = "manager: list: body")]
+async fn a_stack_child_without_its_see_gate_fails_the_case() {
+    run_resource_case(&Adapter::NoSee, case("column-hidden-stack-child")).await;
 }
 
 #[laravel::test]

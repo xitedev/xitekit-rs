@@ -293,11 +293,16 @@ impl Table {
     /// authorized; the reveal right itself is still the handler's check (`403`).
     #[must_use]
     pub fn revealable_column(&self, name: &str) -> Option<&Column> {
-        self.columns.iter().find(|column| {
-            column.name == name
-                && column.is_visible()
-                && column.is_masked()
-                && column.revealable == Some(true)
-        })
+        // Stack children included: a child is reached only through a visible stack.
+        self.columns
+            .iter()
+            .filter(|column| column.is_visible())
+            .flat_map(Column::cell_columns)
+            .find(|column| {
+                column.name == name
+                    && column.is_visible()
+                    && column.is_masked()
+                    && column.revealable == Some(true)
+            })
     }
 }

@@ -609,6 +609,9 @@ struct Sent {
     masks: BTreeMap<String, Mask>,
     /// Every query key of a visible column (name, sort key, filter name).
     visible_keys: BTreeSet<String>,
+    /// Every query key of a shown masked column, stack children included; a dotted path
+    /// under one (`brand.title` under a masked relation `brand`) is masked too.
+    masked_keys: BTreeSet<String>,
     hidden_keys: BTreeSet<String>,
     row_commands: BTreeSet<String>,
     row_links: BTreeSet<String>,
@@ -624,8 +627,10 @@ struct Sent {
 }
 
 impl Sent {
+    /// A key of a hidden column, or a dotted path under one (`brand.title` under a hidden
+    /// relation `brand`), that no visible column uses itself.
     fn hides(&self, key: &str) -> bool {
-        self.hidden_keys.contains(key)
+        covered(&self.hidden_keys, key) && !self.visible_keys.contains(key)
     }
 
     /// A sort expression (`name` or `-name`) that names a hidden key.
@@ -633,11 +638,16 @@ impl Sent {
         self.hides(sort.strip_prefix('-').unwrap_or(sort))
     }
 
+    /// A key of a masked column, or a dotted path under one.
+    fn masks(&self, key: &str) -> bool {
+        covered(&self.masked_keys, key)
+    }
+
     /// The masked column a sort expression (`name`, `-name` or a comma list) names, if any.
     fn masked_in_sort<'a>(&self, sort: &'a str) -> Option<&'a str> {
         sort.split(',')
             .map(|part| part.trim().strip_prefix('-').unwrap_or(part.trim()))
-            .find(|key| self.masked.contains(*key))
+            .find(|key| self.masks(key))
     }
 }
 
@@ -651,20 +661,134 @@ fn column_keys(column: &Column) -> impl Iterator<Item = String> + '_ {
         .chain(named(&column.filterable))
 }
 
+/// A key of a masked column, or a dotted path under one ([`QueryScope::masked`]).
+pub(crate) fn masks_key(masked: &BTreeSet<String>, key: &str) -> bool {
+    covered(masked, key)
+}
+
+/// `key` itself or a dotted prefix of it (`brand` for `brand.title`) is in `keys`.
+fn covered(keys: &BTreeSet<String>, key: &str) -> bool {
+    keys.contains(key)
+        || key
+            .match_indices('.')
+            .any(|(at, _)| keys.contains(&key[..at]))
+}
+
+/// The query keys of a column and all its descendants, split by what the actor sees: a child
+/// is shown only when its parent is, so every key of a hidden stack, and of a gated child of a
+/// shown one, is hidden.
+#[derive(Default)]
+struct ColumnKeys {
+    visible: BTreeSet<String>,
+    hidden: BTreeSet<String>,
+    /// Keys of shown masked columns.
+    masked: BTreeSet<String>,
+}
+
+impl ColumnKeys {
+    fn add<E>(
+        &mut self,
+        column: &Column,
+        parent_shown: bool,
+        shown_alone: &mut impl FnMut(&Column) -> Result<bool, E>,
+    ) -> Result<(), E> {
+        let shown = parent_shown && shown_alone(column)?;
+        if column.columns.is_some() {
+            // A stack has no cell: its name is a query key only when it sorts or filters by
+            // it, so a shown stack never keeps a hidden column's key of its name alive.
+            if shown {
+                let by_name = |value: &Option<serde_json::Value>| match value {
+                    Some(serde_json::Value::Bool(true)) => true,
+                    Some(serde_json::Value::String(key)) => *key == column.name,
+                    _ => false,
+                };
+                self.visible.extend(column_keys(column).filter(|key| {
+                    *key != column.name || by_name(&column.sortable) || by_name(&column.filterable)
+                }));
+            } else {
+                self.hidden.extend(column_keys(column));
+            }
+        } else if shown {
+            self.visible.extend(column_keys(column));
+            if column.is_masked() {
+                self.masked.extend(column_keys(column));
+            }
+        } else {
+            self.hidden.extend(column_keys(column));
+        }
+        for child in column.columns.iter().flatten() {
+            self.add(child, shown, shown_alone)?;
+        }
+        Ok(())
+    }
+}
+
 impl Table {
+    /// D90 item 2, D112 item 9: a column name names one column, visible or not, stack
+    /// children and stacks themselves included, so a hidden column's cell cannot ride on a
+    /// visible stack or stack child of the same name. Checked when the table is serialized
+    /// and read, and again for its data ([`Table::visible_data`], [`Table::row_confirm`]).
+    fn duplicate_column_name(&self) -> Option<String> {
+        fn leaves<'c>(column: &'c Column, into: &mut Vec<&'c str>) {
+            match &column.columns {
+                Some(children) => children.iter().for_each(|child| leaves(child, into)),
+                None => into.push(column.name.as_str()),
+            }
+        }
+        let twice = |name: &str| {
+            Some(format!(
+                "table `{}`: column name `{name}` is used twice (names are unique, stacks and \
+                 their children included)",
+                self.id
+            ))
+        };
+        let mut names = BTreeSet::new();
+        for column in &self.columns {
+            let mut own = Vec::new();
+            leaves(column, &mut own);
+            for name in own {
+                if !names.insert(name) {
+                    return twice(name);
+                }
+            }
+        }
+        // A stack may share its name with one of its own children (D90 item 2), never with a
+        // column outside it or another stack.
+        let mut stacks = BTreeSet::new();
+        let mut pending: Vec<&Column> = self.columns.iter().collect();
+        while let Some(column) = pending.pop() {
+            if let Some(children) = &column.columns {
+                let mut own = Vec::new();
+                leaves(column, &mut own);
+                if !stacks.insert(column.name.as_str())
+                    || (names.contains(column.name.as_str())
+                        && !own.contains(&column.name.as_str()))
+                {
+                    return twice(&column.name);
+                }
+                pending.extend(children);
+            }
+        }
+        None
+    }
+
     fn sent(&self) -> Result<Sent, UnresolvedPermission> {
         let mut columns = BTreeSet::new();
         let mut masked = BTreeSet::new();
         let mut masks = BTreeMap::new();
-        let mut visible_keys = BTreeSet::new();
-        let mut hidden_keys = BTreeSet::new();
+        let mut keys = ColumnKeys::default();
+        for column in &self.columns {
+            keys.add(column, true, &mut |column: &Column| column.gate().check())?;
+        }
+        let ColumnKeys {
+            visible: visible_keys,
+            hidden: mut hidden_keys,
+            masked: masked_keys,
+        } = keys;
         for column in &self.columns {
             if column.gate().check()? {
-                columns.insert(column.name.clone());
-                if column.is_masked() {
-                    masked.insert(column.name.clone());
-                }
-                // A stack's cells are keyed by its children's names.
+                // Cells are keyed by leaf columns only: a stack's by its children's names, never
+                // by its own, so a hidden column cannot ride on a visible stack's name.
                 for child in column.cell_columns() {
                     columns.insert(child.name.clone());
                     if child.is_masked() {
@@ -674,9 +798,6 @@ impl Table {
                         }
                     }
                 }
-                visible_keys.extend(column_keys(column));
-            } else {
-                hidden_keys.extend(column_keys(column));
             }
         }
         // A key a visible column also uses stays.
@@ -687,7 +808,9 @@ impl Table {
         let mut targets = Vec::new();
         let encode = crate::common::encode_uri_component;
         for filter in self.filters.iter().flatten() {
-            if filter.gate().check()? && !hidden_keys.contains(&filter.name) {
+            if filter.gate().check()?
+                && !(covered(&hidden_keys, &filter.name) && !visible_keys.contains(&filter.name))
+            {
                 filters.insert(filter.name.clone());
                 if let Some(options) = filter.options_name() {
                     targets.push(format!("options/{}", encode(options)));
@@ -727,6 +850,7 @@ impl Table {
         if self
             .columns
             .iter()
+            .flat_map(Column::cell_columns)
             .any(|column| column.revealable == Some(true) && masked.contains(&column.name))
         {
             targets.push("reveal".into());
@@ -751,6 +875,7 @@ impl Table {
             masked,
             masks,
             visible_keys,
+            masked_keys,
             hidden_keys,
             row_commands,
             row_links,
@@ -804,6 +929,9 @@ impl Table {
         command: &str,
         confirm: impl FnOnce(&RowNames<'_>) -> Option<RowConfirm>,
     ) -> Result<Row, InvalidTableData> {
+        if let Some(problem) = self.duplicate_column_name() {
+            return Err(InvalidTableData(problem));
+        }
         let sent = self.sent()?;
         if !sent.row_commands.contains(command) || !self.row_confirms(command) {
             return Ok(row);
@@ -872,6 +1000,9 @@ impl Table {
     /// meta from [`TableQuery::meta`](crate::TableQuery::meta)); names not offered to the actor
     /// are dropped.
     pub fn visible_data(&self, data: &TableData) -> Result<TableData, InvalidTableData> {
+        if let Some(problem) = self.duplicate_column_name() {
+            return Err(InvalidTableData(problem));
+        }
         let sent = self.sent()?;
         let quick_filters = self.quick_filters(&sent)?;
         let mut data = data.clone();
@@ -943,14 +1074,14 @@ impl Table {
                 meta.filters
                     .keys()
                     .map(String::as_str)
-                    .find(|k| sent.masked.contains(*k))
+                    .find(|k| sent.masks(k))
             })
             .or_else(|| {
                 meta.search
                     .fields
                     .keys()
                     .map(String::as_str)
-                    .find(|k| sent.masked.contains(*k))
+                    .find(|k| sent.masks(k))
             });
         if let Some(name) = masked_key {
             return Err(InvalidTableData(format!(
@@ -1037,6 +1168,29 @@ impl Table {
 /// Drops the `quick_filter` decorations of an unmasked column (and of its stack children)
 /// that do not name a filter the cells may apply (D90): a decoration never names a filter the
 /// actor is not sent. A masked column keeps its decoration and fails as before.
+/// `dependsOnSensitive` names only sent columns, and a column is `filterable` only while its
+/// filter is sent; stack children included.
+fn clean_column(column: &mut Column, sent: &Sent) {
+    for child in column.columns.iter_mut().flatten() {
+        clean_column(child, sent);
+    }
+    if let Some(sources) = &mut column.depends_on_sensitive {
+        sources.retain(|name| sent.columns.contains(name));
+        if sources.is_empty() {
+            column.depends_on_sensitive = None;
+        }
+    }
+    // A column that breaks a rule (a masked one that is filterable) keeps it and fails when
+    // serialized.
+    if column.problem().is_none()
+        && column
+            .filter_name()
+            .is_some_and(|filter| !sent.filters.contains(filter))
+    {
+        column.filterable = None;
+    }
+}
+
 fn strip_quick_filters(column: &mut Column, allowed: &BTreeSet<(String, String)>) {
     if let Some(children) = &mut column.columns {
         for child in children {
@@ -1255,20 +1409,8 @@ impl Table {
                 ));
             }
         }
-        // D90 item 2, D112 item 9: a cell name names one column, visible or not, stack
-        // children included, so a hidden column's cell cannot ride on a visible stack child of
-        // the same name. A stack itself has no cell: its children count instead.
-        let mut names = BTreeSet::new();
-        let mut pending: Vec<&Column> = self.columns.iter().collect();
-        while let Some(column) = pending.pop() {
-            if column.columns.is_none() && !names.insert(column.name.as_str()) {
-                return Some(format!(
-                    "table `{id}`: column name `{}` is used twice (cell names are unique, \
-                     stack children included)",
-                    column.name
-                ));
-            }
-            pending.extend(column.columns.iter().flatten());
+        if let Some(problem) = self.duplicate_column_name() {
+            return Some(problem);
         }
         if !is_endpoint(&self.endpoint) {
             return Some(format!(
@@ -1393,9 +1535,20 @@ impl Table {
                 .into_iter()
                 .flatten()
                 .flatten()
-                .find(|key| sent.masked.contains(*key))
+                .cloned()
+                .chain(search.relations.iter().flatten().flat_map(|relation| {
+                    std::iter::once(relation.path.clone()).chain(
+                        relation
+                            .fields
+                            .iter()
+                            .map(|field| format!("{}.{field}", relation.path)),
+                    )
+                }))
+                .chain(search.normalize.iter().flat_map(|map| map.keys().cloned()))
+                .chain(search.strategy.iter().flat_map(|map| map.keys().cloned()))
+                .find(|key| sent.masks(key))
         });
-        if let Some(name) = masked_sort.or(masked_search.map(String::as_str)) {
+        if let Some(name) = masked_sort.or(masked_search.as_deref()) {
             return Some(format!(
                 "table `{id}`: masked column `{name}` is in `sort` or `search`"
             ));
@@ -1494,7 +1647,7 @@ impl Table {
                     filter.name
                 ));
             }
-            if sent.masked.contains(&filter.name) {
+            if sent.masks(&filter.name) {
                 return Some(format!(
                     "masked column `{}` cannot have a filter",
                     filter.name
@@ -1627,10 +1780,19 @@ impl Table {
     /// oracle, and the key travels in GET queries. Checked over the visible columns' sort keys
     /// and `sort.allowed` / `sort.default` as sent.
     fn secret_sort_key(&self, sent: &Sent, sort: Option<&TableSort>) -> Option<String> {
+        // Shown stacks and the leaves sent, stack children included.
         let column_sorts = self
             .columns
             .iter()
-            .filter(|column| sent.columns.contains(&column.name))
+            .filter(|column| column.is_visible())
+            .flat_map(|column| {
+                let mut shown = vec![column];
+                if column.columns.is_some() {
+                    shown.extend(column.cell_columns());
+                }
+                shown
+            })
+            .filter(|column| column.columns.is_some() || sent.columns.contains(&column.name))
             .filter_map(|column| column.sortable.as_ref().and_then(serde_json::Value::as_str))
             .map(str::to_owned);
         let declared = sort.into_iter().flat_map(|sort| {
@@ -1734,21 +1896,7 @@ impl Serialize for Table {
             .iter()
             .map(|column| {
                 let mut column = column.clone();
-                if let Some(sources) = &mut column.depends_on_sensitive {
-                    sources.retain(|name| sent.columns.contains(name));
-                    if sources.is_empty() {
-                        column.depends_on_sensitive = None;
-                    }
-                }
-                // A column that breaks a rule (a masked one that is filterable) keeps it and
-                // fails when serialized.
-                if column.problem().is_none()
-                    && column
-                        .filter_name()
-                        .is_some_and(|filter| !sent.filters.contains(filter))
-                {
-                    column.filterable = None;
-                }
+                clean_column(&mut column, &sent);
                 strip_quick_filters(&mut column, &quick_filters);
                 column
             })
@@ -1799,8 +1947,9 @@ pub(crate) struct QueryScope<'a> {
     pub(crate) columns: BTreeMap<&'a str, Option<&'a str>>,
     /// Every key of a visible column (name, sort key, filter name).
     pub(crate) column_keys: BTreeSet<String>,
-    /// Keys of hidden or masked columns: never a filter, sort or search key.
-    unusable: BTreeSet<String>,
+    /// Keys of hidden columns: never a filter, sort or search key, nor a dotted path under one,
+    /// unless a visible column uses that exact key.
+    hidden: BTreeSet<String>,
     /// Names and keys of visible masked columns.
     pub(crate) masked: BTreeSet<String>,
     /// Filters that may be applied, in table order, each name once.
@@ -1822,37 +1971,53 @@ impl QueryScope<'_> {
     /// sort): a sort expression whose keys are allowed, or are not the key of a hidden or masked
     /// column.
     pub(crate) fn sort_usable(&self, expression: &str) -> bool {
-        sort_usable(expression, &self.sort_allowed, &self.unusable)
+        sort_usable(
+            expression,
+            &self.sort_allowed,
+            &self.hidden,
+            &self.masked,
+            &self.column_keys,
+        )
     }
 }
 
-fn sort_usable(expression: &str, allowed: &[&str], unusable: &BTreeSet<String>) -> bool {
+fn sort_usable(
+    expression: &str,
+    allowed: &[&str],
+    hidden: &BTreeSet<String>,
+    masked: &BTreeSet<String>,
+    visible: &BTreeSet<String>,
+) -> bool {
     crate::common::is_sort_expression(expression)
         && expression.split(',').all(|part| {
             let key = part.strip_prefix('-').unwrap_or(part);
-            allowed.contains(&key) || !unusable.contains(key)
+            allowed.contains(&key)
+                || !((covered(hidden, key) && !visible.contains(key)) || covered(masked, key))
         })
 }
 
 impl Table {
     pub(crate) fn query_scope(&self) -> QueryScope<'_> {
         let mut columns = BTreeMap::new();
-        let mut column_keys_visible = BTreeSet::new();
-        let mut masked = BTreeSet::new();
-        let mut hidden = BTreeSet::new();
+        let mut keys = ColumnKeys::default();
         for column in &self.columns {
             if column.is_visible() {
                 columns.insert(column.name.as_str(), column.title.as_deref());
-                column_keys_visible.extend(column_keys(column));
-                if column.is_masked() {
-                    masked.extend(column_keys(column));
-                }
-            } else {
-                hidden.extend(column_keys(column));
             }
+            let _ = keys.add(column, true, &mut |column: &Column| {
+                Ok::<_, std::convert::Infallible>(column.is_visible())
+            });
         }
+        let ColumnKeys {
+            visible: column_keys_visible,
+            mut hidden,
+            masked,
+        } = keys;
         hidden.retain(|key| !column_keys_visible.contains(key));
-        let usable = |key: &str| !hidden.contains(key) && !masked.contains(key);
+        // A key of a hidden column, or a dotted path under one, unless a visible column uses it.
+        let usable = |key: &str| {
+            !(covered(&hidden, key) && !column_keys_visible.contains(key)) && !covered(&masked, key)
+        };
         let mut filters: Vec<&Filter> = Vec::new();
         for filter in self.filters.iter().flatten() {
             if filter.is_visible()
@@ -1870,12 +2035,19 @@ impl Table {
             .map(String::as_str)
             .filter(|key| usable(key) && crate::common::is_path(key))
             .collect::<Vec<_>>();
-        let unusable: BTreeSet<String> = hidden.union(&masked).cloned().collect();
         let sort_default = self
             .sort
             .as_ref()
             .and_then(|sort| sort.default.as_deref())
-            .filter(|default| sort_usable(default, &sort_allowed, &unusable));
+            .filter(|default| {
+                sort_usable(
+                    default,
+                    &sort_allowed,
+                    &hidden,
+                    &masked,
+                    &column_keys_visible,
+                )
+            });
         let enabled = self.search.as_ref().filter(|search| search.enabled);
         let search = enabled.map(|search| {
             search
@@ -1889,7 +2061,7 @@ impl Table {
         QueryScope {
             columns,
             column_keys: column_keys_visible,
-            unusable,
+            hidden,
             masked,
             filters,
             sort_allowed,
