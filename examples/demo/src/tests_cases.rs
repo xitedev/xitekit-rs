@@ -820,6 +820,13 @@ async fn a_code_page_without_a_request_fails_d233() {
     run_auth_case(&CodePageUnrequested, case("phone-enumeration")).await;
 }
 
+/// D235: a repeated sign-up for a pending new number that says a code was sent fails the case.
+#[laravel::test]
+#[should_panic(expected = "register-unknown-again: status 422, expected 200")]
+async fn a_repeated_sign_up_that_tells_fails_d235() {
+    run_auth_case(&RepeatSignUpTells, case("phone-enumeration")).await;
+}
+
 /// D234: a code submit after a sign-up for a taken number that says so fails the case.
 #[laravel::test]
 #[should_panic(expected = "code-after-register-known: body {\"errors\":{\"phone\"")]
@@ -934,6 +941,47 @@ struct SignUpCodeTells;
 impl CaseBackend for SignUpCodeTells {
     fn application(&self, case: &AuthCase) -> Application {
         demo_app_tuned(case, None, |options| options.sign_up_code_tells = true)
+    }
+
+    async fn provision(&self, actor: &CaseActor) -> laravel::Result<()> {
+        Demo.provision(actor).await
+    }
+
+    async fn sign_in(&self, app: &Application, actor: &CaseActor) -> Vec<TestResponse> {
+        Demo.sign_in(app, actor).await
+    }
+
+    async fn change_account(
+        &self,
+        actor: &CaseActor,
+        change: &AccountChange,
+    ) -> laravel::Result<()> {
+        Demo.change_account(actor, change).await
+    }
+
+    async fn table_rows(&self, app: &Application, table: &str, columns: &[String]) -> Vec<Value> {
+        Demo.table_rows(app, table, columns).await
+    }
+
+    async fn sent_codes(&self, app: &Application) -> Vec<(String, Purpose)> {
+        Demo.sent_codes(app).await
+    }
+
+    fn origin(&self) -> Option<&str> {
+        Demo.origin()
+    }
+
+    fn validate(&self, schema: &str, body: &Value) -> Result<(), String> {
+        Demo.validate(schema, body)
+    }
+}
+
+/// [`Demo`] whose repeated sign-up for a pending number says a code was sent (D235 control).
+struct RepeatSignUpTells;
+
+impl CaseBackend for RepeatSignUpTells {
+    fn application(&self, case: &AuthCase) -> Application {
+        demo_app_tuned(case, None, |options| options.repeat_sign_up_tells = true)
     }
 
     async fn provision(&self, actor: &CaseActor) -> laravel::Result<()> {

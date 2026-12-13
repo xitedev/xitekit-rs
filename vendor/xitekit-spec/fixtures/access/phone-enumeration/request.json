@@ -645,6 +645,35 @@
           }
         }
       },
+      "id": "register-known-again",
+      "method": "POST",
+      "url": "/_xk/auth/register"
+    },
+    {
+      "body": {
+        "values": {
+          "name": "New Person",
+          "phone": {
+            "country": "UA",
+            "number": "+380501230017"
+          }
+        }
+      },
+      "id": "register-unknown-again",
+      "method": "POST",
+      "sameAs": "register-known-again",
+      "url": "/_xk/auth/register"
+    },
+    {
+      "body": {
+        "values": {
+          "name": "New Person",
+          "phone": {
+            "country": "UA",
+            "number": "+380501234567"
+          }
+        }
+      },
       "headers": {
         "X-Inertia": "true"
       },

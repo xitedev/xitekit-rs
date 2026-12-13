@@ -114,6 +114,9 @@ pub struct DemoOptions {
     /// A control of D234: a code submit after a sign-up for a taken number says so.
     #[cfg(test)]
     pub sign_up_code_tells: bool,
+    /// A control of D235: a repeated sign-up for a pending number says a code was sent.
+    #[cfg(test)]
+    pub repeat_sign_up_tells: bool,
 }
 
 impl Default for DemoOptions {
@@ -151,6 +154,8 @@ impl Default for DemoOptions {
             code_page_unrequested: false,
             #[cfg(test)]
             sign_up_code_tells: false,
+            #[cfg(test)]
+            repeat_sign_up_tells: false,
         }
     }
 }
@@ -192,6 +197,8 @@ impl DemoOptions {
             code_page_unrequested: false,
             #[cfg(test)]
             sign_up_code_tells: false,
+            #[cfg(test)]
+            repeat_sign_up_tells: false,
         }
     }
 
