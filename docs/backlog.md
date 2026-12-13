@@ -8,7 +8,7 @@ Related repositories: [xitekit-spec](https://github.com/xitedev/xitekit-spec), [
 
 | Pin | Value |
 | --- | --- |
-| Pinned spec | `1.5.0` at `8e54b0c` (`spec.lock`, D35–D243) |
+| Pinned spec | `1.6.0` at `b098b06` (`spec.lock`, D35–D244) |
 | Toolchain | Edition 2024, MSRV 1.99, laravel-rust 0.3 |
 
 Released: 1.6.0 (tag `v1.6.0`, the spec 1.5 set, D241–D243, with the new crate `xitekit-mcp`), after 1.0.0 to 1.5.0; 1.6.1 (a PageForm redirect fix) and 1.6.2 (spec 1.6.0, D244 idle-session warning, XIT-550/551) are in `main`, their tags and publication are the owner's. The development snapshots 1.4.0 to 1.14.0 that `main` carried before were never tagged.
