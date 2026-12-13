@@ -12,9 +12,12 @@
   added with `mcp::console::register(commands)`; schedule `mcp:prune` hourly. New hook
   `McpApp::oauth_audit(&OAuthAudit)` (default: a `tracing` event) for `mcp.oauth.authorized`,
   `.denied`, `.connected`, `.connection_ended`, `.connection_level` and `.connection_revoked`,
-  never carrying a token, code, `state` or redirect URI. New hook `McpApp::redirect_hosts`
-  (default `None`): when it lists hosts, an `https` redirect elsewhere is refused (loopback
-  stays allowed). The demo registers the commands and schedules pruning.
+  never carrying a token, code, `state` or redirect URI (`connection_ended` reasons
+  `code_replay`, `refresh_reuse`, `refresh_foreign_client`, `client_revoked`). A refresh token
+  presented by another client now tells the actor about the grant's own client. New hook
+  `McpApp::redirect_hosts` (default `None`): when it lists hosts, an `https` redirect elsewhere
+  is refused at authorization, on the consent page and at the decision (loopback stays
+  allowed). The demo registers the commands and schedules pruning.
 
 - Security (XIT-522, part b-2b): connected agents in `profile.mcp` (D242): one connection per
   live grant (client name, host and `verified` recomputed per load, no token, code or redirect

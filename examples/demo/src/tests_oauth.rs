@@ -884,6 +884,32 @@ fn audits() -> Vec<(String, Option<String>, Option<String>)> {
         .collect()
 }
 
+/// Approves the [`AUDITED`] agent at `read` and exchanges the code: the code and the tokens.
+async fn audited_grant(app: &Application, browser: &mut Browser) -> (String, Value) {
+    let state = consent(app, browser, &authorize_url(AUDITED, AUDITED_REDIRECT, "")).await;
+    let approved = decide(
+        app,
+        browser,
+        json!({"request": state["request"], "decision": "approve", "level": "read"}),
+    )
+    .await;
+    approved.assert_ok();
+    let code = param(approved.json()["redirect"].as_str().unwrap(), "code").unwrap();
+    let tokens = app
+        .post("/oauth/token")
+        .form([
+            ("grant_type", "authorization_code"),
+            ("code", code.as_str()),
+            ("redirect_uri", AUDITED_REDIRECT),
+            ("code_verifier", VERIFIER),
+            ("client_id", AUDITED),
+        ])
+        .await;
+    tokens.assert_ok();
+    let body = tokens.json();
+    (code, body)
+}
+
 #[laravel::test]
 async fn oauth_events_are_audited_without_secrets() {
     let directory = tempfile::TempDir::new().unwrap();
@@ -935,25 +961,7 @@ async fn oauth_events_are_audited_without_secrets() {
     exchange().await.assert_status(400);
 
     // A second grant, revoked from the profile.
-    let state = consent(&app, &mut admin, &url).await;
-    let approved = decide(
-        &app,
-        &mut admin,
-        json!({"request": state["request"], "decision": "approve", "level": "read"}),
-    )
-    .await;
-    approved.assert_ok();
-    let second = param(approved.json()["redirect"].as_str().unwrap(), "code").unwrap();
-    app.post("/oauth/token")
-        .form([
-            ("grant_type", "authorization_code"),
-            ("code", second.as_str()),
-            ("redirect_uri", AUDITED_REDIRECT),
-            ("code_verifier", VERIFIER),
-            ("client_id", AUDITED),
-        ])
-        .await
-        .assert_ok();
+    let (_, second) = audited_grant(&app, &mut admin).await;
     let id = only_connection(&app, &mut admin).await["id"]
         .as_i64()
         .unwrap();
@@ -965,6 +973,30 @@ async fn oauth_events_are_audited_without_secrets() {
     )
     .await
     .assert_ok();
+
+    // A third, whose refresh token is replayed after the leeway.
+    let (_, third) = audited_grant(&app, &mut admin).await;
+    let refresh = |token: String| {
+        app.post("/oauth/token").form([
+            ("grant_type", "refresh_token".to_owned()),
+            ("refresh_token", token),
+            ("client_id", AUDITED.to_owned()),
+        ])
+    };
+    let first_refresh = third["refresh_token"].as_str().unwrap().to_owned();
+    refresh(first_refresh.clone()).await.assert_ok();
+    app.travel(31.seconds());
+    refresh(first_refresh).await.assert_status(400);
+
+    // A fourth, revoked by the agent.
+    let (_, fourth) = audited_grant(&app, &mut admin).await;
+    app.post("/oauth/revoke")
+        .form([
+            ("token", fourth["refresh_token"].as_str().unwrap()),
+            ("client_id", AUDITED),
+        ])
+        .await
+        .assert_ok();
 
     let some = |text: &str| Some(text.to_owned());
     assert_eq!(
@@ -982,13 +1014,33 @@ async fn oauth_events_are_audited_without_secrets() {
             ("mcp.oauth.authorized".to_owned(), some("read"), None),
             ("mcp.oauth.connected".to_owned(), some("read"), None),
             ("mcp.oauth.connection_revoked".to_owned(), None, None),
+            ("mcp.oauth.authorized".to_owned(), some("read"), None),
+            ("mcp.oauth.connected".to_owned(), some("read"), None),
+            (
+                "mcp.oauth.connection_ended".to_owned(),
+                None,
+                some("refresh_reuse")
+            ),
+            ("mcp.oauth.authorized".to_owned(), some("read"), None),
+            ("mcp.oauth.connected".to_owned(), some("read"), None),
+            (
+                "mcp.oauth.connection_ended".to_owned(),
+                None,
+                some("client_revoked")
+            ),
         ]
     );
     let entries = format!("{:?}", *crate::mcp::AUDITS.lock().unwrap());
-    assert!(
-        !entries.contains("xkmcp_") && !entries.contains(&code) && !entries.contains("st-1"),
-        "an audit entry carries a secret"
-    );
+    for secret in [
+        "xkmcp_",
+        code.as_str(),
+        "st-1",
+        "/callback",
+        second["access_token"].as_str().unwrap(),
+        third["refresh_token"].as_str().unwrap(),
+    ] {
+        assert!(!entries.contains(secret), "an audit entry carries {secret}");
+    }
 }
 
 #[laravel::test]

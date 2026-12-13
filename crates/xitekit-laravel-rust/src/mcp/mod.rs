@@ -187,6 +187,8 @@ pub struct AuditEntry {
 /// One OAuth security event (brief §5.4 step 4, §5.5): `mcp.oauth.authorized`, `.denied`,
 /// `.connected` (first code exchange), `.connection_ended` (`code_replay`, `refresh_reuse`),
 /// `.connection_level`, `.connection_revoked`. Never a token, code, `state` or redirect URI.
+/// Grants ended by [`tokens::revoke_all`] or a cap of `none` are not entries here: the
+/// application audits the password, two-factor or permission change that caused it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct OAuthAudit {
@@ -218,6 +220,11 @@ impl OAuthAudit {
 
     pub(crate) fn grant(mut self, id: i64) -> Self {
         self.grant_id = Some(id);
+        self
+    }
+
+    pub(crate) fn reason(mut self, reason: &'static str) -> Self {
+        self.reason = Some(reason);
         self
     }
 
@@ -391,9 +398,12 @@ pub trait McpApp: Send + Sync + 'static {
         async { Ok(()) }
     }
 
-    /// The `https` redirect hosts agents may use, when the application restricts them
-    /// (`MCP_OAUTH_REDIRECT_HOSTS`, brief §5.3); default `None`: any public host. Loopback
-    /// redirects stay allowed. A client whose redirect is not on the list gets the error page.
+    /// The `https` redirect hosts agents may use, when the application restricts them (brief
+    /// §5.3); default `None`: any public host. Entries are lowercase ASCII host names (punycode
+    /// for IDN), without port or trailing dot; `Some(vec![])` allows loopback redirects only,
+    /// which stay allowed always. A redirect elsewhere is the error page at authorization and
+    /// is refused at the consent page and decision. Grants already issued keep working until
+    /// they end; revoke them to apply a narrowed list at once.
     fn redirect_hosts(&self) -> Option<Vec<String>> {
         None
     }

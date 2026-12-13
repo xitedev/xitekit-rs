@@ -350,6 +350,9 @@ impl<A: McpApp> McpServer<A> {
             .filter(|client| client.disabled_at.is_none())
             .ok_or_else(bad_request)?;
         let redirect = check_redirect(&stored.redirect_uri).map_err(|_| bad_request())?;
+        if !self.redirect_host_allowed(&redirect) {
+            return Err(bad_request());
+        }
         let reauth = reauth_kind(two_factor, user).await?;
         let max = grantable(
             self.app().max_level(user).await?,
@@ -428,6 +431,10 @@ impl<A: McpApp> McpServer<A> {
         };
         let redirect = check_redirect(&stored.redirect_uri)
             .map_err(|_| laravel::Error::msg("a stored redirect URI is invalid"))?;
+        // The list may have narrowed since the request was stored: nothing goes to that host.
+        if !self.redirect_host_allowed(&redirect) {
+            return Ok(expired());
+        }
         let issuer = self.issuer();
         let state = stored.state.as_deref();
         let deny = |error: OAuthError| authorize::error_redirect(&redirect, error, state, issuer);
@@ -485,7 +492,7 @@ impl<A: McpApp> McpServer<A> {
                     .redirect_uris()
                     .iter()
                     .any(|uri| uri::redirect_matches(uri, &stored.redirect_uri));
-                if !registered || !self.redirect_host_allowed(&redirect) || !spend(&stored).await? {
+                if !registered || !spend(&stored).await? {
                     return Ok(expired());
                 }
                 let ip = request.ip().to_string();

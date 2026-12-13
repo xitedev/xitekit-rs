@@ -255,19 +255,16 @@ impl<A: McpApp> McpServer<A> {
             ["connections", id, "revoke"] => match id.parse::<i64>() {
                 Ok(id) => {
                     let owner = owner::<A>(&user)?;
-                    let found = grants::find_live(&owner, id).await?;
+                    let client_id = match grants::find_live(&owner, id).await? {
+                        Some(grant) => client_id_of(&grant).await,
+                        None => return Ok(not_found()),
+                    };
                     if !grants::revoke(&owner, id).await? {
                         return Ok(not_found());
                     }
-                    if let Some(grant) = found {
-                        let audit = OAuthAudit::new(
-                            "mcp.oauth.connection_revoked",
-                            &owner,
-                            &client_id_of(&grant).await?,
-                        )
+                    let audit = OAuthAudit::new("mcp.oauth.connection_revoked", &owner, &client_id)
                         .grant(id);
-                        self.audit_oauth(&audit).await;
-                    }
+                    self.audit_oauth(&audit).await;
                     Ok(answer(&McpResponse::Revoked))
                 }
                 Err(_) => Ok(not_found()),
@@ -543,19 +540,21 @@ impl<A: McpApp> McpServer<A> {
                 ));
             }
         };
+        if level != was {
+            let audit = OAuthAudit::new(
+                "mcp.oauth.connection_level",
+                &owner,
+                &client_id_of(&grant).await,
+            )
+            .grant(id)
+            .level(level);
+            self.audit_oauth(&audit).await;
+        }
         let Some(wire) = self.wire_connection(&grant, state.max_level).await? else {
             return Err(laravel::Error::msg(
                 "a changed MCP connection cannot be shown",
             ));
         };
-        let audit = OAuthAudit::new(
-            "mcp.oauth.connection_level",
-            &owner,
-            &client_id_of(&grant).await?,
-        )
-        .grant(id)
-        .level(level);
-        self.audit_oauth(&audit).await;
         if level > was {
             self.notify(user, McpEvent::ConnectionRaised { client, level })
                 .await;
@@ -621,10 +620,16 @@ impl<A: McpApp> McpServer<A> {
 }
 
 /// The OAuth client id of `grant`, for an audit entry; `unknown` once the client row is gone.
-async fn client_id_of(grant: &Grant) -> laravel::Result<String> {
-    Ok(clients::find_by_ref(grant.client_ref)
-        .await?
-        .map_or_else(|| "unknown".to_owned(), |client| client.client_id))
+/// A lookup failure is logged and also reads `unknown`: the change it describes stands.
+async fn client_id_of(grant: &Grant) -> String {
+    match clients::find_by_ref(grant.client_ref).await {
+        Ok(Some(client)) => client.client_id,
+        Ok(None) => "unknown".to_owned(),
+        Err(cause) => {
+            tracing::error!(error = %cause, "MCP client lookup for the audit failed");
+            "unknown".to_owned()
+        }
+    }
 }
 
 fn refusal(refused: Refused) -> Response {

@@ -23,6 +23,7 @@ pub struct CreateClient {
     /// The client's name, shown on the consent page.
     name: String,
     /// An exact redirect URI (repeat for several): `https` on a public host, or loopback `http`.
+    /// An `https` host must also be on the application's redirect-host list, when it has one.
     #[arg(long = "redirect-uri", required = true)]
     redirect_uris: Vec<String>,
     /// A confidential client, which authenticates with a secret.
@@ -35,6 +36,7 @@ impl CreateClient {
     async fn handle(self, console: &mut Console) -> laravel::Result<u8> {
         match clients::register(&self.name, &self.redirect_uris, self.confidential).await? {
             Ok(registered) => {
+                tracing::info!(target: "xitekit::mcp", client = %registered.client.client_id, "MCP client registered from the console");
                 console.success(format!(
                     "Client `{}` registered.",
                     registered.client.client_id
@@ -74,6 +76,7 @@ pub struct DisableClient {
 impl DisableClient {
     async fn handle(self, console: &mut Console) -> laravel::Result<u8> {
         if clients::disable(&self.client_id).await? {
+            tracing::info!(target: "xitekit::mcp", client = %self.client_id, "MCP client disabled from the console");
             console.success("Client disabled.");
             Ok(0)
         } else {
