@@ -493,3 +493,24 @@ fn the_notifications_answer_is_never_stored() {
     let error = xitekit_laravel_rust::notifications_answer(&unlimited).unwrap_err();
     assert_eq!(error.status(), 500);
 }
+
+/// D132: a run id is 128 random bits, 32 lowercase hex characters, never repeated.
+#[test]
+fn new_run_ids_are_128_random_bits() {
+    let ids: std::collections::HashSet<String> = (0..64)
+        .map(|_| {
+            xitekit_laravel_rust::new_run_id()
+                .unwrap()
+                .as_str()
+                .to_owned()
+        })
+        .collect();
+    assert_eq!(ids.len(), 64);
+    for id in &ids {
+        assert_eq!(id.len(), 32);
+        assert!(
+            id.bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        );
+    }
+}
