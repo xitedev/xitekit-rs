@@ -18,6 +18,9 @@
 //! will implement it on laravel-rust (RS-151).
 
 #![cfg_attr(test, recursion_limit = "256")]
+// `ToolError` is the answer an agent reads, on a cold path; boxing it would only make every
+// tool harder to write.
+#![allow(clippy::result_large_err)]
 
 pub mod error;
 pub mod level;

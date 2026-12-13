@@ -95,6 +95,8 @@ mod document_head;
 mod error_page;
 mod idle;
 mod locked;
+#[cfg(feature = "mcp")]
+pub mod mcp;
 mod media;
 #[cfg(feature = "model-options")]
 pub mod options;

@@ -111,4 +111,6 @@ fi
 
 cargo test --locked -p xitekit-laravel-rust \
   --features "testing,model-options,database-$engine" --test model_options
+cargo test --locked -p xitekit-laravel-rust \
+  --features "testing,model-options,mcp,database-$engine" --test mcp
 cargo test --locked -p xitekit-demo --features "database-$engine"

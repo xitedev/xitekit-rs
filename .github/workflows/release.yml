@@ -1,6 +1,6 @@
 name: release
 
-# Publishes xitekit-core, xitekit-laravel-rust and the facade xitekit to crates.io (docs/release.md, docs/ci.md
+# Publishes xitekit-core, xitekit-mcp, xitekit-laravel-rust and the facade xitekit to crates.io (docs/release.md, docs/ci.md
 # "Release workflow") through crates.io trusted publishing: the publish job exchanges GitHub's
 # OIDC token for a crates.io token that lives 30 minutes and is revoked when the job ends. No
 # crates.io token is stored in this repository or its settings. Each crate's trusted publisher
@@ -8,11 +8,11 @@ name: release
 # before one can be set, so the first version of a new crate name is published by hand.
 #
 # Runs when a v* tag is pushed. A tag pushed before this file existed (v1.0.0) never runs it.
-# The three crates must carry the tag's version and require each other's exact version, and
+# The four crates must carry the tag's version and require each other's exact version, and
 # CHANGELOG.md must have a dated heading for it (scripts/check-release.sh).
 #
 # Safety:
-# - check (no id-token) runs every release check, packs the three crates and builds them from their
+# - check (no id-token) runs every release check, packs the four crates and builds them from their
 #   packages; publish (the only job that can mint the OIDC token) waits for the owner's approval
 #   in the crates-io environment, checks the same commit again and publishes with --no-verify,
 #   so no dependency code (build scripts, proc macros) runs in that job: only rustup, cargo, the
@@ -81,7 +81,7 @@ jobs:
       - name: Package contents
         run: bash scripts/check-package.sh
 
-      # Packs the three crates and builds each against the packed crates of the same version,
+      # Packs the four crates and builds each against the packed crates of the same version,
       # whether or not that version is on crates.io yet.
       - name: Publish dry run
         run: cargo publish --workspace --dry-run --locked
@@ -130,7 +130,7 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           version="${TAG#v}"
-          for pair in core:xitekit-core adapter:xitekit-laravel-rust facade:xitekit; do
+          for pair in core:xitekit-core mcp:xitekit-mcp adapter:xitekit-laravel-rust facade:xitekit; do
             key="${pair%%:*}" crate="${pair#*:}"
             code=$(curl -sS --retry 3 --connect-timeout 10 --max-time 30 -o /dev/null \
               -w '%{http_code}' -A "$USER_AGENT" "https://crates.io/api/v1/crates/$crate/$version")
@@ -144,10 +144,10 @@ jobs:
       - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
         id: auth
         if: >-
-          steps.plan.outputs.core == 'publish' || steps.plan.outputs.adapter == 'publish'
-          || steps.plan.outputs.facade == 'publish'
+          steps.plan.outputs.core == 'publish' || steps.plan.outputs.mcp == 'publish'
+          || steps.plan.outputs.adapter == 'publish' || steps.plan.outputs.facade == 'publish'
 
-      # Always xitekit-core, then xitekit-laravel-rust, then the facade xitekit; before a crate
+      # Always xitekit-core, then xitekit-mcp, then xitekit-laravel-rust, then the facade xitekit; before a crate
       # is published, the crates it requires must be in the sparse index.
       - name: Publish xitekit-core
         if: steps.plan.outputs.core == 'publish'
@@ -156,10 +156,24 @@ jobs:
         run: cargo publish -p xitekit-core --locked --no-verify
 
       - name: Wait for xitekit-core in the index
-        if: steps.plan.outputs.adapter == 'publish' || steps.plan.outputs.facade == 'publish'
+        if: >-
+          steps.plan.outputs.mcp == 'publish' || steps.plan.outputs.adapter == 'publish'
+          || steps.plan.outputs.facade == 'publish'
         env:
           TAG: ${{ github.ref_name }}
         run: bash scripts/wait-for-index.sh xitekit-core "${TAG#v}"
+
+      - name: Publish xitekit-mcp
+        if: steps.plan.outputs.mcp == 'publish'
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: cargo publish -p xitekit-mcp --locked --no-verify
+
+      - name: Wait for xitekit-mcp in the index
+        if: steps.plan.outputs.adapter == 'publish' || steps.plan.outputs.facade == 'publish'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: bash scripts/wait-for-index.sh xitekit-mcp "${TAG#v}"
 
       - name: Publish xitekit-laravel-rust
         if: steps.plan.outputs.adapter == 'publish'

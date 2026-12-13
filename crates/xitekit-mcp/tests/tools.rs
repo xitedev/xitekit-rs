@@ -1,4 +1,5 @@
 //! Tools, write guards and the registry's decision (D243 items 2 and 9).
+#![allow(clippy::result_large_err)]
 
 use std::collections::{HashMap, HashSet};
 use std::future::Future;

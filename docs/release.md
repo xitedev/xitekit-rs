@@ -4,25 +4,26 @@ Nothing here is done without the owner's word for that action: no tag, no GitHub
 `cargo publish`, no reserved crate name, no approval of a `release.yml` run. This file lists
 what is ready and what the owner decides, so a release is a short, checked sequence.
 
-Three crates are published: `xitekit-core`, `xitekit-laravel-rust` and the facade `xitekit`
-(from 1.1.0; it re-exports the core and, with the `laravel-rust` feature, the adapter as
-`xitekit::laravel_rust`). All three carry the workspace version.
+Four crates are published: `xitekit-core`, `xitekit-mcp` (the MCP tool kit, from the release
+after 1.5.0; the adapter's `mcp` feature requires it), `xitekit-laravel-rust` and the facade
+`xitekit` (from 1.1.0; it re-exports the core and, with the `laravel-rust` feature, the adapter
+as `xitekit::laravel_rust`). All four carry the workspace version.
 
 ## Ready now
 
-- The three crates carry the metadata crates.io shows: `description`, `license` (MIT),
+- The four crates carry the metadata crates.io shows: `description`, `license` (MIT),
   `repository`, `readme` (a crate README), `keywords`, `categories`, `rust-version` (1.99)
   and `edition`.
 - Each crate holds a copy of `LICENSE`; `scripts/check-license.sh` keeps it identical to the
   root one.
 - A package holds sources, `README.md` and `LICENSE` only (`include` in each `Cargo.toml`).
   The tests stay in the repository: they read the vendored spec outside the crate.
-- The workspace dependencies `xitekit-core` and `xitekit-laravel-rust` name an exact version
+- The workspace dependencies `xitekit-core`, `xitekit-mcp` and `xitekit-laravel-rust` name an exact version
   next to their paths, so each published crate depends on the published crates of its own
   version.
-- `scripts/check-package.sh` (part of `scripts/check-all.sh`) lists the three packages,
+- `scripts/check-package.sh` (part of `scripts/check-all.sh`) lists the four packages,
   refuses anything but those files, and builds `xitekit-core` from its package.
-  `cargo publish --workspace --dry-run --locked` builds all three from their packages against
+  `cargo publish --workspace --dry-run --locked` builds all four from their packages against
   each other.
 
 ## At release (owner's word for each step)
@@ -52,7 +53,8 @@ Three crates are published: `xitekit-core`, `xitekit-laravel-rust` and the facad
    not a patch, since the adapter moves to laravel-rust 0.3 (owner: at most 1.1.0, not 2.0.0).
 7. Every version from 1.1.0 on:
    1. Raise `[workspace.package] version` **and** both exact requirements
-      `xitekit-core = { path = ..., version = "=X" }` and
+      `xitekit-core = { path = ..., version = "=X" }`,
+   `xitekit-mcp = { path = ..., version = "=X" }` and
       `xitekit-laravel-rust = { path = ..., version = "=X" }` in the root `Cargo.toml`
       (`cargo update -w` for `Cargo.lock`); date the `CHANGELOG.md` heading
       `## [X] - YYYY-MM-DD` with the tag's day.
@@ -71,15 +73,15 @@ Three crates are published: `xitekit-core`, `xitekit-laravel-rust` and the facad
 workflow"):
 
 - **check** (no OIDC token): the tagged commit is on `main`; `scripts/check-release.sh` (the
-  three crates carry the tag's version and require each other's exact version, a dated
+  four crates carry the tag's version and require each other's exact version, a dated
   `CHANGELOG.md` heading), `scripts/check-package.sh`, then
-  `cargo publish --workspace --dry-run --locked`, which packs the three crates and builds each
+  `cargo publish --workspace --dry-run --locked`, which packs the four crates and builds each
   against the packed crates of the same version.
 - **publish** (environment `crates-io`, waits for the owner's approval): checks the same commit
   again, asks crates.io read-only whether each version exists (`200` skip, `404` publish, any
   other answer stops the job), takes a crates.io token through
-  `rust-lang/crates-io-auth-action`, then publishes `xitekit-core`, `xitekit-laravel-rust` and
-  `xitekit`, always in that order, waiting up to 5 minutes before each for the crates it
+  `rust-lang/crates-io-auth-action`, then publishes `xitekit-core`, `xitekit-mcp`,
+  `xitekit-laravel-rust` and `xitekit`, always in that order, waiting up to 5 minutes before each for the crates it
   requires to be in the index (`scripts/wait-for-index.sh`). A re-run after a partial publish
   publishes only what is missing; with every version already out the job ends green without a
   token. A skipped version is not compared with the tag.
@@ -94,6 +96,10 @@ workflow"):
   and the tag ruleset below are what hold.
 - The first version of every **new** crate name is published by hand (a trusted publisher
   needs an existing crate), then its trusted publisher is added like the others.
+- `xitekit-mcp` is such a new name: before the first tag that carries it, the owner publishes
+  a placeholder `0.0.0` by hand (as for the facade, step 6) and adds its trusted publisher
+  (step 3 below). Until then a tag fails at `Publish xitekit-mcp` and publishes nothing after
+  the core; a re-run after the setup finishes the rest.
 
 ### Owner setup (once, before the next release tag)
 
@@ -104,7 +110,7 @@ create `crates-io` without a reviewer.
 2. GitHub environment `crates-io` (Settings → Environments): required reviewer the owner,
    "Prevent self-review" off (the owner approves their own tag); deployment branches and tags:
    selected, tag pattern `v*`.
-3. crates.io → each crate (`xitekit-core`, `xitekit-laravel-rust`, `xitekit`) → Settings →
+3. crates.io → each crate (`xitekit-core`, `xitekit-mcp`, `xitekit-laravel-rust`, `xitekit`) → Settings →
    Trusted Publishing → Add → GitHub: owner `xitedev`, repository `xitekit-rs`, workflow `release.yml`,
    environment `crates-io`.
 4. If Actions allow only listed actions, add `rust-lang/crates-io-auth-action` (`docs/ci.md`).
