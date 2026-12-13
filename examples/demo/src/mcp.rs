@@ -18,6 +18,12 @@ use crate::two_factor::Flows;
 use crate::users::{DemoUsers, User};
 
 pub const SETTINGS_PAGE: &str = "/profile/mcp";
+pub const CONSENT_PAGE: &str = "/oauth/authorize/consent";
+/// The address the demo's tests resolve `*.example.com` client hosts to (a public one; the
+/// fetch itself is faked).
+#[cfg(test)]
+pub const TEST_CLIENT_ADDRESS: std::net::IpAddr =
+    std::net::IpAddr::V4(std::net::Ipv4Addr::new(93, 184, 215, 14));
 /// The permission behind the item tools (the admin's).
 const ITEMS: &str = "admin.items.manage";
 
@@ -109,6 +115,36 @@ impl McpApp for DemoMcp {
         std::env::var("DEMO_MCP_URL").unwrap_or_else(|_| "https://demo.example.test/mcp".to_owned())
     }
 
+    fn account(&self, user: &User) -> String {
+        user.email.clone()
+    }
+
+    fn consent_url(&self) -> String {
+        CONSENT_PAGE.to_owned()
+    }
+
+    fn trusted_client_hosts(&self) -> Vec<String> {
+        vec![
+            "trusted.example.com".to_owned(),
+            "callback.example.com".to_owned(),
+        ]
+    }
+
+    #[cfg(test)]
+    async fn resolve(&self, host: &str) -> std::io::Result<Vec<std::net::IpAddr>> {
+        match host {
+            "private.example.com" => Ok(vec![std::net::IpAddr::V4(std::net::Ipv4Addr::new(
+                10, 0, 0, 7,
+            ))]),
+            "mixed.example.com" => Ok(vec![
+                TEST_CLIENT_ADDRESS,
+                std::net::IpAddr::V6(std::net::Ipv6Addr::LOCALHOST),
+            ]),
+            _ if host.ends_with(".example.com") => Ok(vec![TEST_CLIENT_ADDRESS]),
+            _ => Err(std::io::ErrorKind::NotFound.into()),
+        }
+    }
+
     fn impersonated(&self, _request: &Request) -> bool {
         // The demo has no impersonation.
         false
@@ -155,10 +191,82 @@ async fn health() -> laravel::Result<Response> {
 
 /// The MCP routes, outside the `web` group.
 pub fn routes(route: &mut laravel::routing::Router) {
+    route.post("/oauth/token", token);
+    route.post("/oauth/revoke", revoke);
+    route.get("/.well-known/oauth-authorization-server", server_metadata);
+    route.get(
+        "/.well-known/oauth-protected-resource/mcp",
+        resource_metadata,
+    );
     route.post("/mcp", endpoint);
     route.get("/mcp", endpoint);
     route.delete("/mcp", endpoint);
     route.get("/mcp/health", health);
+}
+
+/// `POST /oauth/token`.
+async fn token(request: Request) -> laravel::Result<Response> {
+    if !enabled().await? {
+        return Err(xitekit_laravel_rust::not_found());
+    }
+    current().await?.oauth_token(request).await
+}
+
+/// `POST /oauth/revoke`.
+async fn revoke(request: Request) -> laravel::Result<Response> {
+    if !enabled().await? {
+        return Err(xitekit_laravel_rust::not_found());
+    }
+    current().await?.oauth_revoke(request).await
+}
+
+async fn server_metadata() -> laravel::Result<Response> {
+    if !enabled().await? {
+        return Err(xitekit_laravel_rust::not_found());
+    }
+    Ok(current().await?.authorization_server_metadata())
+}
+
+async fn resource_metadata() -> laravel::Result<Response> {
+    if !enabled().await? {
+        return Err(xitekit_laravel_rust::not_found());
+    }
+    Ok(current().await?.protected_resource_metadata())
+}
+
+/// `GET /oauth/authorize`: behind `Authenticate`, so a guest logs in first.
+pub async fn authorize(
+    Authenticated(user): Authenticated<User>,
+    request: Request,
+) -> laravel::Result<Response> {
+    if !enabled().await? {
+        return Err(xitekit_laravel_rust::not_found());
+    }
+    current().await?.authorize(&request, &user).await
+}
+
+/// `GET /oauth/authorize/consent`.
+pub async fn consent_page(
+    Authenticated(user): Authenticated<User>,
+    request: Request,
+) -> laravel::Result<Response> {
+    if !enabled().await? {
+        return Err(xitekit_laravel_rust::not_found());
+    }
+    let flows = laravel::container::resolve::<Flows>().await?;
+    current().await?.consent_page(&request, &flows, &user).await
+}
+
+/// `POST /_xk/auth/consent`.
+pub async fn consent_decision(auth: Auth<User>, mut request: Request) -> laravel::Result<Response> {
+    if !enabled().await? {
+        return Err(xitekit_laravel_rust::not_found());
+    }
+    let flows = laravel::container::resolve::<Flows>().await?;
+    current()
+        .await?
+        .consent_decision(&mut request, &auth, &flows)
+        .await
 }
 
 /// `GET /profile/mcp`.

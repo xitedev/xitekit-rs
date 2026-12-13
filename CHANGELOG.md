@@ -7,6 +7,18 @@
   resolve answer already clears a stray non-geographic phone value inside a group or repeater
   child (`ResolveResponse::for_form`) and refuses one sent raw; a test now pins both.
 
+- Security (XIT-522, part b-2a): the MCP authorization endpoint and consent page (D241) in the
+  adapter: `McpServer::authorize` (client and exact redirect URI checked first, errors before
+  trust a `400` page; client ID metadata documents fetched after sign-in through
+  `McpApp::resolve`, every address public unicast, pinned connection, no proxy or redirects,
+  3 s, 16 KB, cached by `Cache-Control`; the request stored server-side for 10 minutes, bound to
+  the actor and the login session, 5 pending per session; `303` to `McpApp::consent_url`),
+  `McpServer::consent_page` (`auth.consent` with `no-store`, `no-referrer`, `X-Frame-Options:
+  DENY`) and `McpServer::consent_decision` (`409` for a spent or foreign request, `422` without
+  spending it, `{redirect}` with a code or `access_denied`). New `McpApp` hooks: `account`
+  (required), `consent_url`, `trusted_client_hosts`, `resolve`. The demo signs an agent in end to
+  end (`tests_oauth.rs`). `tokens::prune` also drops metadata-document clients that never got a
+  grant after a day.
 - Security (XIT-522, part b-1): the MCP authorization server's back channel in the adapter
   (feature `mcp`, brief §5). `mcp::schema::migrate` now also creates `xk_mcp_clients`,
   `xk_mcp_grants`, `xk_mcp_codes` and `xk_mcp_requests`, and `xk_mcp_tokens.successor`.

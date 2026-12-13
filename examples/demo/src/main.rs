@@ -24,6 +24,8 @@ mod tests_cases;
 #[cfg(test)]
 mod tests_mcp;
 #[cfg(test)]
+mod tests_oauth;
+#[cfg(test)]
 mod tests_phone;
 #[cfg(test)]
 mod tests_social;
@@ -466,6 +468,10 @@ fn web(route: &mut Router, phone_only: bool) {
             route.get(mcp::SETTINGS_PAGE, mcp::show_settings);
             route.post("/_xk/profile/mcp/tokens", mcp::create);
             route.post("/_xk/profile/mcp/tokens/{id}/{action}", mcp::token_action);
+            // OAuth consent (D241): the pages set their own private headers.
+            route.get("/oauth/authorize", mcp::authorize);
+            route.get(mcp::CONSENT_PAGE, mcp::consent_page);
+            route.post(xitekit_core::auth::AUTH_CONSENT, mcp::consent_decision);
         });
     // Logout is an action, not a form, but it lives under `/_xk/auth/`, where a JSON client
     // never gets a redirect (D22): `PageForm` answers it `{"redirect": "/login"}` and keeps

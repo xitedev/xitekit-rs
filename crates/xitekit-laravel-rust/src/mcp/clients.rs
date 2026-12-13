@@ -3,12 +3,22 @@
 //! authorize page fetched its metadata document after sign-in, or an administrator registered
 //! it.
 
+use std::net::{IpAddr, SocketAddr};
+
 use laravel::db;
+use laravel::http::client;
 use laravel::prelude::*;
+use laravel::stream::StreamExt;
 use laravel::time::Timestamp;
-use xitekit_mcp::oauth::cimd::sanitize_name;
+use url::Url;
+use xitekit_mcp::oauth::cimd::{
+    self, ClientDocument, DocumentRefusal, MAX_DOCUMENT_BYTES, sanitize_name,
+};
+use xitekit_mcp::oauth::ip::is_global_unicast;
 use xitekit_mcp::oauth::uri::check_redirect;
 use xitekit_mcp::secret;
+
+use super::McpApp;
 
 /// The most redirect URIs of a pre-registered client.
 pub const MAX_REDIRECT_URIS: usize = 10;
@@ -190,6 +200,156 @@ pub async fn disable(client_id: &str) -> laravel::Result<bool> {
     .update()
     .await?;
     Ok(changed > 0)
+}
+
+/// How long a client metadata document fetch may take, connection and body included.
+const FETCH_SECONDS: i64 = 3;
+
+/// Why a client metadata document could not be used (D243 item 4): the authorize page answers
+/// an error page, never a redirect.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum FetchRefusal {
+    /// The host did not resolve, or the connection or read failed or timed out.
+    Unreachable,
+    /// The host resolves to an address that is not public unicast (SSRF guard).
+    Address,
+    /// An answer other than `200` (redirects are not followed).
+    Status,
+    /// The document is refused.
+    Document(DocumentRefusal),
+}
+
+/// The client whose id is the metadata document `url`, fetched and stored when the stored copy
+/// is missing or stale (brief §5.3): only after sign-in, on port 443 to an address the
+/// resolver gave that is public unicast (every address checked, the connection pinned to the
+/// first), no proxy, no redirects, 3 seconds, 16 KB. A stored copy that is still fresh is used
+/// as is; a disabled client stays disabled.
+///
+/// # Errors
+///
+/// A database error.
+pub(super) async fn cimd_client<A: McpApp>(
+    app: &A,
+    url: &Url,
+) -> laravel::Result<Result<Client, FetchRefusal>> {
+    let now = now();
+    let client_id = url.as_str();
+    if let Some(stored) = find(client_id).await?
+        && stored.kind == "cimd"
+    {
+        // A disabled client is refused without fetching it again.
+        if stored.disabled_at.is_some() {
+            return Ok(Ok(stored));
+        }
+        let id = stored.id;
+        let fresh: Option<(Option<Timestamp>,)> =
+            db::query!("SELECT metadata_expires_at FROM xk_mcp_clients WHERE id = {id}")
+                .select_one_as()
+                .await?;
+        if matches!(fresh, Some((Some(expires),)) if expires > now) {
+            return Ok(Ok(stored));
+        }
+    }
+    // The whole fetch, body included, within the limit: a streamed request's own timeout
+    // only bounds each wait.
+    let limit = std::time::Duration::from_secs(FETCH_SECONDS.unsigned_abs());
+    let (document, seconds) = match tokio::time::timeout(limit, fetch(app, url)).await {
+        Ok(Ok(fetched)) => fetched,
+        Ok(Err(refusal)) => return Ok(Err(refusal)),
+        Err(_) => return Ok(Err(FetchRefusal::Unreachable)),
+    };
+    store(&document, now, seconds).await.map(Ok)
+}
+
+async fn fetch<A: McpApp>(app: &A, url: &Url) -> Result<(ClientDocument, u64), FetchRefusal> {
+    let host = url.host_str().ok_or(FetchRefusal::Unreachable)?.to_owned();
+    let addresses = app
+        .resolve(&host)
+        .await
+        .map_err(|_| FetchRefusal::Unreachable)?;
+    let Some(&first) = addresses.first() else {
+        return Err(FetchRefusal::Unreachable);
+    };
+    if !addresses.iter().all(|&address| is_global_unicast(address)) {
+        return Err(FetchRefusal::Address);
+    }
+    let pinned = SocketAddr::new(first, 443);
+    let response = client::get(url.as_str())
+        .accept_json()
+        .timeout(FETCH_SECONDS.seconds())
+        .configure_transport(move |transport| {
+            transport
+                .redirect(client::reqwest::redirect::Policy::none())
+                .no_proxy()
+                .resolve(&host, pinned)
+        })
+        .stream()
+        .await
+        .map_err(|_| FetchRefusal::Unreachable)?;
+    if response.status().as_u16() != 200 {
+        return Err(FetchRefusal::Status);
+    }
+    let seconds = cimd::cache_seconds(response.header("cache-control"));
+    let mut body = Vec::new();
+    let mut chunks = response.chunks();
+    while let Some(chunk) = chunks.next().await {
+        let chunk = chunk.map_err(|_| FetchRefusal::Unreachable)?;
+        if body.len() + chunk.len() > MAX_DOCUMENT_BYTES {
+            return Err(FetchRefusal::Document(DocumentRefusal::TooLarge));
+        }
+        body.extend_from_slice(&chunk);
+    }
+    let document = cimd::parse_document(url.as_str(), &body).map_err(FetchRefusal::Document)?;
+    Ok((document, seconds))
+}
+
+/// Stores a fetched document: a new client, or the stored one updated (its grants stay; a
+/// redirect URI it dropped stops new authorizations, D243 item 4).
+async fn store(document: &ClientDocument, now: Timestamp, seconds: u64) -> laravel::Result<Client> {
+    let expires = now + i64::try_from(seconds).unwrap_or(i64::MAX / 2).seconds();
+    let uris = serde_json::to_string(&document.redirect_uris)?;
+    let (client_id, name, client_uri) = (
+        document.client_id.as_str(),
+        document.name.as_str(),
+        document.client_uri.as_deref(),
+    );
+    let update = async || {
+        db::query!(
+            "UPDATE xk_mcp_clients SET name = {name}, client_uri = {client_uri}, \
+             redirect_uris = {uris}, metadata_fetched_at = {now}, metadata_expires_at = {expires} \
+             WHERE client_id = {client_id} AND kind = 'cimd'"
+        )
+        .update()
+        .await
+    };
+    if update().await? == 0 {
+        let inserted = db::query!(
+            "INSERT INTO xk_mcp_clients (client_id, kind, name, client_uri, redirect_uris, \
+             auth_method, created_at, metadata_fetched_at, metadata_expires_at) VALUES \
+             ({client_id}, 'cimd', {name}, {client_uri}, {uris}, 'none', {now}, {now}, {expires})"
+        )
+        .insert()
+        .await;
+        // Two fetches racing: the other one inserted the row.
+        if let Err(error) = inserted
+            && update().await? == 0
+        {
+            return Err(error);
+        }
+    }
+    find(client_id)
+        .await?
+        .filter(|client| client.kind == "cimd")
+        .ok_or_else(|| laravel::Error::msg("the MCP client document was not stored"))
+}
+
+/// The addresses of `host` from the system resolver (the default of [`McpApp::resolve`]).
+pub(super) async fn system_resolve(host: String) -> std::io::Result<Vec<IpAddr>> {
+    Ok(tokio::net::lookup_host((host.as_str(), 443))
+        .await?
+        .map(|address| address.ip())
+        .collect())
 }
 
 /// Records a use of the client, at most once a minute.
