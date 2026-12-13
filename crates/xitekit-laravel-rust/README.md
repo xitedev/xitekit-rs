@@ -9,7 +9,7 @@ tokens (feature `mcp`), and test helpers (feature `testing`, with the spec's acc
 runner).
 
 Version 1.5, conforming to xitekit-spec 1.4. The full API and the setup for an application are
-in the [xitekit-rs README](https://github.com/xitedev/xitekit-rs#readme) and
+in the [xitekit-rs docs](https://github.com/xitedev/xitekit-rs/blob/main/docs/README.md) and
 [docs/agents/building-apps.md](https://github.com/xitedev/xitekit-rs/blob/main/docs/agents/building-apps.md).
 
 MIT licensed (`LICENSE`).

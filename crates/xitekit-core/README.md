@@ -5,7 +5,7 @@ contract: forms and auth presets, tables and table data, the table query, dashbo
 pages, menu, layout, shared props, errors and money. No web framework.
 
 Version 1.5, conforming to xitekit-spec 1.4. The API, the pinned spec version and the security
-model are documented in the [xitekit-rs README](https://github.com/xitedev/xitekit-rs#readme);
+model are documented in the [xitekit-rs docs](https://github.com/xitedev/xitekit-rs/blob/main/docs/README.md);
 applications render the types with `xitekit-laravel-rust` and a renderer such as
 [xitekit-vue](https://github.com/xitedev/xitekit-vue).
 

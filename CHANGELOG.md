@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+- Docs (XIT-513): the README is a short entry point (2340 → about 70 lines). Its sections moved
+  verbatim to `docs/guide/` (installation, first application, forms, tables, options, commands,
+  dashboards and detail, app chrome, auth, files and media, testing), `docs/security.md`
+  (permissions, masked values, secure defaults, headers, data scoping, ahead of the entry
+  points), `docs/compatibility.md`, `docs/conformance.md`, `docs/limitations.md`,
+  `docs/scope.md`, `examples/demo/README.md` and `CONTRIBUTING.md`; `docs/README.md` indexes
+  them. The crate READMEs link the docs index. No code change.
+
 - Tests (XIT-516 follow-up): repin spec at 80edcd7 (fixtures
   `form/defs/resolveResponse/{invalid,valid}/{group,repeater}-phone-non-geographic-value`). A
   resolve answer already clears a stray non-geographic phone value inside a group or repeater
