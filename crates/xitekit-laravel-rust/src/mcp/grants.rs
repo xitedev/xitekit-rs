@@ -416,5 +416,14 @@ pub(crate) async fn prune(now: Timestamp) -> laravel::Result<u64> {
     let requests = db::query!("DELETE FROM xk_mcp_requests WHERE expires_at <= {day_ago}")
         .delete()
         .await?;
-    Ok(codes + pending + expired + revoked + requests)
+    // Clients from metadata documents that never got a grant: any signed-in actor can make
+    // one by opening an authorization link, so they do not pile up.
+    let clients = db::query!(
+        "DELETE FROM xk_mcp_clients WHERE kind = 'cimd' AND created_at <= {day_ago} \
+         AND NOT EXISTS (SELECT 1 FROM xk_mcp_grants g WHERE g.client_ref = xk_mcp_clients.id) \
+         AND NOT EXISTS (SELECT 1 FROM xk_mcp_requests r WHERE r.client_ref = xk_mcp_clients.id)"
+    )
+    .delete()
+    .await?;
+    Ok(codes + pending + expired + revoked + requests + clients)
 }

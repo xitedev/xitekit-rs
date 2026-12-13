@@ -124,7 +124,10 @@ impl McpApp for DemoMcp {
     }
 
     fn trusted_client_hosts(&self) -> Vec<String> {
-        vec!["trusted.example.com".to_owned()]
+        vec![
+            "trusted.example.com".to_owned(),
+            "callback.example.com".to_owned(),
+        ]
     }
 
     #[cfg(test)]
@@ -133,6 +136,10 @@ impl McpApp for DemoMcp {
             "private.example.com" => Ok(vec![std::net::IpAddr::V4(std::net::Ipv4Addr::new(
                 10, 0, 0, 7,
             ))]),
+            "mixed.example.com" => Ok(vec![
+                TEST_CLIENT_ADDRESS,
+                std::net::IpAddr::V6(std::net::Ipv6Addr::LOCALHOST),
+            ]),
             _ if host.ends_with(".example.com") => Ok(vec![TEST_CLIENT_ADDRESS]),
             _ => Err(std::io::ErrorKind::NotFound.into()),
         }

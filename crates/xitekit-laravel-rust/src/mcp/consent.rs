@@ -16,6 +16,7 @@ use laravel::auth::Auth;
 use laravel::db;
 use laravel::http::StatusCode;
 use laravel::prelude::*;
+use laravel::rate_limit::{self, Limit};
 use laravel::time::Timestamp;
 use serde_json::Value;
 use xitekit_core::Page;
@@ -47,6 +48,8 @@ const SESSION_BINDING: &str = "xitekit.mcp.consent.binding";
 const SESSION_CURRENT: &str = "xitekit.mcp.consent.current";
 /// The longest authorization query read.
 const MAX_QUERY_BYTES: usize = 8 * 1024;
+/// Authorization requests per actor and minute: each may fetch a client metadata document.
+const AUTHORIZE_PER_MINUTE: u32 = 20;
 
 /// A stored authorization request.
 #[derive(Debug, db::FromRow)]
@@ -179,12 +182,35 @@ impl<A: McpApp> McpServer<A> {
             return Err(crate::forbidden());
         }
         if request.header("x-inertia").is_some() {
-            let location = request.full_url();
-            return Ok((
-                StatusCode::CONFLICT,
-                [("x-inertia-location", location.as_str())],
-            )
-                .into_response());
+            // The path and query only, never an origin taken from `Host`.
+            let location = request
+                .uri()
+                .path_and_query()
+                .map_or("/", |path| path.as_str())
+                .to_owned();
+            return Ok(private(
+                (
+                    StatusCode::CONFLICT,
+                    [("x-inertia-location", location.as_str())],
+                )
+                    .into_response(),
+            ));
+        }
+        let owner = owner::<A>(user)?;
+        // Refused before any fetch: an actor without MCP access never makes this server fetch
+        // a document.
+        if self.app().max_level(user).await? == McpMaxLevel::None {
+            return Err(crate::forbidden());
+        }
+        let key = format!(
+            "xitekit:mcp:authorize:{}:{}",
+            owner.user_type, owner.user_id
+        );
+        if rate_limit::attempt(&key, Limit::per_minute(AUTHORIZE_PER_MINUTE))
+            .await?
+            .is_err()
+        {
+            return Err(laravel::abort_with(429, "Too Many Requests"));
         }
         let query = request.uri().query().unwrap_or_default();
         if query.len() > MAX_QUERY_BYTES {
@@ -217,26 +243,14 @@ impl<A: McpApp> McpServer<A> {
             match authorize::validate(&params, &matched, self.resource(), self.allow_http()) {
                 Ok(checked) => checked,
                 Err(AuthorizeError { error, state }) => {
-                    return Ok(see_other(&authorize::error_redirect(
+                    return Ok(private(see_other(&authorize::error_redirect(
                         &matched.redirect,
                         error,
                         state.as_deref(),
                         issuer,
-                    )));
+                    ))));
                 }
             };
-        let owner = owner::<A>(user)?;
-        if self.app().max_level(user).await? == McpMaxLevel::None {
-            return Ok(see_other(&authorize::error_redirect(
-                &matched.redirect,
-                OAuthError::new(
-                    OAuthErrorCode::AccessDenied,
-                    "MCP access is not available for this account",
-                ),
-                checked.state.as_deref(),
-                issuer,
-            )));
-        }
         let id = secret::random_text()
             .ok_or_else(|| laravel::Error::msg("no random bytes for an authorization request"))?;
         let session_hash = secret::hash(&binding(request)?);
@@ -311,13 +325,13 @@ impl<A: McpApp> McpServer<A> {
         .ok_or_else(crate::forbidden)?;
         let requested = level_text(&stored.level).unwrap_or(McpLevel::Read);
         let host = client_host(&client, &redirect);
+        let trusted = self.app().trusted_client_hosts();
+        let is_trusted = |name: &str| trusted.iter().any(|item| item.eq_ignore_ascii_case(name));
         let verified = client.kind == "cimd"
             && !redirect.is_loopback()
-            && self
-                .app()
-                .trusted_client_hosts()
-                .iter()
-                .any(|trusted| trusted.eq_ignore_ascii_case(&host));
+            && stored.redirect_uri.starts_with("https://")
+            && is_trusted(&host)
+            && is_trusted(&redirect.host_display());
         let loopback_only = client
             .redirect_uris()
             .iter()
@@ -333,7 +347,9 @@ impl<A: McpApp> McpServer<A> {
         .loopback_only(loopback_only && redirect.is_loopback())
         .grant_days(self.app().grant_days());
         if let Some(problem) = state.problem() {
-            return Err(laravel::Error::msg(problem));
+            // A name or host the page cannot show (such as an underscore in a host name).
+            tracing::info!(target: "xitekit::mcp", %problem, "MCP consent state refused");
+            return Err(bad_request());
         }
         let page = crate::render(Page::form(core_auth::consent(state, reauth))).into_response();
         Ok(private(page).with_header("x-frame-options", "DENY"))
@@ -432,7 +448,12 @@ impl<A: McpApp> McpServer<A> {
                 {
                     return Ok(private(refusal));
                 }
-                if !spend(&stored).await? {
+                // A document fetched again since may have dropped the redirect URI.
+                let registered = client
+                    .redirect_uris()
+                    .iter()
+                    .any(|uri| uri::redirect_matches(uri, &stored.redirect_uri));
+                if !registered || !spend(&stored).await? {
                     return Ok(expired());
                 }
                 let ip = request.ip().to_string();
@@ -455,6 +476,9 @@ impl<A: McpApp> McpServer<A> {
                         OAuthErrorCode::AccessDenied,
                         "the account holds too many connections",
                     )),
+                    Err(grants::Refused::BadRequest | grants::Refused::Disabled) => {
+                        return Ok(expired());
+                    }
                     Err(_) => deny(OAuthError::new(
                         OAuthErrorCode::ServerError,
                         "the authorization could not be stored",

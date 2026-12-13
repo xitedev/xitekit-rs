@@ -5,6 +5,7 @@
 
 use laravel::Application;
 use laravel::http::client::{self, HttpFake};
+use laravel::prelude::*;
 use laravel::testing::{MakesConsoleRequests, MakesHttpRequests, TestResponse};
 use serde_json::{Value, json};
 use xitekit_laravel_rust::mcp::xitekit_mcp::oauth::pkce;
@@ -72,6 +73,35 @@ async fn documents(app: &Application) -> HttpFake {
                     &["http://127.0.0.1:33418/callback"],
                 ),
             )
+            .with(
+                "https://split.example.com/client.json",
+                document(
+                    "https://split.example.com/client.json",
+                    &["https://other.example.net/callback"],
+                ),
+            )
+            .with(
+                "https://trusted.example.com/split.json",
+                document(
+                    "https://trusted.example.com/split.json",
+                    &[
+                        "https://other.example.net/callback",
+                        "https://callback.example.com/cb",
+                    ],
+                ),
+            )
+            .with(
+                "https://private.example.com/client.json",
+                document("https://private.example.com/client.json", &[REDIRECT]),
+            )
+            .with(
+                "https://mixed.example.com/client.json",
+                document("https://mixed.example.com/client.json", &[REDIRECT]),
+            )
+            .with(
+                "https://big.example.com/client.json",
+                client::response().body(format!("{{\"pad\": \"{}\"}}", "x".repeat(17 * 1024))),
+            )
             .with("https://missing.example.com/client.json", 404)
             .with(
                 "https://moved.example.com/client.json",
@@ -132,6 +162,11 @@ async fn consent(app: &Application, browser: &mut Browser, url: &str) -> Value {
     page.assert_ok();
     private(page);
     assert_eq!(page.header("x-frame-options"), Some("DENY"));
+    assert!(
+        page.header("content-security-policy")
+            .is_some_and(|policy| policy.contains("frame-ancestors 'none'")),
+        "the page cannot be framed"
+    );
     let state = page.json()["props"]["schema"]["consent"].clone();
     assert!(state.is_object(), "{}", page.text());
     state
@@ -306,7 +341,7 @@ async fn an_agent_signs_in_through_the_consent_page() {
 async fn untrusted_requests_are_an_error_page_and_later_errors_redirect() {
     let directory = tempfile::TempDir::new().unwrap();
     let app = demo(directory.path()).await;
-    let _http = documents(&app).await;
+    let http = documents(&app).await;
     let mut admin = log_in(&app, ADMIN).await;
 
     // Before the client and redirect URI are trusted: a 400 page, never a redirect.
@@ -316,13 +351,28 @@ async fn untrusted_requests_are_an_error_page_and_later_errors_redirect() {
         authorize_url("https://missing.example.com/client.json", REDIRECT, ""),
         authorize_url("https://moved.example.com/client.json", REDIRECT, ""),
         authorize_url("https://private.example.com/client.json", REDIRECT, ""),
+        authorize_url("https://mixed.example.com/client.json", REDIRECT, ""),
+        authorize_url("https://big.example.com/client.json", REDIRECT, ""),
         authorize_url("https://unknown.example.org/client.json", REDIRECT, ""),
+        authorize_url(CLIENT, REDIRECT, "&client_id=again"),
         "/oauth/authorize?client_id=x".to_owned(),
     ] {
         let response = admin.send(app.get(&url)).await;
         assert_eq!(response.status().as_u16(), 400, "{url}");
         assert!(response.header("location").is_none(), "{url}");
     }
+    // Hosts that resolve to a private address are never fetched, and a redirect is never
+    // followed: the agent's document was fetched once (for the unregistered redirect above).
+    http.assert_not_sent(|sent| {
+        sent.url().contains("private.example.com") || sent.url().contains("mixed.example.com")
+    });
+    assert_eq!(
+        http.sent()
+            .iter()
+            .filter(|sent| sent.url() == CLIENT)
+            .count(),
+        1
+    );
 
     // After: the agent gets the error with its state and our issuer.
     let response = admin
@@ -339,6 +389,20 @@ async fn untrusted_requests_are_an_error_page_and_later_errors_redirect() {
     assert_eq!(param(&location, "state").as_deref(), Some("st-1"));
     assert_eq!(param(&location, "iss").as_deref(), Some(ISSUER));
 
+    let response = admin
+        .send(app.get(authorize_url(
+            CLIENT,
+            REDIRECT,
+            "&request_uri=https%3A%2F%2Fagent.example.com%2Fr",
+        )))
+        .await;
+    response.assert_status(303);
+    let location = response.header("location").unwrap().to_owned();
+    assert_eq!(
+        param(&location, "error").as_deref(),
+        Some("invalid_request")
+    );
+
     // An Inertia visit gets a full document load instead.
     let visit = admin
         .send(inertia_visit(
@@ -350,7 +414,7 @@ async fn untrusted_requests_are_an_error_page_and_later_errors_redirect() {
     assert!(
         visit
             .header("x-inertia-location")
-            .is_some_and(|location| location.contains("/oauth/authorize?"))
+            .is_some_and(|location| location.starts_with("/oauth/authorize?"))
     );
 
     // No stored request: the consent page is a 400 page.
@@ -437,6 +501,29 @@ async fn verified_needs_a_trusted_host_and_a_public_redirect() {
     .await;
     assert_eq!(trusted["client"]["verified"], true);
 
+    // Verified needs the redirect host on the list too.
+    let split = |client: &str, redirect: &str| authorize_url(client, redirect, "");
+    for (client, redirect, verified) in [
+        (
+            "https://trusted.example.com/split.json",
+            "https://other.example.net/callback",
+            false,
+        ),
+        (
+            "https://trusted.example.com/split.json",
+            "https://callback.example.com/cb",
+            true,
+        ),
+        (
+            "https://split.example.com/client.json",
+            "https://other.example.net/callback",
+            false,
+        ),
+    ] {
+        let state = consent(&app, &mut admin, &split(client, redirect)).await;
+        assert_eq!(state["client"]["verified"], verified, "{client} {redirect}");
+    }
+
     let local = consent(
         &app,
         &mut admin,
@@ -451,4 +538,71 @@ async fn verified_needs_a_trusted_host_and_a_public_redirect() {
     assert_eq!(local["loopbackOnly"], true);
     assert_eq!(local["redirectHost"], "127.0.0.1:33418");
     assert_eq!(local["client"]["clientHost"], "local.example.com");
+}
+
+#[laravel::test]
+async fn a_request_belongs_to_its_session_and_expires() {
+    let directory = tempfile::TempDir::new().unwrap();
+    let app = demo(directory.path()).await;
+    let _http = documents(&app).await;
+    let mut admin = log_in(&app, ADMIN).await;
+    let state = consent(&app, &mut admin, &authorize_url(CLIENT, REDIRECT, "")).await;
+    let request = state["request"].clone();
+
+    // The same actor in another session cannot decide it.
+    let mut elsewhere = log_in(&app, ADMIN).await;
+    decide(
+        &app,
+        &mut elsewhere,
+        json!({"request": request, "decision": "deny"}),
+    )
+    .await
+    .assert_status(409);
+    // A guest gets a 401, an Inertia visit a 400.
+    let guest = json_client(app.post(DECIDE))
+        .json(json!({"request": request, "decision": "deny"}))
+        .await;
+    guest.assert_status(401);
+    admin
+        .send(
+            json_client(app.post(DECIDE))
+                .header("X-Inertia", "true")
+                .json(json!({"request": request, "decision": "deny"})),
+        )
+        .await
+        .assert_status(400);
+
+    // After 10 minutes it is gone.
+    app.travel(11.minutes());
+    decide(
+        &app,
+        &mut admin,
+        json!({"request": request, "decision": "deny"}),
+    )
+    .await
+    .assert_status(409);
+}
+
+#[laravel::test]
+async fn a_disabled_client_cannot_be_approved() {
+    let directory = tempfile::TempDir::new().unwrap();
+    let app = demo(directory.path()).await;
+    let _http = documents(&app).await;
+    let mut admin = log_in(&app, ADMIN).await;
+    let state = consent(&app, &mut admin, &authorize_url(CLIENT, REDIRECT, "")).await;
+
+    app.scope(async || xitekit_laravel_rust::mcp::clients::disable(CLIENT).await)
+        .await
+        .unwrap();
+    decide(
+        &app,
+        &mut admin,
+        json!({"request": state["request"], "decision": "approve", "level": "read"}),
+    )
+    .await
+    .assert_status(409);
+    admin
+        .send(app.get(authorize_url(CLIENT, REDIRECT, "")))
+        .await
+        .assert_status(400);
 }

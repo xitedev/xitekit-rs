@@ -17,7 +17,8 @@
   DENY`) and `McpServer::consent_decision` (`409` for a spent or foreign request, `422` without
   spending it, `{redirect}` with a code or `access_denied`). New `McpApp` hooks: `account`
   (required), `consent_url`, `trusted_client_hosts`, `resolve`. The demo signs an agent in end to
-  end (`tests_oauth.rs`).
+  end (`tests_oauth.rs`). `tokens::prune` also drops metadata-document clients that never got a
+  grant after a day.
 - Security (XIT-522, part b-1): the MCP authorization server's back channel in the adapter
   (feature `mcp`, brief §5). `mcp::schema::migrate` now also creates `xk_mcp_clients`,
   `xk_mcp_grants`, `xk_mcp_codes` and `xk_mcp_requests`, and `xk_mcp_tokens.successor`.

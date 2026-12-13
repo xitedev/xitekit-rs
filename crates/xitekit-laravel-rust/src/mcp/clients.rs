@@ -238,6 +238,10 @@ pub(super) async fn cimd_client<A: McpApp>(
     if let Some(stored) = find(client_id).await?
         && stored.kind == "cimd"
     {
+        // A disabled client is refused without fetching it again.
+        if stored.disabled_at.is_some() {
+            return Ok(Ok(stored));
+        }
         let id = stored.id;
         let fresh: Option<(Option<Timestamp>,)> =
             db::query!("SELECT metadata_expires_at FROM xk_mcp_clients WHERE id = {id}")
@@ -247,9 +251,13 @@ pub(super) async fn cimd_client<A: McpApp>(
             return Ok(Ok(stored));
         }
     }
-    let (document, seconds) = match fetch(app, url).await {
-        Ok(fetched) => fetched,
-        Err(refusal) => return Ok(Err(refusal)),
+    // The whole fetch, body included, within the limit: a streamed request's own timeout
+    // only bounds each wait.
+    let limit = std::time::Duration::from_secs(FETCH_SECONDS.unsigned_abs());
+    let (document, seconds) = match tokio::time::timeout(limit, fetch(app, url)).await {
+        Ok(Ok(fetched)) => fetched,
+        Ok(Err(refusal)) => return Ok(Err(refusal)),
+        Err(_) => return Ok(Err(FetchRefusal::Unreachable)),
     };
     store(&document, now, seconds).await.map(Ok)
 }
