@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [1.6.1] - 2026-12-13
+
+- Security (XIT-526): an empty `200` to an Inertia submit behind `PageForm` becomes `303 See Other` to the form's page. Before, the Inertia layer turned it into a `302` to the request's `Referer` after `PageForm` ran, unchecked (D22; aligned with the PHP port).
+
 ## [1.6.0] - 2026-12-13
 
 Conforms to xitekit-spec 1.5.0 (pinned at 8e54b0c): every required case of the 1.5 fixtures, D241–D243 and `access/column-hidden-stack-child`. Additive; `xitekit_core::SPEC_VERSION` is `1.5.0`. First release of the crate `xitekit-mcp` and of the adapter's `mcp` feature (an MCP server with OAuth 2.1, `docs/guide/mcp.md`).
