@@ -32,6 +32,9 @@ use xitekit_mcp::{
     ToolKind, redact, scope_of,
 };
 
+use xitekit_mcp::oauth::metadata;
+use xitekit_mcp::oauth::uri::canonical_resource;
+
 use super::guards::LaravelGuards;
 use super::tokens::{self, StoredToken};
 use super::{AuditEntry, McpApp};
@@ -93,6 +96,9 @@ pub struct McpServer<A: McpApp> {
     app: Arc<A>,
     origins: Vec<String>,
     resource_metadata: Option<String>,
+    resource: String,
+    issuer: String,
+    allow_http: bool,
     service: StreamableHttpService<Handler<A>, NeverSessionManager>,
 }
 
@@ -115,14 +121,51 @@ const AUDIT_ARGS_BYTES: usize = 16 * 1024;
 impl<A: McpApp> McpServer<A> {
     /// The server of `app`; browsers are refused until [`allowed_origins`](Self::allowed_origins)
     /// names them (an agent sends no `Origin`).
+    ///
+    /// # Panics
+    ///
+    /// When [`McpApp::mcp_url`] is not an absolute `https` URL (`http` only on a loopback
+    /// host) without query, fragment or userinfo: a wrong configuration fails at boot.
     pub fn new(app: A) -> Self {
         let app = Arc::new(app);
+        let url = app.mcp_url();
+        let loopback = ["http://localhost", "http://127.0.0.1", "http://[::1]"]
+            .iter()
+            .any(|base| {
+                url.strip_prefix(base)
+                    .is_some_and(|rest| rest.starts_with([':', '/']))
+            });
+        let resource = canonical_resource(&url, loopback)
+            .expect("McpApp::mcp_url must be an absolute https URL without query or fragment");
+        let issuer = canonical_resource(&app.issuer(), loopback)
+            .expect("McpApp::issuer must be an absolute https URL without query or fragment");
+        // Agents find the authorization server from the challenge (RFC 9728 §5.1).
+        let resource_metadata = metadata::well_known(&resource, "oauth-protected-resource")
+            .filter(|url| url.starts_with("https://"));
         Self {
             service: service(&app, &[]),
             app,
             origins: Vec::new(),
-            resource_metadata: None,
+            resource_metadata,
+            resource,
+            issuer,
+            allow_http: loopback,
         }
+    }
+
+    /// Our canonical resource (RFC 8707): the audience every OAuth token is bound to.
+    pub(super) fn resource(&self) -> &str {
+        &self.resource
+    }
+
+    /// The authorization server's canonical issuer.
+    pub(super) fn issuer(&self) -> &str {
+        &self.issuer
+    }
+
+    /// Whether `http` resources are accepted: only for a loopback development `mcp_url`.
+    pub(super) fn allow_http(&self) -> bool {
+        self.allow_http
     }
 
     /// Accepts requests whose `Origin` is one of `origins`; any other `Origin` answers `403`
@@ -139,8 +182,8 @@ impl<A: McpApp> McpServer<A> {
     }
 
     /// The URL of the protected resource metadata (RFC 9728), named in every `401` and `403`
-    /// challenge so an agent can find the authorization server and start a sign-in. Set it
-    /// once the application serves OAuth (RS-152); personal tokens work without it.
+    /// challenge so an agent can find the authorization server and start a sign-in. Default:
+    /// the path-inserted well-known URL of the resource (`https` only).
     #[must_use]
     ///
     /// # Panics
@@ -228,7 +271,7 @@ impl<A: McpApp> McpServer<A> {
         let Some(presented) = request.bearer_token() else {
             return Ok(Auth::Refused);
         };
-        let Some(token) = tokens::authenticate(presented).await? else {
+        let Some(token) = tokens::authenticate(presented, &self.resource).await? else {
             return Ok(Auth::Refused);
         };
         if token.user_type != A::USER_TYPE {
@@ -328,7 +371,7 @@ impl<A: McpApp> McpServer<A> {
         }));
         let mut response = (StatusCode::UNAUTHORIZED, body).into_response();
         let error = presented.then_some("invalid_token");
-        if let Some(value) = self.challenge(error, None) {
+        if let Some(value) = self.challenge(error, Some("mcp:read")) {
             response
                 .headers_mut()
                 .insert(header::WWW_AUTHENTICATE, value);

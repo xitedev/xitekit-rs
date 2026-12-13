@@ -97,6 +97,16 @@ impl std::fmt::Debug for Secret {
     }
 }
 
+/// 32 random bytes as 43 base64url characters, without a prefix: an authorization code, a
+/// pending consent request id or a client secret. `None` when the operating system gives no
+/// random bytes. Store only its [`hash`].
+#[must_use]
+pub fn random_text() -> Option<String> {
+    let mut bytes = [0u8; SECRET_BYTES];
+    getrandom::fill(&mut bytes).ok()?;
+    Some(URL_SAFE_NO_PAD.encode(bytes))
+}
+
 /// The SHA-256 of a presented secret, as lowercase hex: look the token up by it. A presented
 /// secret is never compared as text.
 #[must_use]

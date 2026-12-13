@@ -392,7 +392,7 @@ pub async fn revoke(owner: &Owner, id: i64) -> laravel::Result<bool> {
 
 /// Revokes every MCP token of the owner, personal and OAuth: call it on a password change or
 /// reset, a reset of the second factor, and when the owner is blocked or deleted (D243 item 7).
-/// Returns how many were live.
+/// Every OAuth grant of the owner ends too. Returns how many tokens were live.
 ///
 /// # Errors
 ///
@@ -400,6 +400,7 @@ pub async fn revoke(owner: &Owner, id: i64) -> laravel::Result<bool> {
 pub async fn revoke_all(owner: &Owner) -> laravel::Result<u64> {
     let now = now();
     let (user_type, user_id) = (&owner.user_type, &owner.user_id);
+    super::grants::end_all(owner).await?;
     db::query!(
         "UPDATE xk_mcp_tokens SET revoked_at = {now} WHERE user_type = {user_type} \
          AND user_id = {user_id} AND revoked_at IS NULL"
@@ -409,28 +410,128 @@ pub async fn revoke_all(owner: &Owner) -> laravel::Result<u64> {
 }
 
 /// The live token a presented bearer secret names, or `None`: wrong shape, unknown, revoked or
-/// expired. Only personal tokens for now: OAuth access tokens authenticate once the
-/// authorization server checks their grant, client and resource (RS-152).
+/// expired. A personal token, or an OAuth access token whose grant is live, whose client is
+/// enabled and whose resource is `resource` (our canonical resource, the audience); an access
+/// token's level is the lower of its own and its grant's, read live. Refresh tokens are spent
+/// at the token endpoint only, never here.
 ///
 /// # Errors
 ///
 /// A database error.
-pub async fn authenticate(presented: &str) -> laravel::Result<Option<StoredToken>> {
-    // Refresh tokens are spent at the token endpoint only, never on the MCP endpoint.
-    if TokenKind::of(presented) != Some(TokenKind::Personal)
-        || !secret::is_shaped(presented, TokenKind::Personal)
-    {
-        return Ok(None);
-    }
-    let hash = secret::hash(presented);
+pub async fn authenticate(presented: &str, resource: &str) -> laravel::Result<Option<StoredToken>> {
     let now = now();
-    db::query!(
-        "SELECT id, kind, prefix, user_type, user_id, grant_id, name, level, created_at, \
-         expires_at, last_used_at, last_ip FROM xk_mcp_tokens WHERE token_hash = {hash} \
-         AND kind = 'personal' AND revoked_at IS NULL AND expires_at > {now}"
-    )
-    .select_one_as::<StoredToken>()
-    .await
+    match TokenKind::of(presented) {
+        Some(TokenKind::Personal) if secret::is_shaped(presented, TokenKind::Personal) => {
+            let hash = secret::hash(presented);
+            db::query!(
+                "SELECT id, kind, prefix, user_type, user_id, grant_id, name, level, created_at, \
+                 expires_at, last_used_at, last_ip FROM xk_mcp_tokens WHERE token_hash = {hash} \
+                 AND kind = 'personal' AND revoked_at IS NULL AND expires_at > {now}"
+            )
+            .select_one_as::<StoredToken>()
+            .await
+        }
+        Some(TokenKind::Access) if secret::is_shaped(presented, TokenKind::Access) => {
+            let hash = secret::hash(presented);
+            let row = db::query!(
+                "SELECT t.id AS id, t.kind AS kind, t.prefix AS prefix, t.user_type AS user_type, \
+                 t.user_id AS user_id, t.grant_id AS grant_id, t.name AS name, t.level AS level, \
+                 t.created_at AS created_at, t.expires_at AS expires_at, \
+                 t.last_used_at AS last_used_at, t.last_ip AS last_ip, g.level AS grant_level \
+                 FROM xk_mcp_tokens t JOIN xk_mcp_grants g ON g.id = t.grant_id \
+                 JOIN xk_mcp_clients c ON c.id = g.client_ref \
+                 WHERE t.token_hash = {hash} AND t.kind = 'access' AND t.revoked_at IS NULL \
+                 AND t.expires_at > {now} AND t.resource = {resource} \
+                 AND g.revoked_at IS NULL AND g.activated_at IS NOT NULL AND g.expires_at > {now} \
+                 AND g.user_type = t.user_type AND g.user_id = t.user_id \
+                 AND c.disabled_at IS NULL"
+            )
+            .select_one_as::<AccessRow>()
+            .await?;
+            Ok(row.and_then(AccessRow::into_token))
+        }
+        _ => Ok(None),
+    }
+}
+
+#[derive(db::FromRow)]
+struct AccessRow {
+    id: i64,
+    kind: String,
+    prefix: String,
+    user_type: String,
+    user_id: String,
+    grant_id: Option<i64>,
+    name: Option<String>,
+    level: String,
+    created_at: Timestamp,
+    expires_at: Timestamp,
+    last_used_at: Option<Timestamp>,
+    last_ip: Option<String>,
+    grant_level: String,
+}
+
+impl AccessRow {
+    fn into_token(self) -> Option<StoredToken> {
+        let parse = |text: &str| McpLevel::ALL.into_iter().find(|l| l.as_str() == text);
+        let level = parse(&self.level)?.min(parse(&self.grant_level)?);
+        Some(StoredToken {
+            id: self.id,
+            kind: self.kind,
+            prefix: self.prefix,
+            user_type: self.user_type,
+            user_id: self.user_id,
+            grant_id: self.grant_id,
+            name: self.name,
+            level: level.as_str().to_owned(),
+            created_at: self.created_at,
+            expires_at: self.expires_at,
+            last_used_at: self.last_used_at,
+            last_ip: self.last_ip,
+        })
+    }
+}
+
+/// An OAuth token pair just issued.
+pub(crate) struct Pair {
+    pub(crate) access: Secret,
+    pub(crate) refresh: Secret,
+}
+
+/// Issues an access token (1 hour) and a refresh token (until `refresh_expires_at`) of
+/// `grant` at `level`.
+pub(crate) async fn issue_pair(
+    grant: &super::grants::Grant,
+    level: McpLevel,
+    refresh_expires_at: Timestamp,
+) -> laravel::Result<Pair> {
+    let access = new_secret(TokenKind::Access)?;
+    let refresh = new_secret(TokenKind::Refresh)?;
+    let created_at = now();
+    let access_expires_at = super::grants::plus_seconds(created_at, super::grants::ACCESS_SECONDS)
+        .ok_or_else(|| laravel::Error::msg("the access token expiry overflows"))?;
+    let (user_type, user_id, grant_id, resource) =
+        (&grant.user_type, &grant.user_id, grant.id, &grant.resource);
+    let level_text = level.as_str();
+    for (secret, kind, expires_at) in [
+        (&access, "access", access_expires_at),
+        (
+            &refresh,
+            "refresh",
+            refresh_expires_at.min(grant.expires_at),
+        ),
+    ] {
+        let (hash, prefix) = (secret.hash(), secret.shown_prefix().to_owned());
+        db::query!(
+            "INSERT INTO xk_mcp_tokens (kind, token_hash, prefix, user_type, user_id, grant_id, \
+             resource, level, created_at, expires_at) VALUES ({kind}, {hash}, {prefix}, \
+             {user_type}, {user_id}, {grant_id}, {resource}, {level_text}, {created_at}, \
+             {expires_at})"
+        )
+        .insert()
+        .await?;
+    }
+    Ok(Pair { access, refresh })
 }
 
 /// Records a use of `token` that was let in (address and user agent), at most once a minute.
@@ -452,12 +553,16 @@ pub async fn touch(token: &StoredToken, ip: &str, user_agent: Option<&str>) -> l
         )
         .update()
         .await?;
+        if let Some(grant_id) = token.grant_id {
+            super::grants::touch(grant_id).await?;
+        }
     }
     Ok(())
 }
 
-/// Deletes what no request can reach any more: tokens revoked or expired 30 days ago, and
-/// idempotency keys older than 24 hours. Schedule it daily.
+/// Deletes what no request can reach any more: tokens revoked or expired 30 days ago,
+/// idempotency keys older than 24 hours, and OAuth codes, requests and grants past use; and
+/// clears the sealed answers of spent refresh tokens past their leeway. Schedule it hourly.
 ///
 /// # Errors
 ///
@@ -477,7 +582,15 @@ pub async fn prune() -> laravel::Result<u64> {
     let keys = db::query!("DELETE FROM xk_mcp_idempotency WHERE created_at <= {keys_before}")
         .delete()
         .await?;
-    Ok(tokens + keys)
+    let leeway_over = now - (2 * super::grants::LEEWAY_SECONDS).seconds();
+    db::query!(
+        "UPDATE xk_mcp_tokens SET successor = NULL WHERE successor IS NOT NULL \
+         AND used_at <= {leeway_over}"
+    )
+    .update()
+    .await?;
+    let oauth = super::grants::prune(now).await?;
+    Ok(tokens + keys + oauth)
 }
 
 async fn find(owner: &Owner, id: i64) -> laravel::Result<Option<StoredToken>> {
