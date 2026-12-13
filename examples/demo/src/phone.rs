@@ -278,6 +278,17 @@ pub async fn show_code(request: Request) -> laravel::Result<Response> {
 /// `POST /_xk/auth/code`: a correct sign-in code signs in through the two-factor flows (an
 /// enrolled actor gets the challenge); a phone sign-up signs the new account in.
 pub async fn verify(auth: Auth<User>, mut request: Request) -> laravel::Result<Response> {
+    #[cfg(test)]
+    if crate::DemoOptions::current().await?.sign_up_code_tells
+        && request
+            .session()?
+            .get::<bool>(SIGN_UP_TAKEN)
+            .unwrap_or(false)
+    {
+        return Err(xitekit_laravel_rust::invalid(
+            &xitekit_core::validation_error("phone", "This number is already registered."),
+        ));
+    }
     let user = match current().await?.verify(&mut request).await? {
         Verified::SignIn(user) | Verified::SignUp(user) => user,
         _ => return Err(xitekit_laravel_rust::forbidden()),
@@ -313,11 +324,24 @@ pub async fn register(mut request: Request) -> laravel::Result<Response> {
     }
     let mut fields = Map::new();
     fields.insert("name".into(), Value::from(name));
-    current()
-        .await?
+    let flows = current().await?;
+    #[cfg(test)]
+    if crate::DemoOptions::current().await?.sign_up_code_tells {
+        let taken = flows
+            .accounts()
+            .find(&flows.number(&values)?)
+            .await?
+            .is_some();
+        request.session()?.put(SIGN_UP_TAKEN, taken);
+    }
+    flows
         .request_code(&mut request, Purpose::SignUp, fields)
         .await
 }
+
+/// The session flag of the D234 control: the pending sign-up is for a taken number.
+#[cfg(test)]
+const SIGN_UP_TAKEN: &str = "demo_sign_up_taken";
 
 /// `GET /forgot-password/phone`.
 pub async fn show_forgot() -> laravel::Result<Response> {

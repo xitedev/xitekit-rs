@@ -598,6 +598,18 @@
     {
       "body": {
         "values": {
+          "code": "000000",
+          "password": "Fresh-Pass-7104",
+          "password_confirmation": "Fresh-Pass-7104"
+        }
+      },
+      "id": "code-after-register-known",
+      "method": "POST",
+      "url": "/_xk/auth/code"
+    },
+    {
+      "body": {
+        "values": {
           "name": "New Person",
           "phone": {
             "country": "UA",
@@ -609,6 +621,19 @@
       "method": "POST",
       "sameAs": "register-known",
       "url": "/_xk/auth/register"
+    },
+    {
+      "body": {
+        "values": {
+          "code": "000000",
+          "password": "Fresh-Pass-7104",
+          "password_confirmation": "Fresh-Pass-7104"
+        }
+      },
+      "id": "code-after-register-unknown",
+      "method": "POST",
+      "sameAs": "code-after-register-known",
+      "url": "/_xk/auth/code"
     },
     {
       "body": {
@@ -682,6 +707,21 @@
         }
       },
       "id": "login-attempted-password",
+      "method": "POST",
+      "url": "/_xk/auth/login"
+    },
+    {
+      "body": {
+        "values": {
+          "password": "Fresh-Pass-7104",
+          "phone": {
+            "country": "UA",
+            "number": "+380501234567"
+          },
+          "remember": false
+        }
+      },
+      "id": "login-sign-up-password",
       "method": "POST",
       "url": "/_xk/auth/login"
     },
