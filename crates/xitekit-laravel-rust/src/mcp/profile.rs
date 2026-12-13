@@ -245,6 +245,12 @@ impl<A: McpApp> McpServer<A> {
                 None => return Ok(unprocessable("days", "Choose a lifetime in days.")),
             },
         };
+        // Refused before re-authenticating: a request that cannot pass never spends a code.
+        if let Err(refused) =
+            tokens::check_create(name, level, days, state.max_level, &state.limits)
+        {
+            return Ok(refusal(refused));
+        }
         if let Err(refusal) = self
             .reauthenticate(request, auth, two_factor, user, &values, state.reauth)
             .await?
@@ -298,25 +304,25 @@ impl<A: McpApp> McpServer<A> {
         let Some(level) = level_of(&body) else {
             return Ok(unprocessable("level", "Choose a level."));
         };
-        if state.max_level.level().is_none_or(|cap| level > cap) {
-            return Ok(unprocessable(
-                "level",
-                "This level is above what you may hold.",
-            ));
-        }
-        let raise = level > current.level;
-        if raise
+        let owner = owner::<A>(user)?;
+        let was =
+            match tokens::check_level(&owner, id, level, state.max_level, &state.limits).await? {
+                Ok(was) => was,
+                Err(refused) => return Ok(level_refusal(refused)),
+            };
+        if level > was
             && let Err(refusal) = self
                 .reauthenticate(request, auth, two_factor, user, &values, state.reauth)
                 .await?
         {
             return Ok(refusal);
         }
-        let owner = owner::<A>(user)?;
         let (token, secret) =
-            match tokens::change_level(&owner, id, level, state.max_level, &state.limits).await? {
+            match tokens::change_level(&owner, id, was, level, state.max_level, &state.limits)
+                .await?
+            {
                 Ok(changed) => changed,
-                Err(refused) => return Ok(refusal(refused)),
+                Err(refused) => return Ok(level_refusal(refused)),
             };
         let Some(wire) = wire_token(&token, state.max_level) else {
             return Err(laravel::Error::msg("a changed MCP token has no level"));
@@ -393,7 +399,19 @@ fn refusal(refused: Refused) -> Response {
         Refused::TooMany | Refused::AboveCap => forbidden(),
         Refused::BadName => unprocessable("name", "Name it in 1 to 80 characters."),
         Refused::BadDays => unprocessable("days", "This lifetime is not allowed for the level."),
+        Refused::Changed => error_body(
+            StatusCode::CONFLICT,
+            "The token changed meanwhile. Reload and try again.",
+        ),
         _ => not_found(),
+    }
+}
+
+/// A level change's refusal: the lifetime is the level's, so it is reported under `level`.
+fn level_refusal(refused: Refused) -> Response {
+    match refused {
+        Refused::BadDays => unprocessable("level", "This token is older than the level allows."),
+        other => refusal(other),
     }
 }
 

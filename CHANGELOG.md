@@ -8,8 +8,11 @@
   id, re-authentication by a two-factor code, else the current password, else a sign-in within
   5 minutes, before a create or a raise; the actor is notified of both (`McpEvent`). New
   `McpApp` hooks `mcp_url`, `impersonated`, `signed_in_at`, `limits`, `notify`. The demo serves
-  `/mcp` and `/profile/mcp` (`DEMO_MCP`), and a password change or reset revokes every MCP
-  token (XIT-521).
+  `/mcp` and `/profile/mcp` (`DEMO_MCP`), and a password change or reset, or turning two-factor
+  off, revokes every MCP token. `tokens::check_create` and `tokens::check_level` run the
+  read-only checks before re-authentication; `tokens::change_level` takes the level the caller
+  decided on and refuses with `Refused::Changed` (`409`) when the token moved meanwhile
+  (XIT-521).
 - Repin xitekit-spec at 3cb44b6 (D241–D243, MCP server with OAuth). `xitekit-core`:
   `ConsentState`, `McpClient`, `McpState`, `McpToken`, `McpConnection`, `McpLimits`,
   `ConsentResponse`, `McpResponse` (secret redacted in `Debug`), `auth::consent` and

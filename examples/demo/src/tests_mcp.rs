@@ -126,7 +126,7 @@ async fn a_profile_token_signs_in_and_follows_level_and_permissions() {
         .await;
     page.assert_ok();
 
-    // No re-authentication, no token; the submitted password never comes back.
+    // No re-authentication, no token.
     let refused = post(
         &app,
         &mut admin,
@@ -135,7 +135,7 @@ async fn a_profile_token_signs_in_and_follows_level_and_permissions() {
     )
     .await;
     refused.assert_status(422);
-    // An Inertia visit or a call without `X-Xitekit` is a 400.
+    // A call without `X-Xitekit`, or an Inertia visit, is a 400; a guest gets a 401.
     admin
         .send(
             app.post(TOKENS)
@@ -144,6 +144,18 @@ async fn a_profile_token_signs_in_and_follows_level_and_permissions() {
         )
         .await
         .assert_status(400);
+    admin
+        .send(
+            json_client(app.post(TOKENS))
+                .header("X-Inertia", "true")
+                .json(json!({})),
+        )
+        .await
+        .assert_status(400);
+    json_client(app.post(TOKENS))
+        .json(json!({}))
+        .await
+        .assert_status(401);
 
     let created = post(
         &app,
