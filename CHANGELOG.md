@@ -7,7 +7,7 @@
 Conforms to xitekit-spec 1.5.0 (pinned at 8e54b0c): every required case of the 1.5 fixtures, D241–D243 and `access/column-hidden-stack-child`. Additive; `xitekit_core::SPEC_VERSION` is `1.5.0`. First release of the crate `xitekit-mcp` and of the adapter's `mcp` feature (an MCP server with OAuth 2.1, `docs/guide/mcp.md`).
 
 - Repin xitekit-spec 1.5.0 (`8e54b0c`); `xitekit_core::SPEC_VERSION` is `1.5.0` (XIT-525).
-- Security (XIT-525): `PageForm` checks the target of Inertia's `409` redirects too (`X-Inertia-Location` from `inertia::location`, `X-Inertia-Redirect` for a redirect with a fragment): an off-site target or the endpoint itself becomes a `500`, like a `Location` (D22). Before, a handler's `inertia::location(..)` passed unchecked (aligned with the PHP port).
+- Security (XIT-525): `PageForm` checks the target of Inertia's `409` redirects too (`X-Inertia-Location` from `inertia::location`, `X-Inertia-Redirect` for a redirect with a fragment) and of a `201` with `Location` on an Inertia visit (Inertia follows it, and turns one with a fragment into a `409` outside the middleware): an off-site target or the endpoint itself becomes a `500`, like a `Location` (D22). Before, a handler's `inertia::location(..)` passed unchecked (aligned with the PHP port).
 
 - Docs (XIT-524): `docs/guide/mcp.md`, the adoption guide for the MCP server with OAuth: levels
   and caps, tools, `McpApp` hooks, routes, lifecycle duties, the consent and profile pages,

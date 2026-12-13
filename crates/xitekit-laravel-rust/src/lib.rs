@@ -1916,6 +1916,21 @@ impl Submit {
         if status == StatusCode::CONFLICT {
             return self.answer_conflict(response);
         }
+        // Inertia treats a `201` with `Location` as a redirect too, and turns one with a
+        // fragment into a `409` after this middleware ran: its target is checked here.
+        if self.inertia
+            && status == StatusCode::CREATED
+            && response
+                .headers()
+                .contains_key(laravel::http::header::LOCATION)
+        {
+            let location = response.headers().get(laravel::http::header::LOCATION);
+            if self.target(location).is_none() {
+                let body = serde_json::json!({ "message": "Server Error" });
+                return (StatusCode::INTERNAL_SERVER_ERROR, Json(body)).into_response();
+            }
+            return response;
+        }
         if !matches!(status.as_u16(), 301..=303 | 307 | 308) {
             return response;
         }
