@@ -271,9 +271,12 @@ impl<'a> MediaField<'a> {
 
     /// Make the collection hold exactly `files`, in their order: detach the media of the
     /// collection the value no longer lists, attach each consumed upload (from its temporary
-    /// file, under the client's cleaned file name) and store the order when it changed. Run it
-    /// in the owner's write transaction, after [`check`](Self::check) and
-    /// [`consume`](crate::Uploads::consume).
+    /// file, under the client's cleaned file name) and store the order when it changed, all in
+    /// one transaction. Run it in the owner's write transaction, after [`check`](Self::check)
+    /// and [`consume`](crate::Uploads::consume), so the owner's write and the collection commit
+    /// together. Detached media lose their files only once the outermost transaction commits;
+    /// should laravel's queue then fail to take the cleanup job, the save has committed and
+    /// those files stay on the disk.
     ///
     /// # Errors
     ///
@@ -284,6 +287,16 @@ impl<'a> MediaField<'a> {
     /// media it detached keep their rows and files, and the temporary files stay for
     /// `prune_uploads`.
     pub async fn save(
+        &self,
+        files: &[ResolvedFile],
+    ) -> laravel::Result<Vec<spatie_medialibrary::Media>> {
+        // Its own transaction (a savepoint inside the owner's): called outside one, a refused
+        // upload would otherwise leave the media it already detached deleted. Boxed: nested in
+        // the owner's transaction the future is too deep for the compiler's layout limit.
+        laravel::db::transaction(async |_| Box::pin(self.save_in_transaction(files)).await).await
+    }
+
+    async fn save_in_transaction(
         &self,
         files: &[ResolvedFile],
     ) -> laravel::Result<Vec<spatie_medialibrary::Media>> {

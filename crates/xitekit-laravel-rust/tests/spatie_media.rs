@@ -105,14 +105,18 @@ fn routes(route: &mut Router) {
             }
             uploads.consume(&request, &files).await?;
             let fail = body["fail"].as_bool().unwrap_or(false);
-            let saved = laravel::db::transaction(async |_| {
-                let saved = media.save(&files).await?;
-                if fail {
-                    return Err(laravel::Error::msg("the owner's write failed"));
-                }
-                Ok(saved)
-            })
-            .await?;
+            let saved = if body["bare"].as_bool().unwrap_or(false) {
+                media.save(&files).await?
+            } else {
+                laravel::db::transaction(async |_| {
+                    let saved = media.save(&files).await?;
+                    if fail {
+                        return Err(laravel::Error::msg("the owner's write failed"));
+                    }
+                    Ok(saved)
+                })
+                .await?
+            };
             let items: Vec<Value> = saved
                 .iter()
                 .map(|media| json!({"id": media.id, "file_name": media.file_name}))
@@ -709,13 +713,92 @@ async fn a_save_that_fails_after_detaching_keeps_the_detached_files() {
         )
         .with_cookies_from(&third)
         .await
-        .assert_status(422);
+        .assert_status(422)
+        .assert_exact_json(json!({
+            "message": UPLOAD_TYPE_MESSAGE,
+            "errors": {"docs.1": [UPLOAD_TYPE_MESSAGE]},
+        }));
 
     assert_eq!(
         files_of(app, "docs").await,
         before,
         "rows and files of {one} and {two}"
     );
+}
+
+#[laravel::test]
+async fn a_rolled_back_save_keeps_the_files_keep_latest_trims() {
+    let setup = setup().await;
+    let app = &setup.app;
+    let first = upload(app, "pair", png("One.png"), None).await;
+    let second = upload(app, "pair", png("Two.png"), Some(&first)).await;
+    let saved = save(
+        app,
+        "pair",
+        json!([{"token": token(&first)}, {"token": token(&second)}]),
+        &second,
+    )
+    .await;
+    saved.assert_ok();
+    let [one, two] = ids(&saved)[..] else {
+        panic!("two media")
+    };
+    let before = files_of(app, "pair").await;
+
+    // Three files in a collection that keeps two: attaching the third trims the oldest.
+    let third = upload(app, "pair", png("Three.png"), Some(&saved)).await;
+    json_call(app.post("/save/pair"))
+        .header("Content-Type", "application/json")
+        .body(
+            json!({
+                "values": {"pair": [{"id": one}, {"id": two}, {"token": token(&third)}]},
+                "unchecked": true,
+                "fail": true,
+            })
+            .to_string(),
+        )
+        .with_cookies_from(&third)
+        .await
+        .assert_status(500);
+
+    assert_eq!(files_of(app, "pair").await, before);
+}
+
+#[laravel::test]
+async fn a_save_outside_a_transaction_is_still_all_or_nothing() {
+    let setup = setup().await;
+    let app = &setup.app;
+    let first = upload(app, "docs", png("One.png"), None).await;
+    let second = upload(app, "docs", png("Two.png"), Some(&first)).await;
+    let saved = save(
+        app,
+        "docs",
+        json!([{"token": token(&first)}, {"token": token(&second)}]),
+        &second,
+    )
+    .await;
+    saved.assert_ok();
+    let [_, two] = ids(&saved)[..] else {
+        panic!("two media")
+    };
+    let before = files_of(app, "docs").await;
+    let pdf = Attachment::from_data(b"%PDF-1.4\n%synthetic\n".to_vec(), "Manual.pdf");
+    let third = upload(app, "docs", pdf, Some(&saved)).await;
+    json_call(app.post("/save/docs"))
+        .header("Content-Type", "application/json")
+        .body(
+            json!({
+                "values": {"docs": [{"id": two}, {"token": token(&third)}]},
+                "unchecked": true,
+                "bare": true,
+            })
+            .to_string(),
+        )
+        .with_cookies_from(&third)
+        .await
+        .assert_status(422);
+
+    assert_eq!(files_of(app, "docs").await, before);
 }
 
 #[laravel::test]

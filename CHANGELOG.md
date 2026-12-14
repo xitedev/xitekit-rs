@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- Tests (XIT-547): `spatie::media::MediaField::save` keeps the files of the media it detaches when the save rolls back, whether the owner's write or the save itself fails; a committed save still removes them. Checked against the PHP port's finding (xitekit-php#45): spatie-laravel-medialibrary removes files in its cleanup job, which laravel's queue pushes only after the commit, so no code change; the module docs now say so.
+- Data integrity (XIT-547): `spatie::media::MediaField::save` runs in a transaction of its own (a savepoint inside the owner's), so a save called outside one no longer leaves the media it detached deleted when the library then refuses an upload. Tests show that a rolled-back save keeps the rows and files of the media it detached or that `only_keep_latest` trimmed, whether the owner's write or the save itself fails, and that a committed save removes them. The PHP port's finding (xitekit-php#45) does not apply otherwise: spatie-laravel-medialibrary removes files in its cleanup job, which laravel's queue pushes only after the outermost commit.
 
 ## [1.6.2] - 2026-12-13
 
