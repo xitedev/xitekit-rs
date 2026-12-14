@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Tests (XIT-547): `spatie::media::MediaField::save` keeps the files of the media it detaches when the save rolls back, whether the owner's write or the save itself fails; a committed save still removes them. Checked against the PHP port's finding (xitekit-php#45): spatie-laravel-medialibrary removes files in its cleanup job, which laravel's queue pushes only after the commit, so no code change; the module docs now say so.
+
 ## [1.6.2] - 2026-12-13
 
 Conforms to xitekit-spec 1.6.0 (pinned at b098b06, D244). Additive.

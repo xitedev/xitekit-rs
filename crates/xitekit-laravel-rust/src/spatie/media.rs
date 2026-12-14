@@ -13,7 +13,9 @@
 //! 3. In one `laravel::db::transaction` with the owner's own write, [`MediaField::save`]
 //!    detaches every media of the collection the value no longer lists (owner-checked:
 //!    `clear_media_collection_except`), attaches the new files and stores the order the user
-//!    gave.
+//!    gave. Only the rows go inside the transaction: the library removes a detached media's
+//!    files in its cleanup job, which laravel's queue pushes once the transaction commits, so a
+//!    save that rolls back (the owner's write or the save itself failing) keeps them.
 //!
 //! ```no_run
 //! # async fn save(request: &laravel::http::Request, form: &xitekit_core::Form,
@@ -278,8 +280,9 @@ impl<'a> MediaField<'a> {
     /// A `422` under the item's key when the library still refuses an upload (see the module
     /// docs: the save's tokens are spent and earlier originals of the save stay on the disk);
     /// a server error for a kept id that is not an integer, which [`existing`](Self::existing)
-    /// never produces; database and storage errors otherwise. The transaction rolls back and
-    /// the temporary files stay for `prune_uploads`.
+    /// never produces; database and storage errors otherwise. The transaction rolls back, the
+    /// media it detached keep their rows and files, and the temporary files stay for
+    /// `prune_uploads`.
     pub async fn save(
         &self,
         files: &[ResolvedFile],
