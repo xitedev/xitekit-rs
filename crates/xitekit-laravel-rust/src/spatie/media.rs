@@ -285,12 +285,16 @@ impl<'a> MediaField<'a> {
     /// a server error for a kept id that is not an integer, which [`existing`](Self::existing)
     /// never produces; database and storage errors otherwise. The transaction rolls back, the
     /// media it detached keep their rows and files, and the temporary files stay for
-    /// `prune_uploads`.
+    /// `prune_uploads`. One exception: an error that
+    /// `is::<laravel::db::AfterCommitError>()` comes after the commit (when `save` is the
+    /// outermost transaction, or from the owner's): the collection has changed, and the cleanup
+    /// pushes and temporary-file removals after the failed one were skipped, so those files stay
+    /// until `media-library:clean` and `prune_uploads`.
     pub async fn save(
         &self,
         files: &[ResolvedFile],
     ) -> laravel::Result<Vec<spatie_medialibrary::Media>> {
-        // Its own transaction (a savepoint inside the owner's): called outside one, a refused
+        // Its own transaction (a savepoint inside the owner's on the default connection): called outside one, a refused
         // upload would otherwise leave the media it already detached deleted. Boxed: nested in
         // the owner's transaction the future is too deep for the compiler's layout limit.
         laravel::db::transaction(async |_| Box::pin(self.save_in_transaction(files)).await).await

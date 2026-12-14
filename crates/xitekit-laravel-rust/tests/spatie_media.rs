@@ -796,9 +796,39 @@ async fn a_save_outside_a_transaction_is_still_all_or_nothing() {
         )
         .with_cookies_from(&third)
         .await
-        .assert_status(422);
+        .assert_status(422)
+        .assert_exact_json(json!({
+            "message": UPLOAD_TYPE_MESSAGE,
+            "errors": {"docs.1": [UPLOAD_TYPE_MESSAGE]},
+        }));
 
     assert_eq!(files_of(app, "docs").await, before);
+
+    // The same save outside a transaction, with an accepted file, commits and cleans up.
+    let fourth = upload(app, "docs", png("Three.png"), Some(&third)).await;
+    let committed = json_call(app.post("/save/docs"))
+        .header("Content-Type", "application/json")
+        .body(
+            json!({
+                "values": {"docs": [{"token": token(&fourth)}, {"id": two}]},
+                "bare": true,
+            })
+            .to_string(),
+        )
+        .with_cookies_from(&fourth)
+        .await;
+    committed.assert_ok();
+    let order = ids(&committed);
+    assert_eq!(order.len(), 2);
+    assert_eq!(order[1], two, "the user's order");
+    let after = files_of(app, "docs").await;
+    assert!(after.iter().all(|(_, _, exists)| *exists));
+    let (one_id, one_path, _) = before.iter().find(|(id, _, _)| *id != two).unwrap();
+    assert!(after.iter().all(|(id, _, _)| id != one_id));
+    let gone = app
+        .scope(async || !media_exists(one_path, "public").await)
+        .await;
+    assert!(gone, "detached file removed");
 }
 
 #[laravel::test]
