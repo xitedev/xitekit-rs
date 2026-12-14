@@ -100,9 +100,23 @@ fn routes(route: &mut Router) {
             };
             let owner = owner();
             let media = field(&library, &owner, &name);
-            media.check(&files).await?;
+            if !body["unchecked"].as_bool().unwrap_or(false) {
+                media.check(&files).await?;
+            }
             uploads.consume(&request, &files).await?;
-            let saved = laravel::db::transaction(async |_| media.save(&files).await).await?;
+            let fail = body["fail"].as_bool().unwrap_or(false);
+            let saved = if body["bare"].as_bool().unwrap_or(false) {
+                media.save(&files).await?
+            } else {
+                laravel::db::transaction(async |_| {
+                    let saved = media.save(&files).await?;
+                    if fail {
+                        return Err(laravel::Error::msg("the owner's write failed"));
+                    }
+                    Ok(saved)
+                })
+                .await?
+            };
             let items: Vec<Value> = saved
                 .iter()
                 .map(|media| json!({"id": media.id, "file_name": media.file_name}))
@@ -643,6 +657,240 @@ async fn thumbnails_fall_back_to_the_original_only_for_images() {
             .existing()
             .await?;
         assert_eq!(items[0].thumbnail, None);
+        Ok::<_, laravel::Error>(())
+    })
+    .await
+    .unwrap();
+}
+
+/// The ids, file paths and existence of the files of `collection`, by id.
+async fn files_of(app: &Application, collection: &str) -> Vec<(i64, String, bool)> {
+    app.scope(async || {
+        let library = laravel::resolve::<MediaLibrary>().await?;
+        let mut files = Vec::new();
+        for media in library.get_media(&owner(), collection).await? {
+            let exists = media_exists(&media.original_path, &media.disk).await;
+            files.push((media.id, media.original_path, exists));
+        }
+        files.sort_unstable();
+        Ok::<_, laravel::Error>(files)
+    })
+    .await
+    .unwrap()
+}
+
+#[laravel::test]
+async fn a_save_that_fails_after_detaching_keeps_the_detached_files() {
+    let setup = setup().await;
+    let app = &setup.app;
+    let first = upload(app, "docs", png("One.png"), None).await;
+    let second = upload(app, "docs", png("Two.png"), Some(&first)).await;
+    let saved = save(
+        app,
+        "docs",
+        json!([{"token": token(&first)}, {"token": token(&second)}]),
+        &second,
+    )
+    .await;
+    saved.assert_ok();
+    let [one, two] = ids(&saved)[..] else {
+        panic!("two media")
+    };
+    let before = files_of(app, "docs").await;
+    assert!(before.iter().all(|(_, _, exists)| *exists));
+
+    // The library refuses the PDF only after `one` is detached: the save fails and rolls back.
+    let pdf = Attachment::from_data(b"%PDF-1.4\n%synthetic\n".to_vec(), "Manual.pdf");
+    let third = upload(app, "docs", pdf, Some(&saved)).await;
+    json_call(app.post("/save/docs"))
+        .header("Content-Type", "application/json")
+        .body(
+            json!({
+                "values": {"docs": [{"id": two}, {"token": token(&third)}]},
+                "unchecked": true,
+            })
+            .to_string(),
+        )
+        .with_cookies_from(&third)
+        .await
+        .assert_status(422)
+        .assert_exact_json(json!({
+            "message": UPLOAD_TYPE_MESSAGE,
+            "errors": {"docs.1": [UPLOAD_TYPE_MESSAGE]},
+        }));
+
+    assert_eq!(
+        files_of(app, "docs").await,
+        before,
+        "rows and files of {one} and {two}"
+    );
+}
+
+#[laravel::test]
+async fn a_rolled_back_save_keeps_the_files_keep_latest_trims() {
+    let setup = setup().await;
+    let app = &setup.app;
+    let first = upload(app, "pair", png("One.png"), None).await;
+    let second = upload(app, "pair", png("Two.png"), Some(&first)).await;
+    let saved = save(
+        app,
+        "pair",
+        json!([{"token": token(&first)}, {"token": token(&second)}]),
+        &second,
+    )
+    .await;
+    saved.assert_ok();
+    let [one, two] = ids(&saved)[..] else {
+        panic!("two media")
+    };
+    let before = files_of(app, "pair").await;
+
+    // Three files in a collection that keeps two: attaching the third trims the oldest.
+    let third = upload(app, "pair", png("Three.png"), Some(&saved)).await;
+    json_call(app.post("/save/pair"))
+        .header("Content-Type", "application/json")
+        .body(
+            json!({
+                "values": {"pair": [{"id": one}, {"id": two}, {"token": token(&third)}]},
+                "unchecked": true,
+                "fail": true,
+            })
+            .to_string(),
+        )
+        .with_cookies_from(&third)
+        .await
+        .assert_status(500);
+
+    assert_eq!(files_of(app, "pair").await, before);
+}
+
+#[laravel::test]
+async fn a_save_outside_a_transaction_is_still_all_or_nothing() {
+    let setup = setup().await;
+    let app = &setup.app;
+    let first = upload(app, "docs", png("One.png"), None).await;
+    let second = upload(app, "docs", png("Two.png"), Some(&first)).await;
+    let saved = save(
+        app,
+        "docs",
+        json!([{"token": token(&first)}, {"token": token(&second)}]),
+        &second,
+    )
+    .await;
+    saved.assert_ok();
+    let [_, two] = ids(&saved)[..] else {
+        panic!("two media")
+    };
+    let before = files_of(app, "docs").await;
+    let pdf = Attachment::from_data(b"%PDF-1.4\n%synthetic\n".to_vec(), "Manual.pdf");
+    let third = upload(app, "docs", pdf, Some(&saved)).await;
+    json_call(app.post("/save/docs"))
+        .header("Content-Type", "application/json")
+        .body(
+            json!({
+                "values": {"docs": [{"id": two}, {"token": token(&third)}]},
+                "unchecked": true,
+                "bare": true,
+            })
+            .to_string(),
+        )
+        .with_cookies_from(&third)
+        .await
+        .assert_status(422)
+        .assert_exact_json(json!({
+            "message": UPLOAD_TYPE_MESSAGE,
+            "errors": {"docs.1": [UPLOAD_TYPE_MESSAGE]},
+        }));
+
+    assert_eq!(files_of(app, "docs").await, before);
+
+    // The same save outside a transaction, with an accepted file, commits and cleans up.
+    let fourth = upload(app, "docs", png("Three.png"), Some(&third)).await;
+    let committed = json_call(app.post("/save/docs"))
+        .header("Content-Type", "application/json")
+        .body(
+            json!({
+                "values": {"docs": [{"token": token(&fourth)}, {"id": two}]},
+                "bare": true,
+            })
+            .to_string(),
+        )
+        .with_cookies_from(&fourth)
+        .await;
+    committed.assert_ok();
+    let order = ids(&committed);
+    assert_eq!(order.len(), 2);
+    assert_eq!(order[1], two, "the user's order");
+    let after = files_of(app, "docs").await;
+    assert!(after.iter().all(|(_, _, exists)| *exists));
+    let (one_id, one_path, _) = before.iter().find(|(id, _, _)| *id != two).unwrap();
+    assert!(after.iter().all(|(id, _, _)| id != one_id));
+    let gone = app
+        .scope(async || !media_exists(one_path, "public").await)
+        .await;
+    assert!(gone, "detached file removed");
+}
+
+#[laravel::test]
+async fn a_save_that_rolls_back_keeps_the_files_of_the_media_it_detached() {
+    let setup = setup().await;
+    let app = &setup.app;
+    let first = upload(app, "photos", png("Sunset.png"), None).await;
+    let second = upload(app, "photos", png("Beach.png"), Some(&first)).await;
+    let saved = save(
+        app,
+        "photos",
+        json!([{"token": token(&first)}, {"token": token(&second)}]),
+        &second,
+    )
+    .await;
+    saved.assert_ok();
+    let [sunset, beach] = ids(&saved)[..] else {
+        panic!("two media")
+    };
+
+    json_call(app.post("/save/photos"))
+        .header("Content-Type", "application/json")
+        .body(json!({"values": {"photos": [{"id": beach}]}, "fail": true}).to_string())
+        .with_cookies_from(&saved)
+        .await
+        .assert_status(500);
+
+    let sunset_path = app
+        .scope(async || {
+            let library = laravel::resolve::<MediaLibrary>().await?;
+            Ok::<_, laravel::Error>(library.find(sunset).await?.original_path)
+        })
+        .await
+        .unwrap();
+    app.scope(async || {
+        let library = laravel::resolve::<MediaLibrary>().await?;
+        let stored = library.get_media(&owner(), "photos").await?;
+        let mut kept: Vec<i64> = stored.iter().map(|media| media.id).collect();
+        kept.sort_unstable();
+        assert_eq!(kept, [sunset, beach], "the rows come back");
+        for media in &stored {
+            assert!(
+                media_exists(&media.original_path, &media.disk).await,
+                "{} keeps its file",
+                media.file_name
+            );
+        }
+        Ok::<_, laravel::Error>(())
+    })
+    .await
+    .unwrap();
+
+    let saved = save(app, "photos", json!([{"id": beach}]), &saved).await;
+    saved.assert_ok();
+    assert_eq!(ids(&saved), [beach]);
+    app.scope(async || {
+        let library = laravel::resolve::<MediaLibrary>().await?;
+        assert_eq!(library.get_media(&owner(), "photos").await?.len(), 1);
+        assert!(
+            !media_exists(&sunset_path, "public").await,
+            "a committed save removes the detached file"
+        );
         Ok::<_, laravel::Error>(())
     })
     .await

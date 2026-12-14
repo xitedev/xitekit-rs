@@ -157,7 +157,7 @@ it:
 A refused file is a `422` under its item and loses no upload. The field's `accept` and
 `maxSize` should mirror the collection's rules.
 
-**Save** (in the owner's write transaction):
+**Save** (in the owner's write transaction): `save` opens its own transaction, a savepoint inside the owner's, so a failed save changes nothing even when called bare (XIT-547). Detached media lose their files only after the outermost commit: the library's cleanup job goes through laravel's queue, which pushes it after the commit and drops it on rollback.
 
 1. **Remove.** Unlisted media go through `clear_media_collection_except(owner, collection,
    kept)`, which is owner-checked, never a bare `delete_media(id)`. This comes first, because a

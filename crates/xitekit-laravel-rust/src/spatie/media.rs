@@ -13,7 +13,9 @@
 //! 3. In one `laravel::db::transaction` with the owner's own write, [`MediaField::save`]
 //!    detaches every media of the collection the value no longer lists (owner-checked:
 //!    `clear_media_collection_except`), attaches the new files and stores the order the user
-//!    gave.
+//!    gave. Only the rows go inside the transaction: the library removes a detached media's
+//!    files in its cleanup job, which laravel's queue pushes once the transaction commits, so a
+//!    save that rolls back (the owner's write or the save itself failing) keeps them.
 //!
 //! ```no_run
 //! # async fn save(request: &laravel::http::Request, form: &xitekit_core::Form,
@@ -269,18 +271,36 @@ impl<'a> MediaField<'a> {
 
     /// Make the collection hold exactly `files`, in their order: detach the media of the
     /// collection the value no longer lists, attach each consumed upload (from its temporary
-    /// file, under the client's cleaned file name) and store the order when it changed. Run it
-    /// in the owner's write transaction, after [`check`](Self::check) and
-    /// [`consume`](crate::Uploads::consume).
+    /// file, under the client's cleaned file name) and store the order when it changed, all in
+    /// one transaction. Run it in the owner's write transaction, after [`check`](Self::check)
+    /// and [`consume`](crate::Uploads::consume), so the owner's write and the collection commit
+    /// together. Detached media lose their files only once the outermost transaction commits;
+    /// should laravel's queue then fail to take the cleanup job, the save has committed and
+    /// those files stay on the disk.
     ///
     /// # Errors
     ///
     /// A `422` under the item's key when the library still refuses an upload (see the module
     /// docs: the save's tokens are spent and earlier originals of the save stay on the disk);
     /// a server error for a kept id that is not an integer, which [`existing`](Self::existing)
-    /// never produces; database and storage errors otherwise. The transaction rolls back and
-    /// the temporary files stay for `prune_uploads`.
+    /// never produces; database and storage errors otherwise. The transaction rolls back, the
+    /// media it detached keep their rows and files, and the temporary files stay for
+    /// `prune_uploads`. One exception: an error that
+    /// `is::<laravel::db::AfterCommitError>()` comes after the commit (when `save` is the
+    /// outermost transaction, or from the owner's): the collection has changed, and the cleanup
+    /// pushes and temporary-file removals after the failed one were skipped, so those files stay
+    /// until `media-library:clean` and `prune_uploads`.
     pub async fn save(
+        &self,
+        files: &[ResolvedFile],
+    ) -> laravel::Result<Vec<spatie_medialibrary::Media>> {
+        // Its own transaction (a savepoint inside the owner's on the default connection): called outside one, a refused
+        // upload would otherwise leave the media it already detached deleted. Boxed: nested in
+        // the owner's transaction the future is too deep for the compiler's layout limit.
+        laravel::db::transaction(async |_| Box::pin(self.save_in_transaction(files)).await).await
+    }
+
+    async fn save_in_transaction(
         &self,
         files: &[ResolvedFile],
     ) -> laravel::Result<Vec<spatie_medialibrary::Media>> {
