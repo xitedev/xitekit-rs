@@ -29,6 +29,9 @@ env:
   # the container's own /tmp and vanish with it.
   GIT_CONFIG_GLOBAL: /tmp/xk-gitconfig
   XDG_CACHE_HOME: /tmp/xk/cache
+  # Build output in the container too (it is removed with it), not in the host-mounted checkout;
+  # rust-cache gets the same directory through `workspaces` (relative to /__w/<repo>/<repo>).
+  CARGO_TARGET_DIR: /tmp/xk-target
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
 
@@ -64,6 +67,8 @@ jobs:
       - name: Toolchain from rust-toolchain.toml
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: ". -> ../../../tmp/xk-target"
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 
@@ -82,6 +87,8 @@ jobs:
       - name: Toolchain from rust-toolchain.toml
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: ". -> ../../../tmp/xk-target"
       - run: cargo test --workspace --locked
       - run: cargo test --workspace --all-features --locked
 
@@ -102,6 +109,7 @@ jobs:
           POSTGRES_PASSWORD: xk
           POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C.UTF-8"
         options: >-
+          --tmpfs /var/lib/postgresql/data
           --health-cmd "pg_isready -h 127.0.0.1 -U xk" --health-interval 5s --health-timeout 5s
           --health-retries 20
     steps:
@@ -111,6 +119,8 @@ jobs:
       - name: Toolchain from rust-toolchain.toml
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: ". -> ../../../tmp/xk-target"
       - run: scripts/test-db.sh postgres
         env:
           XK_TEST_DATABASE_URL: postgres://xk:xk@postgres:5432/postgres
@@ -129,6 +139,7 @@ jobs:
         env:
           MYSQL_ROOT_PASSWORD: xk
         options: >-
+          --tmpfs /var/lib/mysql
           --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -pxk" --health-interval 5s
           --health-timeout 5s --health-retries 30
     steps:
@@ -138,6 +149,8 @@ jobs:
       - name: Toolchain from rust-toolchain.toml
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: ". -> ../../../tmp/xk-target"
       - run: scripts/test-db.sh mysql
         env:
           XK_TEST_DATABASE_URL: mysql://root:xk@mysql:3306/mysql
@@ -161,6 +174,7 @@ jobs:
       - run: rustup toolchain install stable --profile minimal --component clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          workspaces: ". -> ../../../tmp/xk-target"
           key: stable
       - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
       - run: cargo test --workspace --all-features --locked

@@ -20,6 +20,9 @@ concurrency:
 env:
   GIT_CONFIG_GLOBAL: /tmp/xk-gitconfig
   XDG_CACHE_HOME: /tmp/xk/cache
+  # Build output in the container too (it is removed with it), not in the host-mounted checkout;
+  # rust-cache gets the same directory through `workspaces` (relative to /__w/<repo>/<repo>).
+  CARGO_TARGET_DIR: /tmp/xk-target
 
 jobs:
   canary:
@@ -40,6 +43,7 @@ jobs:
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          workspaces: ". -> ../../../tmp/xk-target"
           key: canary-laravel-rust-0x
       - run: bash scripts/ci-tools.sh jq
       - name: Check and test against laravel-rust 0.x
