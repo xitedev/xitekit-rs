@@ -78,9 +78,9 @@ Every job of `ci.yml` and `canary.yml` runs in its container; nothing is shared 
 except what the GitHub runner itself bind-mounts into every job container: the work directory
 (`/__w`, with the checkout, `_temp`, `_actions` and the tool cache `_tool`), the job's
 `HOME` (`/github/home`) and `/var/run/docker.sock`. The workflows keep their own state off
-those mounts: `GIT_CONFIG_GLOBAL`, `XDG_CACHE_HOME` point into the container's `/tmp/xk`, so
+those mounts: `GIT_CONFIG_GLOBAL`, `XDG_CACHE_HOME` point into the container's `/tmp`, so
 `git config --global` (the `safe.directory` step), caches and tools vanish with the
-container. `CARGO_TARGET_DIR` is `/tmp/xk-target` in the container (rust-cache caches it through `workspaces`), so no `target/` is left in the host-mounted checkout, and the PostgreSQL and MySQL service containers keep their data on a `--tmpfs`, so no anonymous Docker volume is left behind. The checkout is cleaned (`git clean -ffdx`) by `actions/checkout` at the start of
+container. `CARGO_TARGET_DIR` is `/tmp/xk-target` in the container (rust-cache caches it through `workspaces`), so no `target/` is left in the host-mounted checkout, and the PostgreSQL service keeps its data in the container's own layer (`PGDATA=/tmp/pgdata`; on a tmpfs the per-test databases filled it) and MySQL on a `--tmpfs`, so no Docker volume full of data is left behind. The checkout is cleaned (`git clean -ffdx`) by `actions/checkout` at the start of
 every job. The Docker socket mount is added by the runner and cannot be removed from a
 workflow; no job uses it (none runs `docker`), so the runner host should drop it (runner
 container hooks, a Docker socket proxy, rootless Docker) or be one throwaway VM per job. That

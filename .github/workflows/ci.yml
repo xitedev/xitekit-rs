@@ -108,8 +108,10 @@ jobs:
           POSTGRES_USER: xk
           POSTGRES_PASSWORD: xk
           POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C.UTF-8"
+          # Data in the container's own layer (removed with it), not the image's VOLUME: every
+          # test leaves a database behind, too much for a tmpfs, and a volume would outlive it.
+          PGDATA: /tmp/pgdata
         options: >-
-          --tmpfs /var/lib/postgresql/data
           --health-cmd "pg_isready -h 127.0.0.1 -U xk" --health-interval 5s --health-timeout 5s
           --health-retries 20
     steps:
