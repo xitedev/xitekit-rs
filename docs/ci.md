@@ -68,8 +68,23 @@ workspace to `safe.directory`, since the container runs as root.
 ## Runner
 
 The runner host needs Docker and nothing else from this list: no Rust, databases or tools. The
-runner user reaches the Docker daemon; job containers never get the Docker socket. `actions/checkout`
+runner user reaches the Docker daemon; the runner mounts its socket into every job container,
+which no job uses ("Host state"). `actions/checkout`
 v7 (Node 24) needs runner version 2.327.1 or later.
+
+## Host state
+
+Every job of `ci.yml` and `canary.yml` runs in its container; nothing is shared with the host or between jobs
+except what the GitHub runner itself bind-mounts into every job container: the work directory
+(`/__w`, with the checkout, `_temp`, `_actions` and the tool cache `_tool`), the job's
+`HOME` (`/github/home`) and `/var/run/docker.sock`. The workflows keep their own state off
+those mounts: `GIT_CONFIG_GLOBAL`, `XDG_CACHE_HOME` point into the container's `/tmp/xk`, so
+`git config --global` (the `safe.directory` step), caches and tools vanish with the
+container. The checkout is cleaned (`git clean -ffdx`) by `actions/checkout` at the start of
+every job. The Docker socket mount is added by the runner and cannot be removed from a
+workflow; no job uses it (none runs `docker`), so the runner host should drop it (runner
+container hooks, a Docker socket proxy, rootless Docker) or be one throwaway VM per job. That
+is a runner setting, not a workflow one.
 
 ## Safety rules (public repository)
 
@@ -88,8 +103,8 @@ v7 (Node 24) needs runner version 2.327.1 or later.
    The token is read-only (`permissions: contents: read`); the `publish` job of `release.yml`
    also has `id-token: write` (OIDC for crates.io only, no repository write).
 4. **Least privilege.** The runner group is limited to the `xitedev/xitekit-*` repositories;
-   the runner user has no `sudo` and no keys or tokens on disk, the job containers get no
-   `docker.sock`, and the runner has only the egress it needs: Docker Hub
+   the runner user has no `sudo` and no keys or tokens on disk, the runner's `docker.sock` mount
+   into job containers is unused and should be dropped on the host ("Host state"), and the runner has only the egress it needs: Docker Hub
    (`registry-1.docker.io`, `auth.docker.io`, `production.cloudflare.docker.com`) for the
    pinned images; `index.crates.io`, `static.crates.io`, `crates.io`; `github.com` and
    `objects.githubusercontent.com` / `release-assets.githubusercontent.com` (the

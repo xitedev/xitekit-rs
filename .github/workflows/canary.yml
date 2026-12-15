@@ -14,6 +14,13 @@ concurrency:
   group: canary-${{ github.ref }}
   cancel-in-progress: true
 
+# Container-local state only (docs/ci.md, "Host state"): the runner bind-mounts the job's HOME
+# (/github/home) and its tool cache from the host, so git config, caches and tools are kept in
+# the container's own /tmp and vanish with it.
+env:
+  GIT_CONFIG_GLOBAL: /tmp/xk-gitconfig
+  XDG_CACHE_HOME: /tmp/xk/cache
+
 jobs:
   canary:
     name: canary (laravel-rust 0.x)
