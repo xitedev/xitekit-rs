@@ -26,8 +26,8 @@ XK_SKIP_GITLEAKS=1 scripts/check-all.sh    # without gitleaks installed
 ```
 
 Or the parts you touched, for example `cargo test -p xitekit-core` or
-`cargo test -p xitekit-laravel-rust --features testing`. CI runs on the project's runners when a
-maintainer starts it ([`docs/ci.md`](docs/ci.md)).
+`cargo test -p xitekit-laravel-rust --features testing`. CI runs on the project's runners on every push
+to `main` and on pull requests from branches of this repository ([`docs/ci.md`](docs/ci.md)).
 
 ## Development
 

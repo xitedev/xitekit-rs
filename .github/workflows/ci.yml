@@ -1,14 +1,19 @@
 name: CI
 
-# Runs on the project's self-hosted runners (docs/ci.md), only when a maintainer starts it
-# (Actions → CI → Run workflow): pushes and pull requests trigger nothing, so no fork code ever
-# reaches the runner. The local checks (`scripts/check-all.sh`, the same commands) are what
-# every change runs. Safety rules: no secrets, read-only token, third-party actions pinned by
-# full commit SHA, a timeout on every job, and every job isolated in a Docker container whose
+# Runs on the project's self-hosted runner (docs/ci.md) on every push to main, on pull requests
+# into main from branches of this repository, and by hand (Actions → CI → Run workflow); owner
+# decision 2026-12-15. Fork pull requests never reach the runner: every job has the fork guard
+# below and is skipped for them. The local checks (`scripts/check-all.sh`, the same commands)
+# are still what every change runs before a push. Safety rules: no secrets, read-only token,
+# third-party actions pinned by full commit SHA, a timeout on every job, and every job isolated in a Docker container whose
 # image is pinned by digest: the tools come from the image, from rustup (rust-toolchain.toml)
 # or are fetched inside the container with a checked sha256 (scripts/ci-tools.sh), nothing from
 # the host.
 on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -25,6 +30,8 @@ env:
 jobs:
   fmt:
     name: fmt
+    # Fork guard: pull requests from forks never run on the self-hosted runner.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, linux, x64]
     container:
       image: rust:1.99-bookworm@sha256:e6f2cff35d0f309acf8433b4f05878ed77092602c5065cc81801177da0bb3a9c
@@ -39,6 +46,8 @@ jobs:
 
   clippy:
     name: clippy (1.99)
+    # Fork guard: pull requests from forks never run on the self-hosted runner.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, linux, x64]
     container:
       image: rust:1.99-bookworm@sha256:e6f2cff35d0f309acf8433b4f05878ed77092602c5065cc81801177da0bb3a9c
@@ -55,6 +64,8 @@ jobs:
 
   test:
     name: test (1.99)
+    # Fork guard: pull requests from forks never run on the self-hosted runner.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, linux, x64]
     container:
       image: rust:1.99-bookworm@sha256:e6f2cff35d0f309acf8433b4f05878ed77092602c5065cc81801177da0bb3a9c
@@ -71,6 +82,8 @@ jobs:
 
   db-postgres:
     name: test (PostgreSQL 17)
+    # Fork guard: pull requests from forks never run on the self-hosted runner.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, linux, x64]
     container:
       image: rust:1.99-bookworm@sha256:e6f2cff35d0f309acf8433b4f05878ed77092602c5065cc81801177da0bb3a9c
@@ -99,6 +112,8 @@ jobs:
 
   db-mysql:
     name: test (MySQL 8.4)
+    # Fork guard: pull requests from forks never run on the self-hosted runner.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, linux, x64]
     container:
       image: rust:1.99-bookworm@sha256:e6f2cff35d0f309acf8433b4f05878ed77092602c5065cc81801177da0bb3a9c
@@ -123,6 +138,8 @@ jobs:
           XK_TEST_DATABASE_URL: mysql://root:xk@mysql:3306/mysql
 
   stable:
+    # Fork guard: pull requests from forks never run on the self-hosted runner.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     # Informational: the newest stable toolchain, ahead of an MSRV bump.
     name: test (stable, informational)
     runs-on: [self-hosted, linux, x64]
@@ -145,6 +162,8 @@ jobs:
 
   cargo-deny:
     name: cargo-deny
+    # Fork guard: pull requests from forks never run on the self-hosted runner.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, linux, x64]
     container:
       image: rust:1.99-bookworm@sha256:e6f2cff35d0f309acf8433b4f05878ed77092602c5065cc81801177da0bb3a9c
@@ -160,6 +179,8 @@ jobs:
 
   repo:
     name: spec, scrub, licence, links, agents
+    # Fork guard: pull requests from forks never run on the self-hosted runner.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, linux, x64]
     container:
       image: rust:1.99-bookworm@sha256:e6f2cff35d0f309acf8433b4f05878ed77092602c5065cc81801177da0bb3a9c
@@ -183,6 +204,8 @@ jobs:
 
   gitleaks:
     name: gitleaks
+    # Fork guard: pull requests from forks never run on the self-hosted runner.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, linux, x64]
     container:
       image: rust:1.99-bookworm@sha256:e6f2cff35d0f309acf8433b4f05878ed77092602c5065cc81801177da0bb3a9c

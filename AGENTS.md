@@ -71,7 +71,7 @@ What each check does and what its failure means: `docs/agents/commands.md`.
    `feat(core): ... (XIT-NNN)`. No task branches unless asked.
 6. **Review before push.** `scripts/check-all.sh`, then an independent review of the diff; fix
    or decline each finding and record the outcome in the commit body.
-7. **CI is manual.** Never start the workflows per change (`docs/ci.md`).
+7. **CI runs on push.** Pushes to `main` and pull requests start `CI` on the self-hosted runner; never start workflows by hand (`docs/ci.md`).
 8. **Docs move with code.** The page under `docs/guide/` (or `docs/security.md`,
    `docs/limitations.md`), `CHANGELOG.md`, backlog row and, for a decision, a row in
    `docs/agents/contract-map.md`. Never `README.md`: it stays an entry point of at most 120

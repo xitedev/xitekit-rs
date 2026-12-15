@@ -28,25 +28,33 @@ regexes = ['''^Synthetic-Pass-7781$''']
 # synthetic TOTP keys that the runner sends to the server under test. Same AND rule: a vendored
 # fixture of those groups, and a secret that is exactly one of these synthetic values. The
 # base32 keys decode to "Hello!...", "TestSecret..." and "This is a synthetic ...";
-# "rt-7c1d9e4a2b8f6035" is a synthetic reset token. A real key pasted after a known prefix
-# still fails.
+# "rt-7c1d9e4a2b8f6035" is a synthetic reset token. Kept in step with the spec's own allowlist
+# (XIT-552): the case-request fixtures, the "Other"/"Fresh" passwords of the password-change
+# case, the base32 key "abcdefghijklmnopqrst" (MFRGG...) and the made-up D242 personal MCP
+# tokens (`xkmcp_pat_`, an alphabet run after "Ab12" or "Zz99"). A real key pasted after a
+# known prefix still fails.
 [[allowlists]]
 description = "Synthetic actor passwords, TOTP keys and tokens in vendored spec fixtures"
 condition = "AND"
-paths = ['''^vendor/xitekit-spec/fixtures/(access|auth|case-actors)/''']
+paths = ['''^vendor/xitekit-spec/fixtures/(access|auth|case-actors|case-request)/''']
 regexTarget = "secret"
 regexes = [
-  '''^Synthetic-(Pass|Wrong)-[0-9]{4}$''',
+  '''^Synthetic-(Pass|Wrong|Other|Fresh)-[0-9]{4}$''',
+  '''^Synthetic-Mismatch-1$''',
   '''^(Join|Other)-Pass-[0-9]{4}$''',
   '''^(JBSWY3DPEHPK3PXP|KRSXG5CTMVRXEZLU)+(KRSX(G5C)?|JBSWY3DPEHPK3PX[A-H]|A)?$''',
   '''^KRUGS4ZANFZSAYJAON4W45DIMV2GSYZA$''',
+  '''^MFRGGZDFMZTWQ2LKNNWG23TPOBYXE43U$''',
   '''^rt-7c1d9e4a2b8f6035$''',
+  '''^xkmcp_pat_(Ab12|Zz99)x9Fq3LmN0pQrS7tUvWyZ2aBcDeFgHiJkLm(NoPqRsTuV)?$''',
 ]
 
 # This repository's tests and docs: the same synthetic actor passwords, wrong-password
 # attempts numbered from 1, the base32 test keys "TestSecret..." (KRSX...) and "1234567890..."
 # (GEZD...), and the shortened `xk_live_4f9a2c` of a rustdoc example of a created secret. Only
-# these files, and only these exact shapes.
+# these files, and only these exact shapes. Also (XIT-552): the D242 tokens of the MCP tests,
+# the made-up idempotency keys "key-0123456789abcdef" and "key-stuck-0123456789" of the MCP
+# tool tests, and the wrong current passwords of the OAuth and social demo tests.
 [[allowlists]]
 description = "Synthetic credentials and keys in rs tests and docs"
 condition = "AND"
@@ -55,6 +63,9 @@ paths = [
   '''^crates/xitekit-core/tests/two_factor\.rs$''',
   '''^crates/xitekit-laravel-rust/src/testing/cases\.rs$''',
   '''^crates/xitekit-core/src/form\.rs$''',
+  '''^examples/demo/src/tests_(oauth|social)\.rs$''',
+  '''^crates/xitekit-core/tests/mcp_d241\.rs$''',
+  '''^crates/xitekit-mcp/tests/tools\.rs$''',
 ]
 regexTarget = "secret"
 regexes = [
@@ -63,4 +74,13 @@ regexes = [
   '''^(KRSXG5CTMVRXEZLU)+$''',
   '''^(GEZDGNBVGY3TQOJQ)+$''',
   '''^xk_live_4f9a2c$''',
+  '''^xkmcp_pat_(Ab12|Zz99)x9Fq3LmN0pQrS7tUvWyZ2aBcDeFgHiJkLm(NoPqRsTuV)?$''',
+  '''^key-0123456789abcdef$''',
+  '''^key-stuck-0123456789$''',
 ]
+
+# Build output: `gitleaks dir` walks the ignored target/ (a local or cached cargo build); its
+# files are generated from the tracked sources, which both scans already cover.
+[[allowlists]]
+description = "Cargo build output"
+paths = ['''(^|/)target/''']

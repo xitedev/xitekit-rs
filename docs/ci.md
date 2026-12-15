@@ -1,10 +1,11 @@
 # CI
 
-`.github/workflows/ci.yml` and `canary.yml` run on the project's self-hosted runners
-(`runs-on: [self-hosted, linux, x64]`), **only when a maintainer starts them** (Actions →
-workflow → Run workflow, `workflow_dispatch`). Pushes and pull requests trigger nothing: every
-change runs `scripts/check-all.sh` locally, the same commands, and CI is an occasional
-confirmation on the runner, never the only place a check lives. Every job runs isolated in a
+`.github/workflows/ci.yml` runs on the project's self-hosted runner
+(`runs-on: [self-hosted, linux, x64]`) on every push to `main`, on pull requests into `main`
+from branches of this repository, and by hand (Actions → CI → Run workflow,
+`workflow_dispatch`); owner decision 2026-12-15. `canary.yml` stays manual. Every change still
+runs `scripts/check-all.sh` locally, the same commands, before it is pushed: CI confirms it on
+the runner and is never the only place a check lives. Every job runs isolated in a
 Docker container (owner rule, 2026-12-09). `release.yml` differs only in trigger and runner: a
 pushed release tag, GitHub-hosted runners, the same pinned container ("Release workflow" below).
 
@@ -76,12 +77,13 @@ v7 (Node 24) needs runner version 2.327.1 or later.
    job runs in a fresh container pinned by digest (above). The workspace is a host directory
    mounted into the container and keeps root-owned files after a job, so the runner host
    itself must be a fresh VM or container per job: no state left between jobs. Caches are keyed and never trusted across forks.
-2. **No fork code on the runner.** `ci.yml` and `canary.yml` have no `push` or `pull_request`
-   trigger, only `workflow_dispatch`, which needs write access to the repository; `release.yml`
-   runs on a pushed `v*` tag only, on GitHub-hosted runners. In the repository
-   settings, also require approval for workflows from outside collaborators. Adding a
-   `pull_request` trigger later needs a fork guard on every job
-   (`if: github.event.pull_request.head.repo.full_name == github.repository`).
+2. **No fork code on the runner.** `ci.yml` runs on pushes to `main` (write access) and on
+   pull requests, and every job carries the fork guard
+   `if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository`,
+   so the jobs of a pull request from a fork are skipped and never reach the runner.
+   `canary.yml` has only `workflow_dispatch`; `release.yml` runs on a pushed `v*` tag only, on
+   GitHub-hosted runners. In the organisation settings, also require approval for workflows
+   from outside collaborators.
 3. **No `pull_request_target`, no `workflow_run` that trusts pull-request code, no secrets.**
    The token is read-only (`permissions: contents: read`); the `publish` job of `release.yml`
    also has `id-token: write` (OIDC for crates.io only, no repository write).
@@ -101,8 +103,9 @@ v7 (Node 24) needs runner version 2.327.1 or later.
 
 ## Running CI (repository owner)
 
-`CI` and `canary` are enabled and run on the project's self-hosted runner, each job in its
-pinned container (above), only when started by hand. The runner, its tokens and the repository
+`CI` runs on the project's self-hosted runner on every push to `main` and on pull requests
+from branches of this repository, and `canary` when started by hand, each job in its pinned
+container (above). The runner, its tokens and the repository
 settings are the owner's; a coding agent never registers a runner, prints a token or starts a
 workflow.
 
@@ -111,8 +114,8 @@ workflow.
 - Settings → Actions → General allow only listed actions (`actions/checkout`,
   `Swatinem/rust-cache`, `rust-lang/crates-io-auth-action`), require approval for outside collaborators and keep the default
   token read-only.
-- The CI gate before a release: start `CI` on the commit to tag (Actions → CI → Run workflow,
-  on `main`) and check that every required job is green.
+- The CI gate before a release: the push-triggered `CI` run of the commit to tag is green in
+  every required job.
 
 ## Release workflow
 
