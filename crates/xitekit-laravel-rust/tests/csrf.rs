@@ -1,5 +1,5 @@
 //! A missing or stale CSRF token answers `419` ([`csrf_errors`](xitekit_laravel_rust::csrf_errors)),
-//! as the spec's security model says, on laravel-rust 0.3 (which answers `403`).
+//! as the spec's security model says, on laravel-rust 0.4 (which answers `403`).
 
 use laravel::Application;
 use laravel::http::IntoResponse;

@@ -4,7 +4,8 @@ Where laravel-rust and the xitekit contract (renderer `xitekit-vue`) don't line 
 this repository does about each.
 
 The gaps were found against laravel-rust 0.2.0 and spec 0.6.0-alpha.7 (`fcccae4`). Since 1.1.0
-the crates build on laravel-rust 0.3, and the adapter tests that pin each workaround pass there.
+the crates built on laravel-rust 0.3; since XIT-553 (1.7.0) they build on 0.4, and the adapter
+tests that pin each workaround pass there.
 Evidence lines were taken on 0.2.0, inside the published crates
 (`~/.cargo/registry/src/index.crates.io-*/<crate>-0.2.0/src/...`), as `file:line`. New on 0.3: a
 missing or stale CSRF token is `403` with `X-CSRF-Error: token-mismatch`, while the contract
@@ -30,8 +31,8 @@ says `419`; the workaround is `csrf_errors` (gap 22).
 | 16 | An application on laravel-rust from git builds two `laravel` crates: `E0308` | Documented: `[patch.crates-io]` in the application; `canary (laravel-rust 0.x)` CI job |
 | 17 | A 422 of an Inertia `GET` is an HTML page or a redirect back, not JSON | D48: the page with `props.errors` (`table_query`, `Page::query_errors`); `table_query_errors` for plain JSON |
 | 18 | A page prop `errors` replaces the always-prop, so a partial reload leaves it out | `render` sends a page's bag as an always-prop (D33) |
-| 22 | laravel-rust 0.3 answers a CSRF token mismatch with `403` (`X-CSRF-Error: token-mismatch`); the contract says `419` | `csrf_errors`: `419`, the framework's body and header kept (`{message}` for an `X-Inertia` request, D230) |
-| 23 | On MySQL, laravel-rust 0.3's `update` returns changed rows, not matched rows | A lock-checked save treats 0 as a conflict only when the row is no longer at the lock (demo) |
+| 22 | laravel-rust 0.3 and 0.4 answer a CSRF token mismatch with `403` (`X-CSRF-Error: token-mismatch`); the contract says `419` | `csrf_errors`: `419`, the framework's body and header kept (`{message}` for an `X-Inertia` request, D230) |
+| 23 | On MySQL, laravel-rust 0.3 and 0.4 `update` returns changed rows, not matched rows | A lock-checked save treats 0 as a conflict only when the row is no longer at the lock (demo) |
 
 ## 1. Inertia error page props don't match `XitekitError`
 
@@ -558,7 +559,7 @@ says `419`; the workaround is `csrf_errors` (gap 22).
 - **Upstream request** (not filed). Answer a malformed private or presence name with the same
   `403` as a refused one.
 
-## 22. A CSRF token mismatch answers `403` (laravel-rust 0.3)
+## 22. A CSRF token mismatch answers `403` (laravel-rust 0.3 and 0.4)
 
 - **What.** The spec's security model answers a missing or stale CSRF token with `419`, which
   a renderer hands to session expiry. laravel-rust 0.3 answers its `TokenMismatch` with `403`
@@ -573,7 +574,7 @@ says `419`; the workaround is `csrf_errors` (gap 22).
   An Inertia request (any `X-Inertia` header) gets `{message}` from `csrf_errors`' renderer
   instead of the HTML page, which the cases refuse for a refused CSRF step (D230).
 
-## 23. On MySQL an update that changes nothing counts 0 rows (laravel-rust 0.3)
+## 23. On MySQL an update that changes nothing counts 0 rows (laravel-rust 0.3 and 0.4)
 
 - **What.** laravel-rust 0.3 talks to MySQL through `mysql_async` without `CLIENT_FOUND_ROWS`,
   so `update` returns the rows it changed, as PHP's PDO does; 0.2 (sqlx) returned the rows it
@@ -597,10 +598,10 @@ break it.
   (`resolver.rs:413-455`, "existing siblings survive"). So only `kind` changes; the rest of
   `xk.layout` and of `xk` stays. `tests/adapter.rs` checks this.
 - **The signed-in user is the session key `_auth.web.id`.** `IdleTimeout` reads it to tell a
-  signed-in session from a guest's (`laravel-rust-http-0.3.0/src/session/mod.rs:520`). If the key changes, no session counts
+  signed-in session from a guest's (`laravel-rust-http-0.4.0/src/session/mod.rs:523`). If the key changes, no session counts
   as signed in, nothing is signed out, and `tests/idle.rs` fails.
 - **The intended page is the session key `url.intended`.** `intended_page` reads it under
-  that name, which laravel-rust keeps crate-private (`laravel-rust-http-0.3.0/src/auth/mod.rs:161`).
+  that name, which laravel-rust keeps crate-private (`laravel-rust-http-0.4.0/src/auth/mod.rs:164`).
   If the key changes, `intended_page` returns its fallback, and the demo test fails.
 - **`share` runs before the handler.** `HandleInertiaRequests::share` is awaited before the
   route runs (`laravel-rust-http-0.2.0/src/inertia/mod.rs:698`), so a handler cannot change the

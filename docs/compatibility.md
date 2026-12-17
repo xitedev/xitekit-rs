@@ -5,7 +5,7 @@ Which versions of xitekit-spec, laravel-rust and Rust each release of these crat
 - Spec: [xitekit-spec](https://github.com/xitedev/xitekit-spec) `1.6.0`, pinned in
   [`spec.lock`](../spec.lock) to commit `b098b06` on the spec's `main` (decisions D35–D244).
   Refresh with `scripts/sync-spec.sh` and check with `scripts/check-spec.sh`.
-- MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.3.
+- MSRV: Rust **1.99** (edition 2024), the same as laravel-rust 0.4.
 
 ## Spec versions
 
@@ -32,19 +32,20 @@ most 1.N (D116; the spec's `docs/versioning.md`: a minor may grow a required cas
 |------------|--------------|
 | `1.0.0` | `0.2` |
 | `1.1.0` to `1.6.3` | `0.3` |
+| `1.7.0` (Unreleased) | `0.4` |
 
 ## Version policy
 
 - The minor (second number) of xitekit-rs follows the minor of laravel-rust: 1.0 goes with
-  laravel-rust 0.2, 1.1 with 0.3.
+  laravel-rust 0.2, 1.1 with 0.3, 1.7 with 0.4.
 - 1.2.0 to 1.6.1 were released on laravel-rust 0.3 by mistake. The owner kept them as they are
   (2026-12-13); released versions are never renumbered.
-- Until laravel-rust 0.4 ships, xitekit-rs stays on 1.6.x patches; a change of xitekit-rs alone,
-  without a new laravel-rust, bumps the patch (third number). The release on laravel-rust 0.4 is
-  1.7.0.
+- A change of xitekit-rs alone, without a new laravel-rust minor, bumps the patch (third
+  number). The release on laravel-rust 0.4 is 1.7.0 (main moved to 0.4 under XIT-553; the
+  owner tags it).
 - `@xitedev/xitekit` (xitekit-vue) and xitekit-php version by compatibility with the spec, not
   by laravel-rust.
-- laravel-rust is at 0.3.0 now (the latest on crates.io).
+- laravel-rust is at 0.4.0 now (the latest on crates.io, published 2026-12-16).
 
 ## xitekit packages by spec version
 

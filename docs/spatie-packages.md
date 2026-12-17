@@ -26,7 +26,7 @@ XIT-133 the translatable bridge; XIT-134 the tags bridge.
 All five crates have these in common:
 
 - They depend on `laravel-rust` `<1.0` with the `database` feature; the versions above (the
-  bridges' minimums) require `>=0.3.0` (translatable `>=0.1`), and this workspace locks 0.3.0.
+  bridges' minimums) require `>=0.3.0` (translatable `>=0.1`), and this workspace locks 0.4.0.
 - They depend on `spatie-laravel-package-tools`.
 - They register through a service provider.
 - They require Rust 1.99, the same as this workspace.

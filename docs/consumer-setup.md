@@ -94,7 +94,8 @@ Without this, icons still show if the browser can reach `api.iconify.design` (al
 
 ## laravel-rust from git
 
-The crates depend on laravel-rust `0.3` from crates.io (`0.2` up to 1.0.0). An application that takes laravel-rust
+The crates depend on laravel-rust `0.4` from crates.io (`0.3` from 1.1.0 to 1.6.3, `0.2` up to
+1.0.0). An application that takes laravel-rust
 from its git repository instead (such as the `0.x` branch) gets two copies of `laravel` in its
 build, and every type that crosses between them fails with `E0308 mismatched types` (`expected
 laravel::inertia::Page, found a different laravel::inertia::Page`). Replace the crates.io
@@ -136,11 +137,11 @@ transcript below is from that time):
 - without such a lock, it resolves and then fails to compile with `E0308` (two `laravel`
   crates, above).
 
-The crates themselves pin nothing here: they ask for `laravel-rust = "0.3"` (caret) and have no
+The crates themselves pin nothing here: they ask for `laravel-rust = "0.4"` (caret) and have no
 direct `inertia-laravel-rust` dependency, so there is nothing to loosen on this side. Adding the
 patch fixes both cases, with or without an old lock: cargo updates `inertia-laravel-rust` to
 0.1.2 (`Updating inertia-laravel-rust v0.1.1 -> v0.1.2`) and builds one laravel-rust. An
-application on laravel-rust 0.3 from crates.io needs no patch at all. The patch only applies
-while the branch's version still matches `0.3` (cargo warns "patch ... was not used"
+application on laravel-rust 0.4 from crates.io needs no patch at all. The patch only applies
+while the branch's version still matches `0.4` (cargo warns "patch ... was not used"
 otherwise). This repository's `canary (laravel-rust 0.x)` CI job checks the crates against that
 branch (`scripts/canary.sh`).

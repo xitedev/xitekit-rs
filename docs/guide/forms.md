@@ -12,7 +12,7 @@ Application::configure()
     .with_errors(|errors, _| {
         xitekit_laravel_rust::page_form_errors(errors);
         xitekit_laravel_rust::json_call_errors(errors);
-        // laravel-rust 0.3 answers a stale CSRF token with 403; the contract says 419.
+        // laravel-rust 0.4 answers a stale CSRF token with 403; the contract says 419.
         xitekit_laravel_rust::csrf_errors(errors);
     })
     .with_routing(|routing, _| {
@@ -96,7 +96,7 @@ such a call with its HTML error page unless the request asks for JSON. Under the
 becomes `application/json`), so every refusal there is `{message}`. Inertia visits and
 document requests keep the framework's answer.
 
-laravel-rust 0.3 answers a missing or stale CSRF token with `403` and `X-CSRF-Error:
+laravel-rust 0.4 answers a missing or stale CSRF token with `403` and `X-CSRF-Error:
 token-mismatch`; the contract says `419`, which the renderer hands to session expiry. Register
 `csrf_errors` in `with_errors` (other `403`s stay) so every client gets `419` with the
 framework's `message` and header; a request with any `X-Inertia` header gets `{message}` too

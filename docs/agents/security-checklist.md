@@ -104,7 +104,7 @@ Walk the whole diff from `origin/main` through this list.
 23. Every sign-in and actor change calls `signed_in` (or `revoke_locked_states`).
 24. Error pages (D127): `ErrorPages` last in `with_errors`, a 404 fallback route, and
     `reference` only from a server-set id; `csrf_errors` registered, so a stale CSRF token is
-    `419` (session expiry), not laravel-rust 0.3's `403`; `SessionBeforeCsrf` first in the
+    `419` (session expiry), not laravel-rust 0.4's `403`; `SessionBeforeCsrf` first in the
     `web` group, so a signed-in plain-JSON call without a session is `401` before CSRF and
     guest endpoints keep CSRF (D169, `.guest(..)` for each one outside `/_xk/auth/`); every
     app page behind `Authenticate` on a server-side session driver, so an ended session's page

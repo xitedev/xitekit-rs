@@ -1329,7 +1329,7 @@ pub(super) async fn save(
                 .filter(col(key_column).eq(id))
                 .filter(col(lock_column).eq(lock.clone()))
         };
-        // MySQL counts changed rows, not matched ones (laravel-rust 0.3, as PHP's PDO): a save
+        // MySQL counts changed rows, not matched ones (laravel-rust 0.4, as PHP's PDO): a save
         // that writes the values the row already holds counts 0, so a 0 is a conflict only when
         // the row is no longer at the lock.
         let written = row().update(set).await? == 1 || row().exists().await?;
