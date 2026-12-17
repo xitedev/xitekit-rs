@@ -4,7 +4,8 @@ Where laravel-rust and the xitekit contract (renderer `xitekit-vue`) don't line 
 this repository does about each.
 
 The gaps were found against laravel-rust 0.2.0 and spec 0.6.0-alpha.7 (`fcccae4`). Since 1.1.0
-the crates build on laravel-rust 0.3, and the adapter tests that pin each workaround pass there.
+the crates built on laravel-rust 0.3; since XIT-553 (1.7.0) they build on 0.4, and the adapter
+tests that pin each workaround pass there.
 Evidence lines were taken on 0.2.0, inside the published crates
 (`~/.cargo/registry/src/index.crates.io-*/<crate>-0.2.0/src/...`), as `file:line`. New on 0.3: a
 missing or stale CSRF token is `403` with `X-CSRF-Error: token-mismatch`, while the contract
