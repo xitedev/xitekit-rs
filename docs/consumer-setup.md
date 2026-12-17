@@ -94,7 +94,8 @@ Without this, icons still show if the browser can reach `api.iconify.design` (al
 
 ## laravel-rust from git
 
-The crates depend on laravel-rust `0.4` from crates.io (`0.3` from 1.1.0 to 1.6.3, `0.2` up to 1.0.0). An application that takes laravel-rust
+The crates depend on laravel-rust `0.4` from crates.io (`0.3` from 1.1.0 to 1.6.3, `0.2` up to
+1.0.0). An application that takes laravel-rust
 from its git repository instead (such as the `0.x` branch) gets two copies of `laravel` in its
 build, and every type that crosses between them fails with `E0308 mismatched types` (`expected
 laravel::inertia::Page, found a different laravel::inertia::Page`). Replace the crates.io

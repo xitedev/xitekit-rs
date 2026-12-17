@@ -33,7 +33,7 @@ pinned to a tag or commit also work.
 | `docs/spatie-packages.md` | The spatie bridges (permission, media, translatable, tags) |
 | `docs/backlog.md` | Task briefs and the task index (RS-n with XIT-NNN) |
 | `docs/ci.md` | CI jobs, their pinned containers, database matrix |
-| `docs/laravel-rust-gaps.md` | Where laravel-rust 0.3 and the contract differ |
+| `docs/laravel-rust-gaps.md` | Where laravel-rust 0.4 and the contract differ |
 | `scripts/` | `check-all.sh` and the checks it runs, `sync-spec.sh`, `test-db.sh`, `canary.sh`, `check-release.sh` and `wait-for-index.sh` (`release.yml`) |
 | `docs/release.md` | What a crates.io release needs, `release.yml` (trusted publishing) and the owner's steps; nothing is tagged or published without the owner's word |
 | `spec.lock`, `vendor/xitekit-spec/` | The pinned spec |
