@@ -1,8 +1,6 @@
 # Changelog
 
-## [Unreleased]
-
-To be released as 1.7.0 (the minor follows laravel-rust, `docs/compatibility.md`).
+## [1.7.0] - 2026-12-18
 
 - Dependencies (XIT-553): laravel-rust 0.4 (`laravel-rust = "0.4"`, Cargo.lock 0.4.0). No code change was needed: the 0.4 breaking changes (`one_of`/`contains` take arrays in `#[validate]`, the lowercase `laravel::str::Ulid`, the new `load_where` model method, `TypesenseEngine::embedding_api_key`) touch nothing in the crates. The workarounds in `docs/laravel-rust-gaps.md` stay (CSRF `419`, gap 22, and the MySQL row count, gap 23, still hold on 0.4). Applications move to laravel-rust 0.4 with this release: follow laravel-rust's `docs/upgrade.md` (v0.4.0); "remember me" cookies from 0.3 carry no expiry, so those users sign in again when their session expires. Cargo.lock also moves `ulid` to 3 and `cronexpr` to 2 (through laravel-rust).
 
